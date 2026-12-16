@@ -1,18 +1,16 @@
-"""Git lockfiles a dead git left behind, cleared by FlowGate itself (flowgate.v02test.0128 F128-3).
+"""Git lockfiles a dead git left behind, cleared by FlowGate itself.
 
 Why. A git that dies while it holds ``index.lock`` (or ``HEAD.lock`` / a branch ref lock) leaves the
 file behind, and from then on every git command that needs it fails with ``Unable to create
-'.../index.lock': File exists.`` -- for good, until a person deletes the file on the server. F57 lost
-every commit that way: ``_run_git_once`` killed a ``git add`` at its 15 s limit while the server was
-overloaded (``timeout_expired``) and nobody cleared the lock that git had taken.
+'.../index.lock': File exists.`` -- for good, until a person deletes the file on the server. This can prevent all subsequent commits: for example, when
+``_run_git_once`` killed a ``git add`` at its 15 s limit while the server was overloaded (``timeout_expired``) and nobody cleared the lock that git had taken.
 
-The 0669 design decision ("``handle_lockfile`` never clears ... no spawn registry to prove FlowGate's
-own children gone") is replaced here: FlowGate now keeps a registry of the git processes it is
+FlowGate keeps a registry of the git processes it is
 running (``running``) and, on Linux, looks at the OS process list (``/proc``), so it CAN tell that no
 git still works on a checkout. Both kinds of clearing live in this one module; ``command._run_git``
 and ``approval_freeze.handle_lockfile`` use it.
 
-Rules (the report of F128-3 has them as a table):
+Lock removal rules:
 
 1. ``clear_after_kill``: a LOCAL git (never a remote command) that ``_run_git_once`` killed for its
    timeout. A lock is removed only when the killed run is shown to be its maker -- ALL hold:

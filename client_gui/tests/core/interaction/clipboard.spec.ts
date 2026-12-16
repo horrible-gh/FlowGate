@@ -1,65 +1,54 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { copyToClipboard } from '@/core/interaction/clipboard'
-
-const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
-const execDescriptor = Object.getOwnPropertyDescriptor(document, 'execCommand')
-
-function clipboard(value: { writeText: (text: string) => Promise<void> } | undefined) {
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value })
-}
-
-function execCopy(fn: () => boolean) {
-  Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(fn) })
-}
-
-afterEach(() => {
-  if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor)
-  else Reflect.deleteProperty(navigator, 'clipboard')
-  if (execDescriptor) Object.defineProperty(document, 'execCommand', execDescriptor)
-  else Reflect.deleteProperty(document, 'execCommand')
-  document.body.innerHTML = ''
-})
+import { clipboardFake } from '@testkit/browser/clipboardFake'
+import { clipboardUnavailable, execCommandFake } from '@testkit/seed/core/interaction/clipboardCopy'
 
 describe('copyToClipboard', () => {
-  it('uses the Clipboard API when available', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    clipboard({ writeText })
-    execCopy(() => true)
+  it('uses the Clipboard API when it is available', async () => {
+    const clipboard = clipboardFake()
+    const legacy = execCommandFake(true)
+
     expect(await copyToClipboard('command')).toBe(true)
-    expect(writeText).toHaveBeenCalledWith('command')
-    expect(document.execCommand).not.toHaveBeenCalled()
+
+    expect(clipboard.writes).toEqual(['command'])
+    expect(legacy.commands).toEqual([])
   })
 
-  it.each(['missing', 'rejected'])('copies inside the supplied modal after API is %s', async (state) => {
-    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
-    clipboard(state === 'missing' ? undefined : { writeText })
+  it.each([
+    ['missing', []],
+    ['denied', ['command']],
+  ] as const)('copies inside the supplied modal after the Clipboard API is %s', async (mode, attempted) => {
+    const api = clipboardUnavailable(mode)
+    const legacy = execCommandFake(true)
     const modal = document.createElement('div')
     document.body.appendChild(modal)
-    execCopy(() => {
-      const area = document.activeElement as HTMLTextAreaElement
-      expect(area.parentElement).toBe(modal)
-      expect(area.value).toBe('command')
-      expect(area.selectionStart).toBe(0)
-      expect(area.selectionEnd).toBe(7)
-      return true
-    })
+
     expect(await copyToClipboard('command', modal)).toBe(true)
+
+    expect(api.attempts).toEqual(attempted)
+    expect(legacy.commands).toEqual(['copy'])
+    // The text area was inside the modal, focused and fully selected when the command ran.
+    expect(legacy.copies).toHaveLength(1)
+    expect(legacy.copies[0]?.parent).toBe(modal)
+    expect(legacy.copies[0]).toMatchObject({ value: 'command', selectionStart: 0, selectionEnd: 7 })
     expect(modal.childElementCount).toBe(0)
-    expect(document.execCommand).toHaveBeenCalledWith('copy')
-    if (state === 'rejected') expect(writeText).toHaveBeenCalledWith('command')
   })
 
-  it('returns false after the legacy command rejects', async () => {
-    clipboard(undefined)
-    execCopy(() => false)
+  it('returns false after the legacy command is refused', async () => {
+    clipboardUnavailable('missing')
+    execCommandFake(false)
+
     expect(await copyToClipboard('command')).toBe(false)
+
     expect(document.querySelector('textarea')).toBeNull()
   })
 
   it('returns false after the legacy command throws', async () => {
-    clipboard(undefined)
-    execCopy(() => { throw new Error('denied') })
+    clipboardUnavailable('missing')
+    execCommandFake(new Error('denied'))
+
     expect(await copyToClipboard('command')).toBe(false)
+
     expect(document.querySelector('textarea')).toBeNull()
   })
 })

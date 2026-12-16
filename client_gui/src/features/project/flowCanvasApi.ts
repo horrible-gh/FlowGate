@@ -10,7 +10,7 @@ import { toRunGateState } from '@/features/document/api/run'
 //
 // a node's card title state (`title_state`) and its title save.
 
-import { extractApiErrorMessage, getRequest, putRequest } from '@shared/api'
+import { deleteRequest, extractApiErrorMessage, getRequest, putRequest } from '@shared/api'
 import { canvasHeaders } from '@shared/canvasClient'
 import { toAiRoleValue } from '@/features/ai/roles/roleValues'
 import type { ReportPolicyRecord, RoleRunFields, RoleSubmission, UncarriedChanges } from './types'
@@ -65,6 +65,7 @@ function toDocument(raw: Raw | null | undefined): FlowCanvasDocument | null {
     docReviewStatus: str(raw.doc_review_status),
     status: str(raw.status),
     supersedes: Array.isArray(raw.supersedes) ? raw.supersedes.filter((id: unknown) => typeof id === 'string') : [],
+    ...(typeof raw.has_body === 'boolean' ? { hasBody: raw.has_body } : {}),
   }
 }
 
@@ -101,8 +102,8 @@ function toGraphNode(raw: Raw | null | undefined): FlowCanvasGraphNode | null {
 // kept for the Inspector; the edge `condition` stays dropped (the top-level `run`: toRun).
 // `awaiting_approval` (O1) and `stage` / `instruction_doc_id` (O2), kept only when sent.
 // the attempt's `integration_status` / `integration_reason`, `hold` and the attempt's running /
-// requested execution counts, kept only when sent. the earlier implementation: the node's current `attempt_id` too (the Time Machine
-// confirmation's basis), kept only when sent. the earlier change the earlier implementation: `node_running` (the card's running lock), kept only when sent.
+// requested execution counts, kept only when sent. the node's current `attempt_id` too (the Time Machine
+// confirmation's basis), kept only when sent. `node_running` (the card's running lock), kept only when sent.
 // (B-2): `approval_wait_reason`, kept only when sent.
 function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
   if (!raw || typeof raw !== 'object') return null
@@ -116,7 +117,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     dispatchErrorCode: str(raw.dispatch?.error_code),
     // the failed AI call's short cause (`provider_capacity`, `provider_failed`, ...), kept only when sent.
     ...(str(raw.dispatch?.error_detail) ? { dispatchErrorDetail: str(raw.dispatch?.error_detail) } : {}),
-    // F138: the refused card AI's reason (`owner_no_project_access`, ...), kept only when sent.
+    // the refused card AI's reason (`owner_no_project_access`, ...), kept only when sent.
     ...(str(raw.dispatch?.start_failure?.reason) ? { startRefusalReason: str(raw.dispatch?.start_failure?.reason) } : {}),
     ...(typeof raw.awaiting_approval === 'boolean' ? { awaitingApproval: raw.awaiting_approval } : {}),
     ...('stage' in raw ? { stage: str(raw.stage) } : {}),
@@ -126,10 +127,10 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     // the card whose merge this one waits for (its node key), kept only when sent.
     ...('integration_blocked_by' in raw ? { integrationBlockedBy: str(raw.integration_blocked_by) } : {}),
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
-    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),     // F137
+    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
-    // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
+    // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
     ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
@@ -137,7 +138,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
-    // F57-5: the report section's policy rejections and "방침 미충족" mark, kept only when sent.
+    // the report section's policy rejections and "방침 미충족" mark, kept only when sent.
     ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
@@ -149,7 +150,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
 /** A count the server sent as a whole number of zero or more; null otherwise. */
 const count = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
 
-/** v02gui.0015 T2: the server's `uncarried_changes` -> UncarriedChanges, or null (none, or not its shape). */
+/** the server's `uncarried_changes` -> UncarriedChanges, or null (none, or not its shape). */
 export function toUncarriedChanges(raw: unknown): UncarriedChanges | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Raw
@@ -190,7 +191,7 @@ export function toCardDocuments(raw: unknown): FlowCanvasCardDocument[] {
 }
 
 // the top-level `run` block — its status keeps the run lock while the run read is
-// pending or failed. A block without a run id and status is no run. the earlier implementation: its `last_event_seq`, kept only when sent.
+// pending or failed. A block without a run id and status is no run. Its `last_event_seq`, kept only when sent.
 // and the run band's facts of the same read, each kept only when sent.
 function toRun(raw: Raw | null | undefined): FlowCanvasRun | null {
   if (!raw || typeof raw.run_id !== 'string' || typeof raw.status !== 'string') return null
@@ -223,7 +224,7 @@ function toRunBand(raw: Raw): Partial<FlowCanvasRun> {
   }
 }
 
-/** F116-5: a card's `line` block -> FlowCanvasNodeLine, or null (no line, or malformed). */
+/** a card's `line` block -> FlowCanvasNodeLine, or null (no line, or malformed). */
 export function toNodeLine(raw: unknown): FlowCanvasNodeLine | null {
   const value = raw as Raw | null
   const lineNo = count(value?.line_no)
@@ -231,7 +232,7 @@ export function toNodeLine(raw: unknown): FlowCanvasNodeLine | null {
   return { lineNo, suffix: str(value.suffix), head: value.head === true, pinned: value.pinned === true }
 }
 
-/** F116-5: the top-level `lines` block -> FlowCanvasLines, or null (none drawn, or malformed). */
+/** the top-level `lines` block -> FlowCanvasLines, or null (none drawn, or malformed). */
 export function toLines(raw: unknown): FlowCanvasLines | null {
   const value = raw as Raw | null
   if (!value || typeof value !== 'object' || !Array.isArray(value.lines)) return null
@@ -309,9 +310,9 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...(Array.isArray(raw.card_documents) ? { cardDocuments: toCardDocuments(raw.card_documents) } : {}),
     // kept only when sent (an older server sends none: no title edit, no version compare).
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
-    // flowgate.v02test.0077: the card's display ids, kept only when sent (null = no number yet).
+    // the card's display ids, kept only when sent (null = no number yet).
     ...('card_ref' in raw ? { cardRef: toCardRef(raw.card_ref) } : {}),
-    // F116-5: the card's line, kept only when sent.
+    // the card's line, kept only when sent.
     ...('line' in raw ? { line: toNodeLine(raw.line) } : {}),
     // A command card's summary, kept only when sent (null: the server could not read it).
     ...('commands' in raw ? { commands: toCommandsSummary(raw.commands) } : {}),
@@ -341,7 +342,7 @@ export function toCommandsSummary(raw: unknown): FlowCardCommandsSummary | null 
   }
 }
 
-/** flowgate.v02test.0077: `card_ref` -> FlowCardRef, or null (no number yet, or malformed). */
+/** `card_ref` -> FlowCardRef, or null (no number yet, or malformed). */
 export function toCardRef(raw: unknown): FlowCardRef | null {
   const value = raw as Raw | null
   if (!value || typeof value !== 'object') return null
@@ -370,7 +371,7 @@ function toEdge(raw: Raw): FlowCanvasEdge {
     target: String(raw.target),
     relation: str(raw.relation),
     editable: raw.editable === true,
-    // F116-5: the line the execution arrow carries, kept only when sent.
+    // the line the execution arrow carries, kept only when sent.
     ...('line_no' in raw ? { lineNo: num(raw.line_no) } : {}),
     ...(typeof raw.continues_line === 'boolean' ? { continuesLine: raw.continues_line } : {}),
   }
@@ -422,7 +423,7 @@ export function toFlowCanvas(raw: Raw): FlowCanvas {
     graph: toGraphBlock(raw.graph),
     // Absent from an older server's answer: the Canvas then says nothing about the run.
     ...('run' in raw ? { run: toRun(raw.run) } : {}),
-    // F116-5: the lines of the drawn definition, kept only when sent.
+    // the lines of the drawn definition, kept only when sent.
     ...('lines' in raw ? { lines: toLines(raw.lines) } : {}),
   }
 }
@@ -437,6 +438,15 @@ export function wrapError(error: unknown, fallback: string): Error {
   wrapped.status = status
   wrapped.network = network
   return wrapped
+}
+
+/** DELETE /api/v1/documents/{docId} - an orphan empty document card's Delete. A refusal rejects with the server's message. */
+export async function deleteFlowDocument(docId: string): Promise<void> {
+  try {
+    await deleteRequest(`/api/v1/documents/${encodeURIComponent(docId)}`)
+  } catch (error) {
+    throw wrapError(error, 'Failed to delete the document.')
+  }
 }
 
 const canvasPath = (flowId: string) => `/api/v1/flows/${encodeURIComponent(flowId)}/canvas`
@@ -608,9 +618,9 @@ export function toQuestionWait(value: unknown) {
     .map(item => ({ seq: item.seq as number, state: str(item.state) ?? 'pending', code: str(item.code), message: str(item.message) }))
 }
 
-/** F57-3 (0057 0001-R 4.3.2, Q-10): a node run's `question_state` — `ai_answering` / `awaiting_human`, else null. */
+/** a node run's `question_state` — `ai_answering` / `awaiting_human`, else null. */
 /**
- * F57-5 (0057 0001-R 3.3): a node run's `report_policy` — the report section's policy rejections of its attempt and
+ * a node run's `report_policy` — the report section's policy rejections of its attempt and
  * the "방침 미충족" mark. Null when not an object or it records nothing; a malformed reason row is skipped.
  */
 export function toReportPolicy(value: unknown): ReportPolicyRecord | null {

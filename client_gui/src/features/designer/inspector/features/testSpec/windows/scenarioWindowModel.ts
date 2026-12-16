@@ -1,13 +1,13 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, render, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
+import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useTestCard, type TestCardWindowKind } from '../useTestCard'
 import type { CasesPin } from '../testCardSession'
 import type { TsBase } from '@/features/documentWindow'
 
-// F81 case fields: title · content · procedure · expected · check (code | manual) · run command (code only).
+// case fields: title · content · procedure · expected · check (code | manual) · run command (code only).
 export const caseTextFields = ['title', 'content', 'procedure', 'expected', 'run_command'] as const
 export interface CaseDraft {
   docId: string | null
@@ -20,7 +20,7 @@ export interface CaseDraft {
   check: TestCaseCheck
   /** Kept as stored for a manual case; the window does not choose it. */
   checker: TestCaseChecker | null
-  /** F81: a code case's time limit in seconds (shown and edited only for a code case). */
+  /** a code case's time limit in seconds (shown and edited only for a code case). */
   timeout_sec: number
   /** The limit the window opened with: the case's own, else the one the server runs it with. */
   timeoutShown: number
@@ -28,7 +28,7 @@ export interface CaseDraft {
   pin: CasesPin | null
   pinState: 'idle' | 'loading' | 'failed'
 }
-/** Where a case's text or evidence window goes: beside the case window and never over it (F81 v8, T 1). */
+/** Where a case's text or evidence window goes: beside the case window and never over it. */
 export interface BesideSpot { x: number; width: number; moved: { x: number; width: number } | null }
 export const BESIDE = { gap: 12, margin: 8, width: 420, least: 280, caseLeast: 320 } as const
 export function besideSpot(caseWindow: { x: number; width: number }, viewportWidth: number): BesideSpot {
@@ -45,12 +45,26 @@ export function besideSpot(caseWindow: { x: number; width: number }, viewportWid
   const x = caseX + caseWidth + gap
   return { x, width: Math.max(least, Math.min(width, viewportWidth - margin - x)), moved: { x: caseX, width: caseWidth } }
 }
+/**
+ * the case window opened from a list row's 📎. Null while there is nothing to do yet (no request, another
+ * case's listing, still reading); else the request is done and these kinds open — every kind with files that is not
+ * open yet (none when the listing failed).
+ */
+export function evidenceToOpen(facts: {
+  requested: boolean; caseId: string | null; sourceCaseId: string | null; ready: boolean; failed: boolean
+  counts: Readonly<Record<TestEvidenceKind, number>>; open: readonly TestEvidenceKind[]
+}): TestEvidenceKind[] | null {
+  if (!facts.requested || !facts.caseId || facts.sourceCaseId !== facts.caseId) return null
+  if (facts.failed) return []
+  if (!facts.ready) return null
+  return (Object.keys(facts.counts) as TestEvidenceKind[]).filter(kind => facts.counts[kind] > 0 && !facts.open.includes(kind))
+}
 export function scenarioSnapshot(cases: readonly TestSpecCaseDetail[], title: string | null): string {
   return JSON.stringify([title, cases.map(testSpecCasePayload)])
 }
 /**
  * Whether the draft's pin is the very snapshot the draft was shown from (§2.15.3).
- * F81 8a: a scenario without a title of its own (the empty scenario before its first case) is shown with the
+ * a scenario without a title of its own (the empty scenario before its first case) is shown with the
  * document's title (the test view falls back to `doc_title`), while the structured read gives no title at all.
  * That pin is the same snapshot when its cases are; any other difference stays a conflict, never a rebase.
  */
@@ -64,15 +78,15 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
 }
 
 /**
- * F81: a code case's time limit — seconds, 1 to 30 minutes (server CASE_TIMEOUT_*). `default` is the value an existing case
+ * a code case's time limit — seconds, 1 to 30 minutes (server CASE_TIMEOUT_*). `default` is the value an existing case
  * opens with when it has neither its own limit nor the one the server runs it with (unchanged, 2 minutes).
  */
 export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
 /**
- * flowgate.v02test.0123 F123-3: the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
+ * the system's first time limit of a NEW code case (2 minutes, server CASE_TIMEOUT_DEFAULT). A new case starts at my own value
  * (`effective.code_case_timeout_sec` of /me/card-run-defaults) once read; this value only when that read fails.
  */
-export const NEW_CASE_TIMEOUT = 300
+export const NEW_CASE_TIMEOUT = 120
 /** The draft changed the case's time limit: the run uses the saved one, so it is saved first. */
 export function timeoutChanged(draft: CaseDraft): boolean {
   return draft.check === 'code' && draft.timeout_sec !== draft.timeoutShown
@@ -103,6 +117,17 @@ export function runChanged(draft: CaseDraft): boolean {
   return draft.check !== draft.original.check || draft.run_command !== shownCommand(draft.original)
 }
 
+/**
+ * The draft differs from the stored case in something [저장] writes (mergeCase): a text, the check, the checker,
+ * the command or the time limit. An unchanged draft has nothing to save — a save would only raise the scenario's
+ * revision and leave the results of the run on the old one.
+ */
+export function caseChanged(draft: CaseDraft): boolean {
+  if (caseTextFields.some(field => field !== 'run_command' && draft[field] !== (draft.original[field] ?? ''))) return true
+  if (draft.check === 'code') return runChanged(draft) || timeoutChanged(draft)
+  return draft.check !== draft.original.check || draft.checker !== draft.original.checker
+}
+
 export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null = null, runTimeout: number | null = null): CaseDraft {
   const original = testSpecCasePayload(item)
   const timeout = original.timeout_sec ?? runTimeout ?? CASE_TIMEOUT.default
@@ -111,7 +136,7 @@ export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCase
     procedure: original.procedure ?? '', expected: original.expected ?? '', run_command: shownCommand(original),
     check: original.check ?? 'manual', checker: original.checker, timeout_sec: timeout, timeoutShown: timeout, pin: null, pinState: 'idle' }
 }
-/** `timeout`: the first time limit (my effective code case time, F123-3); the system's first value when unknown. */
+/** `timeout`: the first time limit (my effective code case time); the system's first value when unknown. */
 export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null, timeout: number | null = null): CaseDraft {
   const first = typeof timeout === 'number' && Number.isSafeInteger(timeout) ? Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, timeout)) : NEW_CASE_TIMEOUT
   const ids = new Set(cases.map(c => c.caseId.replace(/-0+(\d)/, '-$1')))
@@ -137,7 +162,7 @@ export function addedCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft
  * Only displayed, changed fields are replaced; hidden fields and untouched nulls survive.
  * A changed command replaces the stored target: the command alone says what runs. A stored cwd is kept.
  * A case made manual sends no command (the server drops one left from before).
- * F81: a changed time limit is written on the case; an untouched one is sent as stored (none stays none).
+ * a changed time limit is written on the case; an untouched one is sent as stored (none stays none).
  */
 export function mergeCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return cases.map((item) => {

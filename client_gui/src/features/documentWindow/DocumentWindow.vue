@@ -29,7 +29,7 @@
       </span>
     </template>
     <template #actions>
-      <!-- flowgate.v02.0068 T#1 — [업로드][다운로드] │ before the copy / edit icon; hidden while minimized. -->
+      <!-- [업로드][다운로드] │ before the copy / edit icon; hidden while minimized. -->
       <DocumentIoGroup v-if="!win.minimized" :doc-id="ioDocId" :project-id="record?.projectId ?? chain[0]?.projectId" :group-id="record?.groupId ?? chain[0]?.groupId" :card="ioCard" />
       <span v-if="!editing" ref="copyTarget" class="document-window-copy-action" />
       <IconButton
@@ -106,8 +106,8 @@
             data-test="document-window-save-error"
             :data-key="saveErrorKey"
           >{{ t(saveErrorKey === 'file_exists_unrecorded' ? 'gui.document.bodyState.file_exists_unrecorded' : k(`error.${saveErrorKey}`)) }}</span>
-          <!-- flowgate.v02.0056 F1 — [닫기] closes the window from the editor (the same path as × / Esc: unsaved
-               text is asked about once). 0017-CH: [취소] · [저장] · [닫기] at the right end, the card memo window's
+          <!-- [닫기] closes the window from the editor (the same path as × / Esc: unsaved
+               text is asked about once). [취소] · [저장] · [닫기] at the right end, the card memo window's
                buttons (bordered [취소] / [닫기], blue [저장]); [취소] takes a soft amber tone (it drops the edit). -->
           <Button
             class="document-window-cancel"
@@ -135,7 +135,7 @@
       </div>
       <!-- (B3): the view's one action group, by the body's state (documentViewerActions) —
            unreadable: [복구]? [본문 다시 입력] [닫기]; readable or empty: [편집] [닫기]; not editable: [닫기].
-           flowgate.v02.0068 T#1: while an upload guards the document, [복구] · [본문 다시 입력] · [편집] are disabled. -->
+           while an upload guards the document, [복구] · [본문 다시 입력] · [편집] are disabled. -->
       <PermissionNote
         v-if="!editing && updateRefused"
         :project-id="record?.projectId ?? null"
@@ -191,11 +191,11 @@
 <script setup lang="ts">
 // one document's modeless window (ModelessShell, the Q&A window's look): the
 // title line is name · state dot · copy · minimize · close, the body is the document's view
-// (DocumentWindowBody → MD Viewer; the earlier implementation: a work plan / test scenario / test report its own view). The viewer
+// (DocumentWindowBody → MD Viewer; a work plan / test scenario / test report its own view). The viewer
 // footer's edit button turns the same window to a text editor of the body (the
 // frontmatter is kept aside and put back, as the v0.1 editor does); "저장" writes it with the v0.1
 // content save and goes back to the view, "취소" drops it. Unsaved text is asked about once — on "취소",
-// on close and on Esc. flowgate.v02.0056 F1: the editor bar also has [닫기] (0056 CH §5), the window's
+// on close and on Esc. The editor bar also has [Close], the window's
 // close by button — the same path as × and Esc, so the same question about unsaved text. A document whose file is not written yet opens empty and edits the same way.
 // The window follows the server: its document's events on the v0.2 project event hub
 // (useDocumentWindowEvents) read the body and the title line again, a reconnect reads both, and a second
@@ -206,15 +206,15 @@
 // follows the opened document's supersede chain (readDocumentChain) and the window then shows, edits and
 // saves the end of it (`win.shown`) — unless its editor holds unsaved text, which keeps its document until
 // it is saved or dropped. Two windows never show the same document (followDocumentWindow).
-// flowgate.v02.0068 T#1 — the header's [업로드][다운로드] (DocumentIoGroup) act on the document shown, or the one the
+// the header's [업로드][다운로드] (DocumentIoGroup) act on the document shown, or the one the
 // editor edits. The window registers its edit state with the registry (documentEditRegistry, L §2.11 / §2.13):
 // while its document is guarded by an upload, [편집] and [저장] are disabled and an open editor is read only; an
 // editor read pending when the guard starts is a late answer, and an editor read asked for during the guard waits
 // for its end; the upload's reflect reads the view's body, or a clean editor's frontmatter, base and text, from
 // the new stored body. The read starts in the same turn and the editor shows "불러오는 중" (no input, no save)
 // until it answers — also when the upload stopped waiting for it.
-// flowgate.v02.0070 T#4 (B4): an exact window (`win.exact`, the 「전환 전 문서」 link) reads only its own document — no
-// supersede chain, so the old id stays the shown one — and is read only: the footer has [닫기] alone (the T#3 rule
+// an exact window (`win.exact`, the 「Document before switch」 link) reads only its own document — no
+// supersede chain, so the old id stays the shown one — and is read only: the footer has [Close] alone (the rule
 // for a person who may not edit), the body diagnoses nothing to recover, and the editor never opens. Its opener's
 // part (`win.aside`) sits under the body.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -337,7 +337,7 @@ const updateRefused = computed(() => {
 })
 const liveDocId = computed(() => chain.value[chain.value.length - 1]?.docId ?? null)
 
-// F81-9: a TS document never shows a stored 「지시서」 role in its title (documentTitleShown), whoever opened it.
+// a TS document never shows a stored 「지시서」 role in its title (documentTitleShown), whoever opened it.
 const shownTitle = computed(() => documentTitleShown(record.value?.title, record.value?.typeCode, t(k('scenario_title'))))
 const title = computed(() => shownTitle.value || t(k('untitled')))
 const dot = computed(() => documentDot(record.value))
@@ -355,6 +355,8 @@ const loadReadErrorKey = ref<string | null>(null)
 const editDocId = ref(props.win.shown)
 /** An editor read was deferred for an upload guard: read once the guard ends (the editor shows "불러오는 중"). */
 const needReloadFlag = ref(false)
+/** An upload guard started on a clean editor: its text stays read only and is read again at the release. */
+const reloadAfterGuard = ref(false)
 let latestSequence = 0
 
 /** the session target's own read / revision route (card coordinates or the standalone doc_id). */
@@ -416,6 +418,7 @@ watch(draft, (value) => {
 
 function resetEditor(): void {
   needReloadFlag.value = false
+  reloadAfterGuard.value = false
   latestSequence += 1
   session.value = discardSession(session.value)
   draft.value = ''
@@ -445,6 +448,7 @@ async function loadEditor(): Promise<void> {
 async function readEditor(focus: boolean, adopt = true): Promise<'ok' | 'failed' | 'superseded'> {
   const docId = props.win.shown
   needReloadFlag.value = false
+  reloadAfterGuard.value = false
   if (!adopt) {
     const ctx = session.value.context
     if (!ctx) return 'superseded'
@@ -625,6 +629,7 @@ function reflect(docId: string): Promise<DocumentReflectResult> {
   }
   if (editing.value) {
     needReloadFlag.value = false
+    reloadAfterGuard.value = false
     return readEditor(false).then((result) => (result === 'superseded' ? 'skipped' : result))
   }
   body.value?.refresh({ docId: props.win.shown, revisionNo: null })
@@ -642,11 +647,12 @@ const unregisterEdit = registerDocumentEditEntry({
     // A surviving clean editor must read after release even if the Designer leaves during saving.
     // Its old text stays read-only until release starts the deferred read synchronously.
     if (!editing.value || dirty.value || hasUnresolvedRequest(session.value)) return
-    needReloadFlag.value = true
+    reloadAfterGuard.value = true
   },
   onRelease: () => {
-    if (!needReloadFlag.value || documentIoGuarded(ioDocId.value)) return
+    if (!(needReloadFlag.value || reloadAfterGuard.value) || documentIoGuarded(ioDocId.value)) return
     needReloadFlag.value = false
+    reloadAfterGuard.value = false
     if (!editing.value || dirty.value || hasUnresolvedRequest(session.value)) return
     void loadEditor()
   },

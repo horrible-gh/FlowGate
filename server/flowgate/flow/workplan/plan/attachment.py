@@ -107,7 +107,7 @@ def reference_status(doc_id: str, reference: Optional[dict]) -> dict:
 class PreInstructionAttachmentError(Exception):
     """A sequence item's pre-instruction attachment reference failed validation.
 
-    0554 T0014 §5: the hop must stop before the AI is invoked rather than run without it —
+    The hop must stop before the AI is invoked rather than run without it —
     unlike a stored step note, a bad reference here is never silently dropped.
     """
 
@@ -136,7 +136,7 @@ def resolve_pre_instruction(item: Optional[dict]) -> Optional[dict]:
     text = (item.get("pre_instruction_text") or "").strip() or None
     raw_json = item.get("pre_instruction_attachment_json")
     if db_wfseq.pre_instruction_attachment_json_malformed(raw_json):
-        # (review rej_01M334Z5Y72GK6BW finding 1): a non-empty column that
+        # A non-empty column that
         # cannot decode to a reference dict is a corrupted reference, not "no attachment".
         # decode_pre_instruction_attachment alone cannot tell the two apart (both return
         # None), which used to let this fall through to the text-only/no-instruction path
@@ -208,7 +208,7 @@ def _prepare_upload(doc_id: str, actor: Optional[dict]) -> tuple[dict, Path]:
             422, "WORK_PLAN_REQUIRED", "Pre-instruction attachments require a WorkPlan."
         )
     assert_mutable(doc, actor, "work plan pre-instruction attachment upload")
-    if registry_count(doc_id) + 1 > ATTACH_MAX_COUNT_PER_DOC:
+    if registry_count(doc_id, without_evidence=True) + 1 > ATTACH_MAX_COUNT_PER_DOC:
         raise AttachmentError(
             409, "ATTACHMENT_EXISTS",
             "This document already holds the maximum number of attachments.",

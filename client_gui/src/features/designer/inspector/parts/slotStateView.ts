@@ -33,7 +33,7 @@ export interface SlotStateInput {
 export interface SlotStateView {
   /**
    * badge: a text badge; empty: why the line has no document; blank: the line's document
-   * has no body yet (flowgate.v02.0070 T#4: "본문 비어 있음" in the same muted words as 문서 없음, so the two are told
+   * has no body yet ("Empty body" in the same muted words as "No document", so the two are told
    * apart in the line); none: nothing is drawn.
    */
   readonly kind: 'badge' | 'empty' | 'blank' | 'none'
@@ -61,12 +61,12 @@ export function slotStateTitle(state: SlotStateInput): string {
  * What the line draws for its state. `empty` wins: a line without a document shows `emptyText` (the common
  * wording when the caller gives none) as plain muted text. A state of a shown tone is a badge; `neutral`
  * and no state draw nothing.
- * flowgate.v02.0056 F2-2: a line whose document has no body (`blankText` given: "비어 있음") draws no badge, whatever
+ * a line whose document has no body (`blankText` given: "비어 있음") draws no badge, whatever
  * its state — an empty document asks to be written before anything else.
  * (CH) — and no words either: the row shows it by its shape (dashed frame, dim name, hollow
  * document icon); "비어 있음" is only the hover text.
  * (B4): a dashed line without words could not be told from a line without a document, so the
- * blank line now says "본문 비어 있음" where the badge would be (muted words, like 문서 없음); unreadable stays the ⚠.
+ * blank line now says "Body is empty" where the badge would be (muted words, like No document); unreadable stays the ⚠.
  */
 export function slotStateView(
   state: SlotStateInput | null | undefined,
@@ -86,7 +86,7 @@ export function slotStateView(
 /**
  * who writes a card line, when it is worth saying. Answers the message
  * key (under `gui.designer.inspector.slot.author.`) or null.
- * flowgate.v02.0056 (0017-CH) — no author is drawn: "지시 AI 또는 사람" was words the line does not need.
+ * no author is drawn: "지시 AI 또는 사람" was words the line does not need.
  */
 export const SLOT_AUTHORS_SHOWN: readonly string[] = []
 
@@ -94,7 +94,7 @@ export function slotAuthorKey(author: string | null | undefined): string | null 
   return author && SLOT_AUTHORS_SHOWN.includes(author) ? `gui.designer.inspector.slot.author.${author}` : null
 }
 
-// --- the earlier change F2-2 — the three states of a card line and its row actions --
+// --- the three states of a card line and its row actions --
 
 /**
  * A card line as the server sends it (the Canvas `card_documents` line; FlowGraphCardDocument): what decides its
@@ -132,7 +132,7 @@ export function slotFill(line: SlotCardLine | null | undefined): SlotFill {
 }
 
 /**
- * Card line slots [작성] writes (O3 §4-2 `slot`). The test card's 시나리오 line shares its instruction's document
+ * Card line slots [Create] writes (O3 §4-2 `slot`). The test card's Scenario line shares its instruction's document
  * (422 slot_shares_a_document), so it is written through the instruction line.
  */
 export const SLOT_WRITABLE_SLOTS: readonly string[] = ['requirement', 'delegation', 'plan', 'deploy', 'instruction', 'report']

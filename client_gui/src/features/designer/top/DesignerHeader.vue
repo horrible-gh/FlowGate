@@ -12,9 +12,9 @@
         <span class="designer-header-product" data-test="designer-header-product">{{ brandName }} <span>Designer</span></span>
       </div>
       <div class="designer-header-actions">
-        <!-- F57-3 (0057 0001-R 4.3.2, Q-9): while an AI works in a Flow of the project (an open Flow's run read: its
+        <!-- while an AI works in a Flow of the project (an open Flow's run read: its
              executions, or an AI holding a card's question; any Flow: the project-wide read every viewer gets) the bell
-             carries a progress mark — a spinning arc beside the "새 소식" colour, named in its label. -->
+             carries a progress mark — a spinning arc beside the "New activity" colour, named in its label. -->
         <button
           type="button"
           class="designer-header-btn is-icon"
@@ -58,7 +58,7 @@
           {{ code.toUpperCase() }}
         </button>
       </div>
-      <!-- The account menu is the shared core/auth AccountMenu (flowgate.v02test.0090 F90-40), also used by
+      <!-- The account menu is the shared core/auth AccountMenu, also used by
            the main screen Topbar; this Header only draws its trigger. -->
       <AccountMenu ref="accountMenu" menu-id="designer-account-menu">
         <template #trigger="{ attrs, toggle, openFromKey, initial, user: account }">
@@ -100,7 +100,7 @@ const props = withDefaults(
   defineProps<{ projectName?: string | null; notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null; flowActivity?: FlowAiActivity }>(),
   { projectName: null, notificationsOpen: false, notificationProjectId: null, notificationProject: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
 )
-// F148-3: the open tab's Project as `ToolHub · Designer`; with no Project the product name as before (`FlowGate Designer`).
+// the open tab's Project as `ToolHub · Designer`; with no Project the product name as before (`FlowGate Designer`).
 const brandName = computed(() => props.projectName ? `${props.projectName} ·` : PRODUCT_NAME)
 const badge = useNotificationBadge(() => props.notificationProjectId, () => props.notificationProject, () => props.notificationsOpen)
 const notificationAnchor = ref<HTMLElement | null>(null)
@@ -112,12 +112,12 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
-// F57-3 (Q-9): the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
-// not opened still shows its working AI and its "<card name> · Q 답변" rows (whoever may read the project sees them).
+// the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
+// not opened still shows its working AI and its "<card name> · Q Answer" rows (whoever may read the project sees them).
 const projectActivity = useProjectFlowActivity(() => props.notificationProjectId)
 const activity = computed(() => mergeFlowAiActivity(props.flowActivity, projectActivity.value,
   new Map(props.notificationProject?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])))
-// F57-3 (Q-9): the bell's name says an AI works in a Flow while the progress mark shows.
+// the bell's name says an AI works in a Flow while the progress mark shows.
 const bellLabel = computed(() => activity.value.active
   ? `${t('gui.designer.top.header.notifications')} · ${t('gui.designer.top.bell_ai_running')}`
   : t('gui.designer.top.header.notifications'))
@@ -239,7 +239,7 @@ function setLocale(code: DesignerLocale) {
 
 .designer-header-btn.has-unseen { color: var(--fg2-orange); }
 
-/* F57-3 (Q-9): an AI works in an open Flow — a small spinning arc at the bell's corner (static with reduced motion). */
+/* an AI works in an open Flow — a small spinning arc at the bell's corner (static with reduced motion). */
 .designer-header-btn.is-ai-running { position: relative; }
 .designer-header-progress {
   position: absolute;

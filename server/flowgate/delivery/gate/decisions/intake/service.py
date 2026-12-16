@@ -83,7 +83,7 @@ def _job_wire(job: Optional[dict]) -> Optional[dict]:
 
 
 def _answer(run_id: str, row: dict) -> dict:
-    """200 for a finished decision (rejected, succeeded, canceled, abandoned), 202 while it holds the gate. the earlier implementation: the
+    """200 for a finished decision (rejected, succeeded, canceled, abandoned), 202 while it holds the gate. the
     decision also tells what the common Git job actions may do with it (``recovery.flags``)."""
     from flowgate.delivery.gate.decisions import recovery
     row = repo.get(row["decision_id"]) or row

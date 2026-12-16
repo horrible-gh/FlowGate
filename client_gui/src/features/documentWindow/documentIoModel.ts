@@ -129,7 +129,7 @@ export interface DocumentIoView {
   readonly download: DocumentIoButtonView
 }
 
-/** Documents the server writes itself: no text edit or upload (F81-23: the test report too). */
+/** Documents the server writes itself: no text edit or upload (the test report too). */
 export const documentLockedType = (typeCode: string | null | undefined): boolean => ['TR2', 'TSR'].includes((typeCode ?? '').trim().toUpperCase())
 
 const editable = (record: DocumentInfo | null): boolean =>
@@ -152,7 +152,7 @@ function downloadReason(info: DocumentIoInfo, downloading: boolean): DocumentIoD
 }
 
 /**
- * flowgate.v02.0074 T#2 (D#1 §6.3 c) — a work plan's upload, which opens its window's [JSON 가져오기]: refused (DENIED, or
+ * a work plan's upload, which opens its window's [JSON 가져오기]: refused (DENIED, or
  * an upload refused with 403), locked (GONE, READY and not editable, or the opener's verdict read only / run locked),
  * Step windows holding edits, else usable. Locks inside an open window (an AI run, a read, a save) are the window's.
  */

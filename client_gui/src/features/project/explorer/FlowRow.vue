@@ -4,7 +4,7 @@
        the Designer's job, so nothing here touches the central workspace.
        The active (Designer-opened) state is row styling only — no badge or text
        ; ExplorerRowFrame draws it and exposes it as aria-current.
-       flowgate.v02test.0077: the Flow's number (`F77`) stands ahead of its name, dimmer, in a column as wide as the
+       the Flow's number (`F77`) stands ahead of its name, dimmer, in a column as wide as the
        Group's widest number, so every name starts at the same place; an archived Flow (only in an "아카이브 포함"
        tree) says 「아카이브」 after its name on top of the dimming. Hiding the number later = dropping the one span. -->
   <ExplorerRowFrame
@@ -29,11 +29,23 @@
     >{{ flow.label }}</span>
     <span class="row-label" data-test="project-explorer-label">{{ flow.name }}</span>
     <span v-if="flow.archived" class="row-archived" data-test="project-explorer-archived">{{ t('gui.designer.project_explorer.archived') }}</span>
-    <!-- F91-19: the tab's run / chat marks at the line's right end (mobile tree only). -->
+    <!-- the tab's run / chat marks at the line's right end (mobile tree only). -->
     <span v-if="activity" class="row-activity" data-test="project-explorer-flow-activity">
       <FlowRunMark v-if="activity.run" :state="activity.run" data-test="project-explorer-flow-run" :data-run-status="activity.run" />
       <FlowChatMark v-if="activity.chat" data-test="project-explorer-flow-chat" />
     </span>
+    <!-- the Flow's ⋯ at the line's very end, after the marks (mobile tree only). -->
+    <button
+      v-if="menu"
+      type="button"
+      class="row-menu"
+      tabindex="-1"
+      :aria-label="t('gui.designer.project_explorer.flow_menu')"
+      aria-haspopup="menu"
+      data-test="project-explorer-flow-menu"
+      @click.stop="emit('menu', $event)"
+      @dblclick.stop
+    >⋯</button>
   </ExplorerRowFrame>
 </template>
 
@@ -50,15 +62,19 @@ defineProps<{
   flow: ExplorerFlow
   selected: boolean
   active: boolean
-  /** The Group's widest Flow number in characters (flowgate.v02test.0077); 0 / absent = the number's own width. */
+  /** The Group's widest Flow number in characters; 0 / absent = the number's own width. */
   labelWidth?: number
-  /** F91-19: the Flow's run / chat marks; null / absent = none. */
+  /** the Flow's run / chat marks; null / absent = none. */
   activity?: FlowActivityMark | null
+  /** a ⋯ button at the line's end; absent = none. */
+  menu?: boolean
 }>()
 
 const emit = defineEmits<{
   select: [flow: ExplorerFlow]
   activate: [flow: ExplorerFlow]
+  /** The ⋯ button was clicked (the click event, its target is the button). */
+  menu: [event: MouseEvent]
 }>()
 
 const { t } = useI18n()
@@ -109,5 +125,46 @@ const { t } = useI18n()
   align-items: center;
   gap: 6px;
   margin-left: auto;
+}
+
+/* A fixed 32px cell (44px to touch) at the very end, so the marks never move it. */
+.row-menu {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fg2-control-radius-sm);
+  background: transparent;
+  color: var(--fg2-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.row-activity + .row-menu {
+  margin-left: 0;
+}
+
+.row-menu::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.row-menu:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fg2-text);
+}
+
+.row-menu:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
 }
 </style>

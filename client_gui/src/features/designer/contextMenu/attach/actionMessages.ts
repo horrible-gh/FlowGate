@@ -33,7 +33,7 @@ const ko = {
   },
   dispose: {
     title: '플로우 삭제', submit: '삭제', reason: '삭제 사유', reasonRequired: '사유를 입력해야 삭제할 수 있습니다.',
-    // v02gui.0029 (0003-CH): the confirm's sentence, its two points, the input's placeholder and the reason chips.
+    // the confirm's sentence, its two points, the input's placeholder and the reason chips.
     lead: '이 플로우를 목록에서 제거합니다.', placeholder: '왜 삭제하는지 적어 주세요. 기록에 남습니다.',
     points: { kept: '기록은 그대로 남습니다.', hidden: '플로우 목록에서는 더 이상 보이지 않습니다.' },
     chips: { duplicate: '중복', test: '테스트용', unused: '더 이상 안 씀', mistake: '잘못 만듦' },
@@ -42,7 +42,7 @@ const ko = {
     title: '그룹 아카이브', submit: '아카이브', note: '기록은 보존하고 기본 목록에서 숨깁니다.',
     hint: '안의 플로우·문서·실행 기록·Git은 그대로 남습니다. "아카이브 포함"을 켜면 다시 보이고, 그룹 메뉴의 그룹 복원으로 되돌릴 수 있습니다.',
     server: { already: '이미 아카이브된 그룹입니다.' },
-    // 0016-CH option B: the confirm's point list (the hint above, one line each).
+    // the confirm's point list (the hint above, one line each).
     points: {
       kept: '안의 플로우·문서·실행 기록·Git은 그대로 남습니다.',
       visible: '"아카이브 포함"을 켜면 다시 보입니다.',

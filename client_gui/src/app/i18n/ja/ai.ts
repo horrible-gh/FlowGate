@@ -67,7 +67,7 @@ export default {
       command_auto: '組み立て値',
       command_edited: '手動編集',
       command_custom: '手動入力',
-      // v02test.0108 F108-4: モデル構成カードと 1 行のコマンドプレビュー。
+      // モデル構成カードと 1 行のコマンドプレビュー。
       group_model: 'モデル構成',
       command_preview: 'コマンドプレビュー',
       command_edit: '手動で編集',
@@ -93,7 +93,7 @@ export default {
       repeat_max: '最大反復回数',
       title_ai: 'タイトル生成AI',
       title_ai_off: 'オフ',
-      // v02test.0089: system values on the AI management screen, my own values in the My AI window.
+      // system values on the AI management screen, my own values in the My AI window.
       my_repeat_max_hint: 'レビュー / 再開など反復型選択肢の自分の上限',
       my_repeat_reset: 'デフォルトに戻す',
       title_ai_answered: '回答したAIのまま',
@@ -138,7 +138,7 @@ export default {
       count_split: 'システム {system} 件・マイ AI {mine} 件',
       fallback_order_changed: 'システムのフォールバック順序も変更されました。',
       my_default: 'マイ既定 AI に設定',
-      // flowgate.v02test.0096 — 📌 pins an AI to the top of the AI picker (자주 쓰는 AI).
+      // 📌 pins an AI to the top of the AI picker (Frequently used AI).
       pin: 'よく使う AI に固定',
       unpin: '固定を解除',
       pin_aria: '{name} を固定',

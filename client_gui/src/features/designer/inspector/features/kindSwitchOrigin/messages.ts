@@ -1,4 +1,4 @@
-// flowgate.v02.0064 T#4 rework — the 「전환 전 문서」 link, merged under `gui.inspector.kindSwitchOrigin` (D#1 §5.5).
+// the 「전환 전 문서」 link, merged under `gui.inspector.kindSwitchOrigin` (D#1 §5.5).
 export default {
   ko: {
     converted_from: '전환 전 문서: {doc}',

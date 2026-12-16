@@ -1,4 +1,4 @@
-"""The one access judgment: ``can(user, target, permission_id)`` (design 0004-D §2.2).
+"""The one access judgment: ``can(user, target, permission_id)``.
 
 The scope of a permission ID is its first word:
 

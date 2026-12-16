@@ -1,0 +1,3 @@
+# The root packaging rule `parts/` must not hide the specs of the Inspector's parts folder (they sit in the folder of the
+# same path as their source, `src/features/designer/inspector/parts`). Not a spec; the test tree rules leave hidden files out.
+!/parts/

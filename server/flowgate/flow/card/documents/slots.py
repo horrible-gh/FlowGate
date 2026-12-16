@@ -4,7 +4,7 @@ Every card placed on the Designer owns a fixed set of document lines ("slots"). 
 a node has and which document type fills each one. A line is written by a person (``human``: the
 draft is opened and written), filled by a run (``run``: created empty, the run's result takes
 its place), or — the instruction of a research / work / apply / design / custom card — written by the
-card's instruction AI or a person (``instruction_ai_or_human``, the earlier change the earlier implementation: the card run writes
+card's instruction AI or a person (``instruction_ai_or_human``, the card run writes
 the instruction when its body is empty and keeps a written one). The other modules create, bind and remove
 the documents; nothing here touches storage.
 
@@ -20,7 +20,7 @@ the card approval approves the documents of a card's approval lines
 (``approval_slots``): the instruction then the report of a research / work / apply / design / custom /
 test card (N + NR, T + TR, T2 + TR2, DS + design, TS + TSR), the requirement of R / B and the plan of WP.
 The record-only lines (AI delegation, deploy) are excluded. A test card approves its
-scenario (TS), then its report (TSR). F172-2: a test card run in one stage approves its report once and the
+scenario (TS), then its report (TSR). a test card run in one stage approves its report once and the
 scenario that run used is recorded approved with it (``decisions._targets``).
 """
 from __future__ import annotations
@@ -64,7 +64,7 @@ BRIEF_DOC_TYPE = "T"
 # Stored next to a test card's ``instruction`` when that value is saved for the brief. Without it a stored value is
 # the earlier one, whose ``omit`` left out the scenario stage.
 BRIEF_SETTING = "instruction_brief"
-# F172-2: a test card setting (true / false, default false). True keeps the scenario review and approval before the test run.
+# A test card setting (true / false, default false). True keeps the scenario review and approval before the test run.
 PRE_APPROVAL_SETTING = "scenario_pre_approval"
 # Instruction / report pair of each document node type (v0.1 AUTO_REPORT_MAP and DS -> design).
 _PAIRS = {
@@ -121,7 +121,7 @@ def scenario_omitted(stored: Optional[dict]) -> bool:
 
 
 def scenario_stage(stored: Optional[dict]) -> bool:
-    """F172-2: a test card runs a separate scenario stage (scenario review and approval before its test run) only with
+    """A test card runs a separate scenario stage (scenario review and approval before its test run) only with
     ``scenario_pre_approval`` true. Otherwise one result stage writes (or takes) the scenario and runs it."""
     stored = stored or {}
     return stored.get(PRE_APPROVAL_SETTING) is True and not scenario_omitted(stored)

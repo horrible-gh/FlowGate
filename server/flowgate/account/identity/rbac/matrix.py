@@ -1,4 +1,4 @@
-"""Who may do what: the access tables of the grant migration (design 0004-D §7.3).
+"""Who may do what: the access tables of the grant migration.
 
 Two scopes, one function each, three tables:
 

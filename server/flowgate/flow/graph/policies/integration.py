@@ -6,7 +6,7 @@ completion, rejection_path, report_pair and gate_node are registered through ``r
 Multiple starts remain undecided; ordinary linear/fork/join runs have all required slots.
 
 gate_node = ``human_confirm_v1`` (``gate``), the same implementation version in
-the validator and the run registry. A new run snapshots it; a run already stored keeps its own snapshot. the earlier implementation: the
+the validator and the run registry. A new run snapshots it; a run already stored keeps its own snapshot. the
 ``gate_publish`` executor (``gate_decisions.publish``) is installed with it.
 
 The registries only add, so there is no ``unregister``; registering again is a no-op.

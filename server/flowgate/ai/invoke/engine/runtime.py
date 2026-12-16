@@ -16,14 +16,8 @@ Deliberately NOT here: how a run is admitted, executed, judged, finalized
 or continued. This module answers "what does this process currently hold?", nothing
 about what to do with it.
 
-── Why the registry is still read through the shim ────────────────────────────────────
-The mutable registry objects are DEFINED here, but roughly thirty existing tests reset
-them with a whole-object `monkeypatch.setattr(<ai_invoke_service alias>, "_runs", {...})`
-reassignment. A plain module-global read here would keep pointing at the pre-patch dict
-and silently stop observing the test's registry (confirmed by an actual failure when a
-plain alias was tried in 0501 T3). Every accessor below therefore reaches the CURRENT
-attribute on the compatibility shim at call time -- `_svc()._runs` -- which is the same
-object this module created until a test replaces it.
+Read the mutable registry through `_svc()._runs` at call time. Tests can replace
+the entire registry on the service, which would leave a local alias stale.
 """
 
 from __future__ import annotations
@@ -61,7 +55,7 @@ logger = logging.getLogger("flowgate.ai.invoke.service")
 
 
 class _AppFileLogForwarder(logging.Handler):
-    """Hand this channel's WARNING+ records to the app's file log (0504 NR0003 §8 F3).
+    """Hand this channel's WARNING+ records to the app's file log.
 
     ``config.py`` gives ``logger.json`` to LogAssist, which attaches its timed file handler
     (``logs/default.log``) to ITS OWN logger, not to the root (route_logging.get_logger,
@@ -162,7 +156,7 @@ ORACLE_SETTLE_SEC = _oracle_settle_sec(os.environ.get("FLOWGATE_ORACLE_SETTLE_SE
 
 CONCURRENT_RUNS_PER_GROUP = 1
 
-# ── the earlier implementation: no-output retry, hop budget, stop codes ───────────────────
+# ── no-output retry, hop budget, stop codes ───────────────────
 # the hop loop only ever moved FORWARD ("a document was registered"); a hop that
 # ran, produced nothing and exited 0 fell straight out of the loop with no retry, no record
 # and no signal. These parameters bound the retry branch that closes that hole.
@@ -184,19 +178,11 @@ STEP_TIMEOUT_MAX_SEC = 14400
 
 NO_OUTPUT_MAX_ATTEMPTS = 2       # per hop: the first attempt + exactly ONE no-output retry on the SAME provider
 
-# flowgate.default.0443 T0002 (R0001): ContinuousWorkDialog's 기본 설정 탭 "재시작 횟수"
-# select — the no-output retry count is now a per-run pick instead of the fixed constant
-# above. -1 is the "될 때까지" sentinel (unlimited attempts); 0..N (N = the configured
-# ceiling, the earlier change the earlier implementation) are restart counts (RESTARTS, not total attempts —
-# total = restarts + 1). Default matches the constant's pre-existing behavior exactly:
-# 1 restart == NO_OUTPUT_MAX_ATTEMPTS(2) total attempts.
-#
-# turned the fixed tuple into this function in
-# ai_invoke_service.py's parameter block. That block IS runtime.py now, so the function
-# lands here — same body, same SSOT call, one address further in.
+# The dialog selects a per-run restart count: -1 means unlimited; 0..N means
+# restarts, not total attempts (total attempts = restarts + 1). The default
+# is one restart, matching NO_OUTPUT_MAX_ATTEMPTS.
 def restart_max_attempts_choices(user_id=None) -> tuple[int, ...]:
-    """The dialog's selectable "재시작 횟수" set. SSOT is ai_execution_policy_service
-    — this used to be the fixed tuple ."""
+    """Return selectable restart counts from ai_execution_policy_service."""
     return ai_execution_policy_service.repeat_count_choices(allow_zero=True, user_id=user_id)
 
 RESTART_MAX_ATTEMPTS_DEFAULT = 1
@@ -209,7 +195,7 @@ RUN_LIST_LIMIT_DEFAULT = 20      # GET /ai-invoke/runs default page size
 
 RUN_LIST_LIMIT_MAX = 100         # GET /ai-invoke/runs clamp ceiling
 
-# ── the earlier implementation: no-progress threshold vs. absolute ceiling ────────────────
+# ── no-progress threshold vs. absolute ceiling ────────────────
 # made the budget above choosable; the review then measured what it is actually
 # spent on — hops still registering documents when the hour ran out, and workers that
 # had been dead for fifty minutes when it did. One number cannot separate those two,
@@ -232,11 +218,11 @@ STALL_POLL_INTERVAL_SEC = 15                 # watchdog tick: short, finite, bou
 # needs more than one tick length to come back and be joined.
 STALL_WATCHDOG_JOIN_SEC = 40
 
-# ── 0414 L0008 §1: the [검수] gate's parameters and its seven stop codes ──────────────
+# ── the review gate's parameters and its seven stop codes ──────────────
 # Nothing about a review round is STORED. Rounds used, "which stage is running", whether a
 # rejection already happened — all of it is re-derived from document_reviews plus the
-# document's revision_no/doc_review_status on every read (§2.3), which is what makes a
-# restart, a cold [이어서 진행] and an in-flight hop boundary all agree for free.
+# document's revision_no/doc_review_status on every read, which is what makes a
+# restart, a cold resume and an in-flight hop boundary all agree for free.
 # retired the frozen REVIEW_COUNT_VALUES literal that stood
 # here: resolve_review_count reads the same live SSOT the write path validates against
 # (ai_execution_policy_service.repeat_count_choices), so there is no second ceiling to
@@ -271,8 +257,8 @@ REWORK_HOP_KIND = "rework"
 CHAIN_MEMBER_HOP_KINDS = frozenset({REVIEW_HOP_KIND, REWORK_HOP_KIND})
 
 # `review_hold` is deliberately NOT reused: that name already belongs to
-# [AI 검토 모드]'s stop, and a reviewer's `hold` VERDICT is a different event.
-# + the the earlier implementation rejection: the gate no longer stops on a round COUNT at all.
+# AI review mode's stop, and a reviewer's `hold` VERDICT is a different event.
+# + the earlier implementation rejection: the gate no longer stops on a round COUNT at all.
 # A finite budget cannot be "exhausted" (its last round is reworked and then the step
 # advances), and -1 has no ceiling left to reach. BOTH codes stay because chains parked
 # before those changes still carry them, and their cards must keep rendering the same
@@ -612,7 +598,7 @@ _group_resume_locks: dict[str, threading.Lock] = {}
 
 _group_resume_locks_guard = threading.Lock()
 
-# (Q153 opt-1): per-hop worker RE-SPAWN for unmanned continuous chains.
+# Per-hop worker RE-SPAWN for unmanned continuous chains.
 # The reject cause was that an uninterrupted continuous chain spawns ONE worker (one
 # provider process) that self-continues through every hop via next_token, so every
 # document was written by hop-1's provider (all three "Anthropic Claude Sonnet 5"). The
@@ -660,7 +646,7 @@ _HANDOFF_ALLOWED_FROM = {
 
 
 class HandoffGate:
-    """One run's PENDING/SEALED/OPEN/ABORT marker (T0009 §10)."""
+    """One run's PENDING/SEALED/OPEN/ABORT marker."""
 
     __slots__ = ("_lock", "_cond", "_state")
 
@@ -728,7 +714,7 @@ PROBE_CANCELLED = "cancelled"
 PROBE_TRANSPORT_FAILED = "transport_failed"
 PROBE_LAUNCH_FAILED = "provider_launch_failed"
 PROBE_EXECUTION_FAILED = "execution_failed"
-# API-only failure causes (F130 FR-3): the endpoint answered, and its HTTP status says why.
+# API-only failure causes: the endpoint answered, and its HTTP status says why.
 PROBE_AUTH_FAILED = "auth_failed"
 PROBE_ENDPOINT_NOT_FOUND = "endpoint_not_found"
 PROBE_MODEL_NOT_FOUND = "model_not_found"
@@ -875,7 +861,7 @@ def _manifest_for(project_id: str, run_id: str, scratch: Path, execution_nonce: 
 
 
 class ScratchPathConflict(FileExistsError):
-    """flowgate.v02.0140 T0004 T#1: this run's scratch directory already exists.
+    """This run's scratch directory already exists.
 
     The exclusive ``mkdir`` refused a path some other execution created (a retained folder
     of a run that held the same id, or a concurrent creator). Nothing of that folder is
@@ -1561,8 +1547,7 @@ def _redact_secrets(text: Optional[str], known_tokens: Optional[Iterable[str]] =
 
 
 def _note_issued_raw_token(run: dict, token: Optional[str]) -> None:
-    """Remember every raw task token this run has handed a provider process (the earlier implementation
-    §3.2.3), so a later `_redact_secrets` call can scrub an unlabeled echo of it.
+    """Remember every raw task token this run has handed a provider process, so a later `_redact_secrets` call can scrub an unlabeled echo of it.
 
     Deliberately NOT one of the explicit fields `_persist_run_record`/`finished_payload`
     copy out of `run` — both build their own whitelisted dicts rather than serializing
@@ -1582,7 +1567,7 @@ def _note_issued_prompt(run: dict, mention: Optional[str]) -> None:
     initial one and each reissued retry's, mirroring
     `_note_issued_raw_token`. A rotated-out EARLIER attempt's own prompt can still be the
     thing echoed into ITS archived `fallback_history` detail, so redacting only the
-    CURRENT `run["mention"]` (which a reissue overwrites in place, the earlier implementation) would miss it —
+    CURRENT `run["mention"]` (which a reissue overwrites in place) would miss it —
     same rotation problem the raw-token set already solves. Process-memory-only, same as
     the token set: never one of `_persist_run_record`/`finished_payload`'s explicit fields.
     """
@@ -1640,17 +1625,8 @@ def _svc():
 def _absolute_cap_sec() -> int:
     """The run's hard ceiling, in seconds.
 
-    Deliberately RUN_TIMEOUT_CAP_SEC itself, read at CALL time instead of copied into
-    a second four-hour literal: that constant is already four hours, already the roof
-    of the per-document formula and already what a `target_to_end` run gets, so a
-    duplicate could only drift away from it. Reading it through a function is also
-    what keeps `test_ai_invoke_0187.py::TestForcedKill` honest — it shortens the cap to
-    one second to prove the timeout path, and a bound-at-import alias would have
-    silently ignored it.
-
-    T6 moved this off `worker.py` onto `runtime.py`: `admission.py`, `finalize.py` and
-    `provider_cli.py` all need the same ceiling, and none of them may import `worker`
-    without closing a cycle back through `chain`/`finalize`.
+    Admission, finalization, and the CLI watchdog share the same ceiling.
+    Resolve it at call time so a test can shorten the timeout for a single run.
     """
     return _svc().RUN_TIMEOUT_CAP_SEC
 
@@ -1711,6 +1687,98 @@ def record_run_write_plan(run_id: str, write_plan: dict) -> bool:
     from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     return db_runs.set_write_plan(run_id, write_plan)
+
+
+# The progress signal name a test_run hop's own evidence upload / result record shows up
+# under in `last_progress_signal` and `stall_basis`.
+TEST_RECORD_SIGNAL = "test_record"
+
+
+def progress_window_lock():
+    """The one lock that orders a no-progress verdict against a progress record.
+
+    ``note_test_record_progress`` moves ``stall_anchor_mono`` from a request thread, not
+    from the watchdog that judges it. Both the CLI watchdog's kill claim and the remote
+    watch's no-progress verdict re-read the anchor (``no_progress_due``) and mark
+    ``watchdog_kill`` while holding this lock, and the record checks ``watchdog_kill``
+    under it too. So a record either lands first and is seen by the verdict, or lands
+    after a verdict already made and credits nothing. It is ``_runs_lock`` itself (a
+    plain Lock): never call a verdict while already holding it.
+    """
+    return _svc()._runs_lock
+
+
+def no_progress_due(run: dict, now: float) -> bool:
+    """Has *run*'s current no-progress window run out at *now*? Reads the LATEST anchor.
+
+    A verdict taken from an anchor read earlier is stale the moment a progress record
+    lands; callers that turn this answer into a stop hold ``progress_window_lock()``
+    across this check and the claim.
+    """
+    timeout = run.get("timeout_sec")
+    if timeout is None:
+        return False
+    anchor = run.get("stall_anchor_mono")
+    if anchor is None:
+        anchor = run.get("started_mono")
+    if anchor is None:
+        return False
+    return now - anchor >= float(timeout)
+
+
+def note_test_record_progress(token: Optional[dict], ts_id: str, kind: str) -> bool:
+    """Credit a SUCCESSFUL evidence upload / result record as progress of its test_run run.
+
+    Neither request moves a signal the no-progress watchdog watches: evidence is a file
+    row on the TS (no new document seq), and a result record or overall comment updates
+    the TS/TSR records in place (no worktree path changes). A card AI busy recording its
+    results was therefore ended as ``no_progress``. The caller only gets here after the
+    request succeeded -- a refused or failed (4xx/5xx) request is never credited.
+
+    Bound exactly: a worker token (never a user session, never a chat) with action scope
+    ``test_run`` on *ts_id*, and the live run whose token it is, still on that same
+    test_run hop of that TS. Anything else is ignored. Only the no-progress window moves
+    -- the same ``stall_anchor_mono`` both the CLI watchdog and the remote watch compare
+    against; the threshold, the absolute ceiling and every other run stay as they were.
+    Returns whether a run was credited.
+    """
+    if not token or token.get("_is_user_jwt") or token.get("action_scope") != "test_run":
+        return False
+    token_id = token.get("token_id")
+    if not token_id or not ts_id or token.get("doc_ref") != ts_id:
+        return False
+    from flowgate.infra.db.connection import now_iso
+    svc = _svc()
+    # The same lock a no-progress verdict holds while it re-reads the anchor and claims
+    # the stop (``progress_window_lock``): a record never slips in between the two.
+    with progress_window_lock():
+        for run in svc._runs.values():
+            if run.get("status") == "finished" or run.get("chat_timeout_policy"):
+                continue
+            if token_id not in (run.get("current_token_id"), run.get("token_id")):
+                continue
+            hop = run.get("register_context") or {}
+            if (hop.get("action", run.get("action_scope")) != "test_run"
+                    or hop.get("doc", run.get("doc_ref")) != ts_id):
+                return False
+            if run.get("watchdog_kill") is not None:
+                # This attempt's stop was already decided (no_progress / absolute_cap)
+                # before this record landed: moving the anchor now would only make the
+                # diagnostics contradict the verdict.
+                return False
+            now, at = svc._now_mono(), now_iso()
+            run["last_test_record_progress"] = {"at": at, "kind": TEST_RECORD_SIGNAL, "record": kind}
+            run["stall_anchor_mono"] = now
+            run["last_progress_mono"] = now
+            run["last_progress_at"] = at
+            run["last_progress_signal"] = TEST_RECORD_SIGNAL
+            run["stall_basis"] = TEST_RECORD_SIGNAL
+            run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
+            run["last_activity_at"] = at
+            run["last_activity_signal"] = TEST_RECORD_SIGNAL
+            run["activity_observations"] = int(run.get("activity_observations") or 0) + 1
+            return True
+    return False
 
 
 def is_run_live(run_id: str) -> bool:

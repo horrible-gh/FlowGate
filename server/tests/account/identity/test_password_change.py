@@ -3,6 +3,7 @@ import pytest
 from passlib.context import CryptContext
 
 from flowgate.account.identity.auth import jwt_service, password
+from testkit import seed
 
 NEW_PASSWORD = "Brand-New-Passw0rd!"
 # Password policy table: the password and a fragment of each violation message it must get, in order.
@@ -93,6 +94,43 @@ def test_a_temporary_password_is_replaced_without_the_current_one(client, anon_c
     assert api_client().post("/auth/login", json={"username": person["username"], "password": NEW_PASSWORD}).json()["first_login_required"] is False
 
 
+def sign_in_with_temporary_password(client, anon_client) -> dict:
+    person = create_with_temporary_password(client)
+    signed_in = anon_client.post("/auth/login", json={"username": person["username"], "password": person["password"]})
+    anon_client.token = signed_in.json()["access_token"]
+    return signed_in.json()
+
+
+def test_a_temporary_password_is_refused_everywhere_but_the_change_me_and_logout(client, anon_client):
+    sign_in_with_temporary_password(client, anon_client)
+
+    refused = [anon_client.get("/auth/sessions"), anon_client.get("/api/v1/me/backup-codes"), anon_client.get("/api/v1/projects")]
+    me = anon_client.get("/auth/me")
+
+    assert [(response.status_code, response.json()) for response in refused] == [(403, {"detail": "password_change_required"})] * 3
+    assert me.status_code == 200 and me.json()["first_login_required"] is True
+
+
+def test_a_temporary_password_can_sign_out(client, anon_client):
+    signed_in = sign_in_with_temporary_password(client, anon_client)
+
+    response = anon_client.post("/auth/logout", json={"refresh_token": signed_in["refresh_token"]})
+
+    assert response.status_code == 200
+    assert anon_client.get("/auth/me").status_code == 401
+
+
+def test_every_route_answers_again_after_the_temporary_password_is_changed(client, anon_client):
+    sign_in_with_temporary_password(client, anon_client)
+
+    response = anon_client.post("/auth/password/change", json={"new_password": NEW_PASSWORD})
+
+    assert response.status_code == 200
+    assert anon_client.get("/auth/sessions").status_code == 200
+    assert anon_client.get("/api/v1/me/backup-codes").status_code == 200
+    assert anon_client.get("/api/v1/projects").status_code == 200
+
+
 def test_change_without_the_current_password_is_refused(user_client, anon_client, api_client, user):
     other_client = api_client(user)
 
@@ -165,3 +203,48 @@ def test_change_without_a_token_is_refused(anon_client):
     response = anon_client.post("/auth/password/change", json={"new_password": NEW_PASSWORD})
 
     assert response.status_code == 401
+
+
+def test_a_temporary_password_cannot_be_kept_as_the_new_one(client, anon_client, api_client):
+    person = create_with_temporary_password(client)
+    signed_in = anon_client.post("/auth/login", json={"username": person["username"], "password": person["password"]})
+    anon_client.token = signed_in.json()["access_token"]
+
+    response = anon_client.post("/auth/password/change", json={"new_password": person["password"]})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "same_as_current"}
+    assert anon_client.get("/auth/me").json()["first_login_required"] is True
+    assert api_client().post("/auth/login", json={"username": person["username"], "password": person["password"]}).json()["first_login_required"] is True
+
+
+@pytest.fixture
+def document(admin_user):
+    return seed.documents.create_document(seed.flows.create_flow(seed.projects.create_project(admin_user)), admin_user, type_code="TR")
+
+
+def test_a_temporary_password_is_refused_on_the_routes_that_authenticate_without_a_route_dependency(client, anon_client, document):
+    sign_in_with_temporary_password(client, anon_client)
+
+    refused = [
+        anon_client.get(f"/api/v1/projects/{document['project_id']}/dashboard/summary"),
+        anon_client.get(f"/api/v1/q/{document['doc_id']}/search?q=invoices"),
+        anon_client.get("/api/v1/events/stream", params={"token": anon_client.token}),
+    ]
+
+    assert [(response.status_code, response.json()) for response in refused] == [(403, {"detail": "password_change_required"})] * 3
+
+
+def test_the_routes_without_a_route_dependency_still_answer_a_user_a_worker_token_and_an_agent(client, api_client, admin_user, document, monkeypatch):
+    from testkit.seed import ai_agents as agent_seed
+
+    monkeypatch.setenv("FLOWGATE_AGENT_PEPPER", "test-only-pepper")
+    monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", "primary")
+    worker = seed.tokens.issue_worker_token(document, admin_user)
+
+    dashboard = client.get(f"/api/v1/projects/{document['project_id']}/dashboard/summary")
+    by_user = client.get(f"/api/v1/q/{document['doc_id']}/search?q=invoices")
+    by_worker = api_client(token=worker["raw_token"]).get(f"/api/v1/q/{document['doc_id']}/search?q=invoices")
+    by_agent = api_client(token=agent_seed.registered()["credential"]).post("/api/v1/agent/jobs/claim", json={})
+
+    assert [dashboard.status_code, by_user.status_code, by_worker.status_code, by_agent.status_code] == [200, 200, 200, 204]

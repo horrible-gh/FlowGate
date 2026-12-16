@@ -68,7 +68,7 @@ _RUN_ID_COLLISION_COPY = {
 
 # the invoke path unifies every handoff-gate loss (claim-less open
 # failure, seal() failure, post-commit open() failure, and a commit that raises or comes
-# back ALREADY_CLEARED) behind this one code -- unlike the copy path (§9), which has three
+# Back ALREADY_CLEARED) behind this one code -- unlike the copy path, which has three
 # distinct codes for its own three outcomes.
 _GATE_LOST_MESSAGE = (
     "The AI run's handoff gate could not be opened before its worker started; "
@@ -77,13 +77,12 @@ _GATE_LOST_MESSAGE = (
 
 
 def _abort_handoff(run: dict, reason: str) -> None:
-    """cleanup: gate abort, ``_runs`` removal, lease release, CH token revoke.
+    """Cleanup: gate abort, ``_runs`` removal, lease release, CH token revoke.
 
     Called ONLY by whichever side's ``HandoffGate.abort()`` call actually won the CAS
     -- never speculatively by the loser of a race, so this does not need
     to defend against being invoked twice by the SAME lost handoff. It is still written
-    defensively idempotent (§10.2 "must be idempotent because both watchdog
-    and admission can call it"): every step here already tolerates being re-run (``dict.pop`` with
+    defensively idempotent because both watchdog and admission can call it: every step here already tolerates being re-run (``dict.pop`` with
     a default, ``token_service.revoke`` is its own idempotent no-op on an already-revoked
     token, and ``HandoffGate.abort()`` itself is a harmless no-op once the state is
     already ABORT).
@@ -175,7 +174,7 @@ def _is_project_scoped_run(action_scope: Optional[str], merge_id: Optional[int] 
     return False
 
 
-# F175-3/F175-10: the 409 start_cancelled of a chat press stopped while it is admitted.
+# The 409 start_cancelled of a chat press stopped while it is admitted.
 START_CANCELLED_MESSAGE = "This AI call was stopped before it started."
 
 
@@ -198,7 +197,7 @@ def _require_group_worktree(
     self-heal, then a 409 carrying the blocking cause. Non-integrated projects and
     group-less runs are untouched — they have no worktree to demand.
 
-    F175-10: ``should_stop`` is handed to ensure_worktree; its 'cancelled' (a stop seen once the shared base
+    ``should_stop`` is handed to ensure_worktree; its 'cancelled' (a stop seen once the shared base
     checkout is ready, or before the Group's provision job is started or joined) ends with 409 start_cancelled.
     """
     if graph_exec_id:
@@ -334,7 +333,7 @@ def _ensure_initial_source_sync(
     else:
         result = git_service.ensure_initial_group_source_sync(project_id, module, group_id, should_stop=should_stop)
     if result.get("reason") == "cancelled":
-        # F175-10: stopped between the sync's git commands (marker not written, G released).
+        # Stopped between the sync's git commands (marker not written, G released).
         raise _http_error(409, "start_cancelled", START_CANCELLED_MESSAGE)
     if result.get("performed") or result.get("reason") in _INITIAL_SYNC_SAFE_SKIP_REASONS:
         return

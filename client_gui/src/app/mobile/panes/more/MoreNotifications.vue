@@ -93,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-// More › 알림: what the Designer's notification window shows (running work, AI results, open questions) as one screen
+// More › Notifications: what the Designer's notification window shows (running work, AI results, open questions) as one screen
 // with two tabs. A row opens the Flow's chat; a question can be answered here (its Q&A window is full screen on a phone).
 // Card merges are card-mode work and are not listed. Reads go through the notification and Q&A parts as they are.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -423,7 +423,7 @@ function typeLabel(code: string): string {
   background: var(--fg2-control-surface-flat);
 }
 
-/* F91-13: PC-like sizes with 44px ::after touch areas; the touching tabs grow up and down only. */
+/* PC-like sizes with 44px ::after touch areas; the touching tabs grow up and down only. */
 .mnoti-tab {
   position: relative;
   flex: 1 1 0;

@@ -1,4 +1,4 @@
-"""Optional run-stop port (F95): a Graph run stopped working, told after its transaction commits.
+"""Optional run-stop port: a Graph run stopped working, told after its transaction commits.
 
 ``settle.settle_run`` calls :func:`stopped` when a running run goes idle (and when an idle run's ``gate_publish``
 wait ends with another reason). The chat that started the run registers a handler (``interaction.chat.runtime.

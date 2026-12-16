@@ -56,7 +56,7 @@ SYSTEM_ERROR = "system_error"                # T-2: its automatic completion pat
 REASONS = (NODE_IS_GATE, NODE_NOT_STARTED, NO_RESULT, AI_RUNNING, ALREADY_APPROVED, NODE_NOT_IN_REVIEW,
            INTEGRATION_WAITING, NEEDS_INTERVENTION, SYSTEM_ERROR)
 INTERVENTION_KINDS = (NEEDS_INTERVENTION, SYSTEM_ERROR)
-# F98-4: the intervention's added field — the closed review loop's failure cause (``flowgate.flow.card.intervention``).
+# the intervention's added field — the closed review loop's failure cause (``flowgate.flow.card.intervention``).
 STOP_DETAIL = "stop_detail"
 
 _BY_STATUS = {"done": ALREADY_APPROVED, "pending": NODE_NOT_STARTED, "open": NO_RESULT}
@@ -91,7 +91,7 @@ def _state(flow_id: str, row: dict) -> dict:
     state = {"kind": kind if kind in INTERVENTION_KINDS else NEEDS_INTERVENTION, "reason": found.get("reason")}
     detail = found.get(STOP_DETAIL)
     if isinstance(detail, str) and detail:
-        state[STOP_DETAIL] = detail             # F98-4: the closed review loop's failure cause, only when told
+        state[STOP_DETAIL] = detail             # the closed review loop's failure cause, only when told
     return state
 
 
@@ -112,19 +112,19 @@ def _instruction_error(flow_id: str, row: dict, node_type: Optional[str]) -> Opt
     return found if found["kind"] == SYSTEM_ERROR and found.get("reason") else None
 
 
-# F134: the recorded reasons of a card's own outcome nothing moves by itself (``card.intervention.reasons``)
+# The recorded reasons of a card's own outcome nothing moves by itself (``card.intervention.reasons``)
 _STOPPED_PREFIXES = ("review_not_passed:", "run_not_clean:")
-# F166-3: the review chain limit refused the instruction's next review (``reasons.REVIEW_CHAIN_LIMIT``) — a stop of its
+# The review chain limit refused the instruction's next review (``reasons.REVIEW_CHAIN_LIMIT``) — a stop of its
 # own, moved only by a person's step / full command
 _STOPPED_REASONS = ("review_chain_limit",)
 
 
 def _instruction_stopped(flow_id: str, row: dict, node_type: Optional[str]) -> Optional[dict]:
-    """F134: ``{"kind": needs_intervention, "reason": review_not_passed:… | run_not_clean:…}`` of a general card open in
+    """``{"kind": needs_intervention, "reason": review_not_passed:… | run_not_clean:…}`` of a general card open in
     its instruction stage whose instruction review ended without passing and that nothing works on and no person is
     asked to write for (``stage_waits`` False: no manual write wait) — a card that stopped with nothing to show. Else
     None: a gate, another stage, no instruction, an AI still working, a person's wait (judged as before), no such
-    reason recorded. F166-3: also ``review_chain_limit`` — the instruction's next review refused by the chain limit."""
+    reason recorded. Also ``review_chain_limit`` — the instruction's next review refused by the chain limit."""
     if node_type == GATE_NODE_TYPE or row.get("status") != "open" or row.get("stage") != INSTRUCTION_STAGE:
         return None
     doc_id = row.get("instruction_doc_id")

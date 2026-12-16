@@ -105,7 +105,7 @@ function detailedMessage(code: string | null, details: Readonly<Record<string, u
     const fields = (['projects', 'members', 'teams'] as const).filter((field) => countOf(details[field]) > 0)
     if (!fields.length) return null
     const list = fields.map((field) => t(`gui.settings.workspaces.not_empty_${field}`, { n: countOf(details[field]) })).join(', ')
-    // Korean picks the particle by the last item (…명이 / …개가): a list ending in members has its own wording.
+    // Korean picks the subject particle by the last item: a list ending in members has its own wording rather than the item-counter wording.
     return t(fields[fields.length - 1] === 'members' ? 'gui.settings.workspaces.not_empty_counts_members' : 'gui.settings.workspaces.not_empty_counts', { list })
   }
   if (code === 'workspace_owner') {
@@ -159,7 +159,7 @@ export const deleteWorkspace = (id: string) =>
 export const listMemberCandidates = async (id: string, q: string) =>
   (await call(() => getRequest<{ users: MemberCandidate[] }>(`${ws(id)}/member-candidates`, { q }), 'load_failed')).users
 
-// ── Access changes (v02test.0090): preview first, then apply with the revision ────────────
+// ── Access changes: preview first, then apply with the revision ────────────
 // Every change of who may do what — workspace members and defaults, teams, project roles — goes
 // through the server's common change path. The same method, path and body are sent twice: first with
 // `?preview=true` (nothing is written; the answer is { revision, impact }), then with
@@ -198,7 +198,7 @@ export const setProjectAccess = (id: string, projectId: string, userId: string, 
     'save_failed',
   )
 
-// ── Teams (설정 › 팀) ─────────────────────────────────────────────────────────────
+// ── Teams (Settings › Team) ─────────────────────────────────────────────────────────────
 // A team belongs to no workspace: /api/v1/teams. Changing one is for system administrators only.
 const teams = `${API}/teams`
 const team = (teamId: string) => `${teams}/${encodeURIComponent(teamId)}`
@@ -226,7 +226,7 @@ export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unk
 export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
-// ── Teams added to a workspace (v02test.0090 F90-45) ─────────────────────────────────
+// ── Teams added to a workspace ─────────────────────────────────
 // Teams live outside the workspaces (/teams); a workspace adds a team with a role (admin | member,
 // never owner) and its people become members. Adding / changing / taking out goes through the
 // common change path like the other access changes.
@@ -250,7 +250,7 @@ export const setWorkspaceTeam = (workspaceId: string, teamId: string, role: Work
 export const removeWorkspaceTeam = (workspaceId: string, teamId: string): ChangeRequest<WorkspaceTeamLink> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode)), 'save_failed')
 
-// ── Project members (설정 › 프로젝트 › 멤버): the /rbac routes ───────────────────────
+// ── Project members (Settings › Project › Members): the /rbac routes ───────────────────────
 const rbacProject = (projectId: string) => `/rbac/projects/${encodeURIComponent(projectId)}`
 
 export const listProjectMembers = (projectId: string) =>
@@ -309,13 +309,13 @@ export const revokeResource = (id: string, resourceType: ResourceType, resourceI
 export const listSystemUsers = () =>
   call(() => getRequest<SystemUsersResponse>(`${API}/system/users`), 'load_failed')
 
-/** One person with the teams they are in and the final role on each project (v02test.0090). */
+/** One person with the teams they are in and the final role on each project. */
 export const getSystemUser = (id: string) =>
   call(() => getRequest<SystemUserDetail>(user(id)), 'load_failed')
 
 /**
  * A FlowGate account: only the four fields the server reads; workspace_id is never sent.
- * An OS user (v02test.0090): auth_source 'os' with the OS account name, the name, is_admin and the
+ * An OS user: auth_source 'os' with the OS account name, the name, is_admin and the
  * email only when one was typed (optional); never start or a password.
  */
 export const createSystemUser = (input: CreateUserInput) =>
@@ -350,12 +350,13 @@ export const resetPassword = (id: string) =>
 export const resetTfa = (id: string) =>
   call(() => postRequest<SystemUser>(`${user(id)}/tfa-reset`, {}), 'save_failed')
 
-// ── System › "일반" (flowgate.v02.0076 T#3, D §2.5) ─────────────────────────────
+// ── System › General ─────────────────────────────
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_upload_max_mb alone. Nothing else rides along; storage_root is never in `updates`.
-// (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
+// attach_upload_max_mb alone, and flow_work_dir alone. Nothing else rides along;
+// storage_root is never in `updates`.
+// (ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
   call(() => getRequest<SystemStorageRoot>(`${API}/system/storage-root`), 'load_failed')
@@ -377,6 +378,14 @@ export const saveScratchRetention = async (value: string, unit: ScratchUnit) =>
 export const saveAttachUploadMaxMb = async (value: string) =>
   (await call(
     () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { attach_upload_max_mb: value } }),
+    'save_failed',
+  )).updated
+
+/** The Flow `work` folder (flow_work_dir), alone. A blank value clears the stored one: the server then answers its
+ *  default `${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work`. */
+export const saveFlowWorkDir = async (value: string) =>
+  (await call(
+    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { flow_work_dir: value } }),
     'save_failed',
   )).updated
 
@@ -473,7 +482,7 @@ export const getSecurity = () => call(() => getRequest<SecurityResponse>(`${API}
 export const saveSecurity = (patch: Partial<SecurityPolicy>) =>
   call(() => putRequest<SecurityResponse>(`${API}/system/security`, patch), 'save_failed')
 
-// ── System › 환경변수 · PATH (flowgate.v02test.0114) ───────────────────────────────
+// ── System › Environment variables · PATH ───────────────────────────────
 // The common contract of cards 1~5: /env-vars, /system-paths and /commands (administrators only).
 // Bodies are built field by field; a PUT /env-vars without `value` keeps the stored (secret) value.
 

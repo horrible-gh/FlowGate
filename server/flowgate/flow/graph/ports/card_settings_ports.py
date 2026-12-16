@@ -76,7 +76,7 @@ named ports the Graph calls and the composition root (``startup.py``) registers 
     action_required the node judgement and a run read: ``action_required:<requirement>`` of a
                      card whose AI's answers require an action that was not taken (a new attempt), or None — an open
                      card so held is ``needs_intervention`` (``node_approval.intervention``); no handler: None
-    upstream_notice  a card's AI start (v02gui.0029): the prompt section naming the earlier cards approved after their
+    upstream_notice  a card's AI start: the prompt section naming the earlier cards approved after their
                      review count ran out, or None; no handler: None (the prompt is unchanged)
 
 * With no handler registered ``run_settings`` answers ``{}``, ``result_type`` None,
@@ -118,7 +118,7 @@ RESULT_REVIEW_PENDING = "result_review_pending"                  # A-4
 INTERVENTION = "intervention"                                    # (T-2)
 COMMAND_REVIEW = "command_review"                                # (Q #544)
 ACTION_REQUIRED = "action_required"                              # 
-UPSTREAM_NOTICE = "upstream_notice"                              # v02gui.0029
+UPSTREAM_NOTICE = "upstream_notice"
 INTERVENTION_NEEDED = "needs_intervention"                       # the default kind (no handler, an unknown answer)
 PORT_NAMES = (USES_AI, RUN_SETTINGS, RESULT_TYPE, AI_WORKING, INSTRUCTION_DOCUMENT, APPROVE_INSTRUCTION, REVIEW_INSTRUCTION, NODE_RUNNING, NODE_RUNNING_CAUSE,
               PERSON_RESULT, APPROVAL_WAIT_REASON, RECONCILE_STAGE, CARDS_CREATED, STAGE_DISPATCH, STAGE_RESULT_START,
@@ -209,7 +209,7 @@ def approve_instruction(flow_id: str, node: dict, doc_id: str, actor_user_id: st
 
 
 def node_running(flow_id: str, node_key: str) -> bool:
-    """The card actually runs (the earlier change the earlier implementation: an AI execution of it requested or running, or its AI review works
+    """The card actually runs (an AI execution of it requested or running, or its AI review works
     on its result — never merely open): its title and settings cannot change now."""
     handler = _handler(NODE_RUNNING)
     if handler is None:
@@ -287,7 +287,7 @@ def action_required(flow_id: str, row: dict) -> Optional[str]:
 
 
 def upstream_notice(job: dict) -> Optional[str]:
-    """v02gui.0029: the prompt section of a card's AI start naming the earlier cards approved after their review count
+    """the prompt section of a card's AI start naming the earlier cards approved after their review count
     ran out, or None (no handler, none of them: the prompt is unchanged)."""
     handler = _handler(UPSTREAM_NOTICE)
     if handler is None:

@@ -5,7 +5,7 @@
         <h2 :id="titleId" class="dialog-title">
           {{ isEdit ? t('gui.ai.providers.edit_title') : t('gui.ai.providers.add_title') }}
         </h2>
-        <!-- 사용 여부 lives in the title row (F108-4): the state word, then the switch. -->
+        <!-- Enabled state lives in the title row: the state word, then the switch. -->
         <div class="header-switch">
           <span class="header-switch-state" :class="{ on: form.enabled }">
             {{ form.enabled ? t('gui.ai.providers.connection_on') : t('gui.ai.providers.connection_off') }}
@@ -15,7 +15,7 @@
       </div>
     </template>
 
-    <!-- Body order (F108-4): 이름 → 실행 방식 → 모델 구성 → 커맨드. -->
+    <!-- Body order: Name → Execution method → Model configuration → Command. -->
     <div class="dialog-form">
       <div v-if="saveError" class="form-error" role="alert">{{ saveError }}</div>
       <div v-if="validationMessages.length" class="form-error" role="alert">
@@ -65,7 +65,7 @@
         </div>
       </div>
 
-      <!-- 실행 방식 takes the full row; a remote CLI / remote API splits it with the target Agent. -->
+      <!-- Execution method takes the full row; a remote CLI / remote API splits it with the target Agent. -->
       <div class="form-row">
         <div class="form-group" :class="{ 'span-all': !isRemote }">
           <label class="form-label" for="provider-exec">{{ t('gui.ai.providers.field_exec_type') }}</label>
@@ -97,7 +97,7 @@
       </div>
 
       <template v-if="form.exec_type === 'cli'">
-        <!-- 모델 구성: 종류 on the first line, 버전 · 모델 · 추론도 on the second. -->
+        <!-- Model configuration: Type on the first line, Version · Model · Reasoning effort on the second. -->
         <section class="model-group" role="group" aria-labelledby="provider-model-group">
           <h3 id="provider-model-group" class="group-title">{{ t('gui.ai.providers.group_model') }}</h3>
           <div class="form-group">
@@ -159,8 +159,8 @@
           </div>
         </section>
 
-        <!-- 커맨드: the one-line preview is always shown; 직접 편집 opens the editor below it
-             (사용자 정의 keeps the editor open). The two conditions are separate on purpose. -->
+        <!-- Command: the one-line preview is always shown; Edit manually opens the editor below it
+             (Custom keeps the editor open). The two conditions are separate on purpose. -->
         <div class="form-group command-block">
           <div class="label-row">
             <span id="provider-command-preview-label" class="form-label">{{ t('gui.ai.providers.command_preview') }}</span>
@@ -218,8 +218,8 @@
         </div>
       </template>
 
-      <!-- API (F130): pick the service, and the base URL and model are filled for it; 직접 입력 takes
-           any OpenAI-compatible endpoint. Gemini and 직접 입력 are both stored as kind custom. -->
+      <!-- API: pick the service, and the base URL and model are filled for it; Manual entry takes
+           any OpenAI-compatible endpoint. Gemini and Manual entry are both stored as kind custom. -->
       <template v-else>
         <section class="model-group" role="group" aria-labelledby="provider-model-group">
           <h3 id="provider-model-group" class="group-title">{{ t('gui.ai.providers.group_model') }}</h3>
@@ -262,7 +262,7 @@
           <label class="form-label" for="provider-api-key">
             {{ t('gui.ai.providers.field_api_key') }}
             <span v-if="form.api_key_set" class="key-hint">({{ t('gui.ai.providers.key_configured') }})</span>
-            <!-- A key typed into a new connection clears the "needed" hint (F130). -->
+            <!-- A key typed into a new connection clears the "needed" hint. -->
             <template v-else-if="!form.api_key.trim()"> *</template>
           </label>
           <Input
@@ -347,7 +347,7 @@ interface FormState {
   exec_type: ProviderExecType
   exec_location: ExecLocation
   // The kind that is saved. It stays the stored kind (copilot, a hand-edited claude, ...) while the
-  // screen shows such a connection as 사용자 정의, so opening and saving never changes how it runs.
+  // screen shows such a connection as Custom, so opening and saving never changes how it runs.
   kind: string
   enabled: boolean
   cli_command: string
@@ -401,7 +401,7 @@ const cliKindOptions = computed(() => [
   ...Object.keys(catalog.value).map((value) => ({ value, label: kindLabel(value) })),
   { value: CUSTOM, label: t('gui.ai.providers.kind_custom') },
 ])
-// ── API service (F130): fills kind, base URL and model; the stored row has no "service" field ──
+// ── API service: fills kind, base URL and model; the stored row has no "service" field ──
 const apiServiceId = ref<ApiServiceId>('claude')
 const apiNameAuto = ref(false)
 const currentApiService = computed(() => apiService(apiServiceId.value))
@@ -411,7 +411,7 @@ const apiServiceOptions = computed(() => API_SERVICES.map((service) => ({
 })))
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, '')
-// 직접 입력 gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind (F130).
+// Manual entry gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind.
 const apiAutoName = (id: ApiServiceId) => (id === 'custom' ? 'Custom API' : `${apiService(id).label.split(' ')[0]} API`)
 
 // Switching the service replaces only what still holds the previous service's values, so a
@@ -434,7 +434,7 @@ function applyApiService(id: ApiServiceId) {
   }
 }
 
-// F130: a required API field is reported only after it was edited, so switching to API does not
+// a required API field is reported only after it was edited, so switching to API does not
 // open with red errors for fields nobody filled yet (saving stays blocked until they are valid).
 const apiTouched = ref<Record<string, boolean>>({})
 function markApiTouched(field: string) {
@@ -597,7 +597,7 @@ function openAsCustom() {
 }
 
 // Fills the combos from what was saved: a command that is exactly the composed form opens as its
-// selection, anything else (copilot, custom, a hand-edited command) opens as 사용자 정의 and is
+// selection, anything else (copilot, custom, a hand-edited command) opens as Custom and is
 // saved as it is.
 async function prepare(seq: number, provider: ProviderItem | null) {
   if (form.value.exec_type !== 'cli') return
@@ -688,7 +688,7 @@ watch(() => [props.open, props.owner] as const, () => {
 })
 
 // ── Execution mode: local CLI → remote CLI → local API → remote API ──
-// F130: every mode can be picked for a system AI and my AI. My AI's local API is called by this
+// every mode can be picked for a system AI and my AI. My AI's local API is called by this
 // server toward a public address only (the server refuses an internal one on save); my AI's
 // local CLI can be saved but never runs, and the dialog says so.
 const EXEC_ORDER = EXEC_TYPES.flatMap((execType) => EXEC_LOCATIONS.map((location) => ({ location, execType })))

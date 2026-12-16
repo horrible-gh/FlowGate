@@ -105,7 +105,7 @@ def derive_commit_type(group_id: str) -> Optional[str]:
 
 def conventional_subject(commit_type: str, summary: str) -> str:
     """``"{commit_type}: {summary}"`` — the one place every conventional-commit subject
-    is assembled. Public since the earlier change the earlier implementation: tr_commit_service uses
+    is assembled. Public: tr_commit_service uses
     it too, so a TR draft and a finalize auto-title are typed the same way."""
     return f"{commit_type}: {summary}"
 
@@ -425,7 +425,7 @@ def create_tr_commit(group_id: str, subject: str, *,
         if not wt_path.is_dir():
             return skip("no_worktree")
         if before_commit is not None:
-            # F132: e.g. a user_stop attempt's kept changes brought into the group worktree first.
+            # e.g. a user_stop attempt's kept changes brought into the group worktree first.
             reason = before_commit(wt_path)
             if reason:
                 return skip(reason)
@@ -658,7 +658,7 @@ def reapply_subject(commit_subject: Optional[str]) -> str:
     Same clipping rule as :func:`cancel_subject`, ellipsis inside the quotes, so a step
     that went commit → revert → restore reads as three lines of one sentence in the log.
     Named after the ORIGINAL TR, not after the cancel commit it technically reverts:
-    "Revert \"Revert \"the earlier implementation: ...\"\"" is what git would have written by itself and it
+    "Revert \"Revert \"...\"\"" is what git would have written by itself and it
     tells a reader nothing.
     """
     from flowgate.delivery.gate.merge import review as _gs
@@ -714,7 +714,7 @@ def cancel_blocking_dirty(wt_path: Path) -> bool:
 def cancel_dirty_paths(wt_path: Path) -> Optional[list[str]]:
     """The paths :func:`cancel_blocking_dirty` calls dirty — tracked changes (a conflicted
     entry included) and the new files the exclusion rules keep — or None when Git cannot
-    say. the earlier implementation: what an interrupted Graph Time Machine step may claim as its own
+    say. What an interrupted Graph Time Machine step may claim as its own
     (``open_cancel_session``'s ``owned_dirt``) is judged path by path against this list.
     """
     from flowgate.delivery.gate.merge import review as _gs
@@ -782,7 +782,7 @@ def _cancel_prelock_gate(group_id: str) -> dict:
 # it: both are true only at the instant a revert is being laid down, and a dialog that
 # opened ten seconds ago would be stating them as facts (introduction). A merge in
 # flight therefore previews as "active" and the confirm press answers `git_busy` — with
-# a [다시 시도] button, which is the honest sequence.
+# a [Retry] button, which is the honest sequence.
 _PREVIEW_STATUS_OF_BLOCK = {
     "git_inactive": "git_inactive",
     "already_merged": "already_merged",
@@ -812,8 +812,8 @@ def open_cancel_session(group_id: str, target_shas: Sequence[str], *, owned_dirt
 
     * ``already_merged`` is checked BEFORE ``worktree_registered`` — cleanup unregisters
       a merged slot's worktree, so the other order would report every merged group as
-      ``no_worktree`` and the screen would lose its one useful sentence ("use [병합
-      되돌리기]").
+      ``no_worktree`` and the screen would lose its one useful sentence ("use [Rewind
+      merge]").
     * the lock is taken BEFORE the disk is read — "clean" decided outside the lock is
       already stale by the time the first revert lands.
 

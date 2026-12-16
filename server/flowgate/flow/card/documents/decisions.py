@@ -121,10 +121,13 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
     # left behind (``stale_documents``, e.g. after a Stop). It stays card history for
     # the completion until a person approves it (``card_completion.human._document``);
     # old worker tokens stay fenced. Only the body/test gates and rejection safety apply.
+    # a person's ✓ on a test report (TSR) approves it, and the scenario (TS) approved with it, on the body
+    # alone; the result's state (FAIL, stale, none, a case result missing, another run) never refuses it.
+    test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
     for target_slot, target, _cause in targets:
         try:
             gates.require_body(target)
-            if action == "approve":
+            if action == "approve" and not test_report:
                 gates.require_test_gate(target)
         except gates.GateRefused as exc:
             if str(exc) == "scenario_no_cases":
@@ -136,7 +139,7 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
 
 
 def _scenario_of_report(flow_id, node, docs, report):
-    """F172-2: the scenario a one-stage test card's report approval records approved with it — the scenario line's
+    """The scenario a one-stage test card's report approval records approved with it — the scenario line's
     TS the report was run from (its ``target_id`` / ``triggered_by``), not approved yet — else None.
     A legacy ``scenario_omitted`` card and any other card have none."""
     from flowgate.flow.card.documents import slots
@@ -257,9 +260,13 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
                 reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
             return result
 
-        # F172-2: a scenario recorded with its one-stage report (no instruction used) was run already: no admission
+        # A scenario recorded with its one-stage report (no instruction used) was run already: no admission
+        # nor is one a person's ✓ on its test report (TSR) approves with it (two-stage card): the report is
+        # that run's outcome, so the scenario is judged on its body alone, as in ``_targets`` — no test run is admitted
+        # and no automated test file is asked for (``ts_automation_assets``).
+        test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
         ts = next((d for _s, d, c in targets if d.get("type_code") == "TS"
-                   and (c is None or outputs.instruction_type(flow_id, node))), None)
+                   and (c is None or (not test_report and outputs.instruction_type(flow_id, node)))), None)
         if body["action"] == "approve" and ts:
             try:
                 result = own_effects.run(ts, flow_id=flow_id, issuer=user_id, permissions=context.permissions(user_id),
@@ -279,7 +286,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         assert held_guard() == ("flow", flow_id)
         return decide()
     if body['action'] == 'reject':
-        # F99-5: a TR2 waiting for its approval is not rejected into a new proposal round
+        # a TR2 waiting for its approval is not rejected into a new proposal round
         # (no TR2 can be saved any more). An approved TR2's rejection is a Time Machine
         # rewind of its applied change and stays with document_rejection below.
         from flowgate.delivery.report.tr2 import retirement
@@ -332,13 +339,13 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         from flowgate.flow.card.completion import human
         human.refresh(flow_id)
         if not (isinstance(result, dict) and result.get("replayed")):
-            # F132: a report written by an attempt the user stopped has no result merge left;
+            # A report written by an attempt the user stopped has no result merge left;
             # commit its kept changes now, outside the Flow guard (git takes the group lock).
             from flowgate.delivery.report.commit import commit as tr_commit
             tr_commit_result = tr_commit.on_graph_report_approved(flow_id, body["doc_id"])
             if tr_commit_result is not None:
                 # The decision's own canvas event went out before this commit existed; the card's
-                # reflection line (반영결과) reads again on this one.
+                # reflection line reads again on this one.
                 canvas_events.publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id,
                     reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
                 if isinstance(result, dict):

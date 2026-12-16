@@ -33,7 +33,7 @@ def decode_pre_instruction_attachment(raw) -> Optional[dict]:
 
 def pre_instruction_attachment_json_malformed(raw) -> bool:
     """True when ``raw`` holds non-empty stored content that decode_pre_instruction_attachment
-    cannot turn into a usable reference dict (rework, review rej_01M334Z5Y72GK6BW).
+    cannot turn into a usable reference dict.
 
     An empty/absent column (``None``, blank string) means "no attachment" and is NOT malformed
     — that is the ordinary case for most rows. This exists so a caller that must fail-closed
@@ -87,7 +87,7 @@ def get_sequence_items(sequence_id: int) -> list[dict]:
 def get_effective_head(sequence_id: int) -> Optional[dict]:
     """Return the current effective head item.
 
-    Priority (D030 §2 SSOT):
+    Priority:
       1. If a slot already has result_doc_id and its result document is not approved,
          return that item (prevents re-entry while review is pending)
       2. Otherwise, return the first slot whose result_doc_id is still NULL
@@ -113,7 +113,7 @@ def get_in_progress_head_by_group(group_id: str, project_id: str) -> Optional[di
 
 
 def get_pending_head_by_group(group_id: str, project_id: str) -> Optional[dict]:
-    """Return the effective workflow head for a group (NR150 / D030 §2).
+    """Return the effective workflow head for a group.
 
     Same semantics as :func:`get_effective_head`, scoped by group + project via the
     parent R document's sequence. Includes slots with ``result_doc_id IS NULL`` (first
@@ -388,7 +388,7 @@ def get_paired_instruction_item(result_doc_id: str, instruction_type: str) -> Op
 def get_item_by_result_doc_id(result_doc_id: str) -> Optional[dict]:
     """Return the workflow slot holding ``result_doc_id`` — the earliest one (reverse lookup).
 
-    DB004 §3.1: served by the uq_wfseq_items_result_doc index (migration 090; before it,
+    Served by the uq_wfseq_items_result_doc index (migration 090; before it,
     the plain idx_wfseq_items_result_doc).
 
     from migration 090 onward a non-NULL ``result_doc_id`` is
@@ -638,7 +638,7 @@ def get_predecessor_result_doc_ids(
     Returns ``[]`` when no prior item has produced a document yet.
 
     Used by advance_workflow to seed Section 3 'Reference documents' with the immediate
-    predecessor and the one before it (the requirement / the earlier implementation: the worker should receive
+    predecessor and the one before it (the requirement / the worker should receive
     "previous document + the one before it + R" = 3 reference documents). Pure Python
     over get_sequence_items() — no new SQL.
     """

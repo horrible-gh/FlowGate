@@ -84,6 +84,7 @@ import { rightDockTools } from './rightDockTools'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import { openPreferencesWindow, preferencesWindowUi } from '@/features/settings/preferences/preferencesWindow'
+import { cardManageWindowUi, openCardManageWindow, type CardManageTab } from '@/features/settings/cardManage/cardManageWindow'
 
 // hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) can act. The Shell runs the pinned buttons (`pin`).
 const props = withDefaults(defineProps<{ hasFlow?: boolean }>(), { hasFlow: false })
@@ -107,7 +108,7 @@ const terminalState = computed(() => terminalButtonState(flowTerminalUi.status, 
 const pins = computed(() => TASKBAR_PINS.filter(key => key !== 'terminal' || terminalState.value !== 'hidden').map(key => ({
   key,
   label: String(t(`gui.taskbar.pin_${key}`)),
-  // F163-5: [Files] is anyone's while a Flow is open (no admin rule), lit while the File tool is open (window or tab).
+  // [Files] is anyone's while a Flow is open (no admin rule), lit while the File tool is open (window or tab).
   disabled: (key === 'attachments' || key === 'terminal' || key === 'files') && !props.hasFlow,
   on: key === 'project' ? projectWindowUi.open
     : key === 'attachments' ? flowAttachmentUi.currentOpen
@@ -139,7 +140,7 @@ async function showTip(target: EventTarget | null, text: string) {
   if (!(target instanceof HTMLElement) || !bar || !text) return
   const rect = target.getBoundingClientRect()
   const barRect = bar.getBoundingClientRect()
-  // F160-3: the taskbar is inside the Designer, which the 전체 font size zooms — viewport px / that zoom are its px.
+  // the taskbar is inside the Designer, which the All font size zooms — viewport px / that zoom are its px.
   const zoom = zoomOf(bar)
   tip.value = { text, left: (rect.left + rect.width / 2 - barRect.left) / zoom }
   await nextTick()
@@ -182,19 +183,24 @@ function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
 // Menu cards open a window over the Designer instead of leaving the page. A card whose window
 // is already open (or minimized) brings that window back rather than opening a second one.
 // The board lists only what belongs to "me", one group per source screen; cards are added one at a time.
-// v02test.0096 F96-3: the AI group's three cards (내 AI / 기타 설정 / 방침) open ONE AI 관리 window on their tab; when the
+// the AI group's three cards (My AI / Other settings / Policy) open ONE AI management window on their tab; when the
 // window is already open (or minimized) the card switches it to that tab and brings it to the front.
 type AiCardKey = 'my-ai' | 'ai-other' | 'ai-policy'
-// F160-4: 「환경설정」 is the first card of 내 설정; it opens the Designer's Preferences window (the same one File › 환경설정…
+// 「Preferences」 is the first card of My settings; it opens the Designer's Preferences window (the same one File › Preferences…
 // opens, state in preferencesWindow.ts), not one of the windows this bar mounts — so it has no WindowKey.
-type CardKey = AiCardKey | 'preferences' | 'theme' | 'agents' | 'account' | 'security'
+// 「실행 시간」·「횟수」 (My card management) are the same: the Shell mounts their one window, state (and tab) in cardManageWindow.ts.
+type CardManageCardKey = 'card-run' | 'card-counts'
+type CardKey = AiCardKey | CardManageCardKey | 'preferences' | 'theme' | 'agents' | 'account' | 'security'
 type WindowKey = 'ai' | 'theme' | 'agents' | 'account' | 'security'
 const AI_CARD_TABS: Record<AiCardKey, AiWindowTab> = { 'my-ai': 'ai', 'ai-other': 'other', 'ai-policy': 'policy' }
 const isAiCard = (key: CardKey): key is AiCardKey => key in AI_CARD_TABS
-const windowOf = (key: Exclude<CardKey, 'preferences'>): WindowKey => (isAiCard(key) ? 'ai' : key)
+const CARD_MANAGE_TABS: Record<CardManageCardKey, CardManageTab> = { 'card-run': 'run', 'card-counts': 'counts' }
+const isCardManageCard = (key: CardKey): key is CardManageCardKey => key in CARD_MANAGE_TABS
+const windowOf = (key: Exclude<CardKey, 'preferences' | CardManageCardKey>): WindowKey => (isAiCard(key) ? 'ai' : key)
 // Each icon is a line path (MENU_CARD_ICONS), not a font symbol.
 const menuGroups: { key: string; label: string; icon: string; color: string; cards: { key: CardKey; icon: string; title: string; body: string }[] }[] = [
   { key: 'ai', label: 'gui.taskbar.group_ai', icon: MENU_CARD_ICONS.ai, color: '#a78bfa', cards: [{ key: 'my-ai', icon: MENU_CARD_ICONS['my-ai'], title: 'gui.taskbar.my_ai', body: 'gui.taskbar.my_ai_desc' }, { key: 'ai-other', icon: MENU_CARD_ICONS['ai-other'], title: 'gui.aiManage.cards.other', body: 'gui.aiManage.cards.other_desc' }, { key: 'ai-policy', icon: MENU_CARD_ICONS['ai-policy'], title: 'gui.aiManage.cards.policy', body: 'gui.aiManage.cards.policy_desc' }] },
+  { key: 'cards', label: 'gui.taskbar.group_cards', icon: MENU_CARD_ICONS.cards, color: '#f0a23a', cards: [{ key: 'card-run', icon: MENU_CARD_ICONS['card-run'], title: 'gui.taskbar.card_run', body: 'gui.taskbar.card_run_desc' }, { key: 'card-counts', icon: MENU_CARD_ICONS['card-counts'], title: 'gui.taskbar.card_counts', body: 'gui.taskbar.card_counts_desc' }] },
   { key: 'settings', label: 'gui.taskbar.group_settings', icon: MENU_CARD_ICONS.settings, color: '#94a3b8', cards: [{ key: 'preferences', icon: MENU_CARD_ICONS.preferences, title: 'gui.taskbar.preferences', body: 'gui.taskbar.preferences_desc' }, { key: 'theme', icon: MENU_CARD_ICONS.theme, title: 'gui.taskbar.theme', body: 'gui.taskbar.style' }, { key: 'agents', icon: MENU_CARD_ICONS.agents, title: 'gui.taskbar.agents', body: 'gui.taskbar.agents_desc' }, { key: 'account', icon: MENU_CARD_ICONS.account, title: 'gui.taskbar.account', body: 'gui.taskbar.account_desc' }, { key: 'security', icon: MENU_CARD_ICONS.security, title: 'gui.taskbar.security', body: 'gui.taskbar.security_desc' }] },
 ]
 const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false }, theme: { open: false, minimized: false }, agents: { open: false, minimized: false }, account: { open: false, minimized: false }, security: { open: false, minimized: false } })
@@ -204,6 +210,8 @@ function setWindowRef(key: WindowKey, el: unknown) { windowRefs[key] = el as { b
 // An AI card shows the window's state only while the window is on its tab.
 function cardState(key: CardKey) {
   if (key === 'preferences') return !preferencesWindowUi.open ? 'closed' : preferencesWindowUi.minimized ? 'minimized' : 'open'
+  // like the AI cards: a card shows the window's state only while the window is on its tab.
+  if (isCardManageCard(key)) return !cardManageWindowUi.open || cardManageWindowUi.tab !== CARD_MANAGE_TABS[key] ? 'closed' : cardManageWindowUi.minimized ? 'minimized' : 'open'
   const win = windows[windowOf(key)]
   if (!win.open || (isAiCard(key) && AI_CARD_TABS[key] !== aiTab.value)) return 'closed'
   return win.minimized ? 'minimized' : 'open'
@@ -212,6 +220,7 @@ function openCard(key: CardKey) {
   close()
   // Opens the Preferences window, or brings the open (or minimized) one back to the front — never a second window.
   if (key === 'preferences') { openPreferencesWindow(); return }
+  if (isCardManageCard(key)) { openCardManageWindow(CARD_MANAGE_TABS[key]); return }
   if (isAiCard(key)) aiTab.value = AI_CARD_TABS[key]
   const win = windowOf(key)
   if (!windows[win].open) { windows[win].open = true; return }
@@ -284,7 +293,7 @@ function placeSub() {
   const lineRect = line.getBoundingClientRect()
   const listRect = (line.parentElement ?? line).getBoundingClientRect()
   const barTop = root.value?.getBoundingClientRect().top ?? window.innerHeight
-  // F160-3: measured in viewport px; the sub-menu's own sizes and its place are px of the zoomed Designer.
+  // measured in viewport px; the sub-menu's own sizes and its place are px of the zoomed Designer.
   const zoom = zoomOf(pane)
   const gap = 8
   const maxHeight = Math.max(120, barTop - gap * 2)
@@ -317,7 +326,7 @@ function classicKey(event: KeyboardEvent) {
 }
 watch(popup, (value) => { if (value !== 'menu') closeGroup() })
 watch(modelessStyle, () => closeGroup())
-// F160-3: 전체 changes the bar's height on screen without changing its own px (no resize is observed).
+// All changes the bar's height on screen without changing its own px (no resize is observed).
 watch(uiZoom, () => { void nextTick(measure) })
 
 let observer: ResizeObserver | null = null

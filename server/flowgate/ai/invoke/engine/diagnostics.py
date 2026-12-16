@@ -181,6 +181,7 @@ def get_status(run_id: str, *, pending_q_doc_ids: Optional[list[str]] = None) ->
         "last_document_progress": run.get("last_document_progress"),
         "last_source_progress": run.get("last_source_progress"),
         "last_self_check_progress": run.get("last_self_check_progress"),
+        "last_test_record_progress": run.get("last_test_record_progress"),
         "self_check_observation": run.get("self_check_observation", "none"),
         "progress_observations": int(run.get("progress_observations") or 0),
         # the weaker liveness watermark (document/source progress OR subprocess
@@ -230,7 +231,7 @@ def get_run_detail(run_id: str) -> dict:
     payload["succeeded"] = ai_run_succeeded(payload)
     payload["source_access"] = chat_source_access(token_id)
     payload["command_access"] = chat_command_access(token_id)
-    # F107-14: read-only marker of a run that was sent to a remote Agent (it carried a
+    # Read-only marker of a run that was sent to a remote Agent (it carried a
     # `remote_job`, live or persisted). A server-local CLI run and an API run never have one,
     # so the chat shows the dying-message box for the remote CLI path only.
     payload["remote_cli"] = isinstance((record if record is not None else row).get("remote_job"), dict)
@@ -351,7 +352,7 @@ def _run_detail_from_row(row: dict) -> dict:
         "tool_calls_received": row.get("tool_calls_received"),
         "tool_calls_executed": row.get("tool_calls_executed"),
         "api_turn_trace": row.get("api_turn_trace") or [],
-        # -- the earlier change the earlier implementation: same three names `finished_payload`
+        # -- same three names `finished_payload`
         # answers with for a live finish, read here off the already-parsed
         # `db.ai_invoke_runs._row_to_payload` shape (`write_plan` is the decoded
         # dict, not the raw `write_plan_json` column).
@@ -443,7 +444,7 @@ def list_runs(*, group_id: Optional[str] = None, project: Optional[str] = None,
                limit: Optional[int] = None, cursor: Optional[str] = None,
                doc_ref: Optional[str] = None) -> dict:
     """GET /ai-invoke/runs: live runs (memory) merged with finished
-    runs (DB0008's `ai_invoke_runs`), newest first. Exactly one of group_id/project
+    runs (`ai_invoke_runs`), newest first. Exactly one of group_id/project
     scopes the query — the route layer validates format and permission; this
     function still enforces the XOR and existence checks so a direct caller gets
     the same contract.
@@ -533,8 +534,8 @@ def _group_mutation_locked(group_id: str) -> bool:
 
 
 def conflict_progress(status: dict) -> Optional[dict]:
-    """flowgate.v02test.0066 (#36-1, read only): how far a running conflict resolver is, for the
-    Designer's Flow tab tooltip (「AI 해결 중 · n/m」).
+    """How far a running conflict resolver is, for the
+    Designer's Flow tab tooltip (AI resolving · n/m).
 
     ``status`` is a ``get_active_status`` answer. For a live ``resolve_conflict`` run the result is
     ``{"done": files with no conflict marker left, "total": session files}`` — the same count the

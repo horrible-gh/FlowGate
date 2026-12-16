@@ -54,7 +54,7 @@ export default {
     "test_upload": "録音ファイルをアップロード",
     "test_no_file": "ファイルが選択されていません"
   },
-  taskbar: {"label": "タスクバー", "menu": "メニュー", "more": "最小化したウィンドウをあと{count}件表示", "theme": "テーマ", "theme_hint": "タスクバー、メニュー、ウィンドウのタイトルバーの表示を選びます。", "style": "タスクバーのスタイル", "screen": "画面", "theme_window": "自分の設定 · テーマ", "group_ai": "マイ AI 管理", "group_settings": "自分の設定", "preferences": "環境設定", "preferences_desc": "フォントサイズ · タブの表示 · 配置密度", "my_ai": "マイ AI", "my_ai_desc": "既定のAI · 順序 · 追加", "my_ai_window": "AI 管理 · マイ AI", "question_policy": "質問方針", "question_policy_desc": "AIが自分に質問する基準", "question_policy_window": "AI 管理 · 質問方針", "agents": "エージェント", "agents_desc": "個人エージェント一覧 · 登録", "account": "アカウント", "account_window": "自分の設定 · アカウント", "account_desc": "ログイン情報と表示言語", "agents_window": "自分の設定 · エージェント", "security": "セキュリティ", "security_desc": "パスワード変更 · ログインセッション", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "モダン", "style_dock": "ドック", "style_classic": "クラシック", "security_window": "自分の設定 · セキュリティ", "pin_project": "プロジェクトを開く", "pin_attachments": "添付ファイル", "pin_terminal": "ターミナル", "pin_files": "ファイル", "pin_git": "Git", "pin_search": "検索"},
+  taskbar: {"label": "タスクバー", "menu": "メニュー", "more": "最小化したウィンドウをあと{count}件表示", "theme": "テーマ", "theme_hint": "タスクバー、メニュー、ウィンドウのタイトルバーの表示を選びます。", "style": "タスクバーのスタイル", "screen": "画面", "theme_window": "自分の設定 · テーマ", "group_ai": "マイ AI 管理", "group_settings": "自分の設定", "group_cards": "マイカード管理", "card_run": "実行時間", "card_run_desc": "実行制限 · 検証 · コード実行 · 直接確認", "card_counts": "回数", "card_counts_desc": "検証 · 直接確認 · 再開 · 繰り返し上限", "preferences": "環境設定", "preferences_desc": "フォントサイズ · タブの表示 · 配置密度", "my_ai": "マイ AI", "my_ai_desc": "既定のAI · 順序 · 追加", "my_ai_window": "AI 管理 · マイ AI", "question_policy": "質問方針", "question_policy_desc": "AIが自分に質問する基準", "question_policy_window": "AI 管理 · 質問方針", "agents": "エージェント", "agents_desc": "個人エージェント一覧 · 登録", "account": "アカウント", "account_window": "自分の設定 · アカウント", "account_desc": "ログイン情報と表示言語", "agents_window": "自分の設定 · エージェント", "security": "セキュリティ", "security_desc": "パスワード変更 · ログインセッション", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "モダン", "style_dock": "ドック", "style_classic": "クラシック", "security_window": "自分の設定 · セキュリティ", "pin_project": "プロジェクトを開く", "pin_attachments": "添付ファイル", "pin_terminal": "ターミナル", "pin_files": "ファイル", "pin_git": "Git", "pin_search": "検索"},
   agent_capacity: {"label": "最大同時実行数", "running": "実行中", "summary": "実行中 {running} / 最大 {max}", "queued": "待機 {count}", "invalid": "1〜32の整数を入力してください。", "hint": "チャットとカードの合計です。超過したジョブは順番に待機します。", "lowered": "実行中のジョブは継続します。新しい上限を下回ると次のジョブを開始します。", "cli_missing": "このPCにAI CLIが見つからないため、CLIジョブを受信できません。", "connect": "接続", "token_hint": "登録トークンは10分間有効です。再発行すると以前のトークンは無効になります。", "waiting": "エージェントの接続待ち · 5秒ごとに確認", "enable_first": "使用をオンにして保存すると登録トークンを発行できます。", "enabled": "使用", "workdir_hint": "空のままではジョブを受信できません。エージェントPCで作業フォルダーを作成する場所を指定してください。例: /data/flowgate、C:\\flowgate", "sec_basic": "基本情報", "sec_run": "実行", "sec_workdir": "作業フォルダー", "create_sub": "名前だけで登録できます。その他は後から変更できます。", "not_connected": "まだPCと接続されていません", "enabled_on": "オンのとき、このエージェントがジョブを受信します。", "enabled_off": "ジョブを受信しません。", "unit_jobs": "件", "running_now": "実行中 {running}件", "queued_now": "待機 {count}件", "workdir_label": "作業フォルダーの場所", "workdir_preview": "ジョブごとに {path} フォルダーを作成します。", "cleanup_on": "作業終了から {hours}時間後にフォルダーを削除します（1〜720）。", "cleanup_off": "オフのとき、作業フォルダーは削除せずに残します。", "cli_missing_detail": "このPCでAI CLIが見つからないため、ジョブを受信できません。インストールすると次の接続から自動でジョブを受信します。", "token_title": "登録トークン", "token_until": "{at}まで", "no_token": "トークンがありません · 10分間有効", "no_token_hint": "ダイアログを閉じたか、10分が過ぎてトークンが期限切れになりました。削除して再登録せずに、新しく発行できます。", "no_changes": "変更なし", "changes": "未保存の変更 {count}件", "changes_one": "未保存の変更 1件", "workdir_shared": "現在はすべてのジョブが {path} フォルダーを共有しています。この欄を修正して保存すると、ジョブごとにフォルダーを分けます。"},
   // 0060: the App Shell's one banner while the server is unreachable (shared/connectionStatus).
   connection_banner: {"reconnecting": "サーバーとの接続が切れました · 自動で再接続しています…", "hint": "接続が戻ると一覧と会話は自動で戻り、送れなかったメッセージも再送します。", "unknown_error": "不明なエラーが発生しました", "reload": "再読み込み"},
@@ -66,7 +66,7 @@ export default {
     pending_n: '承認待ち {n}件',
     target: '対象: {title}',
     by_ai: '{name} の依頼',
-    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    // the name of an approved request goes to its file in the attachment window.
     open_in_window: '添付ファイルウィンドウで表示: {name}',
     tab_pending: '待ち {n}',
     tab_section: 'AI添付の承認待ち {n}件',
@@ -147,7 +147,8 @@ export default {
       project_hint: '空欄の項目はシステム既定値に従います(入力欄に薄く表示)。',
       fields: {
         max_file_bytes: 'ファイルごとの最大サイズ',
-        max_attachments_per_doc: '文書ごとの最大添付数',
+        max_attachments_per_doc: '文書 · Flowごとの最大添付数',
+        max_test_evidence_per_card: 'カードごとの最大テスト証跡数',
         max_pending_per_target: 'カードごとの最大待ち依頼数',
         max_requests_per_run: 'AI実行ごとの最大依頼数',
         max_pending_bytes_per_project: 'プロジェクトの待ち依頼の総容量',
@@ -164,9 +165,7 @@ export default {
       no_block: '制限なし',
       none: 'なし',
       inherit_all: 'すべてシステム値にする',
-      required: '{name}を入力してください。',
-      integer: '{name}は0以上の整数である必要があります。',
-      out_of_range: '{name}が許容範囲外です。',
+      reset_inherit: 'システム値に戻す',
       expand: '展開 ▾',
       collapse: '折りたたむ ▴',
       project_overrides: 'プロジェクト別の上書き',
@@ -174,6 +173,72 @@ export default {
       projects_failed: 'プロジェクト一覧を読み込めませんでした。',
       load_failed: '設定を読み込めませんでした。',
       save_failed: '設定を保存できませんでした。',
+    },
+  },
+  evidence_delete: {
+    title: 'AI証跡削除承認リクエスト',
+    pending_n: '削除待ち {n}件',
+    card: 'カード: {name}',
+    case: 'ケース: {id}',
+    case_attempt: 'ケース: {id} · {n}回目',
+    by_ai: '{name} のリクエスト',
+    note: 'AIメモ: {note}',
+    in_report: 'レポートで使用',
+    in_report_hint: 'レポートで使われたファイルは削除できません',
+    in_report_warn: 'テストレポートで使われたファイルのため削除できません。「拒否」で閉じてください。',
+    confirm_one: 'このファイルを削除しますか？',
+    status: {
+      pending: '削除待ち',
+      deleting: '処理中',
+      deleted: '削除済み',
+      skipped: 'スキップ',
+      rejected: '拒否済み',
+      expired: '保管期間切れ',
+      failed: '失敗',
+    },
+    skipped: {
+      evidence_in_report: 'テストレポートで使われたファイルのためスキップしました。',
+      evidence_not_found: 'その間にすでに削除されたファイルです。',
+    },
+    actions: {
+      preview: 'プレビュー',
+      hide_preview: 'プレビューを閉じる',
+      download: 'ダウンロード',
+      reject: '拒否',
+      delete: '削除',
+      cancel: 'キャンセル',
+    },
+    bulk: {
+      select_all: 'すべて選択',
+      select_one: '{name} を選択',
+      reject_all: 'すべて拒否 ({n})',
+      delete_all: 'すべて削除 ({n})',
+      reject_selected: '選択を拒否 ({n})',
+      delete_selected: '選択を削除 ({n})',
+      excluded: 'レポートで使用の {n}件を除外',
+      delete_confirm: '{n}件を削除しますか？削除した証跡は元に戻せません。テストレポートは自動で作り直されます。',
+      result_deleted: '{n}件削除',
+      result_rejected: '{n}件拒否',
+      result_skipped: '{n}件スキップ',
+      result_failed: '{n}件失敗',
+      progress_delete: '削除中 {n}/{total}',
+      progress_reject: '拒否中 {n}/{total}',
+      unconfirmed: '処理結果を確認できませんでした。一覧をもう一度確認してください。',
+    },
+    preview: {
+      loading: '読み込み中…',
+      failed: 'プレビューを読み込めませんでした。',
+      binary: 'ここでは表示できないファイルです。ダウンロードして確認してください。',
+    },
+    errors: {
+      in_report: 'テストレポートで使われたファイルのため削除できません。',
+      already_decided: 'すでに処理されたリクエストです。',
+      forbidden: 'このリクエストを処理する権限がありません。',
+      closed: 'すでに閉じたリクエストです。',
+      invalid: 'リクエストが正しくありません。',
+      server: 'サーバーで処理できませんでした。',
+      network: 'サーバーに接続できませんでした。',
+      other: '処理できませんでした。',
     },
   },
   agent_screen: {
@@ -206,7 +271,7 @@ export default {
     no_role_group: "AIロールグループがありません。",
     create_role_group: "AIロールグループを作成",
     role_lookup_missing: "AIロールグループを確認できませんでした。再取得してください。",
-    // F90-50: whose AI group (shared = an administrator's, mine = the viewer's own).
+    // whose AI group (shared = an administrator's, mine = the viewer's own).
     owner_scope: "誰のグループ",
     owner_system: "共用グループ",
     owner_user: "自分のグループ",
@@ -436,12 +501,12 @@ export default {
     panel_empty: 'まだ接続されていません。今後のタスクで実際のデータが反映されます。',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the join card's name (the `lines` messages are in ja/designer.ts).
+  // the join card's name (the `lines` messages are in ja/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,
   ...documentWindow,
-  // ~F05 — Project open / create Dialog, list and row.
+  // Project open / create Dialog, list and row.
   project: {
     dialog: {
       title: 'プロジェクトを開く',
@@ -496,7 +561,7 @@ export default {
     body: '{path} に該当する v0.2 画面はありません。',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (mockup 11~14).
+  // Settings.
   settings: {
     ...settingsBase,
     ...settingsSystem,

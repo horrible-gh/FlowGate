@@ -1,4 +1,4 @@
-// One voice state per page, shared by the chat composer (mic, ⚙ voice section) and 시스템 › 음성 입력.
+// One voice state per page, shared by the chat composer (mic, ⚙ voice section) and System › Voice input.
 // The server is the source of truth: status, catalog and personal settings are read again after every change.
 // An installation keeps running on the server when the page closes; its id is kept in this browser so a reopened
 // page goes on showing its progress.

@@ -1,4 +1,4 @@
-﻿"""Template upload / linking / render service (aligned with D009 r3 / D013 r1).
+﻿"""Template upload / linking / render service.
 
 Template files are in Jinja2 format, computed via storage/paths.py
 and safely written with filesystem.safe_write.

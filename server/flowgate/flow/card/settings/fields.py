@@ -33,8 +33,9 @@ Pure. The 0053 CH agreement (§4 "settings as drawn") and the v7 settings blocks
   Step's pre-instruction.
 
 A field with no stored value shows its default. Run and plan cards also pass their execution defaults
-to the engine, so storing nothing and storing the default run the same way. ``None`` as a default
-means "decided elsewhere": the node's assignee AI, the project's default reviewer, or the final
+to the engine, so storing nothing and storing the default run the same way. A time field or run count (``source_fields``)
+of a new card holds its creator's own default instead (``card_init``, source ``default``); only a card stored before that has none.
+``None`` as a default means "decided elsewhere": the node's assignee AI, the project's default reviewer, or the final
 approval dialog that asks the Git choice.
 
 How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``, ``after_result``,
@@ -76,16 +77,17 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
+from flowgate.delivery.verify.runs import spec as _case_spec     # standard library only: no import cycle
 from flowgate.flow.card.documents.slots import (BRIEF_SETTING, CUSTOM_DOC_TYPES, PRE_APPROVAL_SETTING, brief_omitted,
                                                 instruction_and_report)
 
-# F57 ⓪ rule 1 (0057 0001-R 4.3.1): the review loop a result writer's answered questions start (``question_wait``
+# the review loop a result writer's answered questions start (``question_wait``
 # ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
 # reviews. ``review_loop`` marks the loop it builds inside ``answer_rework()`` (``ANSWER_REWORK_KEY``); the loop request
 # (``execution.request_loop`` / ``request_loop_locked``) and the admission start it in rework, and that first rework is
 # no review round (rounds are counted by review hops).
 ANSWER_REWORK_KEY = "answer_rework"
-# F57 ⓪ rule 1 on a card that approves its result at once (``after_result`` = ``APPROVE``, an assigned ``no_review``):
+# on a card that approves its result at once (``after_result`` = ``APPROVE``, an assigned ``no_review``):
 # the writer still works again with the answers, then the card approves — no review it does not have. The loop
 # (``answer_rework_loop``) has one rework hop; its gate stops it as passed once that rework succeeded
 # (``review.resolve_document_review_loop_gate``, told by the loop request's ``ANSWER_REWORK_ONLY_KEY``).
@@ -127,7 +129,7 @@ DEFAULT_TIME_LIMIT_MINUTES = 240
 DEFAULT_TIME_LIMIT_SEC = DEFAULT_TIME_LIMIT_MINUTES * 60
 DEFAULT_RESTART_COUNT = 3
 LIMIT_MIN, LIMIT_MAX = 1, 999
-# flowgate.v02test.0053 0003-T (1-A): 검증 최대 횟수 (a whole number of 1 or more). 검증 1회 최대 시간 is the seconds
+# Maximum verification count (a whole number of 1 or more). The per-verification maximum time is the seconds
 # field ``verify_run_sec`` (60..1800, ``SECOND_RANGES``: the self-check run's own ceiling, ``tr_self_check_service``).
 VERIFY_RUN_CHOICES = (1, 2, 3, 5, 10)
 VERIFY_RUNS_MIN = 1                     # no upper bound: the earlier implementation 'a whole number of 1 or more'
@@ -176,24 +178,33 @@ _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the no
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
 _REVIEW_COUNT = Field("review_count", REPEAT, 0)
-CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # F172-2: the two-stage run only
-# F172-2: true runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
+CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # The two-stage run only
+# True runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
 SCENARIO_PRE_APPROVAL = Field(PRE_APPROVAL_SETTING, FLAG, False)
 _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
 _REVIEW_BASIS = Field("review_basis", CHOICE, "type", tuple(REVIEW_CRITERIA))
 _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continue", "stop"))
 # (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = 10 runs and
-# the runner's default time (``verify_limits.resolve_verify_limits``); the system default is 300 seconds.
+# the runner's default time (``verify_limits.resolve_verify_limits``, a card made before the copy); the system default is 300 seconds.
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
 DEFAULT_VERIFY_RUN_SEC = 300
 DEFAULT_AI_JUDGE_RUN_SEC = 300
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
-# auto_case_timeout_sec is no longer a TS setting (F81: a code case has its own timeout_sec);
-# its range stays so the value a card stored before can still be read for older cases.
+# A test card's code run time (``auto_case_timeout_sec``, the ⚙ "Code run time"): the limit of a ``check: code``
+# case the server runs when the case has no ``timeout_sec`` of its own (a case's own value wins). A new card copies its
+# creator's own "Code case time limit"; no stored value (a card made before the copy) = the runner's own one (``run_defaults`` ``code_case_timeout_sec``), else the system's 120 seconds.
+# ``ai_judge_run_sec`` (the ⚙ "Manual check time") is one ``check: manual`` judgement; × the count = the AI check limit.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
+# A seconds field whose own default is kept under another name in ``run_defaults`` (the runner's own defaults).
+SECONDS_DEFAULT_NAME = {"auto_case_timeout_sec": "code_case_timeout_sec"}
+CODE_RUN_SEC = Field("auto_case_timeout_sec", "seconds", _case_spec.CASE_TIMEOUT_DEFAULT)
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
+DEFAULT_AI_JUDGE_RUNS = 5
+# The run counts a new card copies from its creator's own defaults like the times; the fields that keep a source.
+COUNT_FIELDS = ("verify_max_runs", "ai_judge_runs", "restart")
+SOURCE_FIELDS = tuple(SECOND_RANGES) + COUNT_FIELDS
 
 
 def seconds_settings(stored: dict) -> dict:
@@ -210,6 +221,11 @@ def setting_input(name: str, value: Any) -> tuple[str, Any]:
     if name in LEGACY_SECONDS:
         return LEGACY_SECONDS[name], value * 60 if type(value) is int else value
     return name, value
+
+
+def default_name(name: str) -> str:
+    """The ``run_defaults`` name a seconds field copies from."""
+    return SECONDS_DEFAULT_NAME.get(name, name)
 
 
 def seconds_value(stored: dict, name: str, default: int) -> int:
@@ -229,9 +245,10 @@ _FIELDS = {
     ),
     TEST: (
         _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT, SCENARIO_PRE_APPROVAL,
+        CODE_RUN_SEC,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
-        Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
+        Field("ai_judge_runs", VERIFY_RUNS, DEFAULT_AI_JUDGE_RUNS, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
@@ -246,7 +263,8 @@ _FIELDS = {
         Field("push", FLAG, False),
         Field("keep_branch", FLAG, False),
     ),
-    PLAN: (PRE_INSTRUCTION_AUTO, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED),
+    PLAN: (PRE_INSTRUCTION_AUTO, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
+           VERIFY_RUN_SEC),
 }
 
 
@@ -265,7 +283,7 @@ class InvalidValue(ValueError):
 
 
 def card_kind(node_type: Optional[str], doc_type: Optional[str]) -> Optional[str]:
-    """The settings kind of a card, or None (an unknown type has no settings). the earlier change the earlier implementation: a work plan
+    """The settings kind of a card, or None (an unknown type has no settings). a work plan
     card keeps the plan settings (the earlier change the earlier implementation, the earlier implementation revision: its run block runs an AI writer, see the head
     of this module)."""
     if node_type == "custom":
@@ -286,6 +304,16 @@ def card_kind(node_type: Optional[str], doc_type: Optional[str]) -> Optional[str
 
 def fields_of(kind: Optional[str]) -> tuple:
     return _FIELDS.get(kind or "", ())
+
+
+def time_fields(kind: Optional[str]) -> tuple:
+    """The run time (seconds) fields of a card kind, copied from the creator's own defaults."""
+    return tuple(f.name for f in fields_of(kind) if f.kind == "seconds")
+
+
+def source_fields(kind: Optional[str]) -> tuple:
+    """The time fields and run counts of a card kind: copied from the creator's own defaults, each with a source."""
+    return time_fields(kind) + tuple(f.name for f in fields_of(kind) if f.name in COUNT_FIELDS)
 
 
 def field_of(kind: Optional[str], name: str) -> Optional[Field]:
@@ -370,25 +398,32 @@ def choices_of(field: Field, repeat_choices: Iterable[int]) -> Optional[list]:
     return None
 
 
-def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defaults: Optional[dict] = None) -> dict:
+def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defaults: Optional[dict] = None,
+         sources: Optional[dict] = None) -> dict:
     """``field -> {value, stored, default, choices}`` in display order (shown value = stored, else default); 0061
     the card's Hold last, for every card. A time field the card has not stored shows ``value`` null: its ``default``
-    (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use."""
+    (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use.
+    A run count (``COUNT_FIELDS``) not stored shows the system's value it runs with; its ``default`` is the viewer's own.
+    With ``sources`` (``field -> default | card``) a time field or run count also has ``source`` (null: nothing stored)."""
+    legacy = {new: old for old, new in LEGACY_SECONDS.items()}
     stored = seconds_settings(stored)
     choices = tuple(repeat_choices)
     defaults = defaults or {}
     out = {}
     for f in fields_of(kind) + (HOLD,):
         has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
-        default = defaults.get(f.name, f.default) if f.kind == "seconds" else f.default
+        own = f.name in SOURCE_FIELDS
+        default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if own else f.default
         if f.kind == "seconds":
             value = None
         elif f == CASE_REVIEW_COUNT:
             value = stored.get(_REVIEW_COUNT.name, f.default)
         else:
-            value = default
+            value = f.default
         out[f.name] = {"value": _shown(kind, f, stored[f.name], default) if has else value, "stored": has,
                        "default": default, "choices": choices_of(f, choices)}
+        if own and sources is not None:
+            out[f.name]["source"] = (sources.get(f.name) or sources.get(legacy.get(f.name)) or "card") if has else None
     return out
 
 
@@ -491,6 +526,7 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
     until it passes: the same for a person's WP). The count of an AI card's loop (review + rework pairs) is unchanged.
     The rework hop gets the longest loop budget within the card's time limit, failure restarts follow
     the card's restart within the loop's own range, and the loop as a whole gets its longest budget.
+    The card's time limit is its stored one, a value copied from a default included (F192 D8).
     """
     limit = seconds_value(stored, "time_limit_sec", _TIME_LIMIT.default)
     rework = max([s for s in LOOP_REWORK_TIMEOUTS_SEC if s <= limit] or [LOOP_REWORK_TIMEOUTS_SEC[0]])
@@ -505,12 +541,12 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
             "rework_timeout_sec": rework, "rework_message": "", "failure_restart_max_attempts": restart,
             "total_timeout_sec": LOOP_TOTAL_TIMEOUT_SEC}
     if reworker and answer_rework_active():
-        loop[ANSWER_REWORK_KEY] = True          # F57 ⓪ rule 1 (a loop with no rework AI has no writer to send back)
+        loop[ANSWER_REWORK_KEY] = True          # (a loop with no rework AI has no writer to send back)
     return loop
 
 
 def answer_rework_loop(stored: dict, *, reworker: str, reviewer: Optional[str] = None) -> dict:
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the loop of a card with no review whose writer's questions were answered
+    """the loop of a card with no review whose writer's questions were answered
     — one rework hop by ``reworker`` (the writer) with the answers, then it ends passed and the card's own next step
     (its approval) follows. No review hop runs and no review round is counted; the loop row still names a reviewer
     (the card's review AI or the project default, else the writer) and one review because its columns require them."""

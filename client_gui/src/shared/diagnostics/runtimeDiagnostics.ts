@@ -380,7 +380,7 @@ export function recordMarkdownParse(
   // module-global read — by the time a >=50ms parse finishes, a second, unrelated SSE event
   // may already have overwritten the module-global `lastRecoverySource`, which previously let
   // the promoted long_task entry name a different cause than the markdown_parse entry it is
-  // supposed to represent (breaking the the earlier implementation event-to-long-task correlation).
+  // supposed to represent (breaking the earlier implementation event-to-long-task correlation).
   if (parseMs >= LONG_TASK_LIKE_MS) {
     pushLongTask(parseMs, 'markdown_parse', recoverySource, recoverySourceAgeMs)
   }

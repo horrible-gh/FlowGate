@@ -19,7 +19,7 @@ copies as the new document's rows; the original rows, files and room stay and no
 
 Every cleanup — the old files after the commit, the copies and a room made here after a rollback — removes
 only what it owns (the file identity taken when the file was read or made, a room only while empty) and runs
-under the durable lock of the guard the next writer of those paths takes (``flow_guard.run_cleanup``, the earlier implementation).
+under the durable lock of the guard the next writer of those paths takes (``flow_guard.run_cleanup``).
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -171,7 +171,7 @@ def stage_attachment_room(doc: dict, new_id: str, new_file_path: Optional[str], 
 
 
 def reassign_attachment_rows(doc: dict, new_id: str, stage: AttachStage, mode: str) -> None:
-    """Q10, before the old document row is deleted, in the same transaction."""
+    """Reassign registered attachments before the old document row is deleted, in the same transaction."""
     doc_id = doc["doc_id"]
     require_target_empty(doc_id, new_id, mode, "row_write")
     if attachment_snapshot(registry_list(doc_id), doc_id) != stage.snapshot:

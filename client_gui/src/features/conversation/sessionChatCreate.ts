@@ -11,7 +11,7 @@ import type { ChatAutoTitle, ChatSummary, ConversationScope } from './types'
 
 export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateMembers {
   const { activeChat, chatProviders, clearChat, draftOwnerKey, forgetFailedSend, loadDraftProvider,
-    manualTitlesPending, notify, notifyIfCurrent, outbox, persistChatProvider, persistSend, publishOutbox,
+    manualTitlesPending, notify, notifyIfCurrent, outbox, persistSend, publishOutbox,
     reloadChats, scopedOwnerKey, selectChat, sendOwners, settleStoredSend, source, state, storeSendPhase, touchTitle,
     unlistedChats, visiblePending } = ctx
 
@@ -65,11 +65,12 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     // the AI of the draft, taken now — not when the create answers, by which time the
     // screen may show another chat (and that chat's AI).
     const draftPick = context?.providerId ?? state.selectedProviderId
-    // Only an AI the user picked in the draft becomes the Flow's new pick. Otherwise the draft is on the Flow's stored
-    // AI (or my default AI when the Flow has none) and nothing is stored: the Flow's AI is never overwritten by a send.
+    // An AI the user picked in the draft was stored as the Flow's pick when it was picked (selectProvider). Otherwise the
+    // draft is on the Flow's stored AI (or my default AI when the Flow has none). A send stores nothing either way: the
+    // Flow's AI is never overwritten by a send.
     const pickedInDraft = state.providerOrigin === 'user_pick'
     // a try of the same draft re-sends its intent; the server answers the chat an earlier try
-    // made (its answer lost, the chat committed late) instead of making another one. the earlier change: a held
+    // made (its answer lost, the chat committed late) instead of making another one. a held
     // first message names its own intent (one restored after F5 keeps the intent of the page that sent it).
     if (!ctx.createIntent || ctx.createIntent.scopeGen !== gen || ctx.createIntent.chatGen !== draftGen ||
       (context?.createIntentId && ctx.createIntent.key !== context.createIntentId)) {
@@ -109,12 +110,10 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
       if (ctx.createIntent?.key === intent) ctx.createIntent = null
       // the held first message belongs to this chat from now on — also when the screen moved on.
       if (context?.heldSendId) handOverFirstSend(context.heldSendId, scope, created.id)
-      // the AI the user picked in the draft becomes the pick of the new chat's Flow.
-      // stored before anything else is checked — also when the screen left the draft while the
-      // chat was being made: a chat left without its pick reopened later on another AI.
+      // the AI the user picked in the draft is the new chat's pick (already stored as its Flow's AI when picked).
+      // set before anything else is checked — also when the screen left the draft while the chat was being made.
       if (pickedInDraft && draftPick && source.saveChatDocSettings && !ctx.disposed) {
         chatProviders.set(scopedOwnerKey(scope, created.id), { providerId: draftPick, origin: 'user_pick' })
-        persistChatProvider(created.id, draftPick, scope)
       }
       if (!currentDraft()) return finish('cancelled')
       // A list read that failed (or does not show it yet) still gets the chat the server made.

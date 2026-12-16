@@ -217,7 +217,7 @@ def assert_group_lock_is_free(slot) -> None:
 ])
 def test_initial_sync_stopped_at_a_check_runs_no_more_commands_and_the_next_call_syncs(provisioned, stop_at, reset,
                                                                                     cleaned):
-    """F175-10: a stop seen before the first command or right after any one of them (the last ``rev-parse HEAD``
+    """A stop seen before the first command or right after any one of them (the last ``rev-parse HEAD``
     too) leaves no marker and frees G; the next call syncs from the start."""
     slot = provisioned
     fork = slot.work("rev-parse", "HEAD")
@@ -246,7 +246,7 @@ def test_initial_sync_stopped_at_a_check_runs_no_more_commands_and_the_next_call
     pytest.param(False, "reset_failed", id="not-stopped"),
 ])
 def test_initial_sync_whose_reset_fails_ends_cancelled_only_when_a_stop_came_meanwhile(provisioned, stop, expected):
-    """F175-10: a stop that came while the reset ran wins over the reset's failure; without one the failure stays."""
+    """A stop that came while the reset ran wins over the reset's failure; without one the failure stays."""
     slot = provisioned
     fork = slot.work("rev-parse", "HEAD")
     index_lock = Path(slot.work("rev-parse", "--absolute-git-dir")) / "index.lock"
@@ -268,7 +268,7 @@ def test_initial_sync_whose_reset_fails_ends_cancelled_only_when_a_stop_came_mea
 
 
 def test_request_stopped_once_the_base_checkout_is_made_joins_no_provision_job(integrated):
-    """F175-10: the base checkout stays; the stopped request makes no slot and records no failure."""
+    """The base checkout stays; the stopped request makes no slot and records no failure."""
     slot = integrated
     asked = []
 
@@ -285,7 +285,7 @@ def test_request_stopped_once_the_base_checkout_is_made_joins_no_provision_job(i
 
 
 def test_request_stopped_before_the_provision_job_leaves_the_slot_to_the_next_request(provisioned):
-    """F175-10: with the base checkout in place the check comes right before the job is started or joined."""
+    """With the base checkout in place the check comes right before the job is started or joined."""
     slot = provisioned
     head = slot.work("rev-parse", "HEAD")
     directory_deleted_pruned_and_unregistered(slot)

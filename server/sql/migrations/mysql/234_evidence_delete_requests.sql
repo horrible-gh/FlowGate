@@ -1,0 +1,46 @@
+-- 234_evidence_delete_requests.sql (mysql)
+-- flowgate.v02test.0172 (F172-38): chat AI evidence delete requests. See the sqlite file for the rationale.
+-- Additive only: dropping evidence_delete_requests is a complete rollback. MySQL has no CREATE INDEX IF NOT EXISTS,
+-- so the indexes are declared inside CREATE TABLE IF NOT EXISTS (same names and columns as the other dialects).
+-- uq_edr_pending_slot keeps one pending request per file (the slot is NULL once a request leaves pending).
+
+CREATE TABLE IF NOT EXISTS evidence_delete_requests (
+    request_id      VARCHAR(64)   NOT NULL,
+    project_id      VARCHAR(191)  NOT NULL,
+    group_id        VARCHAR(191)  NOT NULL,
+    source_doc_id   VARCHAR(191)  NULL,
+    ai_run_id       VARCHAR(64)   NULL,
+    token_id        VARCHAR(191)  NULL,
+    requested_by    VARCHAR(191)  NULL,
+    provider_name   VARCHAR(255)  NULL,
+    run_start_seq   INTEGER       NULL,
+    note            TEXT          NULL,
+    ts_doc_id       VARCHAR(191)  NOT NULL,
+    card_name       VARCHAR(512)  NULL,
+    case_id         VARCHAR(191)  NULL,
+    attempt         INTEGER       NULL,
+    kind            VARCHAR(16)   NULL,
+    evidence_key    VARCHAR(1024) NOT NULL,
+    filename        VARCHAR(255)  NULL,
+    size            BIGINT        NOT NULL DEFAULT 0,
+    content_type    VARCHAR(255)  NULL,
+    content_sha256  VARCHAR(64)   NULL,
+    status          VARCHAR(16)   NOT NULL,
+    pending_slot    VARCHAR(64)   NULL,
+    result_code     VARCHAR(64)   NULL,
+    decided_by      VARCHAR(191)  NULL,
+    decided_at      VARCHAR(40)   NULL,
+    expires_at      VARCHAR(40)   NOT NULL,
+    created_at      VARCHAR(40)   NOT NULL,
+    updated_at      VARCHAR(40)   NOT NULL,
+    PRIMARY KEY (request_id),
+    KEY idx_edr_status_expires (status, expires_at),
+    KEY idx_edr_source_doc (source_doc_id, created_at),
+    KEY idx_edr_ts_status (ts_doc_id, status),
+    KEY idx_edr_project_status (project_id, status),
+    KEY idx_edr_group (group_id),
+    UNIQUE KEY uq_edr_pending_slot (pending_slot),
+    CONSTRAINT fk_edr_group FOREIGN KEY (group_id) REFERENCES groups(group_id) ON DELETE CASCADE,
+    CONSTRAINT ck_edr_size CHECK (size >= 0),
+    CONSTRAINT ck_edr_status CHECK (status IN ('pending', 'deleting', 'deleted', 'skipped', 'rejected', 'expired', 'failed'))
+) ROW_FORMAT=DYNAMIC;

@@ -6,7 +6,7 @@ export const REVIEW_COUNT_HIDDEN: readonly number[] = [-1]
 
 export type ReviewCountKind = 'until_pass' | 'none' | 'times'
 
-/** What a review count means: -1 until it passes, 0 none (안 함), n rounds. */
+/** What a review count means: -1 until it passes, 0 none, n rounds. */
 export function reviewCountKind(count: number): ReviewCountKind {
   if (count === -1) return 'until_pass'
   if (count === 0) return 'none'

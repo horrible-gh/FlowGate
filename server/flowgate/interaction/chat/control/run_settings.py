@@ -2,8 +2,11 @@
 
 Run cards expose time_limit_sec (1800..14400) and verify_run_sec (60..1800).
 Legacy minute keys are accepted on input and multiplied by 60; responses use only
-seconds. Times clamp to boundaries, integers are required, null restores defaults.
-TS exposes its four execution-only budget settings alongside review_count.
+seconds. Times clamp to boundaries, integers are required (source card); a null time or run count (restart,
+verify_max_runs, ai_judge_runs) writes the user's own default again (source default), any other null restores the default.
+TS exposes its execution-only budget settings alongside review_count: auto_case_timeout_sec (code run time:
+one ``check: code`` case the server runs, 60..1800) and ai_judge_mode / ai_judge_run_sec / ai_judge_runs
+(manual check time: one ``check: manual`` judgement × the count = the AI check limit).
 Every requested setting is checked before writes and audited in the caller's guard.
 """
 from __future__ import annotations
@@ -16,7 +19,7 @@ from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.engine.errors import GraphApiError
 
 FIELDS = ("review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec",
-          "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
+          "auto_case_timeout_sec", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
 UNAVAILABLE = "chat_card_settings_unavailable"
 VIEW_KEYS = ("value", "stored", "default", "choices")
 
@@ -59,7 +62,8 @@ def applicable(kind: Optional[str]) -> list[str]:
 def view(read: dict) -> dict:
     """``{field: {value, stored, default, choices}}`` of the card settings read (``settings.read``), these fields only."""
     shown = read.get("fields") if isinstance(read.get("fields"), dict) else {}
-    return {name: {key: shown[name].get(key) for key in VIEW_KEYS} for name in FIELDS if name in shown}
+    return {name: {key: shown[name].get(key) for key in VIEW_KEYS + (("source",) if "source" in shown[name] else ())}
+            for name in FIELDS if name in shown}
 
 
 def values(flow_id: str, node_key: str, kind: Optional[str]) -> dict:
@@ -102,15 +106,25 @@ def _state(kind: Optional[str], stored: dict, name: str, choices: tuple) -> dict
 
 def write(flow_id: str, node_key: str, kind: Optional[str], requested: dict, user_id: Optional[str],
           field: str = "settings") -> tuple[list[str], dict, dict]:
-    """Inside the caller's Flow guard: the checked values written (null removes the stored one). Returns ``(changed
-    fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
+    """Inside the caller's Flow guard: the checked values written (null: a time field or run count takes the user's own
+    default again, any other is removed). Returns ``(changed fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
     choices = tuple(flow_access.repeat_choices(user_id))
     checked = check(kind, requested, field, choices, user_id=user_id)
     stored = repository.values(flow_id, node_key)
     before = {name: _state(kind, stored, name, choices) for name in checked}
     changed = []
+    mine = None
     for name, value in checked.items():
-        if value is None:
+        if name in fields.SOURCE_FIELDS:
+            if value is None:
+                if mine is None:
+                    from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415
+                    mine = run_defaults.effective_in_guard(user_id)
+                wrote = repository.put(flow_id, node_key, name, mine[fields.default_name(name)], user_id,
+                                       source=repository.DEFAULT)
+            else:
+                wrote = repository.put(flow_id, node_key, name, value, user_id, source=repository.CARD)
+        elif value is None:
             wrote = repository.remove(flow_id, node_key, name)
         else:
             wrote = repository.put(flow_id, node_key, name, value, user_id)

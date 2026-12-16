@@ -6,6 +6,7 @@
   makes the server read them (it does not read the table under ``TESTING=1`` otherwise).
 - ``ram_ceilings``: the host reports that RAM ceilings apply, so the queue counts RAM against its budget.
 - ``queue_controller``: this test's controller thread, stopped afterwards.
+- ``held_spawn_failure``: hold a request at the process boundary, then fail it before a process exists.
 - ``oom_kill``: the kernel ends every command for its RAM ceiling (the slot reports the breach).
 - ``unprovable_tree``: the host cannot prove a run's process tree empty until ``lift()``.
 - ``lapsed_leases``: a claimed request's lease has already lapsed (its server stopped renewing it).
@@ -13,6 +14,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -107,6 +109,26 @@ def queue_controller(store):
         yield
     finally:
         command_queue.shutdown()
+
+
+@pytest.fixture
+def held_spawn_failure(monkeypatch):
+    """Hold the first launch until the test releases it. No supervisor or child needs recovery."""
+    from flowgate.delivery.report.self_check import executor
+
+    reached, release = threading.Event(), threading.Event()
+    spawn = executor.spawn
+
+    def fail_first(argv, cwd, env, timeout_seconds, run_id, **kwargs):
+        if not reached.is_set():
+            reached.set()
+            assert release.wait(30), "the test did not release the failed launch"
+            raise executor.OwnershipError("supervisor launch failed", created=False)
+        return spawn(argv, cwd, env, timeout_seconds, run_id, **kwargs)
+
+    monkeypatch.setattr(executor, "spawn", fail_first)
+    yield reached, release
+    release.set()
 
 
 @pytest.fixture

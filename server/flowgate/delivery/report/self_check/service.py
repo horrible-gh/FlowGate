@@ -10,7 +10,6 @@ import logging
 import os
 import re
 import subprocess
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -45,8 +44,14 @@ class SelfCheckError(Exception):
 
 
 def _cleanup_runtime(runtime: Path, run_id: str, *, tracked: bool = True) -> None:
+    """Remove a run's own folder (HOME, TMP, caches): ``{work}/test/run/<run>`` , inside its
+    ``run`` folder only. A failure is recorded as ``cleanup_pending``; the queue's maintenance pass
+    removes it with the run's capture (``tr_self_check_queue.cleanup_snapshot``)."""
+    from flowgate.delivery.report.self_check import queue as queue
     try:
-        storage_fs.remove_managed_tree(runtime, Path(tempfile.gettempdir()), missing_ok=True)
+        if runtime.parent.name != queue.RUN_DIR:
+            raise storage_fs.TreeDeleteRefused("outside_allowed_root")
+        storage_fs.remove_managed_tree(runtime, runtime.parent, missing_ok=True)
     except Exception as exc:
         error = "runtime_cleanup_failed code=%s errno=%s winerror=%s" % (
             getattr(exc, "code", "cleanup_failed"), getattr(exc, "errno", None),
@@ -490,7 +495,7 @@ def _watch_cancel(run_id: str, control: executor.ProcessControl, cancelled: thre
 
 
 class _LockKeeper:
-    """0080 T#3 (NR0007 §5 item 7): what a run does once its G heartbeat is declared lost.
+    """What a run does once its G heartbeat is declared lost.
 
     ``_Heartbeats._lost`` drops the hold from the heartbeat for good, so without this the run
     goes on with an expired, unprotected G. ``lost`` is the context's ``on_lock_lost``; it
@@ -510,7 +515,7 @@ class _LockKeeper:
     flight and judges a loss not settled yet itself; one the store cannot settle is
     UNCONFIRMED and the run is held, not ended.
 
-    It complements the reclaim gate (T#2) and replaces nothing of it: the gate keeps a
+    It complements the reclaim gate and replaces nothing of it: the gate keeps a
     live owner's G from being deleted, this shortens the time that G stays expired."""
 
     HELD, LOSING, PROTECTED, GONE, UNCONFIRMED = "held", "losing", "protected", "gone", "unconfirmed"
@@ -797,7 +802,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
                 terminal = db_runs.finish_cancelled(run_id, exit_code=None,
                                                     stdout_tail="", stderr_tail="", claim=claim)
                 return
-            # F127-6: the controller admits the run on the Self-check line (``selfcheck_slot``: the
+            # the controller admits the run on the Self-check line (``selfcheck_slot``: the
             # line's concurrency shared with TR approval requests, and the RAM budget; waiting while
             # they are short) and starts it under that slot (``spawn_selfcheck``). The CPU reservation
             # is the queue claim's. The wait spends what is left of the request's one wait limit
@@ -823,7 +828,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             cpu_limit = _reserved_cpus(run_id)
             limit = {"cpu_limit": cpu_limit} if cpu_limit is not None else {}
             # argv[0] is the found path (a venv link keeps its venv); the process starts from the
-            # real file the request checked, proved the same file at the spawn (F121-3).
+            # real file the request checked, proved the same file at the spawn.
             exec_target = _exec_target(command)
             if exec_target is not None:
                 limit["target"] = exec_target
@@ -869,7 +874,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_lock_lost", exit_code=result.exit_code,
                                              timed_out=result.timed_out, claim=claim, **tails, **fields)
         elif getattr(result, "memory_exceeded", False):
-            # F127-3: the tree went over the Self-check line's RAM ceiling and was ended. A failure.
+            # the tree went over the Self-check line's RAM ceiling and was ended. A failure.
             note = f"{command_limits.MEMORY_EXCEEDED_TEXT} (RAM {slot.limits.ram_mb} MB)"
             tails["stderr_tail"] = f"{tails['stderr_tail']}\n{note}" if tails["stderr_tail"] else note
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_command_memory_exceeded",
@@ -1324,7 +1329,7 @@ def cancel_group_draft(run_id: str) -> dict:
 
 
 def group_run(run_id: str) -> dict | None:
-    """Any run by id, for a reader of its Group (the route checks the Group, the earlier implementation)."""
+    """Any run by id, for a reader of its Group (the route checks the Group)."""
     return db_runs.get_run(run_id)
 
 
@@ -1479,7 +1484,7 @@ def _hold_recovery_incomplete(row: dict, reason: str, fallback: set[str]) -> Non
         fallback.add(project_id)
 
 
-# ── the earlier implementation: periodic reaper and operator re-verification (items 5, 6) ──
+# ── periodic reaper and operator re-verification (items 5, 6) ──
 
 RELEASED, PROTECTED, KEPT = "released", "protected", "kept"
 
@@ -1559,7 +1564,7 @@ def _reprove(row: dict) -> tuple[str, str | None]:
 def _reap_terminal_g(lock: dict) -> bool:
     """A protected Self-check G whose run has ended (the gate protected it while the tree
     was not proved empty): deleted once the tree is proved empty. An ended run spawns
-    nothing more, so no server proof is needed (gate table, terminal rows). the earlier implementation: a
+    nothing more, so no server proof is needed (gate table, terminal rows). a
     protected attempt W of such a run is reached the same way and freed with its G."""
     rid = gate.run_id_of(lock)
     run = db_runs.get_run(rid) if rid else None

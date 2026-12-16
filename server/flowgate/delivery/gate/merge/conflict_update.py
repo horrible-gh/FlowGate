@@ -81,7 +81,7 @@ def _session_context(
 
 
 def update_conflict_commits(group_id: str, merge_id: int, *, max_chars: Optional[int] = None) -> str:
-    """F161-7: for every remaining file of an open update (pull) session, the commits that
+    """for every remaining file of an open update (pull) session, the commits that
     changed it on each side since the merge base (path-limited, one line each, bounded per side).
 
     "" for any other session kind or when no conflicted file remains. When any read the list
@@ -141,7 +141,7 @@ def update_conflict_commits(group_id: str, merge_id: int, *, max_chars: Optional
 
 
 def settle_new_update_session(group_id: Optional[str], merge_id: int, root: Path, cfg: dict) -> tuple[dict, Optional[dict]]:
-    """F161-2: what every newly opened update session (pull and its reconstruction) goes
+    """what every newly opened update session (pull and its reconstruction) goes
     through. Records each file's conflict kind and separates line-ending-only files
     (``apply_eol_separation``); when no conflict is left, commits at once
     (``commit_group_update``) so the run does not wait on an empty session.

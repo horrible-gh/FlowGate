@@ -1,6 +1,6 @@
 """The review gate (`review.py`).
 
-Its own subsystem, as §19 says: reviewer/executor selection, the review and rework hop
+This subsystem covers reviewer/executor selection, the review and rework hop
 launch, verdict handling, automatic rejection with the findings text, the loop breakers
 that make an unbounded `-1` round budget safe, and the document-scoped review loop's
 checkpoint/restore.
@@ -10,7 +10,7 @@ running, whether a rejection already happened are all re-derived from `document_
 plus the document's `revision_no` / `doc_review_status` on every read, which is what
 makes a restart, a cold resume and an in-flight hop boundary agree for free.
 
-Import direction (§18/§28): this module must not import `chain`. The handoff primitives
+Import direction: this module must not import `chain`. The handoff primitives
 it needs back are reached through the `ai_invoke_service` seam.
 
 The code lives in sibling modules, one per responsibility: `review_providers`,

@@ -25,7 +25,7 @@ from flowgate.ai.invoke.engine.review_providers import (
 )
 
 
-# ── the earlier implementation: an answer that landed after the document it was asked about ────────────────
+# ── an answer that landed after the document it was asked about ────────────────
 #
 # holds a hop that submitted its document while a question of its own was open, and
 # the answer resumes the gate that hand-off held. The document, though, was written on the

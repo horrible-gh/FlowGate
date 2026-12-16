@@ -1,16 +1,14 @@
-"""Design-document template body provision & management (the earlier change).
+"""Design-document template body provision & management.
 
-Single source of truth for the the earlier implementation algorithm contract: locale normalisation,
+Single source of truth for the template resolution algorithm: locale normalisation,
 the 5-rank active-template resolution with ko fallback, type-default skeletons,
 the path-non-exposure predicate, and the provision meta (available_locales).
-Also holds the the plan write-side validation helpers (content size / emptiness /
+Also holds the write-side validation helpers (content size / emptiness /
 locale) shared by the management CRUD router.
 
-DB access goes through flowgate.workspace.document.repository.templates (DB0014 §4 SQL); this module
+DB access goes through flowgate.workspace.document.repository.templates; this module
 owns the language-agnostic algorithm and the application-only checks (usable() /
 contains_path()) that SQL cannot express.
-
-Design refs: the design, the plan, the plan, the earlier implementation,.
 """
 from __future__ import annotations
 
@@ -31,7 +29,7 @@ DESIGN_TYPES: frozenset[str] = frozenset({"D", "P", "L", "DB"})  # design-time m
 
 
 def is_design_type(type_code: str) -> bool:
-    """Runtime gate (DB0014 §4-1): True iff type_code is a design-series type.
+    """Runtime gate: True iff type_code is a design-series type.
 
     Single source of truth — delegates to the DB (document_types.series='design').
     DESIGN_TYPES above is only the design-time mirror used for skeleton coverage.
@@ -218,7 +216,7 @@ def build_type_default(type_code: str, req_locale: str = FALLBACK_LOCALE) -> str
     """deterministic, DB-free type skeleton (writing never blocked).
 
     Falls back to a defensive skeleton (not a 500) if a design type lacks a
-    skeleton entry (coverage-invariant drift, the earlier implementation).
+    skeleton entry (coverage-invariant drift).
     """
     locale = normalize_locale(req_locale)
     skeleton = TYPE_DEFAULT_SKELETON.get(type_code, {}).get(locale)
@@ -243,9 +241,8 @@ class Resolved(TypedDict):
 def _usable(content: Optional[str], *, template_id: int, locale: str) -> bool:
     """A body terminates resolution only if it exists and carries no path token.
 
-    Path-polluted bodies (E4/E5 writes are not path-validated — the earlier implementation
-    forward-note) fall through like an active-empty row; a server warning is
-    logged so an admin can fix it via E5. Writing is never aborted.
+    Writes do not validate paths. Path-polluted bodies fall through like an
+    active-empty row; a server warning lets an admin correct the template. Writing is never aborted.
     """
     if content is None:
         return False

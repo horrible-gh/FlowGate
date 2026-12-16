@@ -1,4 +1,4 @@
-// flowgate.v02test.0053 1-D — a work card's `검증` line (mockup v15, http://mirageglass.stg/v/qxzmvtjk/v15/selfcheck.html):
+// a work card's `verification` line (mockup v15, http://mirageglass.stg/v/qxzmvtjk/v15/selfcheck.html):
 // the card's verification (self-check) run that went past its time, or this card's request waiting behind such a run.
 // User JWT only, the Graph envelope; every call needs the card Flow's write permission.
 //
@@ -13,7 +13,7 @@
 //                    stop_reason: host_changed | processes_remain | owner_alive | release_unconfirmed | <other> | absent (stop_failed only) }
 //   mark ended    POST /api/v1/flows/{flow_id}/nodes/{node_key}/self-check/runs/{run_id}/mark-ended      -> { verification }
 //
-// flowgate.v02test.0084 #13: `stop_reason` says why a stop could not be confirmed and `mark_ended` (stop_failed only)
+// `stop_reason` says why a stop could not be confirmed and `mark_ended` (stop_failed only)
 // records the run as ended by a person. Both are optional: an older server sends neither and the line works as before.
 // `stopped` / `cancelled` come from an action only (the next read hides them). Refusals are the Graph envelope:
 // 409 selfcheck_not_waiting (the request started: read again) / selfcheck_not_running / selfcheck_not_supported,

@@ -1,17 +1,13 @@
 """The single gate every attachment path goes through.
 
-(``resolve_attach_dir``) and
-(``resolve_registered_attachment``).
+Path assembly is centralized in ``resolve_attach_dir`` and
+``resolve_registered_attachment`` so routes cannot bypass a guard or expose an absolute path.
 
-required that path assembly live in exactly one place, because the moment each
-route assembles its own path one of them ends up returning an absolute path or missing a
-guard — that is literally how the review G4 happened. Both functions here are that one place.
-
-The review measured that ``tree_routes``' download guard cannot be reused wholesale: its
+The ``tree_routes`` download guard cannot be reused wholesale: its
 resolver is built on the project source root and git worktrees and has no concept of a
 storage room, a registry row, or per-document ownership. Nothing in this module imports
 ``tree_routes``. What IS shared is the per-component symlink check idea from
-``_seal_under_root`` (J6), rewritten here against the storage jail.
+``_seal_under_root``, rewritten here against the storage jail.
 """
 from __future__ import annotations
 
@@ -60,7 +56,7 @@ def within_storage_jail(path: Path, project_id: Optional[str]) -> bool:
 
 
 def doc_code_of(doc_id: str) -> str:
-    """``the earlier change`` → ``the earlier implementation``."""
+    """Return the final component of a dotted document ID."""
     return (doc_id or "").rsplit(".", 1)[-1]
 
 
@@ -78,7 +74,7 @@ def project_branch(project_id: Optional[str]) -> str:
 
 
 def resolve_attach_dir(doc: dict) -> Path:
-    """§2-1 — the attachment room for one document, as a sibling of its body file.
+    """Resolve the attachment room for one document, as a sibling of its body file.
 
     ① the body's REAL location wins. Where the body actually sits is the truth; trusting the
        calculation alone puts the room somewhere else than the body for any document whose
@@ -132,28 +128,27 @@ def resolve_attach_dir(doc: dict) -> Path:
 def resolve_registered_attachment(
     doc: dict, name_from_url: str, *, require_file: bool = True
 ) -> tuple[dict, Path]:
-    """§2-6 J1~J8 — shared by download, delete, read and copy.
+    """Resolve a registered attachment; shared by download, delete, read and copy.
 
     The name in the request is a registry lookup key and NEVER a path fragment. Whatever
-    becomes a path came from the registry. That is the first line of defence; J3~J6 are the
+    becomes a path came from the registry. That is the first line of defence; the storage and ownership checks are the
     second, for the case where the registry row itself is wrong.
 
-    ``require_file=False`` skips J7 ONLY — every jail check still runs. Delete is the one
-    caller that needs it: §2-8 X4 treats "the file is already gone" as the target state, and
-    §3-2 makes the next identical delete the way a ``ghost_row`` heals. With J7 mandatory that
-    row could never be cleared, and the half-finished state would be permanent.
+    ``require_file=False`` skips only the existence check — every jail check still runs. Delete is the one
+    caller that needs it: a missing file is already the target state, so repeating
+    a delete clears a ghost registry row rather than leaving it permanently.
     """
     doc_id = doc.get("doc_id") or ""
     project_id = doc.get("project_id")
 
-    # J1 — the URL segment must be a bare filename. FastAPI has already percent-decoded it.
+    # The URL segment must be a bare filename. FastAPI has already percent-decoded it.
     if has_forbidden_name_chars(name_from_url):
         raise AttachmentError(
             400, "INVALID_FILENAME", "Attachment name is not a valid file name.",
             doc_id=doc_id, filename=name_from_url,
         )
 
-    # J2
+    # Lookup the bare name in the registry.
     row = registry_get(doc_id, name_from_url)
     if row is None:
         raise AttachmentError(
@@ -161,7 +156,7 @@ def resolve_registered_attachment(
             doc_id=doc_id, filename=name_from_url,
         )
 
-    # J3 — a poisoned row: absolute, drive-prefixed, UNC, or carrying '..'.
+    # A poisoned row: absolute, drive-prefixed, UNC, or carrying '..'.
     stored = (row.get("file_path") or "").replace("\\", "/")
     outside = AttachmentError(
         403,
@@ -179,22 +174,22 @@ def resolve_registered_attachment(
     ):
         raise outside
 
-    # J4 — inside the storage jail?
+    # Inside the storage jail?
     #      We do NOT call resolve_storage_path(): it collapses "outside the jail" and
-    #      "file missing" into a single None, and the plan needs 403 for the first and 404 for
+    #      "file missing" into a single None, and the error contract needs 403 for the first and 404 for
     #      the second. Same ingredients, two branches.
     root = storage_paths.get_storage_root(project_id).resolve()
     candidate = (root / stored).resolve(strict=False)
     if not within_storage_jail(candidate, project_id):
         raise outside
 
-    # J5 — the key defence. Being inside the storage root is not enough; the row must point
+    # Enforce per-document ownership. Being inside the storage root is not enough; the row must point
     #      into THIS document's room.
     room = resolve_attach_dir(doc).resolve(strict=False)
     if candidate.parent != room:
         raise outside
 
-    # J6 — per component, because checking only the leaf lets an intermediate directory
+    # Check each component, because checking only the leaf lets an intermediate directory
     #      link escape (the tree_routes._seal_under_root pattern).
     current = room
     try:
@@ -206,7 +201,7 @@ def resolve_registered_attachment(
         if current.is_symlink():
             raise outside
 
-    # J7 — the row exists but the file does not. Externally a 404; a ghost_row
+    # The row exists but the file does not. Externally a 404; a ghost_row
     #      internally, which the next delete self-heals.
     if require_file and not candidate.is_file():
         raise AttachmentError(

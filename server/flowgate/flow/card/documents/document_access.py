@@ -5,7 +5,7 @@ changed: the v0.1 document rows, numbering (``reserve_document``), the document 
 (``create_document`` / ``delete_document``, with their ``doc_created`` / ``doc_deleted`` events),
 the document file path, the empty work plan body, the Graph's document liveness / supersede
 rules (so a card shows a document exactly as the Canvas does) and the empty body rule (``approvable_body``, the one
-judgement behind ``lines.has_body``, the earlier change the earlier implementation). the earlier change the earlier implementation (T-3): that rule is the v0.2
+judgement behind ``lines.has_body``, the earlier change the earlier implementation). That rule is the v0.2
 completion's body gate (``card_completion.gates``), no longer the v0.1 approval's own judgement asked here.
 
 the review history counts of a line's document as the v0.1 document read carries the
@@ -181,7 +181,7 @@ def _title(label: str, slot: cs.CardSlot, locale: Optional[str] = None) -> str:
 
 def _default_names(slot: cs.CardSlot) -> set[str]:
     """The labels taken as no label of their own: the line's names in every locale, and on the requirement line of
-    an R / B document also the R / B card names (``요구사항``, ``버그``, ``バグ``, ``Bug`` ...)."""
+    an R / B document also the R / B card names (localized names such as ``Requirement`` and ``Bug``)."""
     names = set()
     for titles in cs.SLOT_TITLES.values():
         value = titles[slot.slot]
@@ -342,7 +342,7 @@ def card_working(flow_id: str, node_key: str) -> bool:
 
 def work_sets(doc: dict) -> int:
     """the work sets the stored work plan of ``doc`` counts (``work_plan_service.totals``, the
-    「작업 n세트」 of its derived title); 0 when the plan cannot be read."""
+    「Work set n」 of its derived title); 0 when the plan cannot be read."""
     from flowgate.flow.workplan.plan import service as wp   # noqa: PLC0415
 
     try:

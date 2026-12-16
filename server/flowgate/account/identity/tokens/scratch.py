@@ -486,7 +486,7 @@ def sweep_on_issue(project_id: str) -> threading.Thread | None:
     return thread
 
 
-# ── the earlier change the earlier implementation (A-2): copy unsubmitted drafts into the NEXT token's scratch ──
+# ── copy unsubmitted drafts into the NEXT token's scratch ──
 # A worker may only submit `doc_path` files from its OWN token scratch (inbox
 # `validate_doc_path`). When a run changes token (review-loop stage switch, reissue) or a
 # follow-up run starts, the previous drafts sit in a directory the new token cannot submit

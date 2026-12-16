@@ -29,6 +29,7 @@ import type {
   ProviderOrigin,
   ProviderList,
   RunFileDiff,
+  SourceAccessMode,
   TurnsPage,
 } from './types'
 
@@ -57,7 +58,9 @@ export interface ConversationSource {
   listProviders(projectId: string): Promise<ProviderList>
   /** `clientRequestId` names the press; a resend with the same id gets the run already admitted. */
   /** `providerOrigin` — how the AI was chosen; kept on the run (client_provider_origin). */
-  startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin): Promise<string | null>
+  /** `sourceAccessMode` — the mode the screen shows for this call (client_source_access_mode). */
+  startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
+    sourceAccessMode?: SourceAccessMode): Promise<string | null>
   fetchRun(runId: string): Promise<AiRunState>
   listRuns(scope: ConversationScope, limit: number, cursor?: string, chatId?: string): Promise<AiRunList>
   cancelRun(runId: string): Promise<void>
@@ -68,7 +71,7 @@ export interface ConversationSource {
   cancelChatStart?(chatId: string, clientRequestId: string): Promise<api.ChatStartCancel>
   fetchActiveChatRun(chatId: string): Promise<string | null>
   /**
-   * flowgate.v02test.0067 #2: the status of the Flow's (group's) current Graph run — `running` / `paused` / `stopping` /
+   * the status of the Flow's (group's) current Graph run — `running` / `paused` / `stopping` /
    * `idle` …, or null without a run. Read while an edit / edit-once / execute call waits for the Flow. Optional: a
    * source without it lets the waiting call try again on every wait tick.
    */

@@ -32,15 +32,15 @@ class ConversationTurnAppend(BaseModel):
     # resolves the actor to a user and never forwards this claim to the service.
     speaker: Literal["user", "ai"] = "user"
     # escape hatch for a human whose message is falsely flagged by
-    # the corrupted-body guard (§5-4). Fingerprints are not exposed here — a browser
+    # the corrupted-body guard. Fingerprints are not exposed here — a browser
     # cannot reliably compute a UTF-8 byte hash of its own textarea the way a file-based
-    # worker submission can (§6-4), so only the bypass, not the fingerprint fields.
+    # worker submission can, so only the bypass, not the fingerprint fields.
     force_encoding_reason: Optional[str] = None
 
 
 class ConversationReadMark(BaseModel):
     last_read_seq: int
-    # scenario 5 carries both values on the wire; a session screen only ever
+    # Both reasons are accepted on the wire; a session screen only ever
     # reports what it actually showed, so "viewed" is the default.
     reason: Literal["viewed", "delivered"] = "viewed"
 
@@ -53,7 +53,7 @@ def _bearer(request: Request) -> Optional[str]:
 def _worker_token_redirect(leaf: str, method: str):
     """Answer a worker token sent to this session route with the worker route to use.
 
-    flowgate.v02.0157: the plural ``/documents/{doc_id}/conversation/*`` routes accept only a
+    The plural ``/documents/{doc_id}/conversation/*`` routes accept only a
     signed-in session JWT, so a worker's chat token sent here used to come back as the JWT
     decoder's generic 401 ``Invalid authentication credentials``. That reads as "the token is
     bad", while the token was fine and only the route was wrong -- the worker then reports an
@@ -118,10 +118,10 @@ def list_conversation_turns(
     include_head: Optional[int] = Query(default=None),
     current_user: dict = Depends(get_current_user),
 ):
-    """Read one page of this conversation around a cursor (P0003 scenarios 1, 2 and 7).
+    """Read one page of this conversation around a cursor.
 
     Deliberately readable even when the group is disposed or the document is final —
-    disposal blocks change, not the record (D0002 §3-6).  A session read never moves
+    disposal blocks change, not the record.  A session read never moves
     a cursor; the screen reports what it actually displayed via ``/conversation/read``.
     """
     try:
@@ -145,7 +145,7 @@ def mark_conversation_read(
     request: Request,
     current_user: dict = Depends(get_current_user),
 ):
-    """Move this user's read boundary forward (P0003 scenario 5).
+    """Move this user's read boundary forward.
 
     Backwards values are absorbed silently by the monotonic cursor rather than
     rejected — a scrolled-up screen legitimately sends one.
@@ -215,7 +215,7 @@ def get_conversation_markdown(
     doc_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    """Deterministic markdown artifact for a CH document (P0003 scenario 14, L0004 §4-4).
+    """Deterministic markdown artifact for a CH document.
 
     Same 404/400 shape as the other conversation routes. A LEGACY (migration ``failed``)
     conversation returns the file verbatim with ``projection: false`` — that file IS the

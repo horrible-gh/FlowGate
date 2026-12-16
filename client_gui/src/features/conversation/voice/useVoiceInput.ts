@@ -1,6 +1,6 @@
 // The chat composer's voice input: record → (a) transcribe and put the text into the input, (b) send the recording as
 // a voice message, or (c) live: stream PCM while speaking and show the partial text, confirmed on stop.
-// Which one follows the person's voice settings (녹음 후 글로/음성, 실시간) and the model in use.
+// Which one follows the person's voice settings (Transcribe after recording/Voice, Real-time) and the model in use.
 // The server resolves the model itself (personal pick, else the administrator default), so no model is sent here.
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'

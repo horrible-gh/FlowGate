@@ -35,7 +35,7 @@ export function createGitSessionViews(state: GitState, src: () => GitSource): Gi
     const gid = state.flow?.groupId
     if (!gid || !state.status?.enabled) return null
     const row = state.status.pending.find((item) => item.groupId === gid) ?? null
-    // flowgate.v02test.0068: the conflict card used to depend on git/status alone. An open 받아오기 conflict session that
+    // the conflict card used to depend on git/status alone. An open Fetch conflict session that
     // worktree status names but git/status has no conflict row for (an answer read before the session opened, a failed
     // session read on the server) left only 「열린 Git 세션」 and no way to resolve it. It is the group's conflict row here.
     const open = state.openSession

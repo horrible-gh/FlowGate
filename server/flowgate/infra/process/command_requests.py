@@ -1,4 +1,4 @@
-"""What the places that run commands share to go through the queue (F127-6).
+"""What the places that run commands share to go through the queue.
 
 - env builders (``command_queue.register_env``): a request stores only the builder name and the
   paths it needs, never env values; the env is built again where and when the command starts.
@@ -80,7 +80,7 @@ _EVALTARGET_HOST_KEYS = frozenset({"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE"})
 
 
 def _evaltarget(raw: str | None) -> dict[str, str]:
-    """An AI evaluation target's command (F155-19): none of the server's variables (not even the
+    """An AI evaluation target's command: none of the server's variables (not even the
     filtered ``child`` set), only HOME/temp in its Scratch; the interpreter runs with -I."""
     import sys
     arg = _arg(raw)
@@ -187,7 +187,7 @@ class Outcome:
         self.cancelled = self.status == command_queue.db.CANCELLED
         self.stdout_tail = row.get("stdout_tail") or ""
         self.stderr_tail = row.get("stderr_tail") or ""
-        # F172-12: how long the command's process ran (ms, measured by its worker); None when none ran
+        # How long the command's process ran (ms, measured by its worker); None when none ran
         duration = row.get("duration_ms")
         self.duration_ms = None if duration is None else int(duration)
         self.refusal = refusal(row)
@@ -203,7 +203,7 @@ def outcome(row: dict | None) -> Outcome:
 
 
 def output_raw(result: Outcome) -> tuple[bytes | None, bytes | None]:
-    """F172-12: ``(stdout, stderr)`` of a finished request as the bytes the command wrote -- each stream's
+    """``(stdout, stderr)`` of a finished request as the bytes the command wrote -- each stream's
     last lines (``command_runs.output_raw``); None where the run kept none."""
     run_id = (result.row or {}).get("run_id")
     return command_queue.db.output_raw(run_id) if run_id else (None, None)

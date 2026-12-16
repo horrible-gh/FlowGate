@@ -1,39 +1,41 @@
-"""Group slot cleanup job (the earlier change unit 7a; the design,,
-).
+"""Group slot cleanup job.
 
 After a final approval lands (merged / pushed), the Group's slot is torn down by a
-``worktree_cleanup`` job instead of inline under the old project mutex. Phases (L 2.28):
+``worktree_cleanup`` job instead of inline under the old project mutex. Phases:
 
     start -> files_emptied (G) -> unregistered (M) -> branch_deleted (M)
           -> pins_deleted (M) -> remote_deleted (R) -> done (DB)
 
 Every value a step compares against is written into the payload when the job is
-created, never observed at run time (the L 2.28 write-ahead record): worktree path,
+created, never observed at run time (write-ahead record): worktree path,
 branch and its SHA, the approval pins (name, recorded SHA = the approval job's
 frozen_sha) and the origin work-branch SHA. Each step is idempotent: an already-applied
 step is detected and skipped; a value that is neither the recorded one nor absent stops
 the job in recovery_required and nothing is deleted.
 
+The Flow's ``work`` folder (self-check copies; ``service.flow_work_target``, recorded as
+``work_path``) is deleted with the worktree files in files_emptied, after checking again where it lands on
+disk (``_work_left``); a work folder that is back counts as files back, in the steps and in recovery alike.
+
 The deletion rules are the old ``_cleanup_group_slot`` ones, unchanged: the local branch
 goes only when its content is already in base / the merge target (merged) or on origin
-(pushed); the origin work branch is retro-deleted only for merged slots (pre-0172
-leftovers) and that delete stays best-effort.
+(pushed); the origin work branch is retro-deleted only for merged slots (legacy leftovers) and that delete stays best-effort.
 
-Unit 7b adds the disposed Group (``register_for_dispose`` / ``clean_disposed``, from
+Disposed Group cleanup (``register_for_dispose`` / ``clean_disposed``, from
 ``cleanup_disposed_group``): same phases, the old dispose rules (work branch
 force-deleted at its recorded SHA, no TR-conflict gate), run once in the request.
 
 Entry points: ``register_after_approval`` (``complete_approve_git_action``), ``run``
-(Runner executor), ``install`` (executor + L 4.4 deciders), ``owns_slot`` (the old
+(Runner executor), ``install`` (executor and recovery deciders), ``owns_slot`` (the old
 cleanup paths step aside while a job is active) and ``pin_cleanup_ended`` (orphan pin
-sweep, L 2.25).
+sweep).
 
-Deviations from L, recorded as design changes (0669 chat):
+Cleanup constraints:
 
 * group_generation is the approval job's id (``wtc:{group}:approved:{fap job}``): the
   ledger has no generation counter, and one approval is one slot lifetime.
 * Only approvals that went through a final_approval_publish job, and disposed Groups
-  (unit 7b), register a job; any other terminal slot (no such job, job creation failed,
+  register a job; any other terminal slot (no such job, job creation failed,
   the manual backlog sweep) keeps the old inline cleanup.
 * A disposed Group's key is ``wtc:{group}:disposed:{n}``, n = this Group's terminal
   cleanup jobs, so a later dispose cleanup after a failed one gets a new job.
@@ -45,7 +47,7 @@ Deviations from L, recorded as design changes (0669 chat):
   re-run is harmless and a lock-free decider never touches the network.
 * A slot that is no longer this approval's (a time-machine reopen re-provisioned it, or
   the branch changed) fails the job PERMANENT ``slot_reopened`` without touching it; a
-  failed cleanup job still ends the pin wait (L 2.25 ``cleanup_terminal``).
+  failed cleanup job still ends the pin wait (``cleanup_terminal``).
 """
 from __future__ import annotations
 
@@ -112,6 +114,7 @@ class _Slot:
     pins: list            # [[ref name, recorded sha, approval job id], ...]
     remote_sha: Optional[str]
     reason: str = REASON_APPROVED
+    work_path: Optional[Path] = None   # the Flow's work folder (self-check copies); None = nothing to delete
 
 
 def _payload(job: dict) -> dict:
@@ -126,7 +129,8 @@ def _slot_of(job: dict) -> _Slot:
     return _Slot(job["project_id"], job["group_id"], p["branch"], p.get("branch_sha"),
                  bool(p.get("branch_delete")), Path(p["wt_path"]), base_root,
                  list(p.get("pins") or []), p.get("remote_sha"),
-                 p.get("reason") or REASON_APPROVED)
+                 p.get("reason") or REASON_APPROVED,
+                 Path(p["work_path"]) if p.get("work_path") else None)
 
 
 def _git(repo: Path, args: list, **kw):
@@ -156,6 +160,22 @@ def _leftovers(wt_path: Path) -> Optional[list]:
         return None
     except NotADirectoryError:
         return [wt_path]
+
+
+def _work_left(s: _Slot) -> Optional[Path]:
+    """The recorded work folder while it is still on disk and still safe to delete; else None.
+
+    Checked again where it lands on disk now (``service.flow_work_collision``): a symlink put on its way after the
+    record was written must not turn the delete onto the base checkout, the storage root or the worktree. Such a
+    folder is left alone (logged), and the cleanup goes on without it."""
+    from flowgate.infra.git.worktree.service import flow_work_collision
+    if s.work_path is None or not os.path.lexists(s.work_path):
+        return None
+    kept = flow_work_collision(s.work_path, s.wt_path, s.base_root)
+    if kept is not None:
+        _log.warning("cleanup leaves the work folder %s: deleting it would take %s", s.work_path, kept)
+        return None
+    return s.work_path
 
 
 def _registered(s: _Slot) -> Optional[bool]:
@@ -225,10 +245,13 @@ def _slot_record(base_root: Path, state: dict, project_name: str, approvals: lis
         branch_delete = bool(branch_sha)
     else:
         branch_delete = bool(branch_sha) and _branch_delete_rule(base_root, state, branch, status)
+    # the Flow's work folder where the flow_work_dir setting puts it now, recorded like the worktree path
+    from flowgate.infra.git.worktree.service import flow_work_target
+    work = flow_work_target(project_name, branch, base_root)
     return {
         "reason": reason, "status": status, "branch": branch, "branch_sha": branch_sha,
         "branch_delete": branch_delete, "wt_path": str(_gs.src_root(project_name, branch)),
-        "pins": pins, "remote_sha": remote_sha,
+        "pins": pins, "remote_sha": remote_sha, "work_path": str(work) if work else None,
     }
 
 
@@ -328,7 +351,7 @@ def owns_slot(group_id: str) -> bool:
 
 
 def pin_cleanup_ended(approval_job: dict) -> bool:
-    """L 2.25 cleanup_terminal: the cleanup job that recorded this approval's pin ended."""
+    """``cleanup_terminal``: the cleanup job that recorded this approval's pin ended."""
     group_id = approval_job.get("group_id")
     if not group_id:
         return False
@@ -399,7 +422,8 @@ def _remove_entry(path: Path) -> None:
 
 def _empty_files(ctx: store.JobContext, s: _Slot) -> None:
     """start -> files_emptied, under G. The slow part of the teardown (deleting the
-    tree) happens here, so the M hold that follows stays short."""
+    tree, then the Flow's recorded work folder) happens here, so the M hold that
+    follows stays short."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.worktree.service import _force_rmtree
     g = _acquire(ctx, "G", s)
@@ -422,6 +446,12 @@ def _empty_files(ctx: store.JobContext, s: _Slot) -> None:
                     _remove_entry(entry)
                 if _leftovers(s.wt_path):
                     raise _transient("files_not_emptied")
+        work = _work_left(s)
+        if work is not None:
+            store.ensure_lease(ctx)
+            _remove_entry(work)
+            if os.path.lexists(work):
+                raise _transient("work_not_emptied")
         _phase(ctx, "files_emptied")
     finally:
         _release(ctx, g)
@@ -436,8 +466,8 @@ def _run_m(ctx: store.JobContext, s: _Slot, args: list):
 def _unregister(ctx: store.JobContext, s: _Slot) -> None:
     """files_emptied -> unregistered, under M."""
     from flowgate.infra.git.worktree.service import _force_rmtree
-    if _leftovers(s.wt_path):
-        _phase(ctx, "start")                 # 4.4: files are back -> empty them first
+    if _leftovers(s.wt_path) or _work_left(s) is not None:
+        _phase(ctx, "start")                 # 4.4: files (or the work folder) are back -> empty them first
         raise _transient("files_reappeared")
     m = _acquire(ctx, "M", s)
     try:
@@ -491,7 +521,7 @@ def _delete_branch(ctx: store.JobContext, s: _Slot) -> None:
 
 def _delete_pins(ctx: store.JobContext, s: _Slot) -> None:
     """branch_deleted -> pins_deleted, under M, M_MAX_CMDS_PER_HOLD per hold. The
-    expected value is the approval's recorded SHA, never the observed one (L 2.25)."""
+    expected value is the approval's recorded SHA, never the observed one."""
     per_hold = approval_freeze.m_max_cmds_per_hold()
     for i in range(0, len(s.pins), per_hold):
         m = _acquire(ctx, "M", s)
@@ -578,17 +608,20 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
         return stop.result
 
 
-# ── L 4.4 deciders (lock-free F reads) ───────────────────────────────────────
+# ── Recovery deciders (lock-free F reads) ───────────────────────────────────────
 
 def _decide_start(job: dict) -> "runner.Decision":
-    if _leftovers(_slot_of(job).wt_path):
+    s = _slot_of(job)
+    if _leftovers(s.wt_path) or _work_left(s) is not None:
         return runner.Decision(runner.NOT_APPLIED)
     return runner.Decision(runner.APPLIED_NEXT, next_phase="files_emptied")
 
 
 def _decide_files_emptied(job: dict) -> "runner.Decision":
     s = _slot_of(job)
-    if _leftovers(s.wt_path):
+    # files (or the work folder) back after the step: empty them again first, as _unregister would. The
+    # registration may already be gone (stopped before the phase was written), so this is checked before it.
+    if _leftovers(s.wt_path) or _work_left(s) is not None:
         return runner.Decision(runner.NOT_APPLIED, resume_phase="start")
     reg = _registered(s)
     if reg is None:
@@ -651,7 +684,7 @@ _DECIDERS = {
 
 
 def install() -> None:
-    """Executor and L 4.4 deciders. Idempotent."""
+    """Executor and Recovery deciders. Idempotent."""
     runner.register_executor(KIND, run)
     for phase, fn in _DECIDERS.items():
         runner.register_decider(KIND, phase, _guarded(fn))

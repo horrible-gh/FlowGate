@@ -55,7 +55,7 @@ def encoding_provenance(validation: dict) -> str:
 class CorruptedReviewError(ValueError):
     """issue() refused to mint a receipt for corrupted review content.
 
-    0474 T0007 §1.3: a second, independent fail-closed layer -- inbox_routes already
+    A second, independent fail-closed layer -- inbox_routes already
     refuses to call issue() once validation["corruption_detected"] is true (Step 5.9
     + the dry-run block both check it), but this means issue() itself can never mint
     one even if a future caller skips that check or those guards regress.

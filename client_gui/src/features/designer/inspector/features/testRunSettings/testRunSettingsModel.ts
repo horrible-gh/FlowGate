@@ -1,8 +1,8 @@
-// flowgate.v02.0051 stage 2 — the 테스트 card's own settings (0035 v7 testSettings): the 실행 block — v7 took
+// the test card's own settings (0035 v7 testSettings): the Run block — v7 took
 // the card-wide automated / manual choice out: the execution mode is per Case, the settings tab shows the
 // counts only, and the manual · external result flow is not drawn. Pure functions.
-// flowgate.v02.0053 T#7 — the block stands after the settings feature's instruction · 시나리오 작성
-// (v7 order; those are the card's T#2 settings). The card stores nothing for the 실행 block (each Case keeps
+// the block stands after the settings feature's instruction · Write scenario
+// (these are the card's settings). The card stores nothing for the Run block (each Case keeps
 // its mode in the TS, 0549 contract 2), so the block shows the TS's Case counts by mode, read from the card's
 // TS (its instruction line, else the bound TS); "—" while nothing is known.
 import type { InspectorTarget } from '../../inspectorTarget'

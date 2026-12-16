@@ -1,16 +1,16 @@
-// flowgate.v02.0113 T#5 — the run result windows' words (ko / en / ja), merged under `gui.runResult` by the windows.
+// the run result windows' words (ko / en / ja), merged under `gui.runResult` by the windows.
 const ko = {
   title: '실행 결과',
   review_hold: '검토 보류',
   held_count: '보류 {n}',
-  // flowgate.v02gui.0020 mock ②: a held run counts done / held / failed and says who acts next.
+  // a held run counts done / held / failed and says who acts next.
   count_done: '완료 {n}',
   count_failed: '실패 {n}',
   next_review_hold: '사람 확인 대기',
   hold_reason: '검토 AI가 보류 의견을 냈습니다. 확인 카드에서 직접 승인하거나 반려해 주세요.',
   origin_unknown: '확인 불가',
   detail_title: '실행 결과 상세',
-  // flowgate.v02gui.0001: the window titles naming the result's Flow.
+  // the window titles naming the result's Flow.
   title_with_flow: '실행 결과 · {name}',
   detail_title_with_flow: '실행 결과 상세 · {name}',
   state: { completed: '완료', failed: '실패', waiting: '대기', running: '실행 중', stopped: '중지', superseded: '다른 명령으로 넘어감' },
@@ -23,7 +23,7 @@ const ko = {
     completed: '완료', step_done: '다음 단계 대기', waiting_approval: '사람 작성·승인 대기', no_targets: '실행할 카드 없음',
     error: '오류', blocked_rejected: '반려로 멈춤', merge_conflict: '병합 대기', hold: 'Hold 대기', stopped: '중지됨',
     gate_publish: '확정 반영 중', blocked_recovery: '복구 대기', running: '실행 중', paused: '일시정지', stopping: '중지 중',
-    // flowgate.v02test.F134: a run that stopped on a card waiting for a person.
+    // a run that stopped on a card waiting for a person.
     needs_intervention: '개입 필요',
   },
   failure: {
@@ -32,7 +32,7 @@ const ko = {
     start_failed: 'AI를 시작하지 못했습니다', call_failed: 'AI 호출이 실패했습니다', admission_refused: 'AI 실행이 거절되었습니다',
     run_error: '실행 오류', other: '실행 오류',
   },
-  // F134: why a review ended without passing (the failure detail `review_not_passed:<stop>`), in words; any other detail as sent.
+  // why a review ended without passing (the failure detail `review_not_passed:<stop>`), in words; any other detail as sent.
   failure_detail: {
     review_count_exhausted: '검수 횟수를 모두 사용했습니다', retry_exhausted: '검수가 통과하지 못한 채 끝났습니다',
     total_timeout: '검수 제한 시간을 넘겼습니다', review_verdict_hold: '검수 AI가 보류 의견을 냈습니다',
@@ -60,7 +60,7 @@ const ko = {
     not_preserved: '이 실행(launch)의 출력은 보존되지 않았습니다',
     run: 'AI 실행의 최종 출력입니다 (이 실행만의 출력으로 보존된 기록이 아님)',
   },
-  // flowgate.v02test.F138 TC4: the refused card AI's real cause under the failure line (failure.cause).
+  // the refused card AI's real cause under the failure line (failure.cause).
   refusal: {
     title: {
       owner_no_project_access: '카드 AI의 소유자가 이 프로젝트에서 작업할 수 없습니다',
@@ -71,7 +71,7 @@ const ko = {
       project_inactive: '프로젝트가 비활성입니다',
       owner_check_unreadable: '소유자 권한을 확인하지 못했습니다',
       stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없습니다',
-      // F138 v3 §2: the role assignment stage's causes (ai_disabled above is the personal AI's)
+      // the role assignment stage's causes (ai_disabled above is the personal AI's)
       system_ai_disabled: '카드 AI가 꺼져 있습니다(관리자 설정)',
       ai_deleted: '카드 AI가 삭제되었습니다',
       ai_not_allowed: '이 프로젝트에서 허용되지 않은 AI입니다',

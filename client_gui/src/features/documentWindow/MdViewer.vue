@@ -48,10 +48,10 @@
 // - Documents only: the body is read through `@/features/document` (documentContentRead). The v0.1
 //   source-file and Git-branch blob modes stay in v0.1 (they need its explorer store).
 // - Known unreadable body states show a warning and allow authorized users to re-enter the body.
-//   flowgate.v02.0064 T-B1d (P0006 §6.2): the same users get [복구] with the method the body diagnosis of the
+//   the same users get [복구] with the method the body diagnosis of the
 //   document's Flow shows (sent as `expected_method`); a method that cannot be recovered shows its guidance
 //   instead, and the result says when the body may be (or is) lost.
-//   flowgate.v02.0070 T#3 (B3): [복구] and [본문 다시 입력] moved to the window footer; the viewer exposes the
+//   [복구] and [본문 다시 입력] moved to the window footer; the viewer exposes the
 //   body's `status` (with the diagnosed recoverability) and `recover`, and keeps the short state block only.
 // - The copy button is an icon with a tooltip (⧉ the body without its frontmatter); a failed copy marks
 //   the button instead of the v0.1 fallback modal. Strings live under `gui.document_window.viewer`; colors
@@ -111,9 +111,10 @@ const status = computed<DocumentBodyStatus>(() => ({
   recovering: recovering.value,
 }))
 
-// gfm: GitHub-Flavored Markdown (tables, etc.) — v0.1 the requirement #3. the earlier change the earlier implementation: the same renderer is the shared
-// factory (core/markdown) the run result details render AI messages with.
-const mdRenderer = createMarkdownRenderer({ copyLabel: () => t(k('copy_code')) })
+// gfm: GitHub-Flavored Markdown (tables, etc.) — v0.1 the requirement #3. the same renderer is the shared
+// factory (core/markdown) the run result details render AI messages with. A web link opens in a new window
+// (`newWindowLinks`), so clicking it in a card's document does not take FlowGate's own tab to that address.
+const mdRenderer = createMarkdownRenderer({ copyLabel: () => t(k('copy_code')), newWindowLinks: true })
 
 function render(source: string, cause: MarkdownParseCause | null): string {
   const stripped = stripLeadingNextHeader(stripFrontmatter(source || ''))
@@ -149,7 +150,23 @@ async function copyMarkdown() {
   flash(copyMdState, (await copyToClipboard(stripFrontmatter(content.value))) ? 'done' : 'failed')
 }
 
+const WEB_LINK = /^https?:/i
+
+/**
+ * A web link written as raw HTML in the body (`<a href="https://…">`) has no `target`: open it in a new window too,
+ * instead of letting the click replace FlowGate in this tab. Page anchors and other addresses keep their default.
+ */
+function openWebLinkInNewWindow(e: MouseEvent): boolean {
+  const anchor = (e.target as Element).closest('a[href]')
+  if (!(anchor instanceof HTMLAnchorElement) || anchor.target === '_blank') return false
+  if (!WEB_LINK.test(anchor.getAttribute('href')?.trim() ?? '')) return false
+  e.preventDefault()
+  window.open(anchor.href, '_blank', 'noopener,noreferrer')
+  return true
+}
+
 async function handleContentClick(e: MouseEvent) {
+  if (openWebLinkInNewWindow(e)) return
   const btn = (e.target as Element).closest('.code-copy-btn')
   if (!btn) return
   e.stopPropagation()

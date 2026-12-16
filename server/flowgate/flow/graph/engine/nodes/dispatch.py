@@ -2,8 +2,8 @@
 
 The registry maps a node type to its executor: ``document``, ``custom`` and ``gate``. A gate node hands
 no work out — no token, no mention, ``dispatch = null``; a person decides
-it through the gate decision API (``gate_service``, the plan S6-1). F116-4: a ``join`` node (a join card) hands no work out
-either; opening it requests the merge of its incoming lines (``dispatch_join``). the earlier change the earlier implementation: a ``custom`` node
+it through the gate decision API (``gate_service``, the plan S6-1). a ``join`` node (a join card) hands no work out
+either; opening it requests the merge of its incoming lines (``dispatch_join``). a ``custom`` node
 (a Custom card) is a plain document card — handed out by the document executor as the document type its
 run writes (``graph_model.run_doc_type``: the work instruction T), whatever Palette category made it.
 The document executor hands the work out through the existing token service — called,
@@ -21,7 +21,7 @@ binder's evidence) and, for an AI assignee, queues the AI start after the commit
   ``mention_id`` stays null.
 - The AI start is ``ai_node_starter.start_ai_invoke`` (the existing AI invoke service, single mode,
   once per node — the design). ``set_ai_starter`` swaps it (tests; ``None`` = not wired).
-- the earlier change the earlier implementation: an AI node reads its card's run settings here, inside the run step's guard
+- an AI node reads its card's run settings here, inside the run step's guard
   (``card_settings_ports.run_settings``): the card's run AI replaces the assignee provider (token and
   start), its time limit / restarts ride the job to the start, and with the instruction omitted the
   AI writes the card's report instead of the node's own type (``result_doc_type``; the result binder
@@ -133,15 +133,15 @@ def dispatch(ctx, node_key: str) -> Optional[dict]:
 
 REDISPATCH, REOPEN = "dispatch", "reopen"
 # B-6: a waiting stage whose role changed is opened again as a new attempt too (its reason told apart)
-# F134: and an instruction review that ended without passing over an approved instruction (``reopen_kept_instruction``)
+# And an instruction review that ended without passing over an approved instruction (``reopen_kept_instruction``)
 REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait", "reopen_kept_instruction")
-# F134: the card stage's verdict for a TEST card in review whose server report was rejected — the explicit command runs
+# The card stage's verdict for a TEST card in review whose server report was rejected — the explicit command runs
 # its test again as a new attempt (``report_rerun``). Never an open node's verdict (``redispatch_kind``: None for it).
 REPORT_RERUN_VERDICT = "report_rerun"
 
 
 def report_rerun(ctx, row: dict) -> bool:
-    """F134: the node in review is a TEST card whose rejected server report an explicit command replaces by running
+    """The node in review is a TEST card whose rejected server report an explicit command replaces by running
     the test again (the card stage judges: ``stage_needs_dispatch`` == ``REPORT_RERUN_VERDICT``). Only a node in
     review; an open node is judged by ``redispatch_kind``."""
     if row.get("status") != "review":
@@ -265,7 +265,7 @@ def dispatch_gate(_ctx, _row: dict) -> None:
 
 
 def dispatch_join(ctx, row: dict) -> None:
-    """F116-4 join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
+    """join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
     requests its merge -- the incoming line branches into its own line, or, without git, its end at once -- through
     the run's execution port (``graph_execution_hooks`` ``join_open``: ``run.result.join.open_join``, in this guard;
     the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged."""
@@ -318,7 +318,7 @@ def start_ai(job: dict) -> None:
 
 
 def _attempt_already_running(job: dict, exc: BaseException) -> bool:
-    """F134: a start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
+    """A start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
     (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
     end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
     card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
@@ -377,8 +377,8 @@ def _start_failure_info(exc: BaseException) -> Optional[dict]:
     run_id = detail.get("run_id")
     if isinstance(run_id, str) and _AI_RUN_ID.match(run_id):
         info["run_id"] = run_id
-    # F138: why a card's AI was refused (``owner_no_project_access``, ``owner_inactive``, ``ai_disabled``,
-    # ``personal_not_runnable`` ...) and which AI -- short codes only, so the card [상세] tells the real cause.
+    # Why a card's AI was refused (``owner_no_project_access``, ``owner_inactive``, ``ai_disabled``,
+    # ``personal_not_runnable`` ...) and which AI -- short codes only, so the card [Details] tells the real cause.
     for key in ("reason", "requested_provider_id"):
         value = detail.get(key)
         if isinstance(value, str) and _SHORT_CODE.match(value):
@@ -447,7 +447,7 @@ def attempt_owns(run_id: str, node_key: str, attempt_id: Optional[str], operatio
 
 @contextmanager
 def attempt_hold(run_id: str, node_key: str, attempt_id: Optional[str], operation: str, **options) -> Iterator[bool]:
-    """0061 T#7, outside a guard: ``attempt_owns`` judged under the Stop gate's shared hold, kept for the body — an
+    """Outside a guard: ``attempt_owns`` judged under the Stop gate's shared hold, kept for the body — an
     automatic approval and the step after it commit before a Stop's ``stopping`` does, or are refused after it.
     Yields whether the body may go on (a refusal is recorded after the hold). No Graph handler: True.
     ``options``: the Graph's own (0083 WP-4, a person's result stage: ``idle_ok``, ``also``)."""
@@ -460,7 +460,7 @@ def attempt_hold(run_id: str, node_key: str, attempt_id: Optional[str], operatio
 
 
 def _open_row(run_id: str, node_key: str) -> Optional[dict]:
-    """The node run, while its run goes on and the node is open (re-read inside the guard, the earlier implementation)."""
+    """The node run, while its run goes on and the node is open (re-read inside the guard)."""
     run = run_store.run_by_id(run_id)
     if run is None or run_store.completed(run):
         return None

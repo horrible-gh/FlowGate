@@ -60,7 +60,7 @@
           </div>
         </div>
 
-        <!-- v02test.0090: the teams, projects and roles this person holds (nothing is drawn on an older server). -->
+        <!-- the teams, projects and roles this person holds (nothing is drawn on an older server). -->
         <MyAccessSection />
       </div>
     </section>
@@ -68,14 +68,14 @@
 </template>
 
 <script setup lang="ts">
-// My settings > Account / display (flowgate.v02.0076 T#2, D 2.1).
+// My settings > Account / display.
 //
 // - Sign-in information: the username/email of GET /auth/me, which bootstrap already asked
 //   (core/auth/currentUser). Read-only: there is no input for them and no profile PATCH exists.
 // - Display language: the shared i18n's ko/ja/en, stored as `preferred_locale` the way the v0.1
 //   UserMenu and the Designer header do. @shared/api sends the rendered locale as X-Locale, so the
 //   next request follows the switch. No server locale field and no document/message language setting.
-// - The finished-card retention row was removed in v02test.0055: no v0.2 screen reads that value.
+// - The finished-card retention row was removed; no v0.2 screen reads that value.
 //   This screen therefore sends no request of its own.
 // - `embedded` draws the same panel without the settings page frame, for the Designer window.
 import { useI18n } from 'vue-i18n'

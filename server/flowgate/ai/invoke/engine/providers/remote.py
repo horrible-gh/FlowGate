@@ -15,7 +15,7 @@ runs the same request. The result keeps the local classification vocabulary
 (started_ok / fast_fail / spawn_failed) so judging and records are unchanged.
 
 Job creation is closed until the Agent working-directory contract
-is verified on a deployed Agent: ``AGENT_WORKDIR_CONTRACT_VERIFIED`` (D0005 §9 (마)).
+is verified on a deployed Agent: ``AGENT_WORKDIR_CONTRACT_VERIFIED``.
 Until then every remote CLI request ends at the pre-check with a visible final failure.
 
 The run stays "alive" (``remote_job_active``) until its Job is *settled*: terminal and,
@@ -44,6 +44,8 @@ from flowgate.ai.invoke.engine.runtime import (
     _absolute_remaining_sec,
     _svc,
     logger,
+    no_progress_due,
+    progress_window_lock,
 )
 
 REMOTE_POLL_SEC = 1.0
@@ -51,9 +53,9 @@ REMOTE_POLL_SEC = 1.0
 REMOTE_PROGRESS_INTERVAL_SEC = STALL_POLL_INTERVAL_SEC
 REMOTE_COMMAND_FALLBACK = "remote_command_missing"
 
-# D0005 §9 (마): Job creation is gated on the deployed Agent honouring the working-directory
+# Job creation is gated on the deployed Agent honouring the working-directory
 # contract (create the directory it is sent when missing, report a concrete cause when it
-# cannot). the earlier change the discussion: the directory is no longer the fixed relative
+# cannot). the directory is no longer the fixed relative
 # ``flowgate-runs/<job_id>``; it is the Agent's own ``remote_workdir`` setting.
 # (admin instruction, 2026-11-04): opened by the operator so remote
 # CLI connections run. The deployed-Agent contract verification and the cross-path-system
@@ -326,7 +328,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     # ① pre-check: no launch call, no Job.
     # (approved (B)): a user's own AI runs only for its owner. Admission
     # already refuses another requester; this keeps the remote boundary closed on its own.
-    # F138: a card run executes its card's personal AI for that AI's owner even when someone else started
+    # a card run executes its card's personal AI for that AI's owner even when someone else started
     # the Flow run; the owner's account and project access are judged here again (and once more by the Job).
     if requester is not None and run.get("issued_to") != requester:
         if not ai_settings_service.run_is_card(run):
@@ -351,12 +353,12 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     except UnresolvedVariableError as exc:
         return _unknown_variable(run, provider, exc)
     _add_variable_mask(run, command_mask)
-    # Defensive (§3-4 rule 4): the run this one replaces -- an earlier attempt of the same
+    # Defensive check: the run this one replaces -- an earlier attempt of the same
     # run, the same Graph execution / node, or the group's previous run -- must have no
     # remote Job still alive. Normally the held lease already refuses such a run.
     if remote_supervisor.prior_remote_unsettled(run):
         return _final(run, provider, PREVIOUS_UNSETTLED, "previous_remote_job_not_settled")
-    # (마) is not active before the Agent working-directory contract is verified (§9).
+    # Remote execution is not active before the Agent working-directory contract is verified.
     if not AGENT_WORKDIR_CONTRACT_VERIFIED:
         return _final(run, provider, WORKDIR_UNVERIFIED, "agent_workdir_contract_unverified")
     # the Job runs in the Agent's own configured directory.
@@ -406,7 +408,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
             command_line=command, stdin_text=_cli_stdin(kind, _sanitize_prompt(prompt, run)),
             cwd=workdir, timeout_seconds=timeout_seconds,
             job_id=job_id, attempt_id=attempt_id, target_agent_id=target,
-            # The requester follows the connection's owner rule (§3-1); the project is the
+            # The requester follows the connection's owner rule; the project is the
             # run's own, for personal and shared connections alike.
             requested_by_user_id=requester, project_id=run.get("project_id") or None,
             ai_run_id=str(run.get("run_id") or ""), graph_exec_id=run.get("graph_exec_id"),
@@ -443,7 +445,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
         except Exception:
             logger.warning("ai-invoke %s: remote job scrub deferred", run.get("run_id"), exc_info=True)
         run["_remote_watch_live"] = False
-        # §3-4: only a settled Job (terminal + fenced when unconfirmed) lets the run stop.
+        # Only a settled Job (terminal + fenced when unconfirmed) lets the run stop.
         # Anything else keeps the provider "alive", so terminal cleanup parks the leases
         # and the supervisor resumes them once the Job is settled.
         run["remote_job_active"] = not _job_settled(svc, run, job_id, attempt_id, info)
@@ -510,6 +512,7 @@ class _RemoteProgress:
         if not self.started:
             self.started = True
             run["stall_anchor_mono"] = now
+            run["stall_basis"] = "attempt_start"
             self.next_sample = now + REMOTE_PROGRESS_INTERVAL_SEC
             return False
         if now < self.next_sample:
@@ -534,11 +537,16 @@ class _RemoteProgress:
                 self.git_mark = paths
                 moved.append("source")
         if moved:
-            run["stall_anchor_mono"] = now
-            run["last_progress_mono"] = now
-            run["last_progress_at"] = now_iso()
-            run["last_progress_signal"] = ",".join(moved)
-            run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
+            # Under the progress record's lock and never backwards: a test_run record
+            # that landed during this sample already holds a later anchor.
+            with progress_window_lock():
+                anchor = run.get("stall_anchor_mono")
+                run["stall_anchor_mono"] = now if anchor is None else max(anchor, now)
+                run["last_progress_mono"] = now
+                run["last_progress_at"] = now_iso()
+                run["last_progress_signal"] = ",".join(moved)
+                run["stall_basis"] = run["last_progress_signal"]
+                run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
             return False
         if not readable or not run.get("timeout_sec"):
             return False
@@ -561,6 +569,24 @@ def _mark_watchdog(run: dict, kind: str) -> None:
     }
     run["timed_out"] = True
     logger.warning("ai-invoke %s: remote %s -- asking the Agent Job to stop", run.get("run_id"), kind)
+
+
+def _confirm_no_progress(run: dict) -> bool:
+    """Turn ``_RemoteProgress.stalled``'s answer into the verdict -- only if it still holds.
+
+    ``stalled`` judged from the anchor it read; a test_run hop's evidence upload / result
+    record (``runtime.note_test_record_progress``) may have moved that anchor since. The
+    anchor is re-read and ``watchdog_kill`` marked under ``progress_window_lock()`` -- the
+    lock the record takes -- so the Job is only cancelled when no record landed first,
+    and a record landing after the mark credits nothing.
+    """
+    with progress_window_lock():
+        if run.get("watchdog_kill") is not None:
+            return False
+        if not no_progress_due(run, _svc()._now_mono()):
+            return False
+        _mark_watchdog(run, "no_progress")
+        return True
 
 
 def _watch(svc, run: dict, job_id: str, attempt_id: str, info: dict) -> dict:
@@ -588,8 +614,7 @@ def _watch(svc, run: dict, job_id: str, attempt_id: str, info: dict) -> dict:
             elif _absolute_remaining_sec(run) <= 0:
                 _mark_watchdog(run, "absolute_cap")
                 reason = "absolute_cap"
-            elif progress.stalled(row["status"]):
-                _mark_watchdog(run, "no_progress")
+            elif progress.stalled(row["status"]) and _confirm_no_progress(run):
                 reason = "no_progress"
             if reason is not None:
                 svc.cancel_ai_job(job_id, attempt_id)

@@ -1,4 +1,4 @@
-"""Graph definition service (graph definition service, the plan S3, the earlier implementation).
+"""Graph definition service (graph definition service, the plan S3).
 
 Draft save and validation run inside the Flow guard: the ownership judgement, the
 ``draft_version`` comparison and the write are one unit. A draft save replaces the Flow's draft
@@ -13,7 +13,7 @@ revisions, ``graph_execution_hooks`` ``held_nodes``; false for all when no handl
 T-B4b: a Graph read carries each node's ``title_state`` (the card's current state, also on a
 past revision; null on a v0.1 Flow). A draft save neither reads nor writes title states nor answers them. A Graph read
 and a revision read take their definition and title states in one read unit (``flow_guard.with_read_snapshot``,
-DB0007 Q1): never a draft of one moment with the title states of another.
+Never a draft of one moment with the title states of another.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ from flowgate.flow.graph.canvas.canvas import follow_supersede
 from flowgate.flow.graph.ports import card_document_ports, graph_validation_ports, run_state_ports
 from flowgate.flow.graph.engine.engine_router import Ownership, block, confirm_block_reason, read_ownership, require_graph_editable
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.canvas.flow_guard import held_guard, with_flow_guard, with_read_snapshot
+from flowgate.flow.graph.canvas.flow_guard import after_release, held_guard, with_flow_guard, with_read_snapshot
 
 _KEY_ALPHABET = string.digits + string.ascii_lowercase
 _KEY_LENGTH = 12
@@ -105,7 +105,7 @@ def _with_hold(flow_id: str, *wires: Optional[dict]) -> None:
     """``hold`` on each node of the wires (the card's Hold, kept by node key whatever the revision)."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
-    # F137: ``discarded`` on each node too (a discarded card is in ``held_nodes`` but is not shown held).
+    # ``discarded`` on each node too (a discarded card is in ``held_nodes`` but is not shown held).
     discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     for wire in wires:
         for node in (wire or {}).get("nodes", []):
@@ -176,7 +176,7 @@ def version_conflict(flow_id: str, expected: int, current: Optional[dict]) -> Gr
 
 def check_draft(flow_id: str, own: Ownership, draft: dict) -> tuple[list[dict], BindingCheck]:
     """Structure issues + root binding: binding issues come last. The structure is
-    validated through ``graph_validation_ports`` (the the earlier change pre-run rules when registered)."""
+    validated through ``graph_validation_ports`` (the earlier change pre-run rules when registered)."""
     graph = as_graph(draft)
     issues = graph_validation_ports.validate(graph, policies.current())
     snap = read_snapshot(flow_id)
@@ -222,7 +222,7 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
                locale: Optional[str] = None, after_save=None, *, join_rule: bool = False) -> dict:
     """S3-1~S3-4 ``PUT /flows/{flow_id}/graph/draft``; ``locale`` is the request's.
 
-    ``join_rule`` (F116-2, requirement 3.4): the placement paths — a person's Canvas save and a chat's card placement —
+    ``join_rule``: the placement paths — a person's Canvas save and a chat's card placement —
     refuse a new arrow that makes a plain card take arrows from two lines (``line_service.require_join_rule``).
 
     ``after_save(saved)`` (optional) runs in the same Flow guard after the new cards were
@@ -273,7 +273,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             if exc.code != "graph_run_locked" or req.errors or not all(keys):
                 raise
             new_arrows = [(e.source, e.target, e.condition) for e in req.edges if e.edge_id is None]
-            # F154-8: only a request that may just delete discarded cards (and bypass them with new arrows) passes here
+            # Only a request that may just delete discarded cards (and bypass them with new arrows) passes here
             # (409 otherwise, as before); it is judged again below with the saved definition.
             live_delete = run_state_ports.require_editable(
                 flow_id, candidate=({n.node_key for n in req.nodes},
@@ -290,7 +290,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise GraphApiError(422, "invalid_request", {"errors": dr.sort_errors(errors)})
         taken = known_nodes | known_edges | layout_store.retired_keys(flow_id) | set(layout_store.positions(flow_id))
         nodes, edges, key_map = _resolve(req, taken)
-        # F154-8: a running / paused run takes a save that only deletes discarded cards (and their arrows).
+        # A running / paused run takes a save that only deletes discarded cards (and their arrows).
         if live_delete:
             run_state_ports.require_editable(flow_id, (nodes, edges))
         # Only already-stored WP cards are compatible; new keys and retyped cards cannot add WP.
@@ -302,7 +302,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise GraphApiError(422, "work_plan_retired", {"node_keys": introduced_wp},
                                 message="New work plan cards are no longer supported. Place work cards through chat.")
         run_state_ports.protect_definition(flow_id, nodes, edges, restore_missing=True)
-        # F116-2 card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
+        # card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
         run_state_ports.protect_placement(flow_id, nodes, edges)
         if join_rule:
             from flowgate.flow.graph.engine import line_service
@@ -320,7 +320,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if written != 1:
             raise version_conflict(flow_id, req.draft_version, current)
         definition_store.replace_draft_content(flow_id, nodes, edges)
-        # F116-2: the arrows this save connects get their connection order ("the arrow connected first" of a branch).
+        # The arrows this save connects get their connection order ("the arrow connected first" of a branch).
         from flowgate.flow.graph.engine import line_service
         line_service.record_arrows(flow_id, edges, (current, latest))
         # Card numbers: a new node key (a new or copied card) takes the Flow's next number in the same unit.
@@ -353,11 +353,36 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if live_delete:
             from flowgate.flow.graph.engine.nodes.confirm import confirm_discard_deletion
             confirm_discard_deletion(group, user_id, version, latest_no)
+        elif own.state == "graph":
+            # The adoption is this save's only: the version it wrote and the revision its draft is on.
+            _adopt_when_idle(group, user_id, version,
+                             latest_no if req.draft_version == 0 else (current or {}).get("base_revision_no"))
         return {"flow_id": flow_id, "draft_version": version, "key_map": key_map,
                 "removed_node_keys": removed_nodes, "removed_edge_ids": removed_edges,
                 "card_documents": card_documents}
 
     return body()
+
+
+def _adopt_when_idle(group: dict, user_id: Optional[str], draft_version: int,
+                     base_revision_no: Optional[int]) -> None:
+    """a save of a Flow whose run is idle (running / paused / stopping refused it before, ``require_editable``)
+    is taken by that run at once: ``confirm.adopt_saved_draft`` runs once this Flow guard has committed and released
+    (``after_release``), after every write the caller adds in the same guard (new cards' settings, a chat's roles, a
+    deploy's instructions), in a guard of its own that judges it all again. It is bound to this save
+    (``draft_version`` it wrote, ``base_revision_no`` its draft is on): a save committed before it runs moved the draft,
+    and then this one adopts nothing (that save adopts its own). No run: the draft only, as before."""
+    from flowgate.flow.graph.store import run_store
+    flow_id = group["group_id"]
+    run = run_store.current_run(flow_id)
+    if run is None or run["status"] != run_store.IDLE:
+        return
+
+    def adopt() -> None:
+        from flowgate.flow.graph.engine.nodes.confirm import adopt_saved_draft
+        adopt_saved_draft(group, user_id, draft_version, base_revision_no)
+
+    after_release(adopt)
 
 
 def validate_draft(group: dict, user_id: str, draft_version: int) -> dict:

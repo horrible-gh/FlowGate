@@ -1,4 +1,4 @@
-// "내 설정" API adapter (flowgate.v02.0076 T#2, D §2.1/§2.2). Only the existing self-service
+// "My Settings" API adapter. Only the existing self-service
 // contracts are called — GET/PATCH /api/v1/me/ui-settings and the /auth session and password
 // routes. The administrator routes (/users/{uid}, /system/users/{id}/tfa-reset) and
 // /auth/totp/setup are never called from here.
@@ -7,11 +7,12 @@
 // ui-settings route answers `{"error": {"code"}}`. A known code is shown as
 // gui.settings.self.errors.<code>; anything else falls back to the caller's message.
 
-import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
+import { businessUnauthorized, deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import i18n from '@shared/i18n'
 import { TASKBAR_STYLE_FIELD, type TaskbarStyle } from '@/core/overlay/modelessRegistry'
-import type { MyCardRunDefaultsPatch } from '@shared/myCardRunDefaults'
+import type { CardRunDefaultsKey, MyCardRunDefaultsPatch } from '@shared/myCardRunDefaults'
+import type { MyAiPreferencesPatch, MyAiPreferencesShape } from '@shared/myAiPreferences'
 
 export interface AuthSession {
   session_id: string
@@ -76,7 +77,7 @@ export const getUiSettings = () => call(() => getRequest<UiSettingsResponse>(UI_
 export const saveTaskbarStyle = (style: TaskbarStyle) =>
   call(() => patchRequest<UiSettingsResponse>(UI_SETTINGS_PATH, { [TASKBAR_STYLE_FIELD]: style }), 'save_failed')
 
-// ── 카드 실행 시간 (GET/PATCH /me/card-run-defaults, flowgate.v02test.0123 F123-3) ───────────────────────────
+// ── Card run time (GET/PATCH /me/card-run-defaults) ───────────────────────────
 // The body is checked by @shared/myCardRunDefaults (toMyCardRunDefaults); PATCH carries only the changed field, null
 // clears my value, and answers the same shape as GET.
 
@@ -84,6 +85,68 @@ export const getCardRunDefaults = () => call(() => getRequest<unknown>('/api/v1/
 
 export const saveCardRunDefaults = (update: MyCardRunDefaultsPatch) =>
   call(() => patchRequest<unknown>('/api/v1/me/card-run-defaults', update), 'save_failed')
+
+// The 「횟수」 tab's maximum repeat count: my own value of GET/PATCH /me/ai-preferences (checked by @shared/myAiPreferences).
+export const getMyAiPreferences = () => call(() => getRequest<MyAiPreferencesShape>('/api/v1/me/ai-preferences'), 'load_failed')
+
+export const saveMyAiPreferences = (update: MyAiPreferencesPatch) =>
+  call(() => patchRequest<MyAiPreferencesShape>('/api/v1/me/ai-preferences', update), 'save_failed')
+
+// ── Apply my defaults to existing cards (POST /me/card-run-defaults/apply) ──────────
+
+export type CardRunSkipReason = 'card_explicit' | 'running' | 'time_machine' | 'no_permission' | 'changed_since_preview'
+
+export interface CardRunApplyValue {
+  /** The card's field name (`auto_case_timeout_sec`, …); `default_field` is my default's name (`code_case_timeout_sec`, …; a count has the same name). */
+  field: string
+  default_field: CardRunDefaultsKey
+  current: number | null
+  source: 'default' | 'card' | null
+  new: number | null
+  status: 'change' | 'same_value' | 'skipped'
+  skip_reason: CardRunSkipReason | null
+}
+
+export interface CardRunApplyCard {
+  node_key: string
+  card_name: string
+  card_kind: 'run' | 'plan' | 'test'
+  done: boolean
+  settings_version: number
+  fields: CardRunApplyValue[]
+}
+
+export interface CardRunApplyFlow {
+  flow_id: string
+  flow_name: string
+  applied: boolean
+  error: unknown
+  cards: CardRunApplyCard[]
+}
+
+export interface CardRunApplyResult {
+  dry_run: boolean
+  flows: CardRunApplyFlow[]
+  summary: { cards_changed: number; values_changed: number; done_cards: number; skipped: Partial<Record<CardRunSkipReason, number>> }
+  own_case_timeouts: number
+}
+
+export interface CardRunApplyRequest {
+  dry_run: boolean
+  /** My default names; left out = all seven. */
+  fields?: CardRunDefaultsKey[]
+  /** Only this Flow (「지금 열린 Flow만」). */
+  flow_id?: string | null
+  expected?: { flow_id: string; node_key: string; settings_version: number }[] | null
+  /** The same id sent again gives the same result. */
+  request_id?: string | null
+}
+
+export const applyCardRunDefaults = (request: CardRunApplyRequest) =>
+  call(
+    () => postRequest<CardRunApplyResult>('/api/v1/me/card-run-defaults/apply', request),
+    request.dry_run ? 'load_failed' : 'save_failed',
+  )
 
 // ── "보안" · "세션" ───────────────────────────────────────────────────────────────
 
@@ -105,6 +168,10 @@ export const revokeOtherSessions = () =>
 
 export const changePassword = (currentPassword: string, newPassword: string) =>
   call(
-    () => postRequest<{ message?: string }>('/auth/password/change', { current_password: currentPassword, new_password: newPassword }),
+    () => postRequest<{ message?: string }>(
+      '/auth/password/change',
+      { current_password: currentPassword, new_password: newPassword },
+      businessUnauthorized(['current_password_incorrect']),
+    ),
     'password_failed',
   )

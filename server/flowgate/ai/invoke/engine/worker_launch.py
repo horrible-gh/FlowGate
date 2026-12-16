@@ -47,7 +47,7 @@ def _await_handoff_gate(run: dict) -> bool:
     if state == _GATE_PENDING:
         # (a)/(b): admission never called seal/open_direct in time --
         # possibly because it died before reaching that line. Claim ABORT ourselves; if
-        # we win, we are the one that runs cleanup (§10.1 "only the CAS winner cleans up").
+        # we win, we are the one that runs cleanup.
         if gate.abort():
             admission._abort_handoff(run, "pending_timeout")
         return False
@@ -108,7 +108,7 @@ _post_process_recovery_lock = threading.Lock()
 
 
 def _restore_cancelled_edit_once(run: dict) -> None:
-    """F175-2: a cancelled chat call the recovery ends gives its edit-once back before the lease goes, like finalize
+    """A cancelled chat call the recovery ends gives its edit-once back before the lease goes, like finalize
     (session.integration), so the next call of the conversation is not admitted read-only. Never raises."""
     if run.get("action_scope") != "chat" or not run.get("chat_edit_once_commit"):
         return
@@ -223,8 +223,8 @@ _REMOTE_CLI_CHAT_TRANSPORT = _submit_block.REMOTE_CLI_CHAT_TRANSPORT
 
 def _provider_prompt(run: dict, provider: dict, prompt: str) -> str:
     """Add transport rules that apply only at a concrete provider boundary."""
-    # T-B4d: a claiming Graph AI start's card title request, worded for THIS provider (the plan
-    # §4.2.6); any other token's prompt is returned as it is.
+    # A claiming Graph AI start receives a card title request worded for this provider;
+    # any other token's prompt is returned unchanged.
     from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     from flowgate.ai.prompt.blocks.mention import provider_prompt as template_provider_prompt
     if provider_remote.is_remote_cli(provider):

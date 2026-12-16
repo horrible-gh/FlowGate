@@ -465,7 +465,7 @@ function syncEdit() {
   edit.caps = { ...values.caps }
 }
 
-/** 저장하지 않고 나가기: the typed values are thrown away. */
+/** Leave without saving: the typed values are thrown away. */
 function discardEdit() {
   editBase.value = null
   Object.assign(edit, blankEdit())
@@ -755,7 +755,7 @@ function onVisibility() { if (document.visibilityState !== 'hidden') onFocus() }
 const formDirty = computed(() => (mode.value === 'create' ? createDirty.value : editDirty.value || !!editHoursProblem.value || !!maxJobsProblem.value))
 const { open: leaveOpen, answer: answerLeave, ask } = useUnsavedLeaveGuard(() => formDirty.value || saving.value)
 
-/** Overview › 확인 필요 opens one Agent here with ?agent=<id>; the query is dropped once it is read. */
+/** Overview › Confirmation required opens one Agent here with ?agent=<id>; the query is dropped once it is read. */
 function openFromQuery() {
   // Inside a window the route belongs to the page underneath; its query is not ours to read or drop.
   if (props.embedded) return

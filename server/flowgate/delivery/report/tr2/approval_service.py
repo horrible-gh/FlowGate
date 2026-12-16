@@ -64,7 +64,7 @@ def _check_commands(doc: dict, spec: dict) -> list[dict]:
 
 def _queued_command(cmd: str, root: Path, timeout: int, attempt_id: str) -> tuple[bool, int | None, str]:
     """``(timed out, exit code, combined output)`` of one gate command, as ``run_command`` gave it.
-    F127-6: registered on the command queue (Self-check line) and waited for."""
+    registered on the command queue (Self-check line) and waited for."""
     from flowgate.infra.process import command_limits, command_queue, command_requests
     argv, cwd = command_requests.shell_request(cmd, root)
     result = command_requests.outcome(command_queue.run(
@@ -374,7 +374,7 @@ def approve(*, doc_id: str, actor_user_id: str, user_permissions: set[str],
             if success and success["document_revision"] == int(doc.get("revision_no") or 0):
                 return doc
             _raise("tr2_history_invariant_error", "approved_without_attempt")
-        # F99-5: no new apply attempt. The replay, stale-attempt recovery and the already
+        # no new apply attempt. The replay, stale-attempt recovery and the already
         # applied revision above still run, so an interrupted apply is rolled back cleanly.
         from flowgate.delivery.report.tr2 import retirement
         if retirement.is_retired():

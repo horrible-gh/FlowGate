@@ -228,7 +228,7 @@ def refuse_server_run_results(cases: list[dict], normalized: list[dict]) -> tupl
 def _kill_process_tree(proc) -> None:
     from flowgate.infra.process import command_requests
     if isinstance(proc, command_requests.QueueHandle):
-        proc.cancel()                        # a queued service (F127-6): its worker ends the tree
+        proc.cancel()                        # a queued service: its worker ends the tree
         return
     process_runner.kill_process_tree(proc)
 
@@ -267,7 +267,7 @@ def token_can_run_tests(user_id: str, project_id: str) -> bool:
 
     Same semantics as the UI routes' user_can_run_tests — is_admin bypass first. The
     inbox handler previously called has_permission alone, which re-created the 0086
-    unpopulated-RBAC trap for admin-issued chain tokens (the earlier change).
+    unpopulated-RBAC trap for admin-issued chain tokens.
     """
     from flowgate.account.identity.repository import users as db_users
 

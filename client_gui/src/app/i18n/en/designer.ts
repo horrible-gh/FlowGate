@@ -21,9 +21,6 @@ export default {
     card_document_scenario: 'Scenario',
     card_document_brief: 'Instructions',
     card_document_brief_blank: '{kind} · Empty — click to write',
-    latest_definition_notice: 'Showing latest definition {latest}. The run keeps revision {revision}. Protected cards and inputs cannot be changed.',
-    pinned_revision_notice: 'Showing run-pinned revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
-    past_revision_notice: 'Showing revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
     tabs_label: 'Open flows',
     close_tab: 'Close {name}',
     // the tab strip's list button (only while the tabs overflow) and its list header.
@@ -33,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: 'Running', paused: 'Paused', stopping: 'Stopping' },
     tab_chat: 'Chat AI responding',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AI resolving', resolving_progress: 'AI resolving · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: 'Archived',
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: 'Could not load the graph',
     document_storage_unwritable: 'Save failed: document storage error. Your edits are preserved.',
     retry: 'Retry',
-    sample_data: 'Sample data',
     canvas_label: '{name} canvas',
     // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
@@ -63,10 +59,10 @@ export default {
       waiting_for: 'Waiting for the \'{title}\' card\'s conflict to be resolved',
       waiting_behind: 'Waiting for the \'{title}\' card\'s merge to end',
       waiting_turn: 'Waiting for its turn to merge',
-      // v02gui.0015 T4 — the result failed the integration's syntax check.
+      // the result failed the integration's syntax check.
       verification_failed: 'Not merged: a file of the result has a syntax error. To redo the work, stop and run again (a new attempt opens).',
     },
-    // v02gui.0015 T2 — an earlier attempt's uncommitted changes the card's attempt did not take.
+    // an earlier attempt's uncommitted changes the card's attempt did not take.
     uncarried: {
       flag: 'Not carried {files}',
       flag_unknown: 'Not carried ?',
@@ -76,7 +72,7 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — a run does not open this card',
-    // F137 — a discarded card's mark and the discard confirmation.
+    // a discarded card's mark and the discard confirmation.
     discarded: '⊘ Discarded',
     discarded_icon: 'Discarded card — a run does not open it, and the cards below it and the Flow do not wait for it',
     discard: {
@@ -116,7 +112,7 @@ export default {
         busy: 'another request is being answered',
       },
       hold_failed: 'Could not change the Hold',
-      // F154-7: a multi-card command that left cards out.
+      // a multi-card command that left cards out.
       tally: {
         delete: 'Deleted {done} · Skipped {skipped}',
         apply: 'Applied {done} · Skipped {skipped}',
@@ -185,7 +181,7 @@ export default {
       done: 'Done',
       blocked: 'On hold',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside Execution incomplete;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: 'The call ended because the model is at capacity.',
@@ -211,7 +207,7 @@ export default {
       auto_reject_failed: 'Could not reject automatically after the review',
       awaiting_author_revision: 'Waiting for the author to revise',
     },
-    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
+    // why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
     card_refusal_reasons: {
       owner_no_project_access: "The card AI's owner has no access to this project",
       owner_inactive: "The card AI's owner account is inactive",
@@ -228,7 +224,7 @@ export default {
     },
     ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
-    // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
+    // Working (two kinds while it runs) · Waiting for approval · Approved, and the rest.
     card_states: {
       canceled: 'Canceled',
       needs_intervention: 'Intervention needed',
@@ -250,7 +246,7 @@ export default {
       incomplete: 'Incomplete',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: 'Waiting for an answer',
-      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      // the card [Q] split by whose turn it is (`question_state`).
       answering_ai: 'AI answering',
       waiting_human_answer: 'Awaiting a person',
       waiting_writer: 'Waiting for its writer',
@@ -265,7 +261,7 @@ export default {
       pending: 'Ready',
       closed: 'Closed',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: 'Approve',
       hint: 'Approves this card\'s instruction and result',
@@ -311,7 +307,7 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
-  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch).
   lines: {
     join_card: 'Join',
   },
@@ -423,15 +419,16 @@ export default {
     no_groups: 'No groups.',
     no_flows: 'No flows.',
     group_menu: 'Group menu',
+    flow_menu: 'Flow menu',
     project_menu: 'Project menu',
     no_results: 'No matching project, group or flow.',
     reconnecting: 'Reconnecting…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · Name used in IDs: {key}',
     archived: 'Archived',
     cards: 'Cards',
     enter_open: 'Enter to open',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before Open.
     no_project: 'Open a project',
     open_project: 'Open project',
   },
@@ -495,7 +492,7 @@ export default {
     tool_palette: 'Palette',
     tool_conversation: 'Conversation',
     tool_git: 'Git',
-    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    // the File tool and the right tools' tab × / window buttons.
     tool_file: 'Files',
     tool_close: 'Close {tool}',
     tool_to_tab: 'To right tabs',

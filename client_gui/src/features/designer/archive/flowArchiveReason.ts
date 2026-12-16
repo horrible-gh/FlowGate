@@ -1,4 +1,4 @@
-// v02test.0083 F83-5: the one place that says why a Flow's Archive is off. The toolbar's Archive button and the
+// the one place that says why a Flow's Archive is off. The toolbar's Archive button and the
 // project tree's right-click Archive item both show this text (gui.designer.archive.* in ko / en / ja).
 // '' = nothing blocks it here (the caller keeps its own label / no tooltip).
 
@@ -6,7 +6,7 @@ export interface FlowArchiveReasonState { readonly eligible: boolean; readonly r
 
 /**
  * `state`: the server's archive answer for the Flow (null = not read yet / read failed, which fails closed).
- * `runActive`: the Flow is actually running or stopping on the client (v02test.0083: that alone keeps Archive off).
+ * `runActive`: the Flow is actually running or stopping on the client (that alone keeps Archive off).
  */
 export function flowArchiveReason(
   state: FlowArchiveReasonState | null | undefined,

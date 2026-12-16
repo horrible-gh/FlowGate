@@ -1,14 +1,14 @@
 <template>
-  <!-- flowgate.v02test.0081 (0029-T, 시안 v4): one time setting as two boxes — [number][unit ▾ 시간 / 분 / 초] — kept in
+  <!-- one time setting as two boxes — [number][unit ▾ hours / minutes / seconds] — kept in
        seconds (number × unit). It first shows the largest unit that divides the value (14400 → [4][시간], 150 →
        [150][초]). The number is taken on Enter or when the box loses focus (Esc puts the shown value back); a unit picked
        is taken at once with the number in the box. A value outside [min, max] is moved to the nearest edge and a line
        under the boxes says so. Display only: the value comes in and leaves (`update:modelValue`) as seconds.
-       (0030-TR rework) The number is taken when focus leaves the whole pair, not the number box alone: moving from the
+       The number is taken when focus leaves the whole pair, not the number box alone: moving from the
        number box to the unit box keeps the typed number, so picking a unit takes typed number × picked unit once
-       ([4][시간] → type 90 → pick 분 → 5400 sent once). Esc that puts a typed number back stops there (the ⚙ window it
+       ([4][hours] → type 90 → pick min → 5400 sent once). Esc that puts a typed number back stops there (the ⚙ window it
        sits in stays open); Esc with nothing typed goes on (and closes the window).
-       (0030-TR 3rd) Esc is caught on the pair, not the number box alone: after Tab to the unit box the typed number is still
+       Esc is caught on the pair, not the number box alone: after Tab to the unit box the typed number is still
        being edited, and an Esc there puts it back and keeps the window open just the same. -->
   <span class="inspector-duration" :data-test="testId" :data-value="modelValue ?? ''" @focusout="onFocusOut" @keydown.esc="onEsc">
     <span class="inspector-duration-boxes">
@@ -207,7 +207,7 @@ function onUnit(next: DurationUnit) {
   border-color: #e5484d;
 }
 
-/* 0031-T: wide enough for the longest unit name in each language ('hours' / '시간') after the select's own padding
+/* wide enough for the longest unit name in each language ('hours' / '시간') after the select's own padding
    (12px left, 34px for its ▾), so a unit is never cut ('hour:'). */
 .inspector-duration-unit {
   flex: none;

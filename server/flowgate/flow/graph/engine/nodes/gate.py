@@ -10,7 +10,7 @@ answered the slot is ``undecided`` and every gate decision is refused with
 ``run_policy_undecided`` naming ``gate_node``; a revision with a gate node cannot be
 confirmed either (S3-5 ``rule_undecided/gate_node``), so the normal path never gets here.
 Slot contract: ``gate_node.judge(node_key, decision, comment) -> "confirmed" | "rejected"``, which
-becomes the node event ``gate_confirmed`` / ``gate_rejected`` of the the earlier implementation table.
+becomes the node event ``gate_confirmed`` / ``gate_rejected`` of the earlier implementation table.
 
 Q-11 is answered by the product rule ``human_confirm_v1``
 (``flowgate.flow.graph.policies.gate``). Its implementation carries the decision intake (``intake``): the request key and
@@ -73,14 +73,14 @@ def gate_reader(run_id: str):
 
 def decide_gate(group: dict, run_id: str, node_key: str, decision: str, comment: Optional[str],
                 user_id: str, intent: Optional[dict] = None) -> dict:
-    """-> 200 ``{"run": <run with node_runs>}``. the earlier change the earlier implementation: a run on the product rule goes
+    """-> 200 ``{"run": <run with node_runs>}``. a run on the product rule goes
     to its intake (``intent``: the request key and expected values, the design). Order of the checks:
 
     0. run missing (outside or re-read) -> 404 run_not_found
-    1. run not running -> 409 run_not_running (a paused run takes no gate decision, the earlier implementation); the earlier implementation: an
+    1. run not running -> 409 run_not_running (a paused run takes no gate decision); an
        idle run takes it (an open gate is an idle run's ``waiting_approval``) and its propagation waits for the
        next command
-    2. ownership not graph -> 409 (as resume, the earlier implementation)
+    2. ownership not graph -> 409 (as resume)
     3. node not in the run's revision, or not a gate -> 409 node_not_gate
     4. snapshot cannot be restored -> 500 internal_error (E-33, nothing written)
     5. a needed policy (the revision's, plus ``gate_node``) undecided -> 409 run_policy_undecided

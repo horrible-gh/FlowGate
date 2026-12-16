@@ -63,7 +63,7 @@ const QuestionPolicyPanel = defineAsyncComponent(() => import('@/features/ai/pol
   margin-bottom: 8px;
 }
 
-/* Touch: 44px fields with 16px text (no iOS zoom). F91-13: 36px buttons with 44px ::after areas, content-high rows. */
+/* Touch: 44px fields with 16px text (no iOS zoom). 36px buttons with 44px ::after areas, content-high rows. */
 .membed :deep(select),
 .membed :deep(input:not([type='checkbox']):not([type='radio'])),
 .membed :deep(textarea) {

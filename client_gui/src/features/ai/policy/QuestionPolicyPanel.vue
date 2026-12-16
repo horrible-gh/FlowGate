@@ -2,8 +2,8 @@
   <section class="question-policy" data-test="question-policy" :data-policy-section="section">
     <div v-if="loading" class="qp-loading">{{ t('loading') }}</div>
     <template v-else>
-      <!-- v02test.0096 F96-7 (mockup ⑤): one line on top — the name, 미리보기|편집, a gap, the save state and length,
-           [저장] (only while editing) and [AI와 정하기]. -->
+      <!-- one line on top — the name, Preview|Edit, a gap, the save state and length,
+           [Save] (only while editing) and [Decide with AI]. -->
       <header class="qp-head">
         <label :id="labelId" :for="bodyId" class="qp-title">{{ t(key('title')) }}</label>
         <div class="qp-mode" role="group" :aria-label="t('view')">
@@ -17,7 +17,7 @@
         <Button v-if="mode === 'edit'" variant="primary" size="sm" data-test="qp-save" :disabled="!loaded || saving || busy || !dirty || length > 4000" @click="save">{{ t('save') }}</Button>
         <Button variant="secondary" size="sm" data-test="qp-assist" :disabled="!loaded" @click="open = true">{{ t('assist') }}</Button>
       </header>
-      <!-- flowgate.v02test.0057 F57-4: the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
+      <!-- the section's policy-AI check (R 3.3): on/off and the AI that runs it, saved as
            soon as they change. The test section has no check yet; a note says so instead. -->
       <div v-if="section !== 'test'" class="qp-check" data-test="qp-check">
         <label class="qp-check-toggle">
@@ -43,7 +43,7 @@
     <p v-if="error" class="qp-alert" role="alert">{{ error }} <Button v-if="!loaded" size="sm" @click="load">{{ t('retry') }}</Button></p>
     <ModelessShell kind-color="#a78bfa" :open="open" :title="t('assist')" :initial-x="80" :initial-y="100" :initial-width="510" :initial-height="570"
       :min-width="320" :min-height="340" @close="open = false">
-      <!-- 0021 (0004-CH): the conversation looks and moves like the chat panel — the chat's own message bubbles
+      <!-- 0021: the conversation looks and moves like the chat panel — the chat's own message bubbles
            (TimelineMessage), choices only as buttons under the current question, the draft once in its own box with
            [맞음] under it, the new question scrolled into view and the answer box focused. -->
       <section class="policy-dialog" role="dialog" aria-modal="false" :aria-label="t('assist')">
@@ -106,7 +106,7 @@ import '../aiBaseSelect.css'
 import { loadPolicy, savePolicy, loadSections, saveSection, loadProviders, startAssistant, assistantResult, type Reply,
   type PolicySectionKey, type PolicySectionPatch } from './api'
 /**
- * flowgate.v02test.0057 F57-4: one box per section of the policy layer (질의 = `qa`, 레포트, 테스트). The question policy
+ * one box per section of the policy layer (Question = `qa`, report, test). The question policy
  * still loads and saves its text through its own route (the qa section); the others through the section route. Every
  * section also keeps its policy-AI check settings (on/off, checking AI), saved as soon as they change.
  */
@@ -134,7 +134,7 @@ const ERROR_KEYS: Record<string, string> = {
   reply_invalid: 'errorReply', policy_too_long: 'errorReply', policy_assistant_busy: 'errorBusy', policy_conversation_too_long: 'errorTooLong',
 }
 /**
- * 0026 (0004-CH): failures a button cannot fix — the AI is off or misconfigured, or the conversation is too long —
+ * 0026: failures a button cannot fix — the AI is off or misconfigured, or the conversation is too long —
  * say why and show no [다시 시도]. Everything else the panel and the server first retry on their own.
  */
 const NOT_RETRYABLE = new Set(['provider_unavailable', 'remote_agent_offline', 'remote_agent_unavailable', 'remote_agent_workdir_unset',
@@ -156,7 +156,7 @@ const loading = ref(true), loaded = ref(false), saving = ref(false), open = ref(
 const logEl = ref<HTMLElement | null>(null), inputEl = ref<HTMLTextAreaElement | null>(null), bodyEl = ref<HTMLTextAreaElement | null>(null)
 const dirty = computed(() => body.value !== saved.value)
 const length = computed(() => [...body.value].length)
-/** v02test.0096: a saved policy opens as its rendered preview; an empty one opens in the editor. */
+/** a saved policy opens as its rendered preview; an empty one opens in the editor. */
 const mode = ref<'preview' | 'edit'>('edit')
 const renderMarkdown = createMarkdownRenderer({ copyLabel: () => composer.t('gui.document_window.viewer.copy_code'), safe: true })
 const draftHtml = computed(() => (reply.value?.policy ? renderMarkdown(reply.value.policy) : ''))
@@ -206,7 +206,7 @@ async function load() {
     const sections = Promise.resolve().then(() => loadSections())
     const [policy, rows] = await Promise.all([
       qa ? loadPolicy() : null,
-      // For 질의 the settings are optional: a failed read keeps the defaults (the controls stay disabled) and the text
+      // For Question the settings are optional: a failed read keeps the defaults (the controls stay disabled) and the text
       // still opens. The other sections read their text from the same answer, so a failure is a load failure.
       qa ? sections.catch(() => undefined) : sections,
     ])
@@ -279,7 +279,7 @@ async function send(answer?: string) {
   else if (reply.value) void reveal('question', true)
 }
 /**
- * 0026 (0004-CH): one answer from the AI, or the code of a failure worth showing. A start or result call that does not
+ * 0026: one answer from the AI, or the code of a failure worth showing. A start or result call that does not
  * get through is tried again quietly (growing gaps, up to QUIET_LIMIT in a row); a request the server lost on a restart
  * (404) is sent again with the same conversation. A `failed` result is final: the server already asked the AI again.
  */
@@ -326,7 +326,7 @@ async function converse(): Promise<string | null> {
 onMounted(load)
 </script>
 <style scoped>
-/* v02test.0096 F96-7: the panel takes the whole height it is given (window and full screen); the body fills what the
+/* the panel takes the whole height it is given (window and full screen); the body fills what the
    top line and the foot leave, so no blank space sits under it. */
 .question-policy { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; box-sizing: border-box; }
 .qp-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -338,10 +338,10 @@ onMounted(load)
 .qp-status.is-dirty { color: var(--fg2-status-warning-fg, var(--fg2-muted)); }
 .qp-status.is-over { color: var(--fg2-status-danger-fg); }
 textarea.qp-body, .qp-preview { flex: 1 1 auto; width: 100%; box-sizing: border-box; min-height: 96px; color: var(--fg2-text, inherit); }
-/* 편집: the editor as before (a box), now filling the height. */
+/* Edit: the editor as before (a box), now filling the height. */
 textarea.qp-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: none;
   background: var(--fg2-bg, transparent); border: 1px solid var(--fg2-line-strong, #aaa); border-radius: 8px; }
-/* 미리보기: a document, not an input box — no border, the UI font, ## as bold sub-headings and - as • lists. */
+/* Preview: a document, not an input box — no border, the UI font, ## as bold sub-headings and - as • lists. */
 .qp-preview { overflow-y: auto; padding: 2px 2px 4px; font-size: 13px; line-height: 1.6; }
 .qp-preview-empty { margin: 0; color: var(--fg2-muted); }
 .qp-doc :deep(h1), .qp-doc :deep(h2), .qp-doc :deep(h3), .qp-doc :deep(h4) { margin: .9em 0 .25em; font-size: 13px; font-weight: 700; color: var(--fg2-text); }
@@ -350,7 +350,7 @@ textarea.qp-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: 
 .qp-doc :deep(ul > li)::before { content: '•'; position: absolute; left: .2em; color: var(--fg2-muted); }
 .qp-doc :deep(li + li) { margin-top: .1em; }
 .qp-foot { flex: none; margin: 0; font-size: 11.5px; color: var(--fg2-muted); }
-/* F57-4: the check settings, one quiet line under the head. */
+/* the check settings, one quiet line under the head. */
 .qp-check { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--fg2-text); }
 .qp-check-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; cursor: pointer; }
 .qp-check-ai { max-width: 240px; padding: 3px 6px; font: inherit; font-size: 12px; }

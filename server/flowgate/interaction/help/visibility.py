@@ -13,7 +13,7 @@ def decide_visibility(name, ctx):
         if name in LEGACY_ORDER:
             return _legacy_visibility(name, ctx)
         return Decision(False, "unknown_item")
-    # F91: for a chat called from the mobile screen the card surface is not part of help at all -- the same
+    # for a chat called from the mobile screen the card surface is not part of help at all -- the same
     # answer as a name that never existed, in the index and on a direct call (account.identity.tokens.client_device).
     from flowgate.account.identity.tokens import client_device
     if client_device.help_hidden(name, ctx.get("token_rec")):
@@ -24,6 +24,9 @@ def decide_visibility(name, ctx):
     spec = definition(name)
     if spec is None or name.startswith("mention/"):
         return Decision(False, "unknown_item")
+    # A chat token has no doc_type of its own; it reads the TS guide (the case grammar) and no other.
+    if name == "authoring_guide/TS" and ctx.get("action_scope") == "chat":
+        return VISIBLE
     if spec["kind"] == "area" and name in ("conversation", "documents", "attachments", "cards", "question", "submit"):
         if any(decide_visibility(n, ctx).visible for n in manifest()["items"] if n.startswith(name + "/")):
             return VISIBLE

@@ -1,4 +1,4 @@
-"""L#1 storage interface for the the earlier implementation legacy inbox adapter (certain non-cards only).
+"""L#1 storage interface for the earlier implementation legacy inbox adapter (certain non-cards only).
 
 the chat doc_id path (``chat_documents``) uses the same storage with two
 optional additions that the legacy inbox never sends: ``expected_revision`` (a stale base

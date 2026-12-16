@@ -1,4 +1,4 @@
-"""RAM ceilings for the commands FlowGate starts (F127-3, F127-1 R1).
+"""RAM ceilings for the commands FlowGate starts.
 
 One ceiling covers a command and every process under it.
 

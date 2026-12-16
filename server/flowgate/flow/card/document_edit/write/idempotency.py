@@ -1,4 +1,4 @@
-"""L#1 §2.5: workflow_events only; keyset scan never truncates before exact matching."""
+"""workflow_events only; keyset scan never truncates before exact matching."""
 import hashlib
 import json
 from dataclasses import dataclass

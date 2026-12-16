@@ -35,9 +35,9 @@ jobs:
         run: python tools/test_run.py --all
 
   client:
-    name: Client build
+    name: Client checks
     runs-on: ubuntu-latest
-    # The job also runs the whole client suite (`npm test`); its duration has not been measured yet.
+    # The job also runs the whole client suite (`npm test`); a test file that takes more than 20 seconds fails the run.
     timeout-minutes: 60
     defaults:
       run:
@@ -56,10 +56,7 @@ jobs:
       - run: npm run build
         env:
           VITE_API_BASE_URL: /flowgate
-      # The two test steps run even when an earlier step fails, so one CI run reports every failure.
-      - name: Check client test areas
-        if: ${{ !cancelled() }}
-        run: npm run test:areas:check
+      # The test step runs even when the build fails, so one CI run reports every failure.
       - name: Run client tests
         if: ${{ !cancelled() }}
         run: npm test

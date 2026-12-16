@@ -1,11 +1,10 @@
-"""Group worktree provisioning job (the earlier change unit 7b; the design,
-).
+"""Group worktree provisioning job.
 
 ``ensure_worktree`` no longer takes the old project mutex to create a Group's slot. It
-registers a ``worktree_provision`` job and, as L 2.28 asks of a synchronous path, runs it
+registers a ``worktree_provision`` job and runs it
 once right away in the request with the request's own claim. If a domain is busy the job
 stays queued and the Runner finishes it; the caller sees the old ``git_busy`` failure
-until then. Phases (L 2.28):
+until then. Phases:
 
     start -> intent_recorded (G) -> fetched (R) -> registered (M) -> populated (G) -> done
 
@@ -17,17 +16,17 @@ until then. Phases (L 2.28):
   with the phase: how b comes to be (existing local branch / origin branch / fork) and
   its expected SHA s.
 * registered: ``worktree add --no-checkout`` under M, always from the recorded SHA s,
-  judged against the 2.23 "worktree registration" table in M before and after.
+  judged against the worktree registration checks in M before and after.
 * populated: ``reset --hard`` under G inside P (HEAD = b = s checked first, a clean
   status checked after).
 * done: ledger register + provision-failure clear + terminal write, one transaction.
   Floor record and the ready SSE follow, best-effort, as before.
 
-Scope (deviations recorded as design changes, 0669 chat):
+Provisioning constraints:
 
 * A project whose base checkout is not established yet keeps the old mutex path. The
-  base clone/adopt is project_provision's (a later unit).
-* unit 7d: a Time Machine terminal reopen's re-provision (``start_point`` = the
+  base clone/adopt is project_provision's.
+* A Time Machine terminal reopen's re-provision (``start_point`` = the
   terminal commit C1) runs as this job too. C1 is recorded in the payload and checked
   where the old path checked it: present in the base repo, contained by the existing
   local/origin branch, or by the base tip the fork starts from. A
@@ -109,7 +108,7 @@ class _Slot:
     work_base_ref: str
     trigger: str
     plan: dict            # fetched record: mode, sha, fork_ref ({} before fetched)
-    start_point: str = ""  # terminal reopen's C1 (unit 7d); "" for a plain provision
+    start_point: str = ""  # terminal reopen's C1; "" for a plain provision
     legacy_branch: str = ""  # pre-``fg/`` name of a group without a ledger name; never forked beside
 
 
@@ -261,7 +260,7 @@ def provision(cfg: dict, project_id: str, project_name: str, group_id: str, bran
 
 
 def attempt(job: dict) -> str:
-    """The request's one attempt at a registered job (L 2.28), then _report."""
+    """The request's one attempt at a registered job, then _report."""
     if job.get("status") == "succeeded":
         return OK if _ledger_ready(_slot_of(job)) else FAILED
     claim = runner.try_claim(job["job_id"])
@@ -286,13 +285,13 @@ def _report(job: dict) -> str:
     project_id, group_id, branch = job["project_id"], job["group_id"], p.get("branch")
     code = job.get("last_error_code") or status or "provision_failed"
     if status in ("blocked", "pending", "running") or code in ("git_busy",):
-        # E11 as before: queued behind another domain, or another attempt is running.
+        # Queued behind another domain, or another attempt is running.
         _record_attempt(project_id, "failed", "git_busy", p.get("trigger") or "", "none")
         _gs._fail_worktree(project_id, group_id, branch, "git_busy")
     elif code == "branch_merge_claim_active":
         from flowgate.infra.git.worktree.service import _note_worktree_failure
         _record_attempt(project_id, "blocked", code, p.get("trigger") or "", "none")
-        _note_worktree_failure(code)  # v02test.0021: transient, told apart by the caller
+        _note_worktree_failure(code)  # Transient, told apart by the caller
     else:
         _gs._fail_worktree(project_id, group_id, None if code == "legacy_branch_present" else branch, code)
     return FAILED
@@ -390,7 +389,7 @@ def _intent(ctx: store.JobContext, s: _Slot) -> None:
             if reg is _READ_ERROR:
                 raise _transient("worktree_registration_unknown")
             if not reg[0]:
-                # Unregistered directory squatting on the slot (E7): never deleted here.
+                # Unregistered directory squatting on the slot: never deleted here.
                 if _dir_state(s.wt_path) == "files":
                     raise _permanent("worktree_path_occupied")
         _phase(ctx, "intent_recorded", intent={"path": str(s.wt_path), "branch": s.branch})
@@ -411,8 +410,7 @@ def check_start_point(base_root: Path, branch: str, work_base_ref: str,
     """The terminal reopen rules on C1 (condition 1) against the refs as
     they are now: None when the slot can come back holding C1, else the failure code.
     Read-only; raises _Stop (transient) when a ref cannot be read. The job applies the
-    rules after its fetch; the reopen request runs them before its transaction commits
-    (unit 7d)."""
+    rules after its fetch; the reopen request runs them before its transaction commits."""
     from flowgate.infra.git.worktree.service import _worktree_start_point
     present = _git(base_root, ["cat-file", "-e", f"{start_point}^{{commit}}"])
     if present.returncode != 0:
@@ -660,7 +658,7 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
         return stop.result
 
 
-# ── L 4.4 deciders (lock-free F reads) ───────────────────────────────────────
+# ── Recovery deciders (lock-free F reads) ───────────────────────────────────────
 
 def _decide_not_applied(job: dict) -> "runner.Decision":
     return runner.Decision(runner.NOT_APPLIED)
@@ -710,7 +708,7 @@ _DECIDERS = {
 
 
 def install() -> None:
-    """Executor and L 4.4 deciders. Idempotent."""
+    """Executor and Recovery deciders. Idempotent."""
     runner.register_executor(KIND, run)
     for phase, fn in _DECIDERS.items():
         runner.register_decider(KIND, phase, _guarded(fn))

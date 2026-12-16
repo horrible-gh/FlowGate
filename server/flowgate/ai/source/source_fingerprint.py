@@ -21,6 +21,7 @@ import re
 import stat
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from flowgate.workspace.project.repository import groups as db_groups
@@ -230,13 +231,17 @@ def _safe_file(root: Path, relative: str, expected):
     return path
 
 
-def _hash_file(root, relative, expected, deadline, target=None, *, durable=True):
+def _hash_file(root, relative, expected, deadline, target=None, *, durable=True, gated=True):
     """Hash one scanned file; with ``target`` also copy the very bytes hashed.
 
     ``durable`` fsyncs the copy. A run's disposable root is removed after the run, so it
     skips the fsync.
+    ``gated`` opens the document write check for ``target`` here. ``copy_measured`` opens
+    it once over the whole run copy (a tree scope) and passes ``gated=False``: one check
+    per file walked every document row twice under the path mutex (~6 s on stg) and a
+    ~6,400-file copy outran the measurement ceiling (build_timeout).
     """
-    with document_write_ports.write_paths([target]):
+    with (document_write_ports.write_paths([target]) if gated else nullcontext()):
         source = _safe_file(root, relative, expected)
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
         try:
@@ -415,14 +420,17 @@ def copy_measured(root: Path, target: Path) -> dict:
     started = time.monotonic()
     revision, dirty = _identity(root, deadline)
     files, dirs = _scan(root, deadline)
-    target.mkdir(parents=True, exist_ok=False)
-    for name, _st in dirs:
-        (target / PurePosixPath(name)).mkdir(parents=True, exist_ok=True)
     entries = []
-    for name, st in files:
-        copied = target / PurePosixPath(name)
-        entries.append(_hash_file(root, name, st, deadline, copied, durable=False))
-        _keep_mode(copied, st)
+    # One write check for the whole copy (as remote_tool_delete._delete_tree does), not one per
+    # file: every folder and file below is created inside ``target``.
+    with document_write_ports.write_paths([], trees=[target]):
+        target.mkdir(parents=True, exist_ok=False)
+        for name, _st in dirs:
+            (target / PurePosixPath(name)).mkdir(parents=True, exist_ok=True)
+        for name, st in files:
+            copied = target / PurePosixPath(name)
+            entries.append(_hash_file(root, name, st, deadline, copied, durable=False, gated=False))
+            _keep_mode(copied, st)
     inspected = {"source_revision": revision, "source_dirty": dirty,
                  "content_fingerprint": _fingerprint(entries, dirs), "entries": entries}
     measured = _measured(inspected)

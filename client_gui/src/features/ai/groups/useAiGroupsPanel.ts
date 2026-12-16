@@ -34,7 +34,7 @@ import { inProfileQueue } from './roleProfileValues'
 export interface AiGroupsPanelProps {
   // System AI the viewer may use. A shared (system) group offers only these.
   providers: ProviderItem[]
-  // The viewer's own AI (내 AI). Only the viewer's own groups offer them.
+  // The viewer's own AI (My AI). Only the viewer's own groups offer them.
   ownProviders?: ProviderItem[]
   initialGroups: AiGroup[]
 }
@@ -48,14 +48,14 @@ export function groupOwner(group: Pick<AiGroup, 'owner_scope'>): AiOwnerScope {
 // Supervisor, a default flag and an ON/OFF switch. Every change is saved as it is made.
 export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'changed') => void) {
   const { t } = useI18n()
-  // F90-50: the list holds the administrator's shared groups and the viewer's own groups. Whether one group can be
+  // the list holds the administrator's shared groups and the viewer's own groups. Whether one group can be
   // changed is the server's per-group can_edit; an older answer without it falls back to "own group, or a shared group
   // for whoever may manage system settings". Only a manager may create a shared group.
   const isManager = computed(() => systemCan('system.settings.manage'))
   function canEditGroup(group: AiGroup): boolean {
     return group.can_edit ?? (groupOwner(group) === 'user' || isManager.value)
   }
-  // A new group is shared for a manager (the dialog lets them pick 내 그룹), the viewer's own otherwise.
+  // A new group is shared for a manager (the dialog lets them pick My groups), the viewer's own otherwise.
   const defaultOwnerScope = computed<AiOwnerScope>(() => (isManager.value ? 'system' : 'user'))
 
   const groups = ref<AiGroup[]>([...props.initialGroups])

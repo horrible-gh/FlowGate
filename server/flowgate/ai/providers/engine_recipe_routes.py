@@ -7,7 +7,7 @@
   GET    /api/v1/projects/{project_id}/engine-recipes   read-only Settings visualization (session)
 
 The first four accept a Bearer worker token OR a user JWT (verify_bearer) — the unmanned chain needs
-workers to read and manage recipes without a human session (P §auth). The project-scoped read reuses
+workers to read and manage recipes without a human session. The project-scoped read reuses
 the project.settings.read RBAC key, exactly like GET /projects/{id}/test-commands (0152).
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 @router.get("/test-commands/help")
 def get_engine_recipe_help(request: Request, engine: str | None = None):
-    """P §help — active recipes (engine ASC). `?engine=` → exact-match single (empty list, not 404)."""
+    """Active recipes (engine ASC). `?engine=` → exact-match single (empty list, not 404)."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
@@ -108,6 +108,6 @@ def list_project_engine_recipes(
     project_id: str,
     user=Depends(require_permission("project.settings.read", "project_id")),
 ):
-    """Read-only Settings visualization (P §visualization). Global recipes + a used_by_project flag."""
+    """Read-only Settings visualization. Global recipes + a used_by_project flag."""
     recipes = svc.list_for_project_view(project_id)
     return {"ok": True, "recipes": recipes, "total": len(recipes)}

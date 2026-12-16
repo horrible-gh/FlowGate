@@ -7,11 +7,11 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02test.F138 v3 (C4/C5/C12): a hover / focus bubble drawn on the page body, so a card or a panel that hides
+// A hover / focus bubble drawn on the page body, so a card or a panel that hides
 // its overflow never clips it. It sits under `below` (default: the anchor) with its up arrow pointing at the anchor's
 // middle, kept inside the window. The host owns `open` (its pointer and keyboard focus) and points at it with
 // aria-describedby = `id`; the bubble itself takes no pointer.
-// F160-3: opened from the Designer, the bubble carries the Designer's 전체 font size zoom (`popupZoom`, 1 elsewhere); its
+// Opened from the Designer, the bubble follows its overall font size zoom (`popupZoom`, 1 elsewhere); its
 // place and arrow are worked out in viewport px and divided by that zoom when drawn (`popupPx`).
 import { computed, nextTick, ref, watch } from 'vue'
 import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'

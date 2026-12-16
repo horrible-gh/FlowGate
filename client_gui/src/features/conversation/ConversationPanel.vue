@@ -30,9 +30,10 @@
       @create="onCreate"
       @reload="session.reloadChats"
     >
-      <!-- F91-4: the container's own middle of the head row (see ConversationHeader's `title` slot). -->
+      <!-- the container's own middle of the head row (see ConversationHeader's `title` slot). -->
       <template v-if="$slots['header-title']" #title><slot name="header-title" /></template>
     </ConversationHeader>
+    <slot name="header-after" />
     <ConversationParticipants :participants="state.participants" />
     <Alert
       v-if="state.notice"
@@ -85,7 +86,7 @@
       @close="closeChange(view.key)"
     />
     <!-- Sending, editing and deleting a message are the server's project.document.update: when it says no, the input and the
-         message menus are off and one line says why (flowgate.v02test.0090). -->
+         message menus are off and one line says why. -->
     <PermissionNote v-if="editRefused" :project-id="projectId" :actions="['project.document.update']" data-test="conv-permission-note" />
     <ConversationComposer
       ref="composerEl"
@@ -157,7 +158,7 @@ import RunChangeWindow from './RunChangeWindow.vue'
 import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversationSession'
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
-import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
+import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, EVIDENCE_DELETE_REQUEST_BULK, EVIDENCE_DELETE_REQUEST_REFRESH, EVIDENCE_DELETE_REQUEST_ROW, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -176,6 +177,9 @@ const props = withDefaults(
     attachmentRequestRow?: Component
     /** the approve all / reject all bar of a request block. */
     attachmentRequestBulk?: Component
+    /** the chat AI's evidence delete request row and the delete all / reject all bar of its block. */
+    evidenceDeleteRequestRow?: Component
+    evidenceDeleteRequestBulk?: Component
     /** the container shows this part (false while another Dock tab is shown). */
     active?: boolean
     /** the Flow's attachment window is open (the 📎 button of the input shows it pressed). */
@@ -183,19 +187,19 @@ const props = withDefaults(
     /** Waiting AI attachment requests of the whole Flow (every chat and card), for the badge of the 📎 button; the container reads it. */
     attachmentsPending?: number
     /**
-     * v02test.0074: shows one file of a Flow in that Flow's attachment window (the container's `focusAttachment`); the
+     * shows one file of a Flow in that Flow's attachment window (the container's `focusAttachment`); the
      * name of a message's file chip calls it. Resolves false when the file or the window is not there.
      */
     focusAttachment?: (flowId: string, key: string) => Promise<boolean>
-    /** F91-18: the head's chat list icon (see ConversationHeader's `listIcon`). */
+    /** the head's chat list icon (see ConversationHeader's `listIcon`). */
     chatListIcon?: 'menu' | 'message'
     /**
-     * flowgate.v02test.0157 F157-4: the card kind choice row's host (whether a card may switch now, and the switch).
+     * the card kind choice row's host (whether a card may switch now, and the switch).
      * Without it an answer's kind marker is still hidden, but no row is drawn (e.g. the mobile screen).
      */
     kindChoice?: KindChoiceHost
   }>(),
-  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined, kindChoice: undefined },
+  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, evidenceDeleteRequestRow: undefined, evidenceDeleteRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined, kindChoice: undefined },
 )
 
 // The server's "no" for changing this project's documents (a chat is one): the input, send and the message menus go off
@@ -213,7 +217,9 @@ const emit = defineEmits<{
 // the attachment request blocks of the timeline draw their rows with the container's component.
 provide(ATTACHMENT_REQUEST_ROW, computed(() => props.attachmentRequestRow ?? null))
 provide(ATTACHMENT_REQUEST_BULK, computed(() => props.attachmentRequestBulk ?? null))
-// v02test.0074: a message's file chips download from this chat's Flow and go to the attachment window through the container.
+provide(EVIDENCE_DELETE_REQUEST_ROW, computed(() => props.evidenceDeleteRequestRow ?? null))
+provide(EVIDENCE_DELETE_REQUEST_BULK, computed(() => props.evidenceDeleteRequestBulk ?? null))
+// a message's file chips download from this chat's Flow and go to the attachment window through the container.
 provide<AttachmentLinkContext>(ATTACHMENT_LINK_CONTEXT, {
   flowId: () => props.groupId,
   focus: (flowId, key) => props.focusAttachment?.(flowId, key) ?? Promise.resolve(false),
@@ -227,7 +233,7 @@ const session = createConversationSession({
   onAutoCopyMention: () => void copyMention(true),
 })
 const state = session.state
-// flowgate.v02test.0157 F157-4: a message's kind choice row asks the container's host; a refused switch shows the
+// a message's kind choice row asks the container's host; a refused switch shows the
 // server's code in the notice.
 provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
   host: () => props.kindChoice ?? null,
@@ -235,6 +241,7 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
 })
 // a request block reads the activities again after a bulk call (a failed one too).
 provide(ATTACHMENT_REQUEST_REFRESH, () => session.recover({ activities: true }))
+provide(EVIDENCE_DELETE_REQUEST_REFRESH, () => session.recover({ activities: true }))
 const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
 
@@ -285,7 +292,7 @@ const headerTitle = computed(() => {
   return start.isDraft.value ? (start.draftTitle.value ?? t('gui.conversation.header.new_title')) : ''
 })
 
-// flowgate.v02test.0025: the chat's checkpoint (⋯ menu, divider) exists only under "체크포인트 사용"; another context
+// the chat's checkpoint (⋯ menu, divider) exists only under "체크포인트 사용"; another context
 // setting hides it but keeps it stored, so choosing "체크포인트 사용" again applies it again.
 const checkpointMode = computed(() => (state.settings.contextMode === 'checkpoint' || state.settings.contextMode === 'checkpoint_recent'))
 
@@ -369,12 +376,12 @@ const stopState = computed(() => {
   const own = session.startStop.value
   return own !== 'none' ? own : start.stopState.value
 })
-// flowgate.v02test.0067 card 3: [지금 멈추고 다시 답하기] sits on the follow-up line, only while a message waits.
+// [Stop now and answer again] sits on the follow-up line, only while a message waits.
 const replyNowView = computed(() => {
   const view = session.followUp.value
   return view && view.reason === 'run' && !inputReadOnly.value ? { stopping: view.stopping, editsFiles: view.editsFiles } : undefined
 })
-// flowgate.v02test.0067 #2: the Designer saw the Flow's run lock go off — a call waiting for the Flow looks again now.
+// the Designer saw the Flow's run lock go off — a call waiting for the Flow looks again now.
 watch(() => props.sourceLocked, (locked, was) => {
   if (was && !locked) session.wakeFlowWait()
 })
@@ -422,7 +429,7 @@ useChatEvents(
 
 // T-A2 (NR ②): coming back to the panel — the tab visible again, the window focused again —
 // catches the open chat up. At most once per REVISIT_CATCHUP_MIN_MS (both events fire on one return), never while
-// hidden. the earlier change: events missed meanwhile (a dropped stream, a throttled background tab) are why the
+// hidden. Events missed meanwhile (a dropped stream, a throttled background tab) are why the
 // return recovers everything — the chat's active run included, which the open chat may have missed — and a run
 // being polled is not skipped any more: its poll reads now instead of at the end of its wait. Showing the Dock's
 // chat tab again is a return too; a window focus while another Dock tab is shown is not.

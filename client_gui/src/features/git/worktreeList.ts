@@ -7,7 +7,7 @@
 // count of a Stage the list does not show (hiddenStagedCount).
 import type { WorktreeFile, WorktreeStatus } from './types'
 
-/** Rows a folder shows at first and adds per `더 보기` (v19 mock-up: 10 at a time). */
+/** Rows a folder shows at first and adds per `More` (v19 mock-up: 10 at a time). */
 export const WORKTREE_FOLDER_PAGE = 10
 
 export type WorktreeSectionKey = 'changes' | 'staged'
@@ -16,7 +16,7 @@ export type WorktreeSectionKey = 'changes' | 'staged'
 export type WorktreeFilter = 'all' | 'M' | 'A' | '?' | 'D' | 'locked'
 export const WORKTREE_FILTERS: readonly WorktreeFilter[] = ['all', 'M', 'A', '?', 'D', 'locked']
 
-/** default = only the first folder open; open / closed = the file menu's Expand all folders / 접기. */
+/** default = only the first folder open; open / closed = the file menu's Expand all folders / Collapse. */
 export type WorktreeFolderMode = 'default' | 'open' | 'closed'
 
 /** What a row shows in one section: its file and the letter of that section. */
@@ -43,7 +43,7 @@ export interface WorktreeFolderView {
   selectable: string[]
 }
 
-/** The folder checkbox: all / some / none of its selectable rows checked (0067-R §4-2). */
+/** The folder checkbox: all / some / none of its selectable rows checked. */
 export type WorktreeFolderSelection = 'all' | 'some' | 'none'
 
 export interface WorktreeSectionView {
@@ -81,7 +81,7 @@ export function isLocked(file: WorktreeFile): boolean {
 
 /**
  * A row can be checked only for what it may do: Stage, or release its Stage. A FlowGate-managed,
- * protected or unsupported row is never checked (0067-R §4-3): its own `−` (when the server lets
+ * protected or unsupported row is never checked: its own `−` (when the server lets
  * it) and the full unstage stay its way out.
  */
 export const isSelectable = (file: WorktreeFile): boolean => (file.canStage || file.canUnstage) && !isLocked(file)
@@ -187,7 +187,7 @@ export function buildSections(status: WorktreeStatus | null, options: WorktreeLi
   return sections
 }
 
-/** Paths `전체 선택` checks: selectable rows that match the search and filter, both sections. */
+/** Paths `Select all` checks: selectable rows that match the search and filter, both sections. */
 export function selectAllTargets(status: WorktreeStatus | null, search: string, filter: WorktreeFilter): string[] {
   if (!status) return []
   const out = new Set<string>()
@@ -214,14 +214,14 @@ export function pruneSelection(selected: readonly string[], status: WorktreeStat
   return selected.filter((path) => keep.has(path))
 }
 
-/** `+ 선택 Stage` sends only the selected rows the server lets stage. */
+/** `+ Select Stage` sends only the selected rows the server lets stage. */
 export function stageTargets(selected: readonly string[], status: WorktreeStatus | null): string[] {
   if (!status) return []
   const set = new Set(selected)
   return status.files.filter((f) => set.has(f.path) && f.canStage).map((f) => f.path)
 }
 
-/** `− 선택 해제` sends only the selected rows that are staged and may be released. */
+/** `− Deselect` sends only the selected rows that are staged and may be released. */
 export function unstageTargets(selected: readonly string[], status: WorktreeStatus | null): string[] {
   if (!status) return []
   const set = new Set(selected)

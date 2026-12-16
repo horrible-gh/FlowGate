@@ -23,7 +23,7 @@ def stored_review_count(typed: dict | None, common: dict | None) -> tuple[int | 
 
 
 def effective_review_count(typed: dict | None, common: dict | None, choices) -> tuple[int, str]:
-    """(review count, where it came from) a new card of a type copies, judged against ``choices`` (the card 검수 횟수
+    """(review count, where it came from) a new card of a type copies, judged against ``choices`` (the card review count
     values the policy allows today): the type row's non-NULL value ("type"), else the common row's ("common"), else the
     existing card default 0 ("default"). A stored value outside ``choices`` (e.g. 5 kept after the max was lowered to
     3) is not copied: the card gets 0 ("default"). The API's effective value and the creation copy both use this one

@@ -31,7 +31,7 @@ from flowgate.delivery.gate.merge.review_validate import (
 
 # ── Anchored write-plan engine (the earlier change the earlier implementation / the earlier implementation,
 # Q&A on the earlier implementation) ─────────────────────────────────────────────────────────────
-# The merge review's explicit [수정 적용] turn is the only conversation turn that
+# The merge review's explicit [Apply changes] turn is the only conversation turn that
 # may change the source tree. Its AI run has no write tool at all (SCOPE_BOUND_TOOLS
 # demotes action_scope=resolve_conflict to "read") — the anchored plan it submits to
 # `POST .../write-plan-token` (git_routes.post_merge_write_plan_token ->

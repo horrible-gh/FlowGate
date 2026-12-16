@@ -1,5 +1,5 @@
-// flowgate.v02test.0157 F157-4: the kind switch offered from the chat — the host of the chat's kind choice row
-// (📄요구사항 · 🐞버그 · 그대로 under the latest AI answer; the Conversation part draws it, `KindChoiceHost`).
+// the kind switch offered from the chat — the host of the chat's kind choice row
+// (📄Requirement · 🐞Bug · Keep as is under the latest AI answer; the Conversation part draws it, `KindChoiceHost`).
 //
 // The row is drawn by the very rule of the Inspector's 「요구사항 ▾」 badge (kindSwitchModel.kindSwitchAvailability):
 // the card is a requirement / bug root with a document, its Flow's ownership is `unassigned` (a confirmed Flow — a Graph
@@ -37,6 +37,8 @@ export interface ChatKindChoiceOptions {
   flow(flowId: string): ChatKindChoiceFlow | null
   /** Reads the Flow's Canvas again (after a switch: with the switch's own id). */
   refresh(flowId: string, originClientId?: string): void
+  /** Whether a write to the Flow may go now (its archive answer, waited for while it is read again); absent = it goes. */
+  writable?(flowId: string): boolean | Promise<boolean>
 }
 
 export interface ChatKindChoiceGate {
@@ -120,6 +122,9 @@ export function useChatKindChoice(options: ChatKindChoiceOptions) {
 
   async function change(docId: string, kind: KindSwitchKind): Promise<ChatKindChoiceOutcome> {
     const originClientId = newKindSwitchId()
+    const known = flowOfDoc.get(docId)
+    const allowed = known && options.writable ? options.writable(known) : true
+    if (allowed !== true && !(await allowed)) return { ok: false, code: 'flow_read_only' }
     try {
       const result = await kindSwitchConvert(docId, kind, originClientId)
       const flowId = result.document.groupId ?? flowOfDoc.get(docId) ?? null

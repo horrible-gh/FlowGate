@@ -1,291 +1,252 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
-import { registerAppMessages } from '@/app/i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
+import { modelessTaskbarHeight, modelessWindows } from '@/core/overlay/modelessRegistry'
+import { viewportSize } from '@testkit/browser/viewportSize'
+import { mountApp } from '@testkit/mount/mountApp'
+import { drag } from '@testkit/seed/components/ui/mouseDrag'
+import { settle } from '@testkit/time/settle'
 
-// open/close, no backdrop, no focus trap, drag, resize, minimize/restore,
-// viewport boundary, background interaction stays live, bring-to-front. Teleported to
-// <body> (the earlier implementation decided this the same way Tooltip/Dropdown already do, to avoid
-// ancestor overflow/z-index fights — see the TR for the recorded reasoning).
-describe('components/ui/ModelessShell (T0006)', () => {
-  afterEach(() => {
-    document.body.querySelectorAll('.ui-modeless-panel').forEach((el) => el.remove())
+// The panel is teleported to <body>, so everything is looked up on the document.
+function mountPanel(props: Record<string, unknown> = {}, locale?: 'ko' | 'en' | 'ja') {
+  return mountApp(ModelessShell, {
+    props: { open: true, title: 'Panel', initialX: 100, initialY: 100, initialWidth: 400, initialHeight: 300, ...props },
+    slots: { default: '<div class="panel-body">content</div>' },
+    locale,
   })
+}
+const panelEl = () => document.querySelector<HTMLElement>('.ui-modeless-panel')!
+const titlebar = () => document.querySelector<HTMLElement>('.ui-modeless-titlebar')!
+const bodyEl = () => document.querySelector<HTMLElement>('.ui-modeless-body')!
+const actionButton = (index: number) => document.querySelectorAll<HTMLElement>('.ui-modeless-titlebar-actions button')[index]
+const clickButton = (index: number) => actionButton(index).dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
-  function mountPanel(props: Record<string, unknown> = {}) {
-    return mount(ModelessShell, {
-      props: { open: true, title: 'Panel', initialX: 100, initialY: 100, initialWidth: 400, initialHeight: 300, ...props },
-      slots: { default: '<div class="panel-body">content</div>' },
-      attachTo: document.body,
-    })
-  }
+describe('ModelessShell', () => {
+  it('renders no backdrop element, so the background stays interactive', async () => {
+    await mountPanel()
 
-  it('renders no backdrop element (background stays interactive)', () => {
-    const wrapper = mountPanel()
     expect(document.querySelector('.ui-modal-overlay')).toBeNull()
     expect(document.querySelector('.ui-modeless-panel')).not.toBeNull()
-    wrapper.unmount()
   })
 
-  it('positions itself from the initial x/y/width/height props', () => {
-    const wrapper = mountPanel()
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
-    expect(panel.style.left).toBe('100px')
-    expect(panel.style.top).toBe('100px')
-    expect(panel.style.width).toBe('400px')
-    wrapper.unmount()
+  it('positions itself from the initial x, y, width and height props', async () => {
+    await mountPanel()
+
+    expect(panelEl().style.left).toBe('100px')
+    expect(panelEl().style.top).toBe('100px')
+    expect(panelEl().style.width).toBe('400px')
   })
 
-  it('drags via the titlebar and updates its position', async () => {
-    const wrapper = mountPanel()
-    const titlebar = document.querySelector('.ui-modeless-titlebar') as HTMLElement
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
+  it('drags by its title bar and updates its position', async () => {
+    await mountPanel()
 
-    titlebar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 200, clientY: 200 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 240 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(titlebar(), { x: 200, y: 200 }, { x: 250, y: 240 })
+    await settle()
 
-    expect(panel.style.left).toBe('150px')
-    expect(panel.style.top).toBe('140px')
-    wrapper.unmount()
+    expect(panelEl().style.left).toBe('150px')
+    expect(panelEl().style.top).toBe('140px')
   })
 
   it('does not drag when draggable is false', async () => {
-    const wrapper = mountPanel({ draggable: false })
-    const titlebar = document.querySelector('.ui-modeless-titlebar') as HTMLElement
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
+    await mountPanel({ draggable: false })
 
-    titlebar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 200, clientY: 200 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 240 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(titlebar(), { x: 200, y: 200 }, { x: 250, y: 240 })
+    await settle()
 
-    expect(panel.style.left).toBe('100px')
-    wrapper.unmount()
+    expect(panelEl().style.left).toBe('100px')
   })
 
-  it('clamps position so the panel cannot fully leave the viewport', async () => {
-    const wrapper = mountPanel()
-    const titlebar = document.querySelector('.ui-modeless-titlebar') as HTMLElement
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
+  it('clamps the position so the panel cannot fully leave the viewport', async () => {
+    await mountPanel()
 
-    titlebar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: -5000, clientY: -5000 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(titlebar(), { x: 0, y: 0 }, { x: -5000, y: -5000 })
+    await settle()
 
-    expect(parseFloat(panel.style.top)).toBeGreaterThanOrEqual(0)
-    expect(parseFloat(panel.style.left)).toBeGreaterThan(-400)
-    wrapper.unmount()
+    expect(parseFloat(panelEl().style.top)).toBeGreaterThanOrEqual(0)
+    expect(parseFloat(panelEl().style.left)).toBeGreaterThan(-400)
   })
 
   it('clamps an initial position that starts off-screen back into the viewport when opened', async () => {
-    const wrapper = mount(ModelessShell, {
+    const { wrapper } = await mountApp(ModelessShell, {
       props: { open: false, title: 'Panel', initialX: 5000, initialY: 5000, initialWidth: 400, initialHeight: 300 },
-      attachTo: document.body,
     })
     await wrapper.setProps({ open: true })
-    await wrapper.vm.$nextTick()
+    await settle()
 
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
-    expect(parseFloat(panel.style.left)).toBeLessThan(5000)
-    expect(parseFloat(panel.style.top)).toBeLessThan(5000)
-    wrapper.unmount()
+    expect(parseFloat(panelEl().style.left)).toBeLessThan(5000)
+    expect(parseFloat(panelEl().style.top)).toBeLessThan(5000)
   })
 
-  it('re-clamps position when the viewport shrinks while the panel is open', async () => {
-    const wrapper = mountPanel({ initialX: 900, initialY: 100, initialWidth: 400 })
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
-    expect(panel.style.left).toBe('900px')
+  it('clamps the position again when the viewport shrinks while the panel is open', async () => {
+    await mountPanel({ initialX: 900, initialY: 100, initialWidth: 400 })
+    expect(panelEl().style.left).toBe('900px')
 
-    const originalWidth = window.innerWidth
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+    viewportSize(500, window.innerHeight)
     window.dispatchEvent(new Event('resize'))
-    await wrapper.vm.$nextTick()
+    await settle()
 
-    expect(parseFloat(panel.style.left)).toBeLessThanOrEqual(500 - 80)
-
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
-    wrapper.unmount()
+    expect(parseFloat(panelEl().style.left)).toBeLessThanOrEqual(500 - 80)
   })
 
-  it('resizes via the resize handle, bounded by minWidth/minHeight', async () => {
-    const wrapper = mountPanel({ minWidth: 240, minHeight: 160 })
-    const handle = document.querySelector('.ui-modeless-resize-handle') as HTMLElement
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
+  it('resizes by the resize handle, bounded by minWidth and minHeight', async () => {
+    await mountPanel({ minWidth: 240, minHeight: 160 })
+    const handle = document.querySelector<HTMLElement>('.ui-modeless-resize-handle')!
 
-    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 500, clientY: 400 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 400, clientY: 300 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    drag(handle, { x: 500, y: 400 }, { x: 400, y: 300 })
+    await settle()
+    expect(panelEl().style.width).toBe('300px')
+    expect(panelEl().style.height).toBe('200px')
 
-    expect(panel.style.width).toBe('300px')
-    expect(panel.style.height).toBe('200px')
-
-    // shrink far past the minimum
-    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 400, clientY: 300 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: -1000, clientY: -1000 }))
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-
-    expect(panel.style.width).toBe('240px')
-    expect(panel.style.height).toBe('160px')
-    wrapper.unmount()
+    // Shrink far past the minimum.
+    drag(handle, { x: 400, y: 300 }, { x: -1000, y: -1000 })
+    await settle()
+    expect(panelEl().style.width).toBe('240px')
+    expect(panelEl().style.height).toBe('160px')
   })
 
   it('minimizes and restores, hiding the body while minimized', async () => {
-    const wrapper = mountPanel()
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
-    const minimizeBtn = document.querySelectorAll('.ui-modeless-titlebar-actions button')[0] as HTMLElement
-    const body = () => document.querySelector('.ui-modeless-body') as HTMLElement
+    await mountPanel()
 
-    expect(body().style.display).not.toBe('none')
-    minimizeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-    expect(panel.classList.contains('is-minimized')).toBe(true)
-    expect(body().style.display).toBe('none')
+    expect(bodyEl().style.display).not.toBe('none')
+    clickButton(0)
+    await settle()
+    expect(panelEl().classList.contains('is-minimized')).toBe(true)
+    expect(bodyEl().style.display).toBe('none')
 
-    minimizeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
-    expect(panel.classList.contains('is-minimized')).toBe(false)
-    expect(body().style.display).not.toBe('none')
-    wrapper.unmount()
+    clickButton(0)
+    await settle()
+    expect(panelEl().classList.contains('is-minimized')).toBe(false)
+    expect(bodyEl().style.display).not.toBe('none')
   })
 
-  // C1: an optional controlled `minimized` (v-model:minimized).
   it('follows a controlled minimized prop and reports every toggle', async () => {
-    const wrapper = mountPanel({ minimized: true })
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
-    const minimizeBtn = document.querySelectorAll('.ui-modeless-titlebar-actions button')[0] as HTMLElement
-    expect(panel.classList.contains('is-minimized')).toBe(true)
+    const { wrapper } = await mountPanel({ minimized: true })
+    expect(panelEl().classList.contains('is-minimized')).toBe(true)
 
-    minimizeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    clickButton(0)
+    await settle()
     expect(wrapper.emitted('update:minimized')).toEqual([[false]])
     // Controlled: the caller has not applied the change yet, so the shell stays minimized.
-    expect(panel.classList.contains('is-minimized')).toBe(true)
+    expect(panelEl().classList.contains('is-minimized')).toBe(true)
 
     await wrapper.setProps({ minimized: false })
-    expect(panel.classList.contains('is-minimized')).toBe(false)
+    expect(panelEl().classList.contains('is-minimized')).toBe(false)
     await wrapper.setProps({ minimized: true })
-    expect(panel.classList.contains('is-minimized')).toBe(true)
-    wrapper.unmount()
+    expect(panelEl().classList.contains('is-minimized')).toBe(true)
   })
 
   it('still reports toggles while uncontrolled', async () => {
-    const wrapper = mountPanel()
-    const minimizeBtn = document.querySelectorAll('.ui-modeless-titlebar-actions button')[0] as HTMLElement
-    minimizeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    const { wrapper } = await mountPanel()
+
+    clickButton(0)
+    await settle()
+
     expect(wrapper.emitted('update:minimized')).toEqual([[true]])
-    wrapper.unmount()
   })
 
   it('emits close when the close control is used', async () => {
-    const wrapper = mountPanel()
-    const closeBtn = document.querySelectorAll('.ui-modeless-titlebar-actions button')[1] as HTMLElement
-    closeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    const { wrapper } = await mountPanel()
+
+    clickButton(1)
+    await settle()
+
     expect(wrapper.emitted('close')).toHaveLength(1)
-    wrapper.unmount()
   })
 
-  it('does not trap Tab focus (no focus trap by design)', () => {
-    const wrapper = mountPanel()
-    const panel = document.querySelector('.ui-modeless-panel') as HTMLElement
+  it('does not trap Tab focus, by design', async () => {
+    await mountPanel()
+
     const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
-    panel.dispatchEvent(event)
+    panelEl().dispatchEvent(event)
+
     expect(event.defaultPrevented).toBe(false)
-    wrapper.unmount()
   })
 
-  it('keeps the base screen interactive: focus outside the panel is left alone while it is open', () => {
+  it('keeps the base screen interactive: focus outside the panel is left alone while it is open', async () => {
     const outside = document.createElement('button')
     outside.className = 'outside-btn'
     document.body.appendChild(outside)
 
-    const wrapper = mountPanel()
+    await mountPanel()
     outside.focus()
+
     expect(document.activeElement).toBe(outside)
+  })
+
+  it('brings itself to the front on mousedown, above a panel opened after it', async () => {
+    await mountPanel()
+    await mountPanel()
+    const first = document.querySelectorAll<HTMLElement>('.ui-modeless-panel')[0]
+    const second = document.querySelectorAll<HTMLElement>('.ui-modeless-panel')[1]
+    const before = Number(first.style.zIndex)
+
+    first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await settle()
+
+    expect(Number(first.style.zIndex)).toBeGreaterThan(before)
+    expect(Number(first.style.zIndex)).toBeGreaterThan(Number(second.style.zIndex))
+  })
+
+  it('keeps the old title bar outside the Designer, never hides a minimized window and unregisters on unmount', async () => {
+    const { wrapper } = await mountPanel()
+    await settle()
+    clickButton(0)
+    await settle()
+
+    expect(modelessTaskbarHeight.value).toBe(0)
+    expect(panelEl().style.display).not.toBe('none')
+    expect(modelessWindows.value).toHaveLength(1)
 
     wrapper.unmount()
-    outside.remove()
+    expect(modelessWindows.value).toHaveLength(0)
+  })
+})
+
+// The shell's own controls are named in the app's current language, follow a switch while the window stays open, and an
+// explicit label given by the caller wins over that default.
+describe('ModelessShell control names', () => {
+  const setLocale = (locale: string) => { (i18n.global.locale as unknown as { value: string }).value = locale }
+  const control = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modeless-action="${action}"]`)
+
+  it.each([
+    ['ko', '최소화', '복원', '닫기'],
+    ['ja', '最小化', '元に戻す', '閉じる'],
+    ['en', 'Minimize', 'Restore', 'Close'],
+  ] as const)('names minimize, restore and close in %s', async (locale, minimize, restore, close) => {
+    await mountPanel({}, locale)
+    expect(control('minimize')?.getAttribute('aria-label')).toBe(minimize)
+    expect(control('close')?.getAttribute('aria-label')).toBe(close)
+
+    control('minimize')!.click()
+    await settle()
+    expect(panelEl().classList.contains('is-minimized')).toBe(true)
+    expect(control('restore')?.getAttribute('aria-label')).toBe(restore)
   })
 
-  it('brings itself to front (raises z-index) on mousedown, higher than a panel opened before it', async () => {
-    const first = mountPanel()
-    const second = mountPanel()
-    const firstPanel = document.querySelectorAll('.ui-modeless-panel')[0] as HTMLElement
-    const secondPanel = document.querySelectorAll('.ui-modeless-panel')[1] as HTMLElement
-    const zBefore = Number(firstPanel.style.zIndex)
+  it('follows a language switch while the window stays open, keeping its state and its icons', async () => {
+    const { wrapper } = await mountPanel({}, 'ko')
+    control('minimize')!.click()
+    await settle()
 
-    firstPanel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    await first.vm.$nextTick()
+    setLocale('ja')
+    await settle()
 
-    expect(Number(firstPanel.style.zIndex)).toBeGreaterThan(zBefore)
-    expect(Number(firstPanel.style.zIndex)).toBeGreaterThan(Number(secondPanel.style.zIndex))
-
-    first.unmount()
-    second.unmount()
+    expect(control('restore')?.getAttribute('aria-label')).toBe('元に戻す')
+    expect(control('close')?.getAttribute('aria-label')).toBe('閉じる')
+    expect(panelEl().classList.contains('is-minimized')).toBe(true)
+    expect(control('restore')?.textContent?.trim()).toBe('□')
+    expect(control('close')?.textContent?.trim()).toBe('×')
+    control('close')!.click()
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  // the shell's own controls are named in the app's current language (gui.common.*), follow a
-  // switch while the window stays open, and an explicit label given by the caller wins over that default.
-  describe('accessible names of the shell controls (F06)', () => {
-    const setLocale = (locale: string) => {
-      ;(i18n.global.locale as unknown as { value: string }).value = locale
-    }
-    const control = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modeless-action="${action}"]`)
+  it('lets an explicit label win over the localized default', async () => {
+    await mountPanel({ minimizeLabel: 'Fold window', restoreLabel: 'Unfold window', closeLabel: 'Dismiss window' }, 'ja')
+    expect(control('minimize')?.getAttribute('aria-label')).toBe('Fold window')
+    expect(control('close')?.getAttribute('aria-label')).toBe('Dismiss window')
 
-    afterEach(() => setLocale('ko'))
-
-    it.each([
-      ['ko', '최소화', '복원', '닫기'],
-      ['ja', '最小化', '元に戻す', '閉じる'],
-      ['en', 'Minimize', 'Restore', 'Close'],
-    ])('names minimize / restore / close in %s', async (locale, minimize, restore, close) => {
-      registerAppMessages(i18n)
-      setLocale(locale)
-      const wrapper = mountPanel()
-      expect(control('minimize')?.getAttribute('aria-label')).toBe(minimize)
-      expect(control('close')?.getAttribute('aria-label')).toBe(close)
-      control('minimize')!.click()
-      await wrapper.vm.$nextTick()
-      expect(document.querySelector('.ui-modeless-panel')?.classList.contains('is-minimized')).toBe(true)
-      expect(control('restore')?.getAttribute('aria-label')).toBe(restore)
-      wrapper.unmount()
-    })
-
-    it('follows a language switch while the window stays open, keeping its state and its icons', async () => {
-      registerAppMessages(i18n)
-      setLocale('ko')
-      const wrapper = mountPanel()
-      control('minimize')!.click()
-      await wrapper.vm.$nextTick()
-      setLocale('ja')
-      await wrapper.vm.$nextTick()
-      expect(control('restore')?.getAttribute('aria-label')).toBe('元に戻す')
-      expect(control('close')?.getAttribute('aria-label')).toBe('閉じる')
-      expect(document.querySelector('.ui-modeless-panel')?.classList.contains('is-minimized')).toBe(true)
-      expect(control('restore')?.textContent?.trim()).toBe('□')
-      expect(control('close')?.textContent?.trim()).toBe('×')
-      control('close')!.click()
-      expect(wrapper.emitted('close')).toHaveLength(1)
-      wrapper.unmount()
-    })
-
-    it('an explicit label wins over the localized default', async () => {
-      registerAppMessages(i18n)
-      setLocale('ja')
-      const wrapper = mountPanel({ minimizeLabel: 'Fold window', restoreLabel: 'Unfold window', closeLabel: 'Dismiss window' })
-      expect(control('minimize')?.getAttribute('aria-label')).toBe('Fold window')
-      expect(control('close')?.getAttribute('aria-label')).toBe('Dismiss window')
-      control('minimize')!.click()
-      await wrapper.vm.$nextTick()
-      expect(control('restore')?.getAttribute('aria-label')).toBe('Unfold window')
-      wrapper.unmount()
-    })
+    control('minimize')!.click()
+    await settle()
+    expect(control('restore')?.getAttribute('aria-label')).toBe('Unfold window')
   })
 })

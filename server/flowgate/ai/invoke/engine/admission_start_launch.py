@@ -65,7 +65,8 @@ def _start_issue_token(
     continuation_target_seq, continuation_review_mode, continuation_instruction_mode,
     continuation_auto_approve_item_seqs, continuation_locale, document_review_loop, review_intent,
     issue_builder, mention_builder, graph_exec_id, project_scoped, read_chat, run_id, lease,
-    admission_identity, graph_execution_hooks, initial_stage=None, card_read=False,
+    admission_identity, graph_execution_hooks, initial_stage=None, card_read=False, client_source_access_mode=None,
+    chat_followup=False,
     **_rest,
 ) -> dict:
     # The group lease is the serialization point: this check runs only after this request
@@ -73,7 +74,7 @@ def _start_issue_token(
     # observe NONE, while reruns remain possible without a UNIQUE(doc_id, revision_no).
     issue = None
     try:
-        # F175-3: before the token (and an edit-once claim); the handler below gives the acquiring lease back.
+        # Before the token (and an edit-once claim); the handler below gives the acquiring lease back.
         _stop_if_start_cancelled()
         review_admission_superseded_review_id: Optional[int] = None
         if action_scope == "review" and review_intent is not None:
@@ -132,7 +133,7 @@ def _start_issue_token(
                     source_doc_id=exc.source_doc_id,
                 )
             except HTTPException:
-                # (review rej_01M4HRWSVP3M0BSH finding 3): a builder may refuse the
+                # A builder may refuse the
                 # run before minting anything — the Q responder builder does when its durable
                 # item claim fails (a person answered first). Nothing was issued, so only the
                 # group lease acquired above has to be given back before the refusal surfaces.
@@ -174,6 +175,10 @@ def _start_issue_token(
                     continuation_auto_approve_item_seqs if mode == "continuous" else None
                 ),
                 client_device=client_device if action_scope == "chat" else None,
+                # The same narrowing as admission, so the token matches the admitted grant.
+                client_source_access_mode=(
+                    client_source_access_mode if action_scope == "chat" and not chat_followup else None
+                ),
                 # A call admitted as a read chat because a card holds the Flow stays read even if the card ends
                 # before this point (never a wider grant, never an error); a read chat keeps its own mode check
                 # below; any other chat call is refused as before if a card took the Flow since admission.
@@ -282,7 +287,7 @@ def _start_prepare_run(
     target_to_end, scope_oracle_run, initial_stage=None,
     **_rest,
 ) -> dict:
-    # F175-3: before carryover and scratch; service.start_run's rollback revokes the token (restoring an
+    # Before carryover and scratch; service.start_run's rollback revokes the token (restoring an
     # edit-once claim) and releases the lease.
     _stop_if_start_cancelled()
     # the handoff-note tab's common note and/or this hop's
@@ -478,12 +483,12 @@ def _start_prepare_run(
 
 
 class EditOnceMarkLost(RuntimeError):
-    """F175-7: the commit's restart-restore mark changed no lease row; the commit is rolled back with it."""
+    """The commit's restart-restore mark changed no lease row; the commit is rolled back with it."""
 
 
 def _commit_edit_once(db_source_access, issued_to: str, run: dict, run_id: str, token_id: str, committed_at: str,
                       *, holds_group_lease: bool) -> str:
-    """F175-7: the one-shot commit and its mark on the run's lease row, in one transaction.
+    """The one-shot commit and its mark on the run's lease row, in one transaction.
 
     A restart therefore never finds a consumed edit_once whose lease row lacks the commit stamp the startup restore
     needs. A mark that changes no row raises and takes the commit back with it; the caller then aborts the handoff
@@ -504,15 +509,15 @@ def _start_launch_run(
     continuation_auto_approve_item_seqs, capability_warning, db_source_access,
     **_rest,
 ) -> dict:
-    # F175-3: last check before the run is registered; the rollback also deletes the scratch made above.
+    # Last check before the run is registered; the rollback also deletes the scratch made above.
     _stop_if_start_cancelled()
     # the chat run start port -- command
     # capability and the conversation head the run starts from. Chat-only and never
-    # refuses the run. No-op when nothing is registered. the earlier change: the start-tree
+    # refuses the run. No-op when nothing is registered. the start-tree
     # snapshot moved to the worker (chat_run_hooks.chat_run_prepare), off this request.
     chat_run_hooks.chat_run_start(run)
     # every run gets a handoff gate. The worker thread must not run its
-    # real body (in particular the ai_invoke_started broadcast, the earlier implementation) until this
+    # real body (in particular the ai_invoke_started broadcast) until this
     # opens -- see worker._worker()'s own gate wait at its very top.
     gate = HandoffGate()
     run["handoff_gate"] = gate
@@ -542,9 +547,9 @@ def _start_launch_run(
         if not gate.seal():
             # (b): the worker's own PENDING wait already won CAS
             # PENDING -> ABORT and already ran abort_handoff itself -- do not repeat it
-            # (§10.1 "only the CAS winner cleans up instead of admitting").
+            # (only the CAS winner cleans up instead of admitting).
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
-        # F175-2: microseconds, so restore_once can tell this commit's stamp from any later write of the row: every
+        # Microseconds, so restore_once can tell this commit's stamp from any later write of the row: every
         # other writer (a settings save, a claim, a card hold) stamps whole seconds, even in the same second.
         committed_at = datetime.now(_COMMIT_TZ).isoformat(timespec="microseconds")
         try:
@@ -556,18 +561,18 @@ def _start_launch_run(
             # Admission itself hits the failure here, so admission itself claims ABORT
             # and runs cleanup (unlike the two races above, where the worker got there
             # first). token_service.revoke (inside _abort_handoff) performs the
-            # edit_once rollback as its own §4.4 side effect -- no separate rollback call.
+            # Edit_once rollback as its own side effect -- no separate rollback call.
             if gate.abort():
                 _abort_handoff(run, "commit_exception")
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE) from None
         if commit_outcome == "ALREADY_CLEARED":
             # A user PATCH or the stale-recovery sweep cleared the marker first. The
-            # copy path (§9) has its own 409 chat_one_shot_claim_superseded for this;
-            # the invoke path unifies every gate-loss cause behind one code (§10.1).
+            # Copy path has its own 409 chat_one_shot_claim_superseded for this;
+            # The invoke path unifies every gate-loss cause behind one code.
             if gate.abort():
                 _abort_handoff(run, "claim_already_cleared")
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
-        # F175-2: what a user cancel needs to give the one time back (user_chat_source_access.restore_once_for_run).
+        # What a user cancel needs to give the one time back (user_chat_source_access.restore_once_for_run).
         run["chat_edit_once_commit"] = {"user_id": issued_to, "updated_at": committed_at}
         if not gate.open_after_seal():
             logger.error(

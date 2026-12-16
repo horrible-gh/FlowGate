@@ -83,7 +83,7 @@ _WS = re.compile(r"\s+")
 # heading: a ``## 2. Resources`` section title is *body content*. Dropping heading lines
 # meant a search term that lives only in a section title (very common in these
 # structured docs) matched the row but produced *no* snippet — the body excerpt came
-# and went depending on whether the hit was prose or a heading (the earlier change:
+# and went depending on whether the hit was prose or a heading (
 # "content appears and disappears; even documents with a body do not show up"). So the heading *text*
 # stays in the snippet; only the leading ``#`` markup glyphs are stripped so no header
 # markup shows.
@@ -206,7 +206,7 @@ def _snippet(text: str, needle: str) -> Optional[str]:
     ``text`` is already the document body with the YAML frontmatter header removed
     (see ``_strip_frontmatter`` in ``_get_cached``). The excerpt is drawn from the
     *whole* body — a markdown section heading (``## 2. Resources ...``) is body content, so a
-    term that lives only in a heading still yields a snippet (the earlier change: the body
+    term that lives only in a heading still yields a snippet (the body
     excerpt was missing whenever the hit was a heading instead of prose). Only the
     leading ``#`` heading markers inside the excerpt are dropped, so the heading text
     shows but the ``#`` markup never does.
@@ -294,7 +294,7 @@ def _is_migrated_conversation(doc: dict) -> bool:
 
     Its file stops changing the moment migration completes (T1), so matching that
     frozen file's text would surface stale content AND duplicate the same
-    conversation's turn-search hit (T4 §5). Title/doc_id matching is unaffected —
+    conversation's turn-search hit. Title/doc_id matching is unaffected —
     those come from document metadata, not the file body.
     """
     if (doc.get("type_code") or "").upper() != "CH":

@@ -1,16 +1,18 @@
-"""L-1 §2.4: creation copy, WP precedence/redeploy, and one pending fill.
+"""Card creation copy, WP precedence/redeploy, and one pending fill.
 
 All writes share the caller's Flow guard. Account read failures are isolated by a
 savepoint so a failed PostgreSQL SELECT cannot poison the draft transaction.
 
-flowgate.v02test.0027 (0007-T, A-server): a new card of a kind with a 검수 횟수 (``review_count``) also copies the AI
+A new card of a kind with a review count (``review_count``) also copies the AI
 role group's default review count once, in the same creation transaction: the card's document-type row, else the
 common row, else 0 — stored explicitly, 0 included, set by the card's creator (a log line tells the level it came
 from; no extra stored field, so a card's stored settings keep their shape). A value already stored before the copy
 (a WP plan step's explicit count, also 0, or a row that does not parse) is kept. Pending initialization never reads
 the group, and a group change never touches existing cards.
+Run time and count values are the exception to "no extra stored field": they are copied with source ``default``
+(migrations 236, 237).
 
-F90-49: the group read is the creator's own role group when they have one, else the administrator's role group
+The group read is the creator's own role group when they have one, else the administrator's role group
 (``role_reads.creation_role_group``); the AI cells and the review count come from that same group. Account roles keep
 their place behind the group values.
 """
@@ -162,6 +164,28 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp):
     return "CHANGED"
 
 
+def copy_run_times(flow_id, user_id, nodes):
+    """The creator's own run time and count defaults on each new card (source ``default``); a value already stored
+    stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
+    mine = None
+    for node in nodes:
+        names = fields.source_fields(fields.card_kind(node.get("node_type"), node.get("doc_type")))
+        if not names:
+            continue
+        if mine is None:
+            from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415
+            mine = run_defaults.effective_in_guard(user_id)
+        key = node["node_key"]
+        stored = fields.seconds_settings(repository.values(flow_id, key))
+        changed = False
+        for name in names:
+            if name not in stored:
+                changed = repository.put(flow_id, key, name, mine[fields.default_name(name)], user_id,
+                                         source=repository.DEFAULT) or changed
+        if changed:
+            repository.bump_version(flow_id, key)
+
+
 def cards_created(group, user_id, nodes):
     # Creation-only defaults: absent values on existing gates still mean manual approval.
     if repository.available():
@@ -175,6 +199,7 @@ def cards_created(group, user_id, nodes):
                         changed = repository.put(flow_id, key, name, value, user_id) or changed
                 if changed:
                     repository.bump_version(flow_id, key)
+        copy_run_times(group["group_id"], user_id, nodes)
     if not role_store.available():
         return
     for node in nodes:

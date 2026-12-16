@@ -98,6 +98,8 @@ class SseServer:
 
         publish = (self._publisher.broadcast_event_threadsafe if event.audience == "*"
                    else self._publisher.publish_event_threadsafe)
+        # Register the stream loop before publishing from the test thread.
+        self.wait_subscribed()
         queued = []
 
         def attempt():

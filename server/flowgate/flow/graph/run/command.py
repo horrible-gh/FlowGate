@@ -10,7 +10,7 @@ records it through here:
 - ``record_command``: the new command is stored on the running run — mode, no step targets yet — before the run
   status event, so the event, the stored run and the response tell the same command.
 - ``record_step_targets``: a step's targets are the nodes its command's decision opens (the drained propagations and
-  the run candidates of the moment); a full command has none. the earlier implementation: never a held node (the decision opens none; one is
+  the run candidates of the moment); a full command has none. Never a held node (the decision opens none; one is
   dropped all the same, so a refill of the step cannot open it either). the earlier change the earlier implementation (NR): also
   the cards whose result review the command requested again (``rerequested``) — in review, so never in the
   decision's openings; without them a step that only re-requested would store no targets and settle ``no_targets``.
@@ -22,7 +22,7 @@ records it through here:
   follow as its cards finish.
 
 WP-3 (revision, revised): a person's approval is the exception path of a card (a review that did not pass or
-spent its count, a card a person writes) and moves the node on with no further resume (the the earlier change the earlier implementation
+spent its count, a card a person writes) and moves the node on with no further resume (the earlier change the earlier implementation
 contract). ``approval_wakes`` judges whether a person's decision on an idle run may open the next cards — the
 conditions of ``card_settings.runtime.question_reads.wake_graph_run`` (the Flow's active run, idle, not ``stopped``, no Time
 Machine operation unfinished), outside an explicit command (it drains what waits itself), and not a step that has no

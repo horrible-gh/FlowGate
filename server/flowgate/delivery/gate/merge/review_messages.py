@@ -62,7 +62,7 @@ STALE_REASON_CODES = (
 )
 
 # `approval_settled` carries `review_state` -- EXCEPT when the approval wait ended by
-# [반려], which puts the session back to `open` and leaves `review_state` None. That is a
+# [Reject], which puts the session back to `open` and leaves `review_state` None. That is a
 # real, reachable case (test_review_gate_conversation_stale_run_discarded_when_rejected_
 # while_active), not a malformed param, so it gets its own sentence instead of the
 # generic line or a literal "None" on screen.
@@ -319,7 +319,7 @@ def render_turn_message(
     # in the locale template dict. `generic_status` lives in that dict too (it is the
     # fallback template itself), so without this check an inbound `message_code:
     # "generic_status"` would match it and render the literal, unformatted `'{status}'
-    # 상태로...` placeholder instead of falling back (review finding).
+    # status ...` placeholder instead of falling back (review finding).
     if not isinstance(code, str) or code not in TURN_MESSAGE_CODES:
         return _generic(normalized, status)
 

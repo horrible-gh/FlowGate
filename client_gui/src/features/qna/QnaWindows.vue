@@ -61,7 +61,7 @@
         </ul>
 
         <div v-if="windowItem(win.itemId)!.answerable && availability.answer.visible" class="inspector-qna-answer" data-test="qna-window-form">
-          <!-- 0016-CH: the options are a stacked radio list (mockup option A); the rest of the window follows option B. -->
+          <!-- the options are a stacked radio list (mockup option A); the rest of the window follows option B. -->
           <div v-if="windowItem(win.itemId)!.options.length" class="inspector-qna-options" role="group" :aria-label="t(k('options'))">
             <button
               v-for="option in windowItem(win.itemId)!.options"
@@ -291,7 +291,7 @@ function windowSub(item: QnaItemView): string {
 }
 
 /**
- * The Flow is read only (the first reason answering is closed on), or the questions are history (the earlier implementation; the earlier implementation: a
+ * The Flow is read only (the first reason answering is closed on), or the questions are history (the earlier implementation; a
  * superseded document too): the window says so.
  */
 const readOnlyReason = computed(() => {
@@ -330,7 +330,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
 <style scoped>
 /* 0016-CH (mockup basodrr4 option B, choices only option A): one type scale (theme.css --fg2-fs-*: 16 / 13 / 12 / 11) and three text
    colours; the question body sits in an inset block, the options are a stacked radio list, and the form ends with the
-   ask-an-AI controls on the left and 답변 on the right. */
+   ask-an-AI controls on the left and Answer on the right. */
 .inspector-qna-answers {
   display: flex;
   flex-direction: column;
@@ -348,7 +348,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   min-width: 0;
 }
 
-/* The window's answer form: the options, the field, then [AI line · 답변]. */
+/* The window's answer form: the options, the field, then [AI line · Answer]. */
 .inspector-qna-answer {
   display: flex;
   flex-direction: column;
@@ -489,7 +489,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   line-height: 1.65;
 }
 
-/* The ↗ window's title line: [Q&A badge · Q# title (ellipsis) · 읽기 전용]. Only the title shrinks; the badges and
+/* The ↗ window's title line: [Q&A badge · Q# title (ellipsis) · Read-only]. Only the title shrinks; the badges and
    the shell's buttons keep their width. */
 .inspector-qna-window-heading {
   display: flex;

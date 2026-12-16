@@ -71,7 +71,7 @@ function ask(): void {
 
 async function run(): Promise<void> {
   // ① close the conflict review (a refusal is the card's own notice) → ② cancel the parked decision only when the server
-  // now allows it → the guidance. The same flow as [병합 중단] (flowgate.v02test.0052 0008).
+  // now allows it → the guidance. The same flow as [Abort merge].
   await abortAndCancelApproval(session, gateJobs, operation.value)
 }
 </script>

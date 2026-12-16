@@ -13,7 +13,7 @@ HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 _SECRET_PATTERN = re.compile(r"(?i)(authorization\s*[:=]\s*(?:bearer\s+)?|api[_ -]?key\s*[:=]\s*)[^\s,;]+")
 FAILED_REASONS = {"provider_became_unavailable", "provider_launch_failed", "transport_failed",
                   "timeout", "execution_failed", "internal_error",
-                  # F130: API connection-test causes (runtime.PROBE_*); without them finish() raised
+                  # API connection-test causes (runtime.PROBE_*); without them finish() raised
                   # and every classified failure was stored as internal_error.
                   "auth_failed", "endpoint_not_found", "model_not_found", "rate_limited"}
 

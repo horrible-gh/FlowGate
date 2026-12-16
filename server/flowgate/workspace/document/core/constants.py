@@ -83,7 +83,7 @@ WORK_PLAN_STEP_TYPES = frozenset(
     set(WORK_PLAN_COUNTABLE_ORDER) | set(WORK_PLAN_PAIR_MAP.values())
 )
 
-# Steps the server assembles itself — no provider, no note (DS0006 §2-7). Same set as
+# Steps the server assembles itself — no provider, no note. Same set as
 # SERVER_ASSEMBLED_DOC_TYPES above, read from it rather than restated:
 # "the server builds this row" and "nobody may author this document" are one fact.
 WORK_PLAN_LOCKED_TYPES = SERVER_ASSEMBLED_DOC_TYPES

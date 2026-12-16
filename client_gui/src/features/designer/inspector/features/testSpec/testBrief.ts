@@ -1,8 +1,8 @@
-// F81-30: the test card's 지시서 (slot `brief`). Omitted in the card's settings, it has no line and no Canvas button;
-// used, it is 비어 있음 until it has text. ✎ and the Canvas 지시서 button open the same write window.
+// the test card's Instruction (slot `brief`). Omitted in the card's settings, it has no line and no Canvas button;
+// used, it is Empty until it has text. ✎ and the Canvas Instruction button open the same write window.
 import { TEST_BRIEF_SLOT, testBriefSettingNoted, testBriefUsed, testBriefWritten } from '../../../center/graph/testCardLines'
 import type { InspectorHost } from '../../inspectorHost'
-import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
+import { inspectorCardNodeKey, inspectorCardWorkReadOnly, type InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, openCardLineAction, openDocument } from '../../openDocument'
 
 export interface TestBriefLine { readonly shown: boolean; readonly id: string | null; readonly written: boolean; readonly editable: boolean }
@@ -17,7 +17,7 @@ export function testBriefLine(target: InspectorTarget, omitted: boolean | null):
   const stored = nodeKey !== null
   const setting = testBriefSettingNoted(target.flowId, nodeKey) ?? omitted
   const used = setting === null ? testBriefUsed(line) : !setting
-  return { shown: stored && used, id: line?.docId ?? null, written: used && testBriefWritten(line), editable: stored && used && target.readOnly === null }
+  return { shown: stored && used, id: line?.docId ?? null, written: used && testBriefWritten(line), editable: stored && used && inspectorCardWorkReadOnly(target) === null }
 }
 
 export function openTestBrief(target: InspectorTarget, brief: TestBriefLine): void {

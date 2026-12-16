@@ -1,5 +1,5 @@
-"""Position handoff when a document is superseded (L0009 §2.3.7) and the supersede-chain test
-used by rematch stage 1 (L0009 §2.3.4). Pure over a ``doc_id -> document`` map of one Flow.
+"""Position handoff when a document is superseded and the supersede-chain test
+used by rematch stage 1. Pure over a ``doc_id -> document`` map of one Flow.
 """
 from __future__ import annotations
 

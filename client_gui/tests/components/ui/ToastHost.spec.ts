@@ -1,23 +1,39 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
-import ToastHost from '@/components/ui/ToastHost.vue'
+import { describe, expect, it } from 'vitest'
 import ModalShell from '@/components/ui/ModalShell.vue'
+import ToastHost from '@/components/ui/ToastHost.vue'
+import { mountApp } from '@testkit/mount/mountApp'
+import { fakeClock } from '@testkit/time/fakeClock'
 
-// caller-owned toast list, stacked in a shared teleported region without
-// overlap, and no global queue/store/event-bus invented on top.
-describe('components/ui/ToastHost (T0008 §12)', () => {
-  afterEach(() => {
-    document.body.querySelectorAll('.ui-toast-host').forEach((el) => el.remove())
-    document.body.querySelectorAll('.ui-modal-overlay').forEach((el) => el.remove())
+const HOST = '.ui-toast-host'
+
+// The host is teleported to <body>, so it is looked up on the document.
+const hostZIndex = () => Number((document.querySelector(HOST) as HTMLElement).style.zIndex)
+
+async function openModal() {
+  await mountApp(ModalShell, { props: { open: true } })
+  return Number((document.querySelector('.ui-modal-overlay') as HTMLElement).style.zIndex)
+}
+
+describe('ToastHost', () => {
+  it('renders nothing when there are no toasts', async () => {
+    // The host must be drawn for a non-empty queue first, so a host that never renders cannot pass the empty check.
+    const { wrapper } = await mountApp(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }] } })
+    const host = document.querySelector(HOST) as HTMLElement
+    expect(host).not.toBeNull()
+    expect(host.textContent).toContain('First')
+
+    // Emptying a rendered queue removes the host.
+    await wrapper.setProps({ toasts: [] })
+    expect(document.querySelector(HOST)).toBeNull()
+
+    // A fresh mount with an empty queue must also draw no host, so an initial-state-only regression is caught.
+    wrapper.unmount()
+    await mountApp(ToastHost, { props: { toasts: [] } })
+    expect(document.querySelector(HOST)).toBeNull()
   })
 
-  it('renders nothing when there are no toasts', () => {
-    mount(ToastHost, { props: { toasts: [] } })
-    expect(document.querySelector('.ui-toast-host')).toBeNull()
-  })
-
-  it('teleports multiple toasts into one shared stacking region, each rendering its own message', () => {
-    mount(ToastHost, {
+  it('teleports multiple toasts into one shared stacking region, each rendering its own message', async () => {
+    await mountApp(ToastHost, {
       props: {
         toasts: [
           { id: 1, message: 'First', duration: 0 },
@@ -25,12 +41,10 @@ describe('components/ui/ToastHost (T0008 §12)', () => {
         ],
       },
     })
-    const host = document.querySelector('.ui-toast-host') as HTMLElement
+    const host = document.querySelector(HOST) as HTMLElement
     expect(host).not.toBeNull()
-    // vitest's jsdom environment does not inject scoped-CSS <style> tags, so the "no
-    // overlap" guarantee (layout defined in ToastHost.vue's flex-column CSS)
-    // can only be checked structurally here: both toasts must be direct children of one
-    // shared host, not two independently teleported/positioned regions.
+    // jsdom does not apply scoped CSS, so the "no overlap" guarantee can only be checked structurally: both toasts
+    // are direct children of one shared host, not two separately teleported regions.
     expect(host.children).toHaveLength(2)
     const items = host.querySelectorAll(':scope > .ui-toast')
     expect(items).toHaveLength(2)
@@ -39,7 +53,9 @@ describe('components/ui/ToastHost (T0008 §12)', () => {
   })
 
   it('re-emits dismiss with the dismissed item id when a child Toast closes', async () => {
-    const wrapper = mount(ToastHost, {
+    // Toasts without a duration arm a real 4 s timer; the fake clock keeps it from ever firing.
+    fakeClock()
+    const { wrapper } = await mountApp(ToastHost, {
       props: {
         toasts: [
           { id: 'a', message: 'First' },
@@ -50,67 +66,43 @@ describe('components/ui/ToastHost (T0008 §12)', () => {
     const closeButtons = document.querySelectorAll('.ui-toast-close')
     expect(closeButtons).toHaveLength(2)
     ;(closeButtons[1] as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('dismiss')).toHaveLength(1)
     expect(wrapper.emitted('dismiss')?.[0]).toEqual(['b'])
   })
 
-  // Regression for the rework rejection: a dependency-free `computed` only allocated a
-  // z-index once, so a Modal opened after the host was already showing would render
-  // above it forever, and a later toast never recovered the top spot. Host -> Modal ->
-  // new Toast must land the host above the Modal again (the earlier implementation shared "Later windows
-  // appear on top" counter, core/overlay/zIndex.ts).
+  // A z-index allocated only once would leave the host under a modal opened after it first appeared.
   it('reallocates its z-index above a later-opened ModalShell once a new toast is added', async () => {
-    const hostWrapper = mount(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }] } })
-    const hostBefore = document.querySelector('.ui-toast-host') as HTMLElement
-    const zBefore = Number(hostBefore.style.zIndex)
+    const { wrapper } = await mountApp(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }] } })
+    const zBefore = hostZIndex()
 
-    const modalWrapper = mount(ModalShell, { props: { open: true }, attachTo: document.body })
-    const modalOverlay = document.querySelector('.ui-modal-overlay') as HTMLElement
-    const modalZ = Number(modalOverlay.style.zIndex)
+    const modalZ = await openModal()
     expect(modalZ).toBeGreaterThan(zBefore)
 
-    await hostWrapper.setProps({
+    await wrapper.setProps({
       toasts: [
         { id: 1, message: 'First', duration: 0 },
         { id: 2, message: 'Second', duration: 0 },
       ],
     })
-    const hostAfter = document.querySelector('.ui-toast-host') as HTMLElement
-    const zAfter = Number(hostAfter.style.zIndex)
-    expect(zAfter).toBeGreaterThan(modalZ)
-
-    modalWrapper.unmount()
-    hostWrapper.unmount()
+    expect(hostZIndex()).toBeGreaterThan(modalZ)
   })
 
-  // Regression for the second rework rejection: the length-growth check missed same-
-  // length queue updates. An atomic replace of the toasts array (still length 1, but a
-  // new id) must still be detected as "a new toast became relevant" and reallocate
-  // above a Modal opened in between, not just an appended item.
+  // The caller owns the queue, so a new toast can arrive in an update that keeps the length: an atomic replace.
   it('reallocates its z-index when a same-length toast replacement introduces a new id', async () => {
-    const hostWrapper = mount(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }] } })
-    const hostBefore = document.querySelector('.ui-toast-host') as HTMLElement
-    const zBefore = Number(hostBefore.style.zIndex)
+    const { wrapper } = await mountApp(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }] } })
+    const zBefore = hostZIndex()
 
-    const modalWrapper = mount(ModalShell, { props: { open: true }, attachTo: document.body })
-    const modalOverlay = document.querySelector('.ui-modal-overlay') as HTMLElement
-    const modalZ = Number(modalOverlay.style.zIndex)
+    const modalZ = await openModal()
     expect(modalZ).toBeGreaterThan(zBefore)
 
-    // Atomic replace, not append: length stays 1, only the id changes.
-    await hostWrapper.setProps({ toasts: [{ id: 2, message: 'Second', duration: 0 }] })
-    const hostAfter = document.querySelector('.ui-toast-host') as HTMLElement
-    const zAfter = Number(hostAfter.style.zIndex)
-    expect(zAfter).toBeGreaterThan(modalZ)
-
-    modalWrapper.unmount()
-    hostWrapper.unmount()
+    // Atomic replace, not append: the length stays 1 and only the id changes.
+    await wrapper.setProps({ toasts: [{ id: 2, message: 'Second', duration: 0 }] })
+    expect(hostZIndex()).toBeGreaterThan(modalZ)
   })
 
-  // Same rejection, the max-size-queue variant: a same-tick push+shift (drop the oldest,
-  // add one new item) nets out to the same length too.
-  it('reallocates its z-index when a same-tick push+shift keeps the queue length constant', async () => {
-    const hostWrapper = mount(ToastHost, {
+  // A full queue that drops the oldest toast and adds a new one in the same update also keeps its length.
+  it('reallocates its z-index when a same-tick push and shift keep the queue length constant', async () => {
+    const { wrapper } = await mountApp(ToastHost, {
       props: {
         toasts: [
           { id: 1, message: 'First', duration: 0 },
@@ -118,26 +110,18 @@ describe('components/ui/ToastHost (T0008 §12)', () => {
         ],
       },
     })
-    const hostBefore = document.querySelector('.ui-toast-host') as HTMLElement
-    const zBefore = Number(hostBefore.style.zIndex)
+    const zBefore = hostZIndex()
 
-    const modalWrapper = mount(ModalShell, { props: { open: true }, attachTo: document.body })
-    const modalOverlay = document.querySelector('.ui-modal-overlay') as HTMLElement
-    const modalZ = Number(modalOverlay.style.zIndex)
+    const modalZ = await openModal()
     expect(modalZ).toBeGreaterThan(zBefore)
 
-    // Drop the oldest (id 1) and push a new one (id 3) in one update: length stays 2.
-    await hostWrapper.setProps({
+    // Drop the oldest (id 1) and add a new one (id 3) in one update: the length stays 2.
+    await wrapper.setProps({
       toasts: [
         { id: 2, message: 'Second', duration: 0 },
         { id: 3, message: 'Third', duration: 0 },
       ],
     })
-    const hostAfter = document.querySelector('.ui-toast-host') as HTMLElement
-    const zAfter = Number(hostAfter.style.zIndex)
-    expect(zAfter).toBeGreaterThan(modalZ)
-
-    modalWrapper.unmount()
-    hostWrapper.unmount()
+    expect(hostZIndex()).toBeGreaterThan(modalZ)
   })
 })

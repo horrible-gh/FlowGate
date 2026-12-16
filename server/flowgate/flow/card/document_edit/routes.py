@@ -85,13 +85,14 @@ async def _post_structured(kind, flow_id, node_key, slot, request):
         req = ReviseRequest(flow_id, node_key, slot, body.get("expected_doc_id"),
                             body.get("expected_revision"), "", actor,
                             idempotency_key=body.get("idempotency_key"), locale=legacy.locale_of(request),
-                            structured=command)
+                            structured=command, skip_unchanged=True)
         outcome = revise(req)
         if outcome.contacts == "NORMAL":
             contacts.run(outcome.plan)
         elif outcome.contacts == "REPLAY":
             contacts.run_replay(outcome.plan)
-        else:
+        elif outcome.kind != "UNCHANGED":
+            # an unchanged save stored nothing, so nobody is told of a change.
             raise internal_error()
         if outcome.line is PROJECTION_FAILED:
             raise internal_error()

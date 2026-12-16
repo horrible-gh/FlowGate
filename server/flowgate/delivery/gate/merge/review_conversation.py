@@ -166,7 +166,7 @@ def _materialize_pending_conversation_run(
     group_id: str, merge_id: int, project_id: str, base_root: Optional[Path], base_branch: Optional[str], *, stale_only: bool = False,
 ) -> None:
     """Lazily folds a finished conversation run's answer into ``conversation`` the
-    next time the review screen is read (the earlier implementation — this process starts runs
+    next time the review screen is read (this process starts runs
     asynchronously; nothing else calls back into this module when one finishes).
 
     A propose-only run (or a write turn whose run finished without ever
@@ -180,7 +180,7 @@ def _materialize_pending_conversation_run(
     ``held_only`` — i.e. the plan passed the fingerprint/identity checks), any
     ``held_test_operations`` it carried are persisted onto the
     session (``get_merge_review``'s ``held_test_operations``) so they stay
-    visible for the human's second explicit [테스트 편집 포함 재지시] action;
+    visible for the human's second explicit [Reissue instructions including test edits] action;
     a rejected plan (``apply_failed``/``rollback_verification_failed``)
     changes nothing about the session's prior held-operations display.
 

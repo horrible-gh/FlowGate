@@ -28,7 +28,7 @@ export interface LayoutComponent {
 }
 
 export interface LayoutOrder {
-  /** Connected groups, main group first (0005-L §2.2 comp_key). */
+  /** Connected groups, main group first. */
   readonly components: readonly LayoutComponent[]
   /** Unconnected areas, each in K order. */
   readonly areas: readonly (readonly LayoutNode[])[]
@@ -105,7 +105,7 @@ function stagesOf(nodes: readonly LayoutNode[], input: LayoutInput, keys: Readon
 /** The group's nodes of one stage. */
 export const stageNodes = (comp: LayoutComponent, st: number) => comp.nodes.filter((v) => comp.stage.get(v.id) === st)
 
-/** 0005-L §2.3 lanes. `floors`: the lowest lane the pierce repair gave a node (2.5a). */
+/** lanes. `floors`: the lowest lane the pierce repair gave a node (2.5a). */
 export function lanesOf(comp: LayoutComponent, compare: (a: string, b: string) => number, floors: ReadonlyMap<string, number>): Map<string, number> {
   const lane = new Map<string, number>()
   const s = (id: string) => comp.stage.get(id)!

@@ -17,7 +17,7 @@ export type {
   CommandState,
   CommandStatus,
   ConversationActivity,
-  // flowgate.v02test.0157 F157-4: the card kind choice row's host the Designer hands to the panel.
+  // the card kind choice row's host the Designer hands to the panel.
   KindChoiceGate,
   KindChoiceHost,
   KindChoiceKind,

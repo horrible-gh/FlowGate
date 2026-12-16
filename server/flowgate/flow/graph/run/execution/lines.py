@@ -1,4 +1,4 @@
-"""Line branches and worktrees of a run (F116-3, requirement 3.2 / 3.6 / 3.7).
+"""Line branches and worktrees of a run.
 
 With a git repository a line is a branch and a worktree:
 
@@ -18,7 +18,7 @@ line when it is made (``plan``), and once the input is final the line branch is 
 - refused otherwise (``line_branch_diverged``): the branch holds work the input does not have, an unmerged line of
   an earlier run. Nothing is overwritten; a person merges the line (the branch merge) or removes the branch.
 
-The line's number is pinned with its first card (the F116-2 pin) before any branch of the line can exist: the
+The line's number is pinned with its first card before any branch of the line can exist: the
 preparation of a card on a line N >= 2 pins it in a Flow guard of its own before it takes the Git locks (``reserve``),
 and ``ensure`` makes or takes no line branch whose number is not pinned to that card (``line_pin_missing`` /
 ``line_pin_conflict``). So no failure between a branch and its pin (a process end, a failed worktree add) leaves a
@@ -27,7 +27,7 @@ attempt's owner marker and workspace record keep its line (``line_no``, ``line_b
 Flow guard pins again (``pin``, a no-op then). A worktree attempt on line 1 records ``line_no`` 1 and no branch.
 
 Merging (``result.merge``): an attempt's result is merged into the branch its record names, in that branch's worktree
-(``merge_branch``); an attempt with no line branch in its record (line 1, prepared before F116-3, document-only) goes
+(``merge_branch``); an attempt with no line branch in its record (line 1, without line information, document-only) goes
 to the Flow branch as before. The merges of one line branch go one at a time in attempt order (``queue_key``): a merge
 waits while an earlier merge of its line is not done, whatever holds it; another line's waiting merge never holds them.
 The Flow branch (line 1, every card of a revision with no arrow) keeps the order-free drain it had.
@@ -39,7 +39,7 @@ Without git (document-only, requirement 3.7) nothing here runs: an attempt has n
 lines of a definition are still computed (``line_model``) for the Canvas and the placement rules, and the run follows
 the arrows as before. A run keeps the mode its first preparation pinned (``workspace._mode``).
 
-Closing (``close_line``: F116-4 calls it once a join card merged the line; the run's end calls it for a line merged
+Closing (``close_line``: the join integration calls it once a join card merged the line; the run's end calls it for a line merged
 meanwhile): the line worktree is removed, and the branch is deleted only when it is contained in the branch it was
 merged into (the group slot cleanup rule for a merged branch), else kept. A line still unmerged when the run completes
 (``end_of_run``) keeps its branch and loses its worktree, so the existing branch merge can take it as an ordinary
@@ -92,7 +92,7 @@ def _flow_branch(flow_id: str) -> str:
 
 
 def flow_branch(flow_id: str) -> str:
-    """The Flow branch (line 1), empty without a git branch (document-only). F116-5: the Canvas names line branches."""
+    """The Flow branch (line 1), empty without a git branch (document-only). The Canvas names line branches."""
     return _flow_branch(flow_id)
 
 
@@ -121,7 +121,7 @@ def planned(row: dict) -> tuple[int, Optional[str]]:
 
 def recorded(record: Optional[dict]) -> tuple[int, Optional[str]]:
     """``(line number, line branch)`` of an attempt's workspace record (``workspace._mode``); ``(1, None)`` for the Flow
-    branch (line 1, or a record made before F116-3)."""
+    branch (line 1, or a record without line information)."""
     record = record or {}
     number, branch = record.get("line_no"), record.get("line_branch")
     if isinstance(number, int) and number > FIRST_LINE and isinstance(branch, str) and branch:
@@ -143,7 +143,7 @@ def merge_branch(record: Optional[dict], flow_branch: str) -> Optional[str]:
 def queue_key(attempt_id: str, record: Optional[dict]):
     """The merge queue an attempt waits in: its line branch (``line_no`` N >= 2 of its record), whose cards follow one
     another, or the attempt itself for the Flow branch -- line 1, a revision with no arrow (every card on line 1, side
-    by side) and a record without a line (prepared before F116-3) -- which keeps the order-free drain it had, so a
+    by side) and a record without a line (without line information) -- which keeps the order-free drain it had, so a
     Flow with no branch drains exactly as before."""
     number = (record or {}).get("line_no")
     return ("line", number) if isinstance(number, int) and number > FIRST_LINE else ("attempt", attempt_id)
@@ -203,7 +203,7 @@ def attach(repo: Path, root: Path, branch: str) -> Path:
 def plan(row: dict) -> dict:
     """Under the attempt's Git locks, when its owner marker is made: the line the attempt works on, pinned in the
     marker as its input is (``line_no``, ``line_branch``, ``line_head``); ``{"line_no": 1}`` for line 1, which the
-    marker does not keep (its merge target is the Flow branch, as for a marker made before F116-3)."""
+    marker does not keep (its merge target is the Flow branch, as for a marker without line information)."""
     number, head = planned(row)
     if number <= FIRST_LINE:
         return {"line_no": FIRST_LINE}
@@ -215,7 +215,7 @@ def plan(row: dict) -> dict:
 
 def reserve(row: dict) -> bool:
     """Inside a Flow guard of its own, before the attempt's Git locks (``workspace._materialize``): the number of the
-    line N >= 2 the attempt's card is on is pinned with the line's first card (F116-2 ``line_store.pin``) before any
+    line N >= 2 the attempt's card is on is pinned with the line's first card (``line_store.pin``) before any
     branch of the line can be made. Pinning again is a no-op; nothing to pin for line 1 or before migration 218
     (False)."""
     number, head = planned(row)
@@ -297,7 +297,7 @@ def join_fallback(line: Optional[dict], repo: Path) -> Optional[str]:
 # -- the record (inside the preparation's Flow guard) ----------------------------------------------------------------
 
 def pin(flow_id: str, line: Optional[dict]) -> bool:
-    """Inside the preparation's Flow guard: the record's line number pinned with its first card (F116-2
+    """Inside the preparation's Flow guard: the record's line number pinned with its first card (line-model
     ``line_store.pin``). ``reserve`` pinned it before the branch was made, so this is a no-op then. Before migration
     218 there is nothing to pin with (False)."""
     fields = event_fields(line)

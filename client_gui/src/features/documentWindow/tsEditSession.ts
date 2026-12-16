@@ -7,7 +7,7 @@
 // a malformed answer is UNCERTAIN, and the document then keeps that one frozen request — an explicit retry by
 // the same draft resends it as it is (same key, same bytes) and nothing else may be sent for the document.
 //
-// Review fixes (rej_01M6JYV3MWMJJWMK):
+// Test scenario editing safeguards:
 // - the document's one request is claimed in the shared registry (documentIoTsBegin) from INFLIGHT on, so uploads and
 //   document windows see it, and a TS request is refused while an upload / window / another TS owner holds the document;
 // - the uncertain lock carries its owner: only the owner that set it clears it;

@@ -37,16 +37,16 @@
 // — this file never touches ProjectList/ProjectRow/ProjectCreateDialog or Dialog-local
 // state. The GUI-generation switch stays in the Topbar.
 //
-// A route with `meta.fullscreen` (the Designer, the earlier change the earlier implementation) is a dedicated
+// A route with `meta.fullscreen` (such as the Designer) is a dedicated
 // workspace: Topbar and Sidebar are not rendered and the routed screen gets the whole
 // viewport. Every other route keeps the App chrome exactly as before.
 //
-// flowgate.v02.0040: a Project opened with the Dialog's "열기" goes straight to the Designer.
+// a Project opened with the Dialog's "열기" goes straight to the Designer.
 // features/project is router-free, so the move happens here, at the one Dialog mount both
 // the Sidebar and the Dashboard open. If the move does not happen, the Dialog's one-shot
 // explicit-open signal is dropped so it cannot reach a later, unrelated Designer entry.
 //
-// flowgate.v02.0043: the Designer's File › Designer "닫기" leaves the Designer for the Dashboard.
+// the Designer's File › Designer "닫기" leaves the Designer for the Dashboard.
 // The Designer Shell is router-free as well, so it emits `close-designer` and the move happens
 // here, on the routed screen.
 //
@@ -54,14 +54,14 @@
 // teleported modeless panels over whatever screen is shown; openers reach them through the feature's
 // public surface only.
 //
-// F86: the single mount of the open-source license window (features/licenses); every opener calls
+// the single mount of the open-source license window (features/licenses); every opener calls
 // `openLicenseWindow` from that feature's public surface.
 //
 // 0060: one connection banner for the whole app (ConnectionBanner) while the server cannot be reached.
 //
 // 0090: one "no permission" box for the whole app (ForbiddenNotice) for any 403 (shared/permissions/forbidden.ts).
 //
-// F91: a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
+// a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
 // person chose the PC screen; the PC frame then offers the way back.
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
@@ -111,7 +111,7 @@ function closeDesigner(): void {
 </script>
 
 <style scoped>
-/* Outer shell is one column: Topbar row over the body row (the earlier implementation: never reuse v0.1's
+/* Outer shell is one column: Topbar row over the body row (never reuse v0.1's
    shared two-column `.app-shell` grid, which trapped routed content in a sidebar-width
    cell). The sidebar/content split is the body's own grid below. */
 .gui-app-shell {
@@ -187,7 +187,7 @@ function closeDesigner(): void {
   cursor: pointer;
 }
 
-/* F91-13: shown on touch devices only — 36px pill, 44px touch area. */
+/* shown on touch devices only — 36px pill, 44px touch area. */
 .gui-view-mobile::after {
   content: '';
   position: absolute;

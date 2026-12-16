@@ -77,7 +77,7 @@ class ResolveFile(BaseModel):
     # `supersede` would be dropped silently before reaching resolve_conflicts.
     supersede: Optional[ResolveSupersede] = None
     companion_files: Optional[list[ResolveCompanion]] = None
-    # F161-2: resolve by `git rm` (only a conflict one side deleted); alone, never with content.
+    # resolve by `git rm` (only a conflict one side deleted); alone, never with content.
     delete: Optional[bool] = None
 
 
@@ -85,7 +85,7 @@ class ResolveBody(BaseModel):
     # extra="forbid" rejects  any stray
     # auto_apply/write/approve field outright instead of silently ignoring it —
     # this endpoint has exactly two legitimate fields, files and complete, plus
-    # (on the human route's subclass below) the [자동] checkbox itself.
+    # (on the human route's subclass below) the [Automatic] checkbox itself.
     model_config = ConfigDict(extra="forbid")
 
     files: list[ResolveFile] = []
@@ -93,7 +93,7 @@ class ResolveBody(BaseModel):
 
 
 class ResolveBodyHuman(ResolveBody):
-    # The [자동] checkbox, sent ONLY on a human's own direct [해결 제출] (no AI
+    # The [Automatic] checkbox, sent ONLY on a human's own direct [Submit resolution] (no AI
     # call). record_auto_authority — the one function allowed to write
     # session.auto_authority — is called from THIS route, never from
     # git_service.resolve_conflicts itself, so there is no path by which the
@@ -189,7 +189,7 @@ def post_merge_abort(group_id: str, merge_id: int, user=Depends(get_current_user
         return _guard(exc)
 
 
-# ── the earlier change the earlier implementation: abort failure visibility + administrator force cleanup ──
+# ── abort failure visibility + administrator force cleanup ──
 
 @router.get("/groups/{group_id}/git/merge/{merge_id}/force-cleanup")
 def get_merge_force_cleanup(group_id: str, merge_id: int, user=Depends(get_current_user)):
@@ -219,7 +219,7 @@ def post_merge_force_cleanup(group_id: str, merge_id: int, user=Depends(get_curr
 
 @router.get("/projects/{project_id}/git/merge-abort-failures")
 def get_merge_abort_failures(project_id: str, user=Depends(get_current_user)):
-    """Open merge sessions of the project marked "정리 실패" (a failed abort or sweep
+    """Open merge sessions of the project marked "Cleanup failed" (a failed abort or sweep
     cleanup) with git's one-line reason — administrator only."""
     if not user.get("is_admin"):
         return _error_response(403, "forbidden", "administrator only")
@@ -231,13 +231,13 @@ def get_merge_abort_failures(project_id: str, user=Depends(get_current_user)):
 
 @router.post("/groups/{group_id}/git/merge/{merge_id}/tr-commit")
 def post_tr_conflict_commit(group_id: str, merge_id: int, user=Depends(get_current_user)):
-    """Commit a TR conflict session whose files are all resolved (TR0019).
+    """Commit a TR conflict session whose files are all resolved.
 
     Deliberately NOT part of `/resolve`. `/resolve` is reachable with the worker token an
     AI holds, and this press must not be: a revert's two sides are "delete what this TR
     did" and "the work that landed on top of it", so a marker-free file is not by itself
     evidence that the revert is right. A merge conflict already has this seam — the AI
-    clears the markers, a person presses [병합] — and it matters more here, because after
+    clears the markers, a person presses [Merge] — and it matters more here, because after
     this commit the workflow strip will say the step is cancelled and nothing downstream
     re-examines that claim.
     """
@@ -308,7 +308,7 @@ _CONFLICT_KINDS_TEXT = {
 
 
 def _conflict_kinds_section(merge_id: int, locale: Optional[str]) -> str:
-    """F161-2: the open session files' conflict kinds for the resolver; "" when none is known."""
+    """the open session files' conflict kinds for the resolver; "" when none is known."""
     from flowgate.delivery.gate.merge import conflict as conflict_service
     try:
         session = git_service.db_git.get_session(merge_id)
@@ -333,9 +333,9 @@ def _start_resolve_conflict_run(
     review_conversation: bool = False, locale: Optional[str] = None,
 ) -> Optional[str]:
     """Kicks off a fresh resolve_conflict run bound to this merge session — the
-    same mechanism [AI 호출] already uses, reused here for the [반려] retry run
-    (D0006 §3.7), the review screen's propose-only conversation turn (§3.7/§3.9),
-    and (flowgate.default.0481 T0008 item 1) its explicit [수정 적용] write turn.
+    same mechanism as [Invoke AI], reused here for the [Reject] retry run,
+    the review screen's propose-only conversation turn,
+    and its explicit [Apply changes] write turn.
     ``write_requested_by_human``/``allow_test_edits`` ride the run exactly like
     ``merge_id`` does — see ``admission.start_run``'s matching parameters — and
     are the run-start half of the anchored write-plan engine's bound contract
@@ -542,7 +542,7 @@ class ReviewMessageBody(BaseModel):
     provider_pinned: bool = False
     apply_requested: bool = False
     # only meaningful with apply_requested=true —
-    # [테스트 편집 포함 재지시]. A propose-only or plain apply turn defaults this
+    # [Reissue instructions including test edits]. A propose-only or plain apply turn defaults this
     # to false, which is also what a missing/omitted value must mean (the server
     # fixes this, never the model's own plan — see _apply_write_plan_locked).
     allow_test_edits: bool = False
@@ -625,13 +625,12 @@ class WritePlanBody(BaseModel):
 def post_merge_write_plan_token(
     group_id: str, merge_id: int, body: WritePlanBody, request: Request,
 ):
-    """flowgate.default.0481 T0008 item 1 / L0007 §2.5-§2.9, Q&A on 0009-TR: the
-    ONLY channel by which a review-message write turn's AI run can change the
+    """The only channel by which a review-message write turn's AI run can change the
     source tree — the run's own toolset is read-only (SCOPE_BOUND_TOOLS demotes
     action_scope=resolve_conflict to "read"). Same worker-token shape as
     /resolve-token: bound to exactly this group_id/merge_id, never a human JWT.
 
-    0009-TR rev3 (AI review finding 1): action_scope/group_id/merge_id alone
+    action_scope/group_id/merge_id alone
     bind a token to the MERGE, not to the specific pending write TURN — any
     still-valid resolve_conflict token issued for this merge (a stale/earlier
     run's token included) would otherwise be able to inject or overwrite the

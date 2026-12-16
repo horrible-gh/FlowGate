@@ -1,4 +1,4 @@
-// System › AI run, Connection and logs, Server start settings (F113): the three screens that
+// System › AI run, Connection and logs, Server start settings: the three screens that
 // replace editing the server's environment by hand.
 //
 // - /system/runtime-settings: values that apply the moment they are saved.
@@ -116,7 +116,7 @@ export async function serverAnswers(): Promise<boolean> {
   }
 }
 
-// ── System › 명령 실행 (F127-4): the command execution limits of F127-3 ─────────────────────────
+// ── System › Command execution: command execution limits ─────────────────────────
 // GET/PATCH /system/command-limits answer the same body (each value is a RuntimeItem); the status
 // is read on its own and only for display (running / waiting / 7-day peak, the budget held now).
 
@@ -159,7 +159,7 @@ export interface CommandLineStatus {
   waiting: number
   /** MiB, null = nothing recorded in the last 7 days */
   peak_7d_mb: number | null
-  /** the waiting and running requests of this line, oldest first (F127-5) */
+  /** the waiting and running requests of this line, oldest first */
   queue?: CommandQueue
 }
 

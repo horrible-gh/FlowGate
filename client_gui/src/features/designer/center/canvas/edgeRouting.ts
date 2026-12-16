@@ -1,7 +1,7 @@
 import { Position } from '@vue-flow/core'
 import { edgeAnchors, facingSide, sideMiddle, type EdgeAnchors, type NodeRect } from './edgeGeometry'
 
-// 0076 routing v2 (the approved prototype "직선 → ㄴ자 → 두 번 꺾기 → 돌아가기"): every line still
+// 0076 routing v2 (the approved prototype "Straight → L-shaped → Two bends → Back"): every line still
 // leaves and enters at a side centre, any of the four sides. Per line the first candidate that does
 // not pass through another card wins, in this order:
 //   1. straight, when the facing sides line up;
@@ -15,7 +15,7 @@ export interface RoutePoint { x: number; y: number }
 export interface EdgeRoute { anchors: EdgeAnchors; points: RoutePoint[] }
 export type RouteKind = 'straight' | 'l' | 'twoBend' | 'detour'
 /**
- * `shared` (F116): per segment (points[i] -> points[i + 1]), whether another arrow out of the same card or into the same
+ * `shared` : per segment (points[i] -> points[i + 1]), whether another arrow out of the same card or into the same
  * card runs on it too — the trunk under a branching card, the lane into a join card. A line arrow colors only its own
  * segments, so a shared trunk never shows whichever line happened to be drawn last.
  */
@@ -383,7 +383,7 @@ export function routeEdge(source: NodeRect, target: NodeRect, obstacles: readonl
 }
 
 /**
- * F116: the route drawn in two paths — the segments only this arrow runs on (`own`) and the ones it shares with an
+ * the route drawn in two paths — the segments only this arrow runs on (`own`) and the ones it shares with an
  * arrow of the same source or target card (`shared`, RoutedEdge `shared`); each '' when it has none. The path stops at
  * the arrow base, as routeDrawing.
  */

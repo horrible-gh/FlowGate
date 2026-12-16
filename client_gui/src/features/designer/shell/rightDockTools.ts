@@ -1,19 +1,18 @@
-// F163-4: the four right tools (대화 · 팔레트 · Git · 파일) as screen state — their tab order, which of them are out in a
+// the four right tools (Conversation · Palette · Git · Files) as screen state — their tab order, which of them are out in a
 // floating window, and whether the File tool is open. One state for the page (the Designer shows one right Dock), so the
-// Dock, the floating windows and the [파일] button (F163-5) look at the same values.
+// Dock, the floating windows and the [파일] button look at the same values.
 //
-// What is saved and when is F163-5's (the server fields `designer_right_tab_order` / `designer_right_tab_floating`,
-// F163-1 §4); this file gives it the string forms (`orderToField` … `floatingFromField`) and nothing here sends a request
-// itself. Closed: 대화 · 팔레트 · Git use the Preferences 「탭 보이기」 switches (`hiddenTabs` / `setTabHidden`, saved as before);
+// The server fields are `designer_right_tab_order` / `designer_right_tab_floating`; this file gives it the string forms (`orderToField` … `floatingFromField`) and nothing here sends a request
+// itself. Closed: Conversation · Palette · Git use the Preferences 「Show tab」 switches (`hiddenTabs` / `setTabHidden`, saved as before);
 // the File tool uses `fileOpen`, which is never saved. The old `designer_tab_hidden_file` is not read here.
 // A tool keeps its place (tab / window) while closed, so opening it again puts it back where it was.
 import { reactive } from 'vue'
 import { hiddenTabs, setTabHidden } from '@/features/settings/preferences/designerViewSettings'
 import { DESIGNER_RIGHT_DOCK_TOOLS, type DesignerRightDockTool } from './designerLayout'
 
-/** Tab order at first and after Window › Reset window layout (F163-1 §3.1). */
+/** Tab order at first and after Window › Reset window layout. */
 export const RIGHT_TAB_ORDER_DEFAULT: readonly DesignerRightDockTool[] = Object.freeze([...DESIGNER_RIGHT_DOCK_TOOLS])
-/** Tools out in a window at first: only the File tool (F163-1 §3.1). */
+/** Tools out in a window at first: only the File tool. */
 export const RIGHT_TAB_FLOATING_DEFAULT: readonly DesignerRightDockTool[] = Object.freeze(['file'] as DesignerRightDockTool[])
 
 export interface RightDockToolsState {
@@ -125,7 +124,7 @@ export function openFile(): void {
 
 /**
  * Back to the first state: the default order, only File out in a window, File closed. The tabs closed through 「탭 보이기」
- * are turned on by the caller of Window › Reset window layout (F163-5), which owns that save.
+ * are turned on by the caller of Window › Reset window layout, which owns that save.
  */
 export function resetRightDockTools(): void {
   rightDockTools.order = [...RIGHT_TAB_ORDER_DEFAULT]
@@ -133,7 +132,7 @@ export function resetRightDockTools(): void {
   rightDockTools.fileOpen = false
 }
 
-// --- the stored forms (F163-1 §4) ----------------------------------------------------------------
+// --- the stored forms ----------------------------------------------------------------
 
 /** `designer_right_tab_order`: the keys joined by commas. */
 export function orderToField(order: readonly DesignerRightDockTool[]): string {

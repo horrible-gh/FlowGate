@@ -2,7 +2,7 @@
   <p class="notification-context">{{ t('gui.designer.top.notifications.project_only', { name: projectName }) }}</p>
   <p v-if="!rows.length && !mergeItems.length && !qaRows.length" class="notification-note">{{ t('gui.designer.top.notifications.empty_runs') }}</p>
   <!-- (mockup v7 item 3): card result merges — a red-framed row with the conflict mark when a person
-       must choose, a blue hourglass while it waits (a spinner while it catches up); [열기] opens the card's '병합 · 충돌' tab. -->
+       must choose, a blue hourglass while it waits (a spinner while it catches up); [Open] opens the card's 'Merge · Conflict' tab. -->
   <ul v-if="mergeItems.length" class="notification-list" data-test="notification-merges">
     <li v-for="item in mergeItems" :key="`${item.flowId}:${item.nodeKey}`" class="notification-card notification-merge" :class="{ 'is-choice': choice(item) }" data-test="notification-merge" :data-state="item.state">
       <span class="notification-status" :class="[choice(item) ? 'is-fail' : 'is-run', { 'is-spinning': item.state === 'catching_up' }]" aria-hidden="true">
@@ -17,9 +17,9 @@
       </div>
     </li>
   </ul>
-  <!-- F57-3 (0057 0001-R 4.3.2, Q-9): the open Flows' Q-answer AIs, "<card name> · Q 답변" (the server's label) with the Flow and
-       where the answer is (답변 중 / 답변 AI 시작 대기 / 다시 시도 대기). Shown to whoever reads the Flow's run; [문서] opens the
-       question's document. No stop here: 중지 of the run stops the answering AI and hands the question to a person (Q-7). -->
+  <!-- the open Flows' Q-answer AIs, "<card name> · Q Answer" (the server's label) with the Flow and
+       where the answer is (Answering / Answer AI Waiting to start / Waiting to retry). Shown to whoever reads the Flow's run; [Document] opens the
+       question's document. No stop here: Stop of the run stops the answering AI and hands the question to a person (Q-7). -->
   <ul v-if="qaRows.length" class="notification-list" data-test="notification-qa-responders">
     <li v-for="row in qaRows" :key="row.key" class="notification-card" data-test="notification-qa-responder" :data-state="row.state">
       <span class="notification-status" :class="row.state === 'answering' ? 'is-run' : 'is-wait'" aria-hidden="true"><LineIcon :name="row.state === 'answering' ? 'loader' : 'play'" /></span>
@@ -35,7 +35,7 @@
     </li>
   </ul>
   <ul v-if="rows.length" class="notification-list">
-    <!-- 0016-CH option B card row: [phase icon] [Flow / phase · progress · mode · AI (reason)] [open · stop]. -->
+    <!-- card row: [phase icon] [Flow / phase · progress · mode · AI (reason)] [open · stop]. -->
     <li v-for="run in rows" :key="run.key" class="notification-card" data-test="notification-run" :data-phase="run.phase">
       <span class="notification-status" :class="phaseTone(run.phase)" :title="label('phases', run.phase)" aria-hidden="true"><LineIcon :name="phaseIcon(run.phase)" /></span>
       <div class="notification-main">
@@ -77,7 +77,7 @@ function mergeText(item: MergeRow): string {
   if (item.state === 'waiting' && item.blockedBy) return t(`${base}.waiting_for`, { title: item.title, blocked: item.blockedBy.title })
   return t(`${base}.${item.state}`, { title: item.title })
 }
-/** F57-3 (Q-9): where a Q-answer AI is (`answering` / `starting` / `retry_wait`); an unknown state reads as starting. */
+/** where a Q-answer AI is (`answering` / `starting` / `retry_wait`); an unknown state reads as starting. */
 function qaState(state: string): string {
   const key = `gui.designer.top.notifications.qa_states.${state}`
   return te(key) ? t(key) : t('gui.designer.top.notifications.qa_states.starting')
@@ -104,7 +104,7 @@ function phaseIcon(phase: string): LineIconName {
 </script>
 
 <style scoped>
-/* flowgate.v02test.0042 (mockup v7): merge rows — red frame when a person must choose; a text [열기] button. */
+/* merge rows — red frame when a person must choose; a text [열기] button. */
 .notification-list .notification-card.notification-merge.is-choice { border-color: rgba(255, 100, 120, 0.55); }
 .notification-status.is-spinning svg { animation: notification-merge-spin 1s linear infinite; }
 @keyframes notification-merge-spin { to { transform: rotate(360deg); } }

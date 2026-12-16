@@ -38,7 +38,7 @@ _WORDS = {
     'failure_origin': ('시험 실패의 원인을 분류한다', 'Classify the origin of the test failure', 'テスト失敗の原因を分類する'),
     'test_run': ('승인된 TS의 테스트 실행을 요청한다', 'Request execution of the approved TS', '承認済みTSのテスト実行を要求する'),
     'test_spec': ('승인된 TS의 실제 검증 결과를 등록한다', 'Register actual verification results for the approved TS', '承認済みTSの実際の検証結果を登録する'),
-    # F172-3: the one-stage test card (no ``scenario_pre_approval``) writes or corrects its scenario and runs it
+    # The one-stage test card (no ``scenario_pre_approval``) writes or corrects its scenario and runs it
     'test_write_run': ('시나리오를 쓰거나 확인·수정하고 곧바로 실행해 결과를 등록한다', 'Write or check and correct the scenario, then run it and record the results', 'シナリオを書くか確認・修正し、すぐ実行して結果を登録する'),
     'next_step': ('위에 지정된 다음 단계의 결과물을 만든다', 'Produce the next-stage result specified above', '上記で指定された次の段階の成果物を作る'),
     'generic': ('위에서 지정한 현재 작업을 수행한다', 'Perform the current task specified above', '上記で指定された現在の作業を行う'),

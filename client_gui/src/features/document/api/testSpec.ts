@@ -21,7 +21,7 @@
 //   cancel          POST /api/v1/documents/test-run/{run_id}/cancel {} -> { ok, run_id, status:
 //                   cancelled | cancelling } (idempotent on a finished run).
 // A single Case's run (`…/cases/{case_id}/run`), result entry (`POST /documents/test-results`) and the
-// spec editor (`PUT …/test-spec`) stay in the v0.1 screen (↗ 열기, D#1 §10.2 T#11 row); they are not
+// spec editor (`PUT …/test-spec`) stay in the v0.1 screen (↗ Open); they are not
 // wrapped. The legacy executable run (`POST /documents/test-run`) is not a test-spec run and is not
 // wrapped either.
 //
@@ -35,7 +35,7 @@
 import { documentErrorOf } from '../documentError'
 import { normalizeApiInput, normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest, postRequest, postFormRequest, downloadBlobRequest, deleteRequest } from '@shared/api'
-import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
+import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestOverallCommentBy, TestChatCaller, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
 
 // The testSpec types live in testSpecTypes.ts; they stay importable from here.
 export * from './testSpecTypes'
@@ -54,7 +54,7 @@ export const testSpecCaseResults: readonly TestCaseResult[] = ['not_run', 'pass'
 const CHECK_BY_MODE: Readonly<Record<string, readonly [TestCaseCheck, TestCaseChecker | null]>> = {
   automated: ['code', null], ai: ['manual', 'ai'], manual: ['manual', 'human'], external: ['manual', 'external'],
 }
-/** `check` / `checker` of a case in either wording: the F81 fields first, else the earlier execution mode. */
+/** `check` / `checker` of a case in either wording: the fields first, else the earlier execution mode. */
 export function testSpecCheckOf(check: unknown, checker: unknown, mode: unknown): { check: TestCaseCheck | null; checker: TestCaseChecker | null } {
   const who = checker === 'ai' || checker === 'human' || checker === 'external' ? checker : null
   if (check === 'code') return { check, checker: null }
@@ -86,6 +86,24 @@ function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
     evidence: { input: amount(evidence.input), log: amount(evidence.log), output: amount(evidence.output), total: amount(evidence.total) },
   }
 }
+/**
+ * the comment's own writer (`overall_comment_by {kind, name, at}`), never a case result's. A comment saved from a chat
+ * carries `via: 'chat'` and the caller's name (its ID when the name is unknown).
+ */
+function toOverallCommentBy(raw: unknown): TestOverallCommentBy | null {
+  const by = record(raw)
+  const kind = by.kind === 'ai' ? 'ai' : by.kind === 'human' ? 'human' : null
+  if (!kind) return null
+  return by.via === 'chat'
+    ? { kind, name: text(by.name) ?? text(by.id) ?? '', at: text(by.at), via: 'chat' }
+    : { kind, name: text(by.name) ?? '', at: text(by.at) }
+}
+/** `chat_caller {id, name}` of a run made through a chat; null for any other run. */
+function toChatCaller(raw: unknown): TestChatCaller | null {
+  const caller = record(raw)
+  const name = text(caller.name) ?? text(caller.id)
+  return name ? { id: text(caller.id), name } : null
+}
 /** Server `scenario_report` -> TestScenarioReport; null when the answer carries none. */
 export function toTestSpecScenario(raw: unknown): TestScenarioReport | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
@@ -95,6 +113,7 @@ export function toTestSpecScenario(raw: unknown): TestScenarioReport | null {
     runId: text(data.run_id),
     counts: { total: whole(counts.total) ?? rows.length, pass: amount(counts.pass), fail: amount(counts.fail), skip: amount(counts.skip), notRun: amount(counts.not_run) },
     overallComment: typeof data.overall_comment === 'string' && data.overall_comment.trim() ? data.overall_comment : null,
+    overallCommentBy: toOverallCommentBy(data.overall_comment_by),
     rows,
   }
 }
@@ -149,6 +168,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     startedAt: text(row.started_at),
     finishedAt: text(row.finished_at),
     createdAt: text(row.created_at),
+    chatCaller: toChatCaller(row.chat_caller),
   }
 }
 
@@ -225,7 +245,7 @@ export async function testSpecRead(docId: string): Promise<TestSpecView> {
 }
 
 /**
- * F81: every specification run id of a TS, oldest first. The document read (`GET /documents/{doc_id}`) embeds the TS's
+ * every specification run id of a TS, oldest first. The document read (`GET /documents/{doc_id}`) embeds the TS's
  * whole `test_run_history` (newest first, not cut at 30 like the test view's `run_history`); only contract-2 runs count,
  * as in the test view. Transport errors are thrown as they are.
  */
@@ -448,7 +468,7 @@ export async function testSpecRemarkUpdate(tsDocId: string, remarkId: string, bo
   return toTestSpecRemark(record(response.data).remark)
 }
 
-/** F81-23: the report's overall comment, written by a person (the result entry's `overall_comment`; no result sent). */
+/** the report's overall comment, written by a person (the result entry's `overall_comment`; no result sent). */
 export async function testSpecOverallCommentSave(tsDocId: string, comment: string): Promise<void> {
   await postRequest<unknown>(`${API}/documents/test-results`, { doc_id: tsDocId, results: [], overall_comment: comment })
 }
@@ -476,7 +496,7 @@ export async function testSpecEvidenceDownload(tsId: string, key: string) {
   return (await downloadBlobRequest(`${evidenceBase(tsId)}/evidence/${encodeURIComponent(key)}/download`)).data
 }
 /**
- * F81 case window v8: one evidence file removed. Evidence is a tagged Flow attachment (same key in both listings),
+ * case window v8: one evidence file removed. Evidence is a tagged Flow attachment (same key in both listings),
  * so the existing Flow attachment delete removes it, guarded by the file's current sha256 as the Flow file list does.
  */
 export async function testSpecEvidenceDelete(flowId: string, key: string) {

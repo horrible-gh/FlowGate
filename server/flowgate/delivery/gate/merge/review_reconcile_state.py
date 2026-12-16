@@ -30,7 +30,7 @@ def _iso_is_due(value: Optional[str]) -> bool:
         return False
 
 
-# ── the earlier implementation: reconcile state machine executor ───────────────────────────────
+# ── reconcile state machine executor ───────────────────────────────
 # Every helper below runs under the session lock reconcile_push_session holds and only
 # performs what reconcile_plan.decide() decided. Ref/HEAD/remote moves go through
 # _run_session_git (audit); reads go through _run_git.

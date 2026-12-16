@@ -238,6 +238,36 @@ def test_a_save_changes_only_its_own_rows_and_leaves_the_storage_files_alone(cli
     assert manifest() == before_files
 
 
+def test_the_flow_work_folder_lists_its_default_and_a_saved_value_is_used_for_each_flow(client, storage_root):
+    from flowgate.account.settings.system import service
+    from flowgate.infra.storage import paths
+
+    default = "${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work"
+    row = by_key(client.get("/api/v1/system/settings"))["flow_work_dir"]
+    assert (row["setting_value"], row["value_type"]) == (default, "string")
+    assert service.get_one("flow_work_dir")["setting_value"] == default
+    assert paths.flow_work_dir("proj", "fg/flow/v02test/0186") == storage_root / "src/proj/flows/v02test/0186/work"
+
+    saved = client.patch("/api/v1/system/settings", json={"updates": {"flow_work_dir": "/srv/fg/${FLOWGATE_FLOW_NUMBER}/work"}})
+
+    assert saved.status_code == 200
+    assert by_key(client.get("/api/v1/system/settings"))["flow_work_dir"]["setting_value"] == "/srv/fg/${FLOWGATE_FLOW_NUMBER}/work"
+    assert paths.flow_work_dir("proj", "fg/flow/v02test/0186") == paths.flow_work_dir("proj", "fg/line/v02test/0186/02")
+    assert str(paths.flow_work_dir("proj", "fg/line/v02test/0186/02")) == "/srv/fg/0186/work"
+
+
+@pytest.mark.parametrize("blank", ["", "   ", None])
+def test_a_blank_flow_work_folder_falls_back_to_the_default(client, storage_root, blank):
+    from flowgate.infra.storage import paths
+
+    client.patch("/api/v1/system/settings", json={"updates": {"flow_work_dir": "/srv/fg/work"}})
+    client.patch("/api/v1/system/settings", json={"updates": {"flow_work_dir": blank}})
+
+    row = by_key(client.get("/api/v1/system/settings"))["flow_work_dir"]
+    assert row["setting_value"] == "${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work"
+    assert paths.flow_work_dir("proj", "fg/line/v02test/0186/01") == storage_root / "src/proj/flows/v02test/0186/work"
+
+
 def test_server_information_reports_the_version_and_the_database(client):
     response = client.get("/api/v1/system/info")
 

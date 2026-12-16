@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import type { FlowCommandResult } from '@/features/project'
 
-// flowgate.v02.0113 T#5 (0030-M §5, D revision §3.14-1, 7-1) — when the run result windows open. A [다음 단계] / [전체 실행]
+// when the run result windows open. A [다음 단계] / [전체 실행]
 // command the server took is watched (`arm`, with the run as this tab knew it before the command) every time its Flow's
 // run is idle again (`observe`): the command's result is read (by its own `command_seq` once known), and only a command
 // that ended completed (the run completed) or failed opens the 1st window, once. A command that ended waiting (a step
@@ -16,7 +16,7 @@ import type { FlowCommandResult } from '@/features/project'
 // `waiting_approval` / `needs_intervention` / `waiting_confirm`) is told (`tell`) for the Shell's existing toast: once per
 // command and end (`runId`, `commandSeq`, `endSeq`, idle reason — the same result read again is not told again, a new
 // command or a new end of the same command is), and only while it may still go on (`continues`). The words name the
-// first card of the result's `blocking` (title, the server's own reason, `외 N`, how it is released); with none, the
+// first card of the result's `blocking` (title, the server's own reason, additional count, how it is released); with none, the
 // card of `nodes` that waits as before. A step boundary (`step_done`), the window's completed / failed and the reasons
 // not observed (hold, no_targets, …) are never told.
 //
@@ -48,7 +48,7 @@ export interface RunResultRun {
   readonly status: string
   readonly lastEventSeq?: number
   /**
-   * F57-3 (0057 0001-R 4.3.2, Q-8): the server's `qa_responding` — an AI holds a card's question of the run now (absent:
+   * the server's `qa_responding` — an AI holds a card's question of the run now (absent:
    * not told). An idle run so is not "the command ended": the watch sees it as going on (`watchedRun`).
    */
   readonly qaResponding?: boolean
@@ -58,7 +58,7 @@ export interface RunResultRun {
 const QA_RESPONDING_STATUS = 'qa_responding'
 
 /**
- * F57-3 (0057 0001-R 4.3.2, Q-8): the run as the watch judges it — while an AI holds a card's question (`qaResponding`)
+ * the run as the watch judges it — while an AI holds a card's question (`qaResponding`)
  * an idle run is still working (the answer comes back to the card by itself), so neither the toast nor the result
  * window is opened for it and its sequence is not taken as read; once the next read says it is a person's turn
  * (`qaResponding` false, the same sequence or a newer one) the idle run is read and told as before.
@@ -144,7 +144,7 @@ export interface RunResultWatchDeps {
   /** a command that ended waiting for a person (`isToldWait`), told once per command and end. */
   readonly tell?: (result: FlowCommandResult) => void
   /**
-   * F148-3: a result this watch opens the windows for. Given, the owner decides when it shows (`show`), e.g. only while
+   * a result this watch opens the windows for. Given, the owner decides when it shows (`show`), e.g. only while
    * its Flow's Project is the active one; absent, the windows open at once.
    */
   readonly present?: (result: FlowCommandResult) => void
@@ -190,7 +190,7 @@ export function runWaitText(
   te: (key: string) => boolean,
 ): string {
   const head = t(`gui.designer.top.run_idle_reasons.${result.idleReason ?? ''}`)
-  // flowgate.v02.0124 T#2 (D8): the first blocking card first — its title, the server's reason as it is, `외 N`, and how it
+  // the first blocking card first — its title, the server's reason as it is, `N more`, and how it
   // is released (the server's `release` code, when the words exist).
   const first = result.blocking[0]
   if (first) {
@@ -248,7 +248,7 @@ export function createRunResultWatch(deps: RunResultWatchDeps) {
     state.seq += 1
   }
 
-  // F148-3: a result this watch opens the windows for goes through the owner's `present` when it has one.
+  // a result this watch opens the windows for goes through the owner's `present` when it has one.
   function deliver(result: FlowCommandResult) {
     if (deps.present) deps.present(result)
     else show(result)
@@ -314,7 +314,7 @@ export function createRunResultWatch(deps: RunResultWatchDeps) {
   function observe(flowId: string, observed: RunResultRun | null | undefined, force = false) {
     const watch = pending[flowId]
     if (disposed || !watch || !observed) return
-    const run = watchedRun(observed)                                              // F57-3 (Q-8): an AI holds its Q
+    const run = watchedRun(observed)                                              // an AI holds its Q
     const seq = run.lastEventSeq ?? 0
     note(watch, run, seq)
     // (TR rework P2): once the command is known, another run (whatever its status, a read going on
@@ -377,7 +377,7 @@ export function createRunResultWatch(deps: RunResultWatchDeps) {
         // the run went on again past this end while it was read — a past result; the sequence
         // is not taken (TR rework P2), the next idle run reads.
         if (result.ended && resumed !== null && resumed > (result.endSeq ?? seq)) return again()
-        // F57-3 (Q-8): an AI took a card's question of this run while it was read — no notice now and the sequence is
+        // an AI took a card's question of this run while it was read — no notice now and the sequence is
         // not taken: the read after the AI's turn (a person's turn, or the run going on) decides.
         if (watch.latestRunId === run.runId && watch.latestStatus === QA_RESPONDING_STATUS) return again()
         // (TR rework P2): the sequence counts as read only now that its answer was taken.

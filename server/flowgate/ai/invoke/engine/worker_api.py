@@ -45,9 +45,9 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     run.setdefault("tool_call_misses", 0)
     run.setdefault("turn_limit_exhausted", False)
     secret_scope = run["project_id"] if run.get("chain_source") == "project" else None
-    # F130: a remote API connection's model calls run as Jobs on its Agent (remote_api).
+    # a remote API connection's model calls run as Jobs on its Agent (remote_api).
     # The owner rule and the target Agent are checked before anything else happens.
-    # F130: a personal local API connection (a user's own API AI this server calls) runs only
+    # a personal local API connection (a user's own API AI this server calls) runs only
     # for its owner, with its owner's key, and only toward a public address (personal_api).
     remote_transport = None
     personal_local = provider_personal_api.is_personal_local_api(provider)
@@ -551,7 +551,7 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                 # through _api_bound_request -- one self-HTTP call point, one name. The
                 # other two branches above (SOURCE_OPS, read_help) are direct
                 # in-process handlers, never self-HTTP, and stay out of last_tool_name
-                # entirely (DB0005 2 scope note).
+                # entirely.
                 if (
                     call["name"] not in api_server_tools.SOURCE_OPS
                     and call["name"] not in (

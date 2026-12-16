@@ -878,7 +878,7 @@ def mutate(doc_id: str, operation: str, *, actor: str, expected_revision: int,
 
 
 # ── Proposal revision recovery ─────────────────────────────────────
-# "반영안 복구" is about the TR2 document itself: its current canonical file went missing,
+# "Recover apply proposal" is about the TR2 document itself: its current canonical file went missing,
 # got damaged or no longer validates. It never touches an approval attempt, a rollback or
 # recovery_required — those describe applying a proposal to the source and live in
 # tr2_approval_service. A restore is a new revision produced by the canonical writer.
@@ -1072,7 +1072,7 @@ def start_new(doc_id: str, *, actor: str, expected_revision: int) -> dict:
 
 
 def notify_group_history_changed(group_id: str | None) -> None:
-    """Tell open 반영안 screens of a group that approval/source history moved (T0030 §11).
+    """Tell open proposal screens of a group that approval/source history moved.
 
     A Time Machine rewind or forward restore re-opens or re-approves documents and cancels
     or reapplies their commits outside the TR2 routes, so nothing else would reach a

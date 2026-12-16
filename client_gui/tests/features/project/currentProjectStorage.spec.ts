@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   clearStoredCurrentProjectId,
   readStoredCurrentProjectId,
@@ -7,10 +7,6 @@ import {
 
 const CURRENT_KEY = 'fg_current_project_id'
 const BRANCH_KEY = 'fg_current_branch'
-
-beforeEach(() => {
-  localStorage.clear()
-})
 
 describe('currentProjectStorage', () => {
   it('reads null when nothing is stored', () => {

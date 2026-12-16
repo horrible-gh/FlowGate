@@ -1,4 +1,4 @@
-"""L#1 §2.3: Stop hold (transport) -> type lock -> Flow guard -> document row."""
+"""Stop hold (transport) -> type lock -> Flow guard -> document row."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass

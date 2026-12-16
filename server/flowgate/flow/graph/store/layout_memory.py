@@ -1,4 +1,4 @@
-"""What the chat card layout remembers between placements (F164-4, migration 229). Storage only; the rules live in
+"""What the chat card layout remembers between placements (migration 229). Storage only; the rules live in
 ``card_tidy``.
 
 - ``graph_layout_undo``: the positions the cards had before a tidy (``save_undo``), restored once by ``undo``

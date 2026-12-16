@@ -3,7 +3,7 @@
 One screen load re-read the same ``projects`` row 11 times and the same
 ``project_git_config`` row 3 times: nearly every service entry point calls
 ``db_projects.get_by_id`` / ``db_git.get_config`` on its own. This module reuses
-the the earlier implementation auth_cache pattern (tiny TTL map + explicit invalidation from the
+the earlier implementation auth_cache pattern (tiny TTL map + explicit invalidation from the
 few write paths) for those two tables.
 
 Policy:
@@ -14,7 +14,7 @@ Policy:
   * Under TESTING (and without an explicit FLOWGATE_META_CACHE_TTL) the cache
     is OFF. Parts of the test suite write these tables with raw SQL, and a
     5-second stale window spanning many fast tests would make failures order-
-    dependent. The cache behaviour itself is exercised by the 0282 test, which
+    dependent. The cache behaviour itself is exercised by a dedicated test, which
     sets the env var explicitly.
   * Every production writer lives in db/projects.py / db/git_integration.py and
     invalidates explicitly, so a settings save takes effect immediately; the

@@ -1,4 +1,4 @@
-"""Group single-item retrieval endpoint (D021 §4-5).
+"""Group single-item retrieval endpoint.
 
 GET /api/v1/group/{gid}/next-action
 """
@@ -18,7 +18,7 @@ from flowgate.shared.id_validators import validate_group_id
 
 router = APIRouter(prefix="/api/v1", tags=["OutboundGroup"])
 
-# D017 Next-action candidate mapping based on the workflow pipeline (decided by operational AI)
+# Next-action candidates by workflow stage
 _TYPE_NEXT: dict[str, list[dict]] = {
     "R": [
         {"action_code": "create_ds", "doc_type": "DS", "description": "Draft design instruction"},
@@ -87,7 +87,7 @@ def _fail(status: int, message: str) -> JSONResponse:
 
 @router.get("/group/{gid}/next-action")
 def get_group_next_action(request: Request, gid: str):
-    """Retrieve the group's last action and expected next action candidates (D021 §4-5)."""
+    """Retrieve the group's last action and expected next action candidates."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth

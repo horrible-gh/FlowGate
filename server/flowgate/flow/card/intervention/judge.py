@@ -33,7 +33,7 @@ def intervention(flow_id: str, row: dict) -> dict:
     found = reasons.state(recorded)
     detail = _loop_stop_detail(row, recorded)
     if detail:
-        found[reasons.STOP_DETAIL] = detail     # F98-4: the closed loop's failure cause, an added field
+        found[reasons.STOP_DETAIL] = detail     # the closed loop's failure cause, an added field
     return found
 
 
@@ -66,7 +66,7 @@ def question_pending(flow_id: str, row: dict) -> bool:
 
 
 def _loop_stop_detail(row: dict, recorded) -> "str | None":
-    """F98-4: the ``stop_detail`` (failure cause, e.g. ``model_not_found``) of the closed review loop that left the card
+    """the ``stop_detail`` (failure cause, e.g. ``model_not_found``) of the closed review loop that left the card
     in intervention, or None. Only for ``review_not_passed:<stop reason>``, and only from the latest loop of the stage
     document when it is stopped with that very stop reason (an older loop's cause is never shown for a newer stop).
     A failed read tells none: the intervention itself is still answered."""

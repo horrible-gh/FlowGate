@@ -9,7 +9,7 @@ separate layer (`runtime_binding`). They only pre-fill the Start dialog; the run
 the concrete providers it was started with and records the group id as provenance only, so
 editing a group never changes a run that already started.
 
-Groups belong to no project. F90-49: every group has an owner. An administrator's group
+Groups belong to no project. Every group has an owner. An administrator's group
 (owner_user_id NULL, owner_scope 'system') holds system AI only and is edited by
 system.settings.manage; a user's own group (owner_scope 'user') holds system AI and its owner's own
 AI and is edited by its owner only. A viewer sees the administrator's groups and their own groups;
@@ -557,7 +557,7 @@ def set_runtime_binding(ai_group_id: str, data: dict) -> dict:
 def validate_start(ai_group_id: str, user_id: str | None = None) -> None:
     # Provenance only. The concrete provider fields of the start request remain
     # authoritative, and a group edit after start never reaches the run. Another user's own
-    # group does not exist for the requester (F90-49): the same 404 as a deleted group.
+    # group does not exist for the requester: the same 404 as a deleted group.
     row = visible_row(ai_group_id, user_id)
     if row is None:
         raise AIGroupError('ai_group_not_found', 404)

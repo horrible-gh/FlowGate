@@ -134,7 +134,7 @@ def _handle_test_run(request: Request, raw_token: str, body: dict) -> JSONRespon
         return binding_failure
     # Same semantics as the UI routes (is_admin bypass OR RBAC): a raw has_permission
     # here re-created the 0086 trap — live RBAC tables are unpopulated, so the admin
-    # issuer's chain token 403'd at the very entrance it was minted for (the earlier change).
+    # issuer's chain token 403'd at the very entrance it was minted for.
     if not test_run_service.token_can_run_tests(token_rec["issued_to"], project):
         return _permission_denied("Permission denied: project.run required")
 
@@ -197,7 +197,7 @@ def _handle_test_run(request: Request, raw_token: str, body: dict) -> JSONRespon
     )
     if is_chain:
         _park_chain_on_test_gate(token_rec, str(doc_id), result.get("run_id"), chain_context)
-    # Unmanned-chain hand-off (the earlier change): a continuation-carrying test_run token was
+    # Unmanned-chain hand-off: a continuation-carrying test_run token was
     # minted by advance_workflow's TSR-head wiring, not the manned test-run-request path.
     # The run is async, so no next token can ride on this 202 — the worker's part of the
     # chain ends at this POST. Server side takes over: all-green auto-assembles the TSR
@@ -225,7 +225,7 @@ def _park_chain_on_test_gate(
     token_rec: dict, doc_id: str, run_id: Optional[str], chain_context: Optional[dict],
     *, stop_code: Optional[str] = None,
 ) -> None:
-    """Tag the live chain hop so its finalization parks the durable row (0549 T0008).
+    """Tag the live chain hop so its finalization parks the durable row.
 
     The hop's worker ends at this POST; the test outcome arrives later (legacy async run)
     or right now (specification results). ``test_run_pending`` makes finalize park the
@@ -266,7 +266,7 @@ def _handle_spec_test_results(
     locale: str,
     chain_context: Optional[dict],
 ) -> JSONResponse:
-    """Record specification-TS results through the test_run token (0549 T0008)."""
+    """Record specification-TS results through the test_run token."""
     from flowgate.delivery.verify.runs import service as test_run_service
     from flowgate.ai.invoke.engine.runtime import (
         TEST_GATE_BLOCKED_STOP_CODE,
@@ -347,6 +347,6 @@ def _handle_spec_test_results(
 
 
 def _handle_edit(request: Request, raw_token: str, body: dict) -> JSONResponse:
-    """T#2: ordered validation, decisions and storage belong to the registered edit service."""
+    """Ordered validation, decisions and storage belong to the registered edit service."""
     from flowgate.flow.graph.ports import card_document_ports
     return card_document_ports.card_edit("edit", request, raw_token, body)

@@ -25,9 +25,10 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     by the fixed count or by the current non-automatic case count (minimum one).
     Review and restart counts remain independent.
 
-    ``auto_case_timeout_sec`` is no longer a card setting: a code case carries its own
-    ``timeout_sec``. The value a card stored before is still read here, only for a case
-    saved without its own limit.
+    ``auto_case_timeout_sec`` is the card's code run time (⚙ "Code run time"): the limit of a
+    code case saved without its own ``timeout_sec`` (a case's own value wins). No stored value =
+    the runner's own ``code_case_timeout_sec`` (my settings), else ``CASE_TIMEOUT_DEFAULT``.
+    ``ai_judge_run_sec`` is the manual check time of one judgement; × the count = the AI check limit.
     """
     from flowgate.flow.card.documents import repository as documents
     from flowgate.flow.card.settings import fields, repository as settings, run_defaults
@@ -50,16 +51,16 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
             cases = []
     runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
     # The card's value, else the runner's own default, else the system's.
-    default = run_defaults.for_flow(doc.get("group_id"))["ai_judge_run_sec"]
-    seconds = fields.seconds_value(stored, "ai_judge_run_sec", default)
-    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec",
-                                                          test_spec_service.CASE_TIMEOUT_DEFAULT),
+    own = run_defaults.for_flow(doc.get("group_id"))
+    seconds = fields.seconds_value(stored, "ai_judge_run_sec", own["ai_judge_run_sec"])
+    code_default = own.get("code_case_timeout_sec", test_spec_service.CASE_TIMEOUT_DEFAULT)
+    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", code_default),
             "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 
 def automatic_case_timeout(doc: dict) -> int:
-    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else the default."""
+    """The limit of a case without its own ``timeout_sec``: its card's code run time, else the runner's default, else the system's."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
@@ -100,6 +101,10 @@ def shape_run(run: dict, *, include_cases: bool = False) -> dict:
         "contract_version": run.get("contract_version"),
         "overall": run.get("overall"),
     }
+    caller = test_spec_service.chat_caller(run)
+    if caller is not None:
+        # A run or record made through a chat names the person who called it.
+        out["chat_caller"] = {"id": caller["id"], "name": caller["name"]}
     if run.get("contract_version") == test_spec_service.CONTRACT_SPEC:
         meta = test_spec_service.load_result_meta(run.get("result_meta"))
         out["gate_passed"] = run.get("overall") == "PASS"
@@ -169,7 +174,7 @@ def _shape_case_item(case: dict) -> dict:
 
 def load_test_run_embed(doc_id: str) -> tuple[Optional[dict], list[dict]]:
     try:
-        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # F134: a report (TSR) is read with the runs that wrote it
+        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # a report (TSR) is read with the runs that wrote it
     except Exception:
         return None, []
     history = [shape_run(row, include_cases=False) for row in runs]
@@ -246,7 +251,7 @@ def spec_result_response(run_id: str, outcome: dict) -> dict:
 
 
 def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[dict]) -> dict:
-    """F81: what the report shows -- the recorded case results tallied, and the AI's comment.
+    """what the report shows -- the recorded case results tallied, and the AI's comment.
 
     ``rows`` are result rows (``stored_case_to_row`` / ``map_results``). Nothing is read from
     the report document's text. ``evidence`` counts stay zero until attachments carry the
@@ -294,6 +299,8 @@ def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[di
         "run_id": (run or {}).get("run_id"),
         "counts": test_spec_service.case_result_counts(rows),
         "overall_comment": meta.get("overall_comment") or None,
+        # who wrote the comment and when ({kind, name, at}); none for a comment saved before it was kept.
+        "overall_comment_by": (meta.get("overall_comment_by") or None) if meta.get("overall_comment") else None,
         "cases": cases,
     }
 
@@ -365,8 +372,8 @@ def describe_test_document(doc: dict) -> dict:
                 case["case_id"]: test_basis_service.locator(case)["capability"]
                 for case in parsed["cases"]
             }
-            # F81: the seconds each code case may run -- its own limit, else (a case saved
-            # before the limit moved onto the case) its card's earlier value.
+            # the seconds each code case may run -- its own limit, else its card's code
+            # run time (``auto_case_timeout_sec``), else the runner's / system default.
             code_cases = [case for case in parsed["cases"] if case.get("execution_mode") == "automated"]
             fallback = None
             if any(case.get("timeout_sec") in (None, "") for case in code_cases):
@@ -426,7 +433,7 @@ def describe_test_document(doc: dict) -> dict:
                                 and row.get("result_origin") != "missing")
                 out["progress"] = {"automated_total": len(automated),
                                    "automated_completed": completed}
-            # F81: the scenario list's own numbers (the valid result, else nothing run yet).
+            # the scenario list's own numbers (the valid result, else nothing run yet).
             shown_run = (db_test_runs.get_run(out["effective_run_id"])
                          if out.get("effective_run_id") else None)
             out["scenario_report"] = scenario_report(
@@ -460,7 +467,7 @@ def describe_test_document(doc: dict) -> dict:
                 out["source_identity"] = (test_basis_service.source_identity(ts_view["test_basis"])
                                           if ts_view.get("test_basis") else None)
                 out["test_asset_identity"] = (ts_view.get("test_basis") or {}).get("test_assets")
-                # F81: the report is the scenario list of its TS (same data as the TS view).
+                # the report is the scenario list of its TS (same data as the TS view).
                 out["scenario_report"] = ts_view.get("scenario_report")
             if out.get("scenario_report") is None:
                 out["scenario_report"] = scenario_report(

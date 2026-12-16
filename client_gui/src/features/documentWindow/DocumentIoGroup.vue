@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02.0068 T#1 — the [업로드][다운로드] group of one document, connected: the Inspector's document line
+  <!-- the [업로드][다운로드] group of one document, connected: the Inspector's document line
        and the document window's header both draw this, so both go through the one coordinator (documentIo). -->
   <DocumentIoButtons
     :upload="upload"
@@ -16,7 +16,7 @@
 // The document is read for the buttons when the group draws it (the first time, after a re-selection or a
 // re-open, or another document), and again on its project events — a frame about the document or a refresh
 // of its Flow — and on a reconnect (L §2.15 re-check path). No polling of its own.
-// flowgate.v02.0074 T#2: a work plan's [업로드] opens its window's [JSON 가져오기] (the coordinator decides, for every place
+// a work plan's [업로드] opens its window's [JSON 가져오기] (the coordinator decides, for every place
 // that draws this group); its tooltip is the plan window's own wording — 「JSON 가져오기」 or why the import is off.
 import { computed, getCurrentInstance, onScopeDispose, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -43,16 +43,16 @@ const props = defineProps<{
   projectId?: string | null
   groupId?: string | null
   /**
-   * : the card coordinates of the line this group belongs to. the earlier change: or
+   * : the card coordinates of the line this group belongs to. or
    * the window's standalone edit target; without either the upload targets the document itself (the server decides).
    */
   card?: DocumentEditTarget | null
   /**
-   * F81: the line keeps its [업로드] off and says why (the tooltip), whatever the document allows — a test card's
+   * the line keeps its [업로드] off and says why (the tooltip), whatever the document allows — a test card's
    * report is made again by the server from the case results, so an uploaded file would be overwritten.
    */
   uploadOff?: string | null
-  /** F81: the line draws no [업로드] at all (a test card's report); download stays. Omitted = drawn as before. */
+  /** the line draws no [업로드] at all (a test card's report); download stays. Omitted = drawn as before. */
   uploadHidden?: boolean
 }>()
 

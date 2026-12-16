@@ -358,6 +358,81 @@
     "method": "DELETE",
     "path": "/flows/{flow_id}/nodes/{node_key}",
     "api": "v2/chat"
+  },
+  "test.run_all": {
+    "method": "POST",
+    "path": "/documents/{ts_id}/test-spec/runs",
+    "api": "v1"
+  },
+  "test.case_run": {
+    "method": "POST",
+    "path": "/documents/{ts_id}/test-spec/cases/{case_id}/run",
+    "api": "v1"
+  },
+  "test.cancel": {
+    "method": "POST",
+    "path": "/documents/test-run/{run_id}/cancel",
+    "api": "v1"
+  },
+  "test.results": {
+    "method": "POST",
+    "path": "/documents/test-results",
+    "api": "v1"
+  },
+  "test.evidence.list": {
+    "method": "GET",
+    "path": "/documents/{ts_id}/test-spec/evidence",
+    "api": "v1"
+  },
+  "test.evidence.preview": {
+    "method": "GET",
+    "path": "/documents/{ts_id}/test-spec/evidence/{key}/preview",
+    "api": "v1"
+  },
+  "test.evidence.download": {
+    "method": "GET",
+    "path": "/documents/{ts_id}/test-spec/evidence/{key}/download",
+    "api": "v1"
+  },
+  "test.evidence.upload": {
+    "method": "POST",
+    "path": "/documents/{ts_id}/test-spec/cases/{case_id}/evidence",
+    "api": "v1"
+  },
+  "test.evidence.delete": {
+    "method": "DELETE",
+    "path": "/documents/{ts_id}/test-spec/evidence/{key}",
+    "api": "v1"
+  },
+  "test.evidence.delete_request": {
+    "method": "POST",
+    "path": "/evidence-delete-requests",
+    "api": "v1"
+  },
+  "test.remarks": {
+    "method": "GET",
+    "path": "/documents/{ts_id}/test-spec/remarks",
+    "api": "v1"
+  },
+  "test.remark.add": {
+    "method": "POST",
+    "path": "/documents/{ts_id}/test-spec/cases/{case_id}/remarks",
+    "api": "v1"
+  },
+  "test.remark.update": {
+    "method": "PATCH",
+    "path": "/documents/{ts_id}/test-spec/remarks/{remark_id}",
+    "api": "v1"
+  },
+  "test.assets.read": {
+    "method": "GET",
+    "path": "/documents/{ts_id}/test-spec/assets/{path}",
+    "api": "v1"
+  },
+  "test.assets.write": {
+    "method": "PUT",
+    "path": "/documents/{ts_id}/test-spec/assets/{path}",
+    "api": "v1"
   }
 }
 

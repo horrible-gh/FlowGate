@@ -1,4 +1,4 @@
-"""Write a commit's reflection (반영결과): every changed file's before / after content, at commit time.
+"""Write a commit's reflection: every changed file's before / after content, at commit time.
 
 Public entry points (they never raise and never block the commit they describe):
 

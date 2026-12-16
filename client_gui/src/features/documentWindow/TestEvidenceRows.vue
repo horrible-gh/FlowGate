@@ -1,5 +1,5 @@
 <template>
-  <!-- F81 v8: one fixed-height row per kind — name · count · the two newest files · [전체 N ▭] · ＋ 추가.
+  <!-- one fixed-height row per kind — name · count · the two newest files · [All N ▭] · ＋ Add.
        20 files or 200, the rows keep their height; the whole list lives in the kind's evidence window. -->
   <div class="evidence" data-test="case-evidence">
     <div v-for="kind in testEvidenceKinds" :key="kind" class="row" :data-test="`case-evidence-${kind}`" @dragover.prevent @drop.prevent="drop($event, kind)">
@@ -30,7 +30,7 @@ const dictionary = {
 }
 const words = computed(() => dictionary[locale.value.split('-')[0] as keyof typeof dictionary] ?? dictionary.en)
 const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''))
-const disabled = computed(() => props.evidence.busy.value || !props.evidence.ready.value)
+const disabled = computed(() => props.evidence.busy.value || !props.evidence.ready.value || props.evidence.locked.value)
 const count = (kind: TestEvidenceKind) => props.evidence.byKind.value[kind].length
 function choose(event: Event, kind: TestEvidenceKind) { const input = event.target as HTMLInputElement; void props.evidence.upload(Array.from(input.files ?? []), kind); input.value = '' }
 function drop(event: DragEvent, kind: TestEvidenceKind) { void props.evidence.upload(Array.from(event.dataTransfer?.files ?? []), kind) }

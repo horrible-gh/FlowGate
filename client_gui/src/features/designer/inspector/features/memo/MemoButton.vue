@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02.0053 T#9 — the header ✎ 메모 of a card with a document (v7 `.hd-memo`): dim while the
+  <!-- the header ✎ Memo of a card with a document (v7 `.hd-memo`): dim while the
        document has no memo (`.none`), bright once it has one. A click opens the newest memo in the document
        window, or writes a new one and opens it in its editor. A refused write, or memos that could not be read,
        show in the tooltip only. -->
@@ -32,7 +32,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.inspector.memo.${key}`
 
 const { latest, unread, busy, failure, open } = useMemo(() => props.target)
-// flowgate.v02test.0090: writing a first memo creates a document — the server's refusal of `project.document.create` turns the
+// writing a first memo creates a document — the server's refusal of `project.document.create` turns the
 // button off with its sentence (opening an existing memo only reads, so it stays on).
 const refusals = useDocumentRefusals()
 const refused = computed(() => (latest.value ? null : refusals.create.value))
@@ -51,7 +51,7 @@ function onClick() {
 </script>
 
 <style scoped>
-/* Drawn as the Frame's ✎ 메모 (InspectorHeader `.inspector-header-memo`, v7 `.hd-memo`). */
+/* Drawn as the Frame's ✎ Note (InspectorHeader `.inspector-header-memo`, v7 `.hd-memo`). */
 .inspector-memo {
   flex: 0 0 auto;
   height: 26px;
@@ -92,7 +92,7 @@ function onClick() {
   outline-offset: 1px;
 }
 
-/* 264px Inspector: the label folds to its glyph (as the Frame's ✎ 메모). */
+/* 264px Inspector: the label folds to its glyph (as the Frame's ✎ Note). */
 @container (max-width: 420px) {
   .inspector-memo-label {
     display: none;

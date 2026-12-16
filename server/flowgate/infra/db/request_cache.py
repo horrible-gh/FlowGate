@@ -1,7 +1,7 @@
 """Request-scoped read memoization + per-request query accounting.
 
 within a single request the same row is read repeatedly with the same
-parameters — ``users`` 3x, ``documents WHERE doc_id='…0010-AC'`` 3x, ``documents WHERE
+parameters — ``users`` 3x, ``documents WHERE doc_id=<approval document ID>`` 3x, ``documents WHERE
 group_id AND seq=7`` 3x, ``workflow_return_points WHERE group_id`` 2x, ``projects`` 2x,
 ``project_settings`` 2x. There is one cause: every service entry point queries on its own
 and none of them knows the others already read it.
@@ -9,8 +9,9 @@ and none of them knows the others already read it.
 Bolting another TTL cache onto this is the wrong answer. The 5-second TTL used by
 ``meta_cache`` / ``auth_cache`` is **time-based**, so it leaks at the second boundary, and
 widening coverage multiplies the "a read right after a write sees the old value" risk by
-the number of tables. That is why the review P3-1 named request scope — **it has no staleness
-risk in principle.** The cache is discarded wholesale at the request boundary, so its maximum lifetime is one request, and writes inside it are cleared by rule 2 below.
+the number of tables. A request-scoped cache avoids cross-request staleness.
+The cache is discarded at the request boundary, and writes invalidate it
+within the request (see rule 2 below).
 
 Policy
 ----
@@ -84,7 +85,7 @@ class RequestScope:
 
     @property
     def reads(self) -> int:
-        """Total reads this request asked for — the number NR0003 §1-2 could only estimate."""
+        """Total reads requested, including cache hits."""
         return self.queries + self.hits
 
     def summary(self) -> str:

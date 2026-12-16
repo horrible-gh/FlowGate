@@ -1,8 +1,8 @@
-"""Flow lines (F116-2): the lines of a definition, the join rule of a placement, the "continue the line" choice and the
+"""Flow lines: the lines of a definition, the join rule of a placement, the "continue the line" choice and the
 line pin.
 
 - ``lines_of(flow_id, record)``: the lines of a stored draft / revision (``line_model.compute`` with the Flow's stored
-  choices, pins and arrow connection order). The Canvas and the auto layout read them; a run never does (F116-3 will).
+  choices, pins and arrow connection order). The Canvas and the auto layout read them; workspace preparation reads the pinned line information.
 - ``require_join_rule``: called by ``graph_service.write_draft`` for the placement paths (a person's Canvas save, a
   chat's card placement). A new arrow that makes a plain card take arrows from two or more lines is refused (422
   ``graph_join_card_required``, "use a join card"). A violation the definition already had before this save, with no
@@ -11,8 +11,8 @@ line pin.
   (``target`` null: back to the arrow connected first). Lines not pinned are renumbered at once; pinned ones keep theirs.
   A change that would move a card that has started (it ran on its line's branch) to another line is refused (409
   ``graph_line_mainline_started``, nothing stored).
-- ``pin_line``: pins the line a card heads (its number never changes again). F116-3 calls it when it creates the line's
-  branch; nothing in F116-2 does.
+- ``pin_line``: pins the line a card heads (its number never changes again). Workspace preparation calls it when it creates the line's
+  branch.
 The same computation serves a Flow with or without a git repository (requirement 3.7).
 """
 from __future__ import annotations
@@ -176,7 +176,7 @@ def _require_started_cards_stay(flow_id: str, record: Optional[dict], source: st
 
 
 def pin_line(flow_id: str, node_key: str) -> Optional[int]:
-    """Inside the caller's Flow guard (F116-3, at the line's branch creation): pin the line ``node_key`` is on now, with
+    """Inside the caller's Flow guard (at the line's branch creation): pin the line ``node_key`` is on now, with
     ``node_key`` as its first card. Returns the pinned number (None: the card is on no line). Pinning again is a no-op."""
     lines = lines_of(flow_id, _definition(flow_id))
     number = lines.line_of.get(node_key)

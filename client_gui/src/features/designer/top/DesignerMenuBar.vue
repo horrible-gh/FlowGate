@@ -1,14 +1,14 @@
 <template>
-  <!-- flowgate.v02.0038 — Designer Menu Bar (0001-R §3): 파일 | 편집 | 실행 | View | Window | 도움말,
+  <!-- Designer Menu Bar: file | Edit | Run | View | Window | Help,
        no AI menu and no Save. A menu opens on click; while one is open, hovering another title
        switches to it. A choice, Escape or a press outside closes it. Arrow keys move between
        menus and items. Items emit commands (or the panel / tab / density / recent events) — the
        Shell connects what already has a target, the rest is the boundary for later Features.
-       No shortcut is shown next to any item. the earlier change the earlier implementation / v02.0043: item
+       No shortcut is shown next to any item. item
        availability follows the `targets` the Shell reports (Project context, chosen Group, open
        Flow — designerTop.ts isMenuCommandEnabled / isSubmenuEnabled); the Window menu, Help and
-       the menu titles themselves always open. flowgate.v02.0059 T#2: 편집 › 정렬 / 배치 is a submenu of the
-       six 정렬 and two 균등 분배 commands (the Toolbar's 정렬 / 배치 ▾ lists the same); each needs enough
+       the menu titles themselves always open. Edit › Sort / Placement is a submenu of the
+       six Sort and two Distribute evenly commands (the Toolbar's Sort / Layout ▾ lists the same); each needs enough
        selected cards (`targets.selectedCount`) and is shown unavailable otherwise.
        the Run menu follows the open Flow's run phase (`runPhase`) as the Toolbar does. -->
   <nav

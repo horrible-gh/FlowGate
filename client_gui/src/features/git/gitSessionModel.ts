@@ -19,13 +19,13 @@ import type {
   GitWindowDescriptor,
 } from './types'
 
-// Same short polling cadence as the Conversation part's AI-run polling (0033-D §4.3).
+// Same short polling cadence as the Conversation part's AI-run polling.
 export const GIT_POLL_MS = 2500
-// Files a card lists before "외 N개" (v7 mock-up: three).
+// Files a card lists before "N more items" (v7 mock-up: three).
 export const FILE_PREVIEW = 3
 export const REJECT_REASON_MAX = 4000
 
-/** General merge review states (0033-D §3.7). Anything else on a conflict row is not a review. */
+/** General merge review states. Anything else on a conflict row is not a review. */
 export const REVIEW_STATES: readonly string[] = ['resolved_pending_review', 're_review', 'applying', 'reconciling']
 export const POLLED_REVIEW_STATES: readonly string[] = ['applying', 'reconciling']
 export const APPROVE_TERMINAL: readonly string[] = ['completed', 'merged', 'pushed', 'already_applied']
@@ -34,7 +34,7 @@ export const FINALIZE_ACTIONS: readonly GitFinalizeAction[] = ['merge', 'merge_o
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 
-/** The group-scoped card of the active Flow, at most one (0033-D §3.2–§3.4, §3.7). */
+/** The group-scoped card of the active Flow, at most one. */
 export type GitGroupCard = 'conflict' | 'ai' | 'review' | 'unsupported' | 'hold' | null
 
 export interface GitHoldView {
@@ -92,7 +92,7 @@ export interface GitState {
   fileStatus: Record<string, GitFileLetter | null>
   // The one action in flight (every action button is disabled meanwhile).
   busy: string | null
-  // A 403 on an action: every action stays disabled (0033-D §4.5).
+  // A 403 on an action: every action stays disabled.
   forbidden: boolean
   notices: Partial<Record<GitCardKey, GitNotice>>
   commitMessage: string
@@ -100,11 +100,11 @@ export interface GitState {
   rejectReason: string
   pushFailure: GitPushFailure | null
   windows: GitWindowDescriptor[]
-  // flowgate.v02gui.0004 — the AI the last [AI 해결] of this session pinned (null = server default).
+  // the AI the last [AI 해결] of this session pinned (null = server default).
   aiProviderId: string | null
   // How the last AI run on the open conflict ended while markers remained (null = none / gone).
   aiOutcome: GitAiOutcome | null
-  // flowgate.v02test.0068: the Flow's open Git session as its worktree status names it (adoptOpenSession); null = none.
+  // the Flow's open Git session as its worktree status names it (adoptOpenSession); null = none.
   openSession: GitOpenSession | null
 }
 
@@ -115,7 +115,7 @@ export interface GitOpenSession {
   kind: string
 }
 
-/** Session kinds whose conflict the conflict card resolves with no git/status row of its own: 받아오기 only. A merge
+/** Session kinds whose conflict the conflict card resolves with no git/status row of its own: Fetch only. A merge
  *  session always has its row (the group status), and a TR / branch / card merge is handled elsewhere. */
 export const ADOPTED_SESSION_KINDS: readonly string[] = ['group_update']
 
@@ -163,13 +163,13 @@ export interface GitSession {
   abortForReapproval(): Promise<boolean>
   abortMerge(): Promise<void>
   /**
-   * flowgate.v02test.0068: aborts the Flow's open Git session that no card shows (git/status has no conflict row for it —
+   * aborts the Flow's open Git session that no card shows (git/status has no conflict row for it —
    * a branch merge, a graph attempt merge …), the one worktree status names with `session_open`. null = the server closed
    * it; otherwise why not (the code, and git's own reason line when it gave one). Both status reads follow.
    */
   abortOpenSession(target: ForceCleanupTarget): Promise<{ code: string; reason: string | null } | null>
   /**
-   * flowgate.v02test.0068: the open session worktree status names for the shown Flow (null = none). A 받아오기 conflict
+   * the open session worktree status names for the shown Flow (null = none). A Fetch conflict
    * session git/status gave no conflict row for is shown by the conflict card all the same, so it can always be
    * resolved or aborted there; git/status is read again when that changes the card.
    */
@@ -181,7 +181,7 @@ export interface GitSession {
    */
   forceCleanupPreview(target?: ForceCleanupTarget): Promise<GitForceCleanupPreview | null>
   forceCleanup(target?: ForceCleanupTarget): Promise<GitForceCleanupResult | null>
-  /** The open sessions marked "정리 실패" (administrators only; [] for anyone else or when the read fails). */
+  /** The open sessions marked "Cleanup failed" (administrators only; [] for anyone else or when the read fails). */
   loadAbortFailures(): Promise<GitAbortFailureSession[]>
   cancelAi(): Promise<void>
   approve(): Promise<void>
@@ -193,7 +193,7 @@ export interface GitSession {
   setCommitMessage(message: string): void
   commit(): Promise<void>
   revertAll(): Promise<void>
-  /** Asks the server for the A/D/M letter of tracked rows actually drawn (0033-D §3.5). */
+  /** Asks the server for the A/D/M letter of tracked rows actually drawn. */
   ensureFileStatus(paths: readonly string[]): void
   loadConflicts(): Promise<void>
 
@@ -220,7 +220,7 @@ export interface GitApproveAttempt {
   attempt: { mergeId: number; fingerprint: string; id: string } | null
 }
 
-/** A conflict resolver run owns the group. Exported: the Flow tabs judge 「AI 해결 중」 by this same rule (v02test.0066 #36-1). */
+/** A conflict resolver run owns the group. Exported: the Flow tabs judge 「AI 해결 중」 by this same rule. */
 export const isResolving = (ai: FlowAiActivity | null): boolean => !!ai?.active && ai.actionScope === 'resolve_conflict'
 
 // the AI last pinned for a conflict in a project, kept in this browser so

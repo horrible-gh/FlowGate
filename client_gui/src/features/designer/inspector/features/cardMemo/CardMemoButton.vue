@@ -1,5 +1,5 @@
 <template>
-  <!-- flowgate.v02.0056 (0017-CH) — the header ✎ 메모 of a Graph card: opens a new card memo window (what the
+  <!-- the header ✎ Memo of a Graph card: opens a new card memo window (what the
        documents tab's memo [+] did). A card not stored yet, or a read-only view, keeps the button disabled with the
        reason as its tooltip.
        the memo windows are not drawn here (the header goes with the selection) but by the Frame's
@@ -53,7 +53,7 @@ function openNew() {
 </script>
 
 <style scoped>
-/* Drawn as the Frame's ✎ 메모 (InspectorHeader `.inspector-header-memo`, v7 `.hd-memo`). */
+/* Drawn as the Frame's ✎ Note (InspectorHeader `.inspector-header-memo`, v7 `.hd-memo`). */
 .inspector-card-memo-button {
   flex: 0 0 auto;
   height: 26px;
@@ -85,7 +85,7 @@ function openNew() {
   outline-offset: 1px;
 }
 
-/* 264px Inspector: the label folds to its glyph (as the Frame's ✎ 메모). */
+/* 264px Inspector: the label folds to its glyph (as the Frame's ✎ Note). */
 @container (max-width: 420px) {
   .inspector-card-memo-button-label {
     display: none;

@@ -10,7 +10,7 @@ Two facts shape this module:
   succeeds — never mid-turn. Until then the live run's ``register_errors`` list is the SSOT;
 * ``axes_all_mismatches`` is stored as serialized JSON TEXT, the same convention the other
   array columns in this schema use, so no dialect gets a different meaning out of it. The
-  guarantees DB0011 wanted from JSONB (non-empty array, allowed members only, first element
+  validation rules (non-empty array, allowed members only, first element
   equal to ``axis_first_mismatch``) are enforced here, on every dialect, by :func:`_validate`.
 """
 from __future__ import annotations
@@ -68,8 +68,8 @@ def _validate(row: dict) -> None:
             raise RegisterFailureError("an unclassified legacy row cannot carry axes")
         return
 
-    # Everything below is what DB0011 wanted JSONB to guarantee, restated so that SQLite
-    # and MySQL enforce it too.
+    # These JSON validation rules are enforced in the application so that SQLite
+    # and MySQL enforce the same constraints.
     if axis not in AXES:
         raise RegisterFailureError(f"axis_first_mismatch must be one of {AXES}")
     if not isinstance(axes, (list, tuple)) or not axes:

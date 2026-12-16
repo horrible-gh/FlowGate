@@ -189,7 +189,7 @@ class Tr2Save:
     def precheck(self, doc):
         if not doc or doc.get("type_code") != tr2.TR2_TYPE_CODE:
             raise tr2.Tr2ValidationError("tr2_workflow_conflict", "doc_id")
-        # F99-5: every TR2 create/save/restore lands here; TR2 is read-only now.
+        # every TR2 create/save/restore lands here; TR2 is read-only now.
         from flowgate.delivery.report.tr2 import retirement
         if retirement.is_retired():
             retirement.refuse("document")

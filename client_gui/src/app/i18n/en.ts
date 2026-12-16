@@ -54,7 +54,7 @@ export default {
     "test_upload": "Upload a recording",
     "test_no_file": "No file selected"
   },
-  taskbar: {"label": "Taskbar", "menu": "Menu", "more": "Show {count} more minimized windows", "theme": "Theme", "theme_hint": "Choose the look of the taskbar, menu and window title bars.", "style": "Taskbar style", "screen": "Screen", "theme_window": "My settings · Theme", "group_ai": "My AI management", "group_settings": "My settings", "preferences": "Preferences", "preferences_desc": "Font size · tab visibility · layout density", "my_ai": "My AI", "my_ai_desc": "Default AI · order · add", "my_ai_window": "AI management · My AI", "question_policy": "Question policy", "question_policy_desc": "When the AI should ask me", "question_policy_window": "AI management · Question policy", "agents": "Agents", "agents_desc": "My agents · register", "account": "Account", "account_window": "My settings · Account", "account_desc": "Sign-in details and display language", "agents_window": "My settings · Agents", "security": "Security", "security_desc": "Password · signed-in sessions", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "Modern", "style_dock": "Dock", "style_classic": "Classic", "security_window": "My settings · Security", "pin_project": "Open project", "pin_attachments": "Attachments", "pin_terminal": "Terminal", "pin_files": "Files", "pin_git": "Git", "pin_search": "Search"},
+  taskbar: {"label": "Taskbar", "menu": "Menu", "more": "Show {count} more minimized windows", "theme": "Theme", "theme_hint": "Choose the look of the taskbar, menu and window title bars.", "style": "Taskbar style", "screen": "Screen", "theme_window": "My settings · Theme", "group_ai": "My AI management", "group_settings": "My settings", "group_cards": "My card management", "card_run": "Run time", "card_run_desc": "Run limit · verification · code run · manual check", "card_counts": "Counts", "card_counts_desc": "Verification · manual check · restart · repeat limit", "preferences": "Preferences", "preferences_desc": "Font size · tab visibility · layout density", "my_ai": "My AI", "my_ai_desc": "Default AI · order · add", "my_ai_window": "AI management · My AI", "question_policy": "Question policy", "question_policy_desc": "When the AI should ask me", "question_policy_window": "AI management · Question policy", "agents": "Agents", "agents_desc": "My agents · register", "account": "Account", "account_window": "My settings · Account", "account_desc": "Sign-in details and display language", "agents_window": "My settings · Agents", "security": "Security", "security_desc": "Password · signed-in sessions", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "Modern", "style_dock": "Dock", "style_classic": "Classic", "security_window": "My settings · Security", "pin_project": "Open project", "pin_attachments": "Attachments", "pin_terminal": "Terminal", "pin_files": "Files", "pin_git": "Git", "pin_search": "Search"},
   agent_capacity: {"label": "Maximum concurrent jobs", "running": "Running now", "summary": "Running {running} / maximum {max}", "queued": "Queued {count}", "invalid": "Enter an integer from 1 to 32.", "hint": "Includes chats and card jobs. Additional jobs wait in order.", "lowered": "Running jobs finish normally. New jobs start once the count falls below the new limit.", "cli_missing": "AI CLI not found on this PC. It cannot receive CLI jobs.", "connect": "Connection", "token_hint": "Registration tokens last 10 minutes. Issuing a new token invalidates the previous token.", "waiting": "Waiting for the Agent · checking every 5 seconds", "enable_first": "Enable and save the Agent to issue a registration token.", "enabled": "Enabled", "workdir_hint": "Without it the Agent cannot receive jobs. Choose where job folders are created on the Agent PC, e.g. /data/flowgate or C:\\flowgate.", "sec_basic": "Basics", "sec_run": "Execution", "sec_workdir": "Job folders", "create_sub": "Only a name is required. You can change the rest later.", "not_connected": "Not connected to a PC yet", "enabled_on": "When on, this Agent receives jobs.", "enabled_off": "Receives no jobs.", "unit_jobs": "jobs", "running_now": "{running} running now", "queued_now": "{count} queued", "workdir_label": "Job folder location", "workdir_preview": "Each job gets a new folder: {path}", "cleanup_on": "Delete the folder {hours} hours after the job ends (1–720).", "cleanup_off": "When off, job folders are kept.", "cli_missing_detail": "AI CLI was not found on this PC, so it cannot receive jobs. Once installed, jobs start arriving from the next connection.", "token_title": "Registration token", "token_until": "Valid until {at}", "no_token": "No token · valid for 10 minutes", "no_token_hint": "The dialog was closed or the token expired after 10 minutes. Issue a new one; there is no need to delete and register again.", "no_changes": "No changes", "changes": "{count} unsaved changes", "changes_one": "1 unsaved change", "workdir_shared": "All jobs currently share one folder: {path}. Edit this field and save to give each job its own folder."},
   // 0060: the App Shell's one banner while the server is unreachable (shared/connectionStatus).
   connection_banner: {"reconnecting": "Connection to the server lost · reconnecting automatically…", "hint": "Lists and chats come back on their own once connected, and unsent messages are sent again.", "unknown_error": "An unknown error occurred", "reload": "Reload"},
@@ -66,7 +66,7 @@ export default {
     pending_n: '{n} waiting for approval',
     target: 'Target: {title}',
     by_ai: 'Requested by {name}',
-    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    // the name of an approved request goes to its file in the attachment window.
     open_in_window: 'Show in the attachment window: {name}',
     tab_pending: '{n} waiting',
     tab_section: '{n} AI attachment requests waiting',
@@ -147,7 +147,8 @@ export default {
       project_hint: 'Empty items follow the system value (shown dimmed in the field).',
       fields: {
         max_file_bytes: 'Max size per file',
-        max_attachments_per_doc: 'Max attachments per document',
+        max_attachments_per_doc: 'Max attachments per document · Flow',
+        max_test_evidence_per_card: 'Max test evidence files per card',
         max_pending_per_target: 'Max waiting requests per card',
         max_requests_per_run: 'Max requests per AI run',
         max_pending_bytes_per_project: 'Total size of waiting requests per project',
@@ -164,9 +165,7 @@ export default {
       no_block: 'Block none',
       none: 'none',
       inherit_all: 'Use system values for all',
-      required: 'Enter {name}.',
-      integer: '{name} must be a whole number.',
-      out_of_range: '{name} is out of the allowed range.',
+      reset_inherit: 'Back to the system value',
       expand: 'Expand ▾',
       collapse: 'Collapse ▴',
       project_overrides: 'Per-project overrides',
@@ -174,6 +173,72 @@ export default {
       projects_failed: 'Could not load the project list.',
       load_failed: 'Could not load the settings.',
       save_failed: 'Could not save the settings.',
+    },
+  },
+  evidence_delete: {
+    title: 'AI evidence delete requests',
+    pending_n: '{n} waiting for deletion',
+    card: 'Card: {name}',
+    case: 'Case: {id}',
+    case_attempt: 'Case: {id} · attempt {n}',
+    by_ai: 'Requested by {name}',
+    note: 'AI note: {note}',
+    in_report: 'Used in report',
+    in_report_hint: 'Files used in the report cannot be deleted',
+    in_report_warn: 'This file is used in the test report and cannot be deleted. Close it with "Reject".',
+    confirm_one: 'Delete this file?',
+    status: {
+      pending: 'Waiting for deletion',
+      deleting: 'Processing',
+      deleted: 'Deleted',
+      skipped: 'Skipped',
+      rejected: 'Rejected',
+      expired: 'Retention expired',
+      failed: 'Failed',
+    },
+    skipped: {
+      evidence_in_report: 'Skipped because the file is used in the test report.',
+      evidence_not_found: 'The file had already been deleted.',
+    },
+    actions: {
+      preview: 'Preview',
+      hide_preview: 'Close preview',
+      download: 'Download',
+      reject: 'Reject',
+      delete: 'Delete',
+      cancel: 'Cancel',
+    },
+    bulk: {
+      select_all: 'Select all',
+      select_one: 'Select {name}',
+      reject_all: 'Reject all ({n})',
+      delete_all: 'Delete all ({n})',
+      reject_selected: 'Reject selected ({n})',
+      delete_selected: 'Delete selected ({n})',
+      excluded: 'Excluding {n} used in report',
+      delete_confirm: 'Delete {n} files? Deleted evidence cannot be restored. The test report will be rebuilt automatically.',
+      result_deleted: '{n} deleted',
+      result_rejected: '{n} rejected',
+      result_skipped: '{n} skipped',
+      result_failed: '{n} failed',
+      progress_delete: 'Deleting {n}/{total}',
+      progress_reject: 'Rejecting {n}/{total}',
+      unconfirmed: 'Could not confirm the result. Please check the list again.',
+    },
+    preview: {
+      loading: 'Loading…',
+      failed: 'Could not load the preview.',
+      binary: 'This file cannot be shown here. Download it to check.',
+    },
+    errors: {
+      in_report: 'This file is used in the test report and cannot be deleted.',
+      already_decided: 'This request has already been handled.',
+      forbidden: 'You do not have permission to handle this request.',
+      closed: 'This request is already closed.',
+      invalid: 'The request is not valid.',
+      server: 'The server could not process it.',
+      network: 'Could not connect to the server.',
+      other: 'Could not process it.',
     },
   },
   agent_screen: {
@@ -206,7 +271,7 @@ export default {
     no_role_group: "No AI role group yet.",
     create_role_group: "Create AI role group",
     role_lookup_missing: "Could not find the AI role group. Refresh to try again.",
-    // F90-50: whose AI group (shared = an administrator's, mine = the viewer's own).
+    // whose AI group (shared = an administrator's, mine = the viewer's own).
     owner_scope: "Whose group",
     owner_system: "Shared group",
     owner_user: "My group",
@@ -436,12 +501,12 @@ export default {
     panel_empty: 'Not connected yet. A follow-up task will fill this with real data.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the join card's name (the `lines` messages are in en/designer.ts).
+  // the join card's name (the `lines` messages are in en/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,
   ...documentWindow,
-  // ~F05 — Project open / create Dialog, list and row.
+  // Project open / create Dialog, list and row.
   project: {
     dialog: {
       title: 'Open project',
@@ -496,7 +561,7 @@ export default {
     body: 'There is no v0.2 screen for {path}.',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (mockup 11~14).
+  // Settings.
   settings: {
     ...settingsBase,
     ...settingsSystem,

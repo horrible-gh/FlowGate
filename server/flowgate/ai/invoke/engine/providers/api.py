@@ -132,7 +132,7 @@ def _resolve_agent_api_base(
 
 
 def _sanitize_diagnostic_base(url: Optional[str]) -> Optional[str]:
-    """Strip a live `api_base_url` down to a safe diagnostic snapshot (DB0005 2, 3.3, 5-5).
+    """Strip a live `api_base_url` down to a safe diagnostic snapshot.
 
     `operator_api_base`/`transport_api_base` store what this returns, never the raw
     value: run["api_base_url"] is browser/operator-supplied and unvalidated end to end
@@ -190,13 +190,8 @@ def _resolve_transport_api_base(run: dict) -> str:
     address can be computed at all is there truly nothing safer to fall back to than
     returning the operator base unchanged.
 
-    (self-review): "no safe address at all" has two causes, not one. The
-    operator base itself failing to parse is the expected one. The other is a
-    `FLOWGATE_PORT` that is not a usable port number, reachable only when the operator
-    origin also carries no explicit port -- and only on a server whose own listen-port
-    setting is unreadable, which is why both keep the single `operator_base_unsafe`
-    name rather than splitting into a fourth kind. Both are pinned by tests in
-    `tests/test_transport_api_base_0505.py`.
+    ``operator_base_unsafe`` covers an unparseable operator base and a missing
+    operator port when the server's configured port is also unusable.
     """
     cached = run.get("_transport_api_base_resolved")
     if cached:
@@ -443,7 +438,7 @@ class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 def public_http_post(url: str, headers: dict, body: dict, timeout: Optional[float], handle=None) -> dict:
-    """F130: the wire of a personal local API connection (a user's own API AI this server
+    """the wire of a personal local API connection (a user's own API AI this server
     calls). Same answer and errors as ``_http_post_json``, but only public addresses are
     connected to, no redirect is followed and no environment proxy is used; a refused
     address ends as ``URLError`` whose reason is ``endpoint_guard.BlockedAddressError``."""
@@ -510,7 +505,7 @@ def _http_error_body(exc: urllib.error.HTTPError) -> str:
 
 
 def classify_http_error(exc: BaseException) -> Optional[str]:
-    """Map an HTTP error status to a user-facing probe cause (F130 FR-3), or None.
+    """Map an HTTP error status to a user-facing probe cause, or None.
 
     401/403 → the key; 429 → rate limit; 404 → the model when the provider's error names it
     (OpenAI `model_not_found`, Anthropic `model: ...`, Gemini `models/... is not found`),
@@ -636,7 +631,7 @@ def probe_api_completion(
         if isinstance(exc, RemoteApiError):
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=str(exc))
         if is_blocked_address_error(exc):
-            # F130: a personal local API address that is not public; nothing was sent.
+            # a personal local API address that is not public; nothing was sent.
             from flowgate.ai.providers.endpoint_guard import CODE_BLOCKED
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=CODE_BLOCKED)
         if _is_timeout_error(exc):

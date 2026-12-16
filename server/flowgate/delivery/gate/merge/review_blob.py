@@ -151,7 +151,7 @@ def read_group_file_diff(
         base_branch, merge_base = _compare_base_merge_base(base_root, base_ref, commit)
         floor = {"work_base_ref": resolve_group_work_base_ref(project_id, group_id, config=cfg)}
     else:
-        # #1 / the earlier implementation: in lockstep with _group_diff_context -- the group's
+        # #1 / in lockstep with _group_diff_context -- the group's
         # own work base, measured from its recorded floor.
         base_branch = resolve_group_work_base_ref(project_id, group_id, config=cfg) or "main"
         floor = resolve_scope_floor(project_id, group_id, base_root, config=cfg, head=commit)

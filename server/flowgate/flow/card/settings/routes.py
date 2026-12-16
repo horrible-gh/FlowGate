@@ -4,10 +4,11 @@ context like the Graph routes; same envelope, user JWT only, RBAC read / write.
     GET   /api/v1/flows/{flow_id}/nodes/{node_key}/settings    the card's settings (value · default · choices)
     PATCH /api/v1/flows/{flow_id}/nodes/{node_key}/settings    {"field": <name>, "value": <value | null>}
 
-A PATCH changes exactly one value and answers the card's settings as they are now (null = default).
+A PATCH changes exactly one value and answers the card's settings as they are now (null = default; a time field:
+the requester's own default written again with ``source`` default).
 ``{"field": "hold", "value": true | false | null}`` sets / releases the card's Hold (``settings.write``).
 
-    POST   /api/v1/flows/{flow_id}/nodes/{node_key}/discard    {"reason": <text | null>}   F137: discard the card
+    POST   /api/v1/flows/{flow_id}/nodes/{node_key}/discard    {"reason": <text | null>}   discard the card
     DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/discard                                cancel the discard
 (``flowgate.flow.graph.run.discard``) — both answer ``{flow_id, node_key, changed, discarded, discard_reason}``.
 ``GET ...?refresh_merge_targets=true`` judges a check card's merge target candidates again instead
@@ -15,8 +16,9 @@ of reading their cache (a read option only: nothing is written).
 ``PATCH ...?keep_merge_targets=true`` omits the target view only for an unrelated
 check setting and answers ``merge_targets_kept: true``. Without that opt-in the full response is unchanged.
 
-    GET   /api/v1/me/card-run-defaults    the caller's own card run time defaults (``run_defaults``)
-    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 when not an integer
+    GET   /api/v1/me/card-run-defaults    the caller's own card run time / count defaults (``run_defaults``)
+    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 not an integer / not a choice
+    POST  /api/v1/me/card-run-defaults/apply    my defaults to the values copied from them (``run_defaults_apply``)
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ _TRUE = {"1", "true", "yes"}
 
 
 def refresh_requested(request: Request) -> bool:
-    """flowgate.v02.0098 T#1: the GET's ``refresh_merge_targets`` read option (true / 1 / yes; anything else: off)."""
+    """The GET's ``refresh_merge_targets`` read option (true / 1 / yes; anything else: off)."""
     return str(request.query_params.get("refresh_merge_targets") or "").strip().lower() in _TRUE
 
 
@@ -60,7 +62,7 @@ def parse_change(body: Any) -> tuple[str, Any, list[dict]]:
 
 
 def parse_expected_version(body: Any) -> tuple[Optional[int], list[dict]]:
-    """flowgate.v02.0085 T#1: the optional ``expected_settings_version`` of a PATCH body - a whole number, never a
+    """The optional ``expected_settings_version`` of a PATCH body - a whole number, never a
     boolean. ``(version | None, errors)``."""
     if not isinstance(body, dict) or "expected_settings_version" not in body:
         return None, []
@@ -118,7 +120,7 @@ def patch_card_settings(flow_id: str, node_key: str, request: Request, body: Any
 
 
 def parse_discard(body: Any) -> tuple[Any, list[dict]]:
-    """F137: ``(reason, errors)`` of a discard body: nothing, or an object with an optional ``reason``."""
+    """``(reason, errors)`` of a discard body: nothing, or an object with an optional ``reason``."""
     if body is None:
         return None, []
     if not isinstance(body, dict):
@@ -163,5 +165,14 @@ def get_my_card_run_defaults(user=Depends(get_current_user)):
 def patch_my_card_run_defaults(body: Any = Body(default=None), user=Depends(get_current_user)):
     try:
         return run_defaults.patch(user["user_id"], body)
+    except run_defaults.InvalidDefault as exc:
+        return JSONResponse(status_code=422, content=exc.detail)
+
+
+@router.post("/me/card-run-defaults/apply")
+def apply_my_card_run_defaults(body: Any = Body(default=None), user=Depends(get_current_user)):
+    from flowgate.flow.card.settings import run_defaults_apply  # noqa: PLC0415
+    try:
+        return run_defaults_apply.apply(user["user_id"], body)
     except run_defaults.InvalidDefault as exc:
         return JSONResponse(status_code=422, content=exc.detail)

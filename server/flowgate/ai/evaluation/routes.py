@@ -4,8 +4,8 @@ An evaluation names a target AI and a judge AI. The judge prepares a real task i
 the target performs it, and the judge scores it per criterion with a review. An evaluation set
 fixes the task; a human review may be added to a completed evaluation.
 
-Evaluations and sets belong to no project (the discussion ): one list for every signed-in user on the
-AI 관리 screen, the same way the system AI they evaluate is shared.
+Evaluations and sets belong to no project: one list for every signed-in user on the
+AI management screen, the same way the system AI they evaluate is shared.
 
 Who may act follows the owner of the evaluated AI: a system AI's evaluation is run,
 cancelled and human-reviewed by an administrator (system.settings.manage) and read by everyone;

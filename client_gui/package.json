@@ -9,15 +9,13 @@
     "preview": "vite preview",
     "check:web-notices": "node scripts/check-web-notices.mjs",
     "verify:web-notices": "npm run build && npm run check:web-notices",
-    "capture:themes": "node tests/visual/themes/capture.mjs",
+    "capture:themes": "node selfcheck/themes/capture.mjs",
     "typecheck": "vue-tsc -b",
     "typecheck:app": "vue-tsc --noEmit --incremental false --composite false -p tsconfig.app.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:related": "vitest related --run",
-    "test:area": "node scripts/test-area.mjs",
-    "test:areas:check": "node scripts/test-area.mjs --check",
-    "test:area:unit": "node --test scripts/test-area-check.mjs"
+    "test:rules": "vitest run tests/architecture/testTree"
   },
   "dependencies": {
     "@vue-flow/core": "1.48.2",

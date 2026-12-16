@@ -283,7 +283,7 @@ def with_current_frontmatter(content, current_text):
 
 
 def with_scenario_contract(content, doc):
-    """F172-6: a TEST card's scenario line takes a specification only (``type_rules.card_scenario``), and the empty
+    """A TEST card's scenario line takes a specification only (``type_rules.card_scenario``), and the empty
     draft a placed card opens has no contract marker in its header. A chat save of that line declares
     ``test_contract_version: 2`` in a header that has no marker, so cases written as a specification are not refused as
     a legacy TS. A declared value is kept as sent."""

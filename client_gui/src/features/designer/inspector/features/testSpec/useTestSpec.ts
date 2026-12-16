@@ -6,7 +6,7 @@
 // read the view and the guard again — success or refusal (D#1 §7.3, §8.1). Whether they are possible also
 // reads the Flow's AI activity and the group's disposal (`group_disposed` of the document read). There is
 // no permission list on the client (D#1 §8.2): a 403 of the server disables both with its reason for this
-// document until another document is selected. ↗ 열기 opens the document in its window (openDocument).
+// document until another document is selected. ↗ Open opens the document in its window (openDocument).
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import {
   reviewActivityRead,
@@ -22,7 +22,8 @@ import {
   type TestSpecView,
 } from '@/features/document'
 import { cardDocumentContext, openDocument } from '../../openDocument'
-import type { InspectorTarget } from '../../inspectorTarget'
+import type { InspectorFlowWritable } from '../../inspectorHost'
+import { inspectorCardWorkReadOnly, type InspectorTarget } from '../../inspectorTarget'
 import {
   useInspectorResource,
   type InspectorEventMatch,
@@ -132,13 +133,14 @@ export interface TestSpecState {
   reload(): Promise<void>
 }
 
-export function useTestSpec(target: () => InspectorTarget | null, writing: () => boolean = () => false): TestSpecState {
+/** `writable`: the host's archive check a call waits for before it is sent (none = it is sent). */
+export function useTestSpec(target: () => InspectorTarget | null, writing: () => boolean = () => false, writable?: InspectorFlowWritable): TestSpecState {
   const scope = () => scopeOf(target())
   const docId = () => scope()?.docId ?? null
   // The matcher reads the view this resource holds, so a TSR also hears its TS's run frames.
   let resource: InspectorResource<TestSpecView> | null = null
   const resourceView = () => resource?.data.value ?? null
-  // F81: the run numbers count every run of the TS. The test view keeps the newest 30 only, so once its list is full the
+  // the run numbers count every run of the TS. The test view keeps the newest 30 only, so once its list is full the
   // whole order is read from the TS's document; it is kept while it still holds every listed run (a new run reads it again).
   let runOrder: { readonly tsDocId: string; readonly ids: readonly string[] } | null = null
   async function withRunOrder(view: TestSpecView): Promise<TestSpecView> {
@@ -161,7 +163,7 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
       const view = await testSpecRead(id)
       if (view.kind !== 'TSR' || !view.tsDocId) return withRunOrder(view)
       const ts = await testSpecRead(view.tsDocId)
-      // F81: the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
+      // the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
       return withRunOrder({ ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities, caseTimeouts: ts.caseTimeouts,
         runAvailable: view.runAvailable !== false && ts.runAvailable !== false, runBlockReason: view.runBlockReason ?? ts.runBlockReason ?? null,
         details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details })
@@ -205,7 +207,8 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   watch(() => view.value?.tsDocId ?? null, (id) => { if (id && id !== docId()) void guard.reload() })
 
   const availabilityInput = () => ({
-      readOnly: target()?.readOnly ?? null,
+      // the test card's view lock (testCardReadOnly in testCardSession.ts)
+      readOnly: inspectorCardWorkReadOnly(target()),
       // An unanswered guard read does not block: the server refuses on the same facts.
       groupDisposed: guard.data.value?.groupDisposed === true,
       aiRunning: guard.data.value?.aiRunning === true,
@@ -227,6 +230,10 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     failure.value = null
     let ok = false
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const flowId = target()?.flowId
+      const allowed = !writable || (!!flowId && writable(flowId))
+      if (allowed !== true && (!(await allowed) || docId() !== id)) return false
       try {
         await call()
         ok = true
@@ -258,9 +265,9 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   }
 
   function testSpecRunDisabledReasonForCase(operation: 'rerunCase' | 'resultEntry' = 'rerunCase'): string | null {
-    const input = { readOnly: target()?.readOnly ?? null, groupDisposed: guard.data.value?.groupDisposed === true,
+    const input = { readOnly: inspectorCardWorkReadOnly(target()), groupDisposed: guard.data.value?.groupDisposed === true,
       aiRunning: guard.data.value?.aiRunning === true, writing: writing(), denied: denied.value, busy: busy.value !== null,
-      // F81 (0001-R 3-3): an approved report locks no case. A case's run, result and evidence stay possible; the
+      // an approved report locks no case. A case's run, result and evidence stay possible; the
       // server sends the report approval back to working when the change alters its tally.
       view: view.value ? { ...view.value, kind: 'TSR', tsrReviewStatus: null,
         // Recording a result does not execute a command or require a working folder.

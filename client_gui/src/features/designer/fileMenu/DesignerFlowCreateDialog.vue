@@ -17,7 +17,7 @@
     <template #default>
       <Alert v-if="submitError" :id="errorId" tone="danger" class="dfm-alert" data-test="designer-flow-create-error">{{ submitErrorText }}</Alert>
       <form ref="formElement" class="dfm-form" data-test="designer-flow-create" @submit.prevent="submit">
-        <!-- F150 작업 C: another Project re-reads the Group and base-branch lists (the watch on projectId below). -->
+        <!-- another Project re-reads the Group and base-branch lists (the watch on projectId below). -->
         <div class="dfm-field">
           <label class="dfm-label" for="dfc-project">{{ t('gui.designer.file_menu.project') }}</label>
           <div class="dfm-control" :class="{ 'is-disabled': projectLocked }">
@@ -165,9 +165,8 @@ const props = defineProps<{
   /** Group preselected when the dialog opens (the Explorer's chosen Group / the active Flow's). */
   groupId?: string | null
   /**
-   * F157-2: the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
-   * false (Vue boolean prop casting): only the desktop Shell passes true, the mobile picker (MobileFlowPicker.vue)
-   * does not.
+   * the server creates the Flow with its requirement start card (`createFlow` `withRequirement`). Absent =
+   * false (Vue boolean prop casting): the desktop Shell and the mobile picker (MobileFlowPicker.vue) pass true.
    */
   withRequirement?: boolean
 }>()
@@ -175,13 +174,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   created: [flow: DesignerCreatedFlow]
-  /** F150 작업 C: the 「프로젝트」 field changed; the Flow is created in the `projectId` the Shell gives back. */
+  /** the 「Project」 field changed; the Flow is created in the `projectId` the Shell gives back. */
   'update:projectId': [projectId: string]
 }>()
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
-// F150 작업 C: the 「프로젝트」 field — the open Projects (the dialog's own first if it is not among them).
+// the 「Project」 field — the open Projects (the dialog's own first if it is not among them).
 const projectOptions = computed<SelectOption[]>(() => {
   const ids = projectStore.openProjectIds
   const pid = props.projectId
@@ -447,7 +446,7 @@ watch(
     if (opening || projectChanged) {
       groupId.value = props.groupId ?? ''
       groupPicked.value = false
-      // F150 작업 C: another Project starts from its own default base branch.
+      // another Project starts from its own default base branch.
       workBaseRef.value = ''
       selectedOnce = false
     }
@@ -464,7 +463,7 @@ watch(
 )
 
 // Shell assigns open before groupId, so observe the calling Group separately.
-// T / the earlier implementation: keep sync timing without restarting loads.
+// T / keep sync timing without restarting loads.
 watch(() => props.groupId, next => {
   if (!props.open || groupPicked.value) return
   groupId.value = next ?? ''

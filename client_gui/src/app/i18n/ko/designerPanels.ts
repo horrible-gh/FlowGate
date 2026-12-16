@@ -2,8 +2,8 @@
 import { PRODUCT_NAME } from '../../../shared/productName.ts'
 
 export default {
-  // flowgate.v02.0036 — bottom Inspector Frame (0035 v7: header + tabs + Content area).
-  // flowgate.v02.0048 T#1: no placeholder line — a tab exists only with a registered feature.
+  // bottom Inspector Frame (0035 v7: header + tabs + Content area).
+  // no placeholder line — a tab exists only with a registered feature.
   inspector: {
     label: '인스펙터',
     tabs_label: '인스펙터 탭',
@@ -13,7 +13,7 @@ export default {
       ai: 'AI',
       qna: 'Q&A',
     },
-    // flowgate.v02.0048 T#1 — the target's states in the header and the common section states (parts).
+    // the target's states in the header and the common section states (parts).
     doc_status_label: '문서 상태',
     run_status_label: '실행 상태',
     review_status: {
@@ -21,11 +21,11 @@ export default {
       approved: '승인됨',
       rejected: '반려됨',
       revised: '수정됨',
-      // flowgate.v02.0052 묶음 A — the root workflow states, in plain words (never wf_*).
+      // the root workflow states, in plain words (never wf_*).
       wf_in_progress: '진행 중',
       wf_done: '완료',
     },
-    // flowgate.v02.0052 묶음 A — the Graph node run status (graph_node_runs.status) in plain words; an
+    // the Graph node run status (graph_node_runs.status) in plain words; an
     // unknown value shows as sent.
     run_status: {
       pending: '대기',
@@ -44,10 +44,10 @@ export default {
       error: '불러오지 못했습니다.',
       retry: '다시 시도',
       details: '상세 정보',
-      // flowgate.v02.0051 — a v7 item whose operation is not connected yet (shown, inactive).
+      // a v7 item whose operation is not connected yet (shown, inactive).
       disabled: '아직 지원하지 않는 동작입니다.',
     },
-    // flowgate.v02.0051 — the rest of the v7 header line, on every card.
+    // the rest of the v7 header line, on every card.
     header: {
       read_only: '읽기 전용',
       read_only_conflict: '소유권 충돌 — 읽기 전용',
@@ -57,36 +57,36 @@ export default {
       more: '더보기',
       copy_id: 'ID 복사',
       copied: 'ID 복사됨',
-      // flowgate.v02test.0077 — the card id chip (F74-1) and the bound document's own id in the ⋯ menu.
+      // the card id chip and the bound document's own id in the ⋯ menu.
       card_id_copy: '누르면 {id} 복사',
       card_id_copied: '복사됨',
       copy_doc_id: '문서 ID 복사',
       doc_id_copied: '문서 ID 복사됨',
       kind_bug: '버그',
-      // flowgate.v02.0052 묶음 A — the status pill tooltip: the server values behind the one label.
+      // the status pill tooltip: the server values behind the one label.
       state_tip: '문서 상태: {doc} / 실행 상태: {run}',
     },
-    // flowgate.v02.0051 — common display parts (parts/): slot line, 🛡 review badge, origin badge,
+    // common display parts (parts/): slot line, 🛡 review badge, origin badge,
     // lock line, run settings block.
     slot: {
       progress: '진행률',
-      // flowgate.v02.0053 T#5 — the document icon (and the line name) that opens the window.
+      // the document icon (and the line name) that opens the window.
       open: '열기',
-      // flowgate.v02.0053 T#3 — ✎ opens the document window straight in its editor.
+      // ✎ opens the document window straight in its editor.
       edit: '편집',
-      // flowgate.v02.0053 T#5 — the wording of a line without a document (0056 F1: drawn in the line).
+      // the wording of a line without a document (0056 F1: drawn in the line).
       none: '문서 없음',
-      // flowgate.v02.0056 F2-1 — who writes a card line (O2 0007-TR §4-3 `author`); only the instruction line's
+      // who writes a card line (O2 0007-TR §4-3 `author`); only the instruction line's
       // instruction_ai_or_human is drawn.
       author: {
         instruction_ai_or_human: '지시 AI 또는 사람',
       },
-      // flowgate.v02.0056 F1 — the history button of a document line: its 검수·반려 이력 window.
+      // the history button of a document line: its 검수·반려 이력 window.
       history: '검수·반려 이력',
       history_count: '검수·반려 이력 {n}건',
-      // flowgate.v02.0056 F2-2 — a card line's document without a body yet (O3 has_body), the row actions and the
+      // a card line's document without a body yet (O3 has_body), the row actions and the
       // history button's hover text with the AI review / rejection split.
-      // flowgate.v02.0070 T#4 (B4): drawn in the line, told from 문서 없음 (a document that has no body).
+      // drawn in the line, told from 문서 없음 (a document that has no body).
       blank: '본문 비어 있음',
       actions: {
         write: '작성',
@@ -110,7 +110,7 @@ export default {
     lock: {
       running: '실행 중',
     },
-    // flowgate.v02.0051 stage 2 — card parts: the "not connected" wording, slot buttons, the plain
+    // card parts: the "not connected" wording, slot buttons, the plain
     // document states, the run-card ⋯ items, and the bug kind in the header.
     unconnected: '아직 연결되지 않음',
     slot_state: {
@@ -128,27 +128,28 @@ export default {
       restart: '재시작',
       review_ai: '검수 AI',
       review_count: '검수 횟수',
-      // flowgate.v02test.0081: the time settings are kept in seconds and drawn as [number][unit ▾].
+      // the time settings are kept in seconds and drawn as [number][unit ▾].
       time_limit_sec: '실행 제한 시간',
-      // flowgate.v02test.0053 0003-T: the two 검증 options of a work card (실행 AI's advanced settings).
+      // the two 검증 options of a work card (실행 AI's advanced settings).
       verify_max_runs: '검증 최대 횟수',
       verify_run_sec: '검증 1회 시간',
-      // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
+      // a test card's time settings (the test run work AI's ⚙).
+      auto_case_timeout_sec: '코드 실행시간',
       ai_judge_mode: 'AI 판정',
-      ai_judge_run_sec: '1회 시간',
+      ai_judge_run_sec: '직접확인 시간',
       ai_judge_runs: '횟수',
-      // flowgate.v02test.0081: the [number][unit ▾] boxes (InspectorDurationInput).
+      // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: '시간', minute: '분', second: '초', part_hour: '{n}시간', part_minute: '{n}분', part_second: '{n}초', clamped_min: '최소값 {value}에 맞췄습니다', clamped_max: '최대값 {value}에 맞췄습니다', amount: '{label} 숫자', unit: '{label} 단위' },
       review_basis: '검수 기준',
-      // flowgate.v02.0053 T#7 — the 테스트 card's 시나리오 작성 block and a refused change's icon name.
+      // the 테스트 card's 시나리오 작성 block and a refused change's icon name.
       scenario_title: '시나리오 작성',
       writer_ai: '작성 AI',
       failed: '저장 실패',
     },
   },
-  // flowgate.v02.0038 — Designer top band (Header / Menu Bar / Toolbar).
-  // flowgate.v02.0105 T#3 / NR §4.1: Korean labels use 프로젝트 / 그룹 / 플로우; keys
-  // and Node wording stay as designed. No shortcut text on purpose (0007-T §7).
+  // Designer top band (Header / Menu Bar / Toolbar).
+  // Korean labels use 프로젝트 / 그룹 / 플로우; keys
+  // and Node wording stay as designed. No shortcut text on purpose.
   top: {
     menubar_label: '메뉴',
     toolbar_label: '도구 모음',
@@ -167,7 +168,7 @@ export default {
       },
       project_only: '현재 프로젝트 {name}의 작업입니다. 실행 숫자는 실행 중인 AI 작업만 셉니다.',
       empty_runs: '실행·대기·결과 회수 중인 작업이 없습니다.',
-      // flowgate.v02test.0042 — a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
+      // a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
       merge: {
         needs_choice: '‘{title}’ 카드 병합 충돌 — 선택 필요',
         failed: '‘{title}’ 카드 병합 실패 — 선택 필요',
@@ -176,7 +177,7 @@ export default {
         catching_up: '‘{title}’ 카드 병합 진행 중',
         open: '열기',
       },
-      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: '답변 중', starting: '답변 AI 시작 대기', retry_wait: '다시 시도 대기' },
       qa_open: '질문 문서 열기',
       empty_ai: 'AI 알림이 없습니다.',
@@ -286,7 +287,7 @@ export default {
     },
     panels: { left: '좌측 패널', right: '우측 도구 패널', inspector: 'Inspector', minimap: '미니맵' },
     tabs: { project: '프로젝트 탐색기', file: '파일 탐색기', palette: '팔레트', conversation: '대화', git: 'Git' },
-    // flowgate.v02.0059 T#2 — the 정렬 / 배치 commands (Edit menu submenu and Toolbar ▾).
+    // the 정렬 / 배치 commands (Edit menu submenu and Toolbar ▾).
     arrange: {
       'align-left': '왼쪽 정렬',
       'align-center': '가로 가운데 정렬',
@@ -309,7 +310,7 @@ export default {
       run_all: '전체 실행',
       validate: '검증',
       stop: '중지',
-      // flowgate.v02.0061 T#14 — 일시정지 / 재개 and the stopping placeholder of the run buttons.
+      // 일시정지 / 재개 and the stopping placeholder of the run buttons.
       pause: '일시정지',
       resume: '재개',
       stopping: '중지 중',
@@ -322,9 +323,9 @@ export default {
       zoom_preset: '확대/축소 비율 선택',
       density: '배치 밀도 — 카드를 끌어 옮기는 간격 (자율형: 간격 없음)',
     },
-    // flowgate.v02.0053 T#9 — the Toolbar's run dot (tooltip only) and a refused run's toast.
+    // the Toolbar's run dot (tooltip only) and a refused run's toast.
     run_status: { running: '실행 중', stopped: '멈춤', completed: '완료', paused: '일시정지', stopping: '중지 중', idle: '대기' },
-    // flowgate.v02.0061 T#14 — the run band: the command, why an idle run is idle, executions, waiting cards.
+    // the run band: the command, why an idle run is idle, executions, waiting cards.
     run_command: { step: '다음 단계', full: '전체 실행' },
     run_idle_reasons: {
       completed: '완료',
@@ -337,25 +338,25 @@ export default {
       merge_conflict: '병합 충돌',
       hold: 'Hold로 대기',
       step_done: '다음 단계 완료',
-      needs_intervention: '개입 필요',   // flowgate.v02.0124 T#2
+      needs_intervention: '개입 필요',
       waiting_confirm: '확인 대기',
     },
     run_executions: '실행 {running}/{limit}',
     run_completed_ack: '이미 완료된 실행이라 명령이 아무 작업도 하지 않았습니다. 새 구성을 확정하면 다시 실행할 수 있습니다.',
     run_requested: '요청 {n}',
     run_waiting_cards: '다음 카드 {n}개 대기',
-    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
     run_qa_responding: '실행 중 · Q 답변 중',
     run_qa_responders: 'Q 답변: {cards}',
     bell_ai_running: '플로우에서 AI 실행 중',
-    // flowgate.v02.0124 T#2 — a told wait: the other blocking cards, and how the first one is released.
+    // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '외 {n}개',
     run_wait_release: {
       new_submission: '해제: 문서 수정 후 새 제출',
       issuer_permission: '해제: 발행자 승인 권한 보완',
       memo_rereview: '카드에 개입 필요 상태가 기록되어 있습니다.',
     },
-    // flowgate.v02.0056 F2-1 — a stopped run with cards approved meanwhile (O1 0005-TR §4-2).
+    // a stopped run with cards approved meanwhile.
     run_pending: '멈춤 · 다음 카드 {n}개 대기',
     run_pending_keys: '다음으로 넘어갈 카드: {keys}',
     run_command_recovery: {
@@ -409,7 +410,7 @@ export default {
       flow_disposed: '폐기된 흐름은 실행할 수 없습니다.',
       flow_access_denied: '실행 권한이 없습니다.',
       graph_validation_failed: '카드 연결에 문제가 있어 실행할 수 없습니다.',
-      // flowgate.v02.0061 T#14 — used only when the server sent no message of its own.
+      // used only when the server sent no message of its own.
       run_in_progress: '이미 실행 중입니다.',
       graph_run_locked: '실행 중·일시정지·중지 중인 흐름은 편집할 수 없습니다.',
       graph_git_required: 'Git 통합이 필요한 작업입니다.',
@@ -418,7 +419,7 @@ export default {
       graph_time_machine_blocked: 'Graph Time Machine을 안전하게 실행할 수 없습니다.',
       graph_time_machine_in_progress: 'Graph Time Machine 작업이 끝나지 않았습니다.',
       graph_engine_owned: '이 흐름은 Graph 엔진이 담당합니다.',
-      // flowgate.v02.0156 T1 R2/R3/R4 — run preparation failures that used to reach the toast with no reason.
+      // run preparation failures that used to reach the toast with no reason.
       run_command_storage_unavailable: '브라우저 저장소를 사용할 수 없어 실행 요청을 기록하지 못했습니다. 저장소 사용을 허용하거나 새로고침한 뒤 다시 시도하세요.',
       run_command_record_corrupt: '이 흐름의 실행 요청 기록을 읽을 수 없습니다. 실행 요청 안내에서 기록을 정리한 뒤 다시 시도하세요.',
       run_command_mode_requires_void: '확인되지 않은 이전 실행 요청과 실행 방식이 다릅니다. 이전 요청을 확인한 뒤 다시 시도하세요.',
@@ -442,7 +443,7 @@ export default {
       },
     },
   },
-  // flowgate.v02.0043 — File menu dialogs (Group 열기… / Flow 열기… / 새 Group / 새 Flow).
+  // File menu dialogs (Group 열기… / Flow 열기… / 새 Group / 새 Flow).
   file_menu: {
     group_open_title: '그룹 열기',
     flow_open_title: '플로우 열기',
@@ -456,7 +457,7 @@ export default {
     base_branch: '베이스 브랜치',
     base_branch_required: '베이스 브랜치를 선택하세요.',
     base_branch_failed: '베이스 브랜치를 불러오지 못했습니다.',
-    // flowgate.v02gui.0020 — remote-only base branches in 새 플로우 (mock ①).
+    // remote-only base branches in 새 플로우 (mock ①).
     remote_group: '원격에만 있음',
     remote_needed: '가져오기 필요',
     remote_selected: '원격 브랜치입니다. 가져온 뒤에 플로우를 만들 수 있습니다.',

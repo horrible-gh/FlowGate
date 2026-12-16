@@ -38,9 +38,9 @@ ON_CONVERSATION_REPLY_APPENDED = "on_conversation_reply_appended"
 # to this port exactly once, before any schema validation; the handler answers the server
 # call context (or None).
 ACCEPT_CHAT_CALL = "accept_chat_call"
-# F175-2: the post-process recovery ends a chat run the user cancelled, before it releases the run's lease.
+# The post-process recovery ends a chat run the user cancelled, before it releases the run's lease.
 ON_CHAT_RUN_CANCEL_RECOVERED = "on_chat_run_cancel_recovered"
-# F175-3: admission asks between its long steps whether the chat press it admits was stopped.
+# Admission asks between its long steps whether the chat press it admits was stopped.
 CHAT_START_STOP_REQUESTED = "chat_start_stop_requested"
 
 HOOK_NAMES = (

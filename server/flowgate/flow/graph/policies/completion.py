@@ -31,7 +31,7 @@ class AllTargetsDone:
         active = state.has_active_attempts if has_active_attempts is None else has_active_attempts
         if active:
             return CompletionResult(False, "active_attempts")
-        discarded = getattr(state, "discarded", frozenset())           # F137: a discarded target is finished
+        discarded = getattr(state, "discarded", frozenset())           # A discarded target is finished
         if any(key not in discarded and (state.node(key) is None or state.node(key).status != "done")
                for key in targets):
             return CompletionResult(False, "targets_not_done")

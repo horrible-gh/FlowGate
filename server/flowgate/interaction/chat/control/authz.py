@@ -52,7 +52,7 @@ def from_run(run, flow_id):
     return authorize(token, flow_id, current)
 
 
-# ── the earlier change: callers that keep their token and run ──────────────
+# ── callers that keep their token and run ──────────────
 
 @dataclass(frozen=True)
 class Caller:

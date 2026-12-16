@@ -441,7 +441,7 @@ label.gx-chunk-label {
   border-top: 1px solid var(--fg2-line);
 }
 
-/* F91: phones and tablets (`data-device` other than desktop), PC unchanged. F91-17: inputs stay 44px; buttons get a 44px ::after. */
+/* Phones and tablets (`data-device` other than desktop), PC unchanged. Inputs stay 44px; buttons get a 44px ::after. */
 html[data-device]:not([data-device='desktop']) .gx-input,
 html[data-device]:not([data-device='desktop']) .gxc-row input,
 html[data-device]:not([data-device='desktop']) .gxc-row select,

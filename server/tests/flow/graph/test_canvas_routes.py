@@ -64,7 +64,9 @@ def test_canvas_draft_view_draws_the_draft_beside_the_revision(client, flow, adm
     assert draft["keys"]["b"] not in {node["node_key"] for node in latest["nodes"]}
 
 
-def test_canvas_latest_view_draws_a_newer_revision_than_the_one_the_run_holds(client, flow, admin_user):
+def test_canvas_latest_view_draws_a_newer_revision_than_the_one_the_run_holds(client, flow, admin_user, keep_saved_draft):
+    # An idle run takes a Canvas save at once; this case is a confirmed revision the run has not taken (a save
+    # whose adoption was refused), so here the save keeps its draft.
     first = flow_graph.linear(flow, admin_user, 1)
     run = flow_graph.start(flow, admin_user)
     record = definition_store.revision(flow["group_id"], first["revision_no"])

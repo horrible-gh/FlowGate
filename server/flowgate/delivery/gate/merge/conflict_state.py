@@ -35,7 +35,7 @@ TR_CONFLICT_REVIEW_RESOLVED = "resolved"
 GRAPH_ATTEMPT_ABORT_TRIGGER = "graph_attempt_abort"
 
 
-# F99-4: the context key of a conflict session the Graph Time Machine parked (= ``git_revert.CONTEXT_KEY``)
+# the context key of a conflict session the Graph Time Machine parked (= ``git_revert.CONTEXT_KEY``)
 GRAPH_TIME_MACHINE_KEY = "graph_time_machine"
 
 
@@ -205,7 +205,7 @@ def tr_conflict_review_file_diff(group_id: str, merge_id: int, path: str) -> dic
 
 
 def _line_session_root(session: dict, state: Optional[dict], project_id: str) -> Optional[Path]:
-    """F116-3: the worktree of the Flow line a ``graph_attempt_merge`` session merges into, or None (line 1, a session
+    """the worktree of the Flow line a ``graph_attempt_merge`` session merges into, or None (line 1, a session
     opened before lines: the group worktree). The context's ``line_branch`` must be a line branch of the group branch
     (``line_branch_name``: ``_02`` or ``fg/line/.../02``...); anything else is refused, never resolved in some other
     tree."""
@@ -307,7 +307,7 @@ def _resolver_run_provider(run_id: Optional[str]) -> tuple[Optional[str], Option
         return None, None
 
 
-# ── the earlier change the earlier implementation: abort unblocking ─────────────────────────────────────
+# ── abort unblocking ─────────────────────────────────────
 
 # The resolve refusal for a session whose workspace is no longer merging.
 MERGE_NOT_IN_PROGRESS = "merge_not_in_progress"

@@ -2,7 +2,7 @@
 // api.ts (and features/project for the read loaders); the session, the cards and whatever a
 // Tool Panel Container does with the part's events only ever see these shapes.
 //
-// Project / Base Git status itself is features/project's ProjectGitStatus (0033-D §4.2: no
+// Project / Base Git status itself is features/project's ProjectGitStatus (no
 // Git-only store); this file adds what the part derives from it and what only it owns.
 //
 // adds the Group worktree models (Worktree* / ManualMerge* / MergeResult* /
@@ -10,7 +10,7 @@
 // Base checkout card (GitBase*): 0066 D#2 §2-1.
 import type { GroupScopeFloor } from '@/features/project'
 
-/** Tool Panel tab badge (0033-D §3.8). One at a time: danger > progress > count. */
+/** Tool Panel tab badge. One at a time: danger > progress > count. */
 export interface GitBadge {
   tone: 'danger' | 'progress' | 'count'
   text: string
@@ -22,7 +22,7 @@ export type GitFileLetter = 'C' | 'A' | 'D' | 'M' | '?'
 // worktree: a Group worktree file, or a file of the target comparison list.
 export type GitFileOrigin = 'conflict' | 'dirty' | 'review' | 'worktree'
 
-/** `open-diff` intent (0033-D §4.7). The Center diff tab is a later group's. */
+/** `open-diff` intent. The Center diff tab is a later group's. */
 export interface GitDiffIntent {
   projectId: string
   // Conflict / AI / review files belong to that group; an uncommitted Base file to none.
@@ -42,7 +42,7 @@ export interface GitDiffIntent {
   compareBase?: string | null
 }
 
-/** `open-confirm-settings` intent (0033-D §4.8). */
+/** `open-confirm-settings` intent. */
 export interface GitConfirmSettingsIntent {
   projectId: string
   groupId: string
@@ -88,14 +88,14 @@ export interface GitConflictSession {
   // A TR revert / reapply session (server `kind` tr_revert / tr_reapply, `tr_conflict` set):
   // git/status sends no review_state for it, so this is what keeps it off the merge actions.
   trConflict: boolean
-  // flowgate.v02test.0042: a Graph card result's merge (server kind graph_attempt_merge): the card's '병합 · 충돌' tab
+  // a Graph card result's merge (server kind graph_attempt_merge): the card's 'merge · conflict' tab
   // handles it; this panel only points there. Absent = not one.
   graphMerge?: boolean
   files: GitConflictFile[]
   // the last failed abort / cleanup of this session as the server recorded it
   // (`abort_failure`), null when there is none. `reason` is git's own line.
   abortFailure?: GitAbortFailure | null
-  // flowgate.v02test.0068: the last AI resolver attempt that was refused or ended with conflicts left
+  // the last AI resolver attempt that was refused or ended with conflicts left
   // (`resolver_attempt`), null when there is none. Kept by the server, so it is still there after a tab switch.
   resolverAttempt?: GitResolverAttempt | null
   // (card B): files that the resolution carried along with the session's own (`companion_files`),
@@ -152,7 +152,7 @@ export interface GitForceCleanupResult {
   branchPreserved: boolean
 }
 
-/** One session of GET /projects/{pid}/git/merge-abort-failures (admin only): an open session marked "정리 실패". */
+/** One session of GET /projects/{pid}/git/merge-abort-failures (admin only): an open session marked "Cleanup failed". */
 export interface GitAbortFailureSession {
   mergeId: number
   groupId: string | null
@@ -253,7 +253,7 @@ export interface GitBaseRevertAllResult {
 
 // ── Remote-apply failure record (0033-D §3.6, G1) ──────────────────────────────────────
 
-/** A remote-apply request exactly as the part sent it, kept so `다시 반영` resends it. */
+/** A remote-apply request exactly as the part sent it, kept so `Apply again` resends it. */
 export type GitApplyRequest =
   | { kind: 'finalize'; groupId: string; action: GitFinalizeAction; targetBranch: string | null }
   | { kind: 'push'; projectId: string; branch: string | null }
@@ -297,10 +297,10 @@ export interface GitConnectForm {
 /** Values the connect window opens with — never the token. */
 export type GitConnectInitial = Omit<GitConnectForm, 'secret'>
 
-/** `provisioning` = only `저장소 준비 다시 시도` runs (the settings are already saved). */
+/** `provisioning` = only `Retry repository preparation` runs (the settings are already saved). */
 export type GitConnectBusy = 'idle' | 'testing' | 'connecting' | 'provisioning'
 
-/** The line beside `연결 테스트`. `messageKey` is a full i18n key. */
+/** The line beside `Connection test`. `messageKey` is a full i18n key. */
 export interface GitConnectTestState {
   ok: boolean
   messageKey: string
@@ -330,7 +330,7 @@ export interface GitConfigView {
   hasSecret: boolean
 }
 
-/** What `연결` saves: the window's values with Git turned on; nothing else is sent. */
+/** What `Connection` saves: the window's values with Git turned on; nothing else is sent. */
 export interface GitConfigSave {
   repoUrl: string
   provider: GitConnectProvider
@@ -386,7 +386,7 @@ export interface WorktreeErrorDetails {
   // Per-class counts (e.g. hidden / managed / excluded_new), numbers only, server keys.
   counts: Record<string, number>
   protectedUncommitted: number | null
-  // flowgate.v02test.0128: why a remote git command still failed after the server's own retries
+  // why a remote git command still failed after the server's own retries
   // (timeout / network / auth / ref_lock / unknown), beside a git_error.
   cause: string | null
 }
@@ -474,7 +474,7 @@ export interface WorktreeOwnership {
 export interface WorktreeBlocker {
   code: string
   operations: string[]
-  /** `session_open` only (flowgate.v02test.0068): the open session's kind (merge / group_update / tr_revert / …) and id. */
+  /** `session_open` only: the open session's kind (merge / group_update / tr_revert / …) and id. */
   sessionKind?: string | null
   mergeId?: number | null
 }
@@ -804,7 +804,7 @@ export interface WorktreeNotice {
   link?: 'unstage_all'
 }
 
-/** `git-center-diff-refresh` (worktree session → the panel's Center Diff, the earlier implementation): read the open group diff again, or close it. */
+/** `git-center-diff-refresh` (worktree session → the panel's Center Diff): read the open group diff again, or close it. */
 export interface GitCenterDiffRefresh {
   groupId: string
   // Close a diff opened from the target comparison list (compareBase set) instead of reading it.

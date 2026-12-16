@@ -60,7 +60,7 @@
       <p v-if="result.failure" class="run-result-issue" data-test="run-result-failure">
         <span class="run-result-label">{{ t('gui.runResult.label.reason') }}</span> {{ failureLine(tr, has, result) }}
       </p>
-      <!-- F138 TC4: a refused card AI's real cause — what was blocked, which AI (whose), what to do, its reason code. -->
+      <!-- a refused card AI's real cause — what was blocked, which AI (whose), what to do, its reason code. -->
       <div v-if="cause" class="run-result-cause" data-test="run-result-cause">
         <strong class="run-result-cause-title" data-test="run-result-cause-title">{{ cause.title }}</strong>
         <span v-if="cause.ai" class="run-result-cause-ai" data-test="run-result-cause-ai">{{ cause.ai }}</span>

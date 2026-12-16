@@ -15,7 +15,7 @@ hook and the Graph contact): the v0.2 writes the instruction's approved display 
 - the event names the system as the actor and the Graph run's issuer as ``requested_by`` only; no person is recorded as
   an approver, no ``transition_document_review``, no ``tr_commit_service.on_document_approved``, no ``after_review_decided``.
 
-(rej_01M6DQW6YF0SCQ5D P1): a TS instruction (a test card's) has an effect of its own the v0.1
+A TS instruction (a test card's) has an effect of its own the v0.1
 approval carried — the admission of its test run: its automated Cases' asset check, its run queued and its TSR opened
 (``spec_execution_service.admit_on_approval``). The v0.2 runs it here explicitly (``own_effects.run`` — the same TS effect a
 TS result's completion runs): in one transaction under the test admission lock, the approved display (the ``write``) and

@@ -23,8 +23,8 @@ LINE_FIELDS = ("slot", "doc_type", "doc_id", "revision_no", "status", "doc_revie
 # : why a card waits is an object on the run read (``stage_view.node_wait_reason``,
 # ``node_approval.intervention``); ``scalar_fields`` alone dropped it, so a chat could not tell why a card stopped.
 WAIT_REASON_FIELDS = ("code", "role", "stage", "seq", "detail")
-INTERVENTION_FIELDS = ("kind", "reason", "stop_detail")     # F98-4: stop_detail only when the loop told a cause
-# v02gui.0015 T2: the earlier attempts' uncommitted changes the card's attempt did not take (``uncarried_changes``).
+INTERVENTION_FIELDS = ("kind", "reason", "stop_detail")     # stop_detail only when the loop told a cause
+# the earlier attempts' uncommitted changes the card's attempt did not take (``uncarried_changes``).
 UNCARRIED_FIELDS = ("attempts", "files", "unknown")
 
 
@@ -89,7 +89,7 @@ def _read(scope, group, resource, view):
         payload = run_service.get_run(row["run_id"])["run"] if row else None
         return {**meta, "run": run_view(payload, scope, allowed)}
     if resource == "context":
-        # F164-2: the same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
+        # The same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
         return context.build(scope, group, snap, allowed, _canvas_raw(scope, group, snap, allowed, view), meta)
     meta["flow"] = {key: group.get(key) for key in
                     ("title", "module", "status", "created_at", "updated_at")}
