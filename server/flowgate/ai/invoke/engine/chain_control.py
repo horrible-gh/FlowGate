@@ -31,9 +31,7 @@ from flowgate.ai.invoke.engine.runtime import (
 # `diagnostics._run_detail_from_row`.
 
 def _stop_resolver_continuation(run_id: str, run: Optional[dict]) -> bool:
-    """F179-2: a stop also ends the server going on with a person's conflict resolve from this run (also
-    while it waits for the next run, when the run shown is already over). The screen may still show an
-    earlier run of the resolve when the server has gone on to the next: that next run is stopped too."""
+    """Stop the active or pending resolver even if the screen still shows an earlier run of the same resolution."""
     if run is not None and (run.get("action_scope") != "resolve_conflict" or run.get("merge_id") is None):
         return False
     try:

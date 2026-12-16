@@ -1164,7 +1164,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 body.document_review_loop.dict())
         start = ai_invoke_service.start_run
         if body.action_scope == "resolve_conflict" and body.merge_id is not None:
-            # F179-2: a person's resolve press; the server goes on with its run while files are left.
+            # Track a manual resolution so the server can continue while conflicts remain.
             from flowgate.delivery.gate.merge import resolver_continue
             start = resolver_continue.human_started(
                 start, provider_id=body.provider_id, user_id=user_id, locale=locale, messages=body.messages)
@@ -1356,9 +1356,8 @@ def get_active_ai_invoke(group_id: str, request: Request, conflict_progress: boo
     (``{"done", "total"}`` or null) for a live conflict resolver. Opt-in, because counting reads the
     session's files; every other caller gets the answer unchanged.
 
-    F179: ``conflict_resolve=1`` (the conflict screens) also answers active between two runs of a conflict
-    resolve the server goes on with - the last run's id, ``running``, ``resolve_conflict`` - so the screen
-    stays on the resolver and its stop reaches the continuation. Opt-in like the one above."""
+    With ``conflict_resolve=1``, conflict screens see the previous run ID as ``running`` with scope
+    ``resolve_conflict`` between attempts. This keeps the stop action available until the next run starts."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth

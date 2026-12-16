@@ -168,7 +168,7 @@ function overridden(field: CardRunCountField): boolean {
   return !!p && p.values[field] != null && p.values[field] !== p.effective[field]
 }
 
-/** `3회`; restart -1 「끝날 때까지」, 0 「안 함」 (the card settings' words). */
+/** Use the card settings labels for restart values -1 (「끝날 때까지」) and 0 (「안 함」). */
 function countText(field: CardRunCountField, n: number): string {
   if (field === 'restart' && n === -1) return t('gui.settings.card_run.count.until_done')
   return t(n === 0 ? 'gui.settings.card_run.count.none' : 'gui.settings.card_run.count.times', { n })

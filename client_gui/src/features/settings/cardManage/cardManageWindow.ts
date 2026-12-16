@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 
 export type CardManageTab = 'run' | 'counts'
 
-// The 「내 카드 관리」 window: the taskbar menu's 「실행 시간」·「횟수」 cards and the card settings' 「⚙ 기본값 바꾸기」 open it; the Designer Shell mounts it.
+// The Designer shell mounts one 「내 카드 관리」 window shared by the taskbar and the Inspector.
 export const cardManageWindowUi = reactive({
   open: false,
   minimized: false,

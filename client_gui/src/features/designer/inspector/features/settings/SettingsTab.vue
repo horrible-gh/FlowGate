@@ -629,12 +629,12 @@ function resetDuration(field: CardSettingsField) {
   if (!cardSettingsIsSourcedField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
 }
-/** The 「내 카드 관리」 tabs a ⚙ window's 「⚙ 기본값 바꾸기」 opens: 「실행 시간」 for its time rows, 「횟수」 for its count rows. */
+/** Link each group of fields to its tab in 「내 카드 관리」. A single link uses the label 「기본값 바꾸기」. */
 function defaultsTabs(role: string): ('run' | 'counts')[] {
   const fields = gearFields(role)
   return [...(fields.some(cardSettingsIsDurationField) ? ['run' as const] : []), ...(fields.some(cardSettingsIsCountDefaultField) ? ['counts' as const] : [])]
 }
-/** A picked time is saved as the card's own value, the default's own seconds too (D4). */
+/** An explicit choice belongs to the card even when it equals the current default. */
 function onDurationPick(field: CardSettingsField, seconds: number) {
   if (!cardSettingsIsDurationField(field)) return
   onAiChange(field, String(seconds))

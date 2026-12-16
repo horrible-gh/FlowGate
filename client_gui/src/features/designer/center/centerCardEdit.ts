@@ -60,7 +60,7 @@ function copiedSettings(node: SettingsNode): SettingWrite[] {
   }
   for (const field of COPIED_FIELDS) {
     const facts = node.fields[field]
-    // a time value or one of the three counts is copied only when it is the card's own: the server has already filled the new card with the paster's defaults (D7).
+    // Copy only explicit times and counts. The server already applied the recipient's defaults.
     if (cardSettingsIsSourcedField(field)) {
       if (facts?.source === 'card') writes.push({ field, value: facts.value })
       continue

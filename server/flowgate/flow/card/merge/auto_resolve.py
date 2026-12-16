@@ -331,7 +331,7 @@ def run_started(d):
 
 
 def progressed(d, remaining, record):
-    """F179-3: the run left fewer conflicted files than it started with (shared rule, first stall hands over)."""
+    """Continue this attempt only if the run reduced the number of conflicted files."""
     start = d.get("run_remaining")
     return (start is not None and remaining > 0
             and decide(int(start), remaining, 0, end_reason(record or {}), limit=1)[0] == CONTINUE)

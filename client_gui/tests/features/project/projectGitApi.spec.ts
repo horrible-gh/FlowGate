@@ -170,7 +170,7 @@ describe('fetchFlowAiActivity', () => {
     await expect(fetchFlowAiActivity('g', { conflictProgress: true })).resolves.toMatchObject({ active: false, conflictProgress: null })
   })
 
-  // F179: the conflict screens ask for the resolver the server goes on with between two runs (opt-in).
+  // Only conflict views request resolver status between successive runs.
   it('asks for the continued conflict resolve only when asked', async () => {
     const route = apiFake.on(
       'GET /api/v1/ai-invoke/active',
