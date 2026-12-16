@@ -172,6 +172,7 @@
 }
 .inspector-duration-defaults:hover { text-decoration: underline; }
 .inspector-duration-defaults .ui-line-icon { width: 12px; height: 12px; }
+.inspector-defaults-links { display: inline-flex; flex: none; align-items: center; gap: 10px; }
 
 .inspector-ai-pop :deep(.ui-select.is-modified) {
   border-color: #c9a14a;

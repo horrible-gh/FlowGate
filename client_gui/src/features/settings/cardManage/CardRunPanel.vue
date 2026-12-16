@@ -6,7 +6,7 @@
     <ErrorState v-else-if="state === 'error' || !prefs" :title="t('gui.settings.errors.load_failed')">
       <template #action><Button variant="secondary" @click="load">{{ t('gui.common.retry') }}</Button></template>
     </ErrorState>
-    <CardRunApplyPreview v-else-if="applying" :effective="prefs.effective" :flow-id="flowId ?? null" @close="applying = false" @applied="onApplied" />
+    <CardRunApplyPreview v-else-if="applying" :effective="prefs.effective" :fields="CARD_RUN_DEFAULTS_FIELDS" :flow-id="flowId ?? null" @close="applying = false" @applied="onApplied" />
     <template v-else>
       <div v-for="group in GROUPS" :key="group.id" class="fgs-sec" :data-card="group.id">
         <div class="fgs-sec-head"><h3>{{ t(`gui.settings.card_run.${group.id}`) }}</h3></div>
@@ -61,7 +61,7 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import InspectorDurationInput from '@/features/designer/inspector/parts/InspectorDurationInput.vue'
 import { durationParts } from '@/features/designer/inspector/parts/durationModel'
-import { useMyCardRunDefaults, type CardRunDefaultsField } from '@shared/myCardRunDefaults'
+import { CARD_RUN_DEFAULTS_FIELDS, useMyCardRunDefaults, type CardRunDefaultsField } from '@shared/myCardRunDefaults'
 import '../settings.css'
 import { getCardRunDefaults, saveCardRunDefaults } from '../meApi'
 import CardRunApplyPreview from './CardRunApplyPreview.vue'

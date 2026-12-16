@@ -16,7 +16,7 @@ export default {
     },
     "result_check": "결과 확인",
     // a time setting the card keeps its own value for (● 이 카드만 · [↺]).
-    "duration_own": "이 카드만", "duration_reset": "내 현재 기본값으로 되돌림", "duration_defaults": "기본값 바꾸기",
+    "duration_own": "이 카드만", "duration_reset": "내 현재 기본값으로 되돌림", "duration_defaults": "기본값 바꾸기", "defaults_run": "시간 기본값", "defaults_counts": "횟수 기본값",
     "test_zone": {"case_write": "케이스 작성", "test_run": "테스트 실행", "write_run": "작성 · 실행", "work_ai": "작업 AI", "time_title": "테스트 실행 시간 설정", "brief": "지시서 작성", "instruction_ai": "지시 AI", "brief_gear_title": "지시 AI 설정", "brief_written": "작성된 지시서 사용", "brief_omitted": "생략 (설정 탭)", "sum_instruction": "지시 {name}", "sum_work": "작업 {name}", "sum_review": "검수 {name}", "changed": "기본값에서 바꾼 설정 있음"},
     // the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: '케이스 수', fixed: '고정' },
@@ -25,7 +25,7 @@ export default {
       mode_fixed_hint: '정한 횟수만큼 판정합니다',
       code_run_hint: 'code 케이스 1개 실행 최대 시간 · 케이스 자체 시간 우선 · 만들 때 내 기본값({value})이 들어감 · 1분~30분',
       run_hint: 'manual 케이스 1회 확인 시간 · × 횟수 = AI 확인 제한 · 만들 때 내 기본값({value})이 들어감 · 1분~30분',
-      runs_hint: '고정 방식의 판정 횟수 · 기본값 5회 · 사용자 정의는 1 이상의 정수',
+      runs_hint: '고정 방식의 판정 횟수 · 만들 때 내 기본값(내 카드 관리 › 횟수, 정하지 않으면 시스템 기본값 5회)이 들어감 · 사용자 정의는 1 이상의 정수',
     },
     time: { time_limit_hint: '카드 1회 실행의 최대 시간 · 만들 때 내 기본값({value})이 들어감 · 30분~4시간' },
     "result_cause": {"label": "원인 판정", "ai": "AI 판단 후 확정", "human": "사람만"},
@@ -65,9 +65,9 @@ export default {
       minutes: '{n}분',
       custom: '사용자 정의',
     },
-    // the tooltips of the two 검증 options (managed per card, default 10회 / 5분).
+    // the tooltips of the two 검증 options (managed per card; a new card takes my defaults — My card management › Counts / Run time).
     verify: {
-      max_runs_hint: '카드별 검증 횟수 · 기본값 10회 · 사용자 정의는 1 이상의 정수',
+      max_runs_hint: '카드별 검증 횟수 · 만들 때 내 기본값(내 카드 관리 › 횟수, 정하지 않으면 시스템 기본값 10회)이 들어감 · 사용자 정의는 1 이상의 정수',
       run_sec_hint: '검증 1회 최대 시간 · 만들 때 내 기본값({value})이 들어감 · 1분~30분',
     },
     count: {
@@ -155,7 +155,7 @@ export default {
     },
     "result_check": "Result confirmation",
     // a time setting the card keeps its own value for (● 이 카드만 · [↺]).
-    "duration_own": "This card only", "duration_reset": "Back to my current default", "duration_defaults": "Change defaults",
+    "duration_own": "This card only", "duration_reset": "Back to my current default", "duration_defaults": "Change defaults", "defaults_run": "Time defaults", "defaults_counts": "Count defaults",
     "test_zone": {"case_write": "Case writing", "test_run": "Test run", "write_run": "Write · run", "work_ai": "Work AI", "time_title": "Test run time settings", "brief": "Brief writing", "instruction_ai": "Instruction AI", "brief_gear_title": "Instruction AI settings", "brief_written": "Uses the written brief", "brief_omitted": "Skipped (Settings tab)", "sum_instruction": "Instruction {name}", "sum_work": "Work {name}", "sum_review": "Review {name}", "changed": "Changed from the defaults"},
     // the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'Case count', fixed: 'Fixed' },
@@ -164,7 +164,7 @@ export default {
       mode_fixed_hint: 'Judges the set number of times',
       code_run_hint: 'One code case · own time wins · my default {value} is set on creation · 1–30 min',
       run_hint: 'Manual check × runs = AI limit · my default {value} is set on creation · 1–30 min',
-      runs_hint: 'Fixed-mode judgements · default 5 · custom: 1 or more',
+      runs_hint: 'Fixed-mode judgements · my default (My card management › Counts; system default 5 if unset) is set on creation · custom: 1 or more',
     },
     time: { time_limit_hint: 'Time per card run · my default {value} is set on creation · 30 min to 4 h' },
     "result_cause": {"label": "Cause decision", "ai": "Confirm AI judgment", "human": "Human only"},
@@ -202,7 +202,7 @@ export default {
       custom: 'Custom',
     },
     verify: {
-      max_runs_hint: 'Verifications per card · default 10 · custom: 1 or more',
+      max_runs_hint: 'Verifications per card · my default (My card management › Counts; system default 10 if unset) is set on creation · custom: 1 or more',
       run_sec_hint: 'Time per verification · my default {value} is set on creation · 1 to 30 min',
     },
     count: {
@@ -288,7 +288,7 @@ export default {
     },
     "result_check": "結果確認",
     // a time setting the card keeps its own value for (● 이 카드만 · [↺]).
-    "duration_own": "このカードのみ", "duration_reset": "自分の現在の既定値に戻す", "duration_defaults": "既定値を変更",
+    "duration_own": "このカードのみ", "duration_reset": "自分の現在の既定値に戻す", "duration_defaults": "既定値を変更", "defaults_run": "時間の既定値", "defaults_counts": "回数の既定値",
     "test_zone": {"case_write": "ケース作成", "test_run": "テスト実行", "write_run": "作成 · 実行", "work_ai": "作業AI", "time_title": "テスト実行の時間設定", "brief": "指示書作成", "instruction_ai": "指示AI", "brief_gear_title": "指示AIの設定", "brief_written": "作成済みの指示書を使用", "brief_omitted": "省略（設定タブ）", "sum_instruction": "指示 {name}", "sum_work": "作業 {name}", "sum_review": "レビュー {name}", "changed": "既定値から変更した設定あり"},
     // the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'ケース数', fixed: '固定' },
@@ -297,7 +297,7 @@ export default {
       mode_fixed_hint: '決めた回数だけ判定します',
       code_run_hint: 'code ケース 1 つの最大実行時間 · ケース自身の時間が優先 · 作成時に自分の既定値 {value} が入る · 1~30 分',
       run_hint: 'manual ケース 1 回の確認時間 · × 回数 = AI 制限 · 作成時に自分の既定値 {value} が入る · 1~30 分',
-      runs_hint: '固定方式の判定回数 · 既定値 5 回 · ユーザー定義は 1 以上の整数',
+      runs_hint: '固定方式の判定回数 · 作成時に自分の既定値(マイカード管理 › 回数、未設定ならシステム既定値 5 回)が入る · ユーザー定義は 1 以上の整数',
     },
     time: { time_limit_hint: 'カード 1 回の実行の最大時間 · 作成時に自分の既定値 {value} が入る · 30 分~4 時間' },
     "result_cause": {"label": "原因判定", "ai": "AI 判断を確認", "human": "人のみ"},
@@ -335,7 +335,7 @@ export default {
       custom: 'ユーザー定義',
     },
     verify: {
-      max_runs_hint: 'カードごとの検証回数 · 既定値 10 回 · ユーザー定義は 1 以上の整数',
+      max_runs_hint: 'カードごとの検証回数 · 作成時に自分の既定値(マイカード管理 › 回数、未設定ならシステム既定値 10 回)が入る · ユーザー定義は 1 以上の整数',
       run_sec_hint: '検証 1 回の最大時間 · 作成時に自分の既定値 {value} が入る · 1~30 分',
     },
     count: {
