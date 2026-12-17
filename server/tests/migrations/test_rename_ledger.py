@@ -4,10 +4,13 @@ The migrator remembers applied migrations by file name alone, so a database that
 under an older name sees the new name as pending. ``apply_migration_renames`` (static ledger) and
 ``reconcile_renamed_migrations`` (found from the file sets) move the bookkeeping, not the schema.
 """
+from shutil import copyfile
+
 import pytest
 
 from flowgate.infra.db.migration_renames import RENAMES, apply_migration_renames
 from migration_rename_repair import find_renamed_migrations, migration_key, migration_slug
+from testkit import db as testdb
 from testkit.seed import migrations as migration_seed
 from testkit.seed.migrations import DIALECTS
 
@@ -127,6 +130,32 @@ def test_missing_database_file_is_not_created(tmp_path):
 
 
 # ── the real migrator after a rename ────────────────────────────────────────────────────────────
+
+def test_upgrade_from_the_original_copy_key_migration_still_applies_the_chat_migration(tmp_path):
+    kind = testdb.db_kind()
+    old = "233_tr_self_check_copy_key.sql"
+    new = "233a_tr_self_check_copy_key.sql"
+    chat = "233_test_runs_triggered_via_chat.sql"
+    # Reconstruct the branch that had applied only the self-check change at this ordinal.
+    earlier = migration_seed.directory_before(kind, tmp_path, chat)
+    copyfile(migration_seed.MIGRATIONS_ROOT / kind / new, earlier / old)
+
+    with migration_seed.open_scratch(kind, tmp_path) as db:
+        db.migrate(earlier)
+        before = db.applied_files()
+        assert old in before and chat not in before
+        assert "copy_key" in db.schema()["tables"]["tr_self_check_runs"]
+
+        assert db.carry_over_renames() == 1
+        assert db.applied_files() == (before - {old}) | {new}
+        assert db.migrate() == []
+        after = db.applied_files()
+        assert {chat, new} <= after
+        assert after == migration_seed.migration_names(kind)
+        assert db.carry_over_renames() == 0
+        assert db.migrate() == []
+        assert db.applied_files() == after
+
 
 def test_reboot_after_every_rename_was_carried_over_applies_nothing_again(latest_database, database_kind):
     for old, new in RENAMES:

@@ -41,7 +41,7 @@ export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_e
 /** the AI tab's [Advanced ▾] — Run settings (Restart · execution time limit · review criteria), then instruction review. */
 export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'], instructionReview: ['instruction_review_ai', 'instruction_review_count'] } as const
 /**
- * (CH Coff): the AI tab's ⚙ of each AI row opens that AI's own advanced settings —
+ * Each gear opens the advanced settings for its AI role.
  * Instruction AI: instruction review AI · instruction review count; Run AI: restart · execution time limit · maximum verification count · time per verification
  * (the two verification options are for work cards only); Review AI: review criteria · when the review limit is exhausted.
  */

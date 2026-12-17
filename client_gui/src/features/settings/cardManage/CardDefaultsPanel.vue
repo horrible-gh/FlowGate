@@ -111,7 +111,7 @@ const ROWS: Readonly<Record<CardManageTab, readonly Row[]>> = {
   test: [{ kind: 'time', field: 'code_case_timeout_sec' }, { kind: 'time', field: 'ai_judge_run_sec' }],
 }
 
-/** The combo's 「직접 입력」 entry: it opens the number box and is never sent. */
+/** 「사용자 정의」 opens a number input. Only the resulting count goes to the server. */
 const COUNT_CUSTOM = '__custom'
 /** The card settings' presets, when the server sends no choices. */
 const COUNT_PRESETS: readonly number[] = [1, 2, 3, 5, 10]
@@ -147,13 +147,13 @@ function shown(field: CardRunCountField): number {
   return p ? p.values[field] ?? p.effective[field] : 0
 }
 
-/** `3회`; -1 「끝날 때까지」 (restart) / 「통과할 때까지」 (review), 0 「안 함」. */
+/** The value -1 means 「끝날 때까지」 for restart and 「통과할 때까지」 for review. Zero means 「안 함」. */
 function countText(field: CardRunCountField, n: number): string {
   if (n === -1 && field !== 'verify_max_runs') return t(`gui.settings.card_run.count.${field === 'restart' ? 'until_done' : 'until_pass'}`)
   return t(n === 0 ? 'gui.settings.card_run.count.none' : 'gui.settings.card_run.count.times', { n })
 }
 
-/** restart / review: the server's choices (my saved value outside them stays shown, marked); verify: presets, my value, 「직접 입력」. */
+/** Keep out-of-range restart and review choices visible. Self-checks also allow a custom count. */
 function optionsOf(field: CardRunCountField): SelectOption[] {
   const p = prefs.value
   if (!p) return []
@@ -168,7 +168,7 @@ function optionsOf(field: CardRunCountField): SelectOption[] {
   return [...listed.map((n) => ({ value: String(n), label: countText(field, n) })), { value: COUNT_CUSTOM, label: t('gui.settings.card_run.count.custom') }]
 }
 
-/** The number box of 「직접 입력」, per field (absent = closed). */
+/** A field has an entry only while its custom count input is open. */
 const custom = reactive<Partial<Record<CardRunCountField, string>>>({})
 function pick(field: CardRunCountField, value: string): void {
   if (value === COUNT_CUSTOM) { custom[field] = prefs.value ? String(shown(field)) : ''; return }

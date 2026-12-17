@@ -36,7 +36,7 @@ describe('SettingsTab AI gear settings', () => {
     const { wrapper, server } = await mountAiTab()
     expect(aiRowLabels(await openAiGear(wrapper, 'instruction'))).toEqual(['지시서 검수 AI', '지시서 검수 횟수'])
     expect(wrapper.get('[data-gear="instruction"]').attributes('aria-expanded')).toBe('true')
-    expect(aiRowLabels(await openAiGear(wrapper, 'execution'))).toEqual(['재시작', '실행 제한 시간'])
+    expect(aiRowLabels(await openAiGear(wrapper, 'execution'))).toEqual(['재시작', '전체 시간'])
     expect(wrapper.findAll(ADVANCED)).toHaveLength(1)
     expect(wrapper.get('[data-role="execution"]').classes()).toContain('is-gear-open')
     expect(aiRowLabels(await openAiGear(wrapper, 'review'))).toEqual(['검수 기준', '검수 횟수 소진 시'])
