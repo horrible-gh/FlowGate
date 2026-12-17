@@ -314,6 +314,8 @@ def _awaits_result_entry(doc: dict, latest: dict) -> bool:
     The record must come from the server run (an entry that left Cases NOT_RUN is a human's
     answer, not a reason to ask again), it must be valid for the current source, and every
     required Case that is not PASS must be a NOT_RUN Case the result-entry token records.
+    A Case is read on the record's own source: a PASS carried from another source is no
+    result on it (NOT_RUN, as in the record's overall), so it is asked again.
     """
     if latest.get("contract_version") != test_spec_service.CONTRACT_SPEC:
         return False
@@ -327,8 +329,8 @@ def _awaits_result_entry(doc: dict, latest: dict) -> bool:
         return False
     cases = test_spec_service.parse_spec(_read_doc_content_or_empty(doc))["cases"]
     entry = {test_spec_service.case_id_key(case_id) for case_id in result_entry_case_ids(cases)}
-    rows = [test_spec_service.stored_case_to_row(row)
-            for row in db_test_runs.list_cases(latest["run_id"])]
+    rows = test_spec_service.record_rows_on_source(
+        db_test_runs.list_cases(latest["run_id"]), meta.get("basis_id"))
     open_rows = [row for row in rows if row.get("required") and row.get("status") != "PASS"]
     return bool(open_rows) and all(
         row.get("status") == "NOT_RUN" and row.get("case_id")

@@ -1055,11 +1055,14 @@ _SEVERITY = {"FAIL": 3, "BLOCKED": 2, "NOT_RUN": 1, "PASS": 0}
 
 
 def map_results(spec_cases: list[dict], results: list[dict], *,
-                previous: Optional[dict] = None, previous_run_id: Optional[str] = None) -> dict:
+                previous: Optional[dict] = None, previous_run_id: Optional[str] = None,
+                basis_id: Optional[str] = None) -> dict:
     """Map results onto TS cases by explicit Case ID.
 
     * a TS case with no result → NOT_RUN (or the previous submission's verdict, carried
       forward with its original evidence, when ``previous`` is given);
+    * each case result keeps the Basis it was made on (``basis_id``): a result of this
+      submission gets ``basis_id``, a carried one keeps its own;
     * a result whose Case ID is absent from the TS (or missing) → ``unmapped``;
     * more than one result for one case in the same submission → ``conflicts``; the case
       becomes FAIL if any of them failed, otherwise BLOCKED — a gate never passes on an
@@ -1128,6 +1131,7 @@ def map_results(spec_cases: list[dict], results: list[dict], *,
                 "mapping_conflict": False,
                 "result_count": 1,
                 "carried_from_run_id": None,
+                "basis_id": basis_id,
             })
             continue
         if len(mapped) > 1:
@@ -1161,6 +1165,7 @@ def map_results(spec_cases: list[dict], results: list[dict], *,
                 "mapping_conflict": True,
                 "result_count": len(mapped),
                 "carried_from_run_id": None,
+                "basis_id": basis_id,
             })
             continue
         carried = previous.get(key)
@@ -1170,7 +1175,7 @@ def map_results(spec_cases: list[dict], results: list[dict], *,
                 **{k: carried.get(k) for k in (
                     "status", "actual", "evidence", "defect_ref", "execution_mode",
                     "checked_by", "checked_at", "note", "source_name", "source_identity",
-                    "mapping_conflict", "result_count", "skip_reason", "result_by",
+                    "mapping_conflict", "result_count", "skip_reason", "result_by", "basis_id",
                 )},
                 "result_origin": "carried",
                 "carried_from_run_id": carried.get("carried_from_run_id") or previous_run_id,
@@ -1192,8 +1197,50 @@ def map_results(spec_cases: list[dict], results: list[dict], *,
             "mapping_conflict": False,
             "result_count": 0,
             "carried_from_run_id": None,
+            "basis_id": None,
         })
     return {"cases": rows, "unmapped": unmapped, "conflicts": conflicts}
+
+
+def case_basis_stale(row: dict, basis_id: Optional[str]) -> bool:
+    """A recorded case result made on another Basis than ``basis_id`` (the source now).
+
+    A case with no result (``missing``) is not stale, and with no Basis to compare
+    (``basis_id`` None: no worktree or not measured) nothing is stale.
+    """
+    if not basis_id or row.get("result_origin") == "missing":
+        return False
+    return (row.get("basis_id") or None) != basis_id
+
+
+def fill_case_basis(rows: list[dict], record_basis_id: Optional[str]) -> list[dict]:
+    """A recorded row stored before per-case Bases was made on its record's Basis."""
+    for row in rows:
+        if not row.get("basis_id") and row.get("result_origin") != "missing":
+            row["basis_id"] = record_basis_id
+    return rows
+
+
+def current_source_rows(rows: list[dict], basis_id: Optional[str]) -> list[dict]:
+    """The rows as a verdict on the source ``basis_id``: a stale case result counts as NOT_RUN.
+
+    The stored rows keep their own verdict (shown as the previous result); only the
+    overall and the gate read this view, so an old source's PASS never opens the gate.
+    """
+    return [{**row, "status": "NOT_RUN"} if case_basis_stale(row, basis_id) else row
+            for row in rows]
+
+
+def record_rows_on_source(stored_cases: Iterable[dict], record_basis_id: Optional[str]) -> list[dict]:
+    """A stored record's case rows as a verdict on the source the record was made on.
+
+    What the record's completion and its follow-up result entry read, never the stored
+    status alone: a result carried from another source (its own ``basis_id``) counts as
+    NOT_RUN here, as it does in the record's overall. A row stored before per-case Bases
+    was made on the record's Basis.
+    """
+    rows = fill_case_basis([stored_case_to_row(stored) for stored in stored_cases], record_basis_id)
+    return current_source_rows(rows, record_basis_id)
 
 
 def _counts(rows: list[dict]) -> dict:
@@ -1251,7 +1298,7 @@ _CASE_META_KEYS = (
     "check_points", "automation_ref", "run_command", "spec_execution_mode", "evidence",
     "defect_ref", "execution_mode", "checked_by", "checked_at", "note", "source_name", "source_identity",
     "result_origin", "mapping_conflict", "result_count", "carried_from_run_id",
-    "content", "check", "checker", "skip_reason", "result_by",
+    "content", "check", "checker", "skip_reason", "result_by", "basis_id",
 )
 
 

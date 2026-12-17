@@ -51,6 +51,8 @@ export interface TestScenarioRow {
   readonly openRemarks: number
   readonly resolvedRemarks: number
   readonly evidence: TestCaseEvidenceCounts
+  /** The result was made on an earlier source (server `stale`): shown as the previous result. */
+  readonly stale?: boolean
 }
 
 export interface TestScenarioCounts { readonly total: number; readonly pass: number; readonly fail: number; readonly skip: number; readonly notRun: number }

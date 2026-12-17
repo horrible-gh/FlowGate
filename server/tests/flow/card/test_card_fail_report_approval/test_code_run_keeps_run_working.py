@@ -69,7 +69,8 @@ def set_test_run_status(test_run_id, status):
     get_store()._execute("UPDATE test_runs SET status = ? WHERE run_id = ?", [status, test_run_id])
 
 
-def test_the_code_run_port_is_registered():
+def test_the_code_run_port_is_registered(store):
+    """The start sequence (``store`` makes its registrations) connects the port: run alone, the file passes too."""
     from flowgate.flow.graph.ports import card_settings_ports
     assert card_settings_ports.registered(card_settings_ports.CODE_RUN_WORKING)
 

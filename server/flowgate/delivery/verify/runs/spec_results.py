@@ -198,16 +198,19 @@ def record_spec_results(
         running = db_test_runs.get_running_by_doc(doc_id)
         if running is not None and running["run_id"] != execution_run_id:
             raise _http_error(409, "run_in_progress", doc_id=doc_id, run_id=running["run_id"])
-        previous_run = None if replace else (
-            db_test_runs.latest_spec_result(doc_id, revision_no, basis["basis_id"])
-            if basis else db_test_runs.latest_spec_run(doc_id, revision_no)
-        )
+        # Every case keeps its own last result, whatever source the newest record was made
+        # on: each carried row keeps the Basis it was made on, so a source change between
+        # two runs leaves the other cases as their previous result (marked stale), never NOT_RUN.
+        previous_run = None if replace else db_test_runs.latest_spec_run(doc_id, revision_no)
+        record_basis_id = (basis or {}).get("basis_id")
         previous: dict = {}
         # the execution's own run is no earlier record -- a result kept from it is not "carried from" itself.
         carried_from = (previous_run or {}).get("run_id")
         if carried_from and carried_from == execution_run_id:
             carried_from = None
         if previous_run is not None:
+            previous_basis_id = test_spec_service.load_result_meta(
+                previous_run.get("result_meta")).get("basis_id")
             for stored in db_test_runs.list_cases(previous_run["run_id"]):
                 if stored.get("case_status") is None:
                     continue
@@ -218,11 +221,15 @@ def record_spec_results(
                     **row,
                     "carried_from_run_id": row.get("carried_from_run_id") or carried_from,
                 }
+            test_spec_service.fill_case_basis(list(previous.values()), previous_basis_id)
         mapped = test_spec_service.map_results(
             parsed["cases"], normalized, previous=previous,
-            previous_run_id=carried_from,
+            previous_run_id=carried_from, basis_id=record_basis_id,
         )
-        summary = test_spec_service.compute_overall(mapped["cases"])
+        # the verdict is on this record's source: a case result kept from another source
+        # counts as NOT_RUN here, so only current-source passes open the gate.
+        summary = test_spec_service.compute_overall(
+            test_spec_service.current_source_rows(mapped["cases"], record_basis_id))
         if mapped["unmapped"] and summary["overall"] == "PASS":
             summary = {**summary, "overall": "BLOCKED", "gate_passed": False}
         overall = summary["overall"]
@@ -242,6 +249,8 @@ def record_spec_results(
             "submission_channel": triggered_via,
             "replace": bool(replace),
             "previous_run_id": (previous_run or {}).get("run_id"),
+            "stale_case_ids": [row["case_id"] for row in mapped["cases"]
+                               if test_spec_service.case_basis_stale(row, record_basis_id)],
             "basis_id": (basis or {}).get("basis_id"),
             "test_basis": basis,
             # the server run this record came from (absent for an entry), and the
