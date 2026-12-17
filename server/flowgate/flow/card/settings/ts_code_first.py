@@ -14,6 +14,8 @@ is taken as written and no AI is called.
 - the code run's end (``spec_execution._after_graph_code_run`` -> ``after_code_run``) goes on with the card: the report
   is taken when every Case has its result, else the AI is asked for the Cases left (``resume``).
 
+An attempt no AI has started in yet (a two-stage card whose scenario a person wrote, a new attempt handed the approved
+scenario) has no attempt tree: the admission makes it first, as an AI's execution would (``spec_execution.admit``).
 A run is bound to its card by ``graph_code_run`` in its result meta. An attempt runs its code Cases at most
 ``MAX_CODE_RUNS`` times; after that the card goes on as before (a Case left unrecorded fails the stage). A code run
 that cannot be admitted fails the result stage with ``test_code_run_refused:<code>``: nothing loops and nothing is
@@ -149,8 +151,10 @@ def start_code_run(bound: dict) -> None:
     except Exception as exc:  # noqa: BLE001 -- the stage records why, never a silent wait
         detail = getattr(exc, "detail", None)
         code = (detail.get("error") or detail.get("code")) if isinstance(detail, dict) else None
+        reason = detail.get("reason") if isinstance(detail, dict) else None
         _log.warning("code run of flow=%s node=%s not admitted: %s", bound["flow_id"], bound["node_key"], exc)
-        fail(bound, REFUSED + ":" + str(code or type(exc).__name__))
+        # ``<code>:<reason>`` when the refusal names one (an attempt tree not made: ``group_input_missing`` ...)
+        fail(bound, REFUSED + ":" + str(code or type(exc).__name__) + (":" + str(reason) if reason else ""))
 
 
 def _attach(bound: dict) -> bool:

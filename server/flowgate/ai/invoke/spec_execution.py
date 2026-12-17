@@ -99,12 +99,28 @@ def check_automation_assets(doc: dict, selected: list[dict]) -> None:
                 raise ValueError(f"{exc}: {case['case_id']}: {path}") from exc
 
 
-def run_availability(doc: dict, execution_token: dict | None = None) -> dict:
-    """Use Self-check's managed tree resolver, without its TR/settings restrictions."""
+ATTEMPT_WORKTREE_PREPARE_FAILED = "attempt_worktree_prepare_failed"
+
+
+def run_availability(doc: dict, execution_token: dict | None = None, *, prepare: bool = False) -> dict:
+    """Use Self-check's managed tree resolver, without its TR/settings restrictions.
+
+    ``prepare`` (a TEST card's code run on its attempt token): an attempt no AI of it has started in yet -- a two-stage
+    card whose scenario a person wrote, or a new attempt handed the approved scenario -- has no attempt tree, since an
+    AI's execution makes it when it starts and the code run now comes before any AI. It is made first, as that
+    execution would make it (``graph_source_hooks.prepare``; an attempt already prepared: nothing). A preparation that
+    fails is ``attempt_worktree_prepare_failed`` with its cause in ``run_block_detail``."""
     from flowgate.delivery.report.self_check import service as self_check
     from flowgate.flow.graph.ports import graph_source_hooks
     target = doc
     try:
+        if execution_token and prepare:
+            try:
+                graph_source_hooks.prepare(execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
+            except graph_source_hooks.GraphSourceError as exc:
+                details = exc.details if isinstance(exc.details, dict) else {}
+                return {"run_available": False, "run_block_reason": ATTEMPT_WORKTREE_PREPARE_FAILED,
+                        "run_block_detail": details.get("reason") or exc.code}
         if execution_token:
             scope = graph_source_hooks.attempt_scope(
                 execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
@@ -412,13 +428,16 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
             return attached
     all_cases = parsed["cases"]
     selected = _select(all_cases, case_id, doc_id)
-    availability = run_availability(doc, execution_token)
+    # a TEST card's code run makes its attempt tree first when no AI of the attempt made it (``run_availability``)
+    availability = run_availability(doc, execution_token, prepare=bool(execution_token and graph_code_run))
     hold = False
     if not availability["run_available"]:
         if not _git_enabled(doc.get("project_id")):
             raise runner._http_error(409, GIT_DISABLED, doc_id=doc_id)
         if execution_token:
-            raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id)
+            detail = availability.get("run_block_detail")
+            raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id,
+                                     **({"reason": detail} if detail else {}))
         hold = True
     with runner._admission_lock:
         blocker = admission_blocker(doc_id)

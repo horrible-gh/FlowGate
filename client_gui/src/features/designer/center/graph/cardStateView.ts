@@ -110,8 +110,30 @@ export function aiUnavailableTipReason(
   state: { readonly key: string; readonly reason?: string | null } | null | undefined,
   t: (key: string) => string,
 ): string | null {
-  if (state?.key !== 'ai_unavailable' || !state.reason?.startsWith(REFUSAL_PREFIX)) return null
-  return reasonText(state, t)
+  if (state?.key !== 'ai_unavailable' || !state.reason) return null
+  if (state.reason.startsWith(REFUSAL_PREFIX)) return reasonText(state, t)
+  return codeRunReasonText(state.reason, t)
+}
+
+/**
+ * why a TEST card's server code run stopped its result stage (server `ts_code_first`), the stage's fail cause an
+ * `ai_unavailable` card carries as its wait detail: `test_code_run_refused:<code>[:<reason>]` — the run was not
+ * admitted (`attempt_worktree_prepare_failed:group_input_missing`, `git_integration_disabled`, ...) — and
+ * `test_code_run_failed:<error>` — it ended without the code Cases' results. Worded by message key
+ * (`gui.designer.center.card_refusal_reasons.*`, beside the start refusals) as `<sentence> (<code>)`: the bubble and the Inspector name the cause
+ * the run read keeps (`dispatch.error_code`), not the bare AI Unavailable label.
+ */
+export const CARD_CODE_RUN_REASONS = ['test_code_run_refused', 'test_code_run_failed'] as const
+
+/** the shown text of a code run's stop (`CARD_CODE_RUN_REASONS`), null for any other reason. */
+export function codeRunReasonText(reason: string | null | undefined, t: (key: string) => string): string | null {
+  const raw = reason?.trim() ?? ''
+  const at = raw.indexOf(':')
+  const head = at < 0 ? raw : raw.slice(0, at)
+  if (!(CARD_CODE_RUN_REASONS as readonly string[]).includes(head)) return null
+  const code = at < 0 ? '' : raw.slice(at + 1).trim()
+  const sentence = t(`gui.designer.center.card_refusal_reasons.${head}`)
+  return code ? `${sentence} (${code})` : sentence
 }
 
 /** the failure causes of a closed review loop (an intervention's `stop_detail`) worded by message key
@@ -176,6 +198,8 @@ function reasonText(
     const code = state.reason.slice(REFUSAL_PREFIX.length)
     return (CARD_REFUSAL_REASONS as readonly string[]).includes(code) ? t(`gui.designer.center.card_refusal_reasons.${code}`) : code
   }
+  const codeRun = codeRunReasonText(state.reason, t)
+  if (codeRun) return codeRun
   if (state.key === 'incomplete' && (CARD_FAILURE_REASONS as readonly string[]).includes(state.reason)) {
     return t(`gui.designer.center.card_failure_reasons.${state.reason}`)
   }

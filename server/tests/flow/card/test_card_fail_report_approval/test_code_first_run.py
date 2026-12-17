@@ -10,7 +10,8 @@ from flowgate.flow.card.settings import ts_code_first, ts_execution
 from flowgate.flow.card.settings.stages import assignment as sa
 from flowgate.workspace.document.repository import documents
 
-from testkit.fakes.card_test_report import ai_result_stage, code_run_admissions, code_run_starts, source  # noqa: F401
+from testkit.fakes.card_test_report import (  # noqa: F401
+    ai_result_stage, attempt_tree_preparations, code_run_admissions, code_run_starts, source)
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
 from testkit.fakes.flow_graph import ai_starts  # noqa: F401  (fixture)
 from testkit.seed import flow_graph
@@ -185,3 +186,48 @@ def test_a_two_stage_result_stage_waits_for_its_code_run_before_any_ai(card_flow
     later = _Ctx(card_flow, automated)
     assert not ts_code_first.hold(later, automated["node"], a, admin_user["user_id"], automated["scenario"]["doc_id"])
     assert later.jobs == []                                             # code Cases run: the AI goes on
+
+
+def test_a_code_run_refused_with_a_reason_names_it_on_the_card(
+        card_flow, admin_user, automated, ai_starts, code_run_admissions, monkeypatch):  # noqa: F811
+    from fastapi import HTTPException
+
+    code_run_admissions(HTTPException(status_code=409, detail={
+        "error": spec_execution.ATTEMPT_WORKTREE_PREPARE_FAILED, "reason": "group_input_missing"}))
+    ai_result_stage(card_flow, automated, monkeypatch)
+
+    ts_code_first.start_code_run(bound(card_flow, automated, admin_user))
+
+    node = flow_graph.node_row(automated["run_id"], automated["node_key"])
+    assert node["dispatch_error_code"] == \
+        "test_code_run_refused:attempt_worktree_prepare_failed:group_input_missing", node
+
+
+def test_a_code_run_on_an_attempt_no_ai_prepared_has_its_tree_made_first(automated, attempt_tree_preparations):  # noqa: F811
+    """A two-stage card whose scenario a person wrote: no AI of the attempt started, so no attempt tree exists when the
+    code run comes first. The admission makes it (as an AI execution would) before it reads the availability."""
+    prepared = attempt_tree_preparations()
+    scenario = documents.get_by_id(automated["scenario"]["doc_id"])
+
+    spec_execution.run_availability(scenario, {"token_id": "tok-code"})
+    assert prepared == []                                               # a person's run / [run again]: as before
+    spec_execution.run_availability(scenario, {"token_id": "tok-code"}, prepare=True)
+    assert prepared == [("tok-code", {"project_id": scenario["project_id"], "group_id": scenario["group_id"]})]
+
+
+def test_a_code_run_whose_attempt_tree_cannot_be_made_is_refused_with_the_cause(
+        card_flow, admin_user, automated, attempt_tree_preparations):  # noqa: F811
+    from fastapi import HTTPException
+    from flowgate.flow.graph.ports import graph_source_hooks
+
+    attempt_tree_preparations(graph_source_hooks.GraphSourceError("graph_worktree_unavailable",
+                                                                  reason="group_input_missing"))
+
+    with pytest.raises(HTTPException) as refused:
+        spec_execution.admit(automated["scenario"]["doc_id"], case_id=None, runner_id=admin_user["user_id"],
+                             locale="ko", triggered_via="token", execution_token={"token_id": "tok-code"},
+                             graph_code_run=bound(card_flow, automated, admin_user))
+
+    assert refused.value.status_code == 409
+    assert (refused.value.detail["error"], refused.value.detail["reason"]) == (
+        spec_execution.ATTEMPT_WORKTREE_PREPARE_FAILED, "group_input_missing")

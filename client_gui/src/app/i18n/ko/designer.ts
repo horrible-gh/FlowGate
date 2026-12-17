@@ -225,6 +225,10 @@ export default {
       ai_deleted: '카드 AI가 삭제됨',
       ai_not_allowed: '프로젝트에서 허용되지 않은 AI',
       ai_check_unreadable: 'AI 정보 확인 실패',
+      // a TEST card's server code run that stopped its result stage (cardStateView codeRunReasonText), shown as
+      // `<sentence> (<code>)` in the AI Unavailable bubble and the Inspector.
+      test_code_run_refused: '테스트 코드 실행을 시작하지 못함',
+      test_code_run_failed: '테스트 코드 실행이 결과 없이 끝남',
     },
     // the AI 사용 불가 badge's bubble — its second line, under "AI 사용 불가 · <cause>".
     ai_unavailable_tip_more: '실행 결과 [상세]에서 원인을 볼 수 있습니다',
