@@ -129,8 +129,8 @@ describe('viewing an archived Flow after an F5', () => {
   })
 })
 
-describe('re-reading the archive state of the open Flow (F181-3)', () => {
-  it('keeps the run buttons and [아카이브] on while an event re-reads the tree and the archive state', async () => {
+describe('re-reading the archive state of the open Flow', () => {
+  it('keeps the run buttons and the archive button on while an event re-reads the tree and the archive state', async () => {
     seedSession(CANVAS_TAB)
     const wrapper = await enterDesigner()
     frames.open()
