@@ -11,7 +11,7 @@ from flowgate.flow.card.settings.stages import assignment as sa
 from flowgate.workspace.document.repository import documents
 
 from testkit.fakes.card_test_report import (  # noqa: F401
-    ai_result_stage, attempt_tree_preparations, code_run_admissions, code_run_starts, source)
+    ai_result_stage, attempt_tree_preparations, code_run_admissions, code_run_starts, source, writer_requests)
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
 from testkit.fakes.flow_graph import ai_starts  # noqa: F401  (fixture)
 from testkit.seed import flow_graph
@@ -189,17 +189,6 @@ def test_a_two_stage_result_stage_waits_for_its_code_run_before_any_ai(card_flow
 
 
 ONE_STAGE = {"instruction_type": None, "result_type": "TSR"}
-
-
-@pytest.fixture
-def writer_requests(monkeypatch):
-    """The result stage's AI write requests (their jobs), recorded instead of starting an AI; the report line counts as
-    not written so the stage asks its writer."""
-    asked = []
-    monkeypatch.setattr(sa, "written_result", lambda *args, **kwargs: None)
-    monkeypatch.setattr(sa, "_write_job", lambda *args, **kwargs: {"node_key": args[1]["node_key"]})
-    monkeypatch.setattr(sa, "_request", lambda a, job: asked.append(job))
-    return asked
 
 
 def _one_stage_writer(flow, run):

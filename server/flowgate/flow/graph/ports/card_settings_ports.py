@@ -78,6 +78,9 @@ named ports the Graph calls and the composition root (``startup.py``) registers 
                      card so held is ``needs_intervention`` (``node_approval.intervention``); no handler: None
     upstream_notice  a card's AI start: the prompt section naming the earlier cards approved after their
                      review count ran out, or None; no handler: None (the prompt is unchanged)
+    code_run_working the run's settlement (``settle.working``) of a running / paused run: the server runs a TEST
+                     card's code Cases for it -- the run is about to admit them, they are queued or run, or the run's
+                     end is handing the card on (``ts_code_first.working``); no handler: False
 
 * With no handler registered ``run_settings`` answers ``{}``, ``result_type`` None,
   ``ai_working`` False, ``instruction_document`` ``{}``, ``approve_instruction`` False and ``node_running``
@@ -119,11 +122,13 @@ INTERVENTION = "intervention"                                    # (T-2)
 COMMAND_REVIEW = "command_review"                                # (Q #544)
 ACTION_REQUIRED = "action_required"                              # 
 UPSTREAM_NOTICE = "upstream_notice"
+CODE_RUN_WORKING = "code_run_working"                            # a TEST card's code run keeps its run working
 INTERVENTION_NEEDED = "needs_intervention"                       # the default kind (no handler, an unknown answer)
 PORT_NAMES = (USES_AI, RUN_SETTINGS, RESULT_TYPE, AI_WORKING, INSTRUCTION_DOCUMENT, APPROVE_INSTRUCTION, REVIEW_INSTRUCTION, NODE_RUNNING, NODE_RUNNING_CAUSE,
               PERSON_RESULT, APPROVAL_WAIT_REASON, RECONCILE_STAGE, CARDS_CREATED, STAGE_DISPATCH, STAGE_RESULT_START,
               STAGE_NEEDS_DISPATCH, STAGE_RETRY, STAGE_VIEW, STAGE_WAITS, INSTRUCTION_SAVED, STAGE_FAILED,
-              RESULT_REVIEW_PENDING, INTERVENTION, COMMAND_REVIEW, ACTION_REQUIRED, UPSTREAM_NOTICE)
+              RESULT_REVIEW_PENDING, INTERVENTION, COMMAND_REVIEW, ACTION_REQUIRED, UPSTREAM_NOTICE,
+              CODE_RUN_WORKING)
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -329,6 +334,12 @@ def stage_waits(flow_id: str, row: dict):
     not be read: no person's wait, the node's error family), None (the current judgement)."""
     handler = _handler(STAGE_WAITS)
     return handler(flow_id, row) if handler else None
+
+
+def code_run_working(run_id: str) -> bool:
+    """The server runs a TEST card's code Cases for the run (no handler: False)."""
+    handler = _handler(CODE_RUN_WORKING)
+    return bool(handler(run_id)) if handler else False
 
 
 def stage_failed(job: dict) -> Optional[str]:

@@ -141,3 +141,52 @@ def attempt_tree_preparations(monkeypatch):
         return prepared
 
     return install
+
+
+@pytest.fixture
+def writer_requests(monkeypatch):
+    """The result stage's AI write requests (their jobs), recorded instead of starting an AI; the report line counts as
+    not written so the stage asks its writer."""
+    asked = []
+    monkeypatch.setattr(sa, "written_result", lambda *args, **kwargs: None)
+    monkeypatch.setattr(sa, "_write_job", lambda *args, **kwargs: {"node_key": args[1]["node_key"]})
+    monkeypatch.setattr(sa, "_request", lambda a, job: asked.append(job))
+    return asked
+
+
+@pytest.fixture
+def code_runs_expected():
+    """The code runs a card's opening expects (``ts_code_first.expect``) are in-process: a test starts and ends with
+    none, so none is carried from one test to the next."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    ts_code_first._expected.clear()
+    yield
+    ts_code_first._expected.clear()
+
+
+@pytest.fixture
+def graph_settlements(monkeypatch):
+    """The card side's judgements of the Graph run again (``run_reads.settle_graph_run``), recorded instead of made:
+    ``install(run_id)`` records each as (flow_id, whether a code run still keeps ``run_id`` working at that moment)."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    def install(run_id):
+        settled = []
+        monkeypatch.setattr(run_reads, "settle_graph_run",
+                            lambda flow_id: settled.append((flow_id, ts_code_first.working(run_id))))
+        return settled
+
+    return install
+
+
+@pytest.fixture
+def code_run_clock(monkeypatch):
+    """``skip(seconds)``: the monotonic clock the code-run expectations are timed by moves on by ``seconds``."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    def skip(seconds):
+        later = ts_code_first._clock() + seconds
+        monkeypatch.setattr(ts_code_first, "_clock", lambda: later)
+
+    return skip

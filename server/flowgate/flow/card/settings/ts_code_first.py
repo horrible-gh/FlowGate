@@ -24,10 +24,20 @@ A run is bound to its card by ``graph_code_run`` in its result meta. An attempt 
 ``MAX_CODE_RUNS`` times; after that the card goes on as before (a Case left unrecorded fails the stage). A code run
 that cannot be admitted fails the result stage with ``test_code_run_refused:<code>``: nothing loops and nothing is
 handed to the AI that the AI must not do.
+
+While the server runs a card's code Cases its Graph run is worked on (``working``, read by ``settle.working`` through
+``card_settings_ports.code_run_working``): a running run stays running -- it does not go idle (nor complete) between the
+stage's opening and the admission, while the run is queued or runs, nor between the run's end and the card's next
+step. The opening expects the run (``expect``, in its guard, before the settlement that follows it) until its end has
+handed the card on (``resume`` / ``fail``, before their settlement); a test run bound to the Graph run that is queued or
+runs counts as well (``bound_running``), so a long run stays working after the expectation's TTL, which only ends an
+expectation whose job never ran (a rolled-back opening, a restart).
 """
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from typing import Optional
 
 from flowgate.workspace.document.repository import documents
@@ -44,6 +54,55 @@ _OPEN = (None, "", "NOT_RUN", "PENDING")
 # the job flag of the AI request for the Cases left (``resume`` -> ``act_result_stage(code_first=False)``): its mention
 # hands over the Cases still without a result, and its end is never handed off again (``hand_off_due``)
 CASES_LEFT = "cases_left"
+
+# the code runs a card's result stage waits for, in-process: ``(graph run, node, attempt)`` -> deadline (``working``)
+_clock = time.monotonic
+EXPECT_TTL_SEC = 120          # the gaps it covers (opening -> admission, run end -> hand-on) take seconds
+_expected: dict[tuple, float] = {}
+_expected_lock = threading.Lock()
+
+
+def _expect_key(bound: dict) -> tuple:
+    return bound["run_id"], bound["node_key"], bound["attempt_id"]
+
+
+def expect(bound: dict) -> None:
+    """The card's result stage waits for its code run (in the opening's guard, before its settlement): the Graph run
+    is worked on until the run's end has handed the card on (``expected_done``)."""
+    with _expected_lock:
+        _expected[_expect_key(bound)] = _clock() + EXPECT_TTL_SEC
+
+
+def expected_done(bound: dict) -> None:
+    with _expected_lock:
+        _expected.pop(_expect_key(bound), None)
+
+
+def bound_running(run_id: str) -> bool:
+    """A test run bound to a card of the Graph run ``run_id`` is queued, runs or is being cancelled."""
+    from flowgate.ai.invoke import spec_execution                                      # noqa: PLC0415
+    from flowgate.delivery.verify.runs import spec                                     # noqa: PLC0415
+    return any((spec.load_result_meta(run.get("result_meta")).get(spec_execution.GRAPH_CODE_RUN) or {})
+               .get("run_id") == run_id
+               for run in test_runs.list_active_with_meta(spec_execution.GRAPH_CODE_RUN))
+
+
+def working(run_id: str) -> bool:
+    """``card_settings_ports.code_run_working``: the server runs a TEST card's code Cases for the Graph run -- expected
+    by a card's opening and not handed on yet, or a bound test run still queued / running. A failed read: False (the
+    run is judged as before)."""
+    with _expected_lock:
+        clock = _clock()
+        for key, until in list(_expected.items()):
+            if until <= clock:
+                _expected.pop(key, None)
+        if any(key[0] == run_id for key in _expected):
+            return True
+    try:
+        return bound_running(run_id)
+    except Exception:  # noqa: BLE001 -- the judgement goes on as before
+        _log.warning("code run read failed run=%s", run_id, exc_info=True)
+        return False
 
 
 def code_cases(ts: Optional[dict]) -> list[dict]:
@@ -180,6 +239,7 @@ def hold(ctx, node: dict, a: dict, issued_to: str, instruction_doc_id: Optional[
     if state(ts, a["attempt_id"]) not in (NEEDED, RUNNING):
         return False
     bound = binding(ctx.flow_id, ctx.run_id, node["node_key"], a["attempt_id"], issued_to, ctx.project_id, ts)
+    expect(bound)                                        # the settlement after this opening finds the run working
     ctx.jobs.append(lambda: start_code_run(bound))
     return True
 
@@ -254,7 +314,12 @@ def after_code_run(run: dict) -> None:
     from flowgate.ai.invoke import spec_execution                                      # noqa: PLC0415
     from flowgate.delivery.verify.runs import spec                                     # noqa: PLC0415
     bound = spec.load_result_meta(run.get("result_meta")).get(spec_execution.GRAPH_CODE_RUN)
-    if not bound or run.get("status") == "cancelled":
+    if not bound:
+        return
+    if run.get("status") == "cancelled":
+        # the card waits for a command; the run no longer works on it and is judged again (idle, not left running)
+        expected_done(bound)
+        run_reads.settle_graph_run(bound["flow_id"])
         return
     if state(documents.get_by_id(bound["ts_doc_id"]), bound["attempt_id"]) in (NEEDED, SPENT):
         # the run ended without the code Cases' results (it could not prepare its source, or broke): the card
@@ -339,9 +404,12 @@ def resume(bound: dict) -> None:
         # a report taken or a failure is judged again; an AI asked for the Cases left keeps the run working
         settle = report is not None or bool(error)
 
-    _guarded(bound, body)
-    for job in jobs:
-        job()
+    try:
+        _guarded(bound, body)
+        for job in jobs:
+            job()
+    finally:
+        expected_done(bound)                    # handed on: what the card does next keeps the run working, or not
     if went_on and settle:
         run_reads.settle_graph_run(flow_id)
 
@@ -388,6 +456,9 @@ def fail(bound: dict, reason: str) -> None:
         run_steps.set_dispatch_error(active["run_id"], bound["node_key"], reason)
         failed = True
 
-    _guarded(bound, body)
+    try:
+        _guarded(bound, body)
+    finally:
+        expected_done(bound)
     if failed:
         run_reads.settle_graph_run(bound["flow_id"])

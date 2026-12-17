@@ -89,6 +89,7 @@ def register() -> None:
     ai_run_end_hooks.register(ai_run_end_hooks.ON_QUESTION_ANSWERED, question_wait.on_question_answered)
     from flowgate.flow.card.settings import ts_code_first   # a TEST card's code run hands the card on at its end
     ai_run_end_hooks.register(ai_run_end_hooks.ON_TEST_CODE_RUN_ENDED, ts_code_first.after_code_run)
+    ports.register(ports.CODE_RUN_WORKING, ts_code_first.working)   # its run is worked on while the code runs
     worker_step_type_hooks.register(worker_step_type_hooks.TOKEN_STEP_TYPE, settings.token_step_type)
     node_title_hooks.register(node_title_hooks.AFTER_REGISTRATION, node_title_ai.after_registration_title)
 
