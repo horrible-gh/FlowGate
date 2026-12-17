@@ -25,6 +25,7 @@ from flowgate.ai.invoke.engine.runtime import (
     _svc,
     excerpt,
     logger,
+    review_submission_rejection_label,
 )
 from flowgate.ai.invoke.engine.review_answers import (
     REVIEW_HISTORY_UNREADABLE_STOP_CODE,
@@ -114,6 +115,10 @@ def _review_no_verdict_excerpt(run: Optional[dict]) -> Optional[str]:
         f'"{provider_name}" exited {run.get("exit_code")} on attempt '
         f'{int(run.get("attempts_used") or 0)} without recording a review verdict.'
     )
+    rejected_submission = review_submission_rejection_label(run)
+    if rejected_submission:
+        # it did submit; the server refused it. Leads the excerpt so truncation keeps it.
+        head = f"The server rejected the review verdict submission ({rejected_submission}). {head}"
     if core and core not in head:
         return excerpt(f"{head} {core}")
     return excerpt(head)

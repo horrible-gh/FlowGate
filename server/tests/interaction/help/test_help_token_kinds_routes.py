@@ -80,6 +80,21 @@ def test_review_submit_format_follows_the_requested_language(token_client):
     assert len({body["content"]["title"] for body in bodies.values()}) == 3
 
 
+@pytest.mark.parametrize("locale", ["ko", "ja", "en"])
+def test_review_submit_format_tells_the_receipt_two_step(token_client, locale):
+    """F192-23: a reviewer that read every help item still posted its verdict without a receipt."""
+    client = token_client("TR", scope="review")
+
+    content = client.get(f"/api/v1/help/items/submit/format?locale={locale}").json()["content"]
+
+    two_step = content["request"]["review_receipt"]
+    assert "`dry_run: true`" in two_step and "`receipt`" in two_step and "receipt_missing" in two_step
+    assert "`receipt`" in content["response"]
+    for reason in ("receipt_missing", "receipt_expired", "receipt_payload_mismatch", "receipt_used",
+                   "review_round_already_registered"):
+        assert reason in content["errors"], reason
+
+
 def test_project_with_local_source_has_no_source_tools_item(api_client, admin_user, project):
     help_seed.local_source(project)
     other = seed.flows.create_flow(project)

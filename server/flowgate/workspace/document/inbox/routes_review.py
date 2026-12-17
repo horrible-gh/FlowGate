@@ -263,7 +263,7 @@ def _review_provenance(token_rec: dict, doc_id: str) -> dict[str, Any]:
         return {}
 
 
-def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse:
+def _handle_review_submission(request: Request, raw_token: str, body: dict) -> JSONResponse:
     """Store an AI review result for action: review (document_reviews child record).
 
     A review belongs to its target document rather than being a document itself.
@@ -666,3 +666,58 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
         "finding_count": len(findings),
         "message": f"Review for {doc_id} registered.",
     }, status_code=201)
+
+
+def _note_review_outcome(raw_token: str, body: dict, response: JSONResponse) -> None:
+    """Tell the review run whether the server refused its submission.
+
+    A refused verdict leaves no review row, so the review gate cannot tell it from a
+    reviewer that never submitted and stopped as ``review_no_verdict`` / "no expected
+    durable progress" (F192-23: a ``receipt_missing`` refusal read as a silent reviewer).
+    The refusal's code and reason go onto the live run (``ai_run_ports.note_review_submission``
+    -> ``runtime.record_review_submission_rejection``) for the stop texts to name; a stored
+    verdict clears it. Best effort: the answer to the caller never depends on this.
+    """
+    status = int(getattr(response, "status_code", 0) or 0)
+    dry_run = _truthy((body or {}).get("dry_run"))
+    if status < 400 and (dry_run or status != 201):
+        return
+    try:
+        token_rec = token_service.inspect_for_replay(raw_token)
+    except Exception:  # noqa: BLE001 - an unknown/revoked token has no run to tell
+        return
+    run_id = (token_rec or {}).get("ai_run_id")
+    if not run_id:
+        return
+    try:
+        from flowgate.shared import ai_run_ports
+
+        if status < 400:
+            ai_run_ports.note_review_submission(run_id, None)
+            return
+        try:
+            payload = json.loads(bytes(response.body or b"").decode("utf-8"))
+        except (TypeError, ValueError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+        message = payload.get("error_message") or error.get("message") or payload.get("detail")
+        ai_run_ports.note_review_submission(run_id, {
+            "http_status": status,
+            "code": payload.get("code") or error.get("code"),
+            "reason": payload.get("reason") or error.get("reason"),
+            "message": str(message)[:300] if message else None,
+            "dry_run": dry_run,
+            "at": now_iso(),
+        })
+    except Exception:  # noqa: BLE001
+        import LogAssist.log as logger
+        logger.warning("[inbox review] could not note the review outcome on its run (ignored)")
+
+
+def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse:
+    """``_handle_review_submission`` plus the refused-submission note on the review run."""
+    response = _handle_review_submission(request, raw_token, body)
+    _note_review_outcome(raw_token, body, response)
+    return response
