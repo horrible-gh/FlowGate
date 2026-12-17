@@ -5,6 +5,7 @@ import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
+import { SettingsWindows } from '@/features/settings'
 import { elementSize } from '@testkit/browser/elementSize'
 import { apiFake } from '@testkit/network/apiFake'
 import { callLog, signIn, writeLog } from '@testkit/seed/features/settings/settingsReplies'
@@ -31,6 +32,7 @@ async function openTaskbar() {
   elementSize(HTMLElement.prototype, { width: 1100 })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
   const wrapper: VueWrapper = mount(DesignerTaskbar, { global: { plugins: [i18n, router] }, attachTo: document.body })
+  mount(SettingsWindows, { global: { plugins: [i18n, router] }, attachTo: document.body })
   return { wrapper, router }
 }
 

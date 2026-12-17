@@ -128,7 +128,6 @@ const allDefault = computed(() => FONT_SCALE_AREAS.every((area) => fontScale[are
 
 // Asked for again while open (File menu, taskbar card): the window comes to the front.
 watch(() => preferencesWindowUi.raise, () => shell.value?.bringToFront())
-// The window belongs to the Designer that mounts it: leaving the Designer closes it, so it does not reopen by itself.
 onBeforeUnmount(closePreferencesWindow)
 
 // One tab list: ↑ ↓ (and ← →) move to the next tab, Home / End to the ends.

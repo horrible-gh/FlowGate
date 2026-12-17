@@ -6,8 +6,9 @@
       <div class="gui-app-body">
         <Sidebar v-if="!route.meta.fullscreen" />
         <main class="gui-route-content">
-          <RouterView v-slot="{ Component }">
+          <RouterView v-slot="{ Component, route: shown }">
             <component :is="Component" @close-designer="closeDesigner" />
+            <SettingsWindows v-if="shown.name === 'designer'" />
           </RouterView>
         </main>
       </div>
@@ -91,6 +92,7 @@ const projectStore = useProjectStore()
 
 // The merge windows open only from the Designer, so they load with it.
 const MergeWindows = defineAsyncComponent(() => import('@/features/designer').then((m) => m.MergeWindows))
+const SettingsWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.SettingsWindows))
 const designerOpened = ref(false)
 watch(() => route.name, (name) => { if (name === 'designer') designerOpened.value = true }, { immediate: true })
 
