@@ -89,3 +89,55 @@ def report_approval_asset_probe(monkeypatch):
         return asked
 
     return install
+
+
+@pytest.fixture
+def code_run_starts(monkeypatch):
+    """The card bindings handed to ``ts_code_first.start_code_run``, recorded instead of admitting a server run."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    started = []
+    monkeypatch.setattr(ts_code_first, "start_code_run", started.append)
+    return started
+
+
+@pytest.fixture
+def code_run_admissions(monkeypatch):
+    """Stand in for ``spec_execution.admit``: ``install()`` records each admission as (doc_id, options);
+    ``install(refusal)`` makes every admission raise ``refusal``."""
+    from flowgate.ai.invoke import spec_execution
+
+    def install(refusal=None):
+        admitted = []
+
+        def admit(doc_id, **options):
+            if refusal is not None:
+                raise refusal
+            admitted.append((doc_id, options))
+
+        monkeypatch.setattr(spec_execution, "admit", admit)
+        return admitted
+
+    return install
+
+@pytest.fixture
+def attempt_tree_preparations(monkeypatch):
+    """Stand in for ``graph_source_hooks.prepare`` (a code run's attempt tree made before its admission):
+    ``install()`` records each call as (token_id, options); ``install(refusal)`` makes every call raise ``refusal``.
+    The project counts as Git-integrated (``spec_execution._git_enabled``), so a refusal reaches the token's answer."""
+    from flowgate.ai.invoke import spec_execution
+    from flowgate.flow.graph.ports import graph_source_hooks
+
+    def install(refusal=None):
+        prepared = []
+
+        def prepare(token, **options):
+            if refusal is not None:
+                raise refusal
+            prepared.append((token["token_id"], options))
+
+        monkeypatch.setattr(graph_source_hooks, "prepare", prepare)
+        monkeypatch.setattr(spec_execution, "_git_enabled", lambda project_id: True)
+        return prepared
+
+    return install

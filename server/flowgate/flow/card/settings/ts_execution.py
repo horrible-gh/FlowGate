@@ -81,6 +81,14 @@ def finish(work):
             handled = True
             from flowgate.delivery.verify.runs import service as runner
             ts = documents.get_by_id(row.get("instruction_doc_id"))
+            from flowgate.flow.card.settings import ts_code_first
+            if ts_code_first.state(ts, attempt) in (ts_code_first.NEEDED, ts_code_first.RUNNING):
+                # the writer saved code Cases it did not (and must not) run: FlowGate runs them all now, in order,
+                # and the run's end takes the report or asks the AI for the Cases left (``ts_code_first``)
+                bound = ts_code_first.binding(flow_id, active["run_id"], key, attempt, work.get("issued_to") or "",
+                                              ts.get("project_id"), ts, work.get("continuation_locale"))
+                jobs.append(lambda bound=bound: ts_code_first.start_code_run(bound))
+                continue
             reason = "test_case_results_missing"
             report = None
             try:

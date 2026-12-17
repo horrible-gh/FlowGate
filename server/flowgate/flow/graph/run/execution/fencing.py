@@ -61,6 +61,9 @@ OPENING = ("running", "paused", "idle")
 IDLE_EXCEPTED = ("running", "paused", "idle")          # A person's own-token registration, an explicit review hop
 HUMAN_REGISTRATIONS = ("inbox_new", "inbox_edit", "result_inbox_registered",
                        "q_question", "q_answer")       # #18: the Q&A registration API, as the inbox
+# a TEST card's code run: the server runs the card's code Cases while no AI works (``ts_code_first``), so the run
+# may be idle meanwhile -- taken as a person's own-token registration is (no AI run on its token).
+SERVER_RUNS = ("test_code_run",)
 _STORED = {"stopped": "paused", "completed": "idle"}      # rows written before migration 151
 
 
@@ -262,7 +265,8 @@ def human_registration(token: Optional[dict], operation: str) -> bool:
     """Q439 / the earlier implementation E-23: a registration (inbox new / edit, its result binding, a Q&A question / answer) a person
     makes with the node's own token — one no AI run was issued with (the node's dispatch token). It is taken on an
     idle run too."""
-    return operation in HUMAN_REGISTRATIONS and bool(token) and not str(token.get("ai_run_id") or "").strip()
+    return (operation in HUMAN_REGISTRATIONS + SERVER_RUNS and bool(token)
+            and not str(token.get("ai_run_id") or "").strip())
 
 
 def _token_reason(token: dict, attempt_id: str, report: bool, operation: str = "") -> tuple[Optional[str], dict]:

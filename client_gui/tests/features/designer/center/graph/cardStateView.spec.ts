@@ -4,9 +4,13 @@ import ja from '@/app/i18n/ja'
 import ko from '@/app/i18n/ko'
 import {
   CARD_APPROVAL_CODES,
+  CARD_CODE_RUN_REASONS,
   CARD_STATE_KEYS,
+  aiUnavailableTipReason,
   cardApprovalFailureView,
+  cardStateReasonText,
   cardStateView,
+  codeRunReasonText,
   type CardRunFacts,
 } from '@/features/designer/center/graph/cardStateView'
 
@@ -140,6 +144,39 @@ describe('cardApprovalFailureView: a refused approval by its code', () => {
       const approval = messages.designer.center.approval as Record<string, unknown>
       for (const key of ['approve', 'hint', 'done', 'refused_document', 'refused_reason', 'approved_documents']) expect(typeof approval[key], key).toBe('string')
       expect(Object.keys(approval.failure as Record<string, string>).sort()).toEqual([...keys].sort())
+    }
+  })
+})
+
+describe('a TEST card whose server code run stopped its result stage names why', () => {
+  const tr = (messages: typeof ko) => (key: string) =>
+    key.split('.').slice(1).reduce<unknown>((at, part) => (at as Record<string, unknown>)?.[part], messages) as string
+  // the result stage failed with the code run's cause: the run read's wait reason (ai_unavailable, the cause as detail)
+  const stopped = (cause: string) => cardStateView(run('open', {
+    stage: 'result', dispatchErrorCode: cause, waitReason: { code: 'ai_unavailable', detail: cause, role: 'execution' }, ...idle,
+  }))
+
+  it('words a refused code run with its code in the AI Unavailable bubble and the reason text', () => {
+    const state = stopped('test_code_run_refused:attempt_worktree_prepare_failed:group_input_missing')
+    expect(state!.key).toBe('ai_unavailable')
+    const t = tr(ko)
+    expect(aiUnavailableTipReason(state, t)).toBe('테스트 코드 실행을 시작하지 못함 (attempt_worktree_prepare_failed:group_input_missing)')
+    expect(cardStateReasonText(state, t)).toBe('테스트 코드 실행을 시작하지 못함 (attempt_worktree_prepare_failed:group_input_missing)')
+  })
+
+  it('words a code run that ended without results', () => {
+    expect(aiUnavailableTipReason(stopped('test_code_run_failed:basis_capture_failed'), tr(en)))
+      .toBe('The test code run ended without results (basis_capture_failed)')
+  })
+
+  it('leaves any other ai_unavailable reason as before', () => {
+    expect(aiUnavailableTipReason(stopped('test_case_results_missing'), tr(ko))).toBeNull()
+    expect(codeRunReasonText('test_code_run_refusedX:1', tr(ko))).toBeNull()
+  })
+
+  it('has both sentences in the three languages', () => {
+    for (const messages of [ko, en, ja]) {
+      for (const key of CARD_CODE_RUN_REASONS) expect(typeof (messages.designer.center.card_refusal_reasons as Record<string, string>)[key]).toBe('string')
     }
   })
 })

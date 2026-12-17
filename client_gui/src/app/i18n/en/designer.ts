@@ -221,6 +221,9 @@ export default {
       ai_deleted: 'The card AI was deleted',
       ai_not_allowed: 'An AI not allowed in this project',
       ai_check_unreadable: "The AI's details could not be checked",
+      // a TEST card's server code run that stopped its result stage (cardStateView codeRunReasonText), `<sentence> (<code>)`.
+      test_code_run_refused: 'The test code run could not start',
+      test_code_run_failed: 'The test code run ended without results',
     },
     ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):

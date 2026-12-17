@@ -96,6 +96,19 @@ describe('the shared test card session', () => {
     expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
   })
 
+  it('a result stage its server code run stopped names that stop and its code, never "Ready to run"', async () => {
+    const cause = 'test_code_run_refused:attempt_worktree_prepare_failed:group_input_missing'
+    const run = { status: 'open', stage: 'result', resultDocId: null, openedAt: null, finishedAt: null, dispatchErrorCode: cause,
+      waitReason: { code: 'ai_unavailable', detail: cause, role: 'execution' }, runningExecutionCount: 0, requestedExecutionCount: 0 }
+    ui.target.value = { ...ui.target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await ui.render()
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+    const chip = w.get('[data-test="test-card-header-code-run-stop"]')
+    expect(chip.text()).toBe('테스트 코드 실행을 시작하지 못함')
+    expect(chip.attributes('title')).toBe('테스트 코드 실행을 시작하지 못함 (attempt_worktree_prepare_failed:group_input_missing)')
+    expect(chip.attributes('data-tone')).toBe('danger')
+  })
+
   it('while the card still works (report written / reviewed, a rerun), its header tells that, not the result verdict', async () => {
     // every case has a result (the test stage alone says "확인 필요 3") but the card is still running
     const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, nodeRunning: true }
