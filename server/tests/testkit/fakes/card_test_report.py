@@ -23,6 +23,16 @@ def source(monkeypatch):
     return live
 
 
+@pytest.fixture
+def drop_memo(monkeypatch):
+    """Call it to lose the measurement memo (a restart, an evicted cache): from then on the display path measures
+    nothing (``basis.run_live_state``)."""
+    def drop():
+        monkeypatch.setattr(test_basis, "run_live_state", lambda doc, basis, cases=None, *, memo=False: {
+            "live": None, "state": test_basis.UNCHECKED, "reasons": [], "no_worktree": False})
+    return drop
+
+
 AI_RUN = "aiv_test_execution_1"
 
 

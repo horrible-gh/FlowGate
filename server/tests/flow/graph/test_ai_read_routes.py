@@ -3,10 +3,8 @@ chat token bound to the Flow's running AI run reads, a card's AI only its own ca
 Flow is read."""
 import pytest
 
-from flowgate.ai.invoke.engine import runtime
-from flowgate.flow.graph.run.execution import store as ledger
-from testkit import seed, wait
-from testkit.seed import documents, flow_graph, tokens
+from testkit import seed
+from testkit.seed import documents, tokens
 
 
 @pytest.fixture
@@ -14,25 +12,6 @@ def worker_token(flow, admin_user):
     """A live edit token of a document of the Flow that no AI run holds."""
     document = documents.create_document(flow, admin_user)
     return tokens.issue_worker_token(document, admin_user)["raw_token"]
-
-
-@pytest.fixture
-def card_ai(project, storage_root, admin_user, ai_executor):
-    """A Flow whose run started the real AI of card ``a`` (``root -> a``); the AI execution is held running, so its
-    token is live and bound to the run. The executor fake stands in for the provider launch, so the card's execution
-    is acquired here for the AI run as that launch (``run.execution.service.launch``) acquires it.
-    Returns ``{"flow", "run_id", "key", "root_doc_id", "token", "ai_run_id"}``."""
-    flow = seed.flows.create_flow(project)
-    ai_executor.hold()
-    line = flow_graph.working_line(flow, admin_user, 1)
-    run = flow_graph.start(flow, admin_user)
-    wait.until(lambda: ai_executor.calls, timeout=10, message="the card's AI never started")
-    started = ai_executor.calls[0]["run"]
-    started["graph_lease_token"] = ledger.acquire(started["graph_exec_id"], started["run_id"])
-    yield {"flow": flow, "run_id": run["run_id"], "key": line["keys"]["a"], "root_doc_id": line["root_doc_id"],
-           "token": started["raw_token"], "ai_run_id": started["run_id"]}
-    ai_executor.release()
-    wait.until(lambda: not runtime.is_run_live(started["run_id"]), timeout=10)
 
 
 def ai_get(api_client, card_ai, resource, flow_id=None, **params):

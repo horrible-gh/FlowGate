@@ -9,7 +9,6 @@ import json
 import pytest
 
 from flowgate.delivery.verify.repository import ts_runs
-from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import run_view
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.delivery.verify.runs import spec as test_spec
@@ -17,7 +16,7 @@ from flowgate.delivery.verify.runs.test_gate import _awaits_result_entry
 from flowgate.flow.card.completion import gates, run_records
 from flowgate.flow.card.settings.runtime import auto_approval
 
-from testkit.fakes.card_test_report import source  # noqa: F401  (fixture)
+from testkit.fakes.card_test_report import drop_memo, source  # noqa: F401  (fixtures)
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
 from testkit.seed.card_test_report import SCENARIO, SOURCE_A, SOURCE_B, card  # noqa: F401  (fixture)
 
@@ -82,16 +81,10 @@ def test_a_manual_pass_carried_from_a_is_asked_again_on_b(card, source):
     assert _awaits_result_entry(card["scenario"], ts_runs.get_run(run["run_id"])) is True
 
 
-def _no_memo(monkeypatch):
-    """No measurement memo (a restart, an evicted cache): the display path measures nothing."""
-    monkeypatch.setattr(test_basis, "run_live_state", lambda doc, basis, cases=None, *, memo=False: {
-        "live": None, "state": test_basis.UNCHECKED, "reasons": [], "no_worktree": False})
-
-
-def test_both_windows_keep_the_recorded_source_difference_without_a_memo(card, source, monkeypatch):
+def test_both_windows_keep_the_recorded_source_difference_without_a_memo(card, source, drop_memo):
     source["basis_id"] = SOURCE_B
     _record_after_one_case(card["scenario"], card["report"], first_basis=SOURCE_A, second="PASS")
-    _no_memo(monkeypatch)
+    drop_memo()
 
     ts_view = run_view.describe_test_document(card["scenario"])
     assert ts_view["basis_verdict"]["live_basis_id"] is None
@@ -104,10 +97,10 @@ def test_both_windows_keep_the_recorded_source_difference_without_a_memo(card, s
     assert shown == {"TC-001": ("pass", True), "TC-002": ("pass", False)}
 
 
-def test_one_source_shows_no_previous_result_without_a_memo(card, source, monkeypatch):
+def test_one_source_shows_no_previous_result_without_a_memo(card, source, drop_memo):
     source["basis_id"] = SOURCE_B
     _record_after_one_case(card["scenario"], card["report"], first_basis=SOURCE_B, second="PASS")
-    _no_memo(monkeypatch)
+    drop_memo()
 
     cases = run_view.describe_test_document(card["scenario"])["scenario_report"]["cases"]
     assert not any(case["stale"] for case in cases)
