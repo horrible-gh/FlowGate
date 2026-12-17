@@ -80,6 +80,32 @@ describe('designer tab strips at narrow widths', () => {
   }
 })
 
+describe('test case window lines keep their height', () => {
+  const CASE_WINDOW = 'features/designer/inspector/features/testSpec/windows/CaseWindow.vue'
+  const SEGMENT = 'features/designer/inspector/parts/InspectorSegment.vue'
+
+  it('holds every reason line and the result line to one line of fixed height, cut instead of wrapped', () => {
+    const css = styleAfter(readSource(srcRoot, CASE_WINDOW), '<style scoped>')
+    expect(ruleViolations('CaseWindow.vue', css, ruleFromSelector, [
+      { selector: '.reason-slot', has: [/height:\s*16px;/, /overflow:\s*hidden;/, /flex:\s*none;/, /align-self:\s*stretch;/], lacks: [/min-height/, /flex-wrap:\s*wrap/] },
+      { selector: '.slot-text', has: [/white-space:\s*nowrap;/, /text-overflow:\s*ellipsis;/, /overflow:\s*hidden;/, /min-width:\s*0;/] },
+      { selector: '.pass-reason', has: [/flex-wrap:\s*nowrap;/, /min-width:\s*0;/], lacks: [/flex-wrap:\s*wrap;/] },
+      { selector: '.pass-add', has: [/flex:\s*none;/, /white-space:\s*nowrap;/] },
+      // a button in flight keeps its width: the spinner is laid over the hidden label, not beside it.
+      { selector: '.steady :deep(.ui-btn-spinner)', has: [/position:\s*absolute;/] },
+      { selector: '.steady.is-loading :deep(.ui-btn-content)', has: [/visibility:\s*hidden;/] },
+    ])).toEqual([])
+  })
+
+  it('keeps a result option\'s width while it is in flight', () => {
+    const css = styleAfter(readSource(srcRoot, SEGMENT), '<style scoped>')
+    expect(ruleViolations('InspectorSegment.vue', css, ruleFromSelector, [
+      { selector: '.inspector-segment-option.is-loading .inspector-segment-label', has: [/visibility:\s*hidden;/] },
+      { selector: '.inspector-segment-spinner', has: [/position:\s*absolute;/] },
+    ])).toEqual([])
+  })
+})
+
 describe('designer context menu styles', () => {
   it('uses only theme tokens that the theme file defines', () => {
     expect(themeTokenViolations(readSource(srcRoot, MENU_VIEW), readSource(srcRoot, 'app/styles/theme.css'))).toEqual([])

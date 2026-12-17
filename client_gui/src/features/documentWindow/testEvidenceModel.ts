@@ -15,7 +15,8 @@ import {
 } from '@/features/document'
 
 export const testEvidenceKinds: readonly TestEvidenceKind[] = ['input', 'log', 'output']
-export interface TestEvidenceSource { tsId: string; caseId: string; flowId: string; revision: unknown }
+/** `revision`: what the list is read again on besides the case (the case window gives its attempt's facts as one key). */
+export interface TestEvidenceSource { tsId: string; caseId: string; flowId: string; revision: string | number }
 export interface TestEvidenceHooks {
   /** The case's pass eligibility (`pass_reason`), `evidence_unavailable` while it cannot be read. */
   eligibility: (reason: string | null) => void
@@ -53,10 +54,11 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
     const at = source(), version = ++generation
     clearUrls()
     for (const key of Object.keys(previews)) delete previews[key]
-    ready.value = false; failure.value = ''; hooks.eligibility('evidence_unavailable')
-    // Another case (or none): its rows, [All N] and windows are emptied before the new list is read. The same case
-    // read again (after an upload, a delete or a reload) keeps its list on screen, with add and delete off until read.
-    if (!at || sourceKey(at) !== listedFor) { files.value = []; listedFor = null }
+    ready.value = false; failure.value = ''
+    // Another case (or none): its rows, [All N] and windows are emptied before the new list is read, and its pass
+    // judgment is unknown until then. The same case read again (after an upload, a delete or a reload) keeps its list
+    // and its last judgment on screen, with add and delete off until read.
+    if (!at || sourceKey(at) !== listedFor) { files.value = []; listedFor = null; hooks.eligibility('evidence_unavailable') }
     if (!at) return
     try {
       const data = await testSpecEvidenceList(at.tsId, at.caseId)
@@ -66,9 +68,10 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
       if (!state) throw new Error('case_not_found')
       attempt.value = state.attempt; ready.value = true; hooks.eligibility(state.pass_reason)
       for (const kind of previewKinds) void loadPreviews(kind)
-    } catch (error) { if (version === generation) { files.value = []; listedFor = null; failure.value = String(error) } }
+    } catch (error) { if (version === generation) { files.value = []; listedFor = null; failure.value = String(error); hooks.eligibility('evidence_unavailable') } }
   }
-  watch(() => { const at = source(); return at ? [at.tsId, at.caseId, at.revision] : null }, () => { void refresh() }, { immediate: true })
+  // One string, so a source object made again with the same case and revision does not read the list again.
+  watch(() => { const at = source(); return at ? `${at.tsId}\n${at.caseId}\n${at.revision}` : null }, () => { void refresh() }, { immediate: true })
 
   /** Image thumbnails and the first lines of a text file, for the kind shown in an evidence window. */
   async function loadPreviews(kind: TestEvidenceKind) {

@@ -319,7 +319,7 @@ describe('the shared test card session', () => {
     expect(card.can('run').reason).toBe('reason.disposed')
     expect(await card.enterResult({ case_id: 'TC-3', status: 'PASS' })).toBe(false)
     server.disposed = false
-    server.activity = { active: true, action_scope: 'edit', status: 'running', doc_ref: OTHER_TS_DOC }
+    server.activity = { active: true, action_scope: 'edit', status: 'running', doc_ref: OTHER_TS_DOC, mutation_locked: true }
     await card.reload()
     expect(card.can('caseDelete').reason).toBe('reason.ai_running')
     expect(card.can('caseSave').reason).toBe('reason.ai_running')

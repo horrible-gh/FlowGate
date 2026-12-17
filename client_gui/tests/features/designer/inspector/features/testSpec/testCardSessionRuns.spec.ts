@@ -168,7 +168,7 @@ describe('case commands, results and the card runs', () => {
     const stage = card.presentation.value.stage
     const header = w.get('[data-test="test-card-header-state"]').text()
     const chip = w.get('[data-test="test-card-scenario-state"]').text()
-    server.activity = { active: true, status: 'running', action_scope: 'review', doc_ref: TS_DOC }
+    server.activity = { active: true, status: 'running', action_scope: 'review', doc_ref: TS_DOC, mutation_locked: true }
     await card.reload()
     await settle(3)
     expect(card.test.guard.value).toMatchObject({ aiRunning: true, writingDocument: null })
@@ -268,7 +268,7 @@ describe('case commands, results and the card runs', () => {
     await card.reload()
     await settle(3)
     expect(card.writing.value).toBe('rewrite-all')
-    server.activity = { active: true, action_scope: 'review', status: 'running', doc_ref: TS_DOC }
+    server.activity = { active: true, action_scope: 'review', status: 'running', doc_ref: TS_DOC, mutation_locked: true }
     await card.reload()
     await settle(3)
     expect(card.writing.value).toBeNull()
@@ -353,11 +353,22 @@ describe('case commands, results and the card runs', () => {
 
   it('keeps AI activity locked without a working folder', async () => {
     server.views.set(TS_DOC, tsDocument({ run_available: false }))
-    server.activity = { active: true, action_scope: 'review', status: 'running', doc_ref: TS_DOC }
+    server.activity = { active: true, action_scope: 'review', status: 'running', doc_ref: TS_DOC, mutation_locked: true }
     await ui.render()
     const card = ui.contexts.one
     expect(card.can('resultEntry', 'TC-1').reason).toBe('reason.ai_running')
     expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(false)
     expect(server.requests('POST', '/test-results')).toHaveLength(0)
+  })
+
+  it('a chat answer holds no write lock (mutation_locked false): case ▶, results and saves stay open', async () => {
+    server.activity = { active: true, action_scope: 'chat', status: 'running', doc_ref: null, mutation_locked: false }
+    await ui.render()
+    const card = ui.contexts.one
+    await settle(3)
+    expect(card.test.guard.value).toMatchObject({ aiRunning: false })
+    expect(card.can('rerunCase', 'TC-1').reason).toBeNull()
+    expect(card.can('resultEntry', 'TC-1').reason).toBeNull()
+    expect(card.can('caseSave').reason).toBeNull()
   })
 })
