@@ -18,12 +18,13 @@
     <Transition :name="modelessStyle === 'dock' ? 'dock-pop' : 'taskbar-pop-none'">
     <div v-if="popup" ref="popupRoot" role="menu" class="taskbar-popup" :class="{ 'menu-board': popup === 'menu' && modelessStyle === 'flowgate', 'start-box': popup === 'menu' && modelessStyle === 'modern', 'start-classic': popup === 'menu' && modelessStyle === 'classic', 'dock-grid': dockGrid, 'overflow-list': popup === 'overflow' }" :aria-label="dockGrid ? t('gui.taskbar.menu') : undefined" @keydown="menuKey">
       <template v-if="dockGrid">
-        <!-- Dock: one round panel in the middle of the blurred page, all six tiles in one row; a thin line parts the groups
-             (no group headings). -->
-        <div class="dock-grid-tiles" role="group" :aria-label="t('gui.taskbar.menu')">
-          <template v-for="(group, groupIndex) in menuGroups" :key="group.key">
-            <span v-if="groupIndex > 0" class="dock-grid-divider" data-test="dock-grid-divider" aria-hidden="true" />
-            <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="dock-tile" :style="{ '--card-color': group.color, '--i': tileOrder.get(card.key) ?? 0 }" :title="t(card.body)" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="dock-tile-name">{{ t(card.title) }}</span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+        <!-- Dock: icons straight on the blurred page in a fixed five-column grid; each group starts a new row under its small name. -->
+        <div class="dock-grid-tiles">
+          <template v-for="group in menuGroups" :key="group.key">
+            <div class="dock-grid-label">{{ t(group.label) }}</div>
+            <div class="dock-grid-row" role="group" :aria-label="t(group.label)">
+              <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="dock-tile" :style="{ '--card-color': group.color, '--i': tileOrder.get(card.key) ?? 0 }" :title="t(card.body)" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="dock-tile-name">{{ t(card.title) }}</span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+            </div>
           </template>
         </div>
       </template>
@@ -58,10 +59,6 @@
     </div>
     </Transition>
     <AiManageWindow :ref="(el) => setWindowRef('ai', el)" v-model:tab="aiTab" :open="windows.ai.open" v-model:minimized="windows.ai.minimized" @close="windows.ai.open = false" />
-    <MeThemeWindow :ref="(el) => setWindowRef('theme', el)" :open="windows.theme.open" v-model:minimized="windows.theme.minimized" @close="windows.theme.open = false" />
-    <MeAgentsWindow :ref="(el) => setWindowRef('agents', el)" :open="windows.agents.open" v-model:minimized="windows.agents.minimized" @close="windows.agents.open = false" />
-    <MeAccountWindow :ref="(el) => setWindowRef('account', el)" :open="windows.account.open" v-model:minimized="windows.account.minimized" @close="windows.account.open = false" />
-    <MeSecurityWindow :ref="(el) => setWindowRef('security', el)" :open="windows.security.open" v-model:minimized="windows.security.minimized" @close="windows.security.open = false" />
   </div>
 </template>
 
@@ -72,10 +69,6 @@ import { getRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import { AiManageWindow, installAiManageMessages, type AiWindowTab } from '@/features/ai'
-import MeThemeWindow from '@/features/settings/windows/MeThemeWindow.vue'
-import MeAgentsWindow from '@/features/settings/windows/MeAgentsWindow.vue'
-import MeAccountWindow from '@/features/settings/windows/MeAccountWindow.vue'
-import MeSecurityWindow from '@/features/settings/windows/MeSecurityWindow.vue'
 import { modelessWindows, modelessStyle, modelessKindOf, normalizeTaskbarStyle, TASKBAR_STYLE_FIELD, TASKBAR_COMPACT_WIDTH, setModelessTaskbar, removeModelessTaskbar, taskbarCapacity, type ModelessEntry } from '@/core/overlay/modelessRegistry'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
@@ -83,8 +76,9 @@ import { projectWindowUi } from '@/features/project/windowState'
 import { rightDockTools } from './rightDockTools'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
-import { openPreferencesWindow, preferencesWindowUi } from '@/features/settings/preferences/preferencesWindow'
-import { cardManageWindowUi, openCardManageWindow, type CardManageTab } from '@/features/settings/cardManage/cardManageWindow'
+import {
+  ME_WINDOW_KEYS, cardManageWindowUi, meWindowsUi, openCardManageWindow, openMeWindow, openPreferencesWindow, preferencesWindowUi, type CardManageTab, type MeWindowKey,
+} from '@/core/overlay/settingsWindows'
 
 // hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) can act. The Shell runs the pinned buttons (`pin`).
 const props = withDefaults(defineProps<{ hasFlow?: boolean }>(), { hasFlow: false })
@@ -157,7 +151,7 @@ function pressPin(pin: { key: TaskbarPin; disabled: boolean }) {
   if (pin.disabled) return
   emit('pin', pin.key)
 }
-// Dock opens the menu as one row of icon tiles over the blurred page.
+// Dock opens the menu as a grid of icon tiles over the blurred page.
 const dockGrid = computed(() => popup.value === 'menu' && modelessStyle.value === 'dock')
 // A slow computer (two cores or fewer, or little memory) gets the dimmed page without the blur.
 const liteBackdrop = (() => {
@@ -187,23 +181,24 @@ function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
 // window is already open (or minimized) the card switches it to that tab and brings it to the front.
 type AiCardKey = 'my-ai' | 'ai-other' | 'ai-policy'
 // 「Preferences」 is the first card of My settings; it opens the Designer's Preferences window (the same one File › Preferences…
-// opens, state in preferencesWindow.ts), not one of the windows this bar mounts — so it has no WindowKey.
-// 「실행 시간」·「횟수」 (My card management) are the same: the Shell mounts their one window, state (and tab) in cardManageWindow.ts.
-type CardManageCardKey = 'card-run' | 'card-counts'
-type CardKey = AiCardKey | CardManageCardKey | 'preferences' | 'theme' | 'agents' | 'account' | 'security'
-type WindowKey = 'ai' | 'theme' | 'agents' | 'account' | 'security'
+// opens), not one of the windows this bar mounts — so it has no WindowKey.
+// 「기본」·「작업」·「테스트」 (My card management) and the theme / agents / account / security cards are the same: the App
+// mounts their windows, state (and tab) in core/overlay/settingsWindows.ts.
+type CardManageCardKey = 'card-basic' | 'card-work' | 'card-test'
+type CardKey = AiCardKey | CardManageCardKey | MeWindowKey | 'preferences'
+type WindowKey = 'ai'
 const AI_CARD_TABS: Record<AiCardKey, AiWindowTab> = { 'my-ai': 'ai', 'ai-other': 'other', 'ai-policy': 'policy' }
 const isAiCard = (key: CardKey): key is AiCardKey => key in AI_CARD_TABS
-const CARD_MANAGE_TABS: Record<CardManageCardKey, CardManageTab> = { 'card-run': 'run', 'card-counts': 'counts' }
+const CARD_MANAGE_TABS: Record<CardManageCardKey, CardManageTab> = { 'card-basic': 'basic', 'card-work': 'work', 'card-test': 'test' }
 const isCardManageCard = (key: CardKey): key is CardManageCardKey => key in CARD_MANAGE_TABS
-const windowOf = (key: Exclude<CardKey, 'preferences' | CardManageCardKey>): WindowKey => (isAiCard(key) ? 'ai' : key)
+const isMeCard = (key: CardKey): key is MeWindowKey => (ME_WINDOW_KEYS as readonly string[]).includes(key)
 // Each icon is a line path (MENU_CARD_ICONS), not a font symbol.
 const menuGroups: { key: string; label: string; icon: string; color: string; cards: { key: CardKey; icon: string; title: string; body: string }[] }[] = [
   { key: 'ai', label: 'gui.taskbar.group_ai', icon: MENU_CARD_ICONS.ai, color: '#a78bfa', cards: [{ key: 'my-ai', icon: MENU_CARD_ICONS['my-ai'], title: 'gui.taskbar.my_ai', body: 'gui.taskbar.my_ai_desc' }, { key: 'ai-other', icon: MENU_CARD_ICONS['ai-other'], title: 'gui.aiManage.cards.other', body: 'gui.aiManage.cards.other_desc' }, { key: 'ai-policy', icon: MENU_CARD_ICONS['ai-policy'], title: 'gui.aiManage.cards.policy', body: 'gui.aiManage.cards.policy_desc' }] },
-  { key: 'cards', label: 'gui.taskbar.group_cards', icon: MENU_CARD_ICONS.cards, color: '#f0a23a', cards: [{ key: 'card-run', icon: MENU_CARD_ICONS['card-run'], title: 'gui.taskbar.card_run', body: 'gui.taskbar.card_run_desc' }, { key: 'card-counts', icon: MENU_CARD_ICONS['card-counts'], title: 'gui.taskbar.card_counts', body: 'gui.taskbar.card_counts_desc' }] },
+  { key: 'cards', label: 'gui.taskbar.group_cards', icon: MENU_CARD_ICONS.cards, color: '#f0a23a', cards: [{ key: 'card-basic', icon: MENU_CARD_ICONS['card-basic'], title: 'gui.taskbar.card_basic', body: 'gui.taskbar.card_basic_desc' }, { key: 'card-work', icon: MENU_CARD_ICONS['card-work'], title: 'gui.taskbar.card_work', body: 'gui.taskbar.card_work_desc' }, { key: 'card-test', icon: MENU_CARD_ICONS['card-test'], title: 'gui.taskbar.card_test', body: 'gui.taskbar.card_test_desc' }] },
   { key: 'settings', label: 'gui.taskbar.group_settings', icon: MENU_CARD_ICONS.settings, color: '#94a3b8', cards: [{ key: 'preferences', icon: MENU_CARD_ICONS.preferences, title: 'gui.taskbar.preferences', body: 'gui.taskbar.preferences_desc' }, { key: 'theme', icon: MENU_CARD_ICONS.theme, title: 'gui.taskbar.theme', body: 'gui.taskbar.style' }, { key: 'agents', icon: MENU_CARD_ICONS.agents, title: 'gui.taskbar.agents', body: 'gui.taskbar.agents_desc' }, { key: 'account', icon: MENU_CARD_ICONS.account, title: 'gui.taskbar.account', body: 'gui.taskbar.account_desc' }, { key: 'security', icon: MENU_CARD_ICONS.security, title: 'gui.taskbar.security', body: 'gui.taskbar.security_desc' }] },
 ]
-const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false }, theme: { open: false, minimized: false }, agents: { open: false, minimized: false }, account: { open: false, minimized: false }, security: { open: false, minimized: false } })
+const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false } })
 const aiTab = ref<AiWindowTab>('ai')
 const windowRefs: Partial<Record<WindowKey, { bringToFront?: () => void } | null>> = {}
 function setWindowRef(key: WindowKey, el: unknown) { windowRefs[key] = el as { bringToFront?: () => void } | null }
@@ -212,7 +207,7 @@ function cardState(key: CardKey) {
   if (key === 'preferences') return !preferencesWindowUi.open ? 'closed' : preferencesWindowUi.minimized ? 'minimized' : 'open'
   // like the AI cards: a card shows the window's state only while the window is on its tab.
   if (isCardManageCard(key)) return !cardManageWindowUi.open || cardManageWindowUi.tab !== CARD_MANAGE_TABS[key] ? 'closed' : cardManageWindowUi.minimized ? 'minimized' : 'open'
-  const win = windows[windowOf(key)]
+  const win = isMeCard(key) ? meWindowsUi[key] : windows.ai
   if (!win.open || (isAiCard(key) && AI_CARD_TABS[key] !== aiTab.value)) return 'closed'
   return win.minimized ? 'minimized' : 'open'
 }
@@ -221,11 +216,11 @@ function openCard(key: CardKey) {
   // Opens the Preferences window, or brings the open (or minimized) one back to the front — never a second window.
   if (key === 'preferences') { openPreferencesWindow(); return }
   if (isCardManageCard(key)) { openCardManageWindow(CARD_MANAGE_TABS[key]); return }
-  if (isAiCard(key)) aiTab.value = AI_CARD_TABS[key]
-  const win = windowOf(key)
-  if (!windows[win].open) { windows[win].open = true; return }
-  windows[win].minimized = false
-  windowRefs[win]?.bringToFront?.()
+  if (isMeCard(key)) { openMeWindow(key); return }
+  aiTab.value = AI_CARD_TABS[key]
+  if (!windows.ai.open) { windows.ai.open = true; return }
+  windows.ai.minimized = false
+  windowRefs.ai?.bringToFront?.()
 }
 function outside(event: Event) {
   if (event.target instanceof Node && !root.value?.contains(event.target) && !popupRoot.value?.contains(event.target)) close()
@@ -242,16 +237,30 @@ function menuKey(event: KeyboardEvent) {
   const buttons = [...(popupRoot.value?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
   const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
   let index: number
-  // The dock grid is read left to right, so ← → step through its tiles as well.
+  // The dock grid is read left to right, so ← → step through its tiles as well; ↑ ↓ go to the row above or below.
   const next = event.key === 'ArrowDown' || (dockGrid.value && event.key === 'ArrowRight')
   const prev = event.key === 'ArrowUp' || (dockGrid.value && event.key === 'ArrowLeft')
-  if (next) index = (current + 1) % buttons.length
+  if (dockGrid.value && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) index = dockRowStep(buttons, current, event.key === 'ArrowDown' ? 1 : -1)
+  else if (next) index = (current + 1) % buttons.length
   else if (prev) index = (current - 1 + buttons.length) % buttons.length
   else if (event.key === 'Home') index = 0
   else if (event.key === 'End') index = buttons.length - 1
   else return
   event.preventDefault()
   buttons[index]?.focus()
+}
+// Dock ↑ ↓: rows come from the layout; keep the column, or take that row's last icon when the column is empty there.
+function dockRowStep(buttons: HTMLButtonElement[], current: number, step: 1 | -1) {
+  const rows: number[][] = []
+  buttons.forEach((button, index) => {
+    const row = rows[rows.length - 1]
+    if (row && buttons[row[0]].offsetTop === button.offsetTop) row.push(index)
+    else rows.push([index])
+  })
+  const from = rows.findIndex(row => row.includes(current))
+  if (from < 0) return 0
+  const to = rows[(from + step + rows.length) % rows.length]
+  return to[Math.min(rows[from].indexOf(current), to.length - 1)]
 }
 // Classic sub-menus: which group's cards are open beside the first-level line, and where.
 const classicGroup = ref<string | null>(null)
@@ -386,8 +395,8 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .item-text b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .overflow-trigger { width: 74px; }
 .taskbar-popup { position: absolute; bottom: calc(100% + 8px); z-index: 100000; padding: 14px; border: 1px solid var(--fg2-line-strong); border-radius: 10px; background-color: var(--fg2-panel); box-shadow: var(--fg2-overlay-shadow); }
-/* Cards keep the canvas-card size on a column grid instead of stretching across the board; the board is two cards wide. */
-.menu-board { left: 10px; width: 392px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; min-height: 150px; box-sizing: border-box; background-image: radial-gradient(var(--fg2-line-strong) 1px, transparent 1px); background-size: 16px 16px; }
+/* Cards keep the canvas-card size on a column grid instead of stretching across the board; the board is three cards wide. */
+.menu-board { left: 10px; width: 576px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; min-height: 150px; box-sizing: border-box; background-image: radial-gradient(var(--fg2-line-strong) 1px, transparent 1px); background-size: 16px 16px; }
 .menu-group-label { display: flex; align-items: center; gap: 7px; margin: 12px 2px 8px; font-size: 12px; font-weight: 700; color: var(--fg2-text); }
 .menu-group-label:first-child { margin-top: 0; }
 .menu-group-label i { width: 8px; height: 8px; border-radius: 50%; background: var(--card-color, #94a3b8); flex: none; }
@@ -436,7 +445,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 [data-taskbar-style="dock"] .taskbar-popup { border-radius: 14px; }
 [data-taskbar-style="dock"] .overflow-list { right: auto; left: 50%; transform: translateX(-50%); }
 @media (prefers-reduced-transparency: reduce) { [data-taskbar-style="dock"] .taskbar-group { backdrop-filter: none; background: var(--fg2-panel); } }
-/* The dock menu: the page above the dock is blurred, and one round panel sits in its middle with all six tiles in a row. */
+/* The dock menu: the page above the dock is blurred, and the icons sit straight on it in a five-column grid, grouped by row. */
 /* The blur is strong enough that the page text under it cannot be read; without blur the page is covered almost fully. */
 .dock-backdrop { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 99999; height: 100vh; background: rgba(8, 14, 26, .5); backdrop-filter: blur(32px) saturate(1.3); -webkit-backdrop-filter: blur(32px) saturate(1.3); }
 .dock-backdrop.is-lite { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(8, 14, 26, .86); }
@@ -451,17 +460,20 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .dock-pop-leave-to { opacity: 0; scale: .9; }
 .dock-pop-enter-active .dock-tile { animation: dock-tile-rise .38s cubic-bezier(.2, .9, .3, 1.3) both; animation-delay: calc(60ms + var(--i, 0) * 40ms); }
 @keyframes dock-tile-rise { from { opacity: 0; transform: translateY(14px) scale(.7); } to { opacity: 1; transform: none; } }
-.taskbar-popup.dock-grid { left: 50%; bottom: calc((100vh - 54px) / 2); transform: translate(-50%, 50%); width: max-content; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; padding: 16px 18px; border-radius: 22px; background-color: color-mix(in srgb, var(--fg2-panel) 86%, transparent); box-shadow: 0 18px 48px #0006; }
-.dock-grid-tiles { display: flex; align-items: center; gap: 6px; }
-.dock-grid-divider { flex: none; align-self: stretch; width: 1px; margin: 8px 6px; background: color-mix(in srgb, var(--fg2-text) 22%, transparent); }
-.taskbar-popup .dock-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 96px; padding: 10px 4px 9px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-align: center; }
-.taskbar-popup .dock-tile:hover { background: color-mix(in srgb, var(--fg2-text) 8%, transparent); }
-.dock-tile-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 20px; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--card-color, #94a3b8) 85%, #fff), color-mix(in srgb, var(--card-color, #94a3b8) 70%, #0a1a33)); box-shadow: 0 3px 8px #0005; transition: transform .22s cubic-bezier(.2, .9, .3, 1.4), box-shadow .22s ease; }
+.taskbar-popup.dock-grid { left: 50%; bottom: calc((100vh - 54px) / 2); transform: translate(-50%, 50%); width: max-content; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow-x: hidden; overflow-y: auto; box-sizing: border-box; padding: 8px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #e6eefb; }
+.dock-grid-tiles { --dock-cols: 5; }
+.dock-grid-label { margin: 26px 4px 6px 18px; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #9fb2cc; }
+.dock-grid-label:first-child { margin-top: 0; }
+.dock-grid-row { display: grid; grid-template-columns: repeat(var(--dock-cols), minmax(0, 128px)); gap: 8px; }
+.taskbar-popup .dock-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 4px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: center; }
+.taskbar-popup .dock-tile:hover { background: rgba(255, 255, 255, .1); }
+.dock-tile-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 18px; font-size: 30px; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--card-color, #94a3b8) 85%, #fff), color-mix(in srgb, var(--card-color, #94a3b8) 70%, #0a1a33)); box-shadow: 0 3px 8px #0005; transition: transform .22s cubic-bezier(.2, .9, .3, 1.4), box-shadow .22s ease; }
 .dock-tile:hover .dock-tile-icon, .dock-tile:focus-visible .dock-tile-icon { transform: translateY(-4px) scale(1.14); box-shadow: 0 8px 18px #0006; }
 .dock-tile:active .dock-tile-icon { transform: translateY(-1px) scale(.94); transition-duration: .08s; }
-.dock-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock-tile .menu-card-dot { position: absolute; top: 8px; right: 16px; margin: 0; }
-@media (max-width: 680px) { .dock-grid-tiles { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 60px); } .dock-grid-divider { display: none; } }
+.dock-tile-name { max-width: 100%; font-size: 14px; line-height: 1.25; text-shadow: 0 1px 2px #000a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-tile .menu-card-dot { position: absolute; top: 6px; right: 20px; margin: 0; }
+@media (max-width: 720px) { .dock-grid-tiles { --dock-cols: 4; } }
+@media (max-width: 580px) { .dock-grid-tiles { --dock-cols: 3; } }
 /* Dock bar icons: grow and rise on hover, neighbours grow a little, a press dips the icon and lets it spring back. */
 [data-taskbar-style="dock"] .taskbar-item > :is(svg, .item-icon) { transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.2, .9, .3, 1.4); }
 [data-taskbar-style="dock"] .taskbar-item:is(:hover, :focus-visible) > :is(svg, .item-icon) { transform: translateY(-5px) scale(1.32); }
@@ -520,7 +532,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .classic-card-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; font-size: 17px; color: #fff; background: color-mix(in srgb, var(--card-color, #94a3b8) 75%, #0b1626); }
 .classic-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .classic-card-text b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.classic-card-text small { font-size: 11px; color: #9db6d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classic-card-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 11px; color: #9db6d8; overflow: hidden; text-overflow: ellipsis; }
 .classic-card .menu-card-dot { margin-left: auto; }
 .start-classic-side { flex: none; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
 .classic-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; font-weight: 800; color: #fff; background: #2c64a8; }

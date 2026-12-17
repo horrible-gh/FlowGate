@@ -36,7 +36,7 @@ function prepareI18n() {
 
 describe('verification options: where they live', () => {
   it('a work card has both under the execution AI gear after the time limit; a test and a plan card have neither', () => {
-    expect(VERIFY_FIELDS).toEqual(['verify_max_runs', 'ai_judge_runs'])
+    expect(VERIFY_FIELDS).toEqual(['verify_max_runs'])
     expect(CARD_SETTINGS_FIELDS.run).toEqual(expect.arrayContaining(['verify_max_runs', 'verify_run_sec']))
     expect(CARD_SETTINGS_FIELDS.test).not.toEqual(expect.arrayContaining(['verify_max_runs']))
     expect(CARD_SETTINGS_FIELDS.plan).not.toEqual(expect.arrayContaining(['verify_max_runs']))
@@ -46,7 +46,7 @@ describe('verification options: where they live', () => {
     expect(AI_FIELDS.test as readonly string[]).not.toContain('verify_max_runs')
     expect(AI_FIELDS.plan as readonly string[]).not.toContain('verify_run_sec')
     expect(cardSettingsIsVerifyField('verify_max_runs')).toBe(true)
-    expect(cardSettingsIsVerifyField('ai_judge_runs')).toBe(true)
+    expect(cardSettingsIsVerifyField('ai_judge_runs')).toBe(false)
     expect(cardSettingsIsVerifyField('time_limit_sec')).toBe(false)
     expect(cardSettingsIsVerifyField('verify_run_sec')).toBe(false)
   })
@@ -54,34 +54,33 @@ describe('verification options: where they live', () => {
 
 describe('verification options: the value a combo entry stands for', () => {
   it.each([
-    ['verify_max_runs', '', undefined],
-    ['ai_judge_runs', '', undefined],
-    ['ai_judge_runs', '7', 7],
-    ['verify_max_runs', '5', 5],
-    ['verify_max_runs', '7', 7],
-    ['verify_max_runs', '999', 999],
-    ['verify_max_runs', '1000', 1000],
-    ['verify_max_runs', '100000', 100000],
-    ['ai_judge_runs', '1', 1],
-    ['verify_max_runs', '0', undefined],
-    ['ai_judge_runs', '0', undefined],
-    ['ai_judge_runs', '2.5', undefined],
-    ['ai_judge_runs', '-3', undefined],
-    ['verify_max_runs', 'abc', undefined],
-    ['verify_max_runs', VERIFY_CUSTOM, undefined],
-  ] as const)('%s entry "%s" is sent as %s', (field, text, expected) => {
-    expect(cardSettingsValueOf(field, text)).toBe(expected)
+    ['', undefined],
+    ['1', 1],
+    ['5', 5],
+    ['7', 7],
+    [' 12 ', 12],
+    ['999', 999],
+    ['1000', 1000],
+    ['100000', 100000],
+    ['0', undefined],
+    ['2.5', undefined],
+    ['-3', undefined],
+    ['1e2', undefined],
+    ['99999999999999999999', undefined],
+    ['abc', undefined],
+    [VERIFY_CUSTOM, undefined],
+  ] as const)('self-check count "%s" is sent as %s', (text, expected) => {
+    expect(cardSettingsValueOf('verify_max_runs', text)).toBe(expected)
   })
 
   it('a custom entry is a whole number inside the range, spaces around it allowed', () => {
-    expect(cardSettingsVerifyCustomValue('ai_judge_runs', ' 12 ')).toBe(12)
-    expect(cardSettingsVerifyCustomValue('ai_judge_runs', '0')).toBeUndefined()
+    expect(cardSettingsVerifyCustomValue('verify_max_runs', ' 12 ')).toBe(12)
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '1e2')).toBeUndefined()
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '')).toBeUndefined()
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '1000')).toBe(1000)
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '0')).toBeUndefined()
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '99999999999999999999')).toBeUndefined()
-    expect(VERIFY_RANGE).toEqual({ verify_max_runs: [1, null], ai_judge_runs: [1, null] })
+    expect(VERIFY_RANGE).toEqual({ verify_max_runs: [1, null] })
   })
 })
 
@@ -95,23 +94,22 @@ describe('verification options: the combo', () => {
       ['10', 'count.times', { n: 10 }],
       [VERIFY_CUSTOM, 'option.custom', {}],
     ])
-    expect(cardSettingsVerifyOptions('ai_judge_runs', RUNS_PRESETS, 5).map((o) => o.value)).toEqual(['1', '2', '3', '5', '10', VERIFY_CUSTOM])
-    expect(cardSettingsVerifyOptions('ai_judge_runs', RUNS_PRESETS, 10).every((o) => o.key !== null)).toBe(true)
+    expect(cardSettingsVerifyOptions('verify_max_runs', RUNS_PRESETS, 10).every((o) => o.key !== null)).toBe(true)
   })
 
   it('a stored custom value stays shown, in order, so opening a card changes nothing', () => {
     expect(cardSettingsVerifyOptions('verify_max_runs', RUNS_PRESETS, 7).map((o) => o.value)).toEqual(['1', '2', '3', '5', '7', '10', VERIFY_CUSTOM])
-    expect(cardSettingsVerifyOptions('ai_judge_runs', RUNS_PRESETS, 17).map((o) => o.value)).toEqual(['1', '2', '3', '5', '10', '17', VERIFY_CUSTOM])
+    expect(cardSettingsVerifyOptions('verify_max_runs', RUNS_PRESETS, 17).map((o) => o.value)).toEqual(['1', '2', '3', '5', '10', '17', VERIFY_CUSTOM])
     expect(cardSettingsVerifyOptions('verify_max_runs', RUNS_PRESETS, 5).map((o) => o.value)).toEqual(['1', '2', '3', '5', '10', VERIFY_CUSTOM])
-    expect(cardSettingsChoiceOptions('ai_judge_runs', RUNS_PRESETS, 17).map((o) => o.value)).toContain('17')
+    expect(cardSettingsChoiceOptions('verify_max_runs', RUNS_PRESETS, 17).map((o) => o.value)).toContain('17')
   })
 
   it('a server with no presets yet still offers the custom entry', () => {
     expect(cardSettingsVerifyOptions('verify_max_runs', null, null).map((o) => o.value)).toEqual([VERIFY_CUSTOM])
   })
 
-  it('the fixed AI judgement count offers the verification count presets when the server sends none', () => {
-    expect(cardSettingsVerifyOptions('ai_judge_runs', null, 5).map((o) => o.value)).toEqual(['1', '2', '3', '5', '10', VERIFY_CUSTOM])
+  it('keeps the current count without inventing presets when the server sends none', () => {
+    expect(cardSettingsVerifyOptions('verify_max_runs', null, 5).map((o) => o.value)).toEqual(['5', VERIFY_CUSTOM])
   })
 })
 
@@ -135,7 +133,7 @@ describe('verification options: strings', () => {
 
 describe('time hints: the default they show', () => {
   const i18n = prepareI18n()
-  const HINT_FIELDS: Record<CardSettingsDurationField, string> = { verify_run_sec: '검증 1회', auto_case_timeout_sec: 'code 케이스 1개', ai_judge_run_sec: 'manual 케이스 1회', time_limit_sec: '카드 1회 실행' }
+  const HINT_FIELDS: Record<CardSettingsDurationField, string> = { verify_run_sec: '셀프체크 1회', auto_case_timeout_sec: 'code 케이스 1개', ai_judge_run_sec: 'manual 케이스 1회', time_limit_sec: '카드 1회 실행' }
   const nodeWith = (defaults: Partial<Record<CardSettingsDurationField, number>>): CardSettingsFacts => ({
     cardKind: 'run', locked: false,
     fields: Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, { value: null, stored: false, default: value, choices: null }])),
@@ -147,28 +145,27 @@ describe('time hints: the default they show', () => {
     const { hintOf } = useSettingsFieldText(views, computed(() => 'run' as const), (key, params) => i18n.global.t(key, params ?? {}), (field) => cardSettingsDurationDefault(node, field))
     return Object.fromEntries(DURATION_FIELDS.map((field) => [field, hintOf(field)])) as Record<CardSettingsDurationField, string>
   }
-  const minutesIn = (hint: string) => {
-    const shown = /기본값 (?:(\d+)시간)? ?(?:(\d+)분)?/.exec(hint)!
-    return Number(shown[1] ?? 0) * 60 + Number(shown[2] ?? 0)
+  function expectDefault(hint: string, seconds: number) {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = (seconds % 3600) / 60
+    const text = [hours && `${hours}시간`, minutes && `${minutes}분`].filter(Boolean).join(' ')
+    expect(hint).toContain(`만들 때 내 기본값(${text})이 들어감`)
   }
 
-  it('without a server default, the hints show the contract defaults (5 min, 2 min, 5 min, 4 h)', () => {
+  it('shows the contract defaults in the creation hints without a server default', () => {
     const hints = hintsFor(null)
     for (const field of DURATION_FIELDS) {
       expect(hints[field]).toContain(HINT_FIELDS[field])
-      expect(minutesIn(hints[field]) * 60, field).toBe(DURATION_DEFAULT[field])
+      expectDefault(hints[field], DURATION_DEFAULT[field])
     }
-    expect(hints.verify_run_sec).toContain('기본값 5분')
-    expect(hints.auto_case_timeout_sec).toContain('기본값 2분')
-    expect(hints.ai_judge_run_sec).toContain('기본값 5분')
-    expect(hints.time_limit_sec).toContain('기본값 4시간')
+    expect(DURATION_DEFAULT).toEqual({ verify_run_sec: 300, auto_case_timeout_sec: 120, ai_judge_run_sec: 300, time_limit_sec: 14400 })
   })
 
-  it('the server default is the one shown, and a change of it changes the hint', () => {
+  it('updates the creation hints when the server defaults change', () => {
     const own = { verify_run_sec: 600, auto_case_timeout_sec: 240, ai_judge_run_sec: 180, time_limit_sec: 5400 }
     const hints = hintsFor(nodeWith(own))
-    for (const field of DURATION_FIELDS) expect(minutesIn(hints[field]) * 60, field).toBe(own[field])
-    expect(hints.time_limit_sec).toContain('기본값 1시간 30분')
-    expect(hintsFor(nodeWith({ verify_run_sec: 900 })).verify_run_sec).toContain('기본값 15분')
+    for (const field of DURATION_FIELDS) expectDefault(hints[field], own[field])
+    expect(hints.time_limit_sec).toContain('내 기본값(1시간 30분)')
+    expect(hintsFor(nodeWith({ verify_run_sec: 900 })).verify_run_sec).toContain('내 기본값(15분)')
   })
 })

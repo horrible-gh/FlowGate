@@ -125,7 +125,7 @@ export function testSpecTabServer(): TestSpecTabServer {
   apiFake.on('GET /api/v1/documents/:doc', (request) => apiFake.ok(docRow(segment(request, 4), flags.disposed)))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => {
     const groupId = request.query.group_id ?? null
-    return apiFake.ok(flags.running ? { active: true, run_id: 'run_ai', status: 'running', group_id: groupId } : { active: false, group_id: groupId })
+    return apiFake.ok(flags.running ? { active: true, run_id: 'run_ai', status: 'running', group_id: groupId, mutation_locked: true } : { active: false, group_id: groupId })
   })
   apiFake.on('GET /api/v1/q/:doc', (request) => apiFake.ok({ ok: true, qa: { doc_id: segment(request, 4), status: null, items: [] } }))
   apiFake.on('POST /api/v1/documents/:doc/test-spec/runs', (request) => {

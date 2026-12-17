@@ -53,8 +53,9 @@
       "fields": "body_chars, body_sha256"
     },
     "remote_cli": "For remote CLI, write the complete body (including review JSON where applicable) to a UTF-8 file in the current working directory. Read it into content and compute body_chars and body_sha256 from that same file. Remote CLI uses content instead of doc_path.",
-    "rejected_edit": "With edit_reason=rejected, provide a nonempty rejection_response separate from content. Carry through the rejection_id or review_id supplied in the mention."
+    "rejected_edit": "With edit_reason=rejected, provide a nonempty rejection_response separate from content. Carry through the rejection_id or review_id supplied in the mention.",
+    "review_receipt": "A review is always sent twice. 1) Send the final review payload with `dry_run: true` and take the `receipt` value from the response. 2) Send the same payload again without `dry_run` and with that value in `receipt`. Do not change or rebuild verdict, findings, comment, body_chars, body_sha256 or force_encoding_reason between the two requests. A submission without a receipt is rejected with 400 `review_receipt_rejected` (`receipt_missing`) and no verdict is stored. A stored verdict answers 201."
   },
-  "response": "Use dry_run=true to validate without registering. Inspect change_summary on save.",
-  "errors": "On revision conflict reread the latest body. On invalid_commit_message check the TR message format. For encoding refusal see conversation/encoding. A blank rejection_response is rejected with 422 and an unresolved rejection target with 409."
+  "response": "Use dry_run=true to validate without registering. A review dry_run answers the `receipt` for the real submission and its `expires_at`. Inspect change_summary on save.",
+  "errors": "On revision conflict reread the latest body. On invalid_commit_message check the TR message format. For encoding refusal see conversation/encoding. A blank rejection_response is rejected with 422 and an unresolved rejection target with 409. When a review answers `review_receipt_rejected`, read `reason`. For `receipt_missing`, `receipt_invalid`, `receipt_expired`, `receipt_superseded`, `receipt_stale_revision`, `receipt_payload_mismatch` or `receipt_binding_mismatch`, start again from dry_run and submit the same payload with the new receipt. `receipt_used` and 409 `review_round_already_registered` mean the verdict is already stored; do not send it again. Do not end with the verdict only in your output: if it was not stored, report the refusal code and reason as they came."
 }

@@ -221,6 +221,9 @@ export default {
       ai_deleted: 'カードAIが削除された',
       ai_not_allowed: 'プロジェクトで許可されていないAI',
       ai_check_unreadable: 'AI情報を確認できない',
+      // a TEST card's server code run that stopped its result stage (cardStateView codeRunReasonText), `<sentence> (<code>)`.
+      test_code_run_refused: 'テストコードの実行を開始できなかった',
+      test_code_run_failed: 'テストコードの実行が結果なしで終了した',
     },
     ai_unavailable_tip_more: '実行結果の[詳細]で原因を確認できます',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
@@ -431,6 +434,20 @@ export default {
     // before Open.
     no_project: 'プロジェクトを開いてください',
     open_project: 'プロジェクトを開く',
+    source_refusal: {
+      group: {
+        already_archived: 'すでにアーカイブ済みのグループです。',
+        module_not_found: 'グループが見つかりません(削除または移動されました)。',
+      },
+      reason: {
+        disposed: 'すでに破棄されたフローです。', not_found: '対象がありません(削除または移動されました)。', forbidden: '権限がありません。',
+        locked: 'フローが作業中のため今は変更できません。', managed: '管理パスのためここでは変更できません。',
+        exists: '同じ名前がすでにあります。', invalid: 'サーバーが要求を拒否しました(パス・名前・種類を確認)。',
+        worktree: 'フローのワークツリーを使えません。', too_large: 'ファイルが大きすぎます(1ファイル100MB、合計500MB)。',
+        network: 'サーバーに接続できませんでした。', failed: '処理できませんでした。',
+        base_unavailable: 'プロジェクトBaseを確認できないため比較しませんでした。', base_mismatch: 'サーバーが別の基準で応答したため結果を表示しません。',
+      },
+    },
   },
   // Designer File Explorer.
   file_explorer: {

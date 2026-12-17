@@ -18,6 +18,7 @@ from flowgate.delivery.gate.repository.git_integration import (
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.delivery.gate.merge.conflict import RESOLVER_ATTEMPT_KEY, commit_group_update
+from flowgate.delivery.gate.merge import resolver_continue
 from flowgate.delivery.gate.merge.conflict_files import _git_text, _real_path
 from flowgate.delivery.gate.merge.conflict_state import (
     AUTO_COMMIT_FAILURE_KEY,
@@ -182,17 +183,37 @@ def settle_new_update_session(group_id: Optional[str], merge_id: int, root: Path
 
 
 def note_resolver_finished(merge_id: int, run: dict) -> bool:
-    """An AI resolver run ended. If its session still has conflicts, the attempt FAILED: keep
-    why (the last refusal of this run, else how the run ended) so the screens can say so.
-    Returns whether a failure was recorded."""
+    """Record why conflicts remain after the resolver hands control back to the user.
+
+    Prefer the last refusal over the run's exit reason. Return false while the server continues resolving.
+    """
+    with resolver_continue.LOCK:
+        return _note_resolver_finished(merge_id, run)
+
+
+def _note_resolver_finished(merge_id: int, run: dict) -> bool:
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.db.connection import now_iso
     session = _gs.db_git.get_session(int(merge_id))
     if not session or session.get("status") != "open":
         return False
-    if not _gs.db_git.remaining_conflicts(int(merge_id)):
-        return False
     context = _gs.db_git.session_context(session)
+    remaining = len(_gs.db_git.remaining_conflicts(int(merge_id)))
+    if not remaining:
+        if context.pop(resolver_continue.STATE_KEY, None) is not None:
+            _gs.db_git.set_session_context(int(merge_id), context)
+        return False
+    if resolver_continue.superseded(context, run):
+        return False   # an earlier run's late end: the session goes on from a newer run
+    # Read before ``after_run`` drops the progress (and its stop mark). A stop often kills the run (exit code -9):
+    # that is the person's stop, not an AI failure.
+    state = context.get(resolver_continue.STATE_KEY)
+    stopped = resolver_continue.end_reason(run) == "cancelled" or (
+        isinstance(state, dict) and state.get("run_id") == run.get("run_id") and bool(state.get("cancelled")))
+    if resolver_continue.after_run(context, run, remaining):
+        _gs.db_git.set_session_context(int(merge_id), context)
+        resolver_continue.ensure_loop()
+        return False
     run_id = run.get("run_id")
     previous = context.get(RESOLVER_ATTEMPT_KEY) or {}
     attempt = dict(previous) if previous.get("run_id") == run_id else {
@@ -200,11 +221,13 @@ def note_resolver_finished(merge_id: int, run: dict) -> bool:
         "code": str(run.get("stop_code") or run.get("end_reason") or "no_resolution"),
         "provider": run.get("provider_name") or run.get("provider_id"),
     }
-    from flowgate.flow.card.merge.auto_resolve import ai_failure
-    failure = ai_failure(run)
-    if failure:
+    failure = None if stopped else resolver_continue.ai_failure(run)
+    if stopped:
+        attempt["code"] = "cancelled"
+        attempt.pop("reason_summary", None)
+    elif failure:
         attempt.update(code="ai_error", reason_summary=" ".join(failure.split())[:1000])
-    attempt.update(state="failed", at=now_iso(), remaining=len(_gs.db_git.remaining_conflicts(int(merge_id))))
+    attempt.update(state="failed", at=now_iso(), remaining=remaining)
     context[RESOLVER_ATTEMPT_KEY] = attempt
     _gs.db_git.set_session_context(int(merge_id), context)
     project_id = _session_project_id(session)

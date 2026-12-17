@@ -73,9 +73,9 @@ SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it pas
                 "TS has two times: auto_case_timeout_sec = code run time, 60..1800 seconds (a new card: the user's own code "
                 "case time limit, else 120), the limit of one `check: code` case the server runs when the case has no "
                 "timeout_sec of its own (a case's own timeout_sec wins); ai_judge_run_sec = manual check time, 60..1800 "
-                "seconds (same, else 300), one `check: manual` case judgement — × the count is the AI check limit; "
-                "ai_judge_mode=case_count or fixed, ai_judge_runs=5 (positive integer). Times are clamped to their range. "
-                "null in a change takes the default back; a time or restart / verify_max_runs / ai_judge_runs null writes the "
+                "seconds (same, else 300), one `check: manual` case judgement — × the manual case count is the AI check "
+                "limit. Times are clamped to their range. "
+                "null in a change takes the default back; a time or restart / verify_max_runs null writes the "
                 "user's own current default (my settings), else the system's, again (source default). A new card has the "
                 "user's own count defaults too. Their source: default = copied from a default, card = chosen here.")
 
@@ -251,7 +251,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
         raise GraphApiError(409, "card_settings_unavailable", {"flow_id": flow_id},
                             message="Card settings are not available on this server yet.")
     holder = chat_gate.TicketHolder()
-    test_locked = bool(set(settings_req or {}) & settings.TEST_TIME_FIELDS)      # D9: a test card's run fields
+    test_locked = bool(set(settings_req or {}) & settings.TEST_TIME_FIELDS)      # Fields locked during a test run.
 
     def guarded() -> dict:
         _recheck(caller, node_key, holder)

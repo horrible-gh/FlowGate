@@ -3,28 +3,25 @@ import { deferred } from '@testkit/time/deferred'
 import type { QuickMessage } from '@/features/conversation/quickMessages/api'
 import { loadStickyIds, stickyStorageKey, useQuickMessages } from '@/features/conversation/quickMessages/useQuickMessages'
 
-const PROJECT = 'p'
 const qm = (id: number, title: string, message: string, kind: 'sticky' | 'once', sortOrder = id): QuickMessage =>
   ({ id, title, message, kind, sortOrder })
 const LIST = [qm(1, '근거', '근거를 붙여 주세요.', 'sticky'), qm(2, '짧게', '짧게 답해 주세요.', 'once'), qm(3, '표로', '표로 정리해 주세요.', 'once')]
 
 describe('useQuickMessages management', () => {
-  const make = (extra: Partial<Parameters<typeof useQuickMessages>[0]> = {}, list = LIST, canEdit = true) =>
+  const make = (extra: Partial<Parameters<typeof useQuickMessages>[0]> = {}, list = LIST) =>
     useQuickMessages({
-      projectId: () => PROJECT,
       userId: () => 'u1',
       fetch: async () => list,
-      canEdit: async () => canEdit,
-      create: async (_p, input, sortOrder) => ({ id: 20, ...input, sortOrder }),
-      update: async (_p, id, input) => ({ id, ...input, sortOrder: list.find((i) => i.id === id)?.sortOrder ?? 0 }),
+      create: async (input, sortOrder) => ({ id: 20, ...input, sortOrder }),
+      update: async (id, input) => ({ id, ...input, sortOrder: list.find((i) => i.id === id)?.sortOrder ?? 0 }),
       remove: async () => undefined,
       saveOrder: async () => undefined,
       restoreOrder: async () => undefined,
       ...extra,
     })
 
-  it('offers management only with the edit permission', async () => {
-    const q = make({}, LIST, false)
+  it('offers no management while the row is hidden (failed load)', async () => {
+    const q = make({ fetch: async () => { throw new Error('server') } })
     await q.load()
     expect(q.canEdit.value).toBe(false)
     q.setEditing(true)
@@ -48,14 +45,14 @@ describe('useQuickMessages management', () => {
   })
 
   it('a changed kind drops the old on-state; a deleted once button drops out of the next send', async () => {
-    const q = make({ update: async (_p, id, input) => ({ id, ...input, sortOrder: id }) })
+    const q = make({ update: async (id, input) => ({ id, ...input, sortOrder: id }) })
     await q.load()
     q.toggle(1)
     q.toggle(2)
     expect(await q.update(1, { title: '근거', message: '근거를 붙여 주세요.', kind: 'once' })).toBe(true)
     expect(q.items.value.find((i) => i.id === 1)?.kind).toBe('once')
     expect(q.active.value.map((i) => i.id)).toEqual([2])
-    expect(loadStickyIds('u1', PROJECT)).toEqual([])
+    expect(loadStickyIds('u1')).toEqual([])
     expect(await q.remove(2)).toBe(true)
     expect(q.active.value).toEqual([])
     expect(q.items.value.map((i) => i.id)).toEqual([1, 3])
@@ -80,7 +77,7 @@ describe('useQuickMessages management', () => {
     expect(await q.move(3, 0)).toBe('moved')
     expect(q.items.value.map((i) => i.id)).toEqual([3, 1, 2])
     expect(q.items.value.map((i) => i.sortOrder)).toEqual([1, 2, 3])
-    expect(saveOrder).toHaveBeenCalledWith(PROJECT, LIST, [3, 1, 2])
+    expect(saveOrder).toHaveBeenCalledWith(LIST, [3, 1, 2])
     const failing = make({ saveOrder: async () => { throw new Error('server') } })
     await failing.load()
     expect(await failing.move(1, 2)).toBe('restored')
@@ -100,7 +97,7 @@ describe('useQuickMessages management', () => {
     const calls: number[][] = []
     const q = make({
       fetch: async () => server.view(),
-      saveOrder: async (_p, _before, order) => {
+      saveOrder: async (_before, order) => {
         calls.push([...order])
         await gate.promise
         order.forEach((id, index) => server.stored.set(id, index + 1))
@@ -127,12 +124,12 @@ describe('useQuickMessages management', () => {
     const q = make({
       fetch: async () => server.view(),
       // rows 3 and 2 are stored, then the save fails (row 1 never gets its new position)
-      saveOrder: async (_p, _before, order) => {
+      saveOrder: async (_before, order) => {
         server.stored.set(order[0], 1)
         server.stored.set(order[1], 2)
         throw new Error('server')
       },
-      restoreOrder: async (_p, before) => { before.forEach((item) => server.stored.set(item.id, item.sortOrder)) },
+      restoreOrder: async (before) => { before.forEach((item) => server.stored.set(item.id, item.sortOrder)) },
     })
     await q.load()
     expect(await q.move(3, 0)).toBe('restored')
@@ -147,7 +144,7 @@ describe('useQuickMessages management', () => {
     const server = fakeServer()
     const q = make({
       fetch: async () => server.view(),
-      saveOrder: async (_p, _before, order) => {
+      saveOrder: async (_before, order) => {
         server.stored.set(order[0], 1)
         server.stored.set(order[1], 2)
         throw new Error('server')
@@ -172,10 +169,10 @@ describe('useQuickMessages management', () => {
   })
 
   it('forgets a stored sticky button whose message no longer exists', async () => {
-    localStorage.setItem(stickyStorageKey('u1', PROJECT), JSON.stringify([1, 99]))
+    localStorage.setItem(stickyStorageKey('u1'), JSON.stringify([1, 99]))
     const q = make()
     await q.load()
     expect(q.active.value.map((i) => i.id)).toEqual([1])
-    expect(loadStickyIds('u1', PROJECT)).toEqual([1])
+    expect(loadStickyIds('u1')).toEqual([1])
   })
 })

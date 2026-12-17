@@ -4,10 +4,7 @@
 import { computed, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ToastHostAction, ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { flowArchiveReason } from '@/features/designer/archive/flowArchiveReason'
-import { menuActionMessages } from '@/features/designer/contextMenu/attach/actionMessages'
-import { GROUP_ARCHIVE_REFUSAL_TEXT } from '@/features/designer/contextMenu/attach/menuActionRefusalText'
-import { useProjectStore, type FlowArchiveState } from '@/features/project'
+import { flowArchiveReason, useProjectStore, type FlowArchiveState } from '@/features/project'
 import type { MobileActionItem } from './MobileActionSheet.vue'
 import { useMobileMessages, type MobileMessages, type MobileText } from './mobileMessages'
 
@@ -102,13 +99,6 @@ const ARCHIVE_MESSAGES: MobileMessages = {
   },
 }
 
-/** The PC Group archive window's refusal sentences (GROUP_ARCHIVE_REFUSAL_TEXT keys and `refusal.<reason>`). */
-const REFUSAL_MESSAGES: MobileMessages = {
-  ko: { archive: menuActionMessages.ko.archive, rename: menuActionMessages.ko.rename, refusal: menuActionMessages.ko.refusal },
-  en: { archive: menuActionMessages.en.archive, rename: menuActionMessages.en.rename, refusal: menuActionMessages.en.refusal },
-  ja: { archive: menuActionMessages.ja.archive, rename: menuActionMessages.ja.rename, refusal: menuActionMessages.ja.refusal },
-}
-
 function runActive(status: string | null | undefined): boolean {
   return status === 'running' || status === 'stopping'
 }
@@ -117,7 +107,6 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
   const projectStore = useProjectStore()
   const { t, te } = useI18n({ useScope: 'global' })
   const text: MobileText = useMobileMessages('archive', ARCHIVE_MESSAGES)
-  const refusalText: MobileText = useMobileMessages('archive_refusal', REFUSAL_MESSAGES)
 
   // ── Flow archive state (read when its menu opens) ──
   const reads = ref<Record<string, FlowRead>>({})
@@ -299,9 +288,9 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
 
   function groupRefusal(error: unknown): string {
     const refusal = projectStore.sourceRefusal(error)
-    const own = refusal.code ? GROUP_ARCHIVE_REFUSAL_TEXT[refusal.code] : undefined
-    if (own && te(`gui.mobile.archive_refusal.${own}`)) return refusalText(own, { group: refusal.subject ?? '' })
-    return refusalText(`refusal.${refusal.reason}`)
+    const own = `gui.designer.project_explorer.source_refusal.group.${refusal.code}`
+    if (refusal.code && te(own)) return t(own, { group: refusal.subject ?? '' })
+    return t(`gui.designer.project_explorer.source_refusal.reason.${refusal.reason}`)
   }
 
   async function changeGroup(group: MobileArchiveGroup, archived: boolean, opts: MobileGroupArchiveOptions = {}): Promise<void> {

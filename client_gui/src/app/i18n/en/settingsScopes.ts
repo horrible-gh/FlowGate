@@ -11,27 +11,19 @@ export default {
   card_run: {
     run: 'Work card',
     test: 'Test card',
-    time_limit_sec: 'Run time limit',
-    verify_run_sec: 'Time per verification',
-    ai_judge_run_sec: 'Manual check time',
-    code_case_timeout_sec: 'Code run time',
-    // Counts tab: the card settings' names.
-    verify_max_runs: 'Max verifications',
-    ai_judge_runs: 'Manual check runs',
-    restart: 'Restart',
-    review_count: 'Review rounds',
-    review_none: 'No role group',
-    review_common: 'Common',
-    review_open: 'Change in AI management',
+    time_limit_sec: 'Total time',
+    verify_run_sec: 'One self-check',
+    ai_judge_run_sec: 'One AI check',
+    code_case_timeout_sec: 'One code case',
+    // My card management window rows (Basic · Work tabs).
+    verify_max_runs: 'Self-checks',
+    restart: 'Restart on failure',
+    review_count: 'Result review',
+    repeat_max: 'Restart·review limit',
     unavailable: 'Could not load',
     count: { times: '{n} time(s)', none: 'None', until_done: 'Until done', until_pass: 'Until it passes', out_of_range: '{n} time(s) (over the limit)', custom: 'Custom' },
-    system: 'Default {value}',
-    // 「횟수」: my saved value differs from the one that applies now (restart above my maximum repeat count).
-    applied: '{value} applies now',
     changed: 'My value',
     reset: 'Back to default',
-    note: 'New cards get these values when they are created. Existing cards do not change.',
-    apply_open: 'Apply to existing cards…',
     // The 「Apply to existing cards」 preview (POST /me/card-run-defaults/apply).
     apply: {
       title: 'Apply to existing cards',

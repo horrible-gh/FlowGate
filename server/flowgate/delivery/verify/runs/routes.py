@@ -14,6 +14,7 @@ from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.source.auth_outbound import _reader_user, is_chat_token, verify_bearer
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.account.identity.rbac.permission import has_permission
+from flowgate.shared import ai_run_ports
 
 router = APIRouter(prefix="/api/v1", tags=["TestRun"])
 
@@ -46,9 +47,8 @@ class _Refused(Exception):
 
 
 def _chat_mode(auth: dict) -> str:
-    from flowgate.ai.source.tools import registry as tool_registry
     try:
-        return tool_registry.command_access_for_token(auth) or "read_only"
+        return ai_run_ports.command_access_for_token(auth) or "read_only"
     except Exception:  # noqa: BLE001
         return "read_only"
 
@@ -116,8 +116,7 @@ def _note_test_record(auth: dict, ts_id: str, kind: str, response):
     if int(getattr(response, "status_code", 200) or 200) >= 400:
         return response
     try:
-        from flowgate.ai.invoke.engine import runtime as ai_runtime
-        ai_runtime.note_test_record_progress(auth, ts_id, kind)
+        ai_run_ports.note_test_record_progress(auth, ts_id, kind)
     except Exception:  # noqa: BLE001 -- progress telemetry never fails the request
         pass
     return response

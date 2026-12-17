@@ -1,14 +1,13 @@
 <template>
   <!-- One row per time ([number][unit ▾], seconds); my own value carries a yellow dot and [↺] (PATCH null, the system value in its title). Saved at once. -->
-  <div class="card-run-panel" :class="{ 'is-window': inWindow }" data-test="card-run-panel">
+  <div class="card-run-panel" data-test="card-run-panel">
     <LoadingState v-if="state === 'loading'" :label="t('gui.common.loading')" />
     <ErrorState v-else-if="state === 'error' || !prefs" :title="t('gui.settings.errors.load_failed')">
       <template #action><Button variant="secondary" @click="load">{{ t('gui.common.retry') }}</Button></template>
     </ErrorState>
-    <CardRunApplyPreview v-else-if="applying" :effective="prefs.effective" :fields="CARD_RUN_DEFAULTS_FIELDS" :flow-id="flowId ?? null" @close="applying = false" @applied="onApplied" />
     <template v-else>
       <div v-for="group in GROUPS" :key="group.id" class="fgs-sec" :data-card="group.id">
-        <div v-if="!inWindow" class="fgs-sec-head"><h3>{{ t(`gui.settings.card_run.${group.id}`) }}</h3></div>
+        <div class="fgs-sec-head"><h3>{{ t(`gui.settings.card_run.${group.id}`) }}</h3></div>
         <div class="fgs-rows">
           <div v-for="field in group.fields" :key="field" class="fgs-row card-run-row" :class="{ 'is-mine': mine(field) }" :data-field="field" :data-mine="mine(field) ? 'true' : undefined">
             <div class="fgs-row-label">
@@ -41,9 +40,6 @@
           </div>
         </div>
       </div>
-      <div class="card-run-foot">
-        <Button variant="secondary" size="sm" :disabled="saving" data-testid="card-run-apply-open" @click="applying = true">{{ t('gui.settings.card_run.apply_open') }}</Button>
-      </div>
     </template>
     <ToastHost :toasts="toasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
   </div>
@@ -58,15 +54,11 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import InspectorDurationInput from '@/features/designer/inspector/parts/InspectorDurationInput.vue'
 import { durationParts } from '@/features/designer/inspector/parts/durationModel'
-import { CARD_RUN_DEFAULTS_FIELDS, useMyCardRunDefaults, type CardRunDefaultsField } from '@shared/myCardRunDefaults'
+import { useMyCardRunDefaults, type CardRunDefaultsField } from '@shared/myCardRunDefaults'
 import '../settings.css'
 import { getCardRunDefaults, saveCardRunDefaults } from '../meApi'
-import CardRunApplyPreview from './CardRunApplyPreview.vue'
 
-// flowId: the Flow open in the Designer (the window passes it); none on the settings page, so 「지금 열린 Flow만」 is off there.
-// inWindow: the 「내 카드 관리」 window shows the four rows as one list (no group titles or boxes).
-defineProps<{ flowId?: string | null; inWindow?: boolean }>()
-
+// The settings page /settings/me/card-run: the four times only (the 「내 카드 관리」 window is CardDefaultsPanel).
 const GROUPS: readonly { id: 'run' | 'test'; fields: readonly CardRunDefaultsField[] }[] = [
   { id: 'run', fields: ['time_limit_sec', 'verify_run_sec'] },
   { id: 'test', fields: ['ai_judge_run_sec', 'code_case_timeout_sec'] },
@@ -87,11 +79,6 @@ const { prefs, state, saving, load, set, reset, dispose } = useMyCardRunDefaults
   onSaveError: (err) => pushToast(err instanceof Error && err.message ? err.message : t('gui.settings.self.errors.save_failed')),
 })
 
-/** 「기존 카드에 적용」 preview is shown in place of the rows. */
-const applying = ref(false)
-function onApplied(cards: number): void {
-  pushToast(t('gui.settings.card_run.apply.applied', { n: cards }), 'success')
-}
 
 /** The row has my own value (not the system's). */
 const mine = (field: CardRunDefaultsField) => prefs.value?.values[field] != null
@@ -122,9 +109,4 @@ onBeforeUnmount(dispose)
 }
 .card-run-reset-slot { display: inline-block; }
 .card-run-reset:disabled { opacity: 0.5; cursor: default; }
-.card-run-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
-.is-window .fgs-sec { margin: 0; }
-.is-window .fgs-sec + .fgs-sec { border-top: 1px solid #22364d; }
-.is-window .fgs-rows { border: 0; border-radius: 0; background: transparent; }
-.is-window .fgs-row { min-height: 0; gap: 12px; padding: 6px 2px; border-bottom: 0; }
 </style>

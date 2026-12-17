@@ -38,8 +38,8 @@
     <!-- Voice input: live partial text, "transcribing…" with Cancel, and the last voice notice. -->
     <ComposerVoiceNotice :voice="voice" />
 
-    <!-- quick message buttons right above the input; ＋ Add / ✎ Edit / right-click edit are
-         the row's own (only with project.settings.edit). -->
+    <!-- quick message buttons right above the input (the signed-in account's own list, the same in every project);
+         ＋ Add / ✎ Edit / right-click edit are the row's own and always offered once the list is shown. -->
     <ComposerQuickMessages
       :items="quick.items.value"
       :visible="quick.visible.value && (!compact || toolsOpen)"
@@ -331,8 +331,9 @@ watch(
 )
 
 // ── quick messages — the row above the input and the text a send carries ──────────────
-const quick = useQuickMessages({ projectId: () => props.projectId, userId: draftUserId })
-watch(() => [props.projectId, draftUserId()] as const, () => { void quick.load() }, { immediate: true })
+// The list belongs to the account, so a project switch neither reloads it nor turns its buttons off.
+const quick = useQuickMessages({ userId: draftUserId })
+watch(() => draftUserId(), () => { void quick.load() }, { immediate: true })
 /** An on quick message lets an empty input be sent (the quick messages alone go out). */
 const hasQuick = computed(() => quick.active.value.length > 0)
 

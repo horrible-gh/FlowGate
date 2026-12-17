@@ -278,7 +278,10 @@ def working(ctx, rows: list[dict]) -> bool:
     ledger end and the stage that follows it (the result stage after its instruction, the result's review or approval)
     the run is not idle. It never wakes an idle run. Neither is a running / paused run with an approved result
     whose merge is pending or in progress (``result_merge.in_progress``). An idle run is woken by its integration
-    itself (``result_merge._wake``), never by a settlement."""
+    itself (``result_merge._wake``), never by a settlement. Nor is a running / paused run whose TEST card's code Cases
+    the server runs (``card_settings_ports.code_run_working``): from the result stage's opening to the code run's end
+    handing the card on (its report taken, or the AI asked for the Cases left) the run is worked on, so it does not go
+    idle (or complete) between them. A stopped run is not woken by it: a Stop leaves the code run's end to nothing."""
     from flowgate.flow.graph.run.execution import store as execution_store
     from flowgate.flow.graph.run.result import merge as result_merge
     from flowgate.delivery.gate.decisions.intake.run_hold import gate_live
@@ -296,8 +299,10 @@ def working(ctx, rows: list[dict]) -> bool:
             r["status"] == "open" and not r.get("dispatch_error_code")
             and _node_type(ctx, r["node_key"]) == COMMAND_NODE_TYPE for r in rows):
         return True                                     # an open command card: its commands are about to run or end
+    from flowgate.flow.graph.ports import card_settings_ports
     return ctx.run.get("status") in (engine.RUNNING, engine.PAUSED) and (
         execution_store.handing_off(ctx.run_id) or result_merge.in_progress(ctx.run_id) or gate_live(ctx.run_id)
+        or card_settings_ports.code_run_working(ctx.run_id)
         or _qa_held(ctx, rows) or _qa_held_past(ctx, rows))
 
 

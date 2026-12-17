@@ -1,5 +1,5 @@
-"""Fill once the run time values of the cards that have none (F192 D1; ``dry_run`` only counts); from migration 237
-also their missing run counts, with the system's values (F192-7 D1)."""
+"""Fill missing run times once, and missing run counts from migration 237 onward.
+Use system defaults. A dry run only counts the affected entries."""
 from __future__ import annotations
 
 import json
@@ -18,11 +18,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def run_card_run_time_backfill(db_instance, dry_run: bool = False) -> dict:
-    """Fill once (see the module header). ``{"cards", "values", "review_budget_reduced"}``; nothing when migration 236
-    is not applied yet, no count before 237 (its D2 marks the counts stored before it ``card``)."""
-    from flowgate.flow.card.settings import fields, run_defaults  # noqa: PLC0415
-
+def run_card_run_time_backfill(db_instance, fields, run_defaults, dry_run: bool = False) -> dict:
+    """Return counts for ``cards``, ``values`` and ``review_budget_reduced``. Times require migration 236.
+    Migration 237 marks existing counts as explicit card values before missing counts can be filled."""
     dialect = getattr(db_instance, "db_type", None) or SQLITE
 
     def rows(sql: str, params: list) -> list[dict]:

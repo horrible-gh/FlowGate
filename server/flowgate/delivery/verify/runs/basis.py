@@ -321,7 +321,8 @@ def _manifest(roles: dict[str, str], hashes: dict[str, str], *, root: Path | Non
     """One manifest rule for the run's copy and the live measure; hashes come from the scan.
 
     With ``root`` (a run's copy; root is the live worktree it was copied from) every asset
-    must pass the Test Asset Policy and be in the copy; Git tracking is not asked, so an
+    must pass the Test Asset Policy and be in the copy -- an asset missing from the source too is
+    kept as a gap (null hash) for its Cases to be BLOCKED; Git tracking is not asked, so an
     untracked test file a TR created is an asset like a tracked one. Membership in the
     measured source stands for existence, hash and safety (the scan refuses links and
     specials and hashes what it holds). Without ``root`` (live measure) a gap is kept as a
@@ -340,12 +341,24 @@ def _manifest(roles: dict[str, str], hashes: dict[str, str], *, root: Path | Non
                 folded = path.casefold()
                 if any(name.casefold() == folded for name in hashes):
                     raise ValueError("test_asset_path_case_mismatch: " + path)
-                missing = not (root / path).is_file()
-                raise ValueError(("automation_asset_missing: " if missing else
-                                  "test_asset_not_captured: ") + path)
+                if (root / path).is_file():
+                    raise ValueError("test_asset_not_captured: " + path)
+                # A missing file refuses no run: it is kept as a gap (a null hash, as the live measure keeps
+                # it) and only the Cases that need it are BLOCKED (``missing_assets``); the others still run.
         manifest.append({"path": path, "content_hash": hashes.get(path) if kind else None,
                          "role": role, "kind": kind})
     return manifest
+
+
+def missing_assets(basis: dict | None) -> set[str]:
+    """The asset paths a run's copy did not hold (a test file or fixture missing from the source)."""
+    return {item["path"] for item in (basis or {}).get("manifest") or []
+            if item.get("kind") and item.get("content_hash") is None}
+
+
+def case_missing_assets(case: dict, missing: set[str]) -> list[str]:
+    """The asset paths of ``case`` (its test files and fixtures) among ``missing``, in path order."""
+    return sorted(path for path in _roles([case]) if path in missing) if missing else []
 
 
 def _identity(doc: dict, *, policy: str, fingerprint: str, manifest: list[dict]) -> dict:

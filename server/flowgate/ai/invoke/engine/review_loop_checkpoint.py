@@ -13,6 +13,7 @@ from flowgate.ai.invoke.engine.runtime import (
     REVIEW_HOP_KIND,
     _svc,
     logger,
+    review_submission_rejection_label,
 )
 from flowgate.ai.invoke.engine.review_gate import (
     _parse_rejection_history,
@@ -303,6 +304,11 @@ def _checkpoint_document_review_loop_tx(run: dict, *, late_recheck: bool = False
             return None
         bundle["last_hop_outcome"] = "failed"
         bundle["failure_detail"] = f"{stage} hop produced no expected durable progress"
+    rejected_submission = review_submission_rejection_label(run)
+    if stage == REVIEW_HOP_KIND and bundle["last_hop_outcome"] == "failed" and rejected_submission:
+        # The reviewer did submit, the server refused it: say so instead of "no progress",
+        # or a refused verdict reads exactly like a reviewer that never answered.
+        bundle["failure_detail"] = f"review verdict submission rejected by the server ({rejected_submission})"
     if not late_recheck and bundle["last_hop_outcome"] == "failed" and _hop_left_open_questions(run):
         # a Graph hop that ended with questions it asked still open
         # and nothing else to show is a question wait, not a failed attempt: the same stage is reserved without

@@ -1,5 +1,5 @@
-"""``GET /api/v2/ai/flows/{flow_id}/context``: the whole-Flow card read of a chat run; a card's own AI and a plain
-token are refused."""
+"""``GET /api/v2/ai/flows/{flow_id}/context`` and ``.../nodes/{node_key}``: the whole-Flow card read of a chat run and
+its read of one card; a card's own AI and a plain token are refused."""
 import pytest
 
 from testkit import seed, wait
@@ -57,6 +57,33 @@ def test_the_context_takes_no_query(reader, chat_flow):
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_a_chat_reads_one_card_with_its_neighbours(reader, chat_flow, line):
+    response = reader.get(f"/api/v2/ai/flows/{chat_flow['group_id']}/nodes/{line['a']}")
+
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["flow_id"] == chat_flow["group_id"] and body["chat_mode"] == "read_only"
+    assert body["card"]["node_key"] == line["a"] and body["canvas"]["node_key"] == line["a"]
+    assert body["card"]["prev"] == [line["r"]] and body["card"]["next"] == [line["b"]]
+    assert "scope_limited" not in body
+
+
+def test_a_chat_cannot_read_a_card_the_flow_does_not_have(reader, chat_flow):
+    response = reader.get(f"/api/v2/ai/flows/{chat_flow['group_id']}/nodes/no_such_card")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "node_not_found"
+
+
+def test_a_chat_cannot_read_a_card_of_another_flow(reader, project, line):
+    other = seed.flows.create_flow(project)
+
+    response = reader.get(f"/api/v2/ai/flows/{other['group_id']}/nodes/{line['a']}")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "flow_access_denied"
 
 
 def test_a_chat_cannot_read_the_context_of_another_flow(reader, project):

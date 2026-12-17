@@ -5,6 +5,7 @@ import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
+import { SettingsWindows } from '@/features/settings'
 import { elementSize } from '@testkit/browser/elementSize'
 import { apiFake } from '@testkit/network/apiFake'
 import { signIn, writeLog } from '@testkit/seed/features/settings/settingsReplies'
@@ -21,6 +22,7 @@ async function openTaskbar() {
   elementSize(HTMLElement.prototype, { width: 1100 })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
   const wrapper: VueWrapper = mount(DesignerTaskbar, { global: { plugins: [i18n, router] }, attachTo: document.body })
+  mount(SettingsWindows, { global: { plugins: [i18n, router] }, attachTo: document.body })
   return { wrapper, router }
 }
 
@@ -47,8 +49,10 @@ describe('the Designer account window', () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const rows = wrapper.findAll('.menu-group-row')
-    expect(rows[1].findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
+    const cards = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_cards')}"]`)
+    expect(cards.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['card-basic', 'card-work', 'card-test'])
+    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
+    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
     expect(wrapper.get('[data-card="account"]').text()).toContain(i18n.global.t('gui.taskbar.account'))
     expect(wrapper.get('[data-card="account"]').attributes('data-card-state')).toBe('closed')
   })

@@ -23,6 +23,16 @@ def source(monkeypatch):
     return live
 
 
+@pytest.fixture
+def drop_memo(monkeypatch):
+    """Call it to lose the measurement memo (a restart, an evicted cache): from then on the display path measures
+    nothing (``basis.run_live_state``)."""
+    def drop():
+        monkeypatch.setattr(test_basis, "run_live_state", lambda doc, basis, cases=None, *, memo=False: {
+            "live": None, "state": test_basis.UNCHECKED, "reasons": [], "no_worktree": False})
+    return drop
+
+
 AI_RUN = "aiv_test_execution_1"
 
 
@@ -89,3 +99,104 @@ def report_approval_asset_probe(monkeypatch):
         return asked
 
     return install
+
+
+@pytest.fixture
+def code_run_starts(monkeypatch):
+    """The card bindings handed to ``ts_code_first.start_code_run``, recorded instead of admitting a server run."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    started = []
+    monkeypatch.setattr(ts_code_first, "start_code_run", started.append)
+    return started
+
+
+@pytest.fixture
+def code_run_admissions(monkeypatch):
+    """Stand in for ``spec_execution.admit``: ``install()`` records each admission as (doc_id, options);
+    ``install(refusal)`` makes every admission raise ``refusal``."""
+    from flowgate.ai.invoke import spec_execution
+
+    def install(refusal=None):
+        admitted = []
+
+        def admit(doc_id, **options):
+            if refusal is not None:
+                raise refusal
+            admitted.append((doc_id, options))
+
+        monkeypatch.setattr(spec_execution, "admit", admit)
+        return admitted
+
+    return install
+
+@pytest.fixture
+def attempt_tree_preparations(monkeypatch):
+    """Stand in for ``graph_source_hooks.prepare`` (a code run's attempt tree made before its admission):
+    ``install()`` records each call as (token_id, options); ``install(refusal)`` makes every call raise ``refusal``.
+    The project counts as Git-integrated (``spec_execution._git_enabled``), so a refusal reaches the token's answer."""
+    from flowgate.ai.invoke import spec_execution
+    from flowgate.flow.graph.ports import graph_source_hooks
+
+    def install(refusal=None):
+        prepared = []
+
+        def prepare(token, **options):
+            if refusal is not None:
+                raise refusal
+            prepared.append((token["token_id"], options))
+
+        monkeypatch.setattr(graph_source_hooks, "prepare", prepare)
+        monkeypatch.setattr(spec_execution, "_git_enabled", lambda project_id: True)
+        return prepared
+
+    return install
+
+
+@pytest.fixture
+def writer_requests(monkeypatch):
+    """The result stage's AI write requests (their jobs), recorded instead of starting an AI; the report line counts as
+    not written so the stage asks its writer."""
+    asked = []
+    monkeypatch.setattr(sa, "written_result", lambda *args, **kwargs: None)
+    monkeypatch.setattr(sa, "_write_job", lambda *args, **kwargs: {"node_key": args[1]["node_key"]})
+    monkeypatch.setattr(sa, "_request", lambda a, job: asked.append(job))
+    return asked
+
+
+@pytest.fixture
+def code_runs_expected():
+    """The code runs a card's opening expects (``ts_code_first.expect``) are in-process: a test starts and ends with
+    none, so none is carried from one test to the next."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    ts_code_first._expected.clear()
+    yield
+    ts_code_first._expected.clear()
+
+
+@pytest.fixture
+def graph_settlements(monkeypatch):
+    """The card side's judgements of the Graph run again (``run_reads.settle_graph_run``), recorded instead of made:
+    ``install(run_id)`` records each as (flow_id, whether a code run still keeps ``run_id`` working at that moment)."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    def install(run_id):
+        settled = []
+        monkeypatch.setattr(run_reads, "settle_graph_run",
+                            lambda flow_id: settled.append((flow_id, ts_code_first.working(run_id))))
+        return settled
+
+    return install
+
+
+@pytest.fixture
+def code_run_clock(monkeypatch):
+    """``skip(seconds)``: the monotonic clock the code-run expectations are timed by moves on by ``seconds``."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    def skip(seconds):
+        later = ts_code_first._clock() + seconds
+        monkeypatch.setattr(ts_code_first, "_clock", lambda: later)
+
+    return skip

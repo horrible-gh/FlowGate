@@ -36,6 +36,7 @@ from flowgate.ai.invoke.engine.runtime import (
     _svc,
     excerpt,
     logger,
+    review_submission_rejection_label,
 )
 
 
@@ -276,9 +277,14 @@ def _stop_reason_text(stop_code: Optional[str], run: dict) -> Optional[str]:
             attempts_max = NO_OUTPUT_MAX_ATTEMPTS
         blocked = run.get("retry_block_reason")
         blocked_text = f" No further attempt was opened: {blocked}." if blocked else ""
+        rejected_submission = review_submission_rejection_label(run)
+        rejected_text = (
+            f" The reviewer did submit a verdict, but the server rejected it ({rejected_submission})."
+            if rejected_submission else ""
+        )
         return ("The review hop finished without recording a verdict "
-                f"({int(run.get('attempts_used') or 0)} of {attempts_max} attempts used). "
-                f"The chain stopped and can be resumed.{blocked_text}")
+                f"({int(run.get('attempts_used') or 0)} of {attempts_max} attempts used)."
+                f"{rejected_text} The chain stopped and can be resumed.{blocked_text}")
     if stop_code == REVIEW_REJECT_DENIED_STOP_CODE:
         return ("The chain issuer lacks document.reject, so the reviewer's issues could not "
                 "be turned into a rejection. The document is left unapproved.")

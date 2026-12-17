@@ -62,6 +62,28 @@ describe('the shared test card session', () => {
     expect(ui.contexts.one.presentation.value.canFollow).toBe(false)
   })
 
+  it('keeps a bound report window open without results when the test view is read again; closes it without a report', async () => {
+    server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: TSR_DOC }))
+    await ui.render()
+    const card = ui.contexts.one
+    expect(card.openWindow('report')).toBe(true)
+    card.writing.value = 'rewrite-all'
+    await settle(2)
+    card.writing.value = null
+    await card.reload()
+    await settle(2)
+    expect(card.windows.report.open).toBe(true)
+
+    server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
+    await card.reload()
+    await settle(2)
+    card.writing.value = 'rewrite-all'
+    await settle(2)
+    card.writing.value = null
+    await settle(2)
+    expect(card.windows.report.open).toBe(false)
+  })
+
   it('all consumers share one test read and one settings state, including an unbound card', async () => {
     const w = await ui.render()
     expect(ui.contexts.one).toBe(ui.contexts.two)
@@ -94,6 +116,33 @@ describe('the shared test card session', () => {
     const w = await ui.render()
     expect(w.get('[data-test="test-card-header-intervention"]').attributes('data-card-state')).toBe('system_error')
     expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+  })
+
+  it('a result stage its server code run stopped names that stop in a short chip, its cause and code on hover, never "Ready to run"', async () => {
+    const cause = 'test_code_run_refused:attempt_worktree_prepare_failed:group_input_missing'
+    const run = { status: 'open', stage: 'result', resultDocId: null, openedAt: null, finishedAt: null, dispatchErrorCode: cause,
+      waitReason: { code: 'ai_unavailable', detail: cause, role: 'execution' }, runningExecutionCount: 0, requestedExecutionCount: 0 }
+    ui.target.value = { ...ui.target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await ui.render()
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+    const chip = w.get('[data-test="test-card-header-code-run-stop"]')
+    expect(chip.text()).toBe('실행 못 함')
+    expect(chip.attributes('title')).toBe('테스트 코드 실행을 시작하지 못함 (attempt_worktree_prepare_failed:group_input_missing)')
+    expect(chip.attributes('data-tone')).toBe('danger')
+  })
+
+  it.each([
+    ['test_code_run_refused:failure_origin_pending', '원인 확인 대기', 'warning', '테스트 코드 실행을 시작하지 못함 (failure_origin_pending)'],
+    ['test_code_run_failed:runner_exited', '실행 실패', 'danger', '테스트 코드 실행이 결과 없이 끝남 (runner_exited)'],
+  ])('the code run stop chip of %s is "%s" (%s); the hover is unchanged', async (cause, label, tone, title) => {
+    const run = { status: 'open', stage: 'result', resultDocId: null, openedAt: null, finishedAt: null, dispatchErrorCode: cause,
+      waitReason: { code: 'ai_unavailable', detail: cause, role: 'execution' }, runningExecutionCount: 0, requestedExecutionCount: 0 }
+    ui.target.value = { ...ui.target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await ui.render()
+    const chip = w.get('[data-test="test-card-header-code-run-stop"]')
+    expect(chip.text()).toBe(label)
+    expect(chip.attributes('data-tone')).toBe(tone)
+    expect(chip.attributes('title')).toBe(title)
   })
 
   it('while the card still works (report written / reviewed, a rerun), its header tells that, not the result verdict', async () => {
@@ -306,7 +355,7 @@ describe('the shared test card session', () => {
     expect(card.can('run').reason).toBe('reason.disposed')
     expect(await card.enterResult({ case_id: 'TC-3', status: 'PASS' })).toBe(false)
     server.disposed = false
-    server.activity = { active: true, action_scope: 'edit', status: 'running', doc_ref: OTHER_TS_DOC }
+    server.activity = { active: true, action_scope: 'edit', status: 'running', doc_ref: OTHER_TS_DOC, mutation_locked: true }
     await card.reload()
     expect(card.can('caseDelete').reason).toBe('reason.ai_running')
     expect(card.can('caseSave').reason).toBe('reason.ai_running')

@@ -13,12 +13,14 @@
 from __future__ import annotations
 
 from flowgate.flow.graph.ports import run_state_ports as ports
+from flowgate.shared import ai_run_ports
 
 from flowgate.flow.graph.run import command, editing, revision
 from flowgate.flow.graph.run.execution import settle
 
 
 def register() -> None:
+    register_ai_run_ports()
     from flowgate.flow.graph.run.execution import service as execution
     from flowgate.flow.graph.run import stop
     execution.register()
@@ -34,9 +36,68 @@ def register() -> None:
     ports.register(ports.RECORD_STEP_TARGETS, command.record_step_targets)
 
 
+def register_ai_run_ports() -> None:
+    ai_run_ports.register(ai_run_ports.RUN_RECORD, _run_record)
+    ai_run_ports.register(ai_run_ports.STORED_RUN, _stored_run)
+    ai_run_ports.register(ai_run_ports.ACTIVE_LEASE, _active_lease)
+    ai_run_ports.register(ai_run_ports.START_RUN, _start_run)
+    ai_run_ports.register(ai_run_ports.API_BASE_URL, _api_base_url)
+    ai_run_ports.register(ai_run_ports.GROUP, _group)
+    ai_run_ports.register(ai_run_ports.COMMAND_ACCESS, _command_access)
+    ai_run_ports.register(ai_run_ports.NOTE_TEST_RECORD, _note_test_record)
+    ai_run_ports.register(ai_run_ports.NOTE_REVIEW_SUBMISSION, _note_review_submission)
+
+
+def _run_record(run_id):
+    from flowgate.ai.invoke import service as ai
+    return ai.get_run_record(run_id)
+
+
+def _stored_run(run_id):
+    from flowgate.ai.invoke.repository import ai_invoke_runs
+    return ai_invoke_runs.get(run_id)
+
+
+def _active_lease(group_id):
+    from flowgate.ai.invoke.repository import group_ai_leases
+    return group_ai_leases.get_active(group_id)
+
+
+def _start_run(**kwargs):
+    from flowgate.ai.invoke import service as ai
+    return ai.start_run(**kwargs)
+
+
+def _api_base_url(user_id):
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    return ai_node_starter.api_base_url(user_id)
+
+
+def _group(group_id):
+    from flowgate.workspace.project.repository import groups
+    return groups.get_by_id(group_id)
+
+
+def _command_access(auth):
+    from flowgate.ai.source.tools import registry as tool_registry
+    return tool_registry.command_access_for_token(auth)
+
+
+def _note_test_record(auth, ts_id, kind):
+    from flowgate.ai.invoke.engine import runtime as ai_runtime
+    return ai_runtime.note_test_record_progress(auth, ts_id, kind)
+
+
+def _note_review_submission(run_id, rejection):
+    from flowgate.ai.invoke.engine import runtime as ai_runtime
+    return ai_runtime.record_review_submission_rejection(run_id, rejection)
+
+
 def unregister() -> None:
     from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     graph_execution_hooks.unregister()
     graph_source_hooks.unregister()
     for name in ports.PORT_NAMES:
         ports.unregister(name)
+    for name in ai_run_ports.PORT_NAMES:
+        ai_run_ports.unregister(name)

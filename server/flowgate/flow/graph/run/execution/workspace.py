@@ -63,6 +63,7 @@ import json
 import logging
 import os
 import tempfile
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -828,6 +829,97 @@ def _failed(exec_id, cause, **detail):
     cleanup(row["attempt_id"])
 
 
+def _record_prepared(row, mode, sha, record, owned):
+    """In the Flow guard: the attempt's first preparation is recorded -- its input on the attempt row and its mode
+    event (with the Join conflict and the uncarried notice after it). ``owned()`` tells whether the preparing caller
+    still may record it; an attempt that ended meanwhile, or a caller that lost it, is ``LeaseLost``. An attempt
+    already recorded (another preparation won) is left as it is."""
+    current = attempt(row["attempt_id"])
+    if not current or current["status"] != "active" or not owned():
+        raise ledger.LeaseLost("attempt ended while workspace was being prepared")
+    if _mode(current):
+        return
+    run_store._affected("UPDATE graph_node_attempts SET input_commit = ?, input_source = ?, "
+                        "input_attempt_ids = ? WHERE attempt_id = ? AND status = 'active'",
+                        [sha, record["input_source"], json.dumps(record["input_attempt_ids"]),
+                         row["attempt_id"]])
+    # the base window the marker pinned (not the window read now: a recovery after a new
+    # command would tag an old base with the new window); absent when the marker has none.
+    window = {} if record.get("base_since") is None else {"base_since": record["base_since"]}
+    # The attempt's line (its merge target) is recorded once, and a line branch pins its number
+    line = lines.event_fields(record.get("line"))
+    _event(current, mode, input_commit=sha, input_source=record["input_source"],
+           input_attempt_ids=record["input_attempt_ids"], **window, **line)
+    lines.pin(row["group_id"], line)
+    if record["join_conflict"]:
+        # After the mode record (``_mode`` reads the attempt's first event): the Join's results conflict,
+        # so its input is the group branch HEAD and may hold branches unrelated to it (reads this).
+        _event(current, "join_input_conflict", input_commit=sha, input_source=record["input_source"],
+               input_attempt_ids=record["input_attempt_ids"], **record["join_conflict"])
+    uncarried = record.get("uncarried") or []
+    if uncarried:
+        # after the mode record too; the earlier attempts' uncommitted
+        # changes stay where they are kept and are not in this attempt's input -- told, not silent.
+        _event(current, UNCARRIED, input_commit=sha, input_source=record["input_source"],
+               prior_attempts=uncarried,
+               changed_files=sum(p["changed_files"] for p in uncarried
+                                 if isinstance(p.get("changed_files"), int)))
+
+
+def _warn_uncarried(row, record):
+    uncarried = record.get("uncarried") or []
+    if uncarried:
+        log.warning("attempt %s does not carry the uncommitted changes of earlier attempts %s", row["attempt_id"],
+                    [(p.get("attempt_id"), p.get("kept"), p.get("changed_files")) for p in uncarried])
+
+
+PREPARE_BUSY_RETRY_DELAYS = (1, 3, 5)
+
+
+def prepare_attempt(attempt_id, *, project_id=None, group_id=None, locale="ko"):
+    """A TEST card's code run (``ts_code_first``) on an attempt no AI execution has prepared yet -- a two-stage card
+    whose scenario a person wrote, or a new attempt handed the approved scenario: the server runs the code Cases before
+    any AI of the attempt starts, so the tree an AI execution's ``prepare`` would make is made here, the same way, with
+    no execution. An attempt already prepared: nothing is done. A project without Git integration: nothing either
+    (the run's admission refuses it), never a document-only record. A failure raises ``GraphSourceError`` and leaves
+    the attempt as it is: the code run is refused with the cause, nothing is invalidated and no run goes idle."""
+    row = attempt(attempt_id)
+    if not row or row["status"] != "active":
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale, reason="attempt_not_active")
+    project_id = _project(row, project_id, group_id)
+    if _mode(row):
+        return
+    cfg = git.db_git.get_config(project_id)
+    if not cfg or not cfg.get("enabled"):
+        return
+    try:
+        delays = list(PREPARE_BUSY_RETRY_DELAYS)
+        while True:
+            try:
+                sha = _materialize(row, project_id)
+                break
+            except port.GraphSourceError as exc:
+                # a Git lock or a group provision held a moment (``git_busy``): tried again a few times, not refused
+                if (exc.details or {}).get("reason") != "git_busy" or not delays:
+                    raise
+                time.sleep(delays.pop(0))
+        record = _input_record(row, project_id)
+        with_flow_guard(row["group_id"], lambda: _record_prepared(row, "worktree", sha, record, lambda: True))
+    except ledger.LeaseLost as exc:
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale,
+                                    reason="attempt_not_active") from exc
+    except port.GraphSourceError as exc:
+        details = exc.details if isinstance(exc.details, dict) else {}
+        log.warning("attempt %s tree for its code run not prepared: %s %s", attempt_id,
+                    details.get("reason") or exc.code, details.get("provision_error") or "")
+        raise
+    except Exception as exc:  # noqa: BLE001 -- the code run is refused with the cause, never a bare error
+        log.warning("attempt %s tree for its code run not prepared", attempt_id, exc_info=True)
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale, reason="worktree_failed",
+                                    cause=type(exc).__name__) from exc
+    _warn_uncarried(row, record)
+
+
 def prepare(exec_id, project_id, group_id):
     execution = ledger.get(exec_id)
     if not execution or execution["status"] not in ("requested", "running") or not ledger.eligible(execution):
@@ -844,41 +936,9 @@ def prepare(exec_id, project_id, group_id):
         # a document-only attempt has no start point (no input rule).
         record = _input_record(row, project_id) if mode == "worktree" else {
             "input_source": "document_only", "input_attempt_ids": [], "join_conflict": None}
-        def record_ready():
-            current = attempt(row["attempt_id"])
-            if not current or current["status"] != "active" or not ledger.eligible(ledger.get(exec_id)):
-                raise ledger.LeaseLost("attempt ended while workspace was being prepared")
-            if not _mode(current):
-                run_store._affected("UPDATE graph_node_attempts SET input_commit = ?, input_source = ?, "
-                                    "input_attempt_ids = ? WHERE attempt_id = ? AND status = 'active'",
-                                    [sha, record["input_source"], json.dumps(record["input_attempt_ids"]),
-                                     row["attempt_id"]])
-                # the base window the marker pinned (not the window read now: a recovery after a new
-                # command would tag an old base with the new window); absent when the marker has none.
-                window = {} if record.get("base_since") is None else {"base_since": record["base_since"]}
-                # The attempt's line (its merge target) is recorded once, and a line branch pins its number
-                line = lines.event_fields(record.get("line"))
-                _event(current, mode, input_commit=sha, input_source=record["input_source"],
-                       input_attempt_ids=record["input_attempt_ids"], **window, **line)
-                lines.pin(row["group_id"], line)
-                if record["join_conflict"]:
-                    # After the mode record (``_mode`` reads the attempt's first event): the Join's results conflict,
-                    # so its input is the group branch HEAD and may hold branches unrelated to it (reads this).
-                    _event(current, "join_input_conflict", input_commit=sha, input_source=record["input_source"],
-                           input_attempt_ids=record["input_attempt_ids"], **record["join_conflict"])
-                uncarried = record.get("uncarried") or []
-                if uncarried:
-                    # after the mode record too; the earlier attempts' uncommitted
-                    # changes stay where they are kept and are not in this attempt's input -- told, not silent.
-                    _event(current, UNCARRIED, input_commit=sha, input_source=record["input_source"],
-                           prior_attempts=uncarried,
-                           changed_files=sum(p["changed_files"] for p in uncarried
-                                             if isinstance(p.get("changed_files"), int)))
-        with_flow_guard(group_id, record_ready)
-        uncarried = record.get("uncarried") or []
-        if uncarried:
-            log.warning("attempt %s does not carry the uncommitted changes of earlier attempts %s", row["attempt_id"],
-                        [(p.get("attempt_id"), p.get("kept"), p.get("changed_files")) for p in uncarried])
+        with_flow_guard(group_id, lambda: _record_prepared(
+            row, mode, sha, record, lambda: ledger.eligible(ledger.get(exec_id))))
+        _warn_uncarried(row, record)
         return source_root(row["attempt_id"], project_id=project_id, group_id=group_id, document_ok=True)
     except ledger.LeaseLost:
         cleanup(row["attempt_id"])

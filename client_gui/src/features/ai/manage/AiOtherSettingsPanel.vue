@@ -32,10 +32,8 @@
 </template>
 
 <script setup lang="ts">
-// "기타 설정": the title AI card that sat under the AI list, as a table (the max repeat count moved to 내 카드 관리 › 횟수).
-// only my own values (My values) stay here, one column. The title AI is a personal setting only (the
-// administrator's Preferences no longer has it).
-// Each value is saved as soon as it changes and a failed save puts the previous value back.
+// 「기타 설정」 shows one personal title AI choice for every user. Repeat limits live under 「내 카드 관리」 › 「횟수」.
+// Save each choice immediately and restore the previous value on failure.
 import { useAiProvidersChanged } from '@shared/aiProvidersChanged'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

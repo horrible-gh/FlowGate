@@ -30,8 +30,8 @@ describe('order', () => {
   })
 
   it('goes back to the previous order and says so briefly when the order cannot be saved', async () => {
-    const w = await openRow(LIST, { canEdit: true })
-    apiFake.on('PATCH /api/v1/projects/:id/messages/:mid', ...refused(3), apiFake.ok({}))
+    const w = await openRow(LIST)
+    apiFake.on('PATCH /api/v1/me/quick-messages/:mid', ...refused(3), apiFake.ok({}))
     await editToggle(w).trigger('click')
     await drag(w, 2, 0)
     expect(titles(w)).toEqual(['근거', '짧게', '표로'])
@@ -43,9 +43,9 @@ describe('order', () => {
   })
 
   it('says the order could not be put back when the server refuses that too, and shows the server order', async () => {
-    const w = await openRow(LIST, { canEdit: true })
-    apiFake.on('PATCH /api/v1/projects/:id/messages/:mid', ...refused(6))
-    serveComposerReplies([qm(1, '근거', '근거를 붙여 주세요.', 'sticky'), qm(3, '표로', '표로 정리해 주세요.', 'once', 2), qm(2, '짧게', '짧게 답해 주세요.', 'once', 3)], { canEdit: true })
+    const w = await openRow(LIST)
+    apiFake.on('PATCH /api/v1/me/quick-messages/:mid', ...refused(6))
+    serveComposerReplies([qm(1, '근거', '근거를 붙여 주세요.', 'sticky'), qm(3, '표로', '표로 정리해 주세요.', 'once', 2), qm(2, '짧게', '짧게 답해 주세요.', 'once', 3)])
     await editToggle(w).trigger('click')
     await drag(w, 2, 0)
     expect(titles(w)).toEqual(['근거', '표로', '짧게'])

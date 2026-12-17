@@ -189,10 +189,12 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       return { caseId: item.caseId, title: item.title, ...testSpecCheckOf(item.check, item.checker, item.executionMode),
         result: row?.result ?? testSpecResultOf(stored.get(key)?.status), resultBy: row?.resultBy ?? null, resultAt: row?.resultAt ?? null,
         skipReason: row?.skipReason ?? null, openRemarks: tally.open, resolvedRemarks: tally.resolved,
-        evidence: row?.evidence ?? { input: 0, log: 0, output: 0, total: 0 } }
+        evidence: row?.evidence ?? { input: 0, log: 0, output: 0, total: 0 }, stale: row?.stale === true }
     })
   })
   const presentation = computed(() => testCardPresentation(view.value, writing.value, rows.value))
+  // A bound report opens without results, so it must not close for lacking them either.
+  const reportOpenable = computed(() => Boolean(reportDocId.value) || presentation.value.hasReport)
   const instructionOmitted = computed(() => settings.node.value?.fields.instruction?.value === 'omit')
   watch(() => presentation.value.stage, (stage, previous) => {
     clearTimeout(confirmationTimer)
@@ -223,7 +225,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       if (windows.case.caseId !== '__new__') windows.case.open = false
       windows.remark.open = false
     }
-    if (!presentation.value.hasReport) windows.report.open = false
+    if (!reportOpenable.value) windows.report.open = false
     if (!presentation.value.canFollow) windows.follow.open = false
   })
   watch(() => presentation.value.canFollow, (allowed) => { if (!allowed && !writing.value) windows.follow.open = false })
@@ -289,7 +291,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     if (kind === 'remark') return view.value?.tsDocId ? null : 'reason.busy'
     if (writing.value === 'initial' || (kind === 'case' && writing.value)) return 'guard.writing'
     if (kind === 'follow') return presentation.value.canFollow ? null : 'guard.no_result'
-    if (kind === 'report') return presentation.value.hasReport ? null : 'guard.no_result'
+    if (kind === 'report') return reportOpenable.value ? null : 'guard.no_result'
     if (kind === 'scenario') return view.value?.tsDocId ? null : 'reason.busy'
     return presentation.value.hasScenario || can('caseAdd').enabled ? null : 'guard.no_case'
   }

@@ -173,6 +173,15 @@ def register_server_instance():
         logger.warning(f"[startup] server instance registration failed: {exc}")
 
 
+def start_ai_run_ports():
+    try:
+        from flowgate.flow.graph.run import integration
+
+        integration.register_ai_run_ports()
+    except Exception as exc:
+        logger.warning(f"[startup] AI run port registration failed: {exc}")
+
+
 def recover_git_sessions():
     """Recover Self-check ownership before Git session recovery.
 
@@ -192,6 +201,12 @@ def recover_git_sessions():
         git_service.startup_recovery()
     except Exception as exc:
         logger.warning(f"[startup] git session recovery failed: {exc}")
+    try:
+        from flowgate.delivery.gate.merge import resolver_continue
+
+        resolver_continue.recover()     # Resume pending conflict resolutions after a restart.
+    except Exception as exc:
+        logger.warning(f"[startup] resolver continuation recovery failed: {exc}")
     try:
         from flowgate.delivery.report.self_check import queue as tr_self_check_queue
 
@@ -628,6 +643,7 @@ def run_all():
     src_layout_migration.run()
     preload_singletons()
     migrate_rbac_0090()
+    start_ai_run_ports()             # before any recovery that can start the resolver continuation loop
     recover_ai_invoke_leases()
     start_scratch_sweeps()           # AI-run -> Token -> purge, never awaited here
     register_server_instance()

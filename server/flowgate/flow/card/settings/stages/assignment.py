@@ -186,6 +186,20 @@ def one_stage_test_attempt(attempt_id: Optional[str]) -> bool:
     return bool(plan) and not plan.get("instruction_type") and plan.get("result_type") == "TSR"
 
 
+def _prewritten_scenario(scenario_doc_id: Optional[str]) -> bool:
+    """A one-stage TEST card's scenario was written before its run and never run (``ts_code_first.prewritten``): no
+    writer is asked to write or confirm it. Unreadable: False (the writer is asked, as before)."""
+    if not scenario_doc_id:
+        return False
+    try:
+        from flowgate.flow.card.settings import ts_code_first                         # noqa: PLC0415
+        from flowgate.workspace.document.repository import documents                  # noqa: PLC0415
+        return ts_code_first.prewritten(documents.get_by_id(scenario_doc_id))
+    except Exception:  # noqa: BLE001 -- an unreadable scenario goes to its writer
+        _log.warning("scenario %s not judged as written beforehand", scenario_doc_id, exc_info=True)
+        return False
+
+
 def mark(doc: Optional[dict]) -> Optional[dict]:
     """L-2 §2.1 ``submission_mark``."""
     if not doc:
@@ -835,7 +849,8 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
                  and not card_slots.scenario_omitted(stored))
     if one_stage and scenario:
         _record_scenario_start(scenario, ctx.run_id, key, attempt_id)
-    if ((first == INSTRUCTION and kind == fields.TEST or one_stage)
+    # a scenario written beforehand needs no brief to write its Cases from: its code Cases run at once
+    if ((first == INSTRUCTION and kind == fields.TEST or one_stage and not _prewritten_scenario(scenario))
             and brief_stage.defer(ctx, node, a, issued_to, stored)):
         error = None                                                 # the instruction AI writes the brief first
     elif first == INSTRUCTION:
@@ -988,13 +1003,24 @@ def take_written_result(ctx, node: dict, a: dict, issued_to: str, doc: dict, pla
 
 
 def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_id: Optional[str], plan: dict,
-                     token: Optional[dict] = None) -> Optional[str]:
+                     token: Optional[dict] = None, *, code_first: bool = True) -> Optional[str]:
     """L-2 ``act_result_stage``. Returns the dispatch error to record, or None. the earlier implementation the earlier implementation A: a written report
-    (``written_result``) is taken for every actor, before any writer is asked."""
+    (``written_result``) is taken for every actor, before any writer is asked. A two-stage TEST card's AI is asked
+    only after FlowGate ran the scenario's code Cases (``ts_code_first.hold``; ``code_first`` False: they ran)."""
     key, flow_id, run_id = node["node_key"], ctx.flow_id, ctx.run_id
     written = written_result(flow_id, node, plan, a["attempt_id"]) if a["stage_state"] != FAILED else None
     if written is not None:
         return take_written_result(ctx, node, a, issued_to, written, plan)
+    if a["actor"] == AI and code_first and plan.get("result_type") == "TSR" and a["stage_state"] != FAILED:
+        from flowgate.flow.card.settings import ts_code_first  # noqa: PLC0415
+        # a one-stage card whose scenario was written before its run asks no AI to write or confirm it: its code
+        # Cases run first, as a two-stage card's do, and the AI gets only the Cases left (``ts_code_first.prewritten``)
+        prewritten = not plan.get("instruction_type") and _prewritten_scenario(instruction_doc_id)
+        if plan.get("instruction_type") or prewritten:
+            if ts_code_first.hold(ctx, node, a, issued_to, instruction_doc_id):
+                return None                                               # the code run's end goes on
+        if prewritten:
+            code_first = False                                            # the request for its Cases (``CASES_LEFT``)
     if a["actor"] == AI:
         tokens = run_steps.live_dispatch_token(run_id, key)
         job = _write_job(ctx, node, a, RESULT_WRITE, issued_to, token or {"token_id": tokens}, RESULT,
@@ -1002,6 +1028,10 @@ def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_i
         if job is None:
             fail(a, NO_PROVIDER, ctx)
             return "ai_unavailable:" + NO_PROVIDER
+        if not code_first:
+            # the request for the Cases left after the code Cases (``ts_code_first.resume``): its mention hands over
+            # only those, and its end is never handed on again (``ts_code_first.CASES_LEFT``)
+            job["cases_left"] = True
         _request(a, job)
         ctx.jobs.append(lambda: run_steps.start_ai(job))
         return None

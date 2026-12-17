@@ -161,10 +161,6 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
-    <!-- File › Preferences… (and the taskbar card) open this one window. -->
-    <PreferencesWindow />
-    <!-- the taskbar's 「내 카드 관리 › 실행 시간」 and the card settings' 「⚙ 기본값 바꾸기」 open this one window. -->
-    <CardManageWindow :flow-id="center.state.activeFlowId" />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -310,12 +306,10 @@ import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
-import PreferencesWindow from '@/features/settings/preferences/PreferencesWindow.vue'
-import { openPreferencesWindow } from '@/features/settings/preferences/preferencesWindow'
-import CardManageWindow from '@/features/settings/cardManage/CardManageWindow.vue'
-import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
-import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/features/settings/preferences/designerViewSettings'
-import { loadRightDockSettings, reloadRightDockSettings } from '@/features/settings/preferences/rightDockSettings'
+import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { loadFontScale } from '@/core/display/fontScaleSettings'
+import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
+import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
 import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
@@ -428,6 +422,8 @@ function onCanvasPlace(flowId: string, x: number, y: number) {
 }
 
 watch(() => center.state.activeFlowId, () => { selectedPalette.value = null })
+watch(() => center.state.activeFlowId, setCardManageFlow, { immediate: true })
+onBeforeUnmount(closeSettingsWindows)
 
 const { toasts, shownToasts, dismissToast, tellRunWait, menuToast, pushToast } = useShellToasts(center, projectId)
 const { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt } = useRunResults({ center, projectId, toasts, tellRunWait })
@@ -704,7 +700,7 @@ function onTopCommand(command: DesignerTopCommand) {
         const before = known ? { runId: known.runId, status: known.status, lastEventSeq: known.lastEventSeq } : null
         const beforeAck: AckRun | null = known ? { runId: known.runId, status: known.status, idleReason: known.idleReason ?? null, revisionNo: known.revisionNo ?? null } : null
         void center.runFlow(flowId, command === 'run.next' ? 'next' : 'all').then((taken) => {
-          // (D7): a command a completed run only acknowledged says so, once, in this command's answer.
+          // Report a completed run's acknowledgement once, in the response to this command.
           const after = center.runStatus(flowId).run
           if (isCompletedNoop(beforeAck, after ? { runId: after.runId, status: after.status, idleReason: after.idleReason ?? null, revisionNo: after.revisionNo ?? null } : null, taken)) {
             pushToast('done-ack', () => t('gui.designer.top.run_completed_ack'), 'info', 6000)

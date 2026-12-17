@@ -71,7 +71,7 @@ function storeSource(): FlowTabConflictSource | null {
   const store = useProjectStore(pinia)
   return {
     loadStatus: (projectId) => store.loadProjectGitStatus(projectId),
-    loadAiActivity: (groupId) => store.loadFlowAiActivity(groupId, { conflictProgress: true }),
+    loadAiActivity: (groupId) => store.loadFlowAiActivity(groupId, { conflictProgress: true, conflictResolve: true }),
     subscribe: (projectId, subscription) => store.subscribeProjectEvents(projectId, subscription),
   }
 }

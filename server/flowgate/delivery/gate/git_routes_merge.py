@@ -353,7 +353,13 @@ def _start_resolve_conflict_run(
         locale if locale is not None else request.headers.get("x-locale")
     )
     api_base_url = _token_routes._build_api_base(request)
-    result = ai_invoke_service.start_run(
+    start = ai_invoke_service.start_run
+    if not review_conversation and not write_requested_by_human:
+        # Continue a user-initiated card merge resolution while conflicts remain.
+        from flowgate.delivery.gate.merge import resolver_continue
+        start = resolver_continue.human_started(
+            start, provider_id=provider_id, user_id=user_id, locale=locale, messages=messages)
+    result = start(
         project_id=project_id, module=module, group_id=group_id,
         doc_ref="", action_scope="resolve_conflict", mode="single",
         continuation_target_seq=None, continuation_review_mode=False,

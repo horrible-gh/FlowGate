@@ -134,11 +134,12 @@ export const SHARED_PURE_IMPORTS: Record<string, readonly string[]> = {
 }
 
 // Q&A state, windows and strings, and the gate settings summary live outside the Designer so notifications and Git use
-// them without it; the tab keeps these edges.
+// them without it, and the settings windows are opened through core/overlay; the tab keeps these edges.
 const MOVED_OUT_IMPORTS: Record<string, readonly { spec: string; typeOnly?: boolean }[]> = {
   'features/qna/QnaTab.vue': [{ spec: '@/features/qna/QnaWindows.vue' }, { spec: '@/features/qna/qnaModel' }, { spec: '@/features/qna/useQna' }, { spec: '@/features/qna/useQnaWindows' }],
   'features/qna/register.ts': [{ spec: '@/features/qna/QnaWindowHost.vue' }, { spec: '@/features/qna/useQna' }],
   'features/gateCard/GateSlots.vue': [{ spec: '@/features/gate/GateSettingsSummary.vue' }],
+  'features/settings/SettingsTab.vue': [{ spec: '@/core/overlay/settingsWindows' }],
 }
 
 // ---------------------------------------------------------------- reading

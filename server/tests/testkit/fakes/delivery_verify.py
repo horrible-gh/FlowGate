@@ -12,6 +12,16 @@ def empty_scenario(monkeypatch):
 
 
 @pytest.fixture
+def scenario_text(monkeypatch):
+    """Make every scenario read as ``text``: call the returned setter with the scenario's markdown."""
+    from flowgate.delivery.verify.runs import service
+
+    def set_text(text):
+        monkeypatch.setattr(service, "_read_doc_content_or_empty", lambda doc: text)
+
+    return set_text
+
+@pytest.fixture
 def recorded_evidence(monkeypatch):
     """Record files and the observation that production evidence.record_execution writes."""
     from flowgate.delivery.verify.runs import evidence

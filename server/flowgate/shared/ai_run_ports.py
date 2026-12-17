@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import threading
+from typing import Any, Callable, Optional
+
+RUN_RECORD = "run_record"
+STORED_RUN = "stored_run"
+ACTIVE_LEASE = "active_lease"
+START_RUN = "start_run"
+API_BASE_URL = "api_base_url"
+GROUP = "group"
+COMMAND_ACCESS = "command_access"
+NOTE_TEST_RECORD = "note_test_record"
+NOTE_REVIEW_SUBMISSION = "note_review_submission"
+PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
+              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION)
+
+_handlers: dict[str, Callable[..., Any]] = {}
+_lock = threading.Lock()
+
+
+def register(name: str, handler: Callable[..., Any]) -> None:
+    if name not in PORT_NAMES:
+        raise ValueError(f"unknown AI run port: {name}")
+    if not callable(handler):
+        raise TypeError(f"AI run port {name} handler is not callable")
+    with _lock:
+        _handlers[name] = handler
+
+
+def unregister(name: str) -> None:
+    with _lock:
+        _handlers.pop(name, None)
+
+
+def registered(name: str) -> bool:
+    with _lock:
+        return name in _handlers
+
+
+def _call(name: str, *args, **kwargs):
+    with _lock:
+        handler: Optional[Callable[..., Any]] = _handlers.get(name)
+    if handler is None:
+        raise LookupError(f"AI run port {name} is not registered")
+    return handler(*args, **kwargs)
+
+
+def run_record(run_id: str) -> Optional[dict]:
+    return _call(RUN_RECORD, run_id)
+
+
+def stored_run(run_id: str) -> Optional[dict]:
+    return _call(STORED_RUN, run_id)
+
+
+def active_lease(group_id: str) -> Optional[dict]:
+    return _call(ACTIVE_LEASE, group_id)
+
+
+def start_run(**kwargs):
+    return _call(START_RUN, **kwargs)
+
+
+def api_base_url(user_id) -> str:
+    return _call(API_BASE_URL, user_id)
+
+
+def group(group_id: str) -> Optional[dict]:
+    return _call(GROUP, group_id)
+
+
+def command_access_for_token(auth: dict) -> Optional[str]:
+    return _call(COMMAND_ACCESS, auth)
+
+
+def note_test_record_progress(auth: dict, ts_id: str, kind: str) -> None:
+    _call(NOTE_TEST_RECORD, auth, ts_id, kind)
+
+
+def note_review_submission(run_id: str, rejection: Optional[dict]) -> bool:
+    """The inbox refused this run's review submission (``rejection``), or stored it (None)."""
+    return bool(_call(NOTE_REVIEW_SUBMISSION, run_id, rejection))

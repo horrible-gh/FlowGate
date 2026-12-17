@@ -100,3 +100,9 @@ module = "flowgate.flow.graph.ports.run_stop_hooks"
 caller_domains = ["flow/graph"]
 implementation_domains = ["interaction/chat"]
 reason = "The Graph run settlement (flow/graph/run/execution/settle.py) tells the chat that started the run that the run stopped working; the chat (interaction/chat/runtime/card_followup.py) registers the handler and calls itself again."
+
+[[port]]
+module = "flowgate.shared.ai_run_ports"
+caller_domains = ["delivery/gate", "delivery/verify", "workspace/document"]
+implementation_domains = ["ai", "flow/graph", "workspace/project"]
+reason = "The conflict resolution continuation (delivery/gate/merge/resolver_continue.py: its background loop and restart recovery) looks up, starts and judges AI runs and the API address and group of the next run, the remote test run routes (delivery/verify/runs/routes.py) ask a chat token's command access and note a test record's progress, and the inbox review route (workspace/document/inbox/routes_review.py) notes on the review run that its verdict submission was refused or stored; the Graph run integration (flow/graph/run/integration.py) registers handlers that call ai/invoke, ai/source, flow/graph and workspace/project."

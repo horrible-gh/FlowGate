@@ -11,27 +11,19 @@ export default {
   card_run: {
     run: '作業カード',
     test: 'テストカード',
-    time_limit_sec: '実行制限時間',
-    verify_run_sec: '検証 1回の時間',
-    ai_judge_run_sec: '直接確認時間',
-    code_case_timeout_sec: 'コード実行時間',
-    // 「回数」 tab: the card settings' names.
-    verify_max_runs: '検証 最大回数',
-    ai_judge_runs: '直接確認回数',
-    restart: '再開',
-    review_count: 'レビュー回数',
-    review_none: 'ロールグループなし',
-    review_common: '共通',
-    review_open: 'AI 管理で変更',
+    time_limit_sec: '全体時間',
+    verify_run_sec: 'セルフチェック1回',
+    ai_judge_run_sec: 'AI確認1件',
+    code_case_timeout_sec: 'コード実行1件',
+    // マイカード管理 window rows (基本 · 作業 tabs).
+    verify_max_runs: 'セルフチェック回数',
+    restart: '失敗時の再開始',
+    review_count: '結果レビュー',
+    repeat_max: '再開始・レビュー上限',
     unavailable: '読み込めませんでした',
     count: { times: '{n}回', none: 'しない', until_done: '終わるまで', until_pass: '合格するまで', out_of_range: '{n}回(上限外)', custom: 'ユーザー定義' },
-    system: '既定 {value}',
-    // 「횟수」: my saved value differs from the one that applies now (restart above my maximum repeat count).
-    applied: '現在は {value} を適用',
     changed: '自分の値',
     reset: '既定値に戻す',
-    note: '新しいカードを作るときにこの値がカードに入ります。既存のカードは変わりません。',
-    apply_open: '既存のカードに適用…',
     // 「既存のカードに適用」 preview (POST /me/card-run-defaults/apply).
     apply: {
       title: '既存のカードに適用',

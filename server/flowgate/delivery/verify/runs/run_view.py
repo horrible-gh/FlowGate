@@ -22,7 +22,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     """TS execution budget only; never used while writing a scenario.
 
     One worker handles all cases. Its budget is seconds per judgement multiplied
-    by the fixed count or by the current non-automatic case count (minimum one).
+    by the current non-automatic case count (minimum one).
     Review and restart counts remain independent.
 
     ``auto_case_timeout_sec`` is the card's code run time (⚙ "Code run time"): the limit of a
@@ -40,22 +40,19 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
             raise RuntimeError("test_card_settings_ambiguous")
         if keys:
             stored = settings.values(doc["group_id"], next(iter(keys)))
-    mode = stored.get("ai_judge_mode", "case_count")
-    fixed = stored.get("ai_judge_runs", 5)
-    fixed = fixed if type(fixed) is int and fixed >= 1 else 5
     if cases is None:
         if ts_contract_version(doc) == test_spec_service.CONTRACT_SPEC:
             _, parsed = load_spec_ts(doc["doc_id"])
             cases = parsed["cases"]
         else:
             cases = []
-    runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
+    runs = max(1, sum(c.get("execution_mode") != "automated" for c in cases))
     # The card's value, else the runner's own default, else the system's.
     own = run_defaults.for_flow(doc.get("group_id"))
     seconds = fields.seconds_value(stored, "ai_judge_run_sec", own["ai_judge_run_sec"])
     code_default = own.get("code_case_timeout_sec", test_spec_service.CASE_TIMEOUT_DEFAULT)
     return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", code_default),
-            "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
+            "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 
@@ -166,10 +163,31 @@ def _shape_case_item(case: dict) -> dict:
             "execution_mode",
             "checked_by", "checked_at", "note", "source_name", "source_identity",
             "result_origin", "mapping_conflict", "result_count", "carried_from_run_id",
-            "content", "check", "checker", "result", "skip_reason", "result_by",
+            "content", "check", "checker", "result", "skip_reason", "result_by", "basis_id",
         ):
             shaped[key] = row.get(key)
     return shaped
+
+
+def shown_basis_id(run: Optional[dict], live_basis_id: Optional[str]) -> Optional[str]:
+    """The source a shown record's case results are judged on: the live one as last measured, else (no memo of
+    a measurement: a restart, an evicted cache) the source the record itself was made on. A source difference
+    the record already holds (a result carried from another source, its ``stale_case_ids``) is shown whether the
+    measurement memo is there or not; with neither Basis nothing is judged."""
+    return live_basis_id or test_spec_service.load_result_meta((run or {}).get("result_meta")).get("basis_id")
+
+
+def mark_stale_rows(rows: list[dict], run: Optional[dict], live_basis_id: Optional[str]) -> list[dict]:
+    """Mark each case result made on another source than the one it is judged on (``basis_stale``,
+    ``shown_basis_id``: the live source, else the record's own).
+
+    A row stored before per-case Bases was made on its record's Basis.
+    """
+    record_basis_id = test_spec_service.load_result_meta((run or {}).get("result_meta")).get("basis_id")
+    judged_on = shown_basis_id(run, live_basis_id)
+    for row in test_spec_service.fill_case_basis(rows, record_basis_id):
+        row["basis_stale"] = test_spec_service.case_basis_stale(row, judged_on)
+    return rows
 
 
 def load_test_run_embed(doc_id: str) -> tuple[Optional[dict], list[dict]]:
@@ -250,7 +268,8 @@ def spec_result_response(run_id: str, outcome: dict) -> dict:
     }
 
 
-def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[dict]) -> dict:
+def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[dict],
+                    live_basis_id: Optional[str] = None) -> dict:
     """what the report shows -- the recorded case results tallied, and the AI's comment.
 
     ``rows`` are result rows (``stored_case_to_row`` / ``map_results``). Nothing is read from
@@ -265,6 +284,7 @@ def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[di
         if current_doc and latest:
             run = latest
             rows = current_rows(current_doc, latest, db_test_runs.list_cases(latest["run_id"]))
+    rows = mark_stale_rows(rows, run, live_basis_id)
 
     try:
         remarks = test_remark_service.counts_by_case(ts_doc_id) if ts_doc_id else {}
@@ -290,6 +310,8 @@ def scenario_report(ts_doc_id: Optional[str], rows: list[dict], run: Optional[di
             "result_by": row.get("result_by"),
             "result_at": row.get("checked_at") or None,
             "skip_reason": row.get("skip_reason") or "",
+            # the result was made on an earlier source: shown as the previous result.
+            "stale": bool(row.get("basis_stale")),
             "open_remarks": int(tally.get("open") or 0),
             "resolved_remarks": int(tally.get("resolved") or 0),
             "evidence": evidence.get(key) or {"input": 0, "log": 0, "output": 0, "total": 0},
@@ -417,13 +439,18 @@ def describe_test_document(doc: dict) -> dict:
                     if effective_run is None or effective_run["run_id"] != reference["run_id"]
                     else None
                 )
-                effective_rows = (
+                live_basis_id = (state["live"] or {}).get("basis_id")
+                effective_rows = mark_stale_rows(
                     [test_spec_service.stored_case_to_row(row)
                      for row in db_test_runs.list_cases(effective_run["run_id"])]
-                    if effective_run else test_spec_service.map_results(parsed["cases"], [])["cases"]
+                    if effective_run else test_spec_service.map_results(parsed["cases"], [])["cases"],
+                    effective_run, live_basis_id,
                 )
                 out["effective_result"] = {
-                    "summary": test_spec_service.compute_overall(effective_rows),
+                    # a case result kept from an earlier source is no verdict on this one.
+                    "summary": test_spec_service.compute_overall(
+                        test_spec_service.current_source_rows(
+                            effective_rows, shown_basis_id(effective_run, live_basis_id))),
                     "cases": effective_rows,
                 }
                 automated = [case for case in parsed["cases"]
@@ -441,6 +468,7 @@ def describe_test_document(doc: dict) -> dict:
                 (out.get("effective_result") or {}).get("cases")
                 or test_spec_service.map_results(parsed["cases"], [])["cases"],
                 shown_run,
+                live_basis_id=out.get("basis_verdict", {}).get("live_basis_id"),
             )
         return out
     if type_code == "TSR":

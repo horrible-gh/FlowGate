@@ -61,6 +61,9 @@ def _conflict_ai(group_id, merge_id):
         if live.get("active") and live.get("action_scope") == "resolve_conflict":
             return {"state": "running", "runId": live.get("run_id")}
         session = gs.db_git.get_session(merge_id)
+        going_on = conflict.resolver_continuing(session) if session and session["status"] == "open" else None
+        if going_on is not None:   # Keep the resolver active between runs.
+            return {"state": "running", "runId": going_on.get("run_id")}
         attempt = conflict.resolver_attempt(session) if session and session["status"] == "open" else None
         if not attempt:
             return None

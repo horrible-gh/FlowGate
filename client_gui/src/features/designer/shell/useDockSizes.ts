@@ -4,8 +4,8 @@
 // changes, so nothing is saved.
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useProjectStore } from '@/features/project'
-import { resetTabShown } from '@/features/settings/preferences/designerViewSettings'
-import { saveRightDockReset } from '@/features/settings/preferences/rightDockSettings'
+import { resetTabShown } from '@/core/display/designerViewSettings'
+import { saveRightDockReset } from '@/core/display/rightDockSettings'
 import { resetRightDockTools } from './rightDockTools'
 import {
   DESIGNER_LAYOUT_DEFAULTS,

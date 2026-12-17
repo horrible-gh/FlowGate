@@ -236,9 +236,12 @@ export function reportTally(rows: readonly TestScenarioRow[]): Record<TestCaseRe
   return tally
 }
 const reportCaseOrder = new Intl.Collator(undefined, { numeric: true })
-/** The report's lines: only the failed and skipped cases, in case-id order (as the scenario list); a pass is only counted. */
+/**
+ * The report's lines: the failed and skipped cases and every result made on an earlier source (shown with its
+ * source-changed mark), in case-id order (as the scenario list); a current pass is only counted.
+ */
 export function reportRows(rows: readonly TestScenarioRow[]): TestScenarioRow[] {
-  return rows.filter(row => row.result === 'fail' || row.result === 'skip').sort((a, b) => reportCaseOrder.compare(a.caseId, b.caseId))
+  return rows.filter(row => row.result === 'fail' || row.result === 'skip' || row.stale === true).sort((a, b) => reportCaseOrder.compare(a.caseId, b.caseId))
 }
 /**
  * Who wrote the overall comment and when: the comment's own record (`overall_comment_by`, set by the server each time the

@@ -84,6 +84,27 @@ def test_each_agent_result_is_classified_and_the_probe_run_is_gone_afterwards(pu
     assert rt.get_run_record(run_id) is None
 
 
+def test_a_live_connection_probe_stays_out_of_the_owners_active_runs(api_client, pull, owner):
+    client = api_client(owner)
+    responses = []
+
+    def check_during_probe(agent, job):
+        agent.begin(job)
+        try:
+            responses.append(client.get("/api/v1/ai-invoke/active-all"))
+        finally:
+            agent.report(job, stdout="ok")
+
+    outcome, seen, _ = ask(pull, owner, check_during_probe)
+
+    assert outcome.kind == rt.PROBE_OK
+    (_, probe), = seen
+    assert probe["title_only"] is True and probe["issued_to"] == owner["user_id"]
+    response, = responses
+    assert response.status_code == 200, response.text
+    assert response.json()["runs"] == []
+
+
 def test_an_offline_agent_is_a_launch_failure_without_a_job(pull, owner, agent_silence):
     agent = add_agent(owner=owner["user_id"])
     worker = pull(agent, completes())

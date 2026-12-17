@@ -184,12 +184,15 @@ describe('case window evidence rows', () => {
   it('keeps the same case list on screen while it is read again after a delete (add and delete off meanwhile)', async () => {
     stored = many('log', 3)
     serveEvidence()
-    const { wrapper, model } = await harness(['log'])
+    const { wrapper, model, eligibility } = await harness(['log'])
     await settle(3)
+    const judged = eligibility.length
     const gate = apiFake.hold()
     apiFake.on(`GET ${EVIDENCE}`, gate.reply)
     void model().refresh(); await settle(2)
     expect(wrapper.get('[data-test="case-evidence-count-log"]').text()).toBe('3')
+    // the case's last pass judgment stays while it is read again (no "unavailable" in between).
+    expect(eligibility).toHaveLength(judged)
     expect(wrapper.findAll('[data-test="case-evidence-delete"]').every((b: { attributes: (n: string) => string | undefined }) => b.attributes('disabled') !== undefined)).toBe(true)
     gate.release(apiFake.ok(listingBody()))
     await settle(3)

@@ -13,6 +13,7 @@ from flowgate.flow.graph.ports.graph_execution_hooks import ExecutionLeaseLost
 _handler = None
 _mutation_handler = None
 _fence_handler = None
+_prepare_handler = None
 _session = threading.local()
 
 
@@ -32,14 +33,15 @@ class GraphAttemptInactive(GraphSourceError, ExecutionLeaseLost):
         GraphSourceError.__init__(self, "graph_attempt_inactive", locale=locale, **details)
 
 
-def register(handler, mutation_handler, fence_handler=None):
-    global _handler, _mutation_handler, _fence_handler
+def register(handler, mutation_handler, fence_handler=None, prepare_handler=None):
+    global _handler, _mutation_handler, _fence_handler, _prepare_handler
     _handler, _mutation_handler, _fence_handler = handler, mutation_handler, fence_handler
+    _prepare_handler = prepare_handler
 
 
 def unregister():
-    global _handler, _mutation_handler, _fence_handler
-    _handler = _mutation_handler = _fence_handler = None
+    global _handler, _mutation_handler, _fence_handler, _prepare_handler
+    _handler = _mutation_handler = _fence_handler = _prepare_handler = None
 
 
 def binding(token):
@@ -83,6 +85,17 @@ def attempt_scope(token, *, project_id=None, group_id=None):
         raise GraphSourceError("graph_worktree_unavailable", attempt_id=attempt_id, reason="input_missing")
     return {"attempt_id": attempt_id, "root": root, "input_commit": row["input_commit"],
             "input_source": row.get("input_source")}
+
+
+def prepare(token, *, project_id=None, group_id=None):
+    """a TEST card's code run on its attempt token: the attempt's tree is made when no AI execution of the attempt
+    made it yet (a scenario a person wrote: the code Cases run before any AI). An attempt already prepared, an
+    unmapped v0.1 token or no handler: nothing. Raises ``GraphSourceError``."""
+    attempt_id = binding(token)
+    if not attempt_id or _prepare_handler is None:
+        return
+    _prepare_handler(attempt_id, project_id=project_id or token.get("project"),
+                     group_id=group_id or token.get("group_id"), locale=token.get("continuation_locale") or "ko")
 
 
 def mutation(token):
