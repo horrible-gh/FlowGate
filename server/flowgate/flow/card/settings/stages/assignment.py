@@ -1008,6 +1008,10 @@ def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_i
         if job is None:
             fail(a, NO_PROVIDER, ctx)
             return "ai_unavailable:" + NO_PROVIDER
+        if not code_first:
+            # the request for the Cases left after the code Cases (``ts_code_first.resume``): its mention hands over
+            # only those, and its end is never handed on again (``ts_code_first.CASES_LEFT``)
+            job["cases_left"] = True
         _request(a, job)
         ctx.jobs.append(lambda: run_steps.start_ai(job))
         return None
