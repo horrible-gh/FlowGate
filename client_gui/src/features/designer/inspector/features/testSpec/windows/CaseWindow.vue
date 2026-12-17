@@ -36,6 +36,7 @@
         <div class="field" role="group" :aria-label="t(k('result'))"><span>{{ t(k('result')) }}</span><div class="control">
           <InspectorSegment :model-value="skipping ? 'skip' : shownResult" :options="resultOptions" :disabled="!resultEnabled" :aria-label="t(k('result'))" data-test="case-result" @update:model-value="pickResult" />
           <span v-if="resultBy" class="hint" data-test="case-result-by">{{ resultBy }}</span>
+          <span v-if="row?.stale" class="hint" data-test="case-result-stale">{{ t('gui.inspector.testSpec.window.report.tag_previous_stale') }}</span>
           <!-- whenever a code case cannot pass, why — as one line under the buttons (while the evidence is still being
                read, that it is being checked) — with the output row's ＋ Add as a link. -->
           <span v-if="passBlock && !adding" class="hint pass-reason" data-test="case-pass-reason" :data-reason="passChecking ? 'checking' : passBlock">{{ passWords }}

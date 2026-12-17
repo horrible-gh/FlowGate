@@ -189,7 +189,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       return { caseId: item.caseId, title: item.title, ...testSpecCheckOf(item.check, item.checker, item.executionMode),
         result: row?.result ?? testSpecResultOf(stored.get(key)?.status), resultBy: row?.resultBy ?? null, resultAt: row?.resultAt ?? null,
         skipReason: row?.skipReason ?? null, openRemarks: tally.open, resolvedRemarks: tally.resolved,
-        evidence: row?.evidence ?? { input: 0, log: 0, output: 0, total: 0 } }
+        evidence: row?.evidence ?? { input: 0, log: 0, output: 0, total: 0 }, stale: row?.stale === true }
     })
   })
   const presentation = computed(() => testCardPresentation(view.value, writing.value, rows.value))

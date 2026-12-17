@@ -217,7 +217,9 @@ def render_result(doc, run, cases, locale):
             doc=doc,
             run=run,
             rows=rows,
-            summary=test_spec_service.compute_overall(rows),
+            # the record's own verdict: a case kept from an earlier source is not a result on this one.
+            summary=test_spec_service.compute_overall(test_spec_service.current_source_rows(
+                test_spec_service.fill_case_basis(rows, meta.get("basis_id")), meta.get("basis_id"))),
             unmapped=meta.get("unmapped") or [],
             conflicts=meta.get("conflicts") or [],
             title=title,
