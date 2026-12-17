@@ -84,6 +84,7 @@ function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
     resultAt: text(row.result_at), skipReason: text(row.skip_reason),
     openRemarks: amount(row.open_remarks), resolvedRemarks: amount(row.resolved_remarks),
     evidence: { input: amount(evidence.input), log: amount(evidence.log), output: amount(evidence.output), total: amount(evidence.total) },
+    stale: row.stale === true,
   }
 }
 /**

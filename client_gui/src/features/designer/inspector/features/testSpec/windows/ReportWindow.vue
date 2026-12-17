@@ -19,7 +19,8 @@
           <tr v-for="row in shownRows" :key="row.caseId" class="report-case" data-test="report-case" :data-case="row.caseId" :data-result="row.result" @click="openCase(row.caseId)">
             <td class="report-id">{{ row.caseId }}</td>
             <td class="report-title"><button type="button" class="report-title-open" data-test="report-case-title" @click.stop="openCase(row.caseId)">{{ row.title }}</button></td>
-            <td><span class="report-result" :class="`report-result--${pending.includes(row.caseId) ? 'running' : row.result}`" :title="resultTip(row)" data-test="report-case-result">{{ pending.includes(row.caseId) ? t(s('result_running')) : t(s(`result_${row.result}`)) }}</span></td>
+            <td><span class="report-result" :class="`report-result--${pending.includes(row.caseId) ? 'running' : row.result}`" :title="resultTip(row)" data-test="report-case-result">{{ pending.includes(row.caseId) ? t(s('result_running')) : t(s(`result_${row.result}`)) }}</span>
+              <span v-if="row.stale && !pending.includes(row.caseId)" class="report-stale" data-test="report-case-stale">{{ t(k('tag_previous_stale')) }}</span></td>
             <td class="report-evidence"><button v-if="row.evidence.total" type="button" class="report-clip" :title="t(s('evidence_tip'), { n: row.evidence.total })" data-test="report-case-evidence" @click.stop="openEvidence(row.caseId)">📎 {{ row.evidence.total }}</button></td>
           </tr>
         </tbody>
@@ -121,6 +122,7 @@ const pending = computed(() => {
 .report-result { display: inline-block; padding: 1px 8px; border: 1px solid var(--fg2-status-info-fg, #5b9cf5); border-radius: 999px; white-space: nowrap; color: var(--fg2-status-info-fg, #5b9cf5); font-size: 12px; }
 .report-result--pass { border-color: var(--fg2-status-success-fg, #3fb27f); color: var(--fg2-status-success-fg, #3fb27f); }
 .report-result--fail { border-color: var(--fg2-status-danger-fg, #e5677a); color: var(--fg2-status-danger-fg, #e5677a); }
+.report-stale { margin-left: 6px; color: var(--fg2-muted); font-size: 11px; white-space: nowrap; }
 .report-cases { width: 100%; border-collapse: collapse; font-size: 12px; }
 .report-cases th { text-align: left; color: var(--fg2-muted); font-weight: normal; white-space: nowrap; }
 .report-cases th, .report-cases td { padding: 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }

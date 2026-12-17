@@ -237,13 +237,18 @@ UNRECORDED_CASE_STATUSES = (None, "NOT_RUN", "PENDING")
 
 
 def case_results_complete(run_id: Optional[str]) -> bool:
-    """every case of the result record has its result written (none missing, NOT_RUN or PENDING)."""
+    """every case of the result record has its result written on the record's own source (none missing, NOT_RUN
+    or PENDING). A case result the record carried from another source (its own Basis is not the record's) is no
+    result on this source: it counts as NOT_RUN, as it does in the record's overall."""
     if not run_id:
         return False
     from flowgate.delivery.verify.repository import ts_runs  # noqa: PLC0415
+    from flowgate.delivery.verify.runs import spec as test_spec  # noqa: PLC0415
 
-    cases = [r for r in ts_runs.list_cases(run_id) if (r.get("kind") or "case") == "case"]
-    return bool(cases) and all(r.get("case_status") not in UNRECORDED_CASE_STATUSES for r in cases)
+    record_basis_id = test_spec.load_result_meta((ts_runs.get_run(run_id) or {}).get("result_meta")).get("basis_id")
+    cases = test_spec.record_rows_on_source(
+        [r for r in ts_runs.list_cases(run_id) if (r.get("kind") or "case") == "case"], record_basis_id)
+    return bool(cases) and all(r.get("status") not in UNRECORDED_CASE_STATUSES for r in cases)
 
 
 def report_run_id(doc: Optional[dict]) -> Optional[str]:
