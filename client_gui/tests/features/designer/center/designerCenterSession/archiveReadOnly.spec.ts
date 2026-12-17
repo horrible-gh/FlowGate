@@ -90,4 +90,26 @@ describe('archived Flow viewing', () => {
     expect(center.isFlowReadOnly(F)).toBe(true)
     expect(center.state.tabs).toHaveLength(1)
   })
+
+  it('keeps the last answer while a Canvas re-read asks the archive again, and locks when that read fails', async () => {
+    let read: () => Promise<{ archived: boolean }> = async () => ({ archived: false })
+    const { center } = await openArchivedCenter(() => read())
+    expect(center.isFlowReadOnly(F)).toBe(false)
+
+    const pending = deferred<{ archived: boolean }>()
+    read = () => pending.promise
+    center.refreshFlow(F)
+    await settle(6)
+    expect(center.isFlowReadOnly(F)).toBe(false)
+    pending.resolve({ archived: true })
+    await settle(6)
+    expect(center.isFlowReadOnly(F)).toBe(true)
+
+    center.setFlowArchived(F, false)
+    read = () => Promise.reject(new Error('offline'))
+    center.refreshFlow(F)
+    await settle(6)
+    expect(center.isFlowArchived(F)).toBeNull()
+    expect(center.isFlowReadOnly(F)).toBe(true)
+  })
 })

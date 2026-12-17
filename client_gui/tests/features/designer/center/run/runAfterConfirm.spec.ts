@@ -4,7 +4,8 @@
 // re-reads the Canvas, and every Canvas read re-reads the archive state (unknown = read only until it answers). The run
 // control then asked `canProceed` once, got false for "not answered yet" and dropped the click with no word. "Not answered
 // yet" is not "may not run": the click waits for the answer and goes on. It stops only on a real no (archived, a run
-// started elsewhere, the tab closed).
+// started elsewhere, the tab closed). F181-3: a known answer stays while it is read again, so the click goes at once and
+// the server refuses a run of a Flow archived meanwhile.
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { reactive } from 'vue'
 import { createDesignerCenterSession, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
@@ -106,24 +107,27 @@ describe('one run click confirms the draft and starts the run', () => {
     },
   )
 
-  it('a Flow the re-read finds archived is a real no: the draft is confirmed, no run goes', async () => {
+  it('a Flow archived meanwhile is refused by the server, and the re-read then locks the tab', async () => {
     const { source, calls } = server()
     const archive = { archived: false }
     const { session, clock } = await open(source, archiveRead(archive))
     calls.length = 0
-    // Archived elsewhere meanwhile: the confirmation's re-read is the first to tell it.
+    // Archived elsewhere meanwhile: the re-read keeps the last answer until it answers; the server refuses the run.
     archive.archived = true
+    vi.mocked(source.startRun!).mockImplementation(async (_p: string, _f: string, mode?: FlowRunCommand) => {
+      calls.push(`run ${mode}`)
+      throw Object.assign(new Error('archived'), { code: 'flow_archived', status: 409 })
+    })
 
     const going = session.runFlow(F, 'all')
     await clock.advance(DRAIN_MS)
 
     expect(await going).toBe(false)
-    expect(calls.filter((c) => c !== 'canvas')).toEqual(['confirm 3'])
-    expect(source.startRun).not.toHaveBeenCalled()
+    expect(calls.filter((c) => c !== 'canvas')).toEqual(['confirm 3', 'run full'])
     expect(session.isFlowReadOnly(F)).toBe(true)
   })
 
-  it('an archive re-read that never answers ends the click with a told refusal, not silently and not forever', async () => {
+  it('an archive re-read that never answers keeps the last answer: the click goes on', async () => {
     const { source, calls } = server()
     const archive: { archived: boolean; silent?: boolean } = { archived: false }
     const { session, clock } = await open(source, archiveRead(archive))
@@ -133,10 +137,10 @@ describe('one run click confirms the draft and starts the run', () => {
     const going = session.runFlow(F, 'all')
     await clock.advance(DRAIN_MS)
 
-    expect(await going).toBe(false)
-    expect(calls.filter((c) => c !== 'canvas')).toEqual(['confirm 3'])
-    expect(source.startRun).not.toHaveBeenCalled()
-    expect(session.state.runs[F]).toMatchObject({ action: null, error: { kind: 'run', code: 'flow_archive_unconfirmed' } })
+    expect(await going).toBe(true)
+    expect(calls.filter((c) => c !== 'canvas')).toEqual(['confirm 3', 'run full'])
+    expect(source.startRun).toHaveBeenCalledTimes(1)
+    expect(session.isFlowReadOnly(F)).toBe(false)
   })
 })
 
