@@ -193,6 +193,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     })
   })
   const presentation = computed(() => testCardPresentation(view.value, writing.value, rows.value))
+  // A bound report opens without results, so it must not close for lacking them either.
+  const reportOpenable = computed(() => Boolean(reportDocId.value) || presentation.value.hasReport)
   const instructionOmitted = computed(() => settings.node.value?.fields.instruction?.value === 'omit')
   watch(() => presentation.value.stage, (stage, previous) => {
     clearTimeout(confirmationTimer)
@@ -223,7 +225,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       if (windows.case.caseId !== '__new__') windows.case.open = false
       windows.remark.open = false
     }
-    if (!presentation.value.hasReport) windows.report.open = false
+    if (!reportOpenable.value) windows.report.open = false
     if (!presentation.value.canFollow) windows.follow.open = false
   })
   watch(() => presentation.value.canFollow, (allowed) => { if (!allowed && !writing.value) windows.follow.open = false })
@@ -289,7 +291,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     if (kind === 'remark') return view.value?.tsDocId ? null : 'reason.busy'
     if (writing.value === 'initial' || (kind === 'case' && writing.value)) return 'guard.writing'
     if (kind === 'follow') return presentation.value.canFollow ? null : 'guard.no_result'
-    if (kind === 'report') return presentation.value.hasReport ? null : 'guard.no_result'
+    if (kind === 'report') return reportOpenable.value ? null : 'guard.no_result'
     if (kind === 'scenario') return view.value?.tsDocId ? null : 'reason.busy'
     return presentation.value.hasScenario || can('caseAdd').enabled ? null : 'guard.no_case'
   }
