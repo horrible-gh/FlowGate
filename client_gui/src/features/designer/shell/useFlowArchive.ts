@@ -27,6 +27,8 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
   const { t, te } = useI18n()
   const archiveState = ref<FlowArchiveState | null>(null)
   let archiveReadSeq = 0
+  // The Flow `archiveState` was read for: the same Flow keeps its last answer while it is read again.
+  let archiveStateFlowId: string | null = null
   // v02test.0083: only a Flow actually running (or stopping) keeps the toolbar's Archive off on the client; a paused,
   // stopped or never-run Flow follows the server's `eligible` alone.
   function archiveRunActiveFor(flowId: string): boolean {
@@ -43,12 +45,16 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
   async function refreshArchiveState() {
     const flowId = center.state.activeFlowId
     const seq = ++archiveReadSeq
-    archiveState.value = null
+    if (flowId !== archiveStateFlowId) archiveState.value = null
+    archiveStateFlowId = flowId
     if (!flowId) return
     try {
       const state = await projectStore.readFlowArchive(flowId)
       if (seq === archiveReadSeq && center.state.activeFlowId === flowId) archiveState.value = state
-    } catch { /* Fail closed; a run change, tree event or reopening retries. */ }
+    } catch {
+      // Fail closed; a run change, tree event or reopening retries.
+      if (seq === archiveReadSeq) archiveState.value = null
+    }
   }
   watch(() => [center.state.activeFlowId, center.activeRunStatus.value.run?.runId,
     center.activeRunStatus.value.run?.status, center.activeRunStatus.value.run?.idleReason,
@@ -119,10 +125,9 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
       void refreshArchiveState()
       return
     }
-    // Lock immediately on another session's event, before the authoritative tree read.
-    // F148-3: only this Project's tabs; tabs of other Projects stay as they are.
+    // F148-3: only this Project's tabs; tabs of other Projects stay as they are. They keep their last answer until the
+    // tree answers (the server refuses writes to an archived Flow); a failed read locks them.
     const ownTabs = () => center.state.tabs.filter((tab) => tab.projectId === pid)
-    for (const tab of ownTabs()) center.setFlowArchived(tab.flowId, null)
     if (notifyExplorer) explorerRefreshToken.value += 1
     try {
       const nodes = await projectStore.fetchGroupTree(pid, { includeTerminal: true, includeArchived: true, force: true })
@@ -140,7 +145,10 @@ export function useFlowArchive(deps: FlowArchiveDeps) {
           projectStore.forgetRecentFlow(tab.flowId)
         }
       }
-    } catch { /* A failed read cannot remove tabs or recent entries. */ }
+    } catch {
+      // A failed read cannot remove tabs or recent entries; it locks them until a read answers.
+      if (!archiveDisposed && archiveTreeSeqs.get(pid) === seq) for (const tab of ownTabs()) center.setFlowArchived(tab.flowId, null)
+    }
     void refreshArchiveState()
   }
   // F148-5: no subscription while the Project's root is folded; opening it reads the tree once (the Explorer reads its own).

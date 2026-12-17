@@ -129,6 +129,47 @@ describe('viewing an archived Flow after an F5', () => {
   })
 })
 
+describe('re-reading the archive state of the open Flow (F181-3)', () => {
+  it('keeps the run buttons and [아카이브] on while an event re-reads the tree and the archive state', async () => {
+    seedSession(CANVAS_TAB)
+    const wrapper = await enterDesigner()
+    frames.open()
+    await settle(8)
+    const runButtonsOff = () => wrapper.findAll('[data-test="designer-tool-run"]').map((b) => (b.element as HTMLButtonElement).disabled)
+    const archiveOff = () => (byTest(wrapper, 'designer-tool-archive').element as HTMLButtonElement).disabled
+    const before = runButtonsOff()
+    expect(before.some((off) => !off)).toBe(true)
+    expect(archiveOff()).toBe(false)
+
+    const tree = deferred<Reply>()
+    const held: { tree: Reply | null } = { tree: null }
+    apiFake.on('GET /api/v1/projects/:project/groups/tree', (request) => {
+      if (held.tree === null && request.query.include_archived === 'true') {
+        held.tree = archive.treeReply(request.query)
+        return { kind: 'hold', gate: tree }
+      }
+      return archive.treeReply(request.query)
+    })
+    const state = deferred<Reply>()
+    apiFake.on('GET /api/v1/flows/:flow/archive', () => ({ kind: 'hold', gate: state }))
+    frames.emit('group_view_refresh', { groupId: 'p.ui.0002', payload: {} })
+    await settle(8)
+    expect(held.tree).not.toBeNull()
+    expect(runButtonsOff()).toEqual(before)
+    expect(archiveOff()).toBe(false)
+
+    tree.resolve(held.tree!)
+    await settle(8)
+    expect(runButtonsOff()).toEqual(before)
+    expect(archiveOff()).toBe(false)
+
+    state.resolve(apiFake.ok({ ok: true, archived: false, archived_at: null, archived_by: null, eligible: true, reason: null, completed: true }))
+    await settle(8)
+    expect(runButtonsOff()).toEqual(before)
+    expect(archiveOff()).toBe(false)
+  })
+})
+
 describe('archiving the open Flow from the toolbar', () => {
   it.each([false, null])('asks once before archiving a Flow that is not completed (completed: %s)', async (completed) => {
     archive = serveFlowArchive(completed)

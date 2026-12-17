@@ -39,20 +39,22 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
     const pid = deps.projectId(flowId)
     const seq = ++archiveSeq
     archiveReads.set(flowId, seq)
-    if (archiveStates[flowId] !== true) archiveStates[flowId] = null
+    // A known answer stays while it is read again (no flicker); the server refuses writes to an archived Flow.
+    if (typeof archiveStates[flowId] !== 'boolean') archiveStates[flowId] = null
     const current = () => !deps.isDisposed() && deps.projectId(flowId) === pid && archiveReads.get(flowId) === seq
     const answered: Promise<void> = Promise.resolve().then(() => deps.readArchive!(flowId)).then(
       (answer) => { if (current()) archiveStates[flowId] = typeof answer.archived === 'boolean' ? answer.archived : null },
-      () => { /* Keep the tab readable and its changes locked; the next refresh retries. */ },
+      // Fail closed: the tab stays readable, its changes locked; the next refresh retries.
+      () => { if (current()) archiveStates[flowId] = null },
     ).finally(() => { if (archiveWaits.get(flowId) === answered) archiveWaits.delete(flowId) })
     archiveWaits.set(flowId, answered)
   }
 
   /**
-   * A: a run click under way (the run control's `settle`) that finds the archive state unanswered —
-   * every Canvas read asks it again, the draft confirmation's re-read too — waits for that answer instead of being
-   * dropped; a failed read is asked once more (the "next refresh" its failure waits for). True: it waited, ask the gates
-   * again. False: nothing to wait for. No answer within RUN_GATE_SETTLE_MS is the command's refusal
+   * A: a run click under way (the run control's `settle`) that finds the archive state unanswered (not read yet, or
+   * its read failed) waits for that answer instead of being dropped; a failed read is asked once more (the "next
+   * refresh" its failure waits for). True: it waited, ask the gates again. False: nothing to wait for. No answer within
+   * RUN_GATE_SETTLE_MS is the command's refusal
    * (`flow_archive_unconfirmed`, the run toast says it), never a silent end. A click on a Flow whose archive state is
    * unanswered before any command stays refused as before (archiveReadOnly.0152).
    */
