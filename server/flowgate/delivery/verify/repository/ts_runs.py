@@ -480,6 +480,14 @@ def cas_cancelling_to_cancelled(run_id: str, *, error: str = "cancelled_by_user"
     )
 
 
+def list_active_with_meta(key: str) -> list[dict]:
+    """Queued, running or cancelling runs whose result meta has the JSON key ``key`` (a superset: the caller reads the
+    meta itself)."""
+    return get_store()._fetch_all(
+        "SELECT run_id, doc_id, status, result_meta FROM test_runs WHERE status IN ('running', 'cancelling') "
+        "AND result_meta LIKE ?", [f'%"{key}"%'])
+
+
 def list_active_spec_runs() -> list[dict]:
     """Contract-2 runs still queued, running or cancelling (startup reap bookkeeping)."""
     return get_store()._fetch_all(

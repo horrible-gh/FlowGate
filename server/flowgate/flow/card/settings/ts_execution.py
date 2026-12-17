@@ -91,6 +91,7 @@ def finish(work):
                 # writer's scenario without code Cases has nothing to run: its Cases go to the AI's next request.
                 bound = ts_code_first.binding(flow_id, active["run_id"], key, attempt, work.get("issued_to") or "",
                                               ts.get("project_id"), ts, work.get("continuation_locale"))
+                ts_code_first.expect(bound)                 # the run stays working until the code run hands it on
                 jobs.append(lambda bound=bound: ts_code_first.start_code_run(bound))
                 continue
             reason = "test_case_results_missing"
