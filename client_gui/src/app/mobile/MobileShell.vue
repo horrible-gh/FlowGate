@@ -224,9 +224,9 @@ const device = useDevice()
 useMobileFlowTitles()
 
 const t = useMobileMessages('tablet', {
-  ko: { list: '목록', tools: 'Git·파일', git: 'Git', files: '파일', home: '홈', alerts: '알림', more: '더보기', collapse: '목록 접기', close: '닫기' },
-  en: { list: 'List', tools: 'Git · Files', git: 'Git', files: 'Files', home: 'Home', alerts: 'Notifications', more: 'More', collapse: 'Hide list', close: 'Close' },
-  ja: { list: '一覧', tools: 'Git・ファイル', git: 'Git', files: 'ファイル', home: 'ホーム', alerts: '通知', more: 'その他', collapse: '一覧を閉じる', close: '閉じる' },
+  ko: { list: '목록', tools: 'Git·소스', git: 'Git', files: '소스', home: '홈', alerts: '알림', more: '더보기', collapse: '목록 접기', close: '닫기' },
+  en: { list: 'List', tools: 'Git · Source', git: 'Git', files: 'Source', home: 'Home', alerts: 'Notifications', more: 'More', collapse: 'Hide list', close: 'Close' },
+  ja: { list: '一覧', tools: 'Git・ソース', git: 'Git', files: 'ソース', home: 'ホーム', alerts: '通知', more: 'その他', collapse: '一覧を閉じる', close: '閉じる' },
 })
 
 // The device kind follows the screen; a window narrower than a phone's short side gets the phone layout.

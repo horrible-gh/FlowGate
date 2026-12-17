@@ -47,7 +47,7 @@ describe('DesignerShell left Dock', () => {
     expect((byTest(wrapper, 'project-explorer-search').element as HTMLInputElement).value).toBe('Canvas')
     expect(groupTreeReads()).toHaveLength(before)
 
-    await selectRightTab(wrapper, '파일')
+    await selectRightTab(wrapper, '소스')
     // Same File Explorer instance as before — not remounted.
     expect(byTest(wrapper, 'designer-file-explorer').element === fileExplorerElement).toBe(true)
   })

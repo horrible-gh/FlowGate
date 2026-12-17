@@ -25,9 +25,9 @@ defineProps<{ current: MobileTab; layout: 'bottom' | 'rail' }>()
 const emit = defineEmits<{ select: [tab: MobileTab] }>()
 
 const t = useMobileMessages('nav', {
-  ko: { label: '메뉴', home: '홈', chat: '대화', git: 'Git', files: '파일', more: '더보기' },
-  en: { label: 'Menu', home: 'Home', chat: 'Chat', git: 'Git', files: 'Files', more: 'More' },
-  ja: { label: 'メニュー', home: 'ホーム', chat: '会話', git: 'Git', files: 'ファイル', more: 'その他' },
+  ko: { label: '메뉴', home: '홈', chat: '대화', git: 'Git', files: '소스', more: '더보기' },
+  en: { label: 'Menu', home: 'Home', chat: 'Chat', git: 'Git', files: 'Source', more: 'More' },
+  ja: { label: 'メニュー', home: 'ホーム', chat: '会話', git: 'Git', files: 'ソース', more: 'その他' },
 })
 
 // Static markup only.
