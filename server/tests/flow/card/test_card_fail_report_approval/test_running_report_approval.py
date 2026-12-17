@@ -198,6 +198,9 @@ def test_finish_fails_the_stage_on_a_report_without_its_finished_result(card_flo
                                                                         monkeypatch, setup, reason):
     work = ai_result_stage(card_flow, running, monkeypatch)
     work["issued_to"] = admin_user["user_id"]
+    # the request for the Cases left ended (a one-stage writer's scenario request is handed on, ``ts_code_first``)
+    get_store()._execute("UPDATE graph_attempt_runs SET request_json = ? WHERE exec_id = ?",
+                         [json.dumps({"type": "write", "job": {"cases_left": True}}), work["graph_exec_id"]])
     setup(running["scenario"], source)
 
     assert ts_execution.finish(work) is True

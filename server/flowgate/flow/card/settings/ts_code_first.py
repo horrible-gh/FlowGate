@@ -8,9 +8,11 @@ is taken as written and no AI is called.
 - two-stage card (its scenario approved first): the result stage's opening waits for the code run before it asks
   the AI (``hold``, from ``assignment.act_result_stage``) -- the run the scenario's approval queued, or one admitted
   here.
-- one-stage card: the AI writes the scenario (and may record its ai / manual Cases). When it ends the code run is
-  admitted (``ts_execution.finish`` -> ``start_code_run``) instead of a report being assembled without the code
-  results.
+- one-stage card: the AI writes or corrects the scenario, saves it and ends without recording any Case result. When
+  it ends the code run is admitted (``ts_execution.finish`` -> ``start_code_run``), so every code result comes before
+  any ai / manual one, and the run's end hands only the Cases left to the AI (``resume``). A scenario with no code
+  Case runs nothing first: its end goes straight on to ``resume`` (``hand_off_due``), which asks the AI for its Cases
+  in a request of their own -- once: that request's job carries ``CASES_LEFT``, and its end is judged as before.
 - the code run's end (``spec_execution._after_graph_code_run`` -> ``after_code_run``) goes on with the card: the report
   is taken when every Case has its result, else the AI is asked for the Cases left (``resume``).
 
@@ -37,6 +39,9 @@ NONE, RUNNING, DONE, NEEDED, SPENT = "none", "running", "done", "needed", "spent
 MAX_CODE_RUNS = 3
 REFUSED, FAILED = "test_code_run_refused", "test_code_run_failed"
 _OPEN = (None, "", "NOT_RUN", "PENDING")
+# the job flag of the AI request for the Cases left (``resume`` -> ``act_result_stage(code_first=False)``): its mention
+# hands over the Cases still without a result, and its end is never handed off again (``hand_off_due``)
+CASES_LEFT = "cases_left"
 
 
 def code_cases(ts: Optional[dict]) -> list[dict]:
@@ -109,6 +114,38 @@ def state(ts: Optional[dict], attempt_id: Optional[str]) -> str:
     if code_runs(ts["doc_id"], attempt_id) >= MAX_CODE_RUNS:
         return SPENT
     return NEEDED
+
+
+def cases_left_request(job: Optional[dict]) -> bool:
+    """The AI request (its job) was made for the Cases left after the code Cases (``CASES_LEFT``)."""
+    return bool((job or {}).get(CASES_LEFT))
+
+
+def _entry_cases_open(ts: Optional[dict], attempt_id: Optional[str]) -> bool:
+    """The written specification TS has an ai / manual / external Case this attempt has no result for."""
+    from flowgate.delivery.verify.runs import service as runner, spec                  # noqa: PLC0415
+    if not ts:
+        return False
+    content = runner._read_doc_content_or_empty(ts)
+    if spec.detect_contract_version(content) != spec.CONTRACT_SPEC:
+        return False
+    parsed = spec.parse_spec(content)
+    if parsed.get("errors"):
+        return False
+    recorded = recorded_case_ids(ts, attempt_id)
+    return any(spec.case_check(case)[0] != "code" and spec.case_id_key(case["case_id"]) not in recorded
+               for case in parsed["cases"])
+
+
+def hand_off_due(ts: Optional[dict], attempt_id: Optional[str], ended_job: Optional[dict]) -> bool:
+    """``ts_execution.finish``: a one-stage writer's scenario request (not the request for the Cases left) ended on a
+    scenario with no code Case to run, and some ai / manual / external Case is still without a result. Nothing runs
+    first, so those Cases go to a request of their own (``start_code_run`` -> ``resume``) instead of failing the stage
+    with ``test_case_results_missing``. The end of that request is judged as before: nothing loops."""
+    from flowgate.flow.card.settings.stages import assignment as stages                # noqa: PLC0415
+    if cases_left_request(ended_job) or not stages.one_stage_test_attempt(attempt_id):
+        return False
+    return state(ts, attempt_id) == NONE and _entry_cases_open(ts, attempt_id)
 
 
 def binding(flow_id: str, run_id: str, node_key: str, attempt_id: str, issued_to: str,
@@ -251,8 +288,9 @@ def _owned(bound: dict):
 
 
 def resume(bound: dict) -> None:
-    """The card's code Cases are run: take the report when every Case has its result, else ask the AI for the Cases
-    left. A card that moved on (another attempt, a Stop, a result) is left alone."""
+    """The card's code Cases are run (or it has none: ``hand_off_due``): take the report when every Case has its
+    result, else ask the AI for the Cases left (its job carries ``CASES_LEFT``). A card that moved on (another attempt,
+    a Stop, a result) is left alone."""
     from flowgate.flow.card.settings.stages import assignment as stages                # noqa: PLC0415
     from flowgate.flow.graph.engine.run.apply import load_context                      # noqa: PLC0415
     flow_id = bound["flow_id"]
