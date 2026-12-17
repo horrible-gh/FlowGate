@@ -62,6 +62,28 @@ describe('the shared test card session', () => {
     expect(ui.contexts.one.presentation.value.canFollow).toBe(false)
   })
 
+  it('keeps a bound report window open without results when the test view is read again; closes it without a report', async () => {
+    server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: TSR_DOC }))
+    await ui.render()
+    const card = ui.contexts.one
+    expect(card.openWindow('report')).toBe(true)
+    card.writing.value = 'rewrite-all'
+    await settle(2)
+    card.writing.value = null
+    await card.reload()
+    await settle(2)
+    expect(card.windows.report.open).toBe(true)
+
+    server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
+    await card.reload()
+    await settle(2)
+    card.writing.value = 'rewrite-all'
+    await settle(2)
+    card.writing.value = null
+    await settle(2)
+    expect(card.windows.report.open).toBe(false)
+  })
+
   it('all consumers share one test read and one settings state, including an unbound card', async () => {
     const w = await ui.render()
     expect(ui.contexts.one).toBe(ui.contexts.two)
