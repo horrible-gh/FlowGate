@@ -407,20 +407,6 @@ export default {
     confirm_incomplete: '完了していないフローです。アーカイブしますか？右クリック → 復元で元に戻せます。',
     cancel: 'キャンセル',
   },
-  source_refusal: {
-    group: {
-      already_archived: 'すでにアーカイブ済みのグループです。',
-      module_not_found: 'グループが見つかりません(削除または移動されました)。',
-    },
-    reason: {
-      disposed: 'すでに破棄されたフローです。', not_found: '対象がありません(削除または移動されました)。', forbidden: '権限がありません。',
-      locked: 'フローが作業中のため今は変更できません。', managed: '管理パスのためここでは変更できません。',
-      exists: '同じ名前がすでにあります。', invalid: 'サーバーが要求を拒否しました(パス・名前・種類を確認)。',
-      worktree: 'フローのワークツリーを使えません。', too_large: 'ファイルが大きすぎます(1ファイル100MB、合計500MB)。',
-      network: 'サーバーに接続できませんでした。', failed: '処理できませんでした。',
-      base_unavailable: 'プロジェクトBaseを確認できないため比較しませんでした。', base_mismatch: 'サーバーが別の基準で応答したため結果を表示しません。',
-    },
-  },
   project_explorer: {
     title: 'プロジェクト',
     refresh: '再読み込み',
@@ -445,6 +431,20 @@ export default {
     // before Open.
     no_project: 'プロジェクトを開いてください',
     open_project: 'プロジェクトを開く',
+    source_refusal: {
+      group: {
+        already_archived: 'すでにアーカイブ済みのグループです。',
+        module_not_found: 'グループが見つかりません(削除または移動されました)。',
+      },
+      reason: {
+        disposed: 'すでに破棄されたフローです。', not_found: '対象がありません(削除または移動されました)。', forbidden: '権限がありません。',
+        locked: 'フローが作業中のため今は変更できません。', managed: '管理パスのためここでは変更できません。',
+        exists: '同じ名前がすでにあります。', invalid: 'サーバーが要求を拒否しました(パス・名前・種類を確認)。',
+        worktree: 'フローのワークツリーを使えません。', too_large: 'ファイルが大きすぎます(1ファイル100MB、合計500MB)。',
+        network: 'サーバーに接続できませんでした。', failed: '処理できませんでした。',
+        base_unavailable: 'プロジェクトBaseを確認できないため比較しませんでした。', base_mismatch: 'サーバーが別の基準で応答したため結果を表示しません。',
+      },
+    },
   },
   // Designer File Explorer.
   file_explorer: {

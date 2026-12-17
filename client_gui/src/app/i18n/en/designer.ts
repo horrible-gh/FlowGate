@@ -407,20 +407,6 @@ export default {
     confirm_incomplete: 'This flow is not completed. Archive it? You can undo this with right-click → Restore.',
     cancel: 'Cancel',
   },
-  source_refusal: {
-    group: {
-      already_archived: 'This group is already archived.',
-      module_not_found: 'The group is not there (deleted or moved).',
-    },
-    reason: {
-      disposed: 'The flow is already disposed.', not_found: 'The target is not there (deleted or moved).', forbidden: 'Permission denied.',
-      locked: 'The flow is busy; it cannot change now.', managed: 'A managed path cannot change here.',
-      exists: 'The name already exists.', invalid: 'The server refused the request (check path, name, type).',
-      worktree: 'The flow worktree is unavailable.', too_large: 'Too large (100 MB per file, 500 MB in total).',
-      network: 'Could not reach the server.', failed: 'Could not be done.',
-      base_unavailable: 'The project Base is unknown; nothing was compared.', base_mismatch: 'The server answered for another base; the result is not shown.',
-    },
-  },
   project_explorer: {
     title: 'Project',
     refresh: 'Refresh',
@@ -445,6 +431,20 @@ export default {
     // before Open.
     no_project: 'Open a project',
     open_project: 'Open project',
+    source_refusal: {
+      group: {
+        already_archived: 'This group is already archived.',
+        module_not_found: 'The group is not there (deleted or moved).',
+      },
+      reason: {
+        disposed: 'The flow is already disposed.', not_found: 'The target is not there (deleted or moved).', forbidden: 'Permission denied.',
+        locked: 'The flow is busy; it cannot change now.', managed: 'A managed path cannot change here.',
+        exists: 'The name already exists.', invalid: 'The server refused the request (check path, name, type).',
+        worktree: 'The flow worktree is unavailable.', too_large: 'Too large (100 MB per file, 500 MB in total).',
+        network: 'Could not reach the server.', failed: 'Could not be done.',
+        base_unavailable: 'The project Base is unknown; nothing was compared.', base_mismatch: 'The server answered for another base; the result is not shown.',
+      },
+    },
   },
   // Designer File Explorer.
   file_explorer: {

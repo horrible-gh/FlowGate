@@ -283,7 +283,7 @@ export interface DesignerMenuActionsHandle {
 const props = defineProps<{ actions: DesignerMenuActionsHandle }>()
 const { t } = useI18n({ useScope: 'local', messages: menuActionMessages, inheritLocale: true })
 const app = useI18n({ useScope: 'global' })
-const SOURCE_REFUSAL = 'gui.designer.source_refusal'
+const SOURCE_REFUSAL = 'gui.designer.project_explorer.source_refusal'
 const say = (key: string, params: Record<string, unknown>) => (key.startsWith('gui.') ? app.t(key, params) : t(key, params))
 const sharedGroupText = (code: string) => (app.te(`${SOURCE_REFUSAL}.group.${code}`) ? `${SOURCE_REFUSAL}.group.${code}` : undefined)
 

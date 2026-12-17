@@ -15,5 +15,5 @@ export const GROUP_REFUSAL_TEXT: Readonly<Record<string, string>> = {
   module_identifier_too_long: 'rename.identProblem.long',
   module_title_required: 'rename.required',
   module_title_too_long: 'rename.nameLong',
-  module_not_found: 'gui.designer.source_refusal.group.module_not_found',
+  module_not_found: 'gui.designer.project_explorer.source_refusal.group.module_not_found',
 }

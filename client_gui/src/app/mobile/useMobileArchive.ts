@@ -288,9 +288,9 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
 
   function groupRefusal(error: unknown): string {
     const refusal = projectStore.sourceRefusal(error)
-    const own = `gui.designer.source_refusal.group.${refusal.code}`
+    const own = `gui.designer.project_explorer.source_refusal.group.${refusal.code}`
     if (refusal.code && te(own)) return t(own, { group: refusal.subject ?? '' })
-    return t(`gui.designer.source_refusal.reason.${refusal.reason}`)
+    return t(`gui.designer.project_explorer.source_refusal.reason.${refusal.reason}`)
   }
 
   async function changeGroup(group: MobileArchiveGroup, archived: boolean, opts: MobileGroupArchiveOptions = {}): Promise<void> {
