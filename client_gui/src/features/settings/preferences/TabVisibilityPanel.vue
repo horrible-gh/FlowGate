@@ -24,7 +24,7 @@
 // (designerViewSettings.ts); there is no save button. A panel whose tabs are all off is folded by the Designer.
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { designerViewSettings, hiddenTabs, loadDesignerView, setTabHidden, type DesignerTabKey } from './designerViewSettings'
+import { designerViewSettings, hiddenTabs, loadDesignerView, setTabHidden, type DesignerTabKey } from '@/core/display/designerViewSettings'
 
 const { t } = useI18n()
 

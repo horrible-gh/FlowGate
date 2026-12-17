@@ -454,6 +454,11 @@ export interface SourceUploadResult {
   skipped: Array<{ path: string; reason: string }>
 }
 
+export interface ProjectMember {
+  userId: string
+  username: string
+}
+
 // The Flow Canvas / Flow graph contract and the Graph run model live in their own files.
 export * from './canvasTypes'
 export * from './runTypes'

@@ -442,6 +442,20 @@ export default {
     // before 열기.
     no_project: '프로젝트를 여세요',
     open_project: '프로젝트 열기',
+    source_refusal: {
+      group: {
+        already_archived: '이미 아카이브된 그룹입니다.',
+        module_not_found: '그룹을 찾을 수 없습니다(이미 지워졌거나 옮겨졌습니다).',
+      },
+      reason: {
+        disposed: '이미 폐기된 플로우입니다.', not_found: '대상이 없습니다(이미 지워졌거나 옮겨졌습니다).', forbidden: '권한이 없습니다.',
+        locked: '플로우가 작업 중이라 지금은 바꿀 수 없습니다.', managed: '관리 경로라 여기서 바꿀 수 없습니다.',
+        exists: '같은 이름이 이미 있습니다.', invalid: '서버가 요청을 거절했습니다(경로·이름·종류 확인).',
+        worktree: '플로우 워크트리를 쓸 수 없습니다.', too_large: '파일이 너무 큽니다(파일당 100MB, 전체 500MB).',
+        network: '서버에 연결하지 못했습니다.', failed: '처리하지 못했습니다.',
+        base_unavailable: '프로젝트 Base를 확인할 수 없어 비교하지 않았습니다.', base_mismatch: '서버가 다른 기준으로 답해 비교 결과를 보여주지 않습니다.',
+      },
+    },
   },
   // Designer File Explorer.
   file_explorer: {

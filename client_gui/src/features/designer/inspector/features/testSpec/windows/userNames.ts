@@ -2,7 +2,7 @@
 // The name is looked up from the project's member list (the same read the project members screen makes), once per
 // project; an id that cannot be resolved (no such member, or the list may not be read) shows no name — never the id.
 import { reactive } from 'vue'
-import { listProjectMembers } from '@/features/settings/api'
+import { fetchProjectMembers } from '@/features/project'
 
 const INTERNAL_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|usr_[0-9a-z]+)$/i
 /** user id -> the name the member list gives. */
@@ -16,8 +16,8 @@ export async function loadUserNames(projectId: string | null | undefined): Promi
   if (!projectId || asked.has(projectId)) return
   asked.add(projectId)
   try {
-    for (const member of await listProjectMembers(projectId)) {
-      if (member.user_id && member.username?.trim()) names[member.user_id] = member.username.trim()
+    for (const member of await fetchProjectMembers(projectId)) {
+      if (member.userId && member.username.trim()) names[member.userId] = member.username.trim()
     }
   } catch { asked.delete(projectId) }
 }

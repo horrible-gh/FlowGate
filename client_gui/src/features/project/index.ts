@@ -5,6 +5,7 @@
 // directly, so those stay internal to this feature. The group tree types are exported for
 // features that read the project tree through the store (Designer).
 export { useProjectStore } from './store'
+export { fetchProjectMembers } from './api'
 // Group tree types and Flow file context read models (the earlier change
 // ) — type-only, so the runtime surface stays the store factory + ProjectDialog.
 // adds the Base / review file diff and Git status row types the Designer
@@ -31,6 +32,7 @@ export { useProjectStore } from './store'
 // v02test.0068 adds a Flow's durable Git run as its Flow tab reads it (FlowGitExecution).
 export type { RoleRunFields, RoleWaitReason } from './types'
 export type { FlowArchiveState } from './flowArchiveApi'
+export { flowArchiveReason, type FlowArchiveReasonState } from './flowArchiveReason'
 export type { CardRefMatch } from './cardRefApi'
 export type { ProjectFlowActivity, ProjectFlowRunStatus } from './projectActivityApi'
 export type { AiInvocation, AiInvocationsPage } from './aiInvocationsApi'
@@ -121,6 +123,7 @@ export type {
   ProjectGitStatus,
   ProjectGitUnpushed,
   ProjectGitUnpushedMerge,
+  ProjectMember,
   ProjectModule,
   RecentFlow,
   RecentGroup,
