@@ -95,7 +95,8 @@ def _cards_created(group, user_id, nodes):
     from flowgate.ai.roles import card_init
     from flowgate.flow.card.settings import run_defaults
 
-    card_init.cards_created(group, user_id, nodes, run_defaults.effective_in_guard)
+    card_init.cards_created(group, user_id, nodes, run_defaults.effective_in_guard, run_defaults.own_review_in_guard,
+                            run_defaults.nearest)
 
 
 def _needs_dispatch(ctx, row):
