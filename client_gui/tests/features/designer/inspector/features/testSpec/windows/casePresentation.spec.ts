@@ -4,7 +4,7 @@ import { installInspectorFeatureMessages } from '@testkit/seed/features/designer
 import { windowsUi, type WindowsUi } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowHarness'
 import { fullCases, setView, testCardWindowServer, type WindowServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowServer'
 import { makeTarget } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionHarness'
-import { TS_DOC } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { liveRun, runRow, TS_DOC } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
@@ -146,4 +146,64 @@ describe('case window presentation', () => {
     expect(line().get('[data-test="case-skip-shown"]').text()).toContain('No device')
     expect(line().get('.result-line').attributes('title')).toContain('No device')
   })
+
+  const RUN_ACTIVE = '실행이 진행 중입니다.'
+  const EVIDENCE_ROUTE = 'GET /api/v1/documents/:doc/test-spec/evidence'
+  const tc1Run = () => liveRun('r-tc1', { selected_case_ids: ['TC-1'], created_at: '2026-10-11T10:00:00Z' })
+
+  it('says a live run once, on the ▶ line of a code case; the result line does not repeat it', async () => {
+    setView(server, { active_run: tc1Run() })
+    const w = await ui.render(['case']); await settle(3)
+    expect(w.get('[data-test="case-run-reason"]').text()).toBe(RUN_ACTIVE)
+    expect(w.find('[data-test="case-result-reason"]').exists()).toBe(false)
+    expect(w.text().split(RUN_ACTIVE)).toHaveLength(2)
+  })
+
+  it('a manual case has no ▶ line: the live run is said once, under the result', async () => {
+    setView(server, { cases: [{ ...fullCases()[0], execution_mode: 'manual' }, fullCases()[1]], active_run: tc1Run() })
+    const w = await ui.render(['case']); await settle(3)
+    expect(w.find('[data-test="case-run-reason"]').exists()).toBe(false)
+    expect(w.get('[data-test="case-result-reason"]').text()).toBe(RUN_ACTIVE)
+    expect(w.text().split(RUN_ACTIVE)).toHaveLength(2)
+  })
+
+  it.each([[null, false], ['exit_zero_required', true]] as const)(
+    'keeps the pass line empty while the case runs and until the evidence read after the run answers (then: %s)', async (after, shown) => {
+      let held: ReturnType<typeof apiFake.hold> | null = null
+      apiFake.on(EVIDENCE_ROUTE, () => held ? held.reply : apiFake.ok(server.evidence))
+      server.evidence = { attachments: [], cases: { 'TC-1': { attempt: 1, pass_reason: null } } }
+      const w = await ui.render(['case']); await settle(3)
+      const pass = () => w.find('[data-test="case-pass-reason"]')
+      const slots = () => Array.from(w.get('[data-test="case-result"]').element.parentElement!.children).map(child => child.className)
+      const before = slots()
+      expect(pass().exists()).toBe(false)
+
+      // The run starts: its new attempt has no exit code yet, so the evidence read during it says exit code 0 is required.
+      const view = server.views.get(TS_DOC)!
+      const run = tc1Run()
+      Object.assign(view, { active_run: run, last_execution: run, run_history: [run, ...(view.run_history as unknown[])] })
+      server.evidence = { attachments: [], cases: { 'TC-1': { attempt: 2, pass_reason: 'exit_zero_required' } } }
+      const listings = server.requests('GET', '/test-spec/evidence').length
+      await ui.session().reload(); await settle(3)
+      expect(server.requests('GET', '/test-spec/evidence').length).toBeGreaterThan(listings)
+      expect(pass().exists()).toBe(false)
+      expect(slots()).toEqual(before)
+
+      // The run ends; while its evidence is read again, the judgment read during the run is not shown.
+      const ended = runRow('r-tc1', { selected_case_ids: ['TC-1'], reported_case_ids: ['TC-1'], created_at: '2026-10-11T10:00:00Z', finished_at: '2026-10-11T10:00:05Z' })
+      Object.assign(view, { active_run: null, last_execution: ended, run_history: [ended, ...(view.run_history as unknown[]).slice(1)] })
+      held = apiFake.hold()
+      const answer = held
+      await ui.session().reload(); await settle(3)
+      expect(pass().exists()).toBe(false)
+      expect(slots()).toEqual(before)
+
+      // Its answer is this run's: a real non-zero exit is said again once it is read.
+      held = null
+      answer.release(apiFake.ok({ attachments: [], cases: { 'TC-1': { attempt: 2, pass_reason: after } } })); await settle(3)
+      expect(pass().exists()).toBe(shown)
+      if (shown) expect(pass().attributes('data-reason')).toBe('exit_zero_required')
+      expect(slots()).toEqual(before)
+    },
+  )
 })

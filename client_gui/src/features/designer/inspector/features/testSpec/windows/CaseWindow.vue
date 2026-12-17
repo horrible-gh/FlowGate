@@ -46,7 +46,7 @@
             <span v-if="skipShown" data-test="case-skip-shown">{{ skipShown }}</span></span></span>
           <!-- whenever a code case cannot pass, why — as one line under the buttons (while the evidence is still being
                read, that it is being checked) — with the output row's ＋ Add as a link that never goes to a second line. -->
-          <span v-if="savedCheck !== 'manual' && !adding" class="reason-slot"><span v-if="passBlock" class="hint pass-reason" data-test="case-pass-reason" :data-reason="passChecking ? 'checking' : passBlock"><span class="slot-text" :title="passWords">{{ passWords }}</span>
+          <span v-if="savedCheck !== 'manual' && !adding" class="reason-slot"><span v-if="passBlock && !passHeld" class="hint pass-reason" data-test="case-pass-reason" :data-reason="passChecking ? 'checking' : passBlock"><span class="slot-text" :title="passWords">{{ passWords }}</span>
             <label v-if="passAddsOutput" class="pass-add" :class="{ 'pass-add--off': evidence.busy.value || !evidence.ready.value }" data-test="case-pass-add-output"><input type="file" multiple :disabled="evidence.busy.value || !evidence.ready.value" data-test="case-pass-add-output-input" @change="addOutput" />{{ outputAddWords }}</label></span></span>
           <span v-if="skipping" class="skip"><Input v-model="skipReason" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="recordSkip" />
             <Button size="sm" variant="primary" class="steady" :disabled="!skipReason.trim() || !resultEnabled" :loading="recordingResult === 'skip'" data-test="case-skip-submit" @click="recordSkip">{{ t(k('record')) }}</Button>
@@ -109,6 +109,7 @@ import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { testCardReadOnly } from '../testCardSession'
+import { testSpecLiveRun, type TestSpecRunFacts } from '../testSpecModel'
 import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseChanged, caseDraft, evidenceToOpen, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -275,7 +276,17 @@ const outputAddWords = computed(() => { const lang = locale.value.split('-')[0];
 const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)) })))
 const resultAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('resultEntry', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const resultEnabled = computed(() => resultAvailability.value.enabled && !recording.value)
-const resultReason = computed(() => { const key = resultAvailability.value.reason; return quiet(key) ? '' : t(`gui.inspector.testSpec.${key}`) })
+/**
+ * Why the result buttons are off — said once: when a code case's ▶ line already says the same sentence (a live run
+ * holds ▶ and the result alike with `reason.run_active`), it is said there only. A manual case has no ▶ line, so it
+ * is said here.
+ */
+const resultReason = computed(() => {
+  const key = resultAvailability.value.reason
+  if (quiet(key)) return ''
+  const text = t(`gui.inspector.testSpec.${key}`)
+  return draft.value?.check === 'code' && !adding.value && text === runReason.value ? '' : text
+})
 // a record that holds an internal id (a UUID or `usr_…`) where the name belongs is shown by the person's name,
 // looked up from the project's members; an id that cannot be resolved is left out — the id itself is never shown.
 watch(() => props.target.projectId, (projectId) => { void loadUserNames(projectId) }, { immediate: true })
@@ -391,12 +402,38 @@ const evidenceSource = computed(() => {
   const tsId = card.value?.view.value?.tsDocId, caseId = state.value?.caseId
   return !adding.value && tsId && caseId ? { tsId, caseId, flowId: props.target.flowId, revision: evidenceAttempt.value } : null
 })
+/**
+ * This case's code run in flight: ▶'s request, or the live run (the one `reason.run_active` reads) when it selected this
+ * case or, with no case named, every case.
+ */
+const caseRunLive = computed(() => {
+  if (runningCase.value) return true
+  const v = card.value?.view.value, id = state.value?.caseId
+  const live = v && id ? testSpecLiveRun(v) as (TestSpecRunFacts & { selectedCaseIds?: readonly string[] }) | null : null
+  if (!live || !id) return false
+  const ids = live.selectedCaseIds ?? [], key = testSpecCaseKey(id)
+  return !ids.length || ids.some(c => testSpecCaseKey(c) === key)
+})
+/**
+ * The pass line stays empty while this case runs and until the evidence read after the run answers. The new attempt
+ * has no exit code until the run ends, so the server's `exit_zero_required` during the run — and that judgment, kept
+ * on screen while the list is read again after it — is not this run's answer. Its place stays, so nothing moves.
+ */
+const passHeld = ref(false)
 const evidence = useTestEvidence(() => evidenceSource.value, {
-  eligibility: (value) => { passReason.value = value },
+  eligibility: (value) => { passReason.value = value; if (!caseRunLive.value) passHeld.value = false },
   changed: () => { void card.value?.reload() },
   // the same lock as the case's other buttons (the 🔒 badge): an archived Flow's evidence is not added to or deleted.
   locked: () => !!testCardReadOnly(props.target),
 })
+// Post flush: a run's end has already started the read of its new attempt (the evidence source follows the view). When
+// none started (▶ refused, or the run ended with no new attempt), the list is read once so the line shows this run's answer.
+watch(caseRunLive, (live) => {
+  if (live) { passHeld.value = true; return }
+  if (!passHeld.value) return
+  if (!evidenceSource.value || evidence.failure.value) passHeld.value = false
+  else if (evidence.ready.value && !evidence.busy.value) void evidence.refresh()
+}, { immediate: true, flush: 'post' })
 function toggleKind(kind: TestEvidenceKind) {
   if (openKinds.value.includes(kind)) { openKinds.value = openKinds.value.filter(item => item !== kind); return }
   beside(`evidence:${kind}`); openKinds.value = [...openKinds.value, kind]
