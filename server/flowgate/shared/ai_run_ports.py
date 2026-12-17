@@ -11,8 +11,9 @@ API_BASE_URL = "api_base_url"
 GROUP = "group"
 COMMAND_ACCESS = "command_access"
 NOTE_TEST_RECORD = "note_test_record"
+NOTE_REVIEW_SUBMISSION = "note_review_submission"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
-              NOTE_TEST_RECORD)
+              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION)
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -75,3 +76,8 @@ def command_access_for_token(auth: dict) -> Optional[str]:
 
 def note_test_record_progress(auth: dict, ts_id: str, kind: str) -> None:
     _call(NOTE_TEST_RECORD, auth, ts_id, kind)
+
+
+def note_review_submission(run_id: str, rejection: Optional[dict]) -> bool:
+    """The inbox refused this run's review submission (``rejection``), or stored it (None)."""
+    return bool(_call(NOTE_REVIEW_SUBMISSION, run_id, rejection))
