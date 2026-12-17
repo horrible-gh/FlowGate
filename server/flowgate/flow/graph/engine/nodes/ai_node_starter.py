@@ -173,6 +173,20 @@ def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
     return None
 
 
+def _code_run_of_attempt(ts: dict, job: dict) -> tuple[bool, set]:
+    """``(code_ran, recorded case id keys)``: FlowGate has run the scenario's code Cases for this attempt
+    (``ts_code_first``), and the Cases the attempt has a result for. Unreadable: (False, set()) -- the mention as before."""
+    try:
+        from flowgate.flow.card.settings import ts_code_first                       # noqa: PLC0415
+        attempt = job.get("graph_attempt_id") or (run_store.active_attempt_id(job["run_id"], job["node_key"])
+                                                  if job.get("run_id") else None)
+        if ts_code_first.state(ts, attempt) != ts_code_first.DONE:
+            return False, set()
+        return True, ts_code_first.recorded_case_ids(ts, attempt)
+    except Exception:  # noqa: BLE001
+        return False, set()
+
+
 def _start_card_document(flow_id: str) -> Optional[str]:
     """The doc id of the Flow's start card document (requirement R or bug B) -- the one-stage mention tells
     its writer to read it (the requirement its cases are written from). The Flow's bound root (``card_numbers.root_doc``:
@@ -241,6 +255,7 @@ def start_ai_invoke(job: dict) -> dict:
             # The test execution stage of a card right after a join card is handed the lines' result
             # documents too (only those: its own mention never carried the job's references)
             one_stage = _one_stage_test(job)
+            code_ran, recorded = _code_run_of_attempt(parent, job)
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
                 locale=job.get("locale") or "ko", specification=True,
@@ -249,7 +264,9 @@ def start_ai_invoke(job: dict) -> dict:
                 # A rerun after the report's rejection reads the review findings first
                 rejected_report_id=_rejected_report(flow_id, job) if one_stage else None,
                 # A one-stage writer reads the requirement (the start card's document) its cases come from
-                start_doc_id=_start_card_document(flow_id) if one_stage else None)
+                start_doc_id=_start_card_document(flow_id) if one_stage else None,
+                # FlowGate ran the code Cases of this attempt: only the Cases still without a result are handed over
+                code_ran=code_ran, recorded_case_ids=recorded)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={

@@ -42,6 +42,11 @@ RUN_KIND = "spec_execution"
 ADMISSION_APPROVAL = "approval"
 ADMISSION_REQUEST = "request"
 
+# a TEST card's code run (``flow.card.settings.ts_code_first``): the card it is bound to, in result_meta, and the
+# fence operation its source is judged under.
+GRAPH_CODE_RUN = "graph_code_run"
+GRAPH_CODE_RUN_OPERATION = "test_code_run"
+
 # Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
 PHASE_QUEUED = "queued"
 # admitted while the Group has no worktree; held off the worker until it is made.
@@ -390,7 +395,7 @@ def _stop_chain_without_result(doc: dict, run_id: str) -> None:
 
 def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
            triggered_via: str = "ui", chain_context: dict | None = None,
-           execution_token: dict | None = None) -> dict:
+           execution_token: dict | None = None, graph_code_run: dict | None = None) -> dict:
     """[Run again] / Case run / chain hand-off.
 
     The stored Basis is not asked: the run measures the source when it prepares. The
@@ -425,9 +430,12 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
                           phase=PHASE_WORKTREE if hold else PHASE_QUEUED)
         if hold:
             db_test_runs.hold_run(run["run_id"])
-        if execution_token and execution_token.get("token_id"):
+        if (execution_token and execution_token.get("token_id")) or graph_code_run:
             meta = test_spec_service.load_result_meta(run.get("result_meta"))
-            meta["execution_token_id"] = execution_token["token_id"]
+            if execution_token and execution_token.get("token_id"):
+                meta["execution_token_id"] = execution_token["token_id"]
+            if graph_code_run:
+                meta[GRAPH_CODE_RUN] = graph_code_run      # the TEST card this run hands on when it ends
             db_test_runs.set_run_result_meta(run["run_id"], json.dumps(meta, ensure_ascii=False))
             run = db_test_runs.get_run(run["run_id"])
         try:
@@ -478,7 +486,8 @@ class ExecutionRootResolver:
                     raise ValueError("basis_capture_failed:source_busy")
                 lock = (ctx, outcome.lock_key)
             try:
-                token_id = test_spec_service.load_result_meta(run.get("result_meta")).get("execution_token_id")
+                run_meta = test_spec_service.load_result_meta(run.get("result_meta"))
+                token_id = run_meta.get("execution_token_id")
                 source = None
                 if token_id:
                     from flowgate.account.identity.repository import tokens
@@ -486,7 +495,10 @@ class ExecutionRootResolver:
                     token = tokens.get_by_id(token_id)
                     if not token or token.get("doc_ref") != doc["doc_id"] or token.get("group_id") != group_id:
                         raise ValueError("basis_capture_failed:execution_token_binding_changed")
-                    graph_source_hooks.require_writable(token, "test_run")
+                    # A TEST card's code run is the server's, not an AI's write: it runs while no AI works
+                    # (the Graph run may be idle meanwhile), as a person's own-token registration does.
+                    graph_source_hooks.require_writable(
+                        token, GRAPH_CODE_RUN_OPERATION if run_meta.get(GRAPH_CODE_RUN) else "test_run")
                     source = graph_source_hooks.source_root(token)
                 try:
                     group_basis = test_basis_service.resolve(current_doc, cases) if source is not None else None
@@ -846,11 +858,23 @@ def execute(run: dict) -> None:
         titles = {test_spec_service.case_id_key(case["case_id"]): case.get("title")
                   for case in spec_cases}
         reported_ids: list[str] = []
+        # test files missing from the source block only the Cases that need them
+        missing = test_basis_service.missing_assets(basis)
         for case in spec_cases:
             if case["case_id"] not in selected_ids or active.cancel_event.is_set():
                 continue
             loc = AutomationRefResolver.resolve(case)
-            if loc.get("command"):
+            gap = test_basis_service.case_missing_assets(case, missing)
+            if gap:
+                # Not run: its file is missing. BLOCKED with the paths, and the next Case runs.
+                exit_code, output, output_raw, duration_ms = None, "", None, 0
+                outcome = {"case_id": case["case_id"], "status": "BLOCKED", "execution_mode": "automated",
+                           "actual": "automation_asset_missing: " + ", ".join(gap),
+                           "evidence": [{"kind": "structured",
+                                         "value": "test asset missing from the source: " + ", ".join(gap)}]}
+                results.append(outcome)
+                node_results = [outcome]
+            elif loc.get("command"):
                 # One Case, one command: its verdict belongs to this Case only.
                 outcome = ExistingRunnerAdapter.run_command(
                     case, loc, root, scratch, active, submitted_by=run.get("runner_id") or "system",
@@ -947,3 +971,17 @@ def execute(run: dict) -> None:
         if scratch:
             runner._remove_scratch(scratch)
         runner._unregister_active_run(run_id)
+        _after_graph_code_run(doc, run_id)
+
+
+def _after_graph_code_run(doc: dict, run_id: str) -> None:
+    """The run has ended: a TEST card's code run hands its card on (``ts_code_first.after_code_run``) -- the report
+    taken when every Case has its result, else the AI for the Cases left. Any other run: nothing. The card side is
+    reached through the run end hook port (``run_end_hooks``, registered by the card settings); it never raises."""
+    from flowgate.ai.invoke import run_end_hooks
+    finished = db_test_runs.get_run(run_id) or {}
+    if finished.get("status") in ("running", "cancelling"):
+        return
+    if not test_spec_service.load_result_meta(finished.get("result_meta")).get(GRAPH_CODE_RUN):
+        return
+    run_end_hooks.test_code_run_ended(finished)

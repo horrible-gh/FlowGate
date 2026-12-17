@@ -988,13 +988,19 @@ def take_written_result(ctx, node: dict, a: dict, issued_to: str, doc: dict, pla
 
 
 def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_id: Optional[str], plan: dict,
-                     token: Optional[dict] = None) -> Optional[str]:
+                     token: Optional[dict] = None, *, code_first: bool = True) -> Optional[str]:
     """L-2 ``act_result_stage``. Returns the dispatch error to record, or None. the earlier implementation the earlier implementation A: a written report
-    (``written_result``) is taken for every actor, before any writer is asked."""
+    (``written_result``) is taken for every actor, before any writer is asked. A two-stage TEST card's AI is asked
+    only after FlowGate ran the scenario's code Cases (``ts_code_first.hold``; ``code_first`` False: they ran)."""
     key, flow_id, run_id = node["node_key"], ctx.flow_id, ctx.run_id
     written = written_result(flow_id, node, plan, a["attempt_id"]) if a["stage_state"] != FAILED else None
     if written is not None:
         return take_written_result(ctx, node, a, issued_to, written, plan)
+    if (a["actor"] == AI and code_first and plan.get("result_type") == "TSR" and plan.get("instruction_type")
+            and a["stage_state"] != FAILED):
+        from flowgate.flow.card.settings import ts_code_first  # noqa: PLC0415
+        if ts_code_first.hold(ctx, node, a, issued_to, instruction_doc_id):
+            return None                                                   # the code run's end goes on
     if a["actor"] == AI:
         tokens = run_steps.live_dispatch_token(run_id, key)
         job = _write_job(ctx, node, a, RESULT_WRITE, issued_to, token or {"token_id": tokens}, RESULT,
