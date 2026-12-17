@@ -30,8 +30,11 @@ from flowgate.ai.source.source_common import (
     EXCLUDED_DIR_NAMES, EXCLUDED_DIR_PREFIXES, EXCLUDED_FILE_NAMES,
 )
 
-# The scan/exclusion/hash rules are the ones Source Bundle v1 captured with (kept unchanged
-# when Bundle was removed), so a fingerprint over the same tree is the same value.
+# The scan/exclusion/hash rules are the ones Source Bundle v1 captured with (kept when Bundle
+# was removed), so a fingerprint over the same tree is the same value. A code file whose name
+# holds a secret word (``credentials.py``) is no longer left out (``_secret_name``); the
+# version stays v1 because only a tree holding such a file measures differently, and that
+# tree's fingerprint changes by itself -- a new version would stale every stored Basis.
 POLICY_VERSION = "source-fingerprint-v1"
 
 def _limit(name: str, default: int) -> int:
@@ -63,12 +66,35 @@ def max_total_bytes() -> int:
 
 def measure_seconds() -> int:
     return _saved_or("source_measure_seconds", MEASURE_SECONDS)
+
+
+# Exact secret file names and key/certificate suffixes: left out whatever the name's case.
 _SECRET = re.compile(
     r"^(?:\.env(?:\..*)?|\.netrc|\.npmrc|\.pypirc|credentials|credentials\.json|"
     r"service-account\.json|service_account\.json|secrets|id_(?:rsa|dsa|ecdsa|ed25519))$"
-    r"|(?:^|[._-])(?:credentials?|secrets?|private[-_]key|certificates?)(?:[._-]|$)"
     r"|\.(?:pem|key|p12|pfx|p8|crt|cer|jks|keystore)$", re.IGNORECASE,
 )
+# A secret word inside a longer name (``db-credentials.yaml``, ``app.secrets``) marks a data
+# file or directory. On a code file (``credentials.py``, ``secret_redaction.ts``) the word
+# names what the code handles: leaving it out of a run's copy broke every import of it, so
+# a code suffix exempts a file name from this rule (never from ``_SECRET``).
+_SECRET_WORD = re.compile(
+    r"(?:^|[._-])(?:credentials?|secrets?|private[-_]key|certificates?)(?:[._-]|$)", re.IGNORECASE,
+)
+_CODE_SUFFIXES = frozenset({
+    ".py", ".pyi", ".pyw", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts",
+    ".vue", ".svelte", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".groovy", ".rb",
+    ".php", ".cs", ".fs", ".vb", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".m",
+    ".mm", ".swift", ".dart", ".lua", ".ex", ".exs", ".erl", ".hs", ".clj",
+})
+
+
+def _secret_name(name: str, is_dir: bool) -> bool:
+    if _SECRET.search(name):
+        return True
+    if not _SECRET_WORD.search(name):
+        return False
+    return is_dir or PurePosixPath(name).suffix.lower() not in _CODE_SUFFIXES
 
 
 class SourceFingerprintError(Exception):
@@ -162,8 +188,10 @@ def _excluded(relative: str, is_dir: bool) -> bool:
     if name in EXCLUDED_DIR_NAMES or (is_dir and name in {"source-bundles", "source-bundle-scratch"}) or name.startswith(EXCLUDED_DIR_PREFIXES):
         return True
     if is_dir:
-        return bool(_SECRET.search(name))
-    return name in EXCLUDED_FILE_NAMES or any(bool(_SECRET.search(part)) for part in PurePosixPath(relative).parts)
+        return _secret_name(name, True)
+    parts = PurePosixPath(relative).parts
+    return (name in EXCLUDED_FILE_NAMES or _secret_name(name, False)
+            or any(_secret_name(part, True) for part in parts[:-1]))
 
 
 def excluded(path: str) -> bool:
