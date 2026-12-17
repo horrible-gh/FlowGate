@@ -181,7 +181,9 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
       const currentView = resourceView()
       const tsId = currentView?.docId === id ? currentView.tsDocId : null
       const specification = tsId && tsId !== id ? await reviewDocumentRead(tsId) : document
-      return { aiRunning: activity.active, groupDisposed: document.groupDisposed, writingDocument: activity.active && ['new', 'edit', 'rework'].includes(activity.actionScope ?? '') ? activity.docRef : null, editable: specification.record.isEditable ?? null }
+      // The lock is the server's write lease (`mutation_locked`), not `active`: a chat answer holds no lease and the
+      // server takes a case run, a result or a save meanwhile, so it locks nothing here (writingDocument still reads `active`).
+      return { aiRunning: activity.mutationLocked, groupDisposed: document.groupDisposed, writingDocument: activity.active && ['new', 'edit', 'rework'].includes(activity.actionScope ?? '') ? activity.docRef : null, editable: specification.record.isEditable ?? null }
     },
     events: TEST_SPEC_GUARD_EVENTS,
     matches: testSpecGuardMatches,
