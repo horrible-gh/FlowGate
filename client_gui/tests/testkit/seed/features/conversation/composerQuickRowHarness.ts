@@ -34,12 +34,12 @@ export async function mountComposer(props: Record<string, unknown> = {}, locale:
 
 /** Default answers of the row's writes: a created or changed row comes back as sent; a delete succeeds. A spec adds a later route to refuse. */
 export function serveRowWrites(createdId = 10): void {
-  apiFake.on('POST /api/v1/projects/:id/messages', (request: RecordedRequest) => apiFake.ok({ id: createdId, ...(request.body as Record<string, unknown>) }))
-  apiFake.on('PATCH /api/v1/projects/:id/messages/:mid', (request: RecordedRequest) => {
+  apiFake.on('POST /api/v1/me/quick-messages', (request: RecordedRequest) => apiFake.ok({ id: createdId, ...(request.body as Record<string, unknown>) }))
+  apiFake.on('PATCH /api/v1/me/quick-messages/:mid', (request: RecordedRequest) => {
     const id = Number(request.path.split('/').at(-1))
     return apiFake.ok({ id, sort_order: id, ...(request.body as Record<string, unknown>) })
   })
-  apiFake.on('DELETE /api/v1/projects/:id/messages/:mid', apiFake.ok({ detail: 'deleted' }))
+  apiFake.on('DELETE /api/v1/me/quick-messages/:mid', apiFake.ok({ detail: 'deleted' }))
 }
 
 /** Mounts the composer with the row's rows and answers and waits for the row's first read to finish. */
@@ -52,9 +52,9 @@ export async function openRow(rows: QuickMessage[], options: ComposerReplies = {
   return w
 }
 
-export const openWithEdit = (rows: QuickMessage[] = LIST, locale: 'ko' | 'en' | 'ja' = 'ko') => openRow(rows, { canEdit: true }, locale)
+export const openWithEdit = (rows: QuickMessage[] = LIST, locale: 'ko' | 'en' | 'ja' = 'ko') => openRow(rows, {}, locale)
 
-const messagePath = `/api/v1/projects/${PROJECT}/messages`
+const messagePath = '/api/v1/me/quick-messages'
 export const listCalls = (): RecordedRequest[] => apiFake.requests.filter((r) => r.method === 'GET' && r.path === messagePath)
 export const writes = (method: string): RecordedRequest[] => apiFake.requests.filter((r) => r.method === method && r.path.startsWith(messagePath))
 

@@ -1,8 +1,8 @@
 <template>
   <!-- one row of quick message buttons right above the chat input. Off = grey text
        and grey border; on = red (Continuous) or blue (Once) text and border; never a filled background, never a kind mark.
-       Hidden while loading, when loading failed and without project.settings.read. Card 3: with project.settings.edit
-       the right end of the row has ＋ and ✎ (✓ while editing; glyphs only since 0126); a right click on a button also opens its
+       Hidden while loading and when loading failed. The buttons are the signed-in account's own (the same in every project);
+       once shown, the right end of the row has ＋ and ✎ (✓ while editing; glyphs only since 0126); a right click on a button also opens its
        edit window. While editing the buttons are dotted: click = edit window, ✕ = delete (asks once), drag = order. -->
   <div
     v-if="visible"
@@ -100,7 +100,7 @@ const props = defineProps<{
   visible: boolean
   isOn: (item: QuickMessage) => boolean
   disabled?: boolean
-  /** project.settings.edit: ＋ Add / ✎ Edit / right-click edit are shown. */
+  /** ＋ Add / ✎ Edit / right-click edit are shown (true whenever the user's own list is shown; no project permission). */
   canEdit?: boolean
   editing?: boolean
   /** Stores a new (`id` null) or changed button; true when stored. */
@@ -138,7 +138,7 @@ function onPress(item: QuickMessage): void {
   else emit('toggle', item.id)
 }
 
-/** A right click opens the edit window (with edit permission only; otherwise the browser's own menu stays). */
+/** A right click opens the edit window (once the row can be edited; otherwise the browser's own menu stays). */
 function onContext(event: MouseEvent, item: QuickMessage): void {
   if (!props.canEdit) return
   event.preventDefault()

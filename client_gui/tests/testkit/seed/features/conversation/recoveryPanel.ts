@@ -33,7 +33,7 @@ export function recoveryStream(): RecoveryStream {
 export function servePanelBaseline(): void {
   resetCapabilities()
   apiFake.on('GET /api/v1/projects/:project/capabilities', apiFake.ok({ capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer') }))
-  apiFake.on('GET /api/v1/projects/:project/messages', apiFake.ok({ data: [] }))
+  apiFake.on('GET /api/v1/me/quick-messages', apiFake.ok({ data: [] }))
   apiFake.on('GET /api/v1/voice/status', apiFake.ok({ enabled: false, state: 'not_installed', can_manage: false }))
   apiFake.on('GET /api/v1/voice/catalog', apiFake.ok({ services: [] }))
   apiFake.on('GET /api/v1/me/ui-settings', apiFake.ok({ settings: {} }))

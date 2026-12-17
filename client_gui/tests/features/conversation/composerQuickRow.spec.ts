@@ -15,7 +15,7 @@ import { quickBlock as block } from '@/features/conversation/quickMessages/quick
 
 // the quick message row above the chat input. Off = grey; on = red (sticky, sticky) or
 // blue (once, once); a send carries the typed text + the on quick messages in row order; sticky survives F5 (browser
-// storage per user and project); once turns off after an accepted send; a failed load hides the row and adds nothing.
+// storage per user, not per project); once turns off after an accepted send; a failed load hides the row and adds nothing.
 const PROJECT = 'p'
 const FLOW = 'p.m.0001'
 const CHAT = 'p.m.0001.0002-CH'
@@ -55,7 +55,7 @@ async function mountComposer(props: Record<string, unknown> = {}): Promise<VueWr
 const buttons = (w: VueWrapper) => w.findAll('[data-test="conv-quick-btn"]')
 const send = (w: VueWrapper) => w.get('[data-test="conv-send"]')
 const type = async (w: VueWrapper, text: string) => { await w.get('[data-test="conv-input"]').setValue(text) }
-const listRequests = () => apiFake.requests.filter((r) => r.method === 'GET' && r.path === `/api/v1/projects/${PROJECT}/messages`)
+const listRequests = () => apiFake.requests.filter((r) => r.method === 'GET' && r.path === '/api/v1/me/quick-messages')
 const rowReady = (w: VueWrapper, count = LIST.length) => waitUntil(() => buttons(w).length === count)
 
 beforeEach(() => {
@@ -66,7 +66,7 @@ describe('the row in the composer', () => {
   it('shows grey buttons (no kind shown) and turns them red (continue) / blue (once) when pressed, with the kind on hover', async () => {
     const w = await mountComposer()
     await rowReady(w)
-    expect(apiFake.sequence()).toContain(`GET /api/v1/projects/${PROJECT}/messages`)
+    expect(apiFake.sequence()).toContain('GET /api/v1/me/quick-messages')
     const row = buttons(w)
     expect(row.map((b) => b.text())).toEqual(['근거', '짧게', '표로'])
     for (const b of row) {
@@ -133,7 +133,7 @@ describe('the row in the composer', () => {
     const again = await mountComposer()
     await rowReady(again)
     expect(buttons(again)[0].attributes('data-state')).toBe('on')
-    expect(loadStickyIds(draftUserId(), PROJECT)).toEqual([1])
+    expect(loadStickyIds(draftUserId())).toEqual([1])
   })
 
   it('Alt+1..9 in the input toggles the 1st..9th button', async () => {
@@ -148,8 +148,8 @@ describe('the row in the composer', () => {
     expect(buttons(w).every((b) => b.attributes('data-state') === 'off')).toBe(true)
   })
 
-  it('a failed load (or no read permission) hides the row and sends the text alone, keeping the stored sticky state', async () => {
-    localStorage.setItem(`flowgate.user.${draftUserId()}.chat.quick-messages.${PROJECT}.sticky`, JSON.stringify([1]))
+  it('a failed load hides the row and sends the text alone, keeping the stored sticky state', async () => {
+    localStorage.setItem(`flowgate.user.${draftUserId()}.chat.quick-messages.sticky`, JSON.stringify([1]))
     serveComposerReplies(LIST, { list: forbidden() })
     const onSend = vi.fn(async () => true)
     const w = await mountComposer({ onSend })
@@ -160,10 +160,10 @@ describe('the row in the composer', () => {
     await w.get('[data-test="conv-composer"]').trigger('submit')
     await settle(3)
     expect(onSend.mock.calls[0][0]).toBe('그냥 메시지')
-    expect(loadStickyIds(draftUserId(), PROJECT)).toEqual([1])
+    expect(loadStickyIds(draftUserId())).toEqual([1])
   })
 
-  it('shows the empty-list text when the project has none', async () => {
+  it('shows the empty-list text when the account has none', async () => {
     serveComposerReplies([])
     const w = await mountComposer()
     await waitUntil(() => w.find('[data-test="conv-quick-empty"]').exists())
