@@ -2,11 +2,12 @@
   <!-- empty / loading / error state of an Inspector section (the earlier implementation
        parts). Display only: the caller decides the state and the message, and owns what a retry
        does (the `retry` event). Without a message the Frame's common wording is used.
+       `loading`: draws nothing at all (no spinner, no wording, no reserved space) -- the section
+       stays blank until the data arrives, so a short read never takes over the Inspector body.
        `disabled`: the item exists but its operation is not connected yet
        (shown as an inactive state, never removed and never a working-looking button). -->
-  <div class="inspector-pane-state" data-test="inspector-pane-state" :data-state="state">
-    <LoadingState v-if="state === 'loading'" size="sm" :label="message ?? t('gui.designer.inspector.pane.loading')" />
-    <EmptyState v-else-if="state === 'empty'" compact :title="message ?? t('gui.designer.inspector.pane.empty')" />
+  <div v-if="state !== 'loading'" class="inspector-pane-state" data-test="inspector-pane-state" :data-state="state">
+    <EmptyState v-if="state === 'empty'" compact :title="message ?? t('gui.designer.inspector.pane.empty')" />
     <p v-else-if="state === 'disabled'" class="inspector-pane-disabled" role="note" aria-disabled="true">
       <span class="inspector-pane-disabled-mark" aria-hidden="true">⊘</span>
       <span>{{ message ?? t('gui.designer.inspector.pane.disabled') }}</span>
@@ -26,12 +27,12 @@ import { useI18n } from 'vue-i18n'
 import Button from '../ui/Button.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import ErrorState from '../ui/ErrorState.vue'
-import LoadingState from '../ui/LoadingState.vue'
 
 withDefaults(
   defineProps<{
+    /** `loading` renders nothing. */
     state: 'empty' | 'loading' | 'error' | 'disabled'
-    /** Shown instead of the common wording (error: shown under the common title). */
+    /** Shown instead of the common wording (error: shown under the common title; unused while loading). */
     message?: string
     /** Error only: offer a retry button. */
     retryable?: boolean
