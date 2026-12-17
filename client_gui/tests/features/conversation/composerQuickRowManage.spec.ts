@@ -5,41 +5,27 @@ import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { serveComposerReplies } from '@testkit/seed/features/conversation/composerReplies'
 import {
-  LIST, PROJECT, add, buttons, confirmButtons, dialog, dom, editToggle, fill, items, mountComposer, openRow, openWithEdit,
+  LIST, add, buttons, confirmButtons, dialog, dom, editToggle, fill, items, mountComposer, openRow, openWithEdit,
   serveRowWrites, titles, writes,
 } from '@testkit/seed/features/conversation/composerQuickRowHarness'
 import { draftUserId } from '@/features/conversation/drafts'
 import { loadStickyIds, stickyStorageKey } from '@/features/conversation/quickMessages/useQuickMessages'
 
 // add / edit / delete on the quick message row itself.
-describe('permission', () => {
-  it('without project.settings.edit there is no add, edit or right-click edit, but the buttons still turn on and off', async () => {
+describe('who may manage', () => {
+  it('offers add and edit once the account list is read, without asking any project permission, and the buttons still turn on and off', async () => {
     serveComposerReplies(LIST)
     const w = await mountComposer()
     await waitUntil(() => buttons(w).length === 3)
     expect(titles(w)).toEqual(['근거', '짧게', '표로'])
-    expect(add(w).exists()).toBe(false)
-    expect(editToggle(w).exists()).toBe(false)
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
-    items(w)[0].element.dispatchEvent(event)
-    await settle(3)
-    expect(event.defaultPrevented).toBe(false)
-    expect(dialog()).toBeNull()
+    expect(add(w).exists()).toBe(true)
+    expect(editToggle(w).exists()).toBe(true)
+    expect(apiFake.requests.some((r) => r.path.includes('/capabilities'))).toBe(false)
     await buttons(w)[1].trigger('click')
     expect(buttons(w)[1].attributes('data-state')).toBe('on')
   })
 
-  it('a failed permission read counts as no permission', async () => {
-    serveComposerReplies(LIST)
-    apiFake.on('GET /api/v1/projects/:id/capabilities', forbidden())
-    const w = await mountComposer()
-    await waitUntil(() => buttons(w).length === 3)
-    await settle(3)
-    expect(buttons(w)).toHaveLength(3)
-    expect(add(w).exists()).toBe(false)
-  })
-
-  it('shows add and edit glyphs (words only as name and tooltip) at the right end of the row with the permission', async () => {
+  it('shows add and edit glyphs (words only as name and tooltip) at the right end of the row', async () => {
     const w = await openWithEdit()
     expect(add(w).text()).toBe('＋')
     expect(add(w).attributes('aria-label')).toBe('추가')
@@ -50,7 +36,7 @@ describe('permission', () => {
   })
 
   it('a hidden row (failed load) offers nothing to manage', async () => {
-    const w = await openRow(LIST, { list: forbidden(), canEdit: true })
+    const w = await openRow(LIST, { list: forbidden() })
     expect(w.find('[data-test="conv-quick-row"]').exists()).toBe(false)
     expect(add(w).exists()).toBe(false)
   })
@@ -71,7 +57,7 @@ describe('add', () => {
     await dom('[data-test="qm-save"]')!.trigger('click')
     await settle(3)
     expect(writes('POST')).toHaveLength(1)
-    expect(writes('POST')[0].body).toEqual({ usage: 'chat', title: '새 문구', message: '새 문구를 붙여 주세요.', kind: 'sticky', sort_order: 4 })
+    expect(writes('POST')[0].body).toEqual({ title: '새 문구', message: '새 문구를 붙여 주세요.', kind: 'sticky', sort_order: 4 })
     expect(dialog()).toBeNull()
     expect(titles(w)).toEqual(['근거', '짧게', '표로', '새 문구'])
     expect(buttons(w)[3].attributes('title')).toBe('[빨강 · 계속] 새 문구를 붙여 주세요.')
@@ -104,7 +90,7 @@ describe('add', () => {
 
   it('keeps the window open with a notice when saving fails, and Cancel closes it without saving', async () => {
     const w = await openWithEdit()
-    apiFake.on('POST /api/v1/projects/:id/messages', httpError(400, { detail: 'server' }))
+    apiFake.on('POST /api/v1/me/quick-messages', httpError(400, { detail: 'server' }))
     await add(w).trigger('click')
     await fill('제목', '문구')
     await dom('[data-test="qm-save"]')!.trigger('click')
@@ -126,7 +112,7 @@ describe('add', () => {
     await fill('첫째', '첫 문구')
     await dom('[data-test="qm-save"]')!.trigger('click')
     await settle(3)
-    expect(writes('POST')[0].body).toEqual({ usage: 'chat', title: '첫째', message: '첫 문구', kind: 'once', sort_order: 1 })
+    expect(writes('POST')[0].body).toEqual({ title: '첫째', message: '첫 문구', kind: 'once', sort_order: 1 })
     expect(titles(w)).toEqual(['첫째'])
     expect(w.find('[data-test="conv-quick-empty"]').exists()).toBe(false)
   })
@@ -147,7 +133,7 @@ describe('edit', () => {
     await dom('[data-test="qm-save"]')!.trigger('click')
     await settle(3)
     expect(writes('PATCH')).toHaveLength(1)
-    expect(writes('PATCH')[0].path).toBe(`/api/v1/projects/${PROJECT}/messages/2`)
+    expect(writes('PATCH')[0].path).toBe('/api/v1/me/quick-messages/2')
     expect(writes('PATCH')[0].body).toEqual({ title: '아주 짧게', message: '한 줄로 답해 주세요.', kind: 'once' })
     expect(titles(w)).toEqual(['근거', '아주 짧게', '표로'])
     expect(buttons(w)[1].attributes('title')).toBe('[파랑 · 1회] 한 줄로 답해 주세요.')
@@ -195,7 +181,7 @@ describe('delete', () => {
   it('the delete glyph asks once; confirming deletes the button, and a deleted sticky button is gone from the stored on-state too', async () => {
     const w = await openWithEdit()
     await buttons(w)[0].trigger('click')
-    expect(loadStickyIds(draftUserId(), PROJECT)).toEqual([1])
+    expect(loadStickyIds(draftUserId())).toEqual([1])
     await editToggle(w).trigger('click')
     await w.findAll('[data-test="conv-quick-del"]')[0].trigger('click')
     expect(writes('DELETE')).toHaveLength(0)
@@ -207,15 +193,15 @@ describe('delete', () => {
     await confirmButtons()[1].trigger('click')
     await settle(3)
     expect(writes('DELETE')).toHaveLength(1)
-    expect(writes('DELETE')[0].path).toBe(`/api/v1/projects/${PROJECT}/messages/1`)
+    expect(writes('DELETE')[0].path).toBe('/api/v1/me/quick-messages/1')
     expect(titles(w)).toEqual(['짧게', '표로'])
-    expect(loadStickyIds(draftUserId(), PROJECT)).toEqual([])
-    expect(localStorage.getItem(stickyStorageKey(draftUserId(), PROJECT))).toBeNull()
+    expect(loadStickyIds(draftUserId())).toEqual([])
+    expect(localStorage.getItem(stickyStorageKey(draftUserId()))).toBeNull()
   })
 
   it('a refused delete keeps the button and says so in the row', async () => {
     const w = await openWithEdit()
-    apiFake.on('DELETE /api/v1/projects/:id/messages/:mid', forbidden())
+    apiFake.on('DELETE /api/v1/me/quick-messages/:mid', forbidden())
     await editToggle(w).trigger('click')
     await w.findAll('[data-test="conv-quick-del"]')[2].trigger('click')
     await confirmButtons()[1].trigger('click')
