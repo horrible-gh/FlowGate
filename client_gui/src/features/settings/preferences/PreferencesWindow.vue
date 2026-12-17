@@ -38,7 +38,7 @@ import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
 import DensityPanel from './DensityPanel.vue'
 import FontScalePanel from './FontScalePanel.vue'
 import TabVisibilityPanel from './TabVisibilityPanel.vue'
-import { resetAllFontScale } from './fontScaleSettings'
+import { resetAllFontScale } from '@/core/display/fontScaleSettings'
 import { PREFERENCES_TABS, closePreferencesWindow, preferencesWindowUi } from './preferencesWindow'
 
 const { t } = useI18n()
