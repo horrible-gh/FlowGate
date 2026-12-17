@@ -31,6 +31,7 @@ export { useProjectStore } from './store'
 // v02test.0068 adds a Flow's durable Git run as its Flow tab reads it (FlowGitExecution).
 export type { RoleRunFields, RoleWaitReason } from './types'
 export type { FlowArchiveState } from './flowArchiveApi'
+export { flowArchiveReason, type FlowArchiveReasonState } from './flowArchiveReason'
 export type { CardRefMatch } from './cardRefApi'
 export type { ProjectFlowActivity, ProjectFlowRunStatus } from './projectActivityApi'
 export type { AiInvocation, AiInvocationsPage } from './aiInvocationsApi'

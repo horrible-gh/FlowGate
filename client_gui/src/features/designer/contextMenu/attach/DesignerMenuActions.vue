@@ -259,7 +259,7 @@ import Input from '../../../../components/ui/Input.vue'
 import ModalShell from '../../../../components/ui/ModalShell.vue'
 import Textarea from '../../../../components/ui/Textarea.vue'
 import { menuActionMessages } from './actionMessages'
-import { GROUP_ARCHIVE_REFUSAL_TEXT, GROUP_DELETE_REFUSAL_TEXT, GROUP_REFUSAL_TEXT } from './menuActionRefusalText'
+import { GROUP_REFUSAL_TEXT } from './menuActionRefusalText'
 import {
   baseName,
   entryNameProblem,
@@ -282,6 +282,10 @@ export interface DesignerMenuActionsHandle {
 
 const props = defineProps<{ actions: DesignerMenuActionsHandle }>()
 const { t } = useI18n({ useScope: 'local', messages: menuActionMessages, inheritLocale: true })
+const app = useI18n({ useScope: 'global' })
+const SOURCE_REFUSAL = 'gui.designer.source_refusal'
+const say = (key: string, params: Record<string, unknown>) => (key.startsWith('gui.') ? app.t(key, params) : t(key, params))
+const sharedGroupText = (code: string) => (app.te(`${SOURCE_REFUSAL}.group.${code}`) ? `${SOURCE_REFUSAL}.group.${code}` : undefined)
 
 const refusalId = 'designer-menu-action-refusal'
 /** The server's limit of a Group display name (module_routes.patch_module). */
@@ -554,8 +558,7 @@ const refusalText = computed(() => {
   const kind = shown.value?.kind
   const own = r.code
     ? (kind === 'group.rename' ? GROUP_REFUSAL_TEXT[r.code]
-      : kind === 'group.archive' ? GROUP_ARCHIVE_REFUSAL_TEXT[r.code]
-        : kind === 'group.delete' ? GROUP_DELETE_REFUSAL_TEXT[r.code] : undefined)
+      : kind === 'group.archive' || kind === 'group.delete' ? sharedGroupText(r.code) : undefined)
     : undefined
   if (kind === 'group.rename' && r.code === 'module_identifier_taken' && r.holderArchived) {
     return t('rename.server.archivedTaken', { group: r.subject ?? '' })
@@ -569,7 +572,7 @@ const refusalText = computed(() => {
     return t('rename.server.busyDetailed', { items: rows.join(', '), more })
   }
   // `subject` is what the server named: the group holding the identifier, the busy Flows, the existing branches.
-  return own ? t(own, { group: r.subject ?? '' }) : t(`refusal.${r.reason}`)
+  return own ? say(own, { group: r.subject ?? '' }) : app.t(`${SOURCE_REFUSAL}.reason.${r.reason}`)
 })
 
 const refusalTip = computed(() => {
@@ -654,7 +657,7 @@ async function downloadFileNow(seq: number, target: { projectId: string; flowId:
     server.notify?.(() => t('download.done', { name: filename }), 'success')
   } else {
     const reason = answer.refusal.reason
-    server.notify?.(() => `${t('download.failed')} — ${t(`refusal.${reason}`)}`, 'danger')
+    server.notify?.(() => `${t('download.failed')} — ${app.t(`${SOURCE_REFUSAL}.reason.${reason}`)}`, 'danger')
   }
 }
 
