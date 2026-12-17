@@ -12,7 +12,7 @@ import {
   type CardMergeSide,
   type CardMergeState,
 } from '@/features/document'
-import { INSPECTOR_HOST } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import {
   OPEN_CARD_MERGE_EVENT,
@@ -32,7 +32,7 @@ import {
 const lastStates = reactive(new Map<string, CardMergeState>())
 const shownWork = reactive(new Set<string>())
 /**
- * flowgate.v02test.0084 (F84-8): the attempts (card + attempt id) whose merge an AI resolved — the automatic resolution
+ * the attempts (card + attempt id) whose merge an AI resolved — the automatic resolution
  * succeeded, or the last thing a window saw before the merge ended was an AI resolver at work (or its finished, fully
  * resolved work). Their window offers [병합 취소], and their merge row stays after the merge so the window can be opened
  * again. A merge a person settled after the AI left off (tries ran out or were stopped, the AI failed, a person's own
@@ -124,7 +124,7 @@ export interface MergeWindowState {
   readonly busy: Readonly<Ref<boolean>>
   readonly picking: Ref<boolean>
   readonly providers: Readonly<Ref<readonly MergeProvider[]>>
-  /** flowgate.v02test.0084: the merge shown as ④ was resolved by an AI ([병합 취소] is offered). */
+  /** the merge shown as ④ was resolved by an AI ([병합 취소] is offered). */
   readonly aiResolved: ComputedRef<boolean>
   reload(): Promise<void>
   aiResolve(providerId: string | null): Promise<void>
@@ -137,6 +137,7 @@ export interface MergeWindowState {
 
 export function useMerge(target: () => InspectorTarget | null, refresh?: () => void): MergeWindowState {
   const host = inject(INSPECTOR_HOST, null)
+  const writable = flowWritableOf(() => host)
   const state = ref<CardMergeState | null>(null)
   const readFailed = ref(false)
   const error = ref<CardMergeError | null>(null)
@@ -257,6 +258,12 @@ export function useMerge(target: () => InspectorTarget | null, refresh?: () => v
     if (!current || !key || !attemptId || busy.value) return
     busy.value = true
     error.value = null
+    // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+    const allowed = writable(current.flowId)
+    if (allowed !== true && !(await allowed)) {
+      busy.value = false
+      return
+    }
     try {
       const next = await cardMergeAct(current.flowId, current.nodeId, build(attemptId))
       picking.value = false

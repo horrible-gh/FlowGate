@@ -1,6 +1,7 @@
 // Upload and download rules of the document window without a screen: parameters, file checks, notice keys, names and buttons.
 import { describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
+import { registerAppMessages } from '@/app/i18n'
 import type { DocumentError, DocumentInfo } from '@/features/document'
 import {
   FILE_PICK_CANCEL_GRACE_MS,
@@ -108,6 +109,7 @@ describe('notice keys', () => {
   })
 
   it('gives every key the rules name ko, en and ja wording', () => {
+    registerAppMessages(i18n)
     const keys = [
       ...['upload_hold', 'upload_type', 'upload_too_large', 'upload_read_failed', 'upload_empty', 'upload_done', 'download_unsaved_excluded'],
       ...['locked', 'file_exists_unrecorded', 'busy', 'forbidden', 'gone', 'network', 'save'].map((key) => `save.${key}`),

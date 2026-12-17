@@ -1,4 +1,4 @@
-"""Read models of a card's reflections (반영결과). Read-only: there is no write here.
+"""Read models of a card's reflections. Read-only: there is no write here.
 
 A card's commit list is not only the stored rows: a commit the Graph made for the card (its attempts'
 ``result_commit`` / ``integrated_commit``) or a journaled commit (``store.journal_entries``) with no stored row

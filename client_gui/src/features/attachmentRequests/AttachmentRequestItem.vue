@@ -5,7 +5,7 @@
        decides who may (perm_document_update). A changed target is never followed silently: the person confirms it.
        Two lines per request: the name with its state, then size · AI · target with the actions; the AI's note under them.
        `disabled` (the list's bulk call or reject confirm) locks the decisions and the tick box, not preview / download.
-       Preview / download stay after the approval (v02test.0074): a waiting request reads its staged copy, an approved
+       Preview / download stay after the approval: a waiting request reads its staged copy, an approved
        one the attachment it became (registeredFile.ts); a rejected / expired / failed one has no file, so no buttons. -->
   <div class="ar-item" :data-status="current.status" data-test="ar-item" :data-request="current.id">
     <div class="ar-head">
@@ -20,7 +20,7 @@
         @change="onSelect"
       />
       <!-- data-attachment-key: the file key of the approved attachment in the Flow attachment window. An approved request's
-           name is a button (v02test.0074 · 1·3): it opens that window on the file's row and lights it (focusAttachment),
+           name is a button: it opens that window on the file's row and lights it (focusAttachment),
            in the chat card and in the window's own waiting band alike. Any other state has no file: a plain name. -->
       <button
         v-if="fileKey"

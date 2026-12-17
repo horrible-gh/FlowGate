@@ -6,7 +6,8 @@ import { onTestFinished, vi } from 'vitest'
 import DesignerRightDock from '@/features/designer/shell/DesignerRightDock.vue'
 import type { DesignerRightDockTool } from '@/features/designer/shell/designerLayout'
 import { dockedTools, resetRightDockToolsForTest, shownDockTool } from '@/features/designer/shell/rightDockTools'
-import { resetDesignerViewSettingsForTest } from '@/features/settings/preferences/designerViewSettings'
+import { resetDesignerViewSettingsForTest } from '@/core/display/designerViewSettings'
+import { resetRightDockSettingsForTest } from '@/core/display/rightDockSettings'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { notFound } from '@testkit/network/httpErrors'
@@ -70,6 +71,7 @@ export const rightDockStubs: Record<string, Component> = {
  * closed tab makes and the waiting-request count (none); any other read gets "not found". Call it first in `beforeEach`.
  */
 export function prepareRightDock(): void {
+  resetRightDockSettingsForTest()
   resetRightDockToolsForTest()
   resetDesignerViewSettingsForTest()
   apiFake.on('GET /api/v1/*', notFound())

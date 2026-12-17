@@ -20,7 +20,7 @@ describe('the send-time AI run follows the message, not the screen', () => {
     expect(await sending).toBe(true)
     await settle()
     expect(x.argsOf('startChatRun')).toHaveLength(1)
-    expect(x.argsOf('startChatRun')).toContainEqual([A1, 'opus', expect.any(String), expect.any(String)])
+    expect(x.argsOf('startChatRun')).toContainEqual([A1, 'opus', expect.any(String), expect.any(String), 'read_only'])
     expectFlowBUntouched(x)
     expect(x.session.state.runId).toBeNull()
     expect(x.session.state.notice).toBeNull()
@@ -62,7 +62,7 @@ describe('the send-time AI run follows the message, not the screen', () => {
     const made = x.chatsOf[FLOW_A.groupId][0].id
     expect(x.bodies(made)).toEqual(['첫 메시지'])
     expect(x.argsOf('startChatRun')).toHaveLength(1)
-    expect(x.argsOf('startChatRun')).toContainEqual([made, 'opus', expect.any(String), expect.any(String)])
+    expect(x.argsOf('startChatRun')).toContainEqual([made, 'opus', expect.any(String), expect.any(String), 'read_only'])
     expectFlowBUntouched(x)
     expect(x.session.state.runId).toBeNull()
   })

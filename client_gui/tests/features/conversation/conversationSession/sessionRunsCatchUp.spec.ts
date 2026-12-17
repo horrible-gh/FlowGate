@@ -143,7 +143,7 @@ describe('answers for a chat that land after another chat opened', () => {
     expect(snapshot()).toEqual(before)
     // The AI run of A's message still starts for A, off screen; B shows nothing of it.
     expect(countOf('startChatRun')).toBe(1)
-    expect(callsOf('startChatRun')).toEqual([[RUNS_CHAT_A, expect.any(String), expect.any(String), expect.any(String)]])
+    expect(callsOf('startChatRun')).toEqual([[RUNS_CHAT_A, expect.any(String), expect.any(String), expect.any(String), 'read_only']])
     expect(session.running.value).toBe(false)
   })
 

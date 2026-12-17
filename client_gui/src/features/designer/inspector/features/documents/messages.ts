@@ -1,4 +1,4 @@
-// flowgate.v02.0048 T#5 — documents tab strings, merged under `gui.inspector.documents`
+// documents tab strings, merged under `gui.inspector.documents`
 // (D#1 §5.5). The three locales keep the same keys (structure.0048 B12).
 export default {
   ko: {
@@ -19,7 +19,7 @@ export default {
       title: '반려 이력',
       ai_response: 'AI 응답: {text}',
     },
-    // F57-5: the report section's policy rejections of the card's attempt (not card review rejections)
+    // the report section's policy rejections of the card's attempt (not card review rejections)
     policy: {
       title: '폴리시 반려',
       count: '폴리시 반려 {n}회',

@@ -43,7 +43,7 @@ def normalize(status, value, *, source=None):
         error["params"] = {"errors": [{"field": "action", "reason": "invalid_format",
                              "validation": {"reason": "action_scope_not_registerable"}}]}
     elif not code:
-        # P#2 §8: certain legacy failures keep their status/error_message contract.
+        # Certain legacy failures keep their status/error_message contract.
         return status, value
     error.update(code=code, message=message, params=error.get("params", {}))
     if code in {"unauthorized", "forbidden", "graph_attempt_inactive"}:

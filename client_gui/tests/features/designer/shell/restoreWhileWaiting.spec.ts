@@ -181,6 +181,7 @@ describe('what the person changed while the restore waited', () => {
       server.onTree = null
       wrapper = await enterDesigner()
       gate.resolve(sessionTreeReply('p', true))
+      await settle(8)
     }
     expect(tabIds(wrapper)).toEqual(['p.ui.0001'])
     expect(flowIdsOf(storedSession().tabs)).toEqual(['p.ui.0001'])
@@ -202,6 +203,7 @@ describe('what the person changed while the restore waited', () => {
     server.onTree = null
     wrapper = await enterDesigner()
     gate.resolve(sessionTreeReply('p', true))
+    await settle(8)
     expect(tabIds(wrapper)).toEqual(['p.ui.0001', 'p.ui.0002'])
     expect(activeTabId(wrapper)).toBe('p.ui.0002')
     expect([leftMode(wrapper), rightTool(wrapper)]).toEqual(['project', 'git'])

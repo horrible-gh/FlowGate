@@ -17,7 +17,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   // run's own result lines take over.
   const timeline = computed(() => {
     const display = state.runId !== null ? state.runDisplay : null
-    // flowgate.v02test.0029 / 0067 #46: a person's message sent with [AI 호출] while the AI was answering waits ("대기")
+    // a person's message sent with [AI 호출] while the AI was answering waits ("대기")
     // for the answer that follows the current one, and one untimed line after every entry says so (with how many wait).
     const view = followUp.value
     const activities = display || view
@@ -31,7 +31,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   })
   const running = computed(() => state.runId !== null)
   /**
-   * flowgate.v02test.0067 #46 — the follow-up ("이어서 답하기"), judged from the chat, not from the screen.
+   * the follow-up ("Continue answering"), judged from the chat, not from the screen.
    *
    * A message sent with [AI 호출] while the chat's AI answers is stored at once; its AI call is not started next to
    * the running one (one run per chat). It is marked instead (followUps.ts: kept in this browser per user and chat, so
@@ -39,7 +39,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
    * every waiting message — on the AI of the latest one. The same happens to a message whose call met another tab's
    * run (409 run_in_progress): that run is followed and judged when it ends. When the run ends:
    *   - stopped ([중지]) or failed (or its end could not be confirmed): no call; the marks go, the messages stay —
-   *     except a stop made by [지금 멈추고 다시 답하기] (card 3: the marks carry `replyNow`), which is called for as if
+   *     except a stop made by [Stop now and answer again] (card 3: the marks carry `replyNow`), which is called for as if
    *     the run had ended done: the stop and the new call are one act;
    *   - done: the marks an AI answer has read since (`based_on_seq`, else `stale_since_seq`) go; the rest are called
    *     for once (`auto`) — a follow-up that ends without covering them does not call again (no loop).
@@ -117,7 +117,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
       void runFlowWait(chatId, gen)
       return
     }
-    // card 3: a run stopped for [지금 멈추고 다시 답하기] is answered again; a failed one never is, and a [중지] pressed
+    // card 3: a run stopped for [Stop now and answer again] is answered again; a failed one never is, and a [Stop] pressed
     // by the person (which cleared the `replyNow` marks) is not.
     const waiting = end === 'done' || (end === 'stopped' && unanswered.some((m) => m.replyNow)) ? unanswered : []
     // the marks it calls for stay (as `auto`) until the next end: a mark is answered at most once automatically.
@@ -153,7 +153,7 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
   }
 
   /**
-   * F175-2: the end of a run [중지] let go of at once (its input opened when the server took the stop) is judged here,
+   * the end of a run [중지] let go of at once (its input opened when the server took the stop) is judged here,
    * when the run has really ended -- the same as any end. A call the chat started since judges the marks at its own end.
    */
   function settleStoppedRun(chatId: string, gen: number, end: RunEnd): void {
@@ -168,12 +168,12 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
     if (ended) void Promise.resolve().then(() => settleFollowUp(ended.chatId, ended.gen, ended.end))
   })
   /**
-   * flowgate.v02test.0067 #2 — an edit / edit-once / execute call while a card of the Flow runs.
+   * an edit / edit-once / execute call while a card of the Flow runs.
    *
    * The server refuses it (409 `graph_run_locked` while the Flow's Graph run is running, paused or stopping; 409
    * `run_in_progress` while another run — a card's, or another chat's edit — holds the group's AI slot). That is no
    * error any more: the message is marked to wait for the Flow (`flow`, kept like every mark), the line says
-   * «카드 실행이 끝나면 이어서 답합니다», and the open chat looks at the Flow's run every FLOW_WAIT_POLL_MS (or at once when
+   * «Will resume replying when the card run ends», and the open chat looks at the Flow's run every FLOW_WAIT_POLL_MS (or at once when
    * the Designer's run lock goes off). A paused / stopping run is waited through. Once the run is over ONE call answers
    * every waiting message; refused again, it waits again (no error, no count); failing otherwise, the wait ends with
    * the error like any call. [중지] on the line gives up the wait only — the card is never touched. Only the open chat

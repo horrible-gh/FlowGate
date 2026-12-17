@@ -31,7 +31,7 @@ export function validateProvider(p: Pick<ProviderItem, 'name' | 'kind' | 'exec_t
     }
     check('api_model', p.api_model, 'required_for_api')
     const baseUrl = (p.api_base_url ?? '').trim()
-    // Blank falls back to the kind's default URL on the server; a custom kind has none (F130).
+    // Blank falls back to the kind's default URL on the server; a custom kind has none.
     if (!baseUrl && p.kind === 'custom') errors.push({ field: 'api_base_url', reason: 'required_for_custom' })
     else if (baseUrl && Array.from(p.api_base_url ?? '').length <= FIELD_MAX.api_base_url && !isValidApiBaseUrl(baseUrl)) {
       errors.push({ field: 'api_base_url', reason: 'invalid_url' })

@@ -2,7 +2,7 @@
 
 Endpoints:
   GET  /api/v1/workflow/{doc_id}/head      Retrieve sequence head step
-  GET  /api/v1/workflow/{doc_id}/sequence  Retrieve entire sequence + head (P002 §6)
+  GET  /api/v1/workflow/{doc_id}/sequence  Retrieve entire sequence + head
   Query-form GET /workflow/sequence is canonical in workflow_decision_routes.
 
 Auth: Authorization: Bearer <token>  (auth_outbound.verify_bearer)
@@ -51,7 +51,7 @@ _NEXT_CANDIDATES: dict[str, list[str]] = {
 
 
 def _derive_status(result_doc_id, result_review: str | None) -> str:
-    """Derive workflow slot status from result_doc_id + doc_review_status (D030 §2 SSOT)."""
+    """Derive workflow slot status from result_doc_id + doc_review_status."""
     if result_doc_id is None:
         return "pending"
     if result_review == "approved":
@@ -132,7 +132,7 @@ def get_workflow_head(doc_id: str, request: Request):
 
 @router.get("/workflow/{doc_id}/sequence")
 def get_workflow_sequence(doc_id: str, request: Request):
-    """Retrieve full sequence items + head (P002 §6).
+    """Retrieve full sequence items + head.
 
         Auth: Bearer token required.
     """

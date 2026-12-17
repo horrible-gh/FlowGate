@@ -58,8 +58,8 @@
 // --fg2-blue (title bar stripe and taskbar item). The file's size is asked first (HEAD, Content-Length) and a file above
 // MAX_BYTES shows its notice without its body ever being requested.
 //
-// With `change` it shows the file's lines against the project Base instead (outside the Designer, which has its own 수정
-// 확인): the same window, the diff read with the Base the change list used and kept only if the answer names that Base.
+// With `change` it shows the file's lines against the project Base instead (outside the Designer, which has its own Modify
+// Confirm): the same window, the diff read with the Base the change list used and kept only if the answer names that Base.
 // Its lines are the changed ones with a few lines around them (fileChangeRows): the page limit counts those rows and
 // "더 보기" shows the next page, so a change far down a long file is never left out. A comparison without an added or
 // removed line says what really differs (an empty file added / deleted, only a newline or line endings) instead of
@@ -434,7 +434,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
   }
 }
 
-/* Phones and tablets (F91-13): 32px viewer buttons with a 44px-high ::after touch area, like the explorer's. */
+/* Phones and tablets: 32px viewer buttons with a 44px-high ::after touch area, like the explorer's. */
 html[data-device]:not([data-device='desktop']) .fv-more-btn,
 html[data-device]:not([data-device='desktop']) .fv-retry {
   position: relative;
@@ -457,7 +457,7 @@ html[data-device]:not([data-device='desktop']) .fv-retry::after {
  * its panel is teleported to <body>, so a scoped rule cannot reach it: this unscoped rule finds the panel that holds
  * a file viewer (:has) and gives its title-bar buttons the phone/tablet size (requirement 3.2-3). It also beats
  * the shell's taskbar-style sizes (22px / 26px). Desktop is not matched.
- * F91-13: 32px buttons, 12px apart, in a title bar of at least 44px; a transparent ::after makes each touch area 44px.
+ * 32px buttons, 12px apart, in a title bar of at least 44px; a transparent ::after makes each touch area 44px.
  */
 html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.fv-win) .ui-modeless-titlebar {
   min-height: 44px;

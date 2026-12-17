@@ -17,7 +17,7 @@ transition (``pipeline_service.transition_document_review``) and with no person 
           the caller writes the completion (the recovery path); approved with no succeeded attempt is refused.
 
 ``write`` is the caller's completion write (``() -> record``, run inside the effect's transaction); with no node it is
-the status display alone. the earlier change the earlier implementation rework (rej_01M6DQW6YF0SCQ5D P1): a test card's TS *instruction* runs the
+the status display alone. A test card's TS *instruction* runs the
 same TS effect from its own approval (``instruction.approve``), with the instruction's approved display as ``write`` —
 the TS is no node's result there, so the effect is no longer left to a result completion that never comes. Raises ``EffectRefused`` (the effect is refused: nothing is written) or ``EffectRevisionMoved``
 (the document's revision is not ``revision`` any more).
@@ -171,7 +171,7 @@ def _ts(doc_id: str, revision: int, runner_id: str, write: Callable[[], object])
         with runner._admission_lock, store.transaction():
             written = effect()
     else:
-        # v02test.0081: the report the admission opens is written under the TS's guard (its Flow's), so the
+        # the report the admission opens is written under the TS's guard (its Flow's), so the
         # effect's transaction must be that guard, never a plain one (``GuardNotHeld``). Same boundary as the
         # v0.1 approval (``pipeline_service``): admission lock first, then the guard.
         from flowgate.flow.graph.ports.card_document_ports import dedicated_write  # noqa: PLC0415
@@ -239,7 +239,7 @@ def _tr2(flow_id: str, doc_id: str, revision: int, issuer: str, permissions, wri
 
     from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
     from flowgate.delivery.report.tr2 import service as tr2_service  # noqa: PLC0415
-    # F99-5: a card whose result is a TR2 no longer applies the proposal. An applied revision (above)
+    # a card whose result is a TR2 no longer applies the proposal. An applied revision (above)
     # still completes. Otherwise the call still enters ``approve`` so its request-key replay and the
     # rollback of an interrupted (stale in_progress) attempt run first; ``approve`` then refuses the
     # new attempt with ``tr2_retired`` before any attempt, backup or source change, and the hook

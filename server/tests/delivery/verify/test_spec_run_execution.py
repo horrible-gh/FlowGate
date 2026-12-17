@@ -45,15 +45,75 @@ def test_a_scenario_saved_again_while_its_run_waits_ends_that_run_failed(client,
     assert client.post(WHOLE.format(auto_ts["doc_id"])).status_code == 202
 
 
-def test_a_run_whose_automated_test_file_is_missing_ends_failed_without_running_a_case(client, auto_ts):
+def newest_cases(ts):
+    """``{case id: stored case row}`` of the scenario's newest record."""
+    return {row["case_no"]: row for row in ts_runs.list_cases(ts_runs.latest_by_doc(ts["doc_id"])["run_id"])}
+
+
+def test_a_case_whose_test_file_is_missing_is_blocked_and_the_run_still_records_its_result(client, auto_ts):
     run_id = queue_run(client, auto_ts)
 
     work_next()
 
     ended = ts_runs.get_run(run_id)
-    assert ended["status"] == "failed" and ended["error"] in (
-        "automation_asset_missing", "test_asset_not_captured", "product_source_or_invalid_test_asset")
-    assert ended["case_passed"] == 0
+    assert ended["status"] == "passed" and not ended.get("error")
+    blocked = newest_cases(auto_ts)["TC-002"]
+    assert blocked["case_status"] == "BLOCKED"
+    assert "automation_asset_missing: tests/test_sample.py" in (blocked["actual"] or "")
+
+
+MISSING_AND_PRESENT = """---
+test_contract_version: 2
+---
+
+# Two code cases, one test file missing
+
+## Test Specification
+
+### TC-001: its test file is missing
+- procedure: run the missing test file
+- expected: the test passes
+- check: code
+- run_command: pytest -q tests/test_missing.py
+
+### TC-002: its test file is there
+- procedure: run the test file
+- expected: the test passes
+- check: code
+- run_command: pytest -q tests/test_sample.py
+"""
+
+
+def test_a_missing_test_file_blocks_only_its_case_and_the_next_case_runs(
+        client, worktree_flow, admin_user, auto_root, command_controller):
+    ts = delivery_verify.create_ts(worktree_flow, admin_user, MISSING_AND_PRESENT)
+    (auto_root / "tests").mkdir(exist_ok=True)
+    (auto_root / "tests" / "test_sample.py").write_text("def test_it():\n    assert True\n", encoding="utf-8")
+    run_id = queue_run(client, ts)
+
+    work_next()
+
+    assert ts_runs.get_run(run_id)["status"] == "passed"
+    cases = newest_cases(ts)
+    assert cases["TC-001"]["case_status"] == "BLOCKED"
+    assert "tests/test_missing.py" in (cases["TC-001"]["actual"] or "")
+    assert cases["TC-002"]["case_status"] == "PASS"
+
+
+def test_a_run_bound_to_a_test_card_hands_the_card_on_when_it_ends(auto_ts, admin_user, monkeypatch):
+    """A TEST card's code run (``graph_code_run``) goes on with its card at its end, whatever its outcome."""
+    from flowgate.ai.invoke import run_end_hooks, spec_execution
+
+    ended = []
+    monkeypatch.setitem(run_end_hooks._handlers, run_end_hooks.ON_TEST_CODE_RUN_ENDED, ended.append)
+    card = {"flow_id": auto_ts["group_id"], "node_key": "t", "attempt_id": "att-1"}
+    run_id = spec_execution.admit(auto_ts["doc_id"], case_id=None, runner_id=admin_user["user_id"], locale="ko",
+                                  graph_code_run=card)["run_id"]
+
+    work_next()
+
+    assert [run["run_id"] for run in ended] == [run_id]
+    assert ended[0]["status"] == "passed"
 
 
 def test_a_cancelled_queued_run_is_never_taken(client, auto_ts):

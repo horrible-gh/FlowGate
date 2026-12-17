@@ -1,43 +1,43 @@
 <template>
-  <!-- settings tab (row, the earlier implementation): the run settings of the selected
+  <!-- settings tab (row): the run settings of the selected
        Node. A thin container: the composables read and save, the models decide the values, the choices and
        availability.
        drawn as v7 draws it (insp.js execSettings / testSettings), on every
-       조사 · 작업 · 설계 · Custom · 테스트 card, just placed or done alike: the 🔒 실행 중 line of a running
-       card, the 지시서 사용 / 생략 row, then the 실행 설정
-       block (실행 AI · 재시작 | 검수 AI · 검수 횟수 · 고급 ▾ 실행 제한 시간 · 검수 기준) — or, on a 테스트 card,
-       the 시나리오 작성 block (작성 AI | 검수 AI · 검수 횟수; its 실행 block is testRunSettings'). A change is
+       Investigation · Work · Design · Custom · Test card, just placed or done alike: the 🔒 Running line of a running
+       card, the Use instruction / Skip row, then the Run settings
+       block (Execution AI · Restart | Review AI · Review count · Advanced ▾ Run timeout · Review criteria) — or, on a Test card,
+       the Create scenario block (Create AI | Review AI · Review count; its Run block is testRun Settings'). A change is
        saved at once (no save button, no "saved" line). Explanations are tooltips; a refused change is a red !
        beside its control. A Graph card keeps its settings itself (useCardSettings); a v0.1 Flow's Node
        keeps the three of its sequence row (0048, useSettings) and the rest is drawn off. A failed read with
        nothing shown is the read failure icon (why: its tooltip) with a ↻ retry, as on every settings form.
        the progress-after-review row is gone with its setting;
-       a RUN card whose instruction is used has the 지시 AI row under it (O2 0007-TR §4-1: none = the run AI,
+       a RUN card whose instruction is used has the Instruction AI row under it (none = the run AI,
        then the assigned AI).
-       flowgate.v02.0061 T#14: a Graph card is also locked (the same 🔒 실행 중 line, every control off) while its Flow's
+       a Graph card is also locked (the same 🔒 Running line, every control off) while its Flow's
        run is running, paused or stopping (`target.editLock`), without waiting for the settings read to say so.
        also while the run's status is not confirmed (`unknown`; the lock line then says so).
-       flowgate.v02.0113 T#1 (0002-D 개정 §3.13) replaces the run lock here: only an actually running card is locked
+       Only an actually running card is locked
        (the server's `locked` or the node run's `node_running`); a waiting, done or error card takes its settings.
-       flowgate.v02.0072 T#3: a Graph work plan (WP) card — the [switch] AI 사전 지시서 작성 line, then the same 실행 설정
-       block with its AI named 작업 AI (작업 AI · 재시작 | 검수 AI · 검수 횟수 · 고급 ▾ 실행 제한 시간 · 검수 기준). Each change
+       a Graph work plan (WP) card — the [switch] AI Write preliminary instructions line, then the same Run settings
+       block with its AI named Work AI (Work AI · Restart | Review AI · Review count · Advanced ▾ Run timeout · Review criteria). Each change
        is one card setting saved at once, with the same lock, failure icon and read failure as every card. The switch is
        a card value: nothing writes a pre-instruction from it yet (its tooltip says so) and off deletes no Step's
-       pre-instruction; the 작업 / 검수 AI are the card's, not the plan's Steps' AI.
-       flowgate.v02.0113 T#4 (0030-M §1, 0029-TR 시안, D 개정 §6.3): the AI tab of a card with AI roles shows four rows —
-       지시 AI · 실행 AI · 검수 AI (each its own select with 사용하지 않음; none chosen shows 미설정) and 검수 횟수 (안 함 · 1회 ·
-       2회 · 3회) — then [고급 ▾], which opens 실행 설정 (재시작 · 실행 제한 시간 · 검수 기준) and 지시서 검수 (지시서 검수 AI ·
-       지시서 검수 횟수). flowgate.v02gui.0029 (0003-CH C안): the fold is gone — each AI row has a ⚙ on its right that opens
-       that AI's own advanced settings in a small window under the row (지시 AI: 지시서 검수 AI · 횟수, 실행 AI: 재시작 ·
-       실행 제한 시간, 검수 AI: 검수 기준 · 검수 횟수 소진 시); a click outside or Esc closes it, one at a time, closed when a
+       pre-instruction; the Work / Review AI are the card's, not the plan's Steps' AI.
+       the AI tab of a card with AI roles shows four rows —
+       Instruction AI · Execution AI · Review AI (each its own select with Disabled; none chosen shows Not configured) and Review count (Off · Once ·
+       twice · three times) — then [Advanced ▾], which opens Run settings (Restart · Run timeout · Review criteria) and Instruction review (Instruction review AI ·
+       instruction review count). Each AI row now has a ⚙ on its right that opens
+       that AI's own advanced settings in a small window under the row (Instruction AI: Instruction review AI · Count, Execution AI: Restart ·
+       Run timeout, Review AI: Review criteria · When review count is exhausted); a click outside or Esc closes it, one at a time, closed when a
        card opens; a value picked in it keeps it open. It opens above its row when the Inspector has no room under it
-       (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no 지시 AI; a card that omits its instruction keeps its 지시 AI and 지시서 검수 off with
-       their values kept; 검수 횟수 and 검수 기준 are off while the review AI is 사용하지 않음. No notice, warning, status or
-       explanation line is drawn, in the ⚙ window either (0003-CH: what 검수 횟수 소진 시 does is its label's tooltip). Values are saved through the same card settings change as before.
-       flowgate.v02test.0081 (0029-T, 시안 v4): the time settings (실행 제한 시간 · 검증 1회 시간) are [number][unit ▾] boxes over
-       seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's 작업 AI, none in the case
-       writing zone — whose window (테스트 실행 시간 설정) holds 자동 케이스 · AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the
-       judgement is 고정; its rows stay in the window, so the AI tab keeps its rows. -->
+       (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no Instruction AI; a card that omits its instruction keeps its Instruction AI and Instruction review off with
+       their values kept; Review count and Review criteria are off while the review AI is Disabled. No notice, warning, status or
+       explanation line is drawn, in the ⚙ window either (what When review count is exhausted does is its label's tooltip). Values are saved through the same card settings change as before.
+       the time settings (execution time limit · time per verification) are [number][unit ▾] boxes over
+       seconds (`time_limit_sec` / `verify_run_sec`). A test card has one ⚙ — beside the test run zone's Work AI, none in the case
+       writing zone — whose window (Test run duration settings) holds Code run time · AI verdict [Case count | Fixed] · Manual check time, and Count only while the
+       judgement is Pin; its rows stay in the window, so the AI tab keeps its rows. -->
   <div ref="settingsRoot" class="inspector-settings" data-test="inspector-settings" :data-source="source" :data-kind="kind" :data-status="status">
     <InspectorReadFailure v-if="errorKey" :reason="t(k(errorKey))" @retry="reload" />
     <template v-else>
@@ -97,12 +97,12 @@
         </InspectorControlRow>
       </InspectorBlock>
       <template v-if="panel === 'ai' && card.node.value?.aiRoles">
-        <!-- F81 (0065-T, 시안 aitab.html): a test card's AI tab is an accordion — 지시서 작성 (지시 AI; its ⚙ the
-             brief review) and 작성 · 실행 (work AI · review AI · review count · ⚙ time settings; F172-5: the card's
-             `review_count`). With `scenario_pre_approval` the old 케이스 작성 and 테스트 실행 zones are drawn instead of 작성 · 실행.
+        <!-- a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
+             brief review) and Create · Run (work AI · review AI · review count · ⚙ time settings; the card's
+             `review_count`). With `scenario_pre_approval` the old Create cases and Run tests zones are drawn instead of Create · Run.
              One zone is open at a time, the card's current stage first; a closed zone's title shows its AI and a yellow dot when a
              value differs from its default.
-             An omitted brief dims its zone (values kept); a written brief shows its 지시 AI as not used. -->
+             An omitted brief dims its zone (values kept); a written brief shows its Instruction AI as not used. -->
         <template v-if="kind === 'test'">
           <section class="inspector-ai-acc" :class="{ 'is-open': accOpen === 'brief' && !briefOmitted, 'is-off': briefOmitted }" data-test="ai-acc" data-zone="brief">
             <button type="button" class="inspector-ai-acc-head" :disabled="briefOmitted" :aria-expanded="accOpen === 'brief' && !briefOmitted ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('brief')">
@@ -189,8 +189,8 @@
             </div>
           </InspectorBlock>
           <InspectorBlock v-if="card.node.value.fields.case_review_count" :locked="locked" data-test="ai-zone-review-count" data-zone="case_write" :data-key="TEST_AI_ZONES.case_write.review_count">
-            <InspectorControlRow :label="t(runKey('review_count'))" :hint="hintOf('case_review_count')">
-              <Select :model-value="views.case_review_count.value" :options="optionsOf('case_review_count')" :disabled="locked || views.case_review_count.disabled" :aria-label="t(runKey('review_count'))" @update:model-value="(value: string) => onAiChange('case_review_count', value)" />
+            <InspectorControlRow :label="t(k('test_zone.case_review_count'))" :hint="hintOf('case_review_count')">
+              <Select :model-value="views.case_review_count.value" :options="optionsOf('case_review_count')" :disabled="locked || views.case_review_count.disabled" :aria-label="t(k('test_zone.case_review_count'))" @update:model-value="(value: string) => onAiChange('case_review_count', value)" />
             </InspectorControlRow>
           </InspectorBlock>
             </div>
@@ -223,7 +223,7 @@
                 @click="toggleGear(item.role)"
               ><LineIcon name="settings" /></button>
             </InspectorControlRow>
-            <!-- 0031-T: the window is drawn on the page's top layer (body), placed by its ⚙ (see placeGear), so the
+            <!-- the window is drawn on the page's top layer (body), placed by its ⚙ (see placeGear), so the
                  Inspector's scroll area and its blocks (each a layout container) can no longer cut it. -->
             <Teleport to="body">
             <div
@@ -238,13 +238,25 @@
               :data-for="item.role"
               data-test="inspector-ai-advanced"
             >
-              <div class="inspector-ai-pop-title">{{ gearWindowTitle(item.role) }}</div>
+              <div class="inspector-ai-pop-title">
+                <span>{{ gearWindowTitle(item.role) }}</span>
+                <!-- my defaults: one link, a work card's to 「작업」, a test card's to 「테스트」. -->
+                <span v-if="defaultsTab(item.role)" class="inspector-defaults-links">
+                  <button
+                    type="button"
+                    class="inspector-duration-defaults"
+                    :data-tab="defaultsTab(item.role)"
+                    data-test="inspector-duration-defaults"
+                    @click="openCardManageWindow(defaultsTab(item.role)!)"
+                  ><LineIcon name="settings" />{{ t(k('duration_defaults')) }}</button>
+                </span>
+              </div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
-                <!-- flowgate.v02test.0123 F123-3 (fix): the card's own value is marked by a yellow dot right after the item name, as
-                     on 내 설정 › 카드 실행 시간 (`이 카드만` on hover); beside the boxes there is only [↺]. The 360px window leaves the
-                     controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● 이 카드만` text there did not and was drawn over
+                <!-- the card's own value is marked by a yellow dot right after the item name, as
+                     on My settings › Card run duration (`This card only` on hover); beside the boxes there is only [↺]. The 360px window leaves the
+                     controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● This card only` text there did not and was drawn over
                      the unit box. -->
-                <template v-if="cardSettingsIsDurationField(field) && durationOwn(field)" #mark>
+                <template v-if="durationOwn(field)" #mark>
                   <span
                     class="inspector-duration-own"
                     role="img"
@@ -254,7 +266,7 @@
                     data-test="inspector-duration-own"
                   />
                 </template>
-                <!-- flowgate.v02test.0081: a time setting is [number][unit ▾] (seconds); the AI judgement is [케이스 수 | 고정]. -->
+                <!-- a time setting is [number][unit ▾] (seconds). -->
                 <InspectorDurationInput
                   v-if="cardSettingsIsDurationField(field)"
                   :class="{ 'is-modified': fieldModified(field) }"
@@ -267,18 +279,6 @@
                   :data-modified="fieldModified(field) ? 'true' : undefined"
                   :test-id="`inspector-run-settings-${field}`"
                   @update:model-value="(seconds: number) => onDurationPick(field, seconds)"
-                />
-                <InspectorSegment
-                  v-else-if="field === 'ai_judge_mode'"
-                  :class="{ 'is-modified': fieldModified(field) }"
-                  :model-value="views[field].value || AI_JUDGE_MODE_DEFAULT"
-                  :options="views[field].options.map((option) => ({ value: option.value, label: labelOf(option), title: null }))"
-                  :disabled="locked || views[field].disabled"
-                  :aria-label="advancedLabel(field)"
-                  :data-field="field"
-                  :data-modified="fieldModified(field) ? 'true' : undefined"
-                  :data-test="`inspector-run-settings-${field}`"
-                  @update:model-value="(value: string) => onAiChange(field, value)"
                 />
                 <Select
                   v-else
@@ -310,11 +310,11 @@
                   @keydown.enter.prevent="commitVerifyCustom(field)"
                   @change="commitVerifyCustom(field)"
                 />
-                <!-- flowgate.v02test.0123 F123-3 (시안 2판 · 카드 ⚙): nothing is drawn while the card takes the default (my value from
-                     내 설정 › 카드 실행 시간, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
+                <!-- nothing is drawn while the card takes the default (my value from
+                     My settings › Card run duration, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
                      above) and [↺] here (clears the card's value, the default applies again). -->
                 <button
-                  v-if="cardSettingsIsDurationField(field) && durationOwn(field)"
+                  v-if="durationOwn(field)"
                   type="button"
                   class="inspector-duration-reset"
                   :disabled="locked || views[field].disabled"
@@ -346,7 +346,7 @@
         </div>
         </div>
       </template>
-      <!-- F81: the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
+      <!-- the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
       <InspectorRunSettings v-if="panel === 'ai' && legacyAiShown && kind === 'test' && preApproval"
         layout="scenario"
         :title="t(k('test_zone.case_write'))"
@@ -391,6 +391,7 @@ import { useTestCard } from '../testSpec/useTestCard'
 import Select from '../../../../../components/ui/Select.vue'
 import Toggle from '../../../../../components/ui/Toggle.vue'
 import LineIcon from '../../../../../components/ui/LineIcon.vue'
+import { openCardManageWindow, type CardManageTab } from '@/core/overlay/settingsWindows'
 import InspectorBlock from '../../parts/InspectorBlock.vue'
 import InspectorControlRow from '../../parts/InspectorControlRow.vue'
 import InspectorFailureIcon from '../../../../../components/inspector/InspectorFailureIcon.vue'
@@ -411,16 +412,15 @@ import {
   cardSettingsInstructionAiShown,
   cardSettingsDurationSeconds,
   cardSettingsIsAiField,
+  cardSettingsIsCountDefaultField,
   cardSettingsIsDurationField,
+  cardSettingsIsSourcedField,
   cardSettingsIsVerifyField,
-  cardSettingsJudgeRunsShown,
   cardSettingsReviewOff,
   cardSettingsSwitchOn,
   cardSettingsText,
   cardSettingsValue,
   cardSettingsValueOf,
-  AI_JUDGE_MODE_DEFAULT,
-  AI_JUDGE_RUNS_DEFAULT,
   cardSettingsDurationDefault,
   cardSettingsDurationShown,
   cardSettingsDurationStored,
@@ -469,10 +469,10 @@ const card = {
 }
 const resultFields = ['result_cause', 'follow_scope'] as const
 const instructionReviewFields = computed(() => AI_ADVANCED_FIELDS.instructionReview.filter(field => aiFieldOf(field)))
-/** flowgate.v02gui.0032: a written instruction shows its 지시 AI as 사용하지 않음 (held). */
+/** a written instruction shows its instruction AI as Do not use (held). */
 const instructionHasBody = computed(() => instructionWritten(props.target.cardDocuments))
 const roleRows = computed(() => cardRoleRows(card.node.value?.aiRoles, cardSettingsValue(card.node.value, card.pending.value, 'instruction'), card.pending.value, instructionHasBody.value))
-/** F81: a test card has no instruction AI row; its rows are drawn once per zone. */
+/** a test card has no instruction AI row; its rows are drawn once per zone. */
 const shownRoleRows = computed(() => kind.value === 'test' ? roleRows.value.filter(item => item.role !== 'instruction') : roleRows.value)
 function roleLabel(role: string): string {
   if (role === 'execution' && kind.value === 'plan') return t(k('plan.run_ai'))
@@ -486,26 +486,26 @@ function changeRole(field: 'instruction_role' | 'execution_role' | 'review_role'
   if (field === 'instruction_role' && (instructionHeld.value || instructionHasBody.value)) return
   if (!roleDisabled(field)) void card.change(field, value)
 }
-/** flowgate.v02.0113 T#4: an omitted instruction keeps its 지시 AI and instruction review values, off. */
+/** an omitted instruction keeps its instruction AI and instruction review values, off. */
 const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.pending.value, 'instruction') === 'omit')
-/** F81: the test card's brief — omitted (the 지시서 작성 zone is off, its values kept) and written (지시 AI not called). */
+/** the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
 const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
 const briefWritten = computed(() => card.node.value?.brief?.written
   ?? !!props.target.cardDocuments?.some(line => line.slot === 'brief' && line.docId !== null && line.hasBody === true))
 type TestAccZone = 'brief' | 'case_write' | 'test_run' | 'write_run'
 /** `scenario_pre_approval` of the card settings; absent counts as false (the same read as TestSpecTab). */
 const preApproval = computed(() => card.node.value?.fields?.scenario_pre_approval?.value === true)
-/** The zone that holds 작업 AI · 검수 AI · 검수 횟수 · ⚙: 작성 · 실행 without `scenario_pre_approval`, else the test run zone. */
+/** The zone that holds Work AI · Review AI · Review count · ⚙: Create · Run without `scenario_pre_approval`, else the test run zone. */
 const runZone = computed<'test_run' | 'write_run'>(() => preApproval.value ? 'test_run' : 'write_run')
 const accOpen = ref<TestAccZone | null>(null)
-/** The open zone as the card's zones now are: without `scenario_pre_approval` every zone but the brief is 작성 · 실행. */
+/** The open zone as the card's zones now are: without `scenario_pre_approval` every zone but the brief is Create · Run. */
 const openZone = computed<TestAccZone | null>(() => {
   const zone = accOpen.value
   if (zone === null || zone === 'brief') return zone
   if (!preApproval.value) return 'write_run'
   return zone === 'write_run' ? 'test_run' : zone
 })
-/** The zone of the card's current stage: brief before its brief is written; then 작성 · 실행, or with `scenario_pre_approval` case writing until a scenario exists and the test run after. */
+/** The zone of the card's current stage: brief before its brief is written; then Create · Run, or with `scenario_pre_approval` case writing until a scenario exists and the test run after. */
 function stageZone(): TestAccZone {
   const stage = testCard.value?.presentation.value.stage ?? 1
   if (stage === 1 && !briefOmitted.value && !briefWritten.value && card.node.value?.fields.instruction_ai) return 'brief'
@@ -555,17 +555,16 @@ function aiFieldOf(field: CardSettingsField): boolean {
 }
 type GearRole = keyof typeof AI_GEAR_FIELDS
 /**
- * flowgate.v02gui.0029 (0003-CH Coff): the advanced items each AI row's ⚙ opens, for the fields the card has (a 테스트
- * card has none, so no ⚙). An item whose AI row the server does not give stays reachable under the 실행 AI's ⚙ (else
+ * the advanced items each AI row's ⚙ opens, for the fields the card has (a test
+ * card has none, so no ⚙). An item whose AI row the server does not give stays reachable under the Execution AI's ⚙ (else
  * the last row's), so no setting drops off the tab.
  */
 const gearGroups = computed(() => {
-  // flowgate.v02test.0081: a test card's one ⚙ is its test run work AI's — the time settings, 횟수 only while fixed.
+  // a test card's one ⚙ is its test run work AI's — the two time settings.
   if (kind.value === 'test') {
-    const judgeFixed = cardSettingsJudgeRunsShown(cardSettingsValue(card.node.value, card.pending.value, 'ai_judge_mode'))
-    const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field) && (field !== 'ai_judge_runs' || judgeFixed))
+    const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field))
     const out: Partial<Record<GearRole, CardSettingsField[]>> = fields.length && roleRows.value.some(row => row.role === 'execution') ? { execution: fields } : {}
-    // F81: the 지시서 작성 zone's ⚙ — the brief review AI and its count.
+    // the Create instruction zone's ⚙ — the brief review AI and its count.
     const brief = (AI_ADVANCED_FIELDS.instructionReview as readonly CardSettingsField[]).filter(field => !!card.node.value?.fields[field])
     if (brief.length) out.instruction = brief
     return out
@@ -586,45 +585,41 @@ function gearFields(role: string): readonly CardSettingsField[] {
 function fieldModified(field: CardSettingsField): boolean {
   const item = card.node.value?.fields[field]
   if (!item) return false
-  // flowgate.v02test.0123: a time setting's shown seconds against its default (the server's `default` is the reader's
-  // effective value; a card without its own value shows that default, so it is never marked).
-  if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field) !== cardSettingsDurationDefault(card.node.value, field)
-  const fallback = field === 'ai_judge_mode'
-      ? AI_JUDGE_MODE_DEFAULT
-      : field === 'ai_judge_runs'
-        ? AI_JUDGE_RUNS_DEFAULT
-        : null
+  // a time setting or one of the three counts is marked only when it is the card's own (source `card`); a value filled from a default looks like the default row.
+  if (cardSettingsIsSourcedField(field)) return durationOwn(field)
   const value = cardSettingsValue(card.node.value, card.pending.value, field)
-  return cardSettingsText(value ?? fallback) !== cardSettingsText(item.default ?? fallback)
+  return cardSettingsText(value) !== cardSettingsText(item.default)
 }
-/** The ⚙ window's title: the AI's advanced settings, or the test card's 테스트 실행 시간 설정. */
+/** The ⚙ window's title: the AI's advanced settings, or the test card's Test run duration settings. */
 function gearWindowTitle(role: string): string {
   return kind.value === 'test' ? t(k('test_zone.time_title')) : t('gui.inspector.ai.advanced_title', { role: roleLabel(role) })
 }
 /**
  * A time setting's shown seconds: the one sent and not answered yet, else the card's own value, else the server's
- * `default` (the reader's effective value, flowgate.v02test.0123), else the contract's.
+ * `default` (the reader's effective value), else the contract's.
  */
 function durationOf(field: CardSettingsField): number | null {
   if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field)
   return cardSettingsDurationSeconds(cardSettingsValue(card.node.value, card.pending.value, field))
 }
-/** flowgate.v02test.0123 F123-3: the card keeps its own value for this time setting (`● 이 카드만` · [↺]). */
+/** the card keeps its own value for this time setting or count (`● This card only` · [↺]). */
 function durationOwn(field: CardSettingsField): boolean {
-  return cardSettingsIsDurationField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
+  return cardSettingsIsSourcedField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
 }
-/** [↺]: the card's own value is cleared (null), the default applies again. */
+/** [↺]: null is sent; the server writes my current default back and its source becomes `default`. */
 function resetDuration(field: CardSettingsField) {
-  if (!cardSettingsIsDurationField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
+  if (!cardSettingsIsSourcedField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
   void card.change(field, null)
 }
-/** A picked time: the default itself is not kept as the card's own value (시안 2판: it clears the card's value instead). */
+/** For gears with time or count fields, 「기본값 바꾸기」 opens 「테스트」 for test cards and 「작업」 otherwise. */
+function defaultsTab(role: string): CardManageTab | null {
+  const fields = gearFields(role)
+  if (!fields.some(field => cardSettingsIsDurationField(field) || cardSettingsIsCountDefaultField(field))) return null
+  return kind.value === 'test' ? 'test' : 'work'
+}
+/** An explicit choice belongs to the card even when it equals the current default. */
 function onDurationPick(field: CardSettingsField, seconds: number) {
   if (!cardSettingsIsDurationField(field)) return
-  if (seconds === cardSettingsDurationDefault(card.node.value, field)) {
-    if (durationOwn(field)) resetDuration(field)
-    return
-  }
   onAiChange(field, String(seconds))
 }
 const gearModified = (role: string) => gearFields(role).some(fieldModified)
@@ -637,7 +632,7 @@ watch([() => props.target.nodeId, () => props.panel], () => { gearOpen.value = n
 const runKey = (key: string) => `gui.designer.inspector.run_settings.${key}`
 const sequence = useSettings(() => (source.value === 'sequence' ? props.target : null))
 
-/** The 0048 sequence fields behind the v7 items; the other items have no place on a sequence row. */
+/** Only these card settings have equivalents on a sequence row. */
 const SEQUENCE_FIELD: Readonly<Partial<Record<CardSettingsField, SettingsField>>> = {
   run_ai: 'provider',
   review_count: 'reviewCount',
@@ -668,14 +663,14 @@ function cardLocked(): boolean {
   return card.node.value?.locked === true || props.target.nodeRun?.nodeRunning === true || (props.target.editLock === 'unknown' && card.node.value === null)
 }
 
-/** The 🔒 실행 중 line: an actually running card (see `cardLocked`), or a v0.1 step started and not done yet. */
+/** The 🔒 Running line: an actually running card (see `cardLocked`), or a v0.1 step started and not done yet. */
 const locked = computed(() => {
   if (source.value === 'card') return cardLocked()
   const row = sequence.row.value
   return row !== null && settingsRowPhase(row) === 'in_progress'
 })
 
-/** TR0031 rev1: the lock line while only the unconfirmed run status locks the card (else the 🔒 실행 중 line). */
+/** The lock line while only the unconfirmed run status locks the card (else the 🔒 Running line). */
 const lockText = computed(() =>
   source.value === 'card' && card.node.value === null && props.target.nodeRun?.nodeRunning !== true && props.target.editLock === 'unknown'
     ? t('gui.designer.center.run_lock_pending')
@@ -717,7 +712,7 @@ function cardField(field: CardSettingsField): FieldView {
     const instructionOff = kind.value !== 'run' || instructionHeld.value || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'instruction_review_count'))
     if (resultOff && instructionOff) reason = 'reason.review_off'
   }
-  // flowgate.v02test.0123: a time setting without the card's own value shows its default (the server may send value null).
+  // a time setting without the card's own value shows its default (the server may send value null).
   const shown = cardSettingsIsDurationField(field) ? cardSettingsDurationShown(node, card.pending.value, field) : value
   return { value: cardSettingsText(shown), options, disabled: reason !== null, reason }
 }
@@ -767,23 +762,23 @@ function segmentOptions(field: 'instruction', values: readonly string[]): Inspec
   return values.map((value) => ({ value, label: t(k(`${field}.${value}`)), title: reason ? t(k(reason)) : null }))
 }
 
-/** flowgate.v02.0056 F2-1: the 지시 AI row — a RUN card (Graph) whose instruction is used (the value shown). */
+/** the instruction AI row — a RUN card (Graph) whose instruction is used (the value shown). */
 const instructionAiShown = computed(() => {
   const shownKind = kind.value
   return source.value === 'card' && shownKind !== 'plan' && cardSettingsInstructionAiShown(shownKind, cardSettingsValue(card.node.value, card.pending.value, 'instruction'))
 })
 
 /**
- * flowgate.v02.0144 T-B (0003-NR §4.2a(6)(7)): the older AI form (지시 AI row, 실행 설정 block, instruction review block) is
+ * the older AI form (instruction AI row, Run settings block, instruction review block) is
  * drawn only for a Graph card whose settings answer has come without AI roles (`ai_roles` null or missing). Before
- * the answer (loading, a card just placed) none of it is drawn. the earlier change: a re-read after the settings
+ * the answer (loading, a card just placed) none of it is drawn. a re-read after the settings
  * context moved keeps the last answer drawn until the new one comes (useCardSettings `identity`).
  */
 const legacyAiShown = computed(() => source.value === 'card' && card.node.value !== null && !card.node.value.aiRoles)
 
 /**
- * Why the server refused the field's last change (the ! icon's tooltip), or null. the earlier change F2-1: on the
- * 지시 AI the server's own message (x-locale) follows the code's sentence (cardSettingsFailureText).
+ * Why the server refused the field's last change (the ! icon's tooltip), or null. On the
+ * Instruction AI the server's own message (x-locale) follows the code's sentence (cardSettingsFailureText).
  */
 function failureOf(field: CardSettingsField): string | null {
   if (source.value === 'card') {
@@ -806,17 +801,17 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
     if (!shown.includes(name)) continue
     if (name === 'after_review_exhausted' && !card.node.value?.fields.after_review_exhausted) continue
     if (card.node.value?.aiRoles && (name === 'run_ai' || name === 'review_ai')) continue
-    // flowgate.v02test.0053 0003-T: a card the server gives no 검증 option (a plan card, a v0.1 sequence row) draws none.
+    // a card the server gives no verification option (a plan card, a v0.1 sequence row) draws none.
     if ((name === 'verify_max_runs' || name === 'verify_run_sec') && (kind.value !== 'run' || source.value !== 'card' || !card.node.value?.fields[name])) continue
     const view = views.value[name]
     out[name] = {
       value: view.value,
-      // the legacy block offers the presets only: the number box of 사용자 정의 lives in the AI tab's ⚙ window
+      // the legacy block offers the presets only: the number box of Custom lives in the AI tab's ⚙ window
       options: view.options.filter((option) => option.value !== VERIFY_CUSTOM).map((option) => ({ value: option.value, label: labelOf(option) })),
       disabled: view.disabled,
       reason: view.reason ? t(k(view.reason)) : planHint(name),
       failure: failureOf(name),
-      // flowgate.v02test.0081: the time settings are [number][unit] boxes over seconds
+      // the time settings are [number][unit] boxes over seconds
       ...(cardSettingsIsDurationField(name) ? { duration: { min: DURATION_RANGE[name][0], max: DURATION_RANGE[name][1] } } : {}),
     }
   }

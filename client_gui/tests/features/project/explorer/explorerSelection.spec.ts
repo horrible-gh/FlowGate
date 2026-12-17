@@ -38,7 +38,8 @@ describe('ProjectExplorer — selection vs activation', () => {
     // The active Flow is shown by row styling only — no "열림" badge/text.
     expect(row(w, 'Designer v0.2').find('.explorer-row').classes()).toContain('is-active')
     expect(row(w, 'Designer v0.2').find('.ui-badge').exists()).toBe(false)
-    expect(row(w, 'Designer v0.2').find('.explorer-row').text()).toBe('Designer v0.2')
+    expect(row(w, 'Designer v0.2').get('[data-test="project-explorer-label"]').text()).toBe('Designer v0.2')
+    expect(row(w, 'Designer v0.2').get('[data-test="project-explorer-flow-number"]').text()).toBe('F1')
 
     // Selecting another Flow moves selection but leaves the active Flow alone.
     await clickRow(w, 'Canvas')

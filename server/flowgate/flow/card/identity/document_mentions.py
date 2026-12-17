@@ -1,12 +1,12 @@
 """Document numbers in text an AI writes for the user: found by the server, answered with the card to name.
 
 A report or a review comment is read by the user, who knows cards (``F12-3(Task B)``), not document numbers
-(``0004-T``, ``TR0005``, ``qa.0012.0004-T``). The prompt asks the AI to name a document by its card
+(``0004-T``, a TR prefix followed by four digits, or ``qa.0012.0004-T``). The prompt asks the AI to name a document by its card
 (``display_names.DOCUMENT_RULE``); a sentence in a prompt is not always followed, so the submission paths call
 ``find`` on the submitted text and reject it with ``message`` -- which names the card to write instead.
 
 * Only a number that is a document a numbered card holds is reported: the Flow's own documents in any of their
-  three spellings (the full doc_id, its ``0004-T`` tail, the ``T0004`` header form) and a full doc_id of another
+  three spellings (the full doc_id, its ``0004-T`` tail, or the type-prefix header form) and a full doc_id of another
   Flow. A number no card answers for (a conversation, a v0.1 document, an unrelated ``P0007``) is left alone, so
   nothing is rejected that the server cannot also correct.
 * Text that is not said to the user is not read: the YAML header, fenced and inline code, URLs and API paths,
@@ -73,7 +73,7 @@ def prose(text: Optional[str]) -> str:
 
 
 def aliases(doc_id: str) -> list[str]:
-    """The spellings of one document: the full id, its ``0004-T`` tail and the ``T0004`` header form."""
+    """The spellings of one document: the full id, its numeric type-suffix tail, and its type-prefix header."""
     out = [doc_id]
     tail = doc_id.rsplit(".", 1)[-1]
     found = _TAIL.match(tail)

@@ -6,9 +6,9 @@ import type { FlowFile } from './api'
 /** Row order. Newest first is the default: a file just uploaded or just approved is on top. */
 export type SortKey = 'newest' | 'oldest' | 'name'
 export const SORT_KEYS: readonly SortKey[] = ['newest', 'oldest', 'name']
-/** Origin chips. `ai` = files an AI request put here after approval, `upload` = files a person added directly. */
-export type OriginFilter = 'all' | 'ai' | 'upload'
-export const ORIGIN_FILTERS: readonly OriginFilter[] = ['all', 'ai', 'upload']
+/** Origin chips. `ai` = files an AI request put here after approval, `upload` = files a person added directly, `test_evidence` = a test card's evidence. */
+export type OriginFilter = 'all' | 'ai' | 'upload' | 'test_evidence'
+export const ORIGIN_FILTERS: readonly OriginFilter[] = ['all', 'ai', 'upload', 'test_evidence']
 
 /** The upload / approval time in ms; a missing or broken time sorts after every dated file. */
 export function fileTime(file: Pick<FlowFile, 'uploaded_at'>): number | null {
@@ -38,10 +38,11 @@ export function matchesOrigin(file: Pick<FlowFile, 'origin'>, filter: OriginFilt
 
 /** Chip counts over the files given (the window passes the search result, so counts follow the search). */
 export function countByOrigin(files: readonly Pick<FlowFile, 'origin'>[]): Record<OriginFilter, number> {
-  const counts: Record<OriginFilter, number> = { all: files.length, ai: 0, upload: 0 }
+  const counts: Record<OriginFilter, number> = { all: files.length, ai: 0, upload: 0, test_evidence: 0 }
   for (const file of files) {
     if (file.origin === 'ai') counts.ai++
     else if (file.origin === 'upload') counts.upload++
+    else if (file.origin === 'test_evidence') counts.test_evidence++
   }
   return counts
 }
@@ -58,7 +59,7 @@ export function rangeKeys(order: readonly string[], anchor: string | null, targe
   return order.slice(start, end + 1)
 }
 
-/* ── the chosen order is remembered in this browser (mockup 3: "고른 정렬은 기억합니다") ── */
+/* ── the chosen order is remembered in this browser (mockup 3: "The selected sort is remembered") ── */
 export const SORT_STORAGE_KEY = 'fg2.flowAttachments.sort'
 function storage(): Storage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null }

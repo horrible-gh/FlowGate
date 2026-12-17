@@ -70,7 +70,7 @@ describe('chat send pins the AI of each message', () => {
     expect(await session.send('a')).toBe(true)
     await settle()
     expect(argsOf(calls, 'startChatRun')).toHaveLength(1)
-    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String)])
+    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String), 'read_only'])
   })
 
   it('a change of the AI while the turn is stored does not change the run', async () => {
@@ -84,7 +84,7 @@ describe('chat send pins the AI of each message', () => {
     expect(await sending).toBe(true)
     await settle()
     expect(argsOf(calls, 'startChatRun')).toHaveLength(1)
-    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String)])
+    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String), 'read_only'])
     expect(argsOf(calls, 'startChatRun').map((args) => args[1])).not.toContain('sonnet')
     // The picker keeps what the user chose afterwards; only the message's own run is pinned.
     expect(session.state.selectedProviderId).toBe('sonnet')
@@ -103,7 +103,7 @@ describe('chat send pins the AI of each message', () => {
     await settle()
     expect((argsOf(calls, 'postTurn')[1][1] as { idempotencyKey: string }).idempotencyKey).toBe(failed.idempotencyKey)
     expect(argsOf(calls, 'startChatRun')).toHaveLength(1)
-    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String)])
+    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String), 'read_only'])
   })
 
   it('leaving the chat before the turn is stored runs the pinned AI on the sent chat only', async () => {
@@ -117,7 +117,7 @@ describe('chat send pins the AI of each message', () => {
     expect(await sending).toBe(true)
     await settle()
     expect(argsOf(calls, 'startChatRun')).toHaveLength(1)
-    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String)])
+    expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'opus', expect.any(String), expect.any(String), 'read_only'])
     expect(session.state.activeChatId).toBe(B)
     expect(session.state.runId).toBeNull()
     expect(session.state.turns.map((t) => t.body)).toEqual(['other chat'])
@@ -146,7 +146,7 @@ describe('chat send pins the AI of each message', () => {
     const chatId = session.state.activeChatId!
     expect(argsOf(calls, 'postTurn')).toContainEqual([chatId, expect.objectContaining({ body: 'hello' })])
     expect(argsOf(calls, 'startChatRun')).toHaveLength(1)
-    expect(argsOf(calls, 'startChatRun')).toContainEqual([chatId, 'opus', expect.any(String), expect.any(String)])
+    expect(argsOf(calls, 'startChatRun')).toContainEqual([chatId, 'opus', expect.any(String), expect.any(String), 'read_only'])
     expect(session.state.selectedProviderId).toBe('sonnet')
   })
 
@@ -189,7 +189,7 @@ describe('chat send pins the AI of each message', () => {
       const { session, calls } = await setup()
       session.selectProvider('sonnet')
       await session.invokeAi()
-      expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String)])
+      expect(argsOf(calls, 'startChatRun')).toContainEqual([A, 'sonnet', expect.any(String), expect.any(String), 'read_only'])
     })
   })
 })

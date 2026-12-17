@@ -1,4 +1,4 @@
-// flowgate.v02test.0042 — '병합 · 충돌' tab strings (시안 v7, http://mirageglass.stg/v/qxzmvtjk/conflict.html), merged under
+// '병합 · 충돌' tab strings (시안 v7, http://mirageglass.stg/v/qxzmvtjk/conflict.html), merged under
 // `gui.inspector.merge`. A sentence with a bold part is split into before / bold / after.
 export default {
   ko: {

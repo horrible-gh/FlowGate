@@ -190,7 +190,7 @@ function onKeydown(event: KeyboardEvent) {
 </style>
 
 <style>
-/* F91: phones and tablets — 16px text (iOS zooms into smaller fields) and a 44px field. */
+/* Phones and tablets — 16px text (iOS zooms into smaller fields) and a 44px field. */
 html[data-device]:not([data-device='desktop']) .ui-combobox-input {
   min-height: 44px;
   font-size: 16px;

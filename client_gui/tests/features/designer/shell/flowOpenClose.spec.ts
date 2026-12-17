@@ -120,7 +120,7 @@ describe('Designer initial state: only an open Flow continues into the Designer'
     expect(wrapper.find(STOP_BUTTON).exists()).toBe(false)
   })
 
-  it('a Project context change starts the new Project in the initial state again', async () => {
+  it('opening another Project preserves the running Flow until its Project closes', async () => {
     serverRuns.runs.set('p.ui.0002', { ...RUNNING_CANVAS })
     const wrapper = await mountDesignerShell()
     await activateCanvas(wrapper)
@@ -129,8 +129,16 @@ describe('Designer initial state: only an open Flow continues into the Designer'
     useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
     await settle(6)
 
+    // F148: the open Flow remains the work target and its Project is still active.
+    expect(useProjectStore().openProjectIds).toEqual(['p', 'q'])
+    expect(useProjectStore().currentProjectId).toBe('p')
+    expect(wrapper.getComponent(ProjectExplorer).props('activeFlowId')).toBe('p.ui.0002')
+    expect(wrapper.find(STOP_BUTTON).exists()).toBe(true)
+
+    useProjectStore().closeProject('p')
+    await settle(6)
+    expect(useProjectStore().currentProjectId).toBe('q')
     expectUnselectedState(wrapper)
-    // The run state does not outlive its target.
     expect(wrapper.find(STOP_BUTTON).exists()).toBe(false)
   })
 
@@ -148,8 +156,11 @@ describe('Designer initial state: only an open Flow continues into the Designer'
     useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
     await settle(6)
 
-    expectUnselectedState(wrapper)
-    // Hidden work parts get no context; only the new Project tree, the badge and the permission reads happen.
+    // F148: retain the current Flow and its work parts until a Flow in the newly opened Project is activated.
+    expect(wrapper.getComponent(ProjectExplorer).props('activeFlowId')).toBe('p.ui.0002')
+    expect(useProjectStore().currentProjectId).toBe('p')
+    expect(isShown(byTest(wrapper, 'designer-right-pane-git').element)).toBe(true)
+    // The new Project does not get work-part reads before activating a Flow.
     expect(wrapper.find('[data-test="designer-right-pane-git"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="designer-right-pane-conversation"]').exists()).toBe(true)
     expect(workReads(readsSince(mark))).toEqual([])
@@ -157,7 +168,8 @@ describe('Designer initial state: only an open Flow continues into the Designer'
     // A plain click in the new Project adds no work-part reads; opening its Flow hands the Git part the new context.
     await clickExplorerRow(wrapper, 'Beta')
     await clickExplorerRow(wrapper, 'Beta')
-    expect(workReads(readsSince(mark))).toEqual([])
+    // Folding/unfolding the tree resynchronizes the still-active Flow's archive only.
+    expect(workReads(readsSince(mark))).toEqual(['/api/v1/flows/p.ui.0002/archive'])
     await doubleClick(wrapper, 'm')
     await doubleClick(wrapper, 'Beta Flow')
     expect(isShown(byTest(wrapper, 'designer-right-pane-git').element)).toBe(true)

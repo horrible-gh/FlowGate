@@ -1,4 +1,4 @@
-"""L#1 §2.8: pure type builders; no revision, file, event or notification writes."""
+"""Pure type builders; no revision, file, event or notification writes."""
 import json
 from pathlib import Path
 from flowgate.flow.card.document_edit.contracts import Built
@@ -19,7 +19,7 @@ def _existing_text(doc):
 
 
 def card_scenario(doc) -> bool:
-    """F134: ``doc`` is a TS bound to the scenario line of a TEST card of its Flow. Such a scenario is saved as a
+    """``doc`` is a TS bound to the scenario line of a TEST card of its Flow. Such a scenario is saved as a
     specification only (``inbox._spec_ts_submission_failure``); any other TS keeps the legacy revision rule. Lines
     that cannot be read: judged as a document outside a card (no rule is added)."""
     if not doc or doc.get("type_code") != "TS" or not doc.get("doc_id") or not doc.get("group_id"):
@@ -46,7 +46,7 @@ class MarkdownRule:
             result = template_provision.validate_design_document_structure(doc["project_id"], doc["type_code"], locale, text)
             if not result.get("valid"):
                 _failure(doc, result)
-        # Structured cases/brief edits (L#2 §2.15.1) allow an empty spec so the last case can be
+        # Structured cases/brief edits allow an empty spec so the last case can be
         # deleted and re-added; submission/approval/test-run keep the no_cases rejection.
         structured_edit = getattr(self.request, "structured", None) is not None
         if self.kind == "TS" and not structured_edit:

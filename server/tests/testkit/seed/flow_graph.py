@@ -73,7 +73,9 @@ def save_draft(flow: dict, user: dict, nodes: list[dict], edges=()) -> dict:
     saved = graph_service.save_draft(flow, user["user_id"], request, None)
     key_map = saved.get("key_map") or {}
     draft = definition_store.draft(flow["group_id"])
-    return {"draft_version": draft["draft_version"],
+    # An idle run takes the save at once (the draft becomes its revision and stays on it with this version);
+    # the version the save answered when no draft is left.
+    return {"draft_version": draft["draft_version"] if draft else saved["draft_version"],
             "keys": {node["alias"]: node.get("node_key") or key_map.get(_ref(node["alias"])) for node in nodes}}
 
 
@@ -84,8 +86,8 @@ def confirm(flow: dict, user: dict, nodes: list[dict], edges=()) -> dict:
     from flowgate.flow.graph.engine.nodes import confirm as confirm_service
     from flowgate.flow.graph.store import definition_store
 
+    latest = definition_store.latest_revision_no(flow["group_id"])          # the base the draft is saved on
     draft = save_draft(flow, user, nodes, edges)
-    latest = definition_store.latest_revision_no(flow["group_id"])
     confirmed = confirm_service.confirm_revision(flow, user["user_id"], draft["draft_version"], latest, None)
     return {**confirmed, "keys": draft["keys"]}
 

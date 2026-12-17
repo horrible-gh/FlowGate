@@ -5,7 +5,7 @@
 - ``validate_title``: text, raw length (code points) at most the raw cap, then 1~30 code points once normalized.
 - ``default_names`` / ``is_default_name``: the default names of a card in every supported locale (exact match of
   the casefolded normalized text): its palette item (by id, else by its document type), its node kind, and the
-  R / B root names (0064 L0005 2.17-1: a ``Bug`` card's ``버그`` is a default name too).
+  R / B root names (0064 L0005 2.17-1: a bug card's localized title is a default name too).
 
 The names are the client i18n values copied (``gui.designer.palette.items`` / ``gui.designer.center.node_kinds``,
 the R / B names of ``root_conversion_cards``); a test keeps them equal to the client files.

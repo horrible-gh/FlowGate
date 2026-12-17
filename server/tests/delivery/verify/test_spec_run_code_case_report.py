@@ -1,4 +1,4 @@
-"""F172-12: code Cases run end to end -- the run worker, the command queue's real controller, the test report (TSR)
+"""Code Cases run end to end -- the run worker, the command queue's real controller, the test report (TSR)
 and its evidence files. For each Case the report's 「actual result」 shows what the command printed, the output
 evidence file holds the bytes it printed, and the report and the evidence summary (``…-exit.txt``) show one
 execution time.

@@ -112,7 +112,7 @@ def create_document(
         raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
     from flowgate.delivery.report.tr2 import retirement
     if retirement.is_retired_type(data.get("type_code")):
-        # F99-5: a new T2 instruction (or TR2 proposal) would open a TR2 apply proposal.
+        # A new T2 instruction (or TR2 proposal) would open a TR2 apply proposal.
         raise retirement.http_exception("document_create")
     _reject_if_group_archived(data)
     _reject_if_group_ai_running(data)
@@ -189,10 +189,10 @@ def preflight_next_empty_document(
     """Would ``POST /next-empty`` for this type be refused for a reason a retry cannot fix?
 
     A git-off project with no ``src/<project_name>/branches/<branch>`` can never
-    get a TR2, however often the user presses [생성]. The create dialog asks here when it
+    get a TR2, however often the user presses Create. The create dialog asks here when it
     opens, so the operator guidance shows up front instead of after a failed attempt.
     Read-only: a git-on group whose worktree is not ready yet answers ``ok`` because the
-    create path provisions it itself (§1.1); nothing is ensured or reserved here.
+    create path provisions it itself; nothing is ensured or reserved here.
     """
     if (type_code or "").strip().upper() != "TR2":
         return {"ok": True}
@@ -222,9 +222,9 @@ def retry_cancel_tr_commits(
     doc_id: str,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Re-run ONLY the TR commit cancel for this document's group (0332 P0006 §4).
+    """Re-run ONLY the TR commit cancel for this document's group.
 
-    What the [다시 시도] button on the rewind result screen calls. The rewind itself is
+    What the Retry button on the rewind result screen calls. The rewind itself is
     long committed, so this touches no document — it re-walks the return point's still
     un-approved steps and tries their commits again. Guarded by ``document.update``
     like reopen (this is the tail of a rewind, not a new approval), and behind the same
@@ -260,7 +260,7 @@ def retry_reapply_tr_commits(
     doc_id: str,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Re-run ONLY the source restore for this document's group (0332 T0018 §3-5).
+    """Re-run ONLY the source restore for this document's group.
 
     The mirror of :func:`retry_cancel_tr_commits`, and deliberately its twin down to the
     guards: the same ``document.update`` permission, the same disposed / AI-running gates,
@@ -347,7 +347,7 @@ def diagnose_document_bodies(
     project_id: Optional[str] = Query(None),
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Read-only body diagnosis of a Flow or a project (0064 T-B1d, L0005 2.11, P0006 §2.6).
+    """Read-only body diagnosis of a Flow or a project.
 
     Every unreadable document with its reason, the recommended recovery method and what recovering it may
     lose. Nothing is written: no row, no file, no ``id_counter``. A static path, so it is registered before
@@ -375,7 +375,7 @@ def recover_document_bodies(
     body: BodyRecoveryRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    """Recover the selected documents one transaction each (0064 T-B1d, L0005 2.13, P0006 §2.8).
+    """Recover the selected documents one transaction each.
 
     Each document is judged exactly as ``regenerate`` judges it; a refusal or a failure is that document's
     result and the next one goes on. A well-formed request always answers 200.
@@ -398,7 +398,7 @@ def record_mention_copy(
     body: MentionCopyRecordRpc,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Record that the current user copied this document's mention block (R0001 / NR0003 rev4).
+    """Record that the current user copied this document's mention block.
 
     Persists per-(user, doc) state so the header badge survives reloads/tabs/devices. A fresh
     copy overwrites the previous (UPSERT) — only the last copied mention is shown. Read-scope
@@ -417,7 +417,7 @@ def get_mention_copy(
     """Return the current user's last copied-mention state for a document (badge hydration).
 
     `copied: false` means the user has not copied this document's mention — the header renders
-    no badge (NR0003 rev4: there is no 'before copy' state, absence == not copied).
+    no badge (absence means not copied).
     """
     row = db_mention_copies.get(current_user["user_id"], doc_id)
     if not row:
@@ -515,7 +515,7 @@ def save_test_brief(doc_id: str, body: TestBriefSaveBody,
 
 
 class TestSpecSaveBody(BaseModel):
-    """Structured TS editor payload (0549 T0008). ``cases`` items use the canonical keys of
+    """Structured TS editor payload. ``cases`` items use the canonical keys of
     test_spec_service.SPEC_FIELDS plus case_id/title."""
 
     cases: list[dict] = Field(default_factory=list)
@@ -530,7 +530,7 @@ def get_test_document(
     doc_id: str,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Structured TS specification / TSR test report for the document body (0549 T0008).
+    """Structured TS specification / TSR test report for the document body.
 
     ``contract_version`` 1 (or a TSR assembled from a legacy run) tells the client to keep
     rendering the Markdown body; 2 carries the parsed cases / the report record.
@@ -561,7 +561,7 @@ def save_test_spec(
     current_user: dict = Depends(get_current_user),
     request: Request = None,
 ) -> dict:
-    """Save the structured TS editor through the ordinary content save (0549 T0008).
+    """Save the structured TS editor through the ordinary content save.
 
     The canonical document body stays Markdown: the cases are rendered into the
     specification grammar, the existing frontmatter is kept with ``test_contract_version:

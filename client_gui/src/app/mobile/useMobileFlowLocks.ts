@@ -1,4 +1,4 @@
-// F91-4: the open Flow's locks the mobile Conversation and attachment window need — the same two facts the PC Designer
+// the open Flow's locks the mobile Conversation and attachment window need — the same two facts the PC Designer
 // hands to them (DesignerShell: the attachment window's read-only / archive state, the Conversation's `sourceLocked`
 // and `flowRunning`), read without the Designer's Center session so the Designer never loads on a phone.
 //
@@ -38,6 +38,13 @@ export interface MobileFlowLocks {
   readonly sourceLocked: ComputedRef<boolean>
   /** The Conversation's `flowRunning`: the open Flow's run lock only. */
   readonly flowRunning: ComputedRef<boolean>
+  /** The open Flow's run status as last read; null = no run or not read. */
+  readonly runStatus: ComputedRef<string | null>
+  /**
+   * Takes the open Flow's archive state from the answer of an archive / restore the server just accepted, at once and
+   * without reading again; a read still under way is dropped so it cannot put back the state from before the change.
+   */
+  applyArchive(flowId: string, archived: boolean): void
 }
 
 export function useMobileFlowLocks(target: () => MobileFlowTarget | null): MobileFlowLocks {
@@ -133,5 +140,11 @@ export function useMobileFlowLocks(target: () => MobileFlowTarget | null): Mobil
     lock,
     sourceLocked: computed(() => lock.value !== null),
     flowRunning: computed(() => lock.value === 'run'),
+    runStatus: computed(() => run.value?.status ?? null),
+    applyArchive: (flowId, state) => {
+      if (!isCurrent(flowId)) return
+      archiveSeq += 1
+      archived.value = state
+    },
   }
 }

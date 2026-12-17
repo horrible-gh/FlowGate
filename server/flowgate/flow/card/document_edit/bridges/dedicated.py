@@ -1,4 +1,4 @@
-"""Dedicated OWN/CREATE and trusted internal JOIN storage (L#1 §2.9, L#2 §2.7)."""
+"""Dedicated OWN/CREATE and trusted internal JOIN storage."""
 import logging
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.db.connection import in_transaction, after_commit, after_rollback

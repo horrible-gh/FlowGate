@@ -18,7 +18,7 @@ def payload(user_id):
     title = saved["title_provider"]
     default = policy.get_repeat_count_max()
     own = saved["repeat_count_max"]
-    # v02test.0096 F96-11: my value applies as saved (1..30); the stored system value is only the default.
+    # The user preference applies as saved (1..30); the stored system value is only the default.
     return {"title_provider": title,
             "title_provider_effective": ai_title_provider.value() if title == "auto" else title,
             "repeat_count_max": own,

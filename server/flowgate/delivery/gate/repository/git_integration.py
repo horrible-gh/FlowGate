@@ -174,7 +174,7 @@ def unregister_worktree(group_id: str) -> None:
 
 
 def set_initial_source_sync(group_id: str, sha: Optional[str]) -> None:
-    """Persist the the earlier change the earlier implementation initial-source-sync marker.
+    """Persist the earlier change the earlier implementation initial-source-sync marker.
 
     Called exactly once per group, inside the project git lock, right after the
     ONE forced reset+clean lands (or, for a legacy group with prior
@@ -876,7 +876,7 @@ def on_session_closed(callback) -> None:
     _close_listeners.append(callback)
 
 
-# (review rej_01M6ZWFPF1E6JE2M): guards run BEFORE each session-row
+# Guards run BEFORE each session-row
 # write (context, context CAS, close). The merge session claim registers one: a session an
 # automatic pass processes under its claim is written only while that claim is still valid
 # in the DB; a guard that raises stops the write. No guard registered → no change.

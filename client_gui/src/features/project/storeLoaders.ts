@@ -43,7 +43,7 @@ import {
   suggestProjectSlug,
   uploadSourceFiles as uploadSourceFilesApi,
 } from './api'
-import { fetchFlowCanvas, nodeTitleSave, saveFlowCanvasLayout as saveFlowCanvasLayoutApi } from './flowCanvasApi'
+import { deleteFlowDocument as deleteFlowDocumentApi, fetchFlowCanvas, nodeTitleSave, saveFlowCanvasLayout as saveFlowCanvasLayoutApi } from './flowCanvasApi'
 import {
   confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
   fetchFlowGraph,
@@ -130,11 +130,11 @@ export function loadFlowFileDiff(
   return fetchFlowFileDiff(projectId, groupId, path, options)
 }
 
-export function loadFlowAiActivity(groupId: string, options?: { conflictProgress?: boolean }): Promise<FlowAiActivity> {
+export function loadFlowAiActivity(groupId: string, options?: { conflictProgress?: boolean; conflictResolve?: boolean }): Promise<FlowAiActivity> {
   return fetchFlowAiActivity(groupId, options)
 }
 
-// flowgate.v02test.0068: the Designer's Flow tab reads each open Flow's durable Git run through this.
+// the Designer's Flow tab reads each open Flow's durable Git run through this.
 export function loadFlowGitExecution(groupId: string): Promise<FlowGitExecution | null> {
   return fetchFlowGitExecution(groupId)
 }
@@ -165,6 +165,11 @@ export function saveFlowNodeTitle(flowId: string, nodeKey: string, title: string
   return nodeTitleSave(flowId, nodeKey, title)
 }
 
+// an orphan empty document card's delete (the server's document delete).
+export function deleteFlowDocument(docId: string): Promise<void> {
+  return deleteFlowDocumentApi(docId)
+}
+
 // S3+S4: the Graph definition saver. Draft batching, version
 // tracking and key remapping belong to the Center session's draft editor.
 export function loadFlowGraph(flowId: string): Promise<FlowGraphDefinition> {
@@ -183,7 +188,7 @@ export function confirmFlowGraphRevision(flowId: string, draftVersion: number, b
   return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
 }
 
-// F116-5: the branch card's continuing arrow (F116-2 mainline).
+// the branch card's continuing arrow.
 export function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
   return setFlowLineMainlineApi(flowId, source, target)
 }
@@ -194,7 +199,7 @@ export function loadFlowRun(flowId: string): Promise<FlowRun | null> {
   return fetchCurrentFlowRun(flowId)
 }
 
-// flowgate.v02.0061 T#14: the step / full command ("다음 단계" / "전체 실행") and Pause.
+// the step / full command ("다음 단계" / "전체 실행") and Pause.
 export function startFlowRun(flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunAnswer> {
   return startFlowRunApi(flowId, mode, commandRequestId)
 }
@@ -232,7 +237,7 @@ export function subscribeProjectEvents(projectId: string, subscription: ProjectE
   return subscribeProjectEventsApi(projectId, subscription)
 }
 
-// F91-19: whether that shared stream is open now (a connection signal then resyncs its subscribers itself).
+// whether that shared stream is open now (a connection signal then resyncs its subscribers itself).
 export function isProjectStreamOpen(projectId: string): boolean {
   return isProjectStreamOpenApi(projectId)
 }

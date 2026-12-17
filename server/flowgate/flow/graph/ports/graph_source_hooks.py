@@ -13,6 +13,7 @@ from flowgate.flow.graph.ports.graph_execution_hooks import ExecutionLeaseLost
 _handler = None
 _mutation_handler = None
 _fence_handler = None
+_prepare_handler = None
 _session = threading.local()
 
 
@@ -25,21 +26,22 @@ class GraphSourceError(HTTPException):
 
 
 class GraphAttemptInactive(GraphSourceError, ExecutionLeaseLost):
-    """0061 T#7: an attempt token's write or result arrived when its run is stopping or its attempt / execution no
+    """An attempt token's write or result arrived when its run is stopping or its attempt / execution no
     longer owns it (409 ``graph_attempt_inactive``). Also an ``ExecutionLeaseLost`` for the internal Graph paths."""
 
     def __init__(self, *, locale="ko", **details):
         GraphSourceError.__init__(self, "graph_attempt_inactive", locale=locale, **details)
 
 
-def register(handler, mutation_handler, fence_handler=None):
-    global _handler, _mutation_handler, _fence_handler
+def register(handler, mutation_handler, fence_handler=None, prepare_handler=None):
+    global _handler, _mutation_handler, _fence_handler, _prepare_handler
     _handler, _mutation_handler, _fence_handler = handler, mutation_handler, fence_handler
+    _prepare_handler = prepare_handler
 
 
 def unregister():
-    global _handler, _mutation_handler, _fence_handler
-    _handler = _mutation_handler = _fence_handler = None
+    global _handler, _mutation_handler, _fence_handler, _prepare_handler
+    _handler = _mutation_handler = _fence_handler = _prepare_handler = None
 
 
 def binding(token):
@@ -85,6 +87,17 @@ def attempt_scope(token, *, project_id=None, group_id=None):
             "input_source": row.get("input_source")}
 
 
+def prepare(token, *, project_id=None, group_id=None):
+    """a TEST card's code run on its attempt token: the attempt's tree is made when no AI execution of the attempt
+    made it yet (a scenario a person wrote: the code Cases run before any AI). An attempt already prepared, an
+    unmapped v0.1 token or no handler: nothing. Raises ``GraphSourceError``."""
+    attempt_id = binding(token)
+    if not attempt_id or _prepare_handler is None:
+        return
+    _prepare_handler(attempt_id, project_id=project_id or token.get("project"),
+                     group_id=group_id or token.get("group_id"), locale=token.get("continuation_locale") or "ko")
+
+
 def mutation(token):
     attempt_id = binding(token)
     if not attempt_id or _mutation_handler is None:
@@ -94,7 +107,7 @@ def mutation(token):
 
 @contextlib.contextmanager
 def write_session():
-    """0061 T#7: the span of an attempt token's side effects (a document registration and its commit, a chat
+    """The span of an attempt token's side effects (a document registration and its commit, a chat
     command's creation or spawn). A ``require_writable`` inside it keeps the Stop gate's shared hold it was judged
     under until the span ends, so no ``stopping`` commits between the judgement and the side effects."""
     previous = getattr(_session, "stack", None)

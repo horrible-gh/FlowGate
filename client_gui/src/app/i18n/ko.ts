@@ -57,7 +57,7 @@ export default {
     "test_upload": "녹음 파일 올리기",
     "test_no_file": "선택한 파일 없음"
   },
-  taskbar: {"label": "태스크바", "menu": "메뉴", "more": "최소화한 창 {count}개 더 보기", "theme": "테마", "theme_hint": "태스크바와 메뉴, 창 제목줄 모양을 고릅니다.", "style": "태스크바 스타일", "screen": "화면", "theme_window": "내 설정 · 테마", "group_ai": "내 AI 관리", "group_settings": "내 설정", "preferences": "환경설정", "preferences_desc": "글꼴 크기 · 탭 보이기 · 배치 밀도", "my_ai": "내 AI", "my_ai_desc": "기본 AI · 순서 · 추가", "my_ai_window": "AI 관리 · 내 AI", "question_policy": "질의 방침", "question_policy_desc": "AI가 내게 물어볼 기준", "question_policy_window": "AI 관리 · 질의 방침", "agents": "에이전트", "agents_desc": "개인 에이전트 목록 · 등록", "account": "계정·화면", "account_window": "내 설정 · 계정·화면", "account_desc": "로그인 정보와 표시 언어", "agents_window": "내 설정 · 에이전트", "security": "보안·세션", "security_desc": "비밀번호 변경 · 로그인 세션", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "모던", "style_dock": "독", "style_classic": "클래식", "security_window": "내 설정 · 보안·세션", "pin_project": "프로젝트 열기", "pin_attachments": "첨부파일", "pin_terminal": "터미널", "pin_files": "파일", "pin_git": "Git", "pin_search": "찾기"},
+  taskbar: {"label": "태스크바", "menu": "메뉴", "more": "최소화한 창 {count}개 더 보기", "theme": "테마", "theme_hint": "태스크바와 메뉴, 창 제목줄 모양을 고릅니다.", "style": "태스크바 스타일", "screen": "화면", "theme_window": "내 설정 · 테마", "group_ai": "내 AI 관리", "group_settings": "내 설정", "group_cards": "내 카드 관리", "card_basic": "기본", "card_basic_desc": "결과 검수 · 재시작·검수 선택 상한", "card_work": "작업", "card_work_desc": "전체 시간 · 셀프체크 횟수 · 셀프체크 1회 · 실패 시 재시작", "card_test": "테스트", "card_test_desc": "코드 실행 1건 · AI 확인 1건", "preferences": "환경설정", "preferences_desc": "글꼴 크기 · 탭 보이기 · 배치 밀도", "my_ai": "내 AI", "my_ai_desc": "기본 AI · 순서 · 추가", "my_ai_window": "AI 관리 · 내 AI", "question_policy": "질의 방침", "question_policy_desc": "AI가 내게 물어볼 기준", "question_policy_window": "AI 관리 · 질의 방침", "agents": "에이전트", "agents_desc": "개인 에이전트 목록 · 등록", "account": "계정·화면", "account_window": "내 설정 · 계정·화면", "account_desc": "로그인 정보와 표시 언어", "agents_window": "내 설정 · 에이전트", "security": "보안·세션", "security_desc": "비밀번호 변경 · 로그인 세션", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "모던", "style_dock": "독", "style_classic": "클래식", "security_window": "내 설정 · 보안·세션", "pin_project": "프로젝트 열기", "pin_attachments": "첨부파일", "pin_terminal": "터미널", "pin_files": "파일", "pin_git": "Git", "pin_search": "찾기"},
   agent_capacity: {"label": "최대 동시 실행 수", "running": "지금 실행 중", "summary": "실행 중 {running} / 최대 {max}", "queued": "대기 {count}", "invalid": "1~32 사이의 정수를 입력하세요.", "hint": "채팅과 카드 작업을 합친 수이며, 넘는 작업은 순서대로 대기합니다.", "lowered": "실행 중인 작업은 끝까지 진행하고, 새 값 아래로 내려간 뒤부터 다음 작업을 받습니다.", "cli_missing": "AI CLI 없음 · 이 PC에서 AI CLI를 찾지 못해 작업을 받을 수 없습니다.", "connect": "연결", "token_hint": "등록 토큰은 10분 동안 사용할 수 있습니다. 다시 발급하면 이전 토큰은 사용할 수 없습니다.", "waiting": "에이전트 접속을 기다리는 중 · 5초마다 확인", "enable_first": "사용을 켜고 저장하면 등록 토큰을 발급할 수 있습니다.", "enabled": "사용", "workdir_hint": "비어 있으면 작업을 받을 수 없습니다. 에이전트 PC에서 작업 폴더를 만들 위치를 지정하세요. 예: /data/flowgate, C:\\flowgate", "sec_basic": "기본 정보", "sec_run": "실행", "sec_workdir": "작업 폴더", "create_sub": "이름만 입력하면 바로 등록됩니다. 나머지는 나중에 바꿀 수 있습니다.", "not_connected": "아직 이 PC와 연결되지 않았습니다", "enabled_on": "켜져 있으면 이 에이전트가 작업을 받습니다.", "enabled_off": "작업을 받지 않습니다.", "unit_jobs": "개", "running_now": "지금 {running}개 실행 중", "queued_now": "대기 {count}개", "workdir_label": "작업 폴더 위치", "workdir_preview": "작업마다 {path} 폴더를 새로 만듭니다.", "cleanup_on": "작업이 끝나고 {hours}시간 뒤 폴더를 지웁니다 (1~720).", "cleanup_off": "끄면 작업 폴더를 지우지 않고 그대로 둡니다.", "cli_missing_detail": "이 PC에서 AI CLI를 찾지 못해 작업을 받을 수 없습니다. 설치하면 다음 접속부터 자동으로 작업을 받습니다.", "token_title": "등록 토큰", "token_until": "{at}까지", "no_token": "토큰이 없습니다 · 10분간 유효", "no_token_hint": "창을 닫았거나 10분이 지나 토큰이 만료됐습니다. 지우고 다시 등록할 필요 없이 새로 발급하면 됩니다.", "no_changes": "변경 사항 없음", "changes": "저장하지 않은 변경 {count}개", "changes_one": "저장하지 않은 변경 1개", "workdir_shared": "지금은 모든 작업이 {path} 폴더 하나를 같이 씁니다. 이 칸을 고쳐 저장하면 작업마다 폴더를 나눕니다."},
   // 0060: the App Shell's one banner while the server is unreachable (shared/connectionStatus).
   connection_banner: {"reconnecting": "서버 연결이 끊겼습니다 · 자동으로 다시 연결하는 중…", "hint": "연결되면 목록과 대화가 저절로 돌아오고, 보내지 못한 메시지도 다시 보냅니다.", "unknown_error": "알 수 없는 오류가 발생했습니다", "reload": "새로 고침"},
@@ -69,7 +69,7 @@ export default {
     pending_n: '승인 대기 {n}건',
     target: '대상: {title}',
     by_ai: '{name} 요청',
-    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    // the name of an approved request goes to its file in the attachment window.
     open_in_window: '첨부파일 창에서 보기: {name}',
     tab_pending: '대기 {n}',
     tab_section: 'AI 첨부 승인 대기 {n}건',
@@ -150,7 +150,8 @@ export default {
       project_hint: '비워 둔 항목은 시스템 기본값을 따릅니다(입력칸에 흐리게 표시).',
       fields: {
         max_file_bytes: '파일당 최대 크기',
-        max_attachments_per_doc: '문서당 최대 첨부 수',
+        max_attachments_per_doc: '문서 · Flow당 최대 첨부 수',
+        max_test_evidence_per_card: '카드당 최대 테스트 증빙 수',
         max_pending_per_target: '카드당 최대 대기 요청 수',
         max_requests_per_run: 'AI 실행당 최대 요청 수',
         max_pending_bytes_per_project: '프로젝트 대기 요청 총 용량',
@@ -167,9 +168,7 @@ export default {
       no_block: '차단 없음',
       none: '없음',
       inherit_all: '모두 시스템 값으로',
-      required: '{name}을(를) 입력해 주세요.',
-      integer: '{name}은(는) 0 이상의 정수여야 합니다.',
-      out_of_range: '{name}이(가) 허용 범위를 벗어났습니다.',
+      reset_inherit: '시스템 값으로 되돌리기',
       expand: '펼치기 ▾',
       collapse: '접기 ▴',
       project_overrides: '프로젝트별 재정의',
@@ -177,6 +176,72 @@ export default {
       projects_failed: '프로젝트 목록을 불러오지 못했습니다.',
       load_failed: '설정을 불러오지 못했습니다.',
       save_failed: '설정을 저장하지 못했습니다.',
+    },
+  },
+  evidence_delete: {
+    title: 'AI 증빙 삭제 승인 요청',
+    pending_n: '삭제 대기 {n}건',
+    card: '카드: {name}',
+    case: '케이스: {id}',
+    case_attempt: '케이스: {id} · {n}회차',
+    by_ai: '{name} 요청',
+    note: 'AI 메모: {note}',
+    in_report: '레포트에 쓰임',
+    in_report_hint: '레포트에 쓰인 파일은 지울 수 없습니다',
+    in_report_warn: '테스트 레포트에 쓰인 파일이라 지울 수 없습니다. 「거절」로 닫아 주세요.',
+    confirm_one: '이 파일을 지울까요?',
+    status: {
+      pending: '삭제 대기',
+      deleting: '처리 중',
+      deleted: '삭제됨',
+      skipped: '건너뜀',
+      rejected: '거절됨',
+      expired: '보관 기간 만료',
+      failed: '실패',
+    },
+    skipped: {
+      evidence_in_report: '테스트 레포트에 쓰인 파일이라 건너뛰었습니다.',
+      evidence_not_found: '그 사이에 이미 지워진 파일입니다.',
+    },
+    actions: {
+      preview: '미리보기',
+      hide_preview: '미리보기 닫기',
+      download: '다운로드',
+      reject: '거절',
+      delete: '삭제',
+      cancel: '취소',
+    },
+    bulk: {
+      select_all: '전체 선택',
+      select_one: '{name} 선택',
+      reject_all: '전체 거절 ({n})',
+      delete_all: '전체 삭제 ({n})',
+      reject_selected: '선택 거절 ({n})',
+      delete_selected: '선택 삭제 ({n})',
+      excluded: '레포트에 쓰인 {n}건 제외',
+      delete_confirm: '{n}건을 지울까요? 지운 증빙은 되돌릴 수 없습니다. 테스트 레포트는 자동으로 다시 만들어집니다.',
+      result_deleted: '{n}건 삭제',
+      result_rejected: '{n}건 거절',
+      result_skipped: '{n}건 건너뜀',
+      result_failed: '{n}건 실패',
+      progress_delete: '삭제 중 {n}/{total}',
+      progress_reject: '거절 중 {n}/{total}',
+      unconfirmed: '처리 결과를 확인하지 못했습니다. 목록을 다시 확인해 주세요.',
+    },
+    preview: {
+      loading: '불러오는 중…',
+      failed: '미리보기를 불러오지 못했습니다.',
+      binary: '여기서 볼 수 없는 파일입니다. 다운로드해서 확인해 주세요.',
+    },
+    errors: {
+      in_report: '테스트 레포트에 쓰인 파일이라 지울 수 없습니다.',
+      already_decided: '이미 처리된 요청입니다.',
+      forbidden: '이 요청을 처리할 권한이 없습니다.',
+      closed: '이미 닫힌 요청입니다.',
+      invalid: '요청이 올바르지 않습니다.',
+      server: '서버에서 처리하지 못했습니다.',
+      network: '서버에 연결하지 못했습니다.',
+      other: '처리하지 못했습니다.',
     },
   },
   agent_screen: {
@@ -209,7 +274,7 @@ export default {
     no_role_group: "AI 역할 그룹이 없습니다.",
     create_role_group: "AI 역할 그룹 만들기",
     role_lookup_missing: "AI 역할 그룹을 확인하지 못했습니다. 다시 조회하세요.",
-    // F90-50: whose AI group (shared = an administrator's, mine = the viewer's own).
+    // whose AI group (shared = an administrator's, mine = the viewer's own).
     owner_scope: "누구 그룹",
     owner_system: "공용 그룹",
     owner_user: "내 그룹",
@@ -439,12 +504,12 @@ export default {
     panel_empty: '아직 연결되지 않았습니다. 후속 작업에서 실제 데이터로 채워집니다.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the join card's name (the `lines` messages are in ko/designer.ts).
+  // the join card's name (the `lines` messages are in ko/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,
   ...documentWindow,
-  // flowgate.v02.0088 F01~F05 — Project open / create Dialog, list and row.
+  // Project open / create Dialog, list and row.
   project: {
     dialog: {
       title: '프로젝트 열기',
@@ -499,7 +564,7 @@ export default {
     body: '{path} 에 해당하는 v0.2 화면이 없습니다.',
   },
   ...ai,
-  // flowgate.v02.0020 환경 설정 (시안 11~14).
+  // 환경 설정 (시안 11~14).
   settings: {
     ...settingsBase,
     ...settingsSystem,

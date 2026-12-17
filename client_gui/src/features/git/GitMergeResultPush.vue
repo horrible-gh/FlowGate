@@ -38,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-// the follow-up Push part (the earlier implementation), shown only while a recorded
+// the follow-up Push part, shown only while a recorded
 // merge is not on its remote. One candidate: its target and one Push; two or more: a small choice
 // (target · short merge commit · time), the newest first. A Push sends that record's merge id and
 // commit only — never a branch name, never the worktree, never /git/push. No candidate but an

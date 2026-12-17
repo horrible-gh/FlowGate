@@ -2,14 +2,14 @@
  * Alignment · layout (blank Canvas) and alignment (multi-selected card) of the Designer context menu in the real Designer
  * Shell: the same commands, words, enabled state and path as Edit › alignment / layout. The cards move as the Edit menu
  * moves them, one undo brings them back, the selection and select mode stay, a selection change after opening runs
- * nothing, and the unimplemented items of the multi-selection menu change nothing.
+ * nothing, and opening the multi-selection menu changes nothing.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import {
   doubleClick, flush, mountShell, mutations, serveShell, SHELL_TREE,
 } from '@testkit/seed/features/designer/contextMenu/attach/shellMount'
-import { closeWithEscape, hover, item, items as panelItems, menuEl, press, rightClick } from '@testkit/seed/features/designer/contextMenu/menuDom'
+import { closeWithEscape, hover, item, items as panelItems, menuEl, rightClick } from '@testkit/seed/features/designer/contextMenu/menuDom'
 
 /** Three movable document cards where the user left them. */
 function canvasResponse(flowId: string) {
@@ -135,7 +135,7 @@ describe('Designer context menu in the Shell: alignment equals the Edit menu ali
     expect(posts()).toEqual([])
   })
 
-  it('a multi-selected card: align runs equal horizontal distribution on the selection (as the Edit menu); its unimplemented items change nothing', async () => {
+  it('a multi-selected card: align runs equal horizontal distribution on the selection (as the Edit menu); opening the menu changes nothing', async () => {
     const w = await mountShell()
     await openCanvasFlow(w)
     await editCommand(w, 'edit.select-all')
@@ -144,10 +144,8 @@ describe('Designer context menu in the Shell: alignment equals the Edit menu ali
     await flush()
     expect(event.defaultPrevented).toBe(true)
     expect(panelItems(0).map((entry) => [entry.dataset.key, entry.getAttribute('aria-disabled'), entry.title])).toEqual([
-      ['multi.editSettings', 'true', '미구현'], ['multi.copy', 'true', '미구현'], ['multi.arrange', 'false', ''], ['multi.delete', 'true', '미구현'],
+      ['multi.editSettings', 'false', ''], ['multi.copy', 'false', ''], ['multi.arrange', 'false', ''], ['multi.delete', 'false', ''],
     ])
-    for (const key of ['multi.editSettings', 'multi.copy', 'multi.delete']) press(itemAt(key))
-    await flush()
     expect(menuEl()).not.toBeNull()
     expect(cardsAt(w)).toEqual([[0, 0], [300, 120], [90, 400]])
     expect(w.findAll('.vue-flow__node')).toHaveLength(3)

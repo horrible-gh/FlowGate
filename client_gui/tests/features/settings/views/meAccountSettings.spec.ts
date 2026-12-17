@@ -98,6 +98,7 @@ describe('the My settings hub and its account screen', () => {
     }
     expect(seen).toEqual(['ja', 'en'])
     // Re-entry: leave and come back, still English.
+    apiFake.on('GET /auth/sessions', apiFake.ok({ sessions: [] }))
     await go('/settings/me/security')
     await go('/settings/me/account')
     expect(w.get('[data-locale="en"]').attributes('aria-pressed')).toBe('true')

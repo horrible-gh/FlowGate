@@ -8,7 +8,7 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     on_chat_run_prepare             worker, before any provider: start snapshot (0152)
     provide_chat_tools              API worker: the ``run_command`` tool (and the attachment
                                     upload request, the earlier change the discussion; the card question
-                                    list / answer, the earlier change)
+                                    list / answer)
     on_chat_run_finalize            finalize: close open commands, record the run change, then
                                     the chat commit point
     on_chat_run_cancel              cancel: close the run's commands before it is announced
@@ -16,8 +16,8 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     accept_chat_call                API worker: accept a received tool call (card document
                                     call ledger, the earlier change L#3 W1)
     on_chat_run_cancel_recovered    post-process recovery of a cancelled run: give its edit-once
-                                    back before the lease goes (F175-2)
-    chat_start_stop_requested       admission: whether the press it admits was stopped (F175-3)
+                                    back before the lease goes
+    chat_start_stop_requested       admission: whether the press it admits was stopped
 
 L#3 W4: cancel and finalize first close the run's card document edit
 gate (``card_document_edit.chat_gate``) and only then do what they did before.
@@ -68,6 +68,7 @@ def provide_chat_tools(run) -> list[dict]:
     from flowgate.flow.graph.read import tools as graph_read_tools
 
     from flowgate.interaction.chat.control import tools as chat_control_tools
+    from flowgate.interaction.chat.runtime import evidence_delete_tools
 
     from flowgate.workspace.document.attachments.requests import tools as attachment_request_tools
 
@@ -76,9 +77,9 @@ def provide_chat_tools(run) -> list[dict]:
     # Flow's run. Offered in every mode; reading mode is refused by the tool (chat_edit_mode_required).
     tools.extend(chat_control_tools.descriptors())
     if run is not None and not run.get("chat_command_access"):
-        # F137: a reading-mode chat is never offered the card discard (the tool refuses it too:
+        # a reading-mode chat is never offered the card discard (the tool refuses it too:
         # 403 chat_read_mode_forbidden); it points the user to the card menu instead.
-        # F157-3: nor the start card kind conversion (refused there too, same code).
+        # nor the start card kind conversion (refused there too, same code).
         from flowgate.interaction.chat.control import discard_tools, kind_tools
         hidden = {discard_tools.DISCARD_TOOL, discard_tools.CANCEL_TOOL, kind_tools.TOOL}
         tools = [tool for tool in tools if tool.get("name") not in hidden]
@@ -88,6 +89,7 @@ def provide_chat_tools(run) -> list[dict]:
     # offered in reading mode too -- a request registers nothing
     # until a person approves it, and it never waits for that decision.
     tools.append(attachment_request_tools.chat_descriptor())
+    tools.append(evidence_delete_tools.chat_descriptor())
     # the Flow's card questions (Q) — list and answer. Offered in every mode: an answer is
     # judged by the user's document create permission alone (Q#600), never by the chat's edit mode.
     tools.extend(chat_questions.descriptors())
@@ -99,7 +101,7 @@ def provide_chat_tools(run) -> list[dict]:
         chat_tools.REVISE_DOC_TOOL: chat_documents.revise_document_call_handler,
         chat_tools.CREATE_DOC_TOOL: chat_documents.create_document_call_handler,
     })
-    # F91: a chat called from the mobile screen works in the chat alone -- its run is offered no card tool
+    # a chat called from the mobile screen works in the chat alone -- its run is offered no card tool
     # (the tool does not exist for it; nothing is refused or explained). client_device owns the judgement.
     from flowgate.account.identity.tokens import client_device
     if client_device.run_hides_cards(run):
@@ -117,7 +119,7 @@ def _run_was_cancelled(run: dict) -> bool:
 
 
 def _restore_edit_once(run: dict) -> None:
-    """F175-2: a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
+    """a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
     of the conversation (held back with ``start_pending`` until then) is admitted with ``edit_once``. A run the
     post-process recovery ended was handled there, before its lease went (worker_launch). Never raises."""
     if not run.get("chat_edit_once_commit") or run.get("post_process_recovered") or not _run_was_cancelled(run):
@@ -131,7 +133,7 @@ def _restore_edit_once(run: dict) -> None:
 
 
 def on_chat_run_cancel_recovered(run: dict) -> None:
-    """F175-2: the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
+    """the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
     releases the lease (worker_launch), like finalize does. Never raises."""
     if not run.get("chat_edit_once_commit"):
         return
@@ -144,7 +146,7 @@ def on_chat_run_cancel_recovered(run: dict) -> None:
 
 
 def chat_start_stop_requested() -> bool:
-    """F175-3: the chat press the calling admission thread admits was stopped (False outside an admission)."""
+    """the chat press the calling admission thread admits was stopped (False outside an admission)."""
     from flowgate.interaction.chat.runtime import start_requests
 
     return start_requests.stop_requested()
@@ -227,7 +229,7 @@ def register() -> None:
     from flowgate.interaction.chat.session.first_names_triggers import submitted_title, title_request
     first_names_hooks.register_title(submitted_title, title_request)
     from flowgate.interaction.chat.runtime import card_followup
-    card_followup.register()                                   # F95: a card run's stop calls its chat again
+    card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
 

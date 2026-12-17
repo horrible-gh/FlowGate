@@ -39,12 +39,15 @@ async function view() {
   return w
 }
 
-/** The parts of each row's control area, in order (the class of each child). */
-const parts = (w: Awaited<ReturnType<typeof view>>) => w.findAll('.card-run-row').map((row) => [
-  row.attributes('data-field'),
-  row.get('.fgs-row-ctrl').element.children.length,
-  (row.get('.fgs-row-ctrl').element.lastElementChild as HTMLElement).className,
-])
+/** The amount and unit share one duration control, followed by a reset or its placeholder. */
+const parts = (w: Awaited<ReturnType<typeof view>>) => w.findAll('.card-run-row').map((row) => {
+  const field = row.attributes('data-field')
+  const controls = row.get('.fgs-row-ctrl')
+  const duration = controls.get(`[data-test="card-run-${field}"]`)
+  expect(duration.get(`[data-test="card-run-${field}-amount"]`).element.tagName).toBe('INPUT')
+  expect(duration.get(`[data-test="card-run-${field}-unit"]`).element.tagName).toBe('SELECT')
+  return [field, ...Array.from(controls.element.children, (child) => child.classList[0])]
+})
 
 beforeEach(() => {
   i18n.global.locale.value = 'ko'
@@ -59,13 +62,13 @@ beforeEach(() => {
 })
 
 describe('the card run time settings: every row keeps the reset button room', () => {
-  it('a row with my value ends in the reset button, a row without it in an empty room of the same width; every row has the same parts', async () => {
+  it('keeps a reset button or its placeholder after every duration input', async () => {
     const w = await view()
     expect(parts(w)).toEqual([
-      ['time_limit_sec', 3, 'card-run-reset-slot'],
-      ['verify_run_sec', 3, 'card-run-reset'],
-      ['ai_judge_run_sec', 3, 'card-run-reset-slot'],
-      ['code_case_timeout_sec', 3, 'card-run-reset-slot'],
+      ['time_limit_sec', 'inspector-duration', 'card-run-reset-slot'],
+      ['verify_run_sec', 'inspector-duration', 'card-run-reset'],
+      ['ai_judge_run_sec', 'inspector-duration', 'card-run-reset-slot'],
+      ['code_case_timeout_sec', 'inspector-duration', 'card-run-reset-slot'],
     ])
     // the empty room is not a control: no button, hidden from screen readers
     const slot = w.get('[data-field="time_limit_sec"] [data-testid="card-run-reset-slot"]')
@@ -74,22 +77,22 @@ describe('the card run time settings: every row keeps the reset button room', ()
     expect(w.findAll('[data-testid="card-run-reset"]')).toHaveLength(1)
   })
 
-  it('the reset button puts the empty room back; a value changed puts the reset button in its place, the parts stay the same', async () => {
+  it('swaps the reset and placeholder when clearing or saving a time', async () => {
     const w = await view()
     await w.get('[data-field="verify_run_sec"] [data-testid="card-run-reset"]').trigger('click')
     await flushPromises()
     expect(lastBody('PATCH', DEFAULTS)).toEqual({ verify_run_sec: null })
-    expect(parts(w).map(([, n, last]) => [n, last])).toEqual(Array(4).fill([3, 'card-run-reset-slot']))
+    expect(parts(w)).toEqual(FIELDS.map((field) => [field, 'inspector-duration', 'card-run-reset-slot']))
     const amount = w.get('[data-test="card-run-ai_judge_run_sec-amount"]')
     await amount.setValue('10')
     await amount.trigger('focusout')
     await flushPromises()
     expect(lastBody('PATCH', DEFAULTS)).toEqual({ ai_judge_run_sec: 600 })
     expect(parts(w)).toEqual([
-      ['time_limit_sec', 3, 'card-run-reset-slot'],
-      ['verify_run_sec', 3, 'card-run-reset-slot'],
-      ['ai_judge_run_sec', 3, 'card-run-reset'],
-      ['code_case_timeout_sec', 3, 'card-run-reset-slot'],
+      ['time_limit_sec', 'inspector-duration', 'card-run-reset-slot'],
+      ['verify_run_sec', 'inspector-duration', 'card-run-reset-slot'],
+      ['ai_judge_run_sec', 'inspector-duration', 'card-run-reset'],
+      ['code_case_timeout_sec', 'inspector-duration', 'card-run-reset-slot'],
     ])
   })
 })

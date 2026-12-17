@@ -1,6 +1,6 @@
-"""Token service — issue / verify / consume / revoke (D020 §2).
+"""Token service — issue / verify / consume / revoke.
 
-All hash comparisons use hmac.compare_digest() to prevent timing attacks (D020 §7-1).
+All hash comparisons use hmac.compare_digest() to prevent timing attacks.
 Pepper is managed via environment variables FLOWGATE_TOKEN_PEPPER_<id> / FLOWGATE_TOKEN_PEPPER_ACTIVE_ID.
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ def _hash_token(raw: str, pepper: str) -> str:
 
 
 def _verify_hash(stored_hash: str, candidate_hash: str) -> bool:
-    """Constant-time comparison to prevent timing attacks (D020 §7-1)."""
+    """Constant-time comparison to prevent timing attacks."""
     return hmac.compare_digest(stored_hash.encode(), candidate_hash.encode())
 
 
@@ -114,9 +114,9 @@ def _sanitize_project_name(name: str) -> str:
 
 
 def _scratch_dir(project_id: str, token_id: str) -> Path:
-    """Return the per-token scratch directory path (D020 §2-7).
+    """Return the per-token scratch directory path.
 
-    Uses project_name instead of project_id in the path for readability (T244 §1-1).
+    Uses project_name instead of project_id in the path for readability.
     Falls back to project_id if the project lookup fails.
     """
     project = db_projects.get_by_id(project_id)
@@ -126,19 +126,38 @@ def _scratch_dir(project_id: str, token_id: str) -> Path:
 
 
 def scratch_dir_path(project_id: str, token_id: str) -> str:
-    """Return the per-token scratch directory path as a string (single source of truth, D10 correction)."""
+    """Return the per-token scratch directory path as a string (single source of truth)."""
     return str(_scratch_dir(project_id, token_id))
 
 
 # the execute capability of a chat token (tokens.command_access).
 CHAT_EXECUTE = "execute"
 
+# The mode the screen showed on a chat call (client_source_access_mode). It only narrows: the call is taken
+# with the narrower of it and the stored mode, which stays the cap. edit_once and edit are equally wide.
+CLIENT_SOURCE_ACCESS_FIELD = "client_source_access_mode"
+_MODE_WIDTH = {"read_only": 0, "execute": 1, "edit_once": 2, "edit": 2}
+CLIENT_SOURCE_ACCESS_VALUES = frozenset(_MODE_WIDTH)
 
-def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional[str]) -> tuple[Optional[str], bool]:
+
+def narrow_chat_mode(stored: str, shown: Optional[str]) -> str:
+    """The stored mode, or the shown mode where it is narrower (None or an unknown value: the stored mode)."""
+    if shown in _MODE_WIDTH and _MODE_WIDTH[shown] < _MODE_WIDTH.get(stored, 0):
+        return shown
+    return stored
+
+
+def _shown_mode_may_claim(shown: Optional[str]) -> bool:
+    """Whether a call with this shown mode could still take an edit-once claim (None or an unknown value: it could)."""
+    return shown not in _MODE_WIDTH or _MODE_WIDTH[shown] >= _MODE_WIDTH["edit_once"]
+
+
+def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional[str],
+                                client_mode: Optional[str] = None) -> tuple[Optional[str], bool]:
     """Decide a chat (CH) token's capability.
 
     Returns ``(source_access, claim_deferred)``. ``source_access`` is ``"read"``,
-    ``"read_write"``, or ``"execute"`` (the earlier change: the execute mode -- the caller
+    ``"read_write"``, or ``"execute"`` (the execute mode -- the caller
     stores it as ``source_access="read"`` + ``command_access="execute"``, never as write
     access). ``claim_deferred`` is True only for
     ``edit_once``: the actual CAS claim has to run inside the same transaction as the
@@ -147,7 +166,8 @@ def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional
     itself once inside that transaction.
 
     "never do this": the caller never supplies capability — only this
-    function, reading the user's own stored setting, decides it.
+    function, reading the user's own stored setting, decides it. ``client_mode`` (the mode the screen showed) can
+    only narrow it (:func:`narrow_chat_mode`); a narrowed edit_once takes no claim.
     """
     from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
     from flowgate.interaction.chat.runtime import settings as chat_settings_service
@@ -156,9 +176,11 @@ def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional
         return "read", False
 
     # run stale-claim recovery before judging eligibility so a
-    # crashed/abandoned edit_once claim never blocks a fresh one.
-    chat_settings_service.recover_stale_claim(issued_to, project, group_id)
-    mode = db_source_access.resolve_source_access_mode(issued_to, project, group_id)
+    # crashed/abandoned edit_once claim never blocks a fresh one. A call whose shown mode is narrower than edit_once
+    # can take no claim, so it skips the sweep: it leaves the stored mode and the claim marker as they were.
+    if _shown_mode_may_claim(client_mode):
+        chat_settings_service.recover_stale_claim(issued_to, project, group_id)
+    mode = narrow_chat_mode(db_source_access.resolve_source_access_mode(issued_to, project, group_id), client_mode)
     if mode == "edit":
         return "read_write", False
     if mode == "execute":
@@ -196,7 +218,7 @@ def card_holds_flow(group_id: Optional[str]) -> bool:
 
 def resolve_chat_call_access(
     issued_to: str, project: str, group_id: Optional[str], while_card_runs: str = CARD_RUN_DOWNGRADE,
-    locale: Optional[str] = None,
+    locale: Optional[str] = None, client_mode: Optional[str] = None,
 ) -> tuple[Optional[str], bool, bool]:
     """The capability of one chat call: ``(source_access, claim_deferred, card_read)``.
 
@@ -204,9 +226,10 @@ def resolve_chat_call_access(
     when the call was taken as a read call because a card holds the Flow (``while_card_runs``): it then gets
     ``("read", False, True)`` -- no write access, no command access, no edit-once claim. The user's saved mode is
     never changed here, so the next call after the card works in the chosen mode again. The token issue (every path)
-    and the AI run admission share this one judgement.
+    and the AI run admission share this one judgement. A call narrowed to read by ``client_mode`` is a plain read
+    call (``card_read`` False).
     """
-    source_access, deferred = _resolve_chat_source_access(issued_to, project, group_id)
+    source_access, deferred = _resolve_chat_source_access(issued_to, project, group_id, client_mode)
     if source_access == "read" and not deferred:
         return source_access, deferred, False
     if while_card_runs == CARD_RUN_READ:
@@ -221,13 +244,16 @@ def resolve_chat_call_access(
 
 
 def chat_card_read(user_id: Optional[str], project: str, group_id: Optional[str],
-                   source_access: Optional[str], command_access: Optional[str] = None) -> bool:
+                   source_access: Optional[str], command_access: Optional[str] = None,
+                   client_mode: Optional[str] = None) -> bool:
     """A chat token taken as a read call while a card held its Flow: a read grant with no command access although
-    the user's own saved mode asks for more (edit, edit-once, execute) -- that call never changes the saved mode."""
+    the user's own saved mode asks for more (edit, edit-once, execute) -- that call never changes the saved mode.
+    The mode the screen showed (``client_mode``) narrows the saved mode first: a call shown as read is no card read."""
     if source_access != "read" or command_access or not (user_id and group_id):
         return False
     from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
-    return db_source_access.resolve_source_access_mode(user_id, project, group_id) in _WIDER_THAN_READ
+    mode = db_source_access.resolve_source_access_mode(user_id, project, group_id)
+    return narrow_chat_mode(mode, client_mode) in _WIDER_THAN_READ
 
 
 def issue(
@@ -254,6 +280,8 @@ def issue(
     client_device: Optional[str] = None,
     # a chat call while a card holds its Flow (CARD_RUN_DOWNGRADE / CARD_RUN_REFUSE / CARD_RUN_READ); chat only.
     chat_while_card_runs: str = CARD_RUN_DOWNGRADE,
+    # The mode the screen showed on this chat call; it only narrows the stored mode. Chat only.
+    client_source_access_mode: Optional[str] = None,
 ) -> dict:
     """Issue a token → return dict containing (raw_token, token_id, expires_at, scratch_dir).
 
@@ -370,7 +398,8 @@ def issue(
             # a card holding the Flow turns an edit / edit-once / execute call into a read call (no claim taken,
             # the saved mode untouched); card_followup's wake-up is refused instead (resolve_chat_call_access).
             source_access, claim_deferred, card_read = resolve_chat_call_access(
-                issued_to, project, group_id, chat_while_card_runs, continuation_locale
+                issued_to, project, group_id, chat_while_card_runs, continuation_locale,
+                client_mode=client_source_access_mode,
             )
             if ai_run_id:
                 from flowgate.ai.invoke.repository import chat_ai_leases
@@ -440,7 +469,7 @@ def issue(
 
 
 def _record_self_check_anchor(data: dict) -> None:
-    """(D 3.3): the Self-check work unit's pre-change basis, written once
+    """The Self-check work unit's pre-change basis, written once
     when the unit's first token is issued, before the token is handed back.
 
     This is the one point every issue path passes (manual issue, AI run admission, the
@@ -461,7 +490,7 @@ def _record_self_check_anchor(data: dict) -> None:
 def verify(raw_token: str) -> dict:
     """Verify a token → return token record. Raises HTTPException on failure.
 
-    State check priority (D020 §2-2):
+    State check priority:
       1. revoked_at IS NOT NULL → 401
       2. consumed_at IS NOT NULL → 401
       3. expires_at < now() → 401
@@ -543,7 +572,7 @@ def _find_token_by_raw(raw_token: str) -> Optional[dict]:
     1) Compute hash with the active pepper → DB lookup
     2) If not found, cannot try other known peppers from raw_token alone → return None
        (pepper_id is only known from a record whose hash matches)
-    Note: Pepper rotation policy (§7-2) — old pepper tokens expire naturally within TTL. This
+    Note: Pepper rotation policy — old pepper tokens expire naturally within TTL. This
     implementation searches only with the active pepper, so old tokens issued just after a
     pepper rotation cannot be verified.
     Recommended: exhaust TTL of pre-rotation tokens before rotating pepper (operational procedure).
@@ -564,7 +593,7 @@ def consume(
     token_id: str, project_id: str, doc_id: Optional[str] = None,
     *, require_claim: bool = False,
 ) -> bool:
-    """consumed_at = now() + workflow_events.token_consumed (D020 §2-5).
+    """consumed_at = now() + workflow_events.token_consumed.
 
     Returns True when the token is consumed by this call. With ``require_claim=True``
     the consume is a compare-and-swap: a token some other request already consumed
@@ -622,7 +651,7 @@ def _link_self_check_drafts(token_rec: dict, doc_id: Optional[str]) -> None:
     except Exception:
         _log.warning("self-check draft link failed for token %s -> %s",
                      token_rec.get("token_id"), doc_id, exc_info=True)
-    # (D 3.3-3): the draft's pre-change anchor joins the TR at the same point.
+    # The draft's pre-change anchor joins the TR at the same point.
     try:
         from flowgate.delivery.report.self_check import anchor as tr_self_check_anchor  # lazy -- import cycle
 
@@ -633,7 +662,7 @@ def _link_self_check_drafts(token_rec: dict, doc_id: Optional[str]) -> None:
 
 
 def increment_dry_run(token_id: str) -> None:
-    """Bump the per-token dry-run attempt counter (dry-run, the earlier change).
+    """Bump the per-token dry-run attempt counter (dry-run).
 
     Thin wrapper that preserves inbox_routes' dependency boundary: the endpoint goes
     through token_service (like verify/consume) and never imports db.tokens directly
@@ -643,7 +672,7 @@ def increment_dry_run(token_id: str) -> None:
 
 
 def revoke(token_id: str, reason: str = "user_cancel") -> None:
-    """revoked_at = now() + workflow_events.token_revoked (D020 §2-5).
+    """revoked_at = now() + workflow_events.token_revoked.
 
     Idempotent and race-safe across process boundaries (the earlier implementation
     review rev1): revoking a token that is already revoked is a successful
@@ -680,7 +709,7 @@ def revoke(token_id: str, reason: str = "user_cancel") -> None:
     edit_once rollback is attempted for ``token_id`` regardless of the
     ``token_revoked`` event's own outcome (``try`` the event, ``finally``
     attempt the rollback) -- and regardless of token kind: for a non-chat
-    token the rollback CAS's ``WHERE`` simply matches 0 rows (DB0008 §4.4). A
+    token the rollback CAS's ``WHERE`` simply matches 0 rows. A
     caller that raced and lost this revoke never reaches the rollback attempt.
     """
     token_rec = db_tokens.get_by_id(token_id)

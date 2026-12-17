@@ -2,6 +2,8 @@
 // server/VOICE_API.md: the status and catalog answers, the server's error codes, and the terms of models and services.
 import { describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
+import { fakeClock } from '@testkit/time/fakeClock'
+import { fixedRandom } from '@testkit/browser/fixedRandom'
 import { httpError, networkError } from '@testkit/network/httpErrors'
 import { CATALOG } from '@testkit/seed/features/conversation/voiceCatalogFixture'
 import { VoiceRequestError, fetchVoiceCatalog, fetchVoiceStatus, removeVoiceModel, startVoiceInstall } from '@/features/conversation/voice/api'
@@ -59,8 +61,13 @@ describe('administration', () => {
   })
 
   it('names a request that never reached the server', async () => {
+    const clock = fakeClock()
+    fixedRandom(0)
+    const recovery = apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
     apiFake.on('POST /api/v1/voice/installs', networkError())
     expect(await startVoiceInstall({ service: 'whisper.cpp', model: 'base' }).catch((e) => e.code)).toBe('network')
+    await clock.advance(5_000)
+    expect(recovery.requests).toHaveLength(1)
   })
 })
 

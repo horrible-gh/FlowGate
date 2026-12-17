@@ -269,7 +269,7 @@ class DocumentText:
     """One canonical text and every coordinate computed on top of it.
 
     **Every section, outline and summary calculation runs on the single text this object
-    holds**, because reading the same file differently yields different numbers (L0003 §2-1).
+    holds**, because reading the same file differently yields different numbers.
     """
 
     def __init__(self, text: str):

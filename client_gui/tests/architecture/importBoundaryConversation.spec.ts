@@ -28,8 +28,8 @@ const PART_FILES = [
   'TimelineActivity.vue',
   // The per-run fold state of a change card with more than five files.
   'changeFold.ts',
-  // The AI attachment request block of a run.
-  'TimelineAttachments.vue', 'TimelineImages.vue',
+  // The AI attachment request block and the evidence delete request block of a run.
+  'TimelineAttachments.vue', 'TimelineEvidenceDeletes.vue', 'TimelineImages.vue',
   // The files an answer links (preview, download, ZIP) and the attachment chip module.
   'TimelineLinkedFiles.vue', 'attachmentLinks.ts',
   // The card kind choice marker and its button row under the latest AI answer.
@@ -71,6 +71,8 @@ const ALLOWED_IMPORTS = [
   /^\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/,
   /^\.\.\/\.\.\/core\/interaction\/clipboard$/,
   /^\.\.\/\.\.\/core\/markdown\/markdownRenderer$/,
+  // The image viewer takes its stacking from the shared overlay counter, so it opens above the windows (the evidence window).
+  /^@\/core\/overlay\/zIndex$/,
   /^@shared\/api$/,
   /^@shared\/utils\/uuid$/,
   // The shared connection helpers of the transport: the reconnecting signal of a re-sent read, the self-healing re-read of a

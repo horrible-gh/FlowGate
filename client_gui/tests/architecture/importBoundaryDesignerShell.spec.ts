@@ -3,6 +3,7 @@ import {
   FORBIDDEN, importBugLines, importViolations, listDifference, directFiles, NOT_ALLOWED, readFiles, readFolder, readSource, splitViolations, textViolations,
 } from '@testkit/rules/folderRules'
 import { importSpecifiers, moduleSpecifiers, importRefs } from '@testkit/rules/importScan'
+import { SHARED_PURE_IMPORTS } from '@testkit/rules/inspectorRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
 import { ruleBodyOf, ruleViolations } from '@testkit/rules/styleRules'
 
@@ -54,6 +55,8 @@ const SHELL_IMPORTS = [
   /^\.\.\/contextMenu\/attach\/designerMenuConnector$/,
   // The shared single-axis drag interaction of the dock resize handles.
   /^\.\.\/\.\.\/\.\.\/core\/interaction\/axisResize$/,
+  /^@\/core\/overlay\/settingsWindows$/,
+  /^@\/core\/display\/(designerViewSettings|rightDockSettings|fontScaleSettings)$/,
 ]
 
 // Only these files of the shell may reach these modules.
@@ -64,6 +67,10 @@ const shellExceptions = (path: string, specifier: string): boolean =>
 // Parts of other features that any designer file may import, and the modules the public surfaces are matched against.
 const outsideParts = /^@\/features\/((palette|qna|gate|notifications|flowAttachments)\/|project\/(cardIds|useInspectorResource|explorer\/))/
 const inOutsideParts = (_path: string, specifier: string): boolean => outsideParts.test(specifier)
+// Only a file under inspector/ may match a table key: a path outside it (a Designer file of the same relative name) is never excepted.
+const sharedPureEdge = (path: string, specifier: string): boolean =>
+  path.startsWith('inspector/') && (SHARED_PURE_IMPORTS[path.slice('inspector/'.length)]?.includes(specifier) ?? false)
+const sharedExcept = (path: string, specifier: string): boolean => inOutsideParts(path, specifier) || sharedPureEdge(path, specifier)
 const FEATURE_SUBMODULES = /^@\/features\/(?!(project|conversation|git|document|documentWindow|files)$)|features\/project\/(api|store|types)/
 
 // The exact lines of each known bug. A line that is not listed here is a new violation: it stays in the rest of its judgment,
@@ -84,25 +91,19 @@ const SHELL_IMPORT_BUG = importBugLines({
   'DesignerResizeHandle.vue': ['@/core/display/fontScale'],
   'DesignerRightDock.vue': [
     '@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue', '@/features/project/cardIds',
+    '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue', '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue',
     '../center/gitTabActivity', '../center/flowTabConflicts', '@/core/display/fontScale',
   ],
   'DesignerShell.vue': [
     '@/components/ui/PermissionNote.vue', '@shared/permissions/capabilities', '@shared/permissions/denial', '../center/run/completedCommandAck',
-    '@/core/interaction/clipboard', '../fileMenu/FlowBaseBranchDialog.vue', '../flowTerminal/FlowTerminalHost.vue',
-    '@/features/settings/preferences/PreferencesWindow.vue', '@/features/settings/preferences/preferencesWindow', '@/features/settings/preferences/fontScaleSettings',
-    '@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings', '@/core/display/fontScale',
+    '@/core/interaction/clipboard', '../fileMenu/FlowBaseBranchDialog.vue', '../flowTerminal/FlowTerminalHost.vue', '@/core/display/fontScale',
   ],
   'DesignerTaskbar.vue': [
-    '@shared/api', '@shared/aiFinishedCardRetention', '@/core/auth/currentUser', '@/features/ai', '@/features/settings/windows/MeThemeWindow.vue',
-    '@/features/settings/windows/MeAgentsWindow.vue', '@/features/settings/windows/MeAccountWindow.vue', '@/features/settings/windows/MeSecurityWindow.vue',
+    '@shared/api', '@shared/aiFinishedCardRetention', '@/core/auth/currentUser', '@/features/ai',
     '@/core/overlay/modelessRegistry', '../flowTerminal/state', '@/features/project/windowState', '@/core/display/fontScale',
-    '@/features/settings/preferences/preferencesWindow',
   ],
-  'rightDockTools.ts': ['@/features/settings/preferences/designerViewSettings'],
   'taskbarIcons.ts': ['@/core/overlay/modelessRegistry'],
   'useDesignerRestore.ts': ['@/features/ai'],
-  'useDesignerTopBand.ts': ['@/features/settings/preferences/designerViewSettings'],
-  'useDockSizes.ts': ['@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings'],
   'useFlowArchive.ts': ['@/features/project/explorer/foldedProjectRoots', '../archive/flowArchiveReason'],
   'useRunResults.ts': ['@/features/ai'],
   'useShellCenter.ts': ['@/features/ai'],
@@ -135,19 +136,13 @@ const FEATURE_SUBMODULE_BUG = importBugLines({
   'inspector/features/ai/useAiInvocations.ts': ['@/features/project/aiInvocationsApi'],
   'inspector/features/settings/SettingsTab.vue': ['@/features/ai'],
   'inspector/features/taskCard/ReflectionLine.vue': ['@/features/reflectionWindow'],
-  'shell/DesignerRightDock.vue': ['@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue'],
-  'shell/DesignerShell.vue': [
-    '@/features/ai', '@/features/ai', '@/features/settings/preferences/PreferencesWindow.vue', '@/features/settings/preferences/preferencesWindow',
-    '@/features/settings/preferences/fontScaleSettings', '@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings',
+  'shell/DesignerRightDock.vue': [
+    '@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue',
+    '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue', '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue',
   ],
-  'shell/DesignerTaskbar.vue': [
-    '@/features/ai', '@/features/settings/windows/MeThemeWindow.vue', '@/features/settings/windows/MeAgentsWindow.vue', '@/features/settings/windows/MeAccountWindow.vue',
-    '@/features/settings/windows/MeSecurityWindow.vue', '@/features/project/windowState', '@/features/settings/preferences/preferencesWindow',
-  ],
-  'shell/rightDockTools.ts': ['@/features/settings/preferences/designerViewSettings'],
+  'shell/DesignerShell.vue': ['@/features/ai', '@/features/ai'],
+  'shell/DesignerTaskbar.vue': ['@/features/ai', '@/features/project/windowState'],
   'shell/useDesignerRestore.ts': ['@/features/ai'],
-  'shell/useDesignerTopBand.ts': ['@/features/settings/preferences/designerViewSettings'],
-  'shell/useDockSizes.ts': ['@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings'],
   'shell/useRunResults.ts': ['@/features/ai'],
   'shell/useShellCenter.ts': ['@/features/ai'],
   'shell/useShellToasts.ts': ['@/features/ai'],
@@ -164,12 +159,24 @@ const SHELL_STORAGE_BUG = [
 describe('designer shell boundaries', () => {
   const shellStorageLines = () => textViolations(shellFiles(), [{ pattern: /localStorage|sessionStorage/, reason: 'persistence in the shell' }])
 
+  it('excepts a shared pure edge only for the exact inspector paths of the table', () => {
+    const spec = '@shared/utils/reviewCountChoices'
+    for (const file of ['cardRolesModel.ts', 'settingsModel.ts', 'useSettingsFieldText.ts']) {
+      expect(sharedPureEdge(`inspector/features/settings/${file}`, spec)).toBe(true)
+    }
+    // The same relative key outside inspector/, another file, and another shared module are all still violations.
+    expect(sharedPureEdge('features/settings/cardRolesModel.ts', spec)).toBe(false)
+    expect(sharedPureEdge('shell/features/settings/cardRolesModel.ts', spec)).toBe(false)
+    expect(sharedPureEdge('inspector/features/settings/otherModel.ts', spec)).toBe(false)
+    expect(sharedPureEdge('inspector/features/settings/cardRolesModel.ts', '@shared/api')).toBe(false)
+  })
+
   it.fails('product bug: designer files import shared transport modules', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: inOutsideParts }), SHARED_TRANSPORT_BUG).known).toEqual([])
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: sharedExcept }), SHARED_TRANSPORT_BUG).known).toEqual([])
   })
 
   it('imports no shared transport module in the designer, apart from the known imports', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: inOutsideParts }), SHARED_TRANSPORT_BUG).rest).toEqual([])
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: /^@shared\//, except: sharedExcept }), SHARED_TRANSPORT_BUG).rest).toEqual([])
   })
 
   it.fails('product bug: designer files import sub-modules of project, conversation, documentWindow and other features beyond the allowed surfaces', () => {

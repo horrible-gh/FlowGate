@@ -28,12 +28,11 @@ const ko = {
       branchExists: '새 식별자와 같은 이름의 Git 브랜치나 작업 폴더가 이미 있습니다({group}).',
       pathExists: '새 식별자와 같은 이름의 문서 폴더가 이미 있습니다.',
       gitFailed: 'Git 브랜치 이름을 바꾸지 못했습니다. 아무것도 바뀌지 않았습니다.',
-      notFound: '그룹을 찾을 수 없습니다(이미 지워졌거나 옮겨졌습니다).',
     },
   },
   dispose: {
     title: '플로우 삭제', submit: '삭제', reason: '삭제 사유', reasonRequired: '사유를 입력해야 삭제할 수 있습니다.',
-    // v02gui.0029 (0003-CH): the confirm's sentence, its two points, the input's placeholder and the reason chips.
+    // the confirm's sentence, its two points, the input's placeholder and the reason chips.
     lead: '이 플로우를 목록에서 제거합니다.', placeholder: '왜 삭제하는지 적어 주세요. 기록에 남습니다.',
     points: { kept: '기록은 그대로 남습니다.', hidden: '플로우 목록에서는 더 이상 보이지 않습니다.' },
     chips: { duplicate: '중복', test: '테스트용', unused: '더 이상 안 씀', mistake: '잘못 만듦' },
@@ -41,8 +40,7 @@ const ko = {
   archive: {
     title: '그룹 아카이브', submit: '아카이브', note: '기록은 보존하고 기본 목록에서 숨깁니다.',
     hint: '안의 플로우·문서·실행 기록·Git은 그대로 남습니다. "아카이브 포함"을 켜면 다시 보이고, 그룹 메뉴의 그룹 복원으로 되돌릴 수 있습니다.',
-    server: { already: '이미 아카이브된 그룹입니다.' },
-    // 0016-CH option B: the confirm's point list (the hint above, one line each).
+    // the confirm's point list (the hint above, one line each).
     points: {
       kept: '안의 플로우·문서·실행 기록·Git은 그대로 남습니다.',
       visible: '"아카이브 포함"을 켜면 다시 보입니다.',
@@ -84,14 +82,6 @@ const ko = {
     partial: '표시할 줄이 많아 {shown} / {total}행까지만 보입니다.', more: '더 보기',
     status: { M: '수정', A: '추가', D: '삭제' },
   },
-  refusal: {
-    disposed: '이미 폐기된 플로우입니다.', not_found: '대상이 없습니다(이미 지워졌거나 옮겨졌습니다).', forbidden: '권한이 없습니다.',
-    locked: '플로우가 작업 중이라 지금은 바꿀 수 없습니다.', managed: '관리 경로라 여기서 바꿀 수 없습니다.',
-    exists: '같은 이름이 이미 있습니다.', invalid: '서버가 요청을 거절했습니다(경로·이름·종류 확인).',
-    worktree: '플로우 워크트리를 쓸 수 없습니다.', too_large: '파일이 너무 큽니다(파일당 100MB, 전체 500MB).',
-    network: '서버에 연결하지 못했습니다.', failed: '처리하지 못했습니다.',
-    base_unavailable: '프로젝트 Base를 확인할 수 없어 비교하지 않았습니다.', base_mismatch: '서버가 다른 기준으로 답해 비교 결과를 보여주지 않습니다.',
-  },
 }
 
 type Messages = typeof ko
@@ -122,7 +112,6 @@ const en: Messages = {
       branchExists: 'A Git branch or worktree with the new name already exists ({group}).',
       pathExists: 'A document folder with the new name already exists.',
       gitFailed: 'The Git branch could not be renamed. Nothing was changed.',
-      notFound: 'The group is not there (deleted or moved).',
     },
   },
   dispose: {
@@ -134,7 +123,6 @@ const en: Messages = {
   archive: {
     title: 'Archive group', submit: 'Archive', note: 'Records are kept; the group is hidden from the default list.',
     hint: 'Its flows, documents, run history and Git stay as they are. Turn on "Include archived" to see it again, and use Restore group in its menu to bring it back.',
-    server: { already: 'This group is already archived.' },
     points: {
       kept: 'Its flows, documents, run history and Git stay as they are.',
       visible: 'Turn on "Include archived" to see it again.',
@@ -176,14 +164,6 @@ const en: Messages = {
     partial: 'Too many lines: showing {shown} of {total} rows.', more: 'Show more',
     status: { M: 'Modified', A: 'Added', D: 'Deleted' },
   },
-  refusal: {
-    disposed: 'The flow is already disposed.', not_found: 'The target is not there (deleted or moved).', forbidden: 'Permission denied.',
-    locked: 'The flow is busy; it cannot change now.', managed: 'A managed path cannot change here.',
-    exists: 'The name already exists.', invalid: 'The server refused the request (check path, name, type).',
-    worktree: 'The flow worktree is unavailable.', too_large: 'Too large (100 MB per file, 500 MB in total).',
-    network: 'Could not reach the server.', failed: 'Could not be done.',
-    base_unavailable: 'The project Base is unknown; nothing was compared.', base_mismatch: 'The server answered for another base; the result is not shown.',
-  },
 }
 
 const ja: Messages = {
@@ -211,7 +191,6 @@ const ja: Messages = {
       branchExists: '新しい識別子と同じ名前のGitブランチまたは作業フォルダーが既にあります({group})。',
       pathExists: '新しい識別子と同じ名前の文書フォルダーが既にあります。',
       gitFailed: 'Gitブランチの名前を変更できませんでした。何も変更されていません。',
-      notFound: 'グループが見つかりません(削除または移動されました)。',
     },
   },
   dispose: {
@@ -223,7 +202,6 @@ const ja: Messages = {
   archive: {
     title: 'グループをアーカイブ', submit: 'アーカイブ', note: '記録は保持したまま、既定の一覧から非表示にします。',
     hint: '中のフロー・文書・実行履歴・Git はそのまま残ります。「アーカイブを含める」をオンにすると再び表示され、グループメニューの「グループを復元」で元に戻せます。',
-    server: { already: 'すでにアーカイブ済みのグループです。' },
     points: {
       kept: '中のフロー・文書・実行履歴・Git はそのまま残ります。',
       visible: '「アーカイブを含める」をオンにすると再び表示されます。',
@@ -264,14 +242,6 @@ const ja: Messages = {
     counts: '追加 {add}行 · 削除 {del}行', gap: '同じ行 {n}行', noEol: 'ファイル末尾に改行なし', crlf: 'CRLF',
     partial: '表示する行が多いため {shown} / {total}行までを表示しています。', more: 'さらに表示',
     status: { M: '変更', A: '追加', D: '削除' },
-  },
-  refusal: {
-    disposed: 'すでに破棄されたフローです。', not_found: '対象がありません(削除または移動されました)。', forbidden: '権限がありません。',
-    locked: 'フローが作業中のため今は変更できません。', managed: '管理パスのためここでは変更できません。',
-    exists: '同じ名前がすでにあります。', invalid: 'サーバーが要求を拒否しました(パス・名前・種類を確認)。',
-    worktree: 'フローのワークツリーを使えません。', too_large: 'ファイルが大きすぎます(1ファイル100MB、合計500MB)。',
-    network: 'サーバーに接続できませんでした。', failed: '処理できませんでした。',
-    base_unavailable: 'プロジェクトBaseを確認できないため比較しませんでした。', base_mismatch: 'サーバーが別の基準で応答したため結果を表示しません。',
   },
 }
 

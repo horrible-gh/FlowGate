@@ -23,8 +23,8 @@
 </template>
 
 <script setup lang="ts">
-// v02test.0096 F96-3 "방침": the policies the AI follows, one sub-item per policy listed on the left (POLICY_SECTIONS).
-// 질의 is the question policy box with its "AI와 정하기"; flowgate.v02test.0057 F57-4 adds 레포트 and 테스트, the same box
+// "방침": the policies the AI follows, one sub-item per policy listed on the left (POLICY_SECTIONS).
+// Question is the question policy box with its "Decide with AI"; report and test use the same box
 // told its section (POLICY_SECTIONS[].props).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -40,7 +40,7 @@ const current = computed(() => sections.find((s) => s.key === active.value) ?? s
 </script>
 
 <style scoped>
-/* v02test.0096 F96-7 (mockup ⑤): a small 방침 heading over the sub-items (질의 today, selected), a line, then the body. */
+/* a small Policy heading over the sub-items (Question today, selected), a line, then the body. */
 .ai-policy { container-type: inline-size; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
 .policy-nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 0 0; border-right: 1px solid var(--fg2-line); }
 .policy-nav-title { padding: 4px 10px 2px; font-size: 11px; font-weight: 400; color: var(--fg2-muted-2, var(--fg2-muted)); }

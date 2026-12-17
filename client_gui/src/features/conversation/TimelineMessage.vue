@@ -8,7 +8,8 @@
     :data-speaker="isUser ? 'user' : isSystem ? 'system' : 'ai'"
     :data-seq="turn.seq || undefined"
   >
-    <div class="tl-bubble">
+    <!-- While the message is edited the bubble takes the whole timeline width. -->
+    <div class="tl-bubble" :class="{ 'is-editing': editing && !turn.deletedAt }">
       <div class="tl-meta">
         <span class="tl-speaker">
           <span class="tl-avatar" aria-hidden="true">{{ isUser ? '●' : isSystem ? '■' : '◆' }}</span>
@@ -28,7 +29,7 @@
           data-test="tl-waiting"
           :title="t('gui.conversation.message.waiting_title')"
         >{{ t('gui.conversation.message.waiting') }}</span>
-        <!-- flowgate.v02test.0067 #2: a read chat's answer written while a card of the Flow ran (it may have read files
+        <!-- a read chat's answer written while a card of the Flow ran (it may have read files
              the card was changing). -->
         <span
           v-if="!isUser && !isSystem && turn.observedDuringCardRun"
@@ -49,7 +50,7 @@
           @click="copyBody"
         >{{ copyState === 'done' ? '✓' : copyState === 'failed' ? '✕' : '⧉' }}</button>
         <span v-if="copyState !== 'idle'" class="tl-sr" role="status">{{ copyLabel }}</span>
-        <!-- flowgate.v02test.0025: the ⋯ menu ("체크포인트 사용" only, a stored message only): send from this message /
+        <!-- the ⋯ menu ("체크포인트 사용" only, a stored message only): send from this message /
              from the next message / clear. -->
         <TimelineMessageMenu
           v-if="(canCheckpoint || canMutate) && turn.seq > 0 && !pending"
@@ -59,22 +60,43 @@
           :busy="checkpointBusy || mutating"
           :can-checkpoint="canCheckpoint"
           :can-mutate="canMutate"
-          @edit="editingVersion = turn.messageVersion ?? 1; editText = turn.body; editing = true; deleting = false"
-          @remove="editingVersion = turn.messageVersion ?? 1; deleting = true; editing = false"
+          @edit="startEdit"
+          @remove="startDelete"
           @checkpoint="(seq, kind) => (seq == null ? emit('checkpoint', null) : emit('checkpoint', seq, kind))"
         />
       </div>
       <!-- A person's own input stays plain text; an AI's message is Markdown (tables, code blocks with copy) rendered by
            the shared renderer in safe mode: raw HTML is shown as text, unsafe links and every image as text only. -->
       <div v-if="turn.deletedAt" class="tl-text" data-test="tl-deleted">{{ t('gui.conversation.message.deleted') }}</div>
-      <div v-else-if="editing || deleting" class="tl-text">
-        <textarea v-if="editing" v-model="editText" class="tl-edit-input" data-test="tl-edit-input" :disabled="mutating" />
-        <span v-else>{{ t('gui.conversation.message.delete_confirm') }}</span>
-        <button type="button" :disabled="mutating || (editing && !editText.trim())" data-test="tl-mutate-save" @click="saveMutation">{{ t('gui.conversation.save') }}</button>
-        <button type="button" :disabled="mutating" @click="editing = false; deleting = false">{{ t('gui.conversation.cancel') }}</button>
+      <!-- The edit box starts at 6 lines, grows with the text and scrolls inside from half
+           the screen height; it opens with the caret at the end. Ctrl/⌘+Enter saves, Esc cancels. The shared buttons sit
+           at the bottom right: Cancel (secondary) then Save (primary); deletion asks for confirmation with a red Delete button. -->
+      <div v-else-if="editing || deleting" ref="editBox" class="tl-edit" :class="{ 'is-deleting': deleting }" data-test="tl-edit-box" @keydown="onEditKeydown">
+        <textarea
+          v-if="editing"
+          ref="editInput"
+          v-model="editText"
+          class="tl-edit-input"
+          data-test="tl-edit-input"
+          rows="6"
+          :disabled="mutating"
+          @input="fitEditInput"
+        />
+        <span v-else class="tl-edit-question">{{ t('gui.conversation.message.delete_confirm') }}</span>
+        <div class="tl-edit-actions">
+          <Button size="sm" variant="secondary" :disabled="mutating" data-test="tl-mutate-cancel" @click="cancelMutation">{{ t('gui.conversation.cancel') }}</Button>
+          <Button
+            size="sm"
+            :variant="deleting ? 'danger' : 'primary'"
+            :loading="mutating"
+            :disabled="editing && !editText.trim()"
+            data-test="tl-mutate-save"
+            @click="saveMutation"
+          >{{ deleting ? t('gui.conversation.message.remove') : t('gui.conversation.save') }}</Button>
+        </div>
       </div>
-      <!-- flowgate.v02test.0072 card 4: a message sent with quick messages shows only the typed text, and under it the
-           quick message titles in row order in their kind colour (red 계속 / blue 1회); hovering a title shows its text.
+      <!-- a message sent with quick messages shows only the typed text, and under it the
+           quick message titles in row order in their kind colour (red Continuous / blue Once); hovering a title shows its text.
            A body without (well-formed) markers is shown as written. Copy / ⋯ edit keep using the body as written. -->
       <div v-else-if="isUser && quickView" class="tl-quick-msg" data-test="tl-quick-msg">
         <div v-if="quickView.text && quickTextHtml" class="tl-text" data-test="tl-user-text" @click.capture="onBodyClick" v-html="quickTextHtml" />
@@ -91,7 +113,7 @@
           >{{ item.title || item.message.trim().slice(0, 12) }}</span>
         </div>
       </div>
-      <!-- v02test.0074 (시안 v2 · 6): `[name](fg-attachment:<key>)` is drawn as a file chip (icon · name · size · ⬇) in a
+      <!-- `[name](fg-attachment:<key>)` is drawn as a file chip (icon · name · size · ⬇) in a
            person's text as well as in an AI answer. A person's message is still plain text: only the chips are HTML,
            everything else is escaped (attachmentLinks.ts). Without such a link the text is shown exactly as before. -->
       <div v-else-if="isUser && userHtml" class="tl-text" data-test="tl-user-links" @click.capture="onBodyClick" v-html="userHtml" />
@@ -116,8 +138,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Button from '../../components/ui/Button.vue'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
 import TimelineAudio from './TimelineAudio.vue'
@@ -148,14 +171,14 @@ const props = defineProps<{
   /** sent while the AI answered; the AI answers it once the current answer ends. */
   waiting?: boolean
   readOnly?: boolean
-  /** flowgate.v02test.0025: the ⋯ checkpoint menu is offered (context setting 체크포인트 사용). */
+  /** the ⋯ checkpoint menu is offered (context setting Use checkpoints). */
   canCheckpoint?: boolean
   /** This message's checkpoint kind when it is the chat's checkpoint, else null. */
   checkpointKind?: CheckpointKind | null
   checkpointBusy?: boolean
   myParticipantKey?: string | null
   /**
-   * flowgate.v02test.0157 F157-4: this message may draw the card kind choice row of its marker — the timeline's latest
+   * this message may draw the card kind choice row of its marker — the timeline's latest
    * AI answer with no person's message after it, nothing running, the row not closed yet (ConversationTimeline decides).
    */
   kindChoice?: boolean
@@ -165,7 +188,7 @@ const emit = defineEmits<{
   mutate: [seq: number, body: string | null, done: (ok: boolean, error?: string) => void, version: number]
   retry: []
   checkpoint: [seq: number | null, kind?: CheckpointKind]
-  /** F157-4: the kind choice row is done (그대로, a switch made, or the card already had that kind); it is not drawn again. */
+  /** the kind choice row is done (Keep as is, a switch made, or the card already had that kind); it is not drawn again. */
   'kind-choice-close': []
 }>()
 
@@ -178,6 +201,147 @@ const editText = ref('')
 const mutating = ref(false)
 const mutationError = ref('')
 const canMutate = computed(() => !props.readOnly && !props.pending && !props.turn.deletedAt && props.turn.seq > 0 && props.turn.speaker === 'user' && !!props.myParticipantKey && props.turn.participantKey === props.myParticipantKey)
+const editInput = ref<HTMLTextAreaElement | null>(null)
+function startEdit(): void {
+  editingVersion.value = props.turn.messageVersion ?? 1
+  editText.value = props.turn.body
+  mutationError.value = ''
+  deleting.value = false
+  editing.value = true
+}
+function startDelete(): void {
+  editingVersion.value = props.turn.messageVersion ?? 1
+  mutationError.value = ''
+  editing.value = false
+  deleting.value = true
+}
+function cancelMutation(): void {
+  if (mutating.value) return
+  editing.value = false
+  deleting.value = false
+  mutationError.value = ''
+}
+/** The box grows with its text; the CSS min (6 rows) and max (half the screen) bound it, past the max it scrolls. */
+function fitEditInput(): void {
+  const el = editInput.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+}
+/** Esc cancels (an edit or a deletion); Ctrl/⌘+Enter saves an edit. Never while an IME composes. */
+function onEditKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelMutation()
+    return
+  }
+  if (editing.value && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault()
+    event.stopPropagation()
+    if (editText.value.trim()) saveMutation()
+  }
+}
+// Opening the edit puts the caret at the end of the text, the box already sized to it.
+watch(editing, async (on) => {
+  if (!on) return
+  await nextTick()
+  const el = editInput.value
+  if (!el) return
+  fitEditInput()
+  el.focus()
+  el.setSelectionRange(el.value.length, el.value.length)
+})
+// Opening a deletion puts the focus on Cancel so Esc closes it and a stray Enter does not delete.
+const editBox = ref<HTMLElement | null>(null)
+/** A popup layer that keeps the Esc pressed in it or on its open trigger: a dialog, a modal, a menu, a list. */
+const ESC_LAYER = '[role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]'
+/**
+ * This message is on screen: still in the page, and neither it nor a parent is hidden (the Dock pane of a tab not shown
+ * is `display: none` by v-show, so a chat behind the File tab keeps its deletion open but never takes an Esc).
+ */
+function shownOnScreen(element: Element | null): boolean {
+  if (!element?.isConnected || element.closest('[hidden], [inert]')) return false
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false
+  }
+  return true
+}
+/**
+ * The focused element is the trigger of a popup that is open (another message's ⋯, the chat list, a model picker, ⚙):
+ * that popup closes on this Esc. A button that only unfolds content in place (a command's details, a file preview) has
+ * `aria-expanded` too but opens no popup, so it is not one.
+ */
+function opensPopup(element: Element): boolean {
+  if (element.getAttribute('aria-expanded') !== 'true') return false
+  const popup = element.getAttribute('aria-haspopup')
+  if (popup && popup !== 'false') return true
+  const controls = element.getAttribute('aria-controls')
+  const controlled = controls ? document.getElementById(controls) : null
+  if (controlled) return controlled.matches(ESC_LAYER)
+  return !!element.parentElement?.querySelector(ESC_LAYER)
+}
+/** Another layer owns an Esc pressed on `element`: a dialog / menu / list the box is not in, or an open popup's trigger. */
+function escOwnedElsewhere(element: Element): boolean {
+  const layer = element.closest(ESC_LAYER)
+  if (layer && !layer.contains(editBox.value)) return true
+  return opensPopup(element)
+}
+/** An Esc this open deletion may take: not while an IME composes, not one already handled, never while not shown. */
+function deletionEscape(event: KeyboardEvent): boolean {
+  return deleting.value && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && shownOnScreen(rootEl.value)
+}
+function closeDeletionOn(event: KeyboardEvent): void {
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  cancelMutation()
+}
+/**
+ * With the focus nowhere (BODY, right after the ⋯ menu closed) no element of the chat gets
+ * the press, so the window takes it in the capture phase, before every document Esc (notifications, popovers, the mobile
+ * back): only the deletion closes, and nothing is deleted. A press on a focused element is left to onDeleteEscapeInChat.
+ */
+function onDeleteEscapeUnfocused(event: KeyboardEvent): void {
+  if (!deletionEscape(event)) return
+  const target = event.target
+  if (target instanceof Element && target !== document.body && target !== document.documentElement) return
+  closeDeletionOn(event)
+}
+/**
+ * With the focus elsewhere in the chat (a command's details, the composer, another message's button) the press goes to the
+ * focused element first: one that has its own Esc keeps it (another message's edit box cancels its edit, the title input
+ * reverts — they stop the press or mark it handled). Otherwise it reaches the chat panel, where the deletion closes and
+ * the press stops before the panel's window or the document see it. A press outside the chat (the File tool's search,
+ * the canvas) belongs to that screen and never reaches here.
+ */
+function onDeleteEscapeInChat(event: KeyboardEvent): void {
+  if (!deletionEscape(event)) return
+  const target = event.target instanceof Element ? event.target : null
+  if (!target || escOwnedElsewhere(target)) return
+  closeDeletionOn(event)
+}
+/** The chat panel this message is in (a message shown alone: the message itself). */
+let escapeScope: HTMLElement | null = null
+function listenDeleteEscape(on: boolean): void {
+  if (on) {
+    window.addEventListener('keydown', onDeleteEscapeUnfocused, true)
+    escapeScope = rootEl.value?.closest<HTMLElement>('.conv-panel') ?? rootEl.value
+    escapeScope?.addEventListener('keydown', onDeleteEscapeInChat)
+    return
+  }
+  window.removeEventListener('keydown', onDeleteEscapeUnfocused, true)
+  escapeScope?.removeEventListener('keydown', onDeleteEscapeInChat)
+  escapeScope = null
+}
+watch(deleting, async (on) => {
+  listenDeleteEscape(false)
+  if (!on) return
+  listenDeleteEscape(true)
+  await nextTick()
+  editBox.value?.querySelector<HTMLElement>('[data-test="tl-mutate-cancel"]')?.focus()
+})
+onBeforeUnmount(() => listenDeleteEscape(false))
 function saveMutation(): void {
   if (!canMutate.value || mutating.value) return
   mutating.value = true
@@ -207,7 +371,7 @@ const rootEl = ref<HTMLElement | null>(null)
 // the run result window's renderer (GFM tables, a copy button per code block), made once per
 // message as in that window. The computed caches the parse: it runs again only when the body or the language (the
 // code copy label) changes.
-// v02test.0074: an `fg-attachment:` link is drawn as a file chip instead of going through the safe link rule (which
+// an `fg-attachment:` link is drawn as a file chip instead of going through the safe link rule (which
 // would leave only its text). The state of each file comes from the turn (`attachmentLinks`), read at each parse.
 const chipLabels = (): AttachmentChipLabels => ({
   deleted: t('gui.conversation.message.file.deleted'),
@@ -223,8 +387,8 @@ const renderMarkdown = createMarkdownRenderer({
     return key ? attachmentChipHtml(attachmentChipOf(key, text, props.turn.attachmentLinks), chipLabels()) : null
   },
 })
-// flowgate.v02test.0157 F157-4: the answer's `<!--fg-kind-choice …-->` line is never drawn (kindChoice.ts). In its place,
-// at the end of the answer, the row 📄요구사항 · 🐞버그 · 그대로 — only while the timeline allows it here (`kindChoice`) and
+// the answer's `<!--fg-kind-choice …-->` line is never drawn (kindChoice.ts). In its place,
+// at the end of the answer, the row 📄Requirement · 🐞Bug · Keep as is — only while the timeline allows it here (`kindChoice`) and
 // the container's host says the card may switch now (the Inspector badge's rule). Its buttons carry `data-fg-action`
 // like the file chips and are handled by the same delegated click (onBodyClick).
 const kindMarker = computed(() => (isUser.value ? null : parseKindChoice(props.turn.body)))
@@ -288,7 +452,7 @@ const html = computed(() => {
 })
 
 /**
- * A button of the row. 그대로 closes it. 📄요구사항 / 🐞버그 switch the card's kind only (the body is never rewritten,
+ * A button of the row. Keep as is closes it. 📄Requirement / 🐞Bug switch the card's kind only (the body is never rewritten,
  * the AI is not called); a card that already has that kind is not switched, the row just closes. A refusal shows the
  * server's code in the panel's notice and asks the host again whether the row still applies.
  */
@@ -452,7 +616,7 @@ async function onBodyClick(event: MouseEvent): Promise<void> {
 <style scoped src="./timelineMessage.css"></style>
 
 <style>
-/* F91: no hover on touch, so the code copy button is always shown. F91-13: 18px header, 44px ::after touch areas. */
+/* no hover on touch, so the code copy button is always shown. 18px header, 44px ::after touch areas. */
 html[data-device]:not([data-device='desktop']) .tl-md .code-copy-btn {
   opacity: 1;
 }

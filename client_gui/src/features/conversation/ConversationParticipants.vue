@@ -121,9 +121,8 @@ let opener: HTMLElement | null = null
 let observer: ResizeObserver | null = null
 
 function kindLabel(p: ConversationParticipant): string {
-  if (p.kind === 'user' || p.kind === 'ai') return t(`gui.conversation.participants.${p.kind}`)
-  // FlowGate's own turns (the chat commit result).
-  return p.kind === 'system' ? t('gui.conversation.message.system') : p.kind
+  // FlowGate's own turns (system:*) are not participants; the server leaves them out.
+  return p.kind === 'user' || p.kind === 'ai' ? t(`gui.conversation.participants.${p.kind}`) : p.kind
 }
 
 function description(p: ConversationParticipant): string {
@@ -160,7 +159,7 @@ function fit(): void {
   })
   const row = rootEl.value!.getBoundingClientRect()
   const panelBottom = rootEl.value!.closest('.conv-panel')?.getBoundingClientRect().bottom ?? window.innerHeight
-  // F160-3: measured in viewport px; the list's max-height is px of the chat, which the Designer font size zooms.
+  // measured in viewport px; the list's max-height is px of the chat, which the Designer font size zooms.
   const zoom = zoomOf(rootEl.value)
   listMaxHeight.value = Math.max(0, Math.min(280, (window.innerHeight - row.bottom - 8) / zoom, (panelBottom - row.bottom - 8) / zoom))
 }

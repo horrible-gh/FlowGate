@@ -66,7 +66,7 @@ describe('Selection with the structure edits of an editable draft', () => {
     expect(canvasAttr(w, 'data-selected-edge-id')).toBe('')
   })
 
-  it('select all while an Edge is selected ends the Edge selection; Delete then removes no Edge', async () => {
+  it('select all while an Edge is selected ends Edge selection; Delete removes the selected cards together', async () => {
     const w = await mountDraft()
     clickEdge('ge_ab')
     await settle(4)
@@ -78,13 +78,18 @@ describe('Selection with the structure edits of an editable draft', () => {
     expect(flowOf().findEdge('ge_ab')?.data?.selected).not.toBe(true)
     expect(selectedState(center, w)).toEqual({ ids: ['gn_a', 'gn_b'], single: null, inspector: null, cards: ['gn_a', 'gn_b'] })
 
-    // Only the two cards are selected for Delete, and a Selection of several is not removed.
+    // Multi-delete removes the two selected cards and their incident edge in a single undo entry.
     pressKey(w, 'Delete')
     pressKey(w, 'Backspace')
     await settle(4)
-    expect(shownGraph(center).edges.map((e) => e.id)).toEqual(['ge_ab'])
-    expect(shownIds(center)).toEqual(['gn_a', 'gn_b'])
-    expect(selectedState(center, w).cards).toEqual(['gn_a', 'gn_b'])
+    expect(shownGraph(center).edges.map((e) => e.id)).toEqual([])
+    expect(shownIds(center)).toEqual([])
+    expect(selectedState(center, w).cards).toEqual([])
+    expect(center.undoEdit('f1')).toBe(true)
+    await settle(4)
+    expect(shownIds(center).sort()).toEqual(['gn_a', 'gn_b'])
+    expect(shownGraph(center).edges.map((e) => [e.source, e.target])).toEqual([['gn_a', 'gn_b']])
+    expect(center.undoEdit('f1')).toBe(false)
   })
 
   it('an undone add takes the new card out of the Selection: the card left is the single selection again', async () => {

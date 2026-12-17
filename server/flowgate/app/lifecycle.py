@@ -173,6 +173,15 @@ def register_server_instance():
         logger.warning(f"[startup] server instance registration failed: {exc}")
 
 
+def start_ai_run_ports():
+    try:
+        from flowgate.flow.graph.run import integration
+
+        integration.register_ai_run_ports()
+    except Exception as exc:
+        logger.warning(f"[startup] AI run port registration failed: {exc}")
+
+
 def recover_git_sessions():
     """Recover Self-check ownership before Git session recovery.
 
@@ -193,6 +202,12 @@ def recover_git_sessions():
     except Exception as exc:
         logger.warning(f"[startup] git session recovery failed: {exc}")
     try:
+        from flowgate.delivery.gate.merge import resolver_continue
+
+        resolver_continue.recover()     # Resume pending conflict resolutions after a restart.
+    except Exception as exc:
+        logger.warning(f"[startup] resolver continuation recovery failed: {exc}")
+    try:
         from flowgate.delivery.report.self_check import queue as tr_self_check_queue
 
         if tr_self_check_queue.autostart_enabled():
@@ -202,7 +217,7 @@ def recover_git_sessions():
     try:
         from flowgate.card_commands import engine as command_cards
 
-        command_cards.cancel_left_requests()    # F127-8: before the queue starts, so none starts again
+        command_cards.cancel_left_requests()    # before the queue starts, so none starts again
     except Exception as exc:
         logger.warning(f"[startup] command card request cancel failed: {exc}")
     try:
@@ -210,7 +225,7 @@ def recover_git_sessions():
         from flowgate.infra.process import command_queue
 
         if tr_self_check_queue.autostart_enabled():
-            command_queue.start()           # F127-5: requests queued across the restart run again
+            command_queue.start()           # requests queued across the restart run again
     except Exception as exc:
         logger.warning(f"[startup] command queue start failed: {exc}")
 
@@ -535,8 +550,10 @@ def _repair_graph_drafts_in_background():
     1. A draft that lost a card the run has opened since (``draft_restore.restore_all``: the card goes back into the
        draft, e.g. the earlier change, whose every save was refused).
     2. A bug / requirement Flow without its start card (``root_start.ensure_all``: e.g. the earlier change,
-       flowgate.tr-update.0001, the earlier change); the cards already placed stay, no edge is made.
-    Both are idempotent: a later boot finds nothing to do."""
+       flowgate.tr-update.0001); the cards already placed stay, no edge is made.
+    3. a card's blank report draft a retry / restart left on no line (``lines.retire_orphan_drafts_all``) is
+       superseded by the report its line shows.
+    All are idempotent: a later boot finds nothing to do."""
     try:
         from flowgate.flow.graph.run.recovery import draft_restore
         fixed = draft_restore.restore_all()
@@ -551,6 +568,16 @@ def _repair_graph_drafts_in_background():
             logger.info(f"[startup] start cards placed: {placed}")
     except Exception as exc:
         logger.warning(f"[startup] start card placement failed: {exc}")
+    try:
+        from flowgate.flow.card.documents import lines
+        failed: list[str] = []
+        retired = lines.retire_orphan_drafts_all(failed)
+        if retired:
+            logger.info(f"[startup] orphan report drafts superseded: {retired}")
+        if failed:
+            logger.warning(f"[startup] orphan report draft cleanup failed for flows: {failed}")
+    except Exception as exc:
+        logger.warning(f"[startup] orphan report draft cleanup failed: {exc}")
 
 
 def repair_graph_drafts():
@@ -576,7 +603,7 @@ def _recover_report_reruns_in_background():
 
 
 def recover_report_reruns():
-    """F172-9, after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
+    """after the Graph execution recovery: a review AI's rejection of a one-stage TEST card's report consumed
     before the process ended runs its test again (``report_rerun.recover``) on its own daemon thread, since each card
     takes its Flow's exclusive Stop gate (never holds the lifespan)."""
     try:
@@ -616,6 +643,7 @@ def run_all():
     src_layout_migration.run()
     preload_singletons()
     migrate_rbac_0090()
+    start_ai_run_ports()             # before any recovery that can start the resolver continuation loop
     recover_ai_invoke_leases()
     start_scratch_sweeps()           # AI-run -> Token -> purge, never awaited here
     register_server_instance()
@@ -641,7 +669,7 @@ def run_all():
         recover_graph_executions()
     except Exception as exc:
         logger.warning(f"[startup] graph execution recovery failed: {exc}")
-    recover_report_reruns()          # F172-9: after the Graph recovery, off the lifespan
+    recover_report_reruns()          # after the Graph recovery, off the lifespan
     repair_graph_drafts()            # after the Graph recovery, off the lifespan
     start_remote_ai_supervisor()     # after the Graph recovery it may resume
     encrypt_ai_provider_keys()

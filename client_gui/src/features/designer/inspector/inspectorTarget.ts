@@ -46,7 +46,7 @@ export const INSPECTOR_OWNERSHIPS = ['unassigned', 'v01', 'graph', 'conflict'] a
 export type InspectorCardDocument = FlowGraphCardDocument
 
 /**
- * v02gui.0029: a card before a 확인 card that came through with its review count spent — approved without passing a
+ * a card before a Confirm card that came through with its review count spent — approved without passing a
  * review (the node run's `review_exhaustion_approval`, as the server sends it).
  */
 export interface InspectorExhaustedCard {
@@ -72,7 +72,7 @@ export interface InspectorTarget {
   /** The live document bound to the Node, or null. */
   readonly docId: string | null
   /**
-   * flowgate.v02test.0077: the card's display ids (`F74-1`, `flowgate.v02test.F74-1`); absent while it has no number
+   * the card's display ids (`F74-1`, `flowgate.v02test.F74-1`); absent while it has no number
    * (an older server, a card not saved yet). The header shows and copies it.
    */
   readonly cardRef?: FlowCardRef
@@ -88,7 +88,7 @@ export interface InspectorTarget {
   readonly slot: FlowGraphNodeSlot | null
   readonly nodeRun: FlowGraphNodeRun | null
   /**
-   * the card's document lines as the server keeps them (the earlier implementation — made when the card
+   * the card's document lines as the server keeps them (made when the card
    * is placed), in its order; empty on a Node without them (a document / sequence Node).
    */
   readonly cardDocuments: readonly InspectorCardDocument[]
@@ -98,7 +98,7 @@ export interface InspectorTarget {
   readonly commands?: import('@/features/project/types').FlowCardCommandsSummary | null
   /**
    * the Graph card's own document type (its definition), whatever document its run bound
-   * (a 조사 card stays N with its NR result); null on a Node without a definition.
+   * (a Investigation card stays N with its NR result); null on a Node without a definition.
    */
   readonly cardDocType: string | null
   readonly rootBound: boolean
@@ -115,11 +115,11 @@ export interface InspectorTarget {
   readonly settingsContext?: { readonly run_id: string | null; readonly graph_revision_no: number | null; readonly draft_version: number | null }
   /**
    * `run` while the Flow's Graph run is running, paused or stopping — its structure and card
-   * settings cannot change (the Center session's run lock); the earlier implementation: `unknown` while the run's status is not
+   * settings cannot change (the Center session's run lock); `unknown` while the run's status is not
    * confirmed (being read, or the read failed). Absent / null = not locked.
    */
   readonly editLock?: 'run' | 'unknown' | 'archived' | null
-  /** flowgate.v02.0105 T#2 (B-6): the server confirmed the user may approve the Flow's cards. Absent = no [승인]. */
+  /** the server confirmed the user may approve the Flow's cards. Absent = no [승인]. */
   readonly canApprove?: boolean
   /** the card's own title state as shown (its version), or null / absent (none). */
   readonly titleState?: FlowGraphTitleState | null
@@ -128,7 +128,7 @@ export interface InspectorTarget {
   /** why it may not — the card runs (an open edit then closes with the lock note). */
   readonly titleLock?: 'running' | null
   /**
-   * v02gui.0029: on a 확인 card (gate), the cards before it (every ancestor along execution edges, in the Graph's order)
+   * on a Confirm card (gate), the cards before it (every ancestor along execution edges, in the Graph's order)
    * approved after their review count ran out; empty / absent on any other card or when there is none.
    */
   readonly exhaustedUpstream?: readonly InspectorExhaustedCard[]
@@ -152,8 +152,23 @@ export function inspectorReadOnly(ownership: string | null | undefined, viewMode
 }
 
 /**
+ * The read-only reason a card's own work keeps in the selected view, or null when it stays open. A card's commands,
+ * cases, results, evidence and runs are the card's own, not the revision's, and the server takes them in any view, so a
+ * revision view stays open when it shows the Flow's latest revision (`viewsLatest`: confirmed and not run yet, a run
+ * that stopped at this card, a run that ended) or the revision the Flow's Graph run goes on with (`editLock` `run`).
+ * An archived Flow, an ownership conflict and a past revision (or one not known to be the latest) stay locked.
+ */
+export function inspectorCardWorkReadOnly<R extends string>(
+  target: { readonly readOnly: R | null; readonly editLock?: string | null; readonly viewsLatest?: boolean } | null | undefined,
+): R | null {
+  if (!target?.readOnly) return null
+  if (target.readOnly !== 'revision') return target.readOnly
+  return target.viewsLatest === true || target.editLock === 'run' ? null : target.readOnly
+}
+
+/**
  * what the settings tab holds for a Node, by the kinds the server keeps card settings
- * by (T#2 `fields.card_kind`): run (조사 · 작업 · 설계 · Custom), test, requirement, check.
+ * by (`fields.card_kind`): run (investigation · work · design · Custom), test, requirement, check.
  * and plan: a Graph work plan (WP) card keeps the plan settings (the AI pre-instruction writing
  * switch and the run block, values only).
  */
@@ -204,7 +219,7 @@ export function inspectorCardNodeKey(target: Pick<InspectorTarget, 'nodeType' | 
 }
 
 /**
- * flowgate.v02.0056 F2-2 — the target with the card lines written from the Inspector ([작성], O3 0009-TR §4-2) that
+ * the target with the card lines written from the Inspector ([작성]) that
  * the Canvas read does not show yet: a written line takes the place of its slot's line while that line has no
  * document (or the card has no line of the slot); a line the read shows with a document stays as read. The same
  * target when nothing changes.
@@ -225,7 +240,7 @@ export function withWrittenCardLines(target: InspectorTarget | null, written: re
 
 const wholeOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 
-/** v02gui.0029: the done cards before `nodeId` (ancestors along execution edges) approved after their review count ran out. */
+/** the done cards before `nodeId` (ancestors along execution edges) approved after their review count ran out. */
 export function exhaustedUpstream(graph: Pick<FlowGraph, 'nodes' | 'edges'>, nodeId: string): InspectorExhaustedCard[] {
   const parents = new Map<string, string[]>()
   for (const edge of graph.edges) {
@@ -303,8 +318,8 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
 }
 
 /**
- * flowgate.v02.0056 F2-1 — the card state of a Graph card with a run (Working · 승인 대기 · 승인됨 …), decided by the
- * one rule the Canvas card uses too (center/graph/cardStateView.ts); null on a gate (✓ 확인 · ✕ 반려 is its own),
+ * the card state of a Graph card with a run (Working · Awaiting approval · Approved …), decided by the
+ * one rule the Canvas card uses too (center/graph/cardStateView.ts); null on a gate (✓ Confirm · ✕ Reject is its own),
  * a card not saved yet, a Node without a definition or without a run.
  */
 export function inspectorCardState(target: Pick<InspectorTarget, 'nodeType' | 'nodeId' | 'nodeRun'> & Partial<Pick<InspectorTarget, 'docReviewStatus' | 'cardDocuments'>> | null): CardStateView | null {
@@ -313,7 +328,7 @@ export function inspectorCardState(target: Pick<InspectorTarget, 'nodeType' | 'n
   return cardStateView(target.nodeRun, target.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? target.docReviewStatus)
 }
 
-/** flowgate.v02.0056 F2-1 — how a refused [승인] is worded and handled (the Canvas' grouping, cardStateView.ts). */
+/** how a refused [승인] is worded and handled (the Canvas' grouping, cardStateView.ts). */
 export function inspectorApprovalFailure(code: string | null, status: number | null, network: boolean): CardApprovalFailureView {
   return cardApprovalFailureView(code, status, network)
 }

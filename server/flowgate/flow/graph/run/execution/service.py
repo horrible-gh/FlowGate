@@ -24,7 +24,8 @@ def register():
     graph_execution_hooks.register(lambda action, *args, **kwargs: _ACTIONS[action](*args, **kwargs))
     result_merge.install()      # every session close of a group reaches its Graph integrations
     from flowgate.flow.graph.ports import graph_source_hooks
-    graph_source_hooks.register(workspace.source_root, workspace.mutation, fencing.require_token)
+    graph_source_hooks.register(workspace.source_root, workspace.mutation, fencing.require_token,
+                                workspace.prepare_attempt)
 
 
 def request_write(job):
@@ -214,7 +215,7 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
 
 
 def _loop_baseline(baseline: dict, loop: dict) -> dict:
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): a loop built for a result writer's answered questions (``fields.answer_rework``)
+    """a loop built for a result writer's answered questions (``fields.answer_rework``)
     starts with the writer's rework (``starts_with_rework``) even on a document no review rejected; that first rework is
     no review round (the loop counts review hops)."""
     if loop.get("answer_rework") and loop.get("rework_provider_id"):
@@ -296,7 +297,7 @@ def reopen_due(flow_id) -> bool:
         if not rows:
             return False
         ctx = run_apply.load_context(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), None, [])
-        # F134: a node in review is replaced only to run a rejected server report's test again (``report_rerun``)
+        # A node in review is replaced only to run a rejected server report's test again (``report_rerun``)
         return any(node_dispatch.report_rerun(ctx, r) if r["status"] == "review"
                    else node_dispatch.redispatch_kind(ctx, r) == node_dispatch.REOPEN for r in rows)
     except Exception:  # noqa: BLE001
@@ -306,12 +307,12 @@ def reopen_due(flow_id) -> bool:
 
 @contextlib.contextmanager
 def command_fence(flow_id):
-    """flowgate.v02.0113 T#3 (T §4.5): an explicit command's entry, outside its Flow guard. When the command would
+    """An explicit command's entry, outside its Flow guard. When the command would
     replace an attempt (``reopen_due``), the Flow's Stop gate is taken exclusively first — the lock order every
     attempt replacement keeps (gate, then Flow guard; Stop): every side effect of the old attempt
     in flight (under the gate's shared hold) ends before the replacement commits, and none starts across it. A thread
     already inside a shared hold of the Flow takes no fence (its command replaces nothing). Yields whether it fenced."""
-    # F146: also when the run would put a started card back to pending for its next definition (``release_due``).
+    # Also when the run would put a started card back to pending for its next definition (``release_due``).
     if fencing._held().get(flow_id) or not (reopen_due(flow_id) or _revision().release_due(flow_id)):
         yield False
         return
@@ -322,7 +323,7 @@ def command_fence(flow_id):
 def _reopen_refusal(ctx, row, attempt_id, *, automatic=False, rerun=False):
     """Why the node's attempt is not replaced now (judged again inside the command's guard, T §4.5), or None.
 
-    F134 ``rerun``: the node is in review on a rejected server report and its test is run again
+    ``rerun``: the node is in review on a rejected server report and its test is run again
     (``node_dispatch.report_rerun``, judged again here). The report it replaces is no refusal; a result being merged
     (``integrating``) or a completion still to be bound is."""
     from flowgate.flow.graph.ports import card_settings_ports
@@ -365,7 +366,7 @@ def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
     ``stage_reinterpret``: its documents stay the card's); an unchanged wait is never replaced. The
     replacement is judged again here (T §4.5): the fence
     held, the current stage assignment, Hold, Time Machine, no result (a lost registration binds first), no execution
-    or AI working. A node in review is never reopened (its result stays) — but for F134 ``rerun``: a TEST card in
+    or AI working. A node in review is never reopened (its result stays) — but for ``rerun``: a TEST card in
     review whose server report was rejected (nobody can rewrite that report) is replaced the same way, invalidated as
     ``report_rerun`` (its scenario and report stay the card's): the new attempt reuses the approved scenario, runs the
     test again and its review judges the new report. Late contacts of the old attempt find it
@@ -407,7 +408,7 @@ def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
 
 
 def answer_rework_only(exec_id):
-    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): the loop execution ``exec_id`` was requested as a writer's answer rework on a
+    """the loop execution ``exec_id`` was requested as a writer's answer rework on a
     card with no review (``fields.answer_rework_loop``): its gate ends it passed after the rework, never a review.
     Read from the execution's own request, whatever its status; False when it cannot tell."""
     if not exec_id:
@@ -557,7 +558,7 @@ def _finish_owned(run):
 
 
 def finish(run):
-    """The execution's ledger end (``terminal.cleanup``). the earlier implementation: only an end owned to its close — the launcher held the
+    """The execution's ledger end (``terminal.cleanup``). Only an end owned to its close — the launcher held the
     lease (or cancelled its own request), the ledger took the end, the attempt is not invalidated, the run is not
     stopping and no Stop / recovery settled the execution first — is marked ``graph_end_owned``; the finalize hands
     nothing else on and settles nothing after it (``finalize._finalize_run``). An owned end the finalize hands on to
@@ -688,7 +689,7 @@ def heartbeat(ai_run_id):
         raise
 
 
-# v02test.0021: a start refused ``git_busy`` (the group's worktree held by another provision job, a branch merge or a
+# a start refused ``git_busy`` (the group's worktree held by another provision job, a branch merge or a
 # gate end cleanup) keeps its request, but only a later settle replays it (``scheduling.queue_requests``) and nothing
 # settles when that holder lets the group go -- the run stayed ``running`` with nothing moving. So the refusal asks for
 # the settle itself, after a growing delay; a request still refused after the last one fails as a broken workspace does
@@ -754,7 +755,7 @@ def _retry_busy(exec_id, provision_error=None):
     timer.start()
 
 
-# F95: a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
+# a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
 # the run and is still writing its answer, or a chat call woken by the run's stop that ran a card again) keeps its
 # request as before, but that chat's end settles nothing either: the card waited until something else settled the
 # Flow (a run read, another card's end). So the refusal asks for the settle itself every LEASE_RETRY_DELAY seconds,
@@ -823,7 +824,7 @@ def start_failed(exec_id, error=None):
     if isinstance(detail, dict) and detail.get("reason") == "worktree_failed":
         return True  # Workspace preparation already invalidated/reset the node.
     if isinstance(detail, dict) and detail.get("code") == "run_in_progress":
-        _retry_lease(exec_id)  # F95: nothing settles when the holder (e.g. a chat call) lets the lease go
+        _retry_lease(exec_id)  # nothing settles when the holder (e.g. a chat call) lets the lease go
         return True  # Admission is busy; keep the durable request, including duplicate launches.
     row = ledger.get(exec_id)
     if not row or row["status"] != "requested":
@@ -963,9 +964,9 @@ def recover():
 
     _close_unowned_requests(started_before=ai_invoke_service.startup_recovery_started_at())
 
-    # Outside all Flow guards and DB transactions. the earlier implementation: invalidated and integrated (ended) attempts' trees.
+    # Outside all Flow guards and DB transactions. Invalidated and integrated (ended) attempts' trees.
     workspace.cleanup_finished()
-    # F116-3: a run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
+    # A run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
     from flowgate.flow.graph.run.execution import lines
     lines.recover()
 
@@ -1268,7 +1269,7 @@ def _settle():
 
 
 def execution_wire(run_id, flow_id, attempt_id=None):
-    """The execution counts of a run read (``scheduling.wire``); F116-3: the run read itself (no attempt) also tells
+    """The execution counts of a run read (``scheduling.wire``); the run read itself (no attempt) also tells
     the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
     out = scheduling.wire(run_id, flow_id, attempt_id)
     if attempt_id is None:
@@ -1288,7 +1289,7 @@ def _command_card_wire(flow_id, node_key):
 
 
 _ACTIONS = {
-    # F116-4: the join card's opening (its merge requested) and the line documents it hands the next card
+    # The join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
     "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
     "manual_git_blocker": manual_git_blocker,
@@ -1298,16 +1299,19 @@ _ACTIONS = {
     "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
-    # F57 ⓪ rule 1: a no-review card's answer rework loop (its gate stops it passed after the rework)
+    # a no-review card's answer rework loop (its gate stops it passed after the rework)
     "answer_rework_only": answer_rework_only,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,
     "reopen_attempt": reopen_attempt, "command_fence": command_fence,
-    # F146: the draft confirmation's started cards that go back to pending instead of refusing it (``revision``).
+    # The draft confirmation's started cards that go back to pending instead of refusing it (``revision``).
     "definition_releases": lambda flow_id, nodes, edges: _revision().definition_releases(flow_id, nodes, edges),
     "release_cards": lambda flow_id, project_id, keys, actor, jobs: _revision().release_cards(
         flow_id, project_id, keys, actor, jobs),
+    # an idle run's draft save adoption — its read only check, with the cards it would put back to pending
+    # (``confirm.adopt_saved_draft``).
+    "draft_adoption_releases": lambda group: _revision().draft_adoption_releases(group),
     # an explicit command requests a card's spent result review again (``run_service``).
     "rerequest_review": command.rerequest_review,
     "launch": launch, "finish": finish, "transition": transition, "heartbeat": heartbeat,
@@ -1323,12 +1327,12 @@ _ACTIONS = {
     "approval_wakes": command.approval_wakes, "wake_approval": command.wake_approval,
     "defer_done": result_merge.defer_done, "integration_waiting": result_merge.integration_waiting,
     "integration_wire": result_merge.integration_wire, "retry_integrations": result_merge.retry_integrations,
-    # v02gui.0015 T2: the earlier attempts' uncommitted changes the node's attempt did not take (the run read).
+    # the earlier attempts' uncommitted changes the node's attempt did not take (the run read).
     "uncarried_wire": workspace.uncarried_wire,
     "hold_command": result_merge.hold_command, "propagation_held": result_merge.propagation_held,
     # the Flow's held node keys, never opened (``run_apply.read_run_state`` -> ``RunState.held``).
     "held_nodes": lambda flow_id: _discard().not_openable(flow_id),
-    # F137: the Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
+    # The Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
     "discarded_nodes": lambda flow_id: _discard().discarded(flow_id),
     # gates waiting for a round split after an abandoned recovery, never opened either (not a Hold).
     "opening_held": lambda flow_id: _settle().opening_held(flow_id),

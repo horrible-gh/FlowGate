@@ -24,7 +24,7 @@
 <script setup lang="ts">
 // FileTree: turns the (already filtered) node set
 // into depth-ordered rows and assembles FolderRow / FileRow. Which nodes are visible is
-// decided by the container (전체 / 변경됨 / 찾기); expansion is passed in as data.
+// decided by the container (All / Changed / Find); expansion is passed in as data.
 import { computed } from 'vue'
 import type { FlowFileNode } from '@/features/project'
 import FolderRow from './FolderRow.vue'

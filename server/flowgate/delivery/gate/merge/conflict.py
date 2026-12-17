@@ -60,7 +60,7 @@ from flowgate.delivery.gate.merge.conflict_state import (  # noqa: F401 (re-expo
 )
 
 
-# flowgate.v02test.0068: one side rewrote the function the other side added lines to. The kept
+# One side rewrote the function the other side added lines to. The kept
 # side then carries those lines somewhere else in the file, or in a reworded form, and the
 # in-place evidence above can never see them. A dropped line is "carried" only by a line of the
 # SUBMITTED file at least this similar (an exact copy included) - stricter than the in-place
@@ -68,7 +68,7 @@ from flowgate.delivery.gate.merge.conflict_state import (  # noqa: F401 (re-expo
 _SUPERSEDE_CARRIED_LINE_MIN_RATIO = 0.7
 
 
-# ── the earlier implementation: line endings of conflict files ────────────────────────────────────
+# ── line endings of conflict files ────────────────────────────────────
 #
 # merge 98 wrote its six resolved files through `Path.write_text`, which on the
 # Windows server turns every "\n" into "\r\n": the LF i18n files and two LF server files
@@ -168,7 +168,7 @@ def _eol_normalized_merge(root: Path, path: str) -> Optional[tuple[int, bytes]]:
 def _conflict_text(root: Path, path: str, session: Optional[dict]) -> str:
     """The text a conflict window works on for ``path``: the worktree file — or, for a path the Graph Time Machine
     parked and still unmerged, its three stages merged in memory (ours = the current content, base = the reflection's
-    after, theirs = its before; zdiff3 markers). The worktree file itself is not written (F99-4)."""
+    after, theirs = its before; zdiff3 markers). The worktree file itself is not written."""
     from flowgate.delivery.gate.merge import review as _gs
     try:
         current = (root / path).read_text(encoding="utf-8", errors="replace")
@@ -203,7 +203,7 @@ def commit_tr_conflict(
     """Commit a resolved TR conflict — the second press, and the reason there is one.
 
     A merge conflict may finish itself: both sides were written by people, "keep both" is
-    close to the whole question, and a person still presses [병합] at the end. A revert is
+    close to the whole question, and a person still presses [Merge] at the end. A revert is
     not symmetric. One side says "remove what this TR did" and the other is every change
     that landed on top of it, so a resolver in a hurry — or an AI that is confidently
     wrong — can hand back a file with no conflict markers in it that undid half the TR.
@@ -215,7 +215,7 @@ def commit_tr_conflict(
     this is what they press. Returns the new commit and the session context; the ledger
     writes are the caller's (tr_commit_service owns the ledger, this module owns git).
 
-    0668 T0004: the common review screen's [승인] arrives here with the
+    The common review screen's [Approve] arrives here with the
     ``review_fingerprint`` it showed. Under the lock the fingerprint must still be the
     session's and the live tree must still be the frozen one; otherwise nothing is
     committed, the candidate is re-frozen and ``stale_review`` asks for a fresh look —
@@ -254,7 +254,7 @@ def commit_tr_conflict(
             409, "git_busy", f"another git operation is in progress for '{project_id}'"
         )
     graph_merge = kind == _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE
-    # F99-4: a conflict the Graph Time Machine parked (its context names the operation). Its resolution is
+    # a conflict the Graph Time Machine parked (its context names the operation). Its resolution is
     # committed even when it keeps the tree (the commit is what tells the operation the files are settled), recorded
     # as the card's conflict resolution, and the operation goes on from the session's close notice.
     time_machine = context.get(GRAPH_TIME_MACHINE_KEY) if not graph_merge else None
@@ -297,7 +297,7 @@ def commit_tr_conflict(
                  and not time_machine)
         commit = None
         if time_machine:
-            # F99-4: only the parked paths are committed (a person's staged changes elsewhere stay staged), by the
+            # only the parked paths are committed (a person's staged changes elsewhere stay staged), by the
             # Time Machine's own plumbing: no `git commit`, no `git revert --quit` (REVERT_HEAD is dropped there).
             from flowgate.flow.graph.time_machine import git_revert
             try:
@@ -325,7 +325,7 @@ def commit_tr_conflict(
             head = _gs._run_git(["rev-parse", "HEAD"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
             commit = (head.stdout or "").strip() or None
             if graph_merge and commit:
-                # F99-2: a card's conflict resolution commit gets its reflection before the session closes
+                # a card's conflict resolution commit gets its reflection before the session closes
                 # (the close notice records the same commit as the card's merge; the first record stays).
                 from flowgate.delivery.report.reflection import record as reflection
                 reflection.record_commit(
@@ -367,7 +367,7 @@ def commit_tr_conflict(
 
 
 def _carried_evidence(kept: list[str], dropped: list[str], base: list[str], submitted_lines: list[str]) -> dict:
-    """flowgate.v02test.0068 - does the SUBMITTED FILE still carry ``dropped``'s changes?
+    """Does the SUBMITTED FILE still carry ``dropped``'s changes?
 
     The second way a declaration can hold, tried only after the in-place evidence failed: one
     side rewrote the code the other side added lines to (a function split in two, say), so
@@ -492,7 +492,7 @@ def _supersede_findings(path: str, supersede, violations: list[dict], companions
     return problems, records
 
 def _auto_merged_lines_lost(root: Path, path: str, original: str, submitted: str, side: str) -> list[str]:
-    """flowgate.v02test.0068 - lines of the DROPPED side that git merged cleanly outside the
+    """Lines of the DROPPED side that git merged cleanly outside the
     conflict chunks and that the submitted file no longer has.
 
     A ``supersede`` declaration is checked chunk by chunk, so a submission that is simply the
@@ -546,7 +546,7 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
             "conflict_count": sum(
                 1 for l in content.splitlines() if _gs._CONFLICT_OPEN_RE.match(l)
             ),
-            # F161-2: both | deleted_ours | deleted_theirs; None for a session opened before.
+            # both | deleted_ours | deleted_theirs; None for a session opened before.
             "kind": kinds.get(path),
         })
     kind = _gs.db_git.session_kind(session)
@@ -575,17 +575,17 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
         # session files that differed only in line endings and were already
         # merged on normalised text (apply_eol_separation) — nothing to resolve there.
         "eol_only_paths": list(context.get("eol_only_paths") or []),
-        # F161-2: session files resolved by deleting them.
+        # session files resolved by deleting them.
         "deleted_paths": list(context.get(DELETED_PATHS_KEY) or []),
         # (additive): the last failed abort/cleanup of this
         # session — {trigger, reason (git's last stderr line), returncode, at} — or None.
         "abort_failure": context.get("abort_failure"),
-        # flowgate.v02test.0068 (additive): the last AI resolver attempt that was refused or
+        # The last AI resolver attempt that was refused or
         # ended with conflicts left - {run_id, state, code, path, lines, provider, at} - or None.
         "resolver_attempt": context.get(RESOLVER_ATTEMPT_KEY),
         # The two commits a finalize merge joined, for reading either side's whole file
         # (`/remote/read` with `ref`). None for a TR session, which has no MERGE_HEAD.
-        # flowgate.v02test.0068: an update conflict (base merged INTO the group worktree) has
+        # An update conflict (base merged INTO the group worktree) has
         # them too - ours is the group's HEAD, theirs the pinned base commit.
         "refs": (
             {"ours": baseline.get("base_head"), "theirs": baseline.get("merge_head")}
@@ -610,7 +610,7 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
 
 
 def _delete_session_file(root: Path, path: str, target: Optional[Path]) -> None:
-    """F161-2: ``git rm`` exactly one session file (resolve by deleting it).
+    """``git rm`` exactly one session file (resolve by deleting it).
 
     The session row is turned into the real Git path and handed to Git as a LITERAL
     pathspec (``--literal-pathspecs``, no ``-r``), so ``*``, ``?``, ``[`` or ``:(...)`` in a
@@ -772,7 +772,7 @@ def _apply_conflict_resolution_locked(
         for path in deletions:
             _delete_session_file(root, path, resolve_in_root(root, _real_path(path)))
             _gs.db_git.mark_file_resolved(merge_id, path)
-        # F161-2: ``deleted_paths`` follows the files: a file written again is no longer
+        # ``deleted_paths`` follows the files: a file written again is no longer
         # resolved by deleting it (paths are unique per request, so the two never overlap).
         written = {p for p, *_ in locked_staged}
         if deletions or written:
@@ -827,7 +827,7 @@ def _apply_conflict_resolution_locked(
             session = _gs.db_git.get_session(merge_id)
 
         remaining = _gs.db_git.remaining_conflicts(merge_id)
-        # F161-2: an update (pull of the base) commits as soon as nothing is left, `complete` or not.
+        # an update (pull of the base) commits as soon as nothing is left, `complete` or not.
         is_update = _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GROUP_UPDATE
         if remaining or (not complete and not is_update):
             result = {
@@ -988,7 +988,7 @@ def _record_group_update_resolution(
             restore(root, context)
         else:
             _gs._run_git(["reset", "--hard", "HEAD^1"], cwd=root)
-        # flowgate.v02test.0068: the resolution was accepted and committed, and is undone here.
+        # The resolution was accepted and committed, and is undone here.
         # That used to leave an aborted session and nothing else - the Git run waiting on it
         # could only say "conflict session aborted". Keep why on the session before closing it.
         code = getattr(exc, "code", None) or "group_work_base_record_failed"
@@ -1018,7 +1018,7 @@ def _record_group_update_resolution(
         raise
 
 
-# ── flowgate.v02test.0068: what became of the last AI resolver run, kept on the session ──────────
+# ── What became of the last AI resolver run, kept on the session ──────────
 #
 # A refused submission used to be known only to the run that made it: the run retried until its
 # turns were spent and ended, the session stayed open, and neither the conflict card nor the Git
@@ -1071,11 +1071,16 @@ def resolver_attempt(session: Optional[dict]) -> Optional[dict]:
     return value if isinstance(value, dict) else None
 
 
+def resolver_continuing(session: Optional[dict]) -> Optional[dict]:
+    from flowgate.delivery.gate.merge import resolver_continue
+    return resolver_continue.continuing(session)
+
+
 def resolve_conflicts(
     group_id: Optional[str], merge_id: int, files: list[dict], complete: bool,
     *, resolver_run_id: Optional[str] = None, project_id: Optional[str] = None,
 ) -> dict:
-    """Validate and apply a conflict resolution. flowgate.v02test.0068: an AI run's refused
+    """Validate and apply a conflict resolution. An AI run's refused
     submission is recorded on the session (:func:`note_resolver_rejection`), an accepted one
     removes that record."""
     try:
@@ -1138,7 +1143,7 @@ def _resolve_conflicts_checked(
     submitted_paths = [f.get("path") for f in files or []]
     if len(set(submitted_paths)) != len(submitted_paths):
         raise GitServiceError(422, "invalid_request", "duplicate resolution path")
-    # F161-2: "resolve by deleting" - only for a conflict one side deleted, never with content.
+    # "resolve by deleting" - only for a conflict one side deleted, never with content.
     deletions: list[str] = []
     for f in files or []:
         if not f.get("delete"):
@@ -1253,7 +1258,7 @@ def _resolve_conflicts_checked(
                         for v in violations
                     ],
                 }
-                # flowgate.v02test.0068: a correct one-side resolution was refused here with
+                # A correct one-side resolution was refused here with
                 # nothing but the general hint, and the resolver had to work out by itself that
                 # the same content plus a declaration would pass. Say so when it would.
                 ready_side = violations[0]["side"]
@@ -1267,7 +1272,7 @@ def _resolve_conflicts_checked(
                 ):
                     row["supersede_ready"] = {"side": ready_side}
                 side_dropped.append(row)
-            # flowgate.v02test.0068: an AI run that submits one side's OLD whole file may match
+            # An AI run that submits one side's OLD whole file may match
             # no chunk at all (the text around the chunk differs too), so it was taken for a
             # hand-merged file and accepted - undoing everything git had merged cleanly from the
             # other side. Whatever the chunks resolved to, an AI submission must still carry the

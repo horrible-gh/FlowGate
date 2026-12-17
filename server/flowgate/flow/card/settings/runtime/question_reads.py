@@ -84,7 +84,7 @@ def _json_list(raw) -> list:
 
 
 def answered_requirements(asker_ai_run_id: str) -> frozenset:
-    """v02gui.0015 T3: the ``requires`` of the options the latest answer of each AI question ``asker_ai_run_id`` asked
+    """the ``requires`` of the options the latest answer of each AI question ``asker_ai_run_id`` asked
     selected (``q_service``: an option ``{"id", "label", "requires"}``), e.g. ``{"new_attempt"}``; empty when none.
     Raises on a failed read."""
     rows = get_store()._fetch_all(
@@ -104,7 +104,7 @@ def answered_requirements(asker_ai_run_id: str) -> frozenset:
 
 
 def latest_execution(run_id: str, node_key: str) -> Optional[dict]:
-    """v02gui.0015 T3: ``{attempt_id, exec_id, kind, status, ai_run_id}`` of the latest execution of the node's active
+    """``{attempt_id, exec_id, kind, status, ai_run_id}`` of the latest execution of the node's active
     attempt, or None (no active attempt, no execution, no ledger). Raises on a failed read."""
     attempt_id = run_store.active_attempt_id(run_id, node_key)
     if not attempt_id or not get_store().table_exists("graph_attempt_runs"):
@@ -116,7 +116,7 @@ def latest_execution(run_id: str, node_key: str) -> Optional[dict]:
 
 def record_action_required(flow_id: str, node_key: str, attempt_id: Optional[str], asker_ai_run_id: Optional[str],
                            phase: str, reason: str, next_action: str) -> bool:
-    """v02gui.0015 T3: the ``action_required`` run event (status unchanged, as B-1's) of a step ``action_guard`` held —
+    """the ``action_required`` run event (status unchanged, as B-1's) of a step ``action_guard`` held —
     once per asker run and attempt of the Flow's active run. True when written now. Never raises."""
     try:
         run_row = run_store.active_run(flow_id)
@@ -190,7 +190,7 @@ def mark_question_responder_failed(item_id: int, issued_to: Optional[str], reaso
     )
 
 
-# F57 ⓪: why a question goes to a person with no AI answer attempted (the Q's ``responder_error_message``)
+# why a question goes to a person with no AI answer attempted (the Q's ``responder_error_message``)
 HANDOFF_REASONS = {
     "no_independent_responder": "질문한 AI와 다른 켜진 AI가 없어 자동 답변을 맡길 수 없습니다(설정·인프라 문제: AI를 하나 더 "
                                 "켜거나 카드의 검수 AI를 지정하십시오). 사람의 답을 기다립니다. "

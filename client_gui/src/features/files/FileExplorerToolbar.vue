@@ -52,8 +52,8 @@
 // Designer toolbar: refresh and find only. The v0.1
 // Dashboard explorer's branch/group selector and Git update row are deliberately absent.
 // "찾기" filters the tree already loaded for the Flow (name match), so it needs no API.
-// 0025 T0006 §2/§6: no title text (the Dock tab already says 파일); the default slot holds
-// the container's 전체 / 변경됨 filter on the left of the actions.
+// No title text (the Dock tab already says File); the default slot holds
+// the container's All / Changed filter on the left of the actions.
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../components/ui/IconButton.vue'
@@ -126,7 +126,7 @@ async function toggleSearch() {
   font-size: 12px;
 }
 
-/* Phones and tablets: 44px search box. F91-13: 32px search / refresh buttons, 12px apart, 44px ::after touch areas. */
+/* Phones and tablets: 44px search box. 32px search / refresh buttons, 12px apart, 44px ::after touch areas. */
 html[data-device]:not([data-device='desktop']) .dfx-toolbar-acts {
   gap: 12px;
 }

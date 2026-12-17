@@ -12,7 +12,7 @@ from typing import Optional
 logger = logging.getLogger("flowgate.ai.prompt.mention.service")
 
 
-# ── R018 prompt builder ───────────────────────────────────────────────────────
+# ── Review prompt builder ───────────────────────────────────────────────────────
 
 def identifiable_review_row_id(value) -> Optional[object]:
     """The value if it can BE a `document_reviews.id`, else None.

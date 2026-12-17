@@ -1,5 +1,6 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { apiFake } from '@testkit/network/apiFake'
 import { setCanvasZoom } from '@testkit/seed/features/designer/shell/canvasViewport'
 import { activateCanvas, byTest, mountDesignerShell } from '@testkit/seed/features/designer/shell/designerShellScreen'
 import { prepareShell } from '@testkit/seed/features/designer/shell/shellScreenSetup'
@@ -10,6 +11,11 @@ const CANVAS_FLOW = 'p.ui.0002'
 
 beforeEach(() => {
   prepareShell()
+  // The viewport controls persist the Canvas layout as well as updating the live zoom.
+  apiFake.on(`PUT /api/v1/flows/${CANVAS_FLOW}/canvas/layout`, (request) => {
+    const body = request.body as { positions?: unknown[]; viewport?: unknown }
+    return apiFake.ok({ ok: true, saved_positions: body.positions?.length ?? 0, viewport_saved: !!body.viewport, ignored: [] })
+  })
 })
 
 const tool = (wrapper: VueWrapper, command: string) => wrapper.get(`[data-test="designer-tool"][data-command="${command}"]`)

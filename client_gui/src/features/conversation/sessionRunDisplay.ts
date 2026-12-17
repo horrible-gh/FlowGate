@@ -142,7 +142,7 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
         createdAt: run.finishedAt ?? run.startedAt ?? null, tone: line.tone, code: line.code, text: line.text,
       })
     }
-    // F175-2: every end of the tracked run reads the settings again, with or without a reply (a cancelled edit-once
+    // every end of the tracked run reads the settings again, with or without a reply (a cancelled edit-once
     // comes back, a used one goes). A run the screen let go at its stop is read here only while no call has started
     // since; a call started after the stop reads them itself before it is sent (sessionAiRun settleStop).
     const tracked = ctx.trackedRunId === run.runId && (state.runId == null || state.runId === run.runId)
@@ -163,8 +163,8 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
 
   /**
    * part of the run history could not be confirmed (a list read failed or was cut short, or a run could not be read
-   * or proven to belong to this chat). The user can do nothing about it, so it is not shown in the timeline (CH 0002
-   * 101·106); it goes to the developer console once per history restore, with the chat and the unconfirmed runs.
+   * or proven to belong to this chat). The user can do nothing about it, so it is not shown in the timeline;
+   * it goes to the developer console once per history restore, with the chat and the unconfirmed runs.
    */
   function logHistoryUnconfirmed(chatId: string, failedRuns: string[]): void {
     console.warn(`[conversation] run history incomplete for ${chatId}; unconfirmed runs: ${failedRuns.length ? failedRuns.join(', ') : '(run list incomplete)'}`)

@@ -46,6 +46,7 @@ from flowgate.ai.roles import card_init
 from flowgate.flow.card.settings import fields as setting_fields
 from flowgate.flow.card.settings.runtime import flow_access
 from flowgate.flow.card.settings import repository as card_settings
+from flowgate.flow.card.settings import run_defaults
 from flowgate.flow.workplan.deploy import chain as deploy_chain
 from flowgate.flow.workplan.deploy import deploy_store as legacy
 from flowgate.flow.workplan.deploy import plan as deploy_plan
@@ -713,7 +714,8 @@ def _write(state: State, work: Work, instructions: dict, registered: set[str], u
                                                      ai_exists=flow_access.ai_exists)
                 card_settings.put(state.flow_id, key, name, checked, user_id)
         card_init.initialize_wp_card(state.flow_id, key, kind, user_id,
-                                     card_init.wp_plan_roles(deploy_plan.initial_settings(target)))
+                                     card_init.wp_plan_roles(deploy_plan.initial_settings(target)),
+                                     run_defaults.own_review_in_guard, run_defaults.nearest)
         if target.card_id in instructions:
             instruction_line(key, target)
     for key, name, value in work.settings:

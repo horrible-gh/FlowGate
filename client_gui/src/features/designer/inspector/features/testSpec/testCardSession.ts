@@ -25,13 +25,21 @@ import {
 import { cardDocumentContext, openDocumentAi } from '../../openDocument'
 import { reviseTs, tsOwnerOf, tsStartNewIntent, type TsBase, type TsReviseResult, type TsSubmitted } from '../../openDocument'
 import { captureInspectorResourceContext, useInspectorResource } from '../../useInspectorResource'
-import type { InspectorTarget } from '../../inspectorTarget'
+import { inspectorCardWorkReadOnly, type InspectorTarget } from '../../inspectorTarget'
 import { cardSettingsDisabledReason, type CardSettingsField } from '../settings/cardSettingsModel'
 import { injectCardSettingsHost, useCardSettings, type CardSettingsHost } from '../settings/useCardSettings'
 import { testCardPresentation, testSpecTargetDocId, type TestCardWriting, type TestSpecAvailabilityItem } from './testSpecModel'
 import { useTestSpec } from './useTestSpec'
 
-// F81: a test card has the scenario window, the case window and the modeless remark window; the report
+/**
+ * The read-only reason the test card keeps for the selected view, or null when the card stays open (inspectorCardWorkReadOnly,
+ * the command card's rule): cases, results, evidence, runs and the Instruction are the card's own documents, so the latest
+ * revision and the revision a run goes on with stay open; an archived Flow, an ownership conflict and a past revision stay
+ * locked. The card's settings keep their own rule (`settingsReadOnly`).
+ */
+export const testCardReadOnly = inspectorCardWorkReadOnly
+
+// a test card has the scenario window, the case window and the modeless remark window; the report
 // is the scenario list again. There is no instruction window.
 export type TestCardWindowKind = 'scenario' | 'case' | 'remark' | 'report' | 'follow'
 export type TestCardCommand = 'run' | 'cancel' | 'rerunCase' | 'resultEntry' | 'caseSave' | 'caseAdd' | 'caseDelete' | 'rawSave' | 'rewriteAll' | 'rewriteCase' | 'settingChange' | 'decide' | 'follow' | 'remark'
@@ -40,6 +48,8 @@ export interface TestCardWindowState {
   minimized: boolean
   zIndex: number
   caseId: string | null
+  /** the case window was opened from a list row's 📎 — it opens the case's evidence windows once they are read. */
+  evidence?: boolean
   /** Consumers retain shell geometry and unsaved drafts here, keyed by window/case. */
   geometry: Record<string, number>
 }
@@ -114,14 +124,16 @@ const missingCommands: TestCardCommand[] = ['rewriteCase', 'decide']
 export function createTestCardSession(target: () => InspectorTarget | null, host?: () => CardSettingsHost | null) {
   const writing = ref<TestCardWriting>(null)
   const writingCaseId = ref<string | null>(null)
-  const test = useTestSpec(target, () => writing.value !== null)
+  // every write of the card waits for the Flow's archive answer (the Host's, as its settings do), not the lock shown
+  const writable = (flowId: string) => settings.writable(flowId)
+  const test = useTestSpec(target, () => writing.value !== null, writable)
   const settings = useCardSettings(target, host)
   const reviewHistory = useInspectorResource({
     target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
       return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
     read: documentHistoryRead, events: ['doc_review_status_changed', 'document_explorer_refresh'],
   })
-  // F81 remarks of the scenario's cases: people's and AIs' in one list, read with the card.
+  // remarks of the scenario's cases: people's and AIs' in one list, read with the card.
   const remarks = useInspectorResource({
     target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
       return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
@@ -137,7 +149,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   const settingsDenied = ref(false)
   const drafts = reactive<Record<string, unknown>>({})
   const windows = reactive(Object.fromEntries(windowKinds.map((kind) => [kind, {
-    open: false, minimized: false, zIndex: 0, caseId: null, geometry: {},
+    open: false, minimized: false, zIndex: 0, caseId: null, evidence: false, geometry: {},
   }])) as Record<TestCardWindowKind, TestCardWindowState>)
   let front = 0
   let settlingWriting = false
@@ -226,7 +238,9 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     const current = target()
     const item = (reason: string | null, visible = true) => ({ visible, enabled: !reason, reason })
     if (operation === 'cancel') return test.availability.value.cancel
-    if (current?.readOnly && operation !== 'settingChange') return item(`reason.read_only_${current.readOnly}`)
+    // the latest revision and the revision a run goes on with stay open (testCardReadOnly); settings keep their own rule below.
+    const viewReadOnly = testCardReadOnly(current)
+    if (viewReadOnly && operation !== 'settingChange') return item(`reason.read_only_${viewReadOnly}`)
     if (!current) return item('reason.busy')
     if (test.guard.value?.groupDisposed || settings.blocked.value === 'disposed') return item('reason.disposed')
     // A remark is never locked by an approval, a run or the AI's writing: people only ever add remarks.
@@ -246,7 +260,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     if (documentCommands.includes(operation) && documentDenied.value) return item('reason.forbidden')
     if (documentCommands.includes(operation) || operation === 'rewriteAll' || operation === 'rewriteCase') {
       if (!test.guard.value) return item('reason.busy')
-      // F81 (0001-R 3-3): an approval locks nothing. Cases, results and evidence stay editable after the scenario or
+      // an approval locks nothing. Cases, results and evidence stay editable after the scenario or
       // the report is approved; the server moves the approval back to working when the change requires it.
     }
     if (['run', 'rerunCase', 'resultEntry'].includes(operation)) {
@@ -258,7 +272,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       const found = view.value?.cases.find((c) => c.caseId === caseId)
       if (!found) return item('guard.no_case')
       if (operation === 'rerunCase' && (found.executionMode !== 'automated' || view.value?.caseCapabilities[caseId!] !== 'case_selectable')) return item('guard.case_unavailable')
-      // F81: a project without Git integration runs no code — a case's ▶ is off too (results and evidence stay possible).
+      // a project without Git integration runs no code — a case's ▶ is off too (results and evidence stay possible).
       if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.git_disabled')
     }
     if (operation === 'rewriteAll' && test.runState.value.active) return item('reason.run_active')
@@ -282,10 +296,10 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     return presentation.value.hasScenario || can('caseAdd').enabled ? null : 'guard.no_case'
   }
   function canOpen(kind: TestCardWindowKind): boolean { return openReason(kind, true) === null }
-  function openWindow(kind: TestCardWindowKind, caseId: string | null = null): boolean {
+  function openWindow(kind: TestCardWindowKind, caseId: string | null = null, options: { evidence?: boolean } = {}): boolean {
     if (!canOpen(kind)) return false
     const window = windows[kind]
-    window.open = true; window.minimized = false; window.caseId = caseId; window.zIndex = ++front
+    window.open = true; window.minimized = false; window.caseId = caseId; window.evidence = !!options.evidence; window.zIndex = ++front
     // the Frame's window host draws the card's windows from now on, whatever is selected.
     const current = target()
     if (current) pinTestCardWindows(current)
@@ -303,12 +317,19 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     const key = error instanceof TsReviseFailure && code === 'run_in_progress' ? 'failure.scenario_running' : kind === 'approved' ? 'guard.approved' : kind === 'forbidden' && documentCommands.includes(operation) ? `failure.${failureOperation}_forbidden` : shared.includes(kind) ? `failure.${kind}` : `failure.${failureOperation}_${['conflict', 'invalid'].includes(kind) ? kind : 'other'}`
     refusal.value = { operation, key, kind, status, code, message, fieldErrors, error }
   }
+  /** Whether a write of this card may go now: its Flow's archive answer (waited for while it is read again). */
+  function mayWrite(): boolean | Promise<boolean> {
+    const flowId = (target() ?? lastTarget.value)?.flowId
+    return flowId ? writable(flowId) : false
+  }
   /** T2 also uses this for its direct documentContentSave call, so raw saves share the guard/busy/refusal. */
   async function changeDocument(operation: 'caseSave' | 'caseDelete' | 'caseAdd' | 'rawSave', call: () => Promise<unknown>): Promise<boolean> {
     if (!can(operation).enabled) return false
     busy.value = operation; refusal.value = null
     let ok = false
     try {
+      const allowed = mayWrite()
+      if (allowed !== true && !(await allowed)) return false
       await call(); ok = true
       if (operation === 'rawSave' && windows.scenario.open) rawSavedInScenario.value = true
     } catch (error) { reject(operation, error) }
@@ -391,7 +412,11 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     if (!tsDocId || !can('remark').enabled) return false
     remarkBusy.value = true; remarkFailed.value = false
     let ok = false
-    try { await call(tsDocId); ok = true } catch { remarkFailed.value = true }
+    try {
+      const allowed = mayWrite()
+      if (allowed !== true && !(await allowed)) { remarkFailed.value = true; return false }
+      await call(tsDocId); ok = true
+    } catch { remarkFailed.value = true }
     finally { if (target()) await remarks.reload(); remarkBusy.value = false }
     return ok
   }
@@ -422,7 +447,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     }
     openDocumentAi(view.value.tsDocId, current, settled, {
       submitting: () => {
-        if (!can('rewriteAll').enabled) return false
+        // The submit cannot wait: refused unless the Flow's archive answer is "open" now.
+        if (!can('rewriteAll').enabled || mayWrite() !== true) return false
         submittedWriting = true
         writing.value = presentation.value.hasScenario ? 'rewrite-all' : 'initial'
         return true
@@ -434,7 +460,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   return { target: computed(() => target() ?? lastTarget.value), test, settings, reviewHistory, view, cases, rows, formatErrors,
     remarks, remarkBusy, remarkFailed, remarkCounts, scenarioRows, addRemark, setRemarkState,
     lastNormal, presentation, writing, writingCaseId, instructionOmitted, busy, refusal, drafts, windows, reportRecentlyConfirmed,
-    can, canOpen, openReason, openWindow, closeWindow, reload, reject, changeDocument, saveCases, pinCases, pinRaw, reviseRaw, startNewIntent, changeSetting, rewriteAll,
+    can, canOpen, openReason, openWindow, closeWindow, reload, reject, mayWrite, changeDocument, saveCases, pinCases, pinRaw, reviseRaw, startNewIntent, changeSetting, rewriteAll,
     run: () => can('run').enabled ? test.run() : Promise.resolve(false),
     cancel: () => can('cancel').enabled ? test.cancel() : Promise.resolve(false),
     rerunCase: (caseId: string) => can('rerunCase', caseId).enabled ? test.rerunCase(caseId) : Promise.resolve(false),
@@ -444,7 +470,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
 export type TestCardContext = ReturnType<typeof createTestCardSession>
 /** The scenario window's `caseId` when it opens for result entry ([결과 기록 ↗]): focus the first case without a result. */
 export const SCENARIO_RESULT_FOCUS = '__results__'
-/** F81-30: the card's `instruction` setting (its 지시서) as read now: true omitted, false used, null while unread. */
+/** the card's `instruction` setting (its Instruction) as read now: true omitted, false used, null while unread. */
 export function testBriefSettingOmitted(card: TestCardContext | null | undefined): boolean | null {
   const field = card?.settings?.node?.value?.fields?.instruction
   return field ? field.value === 'omit' : null
@@ -479,16 +505,16 @@ export function followTestCardWindows(target: InspectorTarget | null): void {
 export function releaseTestCardWindows(key: string): void { testCardWindowCards.delete(key) }
 
 /**
- * F81-9: the Canvas card's 시나리오 button asks for the card's scenario window (a TS document always opens as the
- * scenario, never as a 지시서 document window). The Canvas selects the card; the Frame's window host opens the window
+ * the Canvas card's Scenario button asks for the card's scenario window (a TS document always opens as the
+ * scenario, never as a Instruction document window). The Canvas selects the card; the Frame's window host opens the window
  * once the selected target is that card and its scenario can open. Another card selected drops the request.
  */
 export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string; readonly window?: 'scenario' | 'report' | 'brief' }
 export const testCardScenarioRequest = shallowRef<TestCardScenarioRequest | null>(null)
 export function requestTestCardScenario(request: TestCardScenarioRequest): void { testCardScenarioRequest.value = { ...request } }
-/** The Canvas card's 레포트 button: the card's report window (the result list), never a document window. */
+/** The Canvas card's Report button: the card's report window (the result list), never a document window. */
 export function requestTestCardReport(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'report' } }
-/** F81-30: the Canvas card's 지시서 button: the 지시서 as the Inspector's line opens it (written: view, else ✎'s window). */
+/** the Canvas card's Instruction button: the Instruction as the Inspector's line opens it (written: view, else ✎'s window). */
 export function requestTestCardBrief(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'brief' } }
 /** Whether `target` is the card a scenario request names. */
 export function testCardScenarioRequested(request: TestCardScenarioRequest | null, target: InspectorTarget | null): boolean {

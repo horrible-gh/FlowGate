@@ -1,7 +1,7 @@
 // public surface of the document window: one in-tab modeless window per
 // document, MD Viewer body, ✎ text editing in the same window. Openers call `openDocumentWindow`
 // (the Inspector through its openDocument.ts); the App Shell mounts `DocumentWindows` once.
-// flowgate.v02.0056 F2-2 — and the [작성] window of a card line without a document (openSlotWriteWindow, with the
+// and the [작성] window of a card line without a document (openSlotWriteWindow, with the
 // lines written there) and the AI call window of a document (openDocumentAiWindow, with the runs it started).
 export { default as DocumentWindows } from './DocumentWindows.vue'
 export * from './documentWindows'
@@ -33,13 +33,13 @@ export {
 // the work plan edit window (features/workPlanWindow; DocumentWindows mounts its host): openers
 // outside the window features (the Inspector's openDocument.ts) open it through this surface like the other in-tab windows.
 export { openWorkPlanEditWindow, type WorkPlanEditRequest } from '@/features/workPlanWindow/workPlanEditWindows'
-// flowgate.v02.0074 T#2 — and the opener a work plan window asked for by the document [업로드] (its JSON import) gets.
+// and the opener a work plan window asked for by the document [업로드] (its JSON import) gets.
 export { setWorkPlanEditOpener, type WorkPlanEditOpener } from '@/features/workPlanWindow/workPlanEditWindows'
 
 export * from './tsEditSession'
 
 export { default as TestEvidenceFiles } from './TestEvidenceFiles.vue'
-// F81 case window v8: the evidence rows (one per kind) and the kind's modeless evidence window, over one shared listing.
+// case window v8: the evidence rows (one per kind) and the kind's modeless evidence window, over one shared listing.
 export { default as TestEvidenceRows } from './TestEvidenceRows.vue'
 export { default as TestEvidenceWindow } from './TestEvidenceWindow.vue'
 export { useTestEvidence, testEvidenceKinds, type TestEvidence, type TestEvidenceSource } from './testEvidenceModel'

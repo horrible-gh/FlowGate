@@ -1,10 +1,10 @@
-"""T534 — File upload endpoint (multipart + directory structure restoration).
+"""File upload endpoint (multipart + directory structure restoration).
 
 Endpoint:
   POST /api/v1/projects/{project_id}/files/upload
 
 Note:
-  T533 download endpoint is implemented in tree_routes.py.
+  Download endpoints are implemented in tree/routes.py.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -35,7 +35,7 @@ def _get_src_root(project_id: str, group_id: str | None = None):
     group_id routes to the group's git worktree when one is registered; the
     group-less call keeps the pre-0115 project-branch behavior unchanged.
 
-    0327 T0004 (B0001): when a group_id IS supplied the resolution is fail-closed.
+    When a group_id IS supplied the resolution is fail-closed.
     The shared resolver falls back to the base checkout whenever a worktree cannot
     be resolved — harmless for the internal callers it was built for, but now that
     the file explorer uploads into a selected group, that fallback would drop the
@@ -116,7 +116,7 @@ def _under_root(full_path: str, root: str) -> bool:
 def _save_file(full_path_str: str, data: bytes) -> None:
     """Create intermediate directories and write one uploaded file (overwrite).
 
-    0279 T0005 (NR0003 cause 1): split out of upload_files so the blocking mkdir +
+    Split out of upload_files so the blocking mkdir +
     write can be pushed through anyio.to_thread. Run on the event loop it froze
     every other request for the duration of the write — up to 100 MB per file and
     500 MB per request.
@@ -128,7 +128,7 @@ def _save_file(full_path_str: str, data: bytes) -> None:
 
 
 def _err(status: int, code: str, message: str) -> JSONResponse:
-    """P007 §3 error response format."""
+    """Structured error response."""
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 

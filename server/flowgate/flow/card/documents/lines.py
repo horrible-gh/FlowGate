@@ -8,7 +8,7 @@ removed only through the existing v0.1 services (``document_access``).
 
 - Placing a card creates an empty draft for each of its lines (``slots.card_slots``). A requirement
   card shows the Flow's existing root document instead of making a second root (two live roots
-  would block the root binding, the earlier implementation); with no root yet its draft becomes the root.
+  would block the root binding); with no root yet its draft becomes the root.
 - Removing a draft-only card deletes its own documents that are still drafts. A document that went
   further (submitted, reviewed, superseded) or that the card did not create is only unlinked and
   stays a free document node: v0.1 removes such documents only by a person's delete / cancel
@@ -27,12 +27,12 @@ removed only through the existing v0.1 services (``document_access``).
   superseded by the result, so the line, the Canvas and the supersede chain agree.
 - Historical AI delegation lines and settings remain readable. New delegation lines are never
   created, and draft saves do not remove historical lines when the setting is retired.
-- the earlier change the earlier implementation: whether a card document is written is decided by its body, not by the document
+- whether a card document is written is decided by its body, not by the document
   existing (``has_body``: a non-blank body after the front matter, the v0.1 approval's own rule). It is the
   one judgement of the v0.2 cards: the instruction stage of a card run (``card_settings``), the card
   completion's required outputs (``card_completion.outputs``, the earlier change T-3: the removed card approval's
   targets before) and the card document read all ask it.
-- the earlier change the earlier implementation: every line read (draft save, Canvas) carries whether its document is written
+- every line read (draft save, Canvas) carries whether its document is written
   (``has_body``, that same judgement) and the count of its document's review history as the v0.1 document read
   shows it — its AI reviews (``review_count``), its rejections (``rejection_count``) and both
   (``history_count``). ``node_keys_showing`` names the cards whose lines show a document (the card memos an AI
@@ -41,6 +41,8 @@ removed only through the existing v0.1 services (``document_access``).
 """
 from __future__ import annotations
 
+import json
+import logging
 import re
 from typing import Iterable, Optional
 
@@ -48,6 +50,12 @@ from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.documents import repository
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.card.settings import repository as card_settings
+from flowgate.infra.process.route_logging import forward_to_file_log
+
+# A plain getLogger(__name__) propagates to a handler-less root: LogAssist attaches its file handler to its own logger,
+# so the startup cleanup's per-document and per-Flow lines never reached logs/default.log. INFO and above go there.
+_log = forward_to_file_log(logging.getLogger(__name__), logging.INFO)
+_log.setLevel(logging.INFO)
 
 
 
@@ -214,7 +222,7 @@ def _dispose(flow_id: str, rows: list[dict], user_id: Optional[str]) -> None:
 
 
 def _retired_tr2(doc) -> bool:
-    """F99-5: an existing TR2 is kept (read-only); unlinking its line does not delete it."""
+    """an existing TR2 is kept (read-only); unlinking its line does not delete it."""
     from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
     return retirement.is_retired_report(doc)
 
@@ -233,7 +241,7 @@ def follow_root_conversion(flow_id: str, old_doc_id: str, converted: dict) -> li
     """The converter gave a root a new id and kind (``documents.root_conversion``, inside the same Flow
     guard): the lines holding it follow — id, line kind (R/B) — and keep their ownership. A line of the
     new kind the node already has keeps its kind and only takes the new id. Returns the node keys whose
-    requirement line now holds the converted root (their draft cards follow it, the earlier implementation)."""
+    requirement line now holds the converted root (their draft cards follow it)."""
     if not repository.available():
         return []
     new_id, new_type = converted["doc_id"], str(converted.get("type_code") or "").upper()
@@ -337,6 +345,75 @@ def settle_displaced(flow_id: str, node_key: str, stale: Optional[set[str]] = No
         if new_id and new_id != old_id and _supersede_once(old_id, new_id):
             done.append(old_id)
     return done
+
+
+def orphan_drafts(flow_id: str) -> list[tuple[str, str]]:
+    """``(old, new)`` for each blank report draft a card made (``meta.graph_card``) that a retry / restart
+    before ``retire_replaced_draft`` left alive on no line, while that card's line of its slot and type shows another
+    live document (``new``). Roots, a person's document and a document any line holds or shows (the live end of its
+    supersede chain, e.g. another card's line whose stored document was superseded by this draft) are never listed.
+    Read only."""
+    if not repository.available():
+        return []
+    docs = {d["doc_id"]: d for d in legacy.flow_documents(flow_id) if d.get("doc_id")}
+    shown_rows = _shown_rows(flow_id, docs)
+    linked = {row["doc_id"] for row, _end in shown_rows} | {end["doc_id"] for _row, end in shown_rows if end}
+    shown = {(row["node_key"], row["slot"], row["doc_type"]): end["doc_id"] for row, end in shown_rows if end}
+    out: list[tuple[str, str]] = []
+    for doc_id, doc in sorted(docs.items()):
+        origin = _card_origin(doc)
+        doc_type = str(doc.get("type_code") or "").upper()
+        if origin is None or origin[1] != cs.REPORT or doc_type in cs.ROOT_TYPES or doc_id in linked:
+            continue
+        new_id = shown.get((origin[0], origin[1], doc_type))
+        if new_id and new_id != doc_id and legacy.is_alive(doc, flow_id) and _blank(doc):
+            out.append((doc_id, new_id))
+    return out
+
+
+def retire_orphan_drafts(flow_id: str) -> list[tuple[str, str]]:
+    """Inside the Flow guard: ``orphan_drafts`` superseded by the document the line shows. Nothing is deleted;
+    idempotent (a superseded document is no longer alive)."""
+    done = [(old, new) for old, new in orphan_drafts(flow_id) if _supersede_once(old, new)]
+    for old, new in done:
+        _log.info("[orphan_draft] %s: %s superseded by %s", flow_id, old, new)
+    return done
+
+
+def retire_orphan_drafts_all(failed: Optional[list[str]] = None) -> list[tuple[str, str]]:
+    """Startup, once: ``retire_orphan_drafts`` for every Flow with card lines; only a Flow that has such a draft takes
+    its Flow guard. A Flow that fails is logged, appended to ``failed`` (the startup summary names it) and skipped."""
+    if not repository.available():
+        return []
+    done: list[tuple[str, str]] = []
+    for flow_id in repository.flow_ids():
+        try:
+            if orphan_drafts(flow_id):
+                done += legacy.with_flow_guard(flow_id, lambda: retire_orphan_drafts(flow_id))
+        except Exception as exc:  # noqa: BLE001 - one Flow never stops the others
+            _log.warning("[orphan_draft] %s: startup cleanup failed: %s: %s", flow_id, type(exc).__name__, exc)
+            if failed is not None:
+                failed.append(flow_id)
+    return done
+
+
+def _card_origin(doc: dict) -> Optional[tuple[str, str]]:
+    """``(node_key, slot)`` of the card that made ``doc`` empty, or None when its meta does not say so."""
+    meta = doc.get("meta")
+    try:
+        meta = json.loads(meta) if isinstance(meta, str) else meta
+    except ValueError:
+        return None
+    card = (meta or {}).get("graph_card") if isinstance(meta, dict) else None
+    if not isinstance(card, dict) or card.get("created_empty") is False:
+        return None
+    node_key, slot = card.get("node_key"), card.get("slot")
+    return (node_key, slot) if isinstance(node_key, str) and isinstance(slot, str) else None
+
+
+def _blank(doc: dict) -> bool:
+    """Readable and without a body (``approvable_body``); an unreadable file is never judged blank."""
+    return legacy.line_body_facts(doc)[1] == "readable" and not legacy.approvable_body(doc)
 
 
 # ── reads ────────────────────────────────────────────────────────────────────

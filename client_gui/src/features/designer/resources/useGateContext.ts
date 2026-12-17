@@ -3,7 +3,7 @@ import { normalizeApiError } from '@shared/apiErrors'
 import { randomUuid } from '@shared/utils/uuid'
 import { computed, effectScope, hasInjectionContext, inject, nextTick, onScopeDispose, ref, shallowRef, watch, type EffectScope } from 'vue'
 import { documentErrorOf, runCurrentRead, runGateReceiptsRead, runGateDecide, settingsNodeRead, settingsNodeWrite, type RunCurrent, type RunGateDecision, type RunGateIntent, type SettingsContext, type SettingsNode } from '@/features/document'
-import { INSPECTOR_SELECTION } from '../inspector/inspectorHost'
+import { INSPECTOR_HOST, INSPECTOR_SELECTION, flowWritableOf, type InspectorHost } from '../inspector/inspectorHost'
 import type { InspectorTarget } from '../inspector/inspectorTarget'
 import { useInspectorEvents } from '../inspector/useInspectorResource'
 import { useGateRecoveryRefresh } from '@/features/gate/useGateRecoveryRefresh'
@@ -99,26 +99,29 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
   /** the pending automatic re-read after a timeout / failure, and how many were scheduled. */
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retries = 0
-  // 0006-T §2 / §3.6: bumped when the Inspector leaves this card. An answer to a GET / PATCH sent before that may still
+  // bumped when the Inspector leaves this card. An answer to a GET / PATCH sent before that may still
   // set the values it carries, but it can no longer keep candidates: only a request sent after the return can.
   let targetEpoch = 0
-  // Review rej_01M6QXCBVZYSAGRV: the Inspector parts that show this card now (CheckSettings in 설정, GateSlots in 문서).
+  // The Inspector parts that show this card now (CheckSettings in Settings, GateSlots in Document).
   let consumers = 0
-  // Review rej_01M6R14HCES8QJJ5: the Inspector's selection of the card outlives its gate parts - the Q&A tab
+  // The Inspector's selection of the card outlives its gate parts - the Q&A tab
   // of the same card mounts none. While no part is mounted but the Frame still shows this card, `selectedHold`
   // watches that selection and leaves the card when it moves (another card or kind, nothing selected, the Frame closed).
   let selectedHold: EffectScope | null = null
+  // The Host of the part that showed this card last: a decision or a change waits for its archive check.
+  let host: InspectorHost | null = null
+  const writable = flowWritableOf(() => host)
   /** The Inspector selects this card now: a part of it is mounted, or the Frame's selection is still this card. */
   const shown = () => consumers > 0 || selectedHold !== null
   /** The right to keep candidates for a request sent now: the current targetEpoch, or none once the card was left. */
   const rights = () => (shown() ? targetEpoch : NO_RIGHTS)
   function stopSelectedHold() { selectedHold?.stop(); selectedHold = null }
-  function acquire() { consumers++; stopSelectedHold() }
+  function acquire(from: InspectorHost | null = null) { consumers++; if (from) host = from; stopSelectedHold() }
   /** `selected` is the Frame's selection the releasing part lived in (null outside a Frame: the part alone shows the card). */
   function release(selected: (() => InspectorTarget | null) | null = null) {
     consumers = Math.max(0, consumers - 1)
     // A tab change unmounts the part and mounts the next tab's parts in one render. After that render the card is kept
-    // while a part shows it or the Frame still selects it (설정 -> Q&A / Attachments / 문서); otherwise it was left.
+    // while a part shows it or the Frame still selects it (Settings -> Q&A / Attachments / Document); otherwise it was left.
     if (consumers === 0) void nextTick(() => {
       if (consumers > 0 || selectedHold) return
       if (selected && gateOf(selected()) === key) holdWhileSelected(selected)
@@ -247,6 +250,12 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
   async function send(keeps: number): Promise<boolean> {
     if (!request) return false
     const saved = request
+    // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+    const allowed = writable(flowId)
+    if (allowed !== true && !(await allowed)) {
+      if (request === saved) request = null
+      return false
+    }
     const answer = await runGateDecide(saved.runId, nodeKey, saved.decision, saved.comment, saved.intent)
     epoch++
     run.value = answer
@@ -334,6 +343,12 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
     const prev = settings.value
     epoch++
     try {
+      // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
+      const allowed = writable(flowId)
+      if (allowed !== true && !(await allowed)) {
+        if (!queue.some(q => q.field === field)) setFieldState(field, null)
+        return false
+      }
       // The answer may leave the merge target views out only when the earlier ones could be carried over.
       const optIn = field !== 'merge_target_branch' && canKeepViews(prev, keeps)
       const saved = await settingsNodeWrite(flowId, nodeKey, field, value, prev?.settingsVersion, undefined, optIn ? { keepMergeTargets: true } : undefined)
@@ -370,7 +385,7 @@ function createContext(flowId: string, nodeKey: string, projectId: string | null
       setFieldState(field, queue.some(q => q.field === field) ? 'saving' : 'failed')
       // Re-read refused targets/versions; legacy conflicts preserve all saved fields.
       if (normalizeApiError(cause).params.reason !== 'legacy_merge_target_conflict') state.again = true
-      // 0006-T §2: a refusal saying the target itself is unusable drops the kept candidates (version / lock / busy keep them).
+      // a refusal saying the target itself is unusable drops the kept candidates (version / lock / busy keep them).
       if (field === 'merge_target_branch' && refusesTarget(cause)) dropTargets()
       return false
     } finally {
@@ -470,16 +485,17 @@ export function useGateContext(target: () => InspectorTarget | null) {
     if (!contexts.has(key)) contexts.set(key, createContext(...key.split('\n') as [string, string], target()?.projectId ?? null))
     return contexts.get(key)!
   })
-  // 0006-T §2: this part shows `held`. Switching project / flow / card, or this part being unmounted (another kind of
+  // this part shows `held`. Switching project / flow / card, or this part being unmounted (another kind of
   // card selected, or another tab of the same card), releases it. When neither a part nor the Frame's selection shows
   // the card any more it is left: the kept candidates are dropped and an answer still on its way (a GET or PATCH sent
   // before, or the follow-up read of such a PATCH) can no longer keep them again. A tab change on the same card is no
-  // move (rej_01M6R14HCES8QJJ5).
+  // move.
   const frame = hasInjectionContext() ? inject(INSPECTOR_SELECTION, null) : null
+  const host = hasInjectionContext() ? inject(INSPECTOR_HOST, null) : null
   const selected = frame ? () => frame.target : null
   let held: ReturnType<typeof createContext> | null = null
   watch(context, value => {
-    if (held !== value) { value?.acquire(); held?.release(selected); held = value }
+    if (held !== value) { value?.acquire(host); held?.release(selected); held = value }
     if (value) void (value.hasRequest() ? value.replay() : value.reload())
   }, { immediate: true })
   onScopeDispose(() => { held?.release(selected); held = null })

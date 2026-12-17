@@ -23,7 +23,7 @@ const LONG_RUNNING_PATHS = [
   // (root cause): the base file-tree and group-tree GETs do a
   // synchronous recursive directory walk of the storage root. On remote/UNC storage
   // that walk intermittently exceeds the 30s default and axios aborts it, surfacing
-  // "트리를 불러오지 못했습니다." Give these reads the same 130s ceiling the other
+  // a tree-load error. Give these reads the same 130s ceiling the other
   // legitimately-slow endpoints get. (git group-branch tree /git/.../tree already
   // matches /\/git\// above.)
   /\/files\/tree/,
@@ -52,12 +52,12 @@ const LONG_RUNNING_PATHS = [
 // call site cannot forget it.
 export const GIT_APPROVAL_TIMEOUT_MS = 330_000
 const GIT_APPROVAL_PATH = /\/documents\/review_transitions\/approve(?:$|\?)/
-// flowgate.v02.0096 CH: the merge-review [승인] (`POST …/git/merge/{id}/approve`, group and
+// The merge-review approval (`POST …/git/merge/{id}/approve`, group and
 // project routes) also publishes inside the request — every changed path validated, then
 // commit, push (≤120s), the AC approval and the slot cleanup — before it answers. It matched
-// `/\/git\//` and got 130s, so the 0079 approval of 2026-10-26 (577 changed paths) was
-// abandoned at 130s while the server went on to merge, push and approve; the screen said
-// "서버에 연결할 수 없습니다". This route always publishes, so there is no body test.
+// `/\/git\//` and got 130s, so an approval of 577 changed paths was
+// abandoned at 130s while the server went on to merge, push and approve; the screen reported
+// a connection error. This route always publishes, so there is no body test.
 const GIT_MERGE_APPROVE_PATH = /\/git\/merge\/[^/]+\/approve(?:$|\?)/
 
 function carriesGitAction(data: unknown): boolean {

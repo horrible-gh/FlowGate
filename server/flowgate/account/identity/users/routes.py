@@ -1,4 +1,4 @@
-"""User administration API router (D018 r1 §B, D-2).
+"""User administration API router.
 
 GET    /api/v1/users              — list (admin: all, manager: own projects)
 POST   /api/v1/users              — create (admin)

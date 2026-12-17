@@ -21,7 +21,7 @@ from flowgate.workspace.document.core.type_code import doc_code_type as canonica
 from flowgate.workspace.document.inbox.routes_common import _fail, document_write_ports
 
 
-# ── Failure response helper (D020 §3-5) ────────────────────────────────────────────────
+# ── Failure response helper ────────────────────────────────────────────────
 
 def _extract_title_from_content(content: Optional[str]) -> Optional[str]:
     """Extract display title from document body.
@@ -99,7 +99,7 @@ def _normalize_body(text: str) -> str:
     Collapses every run of whitespace (spaces, tabs, newlines) to a single space
     and strips the ends. The byte-exact guard (`content_sha256`) misses a clone
     that only differs by reflow / indentation / trailing-newline churn — the
-    natural next evasion once exact-match is enforced (NR0003 §5.1c). Normalizing
+    natural next evasion once exact-match is enforced. Normalizing
     away whitespace catches those while staying conservative: it does not touch
     word characters, so two genuinely different reports never collide.
     """
@@ -111,7 +111,7 @@ def _content_fingerprints(text: Optional[str]) -> dict:
 
     Returns ``{"content_sha256": <exact>, "content_sha256_norm": <normalized>}``
     so the duplicate-body guard can match either a byte-exact clone or a
-    whitespace-only near-duplicate (NR0003 §5.1c). The two keys are always
+    whitespace-only near-duplicate. The two keys are always
     present together or not at all, gated by the same `_dup_min_chars` threshold
     that exempts short approval stubs / boilerplate.
     """
@@ -331,9 +331,8 @@ def _frontmatter_submission_guard(
 
     `_frontmatter_identity_mismatch` alone silently returns None (no
     mismatch) both when there is genuinely no conflict AND when the parse
-    failed/partially succeeded — the two cases must not be conflated (NR0003:
-    a collapsed frontmatter line that starts with an unchecked key, e.g.
-    title, currently 200s with no identity fields ever compared). This runs
+    failed/partially succeeded — the two cases must not be conflated (a collapsed frontmatter line beginning with an unchecked key such as
+    title can otherwise evade identity validation). This runs
     `frontmatter_parse_is_ambiguous` first so the ambiguous case is rejected
     explicitly instead of falling through to "no mismatch found".
     """
@@ -371,8 +370,7 @@ def _frontmatter_submission_guard(
 def _normalize_submission_body(text: str, *, where: str) -> tuple[str, list[dict]]:
     """Repair a collapsed next-document header. Best effort, never a gate.
 
-    T0004 2.3 asks for the error *kinds* to be split from the *policy*. Repair
-    is not a gate: an unexpected failure here must not turn an otherwise valid
+    Separate normalization failures from validation failures. Repair is not a gate: an unexpected failure here must not turn an otherwise valid
     submission into a 500. It must not be invisible either — it is logged, the
     un-repaired original is returned, and the frontmatter gate below still runs
     on that text, so a malformed body is still rejected rather than stored.
@@ -396,7 +394,7 @@ def _frontmatter_guard_internal_error(where: str, exc: BaseException) -> JSONRes
     this call swallowed every error out of the ambiguity verdict and the
     identity comparison, restored the original body and went on to store it —
     no log, no error response, malformed input silently accepted. That is the
-    fail-open T0004 2.3 explicitly prohibits. Failures here are observable and
+    fail-open behavior this guard must prevent. Failures here are observable and
     terminal, and stay distinct from the repair failure above, which is not a
     gate and does not reject anything.
     """

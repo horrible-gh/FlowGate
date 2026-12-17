@@ -177,7 +177,7 @@ def get_git_work_base_options(
     project_id: str,
     user=Depends(require_permission("project.document.create", "project_id")),
 ):
-    """flowgate.default.0613 T0013: Base Branch choices for the requirement (R/B)
+    """Base Branch choices for the requirement (R/B)
     dialog.  Gated by the project's document-create permission -- the right a
     requirement author actually holds -- rather than the Branch Manager's
     ``project.settings.read``, and limited to the names a new group may store."""
@@ -305,7 +305,7 @@ def put_git_default_merge_target(
     body: DefaultMergeTargetBody,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
-    """T0016 §3.2 — set/clear the project's persistent integration branch
+    """Set/clear the project's persistent integration branch
     directly, as its own action (separate from running an actual branch merge)."""
     try:
         return git_merge_target.set_project_default_target(project_id, body.branch)
@@ -325,7 +325,7 @@ def get_local_branch_tree(
     user=Depends(require_permission("project.git.read", "project_id")),
 ):
     """Recursive file tree of an ordinary local branch's HEAD commit (read-only,
-    no checkout — T0004 §3.1)."""
+    no checkout)."""
     try:
         return git_service.read_local_branch_tree(project_id, branch)
     except GitServiceError as exc:
@@ -340,8 +340,8 @@ def get_local_branch_blob(
     ref: str | None = None,
     user=Depends(require_permission("project.git.read", "project_id")),
 ):
-    """Single-file content from an ordinary local branch (read-only, checkout-free
-    — T0004 §3.2). ``ref`` (optional) pins the read to the tree's commit sha, same
+    """Single-file content from an ordinary local branch (read-only, checkout-free).
+    ``ref`` (optional) pins the read to the tree's commit sha, same
     contract as the group-branch blob endpoint."""
     try:
         return git_service.read_local_branch_blob(project_id, branch, path, ref)
@@ -398,7 +398,7 @@ def post_git_cleanup(
     project_id: str,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
-    """Backlog sweep of finalized (merged/pushed) slot leftovers (0182 NR0003 §5)."""
+    """Backlog sweep of finalized (merged/pushed) slot leftovers."""
     try:
         return git_service.cleanup_terminal_slots(project_id)
     except GitServiceError as exc:
@@ -422,7 +422,7 @@ def post_git_base_commit(
     body: BaseCommitBody | None = None,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
-    """Explicit commit of the base checkout (0177 L0002 §2.3, 0296 T0004)."""
+    """Explicit commit of the base checkout."""
     try:
         return git_service.base_commit(
             project_id,
@@ -464,7 +464,7 @@ def post_git_base_remove(
     body: BaseRemoveBody,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
-    """Delete untracked files from the base checkout (0350 T0004) — the "remove"
+    """Delete untracked files from the base checkout — the "remove"
     half of the base_untracked_conflict 409's "commit or remove them" guidance
     that base-commit alone could not fulfil."""
     try:

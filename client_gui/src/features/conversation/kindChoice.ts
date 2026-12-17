@@ -1,6 +1,6 @@
-// flowgate.v02test.0157 F157-4: the card kind choice row under an AI answer (📄요구사항 · 🐞버그 · 그대로).
+// the card kind choice row under an AI answer (📄requirement · 🐞bug · Keep unchanged).
 //
-// The server has the AI end its answer with one marker line (F157-1 §2):
+// The server has the AI end its answer with one marker line:
 //   <!--fg-kind-choice doc="<the start card's doc_id>" suggest="R|B|none"-->
 // The marker is never shown: every marker line is taken out of the text before it is drawn (a safe Markdown render would
 // otherwise show the comment as text). In its place, under the latest AI answer only, the message draws one row of
@@ -81,7 +81,7 @@ export interface KindChoiceLabels {
 }
 
 /**
- * The row's HTML (every text escaped): 📄요구사항 · 🐞버그 · 그대로. The suggested kind's button is emphasised
+ * The row's HTML (every text escaped): 📄Requirement · 🐞Bug · Keep as is. The suggested kind's button is emphasised
  * (`is-suggested`); `busy` disables all three while a switch waits for its answer.
  */
 export function kindChoiceRowHtml(marker: KindChoiceMarker, labels: KindChoiceLabels, busy = false): string {

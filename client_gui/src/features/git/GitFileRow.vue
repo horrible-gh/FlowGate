@@ -26,7 +26,7 @@
 
 <script setup lang="ts">
 // one Git file row: state letter (or the "status unknown" mark) + path.
-// Selecting it only raises the diff intent; the diff itself is the Center's (0033-D §4.7).
+// Selecting it only raises the diff intent; the diff itself is the Center's.
 import { useI18n } from 'vue-i18n'
 import type { GitFileLetter } from './types'
 

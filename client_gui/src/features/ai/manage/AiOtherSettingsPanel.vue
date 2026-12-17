@@ -4,51 +4,7 @@
       <LoadingState :label="t('gui.common.loading')" />
     </div>
     <div v-else class="os-table" role="table" :aria-label="t('gui.aiManage.tabs.other')">
-      <!-- 최대 반복 횟수: my own value (/me/ai-preferences), 1~30 (F96-11: no system ceiling). -->
-      <div class="os-row" role="row" data-test="repeat-row">
-        <div class="os-name repeat-info" role="rowheader">
-          <b>{{ t('gui.ai.providers.repeat_max') }}</b>
-          <small>{{ t('gui.aiManage.other.repeat_hint') }}</small>
-        </div>
-        <div class="os-cell" role="cell">
-          <div v-if="prefs" class="repeat-stepper" data-test="my-repeat-card">
-            <Button
-              v-if="prefs.repeat_count_max !== null"
-              variant="secondary"
-              size="sm"
-              :disabled="prefsSaving"
-              data-test="my-repeat-reset"
-              @click="resetMyRepeat"
-            >
-              {{ t('gui.ai.providers.my_repeat_reset') }}
-            </Button>
-            <IconButton
-              :label="t('gui.ai.providers.repeat_decrease')"
-              variant="secondary"
-              size="sm"
-              :disabled="prefsSaving || prefs.repeat_count_max_effective <= prefs.repeat_count_min"
-              data-test="my-repeat-decrease"
-              @click="stepMyRepeat(-1)"
-            >
-              <span aria-hidden="true">−</span>
-            </IconButton>
-            <b aria-live="polite" data-test="my-repeat-value">{{ prefs.repeat_count_max_effective }}</b>
-            <IconButton
-              :label="t('gui.ai.providers.repeat_increase')"
-              variant="secondary"
-              size="sm"
-              :disabled="prefsSaving || prefs.repeat_count_max_effective >= prefs.repeat_count_hard_max"
-              data-test="my-repeat-increase"
-              @click="stepMyRepeat(1)"
-            >
-              <span aria-hidden="true">＋</span>
-            </IconButton>
-          </div>
-          <span v-else class="os-missing">{{ t('gui.aiManage.other.unavailable') }}</span>
-        </div>
-      </div>
-
-      <!-- 제목 짓기 AI: my own choice. -->
+      <!-- Title generation AI: my own choice. -->
       <div class="os-row" role="row" data-test="title-row">
         <div class="os-name repeat-info" role="rowheader">
           <b>{{ t('gui.ai.providers.title_ai') }}</b>
@@ -76,15 +32,11 @@
 </template>
 
 <script setup lang="ts">
-// v02test.0096 F96-3 "기타 설정": the repeat limit and title AI cards that sat under the AI list, as one table.
-// F96-6: only my own values (내 값) stay here, one column. F96-13: the title AI is a personal setting only (the
-// administrator's 환경 설정 no longer has it). F96-11: the max repeat count is a personal setting only, 1~30, with no system ceiling.
-// Each value is saved as soon as it changes and a failed save puts the previous value back (v02test.0089).
+// 「기타 설정」 shows one personal title AI choice for every user. Repeat limits live under 「내 카드 관리」 › 「횟수」.
+// Save each choice immediately and restore the previous value on failure.
 import { useAiProvidersChanged } from '@shared/aiProvidersChanged'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Button from '@/components/ui/Button.vue'
-import IconButton from '@/components/ui/IconButton.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import Select, { type SelectOption } from '@/components/ui/Select.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
@@ -143,7 +95,7 @@ async function load(): Promise<void> {
   loaded.value = true
 }
 
-// My own values (내 값): F96-5 moved their load / save into the composable the ⚙ settings window's AI tab uses as well.
+// My own values (My values): Their load / save uses the composable the ⚙ settings window's AI tab uses as well.
 // A failed read leaves each row saying so (prefs stays null).
 const myPrefs = useMyAiPreferences<MyAiPreferences>({
   fetch: fetchMyAiPreferences,
@@ -151,8 +103,6 @@ const myPrefs = useMyAiPreferences<MyAiPreferences>({
   onSaveError: (err) => pushToast(err instanceof Error ? err.message : t('gui.ai.providers.save_failed')),
 })
 const { prefs, saving: prefsSaving, load: loadPreferences } = myPrefs
-const stepMyRepeat = myPrefs.stepRepeat
-const resetMyRepeat = myPrefs.resetRepeat
 const chooseMyTitleProvider = myPrefs.chooseTitle
 
 onBeforeUnmount(() => {
@@ -169,8 +119,8 @@ const orderedItems = computed<ProviderItem[]>(() => {
   return [...new Set(ids)].map((id) => byId.get(id)!)
 })
 
-// 답한 AI 그대로 (the default) / 끄기 / separator / the AI I can use (system AI shown to me and my own AI) in the list's
-// order. F96-13: no 자동 — a stored 'auto' arrives as 'executor' from the composable. Off AI are left out (the server
+// Same AI that answered (the default) / Off / separator / the AI I can use (system AI shown to me and my own AI) in the list's
+// order. No Automatic — a stored 'auto' arrives as 'executor' from the composable. Off AI are left out (the server
 // refuses them), except the stored one, which titleChoices always offers so the dropdown never claims another value.
 const myTitleProviderOptions = computed<SelectOption[]>(() => {
   const current = prefs.value?.title_provider ?? null
@@ -193,7 +143,6 @@ void load()
 .os-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(170px, 260px); align-items: center; gap: 12px 16px; padding: 12px 18px; }
 .os-row + .os-row { border-top: 1px solid var(--fg2-line); }
 .os-cell { display: flex; align-items: center; min-width: 0; }
-.os-cell .repeat-stepper { flex-wrap: wrap; }
 .os-cell .title-ai-card { width: 100%; }
 /* Two classes: outranks the shared Select's own width: 100% and aiCards' fixed card width. */
 .os-cell .title-ai-select { width: 100%; max-width: 100%; }

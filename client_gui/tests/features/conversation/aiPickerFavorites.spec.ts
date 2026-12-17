@@ -20,8 +20,11 @@ import type { ProviderItem } from '@/features/ai/types'
 
 const USER = 'member'
 const key = (owner = USER) => AI_FAVORITES_KEY_PREFIX + owner
-const store = (value: { pinned?: string[]; recent?: string[] }, owner = USER) =>
+const store = (value: { pinned?: string[]; recent?: string[] }, owner = USER) => {
   localStorage.setItem(key(owner), JSON.stringify({ pinned: value.pinned ?? [], recent: value.recent ?? [] }))
+  // Simulate a reload after the browser's persisted favorites have been seeded.
+  resetAiFavoritesCache()
+}
 
 const sys = (id: string, name = id): ChatProvider => ({ id, name, owner: 'system' })
 const mine = (id: string, name = id): ChatProvider => ({ id, name, owner: 'user' })
@@ -144,7 +147,8 @@ describe('ComposerModelPicker favorites', () => {
     const search = wrapper!.get('[data-test="conv-provider-search"]')
     expect(document.activeElement).toBe(search.element)
     await search.setValue('gem')
-    expect(options().map((o) => o.text())).toEqual(['Gemini Pro', 'Gemini Flash'])
+    expect(options().map((o) => o.attributes('title'))).toEqual(['Gemini Pro', 'Gemini Flash'])
+    expect(options().map((o) => o.attributes('aria-selected'))).toEqual(['false', 'false'])
     await search.trigger('keydown', { key: 'ArrowDown' })
     await search.trigger('keydown', { key: 'Enter' })
     expect(wrapper!.emitted('select')).toEqual([['id4']])

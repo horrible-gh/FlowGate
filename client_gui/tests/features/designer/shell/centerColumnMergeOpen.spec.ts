@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mountApp } from '@testkit/mount/mountApp'
+import { apiFake } from '@testkit/network/apiFake'
+import { mergeReply } from '@testkit/seed/features/designer/inspector/features/merge/mergeServer'
 import { graphReadFake } from '@testkit/seed/features/designer/center/graphReadFake'
 import { settle } from '@testkit/time/settle'
 import { createDesignerCenterSession, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
@@ -27,6 +29,7 @@ async function openedCenter(): Promise<{ center: DesignerCenterSession; tabs: ()
 }
 
 async function mountColumn(center: DesignerCenterSession) {
+  apiFake.on('GET /api/v1/flows/f1/nodes/gn_4/merge', mergeReply())
   const { wrapper } = await mountApp(DesignerCenterColumn, {
     props: { center, bottomHeight: 200 },
     stubs: { DesignerWorkspace: true, DesignerResizeHandle: true, DesignerBottomDock: true },

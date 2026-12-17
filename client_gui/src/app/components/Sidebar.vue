@@ -20,7 +20,7 @@
     </nav>
 
     <div class="gui-sidebar-bottom">
-      <!-- F86: one item shaped like the other menu entries; it opens the license window on its whole-product tab. -->
+      <!-- one item shaped like the other menu entries; it opens the license window on its whole-product tab. -->
       <button type="button" class="gui-nav-item gui-notices-item" data-nav-key="notices" @click="openLicenseWindow(LICENSE_PROJECT_TAB)">
         <span class="gui-nav-icon gui-notices-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></svg>
@@ -80,7 +80,7 @@ function isPlainClick(event: MouseEvent): boolean {
 
 // Project has its own Dialog, not a routed /projects screen. Clicking
 // this entry must keep the current route and open the single Project Dialog through the
-// feature's public interface (D0004 §4.1) — not navigate to the /projects "준비 중"
+// feature's public interface — not navigate to the /projects "Coming soon"
 // placeholder that still exists underneath for direct/deep links.
 function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: MouseEvent): void {
   if (item.key === 'projects' && isPlainClick(event)) {
@@ -175,7 +175,7 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
   border-top: 1px solid var(--fg2-line);
 }
 
-/* 오픈소스 고지: the menu entry look as a button (no browser button frame or font), a title without a sub line. */
+/* Open source notices: the menu entry look as a button (no browser button frame or font), a title without a sub line. */
 .gui-notices-item {
   width: 100%;
   gap: 12px;
@@ -293,7 +293,7 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
     display: none;
   }
 
-  /* The bottom group keeps only 오픈소스 고지, as one more entry of the scrolling strip. */
+  /* The bottom group keeps only Open source notices, as one more entry of the scrolling strip. */
   .gui-sidebar-bottom {
     display: flex;
     flex: 0 0 auto;

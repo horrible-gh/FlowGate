@@ -31,8 +31,7 @@ from flowgate.workspace.project.settings.command_template import (
 # Not a transport of `worker.py` itself (the review: transport must not import the
 # orchestration it is transport FOR). The watchdog primitives this module used to reach
 # there -- the absolute-ceiling clock and the progress probes -- are pure/constant-only,
-# so they now live on `runtime` (the parameter block) and `oracle` (the progress probes,
-# §16) instead.
+# so they live in `runtime` (parameters) and `oracle` (progress probes).
 from flowgate.delivery.report.self_check import progress as selfcheck_progress
 
 from flowgate.ai.invoke.engine import oracle
@@ -55,6 +54,8 @@ from flowgate.ai.invoke.engine.runtime import (
     _mark_scratch_completed,
     _next_run_id,
     _svc,
+    no_progress_due,
+    progress_window_lock,
     _validate_scratch_manifest,
     logger,
 )
@@ -78,21 +79,27 @@ def _canonicalize_cli_prompt(prompt: str, operator_api_base: str) -> tuple[str, 
 # still happening?" — beside that wait, on its own thread, and answers it from the two
 # signals the run already carries: the group's document max-seq and `git status` on the
 # group worktree. The stdin prompt is still handed to `communicate()` exactly once and
-# the watchdog never touches the pipes (§3-1).
+# the watchdog never touches the pipes.
 _watchdog_kill_lock = threading.Lock()
 
 
 def _claim_watchdog_kill(run: dict, proc, stop_event: threading.Event,
                          kind: str, now: float) -> bool:
-    """Decide — once — whether the watchdog may end this process tree (§4-2).
+    """Decide — once — whether the watchdog may end this process tree.
 
     Every other exit owns the same process, so the claim is taken under a lock and
     re-checks all of them: the run thread already past `communicate()` (`stop_event`), a
     user cancel (which outranks the clock in `_classify_end_reason` and must stay
     `cancelled`), an earlier tick's claim, and a child that exited on its own between the
     poll and here. Losing any of those races means doing nothing at all.
+
+    A ``no_progress`` claim also re-reads the no-progress anchor: a progress record
+    (``runtime.note_test_record_progress``) moves it from a request thread, so the tick's
+    own verdict may already be stale. The re-check and the ``watchdog_kill`` mark happen
+    under ``progress_window_lock()`` -- the lock that record takes -- so a record either
+    lands first and wins (no kill) or lands after the mark and credits nothing.
     """
-    with _watchdog_kill_lock:
+    with _watchdog_kill_lock, progress_window_lock():
         if stop_event.is_set():
             return False
         cancel_event = run.get("cancel_event")
@@ -101,6 +108,8 @@ def _claim_watchdog_kill(run: dict, proc, stop_event: threading.Event,
         if run.get("watchdog_kill") is not None:
             return False
         if proc.poll() is not None:
+            return False
+        if kind == "no_progress" and not no_progress_due(run, now):
             return False
         anchor = run.get("stall_anchor_mono")
         if anchor is None:
@@ -118,15 +127,17 @@ def _claim_watchdog_kill(run: dict, proc, stop_event: threading.Event,
                 "document": run.get("last_document_progress"),
                 "source": run.get("last_source_progress"),
                 "self_check": run.get("last_self_check_progress"),
+                # a test_run hop's own evidence upload / result record (runtime.note_test_record_progress)
+                "test_record": run.get("last_test_record_progress"),
                 "self_check_observation": run.get("self_check_observation", "none"),
                 "stall_basis": run.get("stall_basis") or run.get("last_progress_signal") or "attempt_start",
             },
         }
         # The same flag an expired `communicate()` raises, so this ends as end_reason
         # "timeout" / stop_code "timeout" and NEVER as a provider spawn_failed or
-        # fast_fail (§4-3). `watchdog_kill` is the minimal in-memory mark that tells the
+        # fast_fail. `watchdog_kill` is the minimal in-memory mark that tells the
         # two kinds apart; the earlier implementation turns it into the durable sentence. No new stop code and
-        # no new column here (§3-4).
+        # no new column here.
         run["timed_out"] = True
         claim = run["watchdog_kill"]
     logger.warning(
@@ -145,7 +156,7 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
                             interval: float = STALL_POLL_INTERVAL_SEC) -> Optional[str]:
     """The poll body. Returns the kill kind, or None if it never killed anything."""
     source_root = Path(run["source_root"]) if run.get("source_root") else None
-    # §3-3: the run's OWN start snapshot is the first comparison point, and every tick
+    # The run's OWN start snapshot is the first comparison point, and every tick
     # after that is compared with the previous SUCCESSFUL read. Comparing forever against
     # the baseline instead would count one early edit as progress on every later tick — a
     # worker that wrote a single file and then hung would look busy until the ceiling.
@@ -154,14 +165,14 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
     # fail: that is not an unreadable sample, and treating it as one would disable the
     # guard outright for those runs. The document signal alone speaks for them.
     git_enabled = source_root is not None and source_root.is_dir()
-    doc_watermark = run.get("baseline_seq")          # §3-2
+    doc_watermark = run.get("baseline_seq")  # document sequence baseline
     if not git_enabled:
         logger.info("ai-invoke %s: progress watchdog has no source tree — documents only",
                     run.get("run_id"))
     # subprocess liveness is a THIRD, weaker signal, read independently of the
     # two above -- its own first successful read is a baseline only (a run that already
     # has children when the watchdog starts must not look like it just spawned them), and
-    # its failures never touch `readable` (§5 point 5: an unsupported/unreadable process
+    # its failures never touch `readable` (an unsupported/unreadable process
     # snapshot must never fail the provider or the document/source progress gate).
     process_watermark = None
 
@@ -172,7 +183,7 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
             return None
         if proc.poll() is not None:
             return None
-        # The ceiling is unconditional (§3-6): it does not care how much progress there
+        # The ceiling is unconditional: it does not care how much progress there
         # has been, and it does not need a readable sample to be true.
         if _absolute_remaining_sec(run) <= 0:
             return "absolute_cap" if _claim_watchdog_kill(
@@ -208,7 +219,7 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
 
         # process liveness never feeds `readable` or `moved` above -- a
         # snapshot failure here must not touch the no-progress gate, and a snapshot
-        # CHANGE must not touch it either (§9: a live/churning subprocess must never
+        # CHANGE must not touch it either (a live/churning subprocess must never
         # reset `stall_anchor_mono` on its own). It only ever writes `last_activity_*`.
         process_moved = False
         try:
@@ -219,7 +230,7 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
                            run.get("run_id"), exc_info=True)
         if snapshot is not None:
             if process_watermark is None:
-                process_watermark = snapshot          # first reading: baseline only (§5)
+                process_watermark = snapshot          # first reading: baseline only
             elif snapshot != process_watermark:
                 process_watermark = snapshot
                 process_moved = True
@@ -229,7 +240,7 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
                 run["last_" + signal + "_progress"] = {"at": now_iso(), "kind": signal}
 
         if moved or process_moved:
-            # §6: a document/source tick is strong progress AND weak activity at once;
+            # A document/source tick is strong progress AND weak activity at once;
             # a process-only tick is activity alone. Either way `last_activity_*` is the
             # one field both paths write.
             activity_signals = list(moved)
@@ -240,28 +251,35 @@ def _progress_watchdog_loop(run: dict, proc, stop_event: threading.Event,
             run["activity_observations"] = int(run.get("activity_observations") or 0) + 1
 
         if moved:
-            # §3-5, second half: one signal actually moving is enough — the other one
-            # standing still proves nothing about it.
-            run["stall_anchor_mono"] = now
-            run["last_progress_mono"] = now
-            run["last_progress_at"] = now_iso()
-            run["last_progress_signal"] = ",".join(moved)
-            run["stall_basis"] = run["last_progress_signal"]
-            run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
+            # One signal actually moving is enough — the other one
+            # standing still proves nothing about it. Under the progress record's lock and
+            # never backwards: `now` was read before this tick's samples, and a record
+            # that landed meanwhile already holds a later anchor.
+            with progress_window_lock():
+                anchor = run.get("stall_anchor_mono")
+                run["stall_anchor_mono"] = now if anchor is None else max(anchor, now)
+                run["last_progress_mono"] = now
+                run["last_progress_at"] = now_iso()
+                run["last_progress_signal"] = ",".join(moved)
+                run["stall_basis"] = run["last_progress_signal"]
+                run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
             continue
         if not readable:
-            # §3-5, first half: an unreadable sample means "unknown", not "nothing
+            # An unreadable sample means "unknown", not "nothing
             # happened". Warn and let the next tick decide. A permanently blind run is
             # still ended on time by the ceiling above.
             logger.warning("ai-invoke %s: progress watchdog sample was unreadable — retrying",
                            run.get("run_id"))
             continue
-        anchor = run.get("stall_anchor_mono")
-        if anchor is None:
-            anchor = run["started_mono"]
-        if now - anchor >= float(run["timeout_sec"]):
-            return "no_progress" if _claim_watchdog_kill(
-                run, proc, stop_event, "no_progress", now) else None
+        if no_progress_due(run, now):
+            if _claim_watchdog_kill(run, proc, stop_event, "no_progress", now):
+                return "no_progress"
+            if not no_progress_due(run, now):
+                # A progress record landed between this tick's read and the claim
+                # (the claim re-reads the anchor under the record's lock): the run is
+                # moving again, so keep watching instead of giving the attempt up.
+                continue
+            return None
     return None
 
 
@@ -271,7 +289,7 @@ def _start_progress_watchdog(run: dict, proc,
     stop_event = threading.Event()
     # Each attempt opens its own no-progress window — a fresh worker cannot be charged
     # for the silence of the one before it. The ABSOLUTE ceiling deliberately does NOT
-    # reset: it is measured from started_mono, which `_reset_attempt_state` keeps (§2-4).
+    # reset: it is measured from started_mono, which `_reset_attempt_state` keeps.
     run["stall_anchor_mono"] = _svc()._now_mono()
     run["stall_basis"] = "attempt_start"
     run["watchdog_kill"] = None
@@ -285,7 +303,7 @@ def _start_progress_watchdog(run: dict, proc,
 
 def _stop_progress_watchdog(stop_event: Optional[threading.Event], thread,
                             run_id: Optional[str] = None) -> None:
-    """Stop and join the watchdog on EVERY exit of the attempt (§4-1).
+    """Stop and join the watchdog on EVERY exit of the attempt.
 
     Called from `_cli_execute`'s finally, so a natural exit, a TimeoutExpired, a broken
     stdin pipe, a user cancel and a fast-fail all come through here. The join matters as
@@ -433,7 +451,7 @@ def _cli_scratch_env(scratch: Path) -> dict[str, str]:
 
 
 def _cli_popen_kwargs(decision: dict, env: dict[str, str]) -> dict:
-    # Allowlisted inheritance (v02.0089 the earlier implementation): a CLI child gets the OS/home/locale/proxy
+    # Allowlisted inheritance: a CLI child gets the OS/home/locale/proxy
     # and vendor-login variables it needs plus `env`, never the server's secrets.
     kwargs = process_runner.popen_kwargs(Path(decision["agent_cwd"]), env,
                                          policy=process_runner.CHILD_ENV_POLICY_CLI)
@@ -630,7 +648,7 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     operator_api_base = run.get("api_base_url") or ""
     prompt, agent_api_base = _canonicalize_cli_prompt(prompt, operator_api_base)
     # CLI providers authenticate themselves; a configured api_key is deliberately
-    # NOT exported (leak prevention, the earlier implementation).
+    # NOT exported (leak prevention).
     env = {
         "FLOWGATE_TOKEN": run["raw_token"],
         # the CLI worker's file-submission contract
@@ -729,7 +747,7 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
     no group watchdog. A handle abort kills the whole process tree.
 
     Without `scratch` the probe owns a fresh scratch and deletes it afterwards. With
-    `scratch`/`run_id` (the earlier change: an AI Evaluation's judge and target share one
+    `scratch`/`run_id` (an AI Evaluation's judge and target share one
     evaluation Scratch) the caller owns that manifest-bound scratch: the CLI runs inside it
     and it is left in place for the caller to settle.
     """

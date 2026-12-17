@@ -4,7 +4,7 @@ import pytest
 
 from flowgate.flow.card.settings import repository as card_settings
 from flowgate.flow.graph.run import discard
-from flowgate.flow.graph.store import definition_store
+from flowgate.flow.graph.store import definition_store, run_store
 from testkit import seed
 from testkit.seed import flow_graph
 from testkit.seed import flow_graph_release as states
@@ -68,8 +68,9 @@ def test_discarded_next_card_closes_no_anchor_until_the_discard_is_gone(client, 
     error = refused.json()["error"]
     assert error["code"] == "graph_anchor_closed" and error["params"]["node_keys"] == [k[2]]
     assert error["params"]["blocked"][0]["started_next_node_keys"] == [k[3]]
-    card_settings.put(flow_id, k[3], discard.FIELD, True, admin_user["user_id"])
-    draft = definition_store.draft(flow_id)
-    confirmed = client.post(f"/api/v1/flows/{flow_id}/graph/revisions",
-                            json={"draft_version": draft["draft_version"], "base_revision_no": 1})
-    assert confirmed.status_code in (200, 201), confirmed.text
+    # The idle run took the first save at once, while the discard held: the draft became revision 2 and the
+    # run adopted it, nothing left to confirm (the draft stays on revision 2 with the version that save wrote).
+    assert definition_store.settled_draft(flow_id)
+    assert definition_store.draft(flow_id)["draft_version"] == saved.json()["draft_version"]
+    assert definition_store.latest_revision_no(flow_id) == 2
+    assert int(run_store.current_run(flow_id)["revision_no"]) == 2

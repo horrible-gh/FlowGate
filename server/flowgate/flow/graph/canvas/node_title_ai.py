@@ -65,7 +65,7 @@ def _classify(flow_id: str, m: dict, index: int, cache: dict) -> Optional[str]:
     if m.get("map_kind") == run_store.MAP_AI_START:
         return "E1"
     if m.get("map_kind") is not None:
-        return None                                       # E0 dispatch; an attempt token is no evidence (DB0007 Q5)
+        return None                                       # E0 dispatch; an attempt token is no evidence
     row = _revision_row(flow_id, m.get("revision_no"), m["node_key"], cache)
     if row is not None and row.get("assignee_kind") == "human":
         return None                                       # L1: that revision never starts an AI on the node

@@ -5,6 +5,7 @@ import { apiFake, type ReplyInput, type RecordedRequest } from '@testkit/network
 import { httpError, networkError, notFound } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { settle } from '@testkit/time/settle'
 
 // The ModelessShell window is replaced by a plain box that shows its content while open and closes on its × button.
@@ -178,6 +179,7 @@ describe('question policy panel (QA section, AI assistant)', () => {
   })
 
   it('does not discard the draft or close when save fails', async () => {
+    const clock = fakeClock()
     routes({ save: networkError() })
     const w = await mountPanel()
     await w.find('[data-test="qp-mode-edit"]').trigger('click')
@@ -189,6 +191,7 @@ describe('question policy panel (QA section, AI assistant)', () => {
     expect(w.find(ASSIST_AI).exists()).toBe(true)
     expect(w.find('[role="alert"]').exists()).toBe(true)
     w.unmount()
+    await restoreConnection(clock)
   })
 
   it('opens a saved policy as its preview with the state and length on top, an empty one opens in the editor', async () => {

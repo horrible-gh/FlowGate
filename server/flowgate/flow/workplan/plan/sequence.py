@@ -35,7 +35,7 @@ from flowgate.flow.workflow.decision.service import (
 )
 from flowgate.flow.workplan.plan.service import PROVIDER_ID_PATTERN
 
-# ── the earlier implementation — numeric parameters ──────────────────────────────────────────
+# ── numeric parameters ──────────────────────────────────────────
 # the value is read from the canonical one in documents.constants. The name
 # is kept so existing callers (tests included) can still ask via wpseq.NOTE_MAX_CHARS.
 NOTE_MAX_CHARS = STEP_NOTE_MAX_CHARS
@@ -44,7 +44,7 @@ POUR_ROWS_MAX = 100
 UNDO_DEPTH = 1
 PLACEABLE_MIN = 1
 
-# ── the earlier implementation — fixed sets ──────────────────────────────────────────────────
+# ── fixed sets ──────────────────────────────────────────────────
 PLACEABLE_TYPES = WORK_PLAN_STEP_TYPES
 # AUTO_ROW_MAP is not a second copy of the instruction→report pairing: the earlier implementation requires one
 # side to be the original and the other to read it, because a drift between the two would make
@@ -117,7 +117,7 @@ class InvalidMode(ValueError):
 
 
 class NoteTooLong(ValueError):
-    """The one-line note being saved exceeds the cap (0406 T0022 item 6 / M0019).
+    """The one-line note being saved exceeds the cap.
 
     The old behaviour was a silent truncation: a user could save 1,000 characters and only 200
     survived, while the screen reported success. It now rejects instead of truncating, carrying
@@ -232,7 +232,7 @@ def resolve_step_provider(
     return provider_id, provider_name
 
 
-# ── the earlier implementation — a row inside the edit dialog ────────────────────────────────
+# ── a row inside the edit dialog ────────────────────────────────
 
 def _new_row(
     uid: int,
@@ -285,7 +285,7 @@ def _new_row(
         "pair_provider_id": pair_provider_id,
         "pair_provider_display_name": pair_provider_display_name,
         # the note the plan wrote on the RESULT step, held on the
-        # instruction row only until attach_auto_rows builds that result row (§2.4). It is
+        # instruction row only until attach_auto_rows builds that result row. It is
         # never this row's own note — the two steps carry two different sentences.
         "pair_note": pair_note,
         "pair_note_source": pair_note_source,
@@ -378,10 +378,10 @@ def load_current_rows(items: Iterable[dict], locale: str = "ko") -> tuple[list[d
     return locked, pending
 
 
-# ── the earlier implementation — the conversion itself ───────────────────────────────────────
+# ── the conversion itself ───────────────────────────────────────
 
 def _carry_note_to_pair(result_step: dict, rows: list[dict], dropped: list[dict]) -> None:
-    """Hold the result step's note for the automatic row that will carry it (§2.4).
+    """Hold the result step's note for the automatic row that will carry it.
 
     re-rejection ("why is the TR/NR mention using T/N's?"): this used to move the
     note onto the INSTRUCTION row — and, if that row already had one, throw it away

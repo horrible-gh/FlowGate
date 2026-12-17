@@ -30,7 +30,7 @@
           </Button>
         </div>
         <span class="fa-spacer" />
-        <span class="fa-count"><b data-test="flow-attachment-count">{{ w.count(visibleLive.length) }}</b></span>
+        <span class="fa-count"><b data-test="flow-attachment-count">{{ countText }}</b></span>
         <select v-model="sort" class="fa-sort" :aria-label="w.sortLabel" data-test="flow-attachment-sort">
           <option v-for="key in SORT_KEYS" :key="key" :value="key">{{ w.sorts[key] }}</option>
         </select>
@@ -181,7 +181,7 @@ const list = ref<HTMLElement | null>(null)
 const place = reactive({ x: 0, y: 0 })
 // R5: the ring's duration is UNDO_MS itself (one number for the timer and the border).
 const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, zIndex: props.zIndex, '--fa-undo-ms': `${UNDO_MS}ms` }))
-// F160-3: every part of the window (title bar, tools, list, bar, name conflict card) carries the Designer's 전체 font
+// every part of the window (title bar, tools, list, bar, name conflict card) carries the Designer's All font
 // size zoom; the window box itself is not zoomed, so its place, size and dragging stay in viewport px.
 const chromeZoom = computed(() => zoomStyle(uiZoom.value))
 // First place and size (0074 item 5-2): 720 × 600, or the viewport minus 25 px, kept fully on screen.
@@ -287,6 +287,10 @@ const visible = computed(() => searched.value.filter(f => matchesOrigin(f, filte
 const chipCounts = computed(() => countByOrigin(searched.value.filter(f => !isGone(f))))
 // Keep hidden selections, but scope counts and bulk actions to visible, actionable files.
 const visibleLive = computed(() => visible.value.filter(f => !isGone(f)))
+const countText = computed(() => {
+  const counts = flow.value.counts
+  return counts ? w.value.countSplit(counts.attachments, counts.attachments_limit, counts.test_evidence) : w.value.count(visibleLive.value.length)
+})
 const visibleSelected = computed(() => visibleLive.value.filter(f => selected.value.has(f.key)))
 const bulk = computed(() => { void flow.value.revision; return ops.bulkGroup(scope) })
 const allSelected = computed(() => visibleLive.value.length > 0 && visibleSelected.value.length === visibleLive.value.length)

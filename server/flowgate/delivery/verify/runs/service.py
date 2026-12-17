@@ -166,7 +166,7 @@ def issue_test_run_request(
 
     Two callers ('s two entrances): the manned delegation route
     (POST /documents/test-run-request — ordinary token, continuation fields NULL) and
-    the unmanned chain (advance_workflow's TSR-head wiring, the earlier change — the token
+    the unmanned chain (advance_workflow's TSR-head wiring, the token
     inherits the chain's continuation fields, and those persisted fields are how
     _maybe_chain_auto_approve_tsr later recognizes a chain run).
     """
@@ -223,22 +223,25 @@ def _build_test_run_mention(
     one_stage: bool = False,
     rejected_report_id: Optional[str] = None,
     start_doc_id: Optional[str] = None,
+    code_ran: bool = False,
+    recorded_case_ids: Optional[set] = None,
 ) -> str:
-    """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
-    listed after the TS in the reference section; none keeps the mention byte for byte. F172-3: ``one_stage`` (a test
+    """``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
+    listed after the TS in the reference section; none keeps the mention byte for byte. ``one_stage`` (a test
     card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run.
-    F172-11: ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
+    ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
             continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids, one_stage=one_stage,
             rejected_report_id=rejected_report_id, start_doc_id=start_doc_id,
+            code_ran=code_ran, recorded_case_ids=recorded_case_ids,
         )
     continuous_block = ""
     hand_off_note = ""
     if continuous:
         # Reuse the exact unmanned-chain directive every other chain mention carries so
-        # the worker reads an identical framing on the test-run hop (the earlier change).
+        # the worker reads an identical framing on the test-run hop.
         from flowgate.ai.prompt.mention.service import _CONTINUOUS_TEXT
 
         chain_text = _CONTINUOUS_TEXT.get(locale or "ko", _CONTINUOUS_TEXT["ko"])
@@ -275,7 +278,7 @@ def _build_test_run_mention(
 
 
 def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[list] = None) -> str:
-    """The test-run mention's reference section: the TS, then ``ref_doc_ids`` (F116-4) each once."""
+    """The test-run mention's reference section: the TS, then ``ref_doc_ids``  each once."""
     refs = [d for d in dict.fromkeys(ref_doc_ids or []) if d and d != doc_id]
     if not refs:
         return f"## Reference document\n---\nGET {api_base_url}/document/{doc_id}\n\n"
@@ -283,7 +286,7 @@ def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[lis
     return f"## Reference documents\n---\n{listed}\n"
 
 
-# F172-3: what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
+# what the work AI of a one-stage test card (no ``scenario_pre_approval``) does with the scenario it finds.
 # ``with_cases``: cases were written beforehand (a chat AI or a person); ``without_cases``: it writes them. The kinds of a
 # change reason (``scenario_fix`` / ``expected_change``) are the ones the report reads (``tsr_report.SCENARIO_CHANGE_KINDS``).
 _ONE_STAGE_SCENARIO_TEXT = {
@@ -295,17 +298,19 @@ _ONE_STAGE_SCENARIO_TEXT = {
             "- 지난 레포트({report_id})가 검수에서 반려되어 이 시도가 열렸다. 실행 전에 검수 지적을 읽는다: "
             "GET {api}/document/{report_id} 의 ai_review·ai_review_history(검수 AI 지적)와 "
             "rejection_reason·rejection_history(반려 사유).\n"
-            "- 지적이 시나리오를 가리키면 케이스를 고쳐 저장한 뒤 실행한다. 고친 케이스마다 이 절의 비고 규칙"
+            "- 지적이 시나리오를 가리키면 케이스를 고쳐 저장한다. 고친 케이스마다 이 절의 비고 규칙"
             "(`scenario_fix:` / `expected_change:`)을 그대로 따른다. 레포트(TSR)는 서버가 실행 결과로 다시 만든다. "
             "레포트를 직접 고치지 않는다.\n"),
-        "without_cases": "- 이 TS에는 케이스가 없다. 요구사항으로 케이스를 직접 써서 저장하고 곧바로 실행한다.\n",
+        "without_cases": "- 이 TS에는 케이스가 없다. 요구사항으로 케이스를 직접 써서 저장한다.\n",
         "with_cases": (
-            "- 이 TS에는 미리 쓴 케이스가 있다. 케이스마다 요구사항과 실제 동작에 비추어 읽어 보고, 맞으면 그대로 실행한다.\n"
-            "- 틀린 케이스는 고쳐서 실행한다. 고친 케이스마다(추가·삭제 포함) 무엇을 왜 고쳤는지 비고 한 건으로 남기고, "
+            "- 이 TS에는 미리 쓴 케이스가 있다. 케이스마다 요구사항과 실제 동작에 비추어 읽어 보고, 맞으면 그대로 둔다.\n"
+            "- 틀린 케이스는 고쳐서 저장한다. 고친 케이스마다(추가·삭제 포함) 무엇을 왜 고쳤는지 비고 한 건으로 남기고, "
             "첫머리에 구분을 적는다.\n"
             "  - `scenario_fix:` 시나리오 오류를 바로잡음 — 절차·조건·명령·케이스 구성이 틀렸다.\n"
             "  - `expected_change:` 기대값을 바꿈 — 요구사항에 비추어 기대 결과 자체가 틀렸다. 근거가 된 요구사항을 적는다.\n"
-            "- 실행 결과에 맞추려고 기대값을 바꾸지 않는다. 결과가 기대값과 다르면 기대값을 두고 FAIL로 기록한다.\n"
+            "- 실행 결과에 맞추려고 기대값을 바꾸지 않는다. 결과가 기대값과 달라도 기대값은 그대로 둔다. 그 FAIL은 결과를 "
+            "기록하는 단계에서 남는다: code 케이스는 FlowGate의 실행이, 그 밖의 케이스는 이 요청 뒤의 결과 입력 요청이 "
+            "기록한다. 이 요청에서는 FAIL을 포함해 어떤 결과도 기록하지 않는다.\n"
             "- 비고: POST {api}/documents/{doc_id}/test-spec/cases/<case_id>/remarks "
             "{{\"text\": \"scenario_fix: <무엇을 왜 고쳤는지>\", \"phase\": \"case_write\"}} (같은 Bearer). "
             "삭제할 케이스의 비고는 삭제를 저장하기 전에, 추가한 케이스의 비고는 저장한 뒤에 남긴다.\n"
@@ -318,8 +323,8 @@ _ONE_STAGE_SCENARIO_TEXT = {
                  "케이스는 '### TC-001: <제목>' 형식이다 (작성 규칙: GET {api}/help/items/authoring_guide/TS).\n"
                  "  - 저장해도 이 토큰은 소비되지 않는다. 응답의 revision_no를 다음 저장의 expected_revision으로 쓴다.\n"
                  "  - inbox의 action edit는 이 토큰으로 쓸 수 없다. 실행 중에는 저장할 수 없다(409 run_in_progress). "
-                 "마지막 저장 뒤에 실행한다.\n"
-                 "- 아래 케이스 목록은 이 요청 시점의 것이다. TS를 저장한 뒤에는 저장한 케이스로 실행하고 기록한다.\n"),
+                 "code 케이스는 FlowGate가 마지막 저장 뒤에 실행한다.\n"
+                 "- 아래 케이스 목록은 이 요청 시점의 것이다. TS를 저장한 뒤에는 저장한 케이스가 기준이다.\n"),
     },
     "en": {
         "heading": "## Scenario writing and run (one stage)\n---\n",
@@ -329,22 +334,24 @@ _ONE_STAGE_SCENARIO_TEXT = {
             "- This attempt was opened because the previous report ({report_id}) was rejected in its review. Read the "
             "review findings before running: ai_review / ai_review_history (the review AI's findings) and "
             "rejection_reason / rejection_history (the rejection) of GET {api}/document/{report_id}.\n"
-            "- Where a finding points at the scenario, correct the cases, save them, then run. Each case you change "
+            "- Where a finding points at the scenario, correct the cases and save them. Each case you change "
             "follows this section's remark rule (`scenario_fix:` / `expected_change:`) as it is. The server builds the "
             "report (TSR) again from the run's results; never edit the report yourself.\n"),
-        "without_cases": "- This TS has no cases. Write the cases from the requirement yourself, save them and run them "
-                         "right away.\n",
+        "without_cases": "- This TS has no cases. Write the cases from the requirement yourself and save them "
+                         "(FlowGate runs the code Cases).\n",
         "with_cases": (
             "- This TS has cases written beforehand. Read each case against the requirement and the actual behaviour; "
-            "run it as it is when it is right.\n"
-            "- Correct a wrong case, then run it. For each case you change (added and removed ones too) leave one remark "
+            "keep it as it is when it is right.\n"
+            "- Correct a wrong case and save it. For each case you change (added and removed ones too) leave one remark "
             "saying what you changed and why, headed by its kind:\n"
             "  - `scenario_fix:` corrected a scenario error -- the procedure, a condition, a command or the case set was "
             "wrong.\n"
             "  - `expected_change:` changed the expected result -- the expected result itself was wrong against the "
             "requirement. Name the requirement it rests on.\n"
             "- Never change an expected result to match the run result. When the result differs from the expected one, "
-            "keep the expected result and record FAIL.\n"
+            "keep the expected result. That FAIL is recorded at the result step: FlowGate's run records it for a code "
+            "Case, the result-entry request after this one for any other Case. Record no result in this request, FAIL "
+            "included.\n"
             "- Remark: POST {api}/documents/{doc_id}/test-spec/cases/<case_id>/remarks "
             "{{\"text\": \"scenario_fix: <what you changed and why>\", \"phase\": \"case_write\"}} (same Bearer). "
             "Leave the remark of a case you remove before saving the removal, of a case you add after saving it.\n"
@@ -359,9 +366,9 @@ _ONE_STAGE_SCENARIO_TEXT = {
                  "  - Saving does not consume this token. Use the revision_no of the response as the expected_revision of "
                  "your next save.\n"
                  "  - The inbox action edit does not accept this token. It cannot be saved while a run is in progress "
-                 "(409 run_in_progress). Run after your last save.\n"
-                 "- The case lists below are those of this request. After you save the TS, run and record the cases you "
-                 "saved.\n"),
+                 "(409 run_in_progress). FlowGate runs the code Cases after your last save.\n"
+                 "- The case lists below are those of this request. After you save the TS, the cases you saved are "
+                 "the ones that count.\n"),
     },
     "ja": {
         "heading": "## シナリオ作成・実行 (一段階)\n---\n",
@@ -371,17 +378,19 @@ _ONE_STAGE_SCENARIO_TEXT = {
             "- 前回のレポート({report_id})がレビューで差し戻されたため、この試行が開かれた。実行前にレビュー指摘を読む: "
             "GET {api}/document/{report_id} の ai_review・ai_review_history(レビューAIの指摘)と"
             "rejection_reason・rejection_history(差し戻し理由)。\n"
-            "- 指摘がシナリオを指していればケースを修正して保存してから実行する。修正したケースごとにこの節の備考規則"
+            "- 指摘がシナリオを指していればケースを修正して保存する。修正したケースごとにこの節の備考規則"
             "(`scenario_fix:` / `expected_change:`)をそのまま守る。レポート(TSR)は実行結果からサーバーが作り直す。"
             "レポートを自分で修正しない。\n"),
-        "without_cases": "- このTSにはケースがない。要件からケースを自分で書いて保存し、すぐに実行する。\n",
+        "without_cases": "- このTSにはケースがない。要件からケースを自分で書いて保存する。\n",
         "with_cases": (
-            "- このTSには事前に書かれたケースがある。ケースごとに要件と実際の動作に照らして読み、正しければそのまま実行する。\n"
-            "- 誤ったケースは修正してから実行する。修正したケースごと(追加・削除を含む)に何をなぜ修正したかを備考1件で残し、"
+            "- このTSには事前に書かれたケースがある。ケースごとに要件と実際の動作に照らして読み、正しければそのままにする。\n"
+            "- 誤ったケースは修正して保存する。修正したケースごと(追加・削除を含む)に何をなぜ修正したかを備考1件で残し、"
             "先頭に区分を書く。\n"
             "  - `scenario_fix:` シナリオの誤りを修正 — 手順・条件・コマンド・ケース構成が誤っていた。\n"
             "  - `expected_change:` 期待値を変更 — 要件に照らして期待結果そのものが誤っていた。根拠の要件を書く。\n"
-            "- 実行結果に合わせるために期待値を変えない。結果が期待値と異なれば期待値はそのままにしてFAILを記録する。\n"
+            "- 実行結果に合わせるために期待値を変えない。結果が期待値と異なっても期待値はそのままにする。そのFAILは結果を"
+            "登録する段階で記録される: codeケースはFlowGateの実行が、それ以外のケースはこの依頼の後の結果入力の依頼が"
+            "記録する。この依頼ではFAILを含めどの結果も登録しない。\n"
             "- 備考: POST {api}/documents/{doc_id}/test-spec/cases/<case_id>/remarks "
             "{{\"text\": \"scenario_fix: <何をなぜ修正したか>\", \"phase\": \"case_write\"}} (同じBearer)。"
             "削除するケースの備考は削除を保存する前に、追加したケースの備考は保存した後に残す。\n"
@@ -394,18 +403,18 @@ _ONE_STAGE_SCENARIO_TEXT = {
                  "test_contract_version: 2、ケースは '### TC-001: <タイトル>' 形式 (作成規則: GET {api}/help/items/authoring_guide/TS)。\n"
                  "  - 保存してもこのトークンは消費されない。応答のrevision_noを次の保存のexpected_revisionに使う。\n"
                  "  - inboxのaction editはこのトークンでは使えない。実行中は保存できない(409 run_in_progress)。"
-                 "最後の保存の後に実行する。\n"
-                 "- 以下のケース一覧はこの依頼時点のものである。TSを保存した後は保存したケースで実行・記録する。\n"),
+                 "codeケースは最後の保存の後にFlowGateが実行する。\n"
+                 "- 以下のケース一覧はこの依頼時点のものである。TSを保存した後は保存したケースが基準である。\n"),
     },
 }
 
 
 def _one_stage_scenario_block(api_base_url: str, doc_id: str, has_cases: bool, locale: Optional[str],
                               rejected_report_id: Optional[str] = None, start_doc_id: Optional[str] = None) -> str:
-    """F172-3: the scenario section of a one-stage test card's mention, in its locale (Korean by default).
-    F172-9: ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
+    """the scenario section of a one-stage test card's mention, in its locale (Korean by default).
+    ``rejected_report_id`` (the card's report rejected in its review: this attempt runs the test again) tells
     the work AI that the report was rejected and where it reads the review findings; None keeps the section as it was.
-    F172-11: ``start_doc_id`` (the Flow's start card document, requirement R or bug B) tells where the requirement the
+    ``start_doc_id`` (the Flow's start card document, requirement R or bug B) tells where the requirement the
     cases are written from is read, with or without cases; None (not found) keeps the section as it was."""
     words = _ONE_STAGE_SCENARIO_TEXT.get(locale or "ko") or _ONE_STAGE_SCENARIO_TEXT["ko"]
     body = words["with_cases"] if has_cases else words["without_cases"]
@@ -428,13 +437,23 @@ def _build_spec_result_mention(
     one_stage: bool = False,
     rejected_report_id: Optional[str] = None,
     start_doc_id: Optional[str] = None,
+    code_ran: bool = False,
+    recorded_case_ids: Optional[set] = None,
 ) -> str:
     """Hand-off for a specification TS: ai/manual/external result entry only.
+
+    The code (automated) Cases are never the AI's: FlowGate runs them all in one server run, in order
+    (``flow.card.settings.ts_code_first``). ``code_ran``: that run is done for this attempt -- the TS is final for
+    this step and only the Cases left are handed over (``recorded_case_ids``, keys of the Cases this attempt has a
+    result for, are left out). Otherwise a one-stage writer only writes or corrects the scenario, saves it and ends
+    without recording any Case result; the code run follows its end and the Cases it leaves come back in a later
+    request. A scenario with no code Case runs nothing: its Cases come back in that later request all the same
+    (``ts_code_first.hand_off_due``, whose request is ``code_ran`` too).
 
     had the worker run the automated Cases in its own environment and submit
     them. Since 0632/0684 the server runs them: their official result comes from
     a server run only and the inbox refuses them. This token therefore carries only the
-    Cases whose results are entered -- ai, manual and external ones. An ``ai`` Case (AI 확인)
+    Cases whose results are entered -- ai, manual and external ones. An ``ai`` Case (AI check)
     is the worker's own check: it verifies the Case and records the verdict with its evidence,
     which is how an AI-checked Case gets its result. An automated Case no server
     runner exists for is not entered either; it stays NOT_RUN. POSTing without results hands
@@ -443,7 +462,11 @@ def _build_spec_result_mention(
     text = _read_doc_content_or_empty(doc)
     cases = test_spec_service.parse_spec(text)["cases"]
     entry_ids = {case["case_id"] for case in cases if test_spec_service.case_check(case)[0] != "code"}
-    entry_cases = [case for case in cases if case["case_id"] in entry_ids]
+    recorded = {test_spec_service.case_id_key(case_id) for case_id in recorded_case_ids or ()}
+    entry_cases = [case for case in cases if case["case_id"] in entry_ids
+                   and test_spec_service.case_id_key(case["case_id"]) not in recorded]
+    if code_ran:
+        one_stage = False                       # the scenario was written and its code Cases run: entry only
     server_cases = [case for case in cases if case["case_id"] not in entry_ids]
     continuous_block = ""
     chain_note = ""
@@ -453,31 +476,102 @@ def _build_spec_result_mention(
         chain_text = _CONTINUOUS_TEXT.get(locale or "ko", _CONTINUOUS_TEXT["ko"])
         continuous_block = f"## Continuous work\n---\n{chain_text}\n\n"
         chain_note = (
-            "This POST is your LAST step on this chain hop. On overall PASS the TSR is "
+            "Your last result entry is your LAST step on this chain hop. On overall PASS the TSR is "
             "assembled and approved by the server and the chain resumes with a fresh worker "
             "if the target lies beyond the TSR; on FAIL/BLOCKED/NOT_RUN the chain stops for "
             "failure-origin review or a human. Do NOT write the TSR yourself.\n"
         )
 
-    def _case_line(case: dict) -> str:
+    def _attempt(case: dict) -> str:
+        # The attempt an evidence upload of this case carries (the evidence listing's ``attempt``)
+        try:
+            from flowgate.delivery.verify.runs import evidence
+            return f", attempt {evidence.attempt_for(doc['doc_id'], case['case_id'])}"
+        except Exception:  # noqa: BLE001 -- the evidence listing (cards/test) still gives it
+            logger.warning("spec mention: attempt lookup failed for %s %s", doc.get("doc_id"), case.get("case_id"),
+                           exc_info=True)
+            return ""
+
+    def _case_line(case: dict, attempt: str = "") -> str:
         required = "required" if case.get("required") else "optional"
-        return (f"- {case['case_id']} ({case.get('execution_mode')}, {required}): "
+        return (f"- {case['case_id']} ({case.get('execution_mode')}, {required}{attempt}): "
                 f"{case.get('title') or ''}")
 
-    entry_block = "\n".join(_case_line(case) for case in entry_cases) or "- (none)"
+    entry_block = "\n".join(_case_line(case, _attempt(case)) for case in entry_cases) or "- (none)"
     server_block = "\n".join(_case_line(case) for case in server_cases) or "- (none)"
     project = doc.get("project_id")
-    # F172-3: a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
+    # a one-stage test card writes or corrects its scenario and runs it; "the approved TS" is two-stage wording
     scenario_block = (_one_stage_scenario_block(api_base_url, doc["doc_id"], test_spec_service.is_spec_content(text)
                                                 and test_spec_service.has_cases(text), locale, rejected_report_id,
                                                 start_doc_id)
                       if one_stage else "")
     read_line = "Read the TS as the scenario section above says. " if one_stage else "Read the approved TS. "
     no_edit = "" if one_stage else " Do not edit the TS in this step."
-    hand_off = ("- Run each automated Case with the code case execution below, after your last TS save.\n"
-                if one_stage else
-                "- POST without `results`/`junit_xml` to hand this step to the server run of the "
-                "automated Cases instead (the TS approval already queued it).\n")
+    hand_off = ("- The automated (code) Cases were run by FlowGate on the server, in order, before this request; "
+                "their results are recorded. Do not run them and do not wait for any server run.\n"
+                if server_cases else "")
+    if one_stage:
+        # the first request of a one-stage card writes the scenario only: FlowGate runs the code Cases after it ends
+        # and hands only the Cases left to a later request (``ts_code_first``); no case result is recorded here
+        result_section = (
+            "## Server assembled report contract\n"
+            "Do NOT write or upload TSR markdown. The server assembles the report from the recorded case results.\n"
+            "A 409 report_server_generated is expected for any attempted TSR write: do not ask a question about it.\n"
+            "Never start or wait for a server run: FlowGate runs the code Cases itself.\n\n"
+            "## This request: the scenario only\n"
+            "---\n"
+            f"{read_line}Write or correct it as that section says, save it, then end. The EXPECTED result comes from "
+            "the requirement, never from the current implementation.\n"
+            "- Record NO case result in this request -- no ai, manual or external Case either -- and upload no "
+            "evidence. The code Cases come first.\n"
+            "- Do NOT run the automated (code) Cases yourself -- not with the case run action, not one by one. "
+            "When you end, FlowGate then runs every code Case in order on the server (each PASS/FAIL recorded, then the "
+            "next; a FAIL does not stop it).\n"
+            "- After that run FlowGate hands only the ai/manual/external Cases still without a result to the AI in a "
+            "new request. With none left the report is assembled and no AI is called.\n"
+            "- A TS without any code Case is no exception: nothing runs, and its Cases come to the AI in that new "
+            "request. End this one without a result all the same.\n\n"
+            "Cases of this request (attempt: the evidence attempt of the case; for reference only -- they are recorded "
+            "in the later request, not in this one):\n"
+            f"{entry_block}\n\n"
+            "Automated Cases -- server run only (do not submit):\n"
+            f"{server_block}\n\n"
+        )
+    else:
+        result_section = (
+            "## Server assembled report contract\n"
+            "Do NOT write or upload TSR markdown. Record results and evidence per case; the server assembles the report.\n"
+            "A 409 report_server_generated is expected for any attempted TSR write: do not ask a question about it. "
+            "Continue with the result entry and let the server assemble the report.\n"
+            "Resolve open case remarks first, then record the Cases listed under \"Cases you record\". Never start or "
+            "wait for a server run: FlowGate runs the code Cases itself.\n"
+            "Completion means all case results are recorded and the server report is assembled, not a document submission.\n\n"
+            "## AI/manual/external result entry\n"
+            "---\n"
+            f"{read_line}Verify ONLY the Cases listed under \"Cases you record\" and "
+            "submit one result per Case ID. The EXPECTED result comes from the requirement, never "
+            "from the current implementation.\n"
+            "- `ai` Cases (AI check) are verified by you: follow the procedure against the actual "
+            "behaviour or source, compare it with the expected result and check points, and attach "
+            "the evidence you observed (log, structured output, file, url, screenshot).\n"
+            "- Submit PASS/FAIL only for what you actually verified; otherwise BLOCKED (with the "
+            "reason) or NOT_RUN.\n"
+            "- A prose report alone is not a result submission. Record every Case you own with "
+            "the result entry, with actual observations and evidence; use BLOCKED or "
+            "NOT_RUN when verification could not be completed.\n"
+            "- Never report PASS for a case you did not verify, and never weaken an expected "
+            f"result to match the actual one.{no_edit}\n"
+            "- The automated Cases are NOT yours: their official result comes from the FlowGate "
+            "server run only. An automated Case the server has no runner for stays NOT_RUN -- "
+            "do not submit it either.\n"
+            f"{hand_off}"
+            f"{chain_note}\n"
+            "Cases you record (attempt: the evidence attempt of the case):\n"
+            f"{entry_block}\n\n"
+            "Automated Cases -- server run only (do not submit):\n"
+            f"{server_block}\n\n"
+        )
+    # This card's values only; how to run, record, upload evidence and handle remarks is in cards/test
     return (
         terminal_prompt.prepare("## Document information\n"
         "---\n"
@@ -488,68 +582,16 @@ def _build_spec_result_mention(
         f"title: {doc.get('title') or ''}\n\n"
         f"{continuous_block}"
         f"{scenario_block}"
-        "## Server assembled report contract\n"
-        "Do NOT write or upload TSR markdown. Record results and evidence per case; the server assembles the report.\n"
-        "A 409 report_server_generated is expected for any attempted TSR write: do not ask a question about it. "
-        "Continue with the result API below and let the server assemble the report.\n"
-        "Resolve open case remarks first, then execute unrun cases. Wait for all server runs to finish before ending.\n"
-        f"GET {api_base_url}/documents/{doc['doc_id']}/test-spec/remarks\n"
-        f"POST {api_base_url}/documents/test-results\n"
-        "Use the same Bearer and {doc_id, results: [{case_id, status, actual}], overall_comment} for incremental "
-        "result entry. This API keeps the token usable for later cases and regenerates TSR after each submission. "
-        "Completion means all case results are recorded and the server report is assembled, not a document submission.\n\n"
-        "## AI/manual/external result entry\n"
+        "## Test card values\n"
         "---\n"
-        f"{read_line}Verify ONLY the Cases listed under \"Cases you record\" and "
-        "submit one result per Case ID. The EXPECTED result comes from the requirement, never "
-        "from the current implementation.\n"
-        "- `ai` Cases (AI check) are verified by you: follow the procedure against the actual "
-        "behaviour or source, compare it with the expected result and check points, and attach "
-        "the evidence you observed (log, structured output, file, url, screenshot).\n"
-        "- Submit PASS/FAIL only for what you actually verified; otherwise BLOCKED (with the "
-        "reason) or NOT_RUN.\n"
-        "- A prose report alone is not a result submission. Record every Case you own via "
-        "the results array below, with actual observations and evidence; use BLOCKED or "
-        "NOT_RUN when verification could not be completed.\n"
-        "- Never report PASS for a case you did not verify, and never weaken an expected "
-        f"result to match the actual one.{no_edit}\n"
-        "- The automated Cases are NOT yours: their official result comes from the FlowGate "
-        "server run only. A submitted result for one of them is refused "
-        "(`refused_results`); the rest of the submission still records. An automated Case "
-        "the server has no runner for stays NOT_RUN -- do not submit it either.\n"
-        f"{hand_off}"
-        f"{chain_note}\n"
-        "## Code case execution\n"
-        f"POST {api_base_url}/documents/{doc['doc_id']}/test-spec/cases/<case_id>/run\n"
-        "Use this card execution Bearer and an empty body for each code case. "
-        "Only this TS is authorized. The server attaches the exit summary; PASS requires exit 0.\n\n"
-        "## Evidence files\n"
-        f"GET {api_base_url}/documents/{doc['doc_id']}/test-spec/evidence?case_id=<case_id>\n"
-        f"POST {api_base_url}/documents/{doc['doc_id']}/test-spec/cases/<case_id>/evidence\n"
-        "Use the same Bearer. Multipart fields: file, kind (input/log/output), attempt (from GET). "
-        "Upload each file separately; use the returned fg-attachment link. Manual PASS requires "
-        "an output attachment in the current attempt. Text and URL claims do not satisfy it.\n\n"
-        "Cases you record:\n"
-        f"{entry_block}\n\n"
-        "Automated Cases -- server run only (do not submit):\n"
-        f"{server_block}\n\n"
+        f"TS: {doc['doc_id']}\n"
+        f"How to run cases, record results and evidence, and handle remarks: GET {api_base_url}/help/items/cards/test\n"
+        "Use the Bearer below. Only this TS is authorized.\n\n"
+        f"{result_section}"
         f"{_reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
-        "## Artifact registration\n"
+        "## Authorization\n"
         "---\n"
-        f"POST {api_base_url}/inbox\n"
-        f"Authorization: Bearer {raw_token}\n\n"
-        "{\n"
-        '  "action": "test_run",\n'
-        f'  "project": "{project}",\n'
-        f'  "doc_id": "{doc["doc_id"]}",\n'
-        '  "results": [\n'
-        '    {"case_id": "TC-001", "status": "PASS|FAIL|BLOCKED|NOT_RUN", '
-        '"actual": "<observed result>",\n'
-        '     "evidence": [{"kind": "log|text|structured|file|url|screenshot", '
-        '"value": "<evidence>"}], "defect_ref": "<optional>"}\n'
-        "  ],\n"
-        '  "junit_xml": "<optional: a JUnit XML report for the Cases you record>"\n'
-        "}\n", kind='test_write_run' if one_stage else 'test_spec', locale=locale)
+        f"Authorization: Bearer {raw_token}\n", kind='test_write_run' if one_stage else 'test_spec', locale=locale)
     )
 
 

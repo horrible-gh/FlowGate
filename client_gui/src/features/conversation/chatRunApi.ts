@@ -1,7 +1,7 @@
 import { getRequest, postRequest } from '@shared/api'
 import { beginChatActivity } from './flowChatActivity'
 import { API, call, clientCheckFailure, nullableNumber, splitGroupId, textOrNull } from './apiRequest'
-import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationScope, ProviderList, ProviderOrigin } from './types'
+import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationScope, ProviderList, ProviderOrigin, SourceAccessMode } from './types'
 
 // ── Providers ────────────────────────────────────────────────────────────────────────
 export async function fetchProviders(projectId: string): Promise<ProviderList> {
@@ -24,7 +24,7 @@ export async function fetchProviders(projectId: string): Promise<ProviderList> {
 
 // ── Chat AI run ──────────────────────────────────────────────────────────────────────
 /**
- * F91: the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
+ * the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
  * (a phone or tablet layout) or the PC screen. Unset (no device installed) sends nothing. The server fixes it on the
  * call: a chat called from the mobile screen works in the chat alone.
  */
@@ -35,11 +35,13 @@ function clientDevice(): 'mobile' | 'desktop' | undefined {
 }
 
 /**
- * flowgate.v02.0152: `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
+ * `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
  * got no answer, and the server answers that resend with the run the first request admitted (running or finished)
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
+ * `sourceAccessMode` is the mode the screen shows for this call (`client_source_access_mode`).
  */
-export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin): Promise<string | null> {
+export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
+  sourceAccessMode?: SourceAccessMode): Promise<string | null> {
   const parts = splitGroupId(chatId)
   if (!parts) throw clientCheckFailure()
   // A CH id is `project.module.group.seq-TYPE`; the group is the third segment.
@@ -59,6 +61,7 @@ export async function startChatRun(chatId: string, providerId: string | null, cl
       // how the AI was chosen (user_pick / stored / last_answered / default_fallback).
       ...(providerOrigin ? { client_provider_origin: providerOrigin } : {}),
       ...(clientDevice() ? { client_device: clientDevice() } : {}),
+      ...(sourceAccessMode ? { client_source_access_mode: sourceAccessMode } : {}),
     }),
   )
   return data?.run_id ?? null
@@ -113,7 +116,7 @@ export async function fetchRun(runId: string): Promise<ChatRunState> {
   // an execute-mode run keeps `source_access=read` and says `command_access=execute`.
   const sourceAccess = data?.source_access === 'read' && data?.command_access === 'execute' ? 'execute'
     : data?.source_access === 'read' || data?.source_access === 'read_write' ? data.source_access : null
-  // F107-14 (0028-T decision 6): only a remote CLI run (the server marks one that went to a remote Agent,
+  // only a remote CLI run (the server marks one that went to a remote Agent,
   // `remote_cli`) keeps its last message on the run record alone. A server-local CLI run and an API run
   // (api_turns_used set, already a chat turn) never carry one, nor does a server that does not say.
   // Kept as sent; the preview masks its own copy.
@@ -166,7 +169,7 @@ export interface ChatStartCancel {
   runId: string | null
 }
 
-/** flowgate.v02gui.0011 B: stops an [AI 호출] press by its `client_request_id`, before /start has named its run. */
+/** stops an [AI 호출] press by its `client_request_id`, before /start has named its run. */
 export async function cancelChatStart(chatId: string, clientRequestId: string): Promise<ChatStartCancel> {
   const data = await call(
     () => postRequest<{ state?: string; run_id?: string | null }>(`${API}/ai-invoke/start/cancel`, {
@@ -192,7 +195,7 @@ export async function fetchActiveChatRun(chatId: string): Promise<string | null>
 }
 
 /**
- * flowgate.v02test.0067 #2: GET /api/v1/flows/{flow_id}/runs/current — only the status of the Flow's Graph run
+ * GET /api/v1/flows/{flow_id}/runs/current — only the status of the Flow's Graph run
  * (`running` / `paused` / `stopping` / `idle` …), or null when the Flow has no run. The Flow id is the chat's group id
  * (the server's 409 `graph_run_locked` names it as `flow_id`). A refused or failed read rejects (the caller waits on).
  */

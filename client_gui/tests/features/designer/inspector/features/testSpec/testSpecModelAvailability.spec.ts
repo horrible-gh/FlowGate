@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { toTestSpecView } from '@/features/document'
 import testSpecMessages from '@/features/designer/inspector/features/testSpec/messages'
 import { TEST_SPEC_OPERATION_CLASS, testSpecAvailability, testSpecCancelDisabledReason, testSpecDeniedBy, testSpecErrorKey, testSpecFailureKey, testSpecRunDisabledReason, testSpecStatusKey, testSpecVerdictKey, type TestSpecFailureKind, type TestSpecInput, type TestSpecRunStateKey } from '@/features/designer/inspector/features/testSpec/testSpecModel'
-import { inspectorReadOnly, type InspectorReadOnly } from '@/features/designer/inspector/inspectorTarget'
+import { inspectorCardWorkReadOnly, inspectorReadOnly, type InspectorReadOnly } from '@/features/designer/inspector/inspectorTarget'
 import { LEGACY_TS_DOC, counts, legacyDocument, liveRun, tsDocument, tsrDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 
 const ts = (fields: Record<string, unknown> = {}) => toTestSpecView(tsDocument(fields))
@@ -21,6 +21,26 @@ const input = (fields: Partial<TestSpecInput> = {}): TestSpecInput => ({
   ...fields,
 })
 
+
+// --- The view lock of the test card ---------------------------------------------------
+
+describe('inspectorCardWorkReadOnly â the test card\'s view lock, the command card\'s rule', () => {
+  it.each([
+    ['no target', null, null],
+    ['an editable view', { readOnly: null }, null],
+    ['the latest revision', { readOnly: 'revision', viewsLatest: true }, null],
+    ['the latest revision, run status unknown', { readOnly: 'revision', viewsLatest: true, editLock: 'unknown' }, null],
+    ['the revision a run goes on with', { readOnly: 'revision', viewsLatest: false, editLock: 'run' }, null],
+    ['a past revision', { readOnly: 'revision', viewsLatest: false }, 'revision'],
+    ['a revision not known to be the latest', { readOnly: 'revision' }, 'revision'],
+    ['a past revision, run status unknown', { readOnly: 'revision', viewsLatest: false, editLock: 'unknown' }, 'revision'],
+    ['an archived Flow on its latest revision', { readOnly: 'archived', viewsLatest: true, editLock: 'run' }, 'archived'],
+    ['an ownership conflict on the latest revision', { readOnly: 'conflict', viewsLatest: true }, 'conflict'],
+  ] as const)('%s', (_label, target, expected) => {
+    const view = target as { readonly readOnly: InspectorReadOnly; readonly editLock?: string | null; readonly viewsLatest?: boolean } | null
+    expect(inspectorCardWorkReadOnly(view)).toBe(expected)
+  })
+})
 
 // --- Availability ---------------------------------------------------------------------
 

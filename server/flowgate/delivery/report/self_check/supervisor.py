@@ -44,7 +44,7 @@ def _tail(pipe, output: bytearray, progress=None, raw: "executor.OutputLines | N
             return
         output.extend(chunk)
         if raw is not None:
-            raw.add(chunk)   # F172-12: the evidence lines, as the bytes written
+            raw.add(chunk)   # the evidence lines, as the bytes written
         if progress is not None:
             progress.add(len(chunk))
         if len(output) > LIMIT:
@@ -52,7 +52,7 @@ def _tail(pipe, output: bytearray, progress=None, raw: "executor.OutputLines | N
 
 
 def _exit_waiter(pid: int):
-    """F172-12: a call that blocks until ``pid`` exits and does not reap it (the pinned leader keeps its PID
+    """a call that blocks until ``pid`` exits and does not reap it (the pinned leader keeps its PID
     for the group checks), made ready before the target may run. ``waitid(WNOWAIT)`` (Linux, the BSDs);
     a kqueue exit note (macOS, which has no waitid), registered here so an exit after this cannot be missed.
     None when the platform offers neither."""
@@ -78,7 +78,7 @@ def _exit_waiter(pid: int):
 
 
 class ExitClock:
-    """F172-12: the target's execution time, on the boundaries of its run.
+    """the target's execution time, on the boundaries of its run.
 
     The target's last step before its exec (``preexec``) sends its PID and waits at a gate. This clock's
     thread, already started, makes the exit waiter for that PID ready (``_exit_waiter``), notes ``began``
@@ -263,10 +263,10 @@ def _limit(cpu_limit) -> frozenset | None:
 
 
 def _cgroup_joiner(path):
-    """(F127-3) The child's step right before exec: move itself into the command's cgroup v2
+    """ The child's step right before exec: move itself into the command's cgroup v2
     (``memory.max`` = its RAM ceiling), so the target and everything under it are inside from
     their first instruction while this supervisor stays outside and survives an out-of-memory end.
-    None = no cgroup. The supervisor's only other thread then is the exit clock's (F172-12,
+    None = no cgroup. The supervisor's only other thread then is the exit clock's (
     ``ExitClock``), blocked in a pipe read and holding no lock the child needs, so the step is safe
     to run there."""
     if not path:
@@ -401,7 +401,7 @@ def main() -> None:
         sys.stdout.flush()
         return
     joiner = _cgroup_joiner(payload.get("cgroup"))
-    # F172-12: the target's execution time (ExitClock): its gate step runs last before the exec, after the
+    # the target's execution time (ExitClock): its gate step runs last before the exec, after the
     # cgroup join; the clock's thread is started before the Popen so it is waiting when the target reaches it.
     clock = ExitClock()
     exec_args["preexec_fn"] = clock.preexec(joiner)
@@ -471,7 +471,7 @@ def main() -> None:
             _terminate(proc, leader_start)
         except Exception:
             pass
-        duration_ms = clock.duration_ms()     # F172-12: the target's exit is long noted by now
+        duration_ms = clock.duration_ms()     # the target's exit is long noted by now
         children_empty = None
         if subreaper:
             children_empty = proc.returncode is not None and _drain_adopted()

@@ -15,10 +15,10 @@ root (``startup.py``) calls :func:`register` once at startup.
     on_run_ending    a run is about to release its lease: the node this stage will follow stays worked on
                      (``review_stage``, the earlier change the earlier implementation)
     on_question_answered   a question was answered: the card whose AI asked it goes on after its last answer
-                     (``question_wait``, the earlier change)
+                     (``question_wait``)
     token_step_type  the source tools' step type of a node token (``settings.token_step_type``)
     node_running     a card title save: the card is running (``run_reads.node_running``, the card settings lock;
-                     T-B4b; the earlier change the earlier implementation: actually running — an AI execution or its AI review, never open alone)
+                     T-B4b; actually running — an AI execution or its AI review, never open alone)
     node_running_cause   run read: the cause of the running lock (``run_reads``)
     person_result    result binding: a person's work plan result takes its card's review or automatic approval
                      (``review_stage``, the earlier change WP-4)
@@ -49,8 +49,7 @@ from flowgate.flow.card.settings.review import stage as review_stage
 
 
 def register() -> None:
-    from flowgate.ai.roles import card_init
-    ports.register(ports.CARDS_CREATED, card_init.cards_created)
+    ports.register(ports.CARDS_CREATED, _cards_created)
     ports.register(ports.USES_AI, settings.uses_ai)
     ports.register(ports.RUN_SETTINGS, settings.run_settings)
     ports.register(ports.RESULT_TYPE, settings.result_type)
@@ -83,13 +82,23 @@ def register() -> None:
     ports.register(ports.COMMAND_REVIEW, assigned_review.command_review)   # (Q #544)
     from flowgate.flow.card.settings.wait import action_guard  # 
     ports.register(ports.ACTION_REQUIRED, action_guard.node_reason)
-    from flowgate.flow.card.settings.review import exhaustion as review_exhaustion  # v02gui.0029
+    from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
     ports.register(ports.UPSTREAM_NOTICE, review_exhaustion.upstream_notice)
     ai_run_end_hooks.register(ai_run_end_hooks.ON_RUN_ENDED, review_stage.on_run_ended)
     ai_run_end_hooks.register(ai_run_end_hooks.ON_RUN_ENDING, review_stage.on_run_ending)
     ai_run_end_hooks.register(ai_run_end_hooks.ON_QUESTION_ANSWERED, question_wait.on_question_answered)
+    from flowgate.flow.card.settings import ts_code_first   # a TEST card's code run hands the card on at its end
+    ai_run_end_hooks.register(ai_run_end_hooks.ON_TEST_CODE_RUN_ENDED, ts_code_first.after_code_run)
     worker_step_type_hooks.register(worker_step_type_hooks.TOKEN_STEP_TYPE, settings.token_step_type)
     node_title_hooks.register(node_title_hooks.AFTER_REGISTRATION, node_title_ai.after_registration_title)
+
+
+def _cards_created(group, user_id, nodes):
+    from flowgate.ai.roles import card_init
+    from flowgate.flow.card.settings import run_defaults
+
+    card_init.cards_created(group, user_id, nodes, run_defaults.effective_in_guard, run_defaults.own_review_in_guard,
+                            run_defaults.nearest)
 
 
 def _needs_dispatch(ctx, row):

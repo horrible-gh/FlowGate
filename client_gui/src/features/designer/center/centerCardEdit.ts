@@ -1,13 +1,13 @@
-// F154-7: the card edit commands of the Center session.
-// - 복사 / 잘라내기 / 붙여넣기: the cards' kind, title and card settings (AI roles, run settings) and the arrows between
-//   them; never results, documents, card numbers, Hold / 폐기, or a requirement card. Paste only on the Flow copied from:
+// the card edit commands of the Center session.
+// - Copy / Cut / Paste: the cards' kind, title and card settings (AI roles, run settings) and the arrows between
+//   them; never results, documents, card numbers, Hold / Discard, or a requirement card. Paste only on the Flow copied from:
 //   new `tmp_` cards a little off the copied ones (one undo), saved by the draft save; their settings are written once
-//   the save answers their keys. 잘라내기 = 복사 + 삭제.
-// - 여러 장 삭제: the deletable cards (no run lock, not protected, not running) as one edit (one undo).
-// - 공통설정 편집: the values chosen written to each card through the card settings path; untouched fields stay.
+//   the save answers their keys. Cut = Copy + Delete.
+// - Delete multiple cards: the deletable cards (no run lock, not protected, not running) as one edit (one undo).
+// - Edit common settings: the values chosen written to each card through the card settings path; untouched fields stay.
 import { shallowRef } from 'vue'
 import { aiRolePayload, settingsNodeRead, settingsNodeWrite, type SettingsNode } from '@/features/document'
-import { CARD_SETTINGS_FIELDS } from '../inspector/features/settings/cardSettingsModel'
+import { CARD_SETTINGS_FIELDS, cardSettingsIsSourcedField } from '../inspector/features/settings/cardSettingsModel'
 import { CLIENT_KEY_PREFIX, type DraftNode } from './edit/draftModel'
 import type { DraftController } from './edit/draftController'
 import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
@@ -51,7 +51,7 @@ const ROLES = ['instruction', 'execution', 'review'] as const
 const copyable = (node: FlowGraphNode) =>
   !!node.definition && node.kind !== 'requirement' && node.definition.docType !== 'R'
 
-/** The card's own values (its AI roles and the run settings it keeps), never its Hold / 폐기. */
+/** The card's own values (its AI roles and the run settings it keeps), never its Hold / Discard. */
 function copiedSettings(node: SettingsNode): SettingWrite[] {
   const writes: SettingWrite[] = []
   for (const role of ROLES) {
@@ -60,6 +60,11 @@ function copiedSettings(node: SettingsNode): SettingWrite[] {
   }
   for (const field of COPIED_FIELDS) {
     const facts = node.fields[field]
+    // Copy only explicit times and counts. The server already applied the recipient's defaults.
+    if (cardSettingsIsSourcedField(field)) {
+      if (facts?.source === 'card') writes.push({ field, value: facts.value })
+      continue
+    }
     if (facts && facts.stored !== null && facts.stored !== undefined && facts.stored !== false) writes.push({ field, value: facts.value })
   }
   return writes

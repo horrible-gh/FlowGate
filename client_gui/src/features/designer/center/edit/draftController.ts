@@ -18,7 +18,7 @@
 // a read shown while such a refused save still waits keeps the cards and edges the person
 // placed and the refused save did not store (`carry`): they go onto the read draft and are saved again, so a placed
 // card never vanishes. Once only: when that save is refused too, a later read drops them; any stored save allows it
-// again. A save that got no answer at all (`save_failed`: it may still be stored, the earlier change) carries nothing.
+// again. A save that got no answer at all (`save_failed`: it may still be stored) carries nothing.
 //
 // a stored save's card lines (the documents the server made for a placed card,
 // ) go onto the shown Graph at once, so the Inspector's documents tab has them without a read.
@@ -48,7 +48,7 @@ export interface DraftEditState {
   /** The last validation (or refused confirmation) of the draft; cleared by the next edit. */
   check: FlowDraftCheck | null
   /**
-   * Outcome of the last action: a confirmed revision, or a refusal code. F116-5: a placement rule's refusal of a save
+   * Outcome of the last action: a confirmed revision, or a refusal code. a placement rule's refusal of a save
    * (and a refused line change) carries the server's words (`message`), told as they are.
    */
   notice: { kind: 'confirmed'; revisionNo: number } | { kind: 'error'; code: string; message?: string } | null
@@ -71,7 +71,7 @@ export interface DraftHost {
   keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>): void
   /** Reads the Flow again once its saves settled (layout and draft). */
   reread(flowId: string): void
-  /** F116-5: a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
+  /** a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
   refreshLines?(flowId: string): void
   /** The Flow's draft has nothing waiting or running any more (a deferred read may go now). */
   settled?(flowId: string): void
@@ -108,7 +108,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     state.errorCode = editor?.errorCode() ?? null
     state.canUndo = historyOf(flowId)?.canUndo() ?? false
     state.canRedo = historyOf(flowId)?.canRedo() ?? false
-    // F116-5: a placement rule refused the save — tell it with the server's words (the cards a new card may follow, or
+    // a placement rule refused the save — tell it with the server's words (the cards a new card may follow, or
     // "put a join card in") while the refused edit stays on screen; gone once a later save is stored or the edit is undone.
     if (state.status === 'error' && state.errorCode !== null && PLACEMENT_REFUSALS.has(state.errorCode)) {
       const message = editor?.errorMessage?.() ?? null
@@ -118,7 +118,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     }
     // Unacknowledged edits stay visible; the editor retries and rebases version conflicts (no read again).
     // a refusal the server answered also keeps the editor model, so a read shown before the
-    // retry is stored puts the placed cards back (`carry`). A save with no answer may still be stored (v02.0135).
+    // retry is stored puts the placed cards back (`carry`). A save with no answer may still be stored.
     if (editor && refused(state.status) && !refused(before) && !carriedOnce.has(flowId) && state.errorCode !== 'save_failed') {
       carried.set(flowId, editor.model())
     }
@@ -284,7 +284,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return true
   }
 
-  /** F154-7: several commands as one edit (one undo entry). */
+  /** several commands as one edit (one undo entry). */
   function runAll(flowId: string, commands: readonly EditCommand[]): boolean {
     if (host.canWrite?.(flowId) === false) return false
     const editor = editors.get(flowId)
@@ -297,7 +297,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return true
   }
 
-  /** F154-7: removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
+  /** removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
   function removeNodes(flowId: string, nodeIds: readonly string[]): string[] {
     const keys = new Set(editors.get(flowId)?.model().nodes.map((n) => n.key) ?? [])
     const removed = [...new Set(nodeIds)].filter((id) => keys.has(id))
@@ -305,7 +305,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
   }
 
   /**
-   * F154-7: copied cards as new `tmp_` cards with the arrows between them (one undo entry). `nodes` carry the key they
+   * copied cards as new `tmp_` cards with the arrows between them (one undo entry). `nodes` carry the key they
    * were copied from; the answer maps it to the new key, or null when nothing was placed.
    */
   function paste(
@@ -352,7 +352,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   function stepHistory(flowId: string, move: 'undo' | 'redo'): boolean {
     const editor = historyOf(flowId)
-    if (!editor || !editor[move]()) return false // undo / redo of the structure edits and moves (v02.0059 the earlier implementation)
+    if (!editor || !editor[move]()) return false // undo / redo of the structure edits and moves
     stateOf(flowId).check = null
     if (editors.get(flowId) === editor) show(flowId, editor)
     mirror(flowId)
@@ -372,7 +372,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return dropped
   }
 
-  // The validate / confirm actions (draftActions.ts, the earlier change the earlier implementation: moved there as they were).
+  // The validate / confirm actions (draftActions.ts, moved there as they were).
   const { validate, confirm } = createDraftActions({
     host, stateOf, editor: (flowId) => editors.get(flowId), stop, tidy: dropSelfEdges,
   })
@@ -396,7 +396,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     removeNodes,
     paste,
     removeEdge: (flowId: string, edgeId: string) => run(flowId, { type: 'disconnect', key: edgeId }),
-    /** TR0020 rev2: the Flow's editor has something saved or being saved (실행 confirms it first). */
+    /** The Flow's editor has something saved or being saved (Run confirms it first). */
     drawn: (flowId: string) => !!editors.get(flowId) && (editors.get(flowId)!.version() > 0 || editors.get(flowId)!.busy()),
     undo: (flowId: string) => stepHistory(flowId, 'undo'), redo: (flowId: string) => stepHistory(flowId, 'redo'),
     /** cards were moved by one action (one undo entry) / were put somewhere (no entry). */
@@ -404,8 +404,19 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     placed: (flowId: string, placements: readonly NodePlacement[]) => editors.get(flowId)?.place(placements),
     validate,
     confirm,
-    /** Save the current candidate without confirming or altering its structure. */
-    saveBeforeRunCheck: (flowId: string) => editors.get(flowId)?.settled() ?? Promise.resolve(false),
+    /**
+     * Save the current candidate without confirming or altering its structure. a refused save rejects with the
+     * save's refusal (its code, status, params and words), so ▶ tells it as a run refusal instead of ending silently.
+     * A draft refused before is sent again first (`settled`); only the answer of that retry decides.
+     */
+    async saveBeforeRunCheck(flowId: string): Promise<boolean> {
+      const editor = editors.get(flowId)
+      if (!editor) return false
+      if (await editor.settled()) return true
+      const cause = editor.errorCause?.() as { code?: unknown } | null | undefined
+      if (cause && typeof cause === 'object' && typeof cause.code === 'string' && cause.code) throw cause
+      throw Object.assign(new Error(editor.errorMessage?.() ?? ''), { code: editor.errorCode() ?? 'save_failed' })
+    },
     /** Reads the Flow again (after a refused save: the stored draft replaces the local edits). */
     reload: (flowId: string) => host.reread(flowId),
     close,

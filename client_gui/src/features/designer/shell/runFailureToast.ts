@@ -78,7 +78,14 @@ export function createRunFailurePublisher(options: RunFailurePublisherOptions = 
 export function runErrorText(error: FlowRunFailure, t: (key: string, values?: Record<string,string>) => string, te: (key:string)=>boolean, nodeLabel?: (key: string) => string | null): string {
   const root = 'gui.designer.top.'
   const key = error.code && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(error.code) ? `${root}run_errors.${error.code}` : ''
-  const reason = key && error.code !== 'other' && te(key) ? t(key) : ''
+  const known = key && error.code !== 'other' && te(key) ? t(key) : ''
+  // a refused draft save before ▶ always tells the server's reason — its words and its code, "words (code)" —
+  // after the worded code when there is one, so a refusal with a translation still shows what the server answered.
+  const clean = (value: string | null | undefined, limit: number) => (value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, limit)
+  const words = error.stage === 'save_draft' ? clean(error.message, 300) : ''
+  const code = error.stage === 'save_draft' ? clean(error.code, 128) : ''
+  const said = words && code && words !== code ? `${words} (${code})` : words || code
+  const reason = [known, said].filter(Boolean).join(' ')
   const stage = error.stage
   const actionKey = stage === 'before_prepare' || stage === 'save_draft' || stage === 'prepare' ? 'prepare'
     : stage === 'revision' ? 'revision' : stage === 'target_read' ? 'target_read' : error.action ?? 'start'
@@ -102,7 +109,8 @@ export function runErrorText(error: FlowRunFailure, t: (key: string, values?: Re
   const more = Math.max(0, (blocked?.total ?? blocked?.nodeKeys.length ?? 0) - cards.length)
   const listed = cards.length ? t(`${root}run_errors.blocked_cards`, {cards: cards.join(', ')})
     + (more ? ` ${t(`${root}run_errors.blocked_more`, {n: String(more)})}` : '') : ''
-  const attachable = blocked?.attachable?.length
+  // a save_draft refusal's server words already list the attachable cards; do not repeat them.
+  const attachable = blocked?.attachable?.length && !words
     ? ` ${t(`${root}run_errors.anchor_attachable`, {cards: blocked.attachable.join(', ')})}` : ''
   const observation = error.outcome === 'unconfirmed' && error.observation?.status
     ? ` ${t(`${root}run_command_recovery.observation`, { status: error.observation.status })}` : ''

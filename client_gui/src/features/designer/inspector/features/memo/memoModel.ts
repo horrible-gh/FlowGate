@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#9 — the header ✎ 메모's rules. Pure functions: which memo the button opens, the title a
+// the header ✎ Memo's rules. Pure functions: which memo the button opens, the title a
 // new memo gets and the reason a refused write shows.
 //   - A document's memos come newest change first (the server's order); the button opens the newest.
 //   - With none, the button writes one: a new memo titled after the card, opened straight in its editor.

@@ -79,7 +79,7 @@ interface RawGitUnpushedMerge {
   blocked_reason?: string | null
 }
 
-// S1 is detected by the field being there at all, not by its value (0033-D §3.4).
+// S1 is detected by the field being there at all, not by its value.
 function toPendingPlan(raw: RawGitPendingRow): ProjectGitPendingPlan | null {
   if (!('planned_action' in raw) && !('planned_target_branch' in raw)) return null
   return {
@@ -171,7 +171,7 @@ export async function fetchProjectGitStatus(projectId: string): Promise<ProjectG
 }
 
 /** GET /api/v1/ai-invoke/active?group_id= — whether an AI run currently owns the group. */
-export async function fetchFlowAiActivity(groupId: string, options: { conflictProgress?: boolean } = {}): Promise<FlowAiActivity> {
+export async function fetchFlowAiActivity(groupId: string, options: { conflictProgress?: boolean; conflictResolve?: boolean } = {}): Promise<FlowAiActivity> {
   try {
     const response = await getRequest<{
       active?: boolean
@@ -179,7 +179,12 @@ export async function fetchFlowAiActivity(groupId: string, options: { conflictPr
       run_id?: string | null
       action_scope?: string | null
       conflict_progress?: { done?: unknown; total?: unknown } | null
-    }>('/api/v1/ai-invoke/active', options.conflictProgress ? { group_id: groupId, conflict_progress: 1 } : { group_id: groupId })
+    }>('/api/v1/ai-invoke/active', {
+      group_id: groupId,
+      ...(options.conflictProgress ? { conflict_progress: 1 } : {}),
+      // Keep the resolver visible between runs on conflict screens.
+      ...(options.conflictResolve ? { conflict_resolve: 1 } : {}),
+    })
     const data = response.data ?? {}
     const active = data.active === true && data.status !== 'finished'
     const activity: FlowAiActivity = {
@@ -188,7 +193,7 @@ export async function fetchFlowAiActivity(groupId: string, options: { conflictPr
       status: active ? data.status || null : null,
       actionScope: active ? data.action_scope || null : null,
     }
-    // flowgate.v02test.0066 (#36-1): only when asked, so every other reader keeps the same answer shape.
+    // only when asked, so every other reader keeps the same answer shape.
     if (options.conflictProgress) {
       const p = data.conflict_progress
       activity.conflictProgress = active && p && typeof p.done === 'number' && typeof p.total === 'number'

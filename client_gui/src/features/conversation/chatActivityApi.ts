@@ -12,6 +12,10 @@ import type {
   ConversationAttachmentConflict,
   ConversationAttachmentGroup,
   ConversationAttachmentRequest,
+  ConversationEvidenceDeleteBulk,
+  ConversationEvidenceDeleteGroup,
+  ConversationEvidenceDeleteRequest,
+  EvidenceDeleteRequestActivity,
   RunFileDiff,
   RunFileDiffSide,
   WorkChangeActivity,
@@ -127,7 +131,7 @@ export function toRunChange(raw: RawRunChange): WorkChangeActivity {
   }
 }
 
-// ── the earlier change the discussion: AI attachment upload requests in the chat ──────────────
+// ── AI attachment upload requests in the chat ──────────────
 type RawRecord = Record<string, unknown>
 const rec = (value: unknown): RawRecord => (value && typeof value === 'object' && !Array.isArray(value) ? (value as RawRecord) : {})
 const txt = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
@@ -213,19 +217,107 @@ export function toAttachmentActivity(group: ConversationAttachmentGroup): Attach
   }
 }
 
-/** Commands, run changes and attachment requests of one CH, each with its server anchor (reconciled server-side). */
+// ── Chat AI test evidence delete requests ──────────────
+/** One request of `GET /chat-activity` `evidence_deletes[].requests`; null without an id or a name. */
+export function toEvidenceDeleteRequest(raw: unknown): ConversationEvidenceDeleteRequest | null {
+  const row = rec(raw)
+  const id = txt(row.request_id)
+  const filename = txt(row.filename)
+  if (!id || !filename) return null
+  const preview = txt(row.preview)
+  return {
+    id,
+    status: txt(row.status) ?? 'pending',
+    tsDocId: txt(row.ts_doc_id),
+    cardName: txt(row.card_name),
+    caseId: txt(row.case_id),
+    attempt: nonNegative(row.attempt),
+    kind: txt(row.kind),
+    key: txt(row.key),
+    filename,
+    size: nonNegative(row.size) ?? 0,
+    contentType: txt(row.content_type),
+    preview: preview === 'image' ? 'image' : preview === 'text' ? 'text' : null,
+    inReport: row.in_report === true,
+    note: txt(row.note),
+    providerName: txt(row.provider_name),
+    runId: txt(row.ai_run_id),
+    resultCode: txt(row.result_code),
+    decidedBy: txt(row.decided_by),
+    decidedAt: txt(row.decided_at),
+    expiresAt: txt(row.expires_at),
+    createdAt: txt(row.created_at),
+  }
+}
+
+/** A block's `bulk`: the latest bulk delete / reject the server carries out; null without one. */
+export function toEvidenceDeleteBulk(raw: unknown): ConversationEvidenceDeleteBulk | null {
+  const row = rec(raw)
+  const id = txt(row.bulk_id)
+  const decision = txt(row.decision)
+  if (!id || (decision !== 'delete' && decision !== 'reject')) return null
+  return {
+    id,
+    decision,
+    running: row.state === 'running',
+    total: nonNegative(row.total) ?? 0,
+    processed: nonNegative(row.processed) ?? 0,
+    done: nonNegative(row.done) ?? 0,
+    skipped: nonNegative(row.skipped) ?? 0,
+    failed: nonNegative(row.failed) ?? 0,
+  }
+}
+
+/** `GET /chat-activity` `evidence_deletes` -> one group per run (none when the server sends no key). */
+export function toEvidenceDeleteGroups(value: unknown): ConversationEvidenceDeleteGroup[] {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const row = rec(raw)
+    const id = txt(row.id)
+    if (!id) return []
+    const position = txt(row.anchor_position)
+    const seq = row.anchor_seq
+    return [{
+      id,
+      runId: txt(row.run_id),
+      anchorSeq: typeof seq === 'number' && Number.isInteger(seq) ? seq : null,
+      anchorPosition: position === 'before' || position === 'after' ? position : null,
+      anchorState: txt(row.anchor_state),
+      createdAt: txt(row.created_at),
+      pending: nonNegative(row.pending) ?? 0,
+      requests: (Array.isArray(row.requests) ? row.requests : []).flatMap((r) => toEvidenceDeleteRequest(r) ?? []),
+      bulk: toEvidenceDeleteBulk(row.bulk),
+    }]
+  })
+}
+
+/** one run's evidence delete requests -> one timeline block. */
+export function toEvidenceDeleteActivity(group: ConversationEvidenceDeleteGroup): EvidenceDeleteRequestActivity {
+  return {
+    kind: 'evidence_deletes',
+    id: `evidence_deletes:${group.id}`,
+    runId: group.runId,
+    createdAt: group.createdAt,
+    pending: group.pending,
+    requests: group.requests,
+    bulk: group.bulk ?? null,
+    anchor: toAnchor({ anchor_seq: group.anchorSeq, anchor_position: group.anchorPosition, anchor_state: group.anchorState }),
+  }
+}
+
+/** Commands, run changes, attachment requests and evidence delete requests of one CH, each with its server anchor (reconciled server-side). */
 export async function fetchActivities(chatId: string): Promise<ConversationActivity[]> {
   const data = await call(
     () =>
-      getRequest<{ commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; errors?: unknown }>(
+      getRequest<{ commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; evidence_deletes?: unknown; errors?: unknown }>(
         `${API}/chat-activity/${encodeURIComponent(chatId)}`,
       ),
   )
   const commands = (data?.commands ?? []).filter((c) => c && typeof c.request_id === 'string').map(toCommand)
   const changes = (data?.changes ?? []).filter((c) => c && typeof c.run_id === 'string').map(toRunChange)
   const attachments = toAttachmentGroups(data?.attachments).map(toAttachmentActivity)
+  const evidenceDeletes = toEvidenceDeleteGroups(data?.evidence_deletes).map(toEvidenceDeleteActivity)
   const errors = toChatErrorRecords(data?.errors).map((record) => chatErrorActivity(chatId, record))
-  return [...commands, ...changes, ...attachments, ...errors]
+  return [...commands, ...changes, ...attachments, ...evidenceDeletes, ...errors]
 }
 
 /** B: the user's recorded chat errors of the activity read (an older server sends none). */

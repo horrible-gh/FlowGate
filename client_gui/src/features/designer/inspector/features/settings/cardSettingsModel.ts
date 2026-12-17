@@ -1,19 +1,18 @@
-// flowgate.v02.0053 T#7 — the settings of a Graph card of the run / test kinds (조사 · 작업 · 설계 · Custom ·
-// 테스트), as the T#2 card settings keep them (`GET / PATCH /flows/{flow_id}/nodes/{node_key}/settings`, one
+// the settings of a Graph card of the run / test kinds (investigation · work · design · Custom ·
+// test), as the card settings keep them (`GET / PATCH /flows/{flow_id}/nodes/{node_key}/settings`, one
 // value per change, saved at once — v7 has no save button). Pure functions over the card's settings read
 // (value · default · choices of each field), the values sent and not answered yet, and the AI choices.
 //
 // Fields (`fields._FIELDS`, in v7 order): run — instruction use / omit, instruction_ai (the earlier change
-// O2 0007-TR §4-1: the 지시 AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
-// and under 고급 time_limit_sec and review_basis; test — instruction and the 시나리오 작성 block's run_ai (작성 AI),
+// the Instruction AI, shown while the instruction is used), run_ai, restart, review_ai, review_count,
+// and under Advanced time_limit_sec and review_basis; test — instruction and the Create scenario block's run_ai (Create AI),
 // review_ai and review_count. A new card and a done card are read and changed the same way; the card cannot
-// change while it runs (`locked`). the earlier change F2-1: the progress-after-review choice is no setting any
-// more (O1 0005-TR §1-1, §4-3 — the server always goes on as the run mode says).
+// change while it runs (`locked`). The server uses the run mode to decide how to proceed after review.
 //
-// The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the 지시 AI the
+// The values: an AI is an id (none = the node's assignee AI / the project's default reviewer / for the Instruction AI the
 // run AI then the assignee AI, sent as null);
 // restart and review count are the server's repeat choices (-1 until done / until it passes, 0 none, n);
-// the time limit is seconds (flowgate.v02test.0081: `time_limit_sec`, shown as [number][unit]); the review basis is type / last.
+// the time limit is seconds (`time_limit_sec`, shown as [number][unit]); the review basis is type / last.
 //
 // plan: a Graph work plan (WP) card's settings — the AI pre-instruction writing switch
 // (`pre_instruction_auto`, true / false, off by default) and the same run block (run_ai shown as task AI, restart,
@@ -27,9 +26,11 @@ export interface CardSettingsFieldFacts {
   readonly value: unknown
   /** Whether the card keeps its own value (the server's `stored`: a boolean, or the stored value itself; null = none). */
   readonly stored?: unknown
-  /** The value the card takes without its own: for a time setting, the reader's own effective value (F123-2). */
+  /** The value the card takes without its own: for a time setting, the reader's own effective value. */
   readonly default?: unknown
   readonly choices: readonly unknown[] | null
+  /** A time setting's (and the three counts') origin: `card` = picked on this card, `default` = filled from a default, null = none stored. */
+  readonly source?: 'default' | 'card' | null
 }
 
 /** The card settings read (the `@/features/document` SettingsNode). */
@@ -55,6 +56,7 @@ export type CardSettingsField =
   | 'time_limit_sec'
   | 'verify_max_runs'
   | 'verify_run_sec'
+  | 'auto_case_timeout_sec'
   | 'ai_judge_mode'
   | 'ai_judge_run_sec'
   | 'ai_judge_runs'
@@ -67,7 +69,7 @@ export type CardSettingsField =
 /** The fields of each kind, in v7 order. */
 export const CARD_SETTINGS_FIELDS: Readonly<Record<'run' | 'test' | 'plan', readonly CardSettingsField[]>> = {
   run: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'],
-  test: ['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'],
+  test: ['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'],
   plan: ['pre_instruction_auto', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'review_basis', 'after_review_exhausted'],
 }
 
@@ -80,44 +82,60 @@ export function cardSettingsSwitchOn(value: unknown): boolean {
 const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count', 'case_review_count', 'restart', 'review_count']
 
 /**
- * flowgate.v02test.0081 (0029-T common contract): the time settings, kept in whole seconds and drawn as [number][unit ▾]
+ * the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
- * (60..1800, default 300 since flowgate.v02test.0123); a test card's test run: one AI judgement's time (60..1800,
- * default 300; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
+ * (60..1800, default 300); a test card's test run: the code run time (`auto_case_timeout_sec`, 60..1800, default 120 —
+ * the limit of one `check: code` case the server runs when the case has no `timeout_sec` of its own; a case's own value
+ * wins) and the manual check time (`ai_judge_run_sec`, 60..1800, default 300 — one `check: manual` judgement; × the
+ * count = the AI check limit). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
-export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec'
-export const DURATION_FIELDS: readonly CardSettingsDurationField[] = ['time_limit_sec', 'verify_run_sec', 'ai_judge_run_sec']
+export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'auto_case_timeout_sec' | 'ai_judge_run_sec'
+export const DURATION_FIELDS: readonly CardSettingsDurationField[] = ['time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_run_sec']
 /** [lowest, highest] seconds of each time setting. */
 export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly [number, number]>> = {
   time_limit_sec: [1800, 14400],
   verify_run_sec: [60, 1800],
+  auto_case_timeout_sec: [60, 1800],
   ai_judge_run_sec: [60, 1800],
 }
 /**
- * The contract's defaults, used only when the server sends no `default` (flowgate.v02test.0123: the system values are
- * 300 s for one verification and one AI judgement). The server's `default` is the reader's own effective value — 내 설정 ›
- * 카드 실행 시간, else the system's — so a card without its own value shows what will run for this person.
+ * The contract's defaults, used only when the server sends no `default` (the system values are
+ * 300 s for one verification and one manual check, 120 s for one code case). The server's `default` is the reader's own effective
+ * value — My settings › Card run duration (the code run time: Code case time limit), else the system's — so a card without its
+ * own value shows what will run for this person.
  */
 export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number>> = {
   time_limit_sec: 14400,
   verify_run_sec: 300,
+  auto_case_timeout_sec: 120,
   ai_judge_run_sec: 300,
 }
 
+/** The three counts a new card copies from my defaults (My card management › Counts); their `source` reads as a time's. */
+export type CardSettingsCountDefaultField = 'verify_max_runs' | 'ai_judge_runs' | 'restart'
+export const COUNT_DEFAULT_FIELDS: readonly CardSettingsCountDefaultField[] = ['verify_max_runs', 'ai_judge_runs', 'restart']
+export function cardSettingsIsCountDefaultField(field: string): field is CardSettingsCountDefaultField {
+  return (COUNT_DEFAULT_FIELDS as readonly string[]).includes(field)
+}
+/** The fields carrying a `source`: the four times and the three counts. */
+export type CardSettingsSourcedField = CardSettingsDurationField | CardSettingsCountDefaultField
+export function cardSettingsIsSourcedField(field: string): field is CardSettingsSourcedField {
+  return cardSettingsIsDurationField(field) || cardSettingsIsCountDefaultField(field)
+}
+
 /**
- * flowgate.v02test.0123 F123-3: the card keeps its own value for a time setting (`● 이 카드만` and [↺] on its row). A value
- * sent and not answered yet counts as the card's own unless it is null (the [↺] that clears it).
+ * the card keeps its own value for a time setting or one of the three counts (`● This card only` and [↺] on its row): the
+ * server's `source` is `card`. A value sent and not answered yet counts as the card's own unless it is null (the [↺] that
+ * writes my default back).
  */
 export function cardSettingsDurationStored(
   node: CardSettingsFacts | null,
   pending: Readonly<Record<string, unknown>>,
-  field: CardSettingsDurationField,
+  field: CardSettingsSourcedField,
 ): boolean {
   if (field in pending) return pending[field] !== null && pending[field] !== undefined
-  // the server answers `stored` as a boolean; a stored value itself (an older answer shape) counts the same
-  const stored = node?.fields[field]?.stored
-  return stored !== null && stored !== undefined && stored !== false
+  return node?.fields[field]?.source === 'card'
 }
 
 /** The seconds the card takes without its own value: the server's `default` (the reader's effective value), else the contract's. */
@@ -127,7 +145,7 @@ export function cardSettingsDurationDefault(node: CardSettingsFacts | null, fiel
 
 /**
  * A time setting's shown seconds: the value sent and not answered yet, else the card's own stored value, else its default
- * (the server's `value` may stay null for a card without its own value, F123-2).
+ * (the server's `value` may stay null for a card without its own value).
  */
 export function cardSettingsDurationShown(
   node: CardSettingsFacts | null,
@@ -139,11 +157,8 @@ export function cardSettingsDurationShown(
     if (sent !== null) return sent
     return cardSettingsDurationDefault(node, field)
   }
-  if (cardSettingsDurationStored(node, pending, field)) {
-    const own = cardSettingsDurationSeconds(node?.fields[field]?.value)
-    if (own !== null) return own
-  }
-  return cardSettingsDurationDefault(node, field)
+  // a value filled from a default is the card's value too (it runs), so it is shown whatever its source.
+  return cardSettingsDurationSeconds(node?.fields[field]?.value) ?? cardSettingsDurationDefault(node, field)
 }
 
 export function cardSettingsIsDurationField(field: string): field is CardSettingsDurationField {
@@ -168,35 +183,19 @@ export function cardSettingsDurationSeconds(value: unknown): number | null {
 }
 
 /**
- * flowgate.v02test.0081: how a test card's AI judges the cases — `case_count` (the default: once per case, automatic cases
- * left out, so no count is stored or shown) or `fixed` (`ai_judge_runs` times). Switching keeps the stored count.
+ * The count option with a Custom entry: a work card's self-check count (default 10). A card with no stored value shows
+ * the server's default; the server's `choices` are the combo's presets and any whole number inside the range below is a
+ * value too (the combo's custom entry, the number box beside it).
  */
-export const AI_JUDGE_MODES = ['case_count', 'fixed'] as const
-export const AI_JUDGE_MODE_DEFAULT = 'case_count'
-/** The contract's default AI judgement count (used when the server gives no `default` for `ai_judge_runs`). */
-export const AI_JUDGE_RUNS_DEFAULT = 5
-/** Whether the AI judgement count row is shown: only for the fixed mode. */
-export function cardSettingsJudgeRunsShown(mode: unknown): boolean {
-  return mode === 'fixed'
-}
-
-/**
- * The count options with a 사용자 정의 entry, managed per card only (there is no system setting): a work card's verification
- * count (default 10) and a test card's fixed AI judgement count (default 5; its choices are the verification count's). A
- * card with no stored value shows the server's default; the server's `choices` are the combo's presets (the common presets
- * below for the judgement count when it sends none) and any whole number inside the range below is a value too (the combo's custom entry, the
- * number box beside it).
- */
-export type CardSettingsVerifyField = 'verify_max_runs' | 'ai_judge_runs'
-export const VERIFY_FIELDS: readonly CardSettingsVerifyField[] = ['verify_max_runs', 'ai_judge_runs']
-/** The value of the combo's 사용자 정의 entry: it opens the number box, it is never sent. */
+export type CardSettingsVerifyField = 'verify_max_runs'
+export const VERIFY_FIELDS: readonly CardSettingsVerifyField[] = ['verify_max_runs']
+/** The value of the combo's Custom entry: it opens the number box, it is never sent. */
 export const VERIFY_CUSTOM = '__custom'
 /** The common count presets (1 · 2 · 3 · 5 · 10 times). */
 export const COUNT_PRESETS: readonly number[] = [1, 2, 3, 5, 10]
 /** The accepted whole numbers of each option (the server's range; `null` = no upper bound): 1 or more. */
 export const VERIFY_RANGE: Readonly<Record<CardSettingsVerifyField, readonly [number, number | null]>> = {
   verify_max_runs: [1, null],
-  ai_judge_runs: [1, null],
 }
 
 export function cardSettingsIsVerifyField(field: string): field is CardSettingsVerifyField {
@@ -213,11 +212,9 @@ export function cardSettingsVerifyCustomValue(field: CardSettingsVerifyField, te
 }
 
 /** The combo of a verification option: the presets, the stored value when it is none of them, then the custom entry. */
-export function cardSettingsVerifyOptions(field: CardSettingsVerifyField, choices: readonly unknown[] | null | undefined, current: unknown): SettingsOption[] {
+export function cardSettingsVerifyOptions(_field: CardSettingsVerifyField, choices: readonly unknown[] | null | undefined, current: unknown): SettingsOption[] {
   const key = 'count.times'
-  const given = integers(choices)
-  // the fixed AI judgement count offers the verification count's presets when the server sends none
-  const presets = given.length || field !== 'ai_judge_runs' ? given : [...COUNT_PRESETS]
+  const presets = integers(choices)
   const shown = typeof current === 'number' && Number.isInteger(current) && !presets.includes(current) ? [...presets, current].sort((a, b) => a - b) : presets
   return [
     ...shown.map((n) => ({ value: String(n), key, params: { n }, label: null })),
@@ -236,7 +233,7 @@ export function cardSettingsIsAiField(field: CardSettingsField): field is CardSe
 }
 
 /**
- * flowgate.v02.0056 F2-1 (O2 0007-TR §4-1, 0056 CH turn 6 §3): the 지시 AI is a RUN card's, shown only while its
+ * the instruction AI is a RUN card's, shown only while its
  * instruction is used — an omitted instruction has no instruction step, so the server does not read it. Before the
  * card is read (a card just placed, a read on its way) the value is unknown and the row is drawn with the rest of
  * the form (off), as the server default is `use`.
@@ -326,7 +323,7 @@ export function cardSettingsChoiceOptions(field: CardSettingsField, choices: rea
     options = []
   } else {
     const given = (choices ?? []).filter((choice): choice is string => typeof choice === 'string')
-    options = (field === 'ai_judge_mode' && given.length === 0 ? [...AI_JUDGE_MODES] : given).map((choice) => ({ value: choice, key: `${field}.${choice}`, params: {}, label: null }))
+    options = given.map((choice) => ({ value: choice, key: `${field}.${choice}`, params: {}, label: null }))
   }
   const shown = cardSettingsText(current)
   if (cardSettingsIsDurationField(field)) return options
@@ -370,11 +367,11 @@ export function cardSettingsReviewOff(reviewCount: unknown): boolean {
 /** Kinds of a refused change or a failed read (the `@/features/document` settingsNodeErrorOf kinds). */
 export type CardSettingsFailureKind = 'roles_unavailable' | 'locked' | 'disposed' | 'unavailable' | 'invalid' | 'forbidden' | 'not_found' | 'network' | 'other'
 
-/** 422 reasons a refused value has its own sentence for (O2 0007-TR §4-1). */
+/** 422 reasons a refused value has its own sentence for. */
 export const CARD_SETTINGS_INVALID_REASONS: readonly string[] = ['unknown_ai', 'not_a_text', 'invalid_text', 'not_a_setting_of_this_card', 'not_a_boolean', 'out_of_range']
 
 /**
- * Message key of a refused change (the tooltip of the field's ! icon). the earlier change F2-1: a refused value
+ * Message key of a refused change (the tooltip of the field's ! icon). A refused value
  * (422) says why when the server named a known reason (`errors[].reason`).
  */
 export function cardSettingsFailureKey(kind: CardSettingsFailureKind, reason: string | null = null): string {
@@ -382,7 +379,7 @@ export function cardSettingsFailureKey(kind: CardSettingsFailureKind, reason: st
   return `card_failure.${kind}`
 }
 
-/** the fields whose ! tooltip also carries the server's own message (the 0053 ones keep theirs). */
+/** These fields include the server message in the error tooltip. */
 export const CARD_SETTINGS_SERVER_MESSAGE_FIELDS: readonly string[] = ['instruction_ai']
 
 /**

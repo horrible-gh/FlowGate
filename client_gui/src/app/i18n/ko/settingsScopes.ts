@@ -7,17 +7,60 @@ export default {
     security: '보안 · 세션',
     card_run: '카드 실행 시간',
   },
-  // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (rows, the system value, the reset button).
+  // 내 설정 › 카드 실행 시간 (rows, the system value, the reset button).
   card_run: {
     run: '작업 카드',
     test: '테스트카드',
-    time_limit_sec: '실행 제한 시간',
-    verify_run_sec: '검증 1회 시간',
-    ai_judge_run_sec: 'AI 판정 1회 시간',
-    code_case_timeout_sec: '코드 케이스 시간 제한',
-    system: '기본 {value}',
+    time_limit_sec: '전체 시간',
+    verify_run_sec: '셀프체크 1회',
+    ai_judge_run_sec: 'AI 확인 1건',
+    code_case_timeout_sec: '코드 실행 1건',
+    // 내 카드 관리 window rows (기본 · 작업 tabs).
+    verify_max_runs: '셀프체크 횟수',
+    restart: '실패 시 재시작',
+    review_count: '결과 검수',
+    repeat_max: '재시작·검수 선택 상한',
+    unavailable: '불러오지 못했습니다',
+    count: { times: '{n}회', none: '안 함', until_done: '끝날 때까지', until_pass: '통과할 때까지', out_of_range: '{n}회 (한도 밖)', custom: '사용자 정의' },
     changed: '내 값',
     reset: '기본값으로',
+    // 「기존 카드에 적용」 preview (POST /me/card-run-defaults/apply).
+    apply: {
+      title: '기존 카드에 적용',
+      scope: '범위',
+      scope_all: '내 기본값에서 들어간 값 전체',
+      scope_flow: '지금 열린 Flow만',
+      counts: 'Flow {flows}개 · 카드 {cards}개',
+      card: '카드',
+      empty: '바꿀 카드가 없습니다.',
+      change: '{from} → {to}',
+      done: '{name} · 완료',
+      same_value: '{value} · 같은 값',
+      skip: {
+        card_explicit: '{value} · 직접 바꿈, 그대로',
+        running: '실행 중, 건너뜀',
+        running_test: '실행·시험 실행 중, 건너뜀',
+        time_machine: '타임머신 작업 중, 건너뜀',
+        no_permission: '권한 없음, 건너뜀',
+        changed_since_preview: '미리보기 뒤 바뀜, 건너뜀',
+        other: '건너뜀',
+      },
+      summary: {
+        changed: '카드 {cards}개의 값 {values}개가 바뀝니다.',
+        changed_done: '카드 {cards}개의 값 {values}개가 바뀝니다(완료 카드 {done}개 포함).',
+        none: '바뀌는 값이 없습니다.',
+        skipped: '{list}는 건너뜁니다.',
+        skip_card_explicit: '직접 바꾼 값 {n}개',
+        skip_running: '실행 중 {n}개',
+        skip_time_machine: '타임머신 {n}개',
+        skip_no_permission: '권한 없음 {n}개',
+        skip_changed_since_preview: '미리보기 뒤 바뀜 {n}개',
+        own_cases: '자기 시간을 가진 코드 케이스 {n}건은 바뀌지 않습니다.',
+      },
+      flow_failed: '적용하지 못했습니다: {error}',
+      apply: '적용',
+      applied: '카드 {n}개를 바꿨습니다',
+    },
   },
   self: {
     access: {
@@ -111,6 +154,10 @@ export default {
       title: '첨부 올리기 한도',
       label: '파일당 최대 크기 (MB)',
     },
+    flow_work: {
+      title: 'work 경로',
+      label: 'work 폴더',
+    },
     leave: {
       title: '저장하지 않은 변경이 있습니다',
       unsaved: '이 화면을 떠나면 저장하지 않은 입력이 사라집니다.',
@@ -133,7 +180,7 @@ export default {
     git: 'Git',
     members: '멤버',
   },
-  // flowgate.v02.0076 T#5: 프로젝트 조회 · 시스템 › 전체 프로젝트 (read only).
+  // 프로젝트 조회 · 시스템 › 전체 프로젝트 (read only).
   projects: {
     refresh: '다시 불러오기',
     picker: '프로젝트',

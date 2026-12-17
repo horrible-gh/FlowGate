@@ -1,11 +1,11 @@
-"""AI read transport. Three GET routes (canvas, runs/current, context); v1 remains user-only."""
+"""AI read transport. Four GET routes (canvas, runs/current, context, nodes/{node_key}); v1 remains user-only."""
 from fastapi import APIRouter, Depends, Request
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.read import authz, service
 from flowgate.account.identity.tokens import client_device
 
-# F91: for a mobile-screen chat token these addresses are absent (plain 404); card workers are untouched.
+# for a mobile-screen chat token these addresses are absent (plain 404); card workers are untouched.
 router = APIRouter(prefix="/api/v2/ai", tags=["AiGraphRead"], dependencies=[Depends(client_device.guard)])
 
 
@@ -19,13 +19,13 @@ def response(request, handler):
         return envelope.fail(request, 500, "internal_error")
 
 
-def _get(request, flow_id, resource):
+def _get(request, flow_id, resource, node_key=None):
     raw = request.headers.get("Authorization", "")
     token = authz.verify(raw[7:].strip() if raw.startswith("Bearer ") else None)
-    allowed = {"view"} if resource == "canvas" else set()
+    allowed = {"view"} if resource in ("canvas", "node") else set()
     if set(request.query_params) - allowed or any(len(request.query_params.getlist(k)) > 1 for k in allowed):
         authz.refuse("invalid_request", 422)
-    return service.read(token, flow_id, resource, request.query_params.get("view"))
+    return service.read(token, flow_id, resource, request.query_params.get("view"), node_key=node_key)
 
 
 @router.get("/flows/{flow_id}/canvas")
@@ -40,6 +40,12 @@ def current(flow_id: str, request: Request):
 
 @router.get("/flows/{flow_id}/context")
 def context(flow_id: str, request: Request):
-    """F164-2: every card of the bound Flow with its place, neighbours, run / discard state, delete answer and the
+    """Every card of the bound Flow with its place, neighbours, run / discard state, delete answer and the
     start of its documents, and the area of the Flow. Read only; a read-mode chat token may call it, as the canvas."""
     return response(request, lambda: _get(request, flow_id, "context"))
+
+
+@router.get("/flows/{flow_id}/nodes/{node_key}")
+def node(flow_id: str, node_key: str, request: Request):
+    """One card: its context entry and canvas node. A card worker reads only its own card, without neighbours."""
+    return response(request, lambda: _get(request, flow_id, "node", node_key))

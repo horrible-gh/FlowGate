@@ -1,4 +1,4 @@
-"""The confinement of a command a text-answer evaluation target has the server run (F155-19).
+"""The confinement of a command a text-answer evaluation target has the server run.
 
     python -I -X utf8 target_sandbox.py <evaluation folder> <runtime folder> -- -m unittest [args...]
     python -I -X utf8 target_sandbox.py <evaluation folder> <runtime folder> -- <script>.py [args...]

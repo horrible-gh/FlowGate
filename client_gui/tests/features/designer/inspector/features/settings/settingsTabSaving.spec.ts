@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { fakeClock } from '@testkit/time/fakeClock'
+import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { httpError, networkError } from '@testkit/network/httpErrors'
 import {
   SEQUENCE_FLOW,
@@ -153,6 +154,7 @@ describe('settings tab on a sequence step: saving at once', () => {
     ['500', httpError(500, { error: 'internal_error' }), '저장하지 못했습니다', 0],
     ['network', networkError(), '서버에 연결하지 못했습니다', 0],
   ])('a refused save (%s): a red ! beside the field says why, the rows are read again and the field shows what the server holds', async (_label, refusal, text, canvasReads) => {
+    const clock = fakeClock()
     const server = serveSequenceSettings()
     const { wrapper: w, intents } = await mountSettingsTab(sequenceTarget(PENDING))
     server.refuse('save', refusal)
@@ -160,6 +162,8 @@ describe('settings tab on a sequence step: saving at once', () => {
     await choose(w, 'provider', 'aip_opus')
     expect(failureOf(w, 'run_ai')).toBe(text)
     expect(failureOf(w, 'review_count')).toBeNull()
+    await restoreConnection(clock)
+    await settle(3)
     expect(server.sequence.requests.length).toBe(readsBefore + 2)
     expect(refreshesOf(intents)).toBe(canvasReads)
     // Saved at once: the refused value is not kept.

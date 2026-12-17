@@ -65,13 +65,15 @@ describe('authoritative read and four states', () => {
   })
 
   it.each([403, 500])('read failure %s shows error and explicit refresh', async (status) => {
-    apiFake.on(WORK_BASE_ROUTE, refused(status), apiFake.ok(baseView()))
+    // A permission refusal may trigger an actor refresh; the endpoint stays refused until the test explicitly recovers it.
+    apiFake.on(WORK_BASE_ROUTE, refused(status))
     await openBase()
     await settle(3)
     expect(state()).toBe('error')
     expect(el('save')).toBeNull()
     expect(optionReads()).toHaveLength(0)
     expect(el('message')!.textContent).toBe(status === 403 ? '조회 권한이 없습니다' : '현재 기준을 불러오지 못했습니다')
+    apiFake.on(WORK_BASE_ROUTE, apiFake.ok(baseView()))
     await click('retry')
     expect(state()).toBe('editable')
   })

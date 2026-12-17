@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 import { mountApp } from '@testkit/mount/mountApp'
-import { setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
+import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import AiOtherSettingsPanel from '@/features/ai/manage/AiOtherSettingsPanel.vue'
 import { fetchTitleProvider, saveTitleProvider } from '@/features/ai/api'
 import type { ProviderItem } from '@/features/ai/types'
@@ -18,6 +18,7 @@ const prefs = {
 
 async function mountPanel(admin: boolean) {
   setCurrentUserWithCaps({ username: admin ? 'admin' : 'member', email: null, isAdmin: admin })
+  serveSeededUserRefresh()
   if (admin) apiFake.on('GET /api/v1/system/ai-settings', apiFake.ok({ providers: systemAi, default_provider_id: 'sys-a', updated_at: null, execution_policy: policy }))
   else apiFake.on('GET /api/v1/system/ai-providers', apiFake.ok({ providers: systemAi, default_provider_id: 'sys-a' }))
   apiFake.on('GET /api/v1/me/ai-providers', apiFake.ok({ providers: [], default_provider_id: null, updated_at: null }))

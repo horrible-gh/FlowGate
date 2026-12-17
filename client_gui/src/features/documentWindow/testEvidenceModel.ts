@@ -1,4 +1,4 @@
-// F81 case window v8: one case's evidence files, shared by the three summary rows and the evidence windows.
+// case window v8: one case's evidence files, shared by the three summary rows and the evidence windows.
 // Listing, upload, attempt and pass eligibility work as TestEvidenceFiles did; the list is read once per
 // case/revision, so 20 or 200 files cost the same one request. Previews are read only for a kind whose
 // evidence window is open.
@@ -21,6 +21,11 @@ export interface TestEvidenceHooks {
   eligibility: (reason: string | null) => void
   /** A file was added or removed: the card is read again (result, counts, report). */
   changed: () => void
+  /**
+   * The view is read only (archived Flow, ownership conflict, past revision — the card's own lock): files can be
+   * listed and downloaded, but adding and deleting are off, as the other buttons of the case are.
+   */
+  locked?: () => boolean
 }
 
 export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: TestEvidenceHooks) {
@@ -42,13 +47,14 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
   const byKind = computed(() => Object.fromEntries(testEvidenceKinds.map(kind =>
     [kind, files.value.filter(file => file.test_evidence.kind === kind).reverse()])) as Record<TestEvidenceKind, TestSpecEvidenceFile[]>)
   const previous = (file: TestSpecEvidenceFile) => file.test_evidence.attempt < attempt.value
+  const locked = computed(() => !!hooks.locked?.())
 
   async function refresh() {
     const at = source(), version = ++generation
     clearUrls()
     for (const key of Object.keys(previews)) delete previews[key]
     ready.value = false; failure.value = ''; hooks.eligibility('evidence_unavailable')
-    // Another case (or none): its rows, [전체 N] and windows are emptied before the new list is read. The same case
+    // Another case (or none): its rows, [All N] and windows are emptied before the new list is read. The same case
     // read again (after an upload, a delete or a reload) keeps its list on screen, with add and delete off until read.
     if (!at || sourceKey(at) !== listedFor) { files.value = []; listedFor = null }
     if (!at) return
@@ -85,7 +91,7 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
 
   async function upload(items: File[], kind: TestEvidenceKind) {
     const at = source()
-    if (!at || busy.value || !ready.value || !items.length) return
+    if (!at || busy.value || !ready.value || locked.value || !items.length) return
     busy.value = true; failure.value = ''
     const version = generation, tries = attempt.value
     try {
@@ -104,7 +110,7 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
    */
   async function remove(file: TestSpecEvidenceFile) {
     const at = listedSource()
-    if (!at || busy.value || !ready.value) return
+    if (!at || busy.value || !ready.value || locked.value) return
     busy.value = true; failure.value = ''
     const version = generation
     try {
@@ -125,6 +131,6 @@ export function useTestEvidence(source: () => TestEvidenceSource | null, hooks: 
     } catch (error) { failure.value = String(error) }
   }
 
-  return { files, byKind, previews, attempt, ready, busy, failure, previous, refresh, upload, remove, download, loadPreviews, forgetPreviews }
+  return { files, byKind, previews, attempt, ready, busy, locked, failure, previous, refresh, upload, remove, download, loadPreviews, forgetPreviews }
 }
 export type TestEvidence = ReturnType<typeof useTestEvidence>

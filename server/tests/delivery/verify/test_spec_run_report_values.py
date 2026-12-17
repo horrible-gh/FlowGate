@@ -1,4 +1,4 @@
-"""F172-12: the three values the server writes for a code Case it ran -- the 「actual result」, the output
+"""The three values the server writes for a code Case it ran -- the 「actual result」, the output
 evidence file and the execution time -- say what the command did, and the report and the evidence agree.
 A pytest Case keeps its output file as before (only its time follows the same rule).
 
@@ -51,7 +51,7 @@ def test_output_file_holds_the_bytes_written_even_when_they_are_not_utf8(recorde
 
 
 def test_output_file_keeps_only_the_last_64_kib_of_a_longer_line(recorded_evidence):
-    # F172-14: one 70000-byte line -> its last 65536 bytes (the line is cut, the bytes kept are unchanged)
+    # One 70000-byte line -> its last 65536 bytes (the line is cut, the bytes kept are unchanged)
     written = b"x" * 10 + b"y" * 69989 + b"\n"
     files, _ = recorded_evidence(0, "", output_raw=written)
     assert len(written) == 70000 and executor.OUTPUT_BYTES == 65536
@@ -65,7 +65,7 @@ def test_raw_output_keeps_its_last_lines_unchanged(recorded_evidence):
 
 
 def test_pytest_case_output_file_stays_the_text_tail_as_before(recorded_evidence):
-    # run_pytest passes no bytes: its evidence is not part of F172-12 (only its time is)
+    # run_pytest passes no bytes: only its duration is recorded here, not its output evidence
     files, _ = recorded_evidence(0, "  1 passed \n")
     assert files[OUTPUT_FILE] == b"1 passed\n"
 
@@ -98,7 +98,7 @@ def test_buffer_keeps_a_cr_lf_split_between_two_reads_as_one_line_end():
 
 
 def test_one_mib_without_a_newline_holds_at_most_64_kib_and_keeps_its_last_64_kib():
-    # F172-14: 1 MiB, no line end, every 8-byte step distinct (a misplaced cut cannot match by chance)
+    # 1 MiB, no line end, every 8-byte step distinct (a misplaced cut cannot match by chance)
     data = b"".join(b"%07d," % i for i in range(1024 * 1024 // 8))
     assert len(data) == 1024 * 1024 and b"\n" not in data and b"\r" not in data
     buffer, most = executor.OutputLines(), 0

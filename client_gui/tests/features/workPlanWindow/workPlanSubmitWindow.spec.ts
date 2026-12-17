@@ -5,9 +5,10 @@ import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { serveDeploy } from '@testkit/seed/features/workPlanWindow/omitDeployHost'
 import {
-  PLAN_DOC, PLAN_FLOW, click, mountWindows, open, q, resetWindows, row, servePlan, typeInto, type PlanServer,
+  PLAN_DOC, PLAN_FLOW, card, click, mountWindows, open, q, resetWindows, row, servePlan, typeInto, type PlanServer,
 } from '@testkit/seed/features/workPlanWindow/planEditHost'
 import { planReadAnswer } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
+import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 
 // The work plan window of a WP card a person writes while its Flow runs, opened the way the card's 「작업계획」 line opens it
@@ -122,12 +123,12 @@ describe('a person’s WP while its Flow runs', () => {
     expect(disabled(note())).toBe(false)
   })
 
-  it('「Skip instruction」 stays a structure action: off in the revision view while the content is editable', async () => {
+  it('instruction omission remains locked for a started card, while an unstarted card in an editable plan can configure it', async () => {
+    plan.answer = planReadAnswer({ status: 'draft', doc_review_status: null, step_execution_status: [{ card_id: 'c_t1', step_key: 'T#1', started: true }] })
     await openFromCard()
     expect(disabled(note())).toBe(false)
-    const omit = q('wp-edit-step-omit', row('c_t2|main')!)
-    expect(omit).not.toBeNull()
-    expect(disabled(omit)).toBe(true)
+    expect(disabled(q('wp-edit-instruction-mode', card('c_t1')!))).toBe(true)
+    expect(disabled(q('wp-edit-instruction-mode', card('c_t2')!))).toBe(false)
   })
 
   it('failed PUT never registers a result and keeps the edits', async () => {
@@ -140,6 +141,8 @@ describe('a person’s WP while its Flow runs', () => {
   })
 
   it('registration failure retries through Save without writing the saved body twice', async () => {
+    const clock = fakeClock()
+    apiFake.on('GET /auth/connection-check', apiFake.ok({ ok: true }))
     apiFake.on(SUBMIT_ROUTE, httpError(503, {}), () => apiFake.ok(SUBMITTED))
     await openFromCard()
     await typeInto(note(), 'retry saved plan')
@@ -150,6 +153,8 @@ describe('a person’s WP while its Flow runs', () => {
     expect(plan.saves()).toHaveLength(1)
     expect(posts()).toEqual([[SUBMIT_PATH, { content: null }], [SUBMIT_PATH, { content: null }]])
     expect(disabled(q('wp-edit-save'))).toBe(true)
+    await clock.advance(5000)
+    await settle(6)
   })
 
   it('locks Save during automatic registration and ignores repeated clicks', async () => {

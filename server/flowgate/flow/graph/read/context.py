@@ -1,12 +1,12 @@
-"""F164-2: the card context read (``GET /api/v2/ai/flows/{flow_id}/context``), read-only.
+"""The card context read (``GET /api/v2/ai/flows/{flow_id}/context``), read-only.
 
 One answer for "where is everything in this Flow": per card its place, neighbours, line, run state, discard state,
 whether the chat AI could delete it, and the start of its requirement / instruction / report; for the Flow its card
 area, direction and the places a next card could go. It re-reads the same projection as the canvas read
 (``service._canvas_raw``) inside the same read snapshot: nothing is reconciled, placed, saved or deleted here.
 
-Not decided here (other cards own them): how a new card is placed (F164-3, F164-4), the delete route (F164-5).
-F164-7 merged their rules in: ``deletable`` (each card's delete answer, the same rule as the delete route) and the
+Not decided here (other cards own them): how a new card is placed, the delete route.
+The context includes: ``deletable`` (each card's delete answer, the same rule as the delete route) and the
 Flow's ``direction`` and ``layout`` block (``card_tidy.judge`` / ``card_tidy.plan``, the same judgement and decision
 as a chat placement). Both are judged on the definition those writes change (``edit_definition``: the draft, else the
 latest revision) and its drawn positions (``drawn_positions``), not on the viewed projection, so the answer here is
@@ -19,7 +19,7 @@ from typing import Optional
 
 from flowgate.account.settings.repository import user_card_layout
 from flowgate.flow.graph.model import auto_layout, card_layout, card_tidy
-from flowgate.flow.graph.read import deletable
+from flowgate.flow.graph.read import deletable, summary
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from flowgate.ai.prompt import display_names
 
@@ -117,10 +117,10 @@ def _held(flow_id: str) -> frozenset:
         return frozenset()
 
 
-def _history(flow_id: str) -> dict:
-    """``deletable.progress_history`` of the whole Flow; empty when it cannot be read."""
+def _history(flow_id: str, node_key: Optional[str] = None) -> dict:
+    """``deletable.progress_history`` of the whole Flow (one card with ``node_key``); empty when it cannot be read."""
     try:
-        return deletable.progress_history(flow_id)
+        return deletable.progress_history(flow_id, node_key)
     except Exception:                                                 # noqa: BLE001 — logged, the run tables answer the rest
         log.warning("context progress history read failed: %s", flow_id, exc_info=True)
         return {}
@@ -174,7 +174,7 @@ def _judged(cards: list[dict], edges: list[dict]) -> tuple[card_tidy.Judgement, 
 
 
 def _layout(user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at: dict) -> Optional[dict]:
-    """The ``layout`` block (F164-1 R1, filled by F164-7 from F164-3 / F164-4): the tidy judgement (``tidy``, its
+    """The ``layout`` block: the tidy judgement (``tidy``, its
     ``direction``, the ``wrap`` shape z / rieul a tidy Flow already wraps in, ``lane``, ``gap``, ``reasons``), the
     account's ``preference``, and ``next``: what a placement without ``layout`` fields would do (``card_tidy.plan``,
     as the placement decides it). ``preference_required``: such a placement is refused with 409
@@ -219,7 +219,7 @@ def _free(x: float, y: float, nodes: list[dict]) -> bool:
 
 
 def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> list[dict]:
-    """Where a next card could go, as candidates only (F164-3 / F164-4 decide the placement): after each last card of
+    """Where a next card could go, as candidates only (the layout planner decides the placement): after each last card of
     a line, along the Flow's direction (to the right for ``horizontal`` / none), and a new line under the
     area. ``free`` says no card stands there now."""
     out: list[dict] = []
@@ -234,6 +234,88 @@ def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> 
         out.append({"after": None, "x": box["x"], "y": box["bottom"] + VERTICAL_STEP - auto_layout.COLLISION_BOX_H,
                     "free": True, "note": "new line under the card area"})
     return out
+
+
+def card_entry(row: dict, docs_by_id: dict, allowed: set, discarded: dict, held: frozenset, history: dict,
+               neighbours: Optional[tuple[dict, dict, list]], with_documents: bool = True) -> dict:
+    """One card of the context read. ``neighbours``: ``(prev, next, link_edges)``; None (a card worker's own card)
+    makes no neighbour key and judges no arrows, so no other card's node_key is computed. ``with_documents`` False
+    reads no document body (``documents`` None)."""
+    key = row["node_key"]
+    graph_node = row.get("graph_node") or {}
+    position = row.get("position") or {"x": 0, "y": 0, "source": "auto"}
+    run = row.get("node_run")
+    is_discarded = key in discarded
+    documents = _documents(row, docs_by_id, allowed) if with_documents else None
+    if graph_node:
+        # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
+        before, after = deletable.neighbours(neighbours[2], key) if neighbours is not None else ([], [])
+        judged = deletable.judge(
+            doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
+            status=run.get("status") if run else None, held=key in held, discarded=is_discarded,
+            history=history.get(key, ()),
+            written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
+            before=before, after=after)
+    else:
+        judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"], "candidates": []}
+    card_ref = row.get("card_ref")
+    entry = {
+        "node_key": key,
+        "card_ref": card_ref,
+        "card_name": display_names.card_name(card_ref, row.get("title")),
+        "title": row.get("title"),
+        "doc_type": row.get("doc_type"),
+        "kind": row.get("kind"),
+        "node_type": graph_node.get("node_type"),
+        "origin_kind": "graph" if graph_node else "document",
+        "position": {"x": _num(position["x"]), "y": _num(position["y"]),
+                     "source": POSITION_SOURCE.get(position.get("source"), "auto")},
+        "size": dict(NOMINAL_SIZE),
+    }
+    if neighbours is not None:
+        prev, nxt = neighbours[0], neighbours[1]
+        entry["prev"] = prev.get(key, [])
+        entry["next"] = nxt.get(key, [])
+    entry["line"] = row.get("line")
+    if neighbours is not None:
+        entry["is_branch"] = len(nxt.get(key, [])) > 1
+        entry["is_merge"] = len(prev.get(key, [])) > 1
+        entry["join_card_needed"] = bool(row.get("join_card_needed"))
+    entry.update({
+        "state": row.get("state"),
+        "node_run": _node_run(run),
+        "discarded": is_discarded,
+        "discard_reason": discarded.get(key),
+        "deletable": judged["deletable"],
+        "delete_refusal": None if judged["deletable"] else {
+            "code": judged["refusal_code"], "reasons": judged["reasons"],
+            **({"candidates": judged["candidates"]} if judged["candidates"] else {})},
+        "documents": documents,
+    })
+    return entry
+
+
+def detail(scope, snap, allowed: set, raw: dict, row: dict) -> dict:
+    """``card_entry`` of one card for the card detail read. A card worker (``scope.node_key``) gets no neighbours."""
+    flow_id = scope.flow_id
+    key = row["node_key"]
+    neighbours = None
+    if not scope.node_key:
+        execution = [e for e in raw["edges"] if e.get("edge_class") == "execution"]
+        keys = {n["node_key"] for n in raw["nodes"]}
+        prev = [e["source"] for e in execution if e.get("target") == key and e.get("source") in keys]
+        nxt = [e["target"] for e in execution if e.get("source") == key and e.get("target") in keys]
+        basis = _basis(flow_id)
+        neighbours = ({key: prev}, {key: nxt}, basis[0] if basis is not None else execution)
+    return card_entry(row, snap.docs_by_id, allowed, _discarded(flow_id), _held(flow_id), _history(flow_id, key),
+                      neighbours)
+
+
+def _summary(card: dict) -> dict:
+    """A summarized card of the context read (``summary.is_summary``): its name, state and place on the lines."""
+    return {"node_key": card["node_key"], "card_ref": card["card_ref"], "card_name": card["card_name"],
+            "state": card["state"], "prev": card["prev"], "next": card["next"], "line": card["line"],
+            "deletable": False, "summary": True}
 
 
 def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict:
@@ -253,54 +335,10 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
             prev[edge["target"]].append(edge["source"])
     # the arrows the delete joins around a card (its definition's), else the viewed ones
     link_edges = basis[0] if basis is not None else execution
-    cards = []
-    for row in raw["nodes"]:
-        key = row["node_key"]
-        graph_node = row.get("graph_node") or {}
-        position = row.get("position") or {"x": 0, "y": 0, "source": "auto"}
-        run = row.get("node_run")
-        is_discarded = key in discarded
-        documents = _documents(row, docs_by_id, allowed)
-        if graph_node:
-            # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
-            before, after = deletable.neighbours(link_edges, key)
-            judged = deletable.judge(
-                doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
-                status=run.get("status") if run else None, held=key in held, discarded=is_discarded,
-                history=history.get(key, ()),
-                written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
-                before=before, after=after)
-        else:
-            judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"], "candidates": []}
-        card_ref = row.get("card_ref")
-        cards.append({
-            "node_key": key,
-            "card_ref": card_ref,
-            "card_name": display_names.card_name(card_ref, row.get("title")),
-            "title": row.get("title"),
-            "doc_type": row.get("doc_type"),
-            "kind": row.get("kind"),
-            "node_type": graph_node.get("node_type"),
-            "origin_kind": "graph" if graph_node else "document",
-            "position": {"x": _num(position["x"]), "y": _num(position["y"]),
-                         "source": POSITION_SOURCE.get(position.get("source"), "auto")},
-            "size": dict(NOMINAL_SIZE),
-            "prev": prev.get(key, []),
-            "next": nxt.get(key, []),
-            "line": row.get("line"),
-            "is_branch": len(nxt.get(key, [])) > 1,
-            "is_merge": len(prev.get(key, [])) > 1,
-            "join_card_needed": bool(row.get("join_card_needed")),
-            "state": row.get("state"),
-            "node_run": _node_run(run),
-            "discarded": is_discarded,
-            "discard_reason": discarded.get(key),
-            "deletable": judged["deletable"],
-            "delete_refusal": None if judged["deletable"] else {
-                "code": judged["refusal_code"], "reasons": judged["reasons"],
-                **({"candidates": judged["candidates"]} if judged["candidates"] else {})},
-            "documents": documents,
-        })
+    summarized = {row["node_key"] for row in raw["nodes"] if summary.is_summary(row, raw.get("run"), discarded, held)}
+    cards = [card_entry(row, docs_by_id, allowed, discarded, held, history, (prev, nxt, link_edges),
+                        with_documents=row["node_key"] not in summarized)
+             for row in raw["nodes"]]
     box = _bbox(cards)
     edges = [e for e in execution if e.get("source") in keys and e.get("target") in keys]
     if basis is not None:
@@ -313,6 +351,15 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         tidy_judged, layout = _judged(cards, edges)[0], None
     # the axis the arrows run along (tidy) or most of them do (not tidy); null with no arrow between drawn cards
     direction = tidy_judged.direction
+    flow = {
+        "card_count": len(cards),
+        "bbox": box,
+        "direction": direction,
+        "new_card_slots": _slots(cards, direction, box),
+        "layout": layout,
+    }
+    # only after the places above are computed: they read the full cards
+    cards = [_summary(card) if card["node_key"] in summarized else card for card in cards]
     return {
         **meta,
         "flow_ref": raw.get("flow_ref"),
@@ -324,13 +371,7 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         "edges": [{"edge_id": e.get("edge_id"), "source": e["source"], "target": e["target"],
                    "line_no": e.get("line_no"), "continues_line": bool(e.get("continues_line"))} for e in edges],
         "lines": raw.get("lines"),
-        "flow": {
-            "card_count": len(cards),
-            "bbox": box,
-            "direction": direction,
-            "new_card_slots": _slots(cards, direction, box),
-            "layout": layout,
-        },
+        "flow": flow,
         "run": raw.get("run"),
     }
 

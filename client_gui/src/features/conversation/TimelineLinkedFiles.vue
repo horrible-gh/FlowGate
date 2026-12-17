@@ -1,5 +1,5 @@
 <template>
-  <!-- v02test.0074 (시안 v2 · 6): the files an answer links, listed once more under it — per file [미리보기] (inline, text
+  <!-- the files an answer links, listed once more under it — per file [Preview] (inline, text
        or image only) and [다운로드] (the original, straight from the Flow's attachment API), and from two files up
        [모두 받기(ZIP)]. A deleted file is not listed (its chip in the text says so). The name goes to the file's row in
        the attachment window, like the chip's name. -->
@@ -29,7 +29,7 @@
         <Button size="sm" variant="ghost" data-test="tl-linked-preview" :aria-expanded="shown === file.key" @click="togglePreview(file)">
           {{ shown === file.key ? t('gui.conversation.message.file.hide_preview') : t('gui.conversation.message.file.preview') }}
         </Button>
-        <!-- v02test.0074: icon only, so the file name and size keep their room in the 300px panel; the name stays in the
+        <!-- icon only, so the file name and size keep their room in the 300px panel; the name stays in the
              accessible label and the tooltip. -->
         <Button
           size="sm"

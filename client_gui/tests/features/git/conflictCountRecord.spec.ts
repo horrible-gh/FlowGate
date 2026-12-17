@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createGitSourceFake, conflictSession, gitStatus, pendingRow } from '@testkit/seed/features/git/gitSourceFake'
-import { gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
-import { GROUP, mountPanel, q, qa, text } from '@testkit/seed/features/git/gitPanelScreen'
+import { mountRecoveryPanel, gateNode, rawRun, serveRuns, type RawRun } from '@testkit/seed/features/git/gitRecoveryRuns'
+import { GROUP, q, qa, text } from '@testkit/seed/features/git/gitPanelScreen'
 
 let runs: Record<string, RawRun>
 
@@ -20,8 +20,9 @@ describe('the conflict count is the server record', () => {
         file.content = `edited ${index}\n`
       }
     })
-    await mountPanel(createGitSourceFake({ status: gitStatus({ pending: [pendingRow()] }), conflicts: session }))
-    expect(text('git-conflict-count')).toBe('해결 9 · 남음 4 (서버 기록 기준)')
+    await mountRecoveryPanel(createGitSourceFake({ status: gitStatus({ pending: [pendingRow()] }), conflicts: session }))
+    // The server record determines both counts, even after local edits.
+    expect(text('git-conflict-count')).toBe('해결 9 · 남음 4')
     // Open files are listed first: the three shown are all unresolved.
     const shown = qa('[data-test="git-conflict-card"] .gx-file').map((el) => el.textContent!)
     expect(shown.some((line) => /f[0-8]\.ts/.test(line))).toBe(false)

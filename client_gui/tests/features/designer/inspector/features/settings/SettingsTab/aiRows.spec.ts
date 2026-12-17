@@ -11,7 +11,7 @@ describe('SettingsTab AI rows', () => {
   it('draws the three role rows and the review count with the stored AIs, and no notice, warning or history', async () => {
     const { wrapper, server } = await mountAiTab()
     expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['instruction', 'execution', 'review'])
-    expect(aiRowLabels(wrapper)).toEqual(['지시 AI', '실행 AI', '검수 AI', '검수 횟수'])
+    expect(aiRowLabels(wrapper)).toEqual(['지시 AI', '실행 AI', '검수 AI', '결과 검수'])
     const unset = wrapper.get('[data-role="instruction"] select')
     expect(selectOf(wrapper, '[data-role="instruction"] select').value).toBe('')
     expect(unset.get('option[value=""]').text()).toBe('미설정')
@@ -129,7 +129,7 @@ describe('SettingsTab AI rows', () => {
     const plan = await mountAiTab({ kind: 'plan' })
     expect(plan.wrapper.findAll('[data-role]').map(roleOf)).toEqual(['execution', 'review'])
     expect(plan.wrapper.findAll('[data-test="inspector-ai-gear"]').map((gear) => gear.attributes('data-gear'))).toEqual(['execution', 'review'])
-    expect(aiRowLabels(await openAiGear(plan.wrapper, 'execution'))).toEqual(['재시작', '실행 제한 시간'])
+    expect(aiRowLabels(await openAiGear(plan.wrapper, 'execution'))).toEqual(['재시작', '전체 시간'])
     expect(aiRowLabels(await openAiGear(plan.wrapper, 'review'))).toEqual(['검수 기준', '검수 횟수 소진 시'])
     expect(plan.server.writes()).toHaveLength(0)
     plan.wrapper.unmount()

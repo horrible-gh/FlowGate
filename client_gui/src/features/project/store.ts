@@ -103,6 +103,7 @@ import {
   saveFlowGraphDraft,
   saveFlowNodeTitle,
   setFlowLineMainline,
+  deleteFlowDocument,
   sourceRefusal,
   startFlowRun,
   stopFlowRun,
@@ -210,9 +211,9 @@ export const useProjectStore = defineStore('project', () => {
   // choice the person made here, and the Designer, which shows the current Project's tree,
   // must start without a Project until "열기". The key is still written on "열기" so v0.1
   // keeps reading it as before.
-  // F148-2: the active tab's Project.
+  // the active tab's Project.
   const currentProjectId = ref<string | null>(null)
-  // F148-2: the open Projects, in opening order (memory only).
+  // the open Projects, in opening order (memory only).
   const openProjectIds = ref<string[]>([])
 
   const requestEpoch = ref(0)
@@ -247,18 +248,18 @@ export const useProjectStore = defineStore('project', () => {
     applyCurrentProjectId(null)
   }
 
-  // F148-2: adds the Project to the open list (once), without making it active.
+  // adds the Project to the open list (once), without making it active.
   function addOpenProject(projectId: string): void {
     if (!openProjectIds.value.includes(projectId)) openProjectIds.value = [...openProjectIds.value, projectId]
   }
 
-  // F148-2: adds the Project to the open list (once) and makes it active; open tabs stay.
+  // adds the Project to the open list (once) and makes it active; open tabs stay.
   function activateProject(projectId: string): void {
     addOpenProject(projectId)
     applyCurrentProjectId(projectId)
   }
 
-  // F148-2: takes the Project out of the open list. An active one hands over to a remaining Project — the first of
+  // takes the Project out of the open list. An active one hands over to a remaining Project — the first of
   // `tabProjectIds` (the projects of the remaining tabs) still open, else its neighbour in the list.
   function closeProject(projectId: string, tabProjectIds: readonly string[] = []): void {
     const index = openProjectIds.value.indexOf(projectId)
@@ -353,7 +354,7 @@ export const useProjectStore = defineStore('project', () => {
   const recentGroups = ref<RecentGroup[]>(readRecentGroups())
   const recentFlows = ref<RecentFlow[]>(readRecentFlows())
 
-  // F148: a Project's name where the list is not loaded (a Designer restored after the browser reopens never opens
+  // a Project's name where the list is not loaded (a Designer restored after the browser reopens never opens
   // the project window): the list, then a name learned from a tree read, then the recent entry.
   const learnedProjectNames = ref<Record<string, string>>({})
   function rememberProjectName(projectId: string, name: string): void {
@@ -401,7 +402,7 @@ export const useProjectStore = defineStore('project', () => {
     writeRecentFlows(recentFlows.value)
   }
 
-  // v02gui.0012: a Group identifier change renames the module key, so the Group's Explorer node id
+  // a Group identifier change renames the module key, so the Group's Explorer node id
   // (`module:{project}:{identifier}`) and every Flow id of it change. Recent entries follow the new ids (same place,
   // same name); entries of other Groups are untouched.
   function rekeyRecents(groupIds: Record<string, string>, flowIds: Record<string, string>): void {
@@ -419,7 +420,7 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  /** v02gui.0027: a deleted Group leaves the recent Group list. */
+  /** a deleted Group leaves the recent Group list. */
   function forgetRecentGroup(id: string): void {
     if (!recentGroups.value.some((entry) => entry.id === id)) return
     recentGroups.value = recentGroups.value.filter((entry) => entry.id !== id)
@@ -440,7 +441,7 @@ export const useProjectStore = defineStore('project', () => {
     recordRecentProject({ id: project.id, name: project.name })
   }
 
-  // flowgate.v02.0043: File › Recent Project. The same "열기" as the Dialog's — the Project becomes
+  // File › Recent Project. The same "열기" as the Dialog's — the Project becomes
   // current and the one-shot explicit-open signal below is raised, so the Project Explorer
   // selects it (0040) — without needing the active list to be loaded.
   function openRecentProject(entry: RecentProject): void {
@@ -592,6 +593,11 @@ export const useProjectStore = defineStore('project', () => {
     groupTrees.value = next
   }
 
+  // Bumped each time the server took a Flow / Group archive or restore, whichever screen asked for it. A tree already
+  // on screen (the mobile list, the tablet sidebar and drawer) watches it and reads again; dropping the cache alone
+  // (invalidateGroupTree) only reaches the next read.
+  const archiveRevision = ref(0)
+
   const archiveBusy = ref<Record<string, boolean>>({})
   const archiveRequests = new Map<string, Promise<FlowArchiveState>>()
   function setFlowArchived(projectId: string, flowId: string, archived: boolean): Promise<FlowArchiveState> {
@@ -600,6 +606,7 @@ export const useProjectStore = defineStore('project', () => {
     archiveBusy.value = { ...archiveBusy.value, [flowId]: true }
     const request = changeFlowArchive(flowId, archived).then((result) => {
       invalidateGroupTree(projectId)
+      archiveRevision.value += 1
       if (result.archived) forgetRecentFlow(flowId)
       return result
     }).finally(() => {
@@ -663,14 +670,15 @@ export const useProjectStore = defineStore('project', () => {
     return result
   }
 
-  /** v02gui.0027: a Group's display-only archive / restore. Every cached tree of the Project is dropped on success. */
+  /** a Group's display-only archive / restore. Every cached tree of the Project is dropped on success. */
   async function setGroupArchived(projectId: string, moduleName: string, archived: boolean): Promise<GroupArchiveResult> {
     const result = await setGroupArchivedApi(projectId, moduleName, archived)
     invalidateGroupTree(projectId)
+    archiveRevision.value += 1
     return result
   }
 
-  /** v02gui.0027 (0008-T): deletes an empty Group (the server refuses one with Flows). The Project's trees are dropped. */
+  /** deletes an empty Group (the server refuses one with Flows). The Project's trees are dropped. */
   async function deleteGroup(projectId: string, moduleName: string): Promise<void> {
     await deleteGroupApi(projectId, moduleName)
     invalidateGroupTree(projectId)
@@ -778,9 +786,10 @@ export const useProjectStore = defineStore('project', () => {
     readFlowArchive,
     setFlowArchived,
     archiveBusy,
-    // flowgate.v02test.0077: the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
+    archiveRevision,
+    // the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
     findCardRefs,
-    // F91-19: the run / chat state of every Flow of a Project (the mobile tree's marks) — a stateless pass-through.
+    // the run / chat state of every Flow of a Project (the mobile tree's marks) — a stateless pass-through.
     readProjectFlowActivity,
     getCachedGroupTree,
     invalidateGroupTree,
@@ -811,6 +820,7 @@ export const useProjectStore = defineStore('project', () => {
     loadFlowCanvas,
     saveFlowCanvasLayout,
     saveFlowNodeTitle,
+    deleteFlowDocument,
     loadFlowGraph,
     saveFlowGraphDraft,
     validateFlowGraphDraft,
@@ -828,7 +838,7 @@ export const useProjectStore = defineStore('project', () => {
     timeMachineFlowRunNode,
     subscribeFlowCanvasChanges,
     subscribeProjectEvents,
-    // F91-19: whether the project's shared stream is open now (the mobile tree's `online` read skips an open one).
+    // whether the project's shared stream is open now (the mobile tree's `online` read skips an open one).
     isProjectStreamOpen,
   }
 })

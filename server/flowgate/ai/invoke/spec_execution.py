@@ -42,9 +42,14 @@ RUN_KIND = "spec_execution"
 ADMISSION_APPROVAL = "approval"
 ADMISSION_REQUEST = "request"
 
+# a TEST card's code run (``flow.card.settings.ts_code_first``): the card it is bound to, in result_meta, and the
+# fence operation its source is judged under.
+GRAPH_CODE_RUN = "graph_code_run"
+GRAPH_CODE_RUN_OPERATION = "test_code_run"
+
 # Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
 PHASE_QUEUED = "queued"
-# F81: admitted while the Group has no worktree; held off the worker until it is made.
+# admitted while the Group has no worktree; held off the worker until it is made.
 PHASE_WORKTREE = "preparing_worktree"
 PHASE_PREPARING = "preparing"
 PHASE_EXECUTING = "executing"
@@ -94,12 +99,28 @@ def check_automation_assets(doc: dict, selected: list[dict]) -> None:
                 raise ValueError(f"{exc}: {case['case_id']}: {path}") from exc
 
 
-def run_availability(doc: dict, execution_token: dict | None = None) -> dict:
-    """Use Self-check's managed tree resolver, without its TR/settings restrictions."""
+ATTEMPT_WORKTREE_PREPARE_FAILED = "attempt_worktree_prepare_failed"
+
+
+def run_availability(doc: dict, execution_token: dict | None = None, *, prepare: bool = False) -> dict:
+    """Use Self-check's managed tree resolver, without its TR/settings restrictions.
+
+    ``prepare`` (a TEST card's code run on its attempt token): an attempt no AI of it has started in yet -- a two-stage
+    card whose scenario a person wrote, or a new attempt handed the approved scenario -- has no attempt tree, since an
+    AI's execution makes it when it starts and the code run now comes before any AI. It is made first, as that
+    execution would make it (``graph_source_hooks.prepare``; an attempt already prepared: nothing). A preparation that
+    fails is ``attempt_worktree_prepare_failed`` with its cause in ``run_block_detail``."""
     from flowgate.delivery.report.self_check import service as self_check
     from flowgate.flow.graph.ports import graph_source_hooks
     target = doc
     try:
+        if execution_token and prepare:
+            try:
+                graph_source_hooks.prepare(execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
+            except graph_source_hooks.GraphSourceError as exc:
+                details = exc.details if isinstance(exc.details, dict) else {}
+                return {"run_available": False, "run_block_reason": ATTEMPT_WORKTREE_PREPARE_FAILED,
+                        "run_block_detail": details.get("reason") or exc.code}
         if execution_token:
             scope = graph_source_hooks.attempt_scope(
                 execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
@@ -390,7 +411,7 @@ def _stop_chain_without_result(doc: dict, run_id: str) -> None:
 
 def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
            triggered_via: str = "ui", chain_context: dict | None = None,
-           execution_token: dict | None = None) -> dict:
+           execution_token: dict | None = None, graph_code_run: dict | None = None) -> dict:
     """[Run again] / Case run / chain hand-off.
 
     The stored Basis is not asked: the run measures the source when it prepares. The
@@ -407,13 +428,16 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
             return attached
     all_cases = parsed["cases"]
     selected = _select(all_cases, case_id, doc_id)
-    availability = run_availability(doc, execution_token)
+    # a TEST card's code run makes its attempt tree first when no AI of the attempt made it (``run_availability``)
+    availability = run_availability(doc, execution_token, prepare=bool(execution_token and graph_code_run))
     hold = False
     if not availability["run_available"]:
         if not _git_enabled(doc.get("project_id")):
             raise runner._http_error(409, GIT_DISABLED, doc_id=doc_id)
         if execution_token:
-            raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id)
+            detail = availability.get("run_block_detail")
+            raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id,
+                                     **({"reason": detail} if detail else {}))
         hold = True
     with runner._admission_lock:
         blocker = admission_blocker(doc_id)
@@ -425,9 +449,12 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
                           phase=PHASE_WORKTREE if hold else PHASE_QUEUED)
         if hold:
             db_test_runs.hold_run(run["run_id"])
-        if execution_token and execution_token.get("token_id"):
+        if (execution_token and execution_token.get("token_id")) or graph_code_run:
             meta = test_spec_service.load_result_meta(run.get("result_meta"))
-            meta["execution_token_id"] = execution_token["token_id"]
+            if execution_token and execution_token.get("token_id"):
+                meta["execution_token_id"] = execution_token["token_id"]
+            if graph_code_run:
+                meta[GRAPH_CODE_RUN] = graph_code_run      # the TEST card this run hands on when it ends
             db_test_runs.set_run_result_meta(run["run_id"], json.dumps(meta, ensure_ascii=False))
             run = db_test_runs.get_run(run["run_id"])
         try:
@@ -446,7 +473,7 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
 class ExecutionRootResolver:
     @staticmethod
     def prepare(doc: dict, run: dict, cases: list[dict]) -> tuple[dict, Path, Path]:
-        """Run root and run Basis in one read (0684 T#2, D#1 §3-3 preparing).
+        """Run root and run Basis in one read.
 
         Under this Group's source lock (holder ``run_prepare``; writes of the same Group
         wait, other Groups do not) the worktree is copied into the run's disposable root
@@ -478,7 +505,8 @@ class ExecutionRootResolver:
                     raise ValueError("basis_capture_failed:source_busy")
                 lock = (ctx, outcome.lock_key)
             try:
-                token_id = test_spec_service.load_result_meta(run.get("result_meta")).get("execution_token_id")
+                run_meta = test_spec_service.load_result_meta(run.get("result_meta"))
+                token_id = run_meta.get("execution_token_id")
                 source = None
                 if token_id:
                     from flowgate.account.identity.repository import tokens
@@ -486,7 +514,10 @@ class ExecutionRootResolver:
                     token = tokens.get_by_id(token_id)
                     if not token or token.get("doc_ref") != doc["doc_id"] or token.get("group_id") != group_id:
                         raise ValueError("basis_capture_failed:execution_token_binding_changed")
-                    graph_source_hooks.require_writable(token, "test_run")
+                    # A TEST card's code run is the server's, not an AI's write: it runs while no AI works
+                    # (the Graph run may be idle meanwhile), as a person's own-token registration does.
+                    graph_source_hooks.require_writable(
+                        token, GRAPH_CODE_RUN_OPERATION if run_meta.get(GRAPH_CODE_RUN) else "test_run")
                     source = graph_source_hooks.source_root(token)
                 try:
                     group_basis = test_basis_service.resolve(current_doc, cases) if source is not None else None
@@ -534,7 +565,7 @@ def command_env(env: dict, root: Path) -> dict:
 
 
 def _queued_case(argv: list[str], cwd: Path, env_ref: str, timeout: int, active):
-    """F127-6: one Case process registered on the command queue (test card line) and waited
+    """One Case process registered on the command queue (test card line) and waited
     for; a cancel of the run cancels it (``_set_current_control``)."""
     from flowgate.delivery.verify.runs import service as runner
     from flowgate.infra.process import command_limits, command_queue, command_requests
@@ -562,7 +593,7 @@ def _not_run(result) -> str | None:
     return None
 
 
-# F172-12: the end of a code Case's output its 「actual result」 shows (the evidence file keeps it whole).
+# The end of a code Case's output its 「actual result」 shows (the evidence file keeps it whole).
 ACTUAL_OUTPUT_CHARS = 1000
 ACTUAL_CHARS = 4000
 
@@ -581,7 +612,7 @@ def _with_output(actual: str, output: str) -> str:
 
 
 def _shown_output(raw: bytes | None, text: str) -> str:
-    """F172-12: the output a code Case's 「actual result」 shows -- the bytes of the stream its output evidence
+    """The output a code Case's 「actual result」 shows -- the bytes of the stream its output evidence
     file keeps, decoded as UTF-8 with each byte that is not UTF-8 written ``\\xNN`` (nothing is dropped, so
     a stream with any byte shows something). Without bytes (a run that kept none): the stream's text tail."""
     if raw is None:
@@ -590,7 +621,7 @@ def _shown_output(raw: bytes | None, text: str) -> str:
 
 
 def _execution_ms(outcome) -> int:
-    """F172-12: how long a queued Case command ran -- its worker's measure from the process start
+    """How long a queued Case command ran -- its worker's measure from the process start
     (``command_runs.duration_ms``), never the wait in the queue. 0 when no process ran."""
     return int(getattr(outcome, "duration_ms", None) or 0)
 
@@ -622,7 +653,7 @@ def _automatic_timeout(active) -> int:
 
 
 def _case_timeout(case: dict | None, active) -> int:
-    """F81: the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
+    """the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
     if case and case.get("timeout_sec") not in (None, ""):
         return test_spec_service.case_timeout(case)
     return test_spec_service.case_timeout({}, _automatic_timeout(active))
@@ -632,17 +663,17 @@ class ExistingRunnerAdapter:
     @staticmethod
     def run_pytest(nodeid: str, root: Path, scratch: Path, active,
                    case: dict | None = None) -> tuple[str, str, int | None, str, int]:
-        """One pytest node in the run root, through the command queue (F127-6, test card line).
+        """One pytest node in the run root, through the command queue (test card line).
 
         Process ownership, timeout, cancel and output tails are the queue's controller's
         (the layer TR Self-check and Chat use); the command, its environment and what the
         result means stay the spec run's own. The last value is the command's execution time in ms
-        (F172-12, ``_execution_ms``); the output and its evidence file stay as they were.
+        (``_execution_ms``); the output and its evidence file stay as they were.
         """
         from flowgate.delivery.verify.runs import service as runner
         from flowgate.infra.process import command_requests
         junit_path = scratch / ("junit_" + str(abs(hash(nodeid))) + ".xml")
-        # Server secrets filtered out, project variables kept (v02.0089 the earlier implementation). The
+        # Server secrets filtered out, project variables kept. The
         # same env is built again where the command starts (``testrun`` env builder).
         port = runner._allocate_port()
         env = process_runner.child_env(runner._execution_env(port, scratch),
@@ -666,7 +697,7 @@ class ExistingRunnerAdapter:
     @staticmethod
     def run_command(case: dict, loc: dict, root: Path, scratch: Path, active, *,
                     submitted_by: str, source_identity: dict | None) -> dict:
-        """One Case's run_command in the run root; returns its result (0094 B0001).
+        """One Case's run_command in the run root; returns its result.
 
         The command is resolved and checked again in the run's copy by the TR Self-check
         command policy (deny list, operators, inline code, launcher rules, cwd inside the
@@ -712,7 +743,7 @@ class ExistingRunnerAdapter:
         if reason is not None:
             return blocked(reason)
         base["exit_code"] = None if outcome.timed_out else outcome.exit_code
-        # stderr when the command wrote any, else stdout; the bytes decide when the run kept them (F172-12)
+        # stderr when the command wrote any, else stdout; the bytes decide when the run kept them
         stdout_raw, stderr_raw = command_requests.output_raw(outcome)
         use_stderr = bool(stderr_raw) if stderr_raw is not None else bool(outcome.stderr_tail)
         base["stderr_tail"] = (outcome.stderr_tail if use_stderr else outcome.stdout_tail) or ""
@@ -744,7 +775,7 @@ class ExistingRunnerAdapter:
                 evidence.extend(item["evidence"][0] for item in tests[:10])
         if output:
             evidence.append({"kind": "log", "value": output})
-        # F172-12: the output shown is the stream the Case's output evidence file keeps, from its bytes.
+        # The output shown is the stream the Case's output evidence file keeps, from its bytes.
         return {**base, "status": status, "actual": _with_output(actual, shown_output),
                 "evidence": evidence}
 
@@ -846,11 +877,23 @@ def execute(run: dict) -> None:
         titles = {test_spec_service.case_id_key(case["case_id"]): case.get("title")
                   for case in spec_cases}
         reported_ids: list[str] = []
+        # test files missing from the source block only the Cases that need them
+        missing = test_basis_service.missing_assets(basis)
         for case in spec_cases:
             if case["case_id"] not in selected_ids or active.cancel_event.is_set():
                 continue
             loc = AutomationRefResolver.resolve(case)
-            if loc.get("command"):
+            gap = test_basis_service.case_missing_assets(case, missing)
+            if gap:
+                # Not run: its file is missing. BLOCKED with the paths, and the next Case runs.
+                exit_code, output, output_raw, duration_ms = None, "", None, 0
+                outcome = {"case_id": case["case_id"], "status": "BLOCKED", "execution_mode": "automated",
+                           "actual": "automation_asset_missing: " + ", ".join(gap),
+                           "evidence": [{"kind": "structured",
+                                         "value": "test asset missing from the source: " + ", ".join(gap)}]}
+                results.append(outcome)
+                node_results = [outcome]
+            elif loc.get("command"):
                 # One Case, one command: its verdict belongs to this Case only.
                 outcome = ExistingRunnerAdapter.run_command(
                     case, loc, root, scratch, active, submitted_by=run.get("runner_id") or "system",
@@ -870,7 +913,7 @@ def execute(run: dict) -> None:
                 executed_nodes.add(nodeid)
                 _, xml, exit_code, output, duration_ms = ExistingRunnerAdapter.run_pytest(
                     nodeid, root, scratch, active, case=case)
-                output_raw = None     # its output file stays the text tail as before (F172-12: the time only)
+                output_raw = None     # its output file stays the text tail as before (only the duration is recorded separately)
                 if active.cancel_event.is_set():
                     break
                 node_results = _pytest_results(case, loc, xml, exit_code, output, run=run,
@@ -878,7 +921,7 @@ def execute(run: dict) -> None:
                                                selected_ids=selected_ids, results=results)
             from flowgate.delivery.verify.runs import evidence as test_evidence_service
             for item in node_results:
-                # F172-12: one value, the command's execution time, for the case row (the report)
+                # One value, the command's execution time, for the case row (the report)
                 # and the evidence summary alike; the queue wait is not in it.
                 test_evidence_service.record_execution(doc, run, item["case_id"], exit_code,
                                                        duration_ms, output, output_raw)
@@ -947,3 +990,17 @@ def execute(run: dict) -> None:
         if scratch:
             runner._remove_scratch(scratch)
         runner._unregister_active_run(run_id)
+        _after_graph_code_run(doc, run_id)
+
+
+def _after_graph_code_run(doc: dict, run_id: str) -> None:
+    """The run has ended: a TEST card's code run hands its card on (``ts_code_first.after_code_run``) -- the report
+    taken when every Case has its result, else the AI for the Cases left. Any other run: nothing. The card side is
+    reached through the run end hook port (``run_end_hooks``, registered by the card settings); it never raises."""
+    from flowgate.ai.invoke import run_end_hooks
+    finished = db_test_runs.get_run(run_id) or {}
+    if finished.get("status") in ("running", "cancelling"):
+        return
+    if not test_spec_service.load_result_meta(finished.get("result_meta")).get(GRAPH_CODE_RUN):
+        return
+    run_end_hooks.test_code_run_ended(finished)

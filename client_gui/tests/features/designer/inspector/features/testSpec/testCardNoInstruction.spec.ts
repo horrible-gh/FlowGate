@@ -48,7 +48,7 @@ describe('test card lines', () => {
 
 describe('the Canvas scenario button opens the scenario window', () => {
   const request = { projectId: 'p1', flowId: 'f1', nodeKey: 'gn_t' }
-  const card = decisionProviderTarget('TS', ['instruction'])
+  const card = decisionProviderTarget('TS', ['scenario'])
   const requestOfCard = { projectId: 'p_provider', flowId: decisionProviderFlow, nodeKey: decisionProviderNode }
 
   afterEach(() => { testCardScenarioRequest.value = null })
@@ -62,7 +62,7 @@ describe('the Canvas scenario button opens the scenario window', () => {
   })
 
   it('opens the scenario window once the selected card is the requested one and its scenario can open', async () => {
-    docTestCardServer(['instruction'], ['TC-1'])
+    docTestCardServer(['scenario'], ['TC-1'])
     const gate = apiFake.hold()
     apiFake.on('GET /api/v1/documents/:doc/test-document', gate.reply)
     const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: null } })
@@ -77,7 +77,7 @@ describe('the Canvas scenario button opens the scenario window', () => {
   })
 
   it('opens at once when the requested card is already selected', async () => {
-    docTestCardServer(['instruction'], ['TC-1'])
+    docTestCardServer(['scenario'], ['TC-1'])
     const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: card } })
     requestTestCardScenario(requestOfCard)
     await waitUntil(() => wrapper.findComponent(ScenarioWindow).exists())
@@ -86,7 +86,7 @@ describe('the Canvas scenario button opens the scenario window', () => {
   })
 
   it('drops the request when another card is selected', async () => {
-    docTestCardServer(['instruction'], ['TC-1'])
+    docTestCardServer(['scenario'], ['TC-1'])
     const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: null } })
     requestTestCardScenario(requestOfCard)
     await wrapper.setProps({ target: { ...card, nodeId: 'gn_other' } })

@@ -10,11 +10,11 @@ The chat keeps its direct source edits (turn 32: both paths stay); this package 
 - ``authz``      a live chat token of this Flow's group in edit mode, with the Flow write permission
 - ``routes``     CLI transport: ``POST /api/v2/chat/flows/{flow_id}/cards`` and ``.../runs``
 - ``tools``      API chat tools ``place_flow_cards`` / ``start_flow_run`` and the CLI mention section
-- ``card_roles`` the earlier change: view / change the instruction, execution and review AI of a work card this
+- ``card_roles`` view / change the instruction, execution and review AI of a work card this
                  chat placed (``GET`` / ``PATCH .../flows/{flow_id}/nodes/{node_key}/roles``, tools
                  ``get_card_roles`` / ``set_card_roles``); ``card_role_store`` keeps the placement records and the
                  change audit (migration 190)
-- ``placement_roles`` the earlier change: the AI roles a chat chooses for the cards it places (``roles`` per card,
+- ``placement_roles`` the AI roles a chat chooses for the cards it places (``roles`` per card,
                  written in the draft save's guard), the AI list before a placement (``GET .../ai-options``, tool
                  ``get_ai_options``) and a named AI group's preset (``from_group`` of the card role change)
 - ``run_settings`` the earlier change (CH seq 15-17): the review count, restarts and time limit of a card the

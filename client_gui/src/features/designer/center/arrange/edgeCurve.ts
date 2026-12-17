@@ -36,7 +36,7 @@ function control(side: Side, p: Point, q: Point): Point {
   return { x: p.x + ox * offset, y: p.y + oy * offset }
 }
 
-/** The Edge source -> target as the Canvas draws it (0005-L §2.5a edge_curve). */
+/** The Edge source -> target as the Canvas draws it. */
 export function edgeCurve(source: NodeRect, target: NodeRect): EdgeCurve {
   const a = edgeAnchors(source, target)
   const from = `${a.sourcePosition}` as Side
@@ -85,7 +85,7 @@ function segmentEntersBox(p: Point, q: Point, x0: number, x1: number, y0: number
   return x > x0 && x < x1 && y > y0 && y < y1
 }
 
-/** 0005-L §2.5a pierce: a piece of the curve (PIERCE_SAMPLES equal steps) enters the card shrunk by PIERCE_INSET. */
+/** pierce: a piece of the curve (PIERCE_SAMPLES equal steps) enters the card shrunk by PIERCE_INSET. */
 export function curvePierces(curve: EdgeCurve, rect: NodeRect): boolean {
   const x0 = rect.x + PIERCE_INSET
   const x1 = rect.x + rect.width - PIERCE_INSET

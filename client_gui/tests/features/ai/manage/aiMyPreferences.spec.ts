@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
+import { registerAppMessages } from '@/app/i18n'
 import AiOtherSettingsPanel from '@/features/ai/manage/AiOtherSettingsPanel.vue'
 import * as api from '@/features/ai/api'
 import type { MyAiPreferences, ProviderItem } from '@/features/ai/types'
@@ -9,7 +10,9 @@ import { httpError, notFound } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-// My own repeat limit and title AI (/me/ai-preferences), for every user, on the Other settings tab.
+registerAppMessages(i18n)
+
+// My own title AI (/me/ai-preferences), for every user, on the Other settings tab.
 const systemAi: ProviderItem[] = [
   { id: 'sys-a', name: 'System A', exec_type: 'api', kind: 'claude', enabled: true, exec_location: 'local' },
   { id: 'sys-off', name: 'System off', exec_type: 'cli', kind: 'claude', enabled: false, exec_location: 'local' },
@@ -45,22 +48,17 @@ async function mountPanel({ admin = false, prefs = apiFake.ok(basePrefs), locale
   return wrapper
 }
 
-const value = (wrapper: Awaited<ReturnType<typeof mountPanel>>) => wrapper.get('[data-test="my-repeat-value"]').text()
 const selectValue = (wrapper: Awaited<ReturnType<typeof mountPanel>>) =>
   (wrapper.get('[data-test="my-title-ai-select"]').element as HTMLSelectElement).value
 const sent = (method: string) => apiFake.requests.filter((request) => request.method === method)
 
-describe('my repeat limit and title AI (Other settings tab)', () => {
+describe('my title AI on the Other settings tab', () => {
   it.each([false, true])('admin=%s: shows my values only, in one column, with no system column or its note', async (admin) => {
     const wrapper = await mountPanel({ admin })
-    const repeatRow = wrapper.get('[data-test="repeat-row"]')
+    expect(wrapper.find('[data-test="repeat-row"]').exists()).toBe(false)
     const titleRow = wrapper.get('[data-test="title-row"]')
     expect(wrapper.findAll('[role="columnheader"]')).toHaveLength(0)
-    expect(repeatRow.findAll('[role="cell"]')).toHaveLength(1)
     expect(titleRow.findAll('[role="cell"]')).toHaveLength(1)
-    expect(repeatRow.get('.repeat-info b').text()).toBe('최대 반복 횟수')
-    expect(repeatRow.find('[data-test="my-repeat-card"]').exists()).toBe(true)
-    expect(value(wrapper)).toBe('3')
     expect(titleRow.get('.repeat-info b').text()).toBe('제목 짓기 AI')
     expect(titleRow.find('[data-test="my-title-ai-card"]').exists()).toBe(true)
     expect(selectValue(wrapper)).toBe('executor') // A stored 'auto' shows as the AI that answered
@@ -103,74 +101,20 @@ describe('my repeat limit and title AI (Other settings tab)', () => {
     wrapper.unmount()
   })
 
-  it('steps my repeat limit within 1 ~ 30 (no system ceiling) and saves each change at once', async () => {
-    apiFake.on('PATCH /api/v1/me/ai-preferences', (request) => {
-      const update = request.body as { repeat_count_max?: number | null }
-      return apiFake.ok({
-        ...basePrefs, repeat_count_max: update.repeat_count_max ?? null, repeat_count_max_effective: update.repeat_count_max ?? 5,
-      })
-    })
-    const wrapper = await mountPanel({ prefs: apiFake.ok({ ...basePrefs, repeat_count_max: 5, repeat_count_max_effective: 5 }) })
-    await wrapper.get('[data-test="my-repeat-increase"]').trigger('click')
-    await settle(3)
-    expect(sent('PATCH').at(-1)?.body).toEqual({ repeat_count_max: 6 }) // above the default 5
-    expect(value(wrapper)).toBe('6')
-    expect((wrapper.get('[data-test="my-repeat-increase"]').element as HTMLButtonElement).disabled).toBe(false)
-    await wrapper.get('[data-test="my-repeat-decrease"]').trigger('click')
-    await settle(3)
-    expect(sent('PATCH').at(-1)?.body).toEqual({ repeat_count_max: 5 })
-    expect(value(wrapper)).toBe('5')
-    wrapper.unmount()
-  })
-
-  it('stops at 30', async () => {
-    const wrapper = await mountPanel({ prefs: apiFake.ok({ ...basePrefs, repeat_count_max: 30, repeat_count_max_effective: 30 }) })
-    expect((wrapper.get('[data-test="my-repeat-increase"]').element as HTMLButtonElement).disabled).toBe(true)
-    await wrapper.get('[data-test="my-repeat-increase"]').trigger('click')
-    await settle(3)
-    expect(sent('PATCH')).toHaveLength(0)
-    expect(value(wrapper)).toBe('30')
-    wrapper.unmount()
-  })
-
-  it('goes back to the system default (null) and hides the reset while no value of my own is set', async () => {
-    apiFake.on('PATCH /api/v1/me/ai-preferences', apiFake.ok({ ...basePrefs, repeat_count_max: null, repeat_count_max_effective: 5 }))
-    const wrapper = await mountPanel({ prefs: apiFake.ok({ ...basePrefs, repeat_count_max: 2, repeat_count_max_effective: 2 }) })
-    const reset = wrapper.get('[data-test="my-repeat-reset"]')
-    expect(reset.text()).toBe('기본값으로')
-    await reset.trigger('click')
-    await settle(3)
-    expect(sent('PATCH').at(-1)?.body).toEqual({ repeat_count_max: null })
-    expect(value(wrapper)).toBe('5')
-    expect(wrapper.find('[data-test="my-repeat-reset"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('puts the previous repeat limit back when the save is refused', async () => {
-    apiFake.on('PATCH /api/v1/me/ai-preferences', httpError(422, { ok: false, error: { code: 'repeat_count_out_of_range' } }))
-    const wrapper = await mountPanel()
-    await wrapper.get('[data-test="my-repeat-decrease"]').trigger('click')
-    await settle(3)
-    expect(value(wrapper)).toBe('3')
-    expect(document.body.textContent).toContain(String(i18n.global.t('gui.ai.errors.repeat_count_out_of_range')))
-    wrapper.unmount()
-  })
-
   it('says my values could not load when they cannot be read or are not in the contract shape', async () => {
     let wrapper = await mountPanel({ prefs: notFound('no route') })
-    expect(wrapper.find('[data-test="my-repeat-card"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="my-title-ai-card"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="repeat-row"]').text()).toContain('불러오지 못했습니다')
+    expect(wrapper.get('[data-test="title-row"]').text()).toContain('불러오지 못했습니다')
     wrapper.unmount()
     wrapper = await mountPanel({ prefs: apiFake.ok({ settings: {} }) })
-    expect(wrapper.find('[data-test="my-repeat-card"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="title-row"]').text()).toContain('불러오지 못했습니다')
+    expect(wrapper.find('[data-test="my-title-ai-card"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('tells an administrator too that my values could not load, with no system editor in their place', async () => {
     const wrapper = await mountPanel({ admin: true, prefs: notFound('no route') })
     expect(apiFake.sequence()).toContain('GET /api/v1/me/ai-preferences')
-    expect(wrapper.find('[data-test="my-repeat-card"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="my-title-ai-card"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="title-row"]').text()).toContain('불러오지 못했습니다')
     expect(wrapper.find('[data-test="system-repeat-card"]').exists()).toBe(false)
@@ -206,7 +150,7 @@ describe('/me/ai-preferences contract', () => {
     ])
   })
 
-  it.each(['flat', 'envelope'])('shows the localized reason for %s contract errors', async (shape) => {
+  async function expectLocalizedErrors(shape: 'flat' | 'envelope') {
     i18n.global.locale.value = 'ko'
     const refused = (code: string, extra: Record<string, unknown> = {}) => httpError(422,
       shape === 'flat' ? { code, ...extra } : { ok: false, error: { code } })
@@ -219,5 +163,13 @@ describe('/me/ai-preferences contract', () => {
     await expect(api.saveMyAiPreferences({ title_provider: 'x' })).rejects.toThrow(
       String(i18n.global.t('gui.ai.errors.invalid_title_provider')),
     )
+  }
+
+  it('shows the localized reason for flat contract errors', async () => {
+    await expectLocalizedErrors('flat')
+  })
+
+  it('shows the localized reason for enveloped contract errors', async () => {
+    await expectLocalizedErrors('envelope')
   })
 })

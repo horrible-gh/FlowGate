@@ -21,9 +21,6 @@ export default {
     card_document_scenario: 'シナリオ',
     card_document_brief: '指示書',
     card_document_brief_blank: '{kind} · 空 — 押して書く',
-    latest_definition_notice: '最新定義 {latest} を表示中。実行はリビジョン {revision} を維持します。保護されたカードと入力は変更できません。',
-    pinned_revision_notice: '実行に固定されたリビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
-    past_revision_notice: 'リビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
     tabs_label: '開いているフロー',
     close_tab: '{name} を閉じる',
     // the tab strip's list button (only while the tabs overflow) and its list header.
@@ -33,7 +30,7 @@ export default {
     // a tab's run mark (its accessible name).
     tab_run: { running: '実行中', paused: '一時停止', stopping: '停止中' },
     tab_chat: 'チャットAI応答中',
-    // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+    // a tab whose merge conflict an AI is resolving (with the counted files when known).
     tab_conflict: { resolving: 'AIが解決中', resolving_progress: 'AIが解決中 · {done}/{total}' },
     // an archived Flow's tab, and the ends seen while another tab was active.
     tab_archived: 'アーカイブ済み',
@@ -43,7 +40,6 @@ export default {
     graph_load_failed: 'グラフを読み込めませんでした',
     document_storage_unwritable: '保存失敗: 文書ストレージエラー。編集内容は保持されています。',
     retry: '再試行',
-    sample_data: 'サンプルデータ',
     canvas_label: '{name} キャンバス',
     // a selected Canvas edge: remove button / why it cannot be removed.
     edge: {
@@ -63,10 +59,10 @@ export default {
       waiting_for: '「{title}」カードの競合解決を待っています',
       waiting_behind: '「{title}」カードのマージが終わるのを待っています',
       waiting_turn: 'マージの順番を待っています',
-      // v02gui.0015 T4 — the result failed the integration's syntax check.
+      // the result failed the integration's syntax check.
       verification_failed: '結果に構文エラーのあるファイルがあるため、マージしませんでした。やり直すには停止してから実行してください（新しい試行で開きます）。',
     },
-    // v02gui.0015 T2 — an earlier attempt's uncommitted changes the card's attempt did not take.
+    // an earlier attempt's uncommitted changes the card's attempt did not take.
     uncarried: {
       flag: '未引継 {files}',
       flag_unknown: '未引継 ?',
@@ -76,7 +72,7 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — このカードは実行で開かれません',
-    // F137 — a discarded card's mark and the discard confirmation.
+    // a discarded card's mark and the discard confirmation.
     discarded: '⊘ 破棄済み',
     discarded_icon: '破棄されたカード — 実行で開かれず、下のカードと Flow はこのカードを待ちません',
     discard: {
@@ -116,7 +112,7 @@ export default {
         busy: '別の要求を処理中',
       },
       hold_failed: 'Hold を変更できませんでした',
-      // F154-7: a multi-card command that left cards out.
+      // a multi-card command that left cards out.
       tally: {
         delete: '削除 {done} · 除外 {skipped}',
         apply: '適用 {done} · 除外 {skipped}',
@@ -185,7 +181,7 @@ export default {
       done: '完了',
       blocked: '保留',
     },
-    // flowgate.v02.0121 T#4 — a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside 실행 미완료;
+    // a card's failed AI call, its short cause (node_run.dispatch.error_detail) beside Execution incomplete;
     // the provider's whole output stays in the logs and the run's records.
     card_failure_reasons: {
       provider_capacity: 'モデルの容量超過により呼び出しが終了しました。',
@@ -211,7 +207,7 @@ export default {
       auto_reject_failed: 'レビュー結果で自動差し戻しできず',
       awaiting_author_revision: '作成者の修正待ち',
     },
-    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
+    // why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
     card_refusal_reasons: {
       owner_no_project_access: 'カードAIの所有者にプロジェクト権限なし',
       owner_inactive: 'カードAIの所有者アカウントが無効',
@@ -225,10 +221,13 @@ export default {
       ai_deleted: 'カードAIが削除された',
       ai_not_allowed: 'プロジェクトで許可されていないAI',
       ai_check_unreadable: 'AI情報を確認できない',
+      // a TEST card's server code run that stopped its result stage (cardStateView codeRunReasonText), `<sentence> (<code>)`.
+      test_code_run_refused: 'テストコードの実行を開始できなかった',
+      test_code_run_failed: 'テストコードの実行が結果なしで終了した',
     },
     ai_unavailable_tip_more: '実行結果の[詳細]で原因を確認できます',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
-    // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
+    // Working (two kinds while it runs) · Waiting for approval · Approved, and the rest.
     card_states: {
       canceled: '取消済み',
       needs_intervention: '介入が必要',
@@ -250,7 +249,7 @@ export default {
       incomplete: '実行未完了',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '回答待ち',
-      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      // the card [Q] split by whose turn it is (`question_state`).
       answering_ai: 'AI回答中',
       waiting_human_answer: '人の回答待ち',
       waiting_writer: '作成待ち',
@@ -265,7 +264,7 @@ export default {
       pending: '準備',
       closed: 'クローズ',
     },
-    // flowgate.v02.0056 F2-1 — a card's [승인] (O1 0005-TR §4-1) and why it was refused, by the server's code.
+    // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: '承認',
       hint: 'このカードの指示書と結果を承認します',
@@ -311,7 +310,7 @@ export default {
       flow_disposed: '破棄されたフローは変更できません。',
     },
   },
-  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch).
   lines: {
     join_card: '合流',
   },
@@ -423,17 +422,32 @@ export default {
     no_groups: 'グループがありません。',
     no_flows: 'フローがありません。',
     group_menu: 'グループメニュー',
+    flow_menu: 'フローメニュー',
     project_menu: 'プロジェクトメニュー',
     no_results: '一致するプロジェクト・グループ・フローがありません。',
     reconnecting: '再接続中…',
-    // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+    // Flow / card numbers in the sidebar.
     module_key: '{name} · ID に使う名前: {key}',
     archived: 'アーカイブ済み',
     cards: 'カード',
     enter_open: 'Enter で開く',
-    // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+    // before Open.
     no_project: 'プロジェクトを開いてください',
     open_project: 'プロジェクトを開く',
+    source_refusal: {
+      group: {
+        already_archived: 'すでにアーカイブ済みのグループです。',
+        module_not_found: 'グループが見つかりません(削除または移動されました)。',
+      },
+      reason: {
+        disposed: 'すでに破棄されたフローです。', not_found: '対象がありません(削除または移動されました)。', forbidden: '権限がありません。',
+        locked: 'フローが作業中のため今は変更できません。', managed: '管理パスのためここでは変更できません。',
+        exists: '同じ名前がすでにあります。', invalid: 'サーバーが要求を拒否しました(パス・名前・種類を確認)。',
+        worktree: 'フローのワークツリーを使えません。', too_large: 'ファイルが大きすぎます(1ファイル100MB、合計500MB)。',
+        network: 'サーバーに接続できませんでした。', failed: '処理できませんでした。',
+        base_unavailable: 'プロジェクトBaseを確認できないため比較しませんでした。', base_mismatch: 'サーバーが別の基準で応答したため結果を表示しません。',
+      },
+    },
   },
   // Designer File Explorer.
   file_explorer: {
@@ -495,7 +509,7 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
-    // F163-4 — the File tool and the right tools' tab × / window buttons.
+    // the File tool and the right tools' tab × / window buttons.
     tool_file: 'ファイル',
     tool_close: '{tool}を閉じる',
     tool_to_tab: '右のタブへ',

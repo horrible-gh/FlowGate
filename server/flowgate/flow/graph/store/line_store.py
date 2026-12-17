@@ -1,4 +1,4 @@
-"""Line store (F116-2, migration 218_graph_lines.sql): the line facts arrows cannot tell.
+"""Line store (migration 218_graph_lines.sql): the line facts arrows cannot tell.
 
 - ``graph_line_mainlines``: per branch card, the target of its "continue the line" arrow (no row: the arrow connected
   first). A stale row (its arrow gone) is ignored by the computation, never an error.

@@ -13,7 +13,7 @@ document type).
   in a new guard scope"). The result binder accepts either token, first result only.
 - Any refusal (no root document to work from, no provider, a group AI run already in progress,
   the node no longer open) raises; ``node_dispatch.start_ai`` then records ``ai_invoke_failed``.
-- the earlier change the earlier implementation: the card's run settings ride the job (``node_dispatch``): its time limit is
+- the card's run settings ride the job (``node_dispatch``): its time limit is
   the run's budget (``continuation_step_timeout_sec``, honoured by a single run since the earlier implementation) and
   its restarts are the no-output retries on the same AI (``node_restart_max_attempts``). ``None`` keeps
   the engine's own single-run default (the per-document budget, no restart). The mention asks for the
@@ -21,7 +21,7 @@ document type).
   (the result binder binds that same type, asking the card as the dispatch did).
 - The card's review (review AI / count / basis) and what follows it (the approval) are not part of this
   start: they begin when this run has ended and released the group lease (``ai_run_end_hooks``).
-- the earlier change the earlier implementation: the same start serves both stages of an AI card with its instruction used
+- the same start serves both stages of an AI card with its instruction used
   (``node_dispatch``). The instruction stage asks for the card's instruction type; when the card's
   instruction line already has its (empty) document the AI writes into it — ``action_scope`` edit on that
   document, the shape of the v0.1 edit AI invoke, so no new document is made — with the Flow's root
@@ -29,12 +29,12 @@ document type).
   attached as a reference document (``ref_doc_ids``: the mention's reference section, as v0.1 hands a next
   step its instruction). The run's token is mapped with the stage it was started for (``map_token``'s ``stage``):
   what the instruction AI registers with it is never the node's result, however late its registration lands.
-- the earlier change the earlier implementation: the card's memos turned on for AI reading open the mention of both stages (and of every
+- the card's memos turned on for AI reading open the mention of both stages (and of every
   reissue of the run's token) as one "User memos" section (``card_memo_hooks``); none, or no handler: unchanged.
 - the earlier change T-B1e: before the memos, every document the run hands over (its start, target and reference
   documents and the card's line documents) is checked for a readable body (``ai_start_precheck``): an unreadable one
   puts the "unreadable documents" section between the memos and the mention; all readable: unchanged.
-- the earlier change the earlier implementation: a person may register the node's result with its dispatch token (the card line write) once
+- a person may register the node's result with its dispatch token (the card line write) once
   the AI start holds the group lease but before its token is mapped. The mapping guard then finds that result
   registered (its consume is committed before the Graph is told) and refuses the start, as for a node no longer
   open: the token is revoked and the AI never runs on a node a person already answered. The judgement is the run
@@ -131,7 +131,7 @@ def _result_registered(run: dict, job: dict) -> bool:
 
 
 def _scenario_rewrite(scope: str, job: dict, parent: Optional[dict]) -> bool:
-    """F134: the instruction stage's edit writes into a TS that already holds a body. The stage asked for a write, so
+    """The instruction stage's edit writes into a TS that already holds a body. The stage asked for a write, so
     that body is no written scenario (``instruction_document``: no specification with cases) -- it is rewritten."""
     if scope != "edit" or job.get("stage") != "instruction" or not parent or parent.get("type_code") != "TS":
         return False
@@ -143,7 +143,7 @@ def _scenario_rewrite(scope: str, job: dict, parent: Optional[dict]) -> bool:
 
 
 def _one_stage_test(job: dict) -> bool:
-    """F172-3: the test execution belongs to an attempt planned without an instruction stage (a test card run without
+    """The test execution belongs to an attempt planned without an instruction stage (a test card run without
     ``scenario_pre_approval``): its writer writes or corrects the scenario, then runs it. Unreadable: two-stage wording."""
     try:
         from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415
@@ -156,7 +156,7 @@ def _one_stage_test(job: dict) -> bool:
 
 
 def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
-    """F172-9: the card's report (TSR) is rejected while its test execution starts -- the attempt was opened to run the
+    """The card's report (TSR) is rejected while its test execution starts -- the attempt was opened to run the
     test again after its review (``report_rerun``, the review AI's automatic one or a person's command; the new attempt
     keeps the card's report). Its doc id, for the mention to tell where the review findings are read; else None.
     Unreadable: None (the mention as before)."""
@@ -173,8 +173,25 @@ def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
     return None
 
 
+def _code_run_of_attempt(ts: dict, job: dict) -> tuple[bool, set]:
+    """``(code_ran, recorded case id keys)``: FlowGate has run the scenario's code Cases for this attempt
+    (``ts_code_first``), or the scenario has none and this is the request for its Cases left
+    (``ts_code_first.CASES_LEFT``), and the Cases the attempt has a result for. Unreadable: (False, set()) -- the
+    mention as before."""
+    try:
+        from flowgate.flow.card.settings import ts_code_first                       # noqa: PLC0415
+        attempt = job.get("graph_attempt_id") or (run_store.active_attempt_id(job["run_id"], job["node_key"])
+                                                  if job.get("run_id") else None)
+        now = ts_code_first.state(ts, attempt)
+        if now != ts_code_first.DONE and not (now == ts_code_first.NONE and ts_code_first.cases_left_request(job)):
+            return False, set()
+        return True, ts_code_first.recorded_case_ids(ts, attempt)
+    except Exception:  # noqa: BLE001
+        return False, set()
+
+
 def _start_card_document(flow_id: str) -> Optional[str]:
-    """F172-11: the doc id of the Flow's start card document (requirement R or bug B) -- the one-stage mention tells
+    """The doc id of the Flow's start card document (requirement R or bug B) -- the one-stage mention tells
     its writer to read it (the requirement its cases are written from). The Flow's bound root (``card_numbers.root_doc``:
     else its first R/B document), followed to the live end of its supersede chain as the run's root is. Not the job's
     ``doc_ref``: a card with a report slot has that bound to its report. Not found or unreadable: None (the mention as
@@ -193,7 +210,7 @@ def _start_card_document(flow_id: str) -> Optional[str]:
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
-    ``ref_doc_ids`` for the mention's reference documents). F116-4: after a join card, the result documents
+    ``ref_doc_ids`` for the mention's reference documents). After a join card, the result documents
     of the lines it joined are reference documents too (``graph_execution_hooks`` ``join_documents``)."""
     doc_ref = job.get("doc_ref")
     parent = db_documents.get_by_id(doc_ref) if doc_ref else None
@@ -215,7 +232,7 @@ def start_ai_invoke(job: dict) -> dict:
         if parent is None:
             raise NodeNotStartable("the card's instruction document is gone")
         doc_ref = parent["doc_id"]
-    # F116-4: a card right after a join card is also handed the result documents of the lines it joined
+    # A card right after a join card is also handed the result documents of the lines it joined
     from flowgate.flow.graph.ports import graph_execution_hooks                               # noqa: PLC0415
     try:
         joined = graph_execution_hooks.call("join_documents", job.get("run_id"), job["node_key"]) if job.get("run_id") \
@@ -238,18 +255,21 @@ def start_ai_invoke(job: dict) -> dict:
         mention = None
         if test_execution:
             from flowgate.delivery.verify.runs import service as test_run_service
-            # F116-4: the test execution stage of a card right after a join card is handed the lines' result
+            # The test execution stage of a card right after a join card is handed the lines' result
             # documents too (only those: its own mention never carried the job's references)
             one_stage = _one_stage_test(job)
+            code_ran, recorded = _code_run_of_attempt(parent, job)
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
                 locale=job.get("locale") or "ko", specification=True,
                 ref_doc_ids=[d for d in dict.fromkeys(joined or []) if d and d != doc_ref] or None,
                 one_stage=one_stage,
-                # F172-9: a rerun after the report's rejection reads the review findings first
+                # A rerun after the report's rejection reads the review findings first
                 rejected_report_id=_rejected_report(flow_id, job) if one_stage else None,
-                # F172-11: a one-stage writer reads the requirement (the start card's document) its cases come from
-                start_doc_id=_start_card_document(flow_id) if one_stage else None)
+                # A one-stage writer reads the requirement (the start card's document) its cases come from
+                start_doc_id=_start_card_document(flow_id) if one_stage else None,
+                # FlowGate ran the code Cases of this attempt: only the Cases still without a result are handed over
+                code_ran=code_ran, recorded_case_ids=recorded)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={
@@ -264,7 +284,7 @@ def start_ai_invoke(job: dict) -> dict:
             # no revision, no review feedback, and it keeps the document's own header (``first_write``).
             **({"first_write": True} if scope == "edit" and (job.get("stage") == "instruction"
                                                           or job.get("result_first_write")) else {}),
-            # F134: a test card's scenario that already has a body (a description, a legacy scenario of an earlier
+            # A test card's scenario that already has a body (a description, a legacy scenario of an earlier
             # attempt) is rewritten as a specification -- the mention says so instead of "no body yet".
             **({"spec_rewrite": True} if _scenario_rewrite(scope, job, parent) else {}),
         )
@@ -284,7 +304,7 @@ def start_ai_invoke(job: dict) -> dict:
         messages = [value for value in (stage_note, stage_prompt) if value]
         if messages:
             decorated = invoke_mention_service.prepend_messages_section(decorated, messages, material_locale)
-        # v02gui.0029: the earlier cards approved after their review count ran out, as a section of its own (both stages).
+        # the earlier cards approved after their review count ran out, as a section of its own (both stages).
         from flowgate.flow.graph.ports import card_settings_ports                                # noqa: PLC0415
         notice = card_settings_ports.upstream_notice(dict(job, locale=material_locale) if compact else job)
         if notice:

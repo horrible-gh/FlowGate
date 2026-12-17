@@ -63,7 +63,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
   const { t, te } = useI18n()
 
   const state = computed(() => flowNodeStateDisplay(getTarget().canvasState))
-  // flowgate.v02.0083 T#4: a Graph card with a run says what its Canvas card says (Working · 작성 대기 · 결과 없음 …).
+  // a Graph card with a run says what its Canvas card says (Working · Awaiting authoring · No result …).
   const cardState = computed(() => inspectorCardState(getTarget()))
 
   /** Display name of a server value, or null when it has none (an internal code never shows as text). */
@@ -97,7 +97,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
       label = t(card.labelKey)
       tone = card.tone
     } else if (canvas?.key === 'blocked' && doc === REJECTED && docText) {
-      // A rejected document: 반려됨, not the Canvas word for it.
+      // A rejected document: Rejected, not the Canvas word for it.
       label = docText
       tone = REVIEW_TONES[doc] ?? canvas.tone
     } else if (canvas?.key === 'blocked' && run === REJECTED && runText) {
@@ -119,7 +119,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
     const subs: (string | null)[] = []
     if (card) {
       // (B-5): the card state alone — a document's review state is no second state beside it
-      // (pending_review / revised / approved stay in the tooltip, the documents tab and data-doc-status); 반려됨 stays.
+      // (pending_review / revised / approved stay in the tooltip, the documents tab and data-doc-status); Rejected stays.
       if (doc === REJECTED) subs.push(docText)
     } else if (canvas) {
       if (doc && STATE_BY_REVIEW[doc] !== canvas.key) subs.push(docText)

@@ -1,5 +1,5 @@
 <template>
-  <!-- Phone: one pane and the tabs. Tablet: the chat, with the list and Git · 파일 beside it (sideways) or over it (upright). -->
+  <!-- Phone: one pane and the tabs. Tablet: the chat, with the list and Git · Files beside it (sideways) or over it (upright). -->
   <div
     class="mshell"
     :class="[`is-${layout}`, { 'is-keyboard': keyboardOpen }]"
@@ -200,6 +200,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, re
 import { PHONE_MAX_SHORT_SIDE, useDevice } from '@/core/device'
 import MobileNav from './MobileNav.vue'
 import { MOBILE_TABLET_CHROME, useMobileContext, type MobileTab, type MobileTabletChrome } from './mobileContext'
+import { useMobileFlowTitles } from './useMobileFlowTitles'
 import { useMobileMessages } from './mobileMessages'
 import MobileFilesPane from './panes/MobileFilesPane.vue'
 import MobileGitPane from './panes/MobileGitPane.vue'
@@ -219,6 +220,8 @@ const TOOL_TABS: readonly ToolTab[] = ['git', 'files']
 
 const ctx = useMobileContext()
 const device = useDevice()
+// Flow names the server gives later (first replies, a PC rename) reach the tree and the open Flow's name.
+useMobileFlowTitles()
 
 const t = useMobileMessages('tablet', {
   ko: { list: '목록', tools: 'Git·파일', git: 'Git', files: '파일', home: '홈', alerts: '알림', more: '더보기', collapse: '목록 접기', close: '닫기' },
@@ -228,7 +231,7 @@ const t = useMobileMessages('tablet', {
 
 // The device kind follows the screen; a window narrower than a phone's short side gets the phone layout.
 const SIDEBAR_MIN_WIDTH = 900
-// Below this width opening the Git · 파일 panel folds the sidebar (1024px: chat 664px instead of 384px).
+// Below this width opening the Git · Files panel folds the sidebar (1024px: chat 664px instead of 384px).
 const AUTO_COLLAPSE_BELOW = 1180
 const SIDEBAR_KEY = 'fg_mobile_sidebar_collapsed'
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 0)
@@ -588,7 +591,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* The list and Git · 파일 holders: on a phone each is one full pane like the chat. */
+/* The list and Git · Files holders: on a phone each is one full pane like the chat. */
 .mshell-side,
 .mshell-tool {
   height: 100%;
@@ -624,7 +627,7 @@ onBeforeUnmount(() => {
   grid-area: chat;
 }
 
-/* Sideways: [sidebar 280 | chat | Git · 파일 360]; a hidden side takes no room. */
+/* Sideways: [sidebar 280 | chat | Git · Files 360]; a hidden side takes no room. */
 .mshell.is-sidebar .mshell-main {
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas: 'side chat tool';
@@ -642,7 +645,7 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--fg2-line-strong);
 }
 
-/* Upright: the chat alone; the list is a drawer from the left, Git · 파일 a sheet from the right. */
+/* Upright: the chat alone; the list is a drawer from the left, Git · Files a sheet from the right. */
 .mshell.is-drawer .mshell-main {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'chat';

@@ -1,4 +1,4 @@
-"""F172-11: the writer of a one-stage test card reads the TS authoring guide with its ``test_run`` token."""
+"""The writer of a one-stage test card reads the TS authoring guide with its ``test_run`` token."""
 import pytest
 
 from testkit.fakes.delivery_verify import scenario_attempt_lookup  # noqa: F401

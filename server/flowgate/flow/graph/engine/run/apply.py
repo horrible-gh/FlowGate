@@ -99,7 +99,7 @@ def read_run_state(ctx: RunContext) -> RunState:
     step = ctx.run.get("step_node_keys")
     status = ctx.run["status"]
     held = frozenset(graph_execution_hooks.call("held_nodes", ctx.flow_id) or ())               # 
-    # F137: discarded cards (also in ``held_nodes``: never opened) are never waited for either.
+    # Discarded cards (also in ``held_nodes``: never opened) are never waited for either.
     discarded = frozenset(graph_execution_hooks.call("discarded_nodes", ctx.flow_id) or ())
     # a gate waiting for its round split after an abandoned recovery is never opened either.
     held |= frozenset(graph_execution_hooks.call("opening_held", ctx.flow_id) or ())

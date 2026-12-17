@@ -5,12 +5,12 @@ as an old alias (``role_manager`` / ``role_worker``) is stored as its fixed role
 else is refused with ``ValueError``.
 
 ``user_project_roles`` holds direct grants only (workspace values are computed at judgment
-time, design 0004-D §2.2-C). A row on ``__SYSTEM__`` is still stored as given (it is shown as
+time). A row on ``__SYSTEM__`` is still stored as given (it is shown as
 a system role in the user settings) but never used by a judgment.
 
 Every change runs in one transaction together with the permission version of everyone it
 affects (``permission_service.bump_user_versions``), so either both commit or neither does,
-and the next judgment in any process sees the change (design 3.3).
+and the next judgment in any process sees the change.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def list_user_roles(user_id: str) -> list[dict]:
 def list_project_members(project_id: str) -> list[dict]:
     """Direct project members with their role information.
 
-    ``is_active`` lets the member screen dim a disabled account's row (v02test.0090 C-3).
+    ``is_active`` lets the member screen dim a disabled account's row.
     """
     rows = get_store()._fetch_all(
         """

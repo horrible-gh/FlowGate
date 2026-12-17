@@ -125,7 +125,7 @@ def current_run(flow_id: str) -> Optional[dict]:
 
 
 def project_active_runs(project_id: str) -> list[dict]:
-    """F91-20: ``active_run`` of every Flow of one project in one read."""
+    """``active_run`` of every Flow of one project in one read."""
     if not available():
         return []
     prefix = f"{project_id}."
@@ -206,7 +206,7 @@ def _expected(expected: str) -> tuple[str, list]:
 def set_run_status(run_id: str, expected: str, status: str, idle_reason: Optional[str] = None) -> int:
     """Q-W17: pause (running -> paused), go on (paused / idle -> running), go idle (running -> idle with
     ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle.
-    F57-3 (Q-7): an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
+    an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
     reason and no idle time, so both are cleared (a running run's are null already)."""
     now = utc_now_ms()
     cond, stored = _expected(expected)
@@ -415,7 +415,7 @@ def current_attempts(run_id: str) -> dict[str, str]:
 
 def map_token(token_id: str, run_id: str, node_key: str, stage: Optional[str] = None, *, map_kind: str) -> None:
     """Q-W13 — after a successful issue, outside the dispatch savepoint. ``stage``: the card run stage an AI start's
-    token is minted for; None for the node's dispatch token. the earlier implementation: the token is mapped
+    token is minted for; None for the node's dispatch token. the token is mapped
     to the node's active attempt (NULL for a node opened before migration 151). 0064 T-B4d (DB0007 §2.2.1, migration
     154): ``map_kind`` (required, no default) is written by the same INSERT and never changes; outside ``MAP_KINDS``
     it is refused before the INSERT, so a missed caller fails instead of writing a legacy NULL row."""
@@ -494,7 +494,7 @@ def node_run_by_token(token_id: str) -> Optional[dict]:
 
 
 def token_attempt(token_id: str) -> Optional[dict]:
-    """F172-3: the token's mapping with the attempt it was issued for (``attempt_id`` None: mapped before migration
+    """The token's mapping with the attempt it was issued for (``attempt_id`` None: mapped before migration
     151), or None (not a node token)."""
     if not available():
         return None
@@ -502,7 +502,7 @@ def token_attempt(token_id: str) -> Optional[dict]:
 
 
 def token_ids(run_id: str, node_key: str, skip_stage: Optional[str] = None) -> list[str]:
-    """Q-R13, mapping order — without the tokens of ``skip_stage`` when it is given. the earlier implementation: never the tokens of
+    """Q-R13, mapping order — without the tokens of ``skip_stage`` when it is given. Never the tokens of
     an invalidated attempt (a Stop, a lost lease, a failed worktree): a node opened again takes nothing of them."""
     stage_sql = " AND (stage IS NULL OR stage <> ?)" if skip_stage is not None else ""
     params = [run_id, node_key, *([skip_stage] if skip_stage is not None else [])]
@@ -546,11 +546,11 @@ def ai_runs_of_node(run_id: str, node_key: str) -> list[str]:
 # changed. Its tokens are revoked, but what it registered (an instruction written and approved before the wait) is no
 # stale document: the new attempt and the card approval take it as the card's.
 REINTERPRET_REASON = "stage_reinterpret"
-# F134: the invalidation reason of a TEST card's attempt replaced because its server report was rejected (the explicit
+# The invalidation reason of a TEST card's attempt replaced because its server report was rejected (the explicit
 # command runs the test again). Its scenario and its report stay the card's too: the new attempt reuses the approved
 # scenario and the test run writes the next revision of the same report.
 REPORT_RERUN_REASON = "report_rerun"
-# F134: the invalidation reason of an attempt replaced because its instruction review ended without passing over an
+# The invalidation reason of an attempt replaced because its instruction review ended without passing over an
 # instruction that is approved (nothing rewrites an approved document, and no review of it is opened again): the
 # explicit command opens a new attempt that takes the approved instruction as it is.
 APPROVED_INSTRUCTION_REASON = "approved_instruction"
@@ -559,7 +559,7 @@ KEPT_DOCUMENT_REASONS = (REINTERPRET_REASON, REPORT_RERUN_REASON, APPROVED_INSTR
 
 def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
     """the node's tokens of its invalidated attempts, mapping order — what an ended old attempt wrote with.
-    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``), nor (F134) of one replaced
+    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``), nor of one replaced
     to run a rejected report's test again (``REPORT_RERUN_REASON``): ``KEPT_DOCUMENT_REASONS``."""
     marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)
     rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
@@ -570,7 +570,7 @@ def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
 
 
 def kept_token_ids(run_id: str, node_key: str) -> list[str]:
-    """F134: the node's tokens of its attempts replaced for a ``KEPT_DOCUMENT_REASONS`` reason, mapping order — what an
+    """The node's tokens of its attempts replaced for a ``KEPT_DOCUMENT_REASONS`` reason, mapping order — what an
     attempt whose documents stay the card's wrote with. A document an earlier ended attempt left behind that such an
     attempt registered again afterwards is the card's (``run_documents.taken_over_documents``)."""
     marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)

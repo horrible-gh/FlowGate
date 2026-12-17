@@ -1,22 +1,22 @@
-// flowgate.v02.0048 T#7 — Q&A tab strings, merged under `gui.inspector.qna` (D#1 §5.5). The three
+// Q&A tab strings, merged under `gui.inspector.qna` (D#1 §5.5). The three
 // locales keep the same keys (structure.0048 B12). Reason keys use the shared names of D#1 §8.3
 // rule 6-2.
 // flowgate.v02.0052 묶음 A — the v7 wordings (0035 insp.js qaRow / qaPane / openQA): the state chips,
 // the short inline answer line, the folded 완료 group and the ↗ window.
-// flowgate.v02.0052 T#1 — two chips only, the ones the response proves: 미답변 (no answer, whoever
+// two chips only, the ones the response proves: 미답변 (no answer, whoever
 // asked — it does not say whether an AI is answering, who reviews it or whether it was handed to the
 // user) and 완료. The window has no 편집 badge (answering is not editing the question).
-// flowgate.v02.0053 T#6 — the question line (ask / ask_placeholder, [+]'s tooltip and why it is closed)
+// the question line (ask / ask_placeholder, [+]'s tooltip and why it is closed)
 // and the refusals of a question; no empty-list sentence (the line alone shows). A refusal shows as an
 // icon on the line: `ask_failed` is its short name, `ask_failure.*` its tooltip.
-// flowgate.v02.0056 F1 (0056 CH §3) — registering a question and asking an AI are two steps: the line
+// registering a question and asking an AI are two steps: the line
 // registers only; each open question has its own [AI 답변 요청] with an AI picker (ai_request, ai_provider,
 // ai_reason.*), a waiting chip once the run started (ai_waiting) and a refusal icon (ai_failed,
 // ai_failure.*) beside it.
 // flowgate.v02.0064 T-B5 (P0006 §5.2) — who answered: a person by name (else 사람), an AI with its provider, an
 // AI whose run is not linked to a record, an AI with no run information (external/unconfirmed); the ↗ window's
 // answer detail adds the answer time and the run id (detail.*).
-// flowgate.v02.0070 T#5 (B5) — the ↗ window's context above the form (detail.doc, detail.asked_at) and why answering is
+// the ↗ window's context above the form (detail.doc, detail.asked_at) and why answering is
 // not offered while the body cannot be checked (reason.body_*: the window's one line; reason.history: its 읽기 전용 tooltip).
 const messages = {
   ko: {

@@ -120,27 +120,28 @@ export default {
       run_ai: 'Run AI',
       restart: 'Restart',
       review_ai: 'Review AI',
-      review_count: 'Review rounds',
-      // flowgate.v02test.0081: the time settings are kept in seconds and drawn as [number][unit ▾].
-      time_limit_sec: 'Run time limit',
-      // flowgate.v02test.0053 0003-T: the two 검증 options of a work card (실행 AI's advanced settings).
-      verify_max_runs: 'Max verifications',
-      verify_run_sec: 'Time per verification',
-      // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
+      review_count: 'Result review',
+      // the time settings are kept in seconds and drawn as [number][unit ▾].
+      time_limit_sec: 'Total time',
+      // the two self-check options of a work card (Run AI's advanced settings).
+      verify_max_runs: 'Self-checks',
+      verify_run_sec: 'One self-check',
+      // a test card's time settings (the test run work AI's ⚙).
+      auto_case_timeout_sec: 'One code case',
       ai_judge_mode: 'AI judgement',
-      ai_judge_run_sec: 'Time per run',
+      ai_judge_run_sec: 'One AI check',
       ai_judge_runs: 'Runs',
-      // flowgate.v02test.0081: the [number][unit ▾] boxes (InspectorDurationInput).
+      // the [number][unit ▾] boxes (InspectorDurationInput).
       duration: { hour: 'hours', minute: 'min', second: 'sec', part_hour: '{n} h', part_minute: '{n} min', part_second: '{n} s', clamped_min: 'Set to the minimum, {value}', clamped_max: 'Set to the maximum, {value}', amount: '{label} number', unit: '{label} unit' },
       review_basis: 'Review basis',
-      // flowgate.v02.0053 T#7 — the 테스트 card's 시나리오 작성 block and a refused change's icon name.
+      // the test card's Write scenario block and a refused change's icon name.
       scenario_title: 'Scenario writing',
       writer_ai: 'Writer AI',
       failed: 'Not saved',
     },
   },
   // Designer top band (Header / Menu Bar / Toolbar). No shortcut text on
-  // purpose (0007-T §7).
+  // purpose.
   top: {
     menubar_label: 'Menu',
     toolbar_label: 'Toolbar',
@@ -159,7 +160,7 @@ export default {
       },
       project_only: 'Tasks in project {name}. The run count includes only executing AI jobs.',
       empty_runs: 'No executing, waiting or retrieving tasks.',
-      // flowgate.v02test.0042 — a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
+      // a card result's merge waiting in a Flow (its 'merge · conflict' tab opens from [Open]).
       merge: {
         needs_choice: 'The \'{title}\' card\'s merge conflict — a choice is needed',
         failed: 'The \'{title}\' card\'s merge failed — a choice is needed',
@@ -168,7 +169,7 @@ export default {
         catching_up: 'The \'{title}\' card\'s merge is in progress',
         open: 'Open',
       },
-      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: 'Answering', starting: 'Waiting for the answering AI to start', retry_wait: 'Waiting to retry' },
       qa_open: 'Open the question document',
       empty_ai: 'No AI notifications.',
@@ -336,7 +337,7 @@ export default {
     run_completed_ack: 'The run is already completed, so the command did nothing. Confirm a new definition to run it again.',
     run_requested: 'Requested {n}',
     run_waiting_cards: '{n} next card(s) waiting',
-    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
     run_qa_responding: 'Running · Answering Q',
     run_qa_responders: 'Q answer: {cards}',
     bell_ai_running: 'AI running in a Flow',
@@ -448,7 +449,7 @@ export default {
     base_branch: 'Base branch',
     base_branch_required: 'Select a base branch.',
     base_branch_failed: 'Could not load base branches.',
-    // flowgate.v02gui.0020 — remote-only base branches in 새 플로우 (mock ①).
+    // remote-only base branches in New Flow (mock ①).
     remote_group: 'Remote only',
     remote_needed: 'Import required',
     remote_selected: 'This is a remote branch. Import it before creating the flow.',

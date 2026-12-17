@@ -13,9 +13,11 @@ handler. Nothing here imports ``flowgate``.
                    record, its stop code and review checkpoint already final. A handler marks what
                    ``on_run_ended`` will follow, so the gap between the release and that hook is not
                    taken for "nothing works any more"; it must stay short (no new run here)
-    on_question_answered the earlier change: an answer to a question was committed (``q_service.register_answer``):
+    on_question_answered an answer to a question was committed (``q_service.register_answer``):
                    ``group_id``, ``doc_id``, ``item_id``, ``asker_kind``, ``asker_ai_run_id``, ``author_kind``. A Graph
                    card whose AI asked it goes on once all its questions are answered
+    on_test_code_run_ended a TEST card's code run ended (``spec_execution``: the test run record as it
+                   ended, its result meta binding it to the card); the card goes on with the Cases it left
 
 * With no handler registered the port is a no-op, so the engine behaves exactly as before.
 * ``on_run_ended`` is called strictly after the release, so a handler may admit a new run for the
@@ -34,7 +36,8 @@ logger = logging.getLogger(__name__)
 ON_RUN_ENDED = "on_run_ended"
 ON_RUN_ENDING = "on_run_ending"
 ON_QUESTION_ANSWERED = "on_question_answered"
-HOOK_NAMES = (ON_RUN_ENDED, ON_RUN_ENDING, ON_QUESTION_ANSWERED)
+ON_TEST_CODE_RUN_ENDED = "on_test_code_run_ended"
+HOOK_NAMES = (ON_RUN_ENDED, ON_RUN_ENDING, ON_QUESTION_ANSWERED, ON_TEST_CODE_RUN_ENDED)
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -89,3 +92,8 @@ def run_ended(run: dict) -> None:
 def question_answered(answer: dict) -> None:
     """an answer to a question was committed. Never raises."""
     _call(ON_QUESTION_ANSWERED, answer)
+
+
+def test_code_run_ended(run: dict) -> None:
+    """a TEST card's code run ended (its test run record). Never raises."""
+    _call(ON_TEST_CODE_RUN_ENDED, run)

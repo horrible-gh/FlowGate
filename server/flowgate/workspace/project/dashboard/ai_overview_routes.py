@@ -4,7 +4,7 @@ still served under a project for the v0.1 settings screen.
 connections the system AI and which of them are usable (no project policy since the discussion )
 evaluation   recent scores, active runs, judge and last evaluation time (not per project)
 ai_groups    Supervisor, members, roles, their counts and state per team (not per project); the groups the
-             requester may see (F90-49: the administrator's and their own)
+             requester may see (the administrator's and their own)
 
 Also serves the repeat-count ceiling shown under AI connection management
 (system setting ai_repeat_count_max; saved through PATCH /system/settings).

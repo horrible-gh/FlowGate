@@ -11,7 +11,7 @@ Listed for the directory move (WP Appendix A): ``graph_workflow.services.result_
 ``services.ai_invoke.runtime.get_run_record`` (the provider a review run actually ran on).
 
 (T-3): what the removed card approval (``card_approval``) took from the v0.1 code and
-the completion still needs moved here — the card lines an ended attempt left behind (``stale_documents``, the earlier implementation) — with
+the completion still needs moved here — the card lines an ended attempt left behind (``stale_documents``) — with
 the read-only gates the v0.1 approval asked (a readable, non-blank body; a TSR's test gate), which are now the v0.2
 completion's own judgement (``card_completion.gates``), and the system's write of an approved instruction
 (``write_instruction_approved``: no v0.1 review transition, no TR approval hook, no Graph contact). Listed for the directory
@@ -41,6 +41,7 @@ __all__ = ["graph_owned", "project_of", "active_run", "run_by_id", "node_run", "
            "reviews_of", "guarded", "in_guard", "in_transaction", "transaction", "reconcile_node", "run_jobs",
            "current_attempt_id", "attempt_created_at", "review_run_provider", "submission_author", "stale_documents",
            "GateRefused", "require_body", "require_test_gate", "approvable_text", "fileless_type",
+           "tsr_gate_state", "case_results_complete", "report_run_id", "tsr_refusal_text",
            "InstructionRevisionMoved", "write_instruction_approved"]
 
 APPROVED = ("approved", "wf_done")
@@ -177,7 +178,7 @@ def run_jobs(jobs: list) -> None:
     run_service.run_jobs(jobs)
 
 
-# ── the earlier change the earlier implementation (T-3): moved from the removed card approval, and the completion's own gates ──────────────
+# ── moved from the removed card approval, and the completion's own gates ──────────────
 
 def stale_documents(flow_id: str, node_key: Optional[str]) -> set[str]:
     """(TR question 440, moved from ``card_approval`` by T-3): the card's documents
@@ -195,7 +196,7 @@ def stale_documents(flow_id: str, node_key: Optional[str]) -> set[str]:
     old = {d["doc_id"] for d in registered_documents(flow_id, old_tokens)}
     live_tokens = run_store.token_ids(run_row["run_id"], node_key)
     live = {d["doc_id"] for d in registered_documents(flow_id, live_tokens)} if live_tokens and old else set()
-    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, old_tokens, old - live)   # F134
+    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, old_tokens, old - live)
     from flowgate.flow.graph.time_machine.rejection_store import without_carried
     return without_carried(flow_id, node_key, stale)
 
@@ -222,6 +223,46 @@ def require_test_gate(doc: dict, locale: str = "ko") -> None:
         pipeline_service._require_test_gate_for_approval(doc, locale)
     except pipeline_service.TransitionError as exc:
         raise GateRefused(str(exc)) from exc
+
+
+def tsr_gate_state(doc: dict) -> dict:
+    """a TSR's test gate state as the server records it (``passed`` / ``recorded`` / ``overall`` / ``run_id``
+    ...), measured on the live source as the v0.1 approval measures it."""
+    from flowgate.delivery.verify.runs import service as test_run_service  # noqa: PLC0415
+
+    return test_run_service.tsr_gate_state(doc)
+
+
+UNRECORDED_CASE_STATUSES = (None, "NOT_RUN", "PENDING")
+
+
+def case_results_complete(run_id: Optional[str]) -> bool:
+    """every case of the result record has its result written (none missing, NOT_RUN or PENDING)."""
+    if not run_id:
+        return False
+    from flowgate.delivery.verify.repository import ts_runs  # noqa: PLC0415
+
+    cases = [r for r in ts_runs.list_cases(run_id) if (r.get("kind") or "case") == "case"]
+    return bool(cases) and all(r.get("case_status") not in UNRECORDED_CASE_STATUSES for r in cases)
+
+
+def report_run_id(doc: Optional[dict]) -> Optional[str]:
+    """the test run that wrote the report last — the newest run linked to it (``test_runs.tsr_doc_id``, as
+    ``ts_execution`` / ``finalize_spec_results`` link the run they assemble it from) — or None."""
+    doc_id = (doc or {}).get("doc_id")
+    if not doc_id:
+        return None
+    from flowgate.delivery.verify.repository import ts_runs  # noqa: PLC0415
+
+    return (ts_runs.latest_by_tsr_doc(doc_id) or {}).get("run_id")
+
+
+def tsr_refusal_text(overall: Optional[str], locale: str = "ko") -> str:
+    """The v0.1 approval's refusal text of a TSR test gate (the same words for the v0.2 refusal)."""
+    from flowgate.flow.workflow.pipeline import service as pipeline_service  # noqa: PLC0415
+
+    lang = locale if locale in ("ko", "en", "ja") else "ko"
+    return pipeline_service._TEST_GATE_MESSAGES["tsr"][lang].format(overall=overall or "NOT_RUN")
 
 
 def approvable_text(doc: dict, text: str) -> bool:

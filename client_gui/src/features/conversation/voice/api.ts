@@ -78,7 +78,7 @@ export interface VoiceComponent {
   license: string
   distribution: string
   url: string
-  /** F86 contract 1: the license text URL of this component; null when the server has none. */
+  /** the license text URL of this component; null when the server has none. */
   licenseUrl?: string | null
 }
 
@@ -90,7 +90,7 @@ export interface VoiceService {
   installed: boolean
   components?: readonly VoiceComponent[]
   nativeNotices?: readonly string[]
-  /** F86 contract 1: fixed notice keys, shown as `t('gui.licenses.notice.<key>')`; empty when the server sends none. */
+  /** fixed notice keys, shown as `t('gui.licenses.notice.<key>')`; empty when the server sends none. */
   noticeKeys?: readonly string[]
   models: readonly VoiceModel[]
 }

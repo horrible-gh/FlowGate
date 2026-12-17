@@ -6,7 +6,7 @@ import type { SessionActionsMembers, SessionContext, StopOutcome } from './sessi
 import { isNoResponse, isSourceLocked, messageOf } from './sessionHelpers'
 import { forgetStartStop, readStartStops, rememberStartStop } from './sessionOutbox'
 import { mergeTurns, upsertActivity } from './timeline'
-import type { ChatSettingsPatch, CheckpointKind, CommandDecision, CommandRequestActivity, ConversationActivity, SourceAccessMode } from './types'
+import type { ChatSettings, ChatSettingsPatch, CheckpointKind, CommandDecision, CommandRequestActivity, ConversationActivity, SourceAccessMode } from './types'
 
 export function createSessionActions(ctx: SessionContext): SessionActionsMembers {
   const { applySettings, cancelFlowWait, chatProviders, followUp, isCurrentChat, loadActivities, loadSettings,
@@ -66,8 +66,13 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       state.chatProviderStatus = 'ready'
       state.chatProviderError = null
     }
-    // stored as the Flow's pick; a draft keeps it until its first send makes the chat.
-    if (!chatId || !source.saveChatDocSettings) return
+    // stored as the Flow's pick at once — also in a draft, so the draft reopened later (another tab, another Flow and
+    // back) starts on it instead of falling back to my default AI.
+    if (!source.saveChatDocSettings) return
+    if (!chatId) {
+      if (changed || state.settings.providerId !== providerId) persistChatProvider(null, providerId)
+      return
+    }
     const key = ownerKey(chatId)
     if (!changed && chatProviders.get(key)?.providerId === providerId) return
     chatProviders.set(key, { providerId, origin: 'user_pick' })
@@ -129,7 +134,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       state.runId = null
       state.cancelling = false
       notify('info', 'start_stopped')
-      // F175-2: every end reads the settings again (the mode shown is the server's).
+      // every end reads the settings again (the mode shown is the server's).
       void loadSettings(state.scope, () => isCurrentChat(chatId, gen) && state.runId === null)
       return 'sent'
     } catch (error) {
@@ -157,8 +162,8 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
   }
 
   /**
-   * The stop of the open chat's run, shared by [중지] and [지금 멈추고 다시 답하기] (card 3): the same requests, the same notices.
-   * F175-2: [중지] (`release`) lets the screen go as soon as the server takes the stop; [지금 멈추고 다시 답하기] keeps the
+   * The stop of the open chat's run, shared by [Stop] and [Stop now and answer again] (card 3): the same requests, the same notices.
+   * [Stop] (`release`) lets the screen go as soon as the server takes the stop; [Stop now and answer again] keeps the
    * run on screen until it has ended (its new call follows that end).
    */
   async function stopCurrentRun(release = true): Promise<StopOutcome> {
@@ -175,10 +180,10 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     try {
       await source.cancelRun(runId)
       if (isCurrentChat(chatId, gen) && state.runId === runId) {
-        // F175-2: the chat's next call waits for this run's end and reads the settings before it is sent.
+        // the chat's next call waits for this run's end and reads the settings before it is sent.
         ctx.stopSettles.set(chatId, runId)
         if (release) {
-          // F175-2: the screen lets go now (input open). pollRun goes on reading the run's end in the background --
+          // the screen lets go now (input open). pollRun goes on reading the run's end in the background --
           // result line, last turn, activity, settings, and the follow-up judgement of how it really ended.
           ctx.stoppedRuns.add(runId)
           state.runId = null
@@ -202,7 +207,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     }
   }
 
-  /** Takes the press of [지금 멈추고 다시 답하기] off the open chat's waiting messages (the marks stay). */
+  /** Takes the press of [Stop now and answer again] off the open chat's waiting messages (the marks stay). */
   function clearReplyNow(chatId: string): void {
     const marks = readFollowUps(draftUserId(), chatId)
     if (marks.some((m) => m.replyNow)) storeFollowUps(chatId, withoutReplyNow(marks))
@@ -210,7 +215,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
 
   async function stopRun(): Promise<void> {
     const chatId = state.activeChatId
-    // [중지] is the person giving up this answer: a stop that [지금 멈추고 다시 답하기] left unconfirmed (no answer, the run
+    // [Stop] is the person giving up this answer: a stop that [Stop now and answer again] left unconfirmed (no answer, the run
     // went on) must not turn it into a new call. While that stop is in flight (`cancelling`) this press does nothing.
     if (chatId && !state.cancelling) clearReplyNow(chatId)
     // 0067 #2: no run, only a wait for the Flow — [중지] gives up the wait (the card goes on).
@@ -222,7 +227,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
   }
 
   /**
-   * flowgate.v02test.0067 card 3 — stop the running answer and answer again, as ONE act.
+   * stop the running answer and answer again, as ONE act.
    *
    * The press marks the waiting messages (`replyNow`, kept like the marks themselves) BEFORE it asks for the stop, so
    * the flag is there whenever the run's end is judged: by this screen, by another tab, or after an F5. The stop is the
@@ -307,21 +312,29 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     }
   }
 
-  /** Server-confirmed only: the selection moves once the PATCH answers. */
+  /**
+   * Server-confirmed only: the selection moves once the PATCH answers. The mode shown is saved again too; calls
+   * of the Flow wait for this save (callMode), and a settings read sent meanwhile neither drops nor undoes its answer.
+   */
   async function setSourceMode(mode: SourceAccessMode): Promise<void> {
-    if (state.pendingSourceMode || state.savingSettings || !state.scope || mode === state.settings.sourceAccessMode) return
-    const gen = ctx.scopeGen
+    if (state.pendingSourceMode || state.savingSettings || !state.scope) return
     const scope = { ...state.scope }
-    const request = ++ctx.settingsRequest
+    // The answer is the Flow's newest mode: it is shown, and the lock released, whenever that Flow is on screen (also
+    // left and opened again meanwhile -- its read then kept the mode for this answer).
+    const here = () => !ctx.disposed && state.scope?.projectId === scope.projectId && state.scope?.groupId === scope.groupId
     const mark = ctx.settingsMark()
     state.pendingSourceMode = mode
+    const endSave = ctx.beginModeSave(scope)
+    let saved: ChatSettings | null = null
     try {
-      const settings = await source.saveChatSettings({ source_access_mode: mode }, scope)
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) applySettings(settings, scope, { mark, write: true })
+      saved = await source.saveChatSettings({ source_access_mode: mode }, scope)
+      if (here()) applySettings(saved, scope, { mark, write: true })
     } catch (error) {
-      if (settingsCurrent(gen, scope)) notify('danger', 'source_mode_failed', messageOf(error))
+      if (here()) notify('danger', 'source_mode_failed', messageOf(error))
     } finally {
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) state.pendingSourceMode = null
+      // a failed save leaves the Flow's mode unconfirmed: the next call reads it again (callMode).
+      endSave(saved)
+      if (here()) state.pendingSourceMode = null
     }
   }
 

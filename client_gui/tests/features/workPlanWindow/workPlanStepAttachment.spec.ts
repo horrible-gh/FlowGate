@@ -120,6 +120,7 @@ describe('reserved attachment lifecycle', () => {
 
   it('a closed parent and reopened parent still wait for the old upload; late response never enters the new draft', async () => {
     await openStep(server)
+    const oldWindow = win().id
     const held = server.holdNextUpload()
     await chooseFile()
     expect(disabled(q('wp-step-save', child()))).toBe(true)
@@ -127,8 +128,12 @@ describe('reserved attachment lifecycle', () => {
     await confirm()
     expect(workPlanStepPending(PLAN_DOC)).toBe(true)
     await open()
+    expect(win()).toBeUndefined()
     await fill(q('wp-edit-default-note'), 'new parent')
     expect(disabled(q('wp-edit-save'))).toBe(true)
+    await pencil('c_t1|main')
+    expect(win().id).not.toBe(oldWindow)
+    expect(win().draft.preInstructionAttachment?.original_filename).toBe('brief.txt')
     held.release(apiFake.ok({ reference: refFile('late.txt') }))
     await settle(2)
     expect(win().draft.preInstructionAttachment?.original_filename).toBe('brief.txt')

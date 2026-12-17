@@ -1,6 +1,6 @@
 // flowgate.v02test.0053 1-D — the work card's `검증` line strings (시안 v15, http://mirageglass.stg/v/qxzmvtjk/v15/selfcheck.html),
 // merged under `gui.inspector.verification`. The line carries no sentences: hints are button tooltips only, except the
-// `종료 실패` line's short reason (flowgate.v02test.0084 #13) and the [끝난 것으로 처리] dialog.
+// `종료 실패` line's short reason and the [끝난 것으로 처리] dialog.
 export default {
   ko: {
     name: '검증',

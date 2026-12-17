@@ -51,7 +51,7 @@ def _require_storage_target(user: dict, body: dict) -> None:
 async def api_create_folder(request: Request, current_user: dict = Depends(get_current_user)):
     """Create folder. Body: {project_id, parent_path, name, group_id?}
 
-    0327 T0004 (B0001): the optional group_id creates inside that group's worktree
+    The optional group_id creates inside that group's worktree
     so the explorer's "new folder" works while a group branch is selected.
     """
     body = await request.json()
@@ -75,7 +75,7 @@ async def api_create_folder(request: Request, current_user: dict = Depends(get_c
 async def api_create_file(request: Request, current_user: dict = Depends(get_current_user)):
     """Create file. Body: {project_id, parent_path, name, group_id?}
 
-    0327 T0004 (B0001): the optional group_id creates inside that group's worktree
+    The optional group_id creates inside that group's worktree
     so the explorer's "new file" works while a group branch is selected.
     """
     body = await request.json()

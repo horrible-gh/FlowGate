@@ -1,4 +1,4 @@
-// flowgate.v02.0053 T#9 — the Inspector header's ✎ 메모 on the v0.1 memo API (R0052 §2.6). No new server
+// the Inspector header's ✎ Memo on the v0.1 memo API. No new server
 // API: a memo is a v0.1 memo document (type M) whose target is the card's document, made the way the v0.1
 // "new related document" dialog makes it (NewRelatedDocModal).
 //

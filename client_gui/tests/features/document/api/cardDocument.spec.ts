@@ -81,6 +81,13 @@ describe('a success is judged by its fields, not by the HTTP status', () => {
     expect(cardDocumentConfirmRevision({ ...ok, replayed: true }, 'd', 5)?.replayed).toBe(true)
   })
 
+  it('accepts an unchanged save at the expected revision itself, only when it says unchanged', () => {
+    expect(cardDocumentConfirmRevision({ ...ok, revision_no: 5, unchanged: true }, 'd', 5))
+      .toEqual({ docId: 'd', revisionNo: 5, updatedAt: 'u', replayed: false, line: {}, unchanged: true })
+    expect(cardDocumentConfirmRevision({ ...ok, revision_no: 5 }, 'd', 5)).toBeNull()
+    expect(cardDocumentConfirmRevision({ ...ok, unchanged: true }, 'd', 5)).toBeNull()
+  })
+
   it.each([
     ['not ok', { ...ok, ok: false }], ['another document', { ...ok, doc_id: 'e' }], ['revision +2', { ...ok, revision_no: 7 }],
     ['revision as a string', { ...ok, revision_no: '6' }], ['no updated_at', { ...ok, updated_at: '' }],

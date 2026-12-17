@@ -49,8 +49,8 @@ export interface WorkPlanEditorNotice {
 /**
  * How a 「지시 생략」 ended: deployed (its card's instruction line written), the line kept as it was (instruction_kept),
  * the card of another type (kept_type_mismatch), placed more than once (kept_duplicate) or of an unregistered type
- * (skipped_type), the answer not showing the card (unconfirmed, 「전개 재시도」 offered), nothing to deploy, the save
- * refused (the row back as it was), saved but not deployed (「전개 재시도」 offered), or not started (off now).
+ * (skipped_type), the answer not showing the card (unconfirmed, 「Retry expansion」 offered), nothing to deploy, the save
+ * refused (the row back as it was), saved but not deployed (「Retry expansion」 offered), or not started (off now).
  */
 export type WorkPlanOmitOutcome =
   | 'omitted'
@@ -87,7 +87,7 @@ export interface WorkPlanStepEditTarget {
   readonly stepNo: number
   readonly type: string
   readonly pairRole: WorkPlanPairRole
-  /** The card the row is on, as the main window names it: its head type, unit and ordinal (작업 1, 기본 설계 1). */
+  /** The card the row is on, as the main window names it: its head type, unit and ordinal (Work 1, Basic design 1). */
   readonly cardType: string
   readonly cardUnit: 'sheet' | 'set'
   readonly cardOrdinal: number
@@ -122,7 +122,7 @@ export interface WorkPlanEditorOptions {
   groupId(): string | null
   /** The opener's verdict: read only (ownership conflict / revision view) or the Flow's run lock; null = none. */
   external(): 'read_only' | 'run_locked' | null
-  /** flowgate.v02test.0090: the server's sentence for refusing the change (the plan locks with it), or null. */
+  /** the server's sentence for refusing the change (the plan locks with it), or null. */
   refusal?(): string | null
   /** Child drafts / in-flight reserved uploads must survive refresh and must precede a parent PUT. */
   stepPending?(): boolean
@@ -132,7 +132,7 @@ export interface WorkPlanEditorOptions {
   stepOpen?(rowId: string): boolean
   /** the plan's WP card as the Designer knows it now (the opener's reader); null / absent: none. */
   card?(): WorkPlanRunCard | null
-  /** flowgate.v02.0083 T#3: told after a [제출] (the opener reads its Flow again). */
+  /** told after a [제출] (the opener reads its Flow again). */
   submitted?(): void
 }
 
@@ -152,9 +152,9 @@ export interface WorkPlanEditor {
   readonly refusalText: ComputedRef<string | null>
   /** the plan is its run card's own (write / revise), or null. */
   readonly cardTarget: ComputedRef<WorkPlanCardTarget | null>
-  /** flowgate.v02.0083 T#3: [제출] shown, usable now, and why not. */
+  /** [제출] shown, usable now, and why not. */
   readonly submitState: ComputedRef<WorkPlanSubmitState>
-  /** flowgate.v02.0083 T#3: a [제출] is on its way. */
+  /** a [제출] is on its way. */
   readonly submitting: Readonly<Ref<boolean>>
   /** No control may change the plan now (lock, save running, read again running, capability confirmation pending, not ready). */
   readonly inputsLocked: ComputedRef<boolean>
@@ -177,7 +177,7 @@ export interface WorkPlanEditor {
   refreshActivity(): void
   save(): Promise<'saved' | 'capability' | 'failed' | 'blocked'>
   confirmCapability(): Promise<'saved' | 'capability' | 'failed' | 'blocked'>
-  /** flowgate.v02.0083 T#3: [제출] — the card line write of the open card, or mark_revised of a rejected plan. */
+  /** [제출] — the card line write of the open card, or mark_revised of a rejected plan. */
   submit(): Promise<'submitted' | 'failed' | 'blocked'>
   cancelCapability(): void
   setQuantity(type: string, next: number): void
@@ -212,9 +212,9 @@ export interface WorkPlanEditor {
   readonly deployStatus: Readonly<ShallowRef<WorkPlanDeployStatus | null>>
   /** The row whose 「지시 생략」 is on its way, or null. */
   readonly omitting: Readonly<Ref<string | null>>
-  /** Whether the row offers 「지시 생략」 (or 「전개 재시도」) now, and why not. */
+  /** Whether the row offers 「Skip instruction」 (or 「Retry expansion」) now, and why not. */
   omitState(rowId: string): WorkPlanOmitState
-  /** 「지시 생략」 of the row (or its 「전개 재시도」): write, save once, deploy. */
+  /** 「Skip instruction」 of the row (or its 「Retry expansion」): write, save once, deploy. */
   omitStep(rowId: string): Promise<WorkPlanOmitOutcome>
   dismissNotice(): void
   /** The window is closing: sessions report not alive, late answers are dropped. */

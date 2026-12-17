@@ -14,10 +14,11 @@ export interface FakeClock {
 }
 
 /** Turn the fake clock on for this test. `start` defaults to 2026-01-01T00:00:00Z. */
-export function fakeClock(start: Date | number | string = '2026-01-01T00:00:00Z'): FakeClock {
+export function fakeClock(start: Date | number | string = '2026-01-01T00:00:00Z', options: { animationFrames?: boolean } = {}): FakeClock {
   vi.useFakeTimers({
     now: new Date(start),
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date',
+      ...(options.animationFrames ? ['requestAnimationFrame', 'cancelAnimationFrame'] as const : [])],
   })
   return {
     advance: async (ms) => { await vi.advanceTimersByTimeAsync(ms) },

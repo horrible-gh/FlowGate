@@ -53,8 +53,8 @@ beforeEach(() => {
   saves = []
 })
 
-describe('Center session — re-read after an ignored / failed save vs. later moves', () => {
-  it('reads only after the later save of the Flow settles, not right after the ignored answer', async () => {
+describe('Center session — verify and refresh while layout retries and later moves are pending', () => {
+  it('checks an ignored key while a later move waits, then retries the newest move before refreshing the view', async () => {
     const center = await ready()
     center.moveNode('f1', 'doc:a', 10, 10)
     await clock.advance(50)
@@ -62,6 +62,14 @@ describe('Center session — re-read after an ignored / failed save vs. later mo
     await clock.advance(50)
     saves[0].ok(['slot_b'])
     await clock.advance(0)
+    expect([reads.length, saves.length, xOf(center)]).toEqual([1, 1, 20])
+    // The existence check is not a replacement of the shown graph.
+    reads.shift()!()
+    await clock.advance(0)
+    center.refreshFlow('f1')
+    await clock.advance(999)
+    expect([reads.length, saves.length, xOf(center)]).toEqual([0, 1, 20])
+    await clock.advance(1)
     expect([reads.length, saves.length, xOf(center)]).toEqual([0, 2, 20])
     saves[1].ok()
     await clock.advance(0)
@@ -71,19 +79,20 @@ describe('Center session — re-read after an ignored / failed save vs. later mo
     expect([xOf(center), serverX]).toEqual([20, 20])
   })
 
-  it('a re-read answered while a later save is running keeps the moved Node, then reads again', async () => {
+  it('a failed layout save keeps the newer position and postpones the event refresh until retry succeeds', async () => {
     const center = await ready()
     center.moveNode('f1', 'doc:a', 10, 10)
     await clock.advance(50)
     saves[0].fail()
     await clock.advance(0)
-    expect(reads).toHaveLength(1)
+    expect(reads).toHaveLength(0)
+    expect(xOf(center)).toBe(10)
     center.moveNode('f1', 'doc:a', 30, 30)
-    await clock.advance(50)
+    center.refreshFlow('f1')
+    await clock.advance(999)
+    expect([saves.length, reads.length, xOf(center)]).toEqual([1, 0, 30])
+    await clock.advance(1)
     expect(saves).toHaveLength(2)
-    reads.shift()!()
-    await clock.advance(0)
-    expect([xOf(center), reads.length]).toEqual([30, 0])
     saves[1].ok()
     await clock.advance(0)
     expect(reads).toHaveLength(1)
@@ -96,8 +105,9 @@ describe('Center session — re-read after an ignored / failed save vs. later mo
     const center = await ready()
     center.moveNode('f1', 'doc:a', 10, 10)
     await clock.advance(50)
-    saves[0].ok(['slot_b'])
+    saves[0].ok()
     await clock.advance(0)
+    center.refreshFlow('f1')
     expect(reads).toHaveLength(1)
     center.moveNode('f1', 'doc:a', 40, 40)
     await clock.advance(50)

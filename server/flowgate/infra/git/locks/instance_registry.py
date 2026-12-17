@@ -1,11 +1,11 @@
-"""Server instance registry (unit 1a; the earlier implementation, steps 1~2).
+"""Server instance registry.
 
 Each server process registers one ``server_instance`` row at startup and keeps it alive
 with a CAS heartbeat. Locks and legacy mutex rows record that instance id, so a row
 whose owner is DEAD can later be reclaimed without touching a live owner's row.
 
-What this module does NOT do yet (later units): reclaim locks, sweep other nodes on a
-timer, run jobs. ``on_instance_lost`` is the hook the lock manager (unit 1b) attaches
+Outside this module: reclaim locks, sweep other nodes on a
+timer, run jobs. ``on_instance_lost`` is the hook the lock manager attaches
 to so its live contexts get marked lost when this instance is declared dead.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ ALIVE = "alive"
 DEAD = "dead"
 
 
-# ── parameters (L 1.2; FLOWGATE_ env override, clamped) ──────────────────────
+# ── parameters (FLOWGATE_ env override, clamped) ──────────────────────
 
 def _env_int(name: str, default: int, low: int, high: int) -> int:
     from flowgate.shared import fixed_tuning
@@ -55,12 +55,12 @@ def clock_skew_margin_sec() -> int:
 
 
 def node_key() -> str:
-    """FLOWGATE_NODE_ID if set, else the lower-cased host name (L 1.6)."""
+    """FLOWGATE_NODE_ID if set, else the lower-cased host name."""
     configured = (os.environ.get("FLOWGATE_NODE_ID") or "").strip()
     return configured or socket.gethostname().lower()
 
 
-# ── time rules (L 2.2) ───────────────────────────────────────────────────────
+# ── time rules ───────────────────────────────────────────────────────
 
 def add_seconds(iso: str, seconds: int) -> str:
     """Shift a now_iso() string, keeping its offset and seconds precision."""
@@ -89,7 +89,7 @@ def os_process_alive(pid: int, started_marker: Optional[str]) -> bool:
     """True only while `pid` exists and is still the process that registered.
 
     process_started_at holds the OS start marker, so an exact match rules out PID
-    reuse (L 2.8 asks for <= 1s agreement; the marker is stricter). Without a stored
+    reuse using exact marker equality rather than timestamp tolerance. Without a stored
     marker, PID existence alone decides; the caller adds the heartbeat-age rule.
     """
     current = _start_identity(int(pid))
@@ -125,7 +125,7 @@ def on_instance_lost(callback: Callable[[str], None]) -> None:
 
 
 def register() -> str:
-    """Insert this process's instance row and make it current (L 2.8 on server start)."""
+    """Insert this process's instance row and make it current on server start."""
     global _last_heartbeat_ok
     instance_id = "inst_" + secrets.token_hex(16)
     now = now_iso()
@@ -173,14 +173,14 @@ def heartbeat_once() -> Optional[bool]:
 
 
 def instance_valid_for_self(now: Optional[str] = None) -> bool:
-    """Can this process still believe others do not see it as DEAD (L 2.8)?"""
+    """Can this process still believe others do not see it as DEAD?"""
     if _last_heartbeat_ok is None:
         return False
     return valid_for_self(add_seconds(_last_heartbeat_ok, dead_after_sec()), now or now_iso())
 
 
 def instance_state(instance_id: Optional[str], now: Optional[str] = None) -> str:
-    """ALIVE | DEAD for any instance id (L 2.8 instance_state). Empty/unknown = DEAD."""
+    """ALIVE | DEAD for any instance id. Empty/unknown = DEAD."""
     if not instance_id:
         return DEAD
     row = db.get_instance(instance_id)
@@ -201,7 +201,7 @@ def instance_state(instance_id: Optional[str], now: Optional[str] = None) -> str
 
 
 def mark_prior_same_node_dead() -> int:
-    """Startup step 2 (L 2.26): this node's earlier instances whose process is gone -> dead."""
+    """On startup: this node's earlier instances whose process is gone -> dead."""
     me = db.current_instance_id()
     marked = 0
     for row in db.list_alive_instances(node_key()):
@@ -247,7 +247,7 @@ def startup() -> Optional[str]:
 
 
 def shutdown() -> None:
-    """Stop heartbeating and record alive -> stopped (graceful shutdown, L 2.8)."""
+    """Stop heartbeating and record alive -> stopped (graceful shutdown)."""
     global _thread
     _stop.set()
     with _guard:

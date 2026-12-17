@@ -5,6 +5,7 @@ import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
+import { SettingsWindows } from '@/features/settings'
 import { elementSize } from '@testkit/browser/elementSize'
 import { apiFake } from '@testkit/network/apiFake'
 import { callLog, signIn, writeLog } from '@testkit/seed/features/settings/settingsReplies'
@@ -31,6 +32,7 @@ async function openTaskbar() {
   elementSize(HTMLElement.prototype, { width: 1100 })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
   const wrapper: VueWrapper = mount(DesignerTaskbar, { global: { plugins: [i18n, router] }, attachTo: document.body })
+  mount(SettingsWindows, { global: { plugins: [i18n, router] }, attachTo: document.body })
   return { wrapper, router }
 }
 
@@ -58,8 +60,8 @@ describe('the Designer agents window', () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const rows = wrapper.findAll('.menu-group-row')
-    expect(rows[1].findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['theme', 'agents', 'account', 'security'])
+    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
+    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
     expect(wrapper.get('[data-card="agents"]').text()).toContain(i18n.global.t('gui.taskbar.agents'))
     expect(wrapper.get('[data-card="agents"]').attributes('data-card-state')).toBe('closed')
   })
@@ -119,7 +121,8 @@ describe('the Designer agents window', () => {
     clickAction('minimize')
     await flushPromises()
     expect(wrapper.findAll('.minimized-item')).toHaveLength(1)
-    expect(wrapper.get('.minimized-item').text()).toBe('□' + i18n.global.t('gui.taskbar.agents_window'))
+    expect(wrapper.get('.minimized-item svg').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('.minimized-item').text()).toBe(String(i18n.global.t('gui.taskbar.agents_window')))
     await openMenu(wrapper)
     expect(card().attributes('data-card-state')).toBe('minimized')
     expect(card().find('[data-test="menu-card-dot"]').exists()).toBe(true)

@@ -2,7 +2,7 @@
 import { PRODUCT_NAME } from '../../../shared/productName.ts'
 
 export default {
-  // flowgate.v02.0033 — Designer Git part (features/git).
+  // Designer Git part (features/git).
   git: {
     gate_job: {"job": "작업", "decision": "결정","title": "Git 작업 실패", "phase": "처리 단계", "retry": "재시도", "cancel": "취소", "reviewed": "단계별 증거와 남은 효과를 확인했습니다", "reason": "해결 사유", "confirm_effects": "효과 확정", "abandon": "복구 포기", "retry_same": "재시도는 수락됐지만 같은 이유로 다시 실패했습니다", "retry_changed": "재시도는 수락됐지만 다른 이유로 실패했습니다", "retry_blocked": "반영 작업 상태를 확인하고 있습니다. [!] 상세에서 현재 단계를 확인하세요.", "retry_blocked_conflict": "충돌 해결 검토 완료 대기 · 완료되면 자동으로 이어집니다. 상태는 5초마다 확인합니다.", "retry_blocked_cancel": "지금은 재시도할 수 없음 · [!] 상세에서 취소 가능", "cancel_approval": "이 승인 취소", "closed_note": "이 승인은 다시 반영할 수 없습니다. 병합 세션이 이미 닫혔습니다.", "closed_next": "[이 승인 취소] 뒤 확인 카드에서 [승인] → 현재 커밋으로 반영", "retry_blocked_closed": "재시도가 꺼진 이유: 닫힌 병합 세션을 다시 읽기만 해서 항상 같은 결과가 나옵니다.", "goto_gate": "확인 카드로 이동", "retry_same_next": "원인이 그대로라 다시 눌러도 같습니다. [!] 상세에서 원인을 확인하거나, [취소] 뒤 확인 카드에서 다시 승인하세요.", "retry_changed_next": "이번에는 다른 이유로 막혔습니다. [!] 상세에서 새 원인을 확인하세요.", "retry_closed_next": "병합 세션이 닫혀 있어 다시 해도 같습니다. [이 승인 취소] 뒤 확인 카드에서 [승인]을 눌러 현재 커밋으로 다시 반영하세요."},
     header: {
@@ -28,7 +28,7 @@ export default {
     files_count: '{n}개 파일',
     conflict: {
       title_target: '{target} 반영 멈춤 · 충돌 해결 필요',
-      count: '해결 {done} · 남음 {open} (서버 기록 기준)',
+      count: '해결 {done} · 남음 {open}',
       ai_again: '다시 실행',
       ai_other: '다른 AI로',
       ai_pick: '해결할 AI',
@@ -41,6 +41,7 @@ export default {
       ai_ended: 'AI 해결 종료({status}) · {name} · 남은 충돌 {n}개',
       ai_failed: 'AI 해결 실패 · {why}',
       ai_failed_next: '다른 AI로 다시 하거나 직접 해결하세요.',
+      ai_stopped: 'AI 해결 중지됨',
       ai_why: { dropped: '한쪽 변경이 빠짐', lines: '빠진 줄 {n}개', markers: '충돌 표시가 남음', ended: '해결하지 못하고 끝남', cancelled: '중지됨' },
       abort_short: '중단',
       blocked: {
@@ -71,7 +72,7 @@ export default {
       companion_item: '{path} · 원래 {source}',
       abort_bound: '진행 중인 최종 승인 시도가 함께 종료됩니다.',
       unsupported: '이 화면에서 처리하지 않는 충돌 유형입니다.',
-      // flowgate.v02test.0042 — a Graph card result's merge conflict is handled in the card, not here.
+      // a Graph card result's merge conflict is handled in the card, not here.
       card_handled: '카드 결과 병합 충돌 — 카드에서 처리합니다',
       card_handled_desc: '이 충돌은 Git 탭이 아니라 그 카드의 ‘병합 · 충돌’ 탭에서 고릅니다.',
       open_card: '카드로 이동',
@@ -241,13 +242,13 @@ export default {
       force_cleanup_branch_mismatch: '반영 전용 작업공간에 다른 브랜치가 체크아웃돼 있어 강제 정리하지 않았습니다.',
       force_cleanup_unsupported_target: '공용 작업공간이라 강제 정리할 수 없습니다.',
     },
-    // flowgate.v02test.0052 0008 (#25): the dialog's two buttons never read the same — [돌아가기] closes it and the
+    // the dialog's two buttons never read the same — [돌아가기] closes it and the
     // other button names what it does ([병합 중단] …).
     confirm: {
       ok: '확인',
       cancel: '돌아가기',
     },
-    // flowgate.v02test.0052 0008 — the administrator's forced cleanup of a merge whose abort git refuses.
+    // the administrator's forced cleanup of a merge whose abort git refuses.
     force: {
       title: '작업공간을 강제로 정리할까요?',
       workspace: '반영 전용 작업공간 {workspace}을(를) {target} HEAD({head})로 되돌립니다.',
@@ -261,7 +262,7 @@ export default {
       action: '강제 정리',
       preview_failed: '강제 정리 내용을 읽지 못했습니다.',
     },
-    // flowgate.v02test.0052 0008 — administrators only: the open merges marked "정리 실패".
+    // administrators only: the open merges marked "정리 실패".
     abort_failures: {
       title: '정리 실패 {n}건',
       desc: '병합 중단을 git이 거부한 세션입니다. 관리자에게만 보입니다.',
@@ -275,7 +276,7 @@ export default {
       done_unchecked: '병합 세션 {id}({group})을(를) 닫았습니다. 이 그룹의 승인은 여기서 확인하지 못했습니다. 해당 Flow의 Git 탭에서 남은 승인이 있으면 [이 승인 취소]를 누르세요.',
       done_failed: '병합 세션 {id}({group})은(는) 닫았지만 이전 승인을 취소하지 못했습니다({code}). 해당 Flow의 Git 탭 [Git 작업 실패] 카드에서 [이 승인 취소]를 누르세요.',
     },
-    // flowgate.v02.0065 — Git 미연동 / 상태 조회 실패 / Git 연결 모달리스.
+    // Git 미연동 / 상태 조회 실패 / Git 연결 모달리스.
     unlinked: {
       heading: 'Git 미연동',
       connect: 'Git 연결',
@@ -303,7 +304,7 @@ export default {
       submitting: '연결 중…',
       required: '저장소 URL과 Base branch를 입력하세요.',
       invalid_url: '저장소 URL 형식을 확인하세요.',
-      // flowgate.v02.0065 T#2 — follow-up of a saved-but-not-prepared connection, request outcomes.
+      // follow-up of a saved-but-not-prepared connection, request outcomes.
       retry_provision: '저장소 준비 다시 시도',
       provisioning: '저장소 준비 중…',
       result: {
@@ -321,7 +322,7 @@ export default {
         config_failed: '기존 Git 설정을 불러오지 못했습니다. 값을 직접 입력하세요.',
       },
     },
-    // flowgate.v02.0066 T#6 — Group worktree 작업 영역(변경 파일·커밋), 비활성 사유, Center Diff.
+    // Group worktree 작업 영역(변경 파일·커밋), 비활성 사유, Center Diff.
     worktree: {
       loading: '작업 공간을 읽는 중…',
       read_failed: '작업 공간 상태를 읽지 못했습니다.',
@@ -329,7 +330,7 @@ export default {
       read_forbidden: '작업 공간을 볼 권한이 없습니다.',
       retry: '다시 시도',
       unavailable: '작업 공간 없음(정리된 그룹)',
-      // flowgate.v02.0067 T#1 — Git 탭 요약·진입 버튼과 Git 모달리스(탭·상태).
+      // Git 탭 요약·진입 버튼과 Git 모달리스(탭·상태).
       overview: {
         changed: '변경',
         staged: 'Stage',
@@ -445,7 +446,7 @@ export default {
         git_busy: '다른 Git 작업이 진행 중입니다. 잠시 후 다시 시도하세요.',
         invalid_state: '작업 공간 상태가 바뀌었습니다. 다시 읽었습니다.',
         ownership_unavailable: '관리 파일 판정 불가 — 지금은 처리할 수 없습니다.',
-        // flowgate.v02.0066 T#7 — 머지·후속 Push·Fetch.
+        // 머지·후속 Push·Fetch.
         merged: '{target}에 머지했습니다.',
         merged_pushed: '{target}에 머지하고 Push했습니다.',
         recovered: '앞서 머지된 결과를 기록했습니다({target}).',
@@ -493,7 +494,7 @@ export default {
       staged_protected: '커밋할 수 없는 보호 파일이 Stage됨 — 전체 해제 후 다시',
       no_message: '커밋 메시지 입력',
       no_provider: '기본 AI 미설정',
-      // flowgate.v02.0066 T#7 — 머지·후속 Push.
+      // 머지·후속 Push.
       merge_unread: '머지 판정을 읽지 못함',
       no_target: '머지 대상 없음',
       merge_unavailable: '지금은 머지할 수 없음',
@@ -518,7 +519,7 @@ export default {
     centerDiff: {
       reload: '다시 읽기',
       loading: '읽는 중…',
-      // flowgate.v02.0067 T#4 — Git 모달리스 `Diff` 탭 상세: 목록으로 · 파일 경로 · 비교 기준.
+      // Git 모달리스 `Diff` 탭 상세: 목록으로 · 파일 경로 · 비교 기준.
       back: '목록으로',
       path_label: '파일 경로',
       compare_label: '비교 기준',
@@ -539,7 +540,7 @@ export default {
         failed: 'Diff를 읽지 못했습니다. ({code})',
       },
     },
-    // flowgate.v02.0066 T#7 — Base 반영 아코디언(머지 대상·Fetch·머지 후 Push·상태/Diff·후속 Push).
+    // Base 반영 아코디언(머지 대상·Fetch·머지 후 Push·상태/Diff·후속 Push).
     apply: {
       summary: {
         merging: '머지 중',
@@ -585,7 +586,7 @@ export default {
       diff_title: '{target} 기준 변경 {n}개',
       diff_refreshing: '갱신 중…',
       diff_empty: '변경 없음',
-      // flowgate.v02.0067 T#4 — `Diff` 탭 목록의 검색과 페이지 이동.
+      // `Diff` 탭 목록의 검색과 페이지 이동.
       diff_search: '비교할 파일 검색',
       diff_range: '{from}–{to} / {n}',
       diff_prev: '이전',

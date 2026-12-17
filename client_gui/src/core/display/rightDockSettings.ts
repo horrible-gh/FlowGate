@@ -1,6 +1,6 @@
-// F163-5: reading and saving the right Dock's tab order and the tools out in a floating window — the two fields
+// reading and saving the right Dock's tab order and the tools out in a floating window — the two fields
 // `designer_right_tab_order` / `designer_right_tab_floating` of the logged-in person's GET / PATCH /api/v1/me/ui-settings
-// (F163-1 §4). What the screen uses is `rightDockTools` (shell/rightDockTools.ts); this file only fills and saves it.
+//What the screen uses is `rightDockTools` (shell/rightDockTools.ts), connected through `connectRightDockScreen`; this file only fills and saves it.
 //
 // Same rules as designerViewSettings.ts: a change is on screen at once and saved after; saves run one after another so a
 // quick run of drags reaches the server in order, and a value a newer change already replaced is not sent. A failed save
@@ -16,21 +16,12 @@
 // it there), so the callers do not save anything themselves. What this file puts on screen itself is not saved again.
 // Window › Reset window layout also calls `saveRightDockReset()`: an item already at its default on screen is saved
 // anyway while the server's value is not known, so a late read cannot bring the old value back.
-import { reactive, watch } from 'vue'
+import { reactive, watch, type WatchStopHandle } from 'vue'
 import { patchRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
-import {
-  RIGHT_TAB_FLOATING_DEFAULT,
-  RIGHT_TAB_ORDER_DEFAULT,
-  floatingFromField,
-  floatingToField,
-  orderFromField,
-  orderToField,
-  rightDockTools,
-} from '@/features/designer/shell/rightDockTools'
 import { readUiSettings } from './uiSettingsRead'
 
-/** The /me/ui-settings fields (the server's names, F163-1 §4). */
+/** The /me/ui-settings fields (the server's names). */
 export const RIGHT_TAB_ORDER_FIELD = 'designer_right_tab_order'
 export const RIGHT_TAB_FLOATING_FIELD = 'designer_right_tab_floating'
 
@@ -38,14 +29,35 @@ export const rightDockSettings = reactive({ loading: false, loaded: false, loadF
 
 type RightDockSettingsResponse = UiSettingsResponse & { unavailable?: unknown }
 
-type ItemKey = 'order' | 'floating'
+export type RightDockItem = 'order' | 'floating'
+type ItemKey = RightDockItem
 const ITEM_KEYS: readonly ItemKey[] = ['order', 'floating']
 const FIELDS: Readonly<Record<ItemKey, string>> = Object.freeze({ order: RIGHT_TAB_ORDER_FIELD, floating: RIGHT_TAB_FLOATING_FIELD })
 
+/** The screen state this file fills and saves, in the stored (field) forms. The Designer connects it. */
+export interface RightDockScreen {
+  /** The first value of an item. */
+  defaultOf(key: RightDockItem): string
+  /** A stored value in its normal form (against the rules = the default). */
+  normalize(key: RightDockItem, value: unknown): string
+  /** The value of an item on screen (read reactively: a change of it is a person's change). */
+  read(key: RightDockItem): string
+  /** Puts a value on screen. */
+  write(key: RightDockItem, value: string): void
+}
+
+let screen: RightDockScreen | null = null
+let stopWatching: WatchStopHandle[] = []
+
+function connected(): RightDockScreen {
+  if (!screen) throw new Error('rightDockSettings: no right Dock screen is connected')
+  return screen
+}
+
 // Values are kept in their stored (field) form, so two values compare as strings.
 const defaults = (): Record<ItemKey, string> => ({
-  order: orderToField(RIGHT_TAB_ORDER_DEFAULT),
-  floating: floatingToField(RIGHT_TAB_FLOATING_DEFAULT),
+  order: screen?.defaultOf('order') ?? '',
+  floating: screen?.defaultOf('floating') ?? '',
 })
 const zeros = (): Record<ItemKey, number> => ({ order: 0, floating: 0 })
 // The last values the server is known to hold (what a failed save goes back to): a save answer, or a read answer when no
@@ -72,18 +84,17 @@ let readCount = 0
 
 /** A stored value in its normal form (against the rules = the default). */
 function normalize(key: ItemKey, value: unknown): string {
-  return key === 'order' ? orderToField(orderFromField(value)) : floatingToField(floatingFromField(value))
+  return connected().normalize(key, value)
 }
 
 function valueOnScreen(key: ItemKey): string {
-  return key === 'order' ? orderToField(rightDockTools.order) : floatingToField(rightDockTools.floating)
+  return screen ? screen.read(key) : shown[key]
 }
 
 /** Puts a value on screen without saving it. */
 function putOnScreen(key: ItemKey, value: string): void {
   shown[key] = value
-  if (key === 'order') rightDockTools.order = orderFromField(value)
-  else rightDockTools.floating = floatingFromField(value)
+  screen?.write(key, value)
 }
 
 /** The value of one item in a settings body, or undefined when the body does not carry it (an older server). */
@@ -229,9 +240,18 @@ export function saveRightDockReset(): void {
   }
 }
 
-// `sync`: a value this file puts on screen is seen while `shown` already holds it, so it is never taken for a change.
-watch(() => orderToField(rightDockTools.order), () => onScreenChange('order'), { flush: 'sync' })
-watch(() => floatingToField(rightDockTools.floating), () => onScreenChange('floating'), { flush: 'sync' })
+/** Connects the screen state this file fills and saves (the Designer's `rightDockTools`); a later call replaces it. */
+export function connectRightDockScreen(next: RightDockScreen): void {
+  for (const stop of stopWatching) stop()
+  screen = next
+  const first = defaults()
+  for (const key of ITEM_KEYS) {
+    confirmed[key] = first[key]
+    shown[key] = next.read(key)
+  }
+  // `sync`: a value this file puts on screen is seen while `shown` already holds it, so it is never taken for a change.
+  stopWatching = ITEM_KEYS.map((key) => watch(() => next.read(key), () => onScreenChange(key), { flush: 'sync' }))
+}
 
 /** For tests: back to the state of a fresh page (the screen goes back to the defaults without a save). */
 export function resetRightDockSettingsForTest(): void {

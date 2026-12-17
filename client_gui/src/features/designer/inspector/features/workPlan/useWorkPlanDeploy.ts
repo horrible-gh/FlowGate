@@ -1,6 +1,6 @@
-// flowgate.v02.0074 T#5 — the 작업계획 card's deploy (D#1 §6.1 · §3.6.1 · §3.6.4; T#4 API, 0014-TR §2). The status read
+// the Work Plan card's deploy. The status read
 // (`GET …/work-plan/deploy`) is read through useInspectorResource with the plan's events (a save of the plan changes its
-// targets) and again after every deploy call. A click — [전개] or a [재전개 ▾] item — always starts with a new preview of
+// targets) and again after every deploy call. A click — [Expand] or a [Re-expand ▾] item — always starts with a new preview of
 // its mode at the status read's wp_revision_no:
 // - blockers: nothing runs, the first blocker is the one line;
 // - no change: nothing runs, 「변경 없음」;
@@ -23,6 +23,7 @@ import {
   type WorkPlanDeployStatus,
 } from '@/features/document'
 import type { InspectorTarget } from '../../inspectorTarget'
+import { injectFlowWritable } from '../../inspectorHost'
 import { useInspectorResource } from '../../useInspectorResource'
 import { WORK_PLAN_EVENTS, workPlanEventMatches } from './useWorkPlan'
 import {
@@ -74,6 +75,7 @@ export function useWorkPlanDeploy(target: () => InspectorTarget | null): WorkPla
     matches: workPlanEventMatches,
   })
 
+  const writable = injectFlowWritable()
   const busy = ref(false)
   const line = shallowRef<WorkPlanDeployLine | null>(null)
   const pendingCleanup = shallowRef<WorkPlanDeployPreview | null>(null)
@@ -107,6 +109,11 @@ export function useWorkPlanDeploy(target: () => InspectorTarget | null): WorkPla
   }
 
   async function execute(id: string, preview: WorkPlanDeployPreview, seq: number): Promise<void> {
+    // Not run unless the Flow's archive answer is "open" (waited for while it is read again).
+    const flowId = target()?.flowId
+    if (!flowId) return
+    const allowed = writable(flowId)
+    if (allowed !== true && (!(await allowed) || seq !== generation)) return
     const result = await workPlanDeployExecute(id, preview)
     if (seq !== generation) return
     line.value = result.noChange

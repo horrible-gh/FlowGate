@@ -3,12 +3,12 @@ account's first AI setup, saved and applied to the Flow it was asked from, in on
 
     POST /api/v1/flows/{flow_id}/ai-roles/first-setup   {"request_id": <text>, "roles": {instruction, execution, review}}
 
-- One Flow guard transaction: ① the account's three role values (P-1 value grammar and the account selection rules of
+- One Flow guard transaction: ① the account's three role values (value grammar and the account selection rules of
   ``account.parse_and_validate_save``) ② the setup completed marker (the account row, ``setup_completed_at`` set by its
   first INSERT only) ③ every AI-settings card of the Flow's current definition (the draft, else the latest revision;
   kinds with roles: run / test / WP — the cards an AI tab is attached to) gets each of its roles' value and marker
   (slot source ``first_setup``, set by the account), every applicable role, also one set before. A WP card has no
-  instruction role. The card's init row becomes ``initialized``, so the legacy fields and the pending fill of L-1 §2.4
+  instruction role. The card's init row becomes ``initialized``, so the legacy fields and the pending initialization
   are no longer read for these roles; the card's settings version moves once when anything changed.
 - Nothing else is written: no document, report, review history, review count / basis, instruction review, time limit,
   restart, instruction use, assignee, stage assignment, ``graph_node_settings`` value. Another Flow's cards are not

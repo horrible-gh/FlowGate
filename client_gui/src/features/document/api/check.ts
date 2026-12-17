@@ -18,7 +18,7 @@
 //                    { doc_id, comment: null, git_action? } -> { document?, git?, approval?, job? }
 //                    git_action only for a choice that changes Git (merge · merge_only); `wait`
 //                    and no choice approve without it, the server then leaves the slot waiting.
-// Not wrapped (the v0.1 screen keeps them, reached by ↗ 열기): creating the AC (final-approval —
+// Not wrapped (the v0.1 screen keeps them, reached by ↗ Open): creating the AC (final-approval —
 // an AC Node exists only once its document does), the time-machine reopen / restore an AC
 // rejection goes through (a step picker with a TR commit preview), the merge target picker
 // (`git_target_branch`, finalize-target) and the push / commit axes. Git work beyond the choice is

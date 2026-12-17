@@ -23,7 +23,7 @@ from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 from flowgate.flow.graph.engine.engine_router import read_ownership
 from flowgate.flow.graph.store import definition_store, run_store
 
-__all__ = ["node_running", "node_running_cause", "running_review_loop", "graph_owned", "project_of",
+__all__ = ["node_running", "node_running_cause", "test_run_active", "with_test_admission", "AdmissionBusy", "running_review_loop", "graph_owned", "project_of",
            "node_of_ai_run", "node_of_result", "open_node_of_token", "run_doc_type", "node_ai_run_active",
            "instruction_node_of_ai_run", "registered_instructions", "start_result_stage", "instruction_stage_failed",
            "attempt_of_ai_run", "attempt_owns", "attempt_hold", "active_run_id", "invalidated_documents", "ai_run_record",
@@ -49,9 +49,58 @@ def node_running(flow_id: str, node_key: str) -> bool:
     return node_running_cause(flow_id, node_key) is not None
 
 
+def test_run_active(flow_id: str, node_key: str) -> bool:
+    """A test run (``test_runs`` running / cancelling) of the card's scenario document; unreadable counts as one. Only
+    a caller holding the test run admission lock (``delivery.verify.runs.service._admission_lock``) gets a lasting answer."""
+    from flowgate.delivery.verify.repository import ts_runs  # noqa: PLC0415
+    from flowgate.flow.card.documents import repository as card_documents  # noqa: PLC0415
+
+    try:
+        docs = {row["doc_id"] for row in card_documents.rows(flow_id, [node_key])
+                if row.get("slot") == "scenario" and row.get("doc_id")}
+        return any(ts_runs.get_running_by_doc(doc_id) for doc_id in docs)
+    except Exception:  # noqa: BLE001 - fail closed, like the running lock
+        _log.warning("test run state not read flow=%s node=%s", flow_id, node_key, exc_info=True)
+        return True
+
+
+class AdmissionBusy(Exception):
+    """A test run kept the admission lock for the whole wait."""
+
+
+def with_test_admission(flow_id: str, body):
+    """``body`` in the Flow guard holding the test run admission lock, taken there without waiting (a human cascade
+    waits for it inside its guard); a held lock leaves the guard and tries again until the Flow lock wait ends."""
+    import time  # noqa: PLC0415
+
+    from flowgate.delivery.verify.runs.service import _admission_lock  # noqa: PLC0415
+    from flowgate.flow.graph.canvas.flow_guard import FLOW_LOCK_WAIT_SEC, with_flow_guard  # noqa: PLC0415
+
+    deadline = time.monotonic() + FLOW_LOCK_WAIT_SEC
+    while True:
+        held = []
+
+        def guarded():
+            if not held:
+                if not _admission_lock.acquire(blocking=False):
+                    raise AdmissionBusy()
+                held.append(True)
+            return body()
+
+        try:
+            return with_flow_guard(flow_id, guarded)          # the lock is let go after the guard commits
+        except AdmissionBusy:
+            if time.monotonic() >= deadline:
+                raise
+        finally:
+            if held:
+                _admission_lock.release()
+        time.sleep(0.2)
+
+
 def node_running_cause(flow_id: str, node_key: str) -> Optional[str]:
     """Read-only running judgement, in priority order: handoff, graph_exec:<id>,
-    group_lease:<id>, question_wait:<id> (v02test.0051 the earlier implementation: a loop parked for its questions),
+    group_lease:<id>, question_wait:<id> (a loop parked for its questions),
     review_loop:<id>, or None. Unknown ids use 'unknown'.
 
     R4 counts the document's latest loop on the current attempt (unknown attempts
@@ -77,7 +126,7 @@ def node_running_cause(flow_id: str, node_key: str) -> Optional[str]:
             from flowgate.flow.card.settings.wait import question_loop as question_loop_wait  # noqa: PLC0415
 
             if loop.get("run_id") and question_loop_wait.owns(loop["run_id"]):
-                # v02test.0051 the earlier implementation: parked for its questions — still locked, told apart from a working loop
+                # parked for its questions — still locked, told apart from a working loop
                 return "question_wait:" + loop["run_id"]
             return "review_loop:" + (loop.get("run_id") or "unknown")
     return None
@@ -276,7 +325,7 @@ def node_of_result(flow_id: str, doc_id: Optional[str]) -> Optional[dict]:
 def person_plan_reviewed(flow_id: str, node: dict) -> bool:
     """WP-4: ``node`` is a work plan card a person writes whose card reviews its result (review count not 0).
     (L-2): for an assigned attempt, its current result review assignment's author is not an
-    AI (any card kind). the earlier change the earlier implementation rework (rej_01M6DQW6YF0SCQ5D P1): a pre-feature attempt of any card a person
+    AI (any card kind). A pre-feature attempt of any card a person
     writes whose card has a result stage (run / test / plan: ``fields.after_result``) and reviews it — no longer the work
     plan alone, so a person's run / test result takes its card's review as the plan's does."""
     from flowgate.flow.card.settings import fields, repository  # noqa: PLC0415 — the card's own settings
@@ -415,7 +464,7 @@ def invalidated_documents(flow_id: str, node_key: str) -> set[str]:
     old = {d["doc_id"] for d in registered_documents(flow_id, tokens)}
     live = run_store.token_ids(run_row["run_id"], node_key)
     stale = old - {d["doc_id"] for d in registered_documents(flow_id, live)} if live and old else old
-    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, tokens, stale)      # F134
+    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, tokens, stale)
     from flowgate.flow.graph.time_machine.rejection_store import without_carried
     return without_carried(flow_id, node_key, stale)
 

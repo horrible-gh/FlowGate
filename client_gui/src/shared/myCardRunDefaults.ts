@@ -1,16 +1,17 @@
-// 내 카드 실행 시간 (flowgate.v02test.0123 F123-3): the load / save logic behind 설정 › 내 설정 › 카드 실행 시간, over
-// GET/PATCH /api/v1/me/card-run-defaults (the signed-in person only; F123-2 builds the server side). It follows
+// Personal card execution times: load/save logic behind the personal card execution settings, over
+// GET/PATCH /api/v1/me/card-run-defaults (the signed-in person only). It follows
 // ./myAiPreferences: the caller passes its own fetch / save (server calls stay in each feature's api module), a change is
 // shown at once and saved at once, the server's answer (same shape as GET) replaces it and a failure puts the previous
 // back. No module-wide state: each screen reads the server when it opens.
 //
-// The values a card takes, in order: the card's own value → the person running it: my value (`values`, null = not set)
-// → the system value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds.
+// These are the values written into a new card when it is created: my value (`values`, null = not set), else the system
+// value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds (the four times only).
+// The three counts (verify_max_runs, restart, review_count) take `choices` instead.
 import { ref, type Ref } from 'vue'
 
 export type CardRunDefaultsField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec' | 'code_case_timeout_sec'
 
-/** In screen order: 작업 카드 (실행 제한 시간 · 검증 1회 시간), then 테스트카드 (AI 판정 1회 시간 · 코드 케이스 시간 제한). */
+/** In screen order: work cards (execution timeout and per-verification timeout), then test cards (per-AI-judgment and per-code-case timeouts). */
 export const CARD_RUN_DEFAULTS_FIELDS: readonly CardRunDefaultsField[] = ['time_limit_sec', 'verify_run_sec', 'ai_judge_run_sec', 'code_case_timeout_sec']
 
 /** The system values the contract starts from (used only while the server has not answered). */
@@ -18,7 +19,7 @@ export const CARD_RUN_SYSTEM_DEFAULTS: Readonly<Record<CardRunDefaultsField, num
   time_limit_sec: 14400,
   verify_run_sec: 300,
   ai_judge_run_sec: 300,
-  code_case_timeout_sec: 300,
+  code_case_timeout_sec: 120,
 }
 
 /** The contract's ranges (the server's `ranges` win when it sends them). */
@@ -29,23 +30,41 @@ export const CARD_RUN_RANGES: Readonly<Record<CardRunDefaultsField, readonly [nu
   code_case_timeout_sec: [60, 1800],
 }
 
+/** The three counts a new card copies (the card settings' names). review_count / restart: 0 none, -1 until it passes / is done. */
+export type CardRunCountField = 'verify_max_runs' | 'restart' | 'review_count'
+export const CARD_RUN_COUNT_FIELDS: readonly CardRunCountField[] = ['verify_max_runs', 'restart', 'review_count']
+/** All seven values of GET/PATCH /me/card-run-defaults. */
+export type CardRunDefaultsKey = CardRunDefaultsField | CardRunCountField
+
+/** The card settings' defaults (used only while the server sends no counts). */
+export const CARD_RUN_COUNT_SYSTEM_DEFAULTS: Readonly<Record<CardRunCountField, number>> = {
+  verify_max_runs: 10,
+  restart: 3,
+  review_count: 1,
+}
+
 /** The body of GET/PATCH /me/card-run-defaults. */
 export interface MyCardRunDefaults {
-  values: Record<CardRunDefaultsField, number | null>
-  system: Record<CardRunDefaultsField, number>
-  effective: Record<CardRunDefaultsField, number>
+  values: Record<CardRunDefaultsKey, number | null>
+  system: Record<CardRunDefaultsKey, number>
+  effective: Record<CardRunDefaultsKey, number>
   ranges: Record<CardRunDefaultsField, readonly [number, number]>
+  choices: Record<CardRunCountField, readonly number[]>
+  /** The server sent the three counts (an older one sends the times only): the count rows can draw. */
+  counts: boolean
   clamped?: boolean
 }
 
-export type MyCardRunDefaultsPatch = Partial<Record<CardRunDefaultsField, number | null>>
+export type MyCardRunDefaultsPatch = Partial<Record<CardRunDefaultsKey, number | null>>
 
 const isSeconds = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 const record = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null)
+const integerList = (value: unknown): number[] => (Array.isArray(value) ? value.filter(isSeconds) : [])
 
 /**
  * The body as the screens use it, or null when it is not the contract's shape (an older server). `system` and
- * `effective` must carry every field; a missing range falls back to the contract's, a missing / odd value counts as not set.
+ * `effective` must carry every time; a missing range falls back to the contract's, a missing / odd value counts as not set.
+ * Counts missing from `system` / `effective` leave `counts` false (their slots hold the card settings' defaults).
  */
 export function toMyCardRunDefaults(raw: unknown): MyCardRunDefaults | null {
   const body = record(raw)
@@ -53,8 +72,20 @@ export function toMyCardRunDefaults(raw: unknown): MyCardRunDefaults | null {
   const system = record(body?.system)
   const effective = record(body?.effective)
   const ranges = record(body?.ranges) ?? {}
+  const choices = record(body?.choices) ?? {}
   if (!system || !effective) return null
-  const out: MyCardRunDefaults = { values: {} as MyCardRunDefaults['values'], system: {} as MyCardRunDefaults['system'], effective: {} as MyCardRunDefaults['effective'], ranges: {} as MyCardRunDefaults['ranges'] }
+  const out: MyCardRunDefaults = {
+    values: {} as MyCardRunDefaults['values'], system: {} as MyCardRunDefaults['system'], effective: {} as MyCardRunDefaults['effective'],
+    ranges: {} as MyCardRunDefaults['ranges'], choices: {} as MyCardRunDefaults['choices'],
+    counts: CARD_RUN_COUNT_FIELDS.every((field) => isSeconds(system[field]) && isSeconds(effective[field])),
+  }
+  for (const field of CARD_RUN_COUNT_FIELDS) {
+    const mine = values[field]
+    out.system[field] = out.counts ? system[field] as number : CARD_RUN_COUNT_SYSTEM_DEFAULTS[field]
+    out.effective[field] = out.counts ? effective[field] as number : CARD_RUN_COUNT_SYSTEM_DEFAULTS[field]
+    out.values[field] = out.counts && isSeconds(mine) ? mine : null
+    out.choices[field] = integerList(choices[field])
+  }
   for (const field of CARD_RUN_DEFAULTS_FIELDS) {
     const sys = system[field], eff = effective[field], mine = values[field], range = ranges[field]
     if (!isSeconds(sys) || !isSeconds(eff)) return null
@@ -75,6 +106,14 @@ export function cardRunClamp(prefs: MyCardRunDefaults, field: CardRunDefaultsFie
   return Math.min(high, Math.max(low, Math.round(seconds)))
 }
 
+export const isCardRunCountField = (field: string): field is CardRunCountField => (CARD_RUN_COUNT_FIELDS as readonly string[]).includes(field)
+
+/** A count the server takes: `restart` / `review_count` one of its choices, `verify_max_runs` any whole number of 1 or more. */
+export function cardRunCountAccepted(prefs: MyCardRunDefaults, field: CardRunCountField, value: number): boolean {
+  if (!Number.isSafeInteger(value)) return false
+  return field === 'verify_max_runs' ? value >= 1 : prefs.choices[field].includes(value)
+}
+
 export interface MyCardRunDefaultsOptions {
   fetch: () => Promise<unknown>
   save: (update: MyCardRunDefaultsPatch) => Promise<unknown>
@@ -88,10 +127,10 @@ export interface MyCardRunDefaultsControl {
   state: Ref<'loading' | 'ready' | 'error'>
   saving: Ref<boolean>
   load: () => Promise<void>
-  /** My value for one field; a value equal to the system one is saved as "not set" (null). */
-  set: (field: CardRunDefaultsField, seconds: number) => void
+  /** My value for one field (a time in seconds, or a count); a value equal to the system one is saved as "not set" (null). */
+  set: (field: CardRunDefaultsKey, value: number) => void
   /** Back to "not set": the system value applies again. */
-  reset: (field: CardRunDefaultsField) => void
+  reset: (field: CardRunDefaultsKey) => void
   /** Call from onBeforeUnmount: answers that arrive later are ignored. */
   dispose: () => void
 }
@@ -101,16 +140,25 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
   const state = ref<'loading' | 'ready' | 'error'>('loading')
   const saving = ref(false)
   let disposed = false
+  /** Saves started so far: a read that saw one start may hold values older than the screen. */
+  let saves = 0
+  /** A read answered while a save was out: read again once that save is answered. */
+  let reloadAfterSave = false
 
   async function load(): Promise<void> {
     if (!prefs.value) state.value = 'loading'
+    const savesAtStart = saves
     try {
       const data = toMyCardRunDefaults(await options.fetch())
       if (disposed) return
       if (!data) throw new Error('invalid')
-      // A change saved meanwhile is newer than this read.
-      if (!saving.value) prefs.value = data
       state.value = 'ready'
+      // A save is out: its answer may predate this read (e.g. the choices before my limit changed), so this read is
+      // not dropped for good: it is made again once the save is answered.
+      if (saving.value) { reloadAfterSave = true; return }
+      // A save started and was answered while this read was out: the read may predate it, read again.
+      if (saves !== savesAtStart) { void load(); return }
+      prefs.value = data
     } catch {
       if (!disposed && !prefs.value) state.value = 'error'
     }
@@ -121,6 +169,7 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
     if (!previous || saving.value) return
     prefs.value = shown
     saving.value = true
+    saves += 1
     try {
       const data = toMyCardRunDefaults(await options.save(update))
       if (!disposed && data) prefs.value = data
@@ -130,23 +179,28 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
       options.onSaveError?.(err)
     } finally {
       saving.value = false
+      if (reloadAfterSave && !disposed) {
+        reloadAfterSave = false
+        void load()
+      }
     }
   }
 
-  function shownWith(p: MyCardRunDefaults, field: CardRunDefaultsField, mine: number | null): MyCardRunDefaults {
+  function shownWith(p: MyCardRunDefaults, field: CardRunDefaultsKey, mine: number | null): MyCardRunDefaults {
     return { ...p, values: { ...p.values, [field]: mine }, effective: { ...p.effective, [field]: mine ?? p.system[field] } }
   }
 
-  function set(field: CardRunDefaultsField, seconds: number): void {
+  function set(field: CardRunDefaultsKey, given: number): void {
     const p = prefs.value
-    if (!p || saving.value || !Number.isFinite(seconds)) return
-    const value = cardRunClamp(p, field, seconds)
+    if (!p || saving.value || !Number.isFinite(given)) return
+    if (isCardRunCountField(field) && !cardRunCountAccepted(p, field, given)) return
+    const value = isCardRunCountField(field) ? given : cardRunClamp(p, field, given)
     const mine = value === p.system[field] ? null : value
     if (mine === p.values[field]) return
     void save({ [field]: mine }, shownWith(p, field, mine))
   }
 
-  function reset(field: CardRunDefaultsField): void {
+  function reset(field: CardRunDefaultsKey): void {
     const p = prefs.value
     if (!p || saving.value || p.values[field] === null) return
     void save({ [field]: null }, shownWith(p, field, null))

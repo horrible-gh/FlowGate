@@ -51,7 +51,7 @@ export function duplicateRefused(
   projectName: string,
   message = '',
 ): Reply {
-  return httpError(409, { detail: { code, field, project_id: projectId, project_name: projectName, message } })
+  return httpError(422, { detail: { code, field, archived: code === 'project_archived_conflict', project_id: projectId, project_name: projectName, message } })
 }
 
 /** Replies to GET /api/v1/projects in turn; the last one repeats. */

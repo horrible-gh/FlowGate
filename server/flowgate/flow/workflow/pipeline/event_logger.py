@@ -1,4 +1,4 @@
-"""Workflow event logging helper (D017 r1 §8-1, §8-2).
+"""Workflow event logging helper.
 
 Handles INSERT of events into the workflow_events table.
 Uses db.workflow_events.create() rather than direct DB manipulation.
@@ -11,7 +11,7 @@ from typing import Any
 from flowgate.flow.workflow.repository import workflow_events as db_events
 
 
-# ── Event type constants (D017 r1 §8-2) ──────────────────────────────────────
+# ── Event type constants ──────────────────────────────────────
 EVT_STATE_CHANGED = "state_changed"
 EVT_ACTION_TAKEN = "action_taken"
 EVT_COMMENT_ADDED = "comment_added"
@@ -41,7 +41,7 @@ EVT_CONTINUOUS_WORK_ENDED = "continuous_work_ended"
 #   terminal event yields a distinct "continuous work failed" alarm without reviving the 0118 per-step flood.
 #   See dashboard_service._NOTIFICATION_EVENT_TYPES.
 EVT_CONTINUOUS_WORK_FAILED = "continuous_work_failed"
-# EVT_TEST_RUN_REPAIR / EVT_TEST_RUN_REPAIR_EXHAUSTED — the earlier change: the
+# EVT_TEST_RUN_REPAIR / EVT_TEST_RUN_REPAIR_EXHAUSTED — the
 #   test-run auto-recovery loop (engine_recipe_service.handle_run_failure). When an unmanned chain's
 #   server-side test_run dies on an ENVIRONMENT failure (setup/tool/PATH — the test never ran), the
 #   system re-fires it up to MAX_REPAIR_ATTEMPTS with a fresh repair token instead of stopping. Each
@@ -557,7 +557,7 @@ def log_group_completion_candidate(
     group_id: str,
     incomplete_count: int,
 ) -> dict:
-    """Record an all-child-documents-complete notification event (D017 r1 §6)."""
+    """Record an all-child-documents-complete notification event."""
     return log_event(
         event_type=EVT_GROUP_COMPLETION_CANDIDATE,
         project_id=project_id,

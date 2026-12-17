@@ -1,7 +1,7 @@
 <template>
   <div class="gw-folder" data-test="git-folder" :data-folder="folder.folder" :data-open="folder.open ? 'true' : 'false'">
     <!-- On a phone or tablet the head is a <label> of its checkbox: its padding and the gap before the fold button press
-         the checkbox; the fold button keeps its own action (F91-17). Its children stay the checkbox and the fold button. -->
+         the checkbox; the fold button keeps its own action. Its children stay the checkbox and the fold button. -->
     <component :is="isDesktop ? 'div' : 'label'" class="gw-folder-head">
       <!-- v27 `gw-dir-select`: its own control, apart from the fold button; all / some / none of the
            folder's selectable files (folded or past the limit included). -->
@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 // one folder of a section: fold / unfold, its matching file count, the rows up
-// to the display limit and `N개 더 있음 · 더 보기` adding one page (0066 D#2 §3-6(2)).
+// to the display limit and `N more available · More` adding one page (0066 D#2 §3-6(2)).
 // plus the folder checkbox: checked when every selectable
 // file of the folder is, mixed when some are; a press checks them all, or clears them when all
 // were. Managed / protected files are never among them (isSelectable). It only selects: Stage and

@@ -24,7 +24,7 @@ export function designerBlockViolations(srcRoot: string, locale: string, message
 }
 
 export const CENTER_KEYS = [
-  'tabs_label', 'close_tab', 'graph_loading', 'graph_load_failed', 'retry', 'sample_data', 'canvas_label', 'node_kinds', 'node_states',
+  'tabs_label', 'close_tab', 'graph_loading', 'graph_load_failed', 'retry', 'canvas_label', 'node_kinds', 'node_states',
   'edge', 'card_states', 'approval',
 ]
 
@@ -98,7 +98,7 @@ export function inspectorKeyViolations(messages: Tree, tabs: readonly string[]):
     ...sameKeys('inspector.slot_state', inspector.slot_state, ['closed', 'in_progress', 'writing']),
     ...sameKeys('inspector.menu', inspector.menu, ['history']),
     ...sameKeys('inspector.run_settings', inspector.run_settings, [
-      'advanced', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs', 'duration', 'failed', 'restart', 'review_ai', 'review_basis', 'review_count',
+      'advanced', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs', 'auto_case_timeout_sec', 'duration', 'failed', 'restart', 'review_ai', 'review_basis', 'review_count',
       'run_ai', 'scenario_title', 'time_limit_sec', 'title', 'verify_max_runs', 'verify_run_sec', 'writer_ai',
     ]),
     ...absent('designer.shell', messages.designer.shell, ['bottom_label', 'bottom_parts']),

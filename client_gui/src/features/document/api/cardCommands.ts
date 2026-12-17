@@ -1,4 +1,4 @@
-// The command card (Graph node type `exec`, shown as 실행): the commands a person registers on a card and the record
+// The command card (Graph node type `exec`, shown as Run): the commands a person registers on a card and the record
 // of each time the server ran them. The card is for follow-up work after a task (copying or backing up files, moving
 // a built executable); its result feeds no self-check, review or approval. Every call takes a person's access token
 // only — an AI at work can neither register a command nor start a run.

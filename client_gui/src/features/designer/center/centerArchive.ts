@@ -13,6 +13,8 @@ export type CenterArchive = ReturnType<typeof createCenterArchive>
 
 export function createCenterArchive(deps: CenterArchiveDeps) {
   const archiveStates = reactive<Record<string, boolean | null>>({})
+  // What the buttons show: the last answered state, kept while a read goes again; a failed read locks it.
+  const archiveShown = reactive<Record<string, boolean | null>>({})
   const archiveReads = new Map<string, number>()
   // A: the archive read in flight per Flow (settles when it answered or failed), and how long a
   // run command under way waits for it.
@@ -24,6 +26,10 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
     return deps.readArchive !== undefined && archiveStates[flowId] !== false
   }
 
+  function isFlowShownReadOnly(flowId: string): boolean {
+    return deps.readArchive !== undefined && archiveShown[flowId] !== false
+  }
+
   function isFlowArchived(flowId: string): boolean | null {
     const archived = archiveStates[flowId]
     return typeof archived === 'boolean' ? archived : null
@@ -32,6 +38,7 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
   function setFlowArchived(flowId: string, archived: boolean | null) {
     archiveReads.delete(flowId) // an event/change wins over an older in-flight read
     archiveStates[flowId] = archived
+    archiveShown[flowId] = archived
   }
 
   function refreshFlowArchive(flowId: string) {
@@ -39,22 +46,25 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
     const pid = deps.projectId(flowId)
     const seq = ++archiveSeq
     archiveReads.set(flowId, seq)
-    // A known answer stays while it is read again (no flicker); the server refuses writes to an archived Flow.
-    if (typeof archiveStates[flowId] !== 'boolean') archiveStates[flowId] = null
+    if (archiveStates[flowId] !== true) archiveStates[flowId] = null
     const current = () => !deps.isDisposed() && deps.projectId(flowId) === pid && archiveReads.get(flowId) === seq
     const answered: Promise<void> = Promise.resolve().then(() => deps.readArchive!(flowId)).then(
-      (answer) => { if (current()) archiveStates[flowId] = typeof answer.archived === 'boolean' ? answer.archived : null },
-      // Fail closed: the tab stays readable, its changes locked; the next refresh retries.
-      () => { if (current()) archiveStates[flowId] = null },
+      (answer) => {
+        if (!current()) return
+        archiveStates[flowId] = typeof answer.archived === 'boolean' ? answer.archived : null
+        archiveShown[flowId] = archiveStates[flowId]
+      },
+      // Keep the tab readable and its changes locked; the next refresh retries.
+      () => { if (current()) archiveShown[flowId] = null },
     ).finally(() => { if (archiveWaits.get(flowId) === answered) archiveWaits.delete(flowId) })
     archiveWaits.set(flowId, answered)
   }
 
   /**
-   * A: a run click under way (the run control's `settle`) that finds the archive state unanswered (not read yet, or
-   * its read failed) waits for that answer instead of being dropped; a failed read is asked once more (the "next
-   * refresh" its failure waits for). True: it waited, ask the gates again. False: nothing to wait for. No answer within
-   * RUN_GATE_SETTLE_MS is the command's refusal
+   * A: a run click under way (the run control's `settle`) that finds the archive state unanswered —
+   * every Canvas read asks it again, the draft confirmation's re-read too — waits for that answer instead of being
+   * dropped; a failed read is asked once more (the "next refresh" its failure waits for). True: it waited, ask the gates
+   * again. False: nothing to wait for. No answer within RUN_GATE_SETTLE_MS is the command's refusal
    * (`flow_archive_unconfirmed`, the run toast says it), never a silent end. A click on a Flow whose archive state is
    * unanswered before any command stays refused as before (archiveReadOnly.0152).
    */
@@ -72,12 +82,30 @@ export function createCenterArchive(deps: CenterArchiveDeps) {
     })
   }
 
+  /**
+   * A write about to go. Shown open but being read again: it waits for that answer as a run does (settleRunGates).
+   * Not answered yet, failed or archived: refused at once. True only on a "not archived" answer.
+   */
+  async function whenFlowWritable(flowId: string): Promise<boolean> {
+    // A newer read may take over the one waited for: asked again a few times, as a run click is.
+    for (let attempt = 0; attempt < 3 && isFlowReadOnly(flowId) && !isFlowShownReadOnly(flowId); attempt++) {
+      try {
+        if (!(await settleRunGates(flowId))) break
+      } catch {
+        return false
+      }
+    }
+    return !isFlowReadOnly(flowId)
+  }
+
   return {
     /** The archive state per Flow (null: being read / not known). */
     states: archiveStates as Readonly<Record<string, boolean | null>>,
     /** The archive read in flight per Flow. */
     waits: archiveWaits as ReadonlyMap<string, Promise<void>>,
     isFlowReadOnly,
+    isFlowShownReadOnly,
+    whenFlowWritable,
     isFlowArchived,
     setFlowArchived,
     refreshFlowArchive,

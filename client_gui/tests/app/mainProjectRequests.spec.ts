@@ -1,5 +1,5 @@
 import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { eventSourceFake } from '@testkit/browser/eventSourceFake'
 import { apiFake } from '@testkit/network/apiFake'
 import {
@@ -15,6 +15,10 @@ import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
+// Pre-transform the lazily loaded screens before the timed app entries.
+beforeAll(async () => {
+  await Promise.all([import('@/features/designer'), import('@/features/settings/views/SettingsHubView.vue'), import('@/app/App.vue'), import('@/app/router/index')])
+}, 30_000)
 beforeEach(() => { scrollIntoViewCapture() })
 
 const $ = (selector: string) => document.querySelector(selector)
@@ -37,7 +41,7 @@ describe('/app/designer with a project of the workspace opened', () => {
     // Taskbar [Open project] lists the projects of the person in the project window.
     await waitUntil(() => $('[data-test="taskbar-pin"][data-pin="project"]') !== null)
     ;($('[data-test="taskbar-pin"][data-pin="project"]') as HTMLButtonElement).click()
-    await waitUntil(() => $(`[data-project-id="${ENTRY_PROJECT}"]`) !== null)
+    await waitUntil(() => $(`[data-project-id="${ENTRY_PROJECT}"] button.project-row-open`) !== null)
     // [New project] is drawn once the workspace answer is in; only the system administrator can use it.
     await waitUntil(() => $('[data-test="project-new"]') !== null)
     const newProjectEnabled = !($('[data-test="project-new"]') as HTMLButtonElement).disabled
@@ -90,12 +94,12 @@ describe('/app/designer with a project of the workspace opened', () => {
     expect(newProjectEnabled).toBe(role === 'system_admin')
     // Opening a project without a Flow must not show work-action refusals, whatever the role.
     expect(inProject.permissionNoteLines).toBe(0)
-    // The System card with its six pages is the system administrator's; nobody else gets it.
+    // The System card with its registered pages is the system administrator's; nobody else gets it.
     expect(router.currentRoute.value.name).toBe('settings')
     if (role === 'system_admin') {
       expect(cards).toContain('system')
       expect(cards).toContain('manage')
-      expect(systemTags).toHaveLength(6)
+      expect(systemTags).toEqual(['General', 'Access', 'Security keys', 'Logs · diagnostics', 'Voice input', 'AI work', 'Command runs', 'Environment variables · PATH', 'System agents'])
     } else {
       expect(cards).not.toContain('system')
     }

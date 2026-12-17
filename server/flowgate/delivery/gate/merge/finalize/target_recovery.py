@@ -96,7 +96,7 @@ def recover_interrupted_attempt(session: dict, reason: str) -> Optional[str]:
 def _recover_recovery_attempt(
     session: dict, ctx: MergeTargetContext, rec: dict, reason: str,
 ) -> Optional[str]:
-    """Restart table of the earlier implementation: local target lost M -> interrupted; no push ->
+    """Restart table: local target lost M -> interrupted; no push ->
     completed; push and origin has M (a crash right after the push) -> completed without
     pushing again; push and origin lacks M -> interrupted (M is never rewound); origin
     unreadable -> left open."""

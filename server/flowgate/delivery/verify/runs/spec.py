@@ -42,7 +42,7 @@ CATEGORIES = ("normal", "negative", "boundary", "regression")
 EXECUTION_MODES = ("automated", "ai", "manual", "external")
 STATUSES = ("PASS", "FAIL", "BLOCKED", "NOT_RUN")
 
-# ── Scenario-case shape (F81) ────────────────────────────────────────────────────
+# ── Scenario-case shape ────────────────────────────────────────────────────
 # A case is checked one of two ways: ``code`` (the server runs its command) or ``manual``
 # (someone checks it by hand and records the result). For a manual case ``checker`` says who
 # checks it. The four execution modes above are still read: a document or a stored result
@@ -81,7 +81,7 @@ MAX_JUNIT_BYTES = 5 * 1024 * 1024
 
 # Canonical field keys (grammar tokens, never translated — the same convention as ``cmd``)
 # in render order, plus the aliases a human or an AI may type.
-# ``content`` / ``check`` / ``checker`` are the F81 case fields. A case is written with them;
+# ``content`` / ``check`` / ``checker`` are the case fields. A case is written with them;
 # ``requirement`` / ``precondition`` / ``execution_mode`` are read from a document saved
 # before them and are not written again (their text is carried in ``content`` / ``check``).
 SPEC_FIELDS = (
@@ -89,11 +89,12 @@ SPEC_FIELDS = (
     "timeout_sec", "required", "category", "input", "check_points", "automation_ref",
     "test_assets",
 )
-# F81: a code case's own time limit in seconds (the card setting it replaces is gone).
-# A value outside the range is moved to the nearest edge; a case without one runs with
-# the default. A new case starts from the user's own default (``run_defaults``).
+# a code case's own time limit in seconds. A value outside the range is moved to the nearest
+# edge; a case without one runs with its test card's code run time (``auto_case_timeout_sec``),
+# else the runner's own default, else this system default (2 minutes). A new case starts from
+# the user's own default (``run_defaults``).
 CASE_TIMEOUT_RANGE = (60, 1800)
-CASE_TIMEOUT_DEFAULT = 300
+CASE_TIMEOUT_DEFAULT = 120
 # Read from an earlier document, never rendered.
 READ_ONLY_SPEC_FIELDS = ("requirement", "precondition", "execution_mode")
 # Optional fields rendered only when set, so a document without them round-trips unchanged.
@@ -460,7 +461,7 @@ def _build_case(case_id: str, title: str, values: dict, errors: list[dict]) -> d
         errors.append(_err("missing_field", f"{case_id}: title is required.",
                            case_id=case_id, field="title"))
     # A case that names its execution_mode and no check is an earlier case: it keeps the
-    # rules it was written under. Every other case is judged as an F81 case.
+    # rules it was written under. Every other case is judged as a case.
     earlier = "execution_mode" in values and "check" not in values
     for field in (REQUIRED_SPEC_FIELDS if earlier else REQUIRED_CASE_FIELDS):
         if not (values.get(field) or "").strip():
@@ -775,7 +776,7 @@ def _normalize_source_identity(raw: Any) -> dict:
         "bundle_id", "bundle_hash", "git_revision", "tree", "worktree", "branch",
         "runner", "runner_version", "tool", "tool_version", "executed_at", "ci_url",
         # Basis identity; bundle_sha256 is read only from v2 rows recorded before
-        # removed Source Bundle (stored results stay as written, the earlier implementation).
+        # removed Source Bundle (stored results stay as written).
         "kind", "basis_id", "content_fingerprint", "bundle_sha256", "exclusion_policy_version",
     )
     return {key: _clip(raw.get(key), 500) for key in keys if raw.get(key) not in (None, "")}
@@ -839,7 +840,7 @@ def normalize_results(raw_results: Any, *, submitted_by: str, now: str,
             continue
         raw_id = item.get("case_id")
         case_id = normalize_case_id(str(raw_id)) if raw_id not in (None, "") else ""
-        # F81: ``result`` (not_run / pass / fail / skip) is the case result as the case
+        # ``result`` (not_run / pass / fail / skip) is the case result as the case
         # window records it; it wins over ``status`` and a skip must say why.
         raw_result = item.get("result")
         skip_reason = _clip(item.get("skip_reason"), 500).strip()
@@ -944,6 +945,26 @@ def human_result_by(user_id: str, *, at: Optional[str] = None) -> dict:
     if at is not None:
         result["at"] = at
     return result
+
+
+def chat_caller(run: Optional[dict]) -> Optional[dict]:
+    """A run or result record made through a chat names the person who called that chat.
+
+    ``{"via": "chat", "id": <runner_id>, "name": <shown name>}`` for ``triggered_via == "chat"`` (the runner of such a
+    record is the chat's caller); None for every other path (the screen, a card AI, a server chain). The name comes
+    from the user record like a person's ``result_by``; without one the ID is shown instead.
+    """
+    if not run or run.get("triggered_via") != "chat":
+        return None
+    runner_id = str(run.get("runner_id") or "").strip()
+    name = human_result_by(runner_id).get("name") if runner_id else None
+    return {"via": "chat", "id": runner_id or None, "name": name or runner_id or None}
+
+
+def chat_caller_line(run: Optional[dict], template: str) -> list[str]:
+    """The report line naming the chat caller of ``run`` (``template`` holds ``{name}``); no line otherwise."""
+    caller = chat_caller(run)
+    return [template.format(name=caller["name"] or "-")] if caller else []
 
 
 def parse_junit_xml(xml_text: str, *, submitted_by: str, now: str,
@@ -1413,6 +1434,8 @@ _REPORT_STRINGS = {
         "footer": "*이 시험성적서는 결과 기록 {run_id} 로부터 FlowGate가 조립했다. 종합 판정은 문서 본문이 아니라 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
         "duration": "걸린 시간",
+        "chat": "> 경로: 채팅에서 ({name})",
+        "comment_by_chat": "— 채팅에서 ({name}) 저장",
     },
     "en": {
         "kind": "> Document: test report (per-Case-ID results of {ts} revision {revision})",
@@ -1435,6 +1458,8 @@ _REPORT_STRINGS = {
         "footer": "*FlowGate assembled this test report from result record {run_id}. The overall verdict is decided by the server record, not by this text.*",
         "yes": "required", "no": "optional",
         "duration": "Duration",
+        "chat": "> Through: chat ({name})",
+        "comment_by_chat": "— saved from chat ({name})",
     },
     "ja": {
         "kind": "> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)",
@@ -1457,12 +1482,14 @@ _REPORT_STRINGS = {
         "footer": "*この試験成績書は結果記録 {run_id} からFlowGateが組み立てた。総合判定は本文ではなくサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
         "duration": "所要時間",
+        "chat": "> 経路: チャットから ({name})",
+        "comment_by_chat": "— チャットから ({name}) 保存",
     },
 }
 
 
 def scenario_words(doc: dict, ts_name: Optional[str]) -> str:
-    """How a report names its scenario in a sentence. F134: by the card holding it (``ts_name``, e.g.
+    """How a report names its scenario in a sentence. By the card holding it (``ts_name``, e.g.
     ``F3-2(Checkout)'s scenario``) -- its reader knows cards, not document numbers, and a reviewer sent a report back
     for naming its scenario ``TS <doc_id>``. Without a numbered card: ``TS <doc_id>``, as before. The doc_id inside an
     API address is not a name and stays."""
@@ -1478,7 +1505,8 @@ def _cell(value: Any) -> str:
 def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: dict,
                            unmapped: list[dict], conflicts: list[dict], title: str,
                            locale: str = "ko", overall_comment: Optional[str] = None,
-                           ts_name: Optional[str] = None) -> str:
+                           ts_name: Optional[str] = None,
+                           overall_comment_by: Optional[dict] = None) -> str:
     s = _REPORT_STRINGS.get(locale) or _REPORT_STRINGS["ko"]
     overall = summary.get("overall") or "NOT_RUN"
     ts = scenario_words(doc, ts_name)
@@ -1487,6 +1515,8 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
         "",
         s["kind"].format(ts=ts, revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("finished_at") or run.get("created_at")),
+        # A record made through a chat says so, with the person who called the chat.
+        *chat_caller_line(run, s["chat"]),
         s["overall"].format(
             overall=overall, gate=s["gate_pass"] if overall == "PASS" else s["gate_block"]
         ),
@@ -1514,7 +1544,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
     lines.extend(["", s["evidence_heading"], ""])
     if any(str(item.get("value") or "").startswith("fg-attachment:")
            for row in rows for item in (row.get("evidence") or [])):
-        # F134: the files are listed by key only; the report says where they open (its reviewer rejected a report
+        # the files are listed by key only; the report says where they open (its reviewer rejected a report
         # whose evidence it could not open from the report)
         lines.extend([s["evidence_open"].format(ts=ts, doc_id=doc.get("doc_id")), ""])
     for row in rows:
@@ -1526,7 +1556,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
             detail.append(f"  - [{item.get('kind')}] {label}{_cell(item.get('value'))}")
         duration = row.get("duration_ms")
         if isinstance(duration, int) and not isinstance(duration, bool):
-            # F172-12: a Case the server ran, with its execution time -- the value and the words of its evidence
+            # a Case the server ran, with its execution time -- the value and the words of its evidence
             # summary (``…-exit.txt``, ``evidence.record_execution``). Written as an evidence line: the case table
             # keeps the columns the report window reads.
             detail.append(f"  - [structured] {s['duration']}: {duration} ms")
@@ -1560,6 +1590,10 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
     if overall_comment:
         heading = {"ko": "총평", "ja": "総評", "en": "Overall comment"}.get(locale, "총평")
         lines.extend(["", "## " + heading, "", str(overall_comment).strip()])
+        by = overall_comment_by if isinstance(overall_comment_by, dict) else {}
+        if by.get("via") == "chat":
+            # A comment saved from a chat names the person who called it, whatever record holds it.
+            lines.extend(["", s["comment_by_chat"].format(name=by.get("name") or by.get("id") or "-")])
     lines.extend(["", s["footer"].format(run_id=run.get("run_id")), ""])
     return "\n".join(lines)
 
@@ -1584,6 +1618,7 @@ _PENDING_STRINGS = {
         "reported": "{status} (이번 run 결과)",
         "footer": "*이 레포트는 시험 run {run_id} 접수 시 FlowGate가 만들었다. 종합 판정은 결과가 기록된 뒤 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
+        "chat": "> 경로: 채팅에서 ({name})",
     },
     "en": {
         "kind": "> Document: test report (per-Case-ID results of {ts} revision {revision})",
@@ -1600,6 +1635,7 @@ _PENDING_STRINGS = {
         "reported": "{status} (this run)",
         "footer": "*FlowGate opened this report when test run {run_id} was admitted. The overall verdict is decided by the server record once results are recorded.*",
         "yes": "required", "no": "optional",
+        "chat": "> Through: chat ({name})",
     },
     "ja": {
         "kind": "> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)",
@@ -1616,6 +1652,7 @@ _PENDING_STRINGS = {
         "reported": "{status} (今回のrun結果)",
         "footer": "*このレポートは試験run {run_id} の受付時にFlowGateが作成した。総合判定は結果記録後にサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
+        "chat": "> 経路: チャットから ({name})",
     },
 }
 
@@ -1644,6 +1681,7 @@ def render_pending_report_markdown(*, doc: dict, run: dict, cases: list[dict],
         "",
         s["kind"].format(ts=scenario_words(doc, ts_name), revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("created_at") or run.get("started_at")),
+        *chat_caller_line(run, s["chat"]),
         state_line.format(reason=reason or "-", done=len(reported), total=len(selected)),
         "",
         s["cases_heading"],

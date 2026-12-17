@@ -1,4 +1,4 @@
-"""F172-6: an edit-mode chat writes cases into the scenario line of a test card that has not started; the save stays a
+"""An edit-mode chat writes cases into the scenario line of a test card that has not started; the save stays a
 draft of the same line document and opens no review. A reading-mode chat is refused as before."""
 import pytest
 

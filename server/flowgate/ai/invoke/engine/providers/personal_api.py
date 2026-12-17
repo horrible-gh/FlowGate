@@ -1,4 +1,4 @@
-"""Personal local API execution (F130).
+"""Personal local API execution.
 
 A user's own API connection whose ``exec_location`` is ``local`` is called by this server,
 exactly like a system local API (same tool loop, document/source tools and failure
@@ -61,7 +61,7 @@ def provider_secret(provider: dict) -> Optional[str]:
 
 
 def complete_prompt(provider: dict, prompt: str, *, timeout: float, max_tokens: int, handle=None):
-    """One run-less prompt (chat title, policy assistant, 실행 확인). Returns a ProbeOutcome."""
+    """One run-less prompt (chat title, policy assistant, execution check). Returns a ProbeOutcome."""
     from flowgate.ai.invoke.engine import runtime as rt
     from flowgate.ai.invoke.engine.providers import api as provider_api
     from flowgate.infra.crypto.api_key import ApiKeyCryptoError

@@ -1,7 +1,7 @@
 """A person writes a card line that has no document.
 
 The document tab shows every line of a card; a line with no live document (its type was not registered when the
-card was placed, its document was cancelled or deleted) offers [작성]. Saving it makes the line's document through
+card was placed, its document was cancelled or deleted) offers [Create]. Saving it makes the line's document through
 the card's own creation path (``document_access.create_document``: numbered, filed and logged as a v0.1 related
 document, ``doc_created``) with the person's text after its front matter, and links the line to it:
 

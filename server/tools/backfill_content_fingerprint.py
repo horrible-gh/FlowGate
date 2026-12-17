@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Backfill body fingerprints into ``documents.meta`` (NR0003 §5.2 / §6).
+"""Backfill body fingerprints into ``documents.meta``.
 
 The inbox duplicate-body guard refuses a substantial new/edited body that is a
 clone of an existing document (the submission-layer contamination signature:

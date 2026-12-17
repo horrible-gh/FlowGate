@@ -9,8 +9,8 @@ card's history. This replaces the removed card approval's ``pending_documents`` 
                       the required outputs of the card of ``node`` other than its result ``result_doc_id`` that are not
                       complete yet — the instruction the card uses when it exists (submitted, or written and never
                       submitted) and is not approved. A line's untouched empty draft is no output, nor a document an ended
-                      attempt of the node left behind (``stale``, the earlier implementation).
-                      (rej_01M6DQW6YF0SCQ5D P2): when the card uses an instruction and no
+                      attempt of the node left behind (``stale``).
+                      When the card uses an instruction and no
                       live document of it exists — no instruction line, only its empty draft, only an ended attempt's
                       document — the instruction is missing and the card is not complete: ``MISSING + <type>`` is
                       answered (a required output with no document yet). Only a card that uses no separate instruction is
@@ -89,7 +89,7 @@ def _one_stage(flow_id: str, node: dict, result_doc_id: Optional[str], wanted: s
 def pending_outputs(flow_id: str, node: dict, result_doc_id: Optional[str]) -> list[str]:
     """``card_completion_ports.pending_outputs`` handler: the required outputs other than the result not complete yet —
     the live instruction documents the card uses that are not approved, or ``MISSING + <type>`` when the card uses an
-    instruction and none of it lives (the earlier change the earlier implementation rework P2: a missing, empty or stale required instruction
+    instruction and none of it lives (a missing, empty or stale required instruction
     never lets the result complete the card)."""
     if node.get("node_type") == "gate" or not node.get("node_key"):
         return []

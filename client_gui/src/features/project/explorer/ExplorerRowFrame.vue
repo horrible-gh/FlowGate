@@ -53,7 +53,7 @@ const props = defineProps<{
   /** aria-level: 1 = Project, 2 = Group, 3 = Flow. Also drives the indentation. */
   level: number
   label: string
-  /** The row's hover text when it says more than `label` (flowgate.v02test.0077: a Group's module key). */
+  /** The row's hover text when it says more than `label` (a Group's module key). */
   tooltip?: string
   expandable: boolean
   expanded: boolean

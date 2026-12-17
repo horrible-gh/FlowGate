@@ -1,11 +1,11 @@
 """Conversation (CH) turn serialization and parsing.
 
 Single source of truth for the chat turn wire format shared by the serializer
-(accumulation side) and the parser (render side), per the earlier implementation.0008. The body of
+(accumulation side) and the parser (render side). The body of
 a CH document IS the chat log: turns are appended in time order with the newest at
 the bottom, so a viewer renders the body top→down.
 
-Turn format (§6):
+Turn format:
 
     ## <speaker emoji+label> · <ISO8601>
     <body line 1>

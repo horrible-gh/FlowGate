@@ -28,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-// v02gui.0029 (0003-CH, mockup tfi2zm20 "Shared confirmation dialog"): drawn like the Designer's Group archive confirm — a badge above the
+// Drawn like the Designer's Group archive confirm — a badge above the
 // title (`icon`, else ⚠ for a danger confirm and ? for any other), the rounded pop surface and two wide buttons. Only
 // the look changed: the caller's words, the events, Escape and the focus order stay as they were.
 //

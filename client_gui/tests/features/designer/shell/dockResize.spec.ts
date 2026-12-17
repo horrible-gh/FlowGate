@@ -138,7 +138,7 @@ describe('Dock resize handles', () => {
     await dragHandle(wrapper, 'designer-right-resize', -50, 0)
     await dragHandle(wrapper, 'designer-bottom-resize', 0, -50)
     expect(wrapper.find('[data-test="project-explorer"]').exists()).toBe(true)
-    expect(tabNames(wrapper)).toEqual(['Canvas'])
+    expect(tabNames(wrapper)).toEqual(['F2Canvas'])
     // The Conversation is the tab shown first; the Palette tab is there and its part is made when the tab is first shown.
     expect(byTest(wrapper, 'designer-right-dock').find('[data-test="designer-right-pane-conversation"]').exists()).toBe(true)
     expect(byTest(wrapper, 'designer-right-dock').find('[data-tab="palette"]').exists()).toBe(true)

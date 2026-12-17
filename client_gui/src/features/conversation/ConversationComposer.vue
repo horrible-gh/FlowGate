@@ -4,7 +4,7 @@
        contract through the session; nothing here opens a dialog — settings, the
        menus and the manual-copy fallback are inline. the earlier change (v9): input and send on
        the first line; AI picker, source mode icons, settings (⚙) and the ⋯ menu (mention copy,
-       AI call) on the second. the earlier change the earlier implementation: `sourceLocked` turns the source mode icons off with the
+       AI call) on the second. `sourceLocked` turns the source mode icons off with the
        reason (the Flow's Graph run); nothing else changes. -->
   <form
     class="conv-compose"
@@ -35,10 +35,10 @@
       @dismiss-notice="attach.dismissNotice"
     />
 
-    <!-- Voice input: live partial text, "transcribing…" with 취소, and the last voice notice. -->
+    <!-- Voice input: live partial text, "transcribing…" with Cancel, and the last voice notice. -->
     <ComposerVoiceNotice :voice="voice" />
 
-    <!-- flowgate.v02test.0072: quick message buttons right above the input; ＋ 추가 / ✎ 편집 / right-click edit are
+    <!-- quick message buttons right above the input; ＋ Add / ✎ Edit / right-click edit are
          the row's own (only with project.settings.edit). -->
     <ComposerQuickMessages
       :items="quick.items.value"
@@ -55,7 +55,7 @@
     />
 
     <div class="conv-pill" :class="{ 'has-side-stop': sendWhileRunning && stopMode !== null, 'is-compact': compact }">
-      <!-- F91: a phone held sideways keeps one input line; the quick messages and the row below fold into this ⋯. -->
+      <!-- a phone held sideways keeps one input line; the quick messages and the row below fold into this ⋯. -->
       <button
         v-if="compact"
         type="button"
@@ -121,7 +121,7 @@
       </button>
     </div>
 
-    <!-- flowgate.v02gui.0007 A: a failed send says why on its own bubble (with "다시 시도") and in the timeline's error
+    <!-- a failed send says why on its own bubble (with "다시 시도") and in the timeline's error
          line; the composer no longer repeats it. -->
     <!-- while the chat's AI is still being read, send waits without any line under the input
          (the passing "checking" line was removed); if it could not be read, say why and offer a
@@ -239,7 +239,7 @@ const props = withDefaults(defineProps<{
   sourceLocked?: boolean
   providers: readonly ChatProvider[]
   selectedProviderId: string
-  /** my default AI; the AI picker lists it first (v02test.0096). Absent = none. */
+  /** my default AI; the AI picker lists it first. Absent = none. */
   defaultProviderId?: string | null
   providersStatus: string
   /**
@@ -330,7 +330,7 @@ watch(
   },
 )
 
-// ── flowgate.v02test.0072: quick messages — the row above the input and the text a send carries ──────────────
+// ── quick messages — the row above the input and the text a send carries ──────────────
 const quick = useQuickMessages({ projectId: () => props.projectId, userId: draftUserId })
 watch(() => [props.projectId, draftUserId()] as const, () => { void quick.load() }, { immediate: true })
 /** An on quick message lets an empty input be sent (the quick messages alone go out). */
@@ -381,7 +381,7 @@ function onInput(): void {
   autoGrow()
 }
 
-// ── the earlier change: message images — paste, drop, state of the attached ones ──────────────────────
+// ── message images — paste, drop, state of the attached ones ──────────────────────
 const canAttach = computed(() => !props.disabled && !props.readOnly && !props.sending)
 const dragging = ref(false)
 
@@ -406,7 +406,7 @@ function onPaste(event: ClipboardEvent): void {
 
 const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
 
-// 0074 TR0014: a file dragged over the input never goes to the browser — also while sending or when the input is
+// A file dragged over the input never goes to the browser — also while sending or when the input is
 // locked (the browser would open the image and leave the app). Then nothing is taken (dropEffect none). Drags
 // without `Files` (text, quick message order) keep their default.
 function onDragOver(event: DragEvent): void {
@@ -517,7 +517,7 @@ async function submit(): Promise<void> {
     pending.delete(send)
   }
   if (!ok) return
-  // accepted: the once (1회) buttons that went with it turn off; a failed send keeps them on.
+  // accepted: the once (Once) buttons that went with it turn off; a failed send keeps them on.
   quick.consume(quickSent)
   // The server linked the images to the message: they leave the composer (they are not deleted).
   if (imageIds.length) attach.sent(send.owners, imageIds)
@@ -535,7 +535,7 @@ async function submit(): Promise<void> {
   }
 }
 
-// F91: one input line on a phone held sideways; the rest opens with ⋯ and closes again when the phone turns back.
+// one input line on a phone held sideways; the rest opens with ⋯ and closes again when the phone turns back.
 const device = useDevice()
 const compact = computed(() => device.kind.value === 'phone-landscape')
 const toolsOpen = ref(false)
@@ -547,9 +547,9 @@ defineExpose({ focus: () => inputEl.value?.focus() })
 <style scoped src="./conversationComposer.css"></style>
 
 <style>
-/* F91: phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input; the PC
+/* phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input; the PC
    keeps the rules above. Unscoped so the composer's own child controls are reached. */
-/* F91-13: 44px input line; PC-like buttons with 44px touch areas (::before where the button already has an ::after). */
+/* 44px input line; PC-like buttons with 44px touch areas (::before where the button already has an ::after). */
 html[data-device]:not([data-device='desktop']) .conv-input {
   height: 44px;
   min-height: 44px;
@@ -660,7 +660,7 @@ html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn::befo
   inset: -7px; /* 1px border + 6px */
 }
 
-/* F91-10: the AI picker's icon button (composer below 420px); 32×32 like the other icon buttons. */
+/* the AI picker's icon button (composer below 420px); 32×32 like the other icon buttons. */
 @container (max-width: 419.98px) {
   html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
     width: 32px;

@@ -17,12 +17,12 @@ Policy (delegated the choice; the earlier implementation fixes it here):
     mechanism.
   * The cache is per process. With multiple workers, a revocation performed on
     worker A is invalidated immediately on A and expires within the TTL on the
-    others. This is the one accepted trade-off; see the task report.
+    others. This is the cross-worker consistency trade-off.
 
 Set FLOWGATE_AUTH_CACHE_TTL=0 to disable caching entirely (every lookup goes to
-the DB, i.e. the pre-0276 behaviour).
+the DB).
 
-The TTL-map mechanics live in utils/ttl_cache.py since 0282, so
+The TTL-map mechanics live in utils/ttl_cache.py, so
 db/meta_cache.py can reuse them without a db↔auth circular import; this module
 keeps the auth TTL policy and the invalidation hooks.
 """

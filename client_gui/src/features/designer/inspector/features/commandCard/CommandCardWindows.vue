@@ -1,8 +1,8 @@
 <template>
   <!-- The command card's detail windows (useCommandCardWindows), drawn by the Frame's windows host whatever is selected.
        `commands`: the card's list is added to and edited here — the list at the left ([＋ 커맨드 추가], one line per
-       command with what a failure does), the picked command's form at the right (커맨드 · 작업 폴더 · 시간 제한 ·
-       실패하면, ↑ ↓ 삭제), [되돌리기] · [저장] · [닫기] below. Nothing is saved until [저장]. No guidance text: field
+       command with what a failure does), the picked command's form at the right (Command · Work folder · Time limit ·
+       On failure, ↑ ↓ Delete), [Rewind] · [Save] · [Close] below. Nothing is saved until [Save]. No guidance text: field
        names and buttons only, an error in one line, the work folder's placeholder; why a control is locked is its hover.
        `runs`: the run records — the run is picked at the top (the newest first), [다시 실행] starts a new run that is
        added as a new record; each command shows its result, exit code and time, and a click unfolds the end of its
@@ -220,6 +220,7 @@ import {
   type CommandCardState,
 } from './useCommandCard'
 import { closeCommandCardWindow, commandCardWindows, resetCommandCardWindow, type CommandCardWindow } from './useCommandCardWindows'
+import { injectFlowWritable } from '../../inspectorHost'
 
 const props = defineProps<{
   target: InspectorTarget | null
@@ -229,6 +230,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.inspector.commandCard.${key}`
 
 const selectedCard = computed(() => commandCardOf(props.target))
+const writable = injectFlowWritable()
 const onFailureOptions = computed(() => [
   { value: 'stop', label: t(k('window.on_failure_stop')) },
   { value: 'continue', label: t(k('window.on_failure_continue')) },
@@ -334,7 +336,7 @@ async function save(win: CommandCardWindow): Promise<void> {
   }
   win.failure = null
   win.busy = true
-  const answer = await commandCardSave(win.card, win.drafts.map(commandFactsOf), win.baseVersion)
+  const answer = await commandCardSave(win.card, win.drafts.map(commandFactsOf), win.baseVersion, writable)
   win.busy = false
   if (answer.ok) {
     const keep = pickedIndex(win)
@@ -379,7 +381,7 @@ function toggle(win: CommandCardWindow, index: number): void {
 async function rerun(win: CommandCardWindow): Promise<void> {
   if (isRunning(win)) return
   win.failure = null
-  const answer = await commandCardStart(win.card)
+  const answer = await commandCardStart(win.card, writable)
   if (answer.ok) {
     win.runId = null
     win.unfolded = []

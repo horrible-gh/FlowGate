@@ -170,6 +170,25 @@ describe('fetchFlowAiActivity', () => {
     await expect(fetchFlowAiActivity('g', { conflictProgress: true })).resolves.toMatchObject({ active: false, conflictProgress: null })
   })
 
+  // Only conflict views request resolver status between successive runs.
+  it('asks for the continued conflict resolve only when asked', async () => {
+    const route = apiFake.on(
+      'GET /api/v1/ai-invoke/active',
+      apiFake.ok({ ok: true, active: true, status: 'running', run_id: 'r1', action_scope: 'resolve_conflict' }),
+      apiFake.ok({ ok: true, active: true, status: 'running', run_id: 'r1', action_scope: 'resolve_conflict' }),
+      apiFake.ok({ ok: true, active: true, status: 'running', run_id: 'r1', action_scope: 'resolve_conflict' }),
+    )
+    await fetchFlowAiActivity('g', { conflictResolve: true })
+    await fetchFlowAiActivity('g', { conflictProgress: true, conflictResolve: true })
+    await fetchFlowAiActivity('g')
+    await settle()
+    expect(route.requests.map((r) => r.query)).toEqual([
+      { group_id: 'g', conflict_resolve: '1' },
+      { group_id: 'g', conflict_progress: '1', conflict_resolve: '1' },
+      { group_id: 'g' },
+    ])
+  })
+
   it('normalizes errors for the Flow AI activity read', async () => {
     apiFake.on('GET /api/v1/ai-invoke/active', serverError())
     await expect(fetchFlowAiActivity('g')).rejects.toThrow('Failed to load the Flow AI activity.')

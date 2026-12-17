@@ -6,6 +6,7 @@ import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import type { AuthSession } from '@/features/settings/meApi'
 import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
+import { SettingsWindows } from '@/features/settings'
 import { elementSize } from '@testkit/browser/elementSize'
 import { locationFake } from '@testkit/browser/locationFake'
 import { apiFake } from '@testkit/network/apiFake'
@@ -35,6 +36,7 @@ async function openTaskbar() {
   elementSize(HTMLElement.prototype, { width: 1100 })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
   const wrapper: VueWrapper = mount(DesignerTaskbar, { global: { plugins: [i18n, router] }, attachTo: document.body })
+  mount(SettingsWindows, { global: { plugins: [i18n, router] }, attachTo: document.body })
   return { wrapper, router }
 }
 
@@ -75,8 +77,8 @@ describe('the Designer security window', () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const groups = wrapper.findAll('.menu-group-row')
-    expect(groups[1].findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['theme', 'agents', 'account', 'security'])
+    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
+    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
     expect(wrapper.get('[data-card="security"]').text()).toContain(i18n.global.t('gui.taskbar.security'))
     expect(wrapper.get('[data-card="security"]').attributes('data-card-state')).toBe('closed')
     // Nothing is read for the window until its card is pressed.
@@ -169,7 +171,8 @@ describe('the Designer security window', () => {
     clickAction('minimize')
     await flushPromises()
     expect(wrapper.findAll('.minimized-item')).toHaveLength(1)
-    expect(wrapper.get('.minimized-item').text()).toBe('□' + i18n.global.t('gui.taskbar.security_window'))
+    expect(wrapper.get('.minimized-item svg').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('.minimized-item').text()).toBe(String(i18n.global.t('gui.taskbar.security_window')))
     await openMenu(wrapper)
     expect(card().attributes('data-card-state')).toBe('minimized')
     expect(card().find('[data-test="menu-card-dot"]').exists()).toBe(true)

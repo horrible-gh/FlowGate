@@ -183,7 +183,7 @@ function resetForm(): void {
 }
 
 // Independent of the Project store's own request epoch (which only tracks
-// fetchProjects/createProject/closeDialog on the *parent* Project Dialog, the earlier implementation): this
+// fetchProjects/createProject/closeDialog on the *parent* Project Dialog): this
 // child Modal can itself be closed and reopened (a fresh create session) while a
 // previous submit from an earlier session is still in flight, since the store's
 // createProject() call already started is not cancelled by that. `generation` bumps on
@@ -271,7 +271,7 @@ function onIdChange(value: string): void {
 // *previous* name regardless of whether the id field happens to be touched right now --
 // otherwise a manual "제안" started while id was already touched leaves its ticket alive
 // across the name edit, and its stale response later applies the old name's slug to the
-// new name (and leaves the "제안" Button's loading state stuck, T#2 §9).
+// new name (and leaves the "Suggest" button's loading state stuck).
 watch(name, (value) => {
   cancelPendingSuggest()
   if (idTouched.value) return
@@ -349,7 +349,7 @@ async function handleSubmit(): Promise<void> {
     if (myGeneration !== generation.value) return
     // `created` is null only when this request was superseded at the store level by a
     // close/reopen of the *parent* Dialog or a newer fetch/create (store.ts's
-    // stale-response guard, the earlier implementation) -- in that case the session that now owns the
+    // stale-response guard) -- in that case the session that now owns the
     // Dialog has already moved on, so there is nothing left for this (stale) call to
     // report either.
     if (created) emit('created', created)

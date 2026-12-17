@@ -4,7 +4,7 @@
 // assigns to features/project. the plan the earlier implementation scoped it to three endpoints:
 // active project list, create, and identifier suggestion. the earlier change adds the
 // read-only project group tree (fetchProjectGroupTree) so the Designer and later v0.2 screens
-// share one tree request path instead of each growing one. the earlier change the earlier implementation adds the
+// share one tree request path instead of each growing one. This module adds the
 // read-only Flow file context the Designer File Explorer needs (project Git status, Flow
 // tree, Base-relative changes, one-file diff, AI activity) below. the earlier change widens the
 // Git status / AI activity normalization with the fields the Designer Git part reads and adds
@@ -32,6 +32,7 @@ import type {
   GroupTreeNode,
   GroupTreeNodeKind,
   Project,
+  ProjectMember,
   ProjectModule,
 } from './types'
 
@@ -172,7 +173,7 @@ export async function suggestProjectSlug(text: string): Promise<string | null> {
 interface RawGroupTreeNode {
   archived_at?: string | null
   flow_total?: number | null
-  /** flowgate.v02test.0077: a group (Flow) node's display number (`"F77"`), made by the server from the group id. */
+  /** a group (Flow) node's display number (`"F77"`), made by the server from the group id. */
   flow_label?: string | null
   id: string
   is_discarded?: boolean | null
@@ -242,4 +243,11 @@ export async function fetchProjectGroupTree(
     const { status, network } = normalizeApiError(error)
     throw Object.assign(new Error(serverDetailOf(error)), { status, network, cause: error })
   }
+}
+
+export async function fetchProjectMembers(projectId: string): Promise<ProjectMember[]> {
+  const response = await getRequest<Array<{ user_id: string; username: string | null }>>(
+    `/rbac/projects/${encodeURIComponent(projectId)}/members`,
+  )
+  return response.data.map((raw) => ({ userId: raw.user_id, username: raw.username ?? '' }))
 }

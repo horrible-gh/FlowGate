@@ -1,5 +1,5 @@
 <template>
-  <!-- Final container for the center work area. the earlier change: holds the Designer Center
+  <!-- Final container for the center work area. Holds the Designer Center
        (Flow Tabs + read-only Canvas); the tab strip and the Canvas scroll / pan themselves.
        with no work target the work area is an empty frame — no Flow
        tabs, no guide text, no Canvas (confirmed initial-state design). The Center session

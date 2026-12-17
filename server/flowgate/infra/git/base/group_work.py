@@ -347,11 +347,11 @@ def locked_group_ids(project_id: str) -> set[str]:
 # The extended lock judgment, the group row lock and the one change path that the
 # PATCH /groups/{id}/work-base route and the v0.1 existing-group root document both
 # use. ``group_work_base_locked`` / ``locked_group_ids`` above stay the ledger-only
-# batch judgment of ``GET /groups`` (§3.2.3).
+# batch judgment of ``GET /groups``.
 
 PROVISION_KIND = "worktree_provision"
 
-# §3.2.2, in this order wherever a list of them is reported.
+# Report lock evidence in this order.
 LOCK_EVIDENCE = ("ledger", "work_base_record", "provision_succeeded", "group_branch_exists")
 
 _EXPECTED_UNSET = object()
@@ -359,7 +359,7 @@ _GROUP_ROW_COLUMNS = "group_id, project_id, module, work_base_ref, updated_at"
 
 
 def lock_group_row(group_id: str) -> Optional[dict]:
-    """Lock ``group_id``'s ``groups`` row and read it; None when there is no row (§3.3.1).
+    """Lock ``group_id``'s ``groups`` row and read it; None when there is no row.
 
     The first statement of the caller's transaction, shared by the change path and the
     provision start recheck. PostgreSQL / MySQL: ``SELECT … FOR UPDATE`` waits for a
@@ -367,7 +367,7 @@ def lock_group_row(group_id: str) -> Optional[dict]:
     latest even under repeatable read. SQLite has no row lock: an UPDATE that changes no
     value (``updated_at`` included) takes the database write lock, then the row is read
     in the same transaction. Only DB work belongs in that transaction -- no Git, fetch,
-    file work or job registration (``job_store.create_or_get_job``, D 8.4).
+    file work or job registration (``job_store.create_or_get_job``).
     """
     if not in_transaction():
         raise RuntimeError("lock_group_row must run inside the transaction it locks for")
@@ -385,12 +385,12 @@ def lock_group_row(group_id: str) -> Optional[dict]:
 
 def _active_provision_jobs(group_id: str) -> list[dict]:
     """Non-terminal ``worktree_provision`` jobs of the group: pending, blocked,
-    retry_wait, running, freezing, recovery_required ... (§3.3.2)."""
+    retry_wait, running, freezing, recovery_required, and others."""
     return db_jobs.active_jobs_of_group(group_id, PROVISION_KIND)
 
 
 def _db_lock_evidence(group_id: str) -> list[str]:
-    """The §3.2.2 evidence a DB read can prove: ``ledger``, ``work_base_record``,
+    """The lock evidence a DB read can prove: ``ledger``, ``work_base_record``,
     ``provision_succeeded``. Not evidence: failed/cancelled provision jobs only, a
     provision-failure-only ledger row, a backfill row without ``work_base_sha``."""
     from flowgate.delivery.gate.merge import review as _gs
@@ -448,7 +448,7 @@ def _group_branch_exists(project_id: str, group: dict, base_root: Path) -> bool:
 
 
 def _lock_evidence(project_id: str, group: dict, base_root: Optional[Path]) -> list[str]:
-    """Every §3.2.2 evidence that applies; the branch is only read with a checkout."""
+    """All applicable lock evidence; the branch is only read with a checkout."""
     found = set(_db_lock_evidence(group["group_id"]))
     if base_root is not None and _group_branch_exists(project_id, group, base_root):
         found.add("group_branch_exists")
@@ -531,9 +531,9 @@ def _save_work_base_ref(group_id: str, stored: Optional[str], ref: str) -> int:
 
 
 def group_work_base_view(group_id: str) -> dict:
-    """The ``GET /groups/{id}/work-base`` read (§5.3) without ``can_edit``.
+    """The ``GET /groups/{id}/work-base`` read without ``can_edit``.
 
-    Display only: the final judgment is the change path's (§3.4). ``reason`` is the
+    Display only: the change path makes the final judgment. ``reason`` is the
     first of disposed / git_disabled / checkout_unavailable / history_locked /
     provision_busy that applies.
     """
@@ -570,7 +570,7 @@ def group_work_base_view(group_id: str) -> dict:
 
 
 # A provision job that settles (failed / cancelled) after the change's step-1 group
-# branch read may have created that branch first and left no DB evidence (§3.2.2):
+# branch read may have created that branch first and left no DB evidence:
 # the change then rolls back and runs steps 1→2 again, at most this many times.
 _CHANGE_ATTEMPTS = 3
 
@@ -598,14 +598,14 @@ def change_group_work_base_ref(
     expected=_EXPECTED_UNSET,
     project_id: Optional[str] = None,
 ) -> dict:
-    """The one change path of an existing group's stored work base (§3.4).
+    """The one change path of an existing group's stored work base.
 
     ``expected`` is the PATCH's ``expected_work_base_ref`` (None = stored NULL); the
     v0.1 root document path leaves it out and skips only that comparison. The order is
     fixed and is the error order:
 
     1. outside a transaction, read only: group (and ``project_id`` when given) →
-       disposed → Git enabled → base checkout → §3.2.2 lock (DB evidence + group
+       disposed → Git enabled → base checkout → lock evidence (DB evidence + group
        branch) → ``validate_group_work_base_ref``;
     2. one group row lock transaction: stored value → expected → DB lock evidence
        again → no active provision job → no provision job settled since the step-1

@@ -10,7 +10,7 @@
 //
 // a drag moves in whole steps of the density's move step (stepGroupMove) — one
 // offset for every dragged Node, so a dragged selection keeps its relative layout as well.
-// 0018-TR rework: the step is a lattice of Graph points — the dragged card lands on one of them, and the
+// the step is a lattice of Graph points — the dragged card lands on one of them, and the
 // Canvas dot grid (canvasDotGrid) draws exactly those points, so a dropped card sits on a dot.
 
 /** x, y = World translation in screen pixels, zoom = scale factor. */
@@ -29,7 +29,7 @@ export interface CanvasSize {
 export interface CanvasViewState {
   /** null = not shown yet: the Canvas fits all Nodes on first display. */
   viewport: CanvasViewport | null
-  /** flowgate.v02.0059 T#1: every selected Node, without repeats (several only in 선택 mode). */
+  /** every selected Node, without repeats (several only in Select mode). */
   selectedNodeIds: string[]
   /** The selected Node when exactly one is selected, else null (derived from selectedNodeIds). */
   selectedNodeId: string | null
@@ -65,7 +65,7 @@ export function setViewSelection(view: CanvasViewState, nodeIds: readonly string
  * (contract B): dropped positions of a dragged group, moved together just
  * enough that none is left of / above the Canvas origin — one offset for the whole group, so the
  * Nodes keep their relative layout. A single Node is clamped as before (each axis to 0 or more).
- * 0018-TR rework: with a move `step` the group is pushed in whole steps, so a card on the step lattice stays on it.
+ * with a move `step` the group is pushed in whole steps, so a card on the step lattice stays on it.
  */
 export function clampGroupToCanvas<T extends { readonly x: number; readonly y: number }>(
   items: readonly T[],
@@ -80,7 +80,7 @@ export function clampGroupToCanvas<T extends { readonly x: number; readonly y: n
 
 /**
  * dragged positions moved in whole steps of `step` (the density's move step,
- * top/designerTop.ts DENSITY_MOVE_STEP). 0018-TR rework: the anchor Node (the one under the pointer, else the
+ * top/designerTop.ts DENSITY_MOVE_STEP). The anchor Node (the one under the pointer, else the
  * first) goes to the step lattice point nearest to where it was dragged — the Graph points whose x and y are
  * whole steps, which the Canvas draws as its dots (canvasDotGrid) — rounded the same in both directions. Every
  * other dragged Node gets the anchor's offset from its own start, so the Nodes keep their relative layout.
@@ -107,10 +107,10 @@ function snapToStep(value: number, step: number): number {
   return steps === 0 ? 0 : Math.sign(value) * steps * step
 }
 
-/** 0018-TR rework: dots closer than this on screen (px) are drawn every second (fourth, ...) step instead. */
+/** dots closer than this on screen (px) are drawn every second (fourth, ...) step instead. */
 export const CANVAS_GRID_MIN_SCREEN_GAP = 4
 
-/** 0018-TR rework: the Canvas dot grid as drawn — `gap` in Graph units, `size` / `x` / `y` in screen pixels. */
+/** the Canvas dot grid as drawn — `gap` in Graph units, `size` / `x` / `y` in screen pixels. */
 export interface CanvasDotGrid {
   /** Graph distance between two dots: the move step (doubled while that is closer than the screen minimum). */
   readonly gap: number
@@ -122,7 +122,7 @@ export interface CanvasDotGrid {
 }
 
 /**
- * 0018-TR rework: the dot grid of a Viewport and a move step — one dot on every Graph point whose x and y are
+ * the dot grid of a Viewport and a move step — one dot on every Graph point whose x and y are
  * whole `gap`s, so it moves and scales with the Canvas (pan / zoom) and a card dropped on the step lattice sits
  * on a dot. `gap` is the step itself, or its double (quadruple, ...) only while the step would be drawn closer
  * than CANVAS_GRID_MIN_SCREEN_GAP pixels (far zoomed out), so every dot is still a lattice point. No step

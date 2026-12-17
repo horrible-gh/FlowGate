@@ -67,7 +67,7 @@ export default {
       command_auto: 'Composed',
       command_edited: 'Edited',
       command_custom: 'Manual',
-      // v02test.0108 F108-4: model setup card and the one-line command preview.
+      // model setup card and the one-line command preview.
       group_model: 'Model setup',
       command_preview: 'Command preview',
       command_edit: 'Edit manually',
@@ -93,7 +93,7 @@ export default {
       repeat_max: 'Max repeat count',
       title_ai: 'Title AI',
       title_ai_off: 'Off',
-      // v02test.0089: system values on the AI management screen, my own values in the My AI window.
+      // system values on the AI management screen, my own values in the My AI window.
       my_repeat_max_hint: 'My upper bound of repeat choices such as review / restart',
       my_repeat_reset: 'Default',
       title_ai_answered: 'Same AI that answered',
@@ -138,7 +138,7 @@ export default {
       count_split: 'System {system} · My AI {mine}',
       fallback_order_changed: 'The system fallback order was changed as well.',
       my_default: 'Set as my default AI',
-      // flowgate.v02test.0096 — 📌 pins an AI to the top of the AI picker (자주 쓰는 AI).
+      // 📌 pins an AI to the top of the AI picker (Frequently used AI).
       pin: 'Pin to frequent AI',
       unpin: 'Unpin',
       pin_aria: 'Pin {name}',

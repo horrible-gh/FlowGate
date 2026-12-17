@@ -34,14 +34,14 @@ def build_mention_from_token_rec(
     card_locale: Optional[str] = None,
     card_node: Optional[str] = None,
 ) -> Optional[str]:
-    """Generate an R018-enhanced prompt from token_rec + a document record.
+    """Generate a worker prompt from token_rec + a document record.
 
     token_rec fields: project, group_id, scratch_dir
     parent_doc fields: doc_id, type_code, seq, title, module, project_id
 
     group_id format: {project}-{module}-{group} (example: flowgate-server-0001)
-    group_recent_docs: recent document list in the group (up to 5). Omit section 4 when None.
-    ref_doc_ids: canonical ID list of additional reference documents (T358). No additions when None.
+    group_recent_docs: recent document list in the group (up to 5). Accepted for caller compatibility; not rendered.
+    ref_doc_ids: canonical ID list of additional reference documents. No additions when None.
     head_context_doc: the predecessor document the current step builds upon.
         When given and distinct from parent_doc, Section 1 'Document information' reflects it
         instead of the sequence-owning parent. parent_doc still drives target_id / prev_doc_id.

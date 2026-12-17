@@ -78,7 +78,7 @@ def pre_instruction(target: Target) -> tuple[Optional[str], Optional[dict]]:
 
 def instruction_mode(target: Target) -> Optional[str]:
     """Explicit instruction choice of an N / T card (its instruction step) or a D / P / L / DB card (its design
-    step: the 설계 지시 line); None leaves pre-existing card settings alone."""
+    step: the Design instruction line); None leaves pre-existing card settings alone."""
     step = target.instruction_step or {}
     mode = step.get("instruction_mode")
     return mode if target.doc_type in ("N", "T") + DESIGN_TYPES and mode in ("use", "omit") else None

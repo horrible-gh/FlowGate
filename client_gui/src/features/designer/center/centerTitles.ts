@@ -19,12 +19,14 @@ export interface CenterTitleDeps {
   readonly source: FlowGraphSource
   readyGraph(flowId: string): FlowGraph | null
   isFlowReadOnly(flowId: string): boolean
+  /** A write may go to the Flow (centerArchive: waits while it is read again). */
+  whenFlowWritable(flowId: string): Promise<boolean>
   isOpen(projectId: string, flowId: string): boolean
   isDisposed(): boolean
 }
 
 export function createCenterTitles(deps: CenterTitleDeps) {
-  const { state, source, readyGraph, isFlowReadOnly, isOpen } = deps
+  const { state, source, readyGraph, isFlowReadOnly, whenFlowWritable, isOpen } = deps
   // per open Flow, the title state each card shows (by node id) — the version order's base.
   const titleStates = new Map<string, Map<string, FlowGraphTitleState>>()
   const titlesOf = (flowId: string) => {
@@ -42,7 +44,10 @@ export function createCenterTitles(deps: CenterTitleDeps) {
 
   async function saveNodeTitle(flowId: string, nodeId: string, title: string): Promise<NodeTitleSaveOutcome> {
     const projectId = flowTabProject(state, flowId)
-    if (isFlowReadOnly(flowId) || projectId === null || !source.saveNodeTitle || !isOpen(projectId, flowId)) return { ok: false, code: null, message: '' }
+    if (projectId === null || !source.saveNodeTitle || !isOpen(projectId, flowId)) return { ok: false, code: null, message: '' }
+    if (isFlowReadOnly(flowId) && (!(await whenFlowWritable(flowId)) || deps.isDisposed() || !isOpen(projectId, flowId))) {
+      return { ok: false, code: null, message: '' }
+    }
     let answered: FlowGraphTitleState
     try {
       answered = await source.saveNodeTitle(projectId, flowId, nodeId, title)

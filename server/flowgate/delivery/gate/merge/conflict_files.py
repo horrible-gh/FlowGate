@@ -26,7 +26,7 @@ def _encode_eol(content: str, eol: str) -> bytes:
 _MERGE_FILE_MAX_CONFLICT_EXIT = 127
 
 
-# F161-2: how each session file conflicts, kept on the session. ``ours`` is the worktree's HEAD.
+# how each session file conflicts, kept on the session. ``ours`` is the worktree's HEAD.
 CONFLICT_KINDS_KEY = "conflict_kinds"
 DELETED_PATHS_KEY = "deleted_paths"
 KIND_BOTH, KIND_DELETED_OURS, KIND_DELETED_THEIRS = "both", "deleted_ours", "deleted_theirs"

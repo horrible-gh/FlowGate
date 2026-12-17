@@ -9,7 +9,7 @@
 // review·rejection history window per document, opened from the history button of a document line, cascaded apart
 // from the document windows so both stay visible.
 // (B4) — an exact window (`exact`): the document of that very id, as history — it never follows
-// the supersede chain and is read only (no "편집" / "본문 다시 입력" / "복구"). The 「전환 전 문서」 link opens the document an
+// the supersede chain and is read only (no "Edit" / "Re-enter body" / "Recover"). The 「Previous document」 link opens the document an
 // R↔B succession came from this way, so the old id is shown instead of the new document it was succeeded by. An exact
 // window is a window of its own (`id` = `exact:<docId>`): a usual open of the same document opens the usual window, and
 // an exact open never brings back a usual one. Its opener may put a part under the body (`aside`, e.g. the old
@@ -215,7 +215,7 @@ export function closeDocumentHistoryWindow(docId: string): void {
 }
 
 /**
- * Closes every window — document and history, and (flowgate.v02.0056 F2-2) every [작성] and AI call window with
+ * Closes every window — document and history, and every [Write] and AI call window with
  * the written lines and the followed runs (sign-out, tests).
  */
 export function closeAllDocumentWindows(): void {

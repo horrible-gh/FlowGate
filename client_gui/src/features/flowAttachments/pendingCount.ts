@@ -1,5 +1,5 @@
 // The waiting AI attachment requests of the open Flow, for the badge of the 📎 button in the chat input
-// (v02test.0074 card 1). It is the same number the Flow's attachment window shows in its "승인 대기 N건" band: the
+// (v02test.0074 card 1). It is the same number the Flow's attachment window shows in its "N awaiting approval" band: the
 // server's Flow-level count (`GET /attachment-requests/counts?flow_id=`, pending + approving over every chat and every
 // card of the Flow), not what one open chat happens to hold. So a chat switch never changes it, and a request made by
 // another chat or card of the Flow is in it.

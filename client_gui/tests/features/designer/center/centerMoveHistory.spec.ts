@@ -162,12 +162,13 @@ describe('Center session — moves in the Flow undo / redo', () => {
     center.undoEdit('f1')
     expect([at('doc:r'), at('gn_a'), at('gn_b')]).toEqual([[0, 0], [40, 320], [300, 380]])
     // Horizontal auto-layout of the documents projection: the unconnected draft cards first (B, A by label),
-    // then the free documents in a row below them; the fixed card stays.
+    // then the free documents in a row below them; the fixed card stays. The 108px card height plus
+    // 108px band gap gives 216px; vertical spacing is 108px plus the 84px flow gap.
     expect(center.autoLayout('f1', 'horizontal')).toBe(true)
-    expect([at('doc:r'), at('gn_a'), at('gn_b'), at('doc:fixed')]).toEqual([[0, 200], [260, 0], [0, 0], [900, 0]])
+    expect([at('doc:r'), at('gn_a'), at('gn_b'), at('doc:fixed')]).toEqual([[0, 216], [260, 0], [0, 0], [900, 0]])
     expect(center.autoLayout('f1', 'horizontal')).toBe(false)                // already laid out: no entry
     expect(center.autoLayout('f1', 'vertical')).toBe(true)
-    expect([at('gn_a'), at('gn_b')]).toEqual([[0, 176], [0, 0]])
+    expect([at('gn_a'), at('gn_b')]).toEqual([[0, 192], [0, 0]])
     center.undoEdit('f1')
     expect([at('gn_a'), at('gn_b')]).toEqual([[260, 0], [0, 0]])
     center.undoEdit('f1')

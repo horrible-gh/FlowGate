@@ -32,7 +32,7 @@ const NODE: CardSettingsFacts = {
 describe('card settings model: fields and values', () => {
   it('the fields of each kind are listed in the server order', () => {
     expect(CARD_SETTINGS_FIELDS.run).toEqual(['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'])
-    expect(CARD_SETTINGS_FIELDS.test).toEqual(['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
+    expect(CARD_SETTINGS_FIELDS.test).toEqual(['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
     expect(CARD_SETTINGS_FIELDS.plan).toContain('time_limit_sec')
     for (const kind of ['run', 'test', 'plan'] as const) expect(CARD_SETTINGS_FIELDS[kind] as readonly string[]).not.toEqual(expect.arrayContaining(['time_limit']))
   })
@@ -89,7 +89,7 @@ describe('card settings model: fields and values', () => {
     ['verify_run_sec', '1801', 1800],
     ['ai_judge_run_sec', '30', 60],
     ['ai_judge_run_sec', '2.5', undefined],
-    ['ai_judge_mode', 'fixed', 'fixed'],
+    ['auto_case_timeout_sec', '150', 150],
     ['restart', 'x', undefined],
     ['instruction', 'omit', 'omit'],
     ['instruction_ai', '', null],
@@ -142,8 +142,8 @@ describe('card settings model: options', () => {
     expect(cardSettingsChoiceOptions('verify_run_sec', [60, 120], 75)).toEqual([])
     expect(cardSettingsChoiceOptions('review_basis', ['type', 'last'], 'type').map((option) => option.key)).toEqual(['review_basis.type', 'review_basis.last'])
     expect(cardSettingsChoiceOptions('review_basis', ['type', 'last'], 'other').at(-1)).toEqual({ value: 'other', key: null, params: {}, label: 'other' })
-    expect(cardSettingsChoiceOptions('ai_judge_mode', null, 'case_count').map((option) => [option.value, option.key])).toEqual([['case_count', 'ai_judge_mode.case_count'], ['fixed', 'ai_judge_mode.fixed']])
-    expect(cardSettingsChoiceOptions('ai_judge_mode', ['case_count', 'fixed'], 'fixed').map((option) => option.value)).toEqual(['case_count', 'fixed'])
+    expect(cardSettingsChoiceOptions('auto_case_timeout_sec', null, 120)).toEqual([])
+    expect(cardSettingsChoiceOptions('ai_judge_run_sec', [60, 120], 150)).toEqual([])
     expect(cardSettingsChoiceOptions('restart', null, null)).toEqual([])
   })
 })

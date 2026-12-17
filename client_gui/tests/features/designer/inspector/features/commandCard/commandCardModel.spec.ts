@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { inspectorCardWorkReadOnly } from '@/features/designer/inspector/inspectorTarget'
 import {
   commandCardFailure,
   commandCardViewLocked,
@@ -97,6 +98,17 @@ describe('command card model', () => {
     expect(commandCardViewLocked({ readOnly: 'archived', editLock: null, viewsLatest: true })).toBe(true)
     expect(commandCardViewLocked({ readOnly: 'conflict', editLock: null, viewsLatest: true })).toBe(true)
     expect(commandCardViewLocked(null)).toBe(false)
+  })
+
+  it('locks exactly where the test card locks (inspectorCardWorkReadOnly)', () => {
+    for (const readOnly of [null, 'revision', 'archived', 'conflict'] as const) {
+      for (const editLock of [undefined, null, 'run', 'unknown', 'archived'] as const) {
+        for (const viewsLatest of [undefined, true, false]) {
+          const target = { readOnly, editLock, viewsLatest }
+          expect(commandCardViewLocked(target)).toBe(inspectorCardWorkReadOnly(target) !== null)
+        }
+      }
+    }
   })
 
   it('words the server note of a command that had no work folder to run in', () => {

@@ -137,7 +137,7 @@ def _reconcile_repush(run: _ReconcileRun, inputs) -> dict:
     if verdict == reconcile_plan.PUSH_LEASE_REJECTED:
         # The remote moved: the next cycle's decision handles it. No reset, no refreeze.
         return _reconcile_transient(run, inputs, reconcile_plan.OUT_PUSH_LEASE_REJECTED)
-    # Result unknown (timeout and the rest): the the earlier implementation evidence shape plus the stage.
+    # Result unknown (timeout and the rest): the earlier implementation evidence shape plus the stage.
     context["last_error"] = {
         "code": "push_remote_unknown", "returncode": push.returncode, "cause": cause,
         "detail": _reconcile_detail(push.stderr, secret),

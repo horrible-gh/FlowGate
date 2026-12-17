@@ -1,4 +1,4 @@
-"""Per-run document edit gate and cancel serialization (L#3 §2.7, §3.1).
+"""Per-run document edit gate and cancel serialization.
 
 Goal: once a cancel is announced no new save starts, and a save already past the gate
 runs to its end. ``enter`` checks ``closed`` and bumps ``inflight`` under one lock;
@@ -48,7 +48,7 @@ OPEN = "OPEN"
 
 
 def closed_runs_max() -> int:
-    """CLOSED_RUNS_MAX: referenced from ``flowgate.interaction.chat.session.commands`` (L#3 §1), never copied."""
+    """CLOSED_RUNS_MAX: referenced from ``flowgate.interaction.chat.session.commands``, never copied."""
     from flowgate.interaction.chat.session import commands
     return int(commands._CLOSED_RUNS_MAX)
 

@@ -1,6 +1,6 @@
 <template>
   <!-- the body spot of the document window: picks the view a document gets
-       (documentBodyView). the earlier implementation — the v0.1 DocumentBodyRouter's special branches moved here: a work plan
+       (documentBodyView). the v0.1 DocumentBodyRouter's special branches moved here: a work plan
        gets its plan table (WorkPlanBody, from the v0.1 WorkPlanEditor), a test scenario / test report its
        test view (TestDocumentBody, from the v0.1 one); every other document is the MD Viewer. A special
        view hands a document it cannot show its own way (a legacy test document, a failed read) to the MD

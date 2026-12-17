@@ -1,4 +1,4 @@
-"""Execution policy slots (execution policy set, the earlier implementation) — names only, no rules.
+"""Execution policy slots (execution policy set) — names only, no rules.
 
 No question of the design that a slot depends on has been answered, so every slot is
 ``undecided``: the validator reports the structures that need it as ``rule_undecided`` and
@@ -20,7 +20,7 @@ from typing import Any
 UNDECIDED = "undecided"
 UNDECIDED_IMPL_VERSION = "undecided.1"
 
-# the nine slot keys, in table order. the earlier change the earlier implementation: ``custom_node`` stays a slot (a run
+# the nine slot keys, in table order. ``custom_node`` stays a slot (a run
 # snapshots all nine) but no structure needs it: a Custom card is a plain document card.
 POLICY_KEYS = (
     "start_node", "edge_condition", "parallelism", "join", "report_pair",

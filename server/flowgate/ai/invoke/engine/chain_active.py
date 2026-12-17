@@ -137,6 +137,11 @@ def _open_q_doc_ids(group_id: str) -> list[str]:
     return _open_q_doc_ids_by_groups([group_id]).get(group_id, [])
 
 
+def _run_group_id(run: dict) -> str | None:
+    group_id = run.get("group_id")
+    return group_id if isinstance(group_id, str) else None
+
+
 def active_all(user_id: str) -> dict:
     """Global widget bootstrap: every live run the user started plus every
     chain the user paused — the refresh-proof source the miniplayer restores from."""
@@ -145,7 +150,9 @@ def active_all(user_id: str) -> dict:
     with _runs_lock:
         candidates = [
             run for run in _svc()._runs.values()
-            if run.get("issued_to") == user_id and run["status"] != "finished"
+            if run.get("issued_to") == user_id
+            and run.get("status") != "finished"
+            and not run.get("title_only")
         ]
     try:
         rows = db_paused.list_by_user(user_id)
@@ -153,7 +160,7 @@ def active_all(user_id: str) -> dict:
         logger.warning("paused-chain list failed for %s", user_id, exc_info=True)
         rows = []
     group_ids = list(dict.fromkeys(
-        [run["group_id"] for run in candidates]
+        [group_id for group_id in map(_run_group_id, candidates) if group_id is not None]
         + [row["group_id"] for row in rows]
     ))
     pending_q_by_group = _svc()._open_q_doc_ids_by_groups(group_ids)
@@ -163,11 +170,14 @@ def active_all(user_id: str) -> dict:
         try:
             status = diagnostics.get_status(
                 run["run_id"],
-                pending_q_doc_ids=pending_q_by_group.get(run["group_id"], []),
+                pending_q_doc_ids=pending_q_by_group.get(_run_group_id(run), []),
             )
+            status["doc_ref"] = run["doc_ref"]
         except HTTPException:
             continue  # finished/expired between the snapshot and the status read
-        status["doc_ref"] = run["doc_ref"]
+        except Exception:
+            logger.warning("active-all run skipped: %s", run.get("run_id"), exc_info=True)
+            continue
         runs.append(status)
 
     # A restart empties `_runs`, but a finished document-review loop is still a card: the
@@ -186,8 +196,11 @@ def active_all(user_id: str) -> dict:
     # finished-card retention this user chose -- the same the earlier implementation number the browser already
     # sweeps its in-memory copy of this very card with.
     from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
-    live_ids = {run["run_id"] for run in candidates}
-    current_groups = {run["group_id"] for run in candidates} | {row["group_id"] for row in rows}
+    live_ids = {run_id for run_id in (run.get("run_id") for run in candidates) if run_id is not None}
+    current_groups = (
+        {group_id for group_id in map(_run_group_id, candidates) if group_id is not None}
+        | {row["group_id"] for row in rows}
+    )
     try:
         stored_loop_rows = db_runs.list_review_loops_by_user(user_id)
     except Exception:
@@ -269,7 +282,7 @@ def active_all(user_id: str) -> dict:
             # [handover]: a chain the SYSTEM parked looks like one a person parked,
             # so the existing card and its [resume] button work unchanged — these four
             # fields only say which it was and why. A legacy row has no stop_kind: it predates
-            # system stops, so it can only have been a person (DB0008 §2.3).
+            # System stops, so it can only have been a person.
             "stop_kind": row.get("stop_kind") or "user",
             "stop_code": row.get("stop_code"),
             # and WHY, in words. A code cannot carry an exception string, and

@@ -36,7 +36,8 @@ async function mountPanelWithCards(overrides: Record<string, unknown> = {}) {
       baseDirty: { files: ['a.ts'], mergeInProgress: false, aiRun: false },
     }),
   })
-  const wrapper = await mountPanel(git, overrides)
+  // This suite seeds the server's permission block itself; do not replace it with the default developer reply.
+  const wrapper = await mountPanel(git, overrides, null)
   return { wrapper, git }
 }
 

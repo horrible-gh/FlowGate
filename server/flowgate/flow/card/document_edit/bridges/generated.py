@@ -224,8 +224,9 @@ def render_result(doc, run, cases, locale):
             locale=locale,
             overall_comment=meta.get("overall_comment"),
             ts_name=scenario_name(doc, locale),
+            overall_comment_by=meta.get("overall_comment_by"),
         )
-        # F172-3: a one-stage card's report lists the scenario changes since its stage started -- only the start of the
+        # A one-stage card's report lists the scenario changes since its stage started -- only the start of the
         # attempt this run belongs to (a run of another attempt, a two-stage one above all: no section)
         from flowgate.flow.card.documents.scenario_history import scenario_changes_section
         content += scenario_changes_section(doc, run, locale)

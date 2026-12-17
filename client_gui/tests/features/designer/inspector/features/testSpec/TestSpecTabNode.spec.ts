@@ -56,11 +56,11 @@ describe('test section — the Node changes', () => {
     expect(el(w, 'test-spec-run').exists()).toBe(false)
   })
 
-  it('a refusal belongs to its document: it is gone on another Node', async () => {
+  it('a refusal draws no sentence on its document nor on another Node', async () => {
     server.refuse('start', httpError(409, { error: 'failure_origin_pending' }))
     const w = await mountTab(tabTarget())
     await click(w, 'test-spec-run')
-    expect(el(w, 'test-spec-failure').exists()).toBe(true)
+    expect(el(w, 'test-spec-failure').exists()).toBe(false)
     await w.setProps({ target: otherTsTarget() })
     await settle(3)
     expect(el(w, 'test-spec-failure').exists()).toBe(false)

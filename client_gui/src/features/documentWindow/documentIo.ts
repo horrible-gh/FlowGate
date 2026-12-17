@@ -303,7 +303,7 @@ export interface DocumentIoUploadOptions {
   readonly context?: { readonly projectId: string | null; readonly groupId: string | null }
   /**
    * : the card coordinates of the button's line, handed by the caller that draws
-   * the group (no v1 save fallback). the earlier change: without them the upload targets the document by its doc_id; its
+   * the group (no v1 save fallback). Without them the upload targets the document by its doc_id; its
    * base read must say edit_path=non_card, else nothing is picked or saved (a card-held document needs its card).
    */
   readonly card?: DocumentEditTarget | null

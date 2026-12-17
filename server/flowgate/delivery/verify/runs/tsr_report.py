@@ -87,7 +87,7 @@ def _tsr_basis_section(meta: dict, locale: str) -> str:
         texts = _TSR_BASIS_VALIDITY.get(locale) or _TSR_BASIS_VALIDITY["ko"]
         text = texts.get(judged["state"], judged["state"])
         if not basis and judged["state"] == "valid":
-            # F134: no Basis and nothing to measure (a project without a source worktree) is "valid" only as "the
+            # no Basis and nothing to measure (a project without a source worktree) is "valid" only as "the
             # record stands"; the report must not claim it matches a source that does not exist.
             text = (_TSR_NO_SOURCE.get(locale) or _TSR_NO_SOURCE["ko"])
         reasons = judged.get("reasons") or []

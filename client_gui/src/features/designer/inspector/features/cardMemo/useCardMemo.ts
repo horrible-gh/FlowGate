@@ -2,9 +2,9 @@
 // when a stored card is the target (a `tmp_` card and a Node without a definition have none). No server event
 // announces a memo change, so every write follows its own answer at once and reads the list again.
 // A write keeps the card it was made for: a window may outlive the selection of its card.
-// flowgate.v02.0056 (0017-CH) — the memo windows belong to the header [메모] (useCardMemoWindows), the list to the
+// the memo windows belong to the header [메모] (useCardMemoWindows), the list to the
 // documents tab: a write from either is announced (`lastWrite`) and every list of that card follows it.
-import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, getCurrentInstance, inject, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import {
   cardMemoCreate,
   cardMemoDelete,
@@ -14,6 +14,7 @@ import {
   type CardMemo,
   type CardMemoInput,
 } from '@/features/document'
+import { INSPECTOR_HOST } from '../../inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import { useDocumentRefusals } from '../../openDocument'
 import { cardMemoFailure, cardMemoLockedReason, type CardMemoFailure } from './cardMemoModel'
@@ -65,7 +66,18 @@ function refused(card: CardMemoCard, error: unknown): CardMemoWrite<never> {
   return { ok: false, failure }
 }
 
-export async function cardMemoWriteCreate(card: CardMemoCard, input: CardMemoInput): Promise<CardMemoWrite<CardMemo>> {
+/** Whether a write to the card's Flow may go now (the host's archive check); absent = it goes. */
+export type CardMemoWritable = ((flowId: string) => boolean | Promise<boolean>) | undefined
+
+const ARCHIVED: CardMemoWrite<never> = { ok: false, failure: { field: null, key: 'archived', message: '', reread: false } }
+
+/** The Inspector host's archive check, inside a component (none outside one). */
+export function cardMemoWritable(): CardMemoWritable {
+  return (getCurrentInstance() ? inject(INSPECTOR_HOST, null) : null)?.flowWritable
+}
+
+export async function cardMemoWriteCreate(card: CardMemoCard, input: CardMemoInput, writable?: CardMemoWritable): Promise<CardMemoWrite<CardMemo>> {
+  if (writable && !(await writable(card.flowId))) return ARCHIVED
   try {
     const memo = await cardMemoCreate(card.flowId, card.nodeKey, input)
     lastWrite.value = { card, change: (list) => [...list.filter((item) => item.memoId !== memo.memoId), memo] }
@@ -75,7 +87,8 @@ export async function cardMemoWriteCreate(card: CardMemoCard, input: CardMemoInp
   }
 }
 
-export async function cardMemoWriteUpdate(card: CardMemoCard, memoId: string, input: CardMemoInput): Promise<CardMemoWrite<CardMemo>> {
+export async function cardMemoWriteUpdate(card: CardMemoCard, memoId: string, input: CardMemoInput, writable?: CardMemoWritable): Promise<CardMemoWrite<CardMemo>> {
+  if (writable && !(await writable(card.flowId))) return ARCHIVED
   try {
     const memo = await cardMemoUpdate(card.flowId, card.nodeKey, memoId, input)
     lastWrite.value = { card, change: (list) => list.map((item) => (item.memoId === memo.memoId ? memo : item)) }
@@ -85,7 +98,8 @@ export async function cardMemoWriteUpdate(card: CardMemoCard, memoId: string, in
   }
 }
 
-export async function cardMemoWriteRemove(card: CardMemoCard, memoId: string): Promise<CardMemoWrite<string>> {
+export async function cardMemoWriteRemove(card: CardMemoCard, memoId: string, writable?: CardMemoWritable): Promise<CardMemoWrite<string>> {
+  if (writable && !(await writable(card.flowId))) return ARCHIVED
   try {
     await cardMemoDelete(card.flowId, card.nodeKey, memoId)
     lastWrite.value = { card, change: (list) => list.filter((item) => item.memoId !== memoId) }
@@ -104,6 +118,7 @@ export function useCardMemo(target: () => InspectorTarget | null): CardMemoState
   // locks the memos' change and delete like a conflict view does (the reason text is the server's sentence, see the section).
   const refusals = useDocumentRefusals()
   const lockedReason = computed(() => cardMemoLockedReason(target()) ?? (refusals.update.value !== null ? 'locked.permission' : null))
+  const writable = cardMemoWritable()
   // Request order: only the latest read may set the list.
   let generation = 0
 
@@ -156,8 +171,8 @@ export function useCardMemo(target: () => InspectorTarget | null): CardMemoState
     readFailure,
     lockedReason,
     reload,
-    create: cardMemoWriteCreate,
-    update: cardMemoWriteUpdate,
-    remove: cardMemoWriteRemove,
+    create: (at, input) => cardMemoWriteCreate(at, input, writable),
+    update: (at, memoId, input) => cardMemoWriteUpdate(at, memoId, input, writable),
+    remove: (at, memoId) => cardMemoWriteRemove(at, memoId, writable),
   }
 }

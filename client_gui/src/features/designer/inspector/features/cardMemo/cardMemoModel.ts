@@ -138,6 +138,7 @@ export const CARD_MEMO_FAILURE_KEYS: readonly string[] = [
   'forbidden',
   'network',
   'other',
+  'archived',
 ]
 
 /**
@@ -146,7 +147,7 @@ export const CARD_MEMO_FAILURE_KEYS: readonly string[] = [
  * (NR): only a conflict view locks them. A confirmed (revision) view — a running Flow,
  * and a card a Time Machine rewind put back — keeps them writable: a memo is no document and changes no definition
  * (the server takes it whatever the run or view, refusing only a disposed Flow), and it is how a person tells the AI
- * that works the card again what to change. 0056 F2-2's revision lock is lifted by this decision.
+ * that works the card again what to change. The revision lock is lifted by this decision.
  */
 export function cardMemoLockedReason(target: Pick<InspectorTarget, 'readOnly'> | null): string | null {
   if (target?.readOnly === 'archived') return 'locked.archived'

@@ -51,7 +51,7 @@ def run_test(caller, path, body):
 
 
 def test_a_command_that_exits_cleanly_is_reported_as_working(client, probe_process):
-    # F143-5: exit 0 counts only with a model answer; with a prompt of the form, any output is that answer.
+    # Exit 0 counts only with a model answer; with a prompt of the form, any output is that answer.
     probe_process.finish(exit_code=0, stdout="hello")
 
     response = client.post("/api/v1/system/ai-settings/test-provider", json=cli_form(prompt="Say hello"))

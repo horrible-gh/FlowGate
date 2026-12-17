@@ -1,6 +1,6 @@
 """Global engine test-recipe registry + test-run auto-recovery.
 
-Design chain: the requirement → the design → the plan → the earlier implementation →  → the earlier implementation. Implements the L logic:
+Responsibilities:
   - engine normalization / identity, manual+system CRUD with the suppressed-tombstone model
   - the command help API surface (list / single-engine) workers read to author TS setup steps
   - auto-learning: a PASSED remote run's setup/run command is reflected into its engine's recipe
@@ -10,8 +10,8 @@ Design chain: the requirement → the design → the plan → the earlier implem
 
 Storage: db.engine_recipes (migration 057), GLOBAL scope. The recovery loop and repair tokens reuse
 existing tables (test_runs, tokens) with no schema change — attempt counts are derived from test_runs
-history (L §2-6). Every reflect/recovery entry point swallows its own errors: none may change a run
-verdict (L §5), matching the 0152 isolation principle.
+history. Every reflect/recovery entry point swallows its own errors: none may change a run
+verdict.
 """
 from __future__ import annotations
 from flowgate.ai.prompt import terminal_prompt
@@ -26,8 +26,8 @@ from flowgate.infra.db.connection import now_iso
 
 logger = logging.getLogger(__name__)
 
-# ── L §1 parameters (single source of truth) ─────────────────────────────────
-MAX_REPAIR_ATTEMPTS = 3          # per-doc infra-failure auto re-fire cap (0156.0002-CH user-confirmed)
+# ── Parameters (single source of truth) ─────────────────────────────────
+MAX_REPAIR_ATTEMPTS = 3          # per-doc infra-failure auto re-fire cap
 ENGINE_MAX_LEN = 50
 LABEL_MAX_LEN = 100
 SETUP_MAX_LEN = 1000
@@ -42,7 +42,7 @@ _WS_RE = re.compile(r"\s+")
 INFRA = "infra"
 CODE = "code"
 
-# L §2-5. Substrings that mark an environment/infra failure (test never got to run). Case-sensitive
+# Substrings that mark an environment/infra failure (test never got to run). Case-sensitive
 # except where the tool prints them; kept conservative — the default verdict is CODE, so a missed
 # infra pattern degrades safely to the (correct-for-code) rework chain, never a false auto-refire.
 _INFRA_PATTERNS = (
@@ -66,7 +66,7 @@ class EngineRecipeConflictError(ValueError):
 # ── normalization / helpers ──────────────────────────────────────────────────
 
 def normalize_engine(raw: str) -> str:
-    """L §2-1: trim, lowercase, collapse internal whitespace runs to a single space."""
+    """Trim, lowercase, collapse internal whitespace runs to a single space."""
     return _WS_RE.sub(" ", (raw or "").strip()).lower()
 
 
@@ -90,7 +90,7 @@ def _origin_of(actor: str) -> str:
 
 
 def _to_view(row: Optional[dict], *, used_by_project: Optional[bool] = None) -> Optional[dict]:
-    """P §item fields wire shape. `status` is internal (only active rows are exposed)."""
+    """Recipe item wire shape. `status` is internal (only active rows are exposed)."""
     if row is None:
         return None
     view = {
@@ -112,7 +112,7 @@ def _to_view(row: Optional[dict], *, used_by_project: Optional[bool] = None) -> 
     return view
 
 
-# ── help API (P §help list / single item) ───────────────────────────────────
+# ── help API ───────────────────────────────────
 
 def list_help(engine: Optional[str] = None) -> list[dict]:
     """Active recipes as views. With `engine`, exact-match single (empty list if none — never 404)."""
@@ -122,7 +122,7 @@ def list_help(engine: Optional[str] = None) -> list[dict]:
     return [_to_view(r) for r in db.list_active()]
 
 
-# ── management CRUD (P §create/update/deactivate; L §2-2) ───────────────────
+# ── management CRUD ───────────────────
 
 def create(engine_raw: str, label: str, setup: str, run_example: str, notes: str, actor: str) -> dict:
     engine = normalize_engine(engine_raw)
@@ -141,7 +141,7 @@ def create(engine_raw: str, label: str, setup: str, run_example: str, notes: str
     if existing is not None:
         if existing.get("status") == "active":
             raise EngineRecipeConflictError(f"active recipe already exists for engine: {engine}")
-        # suppressed → revive (L §2-2). last_success_* preserved (past success is a fact).
+        # suppressed → revive. last_success_* preserved (past success is a fact).
         revived = db.update_row(
             existing["id"],
             {**fields, "status": "active", "origin": _origin_of(actor), "updated_by": actor},
@@ -159,7 +159,7 @@ def create(engine_raw: str, label: str, setup: str, run_example: str, notes: str
 def patch(recipe_id: int, fields: dict, actor: str) -> Optional[dict]:
     """Update an ACTIVE row. Returns None (→404) for missing/suppressed.
 
-    `engine`, `origin`, `last_success_*` are not caller-editable (P §update) — attempting to change
+    `engine`, `origin`, `last_success_*` are not caller-editable — attempting to change
     engine is a 422. `updated_by` is stamped with the caller automatically.
     """
     row = db.get_by_id(recipe_id)
@@ -194,7 +194,7 @@ def suppress(recipe_id: int, actor: str) -> bool:
     return True
 
 
-# ── engine detection (auto-learn + repair, L §2-3) ────────────────────────────
+# ── engine detection (auto-learning and repair) ────────────────────────────
 
 _ENGINE_TAG_RE = re.compile(r"^engine:\s*(\S+)", re.MULTILINE)
 
@@ -220,10 +220,10 @@ def detect_engine(doc: dict, items: list[dict]) -> Optional[str]:
     return None
 
 
-# ── auto-learning from a PASSED run (L §2-4) ─────────────────────────────────
+# ── auto-learning from a PASSED run ─────────────────────────────────
 
 def reflect_from_passed_run(doc: dict, run: dict, items: list[dict]) -> None:
-    """Reflect a passed run's setup/run command into its engine recipe. Never raises (L §5)."""
+    """Reflect a passed run's setup/run command into its engine recipe. Never raises."""
     try:
         engine = detect_engine(doc, items)
         if engine is None:
@@ -238,21 +238,21 @@ def reflect_from_passed_run(doc: dict, run: dict, items: list[dict]) -> None:
         now = now_iso()
         row = db.find_by_engine(engine)           # includes suppressed
         if row is not None and row.get("status") == "suppressed":
-            return                                 # tombstone — respect it (L §2-4 ④)
+            return                                 # tombstone — respect it
         if row is not None:
             updates = {
                 "last_success_run_id": run_id,
                 "last_success_at": now,
                 "updated_by": "auto-learn",
             }
-            # setup too long → keep the existing recipe body, only record the success trace (L §5)
+            # setup too long → keep the existing recipe body, only record the success trace
             if setup and len(setup) <= SETUP_MAX_LEN:
                 updates["setup"] = setup
             if run_example and len(run_example) <= RUN_EXAMPLE_MAX_LEN:
                 updates["run_example"] = run_example
             db.update_row(row["id"], updates)
             return
-        # no recipe yet → create origin='auto' (L §2-4 ③)
+        # no recipe yet → create origin='auto'
         if db.count_active() >= MAX_RECIPES:
             logger.info("engine-recipe auto-register skipped (list full): %s", engine)
             return
@@ -267,7 +267,7 @@ def reflect_from_passed_run(doc: dict, run: dict, items: list[dict]) -> None:
         )
 
 
-# ── failure classification (L §2-5) ──────────────────────────────────────────
+# ── failure classification ──────────────────────────────────────────
 
 def classify_failure(run: dict, items: list[dict]) -> str:
     """Return INFRA (environment/tooling — test never ran) or CODE (a real RED). Default: CODE."""
@@ -287,7 +287,7 @@ def classify_failure(run: dict, items: list[dict]) -> str:
     # exit 127 (command not found) on any case
     if any((it.get("exit_code") == 127) for it in (items or [])):
         return INFRA
-    # "Permission denied" only counts as infra when it comes from a setup-stage step (L §2-5)
+    # "Permission denied" only counts as infra when it comes from a setup-stage step
     setup_logs = "\n".join(
         (it.get("output_tail") or "") for it in (items or []) if (it.get("kind") or "case") == "setup"
     )
@@ -301,10 +301,10 @@ def classify_failure(run: dict, items: list[dict]) -> str:
 
 
 def count_infra_attempts(doc_id: str) -> int:
-    """Consecutive INFRA failures since the last passed run (newest-first), L §2-6.
+    """Consecutive INFRA failures since the last passed run (newest-first).
 
     Fail-safe: any error deriving the count returns MAX_REPAIR_ATTEMPTS so the loop escalates
-    instead of re-firing forever (L §5).
+    instead of re-firing forever.
     """
     try:
         runs = db_test_runs.list_by_doc(doc_id)    # newest first
@@ -326,12 +326,12 @@ def count_infra_attempts(doc_id: str) -> int:
         return MAX_REPAIR_ATTEMPTS
 
 
-# ── TS-mention block (L §2-7 / P §TS authoring mention) ─────────────────────
+# ── TS-mention block ─────────────────────
 
 def build_engine_recipes_block(base_url: str) -> str:
     """Fixed English literal (locale-independent). Always emitted — even with zero recipes, so the
 
-    first help call is what teaches the registry (L §2-7). No per-language rules (0156.0002-CH).
+    first help call is what teaches the registry. No per-language rules.
     """
     base = (base_url or "").rstrip("/")
     return (
@@ -343,10 +343,10 @@ def build_engine_recipes_block(base_url: str) -> str:
     )
 
 
-# ── settings visualization (P §visualization) ───────────────────────────────
+# ── settings visualization ───────────────────────────────
 
 def _used_by_project(recipe: dict, project: str) -> bool:
-    """DB Q6: has this recipe's last_success_run_id run against a doc of this project?"""
+    """Has this recipe's last_success_run_id run against a doc of this project?"""
     run_id = recipe.get("last_success_run_id")
     if not run_id or not project:
         return False
@@ -365,14 +365,14 @@ def list_for_project_view(project: str) -> list[dict]:
     return [_to_view(r, used_by_project=_used_by_project(r, project)) for r in db.list_active()]
 
 
-# ── auto-recovery loop (L §2-6 / P §infra failure, relaunch, escalation) ────
+# ── auto-recovery loop ────
 
 def handle_run_failure(doc: dict, run: dict, items: list[dict]) -> str:
     """Classify a failed run; on an unmanned-chain infra failure re-fire it (or escalate at the cap).
 
     Gated exactly like _maybe_notify_chain_failure: only a run whose consumed test_run token carries a
     continuation target is an unmanned chain — a manned/UI run leaves a human watching, so the loop
-    stays out of its way. Never raises: any failure here must not touch the run verdict (L §5).
+    stays out of its way. Never raises: any failure here must not touch the run verdict.
 
     Returns one of: "repair" (re-fire delivered), "escalated" (cap hit, user notified), "code" (real
     RED — hand to the rework chain), "skip" (not an unmanned chain), "error". The caller suppresses the
@@ -386,7 +386,7 @@ def handle_run_failure(doc: dict, run: dict, items: list[dict]) -> str:
         if token_rec is None:
             return "skip"                          # manned / UI run — not an unmanned chain
         if classify_failure(run, items) != INFRA:
-            return "code"                          # a real RED → existing rework chain (L §2-6)
+            return "code"                          # a real RED → existing rework chain
         attempts = count_infra_attempts(doc_id)
         if attempts >= MAX_REPAIR_ATTEMPTS:
             _emit_escalation(doc, doc_id)

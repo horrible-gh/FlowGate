@@ -1,9 +1,8 @@
-// 자주 쓰는 AI (flowgate.v02test.0096 ①): the AI I pinned (📌) and the AI I used last, per signed-in person.
+// Frequent AI: the AI I pinned (📌) and the AI I used last, per signed-in person.
 //
 // Both lists are NEW values of their own. They never touch the AI list data (system AI, my AI, my order, my default
-// AI / the system default star): the AI 관리 list toggles a pin, the composer's AI picker reads both lists to build its
-// 자주 쓰는 AI section and records an AI as used when it is picked. The next card (④, ⚙ 설정 › AI 탭 "자주 쓰는 AI 고정
-// 관리") manages the same pins through this composable.
+// AI / the system default star): the AI management list toggles a pin, the composer's AI picker reads both lists to build its
+// frequent AI section and records an AI as used when it is picked. The settings dialog's AI tab manages the same pins through this composable.
 //
 // Storage: this browser's localStorage, one key per person. The personal stores the server has (/me/ai-preferences,
 // /me/ui-settings) are fixed columns, so a list there needs a schema change; a pin is a display preference that may
@@ -12,7 +11,7 @@
 import { computed, reactive, type ComputedRef } from 'vue'
 
 export const AI_FAVORITES_KEY_PREFIX = 'fg.ai_favorites.v1.'
-/** Recent AI shown in the 자주 쓰는 AI section. */
+/** Recent AI shown in the frequent AI section. */
 export const RECENT_SHOWN = 3
 /** Recent AI kept, so a few pinned / default ones can be skipped and three still remain. */
 export const RECENT_KEPT = 10
@@ -103,7 +102,7 @@ function listen(): void {
 }
 
 /**
- * The 자주 쓰는 AI order: my default AI, then the pinned AI (in pin order), then up to {@link RECENT_SHOWN} recent AI
+ * The frequent AI order: my default AI, then the pinned AI (in pin order), then up to {@link RECENT_SHOWN} recent AI
  * not already named — each id once and only ids the list offers (`available`, in any order).
  */
 export function frequentAiIds(input: {

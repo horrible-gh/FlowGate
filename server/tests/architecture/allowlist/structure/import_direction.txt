@@ -47,7 +47,7 @@ delivery/gate -> ai/invoke	15
 delivery/gate -> ai/prompt	1
 delivery/gate -> ai/providers	1
 delivery/gate -> ai/source	5
-delivery/gate -> flow/card	6
+delivery/gate -> flow/card	5
 delivery/gate -> flow/graph	45
 delivery/gate -> flow/workflow	3
 delivery/gate -> workspace/conversation	2
@@ -69,7 +69,7 @@ delivery/verify -> ai/source	2
 delivery/verify -> flow/card	8
 delivery/verify -> flow/graph	8
 delivery/verify -> flow/workflow	15
-delivery/verify -> workspace/document	16
+delivery/verify -> workspace/document	14
 delivery/verify -> workspace/project	4
 flow/card -> interaction/chat	2
 flow/graph -> card_commands	3

@@ -60,6 +60,24 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _getRetryCount?: number
   /** This call shows its own refusal: the common "no permission" box is not raised for its 403. */
   fgSuppressForbidden?: boolean
+  /** 401 answers that are this call's own refusal, not a session end: every 401 (`true`) or those whose `detail` is listed. */
+  fgBusinessUnauthorized?: BusinessUnauthorized
+}
+
+export type BusinessUnauthorized = true | readonly string[]
+
+/** Request config declaring which 401 answers the caller handles itself; they are handed back without a refresh. */
+export const businessUnauthorized = (codes: BusinessUnauthorized): AxiosRequestConfig => {
+  const config: AxiosRequestConfig & Pick<RetryableRequestConfig, 'fgBusinessUnauthorized'> = { fgBusinessUnauthorized: codes }
+  return config
+}
+
+const isBusinessUnauthorized = (config: RetryableRequestConfig, data: unknown): boolean => {
+  const declared = config.fgBusinessUnauthorized
+  if (declared === true) return true
+  if (!declared) return false
+  const detail = data && typeof data === 'object' ? (data as { detail?: unknown }).detail : undefined
+  return typeof detail === 'string' && declared.includes(detail)
 }
 
 export const getBaseUrl = (): string =>
@@ -173,7 +191,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 })
 
 /**
- * 0090 (F90-28): a read the person did not start — a timer or a pushed event refreshing something already on show
+ * A read the person did not start — a timer or a pushed event refreshing something already on show
  * (the designer bell's 5-second poll). It goes out like any other GET but is not reported as a request leaving, so it
  * does not start a permission round: the round is for "whatever the person does first after a change"
  * (shared/permissions/requestSignal.ts), and a timer firing is not something the person did. Without this, every poll
@@ -280,7 +298,7 @@ const ensureFreshToken = (): Promise<string> => {
   return refreshPromise
 }
 
-// --- the earlier change / the earlier implementation: proactive token refresh ----------------------------------------
+// --- proactive token refresh ----------------------------------------
 // The access-token lifetime is intentionally short on this deployment (operator .env, e.g.
 // 1 minute — deliberately NOT widened to 30m per the earlier implementation). A purely reactive 401→refresh loop
 // then means (a) every expiry surfaces at least one 401 in the browser console, and (b) the
@@ -481,8 +499,10 @@ export const localizeApiError = (error: AxiosError): AxiosError => {
   const record = data && typeof data === 'object' ? data as Record<string, any> : null
   const code = record?.error?.code ?? record?.code ?? record?.detail?.error?.code
   if (error.response?.status !== 423 && code !== 'GROUP_AI_RUN_LOCKED') return error
+  // An account lock is not a run lock: the sign-in page reads its unlock time from detail.
+  if (record?.detail?.code === 'account_locked') return error
 
-  // 0401 NR0003 SS3 cause 3 / T0004 task 4: "진행 중" is only true when the lease's OWN run
+  // The in-progress message is only true when the lease's OWN run
   // is still live. A lease left behind by a dead process gets a sentence that tells the
   // user what to do about it instead of asking them to wait for something that will never
   // finish. run_live is absent on any 423 this build doesn't recognize -- default to the
@@ -509,7 +529,7 @@ export const localizeApiError = (error: AxiosError): AxiosError => {
 // plus a missing/invalid refresh token — when /auth/me 401s and the retried refresh also
 // fails, before installAuthGuard's /login?next=/app/... logic gets a chance to run, so the
 // requested /app deep link is carried here as `next` (same allow-list as the guard and the
-// sign-in page, resolveSafeReturnPath). the earlier change: every other location goes to
+// sign-in page, resolveSafeReturnPath). Every other location goes to
 // plain /login (v0.1's '/' is now the same sign-in page, but /login says what it is).
 // @internal — exported for the refresh-failure redirect regression tests.
 export const buildRefreshFailureRedirect = (): string => {
@@ -532,10 +552,9 @@ export const isAuthRejection = (error: unknown): boolean => {
   return status === 401 || status === 403
 }
 
-// --- the earlier change B4: bounded retry of idempotent GETs ------------------------------
-// A dropped connection, a server restart or a gateway error used to surface at once as a failed
-// list ("채팅 목록을 불러오지 못했습니다", "새로고침에 실패했습니다") that stayed until the user
-// pressed [다시 시도]. GETs are re-sent a few times with a short exponential backoff. Only GET:
+// --- Bounded retry of idempotent GETs ------------------------------
+// A dropped connection, a server restart or a gateway error used to surface at once as a
+// list or refresh error that stayed until the user pressed retry. GETs are re-sent a few times with a short exponential backoff. Only GET:
 // writes are never re-sent here (a POST may have been applied; POST /auth/refresh in particular
 // would be reuse) — callers that need it resend with their own idempotency key. A timeout is
 // re-sent once only, since each attempt already waited the full path timeout. The re-sent request
@@ -659,7 +678,11 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    // T376-3: skip refresh during active logout to prevent token re-issue
+    if (isBusinessUnauthorized(originalRequest, error.response?.data)) {
+      return Promise.reject(error)
+    }
+
+    // Skip refresh during active logout to prevent token re-issue
     if (sessionStorage.getItem('fg_logout_in_progress')) {
       return Promise.reject(error)
     }
@@ -711,7 +734,7 @@ export const postRequest = async <T>(path: string, data: unknown, config?: Axios
 type InflightGet = { request: Promise<AxiosResponse<unknown>>; reported: boolean }
 const inflightGets = new Map<string, InflightGet>()
 
-// F135: a write (POST/PUT/PATCH/DELETE) that has settled may have changed what any GET still on the wire will
+// A write (POST/PUT/PATCH/DELETE) that has settled may have changed what any GET still on the wire will
 // answer. Such a GET can have been read by the server before the write committed — e.g. the workspace list the
 // permission round re-reads in the same tick as a DELETE — so a caller that re-reads after the write must not join
 // it. Called from the response interceptor for every settled non-GET call, success or failure. GETs already waiting
@@ -727,7 +750,7 @@ const getRequestKey = (path: string, params: Record<string, unknown>): string =>
   return keys.length ? `${path}?${JSON.stringify(params, keys)}` : path
 }
 
-// `config` (optional) carries per-request extras such as headers (the earlier change: the Canvas
+// `config` (optional) carries per-request extras such as headers (the Canvas
 // tab id header). It is not part of the dedupe key: a caller sends the same extras for the same GET.
 // `background: true` marks a read the person did not start (see BackgroundReadOption).
 export const getRequest = async <T>(
@@ -739,7 +762,7 @@ export const getRequest = async <T>(
   const background = config.background === true
   const inflight = inflightGets.get(key)
   if (inflight) {
-    // 0090 (F90-28): the person asks for a GET whose twin a background read (the bell's poll) already has on the
+    // The person asks for a GET whose twin a background read (the bell's poll) already has on the
     // wire. The answer is still shared, but the person's request must give the same signal it gives when it goes
     // out itself — prepareRequest never runs for it — so the permission round starts as it always did.
     if (!background && !inflight.reported) {
@@ -757,10 +780,10 @@ export const getRequest = async <T>(
 }
 
 /**
- * T376: Server logout API call.
+ * Server logout API call.
  * Calls POST /auth/logout with refresh_token in the request body.
  * Returns regardless of server response success/failure; on failure, handled with console.warn.
- * T376-3: Sets the fg_logout_in_progress flag to suppress automatic 401 refresh.
+ * Sets the fg_logout_in_progress flag to suppress automatic 401 refresh.
  */
 export const serverLogout = async (): Promise<void> => {
   sessionStorage.setItem('fg_logout_in_progress', '1')

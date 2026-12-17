@@ -1,4 +1,4 @@
-// v02.0032 — Conversation part models. A conversation of record is an existing CH
+// Conversation part models. A conversation of record is an existing CH
 // document whose body is a list of turns (v0.1 ConversationView, P0003 §0-2); the part keeps
 // those turns as they are and adds the frontend shapes it needs to show one timeline.
 
@@ -54,12 +54,12 @@ export interface ConversationTurn {
   basedOnSeq?: number | null
   staleSinceSeq?: number | null
   /**
-   * flowgate.v02test.0067 #2: the answer of a read chat that started while a card of the Flow ran — the files it read
-   * may have been in the middle of the card's change («카드 실행 중에 본 내용»). Only an AI turn carries it.
+   * the answer of a read chat that started while a card of the Flow ran — the files it read
+   * may have been in the middle of the card's change («Content seen during the card run»). Only an AI turn carries it.
    */
   observedDuringCardRun?: boolean
   /**
-   * v02test.0074: the `[name](fg-attachment:<key>)` links of the body with the current state of each file (server
+   * the `[name](fg-attachment:<key>)` links of the body with the current state of each file (server
    * `attachment_links`, one entry per key in first-seen order). Missing = the server did not say (a message not
    * stored yet).
    */
@@ -349,7 +349,77 @@ export const ATTACHMENT_REQUEST_BULK = 'fg.conversation.attachmentRequestBulk'
 export const ATTACHMENT_REQUEST_REFRESH = 'fg.conversation.attachmentRequestRefresh'
 
 /**
- * v02test.0074: what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
+ * one chat AI request to delete a test evidence file as the chat reads it (`GET /chat-activity` `evidence_deletes`).
+ * The same shape the container's evidence delete row takes.
+ */
+export interface ConversationEvidenceDeleteRequest {
+  readonly id: string
+  readonly status: string
+  readonly tsDocId: string | null
+  readonly cardName: string | null
+  readonly caseId: string | null
+  readonly attempt: number | null
+  readonly kind: string | null
+  readonly key: string | null
+  readonly filename: string
+  readonly size: number
+  readonly contentType: string | null
+  readonly preview: 'text' | 'image' | null
+  readonly inReport: boolean
+  readonly note: string | null
+  readonly providerName: string | null
+  readonly runId: string | null
+  readonly resultCode: string | null
+  readonly decidedBy: string | null
+  readonly decidedAt: string | null
+  readonly expiresAt: string | null
+  readonly createdAt: string | null
+}
+
+/** One run's evidence delete requests, placed by the server like the upload requests. */
+export interface ConversationEvidenceDeleteGroup {
+  readonly id: string
+  readonly runId: string | null
+  readonly anchorSeq: number | null
+  readonly anchorPosition: 'before' | 'after' | null
+  readonly anchorState: string | null
+  readonly createdAt: string | null
+  readonly pending: number
+  readonly requests: readonly ConversationEvidenceDeleteRequest[]
+  readonly bulk?: ConversationEvidenceDeleteBulk | null
+}
+
+/** The latest bulk delete / reject of a block as the server carries it out (null when there is none). */
+export interface ConversationEvidenceDeleteBulk {
+  readonly id: string
+  readonly decision: 'delete' | 'reject'
+  readonly running: boolean
+  readonly total: number
+  readonly processed: number
+  readonly done: number
+  readonly skipped: number
+  readonly failed: number
+}
+
+/** the evidence delete requests one run made, shown as one block below that run's AI message. */
+export interface EvidenceDeleteRequestActivity {
+  kind: 'evidence_deletes'
+  id: string
+  runId: string | null
+  createdAt: string | null
+  pending: number
+  requests: readonly ConversationEvidenceDeleteRequest[]
+  bulk?: ConversationEvidenceDeleteBulk | null
+  anchor?: ActivityAnchor | null
+}
+
+/** Provide/inject keys of the evidence delete row, its bulk bar and "read the activities again" (as for upload requests). */
+export const EVIDENCE_DELETE_REQUEST_ROW = 'fg.conversation.evidenceDeleteRequestRow'
+export const EVIDENCE_DELETE_REQUEST_BULK = 'fg.conversation.evidenceDeleteRequestBulk'
+export const EVIDENCE_DELETE_REQUEST_REFRESH = 'fg.conversation.evidenceDeleteRequestRefresh'
+
+/**
+ * what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
  * belongs to (downloads go to that Flow's attachment API) and the container's "show this file in the attachment window"
  * (`focusAttachment` prop; resolves false when the file or the window is not there). Without it a chip still draws;
  * its buttons report that the file could not be reached.
@@ -360,7 +430,7 @@ export interface AttachmentLinkContext {
 }
 export const ATTACHMENT_LINK_CONTEXT = 'fg.conversation.attachmentLinkContext'
 
-/** flowgate.v02test.0157 F157-4: the two card kinds the kind choice row switches between (requirement / bug). */
+/** the two card kinds the kind choice row switches between (requirement / bug). */
 export type KindChoiceKind = 'R' | 'B'
 
 /** Whether the row may be drawn for a start card now, and the kind that card has (null: not a requirement / bug). */
@@ -373,7 +443,7 @@ export interface KindChoiceGate {
 export type KindChoiceOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string }
 
 /**
- * flowgate.v02test.0157 F157-4: what the kind choice row needs from its container (the Designer hands it in through
+ * what the kind choice row needs from its container (the Designer hands it in through
  * the panel's `kindChoice` prop). `gate` decides — by the rule of the Inspector's 「요구사항 ▾」 badge — whether the row
  * of the card `docId` may be drawn now; `change` switches that card's kind only (its body stays as it is). Without a
  * host (a container that does not offer it) the marker is still hidden and no row is drawn.
@@ -392,9 +462,14 @@ export interface KindChoiceContext {
 export const KIND_CHOICE_CONTEXT = 'fg.conversation.kindChoiceContext'
 
 
-export type ConversationActivity = CommandRequestActivity | WorkChangeActivity | StatusActivity | AttachmentRequestActivity
+export type ConversationActivity =
+  | CommandRequestActivity
+  | WorkChangeActivity
+  | StatusActivity
+  | AttachmentRequestActivity
+  | EvidenceDeleteRequestActivity
 
-/** The activities TimelineActivity draws (attachment request blocks have their own component). */
+/** The activities TimelineActivity draws (attachment and evidence delete request blocks have their own components). */
 export type TimelineActivityEntry = CommandRequestActivity | WorkChangeActivity | StatusActivity
 
 /** The decisions the card offers (the wire also has `cancel`, not offered here — the design). */
@@ -432,7 +507,7 @@ export interface ChatDocSettingsPatch {
 export type SendAction = 'copy_mention' | 'invoke_ai' | 'none'
 /** 'checkpoint' = the chat's checkpoint decides what is sent (the last 5 turns without one). */
 export type ContextMode = 'recent' | 'all' | 'checkpoint' | 'checkpoint_recent'
-/** AI source access mode (the earlier change/0568, the earlier change): read / execute (commands only) / edit / edit once. */
+/** AI source access mode (the earlier change/0568): read / execute (commands only) / edit / edit once. */
 export type SourceAccessMode = 'read_only' | 'execute' | 'edit' | 'edit_once'
 /** How the AI's chat commands are approved (one value per user, not per chat): user approval (default) / always / refuse all. */
 export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
@@ -453,15 +528,15 @@ export interface ChatSettings {
   contextTurnsMin: number
   contextTurnsMax: number
   sourceAccessModes: SourceAccessMode[]
-  /** 명령 승인 — mine, saved through /me/chat-settings like send action. */
+  /** Command approval — mine, saved through /me/chat-settings like send action. */
   commandPolicy: CommandPolicy
   /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
   providerId?: string | null
 }
 
 /**
- * flowgate.v02test.0096 ④: my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
- * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI 관리). title_provider: 'auto' (the system rule), 'off',
+ * my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
+ * GET/PATCH /me/ai-preferences (the same API as AI management). title_provider: 'auto' (the system rule), 'off',
  * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
  */
 export interface MyAiPrefs {
@@ -525,7 +600,7 @@ export interface AiRunState {
   /** D: the applied read / edit access of a chat run; null when the server does not say. */
   sourceAccess?: ChatSourceAccess | null
   /**
-   * F107-14: the run's last message (다잉메세지) as its record keeps it — given only for a remote CLI run
+   * the run's last message (Dying message) as its record keeps it — given only for a remote CLI run
    * (the detail's `remote_cli` is true), whose last message stays on the run record. A server-local CLI run
    * and an API run (`api_turns_used` set, already a chat turn) never carry one. Absent when the server sent none.
    */

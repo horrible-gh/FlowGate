@@ -7,17 +7,60 @@ export default {
     security: 'Security · sessions',
     card_run: 'Card run time',
   },
-  // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (rows, the system value, the reset button).
+  // My Settings › Card run time (rows, the system value, the reset button).
   card_run: {
     run: 'Work card',
     test: 'Test card',
-    time_limit_sec: 'Run time limit',
-    verify_run_sec: 'Time per verification',
-    ai_judge_run_sec: 'Time per AI judgement',
-    code_case_timeout_sec: 'Code case time limit',
-    system: 'Default {value}',
+    time_limit_sec: 'Total time',
+    verify_run_sec: 'One self-check',
+    ai_judge_run_sec: 'One AI check',
+    code_case_timeout_sec: 'One code case',
+    // My card management window rows (Basic · Work tabs).
+    verify_max_runs: 'Self-checks',
+    restart: 'Restart on failure',
+    review_count: 'Result review',
+    repeat_max: 'Restart·review limit',
+    unavailable: 'Could not load',
+    count: { times: '{n} time(s)', none: 'None', until_done: 'Until done', until_pass: 'Until it passes', out_of_range: '{n} time(s) (over the limit)', custom: 'Custom' },
     changed: 'My value',
     reset: 'Back to default',
+    // The 「Apply to existing cards」 preview (POST /me/card-run-defaults/apply).
+    apply: {
+      title: 'Apply to existing cards',
+      scope: 'Scope',
+      scope_all: 'All values that came from my defaults',
+      scope_flow: 'Only the open Flow',
+      counts: '{flows} Flows · {cards} cards',
+      card: 'Card',
+      empty: 'No card to change.',
+      change: '{from} → {to}',
+      done: '{name} · done',
+      same_value: '{value} · same value',
+      skip: {
+        card_explicit: '{value} · set on the card, kept',
+        running: 'Running, skipped',
+        running_test: 'Running or test run, skipped',
+        time_machine: 'Time Machine is busy, skipped',
+        no_permission: 'No permission, skipped',
+        changed_since_preview: 'Changed since the preview, skipped',
+        other: 'Skipped',
+      },
+      summary: {
+        changed: '{values} values on {cards} cards will change.',
+        changed_done: '{values} values on {cards} cards will change ({done} done cards included).',
+        none: 'No value will change.',
+        skipped: 'Skipped: {list}.',
+        skip_card_explicit: '{n} set on the card',
+        skip_running: '{n} running',
+        skip_time_machine: '{n} in Time Machine',
+        skip_no_permission: '{n} without permission',
+        skip_changed_since_preview: '{n} changed since the preview',
+        own_cases: '{n} code cases with their own time do not change.',
+      },
+      flow_failed: 'Not applied: {error}',
+      apply: 'Apply',
+      applied: 'Changed {n} cards',
+    },
   },
   self: {
     access: {
@@ -111,6 +154,10 @@ export default {
       title: 'Attachment upload limit',
       label: 'Max size per file (MB)',
     },
+    flow_work: {
+      title: 'Work path',
+      label: 'Work folder',
+    },
     leave: {
       title: 'You have unsaved changes',
       unsaved: 'Leaving this screen discards your unsaved input.',
@@ -133,7 +180,7 @@ export default {
     git: 'Git',
     members: 'Members',
   },
-  // flowgate.v02.0076 T#5: Project lookup · 시스템 › 전체 프로젝트 (read only).
+  // Project lookup · System › All Projects (read only).
   projects: {
     refresh: 'Reload',
     picker: 'Project',

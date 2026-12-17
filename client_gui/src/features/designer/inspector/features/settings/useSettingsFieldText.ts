@@ -2,7 +2,7 @@ import type { ComputedRef } from 'vue'
 import { durationParts } from '../../parts/durationModel'
 import { AI_ADVANCED_FIELDS } from './cardRolesModel'
 import type { CardSettingsDurationField, CardSettingsField } from './cardSettingsModel'
-import { visibleReviewCountOptions } from './reviewCountModel'
+import { visibleReviewCountOptions } from '@shared/utils/reviewCountChoices'
 import type { SettingsOption } from './settingsModel'
 
 /** One field as the settings tab draws it. */
@@ -39,14 +39,14 @@ export function useSettingsFieldText(
     return isInstructionReview(field) ? t(`gui.inspector.ai.${field}`) : fieldLabel(field)
   }
 
-  /** flowgate.v02.0083 WP-4 — a WP card's 검수 횟수 says how a person's WP is reviewed (once per submission). */
+  /** a WP card's review count says how a person's WP is reviewed (once per submission). */
   function planHint(name: string): string | null {
     return kind.value === 'plan' && name === 'review_count' ? t(k('plan.review_count_hint')) : null
   }
 
   /**
    * a select's options on the AI tab. the earlier change B: the two review counts offer the
-   * server's choices up to its effective maximum (안 함 · 1 time … n times), without "until it passes" (-1); a stored value
+   * server's choices up to its effective maximum (Off · 1 time … n times), without "until it passes" (-1); a stored value
    * outside them stays shown so nothing is changed by opening the card.
    */
   function optionsOf(field: CardSettingsField) {
@@ -57,7 +57,7 @@ export function useSettingsFieldText(
   }
 
   /**
-   * Why the field is off (its label's tooltip), or the WP card's 검수 횟수 tooltip. flowgate.v02gui.0029 (0003-CH): what
+   * Why the field is off (its label's tooltip), or the WP card's review count tooltip. What
    * when the review limit is exhausted does (for the chosen value) and that instruction review follows it are their labels' tooltips — never a line
    * drawn in the ⚙ window.
    */
@@ -69,9 +69,8 @@ export function useSettingsFieldText(
     if (field === 'verify_max_runs') return t(k('verify.max_runs_hint'))
     if (field === 'verify_run_sec') return durationHint('verify.run_sec_hint', field)
     if (field === 'time_limit_sec') return durationHint('time.time_limit_hint', field)
-    if (field === 'ai_judge_mode') return t(k(`test_time.mode_${views.value.ai_judge_mode.value === 'fixed' ? 'fixed' : 'case_count'}_hint`))
+    if (field === 'auto_case_timeout_sec') return durationHint('test_time.code_run_hint', field)
     if (field === 'ai_judge_run_sec') return durationHint('test_time.run_hint', field)
-    if (field === 'ai_judge_runs') return t(k('test_time.runs_hint'))
     return field === 'review_count' ? planHint('review_count') : null
   }
 

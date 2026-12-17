@@ -13,7 +13,7 @@ Readiness here means what the installer actually needs: every *.sql file in the
 migrations directory has a row in sqloader's `migrations` tracking table
 (sqloader inserts that row only after the file's statements commit).
 
-0273 NR0003 P1-1: this check is engine-neutral. It used to hardcode sqlite3, so
+This check is engine-neutral. It used to hardcode sqlite3, so
 the mysql/postgres install paths had no readiness gate at all and their admin
 bootstrap was skipped outright. The migrations set is chosen from DB_TYPE
 (sql/migrations/{sqlite,mysql,postgres}), matching what config.py hands the

@@ -15,10 +15,10 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0066 — one section of the changed-files list: "변경 사항" (working changes and new
+// one section of the changed-files list: "변경 사항" (working changes and new
 // files) or Stagedone (index changes, plus the pathless line for a Stage the list does not show).
 // the full Stage / full unstage live once, in the selection bar above the
-// list (0067-R §4-4), so the section head carries only its title and count.
+// list, so the section head carries only its title and count.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GitChangeFolder from './GitChangeFolder.vue'
@@ -28,7 +28,7 @@ const props = defineProps<{ section: WorktreeSectionView }>()
 
 const { t } = useI18n()
 
-// "일치 / 전체" while a search or filter narrows the section.
+// "Match / All" while a search or filter narrows the section.
 const countText = computed(() =>
   props.section.matched === props.section.total ? String(props.section.total) : `${props.section.matched} / ${props.section.total}`,
 )

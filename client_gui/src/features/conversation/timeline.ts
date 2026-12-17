@@ -1,12 +1,13 @@
 // pure timeline rules. Messages, command requests, work changes and status
 // events are ONE flow: nothing is pinned under the log, and a new message after
-// an activity pushes that activity up like any other entry. the earlier change: command requests
+// an activity pushes that activity up like any other entry. Command requests
 // and run changes are placed by their server anchor, not by their time.
 import type {
   AttachmentRequestActivity,
   CommandRequestActivity,
   ConversationActivity,
   ConversationTurn,
+  EvidenceDeleteRequestActivity,
   StatusActivity,
   WorkChangeActivity,
   ProviderOrigin,
@@ -77,7 +78,7 @@ export interface PendingTurn {
 export type TimelineItem =
   | {
       kind: 'message'; key: string; turn: ConversationTurn; pending: boolean; failed: boolean; localId: string | null; failure?: SendFailure | null
-      /** flowgate.v02test.0029: sent while the AI answered; the AI answers it once the current answer ends (대기). */
+      /** sent while the AI answered; the AI answers it once the current answer ends (waiting). */
       waiting?: boolean
     }
   | { kind: 'boundary'; key: string }
@@ -85,6 +86,7 @@ export type TimelineItem =
   | { kind: 'change'; key: string; activity: WorkChangeActivity }
   | { kind: 'status'; key: string; activity: StatusActivity }
   | { kind: 'attachments'; key: string; activity: AttachmentRequestActivity }
+  | { kind: 'evidence_deletes'; key: string; activity: EvidenceDeleteRequestActivity }
 
 function timeOf(iso: string | null | undefined): number | null {
   if (!iso) return null
@@ -140,6 +142,7 @@ function activityItem(activity: ConversationActivity): TimelineItem {
   if (activity.kind === 'command') return { kind: 'command', key, activity }
   if (activity.kind === 'change') return { kind: 'change', key, activity }
   if (activity.kind === 'attachments') return { kind: 'attachments', key, activity }
+  if (activity.kind === 'evidence_deletes') return { kind: 'evidence_deletes', key, activity }
   return { kind: 'status', key, activity }
 }
 
@@ -151,7 +154,7 @@ function activityItem(activity: ConversationActivity): TimelineItem {
  * until a later read places it. Status events are this client's own (run started / finished):
  * they keep the time rule — in front of the first turn later than them, an untimed one last.
  *
- * F175: a run's result line (stopped / failed / no reply) belongs to that run, not to the time the run ended.
+ * a run's result line (stopped / failed / no reply) belongs to that run, not to the time the run ended.
  * It goes right after the last entry of its run on screen (its reply, command or change). A run with no entry
  * on screen keeps the time rule, and a command or change of another run made later than the line stays below it —
  * so a call that follows a stopped one never pushes the stop line under its own commands.
@@ -286,8 +289,8 @@ function pendingItem(p: PendingTurn): TimelineItem {
 }
 
 function kindRank(activity: ConversationActivity): number {
-  // At the same place: a run's commands, then its change, then its attachment requests (right below its message).
-  return activity.kind === 'command' ? 0 : activity.kind === 'attachments' ? 2 : 1
+  // At the same place: a run's commands, then its change, then its attachment requests, then its evidence delete requests.
+  return activity.kind === 'command' ? 0 : activity.kind === 'attachments' ? 2 : activity.kind === 'evidence_deletes' ? 3 : 1
 }
 
 /** Seq of the first unread turn when some turn above it was read, else 0. */

@@ -90,7 +90,7 @@ describe('test section — the guard and the TS state', () => {
     expect(el(w, 'test-spec-failure').exists()).toBe(false)
   })
 
-  it('a refused run on ▶ is told under the report and nothing starts', async () => {
+  it('a refused run on ▶ draws no sentence under the report and nothing starts', async () => {
     server.state().review = 'pending_review'
     server.state().history = []
     server.state().last = null
@@ -99,7 +99,7 @@ describe('test section — the guard and the TS state', () => {
     await click(w, 'test-spec-run')
     expect(approvesOf()).toHaveLength(0)
     expect(runsOf()).toHaveLength(1)
-    expect(el(w, 'test-spec-failure').exists()).toBe(true)
+    expect(el(w, 'inspector-test-spec').findAll(':scope > :not([data-test="inspector-slot-list"])')).toHaveLength(0)
   })
 
   it('an approved TS or one that already ran starts its run as before, without an approval', async () => {
@@ -215,6 +215,17 @@ describe('test section — read-only Flows', () => {
     expect(isDisabled(w, 'test-spec-cancel')).toBe(true)
     expect(reasonOf(w)).toBe(READ_ONLY_REVISION)
   })
+
+  // the Canvas opens a run Flow on its latest revision: the test card's run stays open there, as the command card's does.
+  it.each([['the latest revision', { viewsLatest: true }], ['the revision a run goes on with', { viewsLatest: false, editLock: 'run' as const }]])(
+    'Graph revision view of %s: â¶ Run enabled and it starts', async (_label, view) => {
+      const w = await mountTab({ ...tabTarget('graphRevision'), ...view })
+      expect(isDisabled(w, 'test-spec-run')).toBe(false)
+      expect(reasonOf(w)).not.toBe(READ_ONLY_REVISION)
+      await click(w, 'test-spec-run')
+      expect(runsOf()[0]!.path).toContain(TS_DOC)
+    },
+  )
 
   it('ownership conflict: the conflict reason', async () => {
     const w = await mountTab(tabTarget('conflict'))

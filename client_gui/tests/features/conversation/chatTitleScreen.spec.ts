@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { ConversationPanel } from '@/features/conversation'
 import { mountApp } from '@testkit/mount/mountApp'
+import { servePanelRoutes } from '@testkit/seed/features/conversation/panelMount'
 import { type ConversationFakeData, conversationTurn, createConversationSourceFake } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { settle } from '@testkit/time/settle'
 
@@ -35,6 +36,7 @@ const snapshot = (fake: Fake) => JSON.stringify({ turns: fake.data.turns, activi
 const countOf = (fake: Fake, method: string) => fake.calls.filter((call) => call.method === method).length
 
 async function openPanel(fake: Fake): Promise<VueWrapper> {
+  servePanelRoutes()
   return (await mountApp(ConversationPanel, { props: { projectId: 'p', groupId: 'p.m.0001', source: fake.source } })).wrapper
 }
 

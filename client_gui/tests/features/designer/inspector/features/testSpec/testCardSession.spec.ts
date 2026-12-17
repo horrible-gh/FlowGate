@@ -13,10 +13,14 @@ import {
 import {
   OTHER_TS_DOC, testCardSessionServer, type TestCardSessionServer,
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionServer'
-import { liveRun, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { liveRun, runRow, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import { settle } from '@testkit/time/settle'
+import type { VueWrapper } from '@vue/test-utils'
 
 installInspectorFeatureMessages()
+
+/** The test section draws its section cards only: no sentence, notice or button outside them. */
+const outsideLines = (w: VueWrapper) => w.get('[data-test="inspector-test-spec"]').findAll(':scope > :not([data-test="inspector-slot-list"])')
 
 let server: TestCardSessionServer
 let ui: CardUi
@@ -27,13 +31,24 @@ beforeEach(() => {
 })
 
 describe('the shared test card session', () => {
-  it('opens an existing report without run records and keeps completion blocked', async () => {
+  it('opens an existing report without run records and keeps completion blocked, with no sentence outside the lines', async () => {
     server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: TSR_DOC }))
     const w = await ui.render()
     expect(ui.contexts.one.canOpen('report')).toBe(true)
     expect(w.get('[data-test="test-spec-open"]').attributes('disabled')).toBeUndefined()
-    expect(w.get('[data-test="test-spec-missing-results"]').text()).toContain('케이스별 실행 결과')
+    expect(outsideLines(w)).toHaveLength(0)
     expect(ui.contexts.one.presentation.value.canFollow).toBe(false)
+  })
+
+  it("a run that failed to prepare is only the report line's red prepare-failed chip: no sentence outside the lines, ▶ stays on", async () => {
+    const failed = runRow('tr_2', { status: 'failed', overall: null, prepare_refused: { error: 'worktree_prepare_failed' }, created_at: '2026-10-09T11:00:00Z' })
+    server.views.set(TS_DOC, tsDocument({ last_execution: failed, run_history: [failed, runRow('tr_1')] }))
+    const w = await ui.render()
+    const chip = w.get('[data-test="test-spec-state"]')
+    expect(chip.attributes('data-state')).toBe('prepare_failed')
+    expect(chip.text()).toBe('준비 실패')
+    expect(outsideLines(w)).toHaveLength(0)
+    expect(w.get('[data-test="test-spec-run"]').attributes('disabled')).toBeUndefined()
   })
 
   it('uses the bound report even when the test read has not found a report', async () => {
@@ -103,6 +118,19 @@ describe('the shared test card session', () => {
     expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
   })
 
+  it('a result stage its server code run stopped names that stop and its code, never "Ready to run"', async () => {
+    const cause = 'test_code_run_refused:attempt_worktree_prepare_failed:group_input_missing'
+    const run = { status: 'open', stage: 'result', resultDocId: null, openedAt: null, finishedAt: null, dispatchErrorCode: cause,
+      waitReason: { code: 'ai_unavailable', detail: cause, role: 'execution' }, runningExecutionCount: 0, requestedExecutionCount: 0 }
+    ui.target.value = { ...ui.target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await ui.render()
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+    const chip = w.get('[data-test="test-card-header-code-run-stop"]')
+    expect(chip.text()).toBe('테스트 코드 실행을 시작하지 못함')
+    expect(chip.attributes('title')).toBe('테스트 코드 실행을 시작하지 못함 (attempt_worktree_prepare_failed:group_input_missing)')
+    expect(chip.attributes('data-tone')).toBe('danger')
+  })
+
   it('while the card still works (report written / reviewed, a rerun), its header tells that, not the result verdict', async () => {
     // every case has a result (the test stage alone says "확인 필요 3") but the card is still running
     const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, nodeRunning: true }
@@ -142,7 +170,7 @@ describe('the shared test card session', () => {
     server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
     const w = await ui.render()
     const card = ui.contexts.one
-    expect(w.find('[data-test="test-spec-missing-results"]').exists()).toBe(false)
+    expect(outsideLines(w)).toHaveLength(0)
     expect(w.get('[data-test="test-spec-run"]').attributes('disabled')).toBeUndefined()
     // the start is held until the server answers; the run is not live before that
     const gate = apiFake.hold()
@@ -166,28 +194,26 @@ describe('the shared test card session', () => {
     expect(w.find('[data-test="test-spec-reason"]').exists()).toBe(false)
   })
 
-  it('a setting changed by a window updates the settings tab; OFF closes the brief only after acceptance', async () => {
+  it('a setting changed by a window updates the settings tab; OFF removes the brief line only after acceptance', async () => {
     const w = await ui.render()
     const card = ui.contexts.one
-    card.openWindow('brief')
-    card.drafts.brief = 'unsaved instruction'
+    expect(w.get('[data-slot="brief"] [data-test="test-card-brief-edit"]').attributes('disabled')).toBeUndefined()
     expect(await ui.contexts.two.changeSetting('follow_scope', 'full')).toBe(true)
     await settle(3)
     expect(w.get('[data-test="settings-follow_scope"]').text()).toContain('요약 + 로그 · 증거')
-    // the write waits; the brief stays open until the server accepts the OFF
+    // the write waits; the brief line remains until the server accepts OFF
     const gate = apiFake.hold()
     server.next('setting', gate.reply)
     const change = card.changeSetting('instruction', 'omit')
     await settle(3)
-    expect(card.windows.brief.open).toBe(true)
+    expect(w.find('[data-slot="brief"]').exists()).toBe(true)
     server.stored.set('gn_a', { ...server.stored.get('gn_a'), instruction: 'omit' })
     gate.release(apiFake.ok(server.settingsOf('gn_a')))
     expect(await change).toBe(true)
     await settle(3)
-    expect(card.windows.brief.open).toBe(false)
-    expect(card.drafts.brief).toBe('unsaved instruction')
-    expect(w.find('[data-slot="instruction"]').exists()).toBe(true)
-    expect(w.get('[data-test="test-card-brief"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-slot="brief"]').exists()).toBe(false)
+    expect(w.find('[data-slot="scenario"]').exists()).toBe(true)
+    expect(ui.contexts.two.settings.node.value?.fields.instruction.value).toBe('omit')
   })
 
   it('a refused scope change restores the server value for every consumer and shows its failure', async () => {
@@ -279,10 +305,31 @@ describe('the shared test card session', () => {
     expect(card.canOpen('report')).toBe(true)
   })
 
+  it('the latest revision view and the revision a run goes on with keep cases, results and â¶ open; a past revision and an archived Flow stay locked', async () => {
+    await ui.render()
+    const card = ui.contexts.one
+    const reasons = () => (['caseSave', 'caseAdd', 'caseDelete', 'run', 'rewriteAll', 'remark'] as const).map((op) => card.can(op).reason)
+      .concat([card.can('resultEntry', 'TC-1').reason, card.can('rerunCase', 'TC-1').reason])
+    const editable = reasons()
+    expect(card.can('caseSave').reason).toBeNull()
+    for (const view of [{ viewsLatest: true, editLock: null }, { viewsLatest: false, editLock: 'run' as const }]) {
+      ui.target.value = { ...ui.target.value, readOnly: 'revision', ...view }
+      await settle(3)
+      expect(reasons()).toEqual(editable)
+    }
+    ui.target.value = { ...ui.target.value, readOnly: 'revision', viewsLatest: false, editLock: 'unknown' }
+    await settle(3)
+    for (const reason of reasons()) expect(reason).toBe('reason.read_only_revision')
+    ui.target.value = { ...ui.target.value, readOnly: 'archived', viewsLatest: true, editLock: 'run' }
+    await settle(3)
+    for (const reason of reasons()) expect(reason).toBe('reason.read_only_archived')
+  })
+
   it('direct commands enforce readonly, disposal and AI guards in order; an approval locks no edit; cancel still works', async () => {
     await ui.render()
     const card = ui.contexts.one
-    ui.target.value = { ...ui.target.value, readOnly: 'revision' }
+    // a past revision (not the Flow's latest, no run going on with it) stays locked
+    ui.target.value = { ...ui.target.value, readOnly: 'revision', viewsLatest: false, editLock: null }
     await settle(3)
     expect(card.can('caseSave').reason).toBe('reason.read_only_revision')
     expect(await card.saveCases(NO_PIN, () => [])).toBe(false)

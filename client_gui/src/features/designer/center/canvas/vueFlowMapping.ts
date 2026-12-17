@@ -3,7 +3,7 @@
 // Graph whenever it is drawn and never written back; the Graph itself is never modified.
 //
 // Every element is read-only for the library (no select / focus / delete): FlowGate owns the
-// selection (Center session) and passes it in as `data.selected`. the earlier change: a Node the
+// selection (Center session) and passes it in as `data.selected`. a Node the
 // Graph marks `movable` can be dragged; the drop is reported back to the session as a move, Vue
 // Flow's own position is never the source of truth. the earlier change S3: a node of an editable
 // draft (`structureEditable`) can start / end a connection; the new edge is reported to the
@@ -15,7 +15,7 @@
 //
 // (rejection item 2): only execution Edges are drawn — one kind of
 // line, in the direction the work goes. A reference relation (`edgeClass` 'reference': the
-// triggered_by / target document relations the server also sends) is left out, so a 요구사항
+// triggered_by / target document relations the server also sends) is left out, so a Requirement
 // card no longer fans out dashed lines to every document it triggered. `issues`: the nodes / edges
 // the last validation reported, with the text shown on hover.
 //
@@ -28,14 +28,14 @@
 // earlier fields on a redraw, so a selection left from the mode is cleared explicitly).
 //
 // a Graph node with a run carries its card state (graph/cardStateView.ts — Working ·
-// 승인 대기 · 승인됨 …) for the card's state chip, and whether the chip offers [승인] now (`approvable`: the
+// Waiting for approval · Approved …) for the card's state chip, and whether the chip offers [Approve] now (`approvable`: the
 // card waits for its approval, this Canvas may approve and the Flow is not an ownership conflict).
 //
 // (`marks`, run/flowRunLock.ts): while the Flow's run is locked no card takes a connection and
 // no line can be removed; an execution line into a done / open / review node is `protected` (never removed, shown
 // with the progressed line's lock mark), and one into a node the work is going through now is `running`. A card
 // carries its attempt's result integration (`integration`: conflict / failed / pending / integrating) and its Hold
-// for the chip. the earlier implementation: they come from the run read's node run of the card (`marks.nodeRuns`, the latest) and else
+// for the chip. They come from the run read's node run of the card (`marks.nodeRuns`, the latest) and else
 // from the Canvas node run, so a draft view (no node runs on its nodes) keeps them for the cards the run knows; a card
 // added to the draft is no node of the run and shows none.
 //
@@ -63,7 +63,7 @@ export const FLOWGATE_EDGE_TYPE = 'flowgate'
 export interface FlowGateNodeData {
   documents?: readonly CardDocumentButton[]
   kind: string
-  /** flowgate.v02.0045 T0019: the document type, so a 설계 card is named like its Palette card. */
+  /** the document type, so a design card is named like its Palette card. */
   docType?: string | null
   title: string
   state: string | null
@@ -77,11 +77,11 @@ export interface FlowGateNodeData {
   /** the card state of a Graph node with a run (the chip shows it instead of `state`). */
   cardState?: CardStateView
   gateState?: GateHeaderState
-  /** flowgate.v02.0056 F2-1: the chip offers [승인]. */
+  /** the chip offers [승인]. */
   approvable?: boolean
   cancelable?: boolean
   gateAttemptId?: string | null
-  /** flowgate.v02.0056 F2-1: this card's [승인] is being answered. */
+  /** this card's [승인] is being answered. */
   approving?: boolean
   approvalBlocked?: boolean
   approvalReason?: string | null
@@ -90,7 +90,7 @@ export interface FlowGateNodeData {
    * `pending` | `integrating` (open key); absent otherwise.
    */
   integration?: string
-  /** v02gui.0015 T4: the result failed the integration's syntax check (`failed` / `verification_failed`). */
+  /** the result failed the integration's syntax check (`failed` / `verification_failed`). */
   verificationFailed?: boolean
   /**
    * a waiting (`pending`) merge names the card it waits for (`integration_blocked_by`): that card's
@@ -101,33 +101,33 @@ export interface FlowGateNodeData {
   integrationBlockedConflict?: boolean
   /** the card is held (Hold). */
   hold?: boolean
-  /** F137: the card is discarded (greyed, "⊘ 폐기됨"). */
+  /** the card is discarded (greyed, "⊘ 폐기됨"). */
   discarded?: boolean
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
-  /** F57-3 (Q-10): whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
+  /** whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
   questionState?: 'ai_answering' | 'awaiting_human'
   bodyUnreadable?: boolean
   /**
-   * flowgate.v02test.0077: the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
+   * the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
    * text); absent while the card has no number.
    */
   cardLocal?: string
   cardShort?: string
   /**
-   * v02gui.0015 T2: the earlier attempts of the card whose uncommitted changes its attempt did not take
-   * (kept, never carried over automatically) — the `미인계` chip; absent when none.
+   * the earlier attempts of the card whose uncommitted changes its attempt did not take
+   * (kept, never carried over automatically) — the `Not handed off` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
   /**
-   * F116-5: the card's line as the server computed it — only its `data-line-no` mark: no line name is written on a card;
+   * the card's line as the server computed it — only its `data-line-no` mark: no line name is written on a card;
    * absent for a card on no line or not read yet.
    */
   line?: LineBandView
-  /** F116: another line is focused (a click on its card or arrow): this card is faded. */
+  /** another line is focused (a click on its card or arrow): this card is faded. */
   lineDimmed?: boolean
-  /** F116-5: a join card (its own shape). */
+  /** a join card (its own shape). */
   join?: boolean
   /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
   commandCard?: CommandCardView
@@ -167,26 +167,26 @@ export interface FlowGateEdgeData {
   /** an execution line into a node the work is going through now. */
   running?: boolean
   /**
-   * F116-5: the line the arrow carries (line 2 on) and its color — the arrow is drawn in it, its run state told by the
+   * the line the arrow carries (line 2 on) and its color — the arrow is drawn in it, its run state told by the
    * stroke; absent for line 1 (the run state colors) and no line.
    */
   lineNo?: number
   lineColor?: string
-  /** F116: another line is focused: this arrow is faded. */
+  /** another line is focused: this arrow is faded. */
   lineDimmed?: boolean
 }
 
-/** flowgate.v02.0056 F2-1: the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
+/** the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
 export interface VueFlowNodeOptions extends Partial<FlowGateApprovalOptions> {
-  /** flowgate.v02.0059 T#1: the Toolbar's [선택] mode is on. */
+  /** the Toolbar's [선택] mode is on. */
   selectMode?: boolean
   /** the Flow's run marks; absent = none (no lock). */
   marks?: FlowRunMarks
   /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
   holds?: ReadonlyMap<string, boolean>
-  /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+  /** the discarded cards as the session judges them (by node id); absent = from the node runs. */
   discards?: ReadonlyMap<string, boolean>
-  /** F116: the focused line (lineBands lineFocus): the cards off it are faded. Absent / null = every line shown. */
+  /** the focused line (lineBands lineFocus): the cards off it are faded. Absent / null = every line shown. */
   focusLine?: LineFocus | null
 }
 
@@ -231,8 +231,8 @@ export function toVueFlowNodes(
     const commandCard = node.definition?.nodeType === COMMAND_NODE_TYPE
     if (commandCard) {
       const view = commandCardView(node.commands)
-      // F133: a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
-      // earlier runs stay the Inspector's 실행 기록, never its head-row state (no mark, as every pending card).
+      // a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
+      // earlier runs stay the Inspector's Run log, never its head-row state (no mark, as every pending card).
       const pending = cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id))?.status === 'pending'
       data.commandCard = pending && view.run?.glyph !== 'running' ? { ...view, run: null } : view
       if (!node.id.startsWith('tmp_')) data.commandCardRef = { flowId: graph.flowId, nodeKey: node.id, short: node.cardRef?.short ?? '', title: node.title }
@@ -258,7 +258,7 @@ export function toVueFlowNodes(
       ? options.holds.get(node.id)
       : runNode && typeof runNode.hold === 'boolean' ? runNode.hold : node.nodeRun?.hold
     if (hold === true) data.hold = true
-    // F137: a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
+    // a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
     const discarded = options.discards
       ? options.discards.get(node.id)
       : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded
@@ -273,7 +273,7 @@ export function toVueFlowNodes(
       const questionState = runNode && 'questionState' in runNode ? runNode.questionState : node.nodeRun?.questionState
       if (questionState === 'ai_answering' || questionState === 'awaiting_human') data.questionState = questionState
     }
-    // v02gui.0015 T2: from the run read's node run first, as the integration chip.
+    // from the run read's node run first, as the integration chip.
     const uncarried = runNode && 'uncarriedChanges' in runNode ? runNode.uncarriedChanges : node.nodeRun?.uncarriedChanges
     if (uncarried && uncarried.attempts > 0) data.uncarried = { files: uncarried.files, attempts: uncarried.attempts, unknown: uncarried.unknown }
     const band = lineBand(graph, node)
