@@ -16,7 +16,7 @@ import {
   shownDockTab,
   shownDockTool,
 } from '@/features/designer/shell/rightDockTools'
-import { hiddenTabs } from '@/features/settings/preferences/designerViewSettings'
+import { hiddenTabs } from '@/core/display/designerViewSettings'
 import { prepareRightDock } from '@testkit/seed/features/designer/shell/rightDockScreen'
 
 const DEFAULT_ORDER = ['conversation', 'palette', 'git', 'file']

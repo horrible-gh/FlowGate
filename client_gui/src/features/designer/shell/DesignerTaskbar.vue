@@ -59,10 +59,6 @@
     </div>
     </Transition>
     <AiManageWindow :ref="(el) => setWindowRef('ai', el)" v-model:tab="aiTab" :open="windows.ai.open" v-model:minimized="windows.ai.minimized" @close="windows.ai.open = false" />
-    <MeThemeWindow :ref="(el) => setWindowRef('theme', el)" :open="windows.theme.open" v-model:minimized="windows.theme.minimized" @close="windows.theme.open = false" />
-    <MeAgentsWindow :ref="(el) => setWindowRef('agents', el)" :open="windows.agents.open" v-model:minimized="windows.agents.minimized" @close="windows.agents.open = false" />
-    <MeAccountWindow :ref="(el) => setWindowRef('account', el)" :open="windows.account.open" v-model:minimized="windows.account.minimized" @close="windows.account.open = false" />
-    <MeSecurityWindow :ref="(el) => setWindowRef('security', el)" :open="windows.security.open" v-model:minimized="windows.security.minimized" @close="windows.security.open = false" />
   </div>
 </template>
 
@@ -73,10 +69,6 @@ import { getRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import { AiManageWindow, installAiManageMessages, type AiWindowTab } from '@/features/ai'
-import MeThemeWindow from '@/features/settings/windows/MeThemeWindow.vue'
-import MeAgentsWindow from '@/features/settings/windows/MeAgentsWindow.vue'
-import MeAccountWindow from '@/features/settings/windows/MeAccountWindow.vue'
-import MeSecurityWindow from '@/features/settings/windows/MeSecurityWindow.vue'
 import { modelessWindows, modelessStyle, modelessKindOf, normalizeTaskbarStyle, TASKBAR_STYLE_FIELD, TASKBAR_COMPACT_WIDTH, setModelessTaskbar, removeModelessTaskbar, taskbarCapacity, type ModelessEntry } from '@/core/overlay/modelessRegistry'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
@@ -84,8 +76,9 @@ import { projectWindowUi } from '@/features/project/windowState'
 import { rightDockTools } from './rightDockTools'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
-import { openPreferencesWindow, preferencesWindowUi } from '@/features/settings/preferences/preferencesWindow'
-import { cardManageWindowUi, openCardManageWindow, type CardManageTab } from '@/features/settings/cardManage/cardManageWindow'
+import {
+  ME_WINDOW_KEYS, cardManageWindowUi, meWindowsUi, openCardManageWindow, openMeWindow, openPreferencesWindow, preferencesWindowUi, type CardManageTab, type MeWindowKey,
+} from '@/core/overlay/settingsWindows'
 
 // hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) can act. The Shell runs the pinned buttons (`pin`).
 const props = withDefaults(defineProps<{ hasFlow?: boolean }>(), { hasFlow: false })
@@ -188,23 +181,24 @@ function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
 // window is already open (or minimized) the card switches it to that tab and brings it to the front.
 type AiCardKey = 'my-ai' | 'ai-other' | 'ai-policy'
 // 「Preferences」 is the first card of My settings; it opens the Designer's Preferences window (the same one File › Preferences…
-// opens, state in preferencesWindow.ts), not one of the windows this bar mounts — so it has no WindowKey.
-// 「기본」·「작업」·「테스트」 (My card management) are the same: the Shell mounts their one window, state (and tab) in cardManageWindow.ts.
+// opens), not one of the windows this bar mounts — so it has no WindowKey.
+// 「기본」·「작업」·「테스트」 (My card management) and the theme / agents / account / security cards are the same: the App
+// mounts their windows, state (and tab) in core/overlay/settingsWindows.ts.
 type CardManageCardKey = 'card-basic' | 'card-work' | 'card-test'
-type CardKey = AiCardKey | CardManageCardKey | 'preferences' | 'theme' | 'agents' | 'account' | 'security'
-type WindowKey = 'ai' | 'theme' | 'agents' | 'account' | 'security'
+type CardKey = AiCardKey | CardManageCardKey | MeWindowKey | 'preferences'
+type WindowKey = 'ai'
 const AI_CARD_TABS: Record<AiCardKey, AiWindowTab> = { 'my-ai': 'ai', 'ai-other': 'other', 'ai-policy': 'policy' }
 const isAiCard = (key: CardKey): key is AiCardKey => key in AI_CARD_TABS
 const CARD_MANAGE_TABS: Record<CardManageCardKey, CardManageTab> = { 'card-basic': 'basic', 'card-work': 'work', 'card-test': 'test' }
 const isCardManageCard = (key: CardKey): key is CardManageCardKey => key in CARD_MANAGE_TABS
-const windowOf = (key: Exclude<CardKey, 'preferences' | CardManageCardKey>): WindowKey => (isAiCard(key) ? 'ai' : key)
+const isMeCard = (key: CardKey): key is MeWindowKey => (ME_WINDOW_KEYS as readonly string[]).includes(key)
 // Each icon is a line path (MENU_CARD_ICONS), not a font symbol.
 const menuGroups: { key: string; label: string; icon: string; color: string; cards: { key: CardKey; icon: string; title: string; body: string }[] }[] = [
   { key: 'ai', label: 'gui.taskbar.group_ai', icon: MENU_CARD_ICONS.ai, color: '#a78bfa', cards: [{ key: 'my-ai', icon: MENU_CARD_ICONS['my-ai'], title: 'gui.taskbar.my_ai', body: 'gui.taskbar.my_ai_desc' }, { key: 'ai-other', icon: MENU_CARD_ICONS['ai-other'], title: 'gui.aiManage.cards.other', body: 'gui.aiManage.cards.other_desc' }, { key: 'ai-policy', icon: MENU_CARD_ICONS['ai-policy'], title: 'gui.aiManage.cards.policy', body: 'gui.aiManage.cards.policy_desc' }] },
   { key: 'cards', label: 'gui.taskbar.group_cards', icon: MENU_CARD_ICONS.cards, color: '#f0a23a', cards: [{ key: 'card-basic', icon: MENU_CARD_ICONS['card-basic'], title: 'gui.taskbar.card_basic', body: 'gui.taskbar.card_basic_desc' }, { key: 'card-work', icon: MENU_CARD_ICONS['card-work'], title: 'gui.taskbar.card_work', body: 'gui.taskbar.card_work_desc' }, { key: 'card-test', icon: MENU_CARD_ICONS['card-test'], title: 'gui.taskbar.card_test', body: 'gui.taskbar.card_test_desc' }] },
   { key: 'settings', label: 'gui.taskbar.group_settings', icon: MENU_CARD_ICONS.settings, color: '#94a3b8', cards: [{ key: 'preferences', icon: MENU_CARD_ICONS.preferences, title: 'gui.taskbar.preferences', body: 'gui.taskbar.preferences_desc' }, { key: 'theme', icon: MENU_CARD_ICONS.theme, title: 'gui.taskbar.theme', body: 'gui.taskbar.style' }, { key: 'agents', icon: MENU_CARD_ICONS.agents, title: 'gui.taskbar.agents', body: 'gui.taskbar.agents_desc' }, { key: 'account', icon: MENU_CARD_ICONS.account, title: 'gui.taskbar.account', body: 'gui.taskbar.account_desc' }, { key: 'security', icon: MENU_CARD_ICONS.security, title: 'gui.taskbar.security', body: 'gui.taskbar.security_desc' }] },
 ]
-const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false }, theme: { open: false, minimized: false }, agents: { open: false, minimized: false }, account: { open: false, minimized: false }, security: { open: false, minimized: false } })
+const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false } })
 const aiTab = ref<AiWindowTab>('ai')
 const windowRefs: Partial<Record<WindowKey, { bringToFront?: () => void } | null>> = {}
 function setWindowRef(key: WindowKey, el: unknown) { windowRefs[key] = el as { bringToFront?: () => void } | null }
@@ -213,7 +207,7 @@ function cardState(key: CardKey) {
   if (key === 'preferences') return !preferencesWindowUi.open ? 'closed' : preferencesWindowUi.minimized ? 'minimized' : 'open'
   // like the AI cards: a card shows the window's state only while the window is on its tab.
   if (isCardManageCard(key)) return !cardManageWindowUi.open || cardManageWindowUi.tab !== CARD_MANAGE_TABS[key] ? 'closed' : cardManageWindowUi.minimized ? 'minimized' : 'open'
-  const win = windows[windowOf(key)]
+  const win = isMeCard(key) ? meWindowsUi[key] : windows.ai
   if (!win.open || (isAiCard(key) && AI_CARD_TABS[key] !== aiTab.value)) return 'closed'
   return win.minimized ? 'minimized' : 'open'
 }
@@ -222,11 +216,11 @@ function openCard(key: CardKey) {
   // Opens the Preferences window, or brings the open (or minimized) one back to the front — never a second window.
   if (key === 'preferences') { openPreferencesWindow(); return }
   if (isCardManageCard(key)) { openCardManageWindow(CARD_MANAGE_TABS[key]); return }
-  if (isAiCard(key)) aiTab.value = AI_CARD_TABS[key]
-  const win = windowOf(key)
-  if (!windows[win].open) { windows[win].open = true; return }
-  windows[win].minimized = false
-  windowRefs[win]?.bringToFront?.()
+  if (isMeCard(key)) { openMeWindow(key); return }
+  aiTab.value = AI_CARD_TABS[key]
+  if (!windows.ai.open) { windows.ai.open = true; return }
+  windows.ai.minimized = false
+  windowRefs.ai?.bringToFront?.()
 }
 function outside(event: Event) {
   if (event.target instanceof Node && !root.value?.contains(event.target) && !popupRoot.value?.contains(event.target)) close()

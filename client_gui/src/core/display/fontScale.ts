@@ -1,6 +1,6 @@
 // Designer font size: the six values the Preferences window sets and the one place every screen part
 // reads them from. Pure state and arithmetic — no API, no screen. Reading and saving live in
-// features/settings/preferences/fontScaleSettings.ts.
+// core/display/fontScaleSettings.ts.
 //
 // The values are percentages from one closed list (the server's `domain()` holds the same list). They are applied as
 // CSS `zoom`, because the Designer's text is fixed px everywhere: a zoom on an area's outermost box scales every

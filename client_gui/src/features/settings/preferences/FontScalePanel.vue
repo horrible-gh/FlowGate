@@ -41,7 +41,7 @@ import {
   stepFontScale,
   type FontScaleArea,
 } from '@/core/display/fontScale'
-import { fontScaleSettings, loadFontScale, resetFontScale, setFontScale } from './fontScaleSettings'
+import { fontScaleSettings, loadFontScale, resetFontScale, setFontScale } from '@/core/display/fontScaleSettings'
 
 const { t } = useI18n()
 

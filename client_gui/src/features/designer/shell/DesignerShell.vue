@@ -161,10 +161,6 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
-    <!-- File › Preferences… (and the taskbar card) open this one window. -->
-    <PreferencesWindow />
-    <!-- The taskbar and the Inspector's 「기본값 바꾸기」 share this window. -->
-    <CardManageWindow :flow-id="center.state.activeFlowId" />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -310,12 +306,10 @@ import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
-import PreferencesWindow from '@/features/settings/preferences/PreferencesWindow.vue'
-import { openPreferencesWindow } from '@/features/settings/preferences/preferencesWindow'
-import CardManageWindow from '@/features/settings/cardManage/CardManageWindow.vue'
-import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
-import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/features/settings/preferences/designerViewSettings'
-import { loadRightDockSettings, reloadRightDockSettings } from '@/features/settings/preferences/rightDockSettings'
+import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { loadFontScale } from '@/core/display/fontScaleSettings'
+import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
+import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
 import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{
@@ -428,6 +422,8 @@ function onCanvasPlace(flowId: string, x: number, y: number) {
 }
 
 watch(() => center.state.activeFlowId, () => { selectedPalette.value = null })
+watch(() => center.state.activeFlowId, setCardManageFlow, { immediate: true })
+onBeforeUnmount(closeSettingsWindows)
 
 const { toasts, shownToasts, dismissToast, tellRunWait, menuToast, pushToast } = useShellToasts(center, projectId)
 const { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt } = useRunResults({ center, projectId, toasts, tellRunWait })
