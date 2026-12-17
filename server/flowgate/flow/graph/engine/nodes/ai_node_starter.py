@@ -175,12 +175,15 @@ def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
 
 def _code_run_of_attempt(ts: dict, job: dict) -> tuple[bool, set]:
     """``(code_ran, recorded case id keys)``: FlowGate has run the scenario's code Cases for this attempt
-    (``ts_code_first``), and the Cases the attempt has a result for. Unreadable: (False, set()) -- the mention as before."""
+    (``ts_code_first``), or the scenario has none and this is the request for its Cases left
+    (``ts_code_first.CASES_LEFT``), and the Cases the attempt has a result for. Unreadable: (False, set()) -- the
+    mention as before."""
     try:
         from flowgate.flow.card.settings import ts_code_first                       # noqa: PLC0415
         attempt = job.get("graph_attempt_id") or (run_store.active_attempt_id(job["run_id"], job["node_key"])
                                                   if job.get("run_id") else None)
-        if ts_code_first.state(ts, attempt) != ts_code_first.DONE:
+        now = ts_code_first.state(ts, attempt)
+        if now != ts_code_first.DONE and not (now == ts_code_first.NONE and ts_code_first.cases_left_request(job)):
             return False, set()
         return True, ts_code_first.recorded_case_ids(ts, attempt)
     except Exception:  # noqa: BLE001

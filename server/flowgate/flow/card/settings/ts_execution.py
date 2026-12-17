@@ -71,7 +71,7 @@ def finish(work):
                 continue
             from flowgate.infra.db.connection import get_store
             latest_work = get_store()._fetch_one(
-                "SELECT exec_id FROM graph_attempt_runs WHERE attempt_id = ? AND kind = 'write' "
+                "SELECT exec_id, request_json FROM graph_attempt_runs WHERE attempt_id = ? AND kind = 'write' "
                 "AND assignment_stage = 'result' ORDER BY created_at DESC, exec_id DESC LIMIT 1", [attempt])
             if not latest_work or latest_work["exec_id"] != work.get("graph_exec_id"):
                 continue
@@ -82,9 +82,13 @@ def finish(work):
             from flowgate.delivery.verify.runs import service as runner
             ts = documents.get_by_id(row.get("instruction_doc_id"))
             from flowgate.flow.card.settings import ts_code_first
-            if ts_code_first.state(ts, attempt) in (ts_code_first.NEEDED, ts_code_first.RUNNING):
+            import json
+            ended_job = (json.loads(latest_work.get("request_json") or "{}") or {}).get("job")
+            if (ts_code_first.state(ts, attempt) in (ts_code_first.NEEDED, ts_code_first.RUNNING)
+                    or ts_code_first.hand_off_due(ts, attempt, ended_job)):
                 # the writer saved code Cases it did not (and must not) run: FlowGate runs them all now, in order,
-                # and the run's end takes the report or asks the AI for the Cases left (``ts_code_first``)
+                # and the run's end takes the report or asks the AI for the Cases left (``ts_code_first``). A one-stage
+                # writer's scenario without code Cases has nothing to run: its Cases go to the AI's next request.
                 bound = ts_code_first.binding(flow_id, active["run_id"], key, attempt, work.get("issued_to") or "",
                                               ts.get("project_id"), ts, work.get("continuation_locale"))
                 jobs.append(lambda bound=bound: ts_code_first.start_code_run(bound))
