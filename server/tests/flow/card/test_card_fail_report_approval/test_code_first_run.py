@@ -188,6 +188,74 @@ def test_a_two_stage_result_stage_waits_for_its_code_run_before_any_ai(card_flow
     assert later.jobs == []                                             # code Cases run: the AI goes on
 
 
+ONE_STAGE = {"instruction_type": None, "result_type": "TSR"}
+
+
+@pytest.fixture
+def writer_requests(monkeypatch):
+    """The result stage's AI write requests (their jobs), recorded instead of starting an AI; the report line counts as
+    not written so the stage asks its writer."""
+    asked = []
+    monkeypatch.setattr(sa, "written_result", lambda *args, **kwargs: None)
+    monkeypatch.setattr(sa, "_write_job", lambda *args, **kwargs: {"node_key": args[1]["node_key"]})
+    monkeypatch.setattr(sa, "_request", lambda a, job: asked.append(job))
+    return asked
+
+
+def _one_stage_writer(flow, run):
+    ctx = _Ctx(flow, run)
+    a = {"attempt_id": run["attempt_id"], "actor": sa.AI, "stage_state": sa.ACTIVE}
+    return ctx, a
+
+
+def test_a_one_stage_scenario_written_beforehand_runs_its_code_cases_before_any_ai(
+        card_flow, admin_user, automated, code_run_starts, writer_requests):  # noqa: F811
+    """The scenario was written before the run (a person or a chat) and never run: no AI is asked to write or
+    confirm it -- the code run is admitted at once, as a two-stage card's is."""
+    ctx, a = _one_stage_writer(card_flow, automated)
+
+    error = sa.act_result_stage(ctx, automated["node"], a, admin_user["user_id"], automated["scenario"]["doc_id"],
+                                ONE_STAGE)
+
+    assert error is None and writer_requests == []                       # no scenario request
+    for job in ctx.jobs:
+        job()
+    assert [(b["node_key"], b["attempt_id"], b["ts_doc_id"]) for b in code_run_starts] == [
+        (automated["node_key"], automated["attempt_id"], automated["scenario"]["doc_id"])]
+
+
+def test_a_one_stage_scenario_written_beforehand_without_code_cases_asks_the_ai_for_its_cases_only(
+        client, card_flow, admin_user, source, ai_starts, writer_requests):  # noqa: F811
+    run = start_card(client, card_flow, admin_user, SCENARIO)
+    ctx, a = _one_stage_writer(card_flow, run)
+
+    assert sa.act_result_stage(ctx, run["node"], a, admin_user["user_id"], run["scenario"]["doc_id"],
+                               ONE_STAGE) is None
+
+    assert [job.get(ts_code_first.CASES_LEFT) for job in writer_requests] == [True]   # the result-entry request
+
+
+def test_a_one_stage_scenario_that_has_run_goes_to_its_writer_first(
+        card_flow, admin_user, automated, code_run_starts, writer_requests):  # noqa: F811
+    """A scenario with a test run (a later attempt, a rerun after its review) is no scenario written beforehand: the
+    writer may correct it first, as before."""
+    record(automated["scenario"], ("FAIL", ["NOT_RUN", "FAIL"]), SOURCE_A)
+    assert not ts_code_first.prewritten(documents.get_by_id(automated["scenario"]["doc_id"]))
+    ctx, a = _one_stage_writer(card_flow, automated)
+
+    assert sa.act_result_stage(ctx, automated["node"], a, admin_user["user_id"], automated["scenario"]["doc_id"],
+                               ONE_STAGE) is None
+
+    assert [job.get(ts_code_first.CASES_LEFT) for job in writer_requests] == [None]   # the scenario request
+    assert code_run_starts == []
+
+
+def test_written_beforehand_is_a_scenario_with_cases_and_no_run(card_flow, automated):  # noqa: F811
+    assert ts_code_first.prewritten(documents.get_by_id(automated["scenario"]["doc_id"]))
+    assert not ts_code_first.prewritten(None)
+    assert not sa._prewritten_scenario(None)
+
+
 def test_a_code_run_refused_with_a_reason_names_it_on_the_card(
         card_flow, admin_user, automated, ai_starts, code_run_admissions, monkeypatch):  # noqa: F811
     from fastapi import HTTPException

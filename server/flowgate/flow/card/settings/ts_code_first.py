@@ -13,6 +13,8 @@ is taken as written and no AI is called.
   any ai / manual one, and the run's end hands only the Cases left to the AI (``resume``). A scenario with no code
   Case runs nothing first: its end goes straight on to ``resume`` (``hand_off_due``), which asks the AI for its Cases
   in a request of their own -- once: that request's job carries ``CASES_LEFT``, and its end is judged as before.
+  A scenario written before the run and never run (``prewritten``) asks no writer at all: the opening holds for the
+  code run as a two-stage card does, and the AI is asked only for the Cases left.
 - the code run's end (``spec_execution._after_graph_code_run`` -> ``after_code_run``) goes on with the card: the report
   is taken when every Case has its result, else the AI is asked for the Cases left (``resume``).
 
@@ -114,6 +116,21 @@ def state(ts: Optional[dict], attempt_id: Optional[str]) -> str:
     if code_runs(ts["doc_id"], attempt_id) >= MAX_CODE_RUNS:
         return SPENT
     return NEEDED
+
+
+def prewritten(ts: Optional[dict]) -> bool:
+    """A one-stage card's scenario written before its run (a person's or a chat's) and never run: a specification with
+    Cases and no test run yet. Its opening asks no AI to write or confirm it -- the code Cases run first (``hold``) and
+    the AI is asked only for the Cases left (``CASES_LEFT``, ``assignment.act_result_stage``). A scenario that has
+    run (a later attempt, a rerun after its review) still goes to the writer first, who may correct it."""
+    from flowgate.delivery.verify.runs import service as runner, spec                  # noqa: PLC0415
+    if not ts or test_runs.latest_by_doc(ts["doc_id"]):
+        return False
+    content = runner._read_doc_content_or_empty(ts)
+    if spec.detect_contract_version(content) != spec.CONTRACT_SPEC:
+        return False
+    parsed = spec.parse_spec(content)
+    return not parsed.get("errors") and bool(parsed.get("cases"))
 
 
 def cases_left_request(job: Optional[dict]) -> bool:
