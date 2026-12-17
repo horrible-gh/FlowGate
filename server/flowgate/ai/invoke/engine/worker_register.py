@@ -288,6 +288,10 @@ def _review_submission_diagnostic(run: dict, response: dict, *, submitted: bool)
         "force_used": validation.get("force_used"),
         "validated_at": response.get("validated_at"),
         "submitted": submitted,
+        # why it was not submitted: the inbox refusal's own code/reason (e.g.
+        # review_receipt_rejected / receipt_missing), not just submitted=false.
+        "rejected_code": None if submitted else response.get("code"),
+        "rejected_reason": None if submitted else response.get("reason"),
     }
 
 

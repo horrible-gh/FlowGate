@@ -53,8 +53,9 @@
       "fields": "body_chars, body_sha256"
     },
     "remote_cli": "원격 CLI에서는 현재 작업 디렉터리의 UTF-8 파일에 전체 본문(검수 JSON 포함)을 작성합니다. 파일을 읽어 요청의 content에 넣고 같은 파일에서 body_chars와 body_sha256을 계산합니다. 원격 CLI에서는 doc_path를 사용하지 않습니다.",
-    "rejected_edit": "반려 반영에는 본문과 별도로 비어 있지 않은 rejection_response가 필요합니다. 멘션이 제공한 rejection_id 또는 review_id를 그대로 전송합니다."
+    "rejected_edit": "반려 반영에는 본문과 별도로 비어 있지 않은 rejection_response가 필요합니다. 멘션이 제공한 rejection_id 또는 review_id를 그대로 전송합니다.",
+    "review_receipt": "review 제출은 반드시 두 번 보냅니다. 1) 최종 review payload에 `dry_run: true`를 붙여 보내고 응답의 `receipt` 값을 받습니다. 2) 같은 payload에서 `dry_run`을 빼고 받은 값을 `receipt`에 넣어 다시 보냅니다. 두 요청 사이에 verdict, findings, comment, body_chars, body_sha256, force_encoding_reason을 바꾸거나 다시 만들지 않습니다. receipt 없이 바로 제출하면 400 `review_receipt_rejected`(`receipt_missing`)로 거절되고 판정은 저장되지 않습니다. 저장되면 201입니다."
   },
-  "response": "dry_run=true면 등록하지 않고 검증합니다. 저장 응답의 change_summary를 확인합니다.",
-  "errors": "리비전 충돌이면 최신 본문을 다시 읽습니다. invalid_commit_message이면 TR 메시지 형식을 확인합니다. 인코딩 거절은 conversation/encoding을 확인합니다. 빈 rejection_response는 422, 반려 대상이 일치하지 않으면 409로 거절됩니다."
+  "response": "dry_run=true면 등록하지 않고 검증합니다. review의 dry_run 응답에는 실제 제출에 넣을 `receipt`와 만료 시각 `expires_at`이 있습니다. 저장 응답의 change_summary를 확인합니다.",
+  "errors": "리비전 충돌이면 최신 본문을 다시 읽습니다. invalid_commit_message이면 TR 메시지 형식을 확인합니다. 인코딩 거절은 conversation/encoding을 확인합니다. 빈 rejection_response는 422, 반려 대상이 일치하지 않으면 409로 거절됩니다. review가 `review_receipt_rejected`이면 `reason`을 봅니다. `receipt_missing`, `receipt_invalid`, `receipt_expired`, `receipt_superseded`, `receipt_stale_revision`, `receipt_payload_mismatch`, `receipt_binding_mismatch`는 dry_run부터 다시 해서 새 receipt로 같은 payload를 제출합니다. `receipt_used`와 409 `review_round_already_registered`는 판정이 이미 저장된 것이므로 다시 보내지 않습니다. 판정을 출력에만 남기고 끝내지 말고, 저장되지 않았으면 거절 code와 reason을 그대로 보고합니다."
 }

@@ -53,8 +53,9 @@
       "fields": "body_chars, body_sha256"
     },
     "remote_cli": "リモート CLI では、現在の作業ディレクトリに完全な本文（該当する場合はレビュー JSON を含む）を UTF-8 で保存します。同じファイルを読み込んで content に設定し、body_chars と body_sha256 を計算します。リモート CLI では doc_path を使いません。",
-    "rejected_edit": "差し戻し対応では、本文とは別に空欄でない rejection_response が必要です。メンションにある rejection_id または review_id をそのまま送信します。"
+    "rejected_edit": "差し戻し対応では、本文とは別に空欄でない rejection_response が必要です。メンションにある rejection_id または review_id をそのまま送信します。",
+    "review_receipt": "レビューの提出は必ず2回送ります。1) 最終的なレビューpayloadに `dry_run: true` を付けて送り、応答の `receipt` の値を受け取ります。2) 同じpayloadから `dry_run` を外し、受け取った値を `receipt` に入れて再送します。2つの要求の間で verdict、findings、comment、body_chars、body_sha256、force_encoding_reason を変更・再作成しません。receiptなしで直接提出すると 400 `review_receipt_rejected`（`receipt_missing`）で拒否され、判定は保存されません。保存されると 201 です。"
   },
-  "response": "dry_run=trueは登録せず検証します。保存応答のchange_summaryを確認します。",
-  "errors": "リビジョン競合時は最新本文を読み直します。invalid_commit_messageではTRメッセージ形式を、文字コード拒否ではconversation/encodingを確認します。 rejection_response が空欄なら 422、差し戻し対象が確認できなければ 409 が返ります。"
+  "response": "dry_run=trueは登録せず検証します。レビューのdry_run応答には本提出に入れる `receipt` と期限 `expires_at` があります。保存応答のchange_summaryを確認します。",
+  "errors": "リビジョン競合時は最新本文を読み直します。invalid_commit_messageではTRメッセージ形式を、文字コード拒否ではconversation/encodingを確認します。 rejection_response が空欄なら 422、差し戻し対象が確認できなければ 409 が返ります。レビューが `review_receipt_rejected` なら `reason` を確認します。`receipt_missing`、`receipt_invalid`、`receipt_expired`、`receipt_superseded`、`receipt_stale_revision`、`receipt_payload_mismatch`、`receipt_binding_mismatch` は dry_run からやり直し、新しいreceiptで同じpayloadを提出します。`receipt_used` と 409 `review_round_already_registered` は判定が保存済みなので再送しません。判定を出力だけに残して終えず、保存されなかった場合は拒否のcodeとreasonをそのまま報告します。"
 }

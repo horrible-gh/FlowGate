@@ -45,6 +45,7 @@ def register_ai_run_ports() -> None:
     ai_run_ports.register(ai_run_ports.GROUP, _group)
     ai_run_ports.register(ai_run_ports.COMMAND_ACCESS, _command_access)
     ai_run_ports.register(ai_run_ports.NOTE_TEST_RECORD, _note_test_record)
+    ai_run_ports.register(ai_run_ports.NOTE_REVIEW_SUBMISSION, _note_review_submission)
 
 
 def _run_record(run_id):
@@ -85,6 +86,11 @@ def _command_access(auth):
 def _note_test_record(auth, ts_id, kind):
     from flowgate.ai.invoke.engine import runtime as ai_runtime
     return ai_runtime.note_test_record_progress(auth, ts_id, kind)
+
+
+def _note_review_submission(run_id, rejection):
+    from flowgate.ai.invoke.engine import runtime as ai_runtime
+    return ai_runtime.record_review_submission_rejection(run_id, rejection)
 
 
 def unregister() -> None:

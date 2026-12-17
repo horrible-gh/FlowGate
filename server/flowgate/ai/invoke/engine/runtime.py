@@ -1689,6 +1689,43 @@ def record_run_write_plan(run_id: str, write_plan: dict) -> bool:
     return db_runs.set_write_plan(run_id, write_plan)
 
 
+def record_review_submission_rejection(run_id: Optional[str], rejection: Optional[dict]) -> bool:
+    """Note on the live run that the server turned its review submission away (or clear it).
+
+    A reviewer that DID submit a verdict the inbox refused (``review_receipt_rejected`` and
+    the like) leaves no review row, exactly like a reviewer that never submitted. Without
+    this note both read as "no verdict" and the stop names the wrong cause. The inbox review
+    route writes it for every refused submission of a run-bound token and clears it when a
+    verdict is stored; the stop texts read it back through
+    ``review_submission_rejection_label``. Only a live run is touched: once the run has
+    finished its stop has already been decided, so there is nothing left to tell."""
+    if not run_id:
+        return False
+    svc = _svc()
+    with svc._runs_lock:
+        run = svc._runs.get(run_id)
+        if run is None:
+            return False
+        if rejection is None:
+            run.pop("review_submission_rejection", None)
+        else:
+            run["review_submission_rejection"] = dict(rejection)
+        return True
+
+
+def review_submission_rejection_label(run: Optional[dict]) -> Optional[str]:
+    """``code: reason (HTTP n)`` of the run's last refused review submission, or None."""
+    rejection = (run or {}).get("review_submission_rejection")
+    if not isinstance(rejection, dict):
+        return None
+    code = rejection.get("code") or "rejected"
+    reason = rejection.get("reason")
+    label = f"{code}: {reason}" if reason else str(code)
+    if rejection.get("http_status"):
+        label += f" (HTTP {rejection['http_status']})"
+    return label
+
+
 # The progress signal name a test_run hop's own evidence upload / result record shows up
 # under in `last_progress_signal` and `stall_basis`.
 TEST_RECORD_SIGNAL = "test_record"
