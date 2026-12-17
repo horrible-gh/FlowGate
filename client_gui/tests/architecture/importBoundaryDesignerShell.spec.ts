@@ -56,6 +56,7 @@ const SHELL_IMPORTS = [
   // The shared single-axis drag interaction of the dock resize handles.
   /^\.\.\/\.\.\/\.\.\/core\/interaction\/axisResize$/,
   /^@\/core\/overlay\/settingsWindows$/,
+  /^@\/core\/display\/(designerViewSettings|rightDockSettings|fontScaleSettings)$/,
 ]
 
 // Only these files of the shell may reach these modules.
@@ -95,19 +96,14 @@ const SHELL_IMPORT_BUG = importBugLines({
   ],
   'DesignerShell.vue': [
     '@/components/ui/PermissionNote.vue', '@shared/permissions/capabilities', '@shared/permissions/denial', '../center/run/completedCommandAck',
-    '@/core/interaction/clipboard', '../fileMenu/FlowBaseBranchDialog.vue', '../flowTerminal/FlowTerminalHost.vue',
-    '@/features/settings/preferences/fontScaleSettings', '@/features/settings/preferences/designerViewSettings',
-    '@/features/settings/preferences/rightDockSettings', '@/core/display/fontScale',
+    '@/core/interaction/clipboard', '../fileMenu/FlowBaseBranchDialog.vue', '../flowTerminal/FlowTerminalHost.vue', '@/core/display/fontScale',
   ],
   'DesignerTaskbar.vue': [
     '@shared/api', '@shared/aiFinishedCardRetention', '@/core/auth/currentUser', '@/features/ai',
     '@/core/overlay/modelessRegistry', '../flowTerminal/state', '@/features/project/windowState', '@/core/display/fontScale',
   ],
-  'rightDockTools.ts': ['@/features/settings/preferences/designerViewSettings'],
   'taskbarIcons.ts': ['@/core/overlay/modelessRegistry'],
   'useDesignerRestore.ts': ['@/features/ai'],
-  'useDesignerTopBand.ts': ['@/features/settings/preferences/designerViewSettings'],
-  'useDockSizes.ts': ['@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings'],
   'useFlowArchive.ts': ['@/features/project/explorer/foldedProjectRoots', '../archive/flowArchiveReason'],
   'useRunResults.ts': ['@/features/ai'],
   'useShellCenter.ts': ['@/features/ai'],
@@ -144,15 +140,9 @@ const FEATURE_SUBMODULE_BUG = importBugLines({
     '@/features/attachmentRequests/AttachmentRequestBulkBar.vue', '@/features/attachmentRequests/AttachmentRequestItem.vue',
     '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue', '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue',
   ],
-  'shell/DesignerShell.vue': [
-    '@/features/ai', '@/features/ai',
-    '@/features/settings/preferences/fontScaleSettings', '@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings',
-  ],
+  'shell/DesignerShell.vue': ['@/features/ai', '@/features/ai'],
   'shell/DesignerTaskbar.vue': ['@/features/ai', '@/features/project/windowState'],
-  'shell/rightDockTools.ts': ['@/features/settings/preferences/designerViewSettings'],
   'shell/useDesignerRestore.ts': ['@/features/ai'],
-  'shell/useDesignerTopBand.ts': ['@/features/settings/preferences/designerViewSettings'],
-  'shell/useDockSizes.ts': ['@/features/settings/preferences/designerViewSettings', '@/features/settings/preferences/rightDockSettings'],
   'shell/useRunResults.ts': ['@/features/ai'],
   'shell/useShellCenter.ts': ['@/features/ai'],
   'shell/useShellToasts.ts': ['@/features/ai'],
@@ -193,13 +183,8 @@ describe('designer shell boundaries', () => {
     expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), FEATURE_SUBMODULE_BUG).known).toEqual([])
   })
 
-  const USER_NAMES_IMPORT_BUG = ["inspector/features/testSpec/windows/userNames.ts: import '@/features/settings/api' is forbidden here"]
-  it.fails('product bug: recorded user names imports the settings feature implementation', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), USER_NAMES_IMPORT_BUG).known).toEqual([])
-  })
-
   it('imports only the allowed surfaces of other features in the designer, apart from the known imports', () => {
-    expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), [...FEATURE_SUBMODULE_BUG, ...USER_NAMES_IMPORT_BUG]).rest).toEqual([])
+    expect(splitViolations(importViolations(designerFiles(), { forbidden: FEATURE_SUBMODULES, except: inOutsideParts }), FEATURE_SUBMODULE_BUG).rest).toEqual([])
   })
 
   it('imports no store, request library or router in the designer', () => {

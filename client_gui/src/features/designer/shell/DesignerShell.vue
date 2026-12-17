@@ -307,9 +307,9 @@ import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
 import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
-import { loadFontScale } from '@/features/settings/preferences/fontScaleSettings'
-import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/features/settings/preferences/designerViewSettings'
-import { loadRightDockSettings, reloadRightDockSettings } from '@/features/settings/preferences/rightDockSettings'
+import { loadFontScale } from '@/core/display/fontScaleSettings'
+import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
+import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
 import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
 const emit = defineEmits<{

@@ -36,7 +36,7 @@ import {
   type DesignerWindowTab,
 } from '../top/designerTop'
 import { leftFolded, rightFolded, shownLeftMode, shownRightTool, type DesignerLayoutState } from './designerLayout'
-import { DESIGNER_TAB_KEYS, hiddenTabs } from '@/features/settings/preferences/designerViewSettings'
+import { DESIGNER_TAB_KEYS, hiddenTabs } from '@/core/display/designerViewSettings'
 import { flowAiActivity, NO_FLOW_AI_ACTIVITY } from '@/features/notifications/flowAiActivity'
 
 export interface DesignerTopBandDeps {
