@@ -99,17 +99,16 @@ def _read_group_review_count(flow_id, node_key, creator_id=None):
         return None
 
 
-def copy_review_count(flow_id, node_key, kind, actor):
+def copy_review_count(flow_id, node_key, kind, actor, own_review, nearest):
     """Store the creator's own default review count, else the group's, on a just-created card, inside its Flow guard.
     True when written."""
     if fields.field_of(kind, REVIEW_COUNT) is None or not repository.available():
         return False
     if repository.stored(flow_id, node_key, REVIEW_COUNT) is not repository.ABSENT:
         return False                     # the WP plan's value (0 included) or an unreadable row stays as it is
-    from flowgate.flow.card.settings import run_defaults  # noqa: PLC0415
-    mine = run_defaults.own_review_in_guard(actor)
+    mine = own_review(actor)
     if mine is not None:
-        count = run_defaults.nearest(mine, card_review_count_choices())
+        count = nearest(mine, card_review_count_choices())
         repository.put(flow_id, node_key, REVIEW_COUNT, count, actor)
         log.info("OWN_REVIEW_COUNT_COPIED flow_id=%s node_key=%s value=%s saved=%s", flow_id, node_key, count, mine)
         return True
@@ -141,20 +140,20 @@ def wp_plan_roles(settings):
             if isinstance(values.get(name), str) and values[name].strip()}
 
 
-def initialize_new_card(flow_id, node_key, kind, creator_id):
-    return _initialize(flow_id, node_key, kind, creator_id, {}, False)
+def initialize_new_card(flow_id, node_key, kind, creator_id, own_review, nearest):
+    return _initialize(flow_id, node_key, kind, creator_id, {}, False, own_review, nearest)
 
 
-def initialize_wp_card(flow_id, node_key, kind, deployer_id, plan_roles):
-    return _initialize(flow_id, node_key, kind, deployer_id, plan_roles, True)
+def initialize_wp_card(flow_id, node_key, kind, deployer_id, plan_roles, own_review, nearest):
+    return _initialize(flow_id, node_key, kind, deployer_id, plan_roles, True, own_review, nearest)
 
 
-def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp):
+def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp, own_review, nearest):
     if not role_store.available() or not applicable_roles(kind):
         return "NO_CHANGE"
     _require_guard(flow_id)
     roles = applicable_roles(kind)
-    copy_review_count(flow_id, node_key, kind, creator_id)
+    copy_review_count(flow_id, node_key, kind, creator_id, own_review, nearest)
     group = _read_group(flow_id, node_key, creator_id) if any(r not in plan_roles for r in roles) else {}
     acc = _read_account(creator_id, flow_id, node_key, wp) if any(
         r not in plan_roles and r not in group for r in roles) else None
@@ -195,7 +194,7 @@ def copy_run_times(flow_id, user_id, nodes, own_defaults):
             repository.bump_version(flow_id, key)
 
 
-def cards_created(group, user_id, nodes, own_defaults):
+def cards_created(group, user_id, nodes, own_defaults, own_review, nearest):
     # Creation-only defaults: absent values on existing gates still mean manual approval.
     if repository.available():
         for node in nodes:
@@ -213,7 +212,8 @@ def cards_created(group, user_id, nodes, own_defaults):
         return
     for node in nodes:
         initialize_new_card(group["group_id"], node["node_key"],
-                            fields.card_kind(node.get("node_type"), node.get("doc_type")), user_id)
+                            fields.card_kind(node.get("node_type"), node.get("doc_type")), user_id,
+                            own_review, nearest)
 
 
 def _redeploy(flow_id, node_key, kind, plan_roles):

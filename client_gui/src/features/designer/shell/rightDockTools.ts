@@ -7,7 +7,8 @@
 // the File tool uses `fileOpen`, which is never saved. The old `designer_tab_hidden_file` is not read here.
 // A tool keeps its place (tab / window) while closed, so opening it again puts it back where it was.
 import { reactive } from 'vue'
-import { hiddenTabs, setTabHidden } from '@/features/settings/preferences/designerViewSettings'
+import { hiddenTabs, setTabHidden } from '@/core/display/designerViewSettings'
+import { connectRightDockScreen } from '@/core/display/rightDockSettings'
 import { DESIGNER_RIGHT_DOCK_TOOLS, type DesignerRightDockTool } from './designerLayout'
 
 /** Tab order at first and after Window › Reset window layout. */
@@ -162,6 +163,16 @@ export function floatingFromField(value: unknown): DesignerRightDockTool[] {
   const valid = keys.every(isKey) && new Set(keys).size === keys.length
   return valid ? inKeyOrder(keys as DesignerRightDockTool[]) : [...RIGHT_TAB_FLOATING_DEFAULT]
 }
+
+connectRightDockScreen({
+  defaultOf: (key) => (key === 'order' ? orderToField(RIGHT_TAB_ORDER_DEFAULT) : floatingToField(RIGHT_TAB_FLOATING_DEFAULT)),
+  normalize: (key, value) => (key === 'order' ? orderToField(orderFromField(value)) : floatingToField(floatingFromField(value))),
+  read: (key) => (key === 'order' ? orderToField(rightDockTools.order) : floatingToField(rightDockTools.floating)),
+  write: (key, value) => {
+    if (key === 'order') rightDockTools.order = orderFromField(value)
+    else rightDockTools.floating = floatingFromField(value)
+  },
+})
 
 /** For tests: back to the state of a fresh page. */
 export function resetRightDockToolsForTest(): void {

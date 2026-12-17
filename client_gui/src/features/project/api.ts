@@ -32,6 +32,7 @@ import type {
   GroupTreeNode,
   GroupTreeNodeKind,
   Project,
+  ProjectMember,
   ProjectModule,
 } from './types'
 
@@ -242,4 +243,11 @@ export async function fetchProjectGroupTree(
     const { status, network } = normalizeApiError(error)
     throw Object.assign(new Error(serverDetailOf(error)), { status, network, cause: error })
   }
+}
+
+export async function fetchProjectMembers(projectId: string): Promise<ProjectMember[]> {
+  const response = await getRequest<Array<{ user_id: string; username: string | null }>>(
+    `/rbac/projects/${encodeURIComponent(projectId)}/members`,
+  )
+  return response.data.map((raw) => ({ userId: raw.user_id, username: raw.username ?? '' }))
 }

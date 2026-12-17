@@ -1,10 +1,12 @@
 // The Designer shell on screen: the Vue Flow environment jsdom lacks, the replies of the project tree, git status and the
 // badge reads the header makes, and the Explorer clicks that open a Flow.
-import type { VueWrapper } from '@vue/test-utils'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
 import { onTestFinished } from 'vitest'
 import { DesignerShell } from '@/features/designer'
 import { useProjectStore, type Project } from '@/features/project'
+import { SettingsWindows } from '@/features/settings'
+import i18n from '@shared/i18n'
 import { resizeObserverFake, type ResizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
@@ -101,8 +103,8 @@ export function canvasEnvironment(): ResizeObserverFake {
 }
 
 /**
- * Mount the real Designer shell for a project that is already the current one (`null`: no current project). Wait until
- * the first reads are answered.
+ * Mount the real Designer shell for a project that is already the current one (`null`: no current project), with the
+ * settings windows the App mounts beside it. Wait until the first reads are answered.
  */
 export async function mountDesignerShell(projectId: string | null = 'p', locale: 'ko' | 'en' | 'ja' = 'ko'): Promise<VueWrapper> {
   const Host = defineComponent({
@@ -111,7 +113,8 @@ export async function mountDesignerShell(projectId: string | null = 'p', locale:
       return () => h(DesignerShell)
     },
   })
-  const { wrapper } = await mountApp(Host, { locale })
+  const { wrapper, pinia } = await mountApp(Host, { locale })
+  mount(SettingsWindows, { attachTo: document.body, global: { plugins: [pinia, i18n] } })
   await settle(6)
   return wrapper
 }

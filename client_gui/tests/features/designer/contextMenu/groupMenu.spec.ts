@@ -43,7 +43,7 @@ describe('the Group menu part: archive and restore', () => {
     expect(contextMenuMessages[locale].groupArchive).toBeTruthy()
     expect(contextMenuMessages[locale].groupRestore).toBeTruthy()
     expect(menuActionMessages[locale].archive.note).toBeTruthy()
-    expect(menuActionMessages[locale].archive.server.already).toBeTruthy()
+    expect(i18n.global.t('gui.designer.project_explorer.source_refusal.group.already_archived', {}, { locale })).not.toBe('gui.designer.project_explorer.source_refusal.group.already_archived')
     expect(i18n.global.t('gui.designer.project_explorer.group_menu', {}, { locale })).not.toBe('gui.designer.project_explorer.group_menu')
     expect(i18n.global.t('gui.designer.archive.group_restore_failed', {}, { locale })).not.toBe('gui.designer.archive.group_restore_failed')
   })

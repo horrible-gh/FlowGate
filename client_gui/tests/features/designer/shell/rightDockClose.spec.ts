@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import DesignerRightDock from '@/features/designer/shell/DesignerRightDock.vue'
-import { hiddenTabs } from '@/features/settings/preferences/designerViewSettings'
+import { hiddenTabs } from '@/core/display/designerViewSettings'
 import { mountRightDock, prepareRightDock, tabKeys } from '@testkit/seed/features/designer/shell/rightDockScreen'
 import { settle } from '@testkit/time/settle'
 

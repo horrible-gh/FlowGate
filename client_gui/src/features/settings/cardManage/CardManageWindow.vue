@@ -20,7 +20,7 @@ import { uiZoom } from '@/core/display/fontScale'
 import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
 import CardDefaultsPanel from './CardDefaultsPanel.vue'
 import { cardManageWindowUi, closeCardManageWindow, type CardManageTab } from './cardManageWindow'
-// flowId: the Flow open in the Designer (the Shell passes it; the window's rows do not use it).
+// flowId: the Flow open in the Designer (the Shell hands it over through core/overlay/settingsWindows.ts; the window's rows do not use it).
 defineProps<{ flowId?: string | null }>()
 const { t } = useI18n()
 const shell = ref<InstanceType<typeof ModelessShell> | null>(null)
@@ -80,7 +80,6 @@ watch(content, (el) => {
 watch(() => cardManageWindowUi.tab, refit, { flush: 'post' })
 // Asked for again while open (taskbar card, card settings): the window comes to the front.
 watch(() => cardManageWindowUi.raise, () => shell.value?.bringToFront())
-// The window belongs to the Designer that mounts it: leaving the Designer closes it.
 onBeforeUnmount(() => {
   observer?.disconnect()
   closeCardManageWindow()

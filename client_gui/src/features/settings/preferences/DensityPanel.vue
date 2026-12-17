@@ -27,7 +27,7 @@
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DENSITY_MOVE_STEP, densityFromStart } from '@/features/designer/top/designerTop'
-import { START_DENSITIES, designerViewSettings, loadDesignerView, setStartDensity, startDensity, type StartDensity } from './designerViewSettings'
+import { START_DENSITIES, designerViewSettings, loadDesignerView, setStartDensity, startDensity, type StartDensity } from '@/core/display/designerViewSettings'
 
 const { t } = useI18n()
 
