@@ -83,7 +83,6 @@ SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     Spec("pin_awaiting_cleanup_alert_sec", "int", 86400, 3600, 604800),
     # Connection
     Spec("agent_api_base", "origin", ""),
-    Spec("operator_api_base", "origin", ""),
     # Logs
     Spec("query_log", "bool", False),
     Spec("request_cache", "bool", True),
