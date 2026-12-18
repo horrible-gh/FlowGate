@@ -808,6 +808,10 @@ def issue_rework_request(
             locale=locale,
             reject_reason=reject_reason,
         )
+        if str(doc.get("type_code") or "").upper() == "TS" and mention:
+            # a test card's scenario: its failed cases run again before the edit (``test_cycle``)
+            from flowgate.delivery.verify.runs import direct_mention  # noqa: PLC0415
+            mention = direct_mention.rework_section(api_base_url, doc) + SECTION_SEPARATOR + mention
     except Exception:
         # fail-closed means the token this call already minted must not be
         # left behind unrevoked — the caller (admission.start_run) only learns of this

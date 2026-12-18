@@ -5,6 +5,7 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.run.apply import load_context
 from flowgate.flow.card.settings.runtime import run_reads, run_steps, question_reads
 from flowgate.flow.card.settings.stages import assignment as stages
+from flowgate.flow.card.settings import test_cycle
 
 
 def report_ready(report):
@@ -56,10 +57,10 @@ def finish(work):
     if question_reads.open_questions_of_ai_run(flow_id, work.get("run_id")):
         return False
     jobs = []
-    handled = False
+    handled = returned = False
 
     def commit():
-        nonlocal handled
+        nonlocal handled, returned
         active = run_reads.active_run(flow_id)
         if not active:
             return
@@ -81,6 +82,11 @@ def finish(work):
             handled = True
             from flowgate.delivery.verify.runs import service as runner
             ts = documents.get_by_id(row.get("instruction_doc_id"))
+            plan = stages.stage_plan(attempt)
+            if test_cycle.direct_plan(plan):
+                if _finish_direct(active, node, assignment, attempt, ts, plan, work, jobs) == RETURNED:
+                    returned = True
+                continue
             from flowgate.flow.card.settings import ts_code_first
             import json
             ended_job = (json.loads(latest_work.get("request_json") or "{}") or {}).get("job")
@@ -139,6 +145,45 @@ def finish(work):
     with_flow_guard(flow_id, commit)
     for job in jobs:
         job()
-    if handled:
+    if handled and not returned:           # a self-check return keeps the run working on the AI it asked
         run_reads.settle_graph_run(flow_id)
     return handled
+
+
+RETURNED, TAKEN, FAILED = "returned", "taken", "failed"
+
+
+def _finish_direct(active, node, assignment, attempt, ts, plan, work, jobs) -> str:
+    """The end of the execution AI's request in the card's own cycle. The self-check: a required case not done on the
+    current source returns the work to the execution AI with those cases (no review, no review count), up to the
+    card's ``restart``. Every required case done: the scenario is the stage's result and goes to its review."""
+    key = node["node_key"]
+    issued_to = work.get("issued_to") or ""
+    error = None
+    try:
+        left = test_cycle.open_cases(ts) if ts else None
+        if left is None:
+            error = "test_case_results_missing"
+        elif left:
+            if not test_cycle.may_return(work.get("group_id"), key, attempt):
+
+                error = test_cycle.SELF_CHECK_FAILED
+            else:
+                ctx = load_context(active, ts.get("project_id"), issued_to, jobs)
+                error = stages.act_result_stage(ctx, node, assignment, issued_to, ts["doc_id"], plan,
+                                                self_check=[c["case_id"] for c in left])
+                if not error:
+                    return RETURNED
+        else:
+            ctx = load_context(active, ts.get("project_id"), issued_to, jobs)
+            error = stages.take_written_result(ctx, node, assignment, issued_to, ts, plan,
+                                               author={"author": "ai", "provider_id": assignment.get("provider_id")})
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("test card self-check failed for %s", key)
+        error = error or "test_report_completion_failed"
+    if error:
+        stages.fail(assignment, error)
+        run_steps.set_dispatch_error(active["run_id"], key, error)
+        return FAILED
+    return TAKEN

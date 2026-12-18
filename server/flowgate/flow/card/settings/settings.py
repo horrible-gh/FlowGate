@@ -245,8 +245,6 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             raise flow_access.GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
                                        message="The card is running; its settings cannot change now.")
         clamped = False
-        previous_test_count = (repository.values(flow_id, node_key)
-                               if kind == fields.TEST and name == "review_count" else None)
         if role_write:
             changed = card_roles.apply_role_write(flow_id, node_key, kind, name, value, user_id)
         elif value is None and name in fields.SOURCE_FIELDS:
@@ -283,9 +281,6 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         if kind == fields.TEST and name == card_slots.INSTRUCTION:
             changed = repository.put(flow_id, node_key, card_slots.BRIEF_SETTING, True, user_id) or changed
         if changed:
-            if previous_test_count is not None and fields.CASE_REVIEW_COUNT.name not in previous_test_count:
-                repository.put(flow_id, node_key, fields.CASE_REVIEW_COUNT.name,
-                               previous_test_count.get("review_count") or fields.CASE_REVIEW_COUNT.default, user_id)
             repository.bump_version(flow_id, node_key)
             from flowgate.flow.graph.canvas import canvas_events
             canvas_events.publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id,
@@ -528,7 +523,7 @@ def required_instruction(flow_id: str, node: dict) -> Optional[str]:
     stored = repository.values(flow_id, node["node_key"]) if repository.available() else {}
     stored = stored if isinstance(stored, dict) else {}
     if fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST:
-        return "TS" if card_slots.scenario_stage(stored) else None
+        return None                         # the scenario is the result of its own cycle (``test_cycle``)
     return fields.instruction_stage(node.get("node_type"), node.get("doc_type"), stored)
 
 

@@ -178,8 +178,8 @@ _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the no
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
 _REVIEW_COUNT = Field("review_count", REPEAT, 0)
-CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)     # The two-stage run only
-# True runs a test card in two stages (scenario review and approval, then the test run); false (default) in one.
+# Stored values of a test card's attempts opened in two stages before its own cycle; no longer card settings.
+CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)
 SCENARIO_PRE_APPROVAL = Field(PRE_APPROVAL_SETTING, FLAG, False)
 _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
@@ -243,9 +243,8 @@ _FIELDS = {
         Field("run_pre_instruction", "stage_text", ""),
     ),
     TEST: (
-        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT, SCENARIO_PRE_APPROVAL,
-        CODE_RUN_SEC,
-        Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
+        # the roles and numbers of a work card: its execution AI runs the cases itself (``test_cycle``)
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, VERIFY_RUN_SEC,
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
@@ -598,7 +597,7 @@ def run_plan(kind: Optional[str], stored: dict, node_type: Optional[str] = None,
         plan["instruction"] = {"doc_type": instruction, "provider_id": instruction_provider(stored)}
     if stored.get("run_ai"):
         plan["provider_id"] = stored["run_ai"]
-    if kind in (RUN, PLAN):
+    if kind in (RUN, PLAN, TEST):
         # Do not persist defaults or replace explicit values (including zero / unlimited restarts).
         # ``defaults``: the runner's own time defaults, else the system's.
         limit = seconds_value(stored, "time_limit_sec", (defaults or {}).get("time_limit_sec", _TIME_LIMIT.default))

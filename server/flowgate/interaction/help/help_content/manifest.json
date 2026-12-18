@@ -2895,6 +2895,8 @@
         "test.case_run",
         "test.cancel",
         "test.results",
+        "test.case_review_list",
+        "test.case_reviews",
         "test.evidence.list",
         "test.evidence.preview",
         "test.evidence.download",

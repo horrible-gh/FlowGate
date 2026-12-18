@@ -202,6 +202,15 @@ def record_spec_results(
         # on: each carried row keeps the Basis it was made on, so a source change between
         # two runs leaves the other cases as their previous result (marked stale), never NOT_RUN.
         previous_run = None if replace else db_test_runs.latest_spec_run(doc_id, revision_no)
+        carried_signatures = None
+        if previous_run is None and not replace:
+            # a new revision of the scenario (its writer saved it again, a rework included) keeps the last record of
+            # every case it did not change; a changed or new case starts not run (``current_case_rows``)
+            earlier = db_test_runs.latest_spec_run(doc_id)
+            if earlier is not None and int(earlier.get("revision_no") or 0) < int(revision_no):
+                previous_run = earlier
+                carried_signatures = {test_spec_service.case_id_key(case["case_id"]):
+                                      test_spec_service.case_signature(case) for case in parsed["cases"]}
         record_basis_id = (basis or {}).get("basis_id")
         previous: dict = {}
         # the execution's own run is no earlier record -- a result kept from it is not "carried from" itself.
@@ -217,6 +226,9 @@ def record_spec_results(
                 row = test_spec_service.stored_case_to_row(stored)
                 if row.get("result_origin") == "missing":
                     continue  # nothing was ever recorded for it — stays NOT_RUN
+                if carried_signatures is not None and carried_signatures.get(
+                        test_spec_service.case_id_key(row["case_id"])) != test_spec_service.case_signature(row):
+                    continue  # changed in the new revision: its earlier record is no record of it
                 previous[test_spec_service.case_id_key(row["case_id"])] = {
                     **row,
                     "carried_from_run_id": row.get("carried_from_run_id") or carried_from,
@@ -399,6 +411,16 @@ def finalize_spec_results(doc: dict, run: dict, *, locale: str = "ko") -> dict:
         db_test_runs.set_run_result_meta(run_id, json.dumps(meta, ensure_ascii=False))
         run = {**run, "result_meta": json.dumps(meta, ensure_ascii=False)}
     valid = judged["state"] == test_basis_service.VALID
+    if scenario_only(doc):
+        # a test card's scenario in the card's own cycle: no report (TSR) is written and no test gate or chain is
+        # moved -- the card's execution AI, its self-check and its review AI take the cases from here
+        finished = db_test_runs.get_run(run_id) or run
+        _emit_finished(doc, finished, None)
+        overall = finished.get("overall")
+        return {"tsr_doc_id": None, "overall": overall, "gate_passed": overall == "PASS" and valid,
+                "failure_origin": None, "continuation": None,
+                **({} if valid else {"stale": True, "basis_state": judged["state"],
+                                     "basis_reasons": judged["reasons"]})}
     if not process_service.is_group_disposed(doc.get("group_id")):
         with _admission_lock:
             try:
@@ -445,6 +467,133 @@ def finalize_spec_results(doc: dict, run: dict, *, locale: str = "ko") -> dict:
             _maybe_notify_chain_failure(doc, finished)
     return outcome
 
+
+
+def scenario_only(doc: dict) -> bool:
+    """``doc`` is a test card's scenario run in the card's own cycle (``test_cycle.scenario_only``). Unreadable: False
+    (the report is written as before)."""
+    try:
+        from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
+        return test_cycle.scenario_only(doc)
+    except Exception:  # noqa: BLE001
+        logger.warning("test card cycle not judged for %s", (doc or {}).get("doc_id"), exc_info=True)
+        return False
+
+
+def current_case_rows(doc: dict, parsed: Optional[dict] = None) -> tuple[Optional[dict], list[dict]]:
+    """``(record, rows)``: every case of the scenario's current body, in its order, with its last record -- the record
+    of the current revision, else the newest of an earlier revision for a case the new revision did not change (as the
+    next record carries it, ``record_spec_results``). A case with none reads not run. Each row has ``execution`` (실시)
+    and ``review_result`` (결과); ``required`` is the current case's. ``record`` is the result record the rows were read
+    from (None: no case was recorded yet)."""
+    if parsed is None:
+        _doc, parsed = load_spec_ts(doc["doc_id"])
+    revision_no = int(doc.get("revision_no") or 0)
+    record = db_test_runs.latest_spec_run(doc["doc_id"], revision_no)
+    same_revision = record is not None
+    if record is None:
+        earlier = db_test_runs.latest_spec_run(doc["doc_id"])
+        if earlier is not None and int(earlier.get("revision_no") or 0) < revision_no:
+            record = earlier
+    stored: dict = {}
+    if record is not None:
+        basis_id = test_spec_service.load_result_meta(record.get("result_meta")).get("basis_id")
+        rows = [test_spec_service.stored_case_to_row(s) for s in db_test_runs.list_cases(record["run_id"])
+                if (s.get("kind") or "case") == "case"]
+        for row in test_spec_service.fill_case_basis(rows, basis_id):
+            stored[test_spec_service.case_id_key(row["case_id"])] = row
+    out: list[dict] = []
+    for case in parsed["cases"]:
+        row = stored.get(test_spec_service.case_id_key(case["case_id"]))
+        if row is not None and (same_revision or test_spec_service.case_signature(row)
+                                == test_spec_service.case_signature(case)):
+            out.append({**row, "required": bool(case.get("required"))})
+            continue
+        out.append({"case_id": case["case_id"], "title": case.get("title") or "",
+                    "required": bool(case.get("required")), "status": "NOT_RUN", "skip_reason": "",
+                    "execution": "not_run", "review_result": "not_run", "review_note": "",
+                    "result_origin": "missing", "basis_id": None})
+    return record, out
+
+
+def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
+    """The review AI's 결과 (pass / fail) and 지적 (note) of the scenario's cases, kept on the record the cases are read
+    from now (``current_case_rows``). A ``fail`` names its finding; a case not carried out (실시 not_run / broken) is
+    never passed. Nothing is run and no record is made: a case run again later starts not judged."""
+    doc, parsed = load_spec_ts(doc_id)
+    if not isinstance(results, list) or not results:
+        raise _http_error(422, "case_review_results_required", doc_id=doc_id,
+                          detail="Send results: [{case_id, result: pass|fail, note}].")
+    with _admission_lock:
+        running = db_test_runs.get_running_by_doc(doc_id)
+        if running is not None:
+            raise _http_error(409, "run_in_progress", doc_id=doc_id, run_id=running["run_id"])
+        record, rows = current_case_rows(doc, parsed)
+        if record is None:
+            raise _http_error(409, "case_results_missing", doc_id=doc_id,
+                              detail="No case of this scenario has been run yet.")
+        by_key = {test_spec_service.case_id_key(row["case_id"]): row for row in rows}
+        errors: list[dict] = []
+        wanted: dict = {}
+        for index, item in enumerate(results, start=1):
+            ref = f"results[{index}]"
+            if not isinstance(item, dict):
+                errors.append({"code": "invalid_result", "message": f"{ref}: each result must be an object."})
+                continue
+            raw_id = str(item.get("case_id") or "").strip()
+            key = test_spec_service.case_id_key(test_spec_service.normalize_case_id(raw_id)) if raw_id else ""
+            row = by_key.get(key)
+            result = str(item.get("result") or "").strip().lower()
+            note = test_spec_service._clip(item.get("note"), test_spec_service.MAX_REVIEW_NOTE_CHARS).strip()
+            if row is None:
+                errors.append({"code": "unknown_case_id", "message": f"{ref}: no case {raw_id!r} in this scenario.",
+                               "case_id": raw_id or None})
+            elif key in wanted:
+                errors.append({"code": "duplicate_case_id", "message": f"{ref}: {raw_id} is given twice.",
+                               "case_id": raw_id})
+            elif result not in ("pass", "fail"):
+                errors.append({"code": "invalid_review_result", "message": f"{ref}: result must be pass or fail.",
+                               "case_id": raw_id})
+            elif result == "fail" and not note:
+                errors.append({"code": "review_note_required", "message": f"{ref}: a fail names its finding (note).",
+                               "case_id": raw_id})
+            elif result == "pass" and row.get("execution") not in ("done", "skipped"):
+                errors.append({"code": "case_not_executed", "case_id": raw_id, "execution": row.get("execution"),
+                               "message": f"{ref}: {raw_id} was not carried out ({row.get('execution')}); "
+                                          "it cannot pass."})
+            else:
+                wanted[key] = (row["case_id"], result, note)
+        if errors:
+            raise _http_error(422, "invalid_case_reviews", doc_id=doc_id, errors=errors)
+        at = now_iso()
+        stored_rows = {test_spec_service.case_id_key(s.get("case_no") or ""): s
+                       for s in db_test_runs.list_cases(record["run_id"]) if (s.get("kind") or "case") == "case"}
+        for key, (case_id, result, note) in wanted.items():
+            stored = stored_rows.get(key)
+            if stored is None:
+                continue
+            try:
+                meta = json.loads(stored.get("case_meta") or "{}")
+            except (TypeError, ValueError):
+                meta = {}
+            meta = meta if isinstance(meta, dict) else {}
+            meta.update(review_result=result, review_note=note, reviewed_by=reviewer, reviewed_at=at)
+            db_test_runs.set_case_meta(record["run_id"], stored["case_no"], json.dumps(meta, ensure_ascii=False))
+    return {"ok": True, **case_review_view(doc_id)}
+
+
+# What one case shows: its 실시 (``execution``) and 결과 (``review_result``) with what they rest on.
+CASE_VIEW_KEYS = ("case_id", "title", "required", "status", "skip_reason", "execution", "review_result", "review_note",
+                  "reviewed_by", "reviewed_at", "actual", "evidence", "result_origin", "basis_id")
+
+
+def case_review_view(doc_id: str) -> dict:
+    """The scenario's cases on its current body, each with its 실시 and 결과 (``current_case_rows``)."""
+    doc, parsed = load_spec_ts(doc_id)
+    record, rows = current_case_rows(doc, parsed)
+    return {"doc_id": doc_id, "revision_no": int(doc.get("revision_no") or 0),
+            "run_id": (record or {}).get("run_id"),
+            "cases": [{key: row.get(key) for key in CASE_VIEW_KEYS} for row in rows]}
 
 
 def _handle_spec_failure(doc: dict, run: dict) -> dict:
