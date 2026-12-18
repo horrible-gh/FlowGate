@@ -85,13 +85,14 @@ describe('the documents tab with the document read', () => {
     expect(documentsFind(wrapper, 'documents-previous').exists()).toBe(false)
   })
 
-  it('shows the Canvas values and the loading state until the read answers', async () => {
+  it('shows the Canvas values and draws no loading state until the read answers', async () => {
     server.holdReads(documentsSequenceId)
     const { wrapper } = await documentsMountTab(targetOf(SELECTIONS.sequence))
     expect(documentsFind(wrapper, 'documents-current-title').text()).toBe('T#1 결과 레포트')
     expect(documentsFind(wrapper, 'documents-current-review').text()).toBe('검수 대기')
     expect(documentsFind(wrapper, 'documents-current-seq').exists()).toBe(false)
-    expect(documentsPaneState(wrapper).attributes('data-state')).toBe('loading')
+    expect(documentsPaneState(wrapper).exists()).toBe(false)
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-test="documents-previous-item"]').map((item) => item.attributes('data-state'))).toEqual(['pending'])
     expect(documentsFind(wrapper, 'documents-open').exists()).toBe(true)
   })
