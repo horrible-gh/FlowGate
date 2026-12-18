@@ -192,14 +192,12 @@ export default {
     },
     rows: {
       agent_api_base: 'AI 접속 주소',
-      operator_api_base: '카드 자동 실행용 접속 주소',
       query_log: '요청별 쿼리 수 로그',
       request_cache: '요청 캐시',
       db_log: 'SQL 로그',
     },
     hints: {
       agent_api_base: '비우면 이 서버 주소.',
-      operator_api_base: '비우면 사용자가 마지막으로 접속한 주소.',
       request_cache: '문제 추적할 때만 끕니다',
     },
   },
