@@ -148,7 +148,7 @@ def _shape_case_item(case: dict) -> dict:
             "checked_by", "checked_at", "note", "source_name", "source_identity",
             "result_origin", "mapping_conflict", "result_count", "carried_from_run_id",
             "content", "check", "checker", "result", "skip_reason", "result_by", "basis_id",
-            # 실시 (not_run / done / broken / skipped) and 결과 (not_run / pass / fail, the review AI's)
+            # execution (not_run / done / broken / skipped) and result (not_run / pass / fail, the review AI's)
             "execution", "review_result", "review_note", "reviewed_by", "reviewed_at",
         ):
             shaped[key] = row.get(key)

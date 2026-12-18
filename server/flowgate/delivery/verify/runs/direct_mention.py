@@ -1,6 +1,6 @@
 """The mention sections of a test card's own cycle (``flow.card.settings.test_cycle``).
 
-The execution AI writes the scenario and runs its cases itself; the review AI writes each case's result (결과); a
+The execution AI writes the scenario and runs its cases itself; the review AI writes each case's result; a
 rejection goes to the execution AI's rework. No report (TSR) is made.
 """
 from __future__ import annotations
@@ -174,7 +174,7 @@ def rework_section(api_base_url: str, doc: dict) -> str:
 
 
 def case_review_body(api_base_url: str, doc_id: str) -> str:
-    """The review AI's per-case result (결과), written before its verdict."""
+    """The review AI's per-case result, written before its verdict."""
     return (
         f"Read each case's run and evidence: GET {api_base_url}/documents/{doc_id}/test-spec/case-reviews "
         "(per case: execution = not_run / done / broken / skipped; evidence).\n"

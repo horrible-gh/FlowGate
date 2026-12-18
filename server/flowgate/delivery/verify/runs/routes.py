@@ -408,7 +408,7 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
 
 @router.get("/documents/{ts_id}/test-spec/case-reviews")
 def get_case_reviews(ts_id: str, request: Request):
-    """The scenario's cases, each with its 실시 (``execution``) and 결과 (``review_result``). Its execution, rework
+    """The scenario's cases, each with its execution (``execution``) and result (``review_result``). Its execution, rework
     and review AIs' tokens, or a person or chat that may read the document."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
@@ -430,7 +430,7 @@ def get_case_reviews(ts_id: str, request: Request):
 
 @router.post("/documents/{ts_id}/test-spec/case-reviews")
 def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
-    """The review AI's result (결과: pass / fail, with a note for a fail) of the scenario's cases. A review token bound
+    """The review AI's result (pass / fail, with a note for a fail) of the scenario's cases. A review token bound
     to the TS, or a person or chat that may update the document."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):

@@ -1,6 +1,6 @@
 """A test card's cycle is a work card's: the execution AI writes the scenario and runs its cases, its self-check returns
 the work without a review, the review AI's rejection goes to the execution AI's rework, and a spent review count
-approves the card. The server never runs a case by itself, and old case records read as 실시 / 결과."""
+approves the card. The server never runs a case by itself, and old case records read as execution / result."""
 from __future__ import annotations
 
 import importlib.util
@@ -109,7 +109,7 @@ def test_the_server_never_runs_a_case_again_by_itself(monkeypatch):
 
 @pytest.mark.parametrize("status, skip_reason, execution", [
     ("PASS", "", "done"),
-    ("FAIL", "", "done"),              # ran to the end but failed: 실시; the review AI writes 불합격
+    ("FAIL", "", "done"),              # ran to the end but failed: execution done; the review AI writes a fail
     ("BLOCKED", "", "broken"),
     ("BLOCKED", "no device", "skipped"),
     ("NOT_RUN", "", "not_run"),

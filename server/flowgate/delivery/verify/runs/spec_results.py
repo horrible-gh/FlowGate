@@ -483,8 +483,8 @@ def scenario_only(doc: dict) -> bool:
 def current_case_rows(doc: dict, parsed: Optional[dict] = None) -> tuple[Optional[dict], list[dict]]:
     """``(record, rows)``: every case of the scenario's current body, in its order, with its last record -- the record
     of the current revision, else the newest of an earlier revision for a case the new revision did not change (as the
-    next record carries it, ``record_spec_results``). A case with none reads not run. Each row has ``execution`` (실시)
-    and ``review_result`` (결과); ``required`` is the current case's. ``record`` is the result record the rows were read
+    next record carries it, ``record_spec_results``). A case with none reads not run. Each row has ``execution``
+    and ``review_result``; ``required`` is the current case's. ``record`` is the result record the rows were read
     from (None: no case was recorded yet)."""
     if parsed is None:
         _doc, parsed = load_spec_ts(doc["doc_id"])
@@ -517,8 +517,8 @@ def current_case_rows(doc: dict, parsed: Optional[dict] = None) -> tuple[Optiona
 
 
 def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
-    """The review AI's 결과 (pass / fail) and 지적 (note) of the scenario's cases, kept on the record the cases are read
-    from now (``current_case_rows``). A ``fail`` names its finding; a case not carried out (실시 not_run / broken) is
+    """The review AI's result (pass / fail) and finding (note) of the scenario's cases, kept on the record the cases are read
+    from now (``current_case_rows``). A ``fail`` names its finding; a case not carried out (execution not_run / broken) is
     never passed. Nothing is run and no record is made: a case run again later starts not judged."""
     doc, parsed = load_spec_ts(doc_id)
     if not isinstance(results, list) or not results:
@@ -582,13 +582,13 @@ def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
     return {"ok": True, **case_review_view(doc_id)}
 
 
-# What one case shows: its 실시 (``execution``) and 결과 (``review_result``) with what they rest on.
+# What one case shows: its execution (``execution``) and result (``review_result``) with what they rest on.
 CASE_VIEW_KEYS = ("case_id", "title", "required", "status", "skip_reason", "execution", "review_result", "review_note",
                   "reviewed_by", "reviewed_at", "actual", "evidence", "result_origin", "basis_id")
 
 
 def case_review_view(doc_id: str) -> dict:
-    """The scenario's cases on its current body, each with its 실시 and 결과 (``current_case_rows``)."""
+    """The scenario's cases on its current body, each with its execution and result (``current_case_rows``)."""
     doc, parsed = load_spec_ts(doc_id)
     record, rows = current_case_rows(doc, parsed)
     return {"doc_id": doc_id, "revision_no": int(doc.get("revision_no") or 0),

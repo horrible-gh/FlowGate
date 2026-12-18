@@ -97,7 +97,7 @@ def card_slots(node_type: Optional[str], doc_type: Optional[str], *, ai_delegati
     if t == "WP":
         return (CardSlot(PLAN, "WP", HUMAN), CardSlot(DEPLOY, RECORD_DOC_TYPE, RUN))
     if t == "TS":
-        # the brief (지시서) and the scenario (시나리오): the scenario is the result, no report (TSR) is made
+        # the brief and the scenario: the scenario is the result, no report (TSR) is made
         return (CardSlot(BRIEF, BRIEF_DOC_TYPE, HUMAN), CardSlot(SCENARIO, "TS", RUN))
     if t in _PAIRS:
         instruction, report = _PAIRS[t]
