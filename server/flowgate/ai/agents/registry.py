@@ -54,6 +54,17 @@ def _cleanup_fields(b):
 def _cleanup(r):
  """The stored policy in the heartbeat shape."""
  return {"enabled":_bool(r.get("workspace_cleanup_enabled",CLEANUP_DEFAULT_ENABLED)),"retention_hours":int(r.get("workspace_cleanup_retention_hours",CLEANUP_DEFAULT_HOURS))}
+SEEN_API_BASE_MAX=2048
+def _reachable_base(v):
+ """``v`` when it names a host other than loopback, else None."""
+ from flowgate.flow.graph.engine.nodes.operator_base import is_loopback
+ v=(v or "").strip()
+ if not v or len(v)>SEEN_API_BASE_MAX or is_loopback(v): return None
+ return v
+def seen_api_base(aid,store=None):
+ """The API base the Agent last reached this server on (its heartbeat); None before the first one."""
+ r=(store or get_store())._fetch_one("SELECT seen_api_base FROM agents WHERE agent_id=? AND deleted_at IS NULL",[aid])
+ return _reachable_base((r or {}).get("seen_api_base"))
 SLOT_RELEASE_GRACE_SECONDS = 60
 
 def held_job_predicate(alias=""):
@@ -182,7 +193,9 @@ class AgentService:
    owner=self.s._fetch_one("SELECT is_active FROM users WHERE user_id=?",[r["owner_user_id"]])
    if not owner or not owner["is_active"]: raise AgentError(403,"agent_owner_inactive","Agent owner is inactive")
   return r
- def heartbeat(self,raw,b):
+ def heartbeat(self,raw,b,api_base=None):
+  """``api_base``: the base this heartbeat reached the server on (routes: ``operator_base.base_of_request``).
+  Kept as ``seen_api_base`` when it is not loopback and differs from the stored one."""
   auth=self.authenticate(raw); ts=stamp()
   if auth["agent_id"]!=b["agent_id"]: raise AgentError(403,"agent_identity_mismatch","Agent identity does not match credential")
   if auth["location"]!="remote": raise AgentError(401,"unauthorized","Invalid Agent credential")
@@ -198,7 +211,10 @@ class AgentService:
      [c["ai_cli"],c["ai_api"],c["storage"],ts,b["agent_version"],b["protocol_version"],b["os"],b["architecture"],ts,auth["agent_id"]])
     self.s._execute("UPDATE agent_credentials SET last_heartbeat_at=? WHERE credential_id=?",[ts,auth["credential_id"]])
     # the authenticated Agent's latest stored policy, success response only.
-    policy_row=self.s._fetch_one("SELECT workspace_cleanup_enabled,workspace_cleanup_retention_hours,max_concurrent_jobs FROM agents WHERE agent_id=?",[auth["agent_id"]])
+    policy_row=self.s._fetch_one("SELECT workspace_cleanup_enabled,workspace_cleanup_retention_hours,max_concurrent_jobs,seen_api_base FROM agents WHERE agent_id=?",[auth["agent_id"]])
+    seen=_reachable_base(api_base)
+    if seen is not None and policy_row.get("seen_api_base")!=seen:
+     self.s._execute("UPDATE agents SET seen_api_base=? WHERE agent_id=?",[seen,auth["agent_id"]])
     policy=_cleanup(policy_row)
     capacity=int(policy_row["max_concurrent_jobs"])
   if incompatible: raise AgentError(409,"protocol_incompatible","Unsupported Agent protocol version",{"received_version":b["protocol_version"],"supported_versions":SUPPORTED})
