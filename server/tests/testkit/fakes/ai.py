@@ -59,7 +59,9 @@ class FakeAiExecutor:
 
 @pytest.fixture
 def ai_executor(store, monkeypatch):
-    """A ``FakeAiExecutor`` in place of the CLI and API provider executors."""
+    """A ``FakeAiExecutor`` in place of the CLI and API provider executors. The judge's settle wait
+    (``ORACLE_SETTLE_SEC``) is cut to zero: the fake commits nothing late, and the real wait would hold every
+    test that releases a run for seconds."""
     from flowgate.ai.invoke.engine import runtime
 
     fake = FakeAiExecutor()
@@ -73,6 +75,7 @@ def ai_executor(store, monkeypatch):
 
     monkeypatch.setattr(seam, "_cli_execute", run_cli)
     monkeypatch.setattr(seam, "_api_execute", run_api)
+    monkeypatch.setattr(seam, "ORACLE_SETTLE_SEC", 0)
     fake._seam, fake._hooks = seam, (run_cli, run_api)
     yield fake
     fake.release()
