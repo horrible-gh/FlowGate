@@ -460,7 +460,7 @@ export default {
   // Designer File Explorer.
   file_explorer: {
     reconnecting: '다시 연결하는 중…',
-    title: '파일',
+    title: '소스',
     tree_label: '현재 플로우 파일 트리',
     search: '찾기',
     search_placeholder: '파일/폴더 이름 찾기',
@@ -518,11 +518,12 @@ export default {
     tool_conversation: '대화',
     tool_git: 'Git',
     // the File tool and the right tools' tab × / window buttons.
-    tool_file: '파일',
+    tool_file: '소스',
+    tool_file_hint: '이 플로우의 소스 파일 보기',
     tool_close: '{tool} 닫기',
     tool_to_tab: '오른쪽 탭으로',
     tool_to_window: '창으로',
     tool_close_hint: '탭에서 Delete 키를 누르면 그 도구를 닫습니다',
-    file_no_flow: 'Flow를 열면 그 Flow의 파일이 보입니다',
+    file_no_flow: 'Flow를 열면 그 Flow의 소스가 보입니다',
   },
 }
