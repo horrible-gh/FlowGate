@@ -4,9 +4,11 @@ The server writes a TEST card's report (TSR) from the recorded case results, so 
 AI (``assignment.start_stage``) and a rejection used to wait for a person's command, which runs the test again as a new
 attempt (``assignment.REPORT_RERUN``: ``execution.reopen_attempt(rerun=True)``). Here the review AI's rejection takes
 that same path without a command while the card's ``review_count`` allows another review. The reviews are counted
-across the attempts of the run: the attempts already replaced as ``report_rerun`` and the current one. ``-1`` has no
-limit, as for every other review (``assignment._rounds``); 1, 0, no value and a value outside today's choices never
-rerun. The last review's rejection waits for a person as before.
+across the attempts of the run: the attempts already replaced as ``report_rerun`` and the current one. Each rejection
+earns its rerun as a work card's rejection earns its rework (``review_gate``: count=1 runs review → rework → advance):
+a count of N reruns the test up to N times, so 1 reruns it once. ``-1`` has no limit, as for every other review
+(``assignment._rounds``); 0, no value and a value outside today's choices never rerun. A rejection once the reruns
+are spent waits for a person as before.
 
 Only the review AI's own rejection reruns: its loop stopped as ``awaiting_author_revision`` (the engine's end on an
 ``issues`` verdict with no rework AI) and the assignment's verdict is not a pass. A person's rejection, a card opened
@@ -63,12 +65,13 @@ def review_budget(stored: Optional[dict]) -> Optional[int]:
 
 
 def reviews_left(budget: Optional[int], reruns: int) -> bool:
-    """Another review is allowed after ``reruns`` earlier reruns plus the review that just ended."""
+    """The review that just ended, after ``reruns`` earlier reruns, earns its rerun: one rerun per review of the
+    card's count, as a work card's every rejected review earns its rework (count=1: review → rerun)."""
     if budget == UNLIMITED:
         return True
     if budget is None:
         return False
-    return int(reruns) + 1 < int(budget)
+    return int(reruns) < int(budget)
 
 
 def due_verdict(a: dict, loop: Optional[dict]) -> bool:

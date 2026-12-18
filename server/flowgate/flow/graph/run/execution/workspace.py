@@ -464,13 +464,20 @@ def _after_join(row, inputs, group_root, head=None):
     """the Flow branch HEAD (``head``, else read in ``group_root``) for a card on line 1 whose every
     predecessor is a join card (a card after a done join), so what reached the Flow branch since the join is in its
     input; None otherwise or when the HEAD lacks an input. An explicit retry's basis takes it too
-    (``recovery.basis.candidate``)."""
+    (``recovery.basis.candidate``).
+
+    A test card on line 1 takes it whatever its predecessors are, its first attempt and every later one alike (a rerun
+    after its review rejected the report, a retry): it tests the Flow's code as it is now -- what reached the Flow branch
+    after its predecessor ended (a chat's fix included) -- never its predecessor's older result again. It commits
+    nothing (integration ``none``), so taking the HEAD adds no merge of its own."""
     from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
     record = definition_store.revision(row["group_id"], int(row["revision_no"])) or {}
     types = {n["node_key"]: n.get("node_type") for n in record.get("nodes") or []}
     preds = {e["source"] for e in record.get("edges") or []
              if e.get("target") == row["node_key"] and e.get("source") in types}
-    if not preds or any(types[p] != JOIN_NODE_TYPE for p in preds) or lines.planned(row)[0] > lines.FIRST_LINE:
+    if not preds or lines.planned(row)[0] > lines.FIRST_LINE:
+        return None
+    if any(types[p] != JOIN_NODE_TYPE for p in preds) and not _test_node(record, row["node_key"]):
         return None
     head = head or git._rev_parse(group_root, "HEAD^{commit}")
     if not head or any(git._is_ancestor(group_root, sha, head) is not True for _key, _attempt_id, sha in inputs):

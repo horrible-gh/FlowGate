@@ -564,8 +564,9 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
         # A TEST card's report (TSR) is the server's, built from the recorded case results -- no AI can revise it
         # (``report_server_generated``). A rework hop on it was refused every round and the card stopped with its budget
         # spent (``retry_exhausted``) after AI calls that could never succeed. Its review is one round with no rework
-        # (the engine's author-revision loop): a pass approves it; issues end the review not passed and the card waits
-        # for a person's decision on the report (its cases are recorded again through the test run, never the report).
+        # (the engine's author-revision loop): a pass approves it; issues end the review not passed and the card's test
+        # runs again by itself, once per review of its count (``report_rerun``), before it waits for a person's decision
+        # on the report (its cases are recorded again through the test run, never the report).
         a["rework_provider_id"] = None
         a["review_rounds"] = 1
     review = stage in REVIEW_STAGES
