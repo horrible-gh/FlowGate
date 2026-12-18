@@ -2,11 +2,9 @@
 predecessor's older result again."""
 from __future__ import annotations
 
-import pytest
-
 from flowgate.flow.graph.run.execution import workspace
-
-OLD, FIX, HEAD = "a" * 40, "b" * 40, "c" * 40
+from testkit.fakes.flow_graph_workspace import (  # noqa: F401  (git: fixture)
+    HEAD, OLD, git, plan_on_line, use_definition)
 
 
 def _record(target_type, target_doc, pred_type="document"):
@@ -15,41 +13,28 @@ def _record(target_type, target_doc, pred_type="document"):
             "edges": [{"source": "P", "target": "T"}]}
 
 
-@pytest.fixture
-def git(monkeypatch):
-    ancestors = {(OLD, HEAD)}
-    monkeypatch.setattr(workspace.git, "_rev_parse", lambda _root, _ref: HEAD)
-    monkeypatch.setattr(workspace.git, "_is_ancestor", lambda _root, sha, head: (sha, head) in ancestors)
-    monkeypatch.setattr(workspace.lines, "planned", lambda _row: (workspace.lines.FIRST_LINE, None))
-    return ancestors
-
-
-def _use(monkeypatch, record):
-    monkeypatch.setattr(workspace.definition_store, "revision", lambda _flow, _rev: record)
-
-
 ROW = {"group_id": "p.m.0001", "revision_no": 1, "node_key": "T", "run_id": "R", "attempt_id": "A"}
 INPUTS = [("P", "AP", OLD)]
 
 
 def test_a_test_card_starts_from_the_flow_branch_head(monkeypatch, git):
-    _use(monkeypatch, _record("document", "TS"))
+    use_definition(monkeypatch, _record("document", "TS"))
     assert workspace._after_join(ROW, INPUTS, "/repo") == HEAD
     assert workspace._after_join(ROW, INPUTS, "/repo", HEAD) == HEAD     # an explicit retry's basis
 
 
 def test_a_work_card_keeps_its_predecessors_result(monkeypatch, git):
-    _use(monkeypatch, _record("document", "TR"))
+    use_definition(monkeypatch, _record("document", "TR"))
     assert workspace._after_join(ROW, INPUTS, "/repo") is None
 
 
 def test_a_head_without_the_predecessors_result_is_not_taken(monkeypatch, git):
-    _use(monkeypatch, _record("document", "TS"))
+    use_definition(monkeypatch, _record("document", "TS"))
     git.clear()
     assert workspace._after_join(ROW, INPUTS, "/repo") is None
 
 
 def test_a_test_card_on_another_line_keeps_its_predecessors_result(monkeypatch, git):
-    _use(monkeypatch, _record("document", "TS"))
-    monkeypatch.setattr(workspace.lines, "planned", lambda _row: (workspace.lines.FIRST_LINE + 1, "P"))
+    use_definition(monkeypatch, _record("document", "TS"))
+    plan_on_line(monkeypatch, workspace.lines.FIRST_LINE + 1, "P")
     assert workspace._after_join(ROW, INPUTS, "/repo") is None

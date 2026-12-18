@@ -1,0 +1,182 @@
+"""The stand-ins of the test card cycle tests (``tests/flow/card/test_test_card_cycle.py``): the review assignment, the
+stored rows of a consumed review loop, the execution stage's finish, the scenario's case rows and the review
+submission route, each with the server parts the cycle reads replaced. Every helper takes pytest's ``monkeypatch``."""
+import json
+import os
+from contextlib import nullcontext
+from types import SimpleNamespace
+
+from flowgate.delivery.verify.runs import basis as test_basis
+from flowgate.delivery.verify.runs import spec_results
+from flowgate.flow.card.settings import test_cycle, ts_execution
+from flowgate.flow.card.settings.review import assigned, exhaustion
+from flowgate.flow.card.settings.stages import assignment as sa
+
+TEST_NODE = {"node_key": "k", "node_type": "document", "doc_type": "TS"}
+
+
+def review_assignment(monkeypatch, plan_result_type, review_count=1):
+    """The result review ``start_stage`` assigns after the execution AI (``exec-ai``) wrote the scenario."""
+    rows = {("att", sa.RESULT, 0): {"attempt_id": "att", "stage": sa.RESULT, "seq": 0, "actor": sa.AI,
+                                    "provider_id": "exec-ai", "plan_instruction_type": None,
+                                    "plan_result_type": plan_result_type}}
+    monkeypatch.setattr(sa.run_steps, "require_guard", lambda flow_id: None)
+    monkeypatch.setattr(sa, "enabled", lambda: True)
+    monkeypatch.setattr(sa.store, "read", lambda attempt, stage, seq: rows.get((attempt, stage, seq)))
+    monkeypatch.setattr(sa.store, "has_any", lambda attempt: True)
+    monkeypatch.setattr(sa.store, "insert_if_absent", lambda row: (row, False))
+    monkeypatch.setattr(sa, "_initialize_pending", lambda *args: None)
+    monkeypatch.setattr(sa, "_slot_value", lambda *args: (None, None))
+    monkeypatch.setattr(sa.flow_access, "repeat_choices", lambda: (-1, 1, 2, 3))
+    monkeypatch.setattr(sa.resolve, "read_card_role_inputs",
+                        lambda flow_id, node: SimpleNamespace(stored={"review_count": review_count}))
+    monkeypatch.setattr(sa.resolve, "resolve_role",
+                        lambda *args, **kwargs: SimpleNamespace(outcome="ai", provider_id="review-ai", source="card"))
+    monkeypatch.setattr(sa, "assignment_from", lambda stage, r, starter: {
+        "actor": sa.AI, "provider_id": "review-ai", "provider_name": "review", "source": "card"})
+    return sa.start_stage("flow", {"run_id": "run", "started_by": "u"}, TEST_NODE, "att", sa.RESULT_REVIEW, 0,
+                          author=sa.AI, project_id="p")
+
+
+def no_stored_card_values(monkeypatch):
+    """The card has no stored settings of its own."""
+    monkeypatch.setattr(assigned.repository, "values", lambda flow_id, node_key: {})
+
+
+class CardWorld:
+    """The stored rows ``consume_loop_verdict`` reads and writes after the loop stopped: the review assignment, the
+    node run in review, the scenario (revision 2, the rework's), the run events, the automatic approval (the contact
+    that completes the node and starts the next card) and every person path (take-over, B-1, a new review)."""
+
+    def __init__(self, monkeypatch, a, doc):
+        self.key = (a["attempt_id"], a["stage"], a["seq"])
+        self.rows = {self.key: dict(a, stage_state=sa.ACTIVE, verdict=None)}
+        self.docs = {doc["doc_id"]: dict(doc)}
+        self.events, self.approved, self.person = [], [], []
+        mp = monkeypatch
+        mp.setattr(assigned.flow_access, "with_flow_guard", lambda flow_id, body: body())
+        mp.setattr(sa.store, "read", lambda attempt, stage, seq: self.rows.get((attempt, stage, seq)))
+        mp.setattr(sa.store, "update_state", self._update_state)
+        mp.setattr(sa, "current_review_assignment", lambda attempt, stage: self.rows.get(self.key))
+        mp.setattr(sa, "issued_to_of", lambda node, run, actor=None: "u")
+        mp.setattr(assigned.run_reads, "node_run",
+                   lambda run_id, key: {"status": "review", "result_doc_id": doc["doc_id"], "stage": sa.RESULT})
+        mp.setattr(assigned.run_reads, "attempt_hold", lambda *args: nullcontext(True))
+        mp.setattr(assigned.run_steps, "document_row",
+                   lambda doc_id: dict(self.docs[doc_id]) if doc_id in self.docs else None)
+        mp.setattr(assigned.run_steps, "rejection_count", lambda d: d.get("rejection_count") or 0)
+        mp.setattr(assigned.run_steps, "run_by_id", lambda run_id: {"run_id": run_id, "started_by": "u"})
+        mp.setattr(assigned.run_steps, "run_node_row", lambda flow_id, run, key: dict(TEST_NODE))
+        mp.setattr(assigned.run_steps, "taken_judged", lambda *args: False)
+        mp.setattr(assigned.run_steps, "append_run_event",
+                   lambda run_id, cause, reason, extra, ctx=None: self.events.append((cause, dict(extra))))
+        mp.setattr(exhaustion, "records", lambda run_id, key, attempt, cause: [
+            e for c, e in self.events if c == cause and e.get("node_key") == key and e.get("attempt_id") == attempt])
+        mp.setattr(assigned.repository, "values", lambda flow_id, node_key: {})
+        mp.setattr(assigned, "approval_wait_reasons_for", lambda *args: [])
+        mp.setattr(assigned.auto_approval, "approve", self._approve)
+        for name in ("take_over_submission", "record_once", "open_review_stage_locked"):
+            mp.setattr(assigned, name, lambda *args, _name=name, **kw: self.person.append(_name))
+
+    def _update_state(self, attempt, stage, seq, state, new_state, verdict=None):
+        row = self.rows[(attempt, stage, seq)]
+        if row["stage_state"] != state:
+            return False
+        row.update(stage_state=new_state, verdict=verdict)
+        return True
+
+    def _approve(self, flow_id, doc_id, actor, authority=None, *, node_key=None, attempt_id=None, mark=None,
+                 expected_revision=None, author=None):
+        self.docs[doc_id]["doc_review_status"] = "approved"
+        self.approved.append((doc_id, expected_revision, authority, node_key))
+        return True
+
+
+def finish_direct(monkeypatch, left, *, may_return=True):
+    """The execution stage's finish (``_finish_direct``) with ``left`` as the cases still open; returns its outcome
+    and the calls it made."""
+    calls = {}
+    monkeypatch.setattr(ts_execution.test_cycle, "open_cases", lambda ts: left)
+    monkeypatch.setattr(ts_execution.test_cycle, "may_return", lambda flow_id, key, attempt: may_return)
+    monkeypatch.setattr(ts_execution, "load_context", lambda *args: SimpleNamespace(jobs=[]))
+    monkeypatch.setattr(ts_execution.stages, "act_result_stage",
+                        lambda ctx, node, a, issued_to, doc_id, plan, **kw: calls.setdefault("returned", kw) and None)
+    monkeypatch.setattr(
+        ts_execution.stages, "take_written_result",
+        lambda ctx, node, a, issued_to, doc, plan, **kw: calls.setdefault("review", doc["doc_id"]) and None)
+    monkeypatch.setattr(ts_execution.stages, "fail", lambda a, cause, *args, **kw: calls.setdefault("failed", cause))
+    monkeypatch.setattr(ts_execution.run_steps, "set_dispatch_error", lambda run_id, key, error: None)
+    outcome = ts_execution._finish_direct(
+        {"run_id": "run"}, TEST_NODE, {"provider_id": "exec-ai"}, "att", {"doc_id": "ts", "project_id": "p"},
+        {"instruction_type": None, "result_type": "TS"}, {"group_id": "flow", "issued_to": "u"}, [])
+    return outcome, calls
+
+
+def stored_requests(monkeypatch, rows):
+    """The attempt's stored requests are ``rows``."""
+    store = SimpleNamespace(_fetch_all=lambda sql, params: rows)
+    monkeypatch.setattr("flowgate.infra.db.connection.get_store", lambda: store)
+
+
+def finishing_spec_run(monkeypatch, run):
+    """``finalize_spec_results`` reads ``run`` on the card's own cycle and may not start a report, a failure review
+    or a chain."""
+    def refused(*args, **kwargs):
+        raise AssertionError("no report, failure review or chain on the card's own cycle")
+
+    monkeypatch.setattr(spec_results, "scenario_only", lambda doc: True)
+    monkeypatch.setattr(spec_results.db_test_runs, "get_run", lambda run_id: run)
+    monkeypatch.setattr(spec_results, "_emit_finished", lambda *args: None)
+    for name in ("assemble_tsr", "_handle_spec_failure", "continue_chain_after_test_gate"):
+        monkeypatch.setattr(spec_results, name, refused)
+
+
+def open_cases_of(monkeypatch, rows, *, meta, judged=None, raised=False):
+    """The cases the self-check leaves open for the scenario whose stored run holds ``rows`` and ``meta``, with the
+    source now judged as ``judged`` (or its measurement failing)."""
+    record = {"run_id": "r1", "result_meta": json.dumps(meta)}
+    monkeypatch.setattr(spec_results, "current_case_rows", lambda doc, parsed=None: (record, rows))
+
+    def verdict(doc, basis, cases=None, **kw):
+        if raised:
+            raise RuntimeError("worktree gone")
+        return judged
+
+    monkeypatch.setattr(test_basis, "verdict", verdict)
+    return [(c["case_id"], c.get("reason")) for c in test_cycle.open_cases({"doc_id": "ts"})]
+
+
+def verdict_refusal_of(monkeypatch, rows, verdict, *, own_cycle=True):
+    """What ``verdict_refusal`` answers for ``verdict`` over the case rows ``rows``."""
+    monkeypatch.setattr(test_cycle, "scenario_only", lambda doc: own_cycle)
+    monkeypatch.setattr(spec_results, "current_case_rows", lambda doc, parsed=None: ({"run_id": "r1"}, rows))
+    return test_cycle.verdict_refusal({"doc_id": "ts", "type_code": "TS", "group_id": "flow"}, verdict)
+
+
+def review_submission_route(monkeypatch, rows):
+    """The review submission route with the scenario ``ts`` on the card's own cycle, case rows ``rows`` and a token
+    of its card; recording the review provenance is an error. Returns the route module."""
+    key = "FLOWGATE_AGENT_PEPPER_ID"        # the route's imports may mirror it into the environment: put back after
+    monkeypatch.setenv(key, os.environ.get(key, ""))
+    if not os.environ[key]:
+        monkeypatch.delenv(key)
+    from flowgate.flow.card.identity import document_mentions
+    from flowgate.workspace.document.inbox import routes_review
+
+    doc = {"doc_id": "ts", "type_code": "TS", "group_id": "flow", "project_id": "p", "revision_no": 2}
+    monkeypatch.setattr(routes_review.token_service, "verify",
+                        lambda raw: {"issued_to": "u", "project": "p", "token_id": "t", "group_id": "flow"})
+    monkeypatch.setattr(routes_review, "_check_context_binding", lambda **kw: None)
+    monkeypatch.setattr(routes_review, "has_permission", lambda *args: True)
+    monkeypatch.setattr(routes_review.db_docs, "get_by_id", lambda doc_id: dict(doc))
+    monkeypatch.setattr(routes_review, "_disposed_group_fail", lambda *args: None)
+    monkeypatch.setattr(routes_review, "_encoding_guard", lambda **kw: None)
+    monkeypatch.setattr(document_mentions, "find", lambda *args: [])
+
+    def recorded(*args, **kwargs):
+        raise AssertionError("a refused verdict records nothing")
+
+    monkeypatch.setattr(routes_review, "_review_provenance", recorded)
+    monkeypatch.setattr(test_cycle, "scenario_only", lambda d: True)
+    monkeypatch.setattr(spec_results, "current_case_rows", lambda d, parsed=None: ({"run_id": "r1"}, rows))
+    return routes_review
