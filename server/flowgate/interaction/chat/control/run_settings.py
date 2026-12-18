@@ -5,6 +5,8 @@ Legacy minute keys are accepted on input and multiplied by 60; responses use onl
 seconds. Times clamp to boundaries, integers are required (source card); a null time or run count (restart,
 verify_max_runs) writes the user's own default again (source default), any other null restores the default.
 TS takes the run card's settings but verify_max_runs: restart, time_limit_sec and verify_run_sec (one case run).
+The review AI's two choices (review_basis: type | last; after_review_exhausted: continue | stop) are strings and
+belong to a work, plan and test card alike; null removes the stored one (the default type / continue again).
 Every requested setting is checked before writes and audited in the caller's guard.
 """
 from __future__ import annotations
@@ -16,7 +18,9 @@ from flowgate.flow.card.settings.runtime import flow_access
 from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.engine.errors import GraphApiError
 
-FIELDS = ("review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec")
+FIELDS = ("review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec", "review_basis",
+          "after_review_exhausted")
+CHOICE_FIELDS = ("review_basis", "after_review_exhausted")      # strings; every other chat setting is an integer
 UNAVAILABLE = "chat_card_settings_unavailable"
 VIEW_KEYS = ("value", "stored", "default", "choices")
 
@@ -27,7 +31,8 @@ def _invalid(errors: list[dict]) -> GraphApiError:
 
 def parse(raw: Any, field: str) -> dict:
     """The ``settings`` of a request (absent / null: none), else 422 naming every fault: only ``FIELDS``, each an
-    integer or null. Whether the card has the field and the value is one of its choices is judged with the card."""
+    integer or null (``CHOICE_FIELDS``: a string or null). Whether the card has the field and the value is one of its
+    choices is judged with the card."""
     if raw is None:
         return {}
     if not isinstance(raw, dict):
@@ -39,7 +44,12 @@ def parse(raw: Any, field: str) -> dict:
               for name in sorted(set(raw) - set(FIELDS))]
     for name in FIELDS:
         value = raw.get(name)
-        if name in raw and value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+        if name not in raw or value is None:
+            continue
+        if name in CHOICE_FIELDS:
+            if not isinstance(value, str):
+                errors.append({"field": f"{field}.{name}", "reason": "not_a_string"})
+        elif isinstance(value, bool) or not isinstance(value, int):
             errors.append({"field": f"{field}.{name}", "reason": "not_an_integer"})
     if errors:
         raise _invalid(errors)

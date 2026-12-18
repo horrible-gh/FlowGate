@@ -80,6 +80,28 @@ def test_view_shows_stored_values_and_defaults_in_order():
     assert shown["verify_run_sec"]["value"] is None
 
 
+@pytest.mark.parametrize("kind", ["run", "test", "plan"])
+def test_review_ai_settings_of_a_work_card_a_test_card_and_a_plan_card_are_the_same(kind):
+    names = [f.name for f in fields.fields_of(kind)]
+    assert names.index("review_basis") + 1 == names.index("after_review_exhausted")
+    shown = fields.view(kind, {}, (0, 1))
+    assert shown["review_basis"] == {"value": "type", "stored": False, "default": "type", "choices": ["type", "last"]}
+    assert shown["after_review_exhausted"] == {"value": "continue", "stored": False, "default": "continue",
+                                               "choices": ["continue", "stop"]}
+    assert check("after_review_exhausted", "stop", kind=kind) == "stop"
+    assert check("review_basis", "last", kind=kind) == "last"
+    with pytest.raises(fields.InvalidValue):
+        check("after_review_exhausted", "skip", kind=kind)
+
+
+def test_a_test_card_hands_its_stored_review_settings_on_like_a_work_card():
+    stored = {"review_count": 2, "review_basis": "last", "after_review_exhausted": "stop"}
+    plan = fields.run_plan("test", stored, "document", "TS")
+
+    assert plan["settings"]["review_basis"] == "last" and plan["settings"]["after_review_exhausted"] == "stop"
+    assert "after_review_exhausted" not in fields.run_plan("test", {"review_count": 2}, "document", "TS")["settings"]
+
+
 def test_check_card_switch_stored_null_reads_false_and_an_old_choice_reads_default():
     shown = fields.view("check", {"push": None, "merge_target": "release/1"}, ())
 

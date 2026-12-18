@@ -536,9 +536,12 @@ function cardField(field: CardSettingsField): FieldView {
   if (!reason && field in card.pending.value) reason = 'reason.busy'
   if (reason === null && field === 'review_ai' && cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'review_count'))) reason = 'reason.review_off'
   const reviewSelected = 'review_role' in card.pending.value ? card.pending.value.review_role as AiRoleValue : node?.aiRoles?.roles.review?.selected
-  if (!reason && (field === 'review_count' || field === 'review_basis') && reviewSelected?.kind === 'not_used') reason = 'reason.review_off'
+  const resultOff = reviewSelected?.kind === 'not_used' || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'review_count'))
+  if (!reason && field === 'review_count' && reviewSelected?.kind === 'not_used') reason = 'reason.review_off'
+  // the review basis: a work card keeps its rule (the review AI not used); any other card (a test card) has only the
+  // result review, so its basis closes as its exhausted-count choice does: the review AI not used or a review count of 0.
+  if (!reason && field === 'review_basis' && (kind.value === 'run' ? reviewSelected?.kind === 'not_used' : resultOff)) reason = 'reason.review_off'
   if (!reason && field === 'after_review_exhausted') {
-    const resultOff = reviewSelected?.kind === 'not_used' || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'review_count'))
     const instructionOff = kind.value !== 'run' || instructionHeld.value || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'instruction_review_count'))
     if (resultOff && instructionOff) reason = 'reason.review_off'
   }

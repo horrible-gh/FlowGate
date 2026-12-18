@@ -8,11 +8,11 @@ import { prepareShell } from '@testkit/seed/features/designer/shell/shellScreenS
 import { basePrefs, defaults } from '@testkit/seed/features/settings/cardManage'
 import { settle } from '@testkit/time/settle'
 
-/** A test card's settings: the work card's, without the maximum verification count and the review fields it does not have. */
+/** A test card's settings: the work card's, without the maximum verification count. */
 function testCardRaw() {
   const raw = settingsRaw('run')
   raw.card_kind = 'test'
-  for (const name of ['verify_max_runs', 'review_basis', 'after_review_exhausted']) delete raw.fields[name]
+  delete raw.fields.verify_max_runs
   return raw
 }
 

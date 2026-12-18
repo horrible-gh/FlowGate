@@ -75,11 +75,11 @@ describe('every run card: the AI gear shows its two time settings as [number][un
   })
 })
 
-/** a test card's settings as the server sends them: a work card's, without the maximum verification count and the review criteria. */
+/** a test card's settings as the server sends them: a work card's, without the maximum verification count. */
 function testRaw(values: Record<string, unknown> = {}) {
   const raw = settingsRaw('run', values)
   raw.card_kind = 'test'
-  for (const name of ['verify_max_runs', 'review_basis', 'after_review_exhausted']) delete raw.fields[name]
+  delete raw.fields.verify_max_runs
   return raw
 }
 const testTab = (values: Record<string, unknown> = {}) => mountAiTab({ kind: 'test', raw: testRaw(values) })
@@ -89,7 +89,7 @@ describe('the test card: the work card gears, without the maximum verification c
     const { wrapper: w, server } = await testTab()
     expect(w.find('[data-test="ai-acc"]').exists()).toBe(false)
     expect(aiRowLabels(w)).toEqual(['지시 AI', '실행 AI', '검수 AI', '결과 검수'])
-    expect(w.findAll('[data-test="inspector-ai-gear"]').map((item) => item.attributes('data-gear'))).toEqual(['instruction', 'execution'])
+    expect(w.findAll('[data-test="inspector-ai-gear"]').map((item) => item.attributes('data-gear'))).toEqual(['instruction', 'execution', 'review'])
     const pop = await openAiGear(w, 'execution')
     const title = pop.get('.inspector-ai-pop-title')
     expect(title.get('span').text()).toBe('실행 AI · 고급')
