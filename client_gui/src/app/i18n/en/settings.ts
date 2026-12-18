@@ -192,14 +192,12 @@ export default {
     },
     rows: {
       agent_api_base: 'AI access address',
-      operator_api_base: 'Access address for automatic card runs',
       query_log: 'Per-request query count log',
       request_cache: 'Request cache',
       db_log: 'SQL log',
     },
     hints: {
       agent_api_base: 'Empty = the address of this server.',
-      operator_api_base: 'Empty = the address the user last connected through.',
       request_cache: 'Turn off only while tracking down a problem',
     },
   },
