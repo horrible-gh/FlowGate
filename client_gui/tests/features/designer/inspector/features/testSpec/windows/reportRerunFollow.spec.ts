@@ -5,7 +5,6 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
-import { cardUi } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionHarness'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { windowsUi, type WindowsUi } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowHarness'
 import { RERUN_ROWS, completeView, confirmView, rerunView } from '@testkit/seed/features/designer/inspector/features/testSpec/reportFixtures'
@@ -31,7 +30,8 @@ beforeEach(() => {
 afterEach(() => ui.dispose())
 
 const caseRow = (w: VueWrapper, id: string) => w.get('[data-test="test-scenario-row"][data-case="' + id + '"]')
-const result = (w: VueWrapper, id: string) => caseRow(w, id).get('[data-test="test-scenario-result"]').text()
+/** 실시 of a case: a run in progress, and what a run recorded, show here (결과 is the review). */
+const execution = (w: VueWrapper, id: string) => caseRow(w, id).get('[data-test="test-scenario-execution"]').text()
 
 /** The rerun of one case: the run is live until the run-finished event reloads the result. */
 const startRun = (caseId: string) => () => {
@@ -56,8 +56,8 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     await w.get('[data-test="case-run"]').trigger('click'); await settle(3)
     expect(server.requests('POST', '/cases/TC-2/run')).toHaveLength(1)
     expect(ui.session().windows.case.caseId).toBe('TC-2')
-    expect(result(w, 'TC-2')).toBe('실행 중')
-    expect(result(w, 'TC-1')).toBe('불합격')
+    expect(execution(w, 'TC-2')).toBe('실행 중')
+    expect(execution(w, 'TC-1')).toBe('실시')
     return w
   }
 
@@ -77,10 +77,10 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     const w = await rerunTc2()
     await finish('passed', 'PASS')
     expect(ui.session().presentation.value.stage).toBe(5)
-    expect(result(w, 'TC-2')).toBe('합격')
+    expect(execution(w, 'TC-2')).toBe('실시')
     expect(w.find('[data-test="report-case"][data-case="TC-2"]').exists()).toBe(false)
-    expect(result(w, 'TC-1')).toBe('불합격')
-    expect(result(w, 'TC-3')).toBe('미실시')
+    expect(execution(w, 'TC-1')).toBe('실시')
+    expect(execution(w, 'TC-3')).toBe('미실시')
     expect(ui.session().windows.case.caseId).toBe('TC-2')
     await caseRow(w, 'TC-3').get('[data-test="test-scenario-open"]').trigger('click'); await settle(3)
     expect(ui.session().windows.case.caseId).toBe('TC-3')
@@ -89,9 +89,8 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
   it('a passed rerun refreshes the shared list counts without sending a result entry', async () => {
     const w = await rerunTc2()
     await finish('passed', 'PASS')
-    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
-    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 1')
-    expect(w.get('[data-test="test-scenario-tally-fail"]').text()).toBe('불합격 1')
+    // the list's summary is the review result: a run records 실시, not 결과.
+    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 3')
     expect(w.get('[data-test="report-tally-pass"]').text()).toBe('합격 1')
     expect(w.get('[data-test="report-tally-fail"]').text()).toBe('불합격 1')
     expect(server.requests('POST', '/test-results')).toHaveLength(0)
@@ -101,7 +100,7 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     const w = await rerunTc2()
     await finish('passed', 'FAIL')
     expect(ui.session().windows.case.caseId).toBe('TC-2')
-    expect(result(w, 'TC-2')).toBe('불합격')
+    expect(execution(w, 'TC-2')).toBe('실시')
     expect(ui.session().rows.value.find(row => row.caseId === 'TC-2')?.actual).toBe('Still failing')
   })
 
@@ -110,7 +109,7 @@ describe('a rerun of a confirmation target, judged when the run-finished event r
     await finish('cancelled', 'FAIL')
     expect(ui.session().windows.case.caseId).toBe('TC-2')
     expect(ui.session().view.value?.lastExecution?.status).toBe('cancelled')
-    expect(result(w, 'TC-2')).toBe('불합격')
+    expect(execution(w, 'TC-2')).toBe('실시')
     expect(ui.session().presentation.value.stage).toBe(5)
   })
 })
@@ -156,13 +155,6 @@ describe('the follow-up window', () => {
     expect(server.requests('PATCH', '/settings')).toHaveLength(0)
   })
 
-  it('the report section card opens the follow-up window once confirmation is complete', async () => {
-    server.views.set(TS_DOC, completeView())
-    const card = cardUi()
-    const w = await card.render()
-    await w.get('[data-test="test-card-follow"]').trigger('click'); await settle(3)
-    expect(card.contexts.one.windows.follow.open).toBe(true)
-  })
 
   it('cannot open before confirmation is complete', async () => {
     await ui.render([], null)

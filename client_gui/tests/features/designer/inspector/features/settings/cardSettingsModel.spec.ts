@@ -32,7 +32,8 @@ const NODE: CardSettingsFacts = {
 describe('card settings model: fields and values', () => {
   it('the fields of each kind are listed in the server order', () => {
     expect(CARD_SETTINGS_FIELDS.run).toEqual(['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'])
-    expect(CARD_SETTINGS_FIELDS.test).toEqual(['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
+    expect(CARD_SETTINGS_FIELDS.test).toEqual(['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_run_sec', 'result_cause', 'follow_scope'])
+    expect(CARD_SETTINGS_FIELDS.test).not.toContain('verify_max_runs')
     expect(CARD_SETTINGS_FIELDS.plan).toContain('time_limit_sec')
     for (const kind of ['run', 'test', 'plan'] as const) expect(CARD_SETTINGS_FIELDS[kind] as readonly string[]).not.toEqual(expect.arrayContaining(['time_limit']))
   })

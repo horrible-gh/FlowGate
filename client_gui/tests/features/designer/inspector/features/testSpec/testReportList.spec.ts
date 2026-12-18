@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
-import { docTestCardServer, docTestCardView } from '@testkit/seed/features/designer/inspector/features/testSpec/docTestCardServer'
+import { docTestCardServer } from '@testkit/seed/features/designer/inspector/features/testSpec/docTestCardServer'
 import { decisionProviderFlow, decisionProviderNode, decisionProviderTarget } from '@testkit/seed/features/designer/inspector/parts/decisionProviders'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -9,7 +9,7 @@ import { testSpecOverallCommentSave, toTestSpecDocument, type DocumentInfo } fro
 import { documentIoView, documentLockedType } from '@/features/documentWindow/documentIoModel'
 import { testDocumentStructured, testReportPlannedRows, testReportTextRows } from '@/features/documentWindow/specialDocumentModel'
 import {
-  requestTestCardReport, requestTestCardScenario, testCardScenarioRequest,
+  requestTestCardScenario, testCardScenarioRequest,
 } from '@/features/designer/inspector/features/testSpec/testCardSession'
 import TestCardWindowHost from '@/features/designer/inspector/features/testSpec/TestCardWindowHost.vue'
 import ReportWindow from '@/features/designer/inspector/features/testSpec/windows/ReportWindow.vue'
@@ -20,50 +20,18 @@ const record = (typeCode: string): DocumentInfo => ({
   rejectionReason: null, supersededBy: null, updatedAt: null, isEditable: true,
 }) as DocumentInfo
 
-describe('the Canvas report button opens the report window', () => {
+describe('the test card window host', () => {
   const requestOfCard = { projectId: 'p_provider', flowId: decisionProviderFlow, nodeKey: decisionProviderNode }
 
   afterEach(() => { testCardScenarioRequest.value = null })
 
-  it('asks for the report window, not the scenario one', async () => {
-    docTestCardServer(['instruction', 'report'], ['TC-1'])
-    const card = decisionProviderTarget('TS', ['instruction', 'report'])
-    const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: card } })
-    requestTestCardReport(requestOfCard)
-    await waitUntil(() => wrapper.findComponent(ReportWindow).exists())
-    expect(wrapper.findComponent(ScenarioWindow).exists()).toBe(false)
-    expect(testCardScenarioRequest.value).toBeNull()
-    wrapper.unmount()
-  })
-
-  it('waits until the report can open', async () => {
-    docTestCardServer(['scenario'], ['TC-1'])
-    const gate = apiFake.hold()
-    apiFake.on('GET /api/v1/documents/:doc/test-document', gate.reply)
-    const card = decisionProviderTarget('TS', ['scenario'])
-    const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: card } })
-    requestTestCardReport(requestOfCard)
-    await settle(2)
-    expect(wrapper.findComponent(ReportWindow).exists()).toBe(false)
-    gate.release(apiFake.ok({
-      ...docTestCardView(['TC-1']),
-      latest_result: {
-        run_id: 'old-run', status: 'passed', overall: 'PASS',
-        created_at: '2026-11-04T10:00:00+09:00', finished_at: '2026-11-04T10:05:00+09:00',
-        summary: { counts: { pass: 1, fail: 0, blocked: 0, not_run: 0 } },
-        cases: [{ case_id: 'TC-1', status: 'PASS' }],
-      },
-    }))
-    await waitUntil(() => wrapper.findComponent(ReportWindow).exists())
-    wrapper.unmount()
-  })
-
-  it('keeps the scenario request as it was', async () => {
-    docTestCardServer(['scenario'], ['TC-1'])
-    const card = decisionProviderTarget('TS', ['scenario'])
+  it('opens the scenario window on a scenario request and never a report window', async () => {
+    docTestCardServer(['scenario', 'report'], ['TC-1'])
+    const card = decisionProviderTarget('TS', ['scenario', 'report'])
     const { wrapper } = await mountApp(TestCardWindowHost, { props: { target: card } })
     requestTestCardScenario(requestOfCard)
     await waitUntil(() => wrapper.findComponent(ScenarioWindow).exists())
+    expect(wrapper.findComponent(ReportWindow).exists()).toBe(false)
     wrapper.unmount()
   })
 })

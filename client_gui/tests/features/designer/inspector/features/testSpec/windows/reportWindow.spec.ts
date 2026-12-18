@@ -29,6 +29,7 @@ afterEach(() => ui.dispose())
 const key = (keyName: string, target: EventTarget = document.body) => target.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true }))
 const row = (w: VueWrapper, id: string) => w.get('[data-test="test-scenario-row"][data-case="' + id + '"]')
 const result = (w: VueWrapper, id: string) => row(w, id).get('[data-test="test-scenario-result"]').text()
+const execution = (w: VueWrapper, id: string) => row(w, id).get('[data-test="test-scenario-execution"]').text()
 const results = (w: VueWrapper) => w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-result'))
 const tally = (w: VueWrapper, kind: string) => w.get('[data-test="test-scenario-tally-' + kind + '"]').text()
 async function openCase(w: VueWrapper, id: string) {
@@ -48,18 +49,19 @@ const recorded = (first = 'fail', second = 'skip', third = 'not_run') => ({
 })
 
 describe('the report window and case commands', () => {
-  it('renders recorded case results and counts, and opens the requested case or remark', async () => {
+  it('renders recorded case results and counts, and opens the requested case', async () => {
     setView(server, { scenario_report: recorded() })
-    server.remarks = [{ remark_id: 'r1', case_id: 'TC-1', text: 'No notice', phase: 'test_run', state: 'open', author: { kind: 'human', name: 'Kim' } }]
     const w = await ui.render(['scenario', 'report'], null)
     expect(results(w)).toEqual(['fail', 'skip', 'not_run'])
     expect(w.findAll('[data-test="report-case"]').map(r => r.attributes('data-result'))).toEqual(['fail', 'skip'])
-    expect(tally(w, 'fail')).toBe('불합격 1'); expect(tally(w, 'skip')).toBe('스킵 1')
-    expect(tally(w, 'not_run')).toBe('미실시 1'); expect(tally(w, 'pass')).toBe('합격 0')
-    for (const kind of ['pass', 'fail', 'skip', 'not_run']) expect(w.get('[data-test="report-tally-' + kind + '"]').text()).toBe(tally(w, kind))
+    const reportTally = (kind: string) => w.get('[data-test="report-tally-' + kind + '"]').text()
+    expect(reportTally('fail')).toBe('불합격 1'); expect(reportTally('skip')).toBe('스킵 1')
+    expect(reportTally('not_run')).toBe('미실시 1'); expect(reportTally('pass')).toBe('합격 0')
+    // the scenario list's summary is the review result; a blocked case without a reason is 불량.
+    expect(tally(w, 'pass')).toBe('합격 0'); expect(tally(w, 'fail')).toBe('불합격 0'); expect(tally(w, 'not_run')).toBe('미실시 3')
+    expect(tally(w, 'broken')).toBe('불량 1')
+    expect([execution(w, 'TC-1'), execution(w, 'TC-2'), execution(w, 'TC-3')]).toEqual(['실시', '불량', '미실시'])
     expect(row(w, 'TC-1').get('[data-test="test-scenario-evidence"]').text()).toContain('1')
-    await row(w, 'TC-1').get('[data-test="test-scenario-remarks"]').trigger('click'); await settle(3)
-    expect(ui.session().windows.remark.caseId).toBe('TC-1')
     await w.get('[data-test="report-case"][data-case="TC-2"] [data-test="report-case-title"]').trigger('click'); await settle(3)
     expect(w.get('[data-test="case-window-id"]').text()).toContain('Other device')
     expect(w.find('[data-test="report-gate"]').exists()).toBe(false)
@@ -114,12 +116,12 @@ describe('the report window and case commands', () => {
     setView(server, { active_run: liveRun('retry', { selected_case_ids: ['TC-1'], reported_case_ids: [], created_at: '2026-10-11T10:00:00Z' }) })
     const w = await ui.render(['scenario', 'report'], null)
     expect(ui.session().presentation.value.stage).toBe(5)
-    expect(result(w, 'TC-1')).toBe('실행 중')
-    expect(result(w, 'TC-2')).toBe('스킵')
-    expect(result(w, 'TC-3')).toBe('미실시')
+    expect(execution(w, 'TC-1')).toBe('실행 중')
+    expect(execution(w, 'TC-2')).toBe('불량')
+    expect(execution(w, 'TC-3')).toBe('미실시')
   })
 
-  it('records a human pass through the case window and refreshes the report tally', async () => {
+  it('records a human execution through the case window and refreshes the report tally', async () => {
     setView(server, { scenario_report: recorded() })
     server.next('enter', () => {
       setView(server, { scenario_report: recorded('fail', 'skip', 'pass'), effective_result: { summary: { overall: 'FAIL', counts: counts(1, 1, 1) }, cases: [...REPORT_ROWS, { case_id: 'TC-3', status: 'PASS' }] } })
@@ -127,12 +129,12 @@ describe('the report window and case commands', () => {
     })
     const w = await ui.render(['scenario', 'report'], null)
     await openCase(w, 'TC-3')
-    await w.get('[data-test="case-result"]').findAll('button').find(b => b.text() === '합격')!.trigger('click'); await settle(3)
+    await w.get('[data-test="case-execution"]').findAll('button').find(b => b.text() === '실시')!.trigger('click'); await settle(3)
     expect(server.requests('POST', '/test-results').at(-1)!.body).toMatchObject({ doc_id: TS_DOC, results: [{ case_id: 'TC-3', result: 'pass' }] })
-    expect(result(w, 'TC-3')).toBe('합격'); expect(tally(w, 'pass')).toBe('합격 1')
+    expect(execution(w, 'TC-3')).toBe('실시'); expect(result(w, 'TC-3')).toBe('미실시')
     expect(w.get('[data-test="report-tally-pass"]').text()).toBe('합격 1')
     expect(w.find('[data-test="report-case"][data-case="TC-3"]').exists()).toBe(false)
-    expect(result(w, 'TC-1')).toBe('불합격')
+    expect(execution(w, 'TC-1')).toBe('실시')
   })
 
   it('retains the recorded results after cancellation without permitting premature follow-up', async () => {
@@ -152,8 +154,8 @@ describe('the report window and case commands', () => {
     expect(ui.session().test.runState.value).toMatchObject({ active: true, done: 1, total: 2 })
     expect(w.find('[data-test="report-gate"]').exists()).toBe(false)
     expect(w.find('[data-test="report-decision"]').exists()).toBe(false)
-    expect(result(w, 'TC-2')).toBe('실행 중')
-    expect(result(w, 'TC-3')).toBe('미실시')
+    expect(execution(w, 'TC-2')).toBe('실행 중')
+    expect(execution(w, 'TC-3')).toBe('미실시')
   })
 })
 
@@ -175,7 +177,7 @@ describe('the recorded report and its comment', () => {
     const w = await ui.render(['scenario', 'report'], null)
     expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-1'])
     expect(row(w, 'TC-1').text()).toContain('New expiry')
-    expect(result(w, 'TC-1')).toBe('불합격')
+    expect(execution(w, 'TC-1')).toBe('실시')
     expect(w.text()).not.toContain('Old deleted case')
     expect(server.views.get(TS_DOC)!.latest_result).toMatchObject({ cases: STORED })
   })
@@ -189,7 +191,7 @@ describe('the recorded report and its comment', () => {
     })
     const w = await ui.render(['scenario', 'report'], null)
     expect(ui.session().test.runState.value).toMatchObject({ done: 0, total: 2 })
-    expect(result(w, 'TC-1')).toBe('실행 중'); expect(result(w, 'TC-2')).toBe('실행 중')
+    expect(execution(w, 'TC-1')).toBe('실행 중'); expect(execution(w, 'TC-2')).toBe('실행 중')
     for (const old of ['Old failure', 'Old pass', 'old.log', 'pass.log']) expect(w.text()).not.toContain(old)
   })
 
@@ -208,8 +210,7 @@ describe('the recorded report and its comment', () => {
       expect(card.contexts.one.presentation.value.stage).toBe(3)
       expect(card.contexts.one.test.runState.value).toMatchObject({ key: name, runId: 'tr_3' })
       expect(card.contexts.one.scenarioRows.value.map(row => row.result)).toEqual(['fail', 'skip', 'not_run'])
-      await w.get('[data-test="test-card-run-history"]').trigger('click'); await settle(3)
-      expect(Array.from(document.querySelectorAll('[data-test="test-spec-history-row"]')).map(r => [r.getAttribute('data-run'), r.getAttribute('data-number')])).toEqual([['tr_3', '3'], ['tr_2', '2'], ['tr_1', '1']])
+      expect(w.find('[data-test="test-card-run-history"]').exists()).toBe(false)
     })
   }
 

@@ -274,11 +274,10 @@ const CARD_DOCUMENT_ICONS = {
   report: 'M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 3h6v3H9z M9 14l2 2l4-4',
   // the test card's scenario — a checkbox list, apart from the report's clipboard with a check.
   scenario: 'M3.5 6.5l1.5 1.5l3-3 M3.5 14.5l1.5 1.5l3-3 M12 7h8 M12 15h8 M12 19h5',
-  // the test card's Instruction — a pencil.
-  brief: 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z',
 } as const
 function documentIcon(doc: CardDocumentButton): string {
-  return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.brief ? CARD_DOCUMENT_ICONS.brief : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
+  // the test card's Instruction wears the work card's instruction icon.
+  return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.brief ? CARD_DOCUMENT_ICONS.instruction : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
 }
 
 /** the integration / Not handed over marks and the footer's action glyphs (mockup v4). Merge failed is a merge

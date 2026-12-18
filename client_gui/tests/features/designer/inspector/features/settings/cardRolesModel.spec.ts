@@ -53,6 +53,8 @@ describe('card role rows', () => {
     expect(cardRoleRows(roles, 'omit').map((row) => [row.role, row.held])).toEqual([['instruction', true], ['execution', false], ['review', false]])
     expect(roles).toEqual(before)
     expect(SETTINGS_FIELDS).toEqual({ run: ['instruction'], test: ['instruction', 'result_cause', 'follow_scope'], plan: ['pre_instruction_auto'] })
-    expect(AI_FIELDS.test).toEqual(['review_count', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
+    expect(AI_FIELDS.test).toEqual(['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_run_sec'])
+    // a test card's AI tab is a work card's, without the maximum verification count.
+    expect(AI_FIELDS.test).toEqual(AI_FIELDS.run.filter((field) => field !== 'verify_max_runs'))
   })
 })

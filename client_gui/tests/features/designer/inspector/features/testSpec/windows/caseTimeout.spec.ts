@@ -3,7 +3,7 @@
 // limit (its own, else its card's earlier value) to the windows.
 import { describe, expect, it } from 'vitest'
 import { testSpecCasePayload, toTestSpecCaseDetail, toTestSpecView, type TestSpecCaseDetail } from '@/features/document'
-import { CASE_TIMEOUT, NEW_CASE_TIMEOUT, addedCase, caseDraft, mergeCase, newCaseDraft, timeoutChanged } from '@/features/designer/inspector/features/testSpec/windows/scenarioWindowModel'
+import { CASE_TIMEOUT, NEW_CASE_TIMEOUT, addedCase, caseDraft, executionEntry, mergeCase, newCaseDraft, syncNewCaseTimeout, timeoutChanged } from '@/features/designer/inspector/features/testSpec/windows/scenarioWindowModel'
 
 const raw = (id: string, extra: Record<string, unknown> = {}) => ({ case_id: id, title: id, procedure: 'p', expected: 'e', check: 'code',
   checker: null, execution_mode: 'automated', required: true, run_command: 'echo ok', ...extra })
@@ -23,19 +23,40 @@ describe('a code case time limit', () => {
     expect(view.caseTimeouts).toEqual({ 'TC-1': 300 })
   })
 
-  it('a new case starts at the own limit, else 2 minutes, and is saved with its limit; a manual one with none', () => {
-    // A new case's first value is the user's own, else the system's 2 minutes; an existing case's fallback is 2 minutes too.
+  it('a new case starts at the card time per verification and is saved without a limit unless it was changed', () => {
+    // A new case shows the card's ⚙ verify_run_sec (2 minutes until it is read); an existing case's fallback is 2 minutes too.
     expect([NEW_CASE_TIMEOUT, CASE_TIMEOUT]).toEqual([120, { min: 60, max: 1800, default: 120 }])
     expect(newCaseDraft([], null, 'ts', 600).timeout_sec).toBe(600)
     expect([newCaseDraft([], null, 'ts', 10).timeout_sec, newCaseDraft([], null, 'ts', 99999).timeout_sec]).toEqual([60, 1800])
     const draft = newCaseDraft([], null, 'ts')
     expect(draft.timeout_sec).toBe(120)
     draft.title = 'n'; draft.procedure = 'p'; draft.expected = 'e'; draft.run_command = 'echo ok'
-    expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(120)
+    // untouched: no limit of its own, so the run takes the card's value (server automatic_case_timeout).
+    expect('timeout_sec' in addedCase([], draft).at(-1)!).toBe(false)
     draft.timeout_sec = 900
     expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(900)
     draft.check = 'manual'
     expect(addedCase([], draft).at(-1)?.timeout_sec).toBeUndefined()
+  })
+
+  it('an untouched new case follows the card value once it is read; a changed one keeps its own', () => {
+    const draft = newCaseDraft([], null, 'ts')
+    syncNewCaseTimeout(draft, null)
+    expect([draft.timeout_sec, draft.timeoutShown]).toEqual([120, 120])
+    syncNewCaseTimeout(draft, 600)
+    expect([draft.timeout_sec, draft.timeoutShown, timeoutChanged(draft)]).toEqual([600, 600, false])
+    syncNewCaseTimeout(draft, 99999)
+    expect(draft.timeout_sec).toBe(1800)
+    draft.timeout_sec = 300
+    syncNewCaseTimeout(draft, 600)
+    expect([draft.timeout_sec, timeoutChanged(draft)]).toEqual([300, true])
+  })
+
+  it('records each execution: broken as BLOCKED without a reason, skipped as a skip with its reason', () => {
+    expect(executionEntry('TC-1', 'done')).toEqual({ case_id: 'TC-1', result: 'pass' })
+    expect(executionEntry('TC-1', 'not_run')).toEqual({ case_id: 'TC-1', result: 'not_run' })
+    expect(executionEntry('TC-1', 'broken', 'ignored')).toEqual({ case_id: 'TC-1', status: 'BLOCKED' })
+    expect(executionEntry('TC-1', 'skipped', 'No device')).toEqual({ case_id: 'TC-1', result: 'skip', skip_reason: 'No device' })
   })
 
   it('an existing case opens with its own limit, else the one it runs with; an untouched one is sent as stored', () => {

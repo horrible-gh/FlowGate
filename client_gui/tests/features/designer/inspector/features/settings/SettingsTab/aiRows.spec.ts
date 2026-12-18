@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toSettingsNode } from '@/features/document/api/settings'
-import { settle } from '@testkit/time/settle'
-import { aiRowLabels, aiTabRaw, mountAiTab, openAiGear } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
+import { aiRowLabels, aiTabField, aiTabRaw, mountAiTab, openAiGear } from '@testkit/seed/features/designer/inspector/features/settings/aiTabServer'
 
 const REVIEW_COUNT = '[data-test="inspector-run-settings-review_count"]'
 const roleOf = (row: { attributes: (name: string) => string | undefined }) => row.attributes('data-role')
@@ -90,39 +89,25 @@ describe('SettingsTab AI rows', () => {
     expect(waiting.wrapper.get('[data-test="inspector-run-settings-after_review_exhausted"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('without scenario_pre_approval draws a test card as Write instruction and one Write · Run zone that holds the run role rows', async () => {
-    const { wrapper } = await mountAiTab({ kind: 'test' })
-    const zone = (name: string) => wrapper.get(`[data-test="ai-acc"][data-zone="${name}"]`)
-    expect(wrapper.findAll('[data-test="ai-acc"]').map((item) => item.attributes('data-zone'))).toEqual(['brief', 'write_run'])
-    expect(zone('write_run').get('.inspector-ai-acc-name').text()).toBe('작성 · 실행')
-    expect(wrapper.find('[data-zone="case_write"]').exists()).toBe(false)
-    await zone('write_run').get('[data-test="ai-acc-head"]').trigger('click')
-    await settle(2)
-    expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['execution', 'review'])
-    expect(wrapper.find(REVIEW_COUNT).exists()).toBe(true)
-  })
-
-  it('with scenario_pre_approval draws a test card as three zones that open one at a time, with the gears only where the server gives settings for them', async () => {
+  it.each([false, true])('draws a test card as a work card: the same four rows and gears, no zones (scenario_pre_approval %s)', async (preApproval) => {
     const raw = aiTabRaw('test')
-    raw.fields.scenario_pre_approval = { value: true, stored: true, default: false, choices: null }
-    const { wrapper } = await mountAiTab({ kind: 'test', raw })
-    const zone = (name: string) => wrapper.get(`[data-test="ai-acc"][data-zone="${name}"]`)
-    const open = async (name: string) => {
-      await zone(name).get('[data-test="ai-acc-head"]').trigger('click')
-      await settle(2)
-    }
-    expect(wrapper.findAll('[data-test="ai-acc"]').map((item) => item.attributes('data-zone'))).toEqual(['brief', 'case_write', 'test_run'])
-    await open('brief')
-    expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['instruction'])
-    expect(wrapper.findAll('[data-gear]').map((gear) => gear.attributes('data-gear'))).toEqual(['instruction'])
-    await open('case_write')
-    expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['execution', 'review'])
-    expect(wrapper.find('[data-gear]').exists()).toBe(false)
-    await open('test_run')
-    expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['execution', 'review'])
-    expect(wrapper.find(REVIEW_COUNT).exists()).toBe(true)
-    expect(wrapper.find('[data-test="inspector-run-settings-advanced"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="inspector-ai-gear"]').exists()).toBe(false)
+    delete raw.fields.review_basis
+    delete raw.fields.after_review_exhausted
+    raw.fields.verify_run_sec = aiTabField('verify_run_sec', 300, 300, null, false)
+    raw.fields.verify_max_runs = aiTabField('verify_max_runs', 10, 10, [1, 2, 3, 5, 10], false)
+    if (preApproval) raw.fields.scenario_pre_approval = { value: true, stored: true, default: false, choices: null }
+    const { wrapper, server } = await mountAiTab({ kind: 'test', raw })
+    expect(wrapper.find('[data-test="ai-acc"]').exists()).toBe(false)
+    expect(wrapper.find('[data-zone]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['instruction', 'execution', 'review'])
+    expect(aiRowLabels(wrapper)).toEqual(['지시 AI', '실행 AI', '검수 AI', '결과 검수'])
+    expect(wrapper.findAll('[data-test="inspector-ai-gear"]').map((gear) => gear.attributes('data-gear'))).toEqual(['instruction', 'execution'])
+    expect(aiRowLabels(await openAiGear(wrapper, 'instruction'))).toEqual(['지시서 검수 AI', '지시서 검수 횟수'])
+    const execution = await openAiGear(wrapper, 'execution')
+    expect(execution.get('.inspector-ai-pop-title span').text()).toBe('실행 AI · 고급')
+    expect(aiRowLabels(execution)).toEqual(['재시작', '전체 시간', '셀프체크 1회'])
+    expect(execution.find('[data-test="inspector-run-settings-verify_max_runs"]').exists()).toBe(false)
+    expect(server.writes()).toHaveLength(0)
   })
 
   it('leaves a work plan card without an instruction AI, and a card that omits its instruction holds that AI and its review off with their values', async () => {

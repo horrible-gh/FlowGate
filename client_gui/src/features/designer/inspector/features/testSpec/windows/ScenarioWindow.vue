@@ -23,10 +23,10 @@
       <h3>{{ t(k('cases')) }}</h3>
       <template v-if="card.formatErrors.value.length"><p class="errors">{{ t(k('errors'), { n: card.formatErrors.value.length }) }}</p><ul class="errors" data-test="scenario-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul></template>
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
-      <!-- the list is case id · title · result · remarks (+ evidence count); the pass / fail tally is shown here only. -->
+      <!-- the list is case id · title · 실시 · 결과 · 첨부; its summary line is the 결과 tally. -->
       <p v-if="card.writing.value" class="placeholder" data-test="scenario-writing">{{ t(k('writing')) }}</p>
-      <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" :timeout-labels="timeoutLabels" interactive
-        @open="card.openWindow('case', $event)" @remarks="card.openWindow('remark', $event)" @evidence="card.openWindow('case', $event, { evidence: true })" />
+      <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" :timeout-labels="timeoutLabels" :reviews="card.reviewsState.value" interactive
+        @open="card.openWindow('case', $event)" @evidence="card.openWindow('case', $event, { evidence: true })" />
       <section v-if="raw.open" class="raw" data-test="scenario-raw-overlay">
         <h3>{{ t(k('raw_title')) }}</h3>
         <ul v-if="card.formatErrors.value.length" class="errors" data-test="raw-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul>

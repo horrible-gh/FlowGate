@@ -35,7 +35,7 @@
 import { documentErrorOf } from '../documentError'
 import { normalizeApiInput, normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest, postRequest, postFormRequest, downloadBlobRequest, deleteRequest } from '@shared/api'
-import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestOverallCommentBy, TestChatCaller, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
+import type { TestCaseCheck, TestCaseChecker, TestCaseExecution, TestCaseResult, TestCaseReview, TestCaseReviewList, TestCaseReviewResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestOverallCommentBy, TestChatCaller, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
 
 // The testSpec types live in testSpecTypes.ts; they stay importable from here.
 export * from './testSpecTypes'
@@ -68,6 +68,26 @@ export function testSpecResultOf(value: unknown): TestCaseResult {
   return word === 'PASS' ? 'pass' : word === 'FAIL' ? 'fail' : word === 'BLOCKED' || word === 'SKIP' ? 'skip' : 'not_run'
 }
 
+const EXECUTIONS: ReadonlySet<string> = new Set<TestCaseExecution>(['not_run', 'done', 'broken', 'skipped'])
+const REVIEW_RESULTS: ReadonlySet<string> = new Set<TestCaseReviewResult>(['not_run', 'pass', 'fail'])
+/** The server's 실시 word, or null for anything else. */
+export function testSpecExecutionWord(value: unknown): TestCaseExecution | null {
+  return typeof value === 'string' && EXECUTIONS.has(value) ? (value as TestCaseExecution) : null
+}
+/** The server's 결과 word; anything else, or nothing, reads not run. */
+export function testSpecReviewResultOf(value: unknown): TestCaseReviewResult {
+  return typeof value === 'string' && REVIEW_RESULTS.has(value) ? (value as TestCaseReviewResult) : 'not_run'
+}
+/**
+ * 실시 of a recorded result (the server's `case_execution_of`): pass / fail ran to the end (done), a skip with its reason was
+ * left out (skipped), a skip without one could not run (broken), else not run.
+ */
+export function testSpecExecutionOf(result: TestCaseResult, skipReason: string | null | undefined): TestCaseExecution {
+  if (result === 'pass' || result === 'fail') return 'done'
+  if (result === 'skip') return skipReason?.trim() ? 'skipped' : 'broken'
+  return 'not_run'
+}
+
 const amount = (value: unknown): number => whole(value) ?? 0
 function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
   const row = record(raw)
@@ -77,11 +97,15 @@ function toTestSpecScenarioRow(raw: unknown): TestScenarioRow | null {
   const byKind = by.kind === 'ai' ? 'ai' : by.kind === 'human' ? 'human' : null
   const evidence = record(row.evidence)
   const { check, checker } = testSpecCheckOf(row.check, row.checker, null)
+  const execution = testSpecExecutionWord(row.execution)
   return {
     caseId, title: text(row.title), check, checker,
     result: testSpecResultOf(row.result),
     resultBy: byKind ? { kind: byKind, name: text(by.name) ?? '' } : null,
     resultAt: text(row.result_at), skipReason: text(row.skip_reason),
+    // 실시 · 결과 only when the answer carries them; the screens read them from the case reviews otherwise.
+    ...(execution ? { execution } : {}),
+    ...(typeof row.review_result === 'string' ? { reviewResult: testSpecReviewResultOf(row.review_result) } : {}),
     openRemarks: amount(row.open_remarks), resolvedRemarks: amount(row.resolved_remarks),
     evidence: { input: amount(evidence.input), log: amount(evidence.log), output: amount(evidence.output), total: amount(evidence.total) },
     stale: row.stale === true,
@@ -459,6 +483,42 @@ export async function testSpecRemarksRead(tsDocId: string): Promise<TestRemarkLi
   const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}/test-spec/remarks`)
   const data = record(response.data)
   return { docId: text(data.doc_id) ?? tsDocId, remarks: list(data.remarks).flatMap((item) => toTestSpecRemark(item) ?? []) }
+}
+function toTestCaseReview(raw: unknown): TestCaseReview | null {
+  const row = record(raw)
+  const caseId = text(row.case_id)
+  if (caseId === null) return null
+  return {
+    caseId, execution: testSpecExecutionWord(row.execution) ?? 'not_run', reviewResult: testSpecReviewResultOf(row.review_result),
+    reviewNote: typeof row.review_note === 'string' ? row.review_note : '', reviewedBy: text(row.reviewed_by), reviewedAt: text(row.reviewed_at),
+  }
+}
+/** The case reviews answer: its scenario, the revision and record (run) it was read on, and its cases. */
+function toTestCaseReviewList(raw: unknown, tsDocId: string): TestCaseReviewList {
+  const data = record(raw)
+  const revision = typeof data.revision_no === 'number' && Number.isSafeInteger(data.revision_no) ? data.revision_no : null
+  return { docId: text(data.doc_id) ?? tsDocId, revisionNo: revision, runId: text(data.run_id),
+    cases: list(data.cases).flatMap((item) => toTestCaseReview(item) ?? []) }
+}
+/** 실시 · 결과 of the scenario's cases: GET /documents/{ts}/test-spec/case-reviews. */
+export async function testSpecCaseReviewsRead(tsDocId: string): Promise<TestCaseReviewList> {
+  const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}/test-spec/case-reviews`)
+  return toTestCaseReviewList(response.data, tsDocId)
+}
+/** 결과 of cases (pass / fail; a fail names its finding in `note`): POST /documents/{ts}/test-spec/case-reviews. */
+export async function testSpecCaseReviewsWrite(tsDocId: string, results: readonly { case_id: string; result: 'pass' | 'fail'; note?: string }[]): Promise<TestCaseReviewList> {
+  const response = await postRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}/test-spec/case-reviews`, { results })
+  return toTestCaseReviewList(response.data, tsDocId)
+}
+/**
+ * The 결과 state of a scenario list whose case reviews were read for the view shown: `ready` only when the reviews are of
+ * that view's scenario and of the result record (run) its list comes from. A run id missing on either side (nothing recorded
+ * yet, an older answer) is not compared.
+ */
+export function testCaseReviewsMatch(list: TestCaseReviewList, view: Pick<TestSpecView, 'tsDocId' | 'docId' | 'scenario' | 'latest'>): boolean {
+  if (list.docId !== (view.tsDocId ?? view.docId)) return false
+  const run = view.scenario?.runId ?? view.latest?.runId ?? null
+  return !list.runId || !run || list.runId === run
 }
 export async function testSpecRemarkAdd(tsDocId: string, caseId: string, body: { text: string; phase?: TestRemarkPhase }): Promise<TestRemark | null> {
   const response = await postRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}/test-spec/cases/${encodeURIComponent(caseId)}/remarks`, body)

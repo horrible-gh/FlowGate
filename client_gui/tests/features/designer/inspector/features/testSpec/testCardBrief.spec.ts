@@ -90,15 +90,15 @@ describe('the instruction is used, written or blank', () => {
     expect(testBriefWritten({ slot: 'brief', docId: 'b' })).toBe(true)
   })
 
-  it('the Canvas TS card: no instruction button when omitted; used, it comes before the scenario, dimmed while blank', () => {
+  it('the Canvas TS card: no report button, no instruction button when omitted; used, it comes before the scenario, dimmed while blank', () => {
     const lines = (brief: FlowGraphCardDocument) => [brief, line('scenario', 'ts', 'TS'), line('report', 'tsr', 'TSR')]
     const buttons = (brief: FlowGraphCardDocument) => cardDocumentButtons({ cardDocuments: lines(brief), document: null })
       .map((b) => [b.docId, b.ownerSlot, !!b.brief, !!b.empty])
-    expect(buttons(line('brief', null, 'T', { instructionOmitted: true }))).toEqual([['ts', 'scenario', false, false], ['tsr', 'report', false, false]])
-    expect(buttons(line('brief', 'b', 'T', { hasBody: true, instructionOmitted: true }))).toEqual([['ts', 'scenario', false, false], ['tsr', 'report', false, false]])
+    expect(buttons(line('brief', null, 'T', { instructionOmitted: true }))).toEqual([['ts', 'scenario', false, false]])
+    expect(buttons(line('brief', 'b', 'T', { hasBody: true, instructionOmitted: true }))).toEqual([['ts', 'scenario', false, false]])
     expect(buttons(line('brief', null, 'T', used))[0]).toEqual(['', 'brief', true, true])
     expect(buttons(line('brief', 'b', 'T', { hasBody: false, ...used }))[0]).toEqual(['b', 'brief', true, true])
-    expect(buttons(line('brief', 'b', 'T', { hasBody: true, ...used }))).toEqual([['b', 'brief', true, false], ['ts', 'scenario', false, false], ['tsr', 'report', false, false]])
+    expect(buttons(line('brief', 'b', 'T', { hasBody: true, ...used }))).toEqual([['b', 'brief', true, false], ['ts', 'scenario', false, false]])
   })
 
   it('a saved setting turns the Canvas button and the Inspector line together, before the Canvas re-read', () => {
@@ -117,23 +117,23 @@ describe('the instruction is used, written or blank', () => {
     expect(cardDocumentButtons(node(usedLine), 'f_other').map((b) => b.ownerSlot)).toEqual(['brief', 'scenario'])
   })
 
-  it('the Canvas instruction button is a pencil; blank, its tooltip says it writes', async () => {
-    const pencil = 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z'
+  it("the Canvas instruction button wears the work card's instruction icon; blank, its tooltip says it writes", async () => {
+    const instructionIcon = 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M9 13h6 M9 17h4'
     const documents = [{ docId: '', docType: null, title: '', ownerSlot: 'brief', report: false, brief: true, empty: true }]
     const { wrapper: w } = await mountApp(FlowNodeCard, { props: { id: 'n', data: { kind: 'test', title: 'Card', selected: false, state: null, documents } }, stubs: { Handle: true } })
     const button = w.get('[data-brief="true"]')
     expect(button.attributes('title')).toBe('지시서 · 비어 있음 — 눌러서 쓰기')
-    expect(button.get('path').attributes('d')).toBe(pencil)
+    expect(button.get('path').attributes('d')).toBe(instructionIcon)
     w.unmount()
   })
 })
 
 describe('the instruction line in the Inspector', () => {
-  it('omitted in settings: no instruction line, only the scenario and the report', async () => {
+  it('omitted in settings: no instruction line, only the scenario', async () => {
     serveCard(true)
     for (const brief of [null, { slot: 'brief', docId: null, instructionOmitted: true }, { slot: 'brief', docId: 'doc_brief', hasBody: true, instructionOmitted: true }] as const) {
       const w = await open(target(brief))
-      expect(w.findAll('[data-slot]').map((row: { attributes: (n: string) => string | undefined }) => row.attributes('data-slot'))).toEqual(['scenario', 'report'])
+      expect(w.findAll('[data-slot]').map((row: { attributes: (n: string) => string | undefined }) => row.attributes('data-slot'))).toEqual(['scenario'])
       w.unmount()
     }
   })
@@ -151,26 +151,25 @@ describe('the instruction line in the Inspector', () => {
   it('used without a document: instruction above the scenario, blank, no open, no approval; the pencil opens the line\'s write window', async () => {
     serveCard(false, true)
     const w = await open(target({ slot: 'brief', docId: null, ...used }))
-    expect(w.findAll('[data-slot]').map((row: { attributes: (n: string) => string | undefined }) => row.attributes('data-slot'))).toEqual(['brief', 'scenario', 'report'])
+    expect(w.findAll('[data-slot]').map((row: { attributes: (n: string) => string | undefined }) => row.attributes('data-slot'))).toEqual(['brief', 'scenario'])
     const brief = w.get('[data-slot="brief"]')
     expect(brief.get('[data-test="test-card-brief-state"]').text()).toBe('비어 있음')
     expect(brief.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('blank')
     expect(brief.find('[data-test="test-card-brief-open"]').exists()).toBe(false)
     expect(brief.find('[data-test="inspector-document-decision"]').exists()).toBe(false)
-    expect(w.findAll('[data-test="inspector-document-decision"]')).toHaveLength(2)
+    expect(w.findAll('[data-test="inspector-document-decision"]')).toHaveLength(1)
     await brief.get('[data-test="test-card-brief-edit"]').trigger('click')
     expect(slotWriteWindowList()).toHaveLength(1)
     expect(slotWriteWindowList()[0]!.request).toMatchObject({ flowId: 'f_ts', nodeKey: 'gn_ts', slot: 'brief', name: '지시서' })
     expect(documentWindowList()).toHaveLength(0)
     w.unmount()
   })
-  it('without scenario_pre_approval the scenario line has no ✓; only the report line keeps one', async () => {
+  it('without scenario_pre_approval the scenario line keeps its ✓; the instruction line has none', async () => {
     serveCard(false)
     const w = await open(target({ slot: 'brief', docId: null, ...used }))
-    expect(w.get('[data-slot="scenario"]').find('[data-test="inspector-document-decision"]').exists()).toBe(false)
+    expect(w.get('[data-slot="scenario"]').find('[data-test="inspector-document-decision"]').exists()).toBe(true)
     expect(w.get('[data-slot="brief"]').find('[data-test="inspector-document-decision"]').exists()).toBe(false)
     expect(w.findAll('[data-test="inspector-document-decision"]')).toHaveLength(1)
-    expect(w.get('[data-slot="report"]').get('[data-test="inspector-document-decision"]').attributes('title')).toBe('시나리오와 결과를 함께 확인한다')
   })
   it('used with an empty document: blank, the pencil opens its editor on the brief slot', async () => {
     serveCard(false)
@@ -183,7 +182,7 @@ describe('the instruction line in the Inspector', () => {
     w.unmount()
   })
 
-  it('a written instruction shows written and opens; the scenario and report lines stay as they are', async () => {
+  it('a written instruction shows written and opens; the scenario line stays as it is, no report line', async () => {
     serveCard(false)
     const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: true, ...used }))
     const brief = w.get('[data-slot="brief"]')
@@ -192,7 +191,7 @@ describe('the instruction line in the Inspector', () => {
     await brief.get('[data-test="test-card-brief-open"]').trigger('click')
     expect(documentWindowList()[0]).toMatchObject({ docId: 'doc_brief', mode: 'view', card: { ownerSlot: 'brief' } })
     expect(w.get('[data-slot="scenario"]').find('[data-test="test-card-scenario-open"]').exists()).toBe(true)
-    expect(w.get('[data-slot="report"]').find('[data-test="test-spec-open"]').exists()).toBe(true)
+    expect(w.find('[data-slot="report"]').exists()).toBe(false)
     w.unmount()
   })
 

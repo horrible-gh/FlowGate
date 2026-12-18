@@ -36,6 +36,7 @@ beforeEach(async () => {
   store.record(ORDER, { type_code: 'T', title: '작업지시 — T#3', status: 'closed', doc_review_status: 'approved' })
   store.record(OLD_TS, { type_code: 'TS', title: '카드 · 테스트 · 지시서', status: 'draft', doc_review_status: null })
   apiFake.on(`GET /api/v1/documents/${OLD_TS}/test-document`, apiFake.ok(specAnswer({ doc_id: OLD_TS, title: '카드 · 테스트 · 지시서' })))
+  apiFake.on(`GET /api/v1/documents/${OLD_TS}/test-spec/case-reviews`, apiFake.ok({ doc_id: OLD_TS, cases: [] }))
   await mountApp(DocumentWindows, {})
 })
 
