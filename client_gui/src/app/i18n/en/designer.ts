@@ -452,7 +452,7 @@ export default {
   // Designer File Explorer.
   file_explorer: {
     reconnecting: 'Reconnecting…',
-    title: 'Files',
+    title: 'Source',
     tree_label: 'Current Flow file tree',
     search: 'Find',
     search_placeholder: 'Find a file or folder name',
@@ -510,11 +510,12 @@ export default {
     tool_conversation: 'Conversation',
     tool_git: 'Git',
     // the File tool and the right tools' tab × / window buttons.
-    tool_file: 'Files',
+    tool_file: 'Source',
+    tool_file_hint: "View this Flow's source files",
     tool_close: 'Close {tool}',
     tool_to_tab: 'To right tabs',
     tool_to_window: 'To window',
     tool_close_hint: 'Press Delete on a tab to close that tool',
-    file_no_flow: 'Open a Flow to see its files',
+    file_no_flow: 'Open a Flow to see its source',
   },
 }

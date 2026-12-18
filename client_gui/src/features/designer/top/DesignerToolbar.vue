@@ -197,7 +197,7 @@
     </div>
     <div class="designer-tool-group">
       <button type="button" class="designer-tool designer-tool-attachment" :class="{ 'has-window': flowAttachmentUi.currentOpen }"
-        :disabled="disabled" :title="attachmentWords.title" data-test="flow-attachments-open" @click="emit('command', 'view.attachments')">
+        :disabled="disabled" :title="attachmentWords.toolbarHint" data-test="flow-attachments-open" @click="emit('command', 'view.attachments')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.4 12.4 20a5.2 5.2 0 0 1-7.3-7.3l9-9A3.5 3.5 0 1 1 19 8.6l-9.2 9.2a1.8 1.8 0 0 1-2.5-2.5l8.3-8.3" /></svg>
         <span>{{ attachmentWords.title }}</span>
         <i v-if="flowAttachmentUi.currentOpen" class="designer-tool-attachment-dot" aria-hidden="true" />
@@ -213,11 +213,11 @@
         <span>{{ terminalWords.title }}</span>
         <i v-if="terminalState === 'on'" class="designer-tool-attachment-dot" data-test="flow-terminal-dot" aria-hidden="true" />
       </button>
-      <!-- [파일] right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
+      <!-- [소스] (the Flow's source tree; once [파일]) right after [터미널], the same shape. Anyone's while a Flow is open (no admin rule); lit with a dot
            while the File tool is open (a window or a right Dock tab). -->
       <button type="button" class="designer-tool designer-tool-attachment designer-tool-files"
         :class="{ 'has-window': rightDockTools.fileOpen }"
-        :disabled="disabled" :title="t('gui.designer.shell.tool_file')"
+        :disabled="disabled" :title="t('gui.designer.shell.tool_file_hint')"
         data-test="flow-files-open" :data-state="rightDockTools.fileOpen ? 'on' : 'off'" @click="openFiles">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M7.5 12h9 M7.5 15.5h6" /></svg>
         <span>{{ t('gui.designer.shell.tool_file') }}</span>

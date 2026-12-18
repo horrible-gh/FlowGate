@@ -31,9 +31,9 @@ watch(() => props.active, (active) => {
 })
 
 const t = useMobileMessages('files', {
-  ko: { title: '파일' },
-  en: { title: 'Files' },
-  ja: { title: 'ファイル' },
+  ko: { title: '소스' },
+  en: { title: 'Source' },
+  ja: { title: 'ソース' },
 })
 </script>
 

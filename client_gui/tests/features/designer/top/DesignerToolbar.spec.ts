@@ -22,7 +22,7 @@ describe('DesignerToolbar', () => {
     const wrapper = await openTopBand()
     // The select toggle sits before the arrange menu; the zoom reset, archive, attachments and files close the band.
     expect(toolTexts(wrapper)).toEqual([
-      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '파일',
+      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '소스',
     ])
     expect(byTest(wrapper, 'designer-toolbar').text()).not.toMatch(/노드 추가|연결/)
     // the zoom is one control showing the current zoom.
@@ -113,7 +113,7 @@ describe('DesignerToolbar', () => {
     const density = wrapper.get('[data-test="designer-tool-density"]').element
     expect(density.parentElement!.nextElementSibling).toBe(button.element.parentElement)
     expect(wrapper.findAll('button.designer-tool').map((tool) => tool.text())).toEqual([
-      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '파일',
+      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '소스',
     ])
     expect(wrapper.findAll('[data-test="designer-tool-run"]')).toHaveLength(2)
     await button.trigger('click')
@@ -132,5 +132,16 @@ describe('DesignerToolbar', () => {
     expect((button.element as HTMLButtonElement).disabled).toBe(true)
     expect(button.attributes('title')).toBe('확인 처리 작업이 남아 있습니다.')
     expect(button.text()).toBe('아카이브')
+  })
+
+  // [첨부파일] and [소스] open different things (the Flow's attachments vs its source tree): the labels share no word
+  // and each tooltip says what is inside instead of repeating the label.
+  it('names the source tree button apart from the attachments button, with tooltips saying what each opens', async () => {
+    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'idle', density: 'free', zoom: 100 } })
+    const attachments = wrapper.get('[data-test="flow-attachments-open"]')
+    const source = wrapper.get('[data-test="flow-files-open"]')
+    expect([attachments.text(), source.text()]).toEqual(['첨부파일', '소스'])
+    expect(attachments.attributes('title')).toBe('이 플로우의 첨부파일·테스트 증빙')
+    expect(source.attributes('title')).toBe('이 플로우의 소스 파일 보기')
   })
 })

@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 const FILE_TITLE = 'flowgate › F42(Right tools)'
-const NO_FLOW_LINE = 'Flow를 열면 그 Flow의 파일이 보입니다'
+const NO_FLOW_LINE = 'Flow를 열면 그 Flow의 소스가 보입니다'
 
 const select = <T extends Element = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!
 const backToTab = async (tool: string) => {

@@ -54,7 +54,7 @@ export async function openFileToolAsTab(wrapper: VueWrapper): Promise<void> {
   setFloating('file', false)
   openFile()
   await settle(3)
-  await selectRightTab(wrapper, '파일')
+  await selectRightTab(wrapper, '소스')
 }
 
 /** The requests that read the file tree of a Flow worktree. */

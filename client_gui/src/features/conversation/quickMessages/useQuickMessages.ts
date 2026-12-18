@@ -1,20 +1,21 @@
-// State of the chat quick message row: the project's buttons, which ones are on, and
+// State of the chat quick message row: the signed-in account's buttons, which ones are on, and
 // the text a send carries. The composer owns one instance; the row component only renders it.
 //
+// - The list belongs to the account, not to a project: every project shows the same buttons, and nothing here reads or
+//   needs a project or a project permission.
 // - 'sticky' (Continuous) buttons stay on until pressed again. Their on-state lives in the browser (localStorage), per user
-//   and project — never on the server — so it survives F5, and a failed load does not clear it.
+//   only — never on the server, never per project — so it survives F5 and a project switch, and a failed load does not clear it.
 // - 'once' (Once) buttons are on for the next send only; the composer calls `consume` after the server accepted it.
-// - A failed load (403 without project.settings.read included) hides the row: nothing is appended then.
-// - Card 3: with project.settings.edit the same row adds / edits / deletes / reorders its buttons. While editing, the
-//   buttons do not turn on or off. A deleted sticky button is also dropped from the stored on-state; a reorder that
-//   cannot be saved goes back to the previous order — on the server too. Only one reorder is saved at a time: a move
+// - A failed load hides the row: nothing is appended then, and nothing can be managed.
+// - Card 3: once the list is read, the same row always adds / edits / deletes / reorders the user's own buttons. While
+//   editing, the buttons do not turn on or off. A deleted sticky button is also dropped from the stored on-state; a reorder
+//   that cannot be saved goes back to the previous order — on the server too. Only one reorder is saved at a time: a move
 //   made while the previous one is still being saved is ignored ('busy'), so the server always ends with the last order shown.
 
 import { computed, ref, shallowRef } from 'vue'
 import {
   createChatQuickMessage,
   deleteChatQuickMessage,
-  fetchCanEditQuickMessages,
   fetchChatQuickMessages,
   restoreChatQuickMessageOrder,
   saveChatQuickMessageOrder,
@@ -32,28 +33,26 @@ export type QuickRowStatus = 'idle' | 'loading' | 'ready' | 'hidden'
  * - 'busy'       the previous order is still being saved; this move was ignored
  * - 'restored'   saving failed and the previous order is back, on the server as well as in the row
  * - 'unrestored' saving failed and the previous order could not be written back either; the row shows the server's order
- * - 'denied'     no edit permission or no such button
+ * - 'denied'     the row is not shown (not loaded / load failed) or no such button
  */
 export type QuickMoveResult = 'moved' | 'busy' | 'restored' | 'unrestored' | 'denied'
 
-export const stickyStorageKey = (userId: string, projectId: string) =>
-  `flowgate.user.${userId}.chat.quick-messages.${encodeURIComponent(projectId)}.sticky`
+export const stickyStorageKey = (userId: string) => `flowgate.user.${userId}.chat.quick-messages.sticky`
 
-export function loadStickyIds(userId: string, projectId: string | null | undefined): number[] {
-  if (!projectId) return []
+export function loadStickyIds(userId: string): number[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(stickyStorageKey(userId, projectId)) ?? '[]')
+    const parsed: unknown = JSON.parse(localStorage.getItem(stickyStorageKey(userId)) ?? '[]')
     return Array.isArray(parsed) ? parsed.filter((id): id is number => typeof id === 'number' && Number.isInteger(id)) : []
   } catch {
     return []
   }
 }
 
-export function saveStickyIds(userId: string, projectId: string, ids: Iterable<number>): void {
+export function saveStickyIds(userId: string, ids: Iterable<number>): void {
   const list = [...new Set(ids)]
   try {
-    if (list.length) localStorage.setItem(stickyStorageKey(userId, projectId), JSON.stringify(list))
-    else localStorage.removeItem(stickyStorageKey(userId, projectId))
+    if (list.length) localStorage.setItem(stickyStorageKey(userId), JSON.stringify(list))
+    else localStorage.removeItem(stickyStorageKey(userId))
   } catch { /* best effort: storage failures never block the row */ }
 }
 
@@ -66,24 +65,20 @@ export function buildOutgoingText(text: string, items: readonly QuickMarkupItem[
 }
 
 export interface QuickMessagesOptions {
-  projectId: () => string | null | undefined
   userId: () => string
-  fetch?: (projectId: string) => Promise<QuickMessage[]>
-  /** Whether the user may manage the row (project.settings.edit). */
-  canEdit?: (projectId: string) => Promise<boolean>
-  create?: (projectId: string, input: QuickMessageInput, sortOrder: number) => Promise<QuickMessage>
-  update?: (projectId: string, id: number, input: QuickMessageInput) => Promise<QuickMessage>
-  remove?: (projectId: string, id: number) => Promise<void>
-  saveOrder?: (projectId: string, before: readonly QuickMessage[], order: readonly number[]) => Promise<void>
+  fetch?: () => Promise<QuickMessage[]>
+  create?: (input: QuickMessageInput, sortOrder: number) => Promise<QuickMessage>
+  update?: (id: number, input: QuickMessageInput) => Promise<QuickMessage>
+  remove?: (id: number) => Promise<void>
+  saveOrder?: (before: readonly QuickMessage[], order: readonly number[]) => Promise<void>
   /** Writes the old sort_order of every row in `before` back (after a failed saveOrder). */
-  restoreOrder?: (projectId: string, before: readonly QuickMessage[]) => Promise<void>
+  restoreOrder?: (before: readonly QuickMessage[]) => Promise<void>
 }
 
 const byRow = (a: QuickMessage, b: QuickMessage) => a.sortOrder - b.sortOrder || a.id - b.id
 
 export function useQuickMessages(options: QuickMessagesOptions) {
   const fetchList = options.fetch ?? fetchChatQuickMessages
-  const fetchCanEdit = options.canEdit ?? fetchCanEditQuickMessages
   const apiCreate = options.create ?? createChatQuickMessage
   const apiUpdate = options.update ?? updateChatQuickMessage
   const apiRemove = options.remove ?? deleteChatQuickMessage
@@ -91,18 +86,17 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   const apiRestoreOrder = options.restoreOrder ?? restoreChatQuickMessageOrder
   const items = shallowRef<readonly QuickMessage[]>([])
   const status = ref<QuickRowStatus>('idle')
-  const canEditRow = ref(false)
   const editing = ref(false)
   /** True while a reorder is being saved (or undone): further moves wait for it to finish by being ignored. */
   const ordering = ref(false)
   const stickyOn = shallowRef<ReadonlySet<number>>(new Set())
   const onceOn = shallowRef<ReadonlySet<number>>(new Set())
-  let scope: { userId: string; projectId: string } | null = null
+  let scope: { userId: string } | null = null
   let generation = 0
 
   const visible = computed(() => status.value === 'ready')
-  /** ＋ Add / ✎ Edit / right-click edit are shown only when the row is shown and the user may edit. */
-  const canEdit = computed(() => visible.value && canEditRow.value)
+  /** ＋ Add / ✎ Edit / right-click edit: always offered once the user's own list is shown (no project permission). */
+  const canEdit = computed(() => visible.value)
 
   function isOn(item: QuickMessage): boolean {
     return item.kind === 'sticky' ? stickyOn.value.has(item.id) : onceOn.value.has(item.id)
@@ -113,22 +107,14 @@ export function useQuickMessages(options: QuickMessagesOptions) {
 
   async function load(): Promise<void> {
     const gen = ++generation
-    const projectId = options.projectId() || null
     const userId = options.userId()
-    scope = projectId ? { userId, projectId } : null
+    scope = { userId }
     onceOn.value = new Set()
-    stickyOn.value = new Set(loadStickyIds(userId, projectId))
-    canEditRow.value = false
+    stickyOn.value = new Set(loadStickyIds(userId))
     editing.value = false
-    if (!projectId) {
-      items.value = []
-      status.value = 'hidden'
-      return
-    }
     status.value = 'loading'
-    const editAnswer = Promise.resolve().then(() => fetchCanEdit(projectId)).catch(() => false)
     try {
-      const list = await fetchList(projectId)
+      const list = await fetchList()
       if (gen !== generation) return
       items.value = list
       // A sticky button whose row was deleted elsewhere is not kept on in the browser either.
@@ -136,17 +122,14 @@ export function useQuickMessages(options: QuickMessagesOptions) {
       const kept = [...stickyOn.value].filter((id) => known.has(id))
       if (kept.length !== stickyOn.value.size) {
         stickyOn.value = new Set(kept)
-        saveStickyIds(userId, projectId, kept)
+        saveStickyIds(userId, kept)
       }
       status.value = 'ready'
     } catch {
       if (gen !== generation) return
       items.value = []
       status.value = 'hidden'
-      return
     }
-    const mayEdit = await editAnswer
-    if (gen === generation) canEditRow.value = mayEdit === true
   }
 
   function toggle(id: number): void {
@@ -157,7 +140,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
       const next = new Set(stickyOn.value)
       if (!next.delete(id)) next.add(id)
       stickyOn.value = next
-      if (scope) saveStickyIds(scope.userId, scope.projectId, next)
+      if (scope) saveStickyIds(scope.userId, next)
     } else {
       const next = new Set(onceOn.value)
       if (!next.delete(id)) next.add(id)
@@ -182,15 +165,15 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     onceOn.value = next
   }
 
-  /** ✎ Edit / ✓ Done. Only with edit permission. */
+  /** ✎ Edit / ✓ Done. Only while the row is shown. */
   function setEditing(value: boolean): void {
     editing.value = value && canEdit.value
   }
 
-  /** The row's scope while a change is under way; null when nothing is shown or the project changed meanwhile. */
-  function begin(): { projectId: string; gen: number } | null {
+  /** The load generation a change starts in; null when nothing is shown. A reload meanwhile makes its result stale. */
+  function begin(): { gen: number } | null {
     if (!canEdit.value || !scope) return null
-    return { projectId: scope.projectId, gen: generation }
+    return { gen: generation }
   }
 
   /** ＋ Add: the new button goes to the end of the row. Resolves true when it was saved. */
@@ -199,7 +182,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     if (!ctx) return false
     try {
       const sortOrder = items.value.reduce((max, item) => Math.max(max, item.sortOrder), 0) + 1
-      const saved = await apiCreate(ctx.projectId, input, sortOrder)
+      const saved = await apiCreate(input, sortOrder)
       if (ctx.gen === generation) items.value = [...items.value, saved].sort(byRow)
       return true
     } catch {
@@ -212,7 +195,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     const ctx = begin()
     if (!ctx) return false
     try {
-      const saved = await apiUpdate(ctx.projectId, id, input)
+      const saved = await apiUpdate(id, input)
       if (ctx.gen !== generation) return true
       const old = items.value.find((item) => item.id === id)
       items.value = items.value.map((item) => (item.id === id ? saved : item)).sort(byRow)
@@ -228,7 +211,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     const ctx = begin()
     if (!ctx) return false
     try {
-      await apiRemove(ctx.projectId, id)
+      await apiRemove(id)
     } catch {
       return false
     }
@@ -244,7 +227,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
       const next = new Set(stickyOn.value)
       next.delete(id)
       stickyOn.value = next
-      if (scope) saveStickyIds(scope.userId, scope.projectId, next)
+      if (scope) saveStickyIds(scope.userId, next)
     }
     if (onceOn.value.has(id)) {
       const next = new Set(onceOn.value)
@@ -276,11 +259,11 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     try {
       items.value = next.map((item, index) => ({ ...item, sortOrder: index + 1 }))
       try {
-        await apiSaveOrder(ctx.projectId, before, next.map((item) => item.id))
+        await apiSaveOrder(before, next.map((item) => item.id))
         return 'moved'
       } catch { /* part of the order may be stored: undo it below */ }
       try {
-        await apiRestoreOrder(ctx.projectId, before)
+        await apiRestoreOrder(before)
         if (ctx.gen === generation) {
           // Rows added / removed while saving stay; every other row gets its old position back.
           const old = new Map(before.map((item) => [item.id, item.sortOrder]))
@@ -289,7 +272,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
         return 'restored'
       } catch { /* the server's order is unknown: read it */ }
       try {
-        const truth = await fetchList(ctx.projectId)
+        const truth = await fetchList()
         if (ctx.gen === generation) items.value = truth
       } catch { /* the row keeps what it shows; a reload reads the server's order */ }
       return 'unrestored'
