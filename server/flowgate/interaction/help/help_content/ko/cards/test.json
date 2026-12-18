@@ -10,6 +10,8 @@
       {"action": "케이스 하나 실행 (케이스 창 [▶ 실행])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "됨", "body": "빈 본문"},
       {"action": "실행 취소 (TS 탭 [취소])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "안 됨"},
       {"action": "케이스 결과 기록 (사람 확인 케이스)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "됨", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
+      {"action": "케이스 실시·결과 보기", "route": "{{route:test.case_review_list}}", "permission": "project.document.read", "chat": "모든 모드", "card_ai": "됨", "body": "케이스마다 `execution`(실시)·`review_result`(결과)·`review_note`·증빙"},
+      {"action": "케이스 결과(합격·불합격) 쓰기 (검수 AI)", "route": "{{route:test.case_reviews}}", "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "검수 AI만 (검수하는 TS)", "body": "`{results: [{case_id, result: \"pass\" | \"fail\", note}]}`. 불합격은 note 필수, 합격은 실시·안함인 케이스만"},
       {"action": "총평 저장 (성적 창)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "됨", "body": "`{doc_id, results: [], overall_comment}`"},
       {"action": "증빙 목록·미리보기·내려받기", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "모든 모드", "card_ai": "됨", "body": "목록의 `cases.<case_id>.attempt`가 이번 시도 번호입니다."},
       {"action": "증빙 올리기", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "됨", "body": "multipart `file`, `kind`(input · log · output), `attempt`. 파일마다 따로 올리고 돌려받은 `fg-attachment` 링크를 씁니다."},
@@ -22,28 +24,30 @@
     "cases": {
       "example": "---\ntest_contract_version: 2\n---\n# 로그인 시험\n## 시험 사양\n### TC-001: 올바른 비밀번호로 로그인된다\n- procedure: 로그인 화면에서 계정과 비밀번호를 넣고 [로그인]을 누른다\n- expected: 대시보드로 이동하고 사용자 이름이 보인다\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Esc를 누르면 편집이 취소된다\n- procedure: 메시지 편집 중 Esc를 누른다\n- expected: 편집 전 내용으로 돌아가고 편집 창이 닫힌다\n- check: manual\n- checker: ai",
       "fields": {
-        "check": "필수. `code` = 서버가 run_command 실행, 종료 코드 0이면 합격 / `manual` = 직접 확인",
+        "check": "필수. `code` = 실행 AI(또는 사람)가 케이스 실행 API로 run_command를 실행, 종료 코드 0이면 PASS / `manual` = 직접 확인",
         "checker": "manual일 때 누가 확인하나: `ai`(생략 시) · `human` · `external`",
         "run_command": "code면 필수. 실행 파일 하나 + 인수, 저장소 루트. 셸·파이프·git·네트워크·삭제 도구 거부",
-        "timeout_sec": "code 케이스 자기 시간 제한. 60~1800초. 있으면 이 값, 없으면 카드의 코드 실행시간(auto_case_timeout_sec)",
-        "required": "생략하면 필수. 필수 케이스만 종합 판정에 들어감"
+        "timeout_sec": "code 케이스 자기 시간 제한. 60~1800초. 있으면 이 값, 없으면 카드의 verify_run_sec",
+        "required": "생략하면 필수. 필수 케이스만 셀프 체크와 종합 판정에 들어감"
       },
       "legacy": "옛 단어 `execution_mode: manual`은 사람 확인(`checker: human`)으로 저장됩니다. AI 셀프체크는 `check: manual`만 쓰거나 `checker: ai`를 적습니다."
     },
     "settings": {
-      "auto_case_timeout_sec": "코드 실행시간. 서버가 `check: code` 케이스 하나를 실행할 때의 상한(케이스에 timeout_sec가 없을 때). 60~1800초. 새 카드에 만든 사람의 「코드 케이스 시간 제한」(없으면 120초)이 복사됨",
-      "ai_judge_run_sec": "직접확인 시간. `check: manual` 케이스 1회분. AI 확인 제한 시간 = 이 값 × AI 확인(manual) 케이스 수(최소 1). 새 카드에 만든 사람의 기본값(없으면 300초)이 복사됨"
+      "review_count": "검수 횟수. 검수 AI가 반려하면 실행 AI가 고친 뒤 다시 검수합니다. 다 쓰면 자동 승인하고 다음 카드로 갑니다",
+      "restart": "셀프 체크가 실행 AI에게 되돌리는 최대 횟수(-1 = 제한 없음). 되돌림은 검수 횟수를 쓰지 않음",
+      "time_limit_sec": "실행 AI 한 번 전체의 제한 시간",
+      "verify_run_sec": "케이스 하나를 실행할 때의 제한 시간(케이스에 timeout_sec가 없을 때)"
     }
   },
   "response": {
     "recording": [
-      {"case": "code", "by": "서버", "how": "케이스 실행 또는 전체 실행 API. 결과를 직접 보내면 거절(`refused_results`)"},
+      {"case": "code", "by": "실행 AI (또는 사람)", "how": "케이스 실행 API로 직접, 고른 순서대로. 서버는 실시와 증빙만 기록하고 스스로 실행하거나 다시 실행하지 않음. 결과를 직접 보내면 거절(`refused_results`)"},
       {"case": "manual · ai", "by": "카드 AI (또는 실행·편집 모드 채팅)", "how": "증빙(output) 올리기 → {{route:test.results}}"},
       {"case": "manual · human", "by": "사람 (또는 사람의 지시를 받은 채팅)", "how": "같은 {{route:test.results}}"}
     ],
-    "status": "`PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`. 총평에 \"전체 PASS\"라고 써도 결과로 기록되지 않습니다.",
+    "status": "기록 값은 `PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`. 케이스마다 두 칸으로 읽습니다. 실시 `execution`: `not_run` 미실시 · `done` 실시 · `broken` 불량 · `skipped` 안함. 결과 `review_result`: `not_run` 미실시 · `pass` 합격 · `fail` 불합격(검수 AI가 씀). 끝까지 돌았지만 실패한 code 케이스는 실시이고, 검수 AI가 결과를 불합격으로 씁니다. 총평에 \"전체 PASS\"라고 써도 결과로 기록되지 않습니다.",
     "evidence": "직접 확인 케이스를 PASS로 남기려면 이번 시도의 output 증빙이 있어야 합니다.",
-    "verdict": "[합격] 버튼은 없습니다. 서버가 필수 케이스로 종합 판정을 계산하고 성적서(TSR)를 만듭니다."
+    "verdict": "[합격] 버튼은 없습니다. 실행 AI가 끝나면 셀프 체크가 필수 케이스가 지금 소스에서 모두 실시인지 보고, 아니면 실행 AI에게 되돌립니다(검수 횟수를 쓰지 않음). 모두 실시면 시나리오가 검수로 갑니다. 성적서(TSR)는 만들지 않습니다."
   },
   "errors": "권한은 사람 기준으로 판정합니다. 채팅은 부른 사람으로 판정하므로 사람이 권한이 없으면 채팅도 403 `permission_denied`입니다. 읽기 모드 채팅이 쓰기 액션을 부르면 403 `chat_read_mode_forbidden`입니다. code 케이스 결과를 직접 보내면 그 항목만 `refused_results`로 거절되고 나머지는 기록됩니다."
 }

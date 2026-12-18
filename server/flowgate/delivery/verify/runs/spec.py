@@ -60,6 +60,16 @@ CASE_RESULTS = ("not_run", "pass", "fail", "skip")
 _RESULT_BY_STATUS = {"NOT_RUN": "not_run", "PASS": "pass", "FAIL": "fail", "BLOCKED": "skip"}
 _STATUS_BY_RESULT = {value: key for key, value in _RESULT_BY_STATUS.items()}
 RESULT_ACTOR_KINDS = ("ai", "human")
+# The two values of a case. ``execution`` (실시) is what was done with it: ``not_run`` (미실시), ``done`` (실시: its check
+# ran to the end, whatever it showed), ``broken`` (불량: it could not run or broke off) or ``skipped`` (안함: left out on
+# purpose, with its skip reason). The execution AI and the server's case run write it through the stored verdict column:
+# PASS / FAIL read as done, BLOCKED with a skip reason as skipped, BLOCKED without one as broken, NOT_RUN as not_run.
+# ``review_result`` (결과) is the review AI's judgement of the case: ``not_run`` (미실시), ``pass`` (합격) or ``fail``
+# (불합격), with its note (지적). A case stored before it, and a case run again since, reads not_run.
+CASE_EXECUTIONS = ("not_run", "done", "broken", "skipped")
+CASE_REVIEW_RESULTS = ("not_run", "pass", "fail")
+CASE_REVIEW_KEYS = ("review_result", "review_note", "reviewed_by", "reviewed_at")
+MAX_REVIEW_NOTE_CHARS = 4000
 # A remark on a case: who wrote it, in which AI stage, and whether it is still open.
 REMARK_PHASES = ("case_write", "test_run")
 REMARK_STATES = ("open", "resolved")
@@ -444,6 +454,36 @@ def case_check(case: dict) -> tuple[str, Optional[str]]:
     mode = str(case.get("execution_mode") or "").strip().lower()
     derived, who = check_of_mode(mode)
     return (derived or mode), (checker or who if derived == "manual" else None)
+
+
+def case_execution_of(status: Any, skip_reason: Any = None) -> str:
+    """실시 (``CASE_EXECUTIONS``) of a stored verdict and its skip reason."""
+    token = str(status or "NOT_RUN").strip().upper()
+    if token in ("PASS", "FAIL"):
+        return "done"
+    if token == "BLOCKED":
+        return "skipped" if str(skip_reason or "").strip() else "broken"
+    return "not_run"
+
+
+def case_review_result_of(value: Any) -> str:
+    """결과 (``CASE_REVIEW_RESULTS``) of a stored case; anything else, or nothing, reads not_run."""
+    word = str(value or "").strip().lower()
+    return word if word in CASE_REVIEW_RESULTS else "not_run"
+
+
+_SIGNATURE_KEYS = ("title", "expected", "content", "procedure", "input", "check_points", "automation_ref",
+                   "run_command")
+
+
+def case_signature(case: dict) -> tuple:
+    """What a case says, read the same way from a scenario's case and from a stored row: a case whose signature is
+    unchanged in a new revision of its scenario keeps its last record (``spec_results.record_spec_results``)."""
+    check, checker = case_check(case)
+    values = {key: case.get(key) for key in _SIGNATURE_KEYS}
+    values["content"] = merged_content(case)
+    return (tuple(str(values.get(key) or "").strip() for key in _SIGNATURE_KEYS)
+            + (bool(case.get("required")), check or "", checker or ""))
 
 
 def case_result_of(status: Any) -> str:
@@ -1110,6 +1150,11 @@ def map_results(spec_cases: list[dict], results: list[dict], *,
             "checker": case_check(case)[1],
             "skip_reason": "",
             "result_by": None,
+            # a case recorded (again) here is not judged yet: its review result starts over
+            "review_result": "not_run",
+            "review_note": "",
+            "reviewed_by": None,
+            "reviewed_at": None,
         }
         if len(mapped) == 1:
             result = mapped[0]
@@ -1176,6 +1221,7 @@ def map_results(spec_cases: list[dict], results: list[dict], *,
                     "status", "actual", "evidence", "defect_ref", "execution_mode",
                     "checked_by", "checked_at", "note", "source_name", "source_identity",
                     "mapping_conflict", "result_count", "skip_reason", "result_by", "basis_id",
+                    *CASE_REVIEW_KEYS,
                 )},
                 "result_origin": "carried",
                 "carried_from_run_id": carried.get("carried_from_run_id") or previous_run_id,
@@ -1299,6 +1345,7 @@ _CASE_META_KEYS = (
     "defect_ref", "execution_mode", "checked_by", "checked_at", "note", "source_name", "source_identity",
     "result_origin", "mapping_conflict", "result_count", "carried_from_run_id",
     "content", "check", "checker", "skip_reason", "result_by", "basis_id",
+    *CASE_REVIEW_KEYS,
 )
 
 
@@ -1328,6 +1375,9 @@ def stored_case_to_row(stored: dict) -> dict:
     row["skip_reason"] = row.get("skip_reason") or ""
     row["result"] = case_result_of(row["status"])
     row["result_by"] = normalize_result_by(row.get("result_by"))
+    row["execution"] = case_execution_of(row["status"], row["skip_reason"])
+    row["review_result"] = case_review_result_of(row.get("review_result"))
+    row["review_note"] = row.get("review_note") or ""
     return row
 
 

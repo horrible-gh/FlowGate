@@ -10,6 +10,8 @@
       {"action": "ケースを1件実行 (ケース画面 [▶ 実行])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "空の本文"},
       {"action": "実行の取消 (TSタブ [取消])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "不可"},
       {"action": "ケース結果の記録 (人が確認するケース)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
+      {"action": "ケースの実施・結果を見る", "route": "{{route:test.case_review_list}}", "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可", "body": "ケースごとに `execution`(実施)・`review_result`(結果)・`review_note`・証跡"},
+      {"action": "ケース結果(合格・不合格)の記入 (レビューAI)", "route": "{{route:test.case_reviews}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "レビューAIのみ (レビューするTS)", "body": "`{results: [{case_id, result: \"pass\" | \"fail\", note}]}`。不合格は note 必須、合格は実施・実施しないのケースのみ"},
       {"action": "総評の保存 (成績画面)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "`{doc_id, results: [], overall_comment}`"},
       {"action": "証跡の一覧・プレビュー・ダウンロード", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可", "body": "一覧の `cases.<case_id>.attempt` が今回の試行番号です。"},
       {"action": "証跡のアップロード", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "可", "body": "multipart `file`、`kind`(input · log · output)、`attempt`。ファイルごとに別々にアップロードし、返された `fg-attachment` リンクを使います。"},
@@ -22,28 +24,30 @@
     "cases": {
       "example": "---\ntest_contract_version: 2\n---\n# ログイン試験\n## 試験仕様\n### TC-001: 正しいパスワードでログインできる\n- procedure: ログイン画面でアカウントとパスワードを入力し [ログイン] を押す\n- expected: ダッシュボードに移動しユーザー名が表示される\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Escを押すと編集が取り消される\n- procedure: メッセージ編集中にEscを押す\n- expected: 編集前の内容に戻り編集画面が閉じる\n- check: manual\n- checker: ai",
       "fields": {
-        "check": "必須。`code` = サーバーが run_command を実行し、終了コード0なら合格 / `manual` = 直接確認",
+        "check": "必須。`code` = 実行AI(または人)がケース実行APIで run_command を実行し、終了コード0なら PASS / `manual` = 直接確認",
         "checker": "manual のとき誰が確認するか: `ai`(省略時) · `human` · `external`",
         "run_command": "code なら必須。実行ファイル1つ + 引数、リポジトリのルート。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
-        "timeout_sec": "code ケース自身の制限時間。60~1800秒。あればこの値、なければカードのコード実行時間(auto_case_timeout_sec)",
-        "required": "省略すると必須。必須ケースだけが総合判定に入る"
+        "timeout_sec": "code ケース自身の制限時間。60~1800秒。あればこの値、なければカードの verify_run_sec",
+        "required": "省略すると必須。必須ケースだけがセルフチェックと総合判定に入る"
       },
       "legacy": "旧語 `execution_mode: manual` は人による確認(`checker: human`)として保存されます。AIセルフチェックは `check: manual` だけを書くか `checker: ai` を書きます。"
     },
     "settings": {
-      "auto_case_timeout_sec": "コード実行時間。サーバーが `check: code` ケース1つを実行するときの上限(ケースに timeout_sec がないとき)。60~1800秒。新しいカードには作成者の設定「コードケースの制限時間」(なければ120秒)がコピーされる",
-      "ai_judge_run_sec": "直接確認時間。`check: manual` ケース1回分。AI確認の制限時間 = この値 × AI確認(manual)ケース数(最低1)。新しいカードには作成者の既定値(なければ300秒)がコピーされる"
+      "review_count": "レビュー回数。レビューAIが差し戻すと実行AIが修正し、もう一度レビューする。使い切ると自動承認して次のカードへ進む",
+      "restart": "セルフチェックが実行AIに戻す最大回数(-1 = 制限なし)。戻しはレビュー回数を使わない",
+      "time_limit_sec": "実行AI一回全体の制限時間",
+      "verify_run_sec": "ケース1つを実行するときの制限時間(ケースに timeout_sec がないとき)"
     }
   },
   "response": {
     "recording": [
-      {"case": "code", "by": "サーバー", "how": "ケース実行または全体実行API。結果を直接送ると拒否(`refused_results`)"},
+      {"case": "code", "by": "実行AI (または人)", "how": "ケース実行APIで直接、選んだ順に。サーバーは実施と証跡だけを記録し、自分で実行・再実行しない。結果を直接送ると拒否(`refused_results`)"},
       {"case": "manual · ai", "by": "カードAI (または実行・編集モードのチャット)", "how": "証跡(output)のアップロード → {{route:test.results}}"},
       {"case": "manual · human", "by": "人 (または人の指示を受けたチャット)", "how": "同じ {{route:test.results}}"}
     ],
-    "status": "`PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`。総評に「全体PASS」と書いても結果としては記録されません。",
+    "status": "記録値は `PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`。ケースごとに二つの値で読みます。実施 `execution`: `not_run` 未実施 · `done` 実施 · `broken` 不良 · `skipped` 実施しない。結果 `review_result`: `not_run` 未実施 · `pass` 合格 · `fail` 不合格(レビューAIが書く)。最後まで動いたが失敗した code ケースは実施で、レビューAIが結果を不合格と書きます。総評に「全体PASS」と書いても結果としては記録されません。",
     "evidence": "直接確認するケースをPASSとして残すには、今回の試行のoutput証跡が必要です。",
-    "verdict": "[合格] ボタンはありません。サーバーが必須ケースから総合判定を計算し、成績書(TSR)を作ります。"
+    "verdict": "[合格] ボタンはありません。実行AIが終わるとセルフチェックが、必須ケースが今のソースですべて実施かを見て、そうでなければ実行AIに戻します(レビュー回数は使わない)。すべて実施ならシナリオがレビューへ進みます。成績書(TSR)は作りません。"
   },
   "errors": "権限は人を基準に判定します。チャットは呼び出した人として判定するため、その人に権限がなければチャットも403 `permission_denied` です。読み取りモードのチャットが書き込みアクションを呼ぶと403 `chat_read_mode_forbidden` です。code ケースの結果を直接送ると、その項目だけ `refused_results` で拒否され、残りは記録されます。"
 }

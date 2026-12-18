@@ -151,8 +151,8 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
     """L-2 §2.5.1: the attempt's plan, once, at the node's opening. Unreadable settings plan with the defaults."""
     stored = stored if isinstance(stored, dict) else {}
     if kind == fields.TEST:
-        # One result stage writes (or takes) the scenario and runs it, unless ``scenario_pre_approval`` is true
-        return {"instruction_type": "TS" if card_slots.scenario_stage(stored) else None, "result_type": "TSR"}
+        # the execution AI writes the scenario and runs its cases; the scenario is the result (``test_cycle``)
+        return {"instruction_type": None, "result_type": "TS"}
     if kind == fields.PLAN:
         return {"instruction_type": None, "result_type": "WP"}
     nt, dt = node.get("node_type"), node.get("doc_type")
@@ -183,7 +183,13 @@ def one_stage_test_attempt(attempt_id: Optional[str]) -> bool:
     """The attempt is a TEST card's opened in one stage (no ``scenario_pre_approval``): its plan has no instruction
     stage and a test report as its result, so its writer writes or corrects the scenario, then runs it. No plan: False."""
     plan = stage_plan(attempt_id)
-    return bool(plan) and not plan.get("instruction_type") and plan.get("result_type") == "TSR"
+    return bool(plan) and not plan.get("instruction_type") and plan.get("result_type") in ("TSR", "TS")
+
+
+def direct_test_attempt(attempt_id: Optional[str]) -> bool:
+    """The attempt runs a TEST card's own cycle (``test_cycle``): its execution AI runs the cases itself."""
+    plan = stage_plan(attempt_id)
+    return bool(plan) and not plan.get("instruction_type") and plan.get("result_type") == "TS"
 
 
 def _prewritten_scenario(scenario_doc_id: Optional[str]) -> bool:
@@ -560,13 +566,11 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
         if stage == INSTRUCTION_REVIEW:
             count = _review_count(_preparation_review_count(kind, inputs.stored or {}))
             a["review_rounds"] = _rounds(count) or 1
-    if stage == RESULT_REVIEW and kind == fields.TEST and a["actor"] == AI:
-        # A TEST card's report (TSR) is the server's, built from the recorded case results -- no AI can revise it
-        # (``report_server_generated``). A rework hop on it was refused every round and the card stopped with its budget
-        # spent (``retry_exhausted``) after AI calls that could never succeed. Its review is one round with no rework
-        # (the engine's author-revision loop): a pass approves it; issues end the review not passed and the card's test
-        # runs again by itself, once per review of its count (``report_rerun``), before it waits for a person's decision
-        # on the report (its cases are recorded again through the test run, never the report).
+    if (stage == RESULT_REVIEW and kind == fields.TEST and a["actor"] == AI
+            and (stage_plan(attempt_id) or {}).get("result_type") == "TSR"):
+        # An attempt opened before the card's own cycle: its report (TSR) is the server's and no AI can revise it, so
+        # its review is one round with no rework and waits for a person after issues. The card's own cycle reviews the
+        # scenario, which its execution AI reworks (``with_result_review_plan``).
         a["rework_provider_id"] = None
         a["review_rounds"] = 1
     review = stage in REVIEW_STAGES
@@ -851,7 +855,8 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
     if one_stage and scenario:
         _record_scenario_start(scenario, ctx.run_id, key, attempt_id)
     # a scenario written beforehand needs no brief to write its Cases from: its code Cases run at once
-    if ((first == INSTRUCTION and kind == fields.TEST or one_stage and not _prewritten_scenario(scenario))
+    prewritten = plan["result_type"] == "TSR" and _prewritten_scenario(scenario)
+    if ((first == INSTRUCTION and kind == fields.TEST or one_stage and not prewritten)
             and brief_stage.defer(ctx, node, a, issued_to, stored)):
         error = None                                                 # the instruction AI writes the brief first
     elif first == INSTRUCTION:
@@ -913,7 +918,7 @@ def act_instruction_stage(ctx, node: dict, a: dict, issued_to: str, token: dict,
 def report_line(flow_id: str, node: dict, plan: dict) -> tuple[Optional[dict], Optional[dict]]:
     """(line, its live document) of the card's result line of the plan's result type (RUN / TEST: the report line,
     PLAN: the plan line); an invalidated attempt's document counts as none."""
-    slot = card_slots.PLAN if plan.get("result_type") == "WP" else card_slots.REPORT
+    slot = {"WP": card_slots.PLAN, "TS": card_slots.SCENARIO}.get(plan.get("result_type"), card_slots.REPORT)
     line = card_lines.line_document(flow_id, node["node_key"], slot, node.get("node_type"), node.get("doc_type"))
     if not line:
         return None, None
@@ -948,6 +953,8 @@ def written_result(flow_id: str, node: dict, plan: dict, attempt_id: Optional[st
         return None
     if not result_has_body(kind_of(node), doc):
         return None
+    if plan.get("result_type") == "TS":
+        return None  # the scenario is taken only by its self-check, when its execution AI ends (``ts_execution``)
     if plan.get("result_type") == "TSR":
         from flowgate.flow.card.settings.ts_execution import report_ready
         if not report_ready(doc):
@@ -1004,7 +1011,8 @@ def take_written_result(ctx, node: dict, a: dict, issued_to: str, doc: dict, pla
 
 
 def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_id: Optional[str], plan: dict,
-                     token: Optional[dict] = None, *, code_first: bool = True) -> Optional[str]:
+                     token: Optional[dict] = None, *, code_first: bool = True,
+                     self_check: Optional[list] = None) -> Optional[str]:
     """L-2 ``act_result_stage``. Returns the dispatch error to record, or None. the earlier implementation the earlier implementation A: a written report
     (``written_result``) is taken for every actor, before any writer is asked. A two-stage TEST card's AI is asked
     only after FlowGate ran the scenario's code Cases (``ts_code_first.hold``; ``code_first`` False: they ran)."""
@@ -1033,6 +1041,8 @@ def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_i
             # the request for the Cases left after the code Cases (``ts_code_first.resume``): its mention hands over
             # only those, and its end is never handed on again (``ts_code_first.CASES_LEFT``)
             job["cases_left"] = True
+        if self_check:
+            job["self_check"] = list(self_check)   # returned by the self-check with these cases (``test_cycle``)
         _request(a, job)
         ctx.jobs.append(lambda: run_steps.start_ai(job))
         return None

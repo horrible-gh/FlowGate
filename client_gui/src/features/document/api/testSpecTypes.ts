@@ -19,6 +19,37 @@ export type TestCaseChecker = 'ai' | 'human' | 'external'
 /** A case's result as the screens word it; the stored `BLOCKED` reads as `skip`. */
 export type TestCaseResult = 'not_run' | 'pass' | 'fail' | 'skip'
 
+/** 실시 of a case (server `execution`): not run · done (ran to the end) · broken (could not run / broke off) · skipped (left out with a reason). */
+export type TestCaseExecution = 'not_run' | 'done' | 'broken' | 'skipped'
+
+/** 결과 of a case (server `review_result`): the review's judgement — not run · pass · fail. */
+export type TestCaseReviewResult = 'not_run' | 'pass' | 'fail'
+
+/** One case of `GET /documents/{ts}/test-spec/case-reviews`: its 실시 and 결과 with who judged it. */
+export interface TestCaseReview {
+  readonly caseId: string
+  readonly execution: TestCaseExecution
+  readonly reviewResult: TestCaseReviewResult
+  readonly reviewNote: string
+  readonly reviewedBy: string | null
+  readonly reviewedAt: string | null
+}
+
+export interface TestCaseReviewList {
+  readonly docId: string
+  /** The scenario revision the cases were read on (server `revision_no`); null when the answer has none. */
+  readonly revisionNo: number | null
+  /** The result record the cases' 실시 · 결과 come from (server `run_id`; null: nothing recorded yet, or not sent). */
+  readonly runId: string | null
+  readonly cases: readonly TestCaseReview[]
+}
+
+/**
+ * Whether a scenario list's 결과 can be shown: `ready` (the case reviews read for the cases shown), `loading` (being read
+ * again, or read for another view or record) or `error` (the read failed). Only `ready` shows 결과 and counts them.
+ */
+export type TestCaseReviewsState = 'ready' | 'loading' | 'error'
+
 /** Who recorded a result. */
 export interface TestCaseResultBy { readonly kind: 'ai' | 'human'; readonly name: string }
 /**
@@ -48,6 +79,13 @@ export interface TestScenarioRow {
   readonly resultBy: TestCaseResultBy | null
   readonly resultAt: string | null
   readonly skipReason: string | null
+  /** 실시: read from the recorded result and its skip reason (the server's rule) unless the case reviews say it. */
+  readonly execution?: TestCaseExecution
+  /** 결과: the review's judgement (case reviews); not run without one. */
+  readonly reviewResult?: TestCaseReviewResult
+  readonly reviewNote?: string | null
+  readonly reviewedBy?: string | null
+  readonly reviewedAt?: string | null
   readonly openRemarks: number
   readonly resolvedRemarks: number
   readonly evidence: TestCaseEvidenceCounts

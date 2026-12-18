@@ -40,10 +40,10 @@ def test_placed_custom_card_owns_an_empty_draft_per_line(card_flow, admin_user):
         assert json.loads(doc["meta"])["graph_card"] == {"node_key": keys["a"], "slot": row["slot"], "created_empty": True}
 
 
-def test_placed_test_card_has_scenario_and_report_and_no_brief_by_default(card_flow, admin_user):
+def test_placed_test_card_has_a_scenario_and_no_brief_by_default(card_flow, admin_user):
     node = flow_card.test_card(card_flow, admin_user)
 
-    assert set(_lines(card_flow, node["node_key"])) == {("scenario", "TS"), ("report", "TSR")}
+    assert set(_lines(card_flow, node["node_key"])) == {("scenario", "TS")}
 
 
 def test_two_requirement_cards_show_one_root(card_flow, admin_user):

@@ -384,6 +384,16 @@
     "path": "/documents/test-results",
     "api": "v1"
   },
+  "test.case_review_list": {
+    "method": "GET",
+    "path": "/documents/{ts_id}/test-spec/case-reviews",
+    "api": "v1"
+  },
+  "test.case_reviews": {
+    "method": "POST",
+    "path": "/documents/{ts_id}/test-spec/case-reviews",
+    "api": "v1"
+  },
   "test.evidence.list": {
     "method": "GET",
     "path": "/documents/{ts_id}/test-spec/evidence",

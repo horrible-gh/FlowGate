@@ -34,9 +34,9 @@ def _command(doc, kind, key="ts-1", **fields):
     return payload
 
 
-def test_test_card_shows_scenario_and_report_lines(card_flow, card, scenario):
+def test_test_card_shows_its_scenario_line_and_no_report_line(card_flow, card, scenario):
     assert scenario["type_code"] == "TS"
-    assert flow_card.line_document(card_flow, card, "report")["type_code"] == "TSR"
+    assert flow_card.line_document(card_flow, card, "report") is None
 
 
 def test_spec_read_returns_the_snapshot_and_its_projection(client, card_flow, card, scenario):

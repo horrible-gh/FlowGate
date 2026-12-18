@@ -97,113 +97,9 @@
         </InspectorControlRow>
       </InspectorBlock>
       <template v-if="panel === 'ai' && card.node.value?.aiRoles">
-        <!-- a test card's AI tab is an accordion — Create instruction (Instruction AI; its ⚙ the
-             brief review) and Create · Run (work AI · review AI · review count · ⚙ time settings; the card's
-             `review_count`). With `scenario_pre_approval` the old Create cases and Run tests zones are drawn instead of Create · Run.
-             One zone is open at a time, the card's current stage first; a closed zone's title shows its AI and a yellow dot when a
-             value differs from its default.
-             An omitted brief dims its zone (values kept); a written brief shows its Instruction AI as not used. -->
-        <template v-if="kind === 'test'">
-          <section class="inspector-ai-acc" :class="{ 'is-open': accOpen === 'brief' && !briefOmitted, 'is-off': briefOmitted }" data-test="ai-acc" data-zone="brief">
-            <button type="button" class="inspector-ai-acc-head" :disabled="briefOmitted" :aria-expanded="accOpen === 'brief' && !briefOmitted ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('brief')">
-              <span class="inspector-ai-acc-twist">{{ briefOmitted ? '·' : accOpen === 'brief' ? '▾' : '▸' }}</span>
-              <span class="inspector-ai-acc-name">{{ t(k('test_zone.brief')) }}</span>
-              <span class="inspector-ai-acc-sum" data-test="ai-acc-summary">{{ accSummary('brief') }}</span>
-              <span v-if="!briefOmitted && accModified('brief')" class="inspector-ai-acc-dot" :title="t(k('test_zone.changed'))" data-test="ai-acc-dot" />
-            </button>
-            <div v-if="accOpen === 'brief' && !briefOmitted" class="inspector-ai-acc-body">
-              <InspectorBlock :locked="locked" class="inspector-ai-role" :class="{ 'is-gear-open': gearOpen === 'instruction' }" data-zone="brief" data-role="instruction" :data-written="briefWritten ? 'true' : undefined" data-test="settings-instruction-ai">
-                <div class="inspector-ai-role-line">
-                  <InspectorControlRow :label="t(k('test_zone.instruction_ai'))" :hint="hintOf('instruction_ai')">
-                    <Select
-                      class="inspector-settings-select"
-                      :model-value="briefWritten ? '' : views.instruction_ai.value"
-                      :options="instructionAiOptions"
-                      :disabled="locked || briefWritten || views.instruction_ai.disabled"
-                      :aria-label="t(k('test_zone.instruction_ai'))"
-                      data-test="settings-instruction-ai-select"
-                      @update:model-value="(value: string) => onChange('instruction_ai', value)"
-                    />
-                    <InspectorFailureIcon v-if="failureOf('instruction_ai')" :name="t(k('failed'))" :reason="failureOf('instruction_ai')!" data-field="instruction_ai" />
-                    <button
-                      v-if="gearFields('instruction').length"
-                      type="button"
-                      class="inspector-ai-gear"
-                      :class="{ 'is-open': gearOpen === 'instruction', 'is-modified': gearModified('instruction') }"
-                      :aria-label="t(k('test_zone.brief_gear_title'))"
-                      :aria-expanded="gearOpen === 'instruction' ? 'true' : 'false'"
-                      :title="t(k('test_zone.brief_gear_title'))"
-                      :data-modified="gearModified('instruction') ? 'true' : undefined"
-                      data-gear="instruction"
-                      data-test="inspector-ai-gear"
-                      @click="toggleGear('instruction')"
-                    ><LineIcon name="settings" /></button>
-                  </InspectorControlRow>
-                  <Teleport to="body">
-                    <div
-                      v-if="gearOpen === 'instruction'"
-                      :ref="(element) => setGearPop('instruction', element)"
-                      class="inspector-ai-pop"
-                      :class="{ 'is-above': gearPlace === 'above' }"
-                      :style="gearStyle"
-                      :data-place="gearPlace"
-                      role="dialog"
-                      :aria-label="t(k('test_zone.brief_gear_title'))"
-                      data-for="instruction"
-                      data-test="inspector-ai-advanced"
-                    >
-                      <div class="inspector-ai-pop-title">{{ t(k('test_zone.brief_gear_title')) }}</div>
-                      <InspectorControlRow v-for="field in gearFields('instruction')" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
-                        <Select
-                          :class="{ 'is-modified': fieldModified(field) }"
-                          :model-value="views[field].value"
-                          :options="optionsOf(field)"
-                          :disabled="locked || briefWritten || views[field].disabled"
-                          :aria-label="advancedLabel(field)"
-                          :data-field="field"
-                          :data-modified="fieldModified(field) ? 'true' : undefined"
-                          @update:model-value="(value: string) => onAiChange(field, value)"
-                        />
-                        <InspectorFailureIcon v-if="failureOf(field)" :name="t(k('failed'))" :reason="failureOf(field)!" />
-                      </InspectorControlRow>
-                    </div>
-                  </Teleport>
-                </div>
-              </InspectorBlock>
-            </div>
-          </section>
-          <section v-if="preApproval" class="inspector-ai-acc" :class="{ 'is-open': openZone === 'case_write' }" data-test="ai-acc" data-zone="case_write">
-            <button type="button" class="inspector-ai-acc-head" :aria-expanded="openZone === 'case_write' ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc('case_write')">
-              <span class="inspector-ai-acc-twist">{{ openZone === 'case_write' ? '▾' : '▸' }}</span>
-              <span class="inspector-ai-acc-name">{{ t(k('test_zone.case_write')) }}</span>
-              <span class="inspector-ai-acc-sum" data-test="ai-acc-summary">{{ accSummary('case_write') }}</span>
-              <span v-if="accModified('case_write')" class="inspector-ai-acc-dot" :title="t(k('test_zone.changed'))" data-test="ai-acc-dot" />
-            </button>
-            <div v-if="openZone === 'case_write'" class="inspector-ai-acc-body">
-          <InspectorBlock v-for="item in shownRoleRows" :key="`case_write:${item.role}`" :locked="locked" class="inspector-ai-role" data-zone="case_write" :data-role="item.role" :data-key="TEST_AI_ZONES.case_write[item.role as 'execution' | 'review']">
-            <div class="inspector-ai-role-line">
-              <InspectorControlRow :label="roleLabel(item.role)">
-                <AiRoleSelect plain :model-value="item.selected" :providers="card.node.value.aiRoles.options" :label="roleLabel(item.role)" :display-name="item.displayName" :state="item.state" :cause="item.cause" :owner-name="item.ownerName" :disabled="roleDisabled(item.field)" @update:model-value="value => changeRole(item.field, value)" />
-                <InspectorFailureIcon v-if="failureOf(item.field)" :name="t(k('failed'))" :reason="failureOf(item.field)!" />
-              </InspectorControlRow>
-            </div>
-          </InspectorBlock>
-          <InspectorBlock v-if="card.node.value.fields.case_review_count" :locked="locked" data-test="ai-zone-review-count" data-zone="case_write" :data-key="TEST_AI_ZONES.case_write.review_count">
-            <InspectorControlRow :label="t(k('test_zone.case_review_count'))" :hint="hintOf('case_review_count')">
-              <Select :model-value="views.case_review_count.value" :options="optionsOf('case_review_count')" :disabled="locked || views.case_review_count.disabled" :aria-label="t(k('test_zone.case_review_count'))" @update:model-value="(value: string) => onAiChange('case_review_count', value)" />
-            </InspectorControlRow>
-          </InspectorBlock>
-            </div>
-          </section>
-        </template>
-        <div :class="kind === 'test' ? ['inspector-ai-acc', { 'is-open': openZone === runZone }] : 'inspector-ai-plain'" :data-test="kind === 'test' ? 'ai-acc' : undefined" :data-zone="kind === 'test' ? runZone : undefined">
-        <button v-if="kind === 'test'" type="button" class="inspector-ai-acc-head" :aria-expanded="openZone === runZone ? 'true' : 'false'" data-test="ai-acc-head" @click="toggleAcc(runZone)">
-          <span class="inspector-ai-acc-twist">{{ openZone === runZone ? '▾' : '▸' }}</span>
-          <span class="inspector-ai-acc-name">{{ t(k(`test_zone.${runZone}`)) }}</span>
-          <span class="inspector-ai-acc-sum" data-test="ai-acc-summary">{{ accSummary(runZone) }}</span>
-          <span v-if="accModified(runZone)" class="inspector-ai-acc-dot" :title="t(k('test_zone.changed'))" data-test="ai-acc-dot" />
-        </button>
-        <div v-if="kind !== 'test' || openZone === runZone" :class="kind === 'test' ? 'inspector-ai-acc-body' : 'inspector-ai-plain'">
+        <!-- a test card's AI tab is the work card's: the same four rows (Instruction AI · Execution AI · Review AI · Review count) and
+             the same ⚙ items, as far as the card has them (its Execution AI's ⚙ has no Maximum verification count). -->
+        <div class="inspector-ai-plain">
         <InspectorBlock v-for="item in shownRoleRows" :key="item.role" :locked="locked" class="inspector-ai-role" :class="{ 'is-gear-open': gearOpen === item.role }" :data-role="item.role" :data-held="item.held ? 'true' : undefined" :data-written="item.written ? 'true' : undefined">
           <div class="inspector-ai-role-line">
             <InspectorControlRow :label="roleLabel(item.role)">
@@ -344,7 +240,6 @@
           </InspectorControlRow>
         </InspectorBlock>
         </div>
-        </div>
       </template>
       <!-- the older form of a test card draws the same zones (the case writing block only with `scenario_pre_approval`, then the run block). -->
       <InspectorRunSettings v-if="panel === 'ai' && legacyAiShown && kind === 'test' && preApproval"
@@ -432,7 +327,7 @@ import { settingsRowPhase, type SettingsField, type SettingsOption } from './set
 import { useSharedCardSettings } from './useCardSettings'
 import { AiRoleSelect, installAiRoleMessages } from '@/features/ai'
 import type { AiRoleValue } from '@/features/document'
-import { AI_ADVANCED_FIELDS, AI_FIELDS, AI_GEAR_FIELDS, TEST_AI_ZONES, TEST_GEAR_FIELDS, cardRoleRows, instructionWritten } from './cardRolesModel'
+import { AI_ADVANCED_FIELDS, AI_FIELDS, AI_GEAR_FIELDS, cardRoleRows, instructionWritten } from './cardRolesModel'
 import { useSettings } from './useSettings'
 import { useSettingsGearWindow } from './useSettingsGearWindow'
 import { useSettingsFieldText, type FieldView } from './useSettingsFieldText'
@@ -469,14 +364,13 @@ const card = {
 }
 const resultFields = ['result_cause', 'follow_scope'] as const
 const instructionReviewFields = computed(() => AI_ADVANCED_FIELDS.instructionReview.filter(field => aiFieldOf(field)))
-/** a written instruction shows its instruction AI as Do not use (held). */
-const instructionHasBody = computed(() => instructionWritten(props.target.cardDocuments))
+/** a written instruction (a test card's brief) shows its instruction AI as Do not use (held). */
+const instructionHasBody = computed(() => kind.value === 'test' ? briefWritten.value : instructionWritten(props.target.cardDocuments))
 const roleRows = computed(() => cardRoleRows(card.node.value?.aiRoles, cardSettingsValue(card.node.value, card.pending.value, 'instruction'), card.pending.value, instructionHasBody.value))
-/** a test card has no instruction AI row; its rows are drawn once per zone. */
-const shownRoleRows = computed(() => kind.value === 'test' ? roleRows.value.filter(item => item.role !== 'instruction') : roleRows.value)
+/** the AI tab's rows: Instruction AI · Execution AI · Review AI, as the server gives them (a test card's as a work card's). */
+const shownRoleRows = roleRows
 function roleLabel(role: string): string {
   if (role === 'execution' && kind.value === 'plan') return t(k('plan.run_ai'))
-  if (role === 'execution' && kind.value === 'test') return t(k('test_zone.work_ai'))
   return t(`gui.aiRoles.${role}`)
 }
 function roleDisabled(field: string): boolean {
@@ -488,87 +382,23 @@ function changeRole(field: 'instruction_role' | 'execution_role' | 'review_role'
 }
 /** an omitted instruction keeps its instruction AI and instruction review values, off. */
 const instructionHeld = computed(() => cardSettingsValue(card.node.value, card.pending.value, 'instruction') === 'omit')
-/** the test card's brief — omitted (the Create instruction zone is off, its values kept) and written (Instruction AI not called). */
-const briefOmitted = computed(() => card.node.value?.brief?.omitted ?? instructionHeld.value)
+/** the test card's brief (its instruction), written: its Instruction AI is not called. */
 const briefWritten = computed(() => card.node.value?.brief?.written
   ?? !!props.target.cardDocuments?.some(line => line.slot === 'brief' && line.docId !== null && line.hasBody === true))
-type TestAccZone = 'brief' | 'case_write' | 'test_run' | 'write_run'
-/** `scenario_pre_approval` of the card settings; absent counts as false (the same read as TestSpecTab). */
+/** `scenario_pre_approval` of the card settings; absent counts as false (the older test card form below). */
 const preApproval = computed(() => card.node.value?.fields?.scenario_pre_approval?.value === true)
-/** The zone that holds Work AI · Review AI · Review count · ⚙: Create · Run without `scenario_pre_approval`, else the test run zone. */
+/** The older test card form's run block zone: Create · Run without `scenario_pre_approval`, else the test run zone. */
 const runZone = computed<'test_run' | 'write_run'>(() => preApproval.value ? 'test_run' : 'write_run')
-const accOpen = ref<TestAccZone | null>(null)
-/** The open zone as the card's zones now are: without `scenario_pre_approval` every zone but the brief is Create · Run. */
-const openZone = computed<TestAccZone | null>(() => {
-  const zone = accOpen.value
-  if (zone === null || zone === 'brief') return zone
-  if (!preApproval.value) return 'write_run'
-  return zone === 'write_run' ? 'test_run' : zone
-})
-/** The zone of the card's current stage: brief before its brief is written; then Create · Run, or with `scenario_pre_approval` case writing until a scenario exists and the test run after. */
-function stageZone(): TestAccZone {
-  const stage = testCard.value?.presentation.value.stage ?? 1
-  if (stage === 1 && !briefOmitted.value && !briefWritten.value && card.node.value?.fields.instruction_ai) return 'brief'
-  if (!preApproval.value) return 'write_run'
-  return stage <= 2 ? 'case_write' : 'test_run'
-}
-watch([() => props.target.nodeId, () => kind.value === 'test' && card.node.value !== null], ([, ready], previous) => {
-  if (!ready) return
-  if (accOpen.value === null || previous?.[0] !== props.target.nodeId) accOpen.value = stageZone()
-}, { immediate: true })
-function toggleAcc(zone: TestAccZone) {
-  if (zone === 'brief' && briefOmitted.value) return
-  gearOpen.value = null
-  accOpen.value = zone
-}
-const instructionAiOptions = computed(() => views.value.instruction_ai.options.map(option => ({
-  value: option.value, label: option.value === '' ? t('gui.aiRoles.not_used') : labelOf(option) })))
-function optionLabel(field: CardSettingsField): string {
-  return optionsOf(field).find(option => option.value === views.value[field].value)?.label ?? ''
-}
-function roleName(role: 'execution' | 'review'): string {
-  const item = shownRoleRows.value.find(row => row.role === role)
-  if (!item) return t('gui.aiRoles.unset')
-  if (item.selected?.kind === 'not_used') return t('gui.aiRoles.not_used')
-  const id = item.selected?.kind === 'assigned' ? item.selected.providerId : item.providerId
-  return card.node.value?.aiRoles?.options.find(option => option.id === id)?.name ?? item.displayName ?? t('gui.aiRoles.unset')
-}
-/** A closed zone's title line: its AI (and review count) as picked now. */
-function accSummary(zone: TestAccZone): string {
-  if (zone === 'brief') {
-    if (briefOmitted.value) return t(k('test_zone.brief_omitted'))
-    if (briefWritten.value) return t(k('test_zone.brief_written'))
-    return t(k('test_zone.sum_instruction'), { name: views.value.instruction_ai.value ? optionLabel('instruction_ai') : t('gui.aiRoles.not_used') })
-  }
-  const count = zone === 'case_write' ? 'case_review_count' : 'review_count'
-  return [t(k('test_zone.sum_work'), { name: roleName('execution') }), t(k('test_zone.sum_review'), { name: roleName('review') }),
-    card.node.value?.fields[count] ? optionLabel(count) : ''].filter(Boolean).join(' · ')
-}
-function accModified(zone: TestAccZone): boolean {
-  if (zone === 'brief') return fieldModified('instruction_ai') || gearModified('instruction')
-  if (zone === 'case_write') return fieldModified('case_review_count')
-  return fieldModified('review_count') || gearModified('execution')
-}
 /** a field the card's kind puts on the AI tab and the card has. */
 function aiFieldOf(field: CardSettingsField): boolean {
   return (AI_FIELDS[kind.value] as readonly string[]).includes(field) && !!card.node.value?.fields[field]
 }
 type GearRole = keyof typeof AI_GEAR_FIELDS
 /**
- * the advanced items each AI row's ⚙ opens, for the fields the card has (a test
- * card has none, so no ⚙). An item whose AI row the server does not give stays reachable under the Execution AI's ⚙ (else
- * the last row's), so no setting drops off the tab.
+ * the advanced items each AI row's ⚙ opens, for the fields the card has. An item whose AI row the server does not give
+ * stays reachable under the Execution AI's ⚙ (else the last row's), so no setting drops off the tab.
  */
 const gearGroups = computed(() => {
-  // a test card's one ⚙ is its test run work AI's — the two time settings.
-  if (kind.value === 'test') {
-    const fields = (TEST_GEAR_FIELDS as readonly CardSettingsField[]).filter(field => aiFieldOf(field))
-    const out: Partial<Record<GearRole, CardSettingsField[]>> = fields.length && roleRows.value.some(row => row.role === 'execution') ? { execution: fields } : {}
-    // the Create instruction zone's ⚙ — the brief review AI and its count.
-    const brief = (AI_ADVANCED_FIELDS.instructionReview as readonly CardSettingsField[]).filter(field => !!card.node.value?.fields[field])
-    if (brief.length) out.instruction = brief
-    return out
-  }
   const rows = roleRows.value.map(row => row.role)
   const own = (role: GearRole) => (AI_GEAR_FIELDS[role] as readonly CardSettingsField[]).filter(field => aiFieldOf(field))
   const out: Partial<Record<GearRole, CardSettingsField[]>> = {}
@@ -592,7 +422,7 @@ function fieldModified(field: CardSettingsField): boolean {
 }
 /** The ⚙ window's title: the AI's advanced settings, or the test card's Test run duration settings. */
 function gearWindowTitle(role: string): string {
-  return kind.value === 'test' ? t(k('test_zone.time_title')) : t('gui.inspector.ai.advanced_title', { role: roleLabel(role) })
+  return t('gui.inspector.ai.advanced_title', { role: roleLabel(role) })
 }
 /**
  * A time setting's shown seconds: the one sent and not answered yet, else the card's own value, else the server's
@@ -706,9 +536,12 @@ function cardField(field: CardSettingsField): FieldView {
   if (!reason && field in card.pending.value) reason = 'reason.busy'
   if (reason === null && field === 'review_ai' && cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'review_count'))) reason = 'reason.review_off'
   const reviewSelected = 'review_role' in card.pending.value ? card.pending.value.review_role as AiRoleValue : node?.aiRoles?.roles.review?.selected
-  if (!reason && (field === 'review_count' || field === 'review_basis') && reviewSelected?.kind === 'not_used') reason = 'reason.review_off'
+  const resultOff = reviewSelected?.kind === 'not_used' || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'review_count'))
+  if (!reason && field === 'review_count' && reviewSelected?.kind === 'not_used') reason = 'reason.review_off'
+  // the review basis: a work card keeps its rule (the review AI not used); any other card (a test card) has only the
+  // result review, so its basis closes as its exhausted-count choice does: the review AI not used or a review count of 0.
+  if (!reason && field === 'review_basis' && (kind.value === 'run' ? reviewSelected?.kind === 'not_used' : resultOff)) reason = 'reason.review_off'
   if (!reason && field === 'after_review_exhausted') {
-    const resultOff = reviewSelected?.kind === 'not_used' || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'review_count'))
     const instructionOff = kind.value !== 'run' || instructionHeld.value || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'instruction_review_count'))
     if (resultOff && instructionOff) reason = 'reason.review_off'
   }

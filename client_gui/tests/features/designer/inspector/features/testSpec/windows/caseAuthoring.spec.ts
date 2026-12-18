@@ -1,5 +1,5 @@
-// The case window's authoring: adding and saving a case (its hidden fields, its time limit read first), the mode and
-// failure-policy choices and their defaults, deletion, the first case of an empty scenario, the run and pass buttons of
+// The case window's authoring: adding and saving a case (its hidden fields, its time limit from the card), the mode and
+// failure-policy choices and their defaults, deletion, the first case of an empty scenario, the run and 실시 buttons of
 // an approved scenario, and the remark window's ✓ Resolve.
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -61,28 +61,30 @@ describe('a new case is saved with its hidden fields and its time limit', () => 
     expect(w.get('[data-test="case-title"]').element).toHaveProperty('value', 'New case')
   })
 
-  it('a new code case is saved only after its own time limit is read, and with it', async () => {
-    const release = server.holdTimeout()
+  it('a new code case starts at the card time per verification and is saved without a limit of its own', async () => {
+    // my own code case time (card-run-defaults) is not what a new case takes any more: the card's ⚙ verify_run_sec is.
+    server.myTimeout = 900
+    server.stored.set('gn_a', { ...server.stored.get('gn_a'), verify_run_sec: 600 })
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
+    expect(ui.session().drafts['t2:case:__new__']).toMatchObject({ timeout_sec: 600, timeoutShown: 600 })
     await fillNewCase(w)
-    expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeDefined()
-    await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect(server.saved('spec')).toHaveLength(0)
-    server.myTimeout = 600; release(); await settle(3)
     expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-3', timeout_sec: 600 })]))
+    const added = (server.saved('spec')[0].cases as Record<string, unknown>[]).find((item) => item.case_id === 'TC-3')!
+    expect(added).toMatchObject({ case_id: 'TC-3', check: 'code' })
+    expect('timeout_sec' in added).toBe(false)
   })
 
-  it('a new code case keeps the system time limit (2 minutes) only when the read fails', async () => {
-    const release = server.holdTimeout()
+  it('a new code case changed from the card value is saved with its own limit', async () => {
+    server.stored.set('gn_a', { ...server.stored.get('gn_a'), verify_run_sec: 600 })
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
     await fillNewCase(w)
-    release(); await settle(3)
+    const draft = ui.session().drafts['t2:case:__new__'] as { timeout_sec: number }
+    draft.timeout_sec = 1200; await settle(1)
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-3', timeout_sec: 120 })]))
+    expect(server.saved('spec')[0].cases).toEqual(expect.arrayContaining([expect.objectContaining({ case_id: 'TC-3', timeout_sec: 1200 })]))
   })
 })
 
@@ -299,18 +301,42 @@ describe('the first case, the edit after approval, the run and the remark resolu
   })
 })
 
-describe('the case pass reasons without a working folder', () => {
-  it.each(['exit_zero_required', 'output_evidence_required'])('allows a human pass while showing %s guidance without a working folder', async (passReason) => {
+describe('the case execution without a working folder', () => {
+  it.each(['exit_zero_required', 'output_evidence_required'])('records an execution by hand while the evidence says %s; no pass line is drawn', async (passReason) => {
     setView(server, { run_available: false })
     server.evidence = { attachments: [], cases: { 'TC-1': { attempt: 1, pass_reason: passReason } } }
     const w = await ui.render(['case']); await settle(3)
-    const buttons = w.get('[data-test="case-result"]').findAll('button')
-    expect(buttons).toHaveLength(4)
-    for (const button of buttons) expect(button.attributes('disabled')).toBeUndefined()
-    expect(w.get('[data-test="case-pass-reason"]').attributes('data-reason')).toBe(passReason)
-    expect(w.get('[data-test="case-pass-reason"]').text()).toContain(passReason === 'exit_zero_required' ? '정상 종료' : '출력 증거 파일')
-    await buttons.find((button) => button.text() === '합격')!.trigger('click'); await settle(3)
+    const buttons = w.get('[data-test="case-execution"]').findAll('button')
+    expect(buttons.map((button) => [button.text(), button.attributes('disabled') !== undefined])).toEqual([['미실시', false], ['실시', false], ['불량', false], ['안함', false]])
+    expect(w.find('[data-test="case-pass-reason"]').exists()).toBe(false)
+    await buttons.find((button) => button.text() === '실시')!.trigger('click'); await settle(3)
     expect(server.requests('POST', '/test-results').at(-1)!.body).toMatchObject({ doc_id: TS_DOC, results: [{ case_id: 'TC-1', result: 'pass' }] })
     expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('broken execution and the delete confirmation of the case window', () => {
+  it('records broken at once as the stored BLOCKED verdict with no reason; skipped keeps its one-line reason', async () => {
+    const w = await ui.render(['case']); await settle(3)
+    const option = (label: string) => w.get('[data-test="case-execution"]').findAll('button').find((button) => button.text() === label)!
+    await option('불량').trigger('click'); await settle(3)
+    expect(w.find('[data-test="case-skip-reason"]').exists()).toBe(false)
+    expect(server.requests('POST', '/test-results').at(-1)!.body).toEqual({ doc_id: TS_DOC, results: [{ case_id: 'TC-1', status: 'BLOCKED' }] })
+    await option('안함').trigger('click'); await settle(1)
+    await w.get('[data-test="case-skip-reason"]').setValue('No device')
+    await w.get('[data-test="case-skip-submit"]').trigger('click'); await settle(3)
+    expect(server.requests('POST', '/test-results').at(-1)!.body).toEqual({ doc_id: TS_DOC, results: [{ case_id: 'TC-1', result: 'skip', skip_reason: 'No device' }] })
+  })
+
+  it('keeps the delete confirmation on the work tab: the review tab closes it and it cannot be submitted there', async () => {
+    const w = await ui.render(['case']); await settle(3)
+    await w.get('[data-test="case-delete"]').trigger('click'); await settle(1)
+    expect(w.find('[data-test="case-delete-confirm"]').exists()).toBe(true)
+    await w.get('[data-test="case-tab-review"]').trigger('click'); await settle(1)
+    expect(w.find('[data-test="case-delete-confirm"]').exists()).toBe(false)
+    expect(w.find('[data-test="case-delete-submit"]').exists()).toBe(false)
+    await w.get('[data-test="case-tab-work"]').trigger('click'); await settle(1)
+    expect(w.find('[data-test="case-delete-confirm"]').exists()).toBe(false)
+    expect(server.saved('spec')).toHaveLength(0)
   })
 })

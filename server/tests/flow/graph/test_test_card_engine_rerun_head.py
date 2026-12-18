@@ -1,26 +1,12 @@
-"""A test card's engine as a work card's: a rejected report reruns once per review of the card's count, and every
-attempt of a test card on line 1 tests the Flow branch HEAD (``workspace._after_join``), never its predecessor's older
-result again."""
+"""Every attempt of a test card on line 1 tests the Flow branch HEAD (``workspace._after_join``), never its
+predecessor's older result again."""
 from __future__ import annotations
 
 import pytest
 
-from flowgate.flow.card.settings.review import report_rerun
 from flowgate.flow.graph.run.execution import workspace
 
 OLD, FIX, HEAD = "a" * 40, "b" * 40, "c" * 40
-
-
-@pytest.mark.parametrize("budget, reruns, left", [
-    (1, 0, True),      # review 1 rejected: its rerun, as a work card's review 1 earns its rework
-    (1, 1, False),     # the rerun's review rejected: a person decides
-    (2, 1, True),
-    (2, 2, False),
-    (-1, 9, True),
-    (None, 0, False),
-])
-def test_each_rejected_review_of_the_count_earns_one_rerun(budget, reruns, left):
-    assert report_rerun.reviews_left(budget, reruns) is left
 
 
 def _record(target_type, target_doc, pred_type="document"):

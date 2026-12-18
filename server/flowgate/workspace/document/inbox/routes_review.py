@@ -430,6 +430,40 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             error={"code": "invalid_content", "details": document_mentions.details(_review_numbers)},
         )
 
+    # ── Step 5.93: a test card's scenario is judged after a result for every case ──
+    # The review AI of a test card's own cycle writes each case's result (pass / fail) through
+    # case-reviews before its verdict; a pass / issues verdict with a case left without one is
+    # refused here, before the dry-run gate, so a dry-run answers what the real submission would.
+    # A hold is never refused. An unreadable check refuses too: the card never moves on a
+    # verdict whose case results could not be confirmed (``test_cycle.verdict_refusal``).
+    if str(doc.get("type_code") or "").upper() == "TS" and verdict in ("pass", "issues"):
+        from flowgate.flow.card.settings import test_cycle
+        try:
+            _case_refusal = test_cycle.verdict_refusal(doc, verdict)
+        except Exception:  # noqa: BLE001 — not confirmed: refused, the reviewer submits again
+            import logging
+            logging.getLogger(__name__).warning("case results not read for the review of %s", doc_id, exc_info=True)
+            _case_refusal = {"code": "case_reviews_unreadable", "cases": []}
+        if _case_refusal is not None:
+            _case_url = f"/flowgate/api/v1/documents/{doc_id}/test-spec/case-reviews"
+            _case_messages = {
+                test_cycle.CASE_REVIEWS_MISSING: (
+                    "Write a result (pass / fail) for every case before the verdict: POST " + _case_url
+                    + " {\"results\": [{\"case_id\", \"result\", \"note\"}]}. Cases without a result: "
+                    + ", ".join(c["case_id"] for c in _case_refusal["cases"])),
+                test_cycle.CASE_REVIEW_FAILED: (
+                    "A pass verdict cannot stand over a required case whose result is fail: "
+                    + ", ".join(c["case_id"] for c in _case_refusal["cases"])
+                    + ". Submit issues, or correct the case result first: POST " + _case_url),
+            }
+            return _fail(
+                409,
+                _case_messages.get(_case_refusal["code"],
+                                   "The case results of this scenario could not be read; submit the verdict again."),
+                error={"code": _case_refusal["code"],
+                       "details": {"cases": _case_refusal["cases"], "case_reviews": _case_url}},
+            )
+
     # ── Step 5.95: provider provenance ──
     # The token binds this submission to a live run. Provider evidence is server-owned;
     # model payload and mutable project settings never participate. Computed BEFORE the

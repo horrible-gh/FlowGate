@@ -24,9 +24,9 @@ watch(() => props.target, (target) => {
   if (testCardScenarioRequest.value && target && !testCardScenarioRequested(testCardScenarioRequest.value, target)) testCardScenarioRequest.value = null
 })
 const requestedWindow = computed(() => testCardScenarioRequest.value?.window ?? 'scenario')
-watch(() => requestedWindow.value !== 'brief' && !!requested.value && !!requestedCard.value?.canOpen(requestedWindow.value as 'scenario' | 'report'), (ready) => {
+watch(() => requestedWindow.value === 'scenario' && !!requested.value && !!requestedCard.value?.canOpen('scenario'), (ready) => {
   if (!ready || !requestedCard.value) return
-  if (requestedCard.value.openWindow(requestedWindow.value as 'scenario' | 'report')) testCardScenarioRequest.value = null
+  if (requestedCard.value.openWindow('scenario')) testCardScenarioRequest.value = null
 }, { immediate: true })
 // the Canvas Instruction button's request — the Instruction opens as the Inspector line's Open (written) or ✎ (blank).
 const { t } = useI18n()

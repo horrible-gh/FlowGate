@@ -19,17 +19,9 @@ from flowgate.delivery.verify.runs.spec_results import (
 
 
 def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
-    """TS execution budget only; never used while writing a scenario.
-
-    One worker handles all cases. Its budget is seconds per judgement multiplied
-    by the current non-automatic case count (minimum one).
-    Review and restart counts remain independent.
-
-    ``auto_case_timeout_sec`` is the card's code run time (⚙ "Code run time"): the limit of a
-    code case saved without its own ``timeout_sec`` (a case's own value wins). No stored value =
-    the runner's own ``code_case_timeout_sec`` (my settings), else ``CASE_TIMEOUT_DEFAULT``.
-    ``ai_judge_run_sec`` is the manual check time of one judgement; × the count = the AI check limit.
-    """
+    """A test card's run times. ``verify_run_sec``: one case run without its own ``timeout_sec`` (a case's own value
+    wins). ``time_limit_sec``: the execution AI's whole request. The card's value, else the runner's own default, else
+    the system's. ``cases`` is not read (kept for the callers)."""
     from flowgate.flow.card.documents import repository as documents
     from flowgate.flow.card.settings import fields, repository as settings, run_defaults
     stored = {}
@@ -40,25 +32,17 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
             raise RuntimeError("test_card_settings_ambiguous")
         if keys:
             stored = settings.values(doc["group_id"], next(iter(keys)))
-    if cases is None:
-        if ts_contract_version(doc) == test_spec_service.CONTRACT_SPEC:
-            _, parsed = load_spec_ts(doc["doc_id"])
-            cases = parsed["cases"]
-        else:
-            cases = []
-    runs = max(1, sum(c.get("execution_mode") != "automated" for c in cases))
-    # The card's value, else the runner's own default, else the system's.
     own = run_defaults.for_flow(doc.get("group_id"))
-    seconds = fields.seconds_value(stored, "ai_judge_run_sec", own["ai_judge_run_sec"])
-    code_default = own.get("code_case_timeout_sec", test_spec_service.CASE_TIMEOUT_DEFAULT)
-    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", code_default),
-            "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
-            "ai_judge_timeout_sec": seconds * runs}
+    return {"verify_run_sec": fields.seconds_value(stored, "verify_run_sec",
+                                                   own.get("verify_run_sec", fields.DEFAULT_VERIFY_RUN_SEC)),
+            "time_limit_sec": fields.seconds_value(stored, "time_limit_sec",
+                                                   own.get("time_limit_sec", fields.DEFAULT_TIME_LIMIT_SEC))}
 
 
 def automatic_case_timeout(doc: dict) -> int:
-    """The limit of a case without its own ``timeout_sec``: its card's code run time, else the runner's default, else the system's."""
-    return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
+    """The limit of a case without its own ``timeout_sec``: its card's ``verify_run_sec``, else the runner's default,
+    else the system's."""
+    return execution_time_settings(doc, cases=[])["verify_run_sec"]
 
 
 def shape_run(run: dict, *, include_cases: bool = False) -> dict:
@@ -164,6 +148,8 @@ def _shape_case_item(case: dict) -> dict:
             "checked_by", "checked_at", "note", "source_name", "source_identity",
             "result_origin", "mapping_conflict", "result_count", "carried_from_run_id",
             "content", "check", "checker", "result", "skip_reason", "result_by", "basis_id",
+            # 실시 (not_run / done / broken / skipped) and 결과 (not_run / pass / fail, the review AI's)
+            "execution", "review_result", "review_note", "reviewed_by", "reviewed_at",
         ):
             shaped[key] = row.get(key)
     return shaped
@@ -394,8 +380,8 @@ def describe_test_document(doc: dict) -> dict:
                 case["case_id"]: test_basis_service.locator(case)["capability"]
                 for case in parsed["cases"]
             }
-            # the seconds each code case may run -- its own limit, else its card's code
-            # run time (``auto_case_timeout_sec``), else the runner's / system default.
+            # the seconds each code case may run -- its own limit, else its card's
+            # ``verify_run_sec``, else the runner's / system default.
             code_cases = [case for case in parsed["cases"] if case.get("execution_mode") == "automated"]
             fallback = None
             if any(case.get("timeout_sec") in (None, "") for case in code_cases):

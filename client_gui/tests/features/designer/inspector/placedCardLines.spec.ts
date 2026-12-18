@@ -110,12 +110,16 @@ describe('the documents tab of a card just placed', () => {
     }
   })
 
-  it('gives the test card status chips and modeless entry points without the old raw edit actions', async () => {
+  it('gives the test card the instruction and scenario lines only: no report line and no run buttons', async () => {
     const w = await mountFrame(placedCard('test').node)
-    expect(names(w)).toEqual(['지시서', '시나리오', '레포트'])
+    expect(names(w)).toEqual(['지시서', '시나리오'])
+    expect(lines(w).map((row) => row.attributes('data-slot'))).toEqual(['brief', 'scenario'])
     expect(w.find('[data-test="inspector-slot-edit"]').exists()).toBe(false)
-    expect(w.get('[data-test="test-card-scenario-open"]').attributes('title')).not.toBe('연결 예정')
-    expect(w.get('[data-test="test-spec-run"]').exists()).toBe(true)
+    const scenario = lines(w)[1]!
+    expect(scenario.get('[data-test="test-card-scenario-open"]').attributes('title')).not.toBe('연결 예정')
+    // [다운로드] keeps its place and is not shown yet.
+    expect(scenario.get('[data-test="test-card-scenario-download"]').attributes('aria-hidden')).toBe('true')
+    for (const gone of ['test-spec-run', 'test-spec-stop', 'test-spec-cancel', 'test-spec-history', 'test-spec-follow', 'test-card-report-open']) expect(w.find(`[data-test="${gone}"]`).exists(), gone).toBe(false)
   })
 
   it('the empty test brief has its own edit action', async () => {
@@ -135,9 +139,9 @@ describe('the documents tab of a card just placed', () => {
     expect(delegation.attributes('data-doc')).toBe(placedDoc('0002', 'M'))
   })
 
-  it('still shows the three lines of a test card without a bound document, with no empty tab', async () => {
+  it('still shows the two lines of a test card without a bound document, with no empty tab', async () => {
     const w = await mountFrame({ ...placedCard('test').node, document: null })
-    expect(lines(w).map((row) => row.attributes('data-doc'))).toEqual([placedDoc('0017', 'T'), placedDoc('0015', 'TS'), placedDoc('0016', 'TSR')])
+    expect(lines(w).map((row) => row.attributes('data-doc'))).toEqual([placedDoc('0017', 'T'), placedDoc('0015', 'TS')])
     expect(w.find('[data-test="designer-inspector-tab-state"]').exists()).toBe(false)
     expect(w.find('[data-test="test-spec-details"]').exists()).toBe(false)
   })

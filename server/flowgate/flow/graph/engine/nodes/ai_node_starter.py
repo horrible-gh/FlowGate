@@ -155,6 +155,21 @@ def _one_stage_test(job: dict) -> bool:
         return False
 
 
+def _direct_test(job: dict) -> tuple[bool, list]:
+    """``(direct, cases)``: the test execution runs the card's own cycle (``test_cycle``) -- its AI writes the scenario
+    and runs the cases itself -- and the cases a self-check return names. Unreadable: (False, []) -- as before."""
+    try:
+        from flowgate.flow.card.settings import test_cycle                          # noqa: PLC0415
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415
+        attempt = job.get("graph_attempt_id") or (run_store.active_attempt_id(job["run_id"], job["node_key"])
+                                                  if job.get("run_id") else None)
+        if not stage_assignment.direct_test_attempt(attempt):
+            return False, []
+        return True, test_cycle.self_check_case_ids(job)
+    except Exception:  # noqa: BLE001
+        return False, []
+
+
 def _rejected_report(flow_id: str, job: dict) -> Optional[str]:
     """The card's report (TSR) is rejected while its test execution starts -- the attempt was opened to run the
     test again after its review (``report_rerun``, the review AI's automatic one or a person's command; the new attempt
@@ -258,6 +273,7 @@ def start_ai_invoke(job: dict) -> dict:
             # The test execution stage of a card right after a join card is handed the lines' result
             # documents too (only those: its own mention never carried the job's references)
             one_stage = _one_stage_test(job)
+            direct, returned_cases = _direct_test(job)
             code_ran, recorded = _code_run_of_attempt(parent, job)
             mention = test_run_service._build_test_run_mention(
                 doc=parent, api_base_url=api_base_url(job["issued_to"]), raw_token=issue["raw_token"],
@@ -269,7 +285,9 @@ def start_ai_invoke(job: dict) -> dict:
                 # A one-stage writer reads the requirement (the start card's document) its cases come from
                 start_doc_id=_start_card_document(flow_id) if one_stage else None,
                 # FlowGate ran the code Cases of this attempt: only the Cases still without a result are handed over
-                code_ran=code_ran, recorded_case_ids=recorded)
+                code_ran=code_ran, recorded_case_ids=recorded,
+                # the card's own cycle: write the scenario and run its cases (a self-check return names its cases)
+                direct=direct, self_check_case_ids=returned_cases)
         if not test_execution:
             mention = mention_service.build_mention_from_token_rec(
             token_rec={

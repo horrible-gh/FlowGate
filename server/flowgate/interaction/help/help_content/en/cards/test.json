@@ -10,6 +10,8 @@
       {"action": "Run one case (case window [▶ Run])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "yes", "body": "empty body"},
       {"action": "Cancel a run (TS tab [Cancel])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "no"},
       {"action": "Record case results (cases a person checks)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "yes", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
+      {"action": "Read case runs and results", "route": "{{route:test.case_review_list}}", "permission": "project.document.read", "chat": "every mode", "card_ai": "yes", "body": "Per case: `execution`, `review_result`, `review_note`, evidence"},
+      {"action": "Write case results (pass / fail) (review AI)", "route": "{{route:test.case_reviews}}", "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "the review AI only (the TS it reviews)", "body": "`{results: [{case_id, result: \"pass\" | \"fail\", note}]}`. A fail needs a note; a pass only for a case run or skipped"},
       {"action": "Save the overall comment (report window)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "yes", "body": "`{doc_id, results: [], overall_comment}`"},
       {"action": "List, preview and download evidence", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "all modes", "card_ai": "yes", "body": "`cases.<case_id>.attempt` in the list is the current attempt number."},
       {"action": "Upload evidence", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "yes", "body": "multipart `file`, `kind` (input · log · output), `attempt`. Upload each file separately and use the returned `fg-attachment` link."},
@@ -22,28 +24,30 @@
     "cases": {
       "example": "---\ntest_contract_version: 2\n---\n# Login test\n## Test Specification\n### TC-001: Signing in with the correct password works\n- procedure: On the sign-in screen enter the account and password and press [Sign in]\n- expected: The dashboard opens and the user name is shown\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Pressing Esc cancels editing\n- procedure: Press Esc while editing a message\n- expected: The text before editing comes back and the editor closes\n- check: manual\n- checker: ai",
       "fields": {
-        "check": "Required. `code` = the server runs run_command; exit code 0 passes / `manual` = checked directly",
+        "check": "Required. `code` = the execution AI (or a person) runs run_command with the case run API; exit code 0 is PASS / `manual` = checked directly",
         "checker": "Who checks a manual case: `ai` (default) · `human` · `external`",
         "run_command": "Required for code. One executable plus arguments, at the repository root. Shells, pipes, git, network and delete tools are refused",
-        "timeout_sec": "A code case's own time limit. 60 to 1800 seconds. Set: this value; unset: the card's code run time (auto_case_timeout_sec)",
-        "required": "Required when omitted. Only required cases count toward the overall verdict"
+        "timeout_sec": "A code case's own time limit. 60 to 1800 seconds. Set: this value; unset: the card's verify_run_sec",
+        "required": "Required when omitted. Only required cases count toward the self-check and the overall verdict"
       },
       "legacy": "The old word `execution_mode: manual` is saved as a person's check (`checker: human`). For an AI self-check write only `check: manual` or add `checker: ai`."
     },
     "settings": {
-      "auto_case_timeout_sec": "Code run time. The limit of one `check: code` case the server runs (when the case has no timeout_sec). 60 to 1800 seconds. A new card copies its creator's own Code case time limit (my settings), else 120 seconds",
-      "ai_judge_run_sec": "Manual check time. One `check: manual` judgement. AI check time limit = this value × the AI check (manual) case count (at least 1). A new card copies its creator's own default, else 300 seconds"
+      "review_count": "Review count. When the review AI rejects, the execution AI reworks and the scenario is reviewed again. When it is used up, the card is approved automatically and the next card goes on",
+      "restart": "How many times the self-check returns the work to the execution AI (-1 = no limit). A return uses no review count",
+      "time_limit_sec": "The time limit of one whole execution AI request",
+      "verify_run_sec": "The time limit of one case run (when the case has no timeout_sec)"
     }
   },
   "response": {
     "recording": [
-      {"case": "code", "by": "server", "how": "The case run or run-all API. A result sent directly is refused (`refused_results`)"},
+      {"case": "code", "by": "execution AI (or a person)", "how": "Directly with the case run API, in the order it chooses. The server records the run and its evidence only; it never runs or reruns a case by itself. A result sent directly is refused (`refused_results`)"},
       {"case": "manual · ai", "by": "card AI (or a chat in execute or edit mode)", "how": "Upload evidence (output) → {{route:test.results}}"},
       {"case": "manual · human", "by": "a person (or a chat acting on a person's instruction)", "how": "The same {{route:test.results}}"}
     ],
-    "status": "`PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`. Writing \"all PASS\" in the overall comment records no result.",
+    "status": "Stored values are `PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`. Each case reads as two values. Execution `execution`: `not_run` · `done` · `broken` · `skipped`. Result `review_result`: `not_run` · `pass` · `fail` (written by the review AI). A code case that ran to the end but failed is `done`, and the review AI writes its result `fail`. Writing \"all PASS\" in the overall comment records no result.",
     "evidence": "A directly checked case needs an output evidence file of the current attempt to be recorded as PASS.",
-    "verdict": "There is no [Pass] button. The server computes the overall verdict from the required cases and builds the report (TSR)."
+    "verdict": "There is no [Pass] button. When the execution AI ends, the self-check looks at whether every required case is run on the current source; if not, the work goes back to the execution AI (no review count used). Once all are run, the scenario goes to review. No report (TSR) is made."
   },
   "errors": "Permissions are judged for a person. A chat is judged as the person who called it, so when that person lacks the permission the chat also gets 403 `permission_denied`. A chat in read mode calling a write action gets 403 `chat_read_mode_forbidden`. A code case result sent directly is refused item by item as `refused_results`; the rest is recorded."
 }
