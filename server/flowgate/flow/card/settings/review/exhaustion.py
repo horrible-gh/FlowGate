@@ -24,7 +24,8 @@ def eligible(flow_id, node, loop, *, author="ai"):
     if loop.get("stop_detail") == "awaiting_author_revision":
         return False
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
-    return kind in (fields.RUN, fields.PLAN) and repository.values(
+    # a test card's scenario is reworked by its execution AI as a work card's result is (``test_cycle``)
+    return kind in (fields.RUN, fields.PLAN, fields.TEST) and repository.values(
         flow_id, node["node_key"]).get("after_review_exhausted", "continue") == "continue"
 
 

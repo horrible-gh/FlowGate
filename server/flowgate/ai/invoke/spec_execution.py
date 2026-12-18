@@ -458,7 +458,9 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
             db_test_runs.set_run_result_meta(run["run_id"], json.dumps(meta, ensure_ascii=False))
             run = db_test_runs.get_run(run["run_id"])
         try:
-            runner.open_execution_tsr(doc, all_cases, run, locale=locale)
+            from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
+            if not spec_results.scenario_only(doc):      # a test card's own cycle writes no report (TSR)
+                runner.open_execution_tsr(doc, all_cases, run, locale=locale)
         except Exception:  # noqa: BLE001 -- the run still records; finalize assembles the report
             runner.logger.warning("opening the report for %s failed", run["run_id"], exc_info=True)
     runner._emit_started(doc, run)

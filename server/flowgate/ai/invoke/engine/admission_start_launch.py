@@ -467,7 +467,7 @@ def _start_prepare_run(
         test_doc = test_run_service.db_docs.get_by_id(doc_ref)
         if test_doc is not None:
             test_execution_budget = test_run_service.execution_time_settings(test_doc)
-            timeout_sec = test_execution_budget["ai_judge_timeout_sec"]
+            timeout_sec = test_execution_budget["time_limit_sec"]
     chat_timeout_sec = None
     if action_scope == "chat":
         from flowgate.interaction.chat.runtime import settings as chat_settings_service

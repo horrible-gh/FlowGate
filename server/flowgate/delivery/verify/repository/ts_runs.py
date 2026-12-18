@@ -257,6 +257,14 @@ def set_execution_case_result(*, case_row_id: int, status: str, actual: Optional
     )
 
 
+def set_case_meta(run_id: str, case_no: str, case_meta: str) -> int:
+    """the stored meta of one case row of a result record (the review AI's 결과 is kept in it). Rows changed."""
+    return get_store()._execute_affected(
+        "UPDATE test_run_cases SET case_meta = ? WHERE run_id = ? AND case_no = ? AND kind = 'case'",
+        [case_meta, run_id, case_no],
+    )
+
+
 def mark_spec_report_failed(run_id: str) -> None:
     """A specification result whose TSR could not be written is not a gate pass
     (applied to 0549): terminal failed with a distinct error."""

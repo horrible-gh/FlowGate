@@ -53,7 +53,8 @@ from flowgate.delivery.verify.runs.test_gate import (  # noqa: F401
     hand_chain_to_server_run, resume_test_gate_chain_for_hop, tsr_gate_state,
 )
 from flowgate.delivery.verify.runs.spec_results import (  # noqa: F401
-    _handle_spec_failure, finalize_spec_results, load_spec_ts, record_spec_results, save_overall_comment,
+    _handle_spec_failure, case_review_view, current_case_rows, finalize_spec_results, load_spec_ts,
+    record_case_reviews, record_spec_results, save_overall_comment,
 )
 from flowgate.delivery.verify.runs.run_view import (  # noqa: F401
     _shape_case_item, automatic_case_timeout, count_code_rework_cycles, describe_test_document,
@@ -225,11 +226,20 @@ def _build_test_run_mention(
     start_doc_id: Optional[str] = None,
     code_ran: bool = False,
     recorded_case_ids: Optional[set] = None,
+    direct: bool = False,
+    self_check_case_ids: Optional[list] = None,
 ) -> str:
-    """``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
+    """``direct``: a test card's own cycle (``test_cycle``) -- its execution AI writes the scenario and runs the cases
+    itself (``direct_mention``); ``self_check_case_ids`` names the cases a self-check return hands back.
+    ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
     listed after the TS in the reference section; none keeps the mention byte for byte. ``one_stage`` (a test
     card run without ``scenario_pre_approval``) hands a specification TS to be written or corrected, then run.
     ``start_doc_id`` (the Flow's start card document) is read for the requirement in a one-stage mention."""
+    if specification and direct:
+        from flowgate.delivery.verify.runs import direct_mention  # noqa: PLC0415
+        return direct_mention.build_direct_run_mention(
+            doc=doc, api_base_url=api_base_url, raw_token=raw_token, locale=locale, ref_doc_ids=ref_doc_ids,
+            start_doc_id=start_doc_id, self_check_case_ids=self_check_case_ids)
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,

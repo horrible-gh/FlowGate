@@ -62,6 +62,22 @@ def _card(*scopes: str, grouped: bool = True):
     return bound
 
 
+def _own_cycle(doc: Optional[dict]) -> bool:
+    """``doc`` is a test card's scenario in the card's own cycle (``test_cycle.scenario_only``)."""
+    from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
+    return bool(doc) and spec_results.scenario_only(doc)
+
+
+def _case_card(*more: str, grouped: bool = True):
+    """The card tokens that run and record a TS's cases: its execution AI's (``test_run``) and, on a test card's own
+    cycle, its rework AI's after a rejection (``edit``); ``more`` adds other scopes."""
+    run, rework = _card("test_run", *more, grouped=grouped), _card("edit", grouped=grouped)
+
+    def bound(auth: dict, doc: dict) -> bool:
+        return run(auth, doc) or (rework(auth, doc) and _own_cycle(doc))
+    return bound
+
+
 def _card_refused_first(auth: dict, allowed: bool, refusal: str) -> Optional[JSONResponse]:
     """A card AI refusal that came before the target lookup still comes before it.
 
@@ -203,8 +219,11 @@ def post_test_results(body: TestResultsBody, request: Request):
         graph_source_hooks.require_writable(auth, "test_run")
     except graph_source_hooks.GraphSourceError as exc:
         return JSONResponse(status_code=409, content={"ok": False, "error": exc.detail})
+    # the execution AI's token, or its rework token after a rejection (``edit``), records the cases of its TS
     refused = _card_refused_first(
-        auth, auth.get("action_scope") == "test_run" and auth.get("doc_ref") == body.doc_id,
+        auth, auth.get("doc_ref") == body.doc_id and (
+            auth.get("action_scope") == "test_run"
+            or auth.get("action_scope") == "edit" and _own_cycle(db_docs.get_by_id(body.doc_id))),
         "test_run_scope_forbidden")
     if refused is not None:
         return refused
@@ -212,7 +231,7 @@ def post_test_results(body: TestResultsBody, request: Request):
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": body.doc_id})
     try:
-        actor = _test_actor(auth, doc, _WRITE, _RUN, card=_card("test_run", grouped=False),
+        actor = _test_actor(auth, doc, _WRITE, _RUN, card=_case_card(grouped=False),
                             card_after_permission=True)
     except _Refused as refused:
         return refused.response()
@@ -369,7 +388,7 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
     try:
-        actor = _test_actor(auth, doc, _WRITE, _RUN, card=_card("test_run") if case_id is not None else None)
+        actor = _test_actor(auth, doc, _WRITE, _RUN, card=_case_card() if case_id is not None else None)
     except _Refused as refused:
         return refused.response()
     from flowgate.ai.invoke import spec_execution as spec_execution_service
@@ -385,6 +404,58 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
             return _err(exc)
         raise
     return JSONResponse(status_code=202, content=result)
+
+
+@router.get("/documents/{ts_id}/test-spec/case-reviews")
+def get_case_reviews(ts_id: str, request: Request):
+    """The scenario's cases, each with its 실시 (``execution``) and 결과 (``review_result``). Its execution, rework
+    and review AIs' tokens, or a person or chat that may read the document."""
+    auth = verify_bearer(request)
+    if isinstance(auth, JSONResponse):
+        return auth
+    doc = db_docs.get_by_id(ts_id)
+    if doc is None or doc.get("type_code") != "TS":
+        return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
+    try:
+        _test_actor(auth, doc, _VIEW, _READ, card=_case_card("review", grouped=False),
+                    refusal="case_review_scope_forbidden")
+        return JSONResponse(status_code=200, content=test_run_service.case_review_view(ts_id))
+    except _Refused as refused:
+        return refused.response()
+    except Exception as exc:
+        if hasattr(exc, "status_code"):
+            return _err(exc)
+        raise
+
+
+@router.post("/documents/{ts_id}/test-spec/case-reviews")
+def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
+    """The review AI's result (결과: pass / fail, with a note for a fail) of the scenario's cases. A review token bound
+    to the TS, or a person or chat that may update the document."""
+    auth = verify_bearer(request)
+    if isinstance(auth, JSONResponse):
+        return auth
+    doc = db_docs.get_by_id(ts_id)
+    if doc is None or doc.get("type_code") != "TS":
+        return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
+    try:
+        _test_actor(auth, doc, _WRITE, _UPDATE, card=_card("review", grouped=False),
+                    refusal="case_review_scope_forbidden")
+    except _Refused as refused:
+        return refused.response()
+    with graph_source_hooks.write_session():
+        try:
+            graph_source_hooks.require_writable(auth, "case_review", report=True)
+        except graph_source_hooks.GraphSourceError as exc:
+            return JSONResponse(status_code=409, content={"ok": False, "error": exc.detail})
+        try:
+            saved = test_run_service.record_case_reviews(
+                doc_id=ts_id, results=(body or {}).get("results"), reviewer=_remark_author_name(auth))
+        except Exception as exc:
+            if hasattr(exc, "status_code"):
+                return _err(exc)
+            raise
+    return JSONResponse(status_code=200, content=saved)
 
 
 class TestRemarkBody(BaseModel):
