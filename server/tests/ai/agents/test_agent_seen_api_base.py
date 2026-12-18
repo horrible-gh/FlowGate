@@ -8,6 +8,8 @@ from flowgate.account.settings.system import runtime_values
 from flowgate.ai.agents.registry import AgentService, seen_api_base
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
 from flowgate.flow.graph.engine.nodes import operator_base
+from testkit.fakes.agent_seen_api_base import (  # noqa: F401  (restarted: fixture)
+    count_seen_base_writes, operator_base_is, person_address_stored, restarted)
 from testkit.fakes.ai_providers import completes, pull  # noqa: F401  (fixture)
 from testkit.seed.ai_providers import add_agent, remote_cli_provider, remote_cli_run
 
@@ -21,15 +23,6 @@ def heartbeat(agent, api_base, service=None):
         "agent_id": agent["agent_id"], "protocol_version": 1, "agent_version": "test", "os": "linux",
         "architecture": "x86_64", "reported_capabilities": {"ai_cli": True, "ai_api": True, "storage": False}},
         api_base=api_base)
-
-
-@pytest.fixture(autouse=True)
-def restarted(monkeypatch):
-    """No FLOWGATE_OPERATOR_API_BASE and no remembered person's base: what a card start sees after a restart."""
-    monkeypatch.setattr(operator_base._settings(), "FLOWGATE_OPERATOR_API_BASE", None, raising=False)
-    operator_base._reset_for_tests()
-    yield
-    operator_base._reset_for_tests()
 
 
 def test_the_heartbeat_keeps_the_address_the_agent_reached(agent, agent_client, heartbeat_body):
@@ -55,15 +48,7 @@ def test_a_loopback_heartbeat_address_is_not_kept(agent, agent_client, heartbeat
 def test_the_same_address_is_not_written_again(monkeypatch, store):
     agent = add_agent()
     service = AgentService()
-    writes = []
-    execute = service.s._execute
-
-    def counted(sql, *args, **kwargs):
-        if "SET seen_api_base" in sql:
-            writes.append(sql)
-        return execute(sql, *args, **kwargs)
-
-    monkeypatch.setattr(service.s, "_execute", counted)
+    writes = count_seen_base_writes(monkeypatch, service)
 
     heartbeat(agent, base_at("https://reach.example"), service)
     heartbeat(agent, base_at("https://reach.example"), service)
@@ -105,19 +90,6 @@ def test_without_an_agent_address_a_loopback_start_is_refused_as_before():
 
 def root(base):
     return base[:-len("/api/v1")]
-
-
-def person_address_stored(monkeypatch, user_id, base):
-    """The person's request origin kept as e0ea1dc keeps it (``system_settings`` ``operator_base_seen_<user>``),
-    which ``operator_base.remembered`` answers after a restart."""
-    key = getattr(operator_base, "SEEN_KEY_PREFIX", "operator_base_seen_") + user_id
-    system_settings.set_value(key, base, "string")
-    if hasattr(operator_base, "use_store_in_tests"):
-        monkeypatch.setattr(operator_base, "_tests_use_store", True)
-    else:                                                   # a tree without e0ea1dc: read the row the same way
-        in_memory = operator_base.remembered
-        monkeypatch.setattr(operator_base, "remembered",
-                            lambda uid: in_memory(uid) or (system_settings.get_value(key) if uid == user_id else None))
 
 
 def test_a_card_prompt_moves_its_v1_and_graph_v2_addresses_to_the_agent_address(pull):
@@ -181,7 +153,7 @@ def test_an_explicit_operator_base_still_wins_over_the_agent_address(pull, store
     agent = add_agent()
     heartbeat(agent, base_at("https://reach.example"))
     person_address_stored(monkeypatch, "u-card", base_at("https://person.example"))
-    monkeypatch.setattr(operator_base._settings(), "FLOWGATE_OPERATOR_API_BASE", "https://ops.example", raising=False)
+    operator_base_is(monkeypatch, "https://ops.example")
     started = operator_base.resolve("u-card")
     assert started == base_at("https://ops.example")
     worker = pull(agent, completes())
