@@ -23,30 +23,26 @@ describe('live document buttons', () => {
   it('makes a shared scenario document one scenario button, never an instruction button, regardless of slot order', () => {
     for (const lines of [[line('scenario', 'a'), line('instruction', 'a')], [line('instruction', 'a'), line('scenario', 'a')]]) {
       const docs = cardDocumentButtons({ cardDocuments: [...lines, line('report', 'b', 'TSR'), line('report', null)], document: null })
-      expect(docs.map(d => [d.docId, d.ownerSlot, d.report, !!d.scenario])).toEqual([['a', 'scenario', false, true], ['b', 'report', true, false]])
+      expect(docs.map(d => [d.docId, d.ownerSlot, d.report, !!d.scenario])).toEqual([['a', 'scenario', false, true]])
     }
     expect(cardDocumentButtons({ cardDocuments: [], document: null })).toEqual([])
   })
 
   it('turns an instruction line the server still sends for a scenario card into the scenario button', () => {
     const docs = cardDocumentButtons({ cardDocuments: [line('instruction', 'a'), line('report', 'b', 'TSR')], document: null })
-    expect(docs.map(d => [d.docId, d.ownerSlot, !!d.scenario, d.report])).toEqual([['a', 'scenario', true, false], ['b', 'report', false, true]])
+    expect(docs.map(d => [d.docId, d.ownerSlot, !!d.scenario, d.report])).toEqual([['a', 'scenario', true, false]])
     // An omitted, empty instruction of a scenario card is still its scenario (the document is the scenario, not an instruction).
     const omitted = cardDocumentButtons({ cardDocuments: [{ ...line('instruction', 'a'), instructionOmitted: true, hasBody: false, bodyState: 'readable' }, line('report', 'b', 'TSR')], document: null })
-    expect(omitted.map(d => [d.ownerSlot, !!d.scenario])).toEqual([['scenario', true], ['report', false]])
+    expect(omitted.map(d => [d.ownerSlot, !!d.scenario])).toEqual([['scenario', true]])
   })
 
-  it('gives a test card the two buttons of the Inspector and opens the pressed one', async () => {
+  it('gives a test card no report button, and opens the scenario button as the scenario', async () => {
     const documents = cardDocumentButtons({ cardDocuments: [line('instruction', 'a'), line('scenario', 'a'), line('report', 'b', 'TSR')], document: null })
     const { wrapper } = await mountTestCard(documents)
     const buttons = wrapper.findAll('[data-test="designer-canvas-node-document"]')
-    expect(buttons).toHaveLength(2)
-    expect(new Set(buttons.map(b => b.get('path').attributes('d'))).size).toBe(2)
-    expect(buttons.map(b => b.attributes('data-scenario'))).toEqual(['true', 'false'])
+    expect(buttons.map(b => b.attributes('data-scenario'))).toEqual(['true'])
     await buttons[0].trigger('click')
     expect(wrapper.emitted('open-document')).toEqual([[{ nodeId: 'n', docId: 'a', scenario: true }]])
-    await buttons[1].trigger('click')
-    expect(wrapper.emitted('open-document')?.[1]).toEqual([{ nodeId: 'n', docId: 'b' }])
     // A card without a scenario line (work, design ...) keeps its two buttons.
     expect(cardDocumentButtons({ cardDocuments: [line('instruction', 'a', 'T'), line('report', 'b', 'TR')], document: null })).toHaveLength(2)
   })
@@ -54,7 +50,7 @@ describe('live document buttons', () => {
   it('prefers an explicit scenario line over a legacy instruction line of another document id', () => {
     for (const lines of [[line('scenario', 'a'), line('instruction', 'old')], [line('instruction', 'old'), line('scenario', 'a')]]) {
       const docs = cardDocumentButtons({ cardDocuments: [...lines, line('report', 'b', 'TSR')], document: null })
-      expect(docs.map(d => [d.docId, d.ownerSlot, !!d.scenario, d.report])).toEqual([['a', 'scenario', true, false], ['b', 'report', false, true]])
+      expect(docs.map(d => [d.docId, d.ownerSlot, !!d.scenario, d.report])).toEqual([['a', 'scenario', true, false]])
     }
   })
 
@@ -64,7 +60,7 @@ describe('live document buttons', () => {
   })
 
   it('never names a stored instruction role in the label of the scenario button', async () => {
-    const documents = cardDocumentButtons({ cardDocuments: [{ ...line('instruction', 'a'), title: 'Card · 테스트 · 지시서', hasBody: true }, line('report', 'b', 'TSR')], document: null })
+    const documents = cardDocumentButtons({ cardDocuments: [{ ...line('instruction', 'a'), title: 'Card · 테스트 · 지시서', hasBody: true }], document: null })
     const { wrapper } = await mountTestCard(documents)
     const scenario = wrapper.get('[data-scenario="true"]')
     expect(scenario.attributes('aria-label')).toContain('Card · 테스트 · ')
@@ -78,7 +74,7 @@ describe('live document buttons', () => {
   })
 
   it('opens exactly the pressed document, isolates pointer and keyboard events and follows replacement and deletion', async () => {
-    const documents = cardDocumentButtons({ cardDocuments: [line('instruction', 'a'), line('report', 'b', 'TSR')], document: null })
+    const documents = cardDocumentButtons({ cardDocuments: [line('instruction', 'a', 'T'), line('report', 'b', 'TR')], document: null })
     const { wrapper } = await mountTestCard(documents)
     let parentClicks = 0
     const onParentClick = () => { parentClicks += 1 }
@@ -86,7 +82,7 @@ describe('live document buttons', () => {
     const buttons = wrapper.findAll('[data-test="designer-canvas-node-document"]')
     expect(buttons).toHaveLength(2)
     expect(buttons[0].get('path').attributes('d')).not.toBe(buttons[1].get('path').attributes('d'))
-    expect(buttons[1].attributes('aria-label')).toContain('TSR')
+    expect(buttons[1].attributes('aria-label')).toContain('TR')
     await buttons[1].trigger('pointerdown')
     await buttons[1].trigger('click')
     expect(wrapper.emitted('open-document')).toEqual([[{ nodeId: 'n', docId: 'b' }]])

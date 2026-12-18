@@ -89,8 +89,6 @@ describe('test case window lines keep their height', () => {
     expect(ruleViolations('CaseWindow.vue', css, ruleFromSelector, [
       { selector: '.reason-slot', has: [/height:\s*16px;/, /overflow:\s*hidden;/, /flex:\s*none;/, /align-self:\s*stretch;/], lacks: [/min-height/, /flex-wrap:\s*wrap/] },
       { selector: '.slot-text', has: [/white-space:\s*nowrap;/, /text-overflow:\s*ellipsis;/, /overflow:\s*hidden;/, /min-width:\s*0;/] },
-      { selector: '.pass-reason', has: [/flex-wrap:\s*nowrap;/, /min-width:\s*0;/], lacks: [/flex-wrap:\s*wrap;/] },
-      { selector: '.pass-add', has: [/flex:\s*none;/, /white-space:\s*nowrap;/] },
       // a button in flight keeps its width: the spinner is laid over the hidden label, not beside it.
       { selector: '.steady :deep(.ui-btn-spinner)', has: [/position:\s*absolute;/] },
       { selector: '.steady.is-loading :deep(.ui-btn-content)', has: [/visibility:\s*hidden;/] },

@@ -6,13 +6,19 @@ import {
   documentHistoryRead,
   testSpecMutationErrorOf,
   testSpecCaseKey,
+  testSpecCaseReviewsRead,
+  testSpecCaseReviewsWrite,
   testSpecCheckOf,
+  testSpecExecutionOf,
   testSpecRemarkAdd,
   testSpecRemarkCounts,
   testSpecRemarkUpdate,
   testSpecRemarksRead,
   testSpecResultOf,
+  testCaseReviewsMatch,
   toTestSpecCaseDetail,
+  type TestCaseReviewList,
+  type TestCaseReviewsState,
   type TestRemarkState,
   type TestScenarioRow,
   type CardStructuredCommand,
@@ -39,10 +45,10 @@ import { useTestSpec } from './useTestSpec'
  */
 export const testCardReadOnly = inspectorCardWorkReadOnly
 
-// a test card has the scenario window, the case window and the modeless remark window; the report
-// is the scenario list again. There is no instruction window.
+// a test card has the scenario window, the case window and the modeless remark window. The report window is no longer
+// opened from the card (no menu item, documents line or Canvas button). There is no instruction window.
 export type TestCardWindowKind = 'scenario' | 'case' | 'remark' | 'report' | 'follow'
-export type TestCardCommand = 'run' | 'cancel' | 'rerunCase' | 'resultEntry' | 'caseSave' | 'caseAdd' | 'caseDelete' | 'rawSave' | 'rewriteAll' | 'rewriteCase' | 'settingChange' | 'decide' | 'follow' | 'remark'
+export type TestCardCommand = 'run' | 'cancel' | 'rerunCase' | 'resultEntry' | 'caseReview' | 'caseSave' | 'caseAdd' | 'caseDelete' | 'rawSave' | 'rewriteAll' | 'rewriteCase' | 'settingChange' | 'decide' | 'follow' | 'remark'
 export interface TestCardWindowState {
   open: boolean
   minimized: boolean
@@ -139,6 +145,22 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
     read: testSpecRemarksRead, events: ['doc_review_status_changed', 'document_explorer_refresh'],
   })
+  // 실시 · 결과 of the scenario's cases, read with the card and again with every new test view (a run, a result recorded).
+  // Each answer is kept with the test view shown when it came (`forView`). Every new view starts a read again, which throws
+  // away an answer still on its way, so reviews read before a newer view (a case kept by id but changed in a new revision)
+  // are never joined to its cases.
+  const caseReviews = useInspectorResource<TestCaseReviewList & { readonly forView: TestSpecView | null }>({
+    target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
+      return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
+    read: (docId) => testSpecCaseReviewsRead(docId).then(list => ({ ...list, forView: test.view.value })),
+    events: ['doc_review_status_changed', 'document_explorer_refresh'],
+  })
+  // (the card's first view and the first reviews read are one load: a reviews read still on its way then is kept.)
+  watch(() => test.view.value, (value, previous) => {
+    if (!value || value === previous || !target() || (!previous && caseReviews.status.value === 'loading')) return
+    void caseReviews.reload()
+  })
+  const reviewBusy = ref(false)
   const remarkBusy = ref(false)
   const remarkFailed = ref(false)
   const lastNormal = shallowRef<TestSpecView | null>(null)
@@ -180,15 +202,36 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     const row = view.value?.scenario?.rows.find(item => testSpecCaseKey(item.caseId) === testSpecCaseKey(caseId))
     return { open: row?.openRemarks ?? 0, resolved: row?.resolvedRemarks ?? 0 }
   }
-  /** The scenario list: the scenario's cases with their recorded results, remark tallies and evidence counts. */
+  /**
+   * Whether the case reviews are the shown cases' (`ready`): read for the view shown, answered (not failed, not being read
+   * again) and of the scenario and result record (run) that view's list comes from. `loading` while that is not so yet;
+   * `error` when the last read failed. Only `ready` reviews give the list its 결과.
+   */
+  const reviewsState = computed<TestCaseReviewsState>(() => {
+    const data = caseReviews.data.value, shown = view.value
+    if (caseReviews.status.value === 'error') return 'error'
+    if (!data || !shown || caseReviews.status.value !== 'ready' || caseReviews.stale.value) return 'loading'
+    return data.forView === shown && testCaseReviewsMatch(data, shown) ? 'ready' : 'loading'
+  })
+  /**
+   * The scenario list: the scenario's cases with their recorded results, 실시 · 결과 (the case reviews while they are the
+   * shown cases' — see reviewsState; 실시 read from the recorded result otherwise, 결과 left out), remark tallies and
+   * evidence counts.
+   */
   const scenarioRows = computed<TestScenarioRow[]>(() => {
     const recorded = new Map((view.value?.scenario?.rows ?? []).map(row => [testSpecCaseKey(row.caseId), row]))
     const stored = new Map(rows.value.map(row => [testSpecCaseKey(row.caseId), row]))
+    const current = reviewsState.value === 'ready'
+    const reviewed = new Map((current ? caseReviews.data.value?.cases ?? [] : []).map(row => [testSpecCaseKey(row.caseId), row]))
     return cases.value.map((item) => {
-      const key = testSpecCaseKey(item.caseId), row = recorded.get(key), tally = remarkCounts(item.caseId)
+      const key = testSpecCaseKey(item.caseId), row = recorded.get(key), tally = remarkCounts(item.caseId), review = reviewed.get(key)
+      const result = row?.result ?? testSpecResultOf(stored.get(key)?.status), skipReason = row?.skipReason ?? null
       return { caseId: item.caseId, title: item.title, ...testSpecCheckOf(item.check, item.checker, item.executionMode),
-        result: row?.result ?? testSpecResultOf(stored.get(key)?.status), resultBy: row?.resultBy ?? null, resultAt: row?.resultAt ?? null,
-        skipReason: row?.skipReason ?? null, openRemarks: tally.open, resolvedRemarks: tally.resolved,
+        result, resultBy: row?.resultBy ?? null, resultAt: row?.resultAt ?? null, skipReason,
+        execution: review?.execution ?? row?.execution ?? testSpecExecutionOf(result, skipReason),
+        reviewResult: current ? review?.reviewResult ?? row?.reviewResult ?? 'not_run' : undefined, reviewNote: review?.reviewNote ?? null,
+        reviewedBy: review?.reviewedBy ?? null, reviewedAt: review?.reviewedAt ?? null,
+        openRemarks: tally.open, resolvedRemarks: tally.resolved,
         evidence: row?.evidence ?? { input: 0, log: 0, output: 0, total: 0 }, stale: row?.stale === true }
     })
   })
@@ -203,7 +246,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   })
   onScopeDispose(() => clearTimeout(confirmationTimer))
 
-  async function reload() { await Promise.all([test.reload(), settings.reload(), reviewHistory.reload(), remarks.reload()]) }
+  async function reload() { await Promise.all([test.reload(), settings.reload(), reviewHistory.reload(), remarks.reload(), caseReviews.reload()]) }
 
   // An AI run on another document only supplies the Flow guard. It never becomes scenario writing.
   watch([() => test.guard.value, () => view.value?.tsDocId ?? null, () => target() !== null], async ([guard, tsId, active]) => {
@@ -246,6 +289,13 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     // A remark is never locked by an approval, a run or the AI's writing: people only ever add remarks.
     if (operation === 'remark') return item(!view.value?.tsDocId || remarkBusy.value ? 'reason.busy' : null)
     if (writing.value) return item('guard.writing')
+    // 결과 of a case: the server refuses it while a run is live; a case not run yet has nothing to judge.
+    if (operation === 'caseReview') {
+      if (documentDenied.value) return item('reason.forbidden')
+      if (!view.value?.tsDocId || reviewBusy.value) return item('reason.busy')
+      if (test.runState.value.active) return item('reason.run_active')
+      return item(caseId && view.value.cases.some(c => c.caseId === caseId) ? null : 'guard.no_case')
+    }
     if (operation === 'settingChange') {
       const reason = cardSettingsDisabledReason({ readOnly: current.readOnly, settingsReadOnly: current.settingsReadOnly, placing: settings.placing.value,
         read: settings.node.value !== null, blocked: settings.blocked.value,
@@ -430,6 +480,27 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     return changeRemark(tsDocId => testSpecRemarkUpdate(tsDocId, remarkId, { state }))
   }
 
+  /**
+   * A person's 결과 of a case (pass / fail; a fail names its finding). The case reviews are read again whatever the
+   * server answered; a refusal is returned as its error code (null when it gave none).
+   */
+  async function reviewCase(caseId: string, result: 'pass' | 'fail', note: string): Promise<{ ok: boolean; code: string | null }> {
+    const tsDocId = view.value?.tsDocId
+    if (!tsDocId || !can('caseReview', caseId).enabled) return { ok: false, code: null }
+    reviewBusy.value = true
+    try {
+      const allowed = mayWrite()
+      if (allowed !== true && !(await allowed)) return { ok: false, code: null }
+      await testSpecCaseReviewsWrite(tsDocId, [{ case_id: caseId, result, ...(note.trim() ? { note: note.trim() } : {}) }])
+      return { ok: true, code: null }
+    } catch (error) {
+      const data = (error as { response?: { data?: Record<string, unknown> } })?.response?.data ?? {}
+      const nested = Array.isArray(data.errors) ? (data.errors[0] as Record<string, unknown> | undefined)?.code : null
+      const code = typeof nested === 'string' ? nested : typeof data.error === 'string' ? data.error : null
+      return { ok: false, code }
+    } finally { if (target()) await caseReviews.reload(); reviewBusy.value = false }
+  }
+
   async function changeSetting(field: CardSettingsField, value: unknown): Promise<boolean> {
     if (!can('settingChange', undefined, field).enabled) return false
     return settings.change(field, value)
@@ -458,7 +529,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     return true
   }
   return { target: computed(() => target() ?? lastTarget.value), test, settings, reviewHistory, view, cases, rows, formatErrors,
-    remarks, remarkBusy, remarkFailed, remarkCounts, scenarioRows, addRemark, setRemarkState,
+    remarks, remarkBusy, remarkFailed, remarkCounts, scenarioRows, addRemark, setRemarkState, caseReviews, reviewsState, reviewBusy, reviewCase,
     lastNormal, presentation, writing, writingCaseId, instructionOmitted, busy, refusal, drafts, windows, reportRecentlyConfirmed,
     can, canOpen, openReason, openWindow, closeWindow, reload, reject, mayWrite, changeDocument, saveCases, pinCases, pinRaw, reviseRaw, startNewIntent, changeSetting, rewriteAll,
     run: () => can('run').enabled ? test.run() : Promise.resolve(false),
@@ -509,11 +580,9 @@ export function releaseTestCardWindows(key: string): void { testCardWindowCards.
  * scenario, never as a Instruction document window). The Canvas selects the card; the Frame's window host opens the window
  * once the selected target is that card and its scenario can open. Another card selected drops the request.
  */
-export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string; readonly window?: 'scenario' | 'report' | 'brief' }
+export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string; readonly window?: 'scenario' | 'brief' }
 export const testCardScenarioRequest = shallowRef<TestCardScenarioRequest | null>(null)
 export function requestTestCardScenario(request: TestCardScenarioRequest): void { testCardScenarioRequest.value = { ...request } }
-/** The Canvas card's Report button: the card's report window (the result list), never a document window. */
-export function requestTestCardReport(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'report' } }
 /** the Canvas card's Instruction button: the Instruction as the Inspector's line opens it (written: view, else ✎'s window). */
 export function requestTestCardBrief(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'brief' } }
 /** Whether `target` is the card a scenario request names. */

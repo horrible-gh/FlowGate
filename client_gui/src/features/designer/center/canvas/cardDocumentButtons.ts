@@ -31,7 +31,7 @@ export const cardDocumentButtonKey = (doc: Pick<CardDocumentButton, 'docId' | 's
   doc.scenario ? `${doc.docId}#scenario` : doc.brief ? `${doc.docId}#brief` : doc.docId
 
 /** Live graph metadata only; blank slots yield none.
- * a test card (a Scenario line or a TS / TSR document) gets the Inspector's two buttons, Scenario · Report. Its
+ * a test card (a Scenario line or a TS / TSR document) gets the Inspector's two buttons, Instruction · Scenario (no Report). Its
  * instruction line is never a button, even when the server still sends one: the TS document it carries is the Scenario
  * (an old card without a Scenario line gets its Scenario button from it; a card with one ignores it, whatever its id). An old
  * card without lines whose document is a TS gets the Scenario button too, never a document button. */
@@ -57,6 +57,8 @@ export function cardDocumentButtons(node: Pick<FlowGraphNode, 'cardDocuments' | 
   for (const line of lines) {
     if (line.slot === TEST_BRIEF_SLOT) continue
     if (!line.docId) continue
+    // a test card has no report button: its buttons are the Instruction and the Scenario.
+    if (test && line.slot === 'report') continue
     if (line.slot === 'scenario') { scenarios.set(line.docId, scenarioOf(line)); continue }
     if (test && line.slot === 'instruction') {
       if (!scenarioLine && line.docType?.trim().toUpperCase() === 'TS' && !scenarios.has(line.docId)) scenarios.set(line.docId, scenarioOf(line))

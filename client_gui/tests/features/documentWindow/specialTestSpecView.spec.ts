@@ -25,6 +25,9 @@ import { waitUntil } from '@testkit/time/waitUntil'
 
 const TEST_READ = 'GET /api/v1/documents/:doc/test-document'
 const PLAN_READ = 'GET /api/v1/documents/:doc/work-plan'
+const REVIEW_READ = 'GET /api/v1/documents/:doc/test-spec/case-reviews'
+/** The case reviews (실시 · 결과) per document. */
+const reviews = new Map<string, Record<string, unknown>[]>()
 
 /** The test-document answer per document: a function, so a test can change what the server says next. */
 const answers = new Map<string, () => Reply>()
@@ -50,6 +53,8 @@ beforeEach(async () => {
     return reply ? reply() : httpError(404)
   })
   planRoute = apiFake.on(PLAN_READ, () => httpError(404))
+  reviews.clear()
+  apiFake.on(REVIEW_READ, (request) => apiFake.ok({ doc_id: request.path.split('/')[4], cases: reviews.get(request.path.split('/')[4] ?? '') ?? [] }))
   await mountApp(DocumentWindows, { locale: 'ko' })
 })
 
@@ -100,14 +105,15 @@ function shown(panel: HTMLElement): string {
 }
 
 describe('test scenario in the document window', () => {
-  it('a specification scenario shows the read-only case list and recorded results', async () => {
+  it('a specification scenario shows the read-only case list: execution from the recorded results, review result not judged yet', async () => {
     const panel = await open(SPEC)
     expect(q(panel, 'document-window-body')!.getAttribute('data-view')).toBe('test')
     expect(q(panel, 'test-spec-panel')).not.toBeNull()
     expect(q(panel, 'md-viewer')).toBeNull()
     expect(text(q(panel, 'test-scenario-tally'))).toContain('2 케이스')
-    expect(text(q(panel, 'test-scenario-tally-pass'))).toBe('합격 1')
-    expect(text(q(panel, 'test-scenario-tally-fail'))).toBe('불합격 1')
+    expect(text(q(panel, 'test-scenario-tally-pass'))).toBe('합격 0')
+    expect(text(q(panel, 'test-scenario-tally-fail'))).toBe('불합격 0')
+    expect(text(q(panel, 'test-scenario-tally-not_run'))).toBe('미실시 2')
     const stale = [...panel.querySelectorAll('[data-key="test.stale"]')]
     expect(stale).toHaveLength(1)
     expect(stale[0].getAttribute('title')).toBe('지금 소스와 다른 결과입니다')
@@ -116,9 +122,25 @@ describe('test scenario in the document window', () => {
     expect(cases.map(row => [row.getAttribute('data-case'), row.getAttribute('data-result'), text(row.querySelector('.tsl-title'))])).toEqual([
       ['C-1', 'pass', '올바른 비밀번호'], ['C-2', 'fail', '잠긴 계정'],
     ])
-    expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['합격', '불합격'])
+    expect(qa(panel, 'test-scenario-execution').map(text)).toEqual(['실시', '실시'])
+    expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['미실시', '미실시'])
     expect(q(panel, 'test-scenario-list')!.querySelectorAll('button')).toHaveLength(0)
     expect(shown(panel)).not.toMatch(TYPE_CODE)
+  })
+
+  it('reads the review result from the case reviews: the summary counts them and a fail shows its note on hover', async () => {
+    reviews.set(SPEC, [
+      { case_id: 'C-1', execution: 'done', review_result: 'pass', review_note: '', reviewed_by: 'reviewer', reviewed_at: '2026-12-01T10:00:00Z' },
+      { case_id: 'C-2', execution: 'done', review_result: 'fail', review_note: '잠금 안내가 없음', reviewed_by: 'reviewer', reviewed_at: '2026-12-01T10:00:00Z' },
+    ])
+    const panel = await open(SPEC)
+    expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['합격', '불합격'])
+    expect(qa(panel, 'test-scenario-result')[1].getAttribute('title')).toBe('잠금 안내가 없음')
+    expect(text(q(panel, 'test-scenario-tally-pass'))).toBe('합격 1')
+    expect(text(q(panel, 'test-scenario-tally-fail'))).toBe('불합격 1')
+    expect(text(q(panel, 'test-scenario-tally-not_run'))).toBe('미실시 0')
+    expect(q(panel, 'test-scenario-tally-broken')).toBeNull()
+    expect(q(panel, 'test-scenario-tally-skipped')).toBeNull()
   })
 
   it('a live run marks its Cases pending and shows its progress', async () => {
@@ -134,7 +156,7 @@ describe('test scenario in the document window', () => {
         ),
     )
     const panel = await open(SPEC)
-    await waitUntil(() => expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['합격', '실행 중']))
+    await waitUntil(() => expect(qa(panel, 'test-scenario-execution').map(text)).toEqual(['실시', '실행 중']))
     const running = panel.querySelector('[data-key="test.running"]')!
     expect(running.textContent).toBe('⋯1/2')
     expect(running.getAttribute('title')).toBe('실행 중 1/2')

@@ -1,6 +1,6 @@
 import { computed, h, nextTick, onBeforeUnmount, ref, render, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload } from '@/features/document'
+import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestCaseExecution, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload, type TestSpecResultEntry } from '@/features/document'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useTestCard, type TestCardWindowKind } from '../useTestCard'
@@ -83,13 +83,36 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
  */
 export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
 /**
- * the system's first time limit of a NEW code case (2 minutes, server CASE_TIMEOUT_DEFAULT). A new case starts at my own value
- * (`effective.code_case_timeout_sec` of /me/card-run-defaults) once read; this value only when that read fails.
+ * the time limit a NEW code case shows until its card's ⚙ time per verification (`verify_run_sec`) is read; a new case starts
+ * at that card value. Shown only: a new case is saved without a limit of its own unless it was changed.
  */
 export const NEW_CASE_TIMEOUT = 120
 /** The draft changed the case's time limit: the run uses the saved one, so it is saved first. */
 export function timeoutChanged(draft: CaseDraft): boolean {
   return draft.check === 'code' && draft.timeout_sec !== draft.timeoutShown
+}
+/** `seconds` moved inside the case time limit's range (1 to 30 minutes). */
+function caseTimeoutOf(seconds: number): number {
+  return Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, seconds))
+}
+/** A new case's untouched time limit follows the card's value (`seconds`, null while unread); a changed one is kept. */
+export function syncNewCaseTimeout(draft: CaseDraft, seconds: number | null): void {
+  if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || timeoutChanged(draft)) return
+  const first = caseTimeoutOf(seconds)
+  if (draft.timeout_sec === first && draft.timeoutShown === first) return
+  draft.timeout_sec = first
+  draft.timeoutShown = first
+}
+
+/**
+ * What one 실시 button records (POST /documents/test-results): 실시 → a pass, 미실시 → not run, 안함 → a skip with its
+ * one-line reason (the server refuses a skip without one), 불량 → the stored BLOCKED verdict with no reason, which the server
+ * reads as broken (a BLOCKED with a reason is 안함). The two are never mixed: 불량 sends no reason.
+ */
+export function executionEntry(caseId: string, execution: TestCaseExecution, reason = ''): TestSpecResultEntry {
+  if (execution === 'broken') return { case_id: caseId, status: 'BLOCKED' }
+  if (execution === 'skipped') return { case_id: caseId, result: 'skip', skip_reason: reason }
+  return { case_id: caseId, result: execution === 'done' ? 'pass' : 'not_run' }
 }
 
 const LOCATOR = /^([A-Za-z0-9_./-]+)(?:::(\w+(?:::\w+)*))?$/
@@ -136,9 +159,9 @@ export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCase
     procedure: original.procedure ?? '', expected: original.expected ?? '', run_command: shownCommand(original),
     check: original.check ?? 'manual', checker: original.checker, timeout_sec: timeout, timeoutShown: timeout, pin: null, pinState: 'idle' }
 }
-/** `timeout`: the first time limit (my effective code case time); the system's first value when unknown. */
+/** `timeout`: the first time limit (the card's ⚙ time per verification); NEW_CASE_TIMEOUT while it is unknown. */
 export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null, timeout: number | null = null): CaseDraft {
-  const first = typeof timeout === 'number' && Number.isSafeInteger(timeout) ? Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, timeout)) : NEW_CASE_TIMEOUT
+  const first = typeof timeout === 'number' && Number.isSafeInteger(timeout) ? caseTimeoutOf(timeout) : NEW_CASE_TIMEOUT
   const ids = new Set(cases.map(c => c.caseId.replace(/-0+(\d)/, '-$1')))
   let n = 1
   while (ids.has(`TC-${n}`)) n++
@@ -154,8 +177,8 @@ export function addedCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft
     procedure: draft.procedure, expected: draft.expected, check: draft.check,
     checker: draft.check === 'manual' ? draft.checker : null, automation_ref: null,
     ...(draft.check === 'code' && draft.run_command ? { run_command: draft.run_command } : {}),
-    // A new code case is saved with its time limit (my effective value, else 5 minutes, unless changed).
-    ...(draft.check === 'code' ? { timeout_sec: draft.timeout_sec } : {}) }]
+    // A new code case carries a time limit of its own only when it was changed; else it runs with the card's ⚙ value.
+    ...(timeoutChanged(draft) ? { timeout_sec: draft.timeout_sec } : {}) }]
 }
 
 /**

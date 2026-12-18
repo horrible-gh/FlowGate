@@ -1,9 +1,10 @@
 // The TS card's runs, case commands, results and writing states as the Inspector shows them: the case retry and manual
 // result entry, the guards of an active or Git-less run, the scenario and report of a TSR-bound card, the writing and
-// review states from the AI activity, the stage 6 summary, the case-review count of the AI tab, and the refresh by events.
+// review states from the AI activity, the stage 6 summary, the case reviews (실시 · 결과), the AI tab without zones, and the refresh by events.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent } from 'vue'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
+import { httpError } from '@testkit/network/httpErrors'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import {
   NO_PIN, cardUi, makeTarget, type CardUi,
@@ -215,15 +216,14 @@ describe('case commands, results and the card runs', () => {
       expect(card.openReason('scenario', true)).toBeNull()
       expect(card.openReason('report', true)).toBe('guard.no_result')
       expect(w.get('[data-test="test-card-scenario-open"]').attributes('disabled')).toBeUndefined()
-      expect(w.get('[data-test="test-spec-open"]').attributes('title')).toBe('아직 표시할 실행 결과가 없습니다')
+      expect(w.find('[data-test="test-spec-open"]').exists()).toBe(false)
       card.writing.value = 'initial'
       await settle(3)
       expect(card.openReason('scenario', true)).toBe('guard.writing')
       expect(card.openReason('report', true)).toBe('guard.writing')
       expect(w.get('[data-test="test-card-scenario-open"]').attributes('title')).toBe('시나리오를 작성하는 중입니다')
-      expect(w.get('[data-test="test-spec-open"]').attributes('title')).toBe('시나리오를 작성하는 중입니다')
       const items = w.findAllComponents(TestCardMenu)[0]!.findAll('[data-test="inspector-menu-item"]')
-      expect(items.map((item) => item.attributes('title'))).toEqual(['시나리오를 작성하는 중입니다', '시나리오를 작성하는 중입니다'])
+      expect(items.map((item) => item.attributes('title'))).toEqual(['시나리오를 작성하는 중입니다'])
       card.writing.value = null
       expect(await card.changeSetting('instruction', 'omit')).toBe(true)
       await settle(3)
@@ -234,12 +234,11 @@ describe('case commands, results and the card runs', () => {
     }
   })
 
-  it('stage 6 keeps the passing case results in the shared list and highlights only briefly after stage 5', async () => {
-    const clock = fakeClock()
+  it('stage 6 keeps the passing case results in the shared list, each one executed and its review result not judged yet', async () => {
     const w = await ui.render()
     const card = ui.contexts.one
     expect(card.presentation.value.stage).toBe(5)
-    expect(w.get('[data-slot="report"]').classes()).toContain('is-focus')
+    expect(w.find('[data-slot="report"]').exists()).toBe(false)
     const result = {
       summary: { overall: 'PASS', counts: { total: 3, pass: 3, fail: 0, blocked: 0, not_run: 0 } },
       cases: ['TC-1', 'TC-2', 'TC-3'].map((id) => ({ case_id: id, status: 'PASS' })),
@@ -249,16 +248,48 @@ describe('case commands, results and the card runs', () => {
     await settle(3)
     expect(card.presentation.value.stage).toBe(6)
     expect(w.find('[data-test="test-card-report-summary"]').exists()).toBe(false)
-    expect(card.scenarioRows.value.map(row => [row.caseId, row.result])).toEqual([
-      ['TC-1', 'pass'], ['TC-2', 'pass'], ['TC-3', 'pass'],
+    expect(card.scenarioRows.value.map(row => [row.caseId, row.result, row.execution, row.reviewResult])).toEqual([
+      ['TC-1', 'pass', 'done', 'not_run'], ['TC-2', 'pass', 'done', 'not_run'], ['TC-3', 'pass', 'done', 'not_run'],
     ])
-    expect(w.get('[data-slot="report"]').classes()).toContain('is-focus')
-    await clock.advance(1800)
+  })
+
+  it('reads execution and review result from the case reviews and records a review result there; a live run holds it', async () => {
+    let reviews: Record<string, unknown>[] = [{ case_id: 'TC-1', execution: 'done', review_result: 'not_run' }, { case_id: 'TC-3', execution: 'broken', review_result: 'not_run' }]
+    apiFake.on('GET /api/v1/documents/:doc/test-spec/case-reviews', () => apiFake.ok({ doc_id: TS_DOC, cases: reviews }))
+    apiFake.on('POST /api/v1/documents/:doc/test-spec/case-reviews', (request) => {
+      const [sent] = (request.body as { results: { case_id: string; result: string; note?: string }[] }).results
+      reviews = reviews.map(row => row.case_id === sent!.case_id ? { ...row, review_result: sent!.result, review_note: sent!.note ?? '', reviewed_by: 'Kim', reviewed_at: '2026-10-11T10:00:00Z' } : row)
+      return apiFake.ok({ doc_id: TS_DOC, cases: reviews })
+    })
+    await ui.render()
+    const card = ui.contexts.one
+    const shown = () => card.scenarioRows.value.map(row => [row.caseId, row.execution, row.reviewResult])
+    expect(shown()).toEqual([['TC-1', 'done', 'not_run'], ['TC-2', 'not_run', 'not_run'], ['TC-3', 'broken', 'not_run']])
+    expect(card.can('caseReview', 'TC-1').enabled).toBe(true)
+    expect(card.can('caseReview', 'TC-9').reason).toBe('guard.no_case')
+    expect(await card.reviewCase('TC-1', 'fail', ' Wrong order ')).toEqual({ ok: true, code: null })
+    expect(bodiesOf('POST', '/case-reviews')).toEqual([{ results: [{ case_id: 'TC-1', result: 'fail', note: 'Wrong order' }] }])
     await settle(3)
-    expect(w.get('[data-slot="report"]').classes()).not.toContain('is-focus')
+    expect(shown()[0]).toEqual(['TC-1', 'done', 'fail'])
+    expect(card.scenarioRows.value[0]).toMatchObject({ reviewNote: 'Wrong order', reviewedBy: 'Kim' })
+
+    server.views.get(TS_DOC)!.active_run = liveRun('run-live')
     await card.reload()
     await settle(3)
-    expect(w.get('[data-slot="report"]').classes()).not.toContain('is-focus')
+    expect(card.can('caseReview', 'TC-1').reason).toBe('reason.run_active')
+    expect(await card.reviewCase('TC-1', 'pass', '')).toEqual({ ok: false, code: null })
+    expect(server.requests('POST', '/case-reviews')).toHaveLength(1)
+  })
+
+  it('a refused review result returns the server code and reads the case reviews again', async () => {
+    apiFake.on('GET /api/v1/documents/:doc/test-spec/case-reviews', () => apiFake.ok({ doc_id: TS_DOC, cases: [] }))
+    apiFake.on('POST /api/v1/documents/:doc/test-spec/case-reviews', httpError(409, { error: 'review_requires_execution' }))
+    await ui.render()
+    const card = ui.contexts.one
+    const reads = () => server.requests('GET', '/case-reviews').length
+    const before = reads()
+    expect(await card.reviewCase('TC-2', 'pass', '')).toEqual({ ok: false, code: 'review_requires_execution' })
+    expect(reads()).toBe(before + 1)
   })
 
   it('review activity after a writer ends releases writing and the settings lock', async () => {
@@ -276,40 +307,11 @@ describe('case commands, results and the card runs', () => {
     expect(card.can('rawSave').reason).toBe('reason.ai_running')
   })
 
-  it('without scenario_pre_approval the AI tab has Write instruction and one Write · Run zone that saves the review count and keeps it', async () => {
-    server.stored.set('gn_a', { review_count: 1, scenario_pre_approval: false })
-    const w = await ui.render('ai')
-    expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'write_run'])
-    expect(w.get('[data-zone="write_run"] .inspector-ai-acc-name').text()).toBe('작성 · 실행')
-    expect(w.find('[data-zone="case_write"]').exists()).toBe(false)
-    const count = w.get('[data-zone="write_run"] [data-test="inspector-run-settings-review_count"]')
-    expect((count.element as HTMLSelectElement).value).toBe('1')
-    await count.setValue('2')
-    await settle(3)
-    const writes = server.requests('PATCH', '/settings').map((request) => request.body as { field: string; value: unknown })
-    expect(writes.map(({ field, value }) => [field, value])).toEqual([['review_count', 2]])
-    expect((count.element as HTMLSelectElement).value).toBe('2')
-    expect(ui.contexts.one.settings.node.value?.fields.review_count.value).toBe(2)
-    expect(ui.contexts.one.settings.node.value?.fields.case_review_count).toBeUndefined()
-    // the saved value is read back from the server stand-in, not kept by this mount
-    expect(server.stored.get('gn_a')).toMatchObject({ review_count: 2 })
-  })
-
-  it('with scenario_pre_approval the AI tab keeps its three zones and saves the case-writing review count independently', async () => {
+  it('the AI tab of a test card has no zones of its own, even with scenario_pre_approval', async () => {
     server.stored.set('gn_a', { case_review_count: 1, scenario_pre_approval: true })
     const w = await ui.render('ai')
-    expect(w.findAll('[data-test="ai-acc"]').map((zone) => zone.attributes('data-zone'))).toEqual(['brief', 'case_write', 'test_run'])
-    await w.get('[data-test="ai-acc"][data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click')
-    await settle(3)
-    const count = w.get('[data-test="ai-zone-review-count"][data-zone="case_write"] select')
-    expect((count.element as HTMLSelectElement).value).toBe('1')
-    expect(count.findAll('option').map((option) => option.attributes('value'))).toEqual(['0', '1', '2'])
-    await count.setValue('2')
-    await settle(3)
-    const writes = server.requests('PATCH', '/settings').map((request) => request.body as { field: string; value: unknown })
-    expect(writes.map(({ field, value }) => [field, value])).toEqual([['case_review_count', 2]])
-    expect((count.element as HTMLSelectElement).value).toBe('2')
-    expect(ui.contexts.one.settings.node.value?.fields.review_count.value).toBe(0)
+    expect(w.find('[data-test="ai-acc"]').exists()).toBe(false)
+    expect(w.find('[data-zone="case_write"]').exists()).toBe(false)
   })
 
   it.each(['TC-1', 'TC-3'])('records every human result for %s without Git integration, but keeps run disabled', async (caseId) => {

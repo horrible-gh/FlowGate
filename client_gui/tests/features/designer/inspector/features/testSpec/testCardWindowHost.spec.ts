@@ -41,7 +41,7 @@ async function render() {
   await settle(2)
   return mounted
 }
-const reportWindow = () => document.body.querySelector('[data-test="report-window"]')?.closest('.ui-modeless-panel') ?? null
+const scenarioWindow = () => document.body.querySelector('[data-test="scenario-window"]')?.closest('.ui-modeless-panel') ?? null
 
 afterEach(() => {
   wrapper?.unmount()
@@ -55,31 +55,31 @@ describe('test card windows stay open whatever is selected', () => {
     docTestCardServer(['instruction'], ['TC-1'])
     selected.value = makeTarget()
     await render()
-    expect(context!.openWindow('report')).toBe(true)
-    await waitUntil(() => reportWindow() !== null)
+    expect(context!.openWindow('scenario')).toBe(true)
+    await waitUntil(() => scenarioWindow() !== null)
     expect([...testCardWindowCards.keys()]).toEqual([testCardSessionKey(makeTarget())])
     const card = context!
 
     selected.value = null
     await settle(2)
     expect(document.body.querySelector('[data-test="selected-card"]')).toBeNull()
-    expect(reportWindow()).not.toBeNull()
+    expect(scenarioWindow()).not.toBeNull()
     // The card's session stays live for its window: its commands still see the card it was opened for.
     expect(card.target.value?.nodeId).toBe('gn_a')
-    expect(card.can('run').reason).not.toBe('reason.busy')
+    expect(card.canOpen('scenario')).toBe(true)
 
     selected.value = makeTarget({ nodeId: 'gn_b', cardDocuments: [] })
     await settle(2)
-    expect(reportWindow()).not.toBeNull()
+    expect(scenarioWindow()).not.toBeNull()
 
-    reportWindow()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    scenarioWindow()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await settle(2)
-    expect(reportWindow()).not.toBeNull()
+    expect(scenarioWindow()).not.toBeNull()
 
-    reportWindow()!.querySelector<HTMLButtonElement>('[data-modeless-action="close"]')!.click()
+    scenarioWindow()!.querySelector<HTMLButtonElement>('[data-modeless-action="close"]')!.click()
     await settle(2)
-    expect(reportWindow()).toBeNull()
-    expect(card.windows.report.open).toBe(false)
+    expect(scenarioWindow()).toBeNull()
+    expect(card.windows.scenario.open).toBe(false)
     expect(testCardWindowCards.size).toBe(0)
   })
 
@@ -87,13 +87,13 @@ describe('test card windows stay open whatever is selected', () => {
     docTestCardServer(['instruction'], ['TC-1'])
     selected.value = makeTarget()
     await render()
-    context!.openWindow('report')
-    await waitUntil(() => reportWindow() !== null)
+    context!.openWindow('scenario')
+    await waitUntil(() => scenarioWindow() !== null)
     const again = makeTarget({ title: '다시 고른 카드' })
     selected.value = again
     await settle(2)
     expect(testCardWindowCards.get(testCardSessionKey(again))).toBe(again)
-    expect(reportWindow()).not.toBeNull()
+    expect(scenarioWindow()).not.toBeNull()
     expect(context!.target.value?.title).toBe('다시 고른 카드')
   })
 })

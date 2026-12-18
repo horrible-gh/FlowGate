@@ -51,11 +51,14 @@ const SETTING_ROWS: readonly (readonly [string, unknown, readonly unknown[] | nu
 
 function settingsRaw(server: TestCardSessionServer, flow: string, key: string): Record<string, unknown> {
   const values = server.stored.get(key) ?? {}
+  // a copy: the rows a test's stored values add below never stay on SETTING_ROWS for the next read.
   const rows: (readonly [string, unknown, readonly unknown[] | null])[] = values.case_review_count === undefined
-    ? SETTING_ROWS
+    ? [...SETTING_ROWS]
     : [...SETTING_ROWS, ['case_review_count', 1, [0, 1, 2]]]
   // the zones of the AI tab follow `scenario_pre_approval`; left out of the stored values, the field is not sent.
   if (values.scenario_pre_approval !== undefined) rows.push(['scenario_pre_approval', values.scenario_pre_approval, null])
+  // the card's ⚙ time per verification (a new case's first time limit), sent only when a test stores it.
+  if (values.verify_run_sec !== undefined) rows.push(['verify_run_sec', values.verify_run_sec, null])
   return {
     flow_id: flow,
     node_key: key,
@@ -149,5 +152,7 @@ export function testCardSessionServer(): TestCardSessionServer {
   })
   apiFake.on('POST /api/v1/documents/:doc/test-spec/cases/:case/run', (request) => take('retry', request) ?? apiFake.ok({ run_id: 'retry', status: 'running' }))
   apiFake.on('POST /api/v1/documents/test-results', (request) => take('enter', request) ?? apiFake.ok({ ok: true }))
+  // the case reviews of a scenario none was judged in yet (a test answers its own reviews on the same route).
+  apiFake.on('GET /api/v1/documents/:doc/test-spec/case-reviews', (request) => apiFake.ok({ doc_id: segment(request, 4), revision_no: 4, run_id: null, cases: [] }))
   return server
 }

@@ -8,6 +8,14 @@ import { prepareShell } from '@testkit/seed/features/designer/shell/shellScreenS
 import { basePrefs, defaults } from '@testkit/seed/features/settings/cardManage'
 import { settle } from '@testkit/time/settle'
 
+/** A test card's settings: the work card's, without the maximum verification count and the review fields it does not have. */
+function testCardRaw() {
+  const raw = settingsRaw('run')
+  raw.card_kind = 'test'
+  for (const name of ['verify_max_runs', 'review_basis', 'after_review_exhausted']) delete raw.fields[name]
+  return raw
+}
+
 const body = () => new DOMWrapper(document.body)
 const windowSelector = '[data-test="card-manage-window"]'
 const defaultsPath = '/api/v1/me/card-run-defaults'
@@ -66,7 +74,7 @@ describe('card management in the Designer shell', () => {
     })
     apiFake.on('GET /api/v1/flows/p.ui.0002/canvas', apiFake.ok(canvas))
     apiFake.on('GET /api/v1/flows/p.ui.0002/runs/current', apiFake.ok({ ok: true, run: null }))
-    const card = aiTabServer(settingsRaw(kind))
+    const card = aiTabServer(kind === 'test' ? testCardRaw() : settingsRaw(kind))
     const shell = await mountDesignerShell()
     await activateCanvas(shell)
     await shell.get('[data-test="designer-canvas-node"][data-node-id="gn_task"]').trigger('click')

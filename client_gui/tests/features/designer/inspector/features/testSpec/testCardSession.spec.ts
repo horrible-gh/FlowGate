@@ -13,7 +13,7 @@ import {
 import {
   OTHER_TS_DOC, testCardSessionServer, type TestCardSessionServer,
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionServer'
-import { liveRun, runRow, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { liveRun, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
 import { settle } from '@testkit/time/settle'
 import type { VueWrapper } from '@vue/test-utils'
 
@@ -31,24 +31,14 @@ beforeEach(() => {
 })
 
 describe('the shared test card session', () => {
-  it('opens an existing report without run records and keeps completion blocked, with no sentence outside the lines', async () => {
+  it('opens an existing report without run records and keeps completion blocked; the tab draws no report line', async () => {
     server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: TSR_DOC }))
     const w = await ui.render()
     expect(ui.contexts.one.canOpen('report')).toBe(true)
-    expect(w.get('[data-test="test-spec-open"]').attributes('disabled')).toBeUndefined()
+    expect(w.find('[data-slot="report"]').exists()).toBe(false)
+    expect(w.find('[data-test="test-spec-open"]').exists()).toBe(false)
     expect(outsideLines(w)).toHaveLength(0)
     expect(ui.contexts.one.presentation.value.canFollow).toBe(false)
-  })
-
-  it("a run that failed to prepare is only the report line's red prepare-failed chip: no sentence outside the lines, ▶ stays on", async () => {
-    const failed = runRow('tr_2', { status: 'failed', overall: null, prepare_refused: { error: 'worktree_prepare_failed' }, created_at: '2026-10-09T11:00:00Z' })
-    server.views.set(TS_DOC, tsDocument({ last_execution: failed, run_history: [failed, runRow('tr_1')] }))
-    const w = await ui.render()
-    const chip = w.get('[data-test="test-spec-state"]')
-    expect(chip.attributes('data-state')).toBe('prepare_failed')
-    expect(chip.text()).toBe('준비 실패')
-    expect(outsideLines(w)).toHaveLength(0)
-    expect(w.get('[data-test="test-spec-run"]').attributes('disabled')).toBeUndefined()
   })
 
   it('uses the bound report even when the test read has not found a report', async () => {
@@ -90,11 +80,11 @@ describe('the shared test card session', () => {
     expect(server.requests('GET', '/test-document')).toHaveLength(1)
     expect(server.requests('GET', '/test-document')[0]!.path).toContain(TS_DOC)
     expect(server.requests('GET', '/settings')).toHaveLength(1)
-    expect(w.findAll('[data-slot]')).toHaveLength(3)
+    expect(w.findAll('[data-slot]').map((line) => line.attributes('data-slot'))).toEqual(['brief', 'scenario'])
     expect(w.find('[data-test="test-spec-details"]').exists()).toBe(false)
     expect(w.get('[data-test="test-card-header-state"]').text()).toBe('확인 필요 3')
     expect(w.get('[data-test="settings-instruction-switch"]').attributes('role')).toBe('switch')
-    expect(w.findAll('[data-test="inspector-menu-item"]')).toHaveLength(2)
+    expect(w.findAll('[data-test="inspector-menu-item"]')).toHaveLength(1)
   })
 
   it('a card stopped for a person shows the intervention chip in its header, never the test stage', async () => {
@@ -180,16 +170,17 @@ describe('the shared test card session', () => {
     expect(w.get('[data-test="test-card-header-state"]').attributes('data-stage')).toBe('4')
   })
 
-  it('starts before any report exists using the scenario TS and cancels the test run id', async () => {
+  it('starts before any report exists using the scenario TS and cancels the test run id; the tab has no ▶ / ■', async () => {
     server.views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
     const w = await ui.render()
     const card = ui.contexts.one
     expect(outsideLines(w)).toHaveLength(0)
-    expect(w.get('[data-test="test-spec-run"]').attributes('disabled')).toBeUndefined()
+    expect(w.find('[data-test="test-spec-run"]').exists()).toBe(false)
+    expect(card.can('run').enabled).toBe(true)
     // the start is held until the server answers; the run is not live before that
     const gate = apiFake.hold()
     server.next('run', gate.reply)
-    await w.get('[data-test="test-spec-run"]').trigger('click')
+    const started = card.run()
     await settle(3)
     expect(await card.run()).toBe(false)
     expect(server.requests('POST', '/test-spec/runs')).toHaveLength(1)
@@ -197,14 +188,13 @@ describe('the shared test card session', () => {
     const current = server.views.get(TS_DOC)!
     current.active_run = liveRun('run-live')
     gate.release(apiFake.ok({ run_id: 'run-live', status: 'running' }))
+    expect(await started).toBe(true)
     await card.reload()
     await settle(3)
-    await w.get('[data-test="test-spec-cancel"]').trigger('click')
+    expect(await card.cancel()).toBe(true)
     await settle(3)
     expect(server.requests('POST', '/cancel')[0]!.path).toContain('/run-live/cancel')
-    expect(w.get('[data-test="test-spec-cancel"]').attributes('disabled')).toBeDefined()
-    // the reason is the button's tooltip; no reason line under the report.
-    expect(w.get('[data-test="test-spec-cancel"]').attributes('title')).toBe('취소를 처리하는 중입니다.')
+    expect(w.find('[data-test="test-spec-cancel"]').exists()).toBe(false)
     expect(w.find('[data-test="test-spec-reason"]').exists()).toBe(false)
   })
 

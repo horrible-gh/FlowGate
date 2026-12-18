@@ -82,23 +82,28 @@ function shown(panel: HTMLElement): string {
   return [panel.textContent ?? '', ...titles, ...labels].join('\n')
 }
 
+/** Each row: its case, the recorded result the server holds, and the 실시 the list draws from it (or the live run's mark). */
 const results = (panel: HTMLElement) => qa(panel, 'test-scenario-row').map(row => [
-  row.getAttribute('data-case'), text(q(row, 'test-scenario-result')),
+  row.getAttribute('data-case'), row.getAttribute('data-result'), text(q(row, 'test-scenario-execution')),
 ])
 const tally = (panel: HTMLElement, word: string) => text(q(panel, `test-scenario-tally-${word}`))
+const RECORDED = [['C-1', 'pass', '실시'], ['C-2', 'fail', '실시']]
 
 describe('test report in the document window: the record decides the verdict', () => {
-  it('shows the shared scenario list with recorded results, remarks, evidence counts and overall comment', async () => {
+  it('shows the shared scenario list with recorded results, evidence counts and overall comment; the review result waits for the review', async () => {
     const panel = await open(REPORT)
     expect(q(panel, 'test-report-panel')).not.toBeNull()
     expect(text(q(panel, 'test-scenario-tally'))).toContain('2 케이스')
-    expect(['pass', 'fail', 'skip', 'not_run'].map(word => tally(panel, word))).toEqual(['합격 1', '불합격 1', '스킵 0', '미실시 0'])
-    expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '불합격']])
+    expect(['pass', 'fail', 'not_run'].map(word => tally(panel, word))).toEqual(['합격 0', '불합격 0', '미실시 2'])
+    expect(q(panel, 'test-scenario-tally-skipped')).toBeNull()
+    expect(q(panel, 'test-scenario-tally-broken')).toBeNull()
+    expect(results(panel)).toEqual(RECORDED)
     const rows = qa(panel, 'test-scenario-row')
     expect(rows.map(row => text(row.querySelector('.tsl-title')))).toEqual(['올바른 비밀번호', '잠긴 계정'])
-    expect(q(rows[0], 'test-scenario-result')!.getAttribute('title')).toBe('runner')
+    expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['미실시', '미실시'])
+    expect(q(rows[0], 'test-scenario-execution')!.getAttribute('title')).toBe('runner')
     expect(q(rows[0], 'test-scenario-evidence')!.getAttribute('title')).toBe('증거 파일 2')
-    expect(q(rows[1], 'test-scenario-remarks')!.getAttribute('title')).toBe('열린 지적 1')
+    expect(q(panel, 'test-scenario-remarks')).toBeNull()
     expect(text(q(panel, 'test-scenario-comment'))).toContain('두 케이스를 확인했습니다.')
     expect(panel.textContent).not.toContain('run-1')
     expect(q(panel, 'test-report-panel')!.querySelectorAll('button, a')).toHaveLength(0)
@@ -109,13 +114,13 @@ describe('test report in the document window: the record decides the verdict', (
     const panel = await open(REPORT, 'edit')
     expect(q(panel, 'document-window-textarea')).toBeNull()
     expect(q(panel, 'document-window-save')).toBeNull()
-    expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '불합격']])
+    expect(results(panel)).toEqual(RECORDED)
     expect(store.saves()).toEqual([])
     expect(store.files.get(REPORT)).toBe(REPORT_FILE)
     closeDocumentWindow(REPORT)
     await settle(3)
     const again = await open(REPORT)
-    expect(results(again)).toEqual([['C-1', '합격'], ['C-2', '불합격']])
+    expect(results(again)).toEqual(RECORDED)
     expect(reportRoute.requests.every((request) => request.path.includes(REPORT))).toBe(true)
     expect(store.saves()).toEqual([])
   })
@@ -125,8 +130,8 @@ describe('test report in the document window: the record decides the verdict', (
     expect(edited).not.toBe(REPORT_FILE)
     store.files.set(REPORT, edited)
     const panel = await open(REPORT)
-    await waitUntil(() => expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '불합격']]))
-    expect(tally(panel, 'fail')).toBe('불합격 1')
+    await waitUntil(() => expect(results(panel)).toEqual(RECORDED))
+    expect(tally(panel, 'not_run')).toBe('미실시 2')
     expect(store.saves()).toEqual([])
   })
 
@@ -137,9 +142,9 @@ describe('test report in the document window: the record decides the verdict', (
       scenario_report: scenarioReport(),
     })))
     const panel = await open(REPORT)
-    expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '불합격']])
+    expect(results(panel)).toEqual(RECORDED)
     expect(panel.querySelector('[data-key="test.stale"]')!.getAttribute('title')).toBe('지금 소스와 다른 결과입니다')
-    expect(tally(panel, 'fail')).toBe('불합격 1')
+    expect(tally(panel, 'not_run')).toBe('미실시 2')
   })
 
   it('a live run shows the reported case and marks the pending case running, whatever the text says', async () => {
@@ -151,7 +156,7 @@ describe('test report in the document window: the record decides the verdict', (
       scenario_report: scenarioReport('fail', 'not_run', null),
     })))
     const panel = await open(REPORT)
-    expect(results(panel)).toEqual([['C-1', '불합격'], ['C-2', '실행 중']])
+    expect(results(panel)).toEqual([['C-1', 'fail', '실시'], ['C-2', 'not_run', '실행 중']])
     expect(panel.querySelector('[data-key="test.running"]')!.getAttribute('title')).toBe('실행 중 1/2')
     expect(q(panel, 'test-scenario-comment')).toBeNull()
   })
@@ -160,7 +165,7 @@ describe('test report in the document window: the record decides the verdict', (
     const edited = `${REPORT_FILE}\n검수 메모: 잠긴 계정은 수동으로 다시 확인했다.\n`
     store.files.set(REPORT, edited)
     const panel = await open(REPORT)
-    expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '불합격']])
+    expect(results(panel)).toEqual(RECORDED)
     expect(q(panel, 'md-viewer')).toBeNull()
     expect(panel.textContent).not.toContain('검수 메모:')
     expect(store.files.get(REPORT)).toBe(edited)
@@ -175,8 +180,8 @@ describe('test report in the document window: the record decides the verdict', (
     store.files.set(REPORT, REPORT_PASS_FILE)
     answers.set(REPORT, () => apiFake.ok(reportAnswer({ report: passReport, scenario_report: scenarioReport('pass', 'pass') })))
     const panel = await open(REPORT)
-    expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '합격']])
-    expect(tally(panel, 'pass')).toBe('합격 2')
+    expect(results(panel)).toEqual([['C-1', 'pass', '실시'], ['C-2', 'pass', '실시']])
+    expect(tally(panel, 'not_run')).toBe('미실시 2')
 
     store.files.set(REPORT, REPORT_PENDING_FILE)
     answers.set(REPORT, () => apiFake.ok(reportAnswer({
@@ -186,15 +191,15 @@ describe('test report in the document window: the record decides the verdict', (
       scenario_report: scenarioReport('not_run', 'not_run', null),
     })))
     await period()
-    await waitUntil(() => expect(results(panel)).toEqual([['C-1', '실행 중'], ['C-2', '실행 중']]))
+    await waitUntil(() => expect(results(panel)).toEqual([['C-1', 'not_run', '실행 중'], ['C-2', 'not_run', '실행 중']]))
     expect(panel.querySelector('[data-key="test.running"]')!.textContent).toBe('⋯0/2')
     expect(tally(panel, 'pass')).toBe('합격 0')
 
     store.files.set(REPORT, REPORT_FILE)
     answers.set(REPORT, () => apiFake.ok(reportAnswer({ scenario_report: scenarioReport() })))
     await period()
-    await waitUntil(() => expect(results(panel)).toEqual([['C-1', '합격'], ['C-2', '불합격']]))
+    await waitUntil(() => expect(results(panel)).toEqual(RECORDED))
     expect(panel.querySelector('[data-key="test.running"]')).toBeNull()
-    expect(tally(panel, 'fail')).toBe('불합격 1')
+    expect(tally(panel, 'not_run')).toBe('미실시 2')
   })
 })
