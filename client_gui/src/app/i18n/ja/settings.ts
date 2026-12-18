@@ -192,14 +192,12 @@ export default {
     },
     rows: {
       agent_api_base: 'AI の接続先',
-      operator_api_base: 'カード自動実行用の接続先',
       query_log: 'リクエストごとのクエリ数ログ',
       request_cache: 'リクエストキャッシュ',
       db_log: 'SQL ログ',
     },
     hints: {
       agent_api_base: '空にするとこのサーバーのアドレス。',
-      operator_api_base: '空にするとユーザーが最後に接続したアドレス。',
       request_cache: '問題を追跡するときだけオフにします',
     },
   },

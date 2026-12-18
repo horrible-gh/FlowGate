@@ -59,8 +59,8 @@
 
 <script setup lang="ts">
 // System › Server › Connection. Where the server listens — port, bind address, server ID, read when it
-// starts, so tagged Restart required (StartupSettingRows, /system/startup-settings) — and the two addresses an AI
-// is told to reach FlowGate at, which apply at once (/system/runtime-settings). The diagnostic logs that
+// starts, so tagged Restart required (StartupSettingRows, /system/startup-settings) — and the address an AI
+// is told to reach FlowGate at, which applies at once (/system/runtime-settings). The diagnostic logs that
 // shared the former Connection · Log screen moved to Log · Diagnostics (SystemLogsSettingsView).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -79,7 +79,7 @@ import { useAutoSettings } from '../components/useAutoSettings'
 import { getRuntimeSettings, saveRuntimeSettings, type RuntimeItem, type RuntimeValue } from '../systemRuntimeApi'
 
 const SERVER = ['port', 'bind_host', 'node_id'] as const
-const ADDRESSES = ['agent_api_base', 'operator_api_base'] as const
+const ADDRESSES = ['agent_api_base'] as const
 const ORIGIN = /^https?:\/\/(\[[0-9A-Fa-f:.]+\]|[^/\s:@?#[\]]+)(:\d{1,5})?\/?$/
 
 const { t } = useI18n()
