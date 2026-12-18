@@ -4,6 +4,8 @@
        does (the `retry` event). Without a message the Frame's common wording is used.
        `loading`: draws nothing at all (no spinner, no wording, no reserved space) -- the section
        stays blank until the data arrives, so a short read never takes over the Inspector body.
+       `error`: one red-framed line right under the section's own top row (F197 design 3): the
+       common title and the caller's reason on the left, [Retry] at the right end.
        `disabled`: the item exists but its operation is not connected yet
        (shown as an inactive state, never removed and never a working-looking button). -->
   <div v-if="state !== 'loading'" class="inspector-pane-state" data-test="inspector-pane-state" :data-state="state">
@@ -12,13 +14,22 @@
       <span class="inspector-pane-disabled-mark" aria-hidden="true">⊘</span>
       <span>{{ message ?? t('gui.designer.inspector.pane.disabled') }}</span>
     </p>
-    <ErrorState v-else compact :title="t('gui.designer.inspector.pane.error')" :message="message">
-      <template v-if="retryable" #action>
-        <Button size="sm" variant="secondary" data-test="inspector-pane-retry" @click="emit('retry')">
-          {{ t('gui.designer.inspector.pane.retry') }}
-        </Button>
-      </template>
-    </ErrorState>
+    <div v-else class="inspector-pane-error" role="alert">
+      <p class="inspector-pane-error-text">
+        <span class="inspector-pane-error-title">{{ t('gui.designer.inspector.pane.error') }}</span>
+        <span v-if="message" class="inspector-pane-error-reason">{{ message }}</span>
+      </p>
+      <Button
+        v-if="retryable"
+        class="inspector-pane-error-retry"
+        size="sm"
+        variant="secondary"
+        data-test="inspector-pane-retry"
+        @click="emit('retry')"
+      >
+        {{ t('gui.designer.inspector.pane.retry') }}
+      </Button>
+    </div>
   </div>
 </template>
 
@@ -26,13 +37,12 @@
 import { useI18n } from 'vue-i18n'
 import Button from '../ui/Button.vue'
 import EmptyState from '../ui/EmptyState.vue'
-import ErrorState from '../ui/ErrorState.vue'
 
 withDefaults(
   defineProps<{
     /** `loading` renders nothing. */
     state: 'empty' | 'loading' | 'error' | 'disabled'
-    /** Shown instead of the common wording (error: shown under the common title; unused while loading). */
+    /** Shown instead of the common wording (error: shown after the common title; unused while loading). */
     message?: string
     /** Error only: offer a retry button. */
     retryable?: boolean
@@ -48,6 +58,49 @@ const { t } = useI18n()
 <style scoped>
 .inspector-pane-state {
   min-width: 0;
+}
+
+/* F197 design 3: a single red-framed line, the wording on the left and [Retry] at the right end. */
+.inspector-pane-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid #71313d;
+  border-radius: 6px;
+  background: #2a1419;
+  color: #ff9eae;
+  font-size: 12px;
+}
+
+.inspector-pane-error-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.inspector-pane-error-reason {
+  min-width: 0;
+  color: var(--fg2-muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.inspector-pane-error .inspector-pane-error-retry {
+  flex: none;
+  height: auto;
+  padding: 2px 8px;
+  border: 1px solid #2c4560;
+  border-radius: 4px;
+  background: #14243a;
+  color: #d6e0ec;
+  font-size: 11.5px;
+  font-weight: 400;
 }
 
 /* v7 `.empty` box, dimmed: a dashed frame with one line that says the operation is not available. */
