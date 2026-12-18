@@ -69,8 +69,9 @@ export type CardSettingsField =
 /** The fields of each kind, in v7 order. */
 export const CARD_SETTINGS_FIELDS: Readonly<Record<'run' | 'test' | 'plan', readonly CardSettingsField[]>> = {
   run: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'],
-  // a test card's are a work card's (server TEST fields), without the maximum verification count.
-  test: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_run_sec', 'result_cause', 'follow_scope'],
+  // a test card's are a work card's (server TEST fields), without the maximum verification count; its review AI ⚙ holds
+  // the same review basis and what follows an exhausted review count.
+  test: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_run_sec', 'review_basis', 'after_review_exhausted', 'result_cause', 'follow_scope'],
   plan: ['pre_instruction_auto', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'review_basis', 'after_review_exhausted'],
 }
 

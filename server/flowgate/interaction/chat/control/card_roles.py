@@ -73,6 +73,8 @@ SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it pas
                 "A TS card has no verify_max_runs: its restart bounds the self-check returns to its execution AI, its "
                 "time_limit_sec is the execution AI's whole request and its verify_run_sec one case run when the case has "
                 "no timeout_sec of its own (a case's own timeout_sec wins). Times are clamped to their range. "
+                "review_basis (type | last) and after_review_exhausted (continue: approve unreviewed and go on | stop) "
+                "are the review AI's two choices, strings, a work and a TS card's alike (default type / continue). "
                 "null in a change takes the default back; a time or restart / verify_max_runs null writes the "
                 "user's own current default (my settings), else the system's, again (source default). A new card has the "
                 "user's own count defaults too. Their source: default = copied from a default, card = chosen here.")

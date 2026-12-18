@@ -138,6 +138,7 @@ _ROLE_VALUE = {
 _ROLES_OBJECT = {"type": "object", "additionalProperties": False,
                  "properties": {role: _ROLE_VALUE for role in card_roles.ROLES}}
 _SETTING_INT = {"type": ["integer", "null"]}
+_SETTING_TEXT = {"type": ["string", "null"]}
 _SETTINGS_OBJECT = {
     "type": "object", "additionalProperties": False,
     "properties": {
@@ -147,6 +148,8 @@ _SETTINGS_OBJECT = {
         "verify_max_runs": {**_SETTING_INT, "description": "Verifications the card may use: a whole number of 1 or more "
                                                            "(presets 3, 5, 10); a new card has the user's own default (else 10) (not TS)."},
         "verify_run_sec": {**_SETTING_INT, "description": "Seconds per verification (TS: one case run without its own timeout_sec): 60..1800; a new card has the user's own default (else 300); clamped."},
+        "review_basis": {**_SETTING_TEXT, "description": "The review AI's basis: type (the document type's requirements, default) or last (the last rejection only)."},
+        "after_review_exhausted": {**_SETTING_TEXT, "description": "When the review count runs out: continue (approve unreviewed and go on, default) or stop."},
     },
     "description": "The card's run settings (null takes the default back; a time, restart or verify_max_runs "
                    "takes the user's own current default again); get_card_roles lists each one's choices. A time or count "
@@ -215,7 +218,7 @@ SET_ROLES_DESCRIPTION = (
     "roles: {role: {kind: assigned, provider_id: <an id from get_card_roles options>} or {kind: not_used}}; "
     "from_group: an AI group id (get_ai_options role_groups) whose role profile fills the roles — only when the user "
     "names that group (roles sent with it win); "
-    "settings: {review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec} (a value from its get_card_roles `choices` or seconds range, null = default (a time or count: the user's own default again); verify_* also take any whole number in their range; a TS "
+    "settings: {review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec, review_basis, after_review_exhausted} (a value from its get_card_roles `choices` or seconds range, null = default (a time or count: the user's own default again); verify_* also take any whole number in their range; a TS "
     "card has all but verify_max_runs) — roles, settings or both; "
     "expected_settings_version (and expected_context) from get_card_roles. All or nothing. Refusals: 403 "
     "chat_edit_mode_required / chat_card_not_owned, 422 role_not_applicable / ai_not_selectable (another user's or a "
@@ -438,9 +441,10 @@ def contract_roles(api_base, raw_token):
         "The instruction / execution / review AI of a work card this chat placed (any mode): each role's state and",
         "selection, settings_version and context (send them back with a change), locked, and `options` (the AIs",
         "you may pick: id, name, kind). Other cards: 403 chat_card_not_owned (lists the node_keys this chat placed).",
-        "`settings`: the card's review_count / restart / time_limit_sec / verify_max_runs / verify_run_sec, each with value, default and choices (a time or count also with source: default = copied from a default, card = chosen for this card).",
+        "`settings`: the card's review_count / restart / time_limit_sec / verify_max_runs / verify_run_sec / review_basis / after_review_exhausted, each with value, default and choices (a time or count also with source: default = copied from a default, card = chosen for this card).",
         "A TS card shows review_count / restart / time_limit_sec / verify_run_sec (one case run without a timeout_sec",
-        "of its own), each with value, default and choices.",
+        "of its own) / review_basis / after_review_exhausted (its review AI's, as a work card's), each with value,",
+        "default and choices.",
         "",
         f"PATCH {base}/api/v2/chat/flows/{{flow_id}}/nodes/{{node_key}}/roles",
         f"Authorization: Bearer {raw_token}",
@@ -453,7 +457,7 @@ def contract_roles(api_base, raw_token):
         '{"from_group": "<role_groups ai_group_id>", "expected_settings_version": <from GET>} applies that AI',
         "group's role profile to the card: only when the user names the group (roles sent with it win).",
         '{"settings": {"review_count": 2}, "expected_settings_version": <from GET>} changes the run settings',
-        "(review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec; a value from its `choices` or seconds range, null = default (a time or count: your own default again); with or without roles, one",
+        "(review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec, review_basis, after_review_exhausted; a value from its `choices` or seconds range, null = default (a time or count: your own default again); with or without roles, one",
         "save). 422 setting_not_applicable (a TS card has no verify_max_runs) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",

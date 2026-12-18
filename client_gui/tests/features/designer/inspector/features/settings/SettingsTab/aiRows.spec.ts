@@ -91,8 +91,6 @@ describe('SettingsTab AI rows', () => {
 
   it.each([false, true])('draws a test card as a work card: the same four rows and gears, no zones (scenario_pre_approval %s)', async (preApproval) => {
     const raw = aiTabRaw('test')
-    delete raw.fields.review_basis
-    delete raw.fields.after_review_exhausted
     raw.fields.verify_run_sec = aiTabField('verify_run_sec', 300, 300, null, false)
     raw.fields.verify_max_runs = aiTabField('verify_max_runs', 10, 10, [1, 2, 3, 5, 10], false)
     if (preApproval) raw.fields.scenario_pre_approval = { value: true, stored: true, default: false, choices: null }
@@ -101,12 +99,33 @@ describe('SettingsTab AI rows', () => {
     expect(wrapper.find('[data-zone]').exists()).toBe(false)
     expect(wrapper.findAll('[data-role]').map(roleOf)).toEqual(['instruction', 'execution', 'review'])
     expect(aiRowLabels(wrapper)).toEqual(['지시 AI', '실행 AI', '검수 AI', '결과 검수'])
-    expect(wrapper.findAll('[data-test="inspector-ai-gear"]').map((gear) => gear.attributes('data-gear'))).toEqual(['instruction', 'execution'])
+    expect(wrapper.findAll('[data-test="inspector-ai-gear"]').map((gear) => gear.attributes('data-gear'))).toEqual(['instruction', 'execution', 'review'])
     expect(aiRowLabels(await openAiGear(wrapper, 'instruction'))).toEqual(['지시서 검수 AI', '지시서 검수 횟수'])
+    // the review AI ⚙ is a work card's: the review basis and what follows an exhausted review count (off: no review)
+    expect(aiRowLabels(await openAiGear(wrapper, 'review'))).toEqual(['검수 기준', '검수 횟수 소진 시'])
+    expect(wrapper.get('[data-test="inspector-run-settings-after_review_exhausted"]').attributes('disabled')).toBeDefined()
     const execution = await openAiGear(wrapper, 'execution')
     expect(execution.get('.inspector-ai-pop-title span').text()).toBe('실행 AI · 고급')
     expect(aiRowLabels(execution)).toEqual(['재시작', '전체 시간', '셀프체크 1회'])
     expect(execution.find('[data-test="inspector-run-settings-verify_max_runs"]').exists()).toBe(false)
+    expect(server.writes()).toHaveLength(0)
+  })
+
+  it.each([
+    ['not used', 'not_used', 1, true],
+    ['assigned with a review count of 0', 'assigned', 0, true],
+    ['assigned with a review count of 1', 'assigned', 1, false],
+  ] as const)('closes both review ⚙ settings of a test card as a work card does: review AI %s', async (_case, review, count, closed) => {
+    const raw = aiTabRaw('test')
+    raw.fields.review_count!.value = count
+    raw.ai_roles!.roles.review = review === 'assigned'
+      ? { selected: { kind: 'assigned', provider_id: 'a' }, state: 'assigned_ok', outcome: 'ai', display_name: 'None', provider_id: 'a', legacy_flag: false, source: 'card_explicit' }
+      : { selected: { kind: 'not_used' }, state: 'not_used', outcome: 'no_review', legacy_flag: false, source: 'card_explicit' }
+    const { wrapper, server } = await mountAiTab({ kind: 'test', raw })
+    const gear = await openAiGear(wrapper, 'review')
+    for (const field of ['review_basis', 'after_review_exhausted']) {
+      expect(gear.get(`[data-test="inspector-run-settings-${field}"]`).attributes('disabled') !== undefined, field).toBe(closed)
+    }
     expect(server.writes()).toHaveLength(0)
   })
 

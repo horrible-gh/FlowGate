@@ -244,7 +244,9 @@ _FIELDS = {
     ),
     TEST: (
         # the roles and numbers of a work card: its execution AI runs the cases itself (``test_cycle``)
-        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, VERIFY_RUN_SEC,
+        # and its review AI ⚙: the review basis and what follows an exhausted review count, as a work card's
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
+        VERIFY_RUN_SEC,
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
