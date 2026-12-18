@@ -60,12 +60,12 @@ CASE_RESULTS = ("not_run", "pass", "fail", "skip")
 _RESULT_BY_STATUS = {"NOT_RUN": "not_run", "PASS": "pass", "FAIL": "fail", "BLOCKED": "skip"}
 _STATUS_BY_RESULT = {value: key for key, value in _RESULT_BY_STATUS.items()}
 RESULT_ACTOR_KINDS = ("ai", "human")
-# The two values of a case. ``execution`` (실시) is what was done with it: ``not_run`` (미실시), ``done`` (실시: its check
-# ran to the end, whatever it showed), ``broken`` (불량: it could not run or broke off) or ``skipped`` (안함: left out on
+# The two values of a case. ``execution`` is what was done with it: ``not_run``, ``done`` (its check
+# ran to the end, whatever it showed), ``broken`` (it could not run or broke off) or ``skipped`` (left out on
 # purpose, with its skip reason). The execution AI and the server's case run write it through the stored verdict column:
 # PASS / FAIL read as done, BLOCKED with a skip reason as skipped, BLOCKED without one as broken, NOT_RUN as not_run.
-# ``review_result`` (결과) is the review AI's judgement of the case: ``not_run`` (미실시), ``pass`` (합격) or ``fail``
-# (불합격), with its note (지적). A case stored before it, and a case run again since, reads not_run.
+# ``review_result`` is the review AI's judgement of the case: ``not_run``, ``pass`` or ``fail``,
+# with its note. A case stored before it, and a case run again since, reads not_run.
 CASE_EXECUTIONS = ("not_run", "done", "broken", "skipped")
 CASE_REVIEW_RESULTS = ("not_run", "pass", "fail")
 CASE_REVIEW_KEYS = ("review_result", "review_note", "reviewed_by", "reviewed_at")
@@ -457,7 +457,7 @@ def case_check(case: dict) -> tuple[str, Optional[str]]:
 
 
 def case_execution_of(status: Any, skip_reason: Any = None) -> str:
-    """실시 (``CASE_EXECUTIONS``) of a stored verdict and its skip reason."""
+    """execution (``CASE_EXECUTIONS``) of a stored verdict and its skip reason."""
     token = str(status or "NOT_RUN").strip().upper()
     if token in ("PASS", "FAIL"):
         return "done"
@@ -467,7 +467,7 @@ def case_execution_of(status: Any, skip_reason: Any = None) -> str:
 
 
 def case_review_result_of(value: Any) -> str:
-    """결과 (``CASE_REVIEW_RESULTS``) of a stored case; anything else, or nothing, reads not_run."""
+    """result (``CASE_REVIEW_RESULTS``) of a stored case; anything else, or nothing, reads not_run."""
     word = str(value or "").strip().lower()
     return word if word in CASE_REVIEW_RESULTS else "not_run"
 

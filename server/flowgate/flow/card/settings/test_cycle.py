@@ -1,13 +1,13 @@
 """A test card's cycle, the same as a work card's.
 
-The instruction AI writes the brief (지시서). The execution AI writes the scenario (TS) and runs its cases itself:
+The instruction AI writes the brief. The execution AI writes the scenario (TS) and runs its cases itself:
 a code case through the case run route, any other case through the result entry. The server records what ran and
 its evidence. It never runs a case by itself and never runs one again.
 
-When the execution AI ends, the self-check returns the work to it while a required case is not done (실시) on the
+When the execution AI ends, the self-check returns the work to it while a required case is not done on the
 current source. A return is no review and spends no review count; the card's ``restart`` bounds the returns. Once
-every required case is done, the scenario goes to the review AI. The review AI writes each case's result (결과,
-pass / fail). A rejection goes to the execution AI's rework, and a spent review count approves as a work card does
+every required case is done, the scenario goes to the review AI. The review AI writes each case's result (pass / fail).
+A rejection goes to the execution AI's rework, and a spent review count approves as a work card does
 (``review.assigned``). No report (TSR) is written.
 
 An attempt opened before this cycle (its plan's result is a TSR) keeps its old path.
@@ -85,7 +85,7 @@ def _live_basis_id(doc: dict, record: Optional[dict]) -> Optional[str]:
 
 
 def open_cases(doc: dict) -> list[dict]:
-    """The self-check: the required cases not done (실시: done or skipped) on the current source, in the
+    """The self-check: the required cases not done (done or skipped) on the current source, in the
     scenario's order. A case done on another source counts as not done, and so does a done case whose source cannot
     be confirmed (``_live_basis_id`` None: ``basis_unconfirmed``) — it never goes to the review on an unknown source."""
     from flowgate.delivery.verify.runs import spec as test_spec  # noqa: PLC0415
@@ -108,7 +108,7 @@ def open_cases(doc: dict) -> list[dict]:
 
 
 # ── the review AI's verdict comes after a result for every case ──
-CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result (결과) written
+CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
 CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
 _JUDGED = ("pass", "fail")
 

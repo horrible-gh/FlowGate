@@ -278,7 +278,7 @@ def build_review_mention(
             sections.append(review_tools)
     sections.append(_section("Review instructions", s2_body))
     if str(doc_type).upper() == "TS":
-        # a test card's scenario: the reviewer writes each case's result (결과) before its verdict (``test_cycle``)
+        # a test card's scenario: the reviewer writes each case's result before its verdict (``test_cycle``)
         from flowgate.delivery.verify.runs import direct_mention  # noqa: PLC0415
         sections.append(_section("Case results", direct_mention.case_review_body(base, canonical_id)))
     scope_context_body = _scope_context_section(target_doc)

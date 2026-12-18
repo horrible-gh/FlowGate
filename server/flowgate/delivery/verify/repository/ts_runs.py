@@ -258,7 +258,7 @@ def set_execution_case_result(*, case_row_id: int, status: str, actual: Optional
 
 
 def set_case_meta(run_id: str, case_no: str, case_meta: str) -> int:
-    """the stored meta of one case row of a result record (the review AI's 결과 is kept in it). Rows changed."""
+    """the stored meta of one case row of a result record (the review AI's result is kept in it). Rows changed."""
     return get_store()._execute_affected(
         "UPDATE test_run_cases SET case_meta = ? WHERE run_id = ? AND case_no = ? AND kind = 'case'",
         [case_meta, run_id, case_no],
