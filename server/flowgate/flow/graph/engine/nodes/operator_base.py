@@ -12,19 +12,22 @@ api_base_loopback``). So a node whose AI was a remote Agent never started, while
 
 1. ``settings.FLOWGATE_OPERATOR_API_BASE`` -- an explicit origin (``scheme://host[:port]``) an operator set for
    request-less starts; ``CONTEXT`` + ``/api/v1`` are appended. Invalid: ignored with a warning.
-2. The base of the run user's own latest Graph API request that did not come over loopback (``remember``,
-   called by ``graph_workflow.api.envelope.authenticate``) -- the same origin chat would use for that person.
+2. The base of the run user's own latest signed-in request that did not come over loopback (``remember``,
+   called by ``auth.middleware.verify_token`` for every console request -- chat, canvas, documents -- and by
+   ``graph_workflow.api.envelope.authenticate``) -- the same origin chat would use for that person.
    Keyed by the user: a remote Agent runs only for its owner (``provider_remote`` ``requester_not_owner``), so
    only that person's own requests decide where their own Agent connects, as for chat.
 3. This server's loopback, as before. A local CLI behaves as it did; a remote CLI still refuses it clearly.
 
-The memory is per process and not persisted: a recovery job right after a restart, before the person has made
-a request, falls back to 1 or 3.
+The remembered base is also kept in ``system_settings`` (``operator_base_seen_<user>``, not a setting: the
+System screen does not list it), written only when it changes. A card that starts on its own right after a
+restart, before the person has made a request, still gets the origin they used last instead of loopback.
 """
 from __future__ import annotations
 
 import ipaddress
 import logging
+import os
 import threading
 from typing import Optional
 from urllib.parse import urlsplit
@@ -33,6 +36,10 @@ _log = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _by_user: dict[str, str] = {}
+
+# system_settings row of a user's last seen base; not a setting (service.get_all leaves it out)
+SEEN_KEY_PREFIX = "operator_base_seen_"
+_tests_use_store = False
 
 
 def _settings():
@@ -94,25 +101,76 @@ def base_of_request(request) -> Optional[str]:
     return f"{base}{_suffix()}" if base else None
 
 
+def use_store_in_tests(enabled: bool) -> None:
+    """Under ``TESTING=1`` the stored copy is neither read nor written (tests count per-request queries)
+    unless a test of this module switches it on."""
+    global _tests_use_store
+    _tests_use_store = enabled
+
+
+def _store_enabled() -> bool:
+    return os.environ.get("TESTING") != "1" or _tests_use_store
+
+
+def _stored(user_id: str) -> Optional[str]:
+    """The base last kept for ``user_id`` in the store, or None. Never raises."""
+    if not _store_enabled():
+        return None
+    try:
+        from flowgate.account.settings.repository import system_settings  # noqa: PLC0415
+        value = (system_settings.get_value(SEEN_KEY_PREFIX + user_id) or "").strip()
+    except Exception:                                               # noqa: BLE001 - a lookup never fails its caller
+        _log.debug("stored operator base not read", exc_info=True)
+        return None
+    return value if value and not is_loopback(value) else None
+
+
+def _store(user_id: str, base: str) -> None:
+    if not _store_enabled():
+        return
+    try:
+        from flowgate.account.settings.repository import system_settings  # noqa: PLC0415
+        system_settings.set_value(SEEN_KEY_PREFIX + user_id, base, "string",
+                                  "Operator API base last seen for a request-less card start (not a setting)")
+    except Exception:                                               # noqa: BLE001 - a request is never refused for this
+        _log.debug("operator base not stored", exc_info=True)
+
+
 def remember(user_id: Optional[str], request) -> None:
-    """Keep ``user_id``'s latest non-loopback operator base. Never raises."""
+    """Keep ``user_id``'s latest non-loopback operator base, in memory and in the store. Never raises."""
     if not user_id:
         return
     try:
+        uid = str(user_id)
         base = base_of_request(request)
         if base is None or is_loopback(base):
             return
         with _lock:
-            _by_user[str(user_id)] = base
+            previous = _by_user.get(uid)
+            _by_user[uid] = base
+        if previous == base:
+            return
+        if previous is None and _stored(uid) == base:               # first request after a restart
+            return
+        _store(uid, base)
     except Exception:                                               # noqa: BLE001 - a request is never refused for this
         _log.debug("operator base not remembered", exc_info=True)
 
 
 def remembered(user_id: Optional[str]) -> Optional[str]:
+    """``user_id``'s latest base: this process's memory, else the stored copy (survives a restart)."""
     if not user_id:
         return None
+    uid = str(user_id)
     with _lock:
-        return _by_user.get(str(user_id))
+        base = _by_user.get(uid)
+    if base:
+        return base
+    base = _stored(uid)
+    if base:
+        with _lock:
+            base = _by_user.setdefault(uid, base)
+    return base
 
 
 def resolve(user_id: Optional[str] = None) -> str:
@@ -121,5 +179,6 @@ def resolve(user_id: Optional[str] = None) -> str:
 
 
 def _reset_for_tests() -> None:
+    """Forget this process's memory (as a restart does); the stored copy stays."""
     with _lock:
         _by_user.clear()

@@ -119,6 +119,8 @@ def get_all() -> list[dict]:
         for row in (_apply_effective_defaults(row) for row in _db.list_settings())
         # command_peak_<line>: the 7-day memory record of a command line (command_limits), not a setting
         if row is not None and not str(row.get("setting_key") or "").startswith("command_peak_")
+        # operator_base_seen_<user>: the origin a person last used, for request-less card starts, not a setting
+        and not str(row.get("setting_key") or "").startswith("operator_base_seen_")
         # attach_read_max_mb: the retired AI read ceiling; a leftover stored row is ignored
         and row.get("setting_key") != _attach_upload_limit.RETIRED_READ_KEY
     ]
