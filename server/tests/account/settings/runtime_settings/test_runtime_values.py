@@ -83,15 +83,15 @@ def test_addresses_logs_and_limits_report_the_saved_values(client, saved_values_
     mib = 1024 * 1024
 
     response = client.patch("/api/v1/system/runtime-settings", json={"updates": {
-        "operator_api_base": "https://flowgate.example.com/", "query_log": True, "inbox_dryrun_max": 9,
+        "agent_api_base": "https://flowgate.example.com/", "query_log": True, "inbox_dryrun_max": 9,
         "inbox_content_max_bytes": 20 * mib, "source_max_files": 7}})
 
     assert response.status_code == 200
     listed = items(client.get("/api/v1/system/runtime-settings"))
-    assert listed["operator_api_base"]["value"] == "https://flowgate.example.com"
+    assert listed["agent_api_base"]["value"] == "https://flowgate.example.com"
     assert (listed["inbox_dryrun_max"]["value"], listed["inbox_dryrun_max"]["default"]) == (9, 5)
     assert listed["inbox_content_max_bytes"]["value"] == 20 * mib and listed["source_max_files"]["value"] == 7
-    assert rows_of(client.get("/api/v1/system/settings"))["operator_api_base"]["setting_value"] == "https://flowgate.example.com"
+    assert rows_of(client.get("/api/v1/system/settings"))["agent_api_base"]["setting_value"] == "https://flowgate.example.com"
 
 
 def test_an_origin_is_saved_without_its_trailing_slash(client, saved_values_apply):

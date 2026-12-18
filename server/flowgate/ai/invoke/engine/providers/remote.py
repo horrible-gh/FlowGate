@@ -189,6 +189,69 @@ def api_base_failure(api_base: Optional[str]) -> Optional[str]:
     return None
 
 
+def _agent_seen_base(run: dict, prompt: str, target_agent_id: Optional[str]) -> str:
+    """The base a remote Agent's run hands over, in order: an explicit ``FLOWGATE_OPERATOR_API_BASE`` (kept)
+    -> the base the target Agent reached this server on (``registry.seen_api_base``) -> the run user's
+    remembered request origin (``operator_base.remembered``: only until the Agent has connected once)
+    -> refused by ``api_base_failure`` as loopback. A replaced base goes into ``run["api_base_url"]`` and
+    into the prompt (as ``cli._canonicalize_cli_prompt``), the Graph ``/api/v2`` reads included."""
+    current = run.get("api_base_url") or ""
+    if not target_agent_id:
+        return prompt
+    from flowgate.ai.agents.registry import seen_api_base
+    try:
+        if not _agent_base_wins(run, current):
+            return prompt
+        seen = seen_api_base(target_agent_id, _store())
+    except Exception:
+        logger.warning("ai-invoke %s: Agent API base lookup failed", run.get("run_id"), exc_info=True)
+        return prompt
+    if not seen or seen == current or api_base_failure(seen) is not None:
+        return prompt
+    rebased = _rebase_prompt(prompt, current, seen)
+    if rebased != prompt:
+        from flowgate.ai.invoke.engine.runtime import _note_issued_prompt
+        prompt = rebased
+        _note_issued_prompt(run, prompt)                    # a failure text echoing it stays redacted
+    run["api_base_url"] = seen
+    return prompt
+
+
+def _agent_base_wins(run: dict, current: str) -> bool:
+    """Whether the target Agent's own base replaces ``current``: none or loopback, or -- outside chat, which
+    hands over the person's live request origin -- the person's remembered origin that
+    ``operator_base.resolve`` answered a request-less start with. ``FLOWGATE_OPERATOR_API_BASE`` is kept."""
+    if api_base_failure(current) is not None:
+        return True
+    if run.get("action_scope") == "chat":
+        return False
+    from flowgate.flow.graph.engine.nodes import operator_base
+    if current == operator_base.configured_base():
+        return False
+    return current == operator_base.remembered(run.get("issued_to"))
+
+
+_API_V1 = "/api/v1"
+
+
+def _base_root(base: str) -> str:
+    base = base.rstrip("/")
+    return base[:-len(_API_V1)] if base.endswith(_API_V1) else base
+
+
+def _rebase_prompt(prompt: str, current: str, seen: str) -> str:
+    """``prompt`` with ``current``'s root (less ``/api/v1``) moved to ``seen``'s: the v1 calls and the Graph
+    ``/api/v2`` reads ``cards.graph_state_read`` builds from the same base. A base with no host moves only
+    where it is written in full."""
+    if not current:
+        return prompt
+    has_host = api_base_failure(current) != "api_base_missing"
+    old, new = (_base_root(current), _base_root(seen)) if has_host else (current.rstrip("/"), seen.rstrip("/"))
+    if not old:
+        return prompt
+    return re.sub(r"(?<![\w/:.\-])" + re.escape(old) + r"(?![\w.\-])", lambda _m: new, prompt)
+
+
 def _final(run: dict, provider: dict, code: str, reason: str, *, cause: Optional[str] = None,
            message: Optional[str] = None) -> tuple[str, str]:
     """Mark a remote final failure: the chain must stop here.
@@ -339,6 +402,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     failure = agent_failure(target, requester)
     if failure is not None:
         return _final(run, provider, *failure)
+    prompt = _agent_seen_base(run, prompt, target)
     base_problem = api_base_failure(run.get("api_base_url"))
     # Title-only jobs return stdout and carry no API callback or worker token.
     if base_problem is not None and not run.get("title_only"):

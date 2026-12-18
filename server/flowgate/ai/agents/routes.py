@@ -101,6 +101,9 @@ def personal_delete(aid:str,user=Depends(get_current_user)):
 @router.post("/agent/enrollments")
 def enroll(b:Enroll): return guard(lambda:no_store(svc().enroll(b.model_dump()),201))
 @router.post("/agent/heartbeat")
-def heartbeat(b:Heartbeat,authorization:str|None=Header(default=None)):
+def heartbeat(b:Heartbeat,request:Request,authorization:str|None=Header(default=None)):
  raw=authorization[7:] if authorization and authorization.startswith("Bearer ") else None
- return guard(lambda:no_store(svc().heartbeat(raw,b.model_dump())))
+ # the address the Agent reached this server on: its remote card starts use it (remote.execute)
+ from flowgate.flow.graph.engine.nodes.operator_base import base_of_request
+ base=base_of_request(request)
+ return guard(lambda:no_store(svc().heartbeat(raw,b.model_dump(),api_base=base)))
