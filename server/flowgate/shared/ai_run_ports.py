@@ -12,8 +12,14 @@ GROUP = "group"
 COMMAND_ACCESS = "command_access"
 NOTE_TEST_RECORD = "note_test_record"
 NOTE_REVIEW_SUBMISSION = "note_review_submission"
+SCENARIO_ONLY = "scenario_only"
+CASE_VERDICT_REFUSAL = "case_verdict_refusal"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
-              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION)
+              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_VERDICT_REFUSAL)
+
+# the codes of a ``case_verdict_refusal`` answer
+CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
+CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -81,3 +87,13 @@ def note_test_record_progress(auth: dict, ts_id: str, kind: str) -> None:
 def note_review_submission(run_id: str, rejection: Optional[dict]) -> bool:
     """The inbox refused this run's review submission (``rejection``), or stored it (None)."""
     return bool(_call(NOTE_REVIEW_SUBMISSION, run_id, rejection))
+
+
+def scenario_only(doc: Optional[dict]) -> bool:
+    """``doc`` is a test card's scenario in the card's own cycle: its case runs write no report."""
+    return bool(_call(SCENARIO_ONLY, doc))
+
+
+def case_verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dict]:
+    """Why the review verdict ``verdict`` on the test card's scenario ``doc`` is refused, or None."""
+    return _call(CASE_VERDICT_REFUSAL, doc, verdict)
