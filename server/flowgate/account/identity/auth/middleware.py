@@ -72,7 +72,7 @@ def verify_token(token:str=Depends(oauth2_scheme),request:Request=None):
     if request is not None and payload.get("sub"):
         # the origin this person reached the server on, for their request-less card AI starts
         # (a remote Agent must not be handed loopback; operator_base). Never refuses the request.
-        from flowgate.flow.graph.engine.nodes import operator_base as _operator_base
+        from flowgate.account.settings.system import operator_base as _operator_base
         _operator_base.remember(payload["sub"],request)
     return payload
 def verify_token_allowing_password_change(token:str=Depends(oauth2_scheme)):

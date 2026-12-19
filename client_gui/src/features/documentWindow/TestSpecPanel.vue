@@ -16,7 +16,7 @@
 // not run, and the 실시 stays the view's own.
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { testCaseReviewsMatch, testSpecCaseKey, testSpecCaseReviewsRead, type TestCaseReview, type TestCaseReviewsState, type TestSpecDocument } from '@/features/document'
+import { testSpecCaseReviewsMatch, testSpecCaseKey, testSpecCaseReviewsRead, type TestCaseReview, type TestCaseReviewsState, type TestSpecDocument } from '@/features/document'
 import TestMarkBadge from './TestMarkBadge.vue'
 import TestScenarioList from './TestScenarioList.vue'
 import { testDocumentFlags, testScenarioRows } from './specialDocumentModel'
@@ -36,7 +36,7 @@ watch(() => props.doc.view, async (view) => {
     const list = await testSpecCaseReviewsRead(view.tsDocId ?? view.docId)
     if (read !== reviewRead) return
     // reviews of another scenario or record than the one this view lists are not this view's 결과.
-    if (!testCaseReviewsMatch(list, view)) return
+    if (!testSpecCaseReviewsMatch(list, view)) return
     reviews.value = new Map(list.cases.map((row) => [testSpecCaseKey(row.caseId), row]))
     reviewsState.value = 'ready'
   } catch {

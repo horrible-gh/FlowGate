@@ -114,7 +114,7 @@ def build_direct_run_mention(*, doc: dict, api_base_url: str, raw_token: str, lo
     """The execution AI's mention: write the scenario, run its cases, end."""
     from flowgate.delivery.verify.runs import service as runner  # noqa: PLC0415 — the TS reader and helpers
     from flowgate.delivery.verify.runs import spec as test_spec  # noqa: PLC0415
-    from flowgate.ai.prompt import terminal_prompt  # noqa: PLC0415
+    from flowgate.delivery.verify.runs.run_state import terminal_prompt  # noqa: PLC0415
     text = runner._read_doc_content_or_empty(doc)
     cases = test_spec.parse_spec(text)["cases"]
     try:

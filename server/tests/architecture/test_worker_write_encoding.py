@@ -26,6 +26,8 @@ GUARDED = {
     # The scenario goes through the card document store (``revise``), whose agent-origin save runs the encoding
     # guard (``common_checks.encoding_guard``) with the request's body_sha256 / body_chars.
     "flowgate/flow/card/document_edit/agent/scenario_routes.py::post_spec_scenario": "scenario_save.save_scenario(",
+    # Each note goes through the shared worker-text gate (``text_guard``) before anything is stored.
+    "flowgate/delivery/verify/runs/routes.py::post_case_reviews": "worker_text_gate(",
 }
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
 EXEMPT: dict = {

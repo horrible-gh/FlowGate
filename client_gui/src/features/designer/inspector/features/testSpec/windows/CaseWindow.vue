@@ -119,7 +119,6 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
-import { cardSettingsDurationShown } from '../../settings/cardSettingsModel'
 import { testCardReadOnly } from '../testCardSession'
 import { testSpecLiveRun, type TestSpecRunFacts } from '../testSpecModel'
 import { loadUserNames, personName } from './userNames'
@@ -136,10 +135,7 @@ const adding = computed(() => state.value?.caseId === '__new__')
  * keeps following the card's value. A new case drawn before the card's settings are read takes the value once it is read,
  * while its time limit is untouched.
  */
-const cardCaseTimeout = computed(() => {
-  const settings = card.value?.settings, node = settings?.node.value ?? null
-  return node?.fields.verify_run_sec ? cardSettingsDurationShown(node, settings?.pending.value ?? {}, 'verify_run_sec') : null
-})
+const cardCaseTimeout = computed(() => card.value?.settings.durationShown('verify_run_sec') ?? null)
 const draft = computed(() => {
   const c = card.value, item = c?.cases.value.find(item => item.caseId === state.value?.caseId)
   if (c && adding.value) return sessionDraft<CaseDraft>(c.drafts, 't2:case:__new__', () => newCaseDraft(c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null, cardCaseTimeout.value))
