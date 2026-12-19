@@ -174,6 +174,13 @@ def scenario_of_anchor(doc: Optional[dict]) -> Optional[dict]:
     return get_scenario_by_anchor(doc["doc_id"])
 
 
+def set_migrated_from(scenario_id: str, migrated_from: Any) -> Optional[dict]:
+    """The migration's record of a migrated scenario (its source TS and what it moved)."""
+    get_store()._execute_affected("UPDATE test_scenarios SET migrated_from = ?, updated_at = ? WHERE scenario_id = ?",
+                                  [_dump(migrated_from), now_iso(), scenario_id])
+    return get_scenario(scenario_id)
+
+
 def bump_change_seq(scenario_id: str) -> Optional[int]:
     """One more change of the scenario; its new ``change_seq`` (None when there is no such scenario)."""
     store = get_store()

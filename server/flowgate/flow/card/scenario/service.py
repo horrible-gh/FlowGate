@@ -392,6 +392,12 @@ def latest_run(case: dict) -> Optional[dict]:
     return runs[-1] if runs else None
 
 
+def unresolved_legacy(review: dict) -> bool:
+    """A migrated verdict whose run could not be found (a carried case whose first record is gone): history only."""
+    legacy = review.get("legacy_record")
+    return isinstance(legacy, dict) and bool(legacy.get("unresolved"))
+
+
 def current_review(case: dict, latest: Optional[dict], reviews: Optional[list] = None) -> Optional[dict]:
     """The review that counts now: the newest on the latest run, or with no run of the current definition the
     newest 「no run」 verdict on that definition."""
@@ -399,7 +405,7 @@ def current_review(case: dict, latest: Optional[dict], reviews: Optional[list] =
     if latest is not None:
         on_run = [row for row in rows if row.get("exec_id") == latest["exec_id"]]
     else:
-        on_run = [row for row in rows if row.get("exec_id") is None and not row.get("legacy_record")
+        on_run = [row for row in rows if row.get("exec_id") is None and not unresolved_legacy(row)
                   and int(row["definition_version"]) == int(case["definition_version"])]
     return on_run[-1] if on_run else None
 
