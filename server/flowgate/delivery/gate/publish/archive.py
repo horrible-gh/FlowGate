@@ -45,6 +45,10 @@ Deviations recorded as design changes (0669 chat):
   recovery_required instead of guessing whose directory it is.
 * Every GitServiceError is PERMANENT (the old error goes out); a body never retries on its own
   in the background.
+* Settle hooks (``register_settled``): once ``run`` ended a job (succeeded, or failed with a body
+  error), every registered hook is told the terminal row, after its commit and with no lock held.
+  The Flow archive (``flow_archive``, a layer above this one) settles its archive/restore transition
+  that way, so a job that waited for a lock and ended later still archives (or un-archives) the Flow.
 """
 from __future__ import annotations
 
@@ -78,6 +82,28 @@ _LEASE_CLEARED = {"lease_owner": None, "lease_token": None, "lease_until": None}
 # per-thread: "interactive" in a request, None (= "job") otherwise; and the error the
 # request re-raises when its own attempt ended the job.
 _origin = threading.local()
+
+# name -> hook(job), told the terminal row of a job ``run`` ended (module doc).
+_settled_hooks: dict[str, Callable[[dict], None]] = {}
+_hooks_guard = threading.Lock()
+
+
+def register_settled(name: str, hook: Callable[[dict], None]) -> None:
+    """``hook(job)`` once ``run`` ended an archive job: its terminal row committed, no lock held, no transaction
+    open. A job cancelled while it waited never reaches ``run``; a registrant that must see that reads the job
+    itself. Idempotent per ``name``."""
+    with _hooks_guard:
+        _settled_hooks[name] = hook
+
+
+def _tell_settled(job: dict) -> None:
+    with _hooks_guard:
+        hooks = list(_settled_hooks.items())
+    for name, hook in hooks:
+        try:
+            hook(dict(job))
+        except Exception:  # noqa: BLE001 -- the job is already terminal; a registrant re-reads it later
+            _log.warning("archive settle hook %s failed for %s", name, job.get("job_id"), exc_info=True)
 
 
 class _Stop(Exception):
@@ -269,6 +295,7 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
     if (job.get("phase") or "start") == "done":
         return None
     key = None
+    failure: Optional[store.RunResult] = None
     try:
         key = _admit(ctx, kind, project_id, group_id)
         step = Step(project_id, ctx.lock_ctx, ctx, mode=_mode())
@@ -278,10 +305,16 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
         return stop.result
     except GitServiceError as exc:
         _origin.error = exc
-        return store.RunResult(store.PERMANENT, code=exc.code[:64])
+        failure = store.RunResult(store.PERMANENT, code=exc.code[:64])
     finally:
         if key is not None and ctx.lock_ctx.find_held(key) is not None:
             locks.release(ctx.lock_ctx, key)
+    if failure is not None:
+        # Recorded here rather than by the Runner, so the settle hooks are told a terminal row.
+        store.finish_run(ctx, failure)
+        _tell_settled(ctx.job)
+        return None
+    _tell_settled(ctx.job)
     if not result.get("idempotent"):
         try:
             from flowgate.workspace.document.inbox import routes as routes
