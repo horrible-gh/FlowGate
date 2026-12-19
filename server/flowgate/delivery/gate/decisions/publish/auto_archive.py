@@ -14,7 +14,12 @@ the commit, outside every guard and transaction, through the same ``flow_archive
 tree / tabs / Canvas). It acts as the person who confirmed, with the same write permission check as the route; a person
 who lost that permission meanwhile gets no automatic archive. A refusal (not eligible, no permission) leaves the Flow as
 it is and is logged; the manual button stays the way out. An archived Flow is answered as it is (a repeat is harmless).
-Archive OFF on every confirm of the run: nothing is done. Nothing here touches Git, a decision or a document.
+Archive OFF on every confirm of the run: nothing is done. Being that same path, the archive also cleans the Flow's source as
+the button does (``flow_archive``: the Git archive preserve pins the work to refs, then the ``flow`` / ``line/NN`` / ``work``
+folders go); a refused preserve is a refusal like any other (logged, the Flow stays unarchived). A preserve that waits
+for a busy Git lock answers ``git_busy`` (logged as a refusal here), but its job stays queued and the Flow stays in its
+archive transition: the Runner finishes the job later and only then is the Flow archived (or, if the job fails, left
+unarchived). Nothing here touches a decision or a document.
 """
 from __future__ import annotations
 

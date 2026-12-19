@@ -83,6 +83,7 @@ from flowgate.workspace.document.inbox.routes_source import (  # noqa: F401 - re
 from flowgate.workspace.document.inbox.routes_git_archive import (  # noqa: F401 - re-exported
     _archive_group_git, _archive_preserve_locked, _archive_purge_locked, _archive_restore_locked,
     _emit_git_archive_refresh, _GATE_ARCHIVE_LOG, _git_archive_error, _git_archive_existing_ref, _git_archive_key,
+    _git_archive_line_plan, _git_archive_line_refs, _git_archive_record_lines,
     _GIT_ARCHIVE_KEY_PREFIX, _GIT_ARCHIVE_ORIGINAL_COMPLETE, _GIT_ARCHIVE_ORIGINAL_FINALIZE,
     _GIT_ARCHIVE_ORIGINAL_GET_FINALIZE, _GIT_ARCHIVE_ORIGINAL_PRECHECK, _git_archive_record, _git_archive_ref_segment,
     _git_archive_run, _git_archive_service, _GIT_ARCHIVE_STATUSES, _project_git_archives, _purge_group_git_archive,
