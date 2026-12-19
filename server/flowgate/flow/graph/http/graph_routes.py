@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, Request
 
 from flowgate.flow.graph.model.draft_request import parse_draft, parse_version, sort_errors
 from flowgate.flow.graph.canvas import canvas as canvas_service, node_title
+from flowgate.flow.graph.canvas import flow_archive  # imported at start: its archive job settle hook is installed then
 from flowgate.flow.graph.engine.nodes import confirm as confirm_service
 from flowgate.flow.graph.engine import graph_service
 
@@ -19,21 +20,18 @@ router = APIRouter(prefix="/api/v1", tags=["GraphDefinition"])
 
 @router.get("/flows/{flow_id}/archive")
 def get_flow_archive(flow_id: str, request: Request):
-    from flowgate.flow.graph.canvas import flow_archive
     return envelope.run(request, lambda: flow_archive.read(
         flow_id, envelope.authenticate(request), envelope.authorize))
 
 
 @router.post("/flows/{flow_id}/archive")
 def archive_flow(flow_id: str, request: Request):
-    from flowgate.flow.graph.canvas import flow_archive
     return envelope.run(request, lambda: flow_archive.change(
         flow_id, envelope.authenticate(request), True, envelope.authorize))
 
 
 @router.post("/flows/{flow_id}/restore")
 def restore_flow(flow_id: str, request: Request):
-    from flowgate.flow.graph.canvas import flow_archive
     return envelope.run(request, lambda: flow_archive.change(
         flow_id, envelope.authenticate(request), False, envelope.authorize))
 

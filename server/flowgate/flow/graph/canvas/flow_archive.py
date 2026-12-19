@@ -29,12 +29,22 @@ with 409 ``archive_in_progress``; a second request of the same kind drives the s
 The folder cleanup of a Flow archived before its source was cleaned up (``archived_flow_folders.clean``) runs the same
 preserve job in an archive transition marked ``cleanup``: the Flow stays archived throughout and whatever the job's
 outcome (a failed preserve deletes nothing and takes no mark back).
+
+The Group archive (``group_archive``) archives and restores each Flow of the Group through the same path
+(``archive_member`` / ``restore_member``, with the Group request's permission check and, for an archive, the Group's
+member record written in the transaction that marks the Flow). When it stops, ``take_back`` takes each of its Flows
+back: an archive job still waiting is cancelled if it pinned nothing yet; otherwise its transition is marked ``undo``
+(one that stopped after it pinned work is resumed): once its job succeeded, a restore transition (``undo``) begins at
+once and its job runs right away, or, inside the lock context of the job that just ended (its settle hook in the
+Runner), is queued for the Runner (``archive_publish.enqueue``) -- no later read or request of the Flow is needed. A
+new archive request of the Flow itself drops ``undo``. Every archive or restore job that ended tells the Group archive
+(``group_archive.member_settled``), which updates the record of the Group whose rollback or restore waited for it.
 """
 from __future__ import annotations
 
 import json
 import logging
-from typing import Optional
+from typing import Callable, Optional
 
 from flowgate.account.settings.repository import system_settings as db_settings
 from flowgate.delivery.gate.decisions.publish import cleanup
@@ -46,7 +56,7 @@ from flowgate.workspace.document.core.roots.live import is_live_root
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.canvas import canvas_events, canvas as canvas_service
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.canvas.flow_guard import with_flow_guard, with_read_snapshot
+from flowgate.flow.graph.canvas.flow_guard import after_release, with_flow_guard, with_read_snapshot
 
 _log = logging.getLogger(__name__)
 
@@ -117,15 +127,19 @@ def _all_statuses() -> tuple:
     return job_db.WAITING_STATUSES + job_db.EXECUTING_STATUSES + job_db.TERMINAL_STATUSES + ("recovery_required",)
 
 
-def _begin(flow_id: str, op: str, actor: str, *, cleanup: bool = False) -> None:
+def _begin(flow_id: str, op: str, actor: str, *, cleanup: bool = False, undo: bool = False) -> None:
     """In the Flow guard: the transition, written with the mark (or before the restore). The jobs of its kind that
     already ended are not its own; one still waiting is (the request joins it). ``cleanup`` is the archive preserve of
-    a Flow that is already archived (``archived_flow_folders``): its mark is never taken back, whatever the outcome."""
+    a Flow that is already archived (``archived_flow_folders``): its mark is never taken back, whatever the outcome.
+    ``undo`` is the restore that takes back an archive which outlived its Group archive: no request drives it, so
+    ``_settle`` does."""
     _store, _publish, job_db = _jobs()
     prior = [row["job_id"] for row in job_db.jobs_of_group(flow_id, _kind(op), job_db.TERMINAL_STATUSES)]
     marker = {"flow_id": flow_id, "op": op, "actor": actor, "since": now_iso(), "prior": prior}
     if cleanup:
         marker["cleanup"] = True
+    if undo:
+        marker["undo"] = True
     _save_transition(marker, actor)
 
 
@@ -168,6 +182,11 @@ def _conclude(flow_id: str, seen: dict, state: str, job: Optional[dict]) -> Opti
         cleanup = _is_cleanup(marker)          # an archived Flow's folder cleanup: the mark stays as it is
         if state == "succeeded":
             db_settings.delete(_key(flow_id))
+            if marker.get("undo"):             # its Group archive stopped meanwhile: the Flow goes back
+                _begin(flow_id, RESTORE, actor, undo=True)
+                if not after_release(lambda: _undo_archive(flow_id, actor)):
+                    _undo_archive(flow_id, actor)
+                return _transition(flow_id)
             if group.get("archived_at") is not None and not cleanup:
                 _publish(group, True, actor)
             return None
@@ -189,14 +208,20 @@ def _conclude(flow_id: str, seen: dict, state: str, job: Optional[dict]) -> Opti
     return None
 
 
-def _settle(flow_id: str, *, fallback: Optional[str] = None) -> Optional[dict]:
+def _settle(flow_id: str, *, fallback: Optional[str] = None, op: Optional[str] = None) -> Optional[dict]:
     """Outside every guard: apply the outcome of the transition's job once it ended. ``fallback`` (``succeeded`` /
-    ``failed``) is the outcome of a request that answered without a job of its own. Returns the transition still under
-    way (None when there is none)."""
+    ``failed``) is the outcome of a request (of ``op``) that answered without a job of its own; it never applies to a
+    transition of the other op (the ``undo`` restore its archive began). Returns the transition still under way (None
+    when there is none)."""
     marker = _transition(flow_id)
     if marker is None:
         return None
+    if op is not None and marker["op"] != op:
+        fallback = None
     state, job = _outcome(flow_id, marker)
+    if state == "unregistered" and fallback is None and marker["op"] == RESTORE and marker.get("undo"):
+        _undo_archive(flow_id, marker.get("actor") or "")
+        return _transition(flow_id)
     if state == "pending" or (state == "unregistered" and fallback is None):
         return marker
     if state == "unregistered":
@@ -211,9 +236,17 @@ def _on_job_settled(job: dict) -> None:
     if op is None or not flow_id:
         return
     marker = _transition(flow_id)
-    if marker is None or marker["op"] != op or job.get("job_id") in (marker.get("prior") or ()):
-        return
-    _settle(flow_id)
+    if marker is not None and marker["op"] == op and job.get("job_id") not in (marker.get("prior") or ()):
+        _settle(flow_id)
+    _tell_group(flow_id)
+
+
+def _tell_group(flow_id: str) -> None:
+    from flowgate.flow.graph.canvas import group_archive
+    try:
+        group_archive.member_settled(flow_id)
+    except Exception:  # noqa: BLE001 -- the Group's record is judged again by its next request
+        _log.warning("group archive record of %s could not be updated", flow_id, exc_info=True)
 
 
 def _install() -> None:
@@ -321,9 +354,9 @@ def _drive(flow_id: str, op: str, actor: str) -> None:
                 raise GraphApiError(exc.status, exc.code, {"flow_id": flow_id, **(exc.details or {}),
                                                            "transition": _transition_view(flow_id, marker)}) from exc
             return                             # it ended meanwhile
-        _settle(flow_id, fallback="failed")
+        _settle(flow_id, fallback="failed", op=op)
         raise GraphApiError(exc.status, exc.code, {"flow_id": flow_id, **(exc.details or {})}) from exc
-    _settle(flow_id, fallback="succeeded")     # normally the job's hook already did
+    _settle(flow_id, fallback="succeeded", op=op)   # normally the job's hook already did
 
 
 def _sweep(flow_id: str, project_id: str, branch: str) -> None:
@@ -357,35 +390,48 @@ def _current_view(flow_id: str) -> dict:
     return with_read_snapshot(lambda: _view(canvas_service.load_flow(flow_id)))
 
 
+def _mark(flow_id: str, actor: str, authorize, *, member: bool = False,
+          on_marked: Optional[Callable[[], None]] = None) -> dict:
+    """In the Flow guard: what an archive request does. ``member`` is one Flow of a Group archive: a Flow archived on
+    its own already is left as it is (``separate``) and an archive or restore under way is refused, never joined.
+    ``on_marked`` runs in this transaction once this request marked the Flow (the Group's member record): when it
+    raises, nothing is marked."""
+    group = canvas_service.load_flow(flow_id)
+    authorize(actor, group, "write")
+    marker = _transition(flow_id)
+    if marker is not None:
+        if member and _is_cleanup(marker):
+            return {"separate": True}
+        if marker["op"] != ARCHIVE or member:
+            raise _in_progress(flow_id, marker)
+        if marker.get("undo"):                 # asked for again: this archive is wanted after all
+            _save_transition({key: value for key, value in marker.items() if key != "undo"}, actor)
+        return {"drive": True}                 # the archive under way: its job is driven on
+    if group.get("archived_at") is not None:
+        if member:
+            return {"separate": True}
+        record = _git_record(group)
+        if record is not None and record.get("status") == "archived" and record.get("branch"):
+            return {"sweep": (group["project_id"], record["branch"])}
+        return {}
+    eligibility = archive_eligibility(flow_id)
+    if not eligibility["eligible"]:
+        raise GraphApiError(409, eligibility["reason"], {"flow_id": flow_id})
+    branch = _source_branch(group)
+    if not groups.set_archive(flow_id, True, actor):
+        return {"separate": True} if member else {}
+    if on_marked is not None:
+        on_marked()
+    if branch is None:
+        _publish(group, True, actor)
+        return {}
+    _begin(flow_id, ARCHIVE, actor)
+    return {"drive": True}
+
+
 def _archive(flow_id: str, actor: str, authorize) -> dict:
     _settle(flow_id)
-
-    def mark():
-        group = canvas_service.load_flow(flow_id)
-        authorize(actor, group, "write")
-        marker = _transition(flow_id)
-        if marker is not None:
-            if marker["op"] != ARCHIVE:
-                raise _in_progress(flow_id, marker)
-            return {"drive": True}             # the archive under way: its job is driven on
-        if group.get("archived_at") is not None:
-            record = _git_record(group)
-            if record is not None and record.get("status") == "archived" and record.get("branch"):
-                return {"sweep": (group["project_id"], record["branch"])}
-            return {}
-        eligibility = archive_eligibility(flow_id)
-        if not eligibility["eligible"]:
-            raise GraphApiError(409, eligibility["reason"], {"flow_id": flow_id})
-        branch = _source_branch(group)
-        if not groups.set_archive(flow_id, True, actor):
-            return {}
-        if branch is None:
-            _publish(group, True, actor)
-            return {}
-        _begin(flow_id, ARCHIVE, actor)
-        return {"drive": True}
-
-    plan = with_flow_guard(flow_id, mark)
+    plan = with_flow_guard(flow_id, lambda: _mark(flow_id, actor, authorize))
     if plan.get("drive"):
         _drive(flow_id, ARCHIVE, actor)
     elif plan.get("sweep"):
@@ -423,6 +469,139 @@ def change(flow_id: str, actor: str, archived: bool, authorize) -> dict:
     # Check access before taking a guard, then again against the row read under it.
     authorize(actor, canvas_service.load_flow(flow_id), "write")
     return _archive(flow_id, actor, authorize) if archived else _restore(flow_id, actor, authorize)
+
+
+# ── one Flow of a Group archive (``group_archive``) ─────────────────────────
+
+def archive_member(flow_id: str, actor: str, authorize, on_marked: Callable[[], None]) -> bool:
+    """Archive one Flow of a Group as the Flow archive does. True when this call archived it (``on_marked`` ran in the
+    transaction that marked it), False when it was archived on its own already. Raises as the Flow archive does: a
+    refusal, or a preserve left waiting (``queued``)."""
+    _settle(flow_id)
+    plan = with_flow_guard(flow_id, lambda: _mark(flow_id, actor, authorize, member=True, on_marked=on_marked))
+    if plan.get("separate"):
+        return False
+    if plan.get("drive"):
+        _drive(flow_id, ARCHIVE, actor)
+    return True
+
+
+def resume_member(flow_id: str, actor: str, authorize, on_marked: Callable[[], None]) -> None:
+    """A member of a Group archive whose request stopped, taken over: its archive is completed -- the archive under way
+    driven on, or, when a failed preserve took its mark back, the Flow archived again. Raises as ``archive_member``."""
+    _settle(flow_id)
+    marker = _transition(flow_id)
+    if marker is not None and not _is_cleanup(marker):
+        if marker["op"] != ARCHIVE:
+            raise _in_progress(flow_id, marker)
+        authorize(actor, canvas_service.load_flow(flow_id), "write")
+        _drive(flow_id, ARCHIVE, actor)
+    elif not groups.is_archived(flow_id):
+        archive_member(flow_id, actor, authorize, on_marked)
+
+
+def restore_member(flow_id: str, actor: str, authorize) -> dict:
+    """Restore one Flow of a Group as the Flow restore does; returns its view. Raises as the Flow restore does."""
+    return _restore(flow_id, actor, authorize)
+
+
+def _enqueue_restore(flow_id: str, actor: str) -> None:
+    """The restore job of the transition, left to the Runner (woken now): this thread runs inside the lock context of
+    the job that just ended, where no job of its own can run."""
+    _store, archive_publish, _db = _jobs()
+    group = groups.get_by_id(flow_id) or {}
+    try:
+        archive_publish.enqueue(archive_publish.RESTORE, group.get("project_id") or "", flow_id,
+                                {"actor_user_id": actor})
+    except Exception:  # noqa: BLE001 -- the transition stays unregistered: the next settle queues it again
+        _log.warning("undo restore of %s could not be queued", flow_id, exc_info=True)
+
+
+def _undo_archive(flow_id: str, actor: str) -> None:
+    """Outside every guard: drive the ``undo`` restore of a Flow whose archive succeeded after its Group archive was
+    taken back -- here, or, inside a job's lock context (the settle hook of the job that just ended), by the Runner."""
+    from flowgate.infra.git.locks import manager as locks
+    if locks.current_context() is not None:
+        _enqueue_restore(flow_id, actor)
+        return
+    try:
+        _drive(flow_id, RESTORE, actor)
+    except GraphApiError as exc:
+        if not exc.params.get("queued"):       # a waiting restore ends in the Runner
+            _log.warning("archive of %s outlived its Group archive and was not taken back (%s)", flow_id, exc.code)
+    except Exception:  # noqa: BLE001 -- the job that ended is settled; the Flow stays archived and says so
+        _log.warning("archive of %s outlived its Group archive and was not taken back", flow_id, exc_info=True)
+
+
+def _mark_undo(flow_id: str, seen: dict, actor: str) -> bool:
+    """In the Flow guard: the archive transition ``seen``, if still under way, restores the Flow once it succeeded.
+    False when it ended (or was replaced) meanwhile."""
+    marker = _transition(flow_id)
+    if marker is None or (marker.get("op"), marker.get("since")) != (seen.get("op"), seen.get("since")):
+        return False
+    if not marker.get("undo"):
+        _save_transition(dict(marker, undo=True), actor)
+    return True
+
+
+def member_state(flow_id: str) -> str:
+    """``archive_pending`` / ``restore_pending`` (a transition under way), ``archived`` or ``not_archived``."""
+    marker = _transition(flow_id)
+    if marker is not None and not _is_cleanup(marker):
+        return "archive_pending" if marker["op"] == ARCHIVE else "restore_pending"
+    return "archived" if groups.is_archived(flow_id) else "not_archived"
+
+
+def take_back(flow_id: str, actor: str, authorize) -> tuple[str, Optional[str]]:
+    """Take back one Flow a stopped Group archive archived (or began to). (outcome, reason): ``restored`` /
+    ``not_archived`` -- it went back; ``archive_pending`` / ``restore_pending`` -- a job of it still runs, and the
+    Runner takes it back when the job ends; ``archived`` -- refused (``reason``): a new Group request takes it back.
+
+    An archive job that pinned nothing yet is cancelled (the mark goes back with it); a transition whose job was never
+    registered settles as failed. Any other archive under way is marked ``undo``, and one that stopped after it pinned
+    work is resumed, so the ``undo`` restore follows. Each step is judged again on what is stored, so a job that ended
+    meanwhile is restored here."""
+    from flowgate.delivery.gate.jobs import store as job_store
+    restored = False
+    for _attempt in range(4):
+        _settle_quietly(flow_id)
+        marker = _transition(flow_id)
+        if marker is None:
+            if not groups.is_archived(flow_id):
+                return ("restored" if restored else "not_archived"), None
+            try:
+                _restore(flow_id, actor, authorize)
+            except GraphApiError as exc:
+                return member_state(flow_id), exc.code
+            restored = True
+            continue
+        if _is_cleanup(marker):
+            return "archived", "archive_in_progress"
+        if marker["op"] == RESTORE:            # an undo restore queued for the Runner, or a member's restore: joined
+            try:
+                _drive(flow_id, RESTORE, actor)
+            except GraphApiError as exc:
+                return member_state(flow_id), (None if exc.params.get("queued") else exc.code)
+            restored = True
+            continue
+        state, job = _outcome(flow_id, marker)
+        if state == "unregistered":
+            _settle(flow_id, fallback="failed")
+            continue
+        if (state == "pending" and job is not None and not _archive_moved_work(flow_id)
+                and job_store.request_cancel(job["job_id"], by=actor) == job_store.CANCELLED):
+            continue                           # settled as cancelled at the next step: the mark goes back
+        if not with_flow_guard(flow_id, lambda: _mark_undo(flow_id, marker, actor)):
+            continue                           # its job ended meanwhile
+        if state == "pending":
+            return "archive_pending", None
+        try:
+            _drive(flow_id, ARCHIVE, actor)    # resumed; once it succeeded the undo restore runs
+        except GraphApiError as exc:
+            if not exc.params.get("queued"):
+                return member_state(flow_id), exc.code
+        restored = True
+    return member_state(flow_id), None
 
 
 try:

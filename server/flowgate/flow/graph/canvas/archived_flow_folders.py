@@ -27,13 +27,18 @@ Flow can still hold, under ``src/<project>/flows/<module>/<number>/``, its ``flo
   byte is pinned -- and is answered ``failed`` with its code; one waiting for a lock is answered ``queued`` and ends in
   the Runner. ``sweep`` judges the mark again under M, so a Flow restored meanwhile is left alone. A Flow that
   cannot be judged or cleaned (any error) is answered ``failed`` and the next Flow goes on.
+
+An archived Flow is one archived on its own or one of an archived Group (``group_archive``), including a Group archived
+before the Group archive cleaned up its Flows: only the Group's mark changed, the Flow's own did not
+(``group_mark_only``). Its cleanup first makes it a member of the Group archive (``group_archive.adopt``: its own mark
+and the Group's member list), so the Group restore brings back what the cleanup pins.
 """
 from __future__ import annotations
 
 import logging
 from typing import Any, Iterable, Optional
 
-from flowgate.flow.graph.canvas import canvas as canvas_service, flow_archive
+from flowgate.flow.graph.canvas import canvas as canvas_service, flow_archive, group_archive
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.workspace.project.repository import groups
@@ -43,7 +48,7 @@ _log = logging.getLogger(__name__)
 PRESERVE = "preserve"
 SWEEP = "sweep"
 FLOW_LEFT = "flow_worktree_left"
-_FIELDS = ("flow_id", "title", "branch", "mode", "folders", "kept")
+_FIELDS = ("flow_id", "title", "branch", "mode", "folders", "kept", "group_mark_only")
 
 
 def _folders():
@@ -57,7 +62,10 @@ def _git_on(project_id: str) -> bool:
 
 
 def _archived(project_id: str) -> list[dict]:
-    return [group for group in groups.list_groups(project_id) if group.get("archived_at") is not None]
+    """The Flows archived on their own or with their Group."""
+    shelved = group_archive.archived_groups(project_id)
+    return [group for group in groups.list_groups(project_id)
+            if group.get("archived_at") is not None or group.get("module") in shelved]
 
 
 def _plan(group: dict) -> Optional[dict]:
@@ -97,12 +105,13 @@ def _plan(group: dict) -> Optional[dict]:
         reason = FLOW_LEFT                     # only the flow worktree is left, and nothing may remove it
     return {"flow_id": flow_id, "title": group.get("title"), "branch": branch,
             "mode": PRESERVE if preserve else SWEEP, "folders": [str(path) for path in folders], "kept": kept,
-            "skipped": reason is not None, "reason": reason}
+            "group_mark_only": group.get("archived_at") is None, "skipped": reason is not None, "reason": reason}
 
 
 def _unreadable(group: dict) -> dict:
     return {"flow_id": group["group_id"], "title": group.get("title"), "branch": None, "mode": None,
-            "folders": [], "kept": [], "skipped": True, "reason": "unreadable"}
+            "folders": [], "kept": [], "group_mark_only": group.get("archived_at") is None, "skipped": True,
+            "reason": "unreadable"}
 
 
 def scan(project_id: str) -> dict:
@@ -140,16 +149,22 @@ def parse_cleanup(body: Any) -> tuple[Optional[list[str]], list[dict]]:
 
 
 def _decide(flow_id: str, actor: str) -> dict:
-    """In the Flow guard: the plan judged again; a ``preserve`` begins its cleanup transition here (a restore is
-    refused from now on)."""
+    """In the Flow guard: the plan judged again; a Flow archived only with its Group becomes a member of the Group
+    archive (``group_archive.adopt``); a ``preserve`` begins its cleanup transition here (a restore is refused from
+    now on)."""
     group = canvas_service.load_flow(flow_id)
-    if group.get("archived_at") is None:
+    if group.get("archived_at") is None and group.get("module") not in group_archive.archived_groups(
+            group.get("project_id") or ""):
         return {"flow_id": flow_id, "title": group.get("title"), "outcome": "skipped", "reason": "not_archived"}
     plan = _plan(group)
     if plan is None:
         return {"flow_id": flow_id, "title": group.get("title"), "outcome": "nothing_left"}
     if plan["skipped"]:
         return {**plan, "outcome": "skipped"}
+    if group.get("archived_at") is None:
+        reason = group_archive.adopt(group, actor)
+        if reason is not None:
+            return {**plan, "skipped": True, "reason": reason, "outcome": "skipped"}
     if plan["mode"] == PRESERVE and flow_archive._transition(flow_id) is None:
         flow_archive._begin(flow_id, flow_archive.ARCHIVE, actor, cleanup=True)
     return {**plan, "outcome": "run"}
