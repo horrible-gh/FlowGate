@@ -21,12 +21,11 @@ describe('documentWindowModel', () => {
     expect(documentDot(null)).toEqual({ tone: 'neutral', key: 'unknown' })
   })
 
-  it('a work plan gets its plan view, a test scenario or test report the test view, and everything else the MD Viewer', () => {
-    expect(documentBodyView('WP')).toBe('work_plan')
+  it('a test scenario or test report gets the test view, and everything else the MD Viewer', () => {
     expect(documentBodyView('TS')).toBe('test')
     expect(documentBodyView('TSR')).toBe('test')
     expect(documentBodyView(' tsr ')).toBe('test')
-    for (const type of ['TR', 'T', 'R', 'D', 'NR', 'TR2', 'CH', 'Q', 'AC', '', null]) expect(documentBodyView(type)).toBe('markdown')
+    for (const type of ['WP', 'TR', 'T', 'R', 'D', 'NR', 'TR2', 'CH', 'Q', 'AC', '', null]) expect(documentBodyView(type)).toBe('markdown')
   })
 
   it('splits the frontmatter off for the editor and puts it back unchanged on save', () => {

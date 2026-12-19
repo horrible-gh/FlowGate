@@ -1,4 +1,4 @@
-"""Workflow mentions: the workflow decision, the sequence edit and the work plan fill mention.
+"""Workflow mentions: the workflow decision and the sequence edit mention.
 
 Moved out of ``service`` unchanged; ``service`` still exports every name defined here.
 """
@@ -10,7 +10,6 @@ from typing import Optional
 
 from flowgate.workspace.project.templates import provision as template_provision
 from flowgate.workspace.document.repository.document_type_labels import get_type_name
-from flowgate.workspace.document.core.constants import STEP_NOTE_MAX_CHARS
 from flowgate.ai.prompt.mention.section_helpers import (
     _api_base, _help_index_section, _include_remote_source_crud, _remote_source_crud_section, _section,
 )
@@ -335,122 +334,3 @@ def build_sequence_edit_mention(
         _section("Reminder", _no_choices_reminder(base, doc_id, locale)),
     ]
     return compose(sections, kind='sequence', locale=locale)
-
-
-def build_work_plan_fill_mention(
-    *,
-    token_rec: dict,
-    target_doc: dict,
-    body: dict,
-    scope: dict,
-    api_base_url: str,
-    raw_token: str,
-    locale: str = "ko",
-) -> str:
-    """Build the bounded work-plan edit prompt used by the in-app AI runner."""
-    import json
-
-    language = locale if locale in {"ko", "en", "ja"} else "ko"
-    copy = {
-        "ko": {
-            "title": "작업계획 범위 채우기",
-            "canonical": "본문은 Markdown이 아니라 아래 정본 JSON 전체입니다.",
-            "quantity": "수량을 정해도 되는 타입",
-            "quantity_basis": "범위 안 타입도 수량을 1로 추측해 올리지 마십시오. 이 문서·참조 문서·workflow_type_counts에서 근거를 찾아 정하고, 근거가 없으면 지금 값을 유지하거나 0으로 두십시오.",
-            "steps": "프로바이더와 한줄 멘트를 정해도 되는 단계",
-            "providers": "고를 수 있는 프로바이더",
-            "outside": "범위 밖 값은 지금 값 그대로 두십시오.",
-            "notes": f"선택된 모든 비잠금 단계의 note를 반드시 채우십시오({STEP_NOTE_MAX_CHARS}자 이내, 줄바꿈·탭 금지).",
-            "submit": "수정한 정본 JSON 전체를 인박스 수정(edit) 제출로 되돌려 주십시오.",
-        },
-        "en": {
-            "title": "Fill a bounded work-plan scope",
-            "canonical": "The body is the complete canonical JSON below, not Markdown.",
-            "quantity": "Types whose quantities may change",
-            "quantity_basis": "Even for types inside this scope, do not bump the quantity to 1 by guesswork. Decide it from this document, the referenced documents, or a supplied workflow_type_counts value; when there is no basis, keep the current value or leave it at 0.",
-            "steps": "Steps whose provider and one-line note may change",
-            "providers": "Providers that may be chosen",
-            "outside": "Keep every value outside this scope exactly as it is.",
-            "notes": f"Fill note for every selected unlocked step (at most {STEP_NOTE_MAX_CHARS} characters; no newlines or tabs).",
-            "submit": "Return the complete canonical JSON through an inbox edit submission.",
-        },
-        "ja": {
-            "title": "作業計画の指定範囲を入力",
-            "canonical": "本文はMarkdownではなく、以下の正本JSON全体です。",
-            "quantity": "数量を変更できるタイプ",
-            "quantity_basis": "範囲内のタイプでも、数量を根拠なく 1 に引き上げないでください。この文書・参照文書・workflow_type_counts の根拠から数量を決め、根拠がなければ現在の値を維持するか 0 のままにしてください。",
-            "steps": "プロバイダーと一行メモを変更できる段階",
-            "providers": "選択できるプロバイダー",
-            "outside": "範囲外の値は現在のまま変更しないでください。",
-            "notes": f"選択したロックなし段階のnoteを必ず入力してください（{STEP_NOTE_MAX_CHARS}文字以内、改行・タブ禁止）。",
-            "submit": "正本JSON全体をインボックスのedit提出で返してください。",
-        },
-    }[language]
-    step_by_key = {str(step.get("key")): step for step in body.get("steps") or []}
-    provider_by_id = {
-        str(provider.get("provider_id")): provider
-        for provider in body.get("provider_candidates") or []
-    }
-    # a step provider may now sit outside the candidates — merely registered
-    # in this project. Asking only the candidate snapshot for a name would send such an id into
-    # the worker mention as a raw id, leaving the worker unable to tell who to pick. Lookup order
-    # is snapshot (the name frozen at pick time) → registered list (current name) → id. Unreadable settings fall back to the id as before.
-    registered_names: dict[str, str] = {}
-    try:
-        from flowgate.account.settings.ai import service as ai_settings_service
-
-        effective = ai_settings_service.resolve_effective(target_doc.get("project_id") or "")
-        for provider in (effective or {}).get("providers") or []:
-            if provider.get("id"):
-                registered_names[str(provider["id"])] = str(provider.get("name") or "")
-    except Exception:  # noqa: BLE001 — an unreadable provider list must not break the prompt
-        registered_names = {}
-    quantities = body.get("quantities") or {}
-    unit_copy = {
-        "ko": {"sheet": "장", "set": "세트"},
-        "en": {"sheet": "sheet", "set": "set"},
-        "ja": {"sheet": "枚", "set": "セット"},
-    }[language]
-
-    def step_label(key: str) -> str:
-        step = step_by_key.get(key) or {}
-        type_code = str(step.get("type") or "")
-        name = get_type_name(type_code, language) if type_code else "?"
-        quantity = quantities.get(type_code)
-        if not quantity and step.get("pair_key"):
-            quantity = quantities.get(str(step["pair_key"]).split("#", 1)[0])
-        ordinal = step.get("ordinal")
-        unit = unit_copy.get((quantity or {}).get("unit"))
-        if ordinal and unit:
-            suffix = f"{ordinal} {unit}" if language == "en" else f"{ordinal}{unit}"
-            name = f"{name} {suffix}"
-        return f"{key} · {name}"
-
-    quantity_lines = scope.get("quantity_type_codes") or []
-    step_lines = [step_label(key) for key in (scope.get("step_keys") or [])]
-    def provider_name(provider_id: str) -> str:
-        snapshot = (provider_by_id.get(provider_id) or {}).get("display_name")
-        return snapshot or registered_names.get(provider_id) or provider_id
-
-    provider_lines = [
-        f"{provider_id} · {provider_name(provider_id)}"
-        for provider_id in scope.get("provider_ids") or []
-    ]
-    def bullets(items: list[str]) -> str:
-        return "\n".join(f"- {item}" for item in items) if items else "- (none)"
-
-    doc_id = target_doc.get("doc_id") or ""
-    return (
-        compose(f"## {copy['title']}\n\n"
-        f"- target_doc_id: {doc_id}\n"
-        f"- design template: GET {api_base_url}/flowgate/api/v1/help/items/design_template/WP\n"
-        f"- Authorization: Bearer {raw_token}\n\n"
-        f"{copy['canonical']}\n\n"
-        f"```json\n{json.dumps(body, ensure_ascii=False, indent=2)}\n```\n\n"
-        f"### {copy['quantity']}\n\n{bullets(quantity_lines)}\n\n"
-        f"{copy['quantity_basis']}\n\n"
-        f"### {copy['steps']}\n\n{bullets(step_lines)}\n\n"
-        f"### {copy['providers']}\n\n{bullets(provider_lines)}\n\n"
-        f"{copy['outside']}\n\n{copy['notes']}\n\n{copy['submit']}\n"
-        f"POST {api_base_url}/flowgate/api/v1/inbox (action=edit, doc_id={doc_id})\n", kind='work_plan', locale=locale)
-    )

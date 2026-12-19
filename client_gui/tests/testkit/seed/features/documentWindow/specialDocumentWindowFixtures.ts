@@ -1,7 +1,6 @@
-// Stored texts and server answers of the special documents in the document window: a work plan, a test scenario, a test
+// Stored texts and server answers of the special documents in the document window: a test scenario, a test
 // report (and its variants: a passed run, a pending run, texts the server cannot read as its table, escaped cells) and the
 // records they sit under. The texts are the server's own renderings of the records below.
-export const PLAN = 'flowgate.v02.0053.0021-WP'
 export const SPEC = 'flowgate.v02.0053.0022-TS'
 export const REPORT = 'flowgate.v02.0053.0023-TSR'
 export const LEGACY = 'flowgate.v02.0053.0024-TS'
@@ -12,44 +11,11 @@ export const FRONT = '---\ntitle: 테스트 시나리오\n---'
 
 /** The document records the special windows read. */
 export const RECORDS: Record<string, Record<string, unknown>> = {
-  [PLAN]: { doc_id: PLAN, type_code: 'WP', title: '작업계획 — 설계 2장 · 작업 1세트', status: 'open', doc_review_status: 'pending_review' },
   [SPEC]: { doc_id: SPEC, type_code: 'TS', title: '로그인 시나리오', status: 'open', doc_review_status: 'approved' },
   [REPORT]: { doc_id: REPORT, type_code: 'TSR', title: '테스트 레포트 — 로그인 시나리오', status: 'open', doc_review_status: 'pending_review' },
   [LEGACY]: { doc_id: LEGACY, type_code: 'TS', title: '옛 시나리오', status: 'closed', doc_review_status: 'approved' },
   [EMPTY_SPEC]: { doc_id: EMPTY_SPEC, type_code: 'TS', title: '시나리오', status: 'draft', doc_review_status: null },
   [ORDER]: { doc_id: ORDER, type_code: 'T', title: '작업지시', status: 'closed', doc_review_status: 'approved' },
-}
-
-/** A work plan body with two design sheets, one work set and its result. */
-export function planBody(note = '화면 설계'): Record<string, unknown> {
-  return {
-    wp_version: 2,
-    counted_types: ['D', 'T', 'TS'],
-    quantities: { D: { count: 2, unit: 'sheet' }, T: { count: 1, unit: 'set' }, TS: { count: 0, unit: 'set' } },
-    steps: [
-      { key: 'D#1', card_id: 'D#1', type: 'D', ordinal: 1, pair_role: 'single', provider_id: 'claude', note, review_count: 2, locked: false },
-      { key: 'D#2', card_id: 'D#2', type: 'D', ordinal: 2, pair_role: 'single', provider_id: null, review_count: 0, locked: false },
-      { key: 'T#1', card_id: 'T#1', type: 'T', ordinal: 1, pair_key: 'TR#1', pair_role: 'instruction', provider_id: 'codex', review_count: 0, pre_instruction_text: '# 지시', locked: false },
-      { key: 'TR#1', card_id: 'T#1', type: 'TR', ordinal: 1, pair_key: 'T#1', pair_role: 'result', provider_id: 'codex', review_count: 0, locked: false },
-    ],
-  }
-}
-
-export function planAnswer(body: Record<string, unknown>): Record<string, unknown> {
-  return {
-    ok: true,
-    doc_id: PLAN,
-    title: '작업계획 — 설계 2장 · 작업 1세트',
-    revision_no: 2,
-    editable: true,
-    body,
-    assignment_summary: [
-      { provider_id: 'claude', display_name: 'Claude', step_count: 1 },
-      { provider_id: 'codex', display_name: 'Codex', step_count: 2 },
-    ],
-    step_execution_status: [{ step_key: 'T#1', card_id: 'T#1', started: true }],
-    totals: { design_sheets: 2, work_sets: 1, steps: 4 },
-  }
 }
 
 /** A test scenario answer (`GET …/test-document`) with two Cases; fields override any of them. */

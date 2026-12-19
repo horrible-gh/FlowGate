@@ -162,10 +162,8 @@ export default {
       title: '{name} 작성',
       editor: '작성할 본문',
       placeholder: '본문을 Markdown으로 작성합니다. 비워 두고 저장하면 빈 초안이 만들어집니다.',
-      contentless: '빈 작업계획을 만듭니다. 내용은 만든 뒤 편집합니다.',
       result_note: '카드가 실행 흐름에서 열려 있습니다. 이 행이 카드의 결과이면 저장한 문서가 결과로 등록되고 카드는 승인 대기가 됩니다. 결과에는 본문이 필요합니다.',
       save: '저장',
-      create: '만들기',
       cancel: '취소',
       close: '닫기',
       failure: {
@@ -218,7 +216,7 @@ export default {
         other: 'AI를 실행하지 못했습니다.',
       },
     },
-    // special document views: type names, the work plan table, the test views.
+    // special document views: type names, the test views.
     types: {
       // 「설계 지시」 everywhere — R §3 forbids 「설계 지시서」.
       DS: '설계 지시',
@@ -235,33 +233,6 @@ export default {
       TS: '테스트 시나리오',
       TSR: '테스트 레포트',
       other: '문서',
-    },
-    work_plan: {
-      label: '작업계획',
-      // the totals tiles (design · work · steps) are gone; the quantity boxes are the count.
-      quantities: '수량',
-      assignments: '단계별 담당',
-      sets: {
-        N: '조사',
-        T: '작업',
-        T2: '반영',
-        TS: '테스트',
-      },
-      unit: {
-        sheet: '장',
-        set: '세트',
-      },
-      sheet_of: '{n}/{total}장',
-      sheet: '{n}장',
-      set: '{n}세트',
-      step_no: '{n}단계',
-      provider_none: '담당 미지정',
-      provider_server: '서버가 만듭니다',
-      review: '검수 {n}회',
-      review_until_approved: '승인될 때까지 검수',
-      instruction: '사전 지시 있음',
-      started: '시작됨',
-      unreadable: '표로 읽을 수 없습니다',
     },
     test: {
       spec: '테스트 시나리오',

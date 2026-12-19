@@ -37,16 +37,14 @@ PALETTE_NAMES = {
     "logic": {"ko": "로직", "ja": "ロジック", "en": "Logic"},
     "db_design": {"ko": "DB설계", "ja": "DB設計", "en": "DB design"},
     "research": {"ko": "조사", "ja": "調査", "en": "Research"},
-    "plan": {"ko": "작업계획", "ja": "作業計画", "en": "Work plan"},
     "task": {"ko": "작업", "ja": "作業", "en": "Task"},
     "test": {"ko": "테스트", "ja": "テスト", "en": "Test"},
 }
 PALETTE_KEY_OF_DOC_TYPE = {"D": "basic_design", "P": "protocol", "L": "logic", "DB": "db_design", "N": "research",
-                           "WP": "plan", "T": "task", "TS": "test"}
+                           "T": "task", "TS": "test"}
 NODE_KIND_NAMES = {
     "requirement": {"ko": "요구사항", "ja": "要件", "en": "Requirement"},
     "research": {"ko": "조사", "ja": "調査", "en": "Research"},
-    "plan": {"ko": "작업계획", "ja": "作業計画", "en": "Work plan"},
     "task": {"ko": "작업", "ja": "作業", "en": "Task"},
     "test": {"ko": "테스트", "ja": "テスト", "en": "Test"},
     "approval": {"ko": "승인", "ja": "承認", "en": "Approval"},

@@ -96,15 +96,14 @@ describe('live document buttons', () => {
     document.body.removeEventListener('click', onParentClick)
   })
 
-  it('marks a document without a body as empty, never a memo or a plan, and never when the body flag was not sent', () => {
+  it('marks a document without a body as empty, never a memo, and never when the body flag was not sent', () => {
     const docs = cardDocumentButtons({ cardDocuments: [
       { ...line('instruction', 'blank', 'T'), hasBody: false },
       { ...line('report', 'full', 'TR'), hasBody: true },
-      { ...line('plan', 'wp', 'WP'), hasBody: false },
       { ...line('memo', 'old', 'M'), hasBody: undefined },
       { slot: 'report', docId: 'unsent', docType: 'TR', title: 'unsent', author: null, status: 'draft', docReviewStatus: null },
     ], document: null })
-    expect(docs.map(d => [d.docId, d.empty])).toEqual([['blank', true], ['full', false], ['wp', false], ['old', false], ['unsent', false]])
+    expect(docs.map(d => [d.docId, d.empty])).toEqual([['blank', true], ['full', false], ['old', false], ['unsent', false]])
     const document = { docId: 'free', typeCode: 'M', title: 'Memo', seq: 1, docReviewStatus: null, status: 'draft', supersedes: [] }
     expect(cardDocumentButtons({ document, cardDocuments: [] })[0].empty).toBe(false)
   })

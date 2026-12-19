@@ -27,7 +27,6 @@ beforeEach(async () => {
 })
 
 const row = (slot: string) => frame!.get(`[data-test="designer-inspector-body"] [data-test="inspector-slot"][data-slot="${slot}"]`)
-const actions = (slot: string) => row(slot).findAll('[data-test="inspector-slot-action"]').map((button) => [button.attributes('data-action'), button.text() || button.attributes('title')])
 const hostIntents = () => (frame!.emitted('host') ?? []).map(([intent]) => intent)
 const body = (selector: string) => document.body.querySelector<HTMLElement>(selector)
 const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? null
@@ -138,18 +137,6 @@ describe('write window of a card line', () => {
     await typeInto('[data-test="slot-write-textarea"]', '   ')
     await click(body('[data-test="slot-write-save"]'))
     expect(writeRequests().map((request) => request.body)).toEqual([{ content: null }])
-  })
-
-  it('makes a work plan line as an empty plan with no text and content null', async () => {
-    await mountFrame({ ...cardNode('gn_wp', 'WP', [cardLine('plan', 'WP', null), cardLine('deploy', 'M', null)]), kind: 'plan' })
-    expect(actions('plan')).toEqual([['write', '작성']])
-    await row('plan').get('[data-test="inspector-slot-action"]').trigger('click')
-    await settle()
-    expect(body('[data-test="slot-write-textarea"]')).toBeNull()
-    expect(text(body('[data-test="slot-write-contentless"]'))).toBe('빈 작업계획을 만듭니다. 내용은 만든 뒤 편집합니다.')
-    apiFake.on(WRITE_ROUTE, apiFake.ok({ ok: true, doc_id: 'd', bound_as_result: false, line: null }, 201))
-    await click(body('[data-test="slot-write-save"]'))
-    expect(writeRequests().map((request) => [request.path, request.body])).toEqual([[`/api/v1/flows/${CARD_FLOW}/nodes/gn_wp/slots/plan/document`, { content: null }]])
   })
 })
 

@@ -1,4 +1,4 @@
-// The card parts that draw decision rows (design, gate, requirement, work plan, test spec) on one card of a Graph draft, with the
+// The card parts that draw decision rows (design, gate, requirement, test spec) on one card of a Graph draft, with the
 // decision read of that card: the documents of its slots, revision 2, decision version 7, both actions allowed.
 import type { VueWrapper } from '@vue/test-utils'
 import type { Component } from 'vue'

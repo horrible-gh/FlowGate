@@ -7,7 +7,6 @@
 export const FLOW_NODE_KINDS = [
   'requirement',
   'research',
-  'plan',
   'task',
   'test',
   'approval',
@@ -42,10 +41,6 @@ export interface FlowNodeStateDisplay {
 const KIND_TABLE: Record<FlowNodeKindKey, Omit<FlowNodeKindDisplay, 'key'>> = {
   requirement: { icon: 'M4 5h16v14H4z M7 9h10 M7 13h7', accent: '#3b82f6' },
   research: { icon: 'M5 10a5 5 0 1 0 10 0a5 5 0 1 0-10 0z M14 14l6 6', accent: '#22c98c' },
-  plan: {
-    icon: 'M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4V2h6v2 M8 9h8 M8 13h8 M8 17h5',
-    accent: '#15c9d4',
-  },
   task: { icon: 'M14 6l4 4l-8 8H6v-4l8-8z M12 8l4 4', accent: '#f59e0b' },
   test: { icon: 'M9 3h6 M10 3v6l-5 9h14l-5-9V3 M8 15h8', accent: '#ec4899' },
   // ?? card: the Palette `confirm` card's user glyph (palette/paletteIcons.ts `user`; the Canvas does not import the Palette).

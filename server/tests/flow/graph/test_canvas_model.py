@@ -11,7 +11,7 @@ FLOW = "proj.none.0051"
 
 
 KINDS = [
-    ("R", "requirement"), ("b", "requirement"), ("DB", "design"), ("NR", "research"), ("WP", "plan"),
+    ("R", "requirement"), ("b", "requirement"), ("DB", "design"), ("NR", "research"), ("WP", "unknown"),
     ("TR2", "task"), ("V", "test"), ("DC", "approval"), ("A", "memo"), ("ZZ", "unknown"), (None, "unknown"),
 ]
 

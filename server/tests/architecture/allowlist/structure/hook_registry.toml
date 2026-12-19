@@ -79,21 +79,15 @@ reason = "Same domain, kept by 1c-b as 1c-a decided: the handler is registered t
 
 [[port]]
 module = "flowgate.flow.graph.ports.run_state_ports"
-caller_domains = ["flow/graph", "flow/workplan"]
+caller_domains = ["flow/graph"]
 implementation_domains = ["flow/graph"]
-reason = "Same domain, kept by 1c-b as 1c-a decided: flow/workplan/deploy/deploy_store.py calls require_editable through it, and with no handler the ports fail closed."
+reason = "Same domain, kept by 1c-b as 1c-a decided: with no handler the ports fail closed."
 
 [[port]]
 module = "flowgate.flow.graph.model.run_scope_ports"
 caller_domains = ["flow/graph"]
 implementation_domains = ["flow/graph"]
 reason = "Same domain, kept by 1c-b as 1c-a decided: the handler is registered through flow/graph/validation/registration.py (register_scope), and with no handler run_scope fails closed."
-
-[[port]]
-module = "flowgate.flow.workplan.plan.card_starts"
-caller_domains = ["flow/workplan"]
-implementation_domains = ["flow/workplan"]
-reason = "Outside the 1c-a review (not one of the 15 hooks and ports): the WP read and saves (flow/workplan/plan) ask the deploy (flow/workplan/deploy) which deployed cards already ran; with no handler no card is known."
 
 [[port]]
 module = "flowgate.flow.graph.ports.run_stop_hooks"

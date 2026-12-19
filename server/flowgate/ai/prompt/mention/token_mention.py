@@ -30,7 +30,6 @@ def build_mention_from_token_rec(
     spec_rewrite: bool = False,
     continuous: bool = False,
     continuous_review_mode: bool = False,
-    work_plan_scope: Optional[dict] = None,
     card_locale: Optional[str] = None,
     card_node: Optional[str] = None,
 ) -> Optional[str]:
@@ -142,7 +141,6 @@ def build_mention_from_token_rec(
         head_canonical_doc_id=head_canonical_doc_id,
         continuous=continuous,
         continuous_review_mode=continuous_review_mode,
-        work_plan_scope=work_plan_scope,
         card_token_rec=token_rec,
         card_locale=card_locale,
         card_node=card_node,

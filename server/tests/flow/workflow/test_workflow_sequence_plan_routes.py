@@ -176,10 +176,15 @@ def test_a_pour_of_a_plan_whose_file_is_not_json_is_plan_unreadable(client, deci
 # ── plan pour: the card order ──
 
 def test_appending_a_plan_whose_rows_are_still_pending_is_plan_rows_pending(client, decided, plan):
-    candidates = client.post(f"/api/v1/documents/{plan['doc_id']}/work-plan/sequence-candidates", json={"mode": "append"})
-    assert candidates.status_code == 200, candidates.text
-    poured = patch(client, decided, candidates.json()["rows"], expected_plan=pour_expected(plan, mode="append"),
-                   expected_workflow_tag=candidates.json()["workflow_tag"])
+    from flowgate.flow.workplan.plan import sequence
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.workspace.document.repository import documents
+
+    row = documents.get_by_id(plan["doc_id"])
+    body = wp.load_body(wp.plan_path_for_doc(row), project_id=row.get("project_id"), doc_id=row["doc_id"])
+    candidates = sequence.build_candidates(doc=row, plan=body, mode="append")
+    poured = patch(client, decided, candidates["rows"], expected_plan=pour_expected(plan, mode="append"),
+                   expected_workflow_tag=candidates["workflow_tag"])
     assert poured.status_code == 200, poured.text
     before = snapshot(client, decided)
 

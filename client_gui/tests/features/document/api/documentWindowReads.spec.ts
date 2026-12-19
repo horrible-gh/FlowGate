@@ -3,71 +3,16 @@ import {
   testSpecDocumentRead,
   toTestSpecDocument,
   toTestSpecView,
-  toWorkPlanDocument,
-  toWorkPlanView,
-  workPlanDocumentRead,
 } from '@/features/document'
 import { apiFake } from '@testkit/network/apiFake'
 
 // The reads of the document window's special views: the same v0.1 endpoints as the Inspector sections
-// (GET /documents/{doc_id}/work-plan and GET /documents/{doc_id}/test-document, nothing else), normalized with the parts
-// those views show — the work plan's quantity boxes and Step notes / pre-instructions, the scenario's Case fields and the
+// (GET /documents/{doc_id}/test-document, nothing else), normalized with the parts
+// those views show — the scenario's Case fields and the
 // report rows (the valid result first, as v0.1 does).
 
-const WP = 'flowgate.v02.0053.0011-WP'
 const TS = 'flowgate.v02.0053.0012-TS'
 const TSR = 'flowgate.v02.0053.0013-TSR'
-
-const plan = (body: Record<string, unknown>) => ({ ok: true, doc_id: WP, title: '작업계획', revision_no: 1, editable: true, body })
-
-describe('workPlanDocumentRead / toWorkPlanDocument', () => {
-  it('GET /api/v1/documents/{doc_id}/work-plan once, doc_id encoded; no write call', async () => {
-    const route = apiFake.on('GET /api/v1/documents/:doc_id/work-plan', apiFake.ok(plan({ steps: [] })))
-    const read = await workPlanDocumentRead('a b/WP')
-    expect(route.requests.map((request) => request.path)).toEqual(['/api/v1/documents/a%20b%2FWP/work-plan'])
-    expect(apiFake.requests.map((request) => request.method)).toEqual(['GET'])
-    expect(read.view.docId).toBe(WP)
-  })
-
-  it('quantity boxes follow counted_types, then any other stored type; unit is sheet / set / null', () => {
-    const raw = plan({
-      counted_types: ['D', 'T'],
-      quantities: { T: { count: 2, unit: 'set' }, D: { count: 1, unit: 'sheet' }, TS: { count: 0, unit: 'set' }, X: { count: -3, unit: 'box' } },
-      steps: [],
-    })
-    expect(toWorkPlanDocument(raw).quantities).toEqual([
-      { type: 'D', count: 1, unit: 'sheet' },
-      { type: 'T', count: 2, unit: 'set' },
-      { type: 'TS', count: 0, unit: 'set' },
-      { type: 'X', count: 0, unit: null },
-    ])
-  })
-
-  it('Step details: the one-line note (blank is none) and whether a pre-instruction text or attachment is set', () => {
-    const raw = plan({
-      steps: [
-        { key: 'D#1', type: 'D', ordinal: 1, note: '  화면 설계  ', pre_instruction_text: '# 지시', review_count: 2 },
-        { key: 'T#1', type: 'T', ordinal: 1, note: '   ', pre_instruction_text: '  ', pre_instruction_attachment: { doc_id: 'x', filename: 'a.md' }, review_count: -1 },
-        { key: 'TR#1', type: 'TR', ordinal: 1, note: null, pre_instruction_attachment: null, review_count: -2 },
-        { type: 'D' },
-      ],
-    })
-    const read = toWorkPlanDocument(raw)
-    // review_count keeps -1 (until approved), which the summary row reads as 0; anything below is none.
-    expect(read.details).toEqual({
-      'D#1': { note: '화면 설계', reviewCount: 2, hasInstruction: true },
-      'T#1': { note: null, reviewCount: -1, hasInstruction: true },
-      'TR#1': { note: null, reviewCount: 0, hasInstruction: false },
-    })
-    // The summary view is the Inspector's normalizer, unchanged.
-    expect(read.view).toEqual(toWorkPlanView(raw))
-  })
-
-  it('a thin answer: no boxes, no details, no throw', () => {
-    expect(toWorkPlanDocument({ doc_id: WP })).toMatchObject({ quantities: [], details: {} })
-    expect(toWorkPlanDocument(null).quantities).toEqual([])
-  })
-})
 
 const specCase = (id: string, fields: Record<string, unknown> = {}) => ({
   case_id: id,

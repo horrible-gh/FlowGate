@@ -1,4 +1,4 @@
-"""The other worker mention builders: token-record hand-off, review, workflow decision, sequence edit, work plan fill."""
+"""The other worker mention builders: token-record hand-off, review, workflow decision, sequence edit."""
 import json
 
 import pytest
@@ -6,7 +6,7 @@ import pytest
 from flowgate.ai.prompt import terminal_prompt
 from flowgate.ai.prompt.mention import service
 from testkit.seed.ai_prompt import (
-    decision_mention, plan_mention, review_mention, section, sequence_mention, short_id)
+    decision_mention, review_mention, section, sequence_mention, short_id)
 
 BASE = "http://testserver/flowgate/api/v1"
 TOKEN = "tok-builder"
@@ -242,42 +242,6 @@ def test_sequence_edit_submits_a_patch_and_names_the_current_sequence_read(token
     assert terminal_prompt.task_kind(text) == "sequence"
 
 
-# ── build_work_plan_fill_mention ───────────────────────────────────────────────────────────────────────────────────
-
-def test_work_plan_fill_embeds_the_canonical_json_and_the_submission_address(token_rec, target_doc):
-    body = {"steps": [{"key": "s1", "type": "T"}], "quantities": {"T": {"unit": "set"}}}
-
-    text = plan_mention(token_rec, target_doc, TOKEN, body=body)
-
-    assert f"- target_doc_id: {target_doc['doc_id']}" in text and f"- Authorization: Bearer {TOKEN}" in text
-    embedded = text.split("```json\n", 1)[1].split("\n```", 1)[0]
-    assert json.loads(embedded) == body
-    assert f"POST http://testserver/flowgate/api/v1/inbox (action=edit, doc_id={target_doc['doc_id']})" in text
-    assert terminal_prompt.task_kind(text) == "work_plan"
-
-
-def test_work_plan_fill_lists_the_allowed_scope_as_bullets(token_rec, target_doc):
-    scope = {"quantity_type_codes": ["T", "N"], "step_keys": ["s1"], "provider_ids": ["aip_unknown"]}
-
-    text = plan_mention(token_rec, target_doc, TOKEN, scope=scope)
-
-    assert "- T\n- N" in text and "- s1 · " in text and "- aip_unknown · " in text
-
-
-def test_work_plan_fill_names_none_for_an_empty_scope(token_rec, target_doc):
-    text = plan_mention(token_rec, target_doc, TOKEN, scope={})
-
-    assert text.count("- (none)") == 3
-
-
-@pytest.mark.parametrize("locale,title", [("en", "## Fill a bounded work-plan scope"),
-                                          ("ko", "## 작업계획 범위 채우기"),
-                                          ("ja", "## 作業計画の指定範囲を入力"),
-                                          ("xx", "## 작업계획 범위 채우기")])
-def test_work_plan_fill_follows_the_locale_with_korean_fallback(token_rec, target_doc, locale, title):
-    assert title in plan_mention(token_rec, target_doc, TOKEN, locale=locale)
-
-
 # ── build_mention: references and scope ────────────────────────────────────────────────────────────────────────────
 
 def test_a_conversation_reference_is_inlined_next_to_its_link(mention_args, conversation):
@@ -286,13 +250,3 @@ def test_a_conversation_reference_is_inlined_next_to_its_link(mention_args, conv
     body = section(text, "Reference documents")
     assert f"{conversation['doc_id']}: GET {BASE}/document/{conversation['doc_id']}" in body
     assert "--- turn " in body or "(this CH document has no turns yet)" in body
-
-
-def test_a_work_plan_scope_is_read_only_for_a_work_plan_head(mention_args):
-    scope = {"quantity_type_codes": ["T"], "step_keys": [], "provider_ids": []}
-
-    def build(head_type, **extra):
-        return service.build_mention(**{**mention_args, "head_type": head_type, "locale": "en", **extra})
-
-    assert build("WP", work_plan_scope=scope) != build("WP")
-    assert build("T", work_plan_scope=scope) == build("T")

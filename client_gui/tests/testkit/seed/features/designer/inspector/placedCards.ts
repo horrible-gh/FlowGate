@@ -42,8 +42,6 @@ export interface PlacedCard {
   readonly node: FlowGraphNode
   /** The names of the lines shown. */
   readonly names: readonly string[]
-  /** The documents of the lines shown, when not every card line is shown (the work plan card). */
-  readonly docs?: readonly string[]
 }
 
 const designCard = (type: string): PlacedCard => ({
@@ -64,13 +62,6 @@ export const PLACED_CARDS: readonly PlacedCard[] = [
     section: 'requirementCard',
     node: placedNode('gn_r2', 'document', 'R', [placedLine('requirement', 'R', placedDoc('0001', 'R'), 'human'), placedLine('delegation', 'M', placedDoc('0002', 'M'), 'run')]),
     names: ['요구사항', 'AI 위임'],
-  },
-  {
-    card: 'work plan',
-    section: 'workPlan',
-    node: placedNode('gn_wp', 'document', 'WP', [placedLine('plan', 'WP', placedDoc('0003', 'WP'), 'human'), placedLine('deploy', 'M', placedDoc('0004', 'M'), 'run')]),
-    names: ['작업계획'],
-    docs: [placedDoc('0003', 'WP')],
   },
   ...['D', 'P', 'L', 'DB'].map(designCard),
   { card: 'research', section: 'researchCard', node: placedNode('gn_n', 'document', 'N', [placedLine('instruction', 'N', placedDoc('0007', 'N'), 'human'), placedLine('report', 'NR', placedDoc('0008', 'NR'), 'run')]), names: ['지시서', '레포트'] },

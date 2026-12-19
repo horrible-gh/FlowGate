@@ -110,7 +110,7 @@ export interface CardRunApplyValue {
 export interface CardRunApplyCard {
   node_key: string
   card_name: string
-  card_kind: 'run' | 'plan' | 'test'
+  card_kind: 'run' | 'test'
   done: boolean
   settings_version: number
   fields: CardRunApplyValue[]

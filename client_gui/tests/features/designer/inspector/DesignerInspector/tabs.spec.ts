@@ -101,14 +101,6 @@ describe('DesignerInspector tabs on a registry of parts', () => {
     expect(byTest(w, 'probe-documents').attributes('data-doc')).toBe('flowgate.v02.0048.0011-TR')
   })
 
-  it('shows only the card slots of a work plan card on the document tab, not the common documents section', async () => {
-    const node = SELECTIONS.unassigned.node
-    const plan = { ...SELECTIONS.unassigned, node: { ...node, document: { ...node.document!, typeCode: 'WP' } } }
-    const w = await mountOnRegistry({ selection: plan }, LAYOUT_REGISTRY)
-    expect(sectionKeys(w)).toEqual(['workPlan'])
-    expect(tabLabels(w)).toEqual(['문서', '설정', 'Q&A (3)'])
-  })
-
   it('keeps the selected tab across Nodes, including an empty settings tab', async () => {
     const w = await mountOnRegistry({ selection: SELECTIONS.sequence }, LAYOUT_REGISTRY)
     await clickTab(w, '설정')

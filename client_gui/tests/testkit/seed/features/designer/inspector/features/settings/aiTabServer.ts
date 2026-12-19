@@ -13,7 +13,7 @@ import { settle } from '@testkit/time/settle'
 const READ_ROUTE = 'GET /api/v1/flows/:flow/nodes/:node/settings'
 const WRITE_ROUTE = 'PATCH /api/v1/flows/:flow/nodes/:node/settings'
 
-export type AiTabKind = 'run' | 'test' | 'plan'
+export type AiTabKind = 'run' | 'test'
 
 /** One setting field as the server sends it. */
 export interface AiTabField {
@@ -69,7 +69,7 @@ const choicesOf = (name: string): unknown[] | null => {
 
 /**
  * The settings of a card that still holds old role fields: the instruction AI unset (an old one is kept), the execution AI gone,
- * the review not used, and every other setting at a stored value. A plan card has no instruction role.
+ * the review not used, and every other setting at a stored value.
  */
 export function aiTabRaw(kind: AiTabKind = 'run'): AiTabRaw {
   const values: Record<string, unknown> = {
@@ -86,7 +86,6 @@ export function aiTabRaw(kind: AiTabKind = 'run'): AiTabRaw {
     time_limit_sec: 3600,
     result_cause: 'human',
     follow_scope: 'full',
-    pre_instruction_auto: true,
     hold: true,
   }
   const fields = Object.fromEntries(
@@ -104,9 +103,7 @@ export function aiTabRaw(kind: AiTabKind = 'run'): AiTabRaw {
       has_legacy_roles: true,
       preserved: { run_ai: 'old', review_ai: 'old-review', review_count: 0, review_basis: 'last' },
       roles: {
-        ...(kind !== 'plan'
-          ? { instruction: { selected: null, state: 'assigned_ok', outcome: 'ai', display_name: 'Old AI', provider_id: 'old', legacy_flag: true, source: 'legacy_fields' } }
-          : {}),
+        instruction: { selected: null, state: 'assigned_ok', outcome: 'ai', display_name: 'Old AI', provider_id: 'old', legacy_flag: true, source: 'legacy_fields' },
         execution: {
           selected: { kind: 'assigned', provider_id: 'gone' },
           state: 'assigned_unavailable',
@@ -264,7 +261,7 @@ export interface AiTabMountOptions {
   panel?: 'ai' | 'settings'
   /** The settings the server holds; default `aiTabRaw(kind)`. */
   raw?: AiTabRaw
-  /** The card; default a graph card of the kind (a work, test or work plan card). */
+  /** The card; default a graph card of the kind (a work or test card). */
   target?: InspectorTarget
   /** Use the actual body teleport when checking browser geometry. */
   realTeleport?: boolean
@@ -276,7 +273,7 @@ export interface MountedAiTab {
   target: InspectorTarget
 }
 
-const DOC_TYPE: Record<AiTabKind, string> = { run: 'T', test: 'TS', plan: 'WP' }
+const DOC_TYPE: Record<AiTabKind, string> = { run: 'T', test: 'TS' }
 
 /** Everything a mounted settings tab needs around it: quiet reads, the card's settings, the event stream and the feature texts. */
 export function prepareAiTab(raw: AiTabRaw = aiTabRaw()): AiTabServer {

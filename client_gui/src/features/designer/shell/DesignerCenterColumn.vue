@@ -272,22 +272,6 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
     : null,
   // the Inspector's writes ask the archive answer, not the lock shown: an "open" answer at once, else waited for.
   flowWritable: (flowId: string) => (props.center.isFlowReadOnly(flowId) ? props.center.whenFlowWritable(flowId) : true),
-  // a work plan window follows its own Flow's run lock, also when another Flow is active.
-  flowRunLock: (flowId: string) => props.center.runMarks(flowId).lock,
-  // and its WP card's latest node run — the run read's (the latest) over the Canvas read's, the
-  // bound result and the plan line from the Canvas read. Null while the Flow's Graph is not shown.
-  cardRun(flowId: string, nodeKey: string) {
-    const load = props.center.state.graphs?.[flowId]
-    const node = load?.status === 'ready' ? (load.graph as FlowGraph).nodes.find((item) => item.id === nodeKey) : undefined
-    if (!node) return null
-    const run = props.center.runMarks(flowId).nodeRuns.get(nodeKey)
-    return {
-      status: run?.status ?? node.nodeRun?.status ?? null,
-      resultDocId: node.nodeRun?.resultDocId ?? null,
-      runningExecutionCount: run?.runningExecutionCount ?? node.nodeRun?.runningExecutionCount ?? 0,
-      lineDocId: node.cardDocuments?.find((line) => line.slot === 'plan')?.docId ?? null,
-    }
-  },
   // the card's Discard… / Undo discard in the Inspector ⋯ menu — the Canvas card menu's own items and path.
   cardActions(flowId: string, nodeKey: string) {
     return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')

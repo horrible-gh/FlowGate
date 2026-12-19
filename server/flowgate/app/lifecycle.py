@@ -516,20 +516,6 @@ def start_graph_run_integration():
         logger.warning(f"[startup] graph run integration registration failed: {exc}")
 
 
-def start_work_plan_deploy_integration():
-    """composition root of the work plan deploy's card start port. Registers
-    ``flowgate.flow.workplan.deploy`` at ``work_plan_card_starts``: the WP read marks a plan card started when its
-    deployed Graph card ran, and the WP saves refuse to change that card's instruction choice, as the deploy does.
-    Unregistered, only the v0.1 sequence's started cards are known to the WP read and saves (the deploy keeps its
-    own check)."""
-    try:
-        from flowgate.flow.workplan.deploy import integration
-
-        integration.register()
-    except Exception as exc:
-        logger.warning(f"[startup] work plan deploy integration registration failed: {exc}")
-
-
 def recover_graph_time_machine():
     """once the Graph ports are registered and before the Graph execution recovery replays
     anything, every unfinished Graph Time Machine operation (started, Git applied, partially failed) goes on from its
@@ -634,7 +620,6 @@ def run_all():
     start_graph_policy_integration()
     start_graph_validation_integration()
     start_graph_run_integration()
-    start_work_plan_deploy_integration()
     # all Graph ports are ready; orphan AI lease recovery has already completed above
     # (the scratch sweep may still be running: the recovery reads DB state, not scratch, and
     # a replayed AI start only requests its project's sweep on its own thread - the earlier implementation).

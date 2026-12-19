@@ -21,7 +21,6 @@ INTEGRATIONS = (
     "flowgate.flow.graph.policies.integration",
     "flowgate.flow.graph.validation.integration",
     "flowgate.flow.graph.run.integration",
-    "flowgate.flow.workplan.deploy.integration",
 )
 _connected = False
 

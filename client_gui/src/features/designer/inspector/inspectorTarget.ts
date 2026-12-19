@@ -21,7 +21,7 @@ export { cardStateReasonText, codeRunReasonText } from '../center/graph/cardStat
 export { NODE_TITLE_MAX_CHARS, checkNodeTitle, type NodeTitleSaveOutcome } from '../center/graph/nodeTitle'
 
 /** Inspector card kinds (D#1 §4.3) — the one value set registrations may name. */
-export const INSPECTOR_CARD_KINDS = ['requirement', 'research', 'task', 'design', 'test', 'check', 'plan', 'other'] as const
+export const INSPECTOR_CARD_KINDS = ['requirement', 'research', 'task', 'design', 'test', 'check', 'other'] as const
 
 export type InspectorCardKind = (typeof INSPECTOR_CARD_KINDS)[number]
 
@@ -33,7 +33,6 @@ export const INSPECTOR_CARD_DOC_TYPES: Readonly<Record<Exclude<InspectorCardKind
   design: ['DS', 'D', 'P', 'L', 'DB'],
   test: ['TS', 'TSR', 'V'],
   check: ['AC'],
-  plan: ['WP'],
 }
 
 /** The document types a registration's `docTypes` may name (every type outside `other`). */
@@ -169,10 +168,8 @@ export function inspectorCardWorkReadOnly<R extends string>(
 /**
  * what the settings tab holds for a Node, by the kinds the server keeps card settings
  * by (`fields.card_kind`): run (investigation · work · design · Custom), test, requirement, check.
- * and plan: a Graph work plan (WP) card keeps the plan settings (the AI pre-instruction writing
- * switch and the run block, values only).
  */
-export const INSPECTOR_SETTINGS_KINDS = ['run', 'test', 'requirement', 'check', 'plan'] as const
+export const INSPECTOR_SETTINGS_KINDS = ['run', 'test', 'requirement', 'check'] as const
 
 export type InspectorSettingsKind = (typeof INSPECTOR_SETTINGS_KINDS)[number]
 
@@ -181,9 +178,9 @@ const SETTINGS_RUN_TYPES: readonly string[] = ['N', 'T', 'T2', 'D', 'P', 'L', 'D
 
 /**
  * The settings kind of a Node, or null (no settings tab). A Graph card (a definition node) has the kind the
- * server keeps its settings by: a Custom card runs, a gate is a check, a work plan card is a plan, a document card
+ * server keeps its settings by: a Custom card runs, a gate is a check, a document card
  * goes by its own (definition) type — not by the result its run bound (N → NR, T → TR), so a done card keeps its
- * form. A v0.1 Flow's work plan Node has no store, so no settings tab.
+ * form.
  * A Node without a definition (a v0.1 Flow's document Node) keeps what 0048 / 0051 gave it: a run or test
  * card as a v0.1 sequence step (its slot), the requirement and check cards drawn without a store.
  */
@@ -197,7 +194,6 @@ export function inspectorSettingsKind(
     const type = (target.cardDocType ?? target.docType)?.trim().toUpperCase() ?? ''
     if (type === 'R' || type === 'B') return 'requirement'
     if (type === 'TS') return 'test'
-    if (type === 'WP') return 'plan'
     return SETTINGS_RUN_TYPES.includes(type) ? 'run' : null
   }
   if (target.cardKind === 'requirement' || target.cardKind === 'check') return target.cardKind
@@ -207,7 +203,7 @@ export function inspectorSettingsKind(
 }
 
 export function hasAiTab(target: InspectorTarget | null): boolean {
-  return !!target && target.nodeType !== null && ['run', 'test', 'plan'].includes(inspectorSettingsKind(target) ?? '')
+  return !!target && target.nodeType !== null && ['run', 'test'].includes(inspectorSettingsKind(target) ?? '')
 }
 
 /** The key a placed card keeps until its first draft save answers the stored one (the server knows it not). */

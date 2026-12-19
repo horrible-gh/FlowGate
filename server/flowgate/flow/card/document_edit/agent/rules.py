@@ -36,7 +36,6 @@ class AgentRule:
 
     def validate_and_build(self, text, doc, body):
         from flowgate.workspace.document.inbox import routes as inbox
-        from flowgate.flow.workplan.plan import service as wp
         from flowgate.delivery.report.commit import scope as tr_scope_service
         req, submitted = self.req, self.req.transport_extras["submission"]
         commit_message = None
@@ -61,7 +60,7 @@ class AgentRule:
             raise invalid("invalid_content", "content", "invalid_format", doc, validation={"reason": "empty"})
         if not req.transport_extras.get("legacy") and len(req.content.encode("utf-8")) > inbox._content_max():
             raise invalid("invalid_content", "content", "invalid_format", doc, validation={"reason": "too_long"})
-        if doc["type_code"] not in {"WP", "TR2"}:
+        if doc["type_code"] != "TR2":
             # A report names documents by their card, never by a document number (document_mentions).
             from flowgate.flow.card.identity import document_mentions
             numbers = document_mentions.find(doc.get("group_id"), [getattr(self, "submitted", text)], req.locale,
@@ -78,7 +77,7 @@ class AgentRule:
                     validation={**details, "message": notice}).params, notice)
         reject(inbox._design_template_submission_error(project=doc["project_id"],
             doc_type=doc["type_code"], locale=req.locale, content=text))
-        if doc["type_code"] in {"WP", "TR2"}:
+        if doc["type_code"] == "TR2":
             try:
                 built = self.base.validate_and_build(text, doc, body)
             except Exception as exc:
@@ -86,16 +85,10 @@ class AgentRule:
                 if not req.transport_extras.get("legacy") or not isinstance(exc, GraphApiError):
                     raise
                 details = exc.params.get("errors", [{}])[0].get("validation", {})
-                if doc["type_code"] == "TR2" and details.get("code") in inbox.TR2_ERRORS:
+                if details.get("code") in inbox.TR2_ERRORS:
                     reject_response(inbox.JSONResponse(status_code=inbox.TR2_ERRORS[details["code"]].http_status,
                         content=inbox.error_payload(details["code"], details={k:v for k,v in details.items() if k != "code"})),
                         doc, legacy=True)
-                if doc["type_code"] == "WP":
-                    if details.get("reason") == "invalid_json":
-                        message = wp.inbox_not_json_message(text, None, req.locale)
-                    else:
-                        message = wp.inbox_error_message(wp.WorkPlanValidationError(details.get("errors", []), action="save"), req.locale)
-                    reject_response(inbox._fail(400, message), doc, legacy=True)
                 raise
         else:
             if doc["type_code"] == "TS":
@@ -149,12 +142,6 @@ class AgentRule:
             built = Built(text.encode("utf-8"), row_updates={"meta": json.dumps(meta) if meta else None})
         if commit_message is not None:
             built.row_updates["commit_message"] = commit_message
-        if doc["type_code"] == "WP":
-            meta = json.loads(built.row_updates.get("meta") or "{}")
-            meta.pop("content_sha256", None)
-            meta.pop("content_sha256_norm", None)
-            meta.update(inbox._content_fingerprints(text))
-            built.row_updates["meta"] = json.dumps(meta, ensure_ascii=False)
         if req.edit_reason == "rejected":
             built.row_updates["rejection_history"] = rejection_history(doc, submitted, req)
         if built.target_path is None and body.path is None:
@@ -169,32 +156,26 @@ class AgentRule:
             checks.append("linked")
         if submitted.get("doc_path") is not None:
             checks.append("doc_path")
-        if doc["type_code"] not in {"WP", "TR2"}:
+        if doc["type_code"] != "TR2":
             checks.append("frontmatter_identity")
             if fingerprints:
                 checks.append("dup_body")
             if scope and scope.get("verdict") != tr_scope_service.VERDICT_SKIPPED:
                 checks.append("tr_scope")
                 result["_agent_tr_scope"] = scope
-        if doc["type_code"] == "WP":
-            checks.append("work_plan_body")
         if self.normalizations:
             checks.append("header_normalized")
         result["_agent_checks"] = checks
         if req.edit_reason == "rejected":
             result["_agent_review_status_before"] = doc.get("doc_review_status")
-        if doc["type_code"] == "WP":
-            result.update(doc_type="WP", title=built.row_updates["title"])
-        elif doc["type_code"] == "TR2":
+        if doc["type_code"] == "TR2":
             result["doc_type"] = "TR2"
         if self.normalizations:
             result["normalizations"] = self.normalizations
         if doc["type_code"] in inbox.tool_registry.MUTATING_STEP_TYPES:
             result["worktree_untracked"] = inbox.git_service.worktree_untracked_summary(doc["project_id"], doc.get("group_id"))
         try:
-            if doc["type_code"] == "WP":
-                result["change_summary"] = wp.change_summary(result["body"], json.loads(body.text) if body.text is not None else None, locale=req.locale)
-            elif doc["type_code"] == "TR2":
+            if doc["type_code"] == "TR2":
                 spec = result["body"]["edit_spec"]
                 result["change_summary"] = {"changed": f"edit {sum(e['kind'] == 'edit' for e in spec['edits'])}, "
                     f"create_file {sum(e['kind'] == 'create_file' for e in spec['edits'])}, "

@@ -17,7 +17,7 @@ JOIN_NODE_TYPE = "join"
 COMMAND_NODE_TYPE = "exec"
 NODE_TYPES = ("document", "gate", "custom", COMMAND_NODE_TYPE, JOIN_NODE_TYPE)
 # S3-5 / the Palette's document types and the root types.
-PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "WP", "T", "TS"})
+PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "T", "TS"})
 ROOT_DOC_TYPES = frozenset({"R", "B"})
 # report types (AUTO_REPORT_MAP values).
 REPORT_DOC_TYPES = frozenset({"NR", "TR", "TR2", "TSR"})

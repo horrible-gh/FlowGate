@@ -19,11 +19,6 @@
        also while the run's status is not confirmed (`unknown`; the lock line then says so).
        Only an actually running card is locked
        (the server's `locked` or the node run's `node_running`); a waiting, done or error card takes its settings.
-       a Graph work plan (WP) card — the [switch] AI Write preliminary instructions line, then the same Run settings
-       block with its AI named Work AI (Work AI · Restart | Review AI · Review count · Advanced ▾ Run timeout · Review criteria). Each change
-       is one card setting saved at once, with the same lock, failure icon and read failure as every card. The switch is
-       a card value: nothing writes a pre-instruction from it yet (its tooltip says so) and off deletes no Step's
-       pre-instruction; the Work / Review AI are the card's, not the plan's Steps' AI.
        the AI tab of a card with AI roles shows four rows —
        Instruction AI · Execution AI · Review AI (each its own select with Disabled; none chosen shows Not configured) and Review count (Off · Once ·
        twice · three times) — then [Advanced ▾], which opens Run settings (Restart · Run timeout · Review criteria) and Instruction review (Instruction review AI ·
@@ -31,7 +26,7 @@
        that AI's own advanced settings in a small window under the row (Instruction AI: Instruction review AI · Count, Execution AI: Restart ·
        Run timeout, Review AI: Review criteria · When review count is exhausted); a click outside or Esc closes it, one at a time, closed when a
        card opens; a value picked in it keeps it open. It opens above its row when the Inspector has no room under it
-       (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A WP card has no Instruction AI; a card that omits its instruction keeps its Instruction AI and Instruction review off with
+       (else the body scrolls to show it, capped to the body). A ⚙ whose settings differ from their defaults carries a yellow dot. A card that omits its instruction keeps its Instruction AI and Instruction review off with
        their values kept; Review count and Review criteria are off while the review AI is Disabled. No notice, warning, status or
        explanation line is drawn, in the ⚙ window either (what When review count is exhausted does is its label's tooltip). Values are saved through the same card settings change as before.
        the time settings (execution time limit · time per verification) are [number][unit ▾] boxes over
@@ -42,25 +37,7 @@
     <InspectorReadFailure v-if="errorKey" :reason="t(k(errorKey))" @retry="reload" />
     <template v-else>
       <InspectorLockNote v-if="locked" :text="lockText" />
-      <InspectorBlock v-if="panel === 'settings' && kind === 'plan'" :locked="locked" class="inspector-settings-line" data-test="settings-pre-instruction">
-        <div class="inspector-settings-switch">
-          <Toggle
-            :model-value="preInstruction.on"
-            :disabled="preInstruction.disabled"
-            :aria-label="t(k('pre_instruction.label'))"
-            data-test="settings-pre-instruction-switch"
-            @update:model-value="onPreInstruction"
-          />
-          <span class="inspector-settings-switch-label" :title="preInstruction.hint" data-test="settings-pre-instruction-label">{{ t(k('pre_instruction.label')) }}</span>
-          <InspectorFailureIcon
-            v-if="failureOf('pre_instruction_auto')"
-            :name="t(k('failed'))"
-            :reason="failureOf('pre_instruction_auto')!"
-            data-field="pre_instruction_auto"
-          />
-        </div>
-      </InspectorBlock>
-      <InspectorBlock v-else-if="panel === 'settings'" :locked="locked" class="inspector-settings-line" data-test="settings-instruction">
+      <InspectorBlock v-if="panel === 'settings'" :locked="locked" class="inspector-settings-line" data-test="settings-instruction">
         <InspectorControlRow :label="t(k('instruction.label'))" :hint="t(k('instruction.hint'))">
           <template v-if="kind === 'test'">
             <Toggle :model-value="segment('instruction').value === 'use'" :disabled="segment('instruction').disabled" :aria-label="t(k('instruction.label'))" data-test="settings-instruction-switch" @update:model-value="(value: boolean) => onChange('instruction', value ? 'use' : 'omit')" />
@@ -312,7 +289,6 @@ import {
   cardSettingsIsSourcedField,
   cardSettingsIsVerifyField,
   cardSettingsReviewOff,
-  cardSettingsSwitchOn,
   cardSettingsText,
   cardSettingsValue,
   cardSettingsValueOf,
@@ -343,10 +319,7 @@ const k = (key: string) => `gui.inspector.settings.${key}`
 
 /** card = a Graph card (card settings); sequence = a v0.1 Flow's Node (its sequence row). */
 const source = computed<'card' | 'sequence'>(() => (props.target.nodeType !== null ? 'card' : 'sequence'))
-const kind = computed<'run' | 'test' | 'plan'>(() => {
-  const settingsKind = inspectorSettingsKind(props.target)
-  return settingsKind === 'test' || settingsKind === 'plan' ? settingsKind : 'run'
-})
+const kind = computed<'run' | 'test'>(() => (inspectorSettingsKind(props.target) === 'test' ? 'test' : 'run'))
 
 const testCard = useTestCard(() => kind.value === 'test' ? props.target : null)
 const ownCard = useSharedCardSettings(() => (source.value === 'card' && kind.value !== 'test' ? props.target : null))
@@ -370,7 +343,6 @@ const roleRows = computed(() => cardRoleRows(card.node.value?.aiRoles, cardSetti
 /** the AI tab's rows: Instruction AI · Execution AI · Review AI, as the server gives them (a test card's as a work card's). */
 const shownRoleRows = roleRows
 function roleLabel(role: string): string {
-  if (role === 'execution' && kind.value === 'plan') return t(k('plan.run_ai'))
   return t(`gui.aiRoles.${role}`)
 }
 function roleDisabled(field: string): boolean {
@@ -563,27 +535,13 @@ function sequenceField(field: CardSettingsField): FieldView {
 
 const views = computed(() => {
   const out = {} as Record<CardSettingsField, FieldView>
-  const fields = new Set<CardSettingsField>([...CARD_SETTINGS_FIELDS.run, ...CARD_SETTINGS_FIELDS.test, ...CARD_SETTINGS_FIELDS.plan, 'instruction_review_ai', 'instruction_review_count'])
+  const fields = new Set<CardSettingsField>([...CARD_SETTINGS_FIELDS.run, ...CARD_SETTINGS_FIELDS.test, 'instruction_review_ai', 'instruction_review_count'])
   for (const field of fields) out[field] = source.value === 'card' ? cardField(field) : sequenceField(field)
   return out
 })
 
-const { labelOf, isInstructionReview, advancedLabel, planHint, optionsOf, hintOf } = useSettingsFieldText(views, kind, (key, params) => t(key, params ?? {}), (field) => cardSettingsDurationDefault(card.node.value, field))
+const { labelOf, isInstructionReview, advancedLabel, optionsOf, hintOf } = useSettingsFieldText(views, (key, params) => t(key, params ?? {}), (field) => cardSettingsDurationDefault(card.node.value, field))
 const { verifyCustom, verifyCustomShown, verifyCustomText, verifyCustomRange, verifyCustomInvalid, selectValue, onVerifyPick, onVerifyCustomInput, commitVerifyCustom } = useVerifyCustom(views, onChange)
-
-/** the WP card's AI pre-instruction writing switch: its value, whether it may change, its tooltip. */
-const preInstruction = computed(() => {
-  const view = views.value.pre_instruction_auto
-  const on = cardSettingsSwitchOn(cardSettingsValue(card.node.value, card.pending.value, 'pre_instruction_auto'))
-  const hint = t(k('pre_instruction.hint'))
-  return { on, disabled: !view || view.disabled, hint: view?.reason ? `${t(k(view.reason))} · ${hint}` : hint }
-})
-
-/** The switch sends its one value (true / false) at once; nothing else changes with it (no plan document write). */
-function onPreInstruction(on: boolean) {
-  if (preInstruction.value.disabled) return
-  void card.change('pre_instruction_auto', on)
-}
 
 function segment(field: 'instruction') {
   const view = views.value[field]
@@ -597,8 +555,7 @@ function segmentOptions(field: 'instruction', values: readonly string[]): Inspec
 
 /** the instruction AI row — a RUN card (Graph) whose instruction is used (the value shown). */
 const instructionAiShown = computed(() => {
-  const shownKind = kind.value
-  return source.value === 'card' && shownKind !== 'plan' && cardSettingsInstructionAiShown(shownKind, cardSettingsValue(card.node.value, card.pending.value, 'instruction'))
+  return source.value === 'card' && cardSettingsInstructionAiShown(kind.value, cardSettingsValue(card.node.value, card.pending.value, 'instruction'))
 })
 
 /**
@@ -624,8 +581,7 @@ function failureOf(field: CardSettingsField): string | null {
 
 const RUN_BLOCK_FIELDS: readonly InspectorRunSettingsField[] = ['run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted']
 
-/** the WP card names its run AI task AI; the other cards keep the common names. */
-const runLabels = computed<Partial<Record<InspectorRunSettingsField, string>>>(() => ({ after_review_exhausted: t(k('after_review_exhausted.label')), ...(kind.value === 'plan' ? { run_ai: t(k('plan.run_ai')) } : {}), ...(kind.value === 'test' ? { run_ai: t(k('test_zone.work_ai')) } : {}) }))
+const runLabels = computed<Partial<Record<InspectorRunSettingsField, string>>>(() => ({ after_review_exhausted: t(k('after_review_exhausted.label')), ...(kind.value === 'test' ? { run_ai: t(k('test_zone.work_ai')) } : {}) }))
 
 const runFields = computed<InspectorRunSettingsFields>(() => {
   const out: Partial<Record<InspectorRunSettingsField, InspectorRunSettingsFields[InspectorRunSettingsField]>> = {}
@@ -634,7 +590,7 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
     if (!shown.includes(name)) continue
     if (name === 'after_review_exhausted' && !card.node.value?.fields.after_review_exhausted) continue
     if (card.node.value?.aiRoles && (name === 'run_ai' || name === 'review_ai')) continue
-    // a card the server gives no verification option (a plan card, a v0.1 sequence row) draws none.
+    // a card the server gives no verification option (a v0.1 sequence row) draws none.
     if ((name === 'verify_max_runs' || name === 'verify_run_sec') && (kind.value !== 'run' || source.value !== 'card' || !card.node.value?.fields[name])) continue
     const view = views.value[name]
     out[name] = {
@@ -642,7 +598,7 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
       // the legacy block offers the presets only: the number box of Custom lives in the AI tab's ⚙ window
       options: view.options.filter((option) => option.value !== VERIFY_CUSTOM).map((option) => ({ value: option.value, label: labelOf(option) })),
       disabled: view.disabled,
-      reason: view.reason ? t(k(view.reason)) : planHint(name),
+      reason: view.reason ? t(k(view.reason)) : null,
       failure: failureOf(name),
       // the time settings are [number][unit] boxes over seconds
       ...(cardSettingsIsDurationField(name) ? { duration: { min: DURATION_RANGE[name][0], max: DURATION_RANGE[name][1] } } : {}),

@@ -1,4 +1,4 @@
-"""Plan bodies the server builds and reads back: ``initial_body``, ``auto_plan_body``, ``empty_recovery_body`` and ``load_body``."""
+"""Plan bodies the server builds and reads back: ``initial_body``, ``empty_recovery_body`` and ``load_body``."""
 import json
 
 import pytest
@@ -85,29 +85,6 @@ def test_a_type_with_no_quantity_is_counted_as_zero_and_the_first_body_has_no_st
     assert {code: item["count"] for code, item in saved["quantities"].items()} == {"D": 0, "T": 0}
     assert saved["defaults"] == {"provider_id": None, "note": ""} and saved["steps"] == []
     assert wp().derived_title(saved, "ko") == "작업계획 — 설계 0장 · 작업 0세트"
-
-
-# ── plans made without the dialog ──
-
-def test_a_plan_opened_without_the_dialog_takes_its_quantities_from_the_workflow_sequence(project):
-    items = [{"type": "D"}, {"type": "D"}, {"type": "T"}, {"type": "TR"}, {"type": "TS"}, {"type": "WP"}]
-
-    body = wp().auto_plan_body(project["project_id"], items)
-
-    counts = {code: item["count"] for code, item in body["quantities"].items()}
-    assert (counts["D"], counts["T"], counts["TS"], counts["N"]) == (2, 1, 1, 0)
-    assert [s["key"] for s in body["steps"] if s["type"] in ("D", "T", "TR", "TS", "TSR")] == [
-        "D#1", "D#2", "T#1", "TR#1", "TS#1", "TSR#1"]
-
-
-def test_a_plan_opened_without_the_dialog_offers_the_registered_providers_and_picks_a_default_among_them(project):
-    registered = providers.register_provider()
-
-    body = wp().auto_plan_body(project["project_id"], [{"type": "D"}])
-
-    candidates = [c["provider_id"] for c in body["provider_candidates"]]
-    assert registered["id"] in candidates and body["defaults"]["provider_id"] in candidates
-    assert step_of(body, "D#1")["origin"] == "human"
 
 
 def test_a_recovery_body_is_a_valid_plan_with_every_countable_type_at_zero(project):

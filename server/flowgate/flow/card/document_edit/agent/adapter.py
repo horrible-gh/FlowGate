@@ -304,8 +304,7 @@ def publish_unique(outcome, req, transitioned):
     doc = outcome.plan.doc
     base = dict(project=doc["project_id"], group_id=req.flow_id, doc_id=doc["doc_id"], audience=req.actor.user_id)
     items = [(EventType.FILE_EXPLORER_REFRESH, {"operation": "updated", "stored_path": outcome.result.get("stored_path")})]
-    if doc["type_code"] != "WP" or outcome.kind == "REPLAYED":
-        items.append((EventType.GROUP_VIEW_REFRESH, {"group_id": req.flow_id, "reason": "document_updated"}))
+    items.append((EventType.GROUP_VIEW_REFRESH, {"group_id": req.flow_id, "reason": "document_updated"}))
     items.append((EventType.EDIT_MARKER_ADDED, {"doc_id": doc["doc_id"], "revision_no": doc["revision_no"],
                  "edit_reason": req.edit_reason, "linked_doc_id": req.linked_doc_id}))
     for event_type, payload in items:

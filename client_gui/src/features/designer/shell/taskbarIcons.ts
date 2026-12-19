@@ -35,8 +35,6 @@ export const KIND_ICONS: Record<ModelessKind, string> = {
   ai: 'M12 3l2 6.5 6.5 2.5-6.5 2.5L12 21l-2-6.5L3.5 12 10 9.5z',
   // a flask
   test: 'M9 3h6 M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3 M7 15h10',
-  // a checklist
-  plan: 'M4 6.5l1.5 1.5 2.5-3 M11 6.5h9 M4 12.5l1.5 1.5 2.5-3 M11 12.5h9 M5 18.5h2 M11 18.5h9',
   // two sliders
   settings: `M4 7h9 M19 7h1 M4 17h3 M13 17h7 ${ring(16, 7, 2.5)} ${ring(10, 17, 2.5)}`,
   project: PROJECT_ICON,

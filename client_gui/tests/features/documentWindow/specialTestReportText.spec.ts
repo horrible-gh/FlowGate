@@ -25,7 +25,6 @@ import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
 const TEST_READ = 'GET /api/v1/documents/:doc/test-document'
-const PLAN_READ = 'GET /api/v1/documents/:doc/work-plan'
 
 const answers = new Map<string, () => Reply>()
 let store: DocumentWindowStore
@@ -42,7 +41,6 @@ beforeEach(async () => {
     const reply = answers.get(request.path.split('/')[4] ?? '')
     return reply ? reply() : httpError(404)
   })
-  apiFake.on(PLAN_READ, () => httpError(404))
   await mountApp(DocumentWindows, { locale: 'ko' })
 })
 

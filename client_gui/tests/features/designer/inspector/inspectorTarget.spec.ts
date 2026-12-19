@@ -23,18 +23,18 @@ describe('card kind of a document type', () => {
     ['DS', 'design'], ['D', 'design'], ['P', 'design'], ['L', 'design'], ['DB', 'design'],
     ['TS', 'test'], ['TSR', 'test'], ['V', 'test'],
     ['AC', 'check'],
-    ['WP', 'plan'],
+    ['WP', 'other'],
     ['M', 'other'], ['CH', 'other'], ['Q', 'other'], ['A', 'other'], ['RJ', 'other'], ['DC', 'other'], ['C', 'other'],
     ['ZZ', 'other'], [null, 'other'], ['', 'other'], [' tr ', 'task'],
   ] as const)('%s -> %s', (docType, kind) => {
     expect(inspectorCardKind(docType)).toBe(kind)
   })
 
-  it('names exactly the eight card kinds, `other` holding no fixed type', () => {
-    expect(INSPECTOR_CARD_KINDS).toEqual(['requirement', 'research', 'task', 'design', 'test', 'check', 'plan', 'other'])
+  it('names exactly the seven card kinds, `other` holding no fixed type', () => {
+    expect(INSPECTOR_CARD_KINDS).toEqual(['requirement', 'research', 'task', 'design', 'test', 'check', 'other'])
     expect(Object.keys(INSPECTOR_CARD_DOC_TYPES)).toEqual(INSPECTOR_CARD_KINDS.filter((kind) => kind !== 'other'))
     expect([...INSPECTOR_DOC_TYPES].sort()).toEqual(
-      ['R', 'B', 'N', 'NR', 'T', 'TR', 'T2', 'TR2', 'DS', 'D', 'P', 'L', 'DB', 'TS', 'TSR', 'V', 'AC', 'WP'].sort(),
+      ['R', 'B', 'N', 'NR', 'T', 'TR', 'T2', 'TR2', 'DS', 'D', 'P', 'L', 'DB', 'TS', 'TSR', 'V', 'AC'].sort(),
     )
   })
 })
@@ -128,8 +128,8 @@ describe('toInspectorTarget', () => {
     const slot = targetOf(SELECTIONS.sequenceNoDocument)
     expect(slot).toMatchObject({ docId: null, docType: 'D', cardKind: 'design', slot: { itemId: 4820 } })
     // A definition doc type wins over the Node's own when no document is bound.
-    const node = { ...SEQUENCE_GRAPH.nodes[1], docType: 'R', definition: { nodeType: 'document', docType: 'WP', paletteItemId: null, label: 'WP', assignee: null } }
-    expect(targetOf({ projectId: 'p', graph: SEQUENCE_GRAPH, node }).cardKind).toBe('plan')
+    const node = { ...SEQUENCE_GRAPH.nodes[1], docType: 'R', definition: { nodeType: 'document', docType: 'TS', paletteItemId: null, label: 'TS', assignee: null } }
+    expect(targetOf({ projectId: 'p', graph: SEQUENCE_GRAPH, node }).cardKind).toBe('test')
   })
 
   it('keeps the own (definition) type of a done Graph card beside the result its run bound', () => {

@@ -165,7 +165,6 @@ export default {
     node_kinds: {
       requirement: '요구사항',
       research: '조사',
-      plan: '작업계획',
       task: '작업',
       test: '테스트',
       approval: '확인',
@@ -335,7 +334,6 @@ export default {
       logic: '로직',
       db_design: 'DB설계',
       research: '조사',
-      plan: '작업계획',
       task: '작업',
       test: '테스트',
       confirm: '확인',

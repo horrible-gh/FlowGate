@@ -13,11 +13,6 @@
 // run AI then the assignee AI, sent as null);
 // restart and review count are the server's repeat choices (-1 until done / until it passes, 0 none, n);
 // the time limit is seconds (`time_limit_sec`, shown as [number][unit]); the review basis is type / last.
-//
-// plan: a Graph work plan (WP) card's settings — the AI pre-instruction writing switch
-// (`pre_instruction_auto`, true / false, off by default) and the same run block (run_ai shown as task AI, restart,
-// review_ai, review_count, time_limit_sec, review_basis). They are the card's values only: not the plan's Steps' AI /
-// review AI inside the WP document, nothing runs from them yet, and the switch deletes no Step's pre-instruction.
 import type { InspectorReadOnly } from '../../inspectorTarget'
 import { settingsReviewCountKey, type SettingsOption } from './settingsModel'
 
@@ -62,22 +57,15 @@ export type CardSettingsField =
   | 'ai_judge_runs'
   | 'review_basis'
   | 'after_review_exhausted'
-  | 'pre_instruction_auto'
   | 'result_cause'
   | 'follow_scope'
 
 /** The fields of each kind, in v7 order. */
-export const CARD_SETTINGS_FIELDS: Readonly<Record<'run' | 'test' | 'plan', readonly CardSettingsField[]>> = {
+export const CARD_SETTINGS_FIELDS: Readonly<Record<'run' | 'test', readonly CardSettingsField[]>> = {
   run: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'],
   // a test card's are a work card's (server TEST fields), without the maximum verification count; its review AI ⚙ holds
   // the same review basis and what follows an exhausted review count.
   test: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_run_sec', 'review_basis', 'after_review_exhausted', 'result_cause', 'follow_scope'],
-  plan: ['pre_instruction_auto', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'review_basis', 'after_review_exhausted'],
-}
-
-/** a switch's value as shown: on only for a stored (or sent) true. */
-export function cardSettingsSwitchOn(value: unknown): boolean {
-  return value === true
 }
 
 /** Fields whose value is a number (sent as one). */

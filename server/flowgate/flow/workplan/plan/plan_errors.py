@@ -349,27 +349,6 @@ _EMPTY_SELECTION_WHAT = {
     },
 }
 
-_INBOX_PREFIX = {
-    "ko": "작업계획을 저장할 수 없습니다.",
-    "en": "The work plan cannot be saved.",
-    "ja": "作業計画を保存できません。",
-}
-
-_INBOX_NOT_JSON = {
-    "ko": ("작업계획(WP)의 본문은 JSON 이어야 합니다. Markdown 표로 보낼 수 없습니다. "
-           "{where} 서식은 도움말 항목 design_template/WP 를 보세요."),
-    "en": ("The body of a work plan (WP) must be JSON, not Markdown. "
-           "{where} See the help item design_template/WP for the format."),
-    "ja": ("作業計画(WP)の本文は JSON でなければなりません。Markdown の表では送れません。"
-           "{where} 書式はヘルプ項目 design_template/WP を参照してください。"),
-}
-
-_INBOX_NOT_JSON_WHERE = {
-    "ko": "{line}행 {col}열에서 '{{' 가 아닌 '{char}' 을 만났습니다.",
-    "en": "At line {line}, column {col} the parser found '{char}' instead of '{{'.",
-    "ja": "{line}行{col}列で '{{' ではなく '{char}' に出会いました。",
-}
-
 
 def normalize_locale(value: Optional[str]) -> str:
     raw = (value or "").strip().lower()
@@ -495,34 +474,3 @@ def error_response(exc: WorkPlanValidationError, locale: str) -> dict:
     if len(exc.errors) > ERRORS_REPORTED_MAX:
         payload["error_total"] = len(exc.errors)
     return payload
-
-
-def inbox_error_message(exc: WorkPlanValidationError, locale: str) -> str:
-    """the same verdicts, flattened into the inbox's one-line envelope."""
-    locale = normalize_locale(locale)
-    parts = []
-    for index, err in enumerate(render_errors(exc.errors, locale), start=1):
-        where = err["loc"] or "body"
-        if err.get("key"):
-            where = f"{where} ({err['key']})"
-        parts.append(f"({index}) {where}: {err['msg']}")
-    prefix = _INBOX_PREFIX.get(locale, _INBOX_PREFIX[FALLBACK_LOCALE])
-    return " ".join([prefix] + parts)
-
-
-def inbox_not_json_message(raw: str, exc: Optional[Exception], locale: str) -> str:
-    """say where it broke, so an unattended worker can fix it."""
-    locale = normalize_locale(locale)
-    where = ""
-    line = getattr(exc, "lineno", None)
-    col = getattr(exc, "colno", None)
-    if line and col:
-        lines = (raw or "").splitlines() or [""]
-        text = lines[line - 1] if 0 < line <= len(lines) else ""
-        char = text[col - 1] if 0 < col <= len(text) else ""
-        if char:
-            where = _INBOX_NOT_JSON_WHERE.get(
-                locale, _INBOX_NOT_JSON_WHERE[FALLBACK_LOCALE]
-            ).format(line=line, col=col, char=char)
-    template = _INBOX_NOT_JSON.get(locale, _INBOX_NOT_JSON[FALLBACK_LOCALE])
-    return template.format(where=(where + " ") if where else "").strip()

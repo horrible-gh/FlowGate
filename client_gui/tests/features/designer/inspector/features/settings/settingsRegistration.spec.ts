@@ -21,9 +21,8 @@ describe('requiresSlot (registry condition)', () => {
   // sequence step); the slot rule stays inside that.
   it('the settings registration declares settings kinds instead', () => {
     expect(settingsRegistration.requiresSlot).toBeUndefined()
-    // and the Graph work plan card (plan).
-    expect(settingsRegistration.settingsKinds).toEqual(['run', 'test', 'plan'])
-    expect(inspectorRegistry.entries.find((entry) => entry.key === 'settings')?.settingsKinds).toEqual(['run', 'test', 'plan'])
+    expect(settingsRegistration.settingsKinds).toEqual(['run', 'test'])
+    expect(inspectorRegistry.entries.find((entry) => entry.key === 'settings')?.settingsKinds).toEqual(['run', 'test'])
   })
 
   it('a registration with requiresSlot applies only to a target with a slot', () => {

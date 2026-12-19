@@ -11,9 +11,6 @@
 // tells).
 import type { CardLineError } from '@/features/document'
 
-/** Line types whose [작성] sends no content: a work plan line is made as an empty plan only (O3 §4-2). */
-export const SLOT_WRITE_CONTENTLESS_TYPES: readonly string[] = ['WP']
-
 /** The longest content the server takes (O3 §4-2 `too_long`), in Unicode code points (Python len): see slotWriteLength. */
 export const SLOT_WRITE_CONTENT_MAX_LENGTH = 500000
 
@@ -25,20 +22,14 @@ export function slotWriteLength(text: string): number {
   return text.length - (text.match(SURROGATE_PAIR)?.length ?? 0)
 }
 
-/** The line is written without content (an empty work plan). */
-export function slotWriteContentless(docType: string | null | undefined): boolean {
-  return SLOT_WRITE_CONTENTLESS_TYPES.includes(docType?.trim().toUpperCase() ?? '')
-}
-
-/** What is sent as `content`: null for a contentless line or a blank text (an empty draft), else the text as typed. */
-export function slotWriteContent(text: string, docType: string | null | undefined): string | null {
-  if (slotWriteContentless(docType)) return null
+/** What is sent as `content`: null for a blank text (an empty draft), else the text as typed. */
+export function slotWriteContent(text: string): string | null {
   return text.trim() === '' ? null : text
 }
 
 /** A problem the window sees before sending (the server would refuse the same): the content field reason, or null. */
-export function slotWriteProblem(text: string, docType: string | null | undefined): 'too_long' | null {
-  return !slotWriteContentless(docType) && slotWriteLength(text) > SLOT_WRITE_CONTENT_MAX_LENGTH ? 'too_long' : null
+export function slotWriteProblem(text: string): 'too_long' | null {
+  return slotWriteLength(text) > SLOT_WRITE_CONTENT_MAX_LENGTH ? 'too_long' : null
 }
 
 export type SlotWriteFailureKind = 'existing' | 'notice' | 'field'

@@ -33,13 +33,12 @@ export function documentDot(record: Pick<DocumentRecord, 'status' | 'docReviewSt
 
 /**
  * The view the window body gives a document (the earlier implementation, the v0.1 DocumentBodyRouter's branches for the documents
- * that have a view of their own): a work plan its plan table, a test scenario / test report its test view,
+ * that have a view of their own): a test scenario / test report its test view,
  * every other document the MD Viewer.
  */
-export type DocumentBodyView = 'markdown' | 'work_plan' | 'test'
+export type DocumentBodyView = 'markdown' | 'test'
 
 const SPECIAL_VIEWS: Readonly<Record<string, DocumentBodyView>> = {
-  WP: 'work_plan',
   TS: 'test',
   TSR: 'test',
 }
