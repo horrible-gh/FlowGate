@@ -35,7 +35,7 @@ EVIDENCE_CREATORS = ("server", "ai", "human", "external")
 EVIDENCE_STATES = ("active", "delete_requested", "deleted")
 VERDICTS = ("pass", "fail")
 REVIEWER_KINDS = ("ai", "human")
-APPROVAL_KINDS = ("review_pass", "review_exhausted_continue", "human", "migrated")
+APPROVAL_KINDS = ("review_pass", "review_exhausted_continue", "no_review", "human", "migrated")
 
 # A change to any of these raises the case's definition version.
 DEFINITION_FIELDS = (
@@ -165,6 +165,13 @@ def get_scenario_for_card(flow_id: str, node_key: str) -> Optional[dict]:
 
 def get_scenario_by_anchor(anchor_doc_id: str) -> Optional[dict]:
     return _one("SELECT * FROM test_scenarios WHERE anchor_doc_id = ?", [anchor_doc_id])
+
+
+def scenario_of_anchor(doc: Optional[dict]) -> Optional[dict]:
+    """The scenario whose anchor document ``doc`` is (a test card's TS kept in these tables), else None."""
+    if not doc or str(doc.get("type_code") or "").upper() != "TS" or not doc.get("doc_id"):
+        return None
+    return get_scenario_by_anchor(doc["doc_id"])
 
 
 def bump_change_seq(scenario_id: str) -> Optional[int]:

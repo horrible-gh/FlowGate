@@ -42,6 +42,7 @@ _WORDS = {
     'test_write_run': ('시나리오를 쓰거나 확인·수정해 저장하고 끝낸다 (케이스 결과는 기록하지 않는다)', 'Write or check and correct the scenario, save it and end (record no case result)', 'シナリオを書くか確認・修正して保存し、終える (ケース結果は登録しない)'),
     # A test card's own cycle: its execution AI writes the scenario and runs the cases itself (``test_cycle``)
     'test_direct_run': ('시나리오를 쓰거나 고쳐 저장하고 케이스를 직접 실시한 뒤 끝낸다', 'Write or correct the scenario, save it, run its cases yourself and end', 'シナリオを書くか修正して保存し、ケースを自分で実施して終える'),
+    'test_scenario_run': ('시나리오 API로 케이스를 등록·수정하고 직접 실시한 뒤 끝낸다', 'Register or correct the cases through the scenario API, run them yourself and end', 'シナリオAPIでケースを登録・修正し、自分で実施して終える'),
     'next_step': ('위에 지정된 다음 단계의 결과물을 만든다', 'Produce the next-stage result specified above', '上記で指定された次の段階の成果物を作る'),
     'generic': ('위에서 지정한 현재 작업을 수행한다', 'Perform the current task specified above', '上記で指定された現在の作業を行う'),
     'references': ('필요한 참조와 실제 근거 확인', 'Check required references and actual evidence', '必要な参照と実際の根拠を確認'),
@@ -96,6 +97,7 @@ _TASKS = {
     'test_spec': (('results',), ('spec_format',)),
     'test_write_run': (('references', 'body'), ('write_run_format',)),
     'test_direct_run': (('references', 'body', 'results'), ('direct_run_format',)),
+    'test_scenario_run': (('references', 'results'), ('direct_run_format',)),
     'next_step': (('references',), ('existing_format',)),
     'generic': ((), ('existing_format',)),
 }

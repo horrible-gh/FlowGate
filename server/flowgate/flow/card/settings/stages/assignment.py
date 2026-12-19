@@ -831,7 +831,12 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
         report_baseline.record_at_opening(attempt_id, ctx.run_id, flow_id, key, bool(reuse),
                                           report_line(flow_id, node, plan)[1], reuse)
     taken = written_result(flow_id, node, plan, attempt_id) if first == RESULT else None
-    scenario = one_stage_scenario(flow_id, node, plan, stored) if kind == fields.TEST else None
+    scenario = None
+    if kind == fields.TEST and first == RESULT and not plan["instruction_type"]:
+        from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415
+        scenario = test_cycle.secure_scenario(ctx, node, issued_to)   # its anchor is the stage's document
+    if kind == fields.TEST and scenario is None:
+        scenario = one_stage_scenario(flow_id, node, plan, stored)
     run_steps.set_stage(ctx.run_id, key, first, reuse or scenario)
     if reuse:
         run_steps.fill_line(ctx, key, reuse)

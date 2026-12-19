@@ -1,0 +1,210 @@
+"""The test card cycle on its scenario (F198-4 design 3.0-3.4, 3.6): the result stage secures the scenario, the
+self-check and the verdict read its cases, the approval leaves a snapshot, the anchor's body is never written and the
+rework is told by the scenario's change number."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from flowgate.ai.invoke.engine import review_loop_view
+from flowgate.delivery.verify.repository import scenario_store
+from flowgate.delivery.verify.runs import direct_mention
+from flowgate.flow.card.completion import own_effects
+from flowgate.flow.card.document_edit.errors import GraphApiError
+from flowgate.flow.card.document_edit.rules import type_rules
+from flowgate.flow.card.scenario import service
+from flowgate.flow.card.settings import test_cycle, ts_execution
+from flowgate.flow.card.settings.review import exhaustion
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.workflow.pipeline import service as pipeline_service
+from flowgate.workspace.document.repository import documents
+from testkit.fakes import card_cycle
+from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
+from testkit.seed import flow_card
+
+MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
+
+
+@pytest.fixture
+def flow(card_flow):
+    return card_flow
+
+
+@pytest.fixture
+def card(flow, admin_user):
+    return flow_card.test_card(flow, admin_user)
+
+
+@pytest.fixture
+def actor(admin_user):
+    return {"kind": "human", "user_id": admin_user["user_id"], "name": "tester", "is_admin": True}
+
+
+def _secure(flow, card, admin_user):
+    node = service.card_node(flow["group_id"], card["node_key"])
+    ctx = SimpleNamespace(flow_id=flow["group_id"])
+    return with_flow_guard(flow["group_id"], lambda: test_cycle.secure_scenario(ctx, node, admin_user["user_id"]))
+
+
+@pytest.fixture
+def scenario(flow, card, admin_user):
+    _secure(flow, card, admin_user)
+    return scenario_store.get_scenario_for_card(flow["group_id"], card["node_key"])
+
+
+@pytest.fixture
+def anchor(scenario):
+    return documents.get_by_id(scenario["anchor_doc_id"])
+
+
+def _cases(scenario):
+    return service.register_cases(scenario, [
+        {"case_label": "TC-001", "title": "required", **MANUAL},
+        {"case_label": "TC-002", "title": "optional", "required": False, **MANUAL}], by="ai")
+
+
+def _done(scenario, case, actor):
+    run, = service.start_runs(scenario, [case["case_id"]], actor)
+    service.record_result(run, {"state": "done", "outcome": "pass"}, actor)
+    return run
+
+
+def _review(scenario, case, verdict, exec_id=None, note=None):
+    service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": exec_id, "verdict": verdict,
+                                       "note": note}], reviewer_kind="ai", reviewer_name="reviewer")
+
+
+def test_the_result_stage_secures_one_scenario_whose_anchor_is_the_cards_scenario_line(store, flow, card, admin_user):
+    first = _secure(flow, card, admin_user)
+    again = _secure(flow, card, admin_user)
+
+    scenario = scenario_store.get_scenario_by_anchor(first)
+    assert again == first and scenario["created_via"] == "card_cycle"
+    assert flow_card.line_document(flow, card, "scenario")["doc_id"] == first
+    assert store._fetch_one("SELECT COUNT(*) AS n FROM test_scenarios", [])["n"] == 1
+    assert service.GUIDE.count("\n") == 1 and scenario["scenario_id"] in service.GUIDE.format(
+        scenario_id=scenario["scenario_id"])
+
+
+def test_the_self_check_and_the_verdict_read_the_scenarios_cases(scenario, anchor, actor):
+    required, optional = _cases(scenario)
+
+    assert [c["case_id"] for c in test_cycle.open_cases(anchor)] == ["TC-001"]
+    missing = test_cycle.verdict_refusal(anchor, "issues")
+    assert missing["code"] == test_cycle.CASE_REVIEWS_MISSING
+    assert [c["case_id"] for c in missing["cases"]] == ["TC-001", "TC-002"]
+    assert missing["reviews"].endswith(f"/test-scenarios/{scenario['scenario_id']}/reviews")
+
+    run = _done(scenario, required, actor)
+    assert test_cycle.open_cases(anchor) == []
+    _review(scenario, required, "fail", run["exec_id"], note="wrong total")
+    _review(scenario, optional, "fail", note="not run")           # an optional case never run: a no-run verdict
+
+    assert test_cycle.verdict_refusal(anchor, "issues") is None
+    failed = test_cycle.verdict_refusal(anchor, "pass")
+    assert failed["code"] == test_cycle.CASE_REVIEW_FAILED and [c["case_id"] for c in failed["cases"]] == ["TC-001"]
+    _review(scenario, required, "pass", run["exec_id"])
+    assert test_cycle.verdict_refusal(anchor, "pass") is None      # the optional case's fail does not block a pass
+    assert test_cycle.verdict_refusal(anchor, "hold") is None
+
+
+@pytest.mark.parametrize("cause, decided, kind", [("ai_review_passed", False, "review_pass"),
+                                                  ("no_review_submitted", False, "no_review"),
+                                                  ("no_review_submitted", True, "review_exhausted_continue"),
+                                                  ("human_approved", False, "human")])
+def test_the_cards_approval_leaves_the_scenarios_snapshot(monkeypatch, scenario, anchor, actor, cause, decided, kind):
+    required, _ = _cases(scenario)
+    run = _done(scenario, required, actor)
+    revision = int(anchor.get("revision_no") or 0)
+    decisions = [{"doc_id": anchor["doc_id"], "revision_no": revision}] if decided else []
+    card_cycle.exhaustion_decisions(monkeypatch, decisions)
+
+    snapshot = test_cycle.record_approval(anchor["doc_id"], cause, "approver", run_id="run-1",
+                                          node_key=scenario["node_key"], attempt_id="att-1", revision_no=revision)
+
+    assert snapshot["approval_kind"] == kind and snapshot["approved_by"] == "approver"
+    assert scenario_store.get_scenario(scenario["scenario_id"])["approved_snapshot_id"] == snapshot["snapshot_id"]
+    assert {c["case_id"]: c["exec_id"] for c in snapshot["cases"]}[required["case_id"]] == run["exec_id"]
+
+
+def test_only_an_exhaustion_decision_of_this_result_makes_an_exhausted_approval(monkeypatch, scenario, anchor):
+    revision = int(anchor.get("revision_no") or 0)
+    kind = dict(run_id="run-1", node_key=scenario["node_key"], attempt_id="att-1", doc_id=anchor["doc_id"],
+                revision_no=revision)
+    asked = card_cycle.exhaustion_decisions(monkeypatch, [{"doc_id": "the-brief", "revision_no": revision},
+                                                          {"doc_id": anchor["doc_id"], "revision_no": revision + 1}])
+
+    assert test_cycle.approval_kind("no_review_submitted", **kind) == "no_review"
+    assert asked == [("run-1", scenario["node_key"], "att-1", exhaustion.DECIDED)]
+    assert test_cycle.approval_kind("no_review_submitted", **{**kind, "run_id": None}) == "no_review"
+
+
+def test_a_scenario_with_no_case_is_never_a_result_nor_a_pass(scenario, anchor):
+    assert [c["case_id"] for c in test_cycle.open_cases(anchor)] == [test_cycle.NO_CASES]
+    refused = test_cycle.verdict_refusal(anchor, "pass")
+    assert refused["code"] == test_cycle.NO_CASES and refused["cases"] == []
+    assert refused["reviews"].endswith(f"/test-scenarios/{scenario['scenario_id']}/reviews")
+    assert test_cycle.verdict_refusal(anchor, "issues") is None       # issues sends it back to the execution AI
+    with pytest.raises(pipeline_service.TransitionError, match="scenario_no_cases"):
+        pipeline_service._require_test_gate_for_approval(anchor)
+
+    for case in _cases(scenario):
+        service.remove_case(case, by="ai")
+    assert [c["case_id"] for c in test_cycle.open_cases(anchor)] == [test_cycle.NO_CASES]
+    assert test_cycle.verdict_refusal(anchor, "pass")["code"] == test_cycle.NO_CASES
+
+
+def test_the_execution_ais_end_over_no_case_returns_the_work_and_never_takes_the_result(monkeypatch, anchor):
+    outcome, calls = card_cycle.finish_direct(monkeypatch, ts=anchor)
+    assert outcome == ts_execution.RETURNED and calls == {"returned": {"self_check": [test_cycle.NO_CASES]}}
+
+    outcome, calls = card_cycle.finish_direct(monkeypatch, ts=anchor, may_return=False)
+    assert outcome == ts_execution.FAILED and calls == {"failed": test_cycle.SELF_CHECK_FAILED}
+def test_the_anchor_is_written_through_the_api_only(flow, card, scenario, anchor, admin_user):
+    with pytest.raises(GraphApiError) as refused:
+        type_rules.rule_for(anchor)
+    assert refused.value.status == 409 and refused.value.code == test_cycle.SCENARIO_API_ONLY
+
+    token = {"token_id": "tok_none", "group_id": flow["group_id"], "doc_ref": anchor["doc_id"]}
+    assert test_cycle.new_scenario_refusal(token) == {"scenario_id": scenario["scenario_id"],
+                                                     "node_key": card["node_key"]}
+    assert test_cycle.new_scenario_refusal({**token, "doc_ref": None}) is None
+    assert test_cycle.record_approval("no-such-document", "human_approved", "u") is None
+
+
+def test_the_anchor_takes_no_ts_test_gate_and_admits_no_run(scenario, anchor):
+    _cases(scenario)
+    pipeline_service._require_test_gate_for_approval(anchor)
+    assert own_effects.has_effect(anchor) is False
+    assert own_effects.has_effect({"doc_id": "not-an-anchor", "type_code": "TS"}) is True
+
+
+def test_a_rework_is_told_by_the_scenarios_change_number(store, scenario, anchor, admin_user):
+    documents.update(anchor["doc_id"], {"doc_review_status": "pending_review"})
+    pipeline_service.transition_document_review(doc_id=anchor["doc_id"], action="reject",
+                                                actor_user_id=admin_user["user_id"],
+                                                user_permissions={"document.reject"}, comment="TC-001 wrong")
+    rejected = documents.get_by_id(anchor["doc_id"])
+    mark = json.loads(rejected["rejection_history"])[-1]["scenario_change_seq"]
+
+    assert mark == scenario_store.get_scenario(scenario["scenario_id"])["change_seq"]
+    assert review_loop_view.scenario_reworked(rejected) is False
+    _cases(scenario)
+    assert review_loop_view.scenario_reworked(rejected) is True
+    assert review_loop_view.scenario_reworked({"doc_id": "other", "type_code": "TS"}) is None
+
+
+
+def test_the_ais_are_told_the_scenario_api(scenario, anchor):
+    _cases(scenario)
+    api, sid = "https://fg.test/flowgate/api/v1", scenario["scenario_id"]
+
+    run = direct_mention.build_direct_run_mention(doc=anchor, api_base_url=api, raw_token="tok", locale="ko",
+                                                  self_check_case_ids=["TC-001"])
+    assert f"{api}/test-scenarios/{sid}/cases" in run and "TC-001" in run and "scenario_is_api_only" in run
+    empty = direct_mention.build_direct_run_mention(doc=anchor, api_base_url=api, raw_token="tok", locale="en",
+                                                    self_check_case_ids=[test_cycle.NO_CASES])
+    assert "The scenario has no case" in empty and "These required cases" not in empty
+    rework = direct_mention.scenario_rework_mention(anchor, api, "tok", "TC-001 wrong", "en")
+    assert "TC-001 wrong" in rework and "Submit no document edit" in rework
+    assert f"{api}/test-scenarios/{sid}/reviews" in direct_mention.case_review_body(api, anchor["doc_id"])

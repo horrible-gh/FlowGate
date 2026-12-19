@@ -63,6 +63,10 @@ def type_of(doc: Optional[dict]) -> str:
 
 
 def has_effect(doc: Optional[dict]) -> bool:
+    """A test card's scenario anchor admits no test run: its cases run through the scenario API."""
+    if type_of(doc) == TS:
+        from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+        return scenario_store.scenario_of_anchor(doc) is None
     return type_of(doc) in TYPES
 
 

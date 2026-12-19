@@ -142,7 +142,8 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
     if (
         bundle.get("last_hop_kind") == REWORK_HOP_KIND
         and bundle.get("last_hop_outcome") == "succeeded"
-        and int(doc.get("revision_no") or 0) > int(history_latest.get("revision_no") or bundle.get("baseline_revision_no") or 0)
+        and (bundle.get("scenario_reworked")
+             or int(doc.get("revision_no") or 0) > int(history_latest.get("revision_no") or bundle.get("baseline_revision_no") or 0))
     ):
         if limit != REVIEW_ROUNDS_NO_LIMIT and rounds_counted >= limit:
             detail = f"review count {limit} exhausted"

@@ -1,8 +1,8 @@
 """A test card's cycle, the same as a work card's.
 
-The instruction AI writes the brief. The execution AI writes the scenario (TS) and runs its cases itself:
-a code case through the case run route, any other case through the result entry. The server records what ran and
-its evidence. It never runs a case by itself and never runs one again.
+The instruction AI writes the brief. The result stage's opening secures the card's scenario (``secure_scenario``): its
+anchor TS is the stage's document and its cases, runs and reviews live in the scenario tables. The execution AI
+registers and runs the cases through the scenario API; the anchor's body is never written (``scenario_is_api_only``).
 
 When the execution AI ends, the self-check returns the work to it while a required case is not done on the
 current source. A return is no review and spends no review count; the card's ``restart`` bounds the returns. Once
@@ -34,6 +34,81 @@ def direct_plan(plan: Optional[dict]) -> bool:
 def direct_attempt(attempt_id: Optional[str]) -> bool:
     from flowgate.flow.card.settings.stages import assignment as stages  # noqa: PLC0415 — the stages use this module
     return direct_plan(stages.stage_plan(attempt_id))
+
+
+SCENARIO_API_ONLY = "scenario_is_api_only"
+
+
+def scenario_of(doc: Optional[dict]) -> Optional[dict]:
+    """The scenario ``doc`` anchors, else None (a TS of the document era: the document path below)."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    return scenario_store.scenario_of_anchor(doc)
+
+
+def secure_scenario(ctx, node: dict, by: Optional[str]) -> Optional[str]:
+    """The result stage's opening: the card's scenario secured in the step's own guard, its anchor's doc id. None:
+    the scenario line holds a TS written in the document era (the migration moves it); that attempt keeps the
+    document path."""
+    from fastapi import HTTPException  # noqa: PLC0415
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    try:
+        return service.ensure_scenario_held(ctx.flow_id, node, by=by)["anchor_doc_id"]
+    except HTTPException as exc:
+        if exc.status_code == 409 and (exc.detail or {}).get("error") == "scenario_document_written":
+            return None
+        raise
+
+
+def new_scenario_refusal(token_rec: Optional[dict]) -> Optional[dict]:
+    """A TS new document asked with a test card's token whose card keeps a scenario (mapped to the card, or bound
+    to its anchor): refused as ``SCENARIO_API_ONLY``, ``{scenario_id, node_key}``. None: not such a token."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    from flowgate.infra.db.connection import get_store  # noqa: PLC0415
+    from flowgate.workspace.document.repository import documents  # noqa: PLC0415
+    token_rec = token_rec or {}
+    flow_id = token_rec.get("group_id")
+    if not token_rec.get("token_id") or not flow_id:
+        return None
+    rows = get_store()._fetch_all("SELECT node_key FROM graph_run_token_map WHERE token_id = ?",
+                                  [token_rec["token_id"]]) or []
+    found = [scenario_store.get_scenario_for_card(flow_id, row["node_key"]) for row in rows]
+    if token_rec.get("doc_ref"):
+        found.append(scenario_store.scenario_of_anchor(documents.get_by_id(token_rec["doc_ref"])))
+    scenario = next((row for row in found if row), None)
+    return None if scenario is None else {"scenario_id": scenario["scenario_id"], "node_key": scenario["node_key"]}
+
+
+def record_approval(doc_id: str, cause: str, approved_by: Optional[str], *, run_id: Optional[str] = None,
+                    node_key: Optional[str] = None, attempt_id: Optional[str] = None,
+                    revision_no: Optional[int] = None) -> Optional[dict]:
+    """A card completion of a scenario anchor was written: the scenario's approval snapshot, in the same
+    transaction (``approval_kind``). None: not an anchor."""
+    from flowgate.workspace.document.repository import documents  # noqa: PLC0415
+    scenario = scenario_of(documents.get_by_id(doc_id))
+    if scenario is None:
+        return None
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    kind = approval_kind(cause, run_id=run_id, node_key=node_key, attempt_id=attempt_id, doc_id=doc_id,
+                         revision_no=revision_no)
+    return service.record_approval(scenario, approval_kind=kind, approved_by=approved_by)
+
+
+def approval_kind(cause: str, *, run_id: Optional[str], node_key: Optional[str], attempt_id: Optional[str],
+                  doc_id: str, revision_no: Optional[int]) -> str:
+    """``review_pass`` for a passed review. An AI result approved without a pass (``no_review_submitted``) is
+    ``review_exhausted_continue`` only when the review count's exhaustion decision (``review.exhaustion``) names this
+    result and revision in the attempt, else ``no_review`` (the card has no review). ``human`` otherwise."""
+    if cause == "ai_review_passed":
+        return "review_pass"
+    if cause != "no_review_submitted":
+        return "human"
+    if not run_id or not node_key:
+        return "no_review"
+    from flowgate.flow.card.settings.review import exhaustion  # noqa: PLC0415
+    decided = exhaustion.records(run_id, node_key, attempt_id, exhaustion.DECIDED)
+    return "review_exhausted_continue" if any(
+        row.get("doc_id") == doc_id and (revision_no is None or int(row.get("revision_no") or 0) == int(revision_no))
+        for row in decided) else "no_review"
 
 
 def scenario_only(doc: Optional[dict]) -> bool:
@@ -93,10 +168,24 @@ def _live_basis_id(doc: dict, record: Optional[dict]) -> Optional[str]:
     return judged.get("live_basis_id") or None
 
 
+NO_CASES = "scenario_no_cases"             # a scenario with no active case: never a result, never a pass
+
+
 def open_cases(doc: dict) -> list[dict]:
     """The self-check: the required cases not done (done or skipped) on the current source, in the
     scenario's order. A case done on another source counts as not done, and so does a done case whose source cannot
-    be confirmed (``_live_basis_id`` None: ``basis_unconfirmed``) — it never goes to the review on an unknown source."""
+    be confirmed (``_live_basis_id`` None: ``basis_unconfirmed``) — it never goes to the review on an unknown source.
+    A scenario with no active case returns one ``NO_CASES`` entry: the execution AI registers and runs cases first."""
+    scenario = scenario_of(doc)
+    if scenario is not None:
+        from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+        from flowgate.flow.card.scenario import service  # noqa: PLC0415
+        if not scenario_store.list_cases(scenario["scenario_id"]):
+            return [{"case_id": NO_CASES, "scenario_case_id": None, "execution": "not_run", "stale": False,
+                     "reason": NO_CASES}]
+        return [{"case_id": row["case_label"], "scenario_case_id": row["case_id"], "execution": row["run_state"],
+                 "stale": row["run_state"] == service.RERUN, "reason": row["rerun_reason"]}
+                for row in service.open_cases(scenario)]
     from flowgate.delivery.verify.runs import spec as test_spec  # noqa: PLC0415
     from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
     record, rows = spec_results.current_case_rows(doc)
@@ -119,7 +208,9 @@ def open_cases(doc: dict) -> list[dict]:
 # ── the review AI's verdict comes after a result for every case ──
 CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
 CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
+CASE_RUN_STALE = "case_run_stale"                  # a pass verdict over a required case that needs a new run
 _JUDGED = ("pass", "fail")
+_SCENARIO_JUDGED = ("pass", "fail", "fail_no_run")
 
 
 def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dict]:
@@ -128,7 +219,12 @@ def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dic
     scenario before a ``pass`` or ``issues`` verdict (``case-reviews``). A case left without one — not run included —
     refuses the verdict (``CASE_REVIEWS_MISSING``), and a ``pass`` over a required case whose result is fail is refused
     too (``CASE_REVIEW_FAILED``). A ``hold`` (a person decides) is never refused here. ``{"code", "cases"}``."""
-    if verdict not in ("pass", "issues") or not scenario_only(doc):
+    if verdict not in ("pass", "issues"):
+        return None
+    scenario = scenario_of(doc)
+    if scenario is not None:
+        return _scenario_refusal(scenario, verdict)
+    if not scenario_only(doc):
         return None
     from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
     _record, rows = spec_results.current_case_rows(doc)
@@ -141,6 +237,38 @@ def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dic
               for row in rows if row.get("required") and row.get("review_result") == "fail"]
     if verdict == "pass" and failed:
         return {"code": CASE_REVIEW_FAILED, "cases": failed}
+    return None
+
+
+def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
+    """``verdict_refusal`` over the scenario's current state (3.3), the source measured: a pass over no active case
+    (``NO_CASES``; issues sends it back), an active case with no current review (a no-run fail counts as one), then
+    for a pass a required case whose review fails or that needs a new run. ``reviews`` names the route the reviews
+    are written through."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    cases = scenario_store.list_cases(scenario["scenario_id"])
+    states = service.case_states(scenario, cases, measure=True)
+    path = f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}/reviews"
+    if not cases:
+        return {"code": NO_CASES, "cases": [], "reviews": path} if verdict == "pass" else None
+
+    def listed(keep) -> list[dict]:
+        return [{"case_id": case["case_label"], "scenario_case_id": case["case_id"],
+                 "required": bool(case.get("required")), "execution": states[case["case_id"]]["run_state"],
+                 "review_note": (states[case["case_id"]].get("review") or {}).get("note") or ""}
+                for case in cases if keep(case, states[case["case_id"]])]
+
+    found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED)
+    if found:
+        return {"code": CASE_REVIEWS_MISSING, "cases": found, "reviews": path}
+    if verdict != "pass":
+        return None
+    for code, keep in ((CASE_REVIEW_FAILED, lambda state: state["review_result"] in ("fail", "fail_no_run")),
+                       (CASE_RUN_STALE, lambda state: state["run_state"] == service.RERUN)):
+        found = listed(lambda case, state, keep=keep: bool(case.get("required")) and keep(state))
+        if found:
+            return {"code": code, "cases": found, "reviews": path}
     return None
 
 

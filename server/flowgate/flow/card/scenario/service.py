@@ -38,8 +38,7 @@ OUTPUT_EVIDENCE_MISSING, ENGINE_JOB_LOST, DEFINITION_CHANGED = (
     "output_evidence_missing", "engine_job_lost", "definition_changed")
 DISPLAY_FIELDS = ("title", "category", "order_no", "required")
 EXEC_KIND = "scenario_execution"          # ``test_runs.result_meta.run_kind`` of a code case engine job
-GUIDE = ("이 시나리오의 케이스·실행·검수는 케이스 창(시나리오 API)에서 관리됩니다. "
-         "이 문서는 검수와 승인이 붙는 기준 문서입니다.\n\nscenario_id: {scenario_id}\n")
+GUIDE = "케이스·실행·검수는 시나리오 API로 관리합니다 (scenario_id: {scenario_id}).\n"
 
 
 def refuse(status: int, code: str, **extra) -> HTTPException:
@@ -125,15 +124,8 @@ def ensure_scenario(flow_id: str, node_key: str, *, by: Optional[str], created_v
     found = store.get_scenario_for_card(flow_id, node_key)
     if found:
         return found, False
-    from flowgate.flow.card.documents import slots
     from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
-    from flowgate.workspace.project.repository import groups as db_groups
-    node = card_node(flow_id, node_key)
-    if node is None or not slots.is_test_card(node.get("node_type"), node.get("doc_type")):
-        raise refuse(404, "test_card_not_found", flow_id=flow_id, node_key=node_key)
-    group = db_groups.get_by_id(flow_id)
-    if group is None:
-        raise refuse(404, "flow_not_found", flow_id=flow_id)
+    group, node = _test_card(flow_id, node_key, card_node(flow_id, node_key))
 
     def make() -> dict:
         again = store.get_scenario_for_card(flow_id, node_key)
@@ -145,6 +137,30 @@ def ensure_scenario(flow_id: str, node_key: str, *, by: Optional[str], created_v
         return with_flow_guard(flow_id, make), True
     except _Lost as lost:
         return lost.row, False
+
+
+def ensure_scenario_held(flow_id: str, node: dict, *, by: Optional[str], locale: Optional[str] = None) -> dict:
+    """``ensure_scenario`` for the card cycle's dispatch step, which already holds the Flow's guard: the result
+    stage's opening secures the card's scenario (``created_via`` card_cycle) in the step's own transaction."""
+    found = store.get_scenario_for_card(flow_id, node["node_key"])
+    if found:
+        return found
+    group, node = _test_card(flow_id, node["node_key"], node)
+    try:
+        return _make_scenario(group, node, by=by, created_via="card_cycle", title=None, locale=locale)
+    except _Lost as lost:
+        return lost.row
+
+
+def _test_card(flow_id: str, node_key: str, node: Optional[dict]) -> tuple[dict, dict]:
+    from flowgate.flow.card.documents import slots
+    from flowgate.workspace.project.repository import groups as db_groups
+    if node is None or not slots.is_test_card(node.get("node_type"), node.get("doc_type")):
+        raise refuse(404, "test_card_not_found", flow_id=flow_id, node_key=node_key)
+    group = db_groups.get_by_id(flow_id)
+    if group is None:
+        raise refuse(404, "flow_not_found", flow_id=flow_id)
+    return group, node
 
 
 def _make_scenario(group: dict, node: dict, *, by, created_via, title, locale) -> dict:
