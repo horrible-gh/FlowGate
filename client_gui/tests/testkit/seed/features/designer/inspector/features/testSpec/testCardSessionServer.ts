@@ -110,6 +110,8 @@ export function testCardSessionServer(): TestCardSessionServer {
     const docId = segment(request, 4)
     return apiFake.ok({ doc_id: docId, type_code: 'TS', title: docId, is_editable: server.editableFor(docId), group_disposed: server.disposed, doc_review_status: 'approved', status: 'open' })
   })
+  // the card's scenario on the scenario API: none (a card of the document era keeps its document's cases).
+  apiFake.on('GET /api/v1/flows/:flow/nodes/:node/test-scenario', apiFake.ok({ ok: true, scenario: null }))
   apiFake.on('GET /api/v1/ai-invoke/active', () => apiFake.ok(server.activity))
   apiFake.on('GET /api/v1/ai-invoke/providers', apiFake.ok({ providers: [], execution_policy: { repeat_count_max: 2 } }))
   apiFake.on('GET /api/v1/flows/:flow/nodes/:node/settings', (request) => apiFake.ok(settingsRaw(server, segment(request, 4), segment(request, 6))))

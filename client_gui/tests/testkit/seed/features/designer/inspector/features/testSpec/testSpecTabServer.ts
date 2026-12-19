@@ -123,6 +123,8 @@ export function testSpecTabServer(): TestSpecTabServer {
     return gated(`read:${docId}`, () => refusalOf('read') ?? apiFake.ok(view(docId)))
   })
   apiFake.on('GET /api/v1/documents/:doc', (request) => apiFake.ok(docRow(segment(request, 4), flags.disposed)))
+  // the card's scenario on the scenario API: none (a card of the document era keeps its document's cases).
+  apiFake.on('GET /api/v1/flows/:flow/nodes/:node/test-scenario', apiFake.ok({ ok: true, scenario: null }))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => {
     const groupId = request.query.group_id ?? null
     return apiFake.ok(flags.running ? { active: true, run_id: 'run_ai', status: 'running', group_id: groupId, mutation_locked: true } : { active: false, group_id: groupId })

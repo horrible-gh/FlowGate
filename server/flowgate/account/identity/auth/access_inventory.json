@@ -64,6 +64,7 @@
   "GET /api/v1/test-scenarios/{scenario_id}": "authenticated",
   "GET /api/v1/test-scenarios/{scenario_id}/approvals": "authenticated",
   "GET /api/v1/test-scenarios/{scenario_id}/open-cases": "authenticated",
+  "GET /api/v1/test-scenarios/{scenario_id}/removed-cases": "authenticated",
   "GET /{full_path}": "public",
   "GET /api/v1/ai-evaluation-sets": "authenticated",
   "GET /api/v1/ai-evaluations": "authenticated",

@@ -14,6 +14,8 @@ import {
   testSpecRemarkCounts,
   testSpecRemarkUpdate,
   testSpecRemarksRead,
+  testScenarioOfCard as scenarioOfCard,
+  testScenarioRead as readScenario,
   testSpecResultOf,
   testCaseReviewsMatch,
   toTestSpecCaseDetail,
@@ -617,4 +619,19 @@ export function useTestCardSession(target: () => InspectorTarget | null): Comput
   const stopTarget = watch(target, (value) => { if (value && current.value) current.value.target.value = value }, { flush: 'sync' })
   onScopeDispose(() => { stopTarget(); stop() })
   return computed(() => current.value?.context ?? null)
+}
+
+/**
+ * The active case count of each test card's scenario (the scenario API), shared by the documents tab and the case
+ * window: `undefined` until read, `null` for a card that has no scenario yet. Keyed by Flow and card.
+ */
+export const scenarioCaseCounts = shallowReactive(new Map<string, number | null>())
+export const scenarioCountKey = (target: Pick<InspectorTarget, 'flowId' | 'nodeId'>) => `${target.flowId}\n${target.nodeId}`
+export async function readScenarioCaseCount(target: InspectorTarget | null): Promise<void> {
+  if (!target?.flowId || !target.nodeId) return
+  try {
+    const scenario = await scenarioOfCard(target.flowId, target.nodeId)
+    const view = scenario ? await readScenario(scenario.scenarioId) : null
+    scenarioCaseCounts.set(scenarioCountKey(target), view ? view.cases.length : null)
+  } catch { /* a failed read keeps the last count */ }
 }
