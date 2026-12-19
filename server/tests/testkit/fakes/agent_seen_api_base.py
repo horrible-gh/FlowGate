@@ -3,7 +3,7 @@ Agent's seen base, the person's request origin kept in the settings and the oper
 import pytest
 
 from flowgate.account.settings.repository import system_settings
-from flowgate.flow.graph.engine.nodes import operator_base
+from flowgate.account.settings.system import operator_base
 
 
 @pytest.fixture(autouse=True)
