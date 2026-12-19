@@ -93,7 +93,7 @@ from flowgate.workspace.document.core.routes_next_approved import (
 from flowgate.workspace.document.core.routes_document_support import (
     _attachment_permission_refusal, _shape_review, _load_ai_reviews, _load_group_test_run, _load_test_runs,
     _scope_fallback_body, _conversation_compat_block, stage_body_save, _stage_body_save,
-    _run_body_save_guard, _save_target, _save_write_checks, _recovery_refused_response,
+    _run_body_save_guard, _save_target, _save_write_checks, _recovery_refused_response, _refuse_test_card_ts,
 )
 
 
@@ -502,6 +502,7 @@ def save_test_brief(doc_id: str, body: TestBriefSaveBody,
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    _refuse_test_card_ts(doc)   # a test card's TS: the scenario API's places, before the card document gate
     from flowgate.flow.graph.ports.card_document_ports import write_gate
     write_gate("none", doc)
     current = get_test_brief(doc_id, current_user)
@@ -572,6 +573,10 @@ def save_test_spec(
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
+    # a test card's cases are registered through the scenario API, never written into the TS body: refused with the
+    # scenario API's places after the route's permission and before the card document gate (which would answer a
+    # bare ``card_document_edit_required`` for a card's document)
+    _refuse_test_card_ts(doc)
     from flowgate.flow.graph.ports.card_document_ports import write_gate
     write_gate("none", doc)
     if str(doc.get("type_code") or "").upper() != "TS":

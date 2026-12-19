@@ -3,7 +3,7 @@
   "title": "카드 문서 수정",
   "summary": "슬롯에 연결된 문서의 새 리비전을 저장합니다.",
   "purpose": "슬롯에 연결된 문서의 새 리비전을 저장합니다.",
-  "request": "{{route:chat.slot_document}}로 최신 본문과 식별자를 읽고 {{route:chat.slot_document.revise}}로 `expected_doc_id`, `expected_revision`, `content` 전체, `idempotency_key`를 보냅니다. 테스트(`TS`) 카드는 시나리오 줄(`slot=scenario`)에 케이스를 사양 형식(cards/test 참고)으로 미리 써 둘 수 있고, 테스트 작업자가 시작할 때 이를 확인해 그대로 쓰거나 고쳐 씁니다.",
+  "request": "{{route:chat.slot_document}}로 최신 본문과 식별자를 읽고 {{route:chat.slot_document.revise}}로 `expected_doc_id`, `expected_revision`, `content` 전체, `idempotency_key`를 보냅니다. 테스트(`TS`) 카드의 시나리오 줄(`slot=scenario`) 문서는 이 경로로 쓰지 않습니다. 케이스는 카드 시나리오 API로 등록합니다(cards/test: 시나리오 확보 → 케이스 등록 → [시나리오] 창에서 확인 → 실행). 테스트 카드의 TS를 쓰려 하면 409 `scenario_is_api_only`이고, 응답에 쓸 곳이 있습니다.",
   "response": "같은 문서에 새 리비전이 저장됩니다.",
   "errors": "문서나 리비전이 달라졌으면 슬롯을 다시 읽고 최신 내용에 변경을 적용합니다. 읽기 모드에서 거절되면 결과를 보고합니다."
 }

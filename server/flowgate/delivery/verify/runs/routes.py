@@ -122,17 +122,20 @@ def _test_actor(auth: dict, doc: dict, need: str, permission: str, *, card=None,
     return {"kind": "chat" if via == "chat" else "user", **user, "triggered_via": via}
 
 
-def _scenario_api_only(doc: Optional[dict]) -> Optional[dict]:
-    """A test card's scenario (``doc`` anchors it) keeps its cases, runs, reviews and evidence in the scenario API:
-    the document's case routes refuse it with the place to use (``scenario_is_api_only``). None for any other TS."""
+def _scenario_api_only(doc: Optional[dict], *, write: bool = True) -> Optional[dict]:
+    """A test card's TS keeps its cases, runs, reviews and evidence in the scenario API: the document's case routes
+    refuse it with the place to use (``scenario_is_api_only``). A write, a run or a result record is refused for
+    every TS a test card holds, with or without its scenario yet (``test_cycle.api_only_refusal``); a read
+    (``write=False``) only for a scenario's anchor, so a TS of the document era still shows what it recorded. None
+    for any other TS."""
+    from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
+    if write:
+        return test_cycle.api_only_refusal(doc)
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
     scenario = scenario_store.scenario_of_anchor(doc)
     if scenario is None:
         return None
-    sid = scenario["scenario_id"]
-    return {"error": "scenario_is_api_only", "doc_id": doc["doc_id"], "scenario_id": sid,
-            "scenario": f"/flowgate/api/v1/test-scenarios/{sid}", "next_action": "use_scenario_api",
-            "question_required": False}
+    return test_cycle.api_only_refusal(doc)
 
 
 def _note_test_record(auth: dict, ts_id: str, kind: str, response):
@@ -163,15 +166,24 @@ def post_test_run(body: TestRunBody, request: Request):
     doc = db_docs.get_by_id(body.doc_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": body.doc_id})
+    # A test card's TS is refused (``scenario_is_api_only``) only after the caller's own gate: a person without the
+    # project's run permission, or a token not bound to this TS, still gets its 403 and never the card's places.
     if auth.get("_is_user_jwt"):
         # UI / human-session run — the existing permission gate.
         if not test_run_service.user_can_run_tests(
             auth["issued_to"], doc.get("project_id") or "", bool(auth.get("is_admin"))
         ):
             return JSONResponse(status_code=403, content={"error": "permission_denied"})
+        api_only = _scenario_api_only(doc)
+        if api_only is not None:
+            return JSONResponse(status_code=409, content=api_only)
         triggered_via = "ui"
         locale = request.headers.get("x-locale") or "ko"
     elif auth.get("action_scope") == "test_run" and auth.get("doc_ref") == body.doc_id:
+        api_only = _scenario_api_only(doc)
+        if api_only is not None:
+            # refused before the single-use token is consumed: the refusal spends nothing
+            return JSONResponse(status_code=409, content=api_only)
         # (P §relaunch after repair): an auto-recovery repair token bound to THIS doc
         # opens the user_session wall so the unmanned chain re-fires itself without a human. Single-use
         # — consume it here so it cannot be replayed. The consumed token still carries the chain's
@@ -355,6 +367,9 @@ def post_test_run_request(body: TestRunBody, request: Request):
         auth["issued_to"], doc.get("project_id") or "", bool(auth.get("is_admin"))
     ):
         return JSONResponse(status_code=403, content={"error": "permission_denied"})
+    api_only = _scenario_api_only(doc)
+    if api_only is not None:
+        return JSONResponse(status_code=409, content=api_only)
     try:
         result = test_run_service.issue_test_run_request(
             doc_id=body.doc_id,
@@ -438,7 +453,7 @@ def get_case_reviews(ts_id: str, request: Request):
     try:
         _test_actor(auth, doc, _VIEW, _READ, card=_case_card("review", grouped=False),
                     refusal="case_review_scope_forbidden")
-        api_only = _scenario_api_only(doc)
+        api_only = _scenario_api_only(doc, write=False)
         if api_only is not None:
             return JSONResponse(status_code=409, content=api_only)
         return JSONResponse(status_code=200, content=test_run_service.case_review_view(ts_id))
@@ -534,6 +549,12 @@ def _remark_auth(ts_id: str, request: Request, permission: str):
                     card=_card("edit", "test_run"), refusal="remark_scope_forbidden")
     except _Refused as refused:
         return refused.response()
+    if permission != _READ:
+        # a remark written or resolved is a write of the old document path: a test card's TS refuses it (after the
+        # caller's own gate) with the scenario API's places; reading the remarks a TS of the document era left stays
+        api_only = _scenario_api_only(doc)
+        if api_only is not None:
+            return JSONResponse(status_code=409, content=api_only)
     return auth
 
 
@@ -660,6 +681,9 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
     auth = _test_asset_auth(ts_id, request, _EDIT)
     if isinstance(auth, JSONResponse):
         return auth
+    api_only = _scenario_api_only(db_docs.get_by_id(ts_id))
+    if api_only is not None:
+        return JSONResponse(status_code=409, content=api_only)
     from flowgate.delivery.verify.runs import asset as test_asset_service
     try:
         return test_asset_service.update(
@@ -705,7 +729,7 @@ def _evidence_auth(ts_id, request, write=False, delete=False):
                             card=card, refusal="evidence_scope_forbidden")
     except _Refused as refused:
         raise HTTPException(refused.status, detail=refused.body)
-    api_only = _scenario_api_only(doc)
+    api_only = _scenario_api_only(doc, write=write)
     if api_only is not None:
         raise HTTPException(409, detail=api_only)
     review = actor["kind"] == "card" and auth.get("action_scope") == "review"

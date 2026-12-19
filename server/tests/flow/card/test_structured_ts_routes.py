@@ -1,5 +1,8 @@
 """GET / POST /api/v2/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document/test-spec|test-brief[/revisions]:
-the scenario (TS) of a test card read as a projection and revised by structured commands, never by a raw body."""
+the scenario (TS) of a test card read as a projection and revised by structured commands, never by a raw body.
+
+A test card's TS is never revised as a document any more (409 ``scenario_is_api_only``, the card scenario API names
+where); the reads, the caller and request checks before that refusal stay."""
 import pytest
 
 from testkit import seed
@@ -55,51 +58,6 @@ def test_brief_read_returns_the_brief_text_projection(client, card_flow, card, s
     assert response.status_code == 200, response.text
     assert set(response.json()["projection"]) == {"text"}
 
-
-def test_brief_revision_writes_the_brief_and_reads_back(client, card_flow, card, scenario):
-    saved = client.post(f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/test-brief/revisions",
-                        json=_command(scenario, "test-brief", text="Check the login page."))
-
-    assert saved.status_code == 200, saved.text
-    assert (saved.json()["revision_no"], saved.json()["replayed"]) == (1, False)
-    read = client.get(_path(card_flow, card["node_key"], "test-brief"))
-    assert read.status_code == 200
-    assert "Check the login page." in read.json()["projection"]["text"]
-
-
-def test_spec_revision_with_no_cases_is_saved(client, card_flow, card, scenario):
-    response = client.post(f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/test-spec/revisions",
-                           json=_command(scenario, "test-spec", cases=[]))
-
-    assert response.status_code == 200, response.text
-    assert response.json()["revision_no"] == 1
-
-
-def test_same_structured_command_resent_is_replayed(client, card_flow, card, scenario):
-    path = _path(card_flow, card["node_key"], "test-brief") + "/revisions"
-    client.post(path, json=_command(scenario, "test-brief"))
-
-    again = client.post(path, json=_command(scenario, "test-brief"))
-
-    assert again.status_code == 200, again.text
-    assert again.json()["replayed"] is True
-    assert flow_card.document(scenario["doc_id"])["revision_no"] == 1
-
-
-@pytest.mark.parametrize("kind, fields", [
-    ("test-spec", {"cases": [], "title": "Other."}),
-    ("test-brief", {"text": "Other."}),
-])
-def test_stale_structured_command_is_a_conflict(client, card_flow, card, scenario, kind, fields):
-    path = _path(card_flow, card["node_key"], kind) + "/revisions"
-    first = client.post(path, json=_command(scenario, kind))
-    assert first.status_code == 200, first.text
-
-    response = client.post(path, json=_command(scenario, kind, key="ts-2", **fields))
-
-    assert response.status_code == 409
-    assert _code(response) == "revision_conflict", response.text
-    assert flow_card.document(scenario["doc_id"])["revision_no"] == 1
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -199,61 +157,34 @@ def test_worker_token_cannot_revise_a_scenario(api_client, card_flow, card, scen
     assert _code(response) == "token_kind_not_allowed", response.text
 
 
-CASE = {"case_id": "TC-1", "title": "Login", "procedure": "Open the login page", "expected": "The form is shown",
-        "check": "manual", "checker": "human"}
+def _sent_to_the_scenario_api(response, card, scenario):
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert error["code"] == "scenario_is_api_only"
+    params = error["params"]
+    assert (params["doc_id"], params["node_key"], params["scenario_id"], params["next_action"]) == (
+        scenario["doc_id"], card["node_key"], None, "secure_scenario")
+    assert params["secure"].endswith(f"/nodes/{card['node_key']}/test-scenario")
 
 
-def _saved(response, revision):
-    assert response.status_code == 200, response.text
-    assert response.json()["revision_no"] == revision
-    return response.json()
+@pytest.mark.parametrize("kind", KINDS)
+def test_structured_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card, scenario,
+                                                                                    kind):
+    """A test card's TS is never revised as a document, before its card has a scenario too: the structured command
+    (and the same command resent) is refused with the scenario API's places and the revision stays."""
+    path = _path(card_flow, card["node_key"], kind) + "/revisions"
+
+    for _ in range(2):
+        _sent_to_the_scenario_api(client.post(path, json=_command(scenario, kind)), card, scenario)
+
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 0
 
 
-def test_unchanged_spec_save_keeps_the_revision(client, card_flow, card, scenario):
-    path = _path(card_flow, card["node_key"], "test-spec") + "/revisions"
-    _saved(client.post(path, json=_command(scenario, "test-spec", cases=[CASE])), 1)
+def test_raw_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card, scenario):
+    response = client.post(
+        f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/revisions",
+        json={"expected_doc_id": scenario["doc_id"], "expected_revision": 0, "idempotency_key": "raw-1",
+              "content": "# Login\n\n## Test Specification\n"})
 
-    again = client.post(path, json=_command({**scenario, "revision_no": 1}, "test-spec", key="ts-2", cases=[CASE]))
-
-    body = _saved(again, 1)
-    assert (body["unchanged"], body["replayed"]) == (True, False)
-    assert "line" in body
-    assert flow_card.document(scenario["doc_id"])["revision_no"] == 1
-
-
-def test_unchanged_brief_save_keeps_the_revision(client, card_flow, card, scenario):
-    path = _path(card_flow, card["node_key"], "test-brief") + "/revisions"
-    _saved(client.post(path, json=_command(scenario, "test-brief", text="Check the login page.")), 1)
-
-    again = client.post(path, json=_command({**scenario, "revision_no": 1}, "test-brief", key="ts-2", text="Check the login page."))
-
-    assert _saved(again, 1)["unchanged"] is True
-    assert flow_card.document(scenario["doc_id"])["revision_no"] == 1
-
-
-def test_spec_save_of_the_same_cases_in_another_layout_keeps_the_revision(client, card_flow, card, scenario):
-    """A scenario written in another layout (by the AI or in the raw editor) saved again with nothing changed."""
-    path = _path(card_flow, card["node_key"], "test-spec") + "/revisions"
-    _saved(client.post(path, json=_command(scenario, "test-spec", cases=[CASE])), 1)
-    content = client.get(_path(card_flow, card["node_key"], "test-spec")).json()["content"]
-    spaced = content.replace("\n- ", "\n\n- ")
-    assert spaced != content
-    raw = client.post(f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/revisions",
-                      json={"expected_doc_id": scenario["doc_id"], "expected_revision": 1, "idempotency_key": "raw-1", "content": spaced})
-    _saved(raw, 2)
-
-    again = client.post(path, json=_command({**scenario, "revision_no": 2}, "test-spec", key="ts-3", cases=[CASE]))
-
-    assert _saved(again, 2)["unchanged"] is True
-    assert flow_card.document(scenario["doc_id"])["revision_no"] == 2
-
-
-def test_changed_spec_save_still_raises_the_revision(client, card_flow, card, scenario):
-    path = _path(card_flow, card["node_key"], "test-spec") + "/revisions"
-    _saved(client.post(path, json=_command(scenario, "test-spec", cases=[CASE])), 1)
-
-    changed = client.post(path, json=_command({**scenario, "revision_no": 1}, "test-spec", key="ts-2",
-                                              cases=[{**CASE, "expected": "The form and its link are shown"}]))
-
-    assert "unchanged" not in _saved(changed, 2)
-    assert flow_card.document(scenario["doc_id"])["revision_no"] == 2
+    _sent_to_the_scenario_api(response, card, scenario)
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 0

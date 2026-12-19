@@ -448,6 +448,111 @@
     "method": "PUT",
     "path": "/documents/{ts_id}/test-spec/assets/{path}",
     "api": "v1"
+  },
+  "scenario.secure": {
+    "method": "POST",
+    "path": "/flows/{flow_id}/nodes/{node_key}/test-scenario",
+    "api": "v1"
+  },
+  "scenario.card": {
+    "method": "GET",
+    "path": "/flows/{flow_id}/nodes/{node_key}/test-scenario",
+    "api": "v1"
+  },
+  "scenario.read": {
+    "method": "GET",
+    "path": "/test-scenarios/{scenario_id}",
+    "api": "v1"
+  },
+  "scenario.open_cases": {
+    "method": "GET",
+    "path": "/test-scenarios/{scenario_id}/open-cases",
+    "api": "v1"
+  },
+  "scenario.cases": {
+    "method": "POST",
+    "path": "/test-scenarios/{scenario_id}/cases",
+    "api": "v1"
+  },
+  "scenario.case.update": {
+    "method": "PATCH",
+    "path": "/test-cases/{case_id}",
+    "api": "v1"
+  },
+  "scenario.case.remove": {
+    "method": "POST",
+    "path": "/test-cases/{case_id}/remove",
+    "api": "v1"
+  },
+  "scenario.case.run": {
+    "method": "POST",
+    "path": "/test-cases/{case_id}/runs",
+    "api": "v1"
+  },
+  "scenario.runs": {
+    "method": "POST",
+    "path": "/test-scenarios/{scenario_id}/runs",
+    "api": "v1"
+  },
+  "scenario.run.result": {
+    "method": "POST",
+    "path": "/test-case-runs/{exec_id}/result",
+    "api": "v1"
+  },
+  "scenario.run.cancel": {
+    "method": "POST",
+    "path": "/test-case-runs/{exec_id}/cancel",
+    "api": "v1"
+  },
+  "scenario.run.evidence": {
+    "method": "POST",
+    "path": "/test-case-runs/{exec_id}/evidence",
+    "api": "v1"
+  },
+  "scenario.run.evidence.list": {
+    "method": "GET",
+    "path": "/test-case-runs/{exec_id}/evidence",
+    "api": "v1"
+  },
+  "scenario.evidence.preview": {
+    "method": "GET",
+    "path": "/test-case-evidence/{evidence_id}/preview",
+    "api": "v1"
+  },
+  "scenario.evidence.download": {
+    "method": "GET",
+    "path": "/test-case-evidence/{evidence_id}/download",
+    "api": "v1"
+  },
+  "scenario.evidence.delete_request": {
+    "method": "POST",
+    "path": "/test-case-evidence/{evidence_id}/delete-request",
+    "api": "v1"
+  },
+  "scenario.reviews": {
+    "method": "POST",
+    "path": "/test-scenarios/{scenario_id}/reviews",
+    "api": "v1"
+  },
+  "scenario.case.runs": {
+    "method": "GET",
+    "path": "/test-cases/{case_id}/runs",
+    "api": "v1"
+  },
+  "scenario.case.reviews": {
+    "method": "GET",
+    "path": "/test-cases/{case_id}/reviews",
+    "api": "v1"
+  },
+  "scenario.case.remarks": {
+    "method": "GET",
+    "path": "/test-cases/{case_id}/remarks",
+    "api": "v1"
+  },
+  "scenario.case.remark.add": {
+    "method": "POST",
+    "path": "/test-cases/{case_id}/remarks",
+    "api": "v1"
   }
 }
 
