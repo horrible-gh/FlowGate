@@ -18,6 +18,8 @@ import json
 import logging
 from typing import Optional
 
+from flowgate.shared.ai_run_ports import CASE_REVIEW_FAILED, CASE_REVIEWS_MISSING
+
 _log = logging.getLogger(__name__)
 
 RESULT_TYPE = "TS"                      # the plan's result: the scenario itself
@@ -107,9 +109,7 @@ def open_cases(doc: dict) -> list[dict]:
     return out
 
 
-# ── the review AI's verdict comes after a result for every case ──
-CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
-CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
+# ── the review AI's verdict comes after a result for every case (codes: ``ai_run_ports``) ──
 _JUDGED = ("pass", "fail")
 
 

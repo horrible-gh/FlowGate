@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+from flowgate.shared import ai_run_ports
 from flowgate.delivery.verify.runs.run_state import (
     _admission_lock, _http_error, _read_doc_content_or_empty, db_docs, db_test_runs, logger, now_iso,
     process_service, refuse_server_run_results, result_entry_case_ids, test_spec_service,
@@ -470,11 +471,10 @@ def finalize_spec_results(doc: dict, run: dict, *, locale: str = "ko") -> dict:
 
 
 def scenario_only(doc: dict) -> bool:
-    """``doc`` is a test card's scenario run in the card's own cycle (``test_cycle.scenario_only``). Unreadable: False
-    (the report is written as before)."""
+    """``doc`` is a test card's scenario run in the card's own cycle (``test_cycle.scenario_only``, through
+    ``ai_run_ports``). Unreadable: False (the report is written as before)."""
     try:
-        from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
-        return test_cycle.scenario_only(doc)
+        return ai_run_ports.scenario_only(doc)
     except Exception:  # noqa: BLE001
         logger.warning("test card cycle not judged for %s", (doc or {}).get("doc_id"), exc_info=True)
         return False
