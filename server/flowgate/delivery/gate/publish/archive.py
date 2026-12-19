@@ -49,6 +49,8 @@ Deviations recorded as design changes (0669 chat):
   error), every registered hook is told the terminal row, after its commit and with no lock held.
   The Flow archive (``flow_archive``, a layer above this one) settles its archive/restore transition
   that way, so a job that waited for a lock and ended later still archives (or un-archives) the Flow.
+  A hook still runs inside the lock context of the job that ended, so an archive job it starts is
+  queued for the Runner (``enqueue``) rather than run there.
 """
 from __future__ import annotations
 
@@ -205,18 +207,31 @@ def inline_step(project_id: str, lock_ctx: locks.ExecutionContext) -> Step:
 
 # ── creation and the request's one attempt ───────────────────────────────────
 
+def _create(kind: str, project_id: str, group_id: str, payload: dict, *, wake: bool) -> dict:
+    """Create (or join) the job of this action (request_key in the module doc)."""
+    seq = len(db.jobs_of_group(group_id, kind, db.TERMINAL_STATUSES))
+    req = {"archive_id": group_id, "action_seq": str(seq)}
+    cr = store.create_or_get_job(kind, project_id, req, group_id=group_id,
+                                 payload=dict(payload, group_id=group_id), wake=wake)
+    if not cr.ok:
+        raise GitServiceError(503, "job_store_unavailable", "the operation could not be registered",
+                              details={"cause": cr.code})
+    return cr.job
+
+
+def enqueue(kind: str, project_id: str, group_id: str, payload: dict) -> dict:
+    """Create (or join) the job and leave it to the Runner, woken now, instead of running it here: for a caller
+    inside another job's lock context (a settle hook), where no job of its own can run. A later ``request`` of the
+    same action joins it. Returns the job row; raises 503 job_store_unavailable."""
+    install()
+    return _create(kind, project_id, group_id, payload, wake=True)
+
+
 def request(kind: str, project_id: str, group_id: str, payload: dict) -> dict:
     """Create (or join) the job, run it once here. Returns the body's result with the job
     id; raises the body's GitServiceError, or 409 git_busy (queued) / recovery_required."""
     install()
-    seq = len(db.jobs_of_group(group_id, kind, db.TERMINAL_STATUSES))
-    req = {"archive_id": group_id, "action_seq": str(seq)}
-    cr = store.create_or_get_job(kind, project_id, req, group_id=group_id,
-                                 payload=dict(payload, group_id=group_id), wake=False)
-    if not cr.ok:
-        raise GitServiceError(503, "job_store_unavailable", "the operation could not be registered",
-                              details={"cause": cr.code})
-    job = cr.job
+    job = _create(kind, project_id, group_id, payload, wake=False)
     _origin.error = None
     if job.get("status") not in db.TERMINAL_STATUSES:
         claim = runner.try_claim(job["job_id"])
