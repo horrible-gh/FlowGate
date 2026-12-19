@@ -21,10 +21,10 @@ describe('DesignerInspector registry', () => {
     })
     const registry = fixtureRegistry([
       registration({ key: 'documents', order: 500, tab: { key: 'documents', component: probePart('documents') } }),
-      registration({ key: 'planWindows', order: 580, cardKinds: ['plan'], tab: { key: 'documents', component: probePart('plan') }, windows: Host }),
+      registration({ key: 'researchWindows', order: 580, cardKinds: ['research'], tab: { key: 'documents', component: probePart('research') }, windows: Host }),
     ])
     const w = await mountOnRegistry({ selection: SELECTIONS.sequence }, registry)
-    expect(w.find('[data-test="probe-plan"]').exists()).toBe(false)
+    expect(w.find('[data-test="probe-research"]').exists()).toBe(false)
     expect(byTest(w, 'probe-windows').attributes('data-doc')).toBe('flowgate.v02.0048.0011-TR')
     await w.setProps({ selection: null })
     expect(byTest(w, 'designer-inspector').attributes('data-selected')).toBe('false')

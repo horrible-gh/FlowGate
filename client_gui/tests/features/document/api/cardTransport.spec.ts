@@ -92,9 +92,9 @@ describe('[Write] of a card line', () => {
 
   it('null content is sent as null (an empty draft); a general write is not bound', async () => {
     const route = apiFake.on('POST /api/v1/flows/:flow_id/nodes/:node_key/slots/:slot/document', apiFake.ok({ ok: true, doc_id: 'd', bound_as_result: false, line: null }))
-    const result = await cardLineWrite(FLOW, 'gn_wp', 'plan', null)
+    const result = await cardLineWrite(FLOW, 'gn_r', 'requirement', null)
     expect(route.requests[0]!.body).toEqual({ content: null })
-    expect(result).toMatchObject({ flowId: FLOW, nodeKey: 'gn_wp', slot: 'plan', boundAsResult: false, line: null })
+    expect(result).toMatchObject({ flowId: FLOW, nodeKey: 'gn_r', slot: 'requirement', boundAsResult: false, line: null })
   })
 
   it('a refusal: code, status, message, the first 422 error and the doc_id of slot_has_document', async () => {

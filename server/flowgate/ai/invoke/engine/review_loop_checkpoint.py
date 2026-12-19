@@ -11,6 +11,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 
 from flowgate.ai.invoke.engine.runtime import (
     REVIEW_HOP_KIND,
+    REWORK_HOP_KIND,
     _svc,
     logger,
     review_submission_rejection_label,
@@ -28,6 +29,7 @@ from flowgate.ai.invoke.engine.review_loop_view import (
     loop_question_wait_sec,
     _loop_count_exclusions,
     check_expected_progress,
+    scenario_reworked,
 )
 from flowgate.ai.invoke.engine.review_reject import (
     _review_already_rejected,
@@ -304,6 +306,15 @@ def _checkpoint_document_review_loop_tx(run: dict, *, late_recheck: bool = False
             return None
         bundle["last_hop_outcome"] = "failed"
         bundle["failure_detail"] = f"{stage} hop produced no expected durable progress"
+    if stage == REWORK_HOP_KIND and bundle["last_hop_outcome"] == "succeeded" and scenario_reworked(doc):
+        bundle["scenario_reworked"] = True
+        if (doc or {}).get("doc_review_status") == "rejected":
+            # a test card's scenario anchor reworked through its API leaves ``rejected`` as a resubmitted revision
+            # does, so its next ``issues`` is a rejection (and a change number) of its own
+            from flowgate.infra.db.connection import now_iso
+            db_docs.update(persisted["doc_ref"], {"doc_review_status": "revised", "updated_at": now_iso()})
+            doc = db_docs.get_by_id(persisted["doc_ref"])
+            bundle["doc"] = doc or {}
     rejected_submission = review_submission_rejection_label(run)
     if stage == REVIEW_HOP_KIND and bundle["last_hop_outcome"] == "failed" and rejected_submission:
         # The reviewer did submit, the server refused it: say so instead of "no progress",

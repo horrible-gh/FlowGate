@@ -19,6 +19,10 @@ export default {
     verify_max_runs: '셀프체크 횟수',
     restart: '실패 시 재시작',
     review_count: '결과 검수',
+    // 내 카드 관리 › 작업 · 테스트 tabs: what a new card of the kind does when its review count runs out.
+    after_review_exhausted_run: '검수 횟수 소진 시',
+    after_review_exhausted_test: '검수 횟수 소진 시',
+    exhausted: { continue: '승인 후 진행', stop: '미통과로 중단' },
     repeat_max: '재시작·검수 선택 상한',
     unavailable: '불러오지 못했습니다',
     count: { times: '{n}회', none: '안 함', until_done: '끝날 때까지', until_pass: '통과할 때까지', out_of_range: '{n}회 (한도 밖)', custom: '사용자 정의' },

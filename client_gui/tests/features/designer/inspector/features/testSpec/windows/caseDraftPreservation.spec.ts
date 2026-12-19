@@ -159,16 +159,6 @@ describe('a brief save is never reported as saved when it is refused or uncertai
 
 describe('the test card windows follow the existing window rules', () => {
   const heading = (w: VueWrapper) => w.get('.ui-modeless-title')
-  it('the scenario window header names Scenario without the TS code; ids use the identifier type and ✎ is an icon button', async () => {
-    const w = await ui.render(['scenario'])
-    expect(heading(w).text()).toBe('시나리오')
-    expect(heading(w).find('.mark').exists()).toBe(false)
-    expect(w.get('[data-case="TC-1"] .tsl-id').text()).toBe('TC-1')
-    expect(w.find('[data-case="TC-1"] .mono').exists()).toBe(false)
-    const edit = w.get('[data-case="TC-1"] [data-test="test-scenario-open"]')
-    expect(edit.element.tagName).toBe('BUTTON'); expect(edit.attributes('title')).toBe('TC-1 열기'); expect(edit.text()).toBe('✎')
-  })
-
   it('the case window header is the kind, then the case once (id · title, muted), without the TC mark', async () => {
     const w = await ui.render(['case'])
     expect(heading(w).get('.heading-kind').text()).toBe('케이스')
@@ -195,14 +185,6 @@ describe('the test card windows follow the existing window rules', () => {
     const w = await ui.render(['case'])
     ui.session().closeWindow('case'); ui.session().openWindow('case', '__new__'); await settle(3)
     expect(w.get('.case-bar').findAll('[data-test]').map((b) => b.attributes('data-test'))).toEqual(['case-save', 'case-close'])
-  })
-
-  it("the scenario window: no number before Case, and its whole rewrite is the cards' robot button", async () => {
-    const w = await ui.render(['scenario'])
-    expect(w.get('.scenario > h3').text()).not.toContain('①')
-    expect(w.get('.scenario > h3').text().startsWith('케이스')).toBe(true)
-    const rewrite = w.get('[data-test="scenario-rewrite"]')
-    expect(rewrite.attributes('data-icon')).toBe('robot'); expect(rewrite.attributes('aria-label')).toBe('전체 다시 작성')
   })
 
   it('the brief opens the normal document editor with Cancel Save and Close', async () => {

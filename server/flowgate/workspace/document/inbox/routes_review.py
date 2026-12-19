@@ -445,12 +445,20 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             logging.getLogger(__name__).warning("case results not read for the review of %s", doc_id, exc_info=True)
             _case_refusal = {"code": "case_reviews_unreadable", "cases": []}
         if _case_refusal is not None:
-            _case_url = f"/flowgate/api/v1/documents/{doc_id}/test-spec/case-reviews"
+            _case_url = _case_refusal.get("reviews") or f"/flowgate/api/v1/documents/{doc_id}/test-spec/case-reviews"
+            _case_body = (" {\"results\": [{\"case_id\", \"exec_id\", \"verdict\", \"note\"}]}"
+                          if _case_refusal.get("reviews") else " {\"results\": [{\"case_id\", \"result\", \"note\"}]}")
             _case_messages = {
                 ai_run_ports.CASE_REVIEWS_MISSING: (
                     "Write a result (pass / fail) for every case before the verdict: POST " + _case_url
-                    + " {\"results\": [{\"case_id\", \"result\", \"note\"}]}. Cases without a result: "
+                    + _case_body + ". Cases without a result: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])),
+                ai_run_ports.NO_CASES: (
+                    "A pass verdict cannot stand over a scenario with no active case. Submit issues: the execution "
+                    "AI registers and runs the cases."),
+                ai_run_ports.CASE_RUN_STALE: (
+                    "A pass verdict cannot stand over a required case that needs a new run: "
+                    + ", ".join(c["case_id"] for c in _case_refusal["cases"]) + ". Submit issues."),
                 ai_run_ports.CASE_REVIEW_FAILED: (
                     "A pass verdict cannot stand over a required case whose result is fail: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])

@@ -10,7 +10,6 @@ the documents; nothing here touches storage.
 
 - requirement (R / B): requirement · AI delegation (only with AI delegation on; its setting lands
   with the earlier implementation)
-- work plan (WP): work plan · deploy
 - design (D / P / L / DB) · research (N) · work (T / T2) · custom: instruction · report
 - test (TS): brief · scenario · report. The scenario owns the existing TS document, including its legacy brief.
   The brief is a separate optional document a person writes; it has no approval or review.
@@ -18,7 +17,7 @@ the documents; nothing here touches storage.
 
 the card approval approves the documents of a card's approval lines
 (``approval_slots``): the instruction then the report of a research / work / apply / design / custom /
-test card (N + NR, T + TR, T2 + TR2, DS + design, TS + TSR), the requirement of R / B and the plan of WP.
+test card (N + NR, T + TR, T2 + TR2, DS + design, TS + TSR) and the requirement of R / B.
 The record-only lines (AI delegation, deploy) are excluded. A test card approves its
 scenario (TS), then its report (TSR). a test card run in one stage approves its report once and the
 scenario that run used is recorded approved with it (``decisions._targets``).
@@ -94,8 +93,6 @@ def card_slots(node_type: Optional[str], doc_type: Optional[str], *, ai_delegati
         if ai_delegation:
             lines.append(CardSlot(DELEGATION, RECORD_DOC_TYPE, RUN))
         return tuple(lines)
-    if t == "WP":
-        return (CardSlot(PLAN, "WP", HUMAN), CardSlot(DEPLOY, RECORD_DOC_TYPE, RUN))
     if t == "TS":
         # the brief and the scenario: the scenario is the result, no report (TSR) is made
         return (CardSlot(BRIEF, BRIEF_DOC_TYPE, HUMAN), CardSlot(SCENARIO, "TS", RUN))

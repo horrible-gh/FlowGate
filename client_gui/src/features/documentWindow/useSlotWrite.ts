@@ -6,13 +6,11 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { cardLineErrorOf, cardLineWrite } from '@/features/document'
 import { openDocumentWindow } from './documentWindows'
-import { slotWriteContent, slotWriteContentless, slotWriteFailure, slotWriteProblem, type SlotWriteFailure } from './slotWriteModel'
+import { slotWriteContent, slotWriteFailure, slotWriteProblem, type SlotWriteFailure } from './slotWriteModel'
 import { closeSlotWriteWindow, openWhenShown, recordWrittenCardLine, type SlotWriteRequest, type SlotWriteWindowState } from './slotWriteWindows'
 
 export interface SlotWriteState {
   readonly request: ComputedRef<SlotWriteRequest>
-  /** A work plan line: made without text. */
-  readonly contentless: ComputedRef<boolean>
   readonly text: Ref<string>
   readonly saving: Readonly<Ref<boolean>>
   readonly failure: Readonly<Ref<SlotWriteFailure | null>>
@@ -25,13 +23,12 @@ export interface SlotWriteState {
 
 export function useSlotWrite(win: () => SlotWriteWindowState): SlotWriteState {
   const request = computed(() => win().request)
-  const contentless = computed(() => slotWriteContentless(request.value.docType))
   const text = ref('')
   const saving = ref(false)
   const failure = ref<SlotWriteFailure | null>(null)
   const existing = computed(() => failure.value?.kind === 'existing')
   const problemKey = computed(() => {
-    const problem = slotWriteProblem(text.value, request.value.docType)
+    const problem = slotWriteProblem(text.value)
     return problem ? `content.${problem}` : null
   })
 
@@ -47,7 +44,7 @@ export function useSlotWrite(win: () => SlotWriteWindowState): SlotWriteState {
     saving.value = true
     failure.value = null
     try {
-      const result = await cardLineWrite(current.flowId, current.nodeKey, current.slot, slotWriteContent(text.value, current.docType))
+      const result = await cardLineWrite(current.flowId, current.nodeKey, current.slot, slotWriteContent(text.value))
       if (result.line) recordWrittenCardLine(current.flowId, current.nodeKey, result.line)
       closeSlotWriteWindow(key)
       current.written?.(result)
@@ -65,5 +62,5 @@ export function useSlotWrite(win: () => SlotWriteWindowState): SlotWriteState {
     }
   }
 
-  return { request, contentless, text, saving, failure, existing, problemKey, save }
+  return { request, text, saving, failure, existing, problemKey, save }
 }

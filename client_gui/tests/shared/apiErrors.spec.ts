@@ -79,8 +79,8 @@ describe('the common resolver of API errors', () => {
   it('falls back to the text of the screen when the limits of a registered code are malformed', () => {
     const input = { response: { data: { detail: { code: 'ai_repeat_count_out_of_range', params: { min: 'a' } } } } }
     i18n.global.locale.value = 'ko'
-    expect(resolveApiError(input, t, 'main.work_plan_create_dialog.create_failed')).toBe(
-      t('main.work_plan_create_dialog.create_failed'),
+    expect(resolveApiError(input, t, 'main.api_errors.validation_failed.generic')).toBe(
+      t('main.api_errors.validation_failed.generic'),
     )
   })
 
@@ -90,8 +90,8 @@ describe('the common resolver of API errors', () => {
       response: { data: { detail: { code: 'ai_repeat_count_out_of_range', params: { min: 'RAW', max: true } } } },
     }
     i18n.global.locale.value = 'ko'
-    expect(resolveApiError(input, t, 'main.work_plan_create_dialog.create_failed')).toBe(
-      t('main.work_plan_create_dialog.create_failed'),
+    expect(resolveApiError(input, t, 'main.api_errors.validation_failed.generic')).toBe(
+      t('main.api_errors.validation_failed.generic'),
     )
   })
 
@@ -112,8 +112,8 @@ describe('the common resolver of API errors', () => {
 
   it('falls back to the key of the caller, then to the common guidance, for an unregistered code', () => {
     const input = { response: { data: { error: { code: 'some_other_code' } } } }
-    expect(resolveApiError(input, t, 'main.work_plan_create_dialog.create_failed')).toBe(
-      t('main.work_plan_create_dialog.create_failed'),
+    expect(resolveApiError(input, t, 'main.api_errors.validation_failed.generic')).toBe(
+      t('main.api_errors.validation_failed.generic'),
     )
     expect(resolveApiError(input, t)).toBe(t('error.server'))
   })

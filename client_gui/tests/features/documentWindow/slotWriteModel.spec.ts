@@ -6,7 +6,6 @@ import {
   SLOT_WRITE_CONTENT_MAX_LENGTH,
   SLOT_WRITE_FAILURE_KEYS,
   slotWriteContent,
-  slotWriteContentless,
   slotWriteFailure,
   slotWriteLength,
   slotWriteProblem,
@@ -26,29 +25,24 @@ const error = (fields: Partial<Parameters<typeof slotWriteFailure>[0]>) => ({
 })
 
 describe('slotWriteModel', () => {
-  it('sends the text as typed, null when blank, and null for a work plan line', () => {
-    expect(slotWriteContent('# 제목\n', 'TR')).toBe('# 제목\n')
-    expect(slotWriteContent('  \n', 'TR')).toBeNull()
-    expect(slotWriteContent('무시됨', 'WP')).toBeNull()
-    expect(slotWriteContentless('wp')).toBe(true)
-    expect(slotWriteContentless('M')).toBe(false)
-    expect(slotWriteContentless(null)).toBe(false)
+  it('sends the text as typed and null when blank', () => {
+    expect(slotWriteContent('# 제목\n')).toBe('# 제목\n')
+    expect(slotWriteContent('  \n')).toBeNull()
   })
 
   it('refuses a text over the server limit before sending', () => {
     expect(SLOT_WRITE_CONTENT_MAX_LENGTH).toBe(500000)
-    expect(slotWriteProblem('a'.repeat(500000), 'TR')).toBeNull()
-    expect(slotWriteProblem('a'.repeat(500001), 'TR')).toBe('too_long')
-    expect(slotWriteProblem('a'.repeat(500001), 'WP')).toBeNull()
+    expect(slotWriteProblem('a'.repeat(500000))).toBeNull()
+    expect(slotWriteProblem('a'.repeat(500001))).toBe('too_long')
   })
 
   it('counts the length in Unicode code points as the server does (Python len), not in UTF-16 units', () => {
     const emoji = '\u{1F600}'
     expect(slotWriteLength(`${emoji}a`)).toBe(2)
     expect(slotWriteLength('\uD800')).toBe(1)
-    expect(slotWriteProblem(emoji.repeat(250001), 'TR')).toBeNull()
-    expect(slotWriteProblem(emoji.repeat(500000), 'TR')).toBeNull()
-    expect(slotWriteProblem(emoji.repeat(500001), 'TR')).toBe('too_long')
+    expect(slotWriteProblem(emoji.repeat(250001))).toBeNull()
+    expect(slotWriteProblem(emoji.repeat(500000))).toBeNull()
+    expect(slotWriteProblem(emoji.repeat(500001))).toBe('too_long')
   })
 
   it('409 slot_has_document and node_token_unavailable are existing, with the document the refusal names', () => {

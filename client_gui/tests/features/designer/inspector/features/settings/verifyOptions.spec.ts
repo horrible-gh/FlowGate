@@ -35,16 +35,14 @@ function prepareI18n() {
 }
 
 describe('verification options: where they live', () => {
-  it('a work card has both under the execution AI gear after the time limit; a test and a plan card have neither', () => {
+  it('a work card has both under the execution AI gear after the time limit; a test card has neither', () => {
     expect(VERIFY_FIELDS).toEqual(['verify_max_runs'])
     expect(CARD_SETTINGS_FIELDS.run).toEqual(expect.arrayContaining(['verify_max_runs', 'verify_run_sec']))
     expect(CARD_SETTINGS_FIELDS.test).not.toEqual(expect.arrayContaining(['verify_max_runs']))
-    expect(CARD_SETTINGS_FIELDS.plan).not.toEqual(expect.arrayContaining(['verify_max_runs']))
     expect(AI_GEAR_FIELDS.execution).toEqual(['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'])
     expect(AI_ADVANCED_FIELDS.run).toEqual(expect.arrayContaining(['verify_max_runs', 'verify_run_sec']))
     expect(AI_FIELDS.run).toEqual(expect.arrayContaining(['verify_max_runs', 'verify_run_sec']))
     expect(AI_FIELDS.test as readonly string[]).not.toContain('verify_max_runs')
-    expect(AI_FIELDS.plan as readonly string[]).not.toContain('verify_run_sec')
     expect(cardSettingsIsVerifyField('verify_max_runs')).toBe(true)
     expect(cardSettingsIsVerifyField('ai_judge_runs')).toBe(false)
     expect(cardSettingsIsVerifyField('time_limit_sec')).toBe(false)
@@ -142,7 +140,7 @@ describe('time hints: the default they show', () => {
     i18n.global.locale.value = 'ko'
     const view: FieldView = { value: '', options: [], disabled: false, reason: null }
     const views = computed(() => Object.fromEntries(DURATION_FIELDS.map((field) => [field, view])) as unknown as Record<CardSettingsField, FieldView>)
-    const { hintOf } = useSettingsFieldText(views, computed(() => 'run' as const), (key, params) => i18n.global.t(key, params ?? {}), (field) => cardSettingsDurationDefault(node, field))
+    const { hintOf } = useSettingsFieldText(views, (key, params) => i18n.global.t(key, params ?? {}), (field) => cardSettingsDurationDefault(node, field))
     return Object.fromEntries(DURATION_FIELDS.map((field) => [field, hintOf(field)])) as Record<CardSettingsDurationField, string>
   }
   function expectDefault(hint: string, seconds: number) {

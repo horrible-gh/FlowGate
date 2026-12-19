@@ -1,35 +1,6 @@
 // Types of the special document model (specialDocumentModel.ts re-exports the public ones).
 import type { TestSpecDocument, TestSpecEvidence, TestSpecResultRow } from '@/features/document'
 
-/** The Step's place among its type: `n/total cards`, `n cards` or `n sets` (the v0.1 stepDocParts). */
-export type WorkPlanStepPlace =
-  | { readonly key: 'work_plan.sheet_of'; readonly n: number; readonly total: number }
-  | { readonly key: 'work_plan.sheet' | 'work_plan.set'; readonly n: number }
-
-export interface WorkPlanSheetRow {
-  readonly key: string
-  /** 1-based position in the whole plan (the v0.1 rowNo). */
-  readonly no: number
-  readonly type: string | null
-  readonly place: WorkPlanStepPlace | null
-  /** The result half of a set (drawn under its instruction). */
-  readonly result: boolean
-  readonly providerName: string | null
-  /** Server-assembled: nobody is assigned, no note. */
-  readonly locked: boolean
-  /** 0 none, -1 until approved, n times. */
-  readonly reviewCount: number
-  readonly note: string | null
-  readonly hasInstruction: boolean
-}
-
-export interface WorkPlanSheetCard {
-  readonly cardId: string
-  /** The workflow already started the card. */
-  readonly started: boolean
-  readonly rows: readonly WorkPlanSheetRow[]
-}
-
 export type TestMarkTone = 'success' | 'danger' | 'warning' | 'neutral' | 'info'
 
 export interface TestMark {

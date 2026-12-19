@@ -1,6 +1,7 @@
 """A test card's cycle is a work card's: the execution AI writes the scenario and runs its cases, its self-check returns
 the work without a review, the review AI's rejection goes to the execution AI's rework, and a spent review count
-approves the card. The server never runs a case by itself, and old case records read as execution / result."""
+approves the card only when it stores ``continue`` (a test card stops by default). The server never runs a case by
+itself, and old case records read as execution / result."""
 from __future__ import annotations
 
 import importlib.util
@@ -16,8 +17,8 @@ from flowgate.flow.card.settings import fields, test_cycle, ts_execution
 from flowgate.flow.card.settings.review import assigned, exhaustion
 from flowgate.flow.card.settings.stages import assignment as sa
 from testkit.fakes.card_cycle import (
-    TEST_NODE, CardWorld, finish_direct, finishing_spec_run, no_stored_card_values, open_cases_of, review_assignment,
-    review_submission_route, stored_requests, verdict_refusal_of)
+    TEST_NODE, CardWorld, approval_admission, finish_direct, finishing_spec_run, no_stored_card_values, open_cases_of,
+    review_assignment, review_submission_route, scenario_on_cards, stored_requests, verdict_refusal_of)
 
 
 def _loop_step(loop, **state):
@@ -47,10 +48,11 @@ def test_review_count_one_reviews_once_then_the_execution_ai_reworks_then_the_ca
     third = _loop_step(loop, reviews=rejected, doc=rev2, last_hop_kind="rework", last_hop_outcome="succeeded")
     assert (third["current_stage"], third["stop_reason"]) == ("stopped", exhaustion.EXHAUSTED)
 
-    # the stopped loop is consumed: the reworked revision is approved automatically, the node moves to the next card
+    # the stopped loop is consumed on a card that stores 「승인 후 진행」: the reworked revision is approved
+    # automatically, the node moves to the next card
     a = {**review, "basis_doc_id": "ts", "basis_revision_no": 1, "basis_rejection_count": 0}
     world = CardWorld(monkeypatch, a, {"doc_id": "ts", "type_code": "TS", "revision_no": 2, "rejection_count": 1,
-                                        "doc_review_status": "submitted"})
+                                        "doc_review_status": "submitted"}, stored={"after_review_exhausted": "continue"})
     jobs = []
     assigned.consume_loop_verdict("flow", a, {**loop, **third}, assigned.AUTO, jobs)
 
@@ -58,6 +60,25 @@ def test_review_count_one_reviews_once_then_the_execution_ai_reworks_then_the_ca
     assert world.approved == [("ts", 2, assigned.auto_approval.AUTOMATION, "k")]
     assert [cause for cause, _ in world.events] == [exhaustion.DECIDED, exhaustion.APPROVED]
     assert world.person == []                       # no review again, no take-over, no person's wait (B-1)
+
+
+def test_a_spent_review_count_stops_a_test_card_that_stores_no_choice(monkeypatch):
+    review = review_assignment(monkeypatch, "TS", review_count=1)
+    no_stored_card_values(monkeypatch)
+    loop = assigned.review_loop_request("flow", review)
+    rejected = [{"id": 1, "review_run_id": "loop-1", "revision_no": 1, "verdict": "issues",
+                 "findings": [{"locus": "TC-002", "note": "wrong total"}]}]
+    stopped = _loop_step(loop, reviews=rejected, doc={"doc_id": "ts", "revision_no": 2}, last_hop_kind="rework",
+                         last_hop_outcome="succeeded")
+    a = {**review, "basis_doc_id": "ts", "basis_revision_no": 1, "basis_rejection_count": 0}
+    world = CardWorld(monkeypatch, a, {"doc_id": "ts", "type_code": "TS", "revision_no": 2, "rejection_count": 1,
+                                        "doc_review_status": "submitted"})
+
+    assigned.consume_loop_verdict("flow", a, {**loop, **stopped}, assigned.AUTO, [])
+
+    assert world.rows[world.key]["verdict"] != sa.AUTO_APPROVED
+    assert world.approved == []                     # not passed: the card waits for a person's ✓ or a run again
+    assert exhaustion.APPROVED not in [cause for cause, _ in world.events]
 
 
 def test_an_attempt_opened_before_the_cycle_keeps_its_report_review_without_rework(monkeypatch):
@@ -105,6 +126,29 @@ def test_the_server_never_runs_a_case_again_by_itself(monkeypatch):
     outcome = spec_results.finalize_spec_results({"doc_id": "ts", "group_id": "flow"}, run)
 
     assert (outcome["tsr_doc_id"], outcome["failure_origin"], outcome["continuation"]) == (None, None, None)
+
+
+def test_a_scenario_on_a_test_card_writes_no_report_whatever_the_plan_or_a_failed_judgment(monkeypatch):
+    ts = {"doc_id": "ts", "type_code": "TS", "group_id": "flow"}
+    scenario_on_cards(monkeypatch, [TEST_NODE])
+
+    assert not test_cycle.scenario_only(ts)            # an attempt of the old path is running it
+    assert spec_results.writes_no_report(ts)           # still no report
+
+    scenario_on_cards(monkeypatch, [])
+    assert not spec_results.writes_no_report(ts)       # a TS on no card (v0.1) keeps its report
+
+    scenario_on_cards(monkeypatch, RuntimeError("lines unreadable"))
+    assert spec_results.writes_no_report(ts)           # not judged: no report
+
+
+def test_the_approval_admission_opens_no_report_for_a_test_cards_scenario(monkeypatch):
+    admit_on_approval = approval_admission(monkeypatch)
+
+    admitted = admit_on_approval({"doc_id": "ts"}, {"cases": []}, [{"case_id": "TC-001"}],
+                                 runner_id="u", locale="ko")
+
+    assert (admitted["tsr_doc_id"], admitted["selected_case_ids"]) == (None, ["TC-001"])
 
 
 @pytest.mark.parametrize("status, skip_reason, execution", [

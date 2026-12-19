@@ -126,17 +126,8 @@ import {
   cardLinesWritten,
   forgetDocumentIo,
   leaveDocumentIo,
-  noteWorkPlanOpener,
   provideDocumentRefusals,
-  documentRefusalOf,
-  DOCUMENT_UPDATE,
-  provideWorkPlanCardRun,
-  provideWorkPlanFlowRunLock,
-  setWorkPlanEditOpener,
   settleCardLinesWritten,
-  workPlanOpener,
-  type WorkPlanCardRun,
-  type WorkPlanFlowRunLock,
 } from './openDocument'
 import { useInspectorEvents } from './useInspectorResource'
 
@@ -152,16 +143,6 @@ const props = withDefaults(
     saveTitle?: ((flowId: string, nodeKey: string, raw: string) => Promise<NodeTitleSaveOutcome>) | null
     /** whether a write to the Flow may go now (the session's archive answer); null = not checked here. */
     flowWritable?: ((flowId: string) => boolean | Promise<boolean>) | null
-    /**
-     * any Flow's run lock as the Center session knows it now (its run marks); null = only
-     * the selection tells it (its own Flow; any other Flow is not confirmed).
-     */
-    flowRunLock?: WorkPlanFlowRunLock | null
-    /**
-     * any shown card's latest node run as the Center session knows it now; null = only the selection
-     * tells it (its own card).
-     */
-    cardRun?: WorkPlanCardRun | null
     /** the card's Discard… / Undo discard items now (the Center session's card menu); null = none. */
     cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: string; readonly disabled: boolean; readonly reason: string | null }[]) | null
     /** choosing one of them. */
@@ -171,7 +152,7 @@ const props = withDefaults(
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
-  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowWritable: null, flowRunLock: null, cardRun: null, cardActions: null, chooseCardAction: null },
+  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowWritable: null, cardActions: null, chooseCardAction: null },
 )
 
 const emit = defineEmits<{ host: [intent: InspectorHostIntent] }>()
@@ -216,47 +197,7 @@ provide(INSPECTOR_SELECTION, {
 onBeforeUnmount(() => {
   frameAlive.value = false
 })
-// and the shown target's read-only verdict for the work plan windows of its Flow.
-watch(
-  readTarget,
-  (current) => {
-    settleCardLinesWritten(current)
-    noteWorkPlanOpener(current)
-  },
-  { immediate: true },
-)
-// an open work plan window follows its own Flow's run lock whatever is selected — no
-// card, another card or another Flow. Read from the session while the Frame lives; once it ends nothing tells it and
-// the windows stay locked.
-onBeforeUnmount(
-  provideWorkPlanFlowRunLock((flowId) => {
-    if (props.flowRunLock) return props.flowRunLock(flowId)
-    const current = readTarget.value
-    return current?.flowId === flowId ? (current.editLock ?? null) : 'unknown'
-  }),
-)
-// and the WP card of a plan window its latest node run, also when another card or Flow is selected
-// (the selected card's own read when the session tells none).
-onBeforeUnmount(
-  provideWorkPlanCardRun((flowId, nodeKey) => {
-    if (props.cardRun) return props.cardRun(flowId, nodeKey)
-    const current = readTarget.value
-    if (current?.flowId !== flowId || current.nodeId !== nodeKey) return null
-    return {
-      status: current.nodeRun?.status ?? null,
-      resultDocId: current.nodeRun?.resultDocId ?? null,
-      runningExecutionCount: current.nodeRun?.runningExecutionCount ?? 0,
-      lineDocId: current.cardDocuments.find((line) => line.slot === 'plan')?.docId ?? null,
-    }
-  }),
-)
-// a work plan window the document [업로드] asks for (its JSON import) gets the same opener as the
-// Work plan line's: the Flow's verdict and, after a save, this host's read of the Flow's Canvas.
-// For a rejection, and the server's refusal of `project.document.update` for THE DOCUMENT'S project (the one
-// the upload asked with, not the selected card's), so a view-only person's window is locked with the reason from here too.
-onBeforeUnmount(setWorkPlanEditOpener((_docId, flowId, projectId) =>
-  workPlanOpener(flowId, host, () => documentRefusalOf(projectId, DOCUMENT_UPDATE, (key, params) => t(key, params ?? {}))),
-))
+watch(readTarget, (current) => settleCardLinesWritten(current), { immediate: true })
 
 /** Server events after which the header (the selected Flow's Canvas read) may be out of date. */
 const HEADER_REFRESH_EVENTS = ['doc_review_status_changed', 'ai_invoke_finished', 'document_explorer_refresh'] as const
@@ -393,7 +334,7 @@ const emptyTabMessage = computed(() => {
   // area — no "no linked document" sentence.
   if (!target.value?.docId && activeTab.value === 'qna') return ''
   // (CH): every card with settings has its form now (a Graph card, just placed
-  // or done); a Node with none (a work plan card, a v0.1 document outside the sequence) keeps an empty
+  // or done); a Node with none (a v0.1 document outside the sequence) keeps an empty
   // settings area — no "why not" sentence (including the reason that a Node is not part of a v0.1 stage).
   if (activeTab.value === 'settings') return ''
   return t('gui.designer.inspector.pane.empty')
@@ -513,13 +454,11 @@ function selectTab(key: string) {
 }
 
 
-.designer-inspector-body :deep(.inspector-work-plan-details),
 .designer-inspector-body :deep(.inspector-test-spec-details),
 .designer-inspector-body :deep(.inspector-check-details) {
   min-width: 0;
 }
 
-.designer-inspector-body :deep(.inspector-work-plan-details summary),
 .designer-inspector-body :deep(.inspector-test-spec-details summary),
 .designer-inspector-body :deep(.inspector-check-details summary) {
   color: var(--fg2-muted);
@@ -527,7 +466,6 @@ function selectTab(key: string) {
   cursor: pointer;
 }
 
-.designer-inspector-body :deep(.inspector-work-plan-details[open] summary),
 .designer-inspector-body :deep(.inspector-test-spec-details[open] summary),
 .designer-inspector-body :deep(.inspector-check-details[open] summary) {
   margin-bottom: 10px;

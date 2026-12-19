@@ -23,7 +23,7 @@ const DICTIONARY_PART_BUG = [
   'ko/designerPanels.ts', 'ko/settings.ts', 'ko/settingsScopes.ts', 'ko/settingsSystem.ts', 'en/designerPanels.ts', 'en/settings.ts', 'ja/designerPanels.ts', 'ja/settings.ts',
 ].map((path) => `src/app/i18n/${path}`)
 const SLOT_CALLERS = [
-  'DesignSlots.vue', 'GateSlots.vue', 'RequirementSlots.vue', 'ResearchSlots.vue', 'TaskSlots.vue', 'TestSpecTab.vue', 'WorkPlanTab.vue',
+  'DesignSlots.vue', 'GateSlots.vue', 'RequirementSlots.vue', 'ResearchSlots.vue', 'TaskSlots.vue', 'TestSpecTab.vue',
 ]
 const productNameLines = (): string[] => {
   const parts = ['ko', 'en', 'ja'].flatMap((locale) => appDictionaryParts(srcRoot, locale))
@@ -81,7 +81,9 @@ describe('removed or fixed words', () => {
     const current = `${legacy}_exhausted`
     expect(removedNamesInText(`fields.${current} + "inspector-run-settings-${current}"`)).toEqual([])
     expect(removedNamesInText(`fields.${current} + fields.${legacy}`)).toEqual([legacy])
+    expect(removedNamesInText(`${current}_run ${current}_test`)).toEqual([])
     expect(removedNamesInText(`${legacy}_exhausted_legacy`)).toEqual([legacy])
+    expect(removedNamesInText(`${legacy}_exhausted_runner`)).toEqual([legacy])
     expect(removedNamesInText(`${legacyCamel} ${legacyLabel}`)).toEqual([legacyCamel, legacyLabel])
   })
 

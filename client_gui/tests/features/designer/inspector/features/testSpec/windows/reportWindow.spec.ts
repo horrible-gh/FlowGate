@@ -1,4 +1,4 @@
-// The report counts all current results and lists only failures and skips; the scenario window lists all cases.
+// The report counts all current results and lists only failures and skips.
 // Case commands and run history remain in their respective windows.
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -27,13 +27,8 @@ beforeEach(() => {
 afterEach(() => ui.dispose())
 
 const key = (keyName: string, target: EventTarget = document.body) => target.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true }))
-const row = (w: VueWrapper, id: string) => w.get('[data-test="test-scenario-row"][data-case="' + id + '"]')
-const result = (w: VueWrapper, id: string) => row(w, id).get('[data-test="test-scenario-result"]').text()
-const execution = (w: VueWrapper, id: string) => row(w, id).get('[data-test="test-scenario-execution"]').text()
-const results = (w: VueWrapper) => w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-result'))
-const tally = (w: VueWrapper, kind: string) => w.get('[data-test="test-scenario-tally-' + kind + '"]').text()
-async function openCase(w: VueWrapper, id: string) {
-  await row(w, id).get('[data-test="test-scenario-open"]').trigger('click'); await settle(3)
+async function openCase(id: string) {
+  expect(ui.session().openWindow('case', id)).toBe(true); await settle(3)
   expect(ui.session().windows.case.caseId).toBe(id)
 }
 
@@ -51,24 +46,18 @@ const recorded = (first = 'fail', second = 'skip', third = 'not_run') => ({
 describe('the report window and case commands', () => {
   it('renders recorded case results and counts, and opens the requested case', async () => {
     setView(server, { scenario_report: recorded() })
-    const w = await ui.render(['scenario', 'report'], null)
-    expect(results(w)).toEqual(['fail', 'skip', 'not_run'])
+    const w = await ui.render(['report'], null)
     expect(w.findAll('[data-test="report-case"]').map(r => r.attributes('data-result'))).toEqual(['fail', 'skip'])
     const reportTally = (kind: string) => w.get('[data-test="report-tally-' + kind + '"]').text()
     expect(reportTally('fail')).toBe('불합격 1'); expect(reportTally('skip')).toBe('스킵 1')
     expect(reportTally('not_run')).toBe('미실시 1'); expect(reportTally('pass')).toBe('합격 0')
-    // the scenario list's summary is the review result; a blocked case without a reason is 불량.
-    expect(tally(w, 'pass')).toBe('합격 0'); expect(tally(w, 'fail')).toBe('불합격 0'); expect(tally(w, 'not_run')).toBe('미실시 3')
-    expect(tally(w, 'broken')).toBe('불량 1')
-    expect([execution(w, 'TC-1'), execution(w, 'TC-2'), execution(w, 'TC-3')]).toEqual(['실시', '불량', '미실시'])
-    expect(row(w, 'TC-1').get('[data-test="test-scenario-evidence"]').text()).toContain('1')
     await w.get('[data-test="report-case"][data-case="TC-2"] [data-test="report-case-title"]').trigger('click'); await settle(3)
     expect(w.get('[data-test="case-window-id"]').text()).toContain('Other device')
     expect(w.find('[data-test="report-gate"]').exists()).toBe(false)
   })
 
   it('opens cases by their row instead of the retired selection list and keyboard shortcuts', async () => {
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     key('j'); key('k'); await settle(2)
     expect(ui.session().windows.case.open).toBe(false)
     await w.get('[data-test="report-case"][data-case="TC-2"]').trigger('click'); await settle(3)
@@ -79,7 +68,7 @@ describe('the report window and case commands', () => {
   })
 
   it('Enter does not submit a result or execute a case from the report', async () => {
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     expect(w.find('[data-test="report-confirm"]').exists()).toBe(false)
     key('Enter'); await settle(2)
     key('Enter', w.get('[data-test="report-case"][data-case="TC-1"] [data-test="report-case-title"]').element); await settle(2)
@@ -90,21 +79,21 @@ describe('the report window and case commands', () => {
 
   it('hides retired cause decisions but retains case execution in human mode', async () => {
     server.stored.set('gn_a', { result_cause: 'human' })
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     for (const name of ['report-causes', 'report-confirm', 'report-reopen', 'report-reason', 'report-record']) {
       expect(w.find('[data-test="' + name + '"]').exists()).toBe(false)
     }
-    await openCase(w, 'TC-1')
+    await openCase('TC-1')
     expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeUndefined()
     expect(w.text()).not.toContain('연결 예정')
   })
 
   it('reruns a selectable case from its case window while a suite-only case stays disabled', async () => {
-    const w = await ui.render(['scenario', 'report'], null)
-    await openCase(w, 'TC-1')
+    const w = await ui.render(['report'], null)
+    await openCase('TC-1')
     await w.get('[data-test="case-run"]').trigger('click'); await settle(3)
     expect(server.requests('POST', '/cases/TC-1/run')).toHaveLength(1)
-    await openCase(w, 'TC-2')
+    await openCase('TC-2')
     const run = w.get('[data-test="case-run"]')
     expect(run.attributes('disabled')).toBeDefined()
     expect(run.attributes('title')).toBe('이 케이스는 개별 코드 실행을 지원하지 않습니다')
@@ -114,11 +103,8 @@ describe('the report window and case commands', () => {
 
   it('a retried case shows its rerun in progress and keeps the stage', async () => {
     setView(server, { active_run: liveRun('retry', { selected_case_ids: ['TC-1'], reported_case_ids: [], created_at: '2026-10-11T10:00:00Z' }) })
-    const w = await ui.render(['scenario', 'report'], null)
+    await ui.render(['report'], null)
     expect(ui.session().presentation.value.stage).toBe(5)
-    expect(execution(w, 'TC-1')).toBe('실행 중')
-    expect(execution(w, 'TC-2')).toBe('불량')
-    expect(execution(w, 'TC-3')).toBe('미실시')
   })
 
   it('records a human execution through the case window and refreshes the report tally', async () => {
@@ -127,22 +113,19 @@ describe('the report window and case commands', () => {
       setView(server, { scenario_report: recorded('fail', 'skip', 'pass'), effective_result: { summary: { overall: 'FAIL', counts: counts(1, 1, 1) }, cases: [...REPORT_ROWS, { case_id: 'TC-3', status: 'PASS' }] } })
       return apiFake.ok({ ok: true })
     })
-    const w = await ui.render(['scenario', 'report'], null)
-    await openCase(w, 'TC-3')
+    const w = await ui.render(['report'], null)
+    await openCase('TC-3')
     await w.get('[data-test="case-execution"]').findAll('button').find(b => b.text() === '실시')!.trigger('click'); await settle(3)
     expect(server.requests('POST', '/test-results').at(-1)!.body).toMatchObject({ doc_id: TS_DOC, results: [{ case_id: 'TC-3', result: 'pass' }] })
-    expect(execution(w, 'TC-3')).toBe('실시'); expect(result(w, 'TC-3')).toBe('미실시')
     expect(w.get('[data-test="report-tally-pass"]').text()).toBe('합격 1')
     expect(w.find('[data-test="report-case"][data-case="TC-3"]').exists()).toBe(false)
-    expect(execution(w, 'TC-1')).toBe('실시')
   })
 
   it('retains the recorded results after cancellation without permitting premature follow-up', async () => {
     setView(server, { scenario_report: recorded(), last_execution: runRow('tr_3', { status: 'cancelled', overall: null, created_at: '2026-10-11T10:00:00Z' }) })
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     expect(ui.session().presentation.value.stage).toBe(3)
     expect(ui.session().test.runState.value.key).toBe('cancelled')
-    expect(results(w)).toEqual(['fail', 'skip', 'not_run'])
     expect(w.findAll('[data-test="report-case"]').map(r => r.attributes('data-result'))).toEqual(['fail', 'skip'])
     expect(w.find('[data-test="report-decision"]').exists()).toBe(false)
     expect(ui.session().openWindow('follow')).toBe(false)
@@ -150,23 +133,19 @@ describe('the report window and case commands', () => {
 
   it('a full run shows running cases without gate or decisions', async () => {
     setView(server, { active_run: liveRun('run-all', { selected_case_ids: ['TC-1', 'TC-2'], reported_case_ids: ['TC-1'], created_at: '2026-10-11T10:00:00Z' }) })
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     expect(ui.session().test.runState.value).toMatchObject({ active: true, done: 1, total: 2 })
     expect(w.find('[data-test="report-gate"]').exists()).toBe(false)
     expect(w.find('[data-test="report-decision"]').exists()).toBe(false)
-    expect(execution(w, 'TC-2')).toBe('실행 중')
-    expect(execution(w, 'TC-3')).toBe('미실시')
   })
 })
 
 describe('the recorded report and its comment', () => {
   it('uses the stored observations of stale results, not the effective not-run projection', async () => {
     server.views.set(TS_DOC, staleView({ scenario_report: recorded('fail', 'pass', 'not_run') }))
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     expect(ui.session().test.runState.value.key).toBe('stale')
-    expect(results(w)).toEqual(['fail', 'pass', 'not_run'])
     expect(w.findAll('[data-test="report-case"]').map(r => r.attributes('data-result'))).toEqual(['fail'])
-    expect(row(w, 'TC-1').get('[data-test="test-scenario-evidence"]').text()).toContain('1')
   })
 
   it('projects observations onto current cases and omits deleted cases while preserving the stored run history', async () => {
@@ -174,10 +153,7 @@ describe('the recorded report and its comment', () => {
       cases: [{ case_id: 'TC-1', title: 'New expiry', category: 'normal', requirement: 'R §9', execution_mode: 'automated', required: true, procedure: 'Run', expected: 'New notice', check_points: 'c', automation_ref: 'tests/new.py::test_9' }],
       scenario_report: { cases: [{ case_id: 'TC-1', title: 'New expiry', result: 'fail' }] },
     }))
-    const w = await ui.render(['scenario', 'report'], null)
-    expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-1'])
-    expect(row(w, 'TC-1').text()).toContain('New expiry')
-    expect(execution(w, 'TC-1')).toBe('실시')
+    const w = await ui.render(['report'], null)
     expect(w.text()).not.toContain('Old deleted case')
     expect(server.views.get(TS_DOC)!.latest_result).toMatchObject({ cases: STORED })
   })
@@ -189,9 +165,8 @@ describe('the recorded report and its comment', () => {
         { case_id: 'TC-2', status: 'PASS', actual: 'Old pass', evidence: [{ kind: 'log', value: 'pass.log' }] }] },
       active_run: liveRun('run-all', { selected_case_ids: ['TC-1', 'TC-2'], reported_case_ids: [], created_at: '2026-10-11T10:00:00Z' }),
     })
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     expect(ui.session().test.runState.value).toMatchObject({ done: 0, total: 2 })
-    expect(execution(w, 'TC-1')).toBe('실행 중'); expect(execution(w, 'TC-2')).toBe('실행 중')
     for (const old of ['Old failure', 'Old pass', 'old.log', 'pass.log']) expect(w.text()).not.toContain(old)
   })
 
@@ -220,7 +195,7 @@ describe('the recorded report and its comment', () => {
       setView(server, { scenario_report: { ...recorded(), overall_comment: 'Reviewed again' } })
       return apiFake.ok({ ok: true })
     })
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     const input = w.get('[data-test="report-comment-input"]'), save = w.get('[data-test="report-comment-save"]')
     expect(input.element).toHaveProperty('value', 'Check the expiry notice')
     expect(save.attributes('disabled')).toBeDefined()
@@ -228,7 +203,6 @@ describe('the recorded report and its comment', () => {
     expect(w.get('[data-test="report-comment-save"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="report-comment-save"]').trigger('click'); await settle(3)
     expect(server.requests('POST', '/test-results').at(-1)!.body).toEqual({ doc_id: TS_DOC, results: [], overall_comment: 'Reviewed again' })
-    expect(results(w)).toEqual(['fail', 'skip', 'not_run'])
     expect(w.findAll('[data-test="report-case"]').map(r => r.attributes('data-result'))).toEqual(['fail', 'skip'])
     expect(w.get('[data-test="report-comment-save"]').attributes('disabled')).toBeDefined()
   })
@@ -236,7 +210,7 @@ describe('the recorded report and its comment', () => {
   it('keeps an unsaved overall comment and shows refusal when the server rejects it', async () => {
     setView(server, { scenario_report: recorded() })
     server.next('enter', httpError(409, { error: 'conflict' }))
-    const w = await ui.render(['scenario', 'report'], null)
+    const w = await ui.render(['report'], null)
     await w.get('[data-test="report-comment-input"]').setValue('My unsaved comment')
     await w.get('[data-test="report-comment-save"]').trigger('click'); await settle(3)
     expect(w.get('[data-test="report-comment-input"]').element).toHaveProperty('value', 'My unsaved comment')

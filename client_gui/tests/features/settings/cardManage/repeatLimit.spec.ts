@@ -13,13 +13,13 @@ function savedDefault(field: 'review_count' | 'verify_max_runs', value: number) 
   return { ...defaults, values: { ...defaults.values, [field]: value }, effective: { ...system, [field]: value } }
 }
 
-async function mountPanel({ admin = false, prefs = apiFake.ok(basePrefs), tab = 'basic' }: {
-  admin?: boolean; prefs?: Reply; tab?: CardManageTab
+async function mountPanel({ admin = false, prefs = apiFake.ok(basePrefs), tab = 'basic', cardDefaults = apiFake.ok(defaults) }: {
+  admin?: boolean; prefs?: Reply; tab?: CardManageTab; cardDefaults?: Reply
 } = {}) {
   setCurrentUserWithCaps({ username: admin ? 'admin' : 'member', email: null, isAdmin: admin })
   serveSeededUserRefresh()
   apiFake.on('GET /api/v1/me/ai-preferences', prefs)
-  apiFake.on('GET /api/v1/me/card-run-defaults', apiFake.ok(defaults))
+  apiFake.on('GET /api/v1/me/card-run-defaults', cardDefaults)
   const { wrapper } = await mountApp(CardDefaultsPanel, { route: '/', props: { tab } })
   await settle(3)
   return wrapper
@@ -116,8 +116,8 @@ describe('my card defaults by tab', () => {
 
   it.each([
     ['basic', ['review_count', 'repeat_count_max']],
-    ['work', ['time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'restart']],
-    ['test', ['code_case_timeout_sec', 'ai_judge_run_sec']],
+    ['work', ['time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'restart', 'after_review_exhausted_run']],
+    ['test', ['code_case_timeout_sec', 'ai_judge_run_sec', 'after_review_exhausted_test']],
   ] as const)('opens %s with just its settings, in order, without writing', async (tab, fields) => {
     const wrapper = await mountPanel({ tab })
     expect(wrapper.findAll('.card-run-row').map((item) => item.attributes('data-field'))).toEqual(fields)
@@ -144,6 +144,42 @@ describe('my card defaults by tab', () => {
     expect((select.element as HTMLSelectElement).value).toBe('0')
     expect(resultReview.attributes('data-mine')).toBeUndefined()
     expect(value(wrapper)).toBe('5')
+  })
+
+  it.each([
+    ['work', 'after_review_exhausted_run', 'continue', '승인 후 진행', 'stop'],
+    ['test', 'after_review_exhausted_test', 'stop', '미통과로 중단', 'continue'],
+  ] as const)('%s: 「검수 횟수 소진 시」 shows the system choice, saves mine and resets it to null', async (tab, field, systemValue, text, other) => {
+    const mine = { ...defaults, values: { ...defaults.values, [field]: other }, effective: { ...system, [field]: other } }
+    apiFake.on(patchDefaults, apiFake.ok(mine), apiFake.ok(defaults))
+    const wrapper = await mountPanel({ tab })
+    const row = wrapper.get(`[data-field="${field}"]`)
+    expect(row.get('strong').text()).toBe('검수 횟수 소진 시')
+    const select = row.get(`[data-testid="card-choice-${field}"]`)
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['승인 후 진행', '미통과로 중단'])
+    expect((select.element as HTMLSelectElement).value).toBe(systemValue)
+    expect(select.find('option:checked').text()).toBe(text)
+    expect(row.attributes('data-mine')).toBeUndefined()
+    await select.setValue(other)
+    await settle(3)
+    expect(row.attributes('data-mine')).toBe('true')
+    await row.get('[data-testid="card-run-reset"]').trigger('click')
+    await settle(3)
+    expect(patches().map(({ path, body }) => [path, body])).toEqual([
+      ['/api/v1/me/card-run-defaults', { [field]: other }],
+      ['/api/v1/me/card-run-defaults', { [field]: null }],
+    ])
+    expect((select.element as HTMLSelectElement).value).toBe(systemValue)
+    expect(row.attributes('data-mine')).toBeUndefined()
+  })
+
+  it('shows the review exhaustion row as unavailable when the server sends no such choice', async () => {
+    const { after_review_exhausted_test: _t, after_review_exhausted_run: _r, ...older } = system
+    const wrapper = await mountPanel({ tab: 'test', cardDefaults: apiFake.ok({ ...defaults, system: older, effective: older }) })
+    const row = wrapper.get('[data-field="after_review_exhausted_test"]')
+    expect(row.find('[data-testid="card-choice-unavailable"]').exists()).toBe(true)
+    expect(wrapper.get('[data-field="code_case_timeout_sec"]').find('input').exists()).toBe(true)
+    expect(patches()).toHaveLength(0)
   })
 
   it('rejects zero self-checks and saves a custom count once as a number', async () => {

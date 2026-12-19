@@ -267,3 +267,13 @@ def test_chat_document_routes_without_a_token_are_unauthorized(api_client, metho
 
     assert response.status_code == 401
     assert _code(response) == "Not authenticated", response.text
+
+
+def test_a_work_plan_body_has_no_edit_rule_and_is_refused_as_retired():
+    from flowgate.flow.card.document_edit.errors import GraphApiError
+    from flowgate.flow.card.document_edit.rules import type_rules
+
+    with pytest.raises(GraphApiError) as raised:
+        type_rules.rule_for({"doc_id": "f.0001-WP", "type_code": "WP"})
+
+    assert (raised.value.status, raised.value.code) == (410, "work_plan_retired")

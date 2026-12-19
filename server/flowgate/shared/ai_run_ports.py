@@ -20,6 +20,8 @@ PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GRO
 # the codes of a ``case_verdict_refusal`` answer
 CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
 CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
+CASE_RUN_STALE = "case_run_stale"                  # a pass verdict over a required case that needs a new run
+NO_CASES = "scenario_no_cases"                     # a scenario with no active case: never a result, never a pass
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()

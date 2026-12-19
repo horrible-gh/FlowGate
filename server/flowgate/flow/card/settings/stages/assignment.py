@@ -1,6 +1,6 @@
 """Stage assignments of a card run.
 
-A role card (RUN / TEST / PLAN) of an attempt opened while the assignment store is available records, for each stage it
+A role card (RUN / TEST) of an attempt opened while the assignment store is available records, for each stage it
 starts, who works it — one AI, a person, no review, or a wait — once (``(attempt_id, stage, seq)``, first writer wins),
 and every later step reads that record instead of the card settings:
 
@@ -153,8 +153,6 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
     if kind == fields.TEST:
         # the execution AI writes the scenario and runs its cases; the scenario is the result (``test_cycle``)
         return {"instruction_type": None, "result_type": "TS"}
-    if kind == fields.PLAN:
-        return {"instruction_type": None, "result_type": "WP"}
     nt, dt = node.get("node_type"), node.get("doc_type")
     return {"instruction_type": fields.instruction_stage(nt, dt, stored),
             "result_type": fields.result_doc_type(nt, dt, stored, one_stage=False) or run_reads.run_doc_type(nt, dt)}
@@ -833,7 +831,12 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
         report_baseline.record_at_opening(attempt_id, ctx.run_id, flow_id, key, bool(reuse),
                                           report_line(flow_id, node, plan)[1], reuse)
     taken = written_result(flow_id, node, plan, attempt_id) if first == RESULT else None
-    scenario = one_stage_scenario(flow_id, node, plan, stored) if kind == fields.TEST else None
+    scenario = None
+    if kind == fields.TEST and first == RESULT and not plan["instruction_type"]:
+        from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415
+        scenario = test_cycle.secure_scenario(ctx, node, issued_to)   # its anchor is the stage's document
+    if kind == fields.TEST and scenario is None:
+        scenario = one_stage_scenario(flow_id, node, plan, stored)
     run_steps.set_stage(ctx.run_id, key, first, reuse or scenario)
     if reuse:
         run_steps.fill_line(ctx, key, reuse)
@@ -916,9 +919,9 @@ def act_instruction_stage(ctx, node: dict, a: dict, issued_to: str, token: dict,
 
 
 def report_line(flow_id: str, node: dict, plan: dict) -> tuple[Optional[dict], Optional[dict]]:
-    """(line, its live document) of the card's result line of the plan's result type (RUN / TEST: the report line,
-    PLAN: the plan line); an invalidated attempt's document counts as none."""
-    slot = {"WP": card_slots.PLAN, "TS": card_slots.SCENARIO}.get(plan.get("result_type"), card_slots.REPORT)
+    """(line, its live document) of the card's result line of the plan's result type (RUN / TEST: the report line);
+    an invalidated attempt's document counts as none."""
+    slot = {"TS": card_slots.SCENARIO}.get(plan.get("result_type"), card_slots.REPORT)
     line = card_lines.line_document(flow_id, node["node_key"], slot, node.get("node_type"), node.get("doc_type"))
     if not line:
         return None, None
@@ -931,8 +934,6 @@ def report_line(flow_id: str, node: dict, plan: dict) -> tuple[Optional[dict], O
 def result_has_body(kind: Optional[str], doc: Optional[dict]) -> bool:
     if not doc:
         return False
-    if kind == fields.PLAN:
-        return run_steps.work_sets(doc) >= 1
     return card_lines.has_body(doc)
 
 

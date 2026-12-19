@@ -99,7 +99,7 @@ def run_card_run_time_backfill(db_instance, fields, run_defaults, dry_run: bool 
             for name in missing:
                 key = fields.default_name(name)
                 values.append((name, mine.get(key, run_defaults.SYSTEM[key]), owner if key in mine else None))
-            if kind in (fields.RUN, fields.PLAN) and any(
+            if kind == fields.RUN and any(
                     name == "time_limit_sec" and value < REWORK_BUDGET_EMPTY for name, value, _ in values):
                 out["review_budget_reduced"] += 1
             writes.append((node["node_key"], values + counts))

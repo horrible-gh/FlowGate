@@ -192,13 +192,23 @@ def _is_initialization(row: dict) -> bool:
     return _run_kind(row) == "initialization"
 
 
+def scenario_anchor(doc_id: str) -> bool:
+    """``doc_id`` anchors a test card's scenario: its records live in the scenario tables, and the revision records
+    kept before its migration are history read by the migration only. The revision lookups serve a v0.1 TS only."""
+    from flowgate.delivery.verify.repository import scenario_store
+    return bool(doc_id) and scenario_store.get_scenario_by_anchor(doc_id) is not None
+
+
 def latest_spec_run(doc_id: str, revision_no: Optional[int] = None) -> Optional[dict]:
-    """Newest contract-2 result record for a TS (optionally for one TS revision).
+    """Newest contract-2 result record for a TS (optionally for one TS revision). None for a test card's scenario
+    (``scenario_anchor``).
 
     an execution run (``run_kind=spec_execution``) is not a result record -- its
     results are recorded as a run of their own -- so a just-admitted or live run never
     hides the earlier record its report keeps for the Cases it does not run.
     """
+    if scenario_anchor(doc_id):
+        return None
     if revision_no is None:
         rows = get_store()._fetch_all(
             "SELECT * FROM test_runs WHERE doc_id = ? AND contract_version = 2 "
@@ -531,6 +541,8 @@ def mark_orphaned_running() -> int:
 
 def latest_spec_result(doc_id: str, revision_no: int, basis_id: str) -> Optional[dict]:
     import json
+    if scenario_anchor(doc_id):
+        return None
     rows = get_store()._fetch_all(
         "SELECT * FROM test_runs WHERE doc_id = ? AND contract_version = 2 "
         "AND revision_no = ? AND overall IS NOT NULL "

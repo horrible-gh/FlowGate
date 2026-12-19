@@ -1,26 +1,19 @@
 // The document window's header with the upload and download group, as the App Shell mounts it (DocumentWindows): the group
 // leads the actions, parted by a line, before the existing icons and hidden while minimized; the bottom bars stay as they
-// are; a work plan's header downloads its stored body as `<docId>.json` and offers the plan window's JSON import.
+// are.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DocumentWindows, closeAllDocumentWindows, documentWindowList, openDocumentWindow, setDocumentWindowMinimized } from '@/features/documentWindow'
-import { documentIoReadFile, resetDocumentIo } from '@/features/documentWindow/documentIo'
+import { DocumentWindows, closeAllDocumentWindows, openDocumentWindow, setDocumentWindowMinimized } from '@/features/documentWindow'
+import { resetDocumentIo } from '@/features/documentWindow/documentIo'
 import { setCurrentUser } from '@/core/auth/currentUser'
-import { closeAllWorkPlanEditWindows, setWorkPlanEditOpener, workPlanEditWindowList } from '@/features/workPlanWindow/workPlanEditWindows'
-import { apiFake } from '@testkit/network/apiFake'
 import { signedIn } from '@testkit/network/signedIn'
-import { downloadCapture, type DownloadCapture } from '@testkit/browser/downloadCapture'
 import { cardContext } from '@testkit/seed/features/documentWindow/cardDocumentReplies'
 import { documentWindowStore, type DocumentWindowStore } from '@testkit/seed/features/documentWindow/documentWindowStore'
-import { DOC as WP_DOC, FLOW as WP_FLOW, hiddenPlanBody, readAnswer } from '@testkit/seed/features/workPlanWindow/workPlanFixtures'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
 const DOC = 'flowgate.v02.0053.0007-T'
 const OTHER = 'flowgate.v02.0053.0008-TR'
-const PLAN = WP_DOC
-const DOWNLOAD = 'GET /api/v1/document/:doc/download'
-const PLAN_READ = 'GET /api/v1/documents/:doc/work-plan'
 const OLD = '---\ntitle: 옛 제목\n---\n# 옛 본문\n'
 
 let store: DocumentWindowStore
@@ -40,8 +33,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   closeAllDocumentWindows()
-  closeAllWorkPlanEditWindows()
-  setWorkPlanEditOpener(null)
   setCurrentUser(null)
   document.body.querySelectorAll('.ui-modal-overlay').forEach((node) => node.remove())
 })
@@ -138,70 +129,5 @@ describe('header: [Upload][Download] │ [copy / edit][minimize][close]', () => 
     expect((q(titlebar(DOC), 'document-io-upload') as HTMLButtonElement).disabled).toBe(true)
     expect(q(titlebar(DOC), 'document-io-upload')!.getAttribute('title')).toBe('편집 불가 상태')
     expect((q(titlebar(DOC), 'document-io-download') as HTMLButtonElement).disabled).toBe(false)
-  })
-})
-
-describe('a work plan’s header: [Download] the stored body, [Upload] the plan window’s JSON import', () => {
-  let capture: DownloadCapture
-  let planRead: { requests: unknown[] }
-  let download: { requests: unknown[] }
-
-  beforeEach(() => {
-    store.record(PLAN, { type_code: 'WP', title: '작업계획', status: 'open', is_editable: true, group_id: WP_FLOW })
-    capture = downloadCapture()
-    planRead = apiFake.on(PLAN_READ, apiFake.ok(readAnswer({ body: hiddenPlanBody() })))
-    download = apiFake.on(DOWNLOAD, apiFake.ok('# md'))
-  })
-
-  it('[Download]: the stored plan’s body only as <docId>.json, application/json — not the Markdown download', async () => {
-    await open(PLAN)
-    await waitUntil(() => expect(planRead.requests).toHaveLength(1))
-    await click(q(titlebar(PLAN), 'document-io-download'))
-    await waitUntil(() => expect(capture.downloads).toHaveLength(1))
-    expect(planRead.requests).toHaveLength(2) // one view read, one fresh download read
-    expect(download.requests).toHaveLength(0)
-    expect(capture.downloads.map((item) => item.filename)).toEqual([`${PLAN}.json`])
-    const blob = capture.downloads[0].blob!
-    expect(blob.type).toBe('application/json;charset=utf-8')
-    expect(await documentIoReadFile(blob)).toBe(`${JSON.stringify(hiddenPlanBody(), null, 2)}\n`)
-  })
-
-  it('[Upload] (with the Designer’s opener): the plan window’s [JSON Import]; no text save', async () => {
-    apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ active: false, group_id: WP_FLOW }))
-    apiFake.on(`GET /api/v1/documents/${PLAN}/work-plan/deploy`, apiFake.ok({
-      ok: true, doc_id: PLAN, flow_id: WP_FLOW, ownership: 'graph', wp_node_key: 'gn_wp', wp_revision_no: 2,
-      deployable: true, reason: null, deployed_count: 0, target_count: 6, missing_count: 6, orphan_count: 0,
-      mismatch_count: 0, cards: [], modes: { first: true, add: false, cleanup: false },
-    }))
-    setWorkPlanEditOpener(() => ({ external: () => null }))
-    await open(PLAN)
-    const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement
-    expect(up.disabled).toBe(false)
-    expect(up.getAttribute('title')).toBe('JSON 가져오기')
-    await click(up)
-    expect(workPlanEditWindowList().map((win) => [win.docId, win.request.projectId, win.request.groupId, win.request.initialMode])).toEqual([
-      [PLAN, 'flowgate', WP_FLOW, 'import'],
-    ])
-    expect(store.saves()).toEqual([])
-    // the plan window opens on its import (its own JSON file input)
-    await waitUntil(() => expect(document.body.querySelector('[data-test="wp-json-window"]')?.getAttribute('data-mode')).toBe('import'))
-  })
-
-  it('without a Designer to tell the Flow’s verdict the [Upload] stays, off as locked', async () => {
-    await open(PLAN)
-    const up = q(titlebar(PLAN), 'document-io-upload') as HTMLButtonElement
-    expect(up.disabled).toBe(true)
-    expect(up.dataset.reason).toBe('locked')
-    expect(up.getAttribute('title')).toBe('지금은 작업계획을 편집할 수 없어 가져올 수 없습니다.')
-    await click(up)
-    expect(workPlanEditWindowList()).toHaveLength(0)
-    expect(store.saves()).toEqual([])
-  })
-
-  it('a work plan’s body view still offers the text edit', async () => {
-    setCurrentUser({ username: 'worker', email: null, isAdmin: false })
-    await open(PLAN)
-    expect(q(bar(PLAN, 'viewer'), 'document-window-edit')).not.toBeNull()
-    expect(documentWindowList().map((win) => win.docId)).toEqual([PLAN])
   })
 })

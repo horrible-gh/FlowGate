@@ -114,7 +114,7 @@ a new revision of it (``revised``), the same document put back in review (``mark
   approves). Never the author's own authority.
 
 The older rule left a person's run or test card to manual approval. No person approves a card as a whole now, so a pre-feature attempt of any card a person writes with a result stage —
-run, test or plan, ``fields.after_result`` — follows its submissions here as the plan does, see the note after this
+run or test, ``fields.after_result`` — follows its submissions here as the plan does, see the note after this
 docstring. The guards are the existing parts: the binder marks the
 node as worked on (``_handoffs``, as the earlier implementation's run end does) before its own settlement, so the run is not judged waiting
 for an approval until the job has started or refused the step; the job takes nothing on a stopped run or while a Time
@@ -171,14 +171,14 @@ stage's start (``start_result_stage`` ``idle_ok``), and an approved instruction 
 # as the 0083 WP-4 plan: its card's review set (review count not 0) -> one AI review of the submission (no rework AI;
 # a pass completes it as ``ai_review_passed``), none -> its completion at once as ``human_submitted`` (the submission's
 # author the actor, the run's issuer ``requested_by`` only). Nothing recorded before is converted. The authority of the
-# completion: a plan keeps the run issuer's own (0083 WP-4), a run / test card the server's automatic authority as its
+# completion: a run / test card the server's automatic authority as its
 # assigned attempt's (``assigned_review.approve_for``, ``_person_authority``). A step lost after the binder's commit (a
 # restart, the job's failure) is judged again by the run read's reconciliation (``_reconcile_person_result``), once:
 # the step's own guards (the submission approved, a loop working on it, a verdict answering it, the node's mark) start
 # no second review and complete it once.
 # supersedes the original no-review instruction policy described above:
 # instruction_review_count/AI gate all configured card-owned instructions (including design),
-# while zero preserves the existing approval behavior. See work_plan_deploy/CARD_STAGES.md.
+# while zero preserves the existing approval behavior.
 from __future__ import annotations
 
 import contextlib
@@ -769,10 +769,9 @@ def _kind(node: dict) -> Optional[str]:
 
 
 def _person_authority(node: dict) -> Optional[str]:
-    """(P1): the authority a person's result is completed under — a work plan keeps the run
-    issuer's own (0083 WP-4: None, ``issuer_lacks_approve`` without it); a run / test card the server's automatic
+    """(P1): the authority a person's result is completed under — a run / test card the server's automatic
     authority (``auto_approval.AUTOMATION``), as its assigned attempt's (``assigned_review.approve_for``). Never the author's."""
-    return None if _kind(node) == fields.PLAN else auto_approval.AUTOMATION
+    return auto_approval.AUTOMATION
 
 
 def _person_job(flow_id: str, run_id: str, node_key: str, doc_id: str, attempt_id: Optional[str]):

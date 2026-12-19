@@ -13,7 +13,7 @@ def check(name, value, kind="run"):
 @pytest.mark.parametrize("node_type, doc_type, kind", [
     ("custom", None, "run"), ("gate", None, "check"), ("document", "r", "requirement"),
     ("document", "B", "requirement"),
-    ("document", "TS", "test"), ("document", "WP", "plan"), ("document", "N", "run"), ("document", "ZZ", None),
+    ("document", "TS", "test"), ("document", "WP", None), ("document", "N", "run"), ("document", "ZZ", None),
     ("join", None, None),
 ])
 def test_card_kind_follows_the_node_type(node_type, doc_type, kind):
@@ -80,14 +80,16 @@ def test_view_shows_stored_values_and_defaults_in_order():
     assert shown["verify_run_sec"]["value"] is None
 
 
-@pytest.mark.parametrize("kind", ["run", "test", "plan"])
-def test_review_ai_settings_of_a_work_card_a_test_card_and_a_plan_card_are_the_same(kind):
+# the same choices; only the default differs: a test card stops on an exhausted review count (F198)
+@pytest.mark.parametrize("kind, default", [("run", "continue"), ("test", "stop")])
+def test_review_ai_settings_of_a_work_card_and_a_test_card_are_the_same(kind, default):
     names = [f.name for f in fields.fields_of(kind)]
     assert names.index("review_basis") + 1 == names.index("after_review_exhausted")
     shown = fields.view(kind, {}, (0, 1))
     assert shown["review_basis"] == {"value": "type", "stored": False, "default": "type", "choices": ["type", "last"]}
-    assert shown["after_review_exhausted"] == {"value": "continue", "stored": False, "default": "continue",
+    assert shown["after_review_exhausted"] == {"value": default, "stored": False, "default": default,
                                                "choices": ["continue", "stop"]}
+    assert fields.after_exhausted_default(kind) == default
     assert check("after_review_exhausted", "stop", kind=kind) == "stop"
     assert check("review_basis", "last", kind=kind) == "last"
     with pytest.raises(fields.InvalidValue):
@@ -111,7 +113,7 @@ def test_check_card_switch_stored_null_reads_false_and_an_old_choice_reads_defau
 
 @pytest.mark.parametrize("kind, stored, after", [
     ("run", {}, "approve"), ("run", {"review_count": 0}, "approve"), ("run", {"review_count": 2}, "review"),
-    ("test", {"review_count": -1}, "review"), ("plan", {"review_count": True}, "approve"),
+    ("test", {"review_count": -1}, "review"), ("run", {"review_count": True}, "approve"),
     ("check", {"review_count": 2}, None), ("requirement", {}, None),
 ])
 def test_ai_result_is_followed_by_a_review_or_an_approval(kind, stored, after):

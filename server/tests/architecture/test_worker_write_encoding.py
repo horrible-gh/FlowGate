@@ -26,12 +26,28 @@ GUARDED = {
     # The scenario goes through the card document store (``revise``), whose agent-origin save runs the encoding
     # guard (``common_checks.encoding_guard``) with the request's body_sha256 / body_chars.
     "flowgate/flow/card/document_edit/agent/scenario_routes.py::post_spec_scenario": "scenario_save.save_scenario(",
+    # Test scenario writes: every string of the JSON body (case fields, results, verdict notes, remarks) or the
+    # evidence file name.
+    "flowgate/flow/card/scenario/routes.py::post_cases": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::patch_case": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_run_result": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_run_evidence": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_reviews": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_case_remark": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::patch_case_remark": "_text_gate(",
     # Each note goes through the shared worker-text gate (``text_guard``) before anything is stored.
     "flowgate/delivery/verify/runs/routes.py::post_case_reviews": "worker_text_gate(",
 }
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
 EXEMPT: dict = {
     "flowgate/delivery/verify/runs/routes.py::delete_test_evidence": "deletes one evidence file; stores no text",
+    "flowgate/flow/card/scenario/routes.py::post_card_scenario": "a card token is refused; a person secures it",
+    "flowgate/flow/card/scenario/routes.py::post_case_remove": "removes one case; stores no text",
+    "flowgate/flow/card/scenario/routes.py::post_order": "stores the case order (ids only)",
+    "flowgate/flow/card/scenario/routes.py::post_case_run": "starts a run; stores ids and flags only",
+    "flowgate/flow/card/scenario/routes.py::post_scenario_runs": "starts runs; stores ids and flags only",
+    "flowgate/flow/card/scenario/routes.py::post_run_cancel": "cancels one run; stores no text",
+    "flowgate/flow/card/scenario/routes.py::post_evidence_delete_request": "a person's session only; no text",
 }
 
 

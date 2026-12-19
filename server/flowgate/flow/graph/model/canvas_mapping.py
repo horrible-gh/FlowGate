@@ -12,7 +12,6 @@ _KIND_BY_TYPE = {
     "R": "requirement", "B": "requirement",
     "DS": "design", "D": "design", "P": "design", "L": "design", "DB": "design",
     "N": "research", "NR": "research",
-    "WP": "plan",
     "T": "task", "TR": "task", "T2": "task", "TR2": "task",
     "TS": "test", "TSR": "test", "V": "test",
     "AC": "approval", "RJ": "approval", "DC": "approval", "C": "approval",

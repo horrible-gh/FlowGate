@@ -129,15 +129,7 @@ describe('SettingsTab AI rows', () => {
     expect(server.writes()).toHaveLength(0)
   })
 
-  it('leaves a work plan card without an instruction AI, and a card that omits its instruction holds that AI and its review off with their values', async () => {
-    const plan = await mountAiTab({ kind: 'plan' })
-    expect(plan.wrapper.findAll('[data-role]').map(roleOf)).toEqual(['execution', 'review'])
-    expect(plan.wrapper.findAll('[data-test="inspector-ai-gear"]').map((gear) => gear.attributes('data-gear'))).toEqual(['execution', 'review'])
-    expect(aiRowLabels(await openAiGear(plan.wrapper, 'execution'))).toEqual(['재시작', '전체 시간'])
-    expect(aiRowLabels(await openAiGear(plan.wrapper, 'review'))).toEqual(['검수 기준', '검수 횟수 소진 시'])
-    expect(plan.server.writes()).toHaveLength(0)
-    plan.wrapper.unmount()
-
+  it('a card that omits its instruction holds that AI and its review off with their values', async () => {
     const raw = aiTabRaw()
     raw.fields.instruction!.value = 'omit'
     raw.ai_roles!.roles.instruction!.selected = { kind: 'assigned', provider_id: 'a' }

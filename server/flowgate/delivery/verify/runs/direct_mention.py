@@ -89,6 +89,138 @@ _SCENARIO_TEXT = {
 }
 
 
+_STEPS = {
+    "ko": ("- 시나리오와 케이스별 현재 상태: GET {api}/test-scenarios/{sid}\n"
+           "- 케이스 등록: POST {api}/test-scenarios/{sid}/cases {{\"cases\": [{{\"case_label\": \"TC-001\", \"title\", "
+           "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
+           "\"procedure\", \"expected\", \"run_command\", \"run_cwd\", \"automation_ref\", \"timeout_sec\"}}]}} "
+           "(Idempotency-Key 헤더). 수정: PATCH {api}/test-cases/<case_id> (정의 칸을 바꾸면 "
+           "expected_definition_version). 제거: POST {api}/test-cases/<case_id>/remove\n"
+           "- 실행: POST {api}/test-cases/<case_id>/runs, 여러 개는 POST {api}/test-scenarios/{sid}/runs "
+           "{{\"case_ids\"}} 또는 {{\"open_cases\": true}}. code 케이스는 서버가 실행하고 결과와 output 증빙을 기록한다. "
+           "한 시나리오의 code 실행은 한 번에 하나다.\n"
+           "- manual 케이스: 실행을 연 뒤 직접 확인하고 증빙 POST {api}/test-case-runs/<exec_id>/evidence "
+           "(multipart file, kind), 결과 POST {api}/test-case-runs/<exec_id>/result {{\"state\": \"done\", \"outcome\": "
+           "\"pass\"|\"fail\", \"actual\"}} 또는 {{\"state\": \"skipped\", \"skip_reason\"}}. human·external 케이스는 "
+           "사람이 기록한다.\n"
+           "- 케이스 정의를 고치면 그 케이스만 다시 실행이 필요하다. 합격·불합격은 검수 AI가 케이스마다 쓴다.\n"
+           "- 끝내기 전 확인: GET {api}/test-scenarios/{sid}/open-cases. 끝내면 셀프 체크가 같은 판정으로 필수 케이스를 "
+           "본다. 남으면 그 케이스를 들고 이 요청이 다시 온다(검수 횟수를 쓰지 않음).\n"
+           "- 케이스 하나의 제한 시간은 timeout_sec, 없으면 카드의 verify_run_sec({verify_run_sec}초). 전체 제한 시간은 "
+           "time_limit_sec({time_limit_sec}초).\n"),
+    "en": ("- The scenario and each case's current state: GET {api}/test-scenarios/{sid}\n"
+           "- Register cases: POST {api}/test-scenarios/{sid}/cases {{\"cases\": [{{\"case_label\": \"TC-001\", \"title\", "
+           "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
+           "\"procedure\", \"expected\", \"run_command\", \"run_cwd\", \"automation_ref\", \"timeout_sec\"}}]}} "
+           "(Idempotency-Key header). Change: PATCH {api}/test-cases/<case_id> (expected_definition_version when a "
+           "definition field changes). Remove: POST {api}/test-cases/<case_id>/remove\n"
+           "- Run: POST {api}/test-cases/<case_id>/runs, several with POST {api}/test-scenarios/{sid}/runs "
+           "{{\"case_ids\"}} or {{\"open_cases\": true}}. The server runs a code case and records its result and output "
+           "evidence. One code run per scenario at a time.\n"
+           "- A manual case: open its run, check it yourself, add evidence POST {api}/test-case-runs/<exec_id>/evidence "
+           "(multipart file, kind) and the result POST {api}/test-case-runs/<exec_id>/result {{\"state\": \"done\", "
+           "\"outcome\": \"pass\"|\"fail\", \"actual\"}} or {{\"state\": \"skipped\", \"skip_reason\"}}. A person records "
+           "human and external cases.\n"
+           "- Changing a case's definition needs a new run of that case only. The review AI writes each case's verdict.\n"
+           "- Before you end: GET {api}/test-scenarios/{sid}/open-cases. When you end, the self-check judges the required "
+           "cases the same way; cases left bring this request back (no review count used).\n"
+           "- One case runs within its timeout_sec, else the card's verify_run_sec ({verify_run_sec} seconds); the whole "
+           "request within time_limit_sec ({time_limit_sec} seconds).\n"),
+}
+_API_TEXT = {
+    "ko": {"heading": "## 시나리오 · 케이스 실시 (시나리오 API)\n---\n",
+           "intro": ("이 카드의 시나리오는 시나리오 API로만 쓴다. 기준 문서 {doc_id}의 본문은 쓰지 않는다"
+                     "(409 scenario_is_api_only). 레포트(TSR)는 만들지 않는다.\n"),
+           "self_check": ("- 셀프 체크로 돌아온 요청이다. 다음 필수 케이스가 지금 정의·지금 소스에서 끝나지 않았다: "
+                          "{cases}. 이 케이스를 실시하고 끝낸다.\n"),
+           "no_cases": ("- 셀프 체크로 돌아온 요청이다. 시나리오에 케이스가 하나도 없다. 케이스를 등록하고 실행한 뒤 "
+                        "끝낸다.\n"),
+           "rework": ("- 검수가 반려했다. 반려 사유와 케이스별 검수(GET {api}/test-cases/<case_id>/reviews)를 읽고 "
+                      "소스나 틀린 케이스를 고친 뒤 불합격 케이스를 다시 실행하고 끝낸다. 문서 수정(edit)은 제출하지 "
+                      "않는다: 시나리오가 바뀌면(change_seq) 다시 검수로 간다.\n")},
+    "en": {"heading": "## Scenario and case runs (scenario API)\n---\n",
+           "intro": ("This card's scenario is written through the scenario API only. The body of the anchor document "
+                     "{doc_id} is never written (409 scenario_is_api_only). No report (TSR) is made.\n"),
+           "self_check": ("- This request was returned by the self-check. These required cases are not done on their "
+                          "current definition and the current source: {cases}. Run them, then end.\n"),
+           "no_cases": ("- This request was returned by the self-check. The scenario has no case. Register the cases "
+                        "and run them, then end.\n"),
+           "rework": ("- The review rejected the scenario. Read the rejection and each case's reviews (GET "
+                      "{api}/test-cases/<case_id>/reviews), fix the source or the wrong case, run the failed cases again "
+                      "and end. Submit no document edit: a scenario change (change_seq) goes back to review.\n")},
+}
+
+
+_NO_CASES = "scenario_no_cases"    # the self-check's entry for a scenario with no case (``test_cycle.NO_CASES``)
+
+
+def _scenario_cases(scenario: dict) -> list[str]:
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    lines = []
+    for case in scenario_store.list_cases(scenario["scenario_id"]):
+        who = "code" if case["check_method"] == "code" else f"manual/{case.get('checker') or 'ai'}"
+        required = "required" if case.get("required") else "optional"
+        lines.append(f"- {case['case_label']} [{case['case_id']}] ({who}, {required}): {case.get('title') or ''}")
+    return lines
+
+
+def build_scenario_mention(*, doc: dict, scenario: dict, api_base_url: str, raw_token: str,
+                           locale: Optional[str] = None, ref_doc_ids: Optional[list] = None,
+                           start_doc_id: Optional[str] = None, self_check_case_ids: Optional[list] = None,
+                           reject_reason: Optional[str] = None) -> str:
+    """The execution AI's mention for a scenario kept by the scenario API: its first request, a self-check
+    return, or the rework after a rejection (``reject_reason``)."""
+    from flowgate.delivery.verify.runs import service as runner  # noqa: PLC0415
+    from flowgate.ai.prompt import terminal_prompt  # noqa: PLC0415
+    lang = locale if locale in _API_TEXT else "en" if locale == "ja" else "ko"
+    words = _API_TEXT[lang]
+    try:
+        times = runner.execution_time_settings(doc, cases=[])
+    except Exception:  # noqa: BLE001 — the times are shown only
+        times = {}
+    returned = "" if not self_check_case_ids else (
+        words["no_cases"] if list(self_check_case_ids) == [_NO_CASES] else words["self_check"])
+    body = returned + (words["rework"] if reject_reason else "") + _STEPS[lang]
+    block = words["heading"] + (words["intro"] + body).format(
+        api=api_base_url, sid=scenario["scenario_id"], doc_id=doc["doc_id"],
+        cases=", ".join(self_check_case_ids or ()), verify_run_sec=times.get("verify_run_sec", "-"),
+        time_limit_sec=times.get("time_limit_sec", "-")) + "\n"
+    start = (f"Requirement document (the start card's requirement or bug): GET {api_base_url}/document/{start_doc_id}\n\n"
+             if start_doc_id and start_doc_id != doc["doc_id"] else "")
+    rejection = f"## Rejection\n---\n{reject_reason}\n\n" if reject_reason else ""
+    return terminal_prompt.prepare(
+        "## Document information\n"
+        "---\n"
+        f"project: {doc.get('project_id')}\n"
+        f"module: {doc.get('module') or 'none'}\n"
+        f"group: {doc.get('group_id')}\n"
+        "type: TS (a test card's scenario anchor; its cases live in the scenario API)\n"
+        f"title: {doc.get('title') or ''}\n"
+        f"scenario_id: {scenario['scenario_id']}\n\n"
+        f"{rejection}{start}{block}"
+        "## Records\n"
+        "---\n"
+        "Record pass / fail only for what you actually ran or checked, skipped with a skip_reason for a case you do "
+        "not run. Never weaken an expected result. Write no TS or TSR markdown.\n\n"
+        "Cases of the scenario as this request found them:\n"
+        f"{chr(10).join(_scenario_cases(scenario)) or '- (none)'}\n\n"
+        f"{runner._reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
+        "## Authorization\n"
+        "---\n"
+        f"Authorization: Bearer {raw_token}\n", kind="test_scenario_run", locale=locale)
+
+
+def scenario_rework_mention(doc: dict, api_base_url: str, raw_token: str, reject_reason: Optional[str],
+                            locale: Optional[str]) -> Optional[str]:
+    """The rework of a rejected scenario anchor (no document edit), or None for a TS of the document era."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is None:
+        return None
+    return build_scenario_mention(doc=doc, scenario=scenario, api_base_url=api_base_url, raw_token=raw_token,
+                                  locale=locale, reject_reason=reject_reason or "-")
+
+
 def _words(locale: Optional[str]) -> dict:
     return _SCENARIO_TEXT.get(locale or "ko") or _SCENARIO_TEXT["ko"]
 
@@ -112,6 +244,12 @@ def build_direct_run_mention(*, doc: dict, api_base_url: str, raw_token: str, lo
                              ref_doc_ids: Optional[list] = None, start_doc_id: Optional[str] = None,
                              self_check_case_ids: Optional[list] = None) -> str:
     """The execution AI's mention: write the scenario, run its cases, end."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is not None:
+        return build_scenario_mention(doc=doc, scenario=scenario, api_base_url=api_base_url, raw_token=raw_token,
+                                      locale=locale, ref_doc_ids=ref_doc_ids, start_doc_id=start_doc_id,
+                                      self_check_case_ids=self_check_case_ids)
     from flowgate.delivery.verify.runs import service as runner  # noqa: PLC0415 — the TS reader and helpers
     from flowgate.delivery.verify.runs import spec as test_spec  # noqa: PLC0415
     from flowgate.delivery.verify.runs.run_state import terminal_prompt  # noqa: PLC0415
@@ -175,6 +313,25 @@ def rework_section(api_base_url: str, doc: dict) -> str:
 
 def case_review_body(api_base_url: str, doc_id: str) -> str:
     """The review AI's per-case result, written before its verdict."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    scenario = scenario_store.get_scenario_by_anchor(doc_id)
+    if scenario is not None:
+        sid = scenario["scenario_id"]
+        return (
+            f"Read the scenario and each case's current state: GET {api_base_url}/test-scenarios/{sid} "
+            "(cases[].current: run_state, outcome, exec_id, review_result). A case's runs and evidence: GET "
+            f"{api_base_url}/test-cases/<case_id>/runs, GET {api_base_url}/test-case-runs/<exec_id>/evidence.\n"
+            f"Before the verdict, judge every case: POST {api_base_url}/test-scenarios/{sid}/reviews (same Bearer) "
+            "{\"results\": [{\"case_id\": \"<case_id>\", \"exec_id\": \"<current exec_id>\" | null, "
+            "\"verdict\": \"pass\" | \"fail\", \"note\": \"...\"}]}.\n"
+            "- A case with a run of its current definition: judge its latest run (exec_id). A case not run on its "
+            "current definition: exec_id null, verdict fail with a note (a no-run verdict).\n"
+            "- fail needs a note; a broken run cannot pass. A required case judged fail is an issue the execution AI "
+            "reworks; an optional case's fail does not block a pass.\n"
+            "- The server refuses a pass or issues verdict while a case has no current verdict (409 "
+            "case_reviews_missing), and a pass over a required case judged fail (409 case_review_failed) or needing "
+            "a new run (409 case_run_stale), or over a scenario with no case (409 scenario_no_cases).\n"
+        )
     return (
         f"Read each case's run and evidence: GET {api_base_url}/documents/{doc_id}/test-spec/case-reviews "
         "(per case: execution = not_run / done / broken / skipped; evidence).\n"

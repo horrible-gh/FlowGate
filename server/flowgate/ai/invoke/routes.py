@@ -34,7 +34,6 @@ from flowgate.ai.prompt import invoke_mention as invoke_mention_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.account.identity.tokens import scratch as token_scratch
 from flowgate.flow.workflow.decision import service as workflow_decision_service
-from flowgate.flow.workplan.plan import service as work_plan_service
 from flowgate.ai.providers import execution_policy as ai_execution_policy_service
 from flowgate.flow.workflow.pipeline import prompt_copy as prompt_copy_service
 from flowgate.ai.source.auth_outbound import verify_bearer
@@ -146,7 +145,6 @@ class AiInvokeStartRequest(BaseModel):
     design_types: Optional[list[str]] = None       # design_handoff selected types
     design_mode: Optional[str] = None              # design_handoff "batch" | "single"
     design_first_label: Optional[str] = None       # design_handoff single-mode type label
-    work_plan_scope: Optional[dict] = None
     document_review_loop: Optional[DocumentReviewLoopRequest] = None
     # The automatic-resolution checkbox on the resolver dialog's action
     # bar, sent ONLY with action_scope=resolve_conflict. record_auto_authority stamps
@@ -187,12 +185,6 @@ _TOKEN_SCOPE = {
     "vr_correction": "edit",
     "next_step_message": "new",
     "design_handoff": "new",
-    "work_plan_fill": "edit",
-    # [AI invoke]: a proposal WRITES a work plan that does not exist yet, so it
-    # takes a 'new' token and goes through advance_workflow — the same path [copy mention] uses,
-    # which is what keeps the pasted text and the invoked text one function's output.
-    # Not to be confused with work_plan_fill, which EDITS an existing plan.
-    "work_plan_proposal": "new",
 }
 # review/resolve_conflict/workflow_sequence_edit/test_run keep their OWN token scope (the
 # identity fallthrough of `_TOKEN_SCOPE.get`), because each is minted by a dedicated service
@@ -454,9 +446,6 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
         errors.append({"loc": "review_intent", "msg": "must be normal or rerun"})
     if body.action_scope != "review" and body.review_intent != "normal":
         errors.append({"loc": "review_intent", "msg": "rerun is only available for review"})
-    # "mode is always single; this dialog never starts a continuous work chain."
-    if body.action_scope == "work_plan_proposal" and body.mode != "single":
-        errors.append({"loc": "mode", "msg": "work_plan_proposal must be single"})
     if body.mode == "continuous" and body.action_scope not in ("new", "edit", "workflow_decide"):
         errors.append({"loc": "mode", "msg": "continuous mode is not available for this action_scope"})
     if body.mode == "continuous" and body.continuation_target_seq is None:
@@ -959,50 +948,6 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 "mention": issued.get("mention") or "",
             }
         issue_builder = _issue_sequence_edit
-    if body.action_scope == "work_plan_fill":
-        def _issue_work_plan_fill(ai_run_id: Optional[str] = None):
-            issued = work_plan_service.request_work_plan_fill(
-                doc_id=body.doc_ref or "",
-                issued_to=user_id,
-                api_base_url=_operator_facing_api_base(request),
-                scope=body.work_plan_scope or {
-                    "quantity_type_codes": [],
-                    "step_keys": [],
-                    "provider_ids": [],
-                },
-                locale=locale,
-                ai_run_id=ai_run_id,
-            )
-            return {
-                "raw_token": issued["raw_token"],
-                "token_id": issued["token_id"],
-                "scratch_dir": issued["scratch_dir"],
-                "mention": issued.get("mention") or "",
-            }
-        issue_builder = _issue_work_plan_fill
-    if body.action_scope == "work_plan_proposal":
-        # [AI invoke — run it immediately with the same scope, references and authoring rules]:
-        # the invoke twin of the proposal dialog's [copy mention]. Both call advance_workflow,
-        # so the head advances once and the worker reads the very mention a person would
-        # have pasted — including the work-plan-scope section built from this scope.
-        def _issue_work_plan_proposal(ai_run_id: Optional[str] = None):
-            adv = workflow_decision_service.advance_workflow(
-                doc_id=body.doc_ref or "",
-                issued_to=user_id,
-                api_base_url=_operator_facing_api_base(request),
-                ref_doc_ids=body.selected_docs,
-                locale=locale,
-                continuous=False,
-                ai_run_id=ai_run_id,
-                work_plan_scope=body.work_plan_scope,
-            )
-            return {
-                "raw_token": adv["token"],
-                "token_id": adv["token_id"],
-                "scratch_dir": adv["scratch_dir"],
-                "mention": adv["mention"] or "",
-            }
-        issue_builder = _issue_work_plan_proposal
     if body.action_scope == "test_run":
         # (defect 2): the invoke twin of TestRunStrip's delegation copy.
         # issue_test_run_request returns the raw token under "token" (not "raw_token"),

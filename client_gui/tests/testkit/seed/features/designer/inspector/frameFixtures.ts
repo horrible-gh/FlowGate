@@ -83,12 +83,11 @@ export const qnaCount = (target: { value: InspectorTarget | null }) =>
   })
 
 /**
- * A registry of probe parts: a document tab, a work plan part on the same tab, a Q&A tab with a number, a settings tab for
+ * A registry of probe parts: a document tab, a Q&A tab with a number, a settings tab for
  * sequence task cards, a header action and a header badge that needs no document.
  */
 export const LAYOUT_REGISTRY: InspectorRegistry = fixtureRegistry([
   registration({ key: 'documents', order: 500, tab: { key: 'documents', component: probePart('documents') } }),
-  registration({ key: 'workPlan', order: 410, cardKinds: ['plan'], tab: { key: 'documents', component: probePart('workPlan') } }),
   registration({ key: 'qna', order: 700, tab: { key: 'qna', component: probePart('qna'), count: qnaCount } }),
   registration({ key: 'settings', order: 900, ownerships: ['v01'], cardKinds: ['task', 'research', 'design', 'test'], tab: { key: 'settings', component: probePart('settings') } }),
   registration({ key: 'actions', order: 600, headerAction: probePart('actions') }),

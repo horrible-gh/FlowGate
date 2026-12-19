@@ -24,7 +24,6 @@ import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
 const TEST_READ = 'GET /api/v1/documents/:doc/test-document'
-const PLAN_READ = 'GET /api/v1/documents/:doc/work-plan'
 const REVIEW_READ = 'GET /api/v1/documents/:doc/test-spec/case-reviews'
 /** The case reviews (실시 · 결과) per document. */
 const reviews = new Map<string, Record<string, unknown>[]>()
@@ -33,7 +32,6 @@ const reviews = new Map<string, Record<string, unknown>[]>()
 const answers = new Map<string, () => Reply>()
 let store: DocumentWindowStore
 let specRoute: RouteHandle
-let planRoute: RouteHandle
 let clock: FakeClock | null = null
 
 beforeEach(async () => {
@@ -52,7 +50,6 @@ beforeEach(async () => {
     const reply = answers.get(request.path.split('/')[4] ?? '')
     return reply ? reply() : httpError(404)
   })
-  planRoute = apiFake.on(PLAN_READ, () => httpError(404))
   reviews.clear()
   apiFake.on(REVIEW_READ, (request) => apiFake.ok({ doc_id: request.path.split('/')[4], cases: reviews.get(request.path.split('/')[4] ?? '') ?? [] }))
   await mountApp(DocumentWindows, { locale: 'ko' })
@@ -211,7 +208,6 @@ describe('test scenario in the document window', () => {
   it('a document of another type stays on the MD Viewer', async () => {
     const panel = await open(ORDER)
     expect(q(panel, 'document-window-body')!.getAttribute('data-view')).toBe('markdown')
-    expect(planRoute.requests).toHaveLength(0)
     expect(specRoute.requests).toHaveLength(0)
   })
 })

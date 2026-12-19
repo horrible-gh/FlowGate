@@ -820,11 +820,18 @@ def _require_test_gate_for_approval(doc: dict, locale: str = "ko") -> None:
                 _TEST_GATE_MESSAGES["tsr"][lang].format(overall=gate.get("overall") or "NOT_RUN")
             )
     elif type_code == "TS":
+        from flowgate.delivery.verify.repository import scenario_store
         from flowgate.delivery.verify.runs import (
             service as test_run_service,
             spec as test_spec_service,
         )
 
+        scenario = scenario_store.scenario_of_anchor(doc)
+        if scenario is not None:
+            # a test card's scenario anchor: its cases are not in the body (the card's approval judges them)
+            if not scenario_store.list_cases(scenario["scenario_id"]):
+                raise TransitionError("scenario_no_cases")
+            return
         content = test_run_service._read_doc_content_or_empty(doc)
         parsed = test_spec_service.parse_spec(content)
         if not parsed["cases"]:
@@ -986,6 +993,12 @@ def transition_document_review(
             # passes review_id, so it never grows a key it did not have; readers that do
             # not know it (the client, older rejection_history items) simply ignore it.
             item["review_id"] = review_id
+        from flowgate.delivery.verify.repository import scenario_store
+        scenario = scenario_store.scenario_of_anchor(doc)
+        if scenario is not None:
+            # a test card's scenario is reworked through its API, never a new revision: the rework is told by the
+            # scenario's change number moving past this one (``review_loop_view.scenario_reworked``)
+            item["scenario_change_seq"] = int(scenario["change_seq"])
         existing_history.append(item)
         update_fields["rejection_history"] = json.dumps(existing_history, ensure_ascii=False)
 

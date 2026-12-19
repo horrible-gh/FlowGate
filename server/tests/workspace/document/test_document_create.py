@@ -47,6 +47,15 @@ def test_create_work_plan_document_is_retired(client, flow):
     assert response.json()["detail"]["code"] == "work_plan_retired"
 
 
+def test_inbox_new_work_plan_document_is_retired(client, flow):
+    response = client.post("/api/v1/inbox", json={
+        "action": "new", "project": flow["project_id"], "module": flow.get("module") or "none",
+        "group_name": flow["group_id"], "prev_doc_id": f"{flow['group_id']}.0001-R", "doc_type": "WP", "content": "{}"})
+
+    assert response.status_code == 410
+    assert response.json()["error"]["code"] == "work_plan_retired"
+
+
 def test_create_document_in_an_archived_flow_is_refused(client, flow, admin_user):
     from flowgate.workspace.project.repository import groups
 

@@ -15,24 +15,9 @@ Pure. The 0053 CH agreement (§4 "settings as drawn") and the v7 settings blocks
   ``merge_target_branch`` is the local branch the card merges into (null: the
   group's work base is inherited). Its kind ``LOCAL_BRANCH`` checks the value alone (a string, no surrounding blanks,
   no control character, never rewritten); whether that branch may be the target is the save's repository check
-  (``settings.write`` -> ``merge_target.judge_check_target``). ``merge_target`` keeps its remote meaning;
-- work plan cards (WP, the earlier change the earlier implementation): the AI pre-instruction writing switch, and the run block the
-  v7 plan settings draw (work AI, restart, review AI, review count, the advanced time limit and review basis).
-  (revised): the run block is no longer values only. A plan card whose writer is
-  an AI (``settings.uses_ai``: an explicit person assignee -> a person; else the card's work AI ``run_ai`` -> AI; else
-  an explicit AI assignee -> AI; else a person, the default) runs as one AI run of its own: ``run_plan`` hands on its
-  work AI, time limit and restarts (no instruction stage, no result type: the AI writes the WP itself, the type the
-  result binder binds), and ``after_result`` gives it the run cards' review / approval. A plan card a person writes is
-  unchanged: its result waits for a person's approval of the card. the earlier change WP-4 (a new path): a plan card a
-  person writes takes the same ``after_result`` once its result is bound (``review_stage.person_result``) — every
-  submission (the result, a new revision, a ``mark_revised``) gets one AI review with no AI rework (count 1 or more and
-  until it passes run the same), or with review 'none' the automatic approval under the run issuer's authority; any
-  other end waits for a person's approval as before. Still no engine reads the switch (no
-  pre-instruction writer exists), and the run block is not the Steps' own AI / review AI inside the WP document body
-  (``provider_id`` / ``reviewer_provider_id``), which nothing here reads or changes. Turning the switch off deletes no
-  Step's pre-instruction.
+  (``settings.write`` -> ``merge_target.judge_check_target``). ``merge_target`` keeps its remote meaning.
 
-A field with no stored value shows its default. Run and plan cards also pass their execution defaults
+A field with no stored value shows its default. Run cards also pass their execution defaults
 to the engine, so storing nothing and storing the default run the same way. A time field or run count (``source_fields``)
 of a new card holds its creator's own default instead (``card_init``, source ``default``); only a card stored before that has none.
 ``None`` as a default means "decided elsewhere": the node's assignee AI, the project's default reviewer, or the final
@@ -63,7 +48,7 @@ How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``
   the v0.1 document review loop (review count, review basis, rework by the run AI); every review hop
   is told the review basis (``review_basis_note``);
 - a passed review or no review approves the result. Review count exhaustion alone follows
-  ``after_review_exhausted`` (continue by default, stop optionally). Failures, holds and human
+  ``after_review_exhausted`` (continue by default, stop optionally; a test card stops by default). Failures, holds and human
   revision waits never qualify for exhaustion approval. A stored ``after_review`` value is not a field any more, so nothing reads it
   (migration 147 deletes the rows).
 
@@ -108,8 +93,8 @@ def answer_rework():
 def answer_rework_active() -> bool:
     return _ANSWER_REWORK.get()
 
-RUN, TEST, REQUIREMENT, CHECK, PLAN = "run", "test", "requirement", "check", "plan"
-CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
+RUN, TEST, REQUIREMENT, CHECK = "run", "test", "requirement", "check"
+CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK)
 
 # Value kinds.
 CHOICE, AI, REPEAT, LIMIT, TEAM, BRANCH, FLAG = (
@@ -158,7 +143,6 @@ MERGE_TARGET_REMOTES = ("origin",)
 # removed mid / end switch; ``legacy_merge_target`` holds the old branch-name ``merge_target`` (migration 158).
 LEGACY_CHECK_FIELDS = ("usage", "legacy_merge_target", "archive")
 _ROOT_TYPES = frozenset({"R", "B"})
-_PLAN_TYPES = frozenset({"WP"})
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
@@ -185,6 +169,10 @@ _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
 _REVIEW_BASIS = Field("review_basis", CHOICE, "type", tuple(REVIEW_CRITERIA))
 _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continue", "stop"))
+# a test card stops on an exhausted review count unless set otherwise (F198): it waits for a rerun or a person's ✓
+_AFTER_EXHAUSTED_TEST = Field(_AFTER_EXHAUSTED.name, CHOICE, "stop", _AFTER_EXHAUSTED.choices)
+# The creator's own default (``run_defaults``) a new card of the kind copies into ``after_review_exhausted``.
+EXHAUSTED_DEFAULT_NAME = {RUN: "after_review_exhausted_run", TEST: "after_review_exhausted_test"}
 # (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = 10 runs and
 # the runner's default time (``verify_limits.resolve_verify_limits``, a card made before the copy); the system default is 300 seconds.
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
@@ -231,9 +219,6 @@ def seconds_value(stored: dict, name: str, default: int) -> int:
     value = seconds_settings(stored).get(name)
     low, high = SECOND_RANGES[name]
     return max(low, min(high, value)) if type(value) is int else default
-# the work plan card's AI pre-instruction writing switch. Off by default: nothing writes a
-# pre-instruction by itself today, so storing nothing and storing off mean the same.
-PRE_INSTRUCTION_AUTO = Field("pre_instruction_auto", FLAG, False)
 _FIELDS = {
     RUN: (
         _INSTRUCTION, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
@@ -245,8 +230,8 @@ _FIELDS = {
     TEST: (
         # the roles and numbers of a work card: its execution AI runs the cases itself (``test_cycle``)
         # and its review AI ⚙: the review basis and what follows an exhausted review count, as a work card's
-        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
-        VERIFY_RUN_SEC,
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS,
+        _AFTER_EXHAUSTED_TEST, VERIFY_RUN_SEC,
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
@@ -261,8 +246,6 @@ _FIELDS = {
         Field("push", FLAG, False),
         Field("keep_branch", FLAG, False),
     ),
-    PLAN: (PRE_INSTRUCTION_AUTO, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
-           VERIFY_RUN_SEC),
 }
 
 
@@ -281,9 +264,7 @@ class InvalidValue(ValueError):
 
 
 def card_kind(node_type: Optional[str], doc_type: Optional[str]) -> Optional[str]:
-    """The settings kind of a card, or None (an unknown type has no settings). a work plan
-    card keeps the plan settings (the earlier change the earlier implementation, the earlier implementation revision: its run block runs an AI writer, see the head
-    of this module)."""
+    """The settings kind of a card, or None (an unknown type has no settings)."""
     if node_type == "custom":
         return RUN                               # a palette [+] card works like research / work
     if node_type == "gate":
@@ -295,8 +276,6 @@ def card_kind(node_type: Optional[str], doc_type: Optional[str]) -> Optional[str
         return REQUIREMENT
     if t == "TS":
         return TEST
-    if t in _PLAN_TYPES:
-        return PLAN
     return RUN if t in _RUN_DOC_TYPES else None
 
 
@@ -312,6 +291,12 @@ def time_fields(kind: Optional[str]) -> tuple:
 def source_fields(kind: Optional[str]) -> tuple:
     """The time fields and run counts of a card kind: copied from the creator's own defaults, each with a source."""
     return time_fields(kind) + tuple(f.name for f in fields_of(kind) if f.name in COUNT_FIELDS)
+
+
+def after_exhausted_default(kind: Optional[str]) -> str:
+    """What follows an exhausted review count on a card of ``kind`` that stores no value of its own."""
+    field = field_of(kind, _AFTER_EXHAUSTED.name)
+    return field.default if field else _AFTER_EXHAUSTED.default
 
 
 def field_of(kind: Optional[str], name: str) -> Optional[Field]:
@@ -454,7 +439,7 @@ def _omitted(stored: dict) -> bool:
 
 def instruction_stage(node_type: Optional[str], doc_type: Optional[str], stored: dict) -> Optional[str]:
     """The instruction type a run card's AI run writes first (instruction use: N / T / T2 / DS, a Custom
-    card's T), else None: no instruction stage (instruction omitted, a test / requirement / plan card)."""
+    card's T), else None: no instruction stage (instruction omitted, a test / requirement card)."""
     if _omitted(stored) or node_type not in ("document", "custom"):
         return None
     pair = instruction_and_report(node_type, doc_type)
@@ -506,8 +491,8 @@ def _count(value: Any) -> Optional[int]:
 def after_result(kind: Optional[str], stored: dict) -> Optional[str]:
     """What follows a node's AI result: the card's AI review (``REVIEW``: review count not 0), else an
     approval at once (``APPROVE``: no review); None for a card kind without a run (a person decides).
-    a work plan card's AI result too; requirement and check cards stay None."""
-    if kind not in (RUN, TEST, PLAN):
+    requirement and check cards stay None."""
+    if kind not in (RUN, TEST):
         return None
     if _count(stored.get("review_count")) not in (None, 0):
         return REVIEW
@@ -580,14 +565,11 @@ def run_plan(kind: Optional[str], stored: dict, node_type: Optional[str] = None,
              doc_type: Optional[str] = None, defaults: Optional[dict] = None) -> dict:
     """What a node's AI start takes from its card (``card_settings_ports.run_settings``).
 
-    Stored values are handed on, with the run/plan execution defaults when those fields are absent.
+    Stored values are handed on, with the run execution defaults when those fields are absent.
     The two stages of instruction use are also the default: ``instruction``
     (the instruction stage's type and AI) and the report as ``result_doc_type``.
-    a work plan card hands on its work AI, time limit and restarts as a run card
-    does; it has no instruction stage and no result type of its own (``instruction_stage`` / ``result_doc_type`` are
-    None for WP), so its AI runs the result stage alone and writes the WP the result binder binds.
     """
-    if kind not in (RUN, TEST, PLAN):
+    if kind not in (RUN, TEST):
         return {}
     stored = seconds_settings(stored)
     plan: dict = {"settings": {f.name: stored[f.name] for f in fields_of(kind) if f.name in stored and f.name not in ("result_cause", "follow_scope")}}
@@ -599,7 +581,7 @@ def run_plan(kind: Optional[str], stored: dict, node_type: Optional[str] = None,
         plan["instruction"] = {"doc_type": instruction, "provider_id": instruction_provider(stored)}
     if stored.get("run_ai"):
         plan["provider_id"] = stored["run_ai"]
-    if kind in (RUN, PLAN, TEST):
+    if kind in (RUN, TEST):
         # Do not persist defaults or replace explicit values (including zero / unlimited restarts).
         # ``defaults``: the runner's own time defaults, else the system's.
         limit = seconds_value(stored, "time_limit_sec", (defaults or {}).get("time_limit_sec", _TIME_LIMIT.default))

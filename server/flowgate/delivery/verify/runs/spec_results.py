@@ -412,8 +412,8 @@ def finalize_spec_results(doc: dict, run: dict, *, locale: str = "ko") -> dict:
         db_test_runs.set_run_result_meta(run_id, json.dumps(meta, ensure_ascii=False))
         run = {**run, "result_meta": json.dumps(meta, ensure_ascii=False)}
     valid = judged["state"] == test_basis_service.VALID
-    if scenario_only(doc):
-        # a test card's scenario in the card's own cycle: no report (TSR) is written and no test gate or chain is
+    if writes_no_report(doc):
+        # a test card's scenario: no report (TSR) is written and no test gate or chain is
         # moved -- the card's execution AI, its self-check and its review AI take the cases from here
         finished = db_test_runs.get_run(run_id) or run
         _emit_finished(doc, finished, None)
@@ -478,6 +478,17 @@ def scenario_only(doc: dict) -> bool:
     except Exception:  # noqa: BLE001
         logger.warning("test card cycle not judged for %s", (doc or {}).get("doc_id"), exc_info=True)
         return False
+
+
+def writes_no_report(doc: dict) -> bool:
+    """``doc`` is a test card's scenario (``test_cycle.on_test_card``): no report (TSR) is written for it. Not judged:
+    no report either, only a warning."""
+    try:
+        from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
+        return test_cycle.on_test_card(doc)
+    except Exception:  # noqa: BLE001
+        logger.warning("test card not judged for %s: no report written", (doc or {}).get("doc_id"), exc_info=True)
+        return True
 
 
 def current_case_rows(doc: dict, parsed: Optional[dict] = None) -> tuple[Optional[dict], list[dict]]:

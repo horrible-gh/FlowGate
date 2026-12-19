@@ -122,6 +122,19 @@ def _test_actor(auth: dict, doc: dict, need: str, permission: str, *, card=None,
     return {"kind": "chat" if via == "chat" else "user", **user, "triggered_via": via}
 
 
+def _scenario_api_only(doc: Optional[dict]) -> Optional[dict]:
+    """A test card's scenario (``doc`` anchors it) keeps its cases, runs, reviews and evidence in the scenario API:
+    the document's case routes refuse it with the place to use (``scenario_is_api_only``). None for any other TS."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is None:
+        return None
+    sid = scenario["scenario_id"]
+    return {"error": "scenario_is_api_only", "doc_id": doc["doc_id"], "scenario_id": sid,
+            "scenario": f"/flowgate/api/v1/test-scenarios/{sid}", "next_action": "use_scenario_api",
+            "question_required": False}
+
+
 def _note_test_record(auth: dict, ts_id: str, kind: str, response):
     """A test_run card AI's successful evidence upload / result record is progress of its run.
 
@@ -235,6 +248,9 @@ def post_test_results(body: TestResultsBody, request: Request):
                             card_after_permission=True)
     except _Refused as refused:
         return refused.response()
+    api_only = _scenario_api_only(doc)
+    if api_only is not None:
+        return JSONResponse(status_code=409, content=api_only)
     locale = request.headers.get("x-locale") or "ko"
     if not body.results and not body.junit_xml:
         # no result at all. The report window saves only its overall comment; split
@@ -391,6 +407,9 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
         actor = _test_actor(auth, doc, _WRITE, _RUN, card=_case_card() if case_id is not None else None)
     except _Refused as refused:
         return refused.response()
+    api_only = _scenario_api_only(doc)
+    if api_only is not None:
+        return JSONResponse(status_code=409, content=api_only)
     from flowgate.ai.invoke import spec_execution as spec_execution_service
     try:
         result = spec_execution_service.admit(
@@ -419,6 +438,9 @@ def get_case_reviews(ts_id: str, request: Request):
     try:
         _test_actor(auth, doc, _VIEW, _READ, card=_case_card("review", grouped=False),
                     refusal="case_review_scope_forbidden")
+        api_only = _scenario_api_only(doc)
+        if api_only is not None:
+            return JSONResponse(status_code=409, content=api_only)
         return JSONResponse(status_code=200, content=test_run_service.case_review_view(ts_id))
     except _Refused as refused:
         return refused.response()
@@ -465,6 +487,9 @@ def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
                     refusal="case_review_scope_forbidden")
     except _Refused as refused:
         return refused.response()
+    api_only = _scenario_api_only(doc)
+    if api_only is not None:
+        return JSONResponse(status_code=409, content=api_only)
     rejected = _guard_case_review_notes(request, auth, body)
     if rejected is not None:
         return rejected
@@ -680,6 +705,9 @@ def _evidence_auth(ts_id, request, write=False, delete=False):
                             card=card, refusal="evidence_scope_forbidden")
     except _Refused as refused:
         raise HTTPException(refused.status, detail=refused.body)
+    api_only = _scenario_api_only(doc)
+    if api_only is not None:
+        raise HTTPException(409, detail=api_only)
     review = actor["kind"] == "card" and auth.get("action_scope") == "review"
     return doc, {"user_id": actor["user_id"], "is_admin": actor["is_admin"]}, review, auth
 

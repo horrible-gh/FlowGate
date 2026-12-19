@@ -60,3 +60,23 @@ def update(remark_id: str, *, state: Optional[str] = None,
             [*params, now, remark_id],
         )
     return get(remark_id)
+
+
+def list_by_scenario(scenario_id: str, scenario_case_id: Optional[str] = None) -> list[dict]:
+    """Remarks keyed by a test scenario and its case id (migration 243), oldest first."""
+    if not scenario_id:
+        return []
+    sql, params = f"SELECT * FROM {_TABLE} WHERE scenario_id = ?", [scenario_id]
+    if scenario_case_id:
+        sql += " AND scenario_case_id = ?"
+        params.append(scenario_case_id)
+    return get_store()._fetch_all(sql + " ORDER BY created_at ASC, remark_id ASC", params)
+
+
+def set_scenario_keys(remark_id: str, *, scenario_id: str, scenario_case_id: str) -> Optional[dict]:
+    """Key a remark by its test scenario and case id; its other columns stay."""
+    get_store()._execute(
+        f"UPDATE {_TABLE} SET scenario_id = ?, scenario_case_id = ? WHERE remark_id = ?",
+        [scenario_id, scenario_case_id, remark_id],
+    )
+    return get(remark_id)

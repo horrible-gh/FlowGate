@@ -81,40 +81,6 @@ class MarkdownRule:
         return Built(text.encode("utf-8"), row_updates={"meta": json.dumps(meta) if meta else None})
 
 
-class WorkPlanRule:
-    def __init__(self, request=None):
-        self.request = request
-
-    def validate_and_build(self, text, doc, body):
-        from flowgate.flow.workplan.plan import service as wp, apply
-        from flowgate.flow.workplan.plan import attachment as attachments
-        from flowgate.flow.card.document_edit.write.contacts import work_plan_refresh
-        try:
-            raw, previous = json.loads(text), json.loads(body.text)
-            if not isinstance(raw, dict) or not isinstance(previous, dict):
-                _failure(doc, {"reason": "not_an_object"})
-            # Current plan comes only from the protected byte read, never load_previous_body().
-            plan = wp.validate(wp.assign_card_ids(raw, previous, project_id=doc["project_id"], action="save"),
-                               project_id=doc["project_id"], doc_id=doc["doc_id"], action="save",
-                               allow_pre_instruction_attachments=False)
-            errors = apply.instruction_mode_lock_errors(doc, previous, plan)
-            if errors:
-                raise wp.WorkPlanValidationError(errors, action="save")
-            plan = wp.instruction_mode_defaults(previous, plan)
-        except wp.WorkPlanValidationError as exc:
-            _failure(doc, {"errors": exc.errors})
-        except (ValueError, TypeError) as exc:
-            _failure(doc, {"reason": "invalid_json"})
-        locale = wp.resolve_title_locale(doc.get("meta"), current_title=doc.get("title"))
-        title = wp.derived_title(plan, locale)
-        meta = wp.metadata_with_title_locale(doc.get("meta"), locale)
-        actor = self.request.actor.user_id if self.request is not None else doc.get("owner_id")
-        return Built(wp.dumps(plan).encode("utf-8"), row_updates={"title": title, "meta": json.dumps(meta, ensure_ascii=False)},
-                     body_saved_source="work_plan_save",
-                     type_tasks=[lambda: work_plan_refresh(doc, actor), lambda: attachments.cleanup_unreferenced(doc, plan)],
-                     result={"body": plan, "title": title})
-
-
 class Tr2Rule:
     def validate_and_build(self, text, doc, body):
         from flowgate.delivery.report.tr2 import service as tr2
@@ -136,10 +102,20 @@ def _base_rule_for(doc, request=None):
     if code == "CH":
         return None
     if code == "WP":
-        return WorkPlanRule(request)
+        from flowgate.flow.card.document_edit.errors import GraphApiError
+        raise GraphApiError(410, "work_plan_retired", {"doc_id": doc["doc_id"]},
+                            "Work plan (WP) documents are retired and can no longer be edited.")
     if code == "TR2":
         return Tr2Rule()
     if code == "TS":
+        from flowgate.delivery.verify.repository import scenario_store
+        scenario = scenario_store.scenario_of_anchor(doc)
+        if scenario is not None:
+            from flowgate.flow.card.document_edit.errors import GraphApiError
+            raise GraphApiError(409, "scenario_is_api_only", {
+                "doc_id": doc["doc_id"], "scenario_id": scenario["scenario_id"],
+                "scenario": f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}",
+                "next_action": "use_scenario_api", "question_required": False})
         return MarkdownRule(request, "TS")
     if template_provision.is_design_type(code):
         return MarkdownRule(request, "DESIGN")

@@ -19,6 +19,19 @@
             :test-id="`card-run-${row.field}`"
             @update:model-value="(seconds: number) => set(row.field, seconds)"
           />
+          <template v-else-if="row.kind === 'choice'">
+            <Select
+              v-if="prefs.exhausted"
+              class="card-count-select"
+              :model-value="prefs.exhausted.effective[row.field]"
+              :options="exhaustedOptions"
+              :disabled="saving"
+              :aria-label="rowLabel(row)"
+              :data-testid="`card-choice-${row.field}`"
+              @update:model-value="(value: string) => setExhausted(row.field, value as CardRunExhaustedValue)"
+            />
+            <span v-else class="card-count-missing" data-testid="card-choice-unavailable">{{ t('gui.settings.card_run.unavailable') }}</span>
+          </template>
           <template v-else-if="row.kind === 'count'">
             <template v-if="prefs.counts">
               <Select
@@ -77,7 +90,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
@@ -87,7 +100,10 @@ import Select, { type SelectOption } from '@/components/ui/Select.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import InspectorDurationInput from '@/features/designer/inspector/parts/InspectorDurationInput.vue'
 import { useMyAiPreferences } from '@shared/myAiPreferences'
-import { cardRunCountAccepted, useMyCardRunDefaults, type CardRunCountField, type CardRunDefaultsField } from '@shared/myCardRunDefaults'
+import {
+  CARD_RUN_EXHAUSTED_CHOICES, cardRunCountAccepted, useMyCardRunDefaults,
+  type CardRunCountField, type CardRunDefaultsField, type CardRunExhaustedField, type CardRunExhaustedValue,
+} from '@shared/myCardRunDefaults'
 import '../settings.css'
 import { getCardRunDefaults, getMyAiPreferences, saveCardRunDefaults, saveMyAiPreferences } from '../meApi'
 import type { CardManageTab } from './cardManageWindow'
@@ -98,8 +114,9 @@ type Row =
   | { kind: 'time'; field: CardRunDefaultsField }
   | { kind: 'count'; field: CardRunCountField }
   | { kind: 'repeat'; field: 'repeat_count_max' }
+  | { kind: 'choice'; field: CardRunExhaustedField }
 
-/** The rows of each tab, in screen order. */
+/** The rows of each tab, in screen order. 「검수 횟수 소진 시」 last on 작업 and 테스트 (system: work goes on, test stops). */
 const ROWS: Readonly<Record<CardManageTab, readonly Row[]>> = {
   basic: [{ kind: 'count', field: 'review_count' }, { kind: 'repeat', field: 'repeat_count_max' }],
   work: [
@@ -107,8 +124,13 @@ const ROWS: Readonly<Record<CardManageTab, readonly Row[]>> = {
     { kind: 'count', field: 'verify_max_runs' },
     { kind: 'time', field: 'verify_run_sec' },
     { kind: 'count', field: 'restart' },
+    { kind: 'choice', field: 'after_review_exhausted_run' },
   ],
-  test: [{ kind: 'time', field: 'code_case_timeout_sec' }, { kind: 'time', field: 'ai_judge_run_sec' }],
+  test: [
+    { kind: 'time', field: 'code_case_timeout_sec' },
+    { kind: 'time', field: 'ai_judge_run_sec' },
+    { kind: 'choice', field: 'after_review_exhausted_test' },
+  ],
 }
 
 /** 「사용자 정의」 opens a number input. Only the resulting count goes to the server. */
@@ -126,7 +148,7 @@ function dismissToast(id: string | number): void {
 }
 const saveError = (err: unknown) => pushToast(err instanceof Error && err.message ? err.message : t('gui.settings.self.errors.save_failed'))
 
-const { prefs, state, saving, load, set, reset, dispose } = useMyCardRunDefaults({ fetch: getCardRunDefaults, save: saveCardRunDefaults, onSaveError: saveError })
+const { prefs, state, saving, load, set, setExhausted, reset, dispose } = useMyCardRunDefaults({ fetch: getCardRunDefaults, save: saveCardRunDefaults, onSaveError: saveError })
 const aiPrefs = useMyAiPreferences({ fetch: getMyAiPreferences, save: saveMyAiPreferences, onSaveError: saveError })
 const { prefs: ai, saving: aiSaving, stepRepeat, resetRepeat } = aiPrefs
 
@@ -134,8 +156,11 @@ const rowLabel = (row: Row) => t(`gui.settings.card_run.${row.kind === 'repeat' 
 /** The row has my own value (not the system's). */
 function rowMine(row: Row): boolean {
   if (row.kind === 'repeat') return ai.value?.repeat_count_max != null
+  if (row.kind === 'choice') return prefs.value?.exhausted?.values[row.field] != null
   return prefs.value?.values[row.field] != null
 }
+
+const exhaustedOptions = computed<SelectOption[]>(() => CARD_RUN_EXHAUSTED_CHOICES.map((value) => ({ value, label: t(`gui.settings.card_run.exhausted.${value}`) })))
 function resetRow(row: Row): void {
   if (row.kind === 'repeat') resetRepeat()
   else reset(row.field)

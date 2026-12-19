@@ -147,7 +147,7 @@ describe('inspector structure rules catch boundary violations', () => {
       "B4/B5 features/two: key 'one' is already registered by features/one",
       'B4/B5 features/two: order 10 is already used by features/one',
       "B4/B5 features/three: ownerships has unknown value 'legacy'",
-      "B4/B5 features/three: docTypes 'WP' is not a type of cardKinds [test]",
+      "B4/B5 features/three: docTypes 'AC' is not a type of cardKinds [test]",
       'B12 features/one: ja keys differ from ko',
     ]))
     expect(violationCodes(violations)).toEqual(['B12', 'B4/B5'])

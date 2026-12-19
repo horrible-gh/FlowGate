@@ -205,7 +205,7 @@
         </div>
       </template>
 
-      <h2 class="preview-sub-h2">작업계획 · 테스트 · 확인 · AI 위임 — v7 예시 줄 (고정값) <small>실제 부품(WorkPlanTab · TestSpecTab · CheckTab)은 서버 읽기가 필요해 Designer에서 확인</small></h2>
+      <h2 class="preview-sub-h2">테스트 · 확인 · AI 위임 — v7 예시 줄 (고정값) <small>실제 부품(TestSpecTab · CheckTab)은 서버 읽기가 필요해 Designer에서 확인</small></h2>
       <template v-for="fixture in CARD_SLOT_FIXTURES" :key="fixture.caption">
         <p class="preview-caption">{{ fixture.caption }}</p>
         <div class="preview-frame preview-pad">
@@ -216,20 +216,13 @@
 
     <!-- 10. Stage 2 — card header items -->
     <section v-if="shown('card-headers')" id="card-headers" class="preview-section">
-      <h2>2단계 · 카드별 헤더 부품 <small>종류 배지 ▾ (KindSwitchAction) · ⇉ 전개 / ⇉ 재전개 ▾ (WorkPlanActions) · ✓ 확인 / ✕ 반려 (GateActions) · ⋯ 메뉴 항목 (InspectorRunMenu)</small></h2>
+      <h2>2단계 · 카드별 헤더 부품 <small>종류 배지 ▾ (KindSwitchAction) · ✓ 확인 / ✕ 반려 (GateActions) · ⋯ 메뉴 항목 (InspectorRunMenu)</small></h2>
 
       <p class="preview-caption">요구사항 (unassigned · 문서 있음) — 종류 배지 ▾: 실제 부품. 이 화면에서는 클릭을 막아 두었습니다(서버 호출 없음). 누르면 📄 요구사항 ✓ / 🐞 버그 메뉴 → 확인 대화상자</p>
       <div class="preview-frame preview-inert">
         <InspectorHeader :target="REQ_DRAFT">
           <template #kind><KindSwitchAction :target="REQ_DRAFT" /></template>
           <template #actions><Button size="sm" variant="primary">✓ 승인</Button></template>
-        </InspectorHeader>
-      </div>
-
-      <p class="preview-caption">작업계획 (unassigned · WP 작성 중) — 액션: ⇉ 전개 / ⇉ 재전개 ▾ (비활성: 전개 API 없음)</p>
-      <div class="preview-frame">
-        <InspectorHeader :target="PLAN_WP">
-          <template #actions><WorkPlanActions :target="PLAN_WP" /></template>
         </InspectorHeader>
       </div>
 
@@ -320,7 +313,6 @@ import RequirementSettings from './legacy/requirementSettings/RequirementSetting
 import ResearchSlots from '@/features/designer/inspector/features/researchCard/ResearchSlots.vue'
 import TaskSlots from '@/features/designer/inspector/features/taskCard/TaskSlots.vue'
 import TestRunSettings from '@/features/designer/inspector/features/testRunSettings/TestRunSettings.vue'
-import WorkPlanActions from '@/features/designer/inspector/features/workPlan/WorkPlanActions.vue'
 import { createInspectorRegistry, type InspectorRegistration } from '@/features/designer/inspector/inspectorRegistry'
 import InspectorBlock from '@/features/designer/inspector/parts/InspectorBlock.vue'
 import InspectorControlRow from '@/features/designer/inspector/parts/InspectorControlRow.vue'
@@ -344,7 +336,6 @@ import {
   DESIGN_NO_DOCUMENT,
   DESIGN_READ_ONLY,
   GATE_NO_DOCUMENT,
-  PLAN_WP,
   REQ_BUG,
   REQ_DRAFT,
   REQ_NO_DOCUMENT,

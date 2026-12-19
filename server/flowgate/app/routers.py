@@ -5,7 +5,6 @@ from flowgate.account.identity.auth.routes import router as _auth_router
 from flowgate.workspace.document.core.routes import router as _documents_router
 from flowgate.workspace.conversation.turns.document_routes import router as _conversation_turns_router
 from flowgate.workspace.conversation.media.image_routes import router as _message_image_router
-from flowgate.flow.workplan.plan.routes import router as _work_plan_router
 from flowgate.delivery.report.tr2.routes import router as _tr2_router
 from flowgate.account.settings.system.routes import router as _settings_system_router
 from flowgate.account.identity.users.routes import router as _settings_users_router
@@ -42,6 +41,7 @@ from flowgate.workspace.project.projects.slug_routes import router as _slug_rout
 from flowgate.workspace.project.dashboard.routes import router as _dashboard_router
 from flowgate.ai.source.tools.routes import router as _remote_router
 from flowgate.delivery.verify.runs.routes import router as _test_run_router
+from flowgate.flow.card.scenario.routes import router as _test_scenario_router
 from flowgate.flow.card.document_edit.agent.scenario_routes import router as _scenario_save_router
 from flowgate.ai.invoke.routes import router as _ai_invoke_router
 from flowgate.ai.providers.engine_recipe_routes import router as _engine_recipe_router
@@ -62,7 +62,6 @@ from flowgate.flow.card.memos.routes import router as _card_memos_router
 from flowgate.flow.card.merge.routes import router as _card_merge_router
 # card commit reflections (read-only).
 from flowgate.delivery.report.reflection.routes import router as _card_reflections_router
-from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router
 # the Graph Time Machine (server/flowgate/flow/graph/time_machine).
 from flowgate.flow.graph.time_machine.routes import router as _graph_time_machine_router
 # the confirm gate decision history (server/flowgate/delivery/gate/decisions).
@@ -105,9 +104,6 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_documents_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_conversation_turns_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_message_image_router, prefix=f"{CONTEXT}/api/v1")
-    # Work plan (WP) routes live under the same /documents prefix but in their own module:
-    # documents.py is already 112KB and the plan paths share nothing with it but the prefix.
-    app.include_router(_work_plan_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_tr2_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_settings_system_router, prefix=f"{CONTEXT}/api/v1", tags=["SystemSettings"])
     app.include_router(_settings_users_router, prefix=f"{CONTEXT}/api/v1", tags=["UserAdmin"])
@@ -148,6 +144,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_dashboard_router, prefix=f"{CONTEXT}", tags=["Dashboard"])
     app.include_router(_remote_router, prefix=f"{CONTEXT}", tags=["RemoteTool"])
     app.include_router(_test_run_router, prefix=f"{CONTEXT}", tags=["TestRun"])
+    app.include_router(_test_scenario_router, prefix=f"{CONTEXT}", tags=["TestScenario"])
     app.include_router(_scenario_save_router, prefix=f"{CONTEXT}", tags=["TestRun"])
     app.include_router(_ai_invoke_router, prefix=f"{CONTEXT}", tags=["AiInvoke"])
     app.include_router(_engine_recipe_router, prefix=f"{CONTEXT}", tags=["EngineRecipes"])
@@ -182,6 +179,5 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_card_memos_router, prefix=f"{CONTEXT}", tags=["CardMemos"])
     app.include_router(_card_merge_router, prefix=f"{CONTEXT}", tags=["CardMerge"])   # 
     app.include_router(_card_reflections_router, prefix=f"{CONTEXT}", tags=["CardReflections"])
-    app.include_router(_work_plan_deploy_router, prefix=f"{CONTEXT}", tags=["WorkPlanDeploy"])
     app.include_router(_graph_time_machine_router, prefix=f"{CONTEXT}", tags=["GraphTimeMachine"])
     app.include_router(_gate_decisions_router, prefix=f"{CONTEXT}", tags=["GateDecisions"])

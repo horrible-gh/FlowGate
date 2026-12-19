@@ -61,17 +61,6 @@ def sequence_mention(token_rec: dict, target_doc: dict, raw_token: str, items=No
                                                raw_token=raw_token, sequence_items=items, locale="en")
 
 
-def plan_mention(token_rec: dict, target_doc: dict, raw_token: str, *, body=None, scope=None,
-                 locale: str = "en") -> str:
-    from flowgate.ai.prompt.mention import service
-
-    body = body if body is not None else {"steps": [{"key": "s1", "type": "T"}], "quantities": {}}
-    scope = scope if scope is not None else {"quantity_type_codes": ["T"], "step_keys": ["s1"], "provider_ids": []}
-    return service.build_work_plan_fill_mention(
-        token_rec=token_rec, target_doc=target_doc, body=body, scope=scope, api_base_url="http://testserver",
-        raw_token=raw_token, locale=locale)
-
-
 def chat_mention(flow: dict, conversation: dict, user: dict, **over) -> str:
     """The mention of a chat (CH) of ``flow`` with a token that is not a real one."""
     from flowgate.ai.prompt import invoke_mention

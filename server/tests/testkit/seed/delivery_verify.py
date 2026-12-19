@@ -167,3 +167,17 @@ def make_run(ts: dict, state: str = "running") -> dict:
         if state == "failure_origin_pending":
             ts_runs.set_failure_origin_pending(run_id)
     return ts_runs.get_run(run_id)
+
+
+def bound_evidence_without_run(scenario_id: str, case_id: str, evidence_id: str) -> None:
+    """Write a ``bound`` evidence row with no run straight to the table, past the store's own check: the table's
+    constraint is what refuses it."""
+    from flowgate.infra.db.connection import get_store
+
+    store = get_store()
+    with store.transaction():
+        store._execute(
+            "INSERT INTO test_case_evidence (evidence_id, scenario_id, case_id, exec_id, link_state, attachment_id, "
+            "kind, created_by_kind, state, created_at) "
+            "VALUES (?, ?, ?, NULL, 'bound', 1, 'log', 'server', 'active', '2026-12-19T00:00:00')",
+            [evidence_id, scenario_id, case_id])

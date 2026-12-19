@@ -17,20 +17,6 @@
 // feature too: the lines draw its group (DocumentIoGroup, handed to the slot list's `io` slot), an edit request
 // for a document an upload guards opens its window in the view (0068 L §2.13), and the Frame tells when the
 // Designer is left or the project changes (leaveDocumentIo / forgetDocumentIo).
-// a work plan card's 「작업계획」 line opens the plan in the v0.2 work plan edit window
-// (features/workPlanWindow, the earlier implementation, reached through the document window surface; its Step ✎ opens the earlier implementation Step window),
-// not in the document window: open and ✎ alike, one window per plan, opening it again brings it back. The window
-// reads its Flow's verdict: read only as the Inspector last showed the Flow (the ownership conflict / revision view —
-// the Frame notes it on every target it shows, noteWorkPlanOpener), and the Flow's run lock as the Designer knows it
-// now (the Frame's reader, provideWorkPlanFlowRunLock), whatever is selected — no card, another card or
-// another Flow. A run status not confirmed, or no Designer to tell it, locks the window too. A save of the plan asks
-// the Designer to read that Flow's Canvas again.
-// a WP card's 「작업계획」 line also hands the window its card (`card`): the latest node run of
-// that card as the Center session knows it now (the Frame's reader, provideWorkPlanCardRun — status, bound result, running
-// AI executions, the document its plan line shows) and whether its Flow is read only for an ownership conflict. The run
-// card's own plan is then locked only by that conflict or the card's own AI; the revision view and the run lock stay the
-// structure locks they are. A [제출] there reads the Flow's Canvas again (`submitted`).
-import { reactive, shallowRef } from 'vue'
 import type { CardDocumentContext } from '@/features/document'
 import {
   DocumentIoGroup,
@@ -42,18 +28,15 @@ import {
   openDocumentHistoryWindow,
   openDocumentWindow,
   openSlotWriteWindow,
-  openWorkPlanEditWindow,
-  setWorkPlanEditOpener,
   settleWrittenCardLines,
   writtenCardLines,
   type DocumentWindowMode,
-  type WorkPlanEditRequest,
 } from '@/features/documentWindow'
 import { isTestCardLines, testScenarioStorageSlot } from '../center/graph/testCardLines'
 export { TEST_BRIEF_SLOT } from '../center/graph/testCardLines'
 import QnaTab from './features/qna/QnaTab.vue'
 import type { InspectorHost } from './inspectorHost'
-import { inspectorCardNodeKey, type InspectorCardDocument, type InspectorReadOnly, type InspectorTarget } from './inspectorTarget'
+import { inspectorCardNodeKey, type InspectorCardDocument, type InspectorTarget } from './inspectorTarget'
 import { slotLineCard, type SlotLineCard } from './parts/slotStateView'
 
 export type OpenDocumentMode = DocumentWindowMode
@@ -109,126 +92,6 @@ export function openDocument(docId: string, mode: OpenDocumentMode = 'view', opt
   const aside = target ? { component: QnaTab, props: { target: { ...target, docId }, history: true } } : null
   openDocumentWindow(docId, 'view', { exact: true, aside })
 }
-
-/** what an opener tells the work plan edit window: read only, the Flow's run lock, or nothing. */
-export type WorkPlanOpenerLock = 'read_only' | 'run_locked' | null
-
-/** The opener's verdict of a target: read only (conflict / revision view) wins over the run lock (also `unknown`). */
-export function workPlanOpenerLock(target: Pick<InspectorTarget, 'readOnly' | 'editLock'>): WorkPlanOpenerLock {
-  if (target.readOnly !== null) return 'read_only'
-  return target.editLock ? 'run_locked' : null
-}
-
-/**
- * a Flow's run lock as the Designer knows it now (the Center session's run marks): `run`
- * (running / paused / stopping), `unknown` (not confirmed: being read, failed, or the Flow is not open) or null.
- */
-export type WorkPlanFlowRunLock = (flowId: string) => 'run' | 'unknown' | 'archived' | null
-
-/** Why the Inspector last showed each Flow read only, or null (reactive: an open window follows it). */
-const workPlanReadOnlyFlows = reactive(new Map<string, InspectorReadOnly>())
-
-/** the WP card a work plan window reads (WorkPlanEditRequest `card`). */
-export type WorkPlanCardView = NonNullable<ReturnType<NonNullable<WorkPlanEditRequest['card']>>>
-
-/**
- * a Graph card's latest node run as the Designer knows it now (the Center session's run read and
- * Canvas read), or null when its Flow's Graph is not shown.
- */
-export type WorkPlanCardRun = (flowId: string, nodeKey: string) => Omit<WorkPlanCardView, 'flowId' | 'nodeKey' | 'conflict'> | null
-
-/** The Frame's reader of the cards' node runs while it is mounted (reactive: an open window follows it). */
-const workPlanCardRunReader = shallowRef<WorkPlanCardRun | null>(null)
-
-/** The Frame's reader of the Flows' run locks while it is mounted (reactive: an open window follows it). */
-const workPlanRunLockReader = shallowRef<WorkPlanFlowRunLock | null>(null)
-
-/** the Frame notes the read-only verdict of every target it shows (by its Flow). */
-export function noteWorkPlanOpener(target: InspectorTarget | null): void {
-  if (!target) return
-  if (workPlanReadOnlyFlows.get(target.flowId) !== target.readOnly) workPlanReadOnlyFlows.set(target.flowId, target.readOnly)
-}
-
-/**
- * the Frame tells the work plan windows every Flow's run lock, not only the selected
- * one's. Returns the undo (the Frame's end: the run status is then not known, and the windows stay locked).
- */
-export function provideWorkPlanFlowRunLock(reader: WorkPlanFlowRunLock): () => void {
-  workPlanRunLockReader.value = reader
-  return () => {
-    if (workPlanRunLockReader.value === reader) workPlanRunLockReader.value = null
-  }
-}
-
-/**
- * the Frame tells the work plan windows every shown card's latest node run. Returns the undo (the
- * Frame's end: no card is known, and the run card's plan locks as any plan).
- */
-export function provideWorkPlanCardRun(reader: WorkPlanCardRun): () => void {
-  workPlanCardRunReader.value = reader
-  return () => {
-    if (workPlanCardRunReader.value === reader) workPlanCardRunReader.value = null
-  }
-}
-
-/** the WP card `nodeKey` of the Flow as an open work plan window reads it now, or null. */
-export function workPlanCardOf(flowId: string, nodeKey: string): WorkPlanCardView | null {
-  const run = workPlanCardRunReader.value?.(flowId, nodeKey) ?? null
-  return run ? { ...run, flowId, nodeKey, conflict: workPlanReadOnlyFlows.get(flowId) === 'conflict' } : null
-}
-
-/** What an open work plan window of the Flow reads now: read only, else the Flow's run lock (`unknown` locks too). */
-export function workPlanFlowLock(flowId: string): WorkPlanOpenerLock {
-  if (workPlanReadOnlyFlows.get(flowId)) return 'read_only'
-  const reader = workPlanRunLockReader.value
-  return reader === null || reader(flowId) !== null ? 'run_locked' : null
-}
-
-/** Forgets the noted verdicts (another project, tests). */
-export function forgetWorkPlanOpeners(): void {
-  workPlanReadOnlyFlows.clear()
-}
-
-/**
- * opens (or brings back) the work plan edit window of the target's plan document. A save
- * reads the Flow's Canvas again (the host's refresh-flow); the card's summary also reads the plan again on the
- * server's refresh events.
- */
-export function openWorkPlan(target: InspectorTarget, docId: string, host: InspectorHost | null, refusal?: () => string | null): void {
-  if (!docId) return
-  noteWorkPlanOpener(target)
-  const flowId = target.flowId
-  const line = target.cardDocuments.find((item) => item.docId === docId)
-  // a Graph WP card hands its card (its node key, read from the session as it changes).
-  const nodeKey = (target.cardDocType ?? '').trim().toUpperCase() === 'WP' ? inspectorCardNodeKey(target) : null
-  openWorkPlanEditWindow({
-    docId,
-    projectId: target.projectId,
-    groupId: flowId,
-    title: line?.title || null,
-    ...workPlanOpener(flowId, host, refusal),
-    ...(nodeKey !== null
-      ? { card: () => workPlanCardOf(flowId, nodeKey), submitted: () => host?.request({ kind: 'refresh-flow', flowId }) }
-      : {}),
-  })
-}
-
-/**
- * what the Inspector tells a work plan window of the Flow: the Flow's verdict (workPlanFlowLock)
- * and, after a save, the host's read of that Flow's Canvas. openWorkPlan and the opener the Frame registers for a window
- * asked for by the document [업로드] (setWorkPlanEditOpener) both hand it.
- */
-export function workPlanOpener(flowId: string, host: InspectorHost | null, refusal?: () => string | null): Pick<WorkPlanEditRequest, 'external' | 'saved' | 'refusal'> {
-  return {
-    external: () => workPlanFlowLock(flowId),
-    saved: () => host?.request({ kind: 'refresh-flow', flowId }),
-    // the server's refusal of `project.document.update` (a view-only person) locks the window with its sentence.
-    ...(refusal ? { refusal } : {}),
-  }
-}
-
-/** the Frame registers its opener while it lives (the undo is returned). */
-export { setWorkPlanEditOpener }
 
 /** the [업로드][다운로드] group of one document (a document line's `io` slot). */
 export { DocumentIoGroup }

@@ -50,14 +50,10 @@ describe('the instruction line follows the card settings', () => {
     expect(settingsReads()).toHaveLength(before)
   })
 
-  it('reads no card settings for the lines of a requirement or a work plan card', async () => {
+  it('reads no card settings for the lines of a requirement card', async () => {
     const requirement = placedCard('requirement').node
     const first = await mountCardFrame(requirement, placedGraph(requirement))
     expect(names(first)).toEqual(['요구사항'])
-    first.unmount()
-    const plan = placedCard('work plan').node
-    const second = await mountCardFrame(plan, placedGraph(plan))
-    expect(names(second)).toEqual(['작업계획'])
     expect(settingsReads()).toEqual([])
   })
 

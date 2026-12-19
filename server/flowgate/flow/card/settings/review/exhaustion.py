@@ -25,8 +25,9 @@ def eligible(flow_id, node, loop, *, author="ai"):
         return False
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
     # a test card's scenario is reworked by its execution AI as a work card's result is (``test_cycle``)
-    return kind in (fields.RUN, fields.PLAN, fields.TEST) and repository.values(
-        flow_id, node["node_key"]).get("after_review_exhausted", "continue") == "continue"
+    # no stored value: the kind's own default (a test card stops, a work card goes on)
+    return kind in (fields.RUN, fields.TEST) and repository.values(
+        flow_id, node["node_key"]).get("after_review_exhausted", fields.after_exhausted_default(kind)) == "continue"
 
 
 def records(run_id, node_key, attempt_id, cause):

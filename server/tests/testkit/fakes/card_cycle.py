@@ -43,12 +43,28 @@ def no_stored_card_values(monkeypatch):
     monkeypatch.setattr(assigned.repository, "values", lambda flow_id, node_key: {})
 
 
+def stored_card_values(monkeypatch, stored):
+    """The card's stored settings are ``stored``."""
+    monkeypatch.setattr(exhaustion.repository, "values", lambda flow_id, node_key: dict(stored))
+
+
+def recorded_card_puts(monkeypatch):
+    """New cards store nothing yet; every value ``card_init`` stores is recorded as ``(node_key, name, value)``."""
+    from flowgate.ai.roles import card_init  # noqa: PLC0415
+    puts = []
+    monkeypatch.setattr(card_init.repository, "values", lambda flow_id, key: {})
+    monkeypatch.setattr(card_init.repository, "put",
+                        lambda flow_id, key, name, value, by, source=None: puts.append((key, name, value)) or True)
+    monkeypatch.setattr(card_init.repository, "bump_version", lambda flow_id, key: None)
+    return puts
+
+
 class CardWorld:
     """The stored rows ``consume_loop_verdict`` reads and writes after the loop stopped: the review assignment, the
     node run in review, the scenario (revision 2, the rework's), the run events, the automatic approval (the contact
     that completes the node and starts the next card) and every person path (take-over, B-1, a new review)."""
 
-    def __init__(self, monkeypatch, a, doc):
+    def __init__(self, monkeypatch, a, doc, stored=None):
         self.key = (a["attempt_id"], a["stage"], a["seq"])
         self.rows = {self.key: dict(a, stage_state=sa.ACTIVE, verdict=None)}
         self.docs = {doc["doc_id"]: dict(doc)}
@@ -72,7 +88,7 @@ class CardWorld:
                    lambda run_id, cause, reason, extra, ctx=None: self.events.append((cause, dict(extra))))
         mp.setattr(exhaustion, "records", lambda run_id, key, attempt, cause: [
             e for c, e in self.events if c == cause and e.get("node_key") == key and e.get("attempt_id") == attempt])
-        mp.setattr(assigned.repository, "values", lambda flow_id, node_key: {})
+        mp.setattr(assigned.repository, "values", lambda flow_id, node_key: dict(stored or {}))
         mp.setattr(assigned, "approval_wait_reasons_for", lambda *args: [])
         mp.setattr(assigned.auto_approval, "approve", self._approve)
         for name in ("take_over_submission", "record_once", "open_review_stage_locked"):
@@ -92,11 +108,12 @@ class CardWorld:
         return True
 
 
-def finish_direct(monkeypatch, left, *, may_return=True):
-    """The execution stage's finish (``_finish_direct``) with ``left`` as the cases still open; returns its outcome
-    and the calls it made."""
+def finish_direct(monkeypatch, left=None, *, may_return=True, ts=None):
+    """The execution stage's finish (``_finish_direct``) with ``left`` as the cases still open — or, given ``ts`` (a
+    scenario anchor), the self-check reading its scenario; returns its outcome and the calls it made."""
     calls = {}
-    monkeypatch.setattr(ts_execution.test_cycle, "open_cases", lambda ts: left)
+    if ts is None:
+        monkeypatch.setattr(ts_execution.test_cycle, "open_cases", lambda ts: left)
     monkeypatch.setattr(ts_execution.test_cycle, "may_return", lambda flow_id, key, attempt: may_return)
     monkeypatch.setattr(ts_execution, "load_context", lambda *args: SimpleNamespace(jobs=[]))
     monkeypatch.setattr(ts_execution.stages, "act_result_stage",
@@ -107,9 +124,21 @@ def finish_direct(monkeypatch, left, *, may_return=True):
     monkeypatch.setattr(ts_execution.stages, "fail", lambda a, cause, *args, **kw: calls.setdefault("failed", cause))
     monkeypatch.setattr(ts_execution.run_steps, "set_dispatch_error", lambda run_id, key, error: None)
     outcome = ts_execution._finish_direct(
-        {"run_id": "run"}, TEST_NODE, {"provider_id": "exec-ai"}, "att", {"doc_id": "ts", "project_id": "p"},
+        {"run_id": "run"}, TEST_NODE, {"provider_id": "exec-ai"}, "att", ts or {"doc_id": "ts", "project_id": "p"},
         {"instruction_type": None, "result_type": "TS"}, {"group_id": "flow", "issued_to": "u"}, [])
     return outcome, calls
+
+
+def exhaustion_decisions(monkeypatch, rows):
+    """The run's review count exhaustion decisions (``exhaustion.DECIDED``) are ``rows``; returns the reads made
+    ``(run_id, node_key, attempt_id, cause)``."""
+    asked = []
+
+    def records(run_id, node_key, attempt_id, cause):
+        asked.append((run_id, node_key, attempt_id, cause))
+        return list(rows) if cause == exhaustion.DECIDED else []
+    monkeypatch.setattr(exhaustion, "records", records)
+    return asked
 
 
 def stored_requests(monkeypatch, rows):
@@ -124,7 +153,7 @@ def finishing_spec_run(monkeypatch, run):
     def refused(*args, **kwargs):
         raise AssertionError("no report, failure review or chain on the card's own cycle")
 
-    monkeypatch.setattr(spec_results, "scenario_only", lambda doc: True)
+    monkeypatch.setattr(spec_results, "writes_no_report", lambda doc: True)
     monkeypatch.setattr(spec_results.db_test_runs, "get_run", lambda run_id: run)
     monkeypatch.setattr(spec_results, "_emit_finished", lambda *args: None)
     for name in ("assemble_tsr", "_handle_spec_failure", "continue_chain_after_test_gate"):
@@ -149,6 +178,7 @@ def open_cases_of(monkeypatch, rows, *, meta, judged=None, raised=False):
 def verdict_refusal_of(monkeypatch, rows, verdict, *, own_cycle=True):
     """What ``verdict_refusal`` answers for ``verdict`` over the case rows ``rows``."""
     monkeypatch.setattr(test_cycle, "scenario_only", lambda doc: own_cycle)
+    monkeypatch.setattr(test_cycle, "scenario_of", lambda doc: None)            # a TS of the document era
     monkeypatch.setattr(spec_results, "current_case_rows", lambda doc, parsed=None: ({"run_id": "r1"}, rows))
     return test_cycle.verdict_refusal({"doc_id": "ts", "type_code": "TS", "group_id": "flow"}, verdict)
 
@@ -180,7 +210,40 @@ def review_submission_route(monkeypatch, rows):
 
     monkeypatch.setattr(routes_review, "_review_provenance", recorded)
     monkeypatch.setattr(test_cycle, "scenario_only", lambda d: True)
+    monkeypatch.setattr(test_cycle, "scenario_of", lambda d: None)
     monkeypatch.setattr(spec_results, "current_case_rows", lambda d, parsed=None: ({"run_id": "r1"}, rows))
     monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_VERDICT_REFUSAL,
                         run_integration._case_verdict_refusal)
     return routes_review
+
+
+def scenario_on_cards(monkeypatch, showing):
+    """The scenario is shown on the cards ``showing`` (a list, or the exception reading the card lines raises) while
+    an attempt of the old path (its result a TSR) runs it."""
+    from flowgate.flow.card.documents import lines as card_lines  # noqa: PLC0415
+    from flowgate.flow.graph.store import run_store  # noqa: PLC0415
+
+    def nodes(flow_id, doc_id):
+        if isinstance(showing, Exception):
+            raise showing
+        return showing
+
+    monkeypatch.setattr(card_lines, "node_keys_showing", nodes)
+    monkeypatch.setattr(run_store, "active_run", lambda flow_id: {"run_id": "run"})
+    monkeypatch.setattr(run_store, "active_attempt_id", lambda run_id, key: "att")
+    monkeypatch.setattr(sa, "stage_plan", lambda attempt: {"instruction_type": "T", "result_type": "TSR"})
+
+
+def approval_admission(monkeypatch):
+    """``admit_on_approval`` for a test card's scenario; opening a report fails the test."""
+    from flowgate.ai.invoke import spec_execution  # noqa: PLC0415
+    from flowgate.delivery.verify.runs import service as runner  # noqa: PLC0415
+
+    def opened(*args, **kwargs):
+        raise AssertionError("no report for a test card's scenario")
+
+    monkeypatch.setattr(spec_execution, "_insert_run", lambda *args, **kwargs: {"run_id": "r1"})
+    monkeypatch.setattr(spec_execution.db_test_runs, "get_run", lambda run_id: None)
+    monkeypatch.setattr(spec_results, "writes_no_report", lambda doc: True)
+    monkeypatch.setattr(runner, "open_execution_tsr", opened)
+    return spec_execution.admit_on_approval

@@ -7,7 +7,7 @@
     :upload-title="uploadTitle"
     :hide-upload="uploadHidden"
     :data-doc="docId"
-    @upload="!uploadOff && documentIoUpload(docId, { context: { projectId, groupId }, card: card ?? null })"
+    @upload="!uploadOff && documentIoUpload(docId, { card: card ?? null })"
     @download="documentIoDownload(docId)"
   />
 </template>
@@ -16,13 +16,9 @@
 // The document is read for the buttons when the group draws it (the first time, after a re-selection or a
 // re-open, or another document), and again on its project events — a frame about the document or a refresh
 // of its Flow — and on a reconnect (L §2.15 re-check path). No polling of its own.
-// a work plan's [업로드] opens its window's [JSON 가져오기] (the coordinator decides, for every place
-// that draws this group); its tooltip is the plan window's own wording — 「JSON 가져오기」 or why the import is off.
 import { computed, getCurrentInstance, onScopeDispose, shallowRef, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import type { DocumentEditTarget } from '@/features/document'
 import { useProjectStore } from '@/features/project'
-import { workPlanWindowMessages } from '@/features/workPlanWindow/messages'
 import DocumentIoButtons from './DocumentIoButtons.vue'
 import {
   documentIoButtons,
@@ -30,7 +26,6 @@ import {
   documentIoDraw,
   documentIoInfo,
   documentIoInfoGeneration,
-  documentIoIsWorkPlan,
   documentIoRefresh,
   documentIoUpload,
 } from './documentIo'
@@ -59,17 +54,7 @@ const props = defineProps<{
 const view = computed(() => documentIoButtons(props.docId))
 const upload = computed(() => (props.uploadOff ? { ...view.value.upload, enabled: false, busy: false } : view.value.upload))
 
-const { t: gt } = useI18n({ useScope: 'global' })
-const { t: wt } = useI18n({ useScope: 'local', messages: workPlanWindowMessages, inheritLocale: true })
-/** A work plan's upload tooltip (no new wording: the plan window's and the group's own); null for any other document. */
-const uploadTitle = computed<string | null>(() => {
-  if (props.uploadOff) return props.uploadOff
-  if (!documentIoIsWorkPlan(props.docId)) return null
-  const reason = view.value.upload.reason
-  if (reason === 'locked' || reason === 'step_pending') return wt(`json.blocked.${reason}`)
-  if (reason === 'forbidden') return gt('gui.document_io.disabled.forbidden')
-  return wt('json.import')
-})
+const uploadTitle = computed<string | null>(() => props.uploadOff ?? null)
 
 watch([() => props.docId, documentIoInfoGeneration], ([docId]) => documentIoDraw(docId), { immediate: true })
 

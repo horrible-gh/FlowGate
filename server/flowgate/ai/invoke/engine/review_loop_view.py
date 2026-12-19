@@ -247,6 +247,27 @@ def _loop_count_exclusions(doc_ref: Optional[str]) -> set[int]:
         return set()
 
 
+def scenario_reworked(doc: Optional[dict]) -> Optional[bool]:
+    """A test card's scenario anchor is reworked through the scenario API, never in a new revision: its rework is
+    done once the scenario's change number moved past the one its latest rejection recorded
+    (``scenario_change_seq``). None: not an anchor (the revision rule)."""
+    import json
+
+    from flowgate.delivery.verify.repository import scenario_store
+
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is None:
+        return None
+    raw = (doc or {}).get("rejection_history")
+    try:
+        history = json.loads(raw) if isinstance(raw, str) else list(raw or [])
+    except (TypeError, ValueError):
+        history = []
+    marks = [item["scenario_change_seq"] for item in history
+             if isinstance(item, dict) and item.get("scenario_change_seq") is not None]
+    return bool(marks) and int(scenario["change_seq"]) > int(marks[-1])
+
+
 def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> bool:
     """Verify the just-finished hop, never progress left by an earlier round."""
     kind = bundle.get("last_hop_kind")
@@ -262,6 +283,9 @@ def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> boo
             # the writer's answer rework (a start in rework on a document no review rejected) read the
             # answers; a document it left unchanged is its answer too — done, never the same rework again
             return True
+        reworked = scenario_reworked(doc)
+        if reworked is not None:
+            return reworked
         latest = latest or (current[0] if current else {})
         expected_revision = int(
             latest.get("revision_no") or bundle.get("baseline_revision_no") or 0

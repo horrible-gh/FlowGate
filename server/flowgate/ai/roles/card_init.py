@@ -1,4 +1,4 @@
-"""Card creation copy, WP precedence/redeploy, and one pending fill.
+"""Card creation copy and one pending fill.
 
 All writes share the caller's Flow guard. Account read failures are isolated by a
 savepoint so a failed PostgreSQL SELECT cannot poison the draft transaction.
@@ -7,7 +7,7 @@ A new card of a kind with a review count (``review_count``) also copies the crea
 settings), else the AI role group's default review count once, in the same creation transaction: the card's
 document-type row, else the common row, else 0 — stored explicitly, 0 included, set by the card's creator (a log line tells the level it came
 from; no extra stored field, so a card's stored settings keep their shape). A value already stored before the copy
-(a WP plan step's explicit count, also 0, or a row that does not parse) is kept. Pending initialization never reads
+(also 0, or a row that does not parse) is kept. Pending initialization never reads
 the group, and a group change never touches existing cards.
 Run time and count values are the exception to "no extra stored field": they are copied with source ``default``
 (migrations 236, 237).
@@ -18,7 +18,7 @@ their place behind the group values.
 """
 import logging
 from flowgate.ai.roles import availability, role_store
-from flowgate.ai.roles.account import valid_value, same_value
+from flowgate.ai.roles.account import valid_value
 from flowgate.ai.roles.resolve import applicable_roles
 from flowgate.flow.card.settings import fields, repository
 from flowgate.ai.roles.role_reads import (
@@ -36,7 +36,7 @@ def _require_guard(flow_id):
         raise RuntimeError("card role writes require their Flow guard transaction")
 
 
-def _read_account(user_id, flow_id, node_key, wp=False):
+def _read_account(user_id, flow_id, node_key):
     if user_id is None:
         return None
     store = get_store()
@@ -48,8 +48,6 @@ def _read_account(user_id, flow_id, node_key, wp=False):
         except Exception:
             store._execute("ROLLBACK TO SAVEPOINT fg_role_acc_read")
             store._execute("RELEASE SAVEPOINT fg_role_acc_read")
-            if wp:
-                log.warning("ACCOUNT_READ_FAILED_ON_WP_DEPLOY flow_id=%s node_key=%s", flow_id, node_key)
             return None
         store._execute("RELEASE SAVEPOINT fg_role_acc_read")
         return account
@@ -105,7 +103,7 @@ def copy_review_count(flow_id, node_key, kind, actor, own_review, nearest):
     if fields.field_of(kind, REVIEW_COUNT) is None or not repository.available():
         return False
     if repository.stored(flow_id, node_key, REVIEW_COUNT) is not repository.ABSENT:
-        return False                     # the WP plan's value (0 included) or an unreadable row stays as it is
+        return False                     # the stored value (0 included) or an unreadable row stays as it is
     mine = own_review(actor)
     if mine is not None:
         count = nearest(mine, card_review_count_choices())
@@ -133,38 +131,17 @@ def slot_from_account(value, source="creation_copy", actor=None, role=None):
     return role_store.RoleSlot(role, value, source, actor, role_store._now())
 
 
-def wp_plan_roles(settings):
-    values = dict(settings)
-    return {role: values[name] for name, role in
-            (("instruction_ai", "instruction"), ("run_ai", "execution"), ("review_ai", "review"))
-            if isinstance(values.get(name), str) and values[name].strip()}
-
-
 def initialize_new_card(flow_id, node_key, kind, creator_id, own_review, nearest):
-    return _initialize(flow_id, node_key, kind, creator_id, {}, False, own_review, nearest)
-
-
-def initialize_wp_card(flow_id, node_key, kind, deployer_id, plan_roles, own_review, nearest):
-    return _initialize(flow_id, node_key, kind, deployer_id, plan_roles, True, own_review, nearest)
-
-
-def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp, own_review, nearest):
     if not role_store.available() or not applicable_roles(kind):
         return "NO_CHANGE"
     _require_guard(flow_id)
     roles = applicable_roles(kind)
     copy_review_count(flow_id, node_key, kind, creator_id, own_review, nearest)
-    group = _read_group(flow_id, node_key, creator_id) if any(r not in plan_roles for r in roles) else {}
-    acc = _read_account(creator_id, flow_id, node_key, wp) if any(
-        r not in plan_roles and r not in group for r in roles) else None
+    group = _read_group(flow_id, node_key, creator_id)
+    acc = _read_account(creator_id, flow_id, node_key) if any(r not in group for r in roles) else None
     for role in roles:
-        if role in plan_roles:
-            pid = plan_roles[role]
-            value = role_store.RoleValue("assigned", pid, availability.display_name(pid))
-            slot = role_store.RoleSlot(role, value, "wp_plan", creator_id, role_store._now())
-        else:
-            value = group[role] if role in group else (acc.values.get(role) if acc else None)
-            slot = slot_from_account(value, "creation_copy", creator_id, role)
+        value = group[role] if role in group else (acc.values.get(role) if acc else None)
+        slot = slot_from_account(value, "creation_copy", creator_id, role)
         if slot:
             role_store.write_slot(flow_id, node_key, slot)
     state = "initialized" if all(r in role_store.slots(flow_id, node_key) for r in roles) else "pending_init"
@@ -174,12 +151,15 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp, own_review,
 
 
 def copy_run_times(flow_id, user_id, nodes, own_defaults):
-    """The creator's own run time and count defaults on each new card (source ``default``); a value already stored
-    stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
+    """The creator's own run time and count defaults on each new card (source ``default``), and on a work / test card
+    their own review exhaustion default (``fields.EXHAUSTED_DEFAULT_NAME``) when it is not the kind's system one; a value already
+    stored stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
     mine = None
     for node in nodes:
-        names = fields.source_fields(fields.card_kind(node.get("node_type"), node.get("doc_type")))
-        if not names:
+        kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
+        names = fields.source_fields(kind)
+        exhausted = fields.EXHAUSTED_DEFAULT_NAME.get(kind)
+        if not names and not exhausted:
             continue
         if mine is None:
             mine = own_defaults(user_id)
@@ -190,6 +170,10 @@ def copy_run_times(flow_id, user_id, nodes, own_defaults):
             if name not in stored:
                 changed = repository.put(flow_id, key, name, mine[fields.default_name(name)], user_id,
                                          source=repository.DEFAULT) or changed
+        # only a value other than the kind's system one is stored: no stored value already runs with that
+        value = mine.get(exhausted) if exhausted else None
+        if value and value != fields.after_exhausted_default(kind) and "after_review_exhausted" not in stored:
+            changed = repository.put(flow_id, key, "after_review_exhausted", value, user_id) or changed
         if changed:
             repository.bump_version(flow_id, key)
 
@@ -214,53 +198,6 @@ def cards_created(group, user_id, nodes, own_defaults, own_review, nearest):
         initialize_new_card(group["group_id"], node["node_key"],
                             fields.card_kind(node.get("node_type"), node.get("doc_type")), user_id,
                             own_review, nearest)
-
-
-def _redeploy(flow_id, node_key, kind, plan_roles):
-    roles = applicable_roles(kind)
-    slots = role_store.slots(flow_id, node_key)
-    puts, removes = {}, []
-    marked = set(slots)
-    for role in roles:
-        old = slots.get(role)
-        if role in plan_roles:
-            if old is None or old.source != "wp_plan" or not same_value(old.value, role_store.RoleValue("assigned", plan_roles[role])):
-                puts[role] = plan_roles[role]
-            marked.add(role)
-        elif old is not None and old.source == "wp_plan":
-            removes.append(role)
-            marked.discard(role)
-    init = role_store.card_init(flow_id, node_key)
-    initialize = bool(roles) and all(r in marked for r in roles) and (init is None or init.state == "pending_init")
-    return puts, removes, initialize, init
-
-
-def redeploy_role_changes(flow_id, node_key, kind, plan_roles):
-    if not role_store.available() or not applicable_roles(kind):
-        return False
-    puts, removes, initialize, _ = _redeploy(flow_id, node_key, kind, plan_roles)
-    return bool(puts or removes or initialize)
-
-
-def apply_wp_redeploy_roles(flow_id, node_key, kind, deployer_id, plan_roles):
-    if not role_store.available() or not applicable_roles(kind):
-        return "NO_CHANGE"
-    _require_guard(flow_id)
-    puts, removes, initialize, init = _redeploy(flow_id, node_key, kind, plan_roles)
-    for role, pid in puts.items():
-        value = role_store.RoleValue("assigned", pid, availability.display_name(pid))
-        role_store.write_slot(flow_id, node_key, role_store.RoleSlot(role, value, "wp_plan", deployer_id, role_store._now()))
-    for role in removes:
-        role_store.remove_wp_plan_slot(flow_id, node_key, role)
-    if initialize:
-        if init is None:
-            role_store.create_card_init(flow_id, node_key, "initialized", None)
-        else:
-            role_store.mark_initialized(flow_id, node_key)
-    if puts or removes or initialize:
-        repository.bump_version(flow_id, node_key)
-        return "CHANGED"
-    return "NO_CHANGE"
 
 
 def initialize_pending_card(flow_id, node_key, kind):

@@ -1,0 +1,203 @@
+"""Test card scenario API (F198-4 design 5.1): the API alone secures, registers, runs, reviews and runs again;
+who may call it; and every route answering."""
+import pytest
+
+from flowgate.delivery.verify.repository import scenario_store, ts_runs
+from flowgate.flow.card.scenario import service
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.project.repository import groups
+from testkit import seed
+from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
+from testkit.seed import flow_card, tokens
+
+CODE = {"check_method": "code", "run_command": "pytest -q tests/test_a.py", "expected": "exit 0"}
+MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
+
+
+def _case(label, definition, **more):
+    return {"case_label": label, "title": label, **definition, **more}
+
+
+@pytest.fixture
+def flow(card_flow):
+    return card_flow
+
+
+@pytest.fixture
+def card(flow, admin_user):
+    return flow_card.test_card(flow, admin_user)
+
+
+@pytest.fixture
+def scenario(flow, card, admin_user):
+    row, made = service.ensure_scenario(flow["group_id"], card["node_key"], by=admin_user["user_id"])
+    assert made
+    return row
+
+
+@pytest.fixture
+def outsider_client(api_client, store):
+    return api_client(seed.users.create_user())
+
+
+def test_the_api_alone_secures_registers_runs_reviews_and_runs_again(flow, card, admin_user, api_client):
+    client = api_client(admin_user)
+    made = client.post(f"/api/v1/flows/{flow['group_id']}/nodes/{card['node_key']}/test-scenario", json={})
+    assert made.status_code == 201, made.text
+    scenario_id = made.json()["scenario"]["scenario_id"]
+    again = client.post(f"/api/v1/flows/{flow['group_id']}/nodes/{card['node_key']}/test-scenario", json={})
+    assert again.status_code == 200 and again.json()["scenario"]["scenario_id"] == scenario_id
+
+    added = client.post(f"/api/v1/test-scenarios/{scenario_id}/cases",
+                        json={"cases": [_case("TC-001", MANUAL), _case("TC-002", CODE)]})
+    assert added.status_code == 201, added.text
+    manual_id, code_id = (case["case_id"] for case in added.json()["cases"])
+
+    started = client.post(f"/api/v1/test-cases/{manual_id}/runs", json={}, headers={"Idempotency-Key": "k-1"})
+    assert started.status_code == 202, started.text
+    first = started.json()["runs"][0]["exec_id"]
+    replay = client.post(f"/api/v1/test-cases/{manual_id}/runs", json={}, headers={"Idempotency-Key": "k-1"})
+    assert replay.json()["runs"][0]["exec_id"] == first
+    recorded = client.post(f"/api/v1/test-case-runs/{first}/result",
+                           json={"state": "done", "outcome": "pass", "actual": "a list"})
+    assert recorded.status_code == 200, recorded.text
+
+    code_run = client.post(f"/api/v1/test-cases/{code_id}/runs", json={}).json()["runs"][0]["exec_id"]
+    refused = client.post(f"/api/v1/test-case-runs/{code_run}/result", json={"state": "done", "outcome": "pass"})
+    assert refused.status_code == 409 and refused.json()["error"] == service.CODE_CASE_SERVER_ONLY
+    assert client.post(f"/api/v1/test-case-runs/{code_run}/cancel").json()["run"]["state"] == "cancelled"
+
+    reviewed = client.post(f"/api/v1/test-scenarios/{scenario_id}/reviews", json={"results": [
+        {"case_id": manual_id, "exec_id": first, "verdict": "pass"},
+        {"case_id": code_id, "exec_id": None, "verdict": "fail", "note": "the code case did not run"}]})
+    assert reviewed.status_code == 200, reviewed.text
+    view = {case["case_id"]: case["current"] for case in
+            client.get(f"/api/v1/test-scenarios/{scenario_id}").json()["cases"]}
+    assert view[manual_id]["review_result"] == "pass" and view[code_id]["review_result"] == "fail_no_run"
+
+    rerun = client.post(f"/api/v1/test-cases/{manual_id}/runs", json={})
+    assert rerun.status_code == 202, rerun.text
+    second = rerun.json()["runs"][0]["exec_id"]
+    view = {case["case_id"]: case["current"] for case in
+            client.get(f"/api/v1/test-scenarios/{scenario_id}").json()["cases"]}
+    assert second != first and view[manual_id]["exec_id"] == second
+    assert view[manual_id]["review_result"] == "waiting"
+    history = client.get(f"/api/v1/test-cases/{manual_id}/reviews").json()["reviews"]
+    assert [(row["exec_id"], row["verdict"]) for row in history] == [(first, "pass")]
+    assert [run["exec_id"] for run in client.get(f"/api/v1/test-cases/{manual_id}/runs").json()["runs"]] == [
+        first, second]
+
+
+def test_a_review_token_reads_and_reviews_but_writes_no_case(scenario, admin_user, api_client, outsider_client):
+    anchor = documents.get_by_id(scenario["anchor_doc_id"])
+    review = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="review")["raw_token"])
+
+    assert review.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}").status_code == 200
+    written = review.post(f"/api/v1/test-scenarios/{scenario['scenario_id']}/cases",
+                          json={"cases": [_case("TC-001", MANUAL)]})
+    assert written.status_code == 403 and written.json()["error"] == "scenario_scope_forbidden"
+    assert review.post(f"/api/v1/flows/{scenario['flow_id']}/nodes/{scenario['node_key']}/test-scenario",
+                       json={}).status_code == 403
+    assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}").status_code == 403
+    assert review.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 200
+    assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 403
+
+
+def test_broken_text_from_a_card_token_is_refused_before_anything_is_stored(scenario, admin_user, api_client):
+    anchor = documents.get_by_id(scenario["anchor_doc_id"])
+    worker = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="test_run")["raw_token"])
+
+    sent = worker.post(f"/api/v1/test-scenarios/{scenario['scenario_id']}/cases",
+                       json={"cases": [_case("TC-001", MANUAL, title="???? ??? ????")]})
+
+    assert sent.status_code == 422 and sent.json()["error"] == "encoding_corrupted", sent.text
+    assert scenario_store.list_cases(scenario["scenario_id"]) == []
+
+
+def test_cases_are_read_changed_ordered_removed_and_keep_evidence_through_the_api(scenario, admin_user, api_client):
+    client = api_client(admin_user)
+    scenario_id = scenario["scenario_id"]
+    card = client.get(f"/api/v1/flows/{scenario['flow_id']}/nodes/{scenario['node_key']}/test-scenario")
+    assert card.status_code == 200 and card.json()["scenario"]["scenario_id"] == scenario_id
+    added = client.post(f"/api/v1/test-scenarios/{scenario_id}/cases",
+                        json={"cases": [_case("TC-001", MANUAL), _case("TC-002", MANUAL)]})
+    assert added.status_code == 201, added.text
+    first, second = (case["case_id"] for case in added.json()["cases"])
+
+    changed = client.patch(f"/api/v1/test-cases/{first}", json={"expected": "two rows",
+                                                                 "expected_definition_version": 1})
+    assert changed.status_code == 200 and changed.json()["case"]["definition_version"] == 2, changed.text
+    versions = client.get(f"/api/v1/test-cases/{first}/versions")
+    assert [row["definition_version"] for row in versions.json()["versions"]] == [1, 2]
+    ordered = client.post(f"/api/v1/test-scenarios/{scenario_id}/order", json={"case_ids": [second, first]})
+    assert [case["case_id"] for case in ordered.json()["cases"]] == [second, first]
+    opened = client.get(f"/api/v1/test-scenarios/{scenario_id}/open-cases")
+    assert opened.status_code == 200 and {item["case_id"] for item in opened.json()["open_cases"]} == {first, second}
+
+    started = client.post(f"/api/v1/test-scenarios/{scenario_id}/runs", json={"open_cases": True})
+    assert started.status_code == 202 and len(started.json()["runs"]) == 2, started.text
+    exec_id = next(run["exec_id"] for run in started.json()["runs"] if run["case_id"] == first)
+    sent = client.post(f"/api/v1/test-case-runs/{exec_id}/evidence", data={"kind": "screenshot"},
+                       files={"file": ("page.txt", b"two rows shown\n", "text/plain")})
+    assert sent.status_code == 201, sent.text
+    evidence_id = sent.json()["evidence"]["evidence_id"]
+    listed = client.get(f"/api/v1/test-case-runs/{exec_id}/evidence")
+    assert [row["evidence_id"] for row in listed.json()["evidence"]] == [evidence_id]
+    by_case = client.get(f"/api/v1/test-cases/{first}/evidence")
+    assert by_case.json()["runs"][0]["evidence"][0]["evidence_id"] == evidence_id
+    downloaded = client.get(f"/api/v1/test-case-evidence/{evidence_id}/download")
+    assert downloaded.status_code == 200 and downloaded.content == b"two rows shown\n"
+    preview = client.get(f"/api/v1/test-case-evidence/{evidence_id}/preview")
+    assert preview.json()["text"] == "two rows shown"
+    asked = client.post(f"/api/v1/test-case-evidence/{evidence_id}/delete-request")
+    assert asked.status_code == 200 and asked.json()["evidence"]["state"] == "delete_requested"
+
+    remark = client.post(f"/api/v1/test-cases/{first}/remarks", json={"text": "the list is unclear"})
+    assert remark.status_code == 201, remark.text
+    remark_id = remark.json()["remark"]["remark_id"]
+    assert [row["remark_id"] for row in client.get(f"/api/v1/test-cases/{first}/remarks").json()["remarks"]] == [
+        remark_id]
+    resolved = client.patch(f"/api/v1/test-case-remarks/{remark_id}", json={"state": "resolved"})
+    assert resolved.status_code == 200 and resolved.json()["remark"]["state"] == "resolved"
+
+    shown = client.get(f"/api/v1/test-cases/{second}")
+    assert shown.status_code == 200 and shown.json()["current"]["run_state"] == "running"
+    busy = client.post(f"/api/v1/test-cases/{second}/remove")
+    assert busy.status_code == 409 and busy.json()["error"] == service.RUN_IN_PROGRESS
+    other = next(run["exec_id"] for run in started.json()["runs"] if run["case_id"] == second)
+    assert client.post(f"/api/v1/test-case-runs/{other}/cancel").status_code == 200
+    removed = client.post(f"/api/v1/test-cases/{second}/remove")
+    assert removed.status_code == 200 and removed.json()["case"]["state"] == "removed"
+    approvals = client.get(f"/api/v1/test-scenarios/{scenario_id}/approvals")
+    assert approvals.status_code == 200 and approvals.json()["approvals"] == []
+    assert [case["case_id"] for case in scenario_store.list_cases(scenario_id)] == [first]
+    listed = client.get(f"/api/v1/test-scenarios/{scenario_id}/removed-cases")     # in no approval snapshot
+    assert listed.status_code == 200, listed.text
+    assert [(case["case_id"], case["state"]) for case in listed.json()["cases"]] == [(second, "removed")]
+    assert client.get(f"/api/v1/test-scenarios/{scenario_id}").json()["removed_case_count"] == 1
+
+
+def test_an_open_cases_start_by_someone_without_permission_is_refused_before_anything_is_read(
+        scenario, admin_user, outsider_client):
+    code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")
+    actor = {"kind": "human", "user_id": admin_user["user_id"], "name": "tester", "is_admin": True}
+    run, = service.start_runs(scenario, [code["case_id"]], actor)
+    ts_runs.mark_orphaned_running()                 # the engine job is over, its run not closed yet
+
+    refused = outsider_client.post(f"/api/v1/test-scenarios/{scenario['scenario_id']}/runs",
+                                   json={"open_cases": True})
+
+    assert refused.status_code == 403, refused.text
+    assert scenario_store.get_run(run["exec_id"])["state"] == "running"
+
+
+def test_a_card_token_writes_no_remark_on_an_archived_flow(scenario, admin_user, api_client):
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    anchor = documents.get_by_id(scenario["anchor_doc_id"])
+    worker = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="test_run")["raw_token"])
+    groups.set_archive(scenario["flow_id"], True, admin_user["user_id"])
+
+    sent = worker.post(f"/api/v1/test-cases/{case['case_id']}/remarks", json={"text": "the list is unclear"})
+
+    assert sent.status_code == 409 and "flow_archived" in sent.text, sent.text
+    assert worker.get(f"/api/v1/test-cases/{case['case_id']}/remarks").json()["remarks"] == []

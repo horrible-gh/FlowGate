@@ -6,7 +6,8 @@
 //
 // These are the values written into a new card when it is created: my value (`values`, null = not set), else the system
 // value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds (the four times only).
-// The three counts (verify_max_runs, restart, review_count) take `choices` instead.
+// The three counts (verify_max_runs, restart, review_count) take `choices` instead. The two review exhaustion choices
+// (after_review_exhausted_run / _test: continue | stop) are strings, kept apart in `exhausted`.
 import { ref, type Ref } from 'vue'
 
 export type CardRunDefaultsField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec' | 'code_case_timeout_sec'
@@ -43,6 +44,24 @@ export const CARD_RUN_COUNT_SYSTEM_DEFAULTS: Readonly<Record<CardRunCountField, 
   review_count: 1,
 }
 
+/** What a new work / test card does when its review count runs out (copied to the card's `after_review_exhausted`). */
+export type CardRunExhaustedField = 'after_review_exhausted_run' | 'after_review_exhausted_test'
+export const CARD_RUN_EXHAUSTED_FIELDS: readonly CardRunExhaustedField[] = ['after_review_exhausted_run', 'after_review_exhausted_test']
+export type CardRunExhaustedValue = 'continue' | 'stop'
+export const CARD_RUN_EXHAUSTED_CHOICES: readonly CardRunExhaustedValue[] = ['continue', 'stop']
+/** The system values (used only while the server sends none): a work card goes on, a test card stops. */
+export const CARD_RUN_EXHAUSTED_SYSTEM_DEFAULTS: Readonly<Record<CardRunExhaustedField, CardRunExhaustedValue>> = {
+  after_review_exhausted_run: 'continue',
+  after_review_exhausted_test: 'stop',
+}
+
+/** The two review exhaustion choices: mine (null = not set), the system's and the one a new card gets. */
+export interface MyCardRunExhausted {
+  values: Record<CardRunExhaustedField, CardRunExhaustedValue | null>
+  system: Record<CardRunExhaustedField, CardRunExhaustedValue>
+  effective: Record<CardRunExhaustedField, CardRunExhaustedValue>
+}
+
 /** The body of GET/PATCH /me/card-run-defaults. */
 export interface MyCardRunDefaults {
   values: Record<CardRunDefaultsKey, number | null>
@@ -52,10 +71,27 @@ export interface MyCardRunDefaults {
   choices: Record<CardRunCountField, readonly number[]>
   /** The server sent the three counts (an older one sends the times only): the count rows can draw. */
   counts: boolean
+  /** The review exhaustion choices, or null when the server sends none (an older one): their rows do not draw. */
+  exhausted: MyCardRunExhausted | null
   clamped?: boolean
 }
 
-export type MyCardRunDefaultsPatch = Partial<Record<CardRunDefaultsKey, number | null>>
+export type MyCardRunDefaultsPatch = Partial<Record<CardRunDefaultsKey, number | null>> & Partial<Record<CardRunExhaustedField, CardRunExhaustedValue | null>>
+
+const isExhaustedValue = (value: unknown): value is CardRunExhaustedValue => (CARD_RUN_EXHAUSTED_CHOICES as readonly unknown[]).includes(value)
+export const isCardRunExhaustedField = (field: string): field is CardRunExhaustedField => (CARD_RUN_EXHAUSTED_FIELDS as readonly string[]).includes(field)
+
+function toExhausted(values: Record<string, unknown>, system: Record<string, unknown>, effective: Record<string, unknown>): MyCardRunExhausted | null {
+  if (!CARD_RUN_EXHAUSTED_FIELDS.every((field) => isExhaustedValue(system[field]) && isExhaustedValue(effective[field]))) return null
+  const out: MyCardRunExhausted = { values: {} as MyCardRunExhausted['values'], system: {} as MyCardRunExhausted['system'], effective: {} as MyCardRunExhausted['effective'] }
+  for (const field of CARD_RUN_EXHAUSTED_FIELDS) {
+    const mine = values[field]
+    out.system[field] = system[field] as CardRunExhaustedValue
+    out.effective[field] = effective[field] as CardRunExhaustedValue
+    out.values[field] = isExhaustedValue(mine) ? mine : null
+  }
+  return out
+}
 
 const isSeconds = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 const record = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null)
@@ -78,6 +114,7 @@ export function toMyCardRunDefaults(raw: unknown): MyCardRunDefaults | null {
     values: {} as MyCardRunDefaults['values'], system: {} as MyCardRunDefaults['system'], effective: {} as MyCardRunDefaults['effective'],
     ranges: {} as MyCardRunDefaults['ranges'], choices: {} as MyCardRunDefaults['choices'],
     counts: CARD_RUN_COUNT_FIELDS.every((field) => isSeconds(system[field]) && isSeconds(effective[field])),
+    exhausted: toExhausted(values, system, effective),
   }
   for (const field of CARD_RUN_COUNT_FIELDS) {
     const mine = values[field]
@@ -129,8 +166,10 @@ export interface MyCardRunDefaultsControl {
   load: () => Promise<void>
   /** My value for one field (a time in seconds, or a count); a value equal to the system one is saved as "not set" (null). */
   set: (field: CardRunDefaultsKey, value: number) => void
+  /** My review exhaustion choice for new work / test cards; the system's one is saved as "not set" (null). */
+  setExhausted: (field: CardRunExhaustedField, value: CardRunExhaustedValue) => void
   /** Back to "not set": the system value applies again. */
-  reset: (field: CardRunDefaultsKey) => void
+  reset: (field: CardRunDefaultsKey | CardRunExhaustedField) => void
   /** Call from onBeforeUnmount: answers that arrive later are ignored. */
   dispose: () => void
 }
@@ -200,11 +239,30 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
     void save({ [field]: mine }, shownWith(p, field, mine))
   }
 
-  function reset(field: CardRunDefaultsKey): void {
+  function shownExhausted(p: MyCardRunDefaults, ex: MyCardRunExhausted, field: CardRunExhaustedField, mine: CardRunExhaustedValue | null): MyCardRunDefaults {
+    return { ...p, exhausted: { ...ex, values: { ...ex.values, [field]: mine }, effective: { ...ex.effective, [field]: mine ?? ex.system[field] } } }
+  }
+
+  function setExhausted(field: CardRunExhaustedField, value: CardRunExhaustedValue): void {
     const p = prefs.value
-    if (!p || saving.value || p.values[field] === null) return
+    const ex = p?.exhausted
+    if (!p || !ex || saving.value || !isExhaustedValue(value)) return
+    const mine = value === ex.system[field] ? null : value
+    if (mine === ex.values[field]) return
+    void save({ [field]: mine }, shownExhausted(p, ex, field, mine))
+  }
+
+  function reset(field: CardRunDefaultsKey | CardRunExhaustedField): void {
+    const p = prefs.value
+    if (!p || saving.value) return
+    if (isCardRunExhaustedField(field)) {
+      if (!p.exhausted || p.exhausted.values[field] === null) return
+      void save({ [field]: null }, shownExhausted(p, p.exhausted, field, null))
+      return
+    }
+    if (p.values[field] === null) return
     void save({ [field]: null }, shownWith(p, field, null))
   }
 
-  return { prefs, state, saving, load, set, reset, dispose: () => { disposed = true } }
+  return { prefs, state, saving, load, set, setExhausted, reset, dispose: () => { disposed = true } }
 }
