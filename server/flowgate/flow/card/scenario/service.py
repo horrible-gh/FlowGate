@@ -461,6 +461,8 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
             state["run_state"] = RERUN if older else NOT_RUN
             state["rerun_reason"] = RERUN_DEFINITION if older else None
             state["previous_run"] = older[-1] if older else None
+            if older and review is None:
+                state["previous_review"] = current_review(case, older[-1], reviews)
             state["review_result"] = REVIEW_FAIL_NO_RUN if review else REVIEW_NONE
         elif run["state"] == "running":
             state["run_state"] = "running"

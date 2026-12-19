@@ -203,11 +203,18 @@ def test_a_definition_change_needs_a_new_run_and_a_new_review(scenario, actor):
     assert changed["definition_version"] == 2
     state = service.case_states(scenario, [changed])[manual["case_id"]]
     assert (state["run_state"], state["rerun_reason"]) == (service.RERUN, service.RERUN_DEFINITION)
+    assert state["previous_run"]["exec_id"] == run["exec_id"] and state["review"] is None
+    assert (state["previous_review"]["exec_id"], state["previous_review"]["verdict"]) == (run["exec_id"], "pass")
     with pytest.raises(service.HTTPException) as refused:
         service.record_reviews(scenario, [{"case_id": manual["case_id"], "exec_id": run["exec_id"],
                                            "verdict": "pass"}], reviewer_kind="ai", reviewer_name="reviewer")
     assert refused.value.detail["error"] == service.STALE_RUN
     assert len(scenario_store.list_reviews(manual["case_id"])) == 1
+
+    service.record_reviews(scenario, [{"case_id": manual["case_id"], "verdict": "fail", "note": "not run"}],
+                           reviewer_kind="ai", reviewer_name="reviewer")
+    state = service.case_states(scenario, [changed])[manual["case_id"]]
+    assert state["review_result"] == service.REVIEW_FAIL_NO_RUN and state["previous_review"] is None
 
 
 def test_a_stale_reason_of_a_case_basis_is_its_definition_version():
