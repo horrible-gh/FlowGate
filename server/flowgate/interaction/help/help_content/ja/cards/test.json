@@ -1,53 +1,65 @@
 {
   "locale": "ja",
-  "title": "テストカードの実行と結果記録",
-  "summary": "テストカードのアクション一覧、ケースの書き方、結果が記録される経路、TSカード設定",
-  "purpose": "人(画面ボタン)・チャットAI・カードAIが同じアクション一覧でテストカードを実行し結果を残します。",
+  "title": "テストカード: カードシナリオAPI",
+  "summary": "テストカードのケース・実行・結果・検収はカードシナリオAPIだけで扱います。順序: シナリオの確保 → ケース登録 → [シナリオ]ウィンドウで確認 → 実行",
+  "purpose": "人(画面)・チャットAI・カードAIが同じカードシナリオAPIでテストカードのケースを登録し、実行し、結果を残します。TS文書はシナリオの基準文書にすぎず、本文にケースを書きません。",
   "request": {
     "authorization": "Bearer {{token}}",
+    "order": [
+      {"step": "1. シナリオの確保", "route": ["{{route:scenario.secure}}", "{{route:scenario.card}}"], "how": "POSTはカードにシナリオがなければ基準TSとともに作り(201)、あればそのまま返します(200)。応答の `scenario.scenario_id` を以下の手順で使います。チャットが配置したTSカードは配置応答(cards/place)の `scenario_id` で確保済みで、カードAIのシナリオは実行段階が開くときにサーバーが確保します。カードAIのトークンはシナリオを確保できません。ただし、シナリオのないカードのシナリオ行に文書時代に書かれたTS(本文あり)があると、POSTは409 `scenario_document_written` で拒否します。この場合は人がサーバーの移行(migration)でそのTSをカードシナリオへ移してから、このAPIを使います。AIは確保を繰り返さず、Qで移行を依頼します。"},
+      {"step": "2. ケース登録", "route": "{{route:scenario.cases}}", "how": "`{cases: [...]}` で複数のケースを一度に登録します(下記 cases)。同じリクエストを再送するときは `Idempotency-Key` ヘッダーを付けます。修正は {{route:scenario.case.update}}(定義欄を変えるときは `expected_definition_version`)、削除は {{route:scenario.case.remove}}。"},
+      {"step": "3. [シナリオ]ウィンドウで確認", "route": "{{route:scenario.read}}", "how": "登録したケースはカードの[シナリオ]ウィンドウにすぐ表示されます。チャットはこの照会で登録結果を確かめ、ユーザーに[シナリオ]ウィンドウでケースを確認するよう伝えてから実行します。ケースごとに現在の実施(`run_state`)・結果(`review_result`)が付きます。"},
+      {"step": "4. 実行", "route": ["{{route:scenario.case.run}}", "{{route:scenario.runs}}"], "how": "ケース一つ、または `{case_ids}`・`{open_cases: true}` で複数を実行します。codeケースはサーバーが run_command を実行し、結果とoutput証跡を記録します(一つのシナリオでcode実行は同時に一つ)。manualケースは実行を開いてから直接確認し、証跡と結果を記録します。"}
+    ],
     "actions": [
-      {"action": "全体実行 (TSタブ [実行])", "route": "{{route:test.run_all}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "不可 (ケース単位のみ)"},
-      {"action": "ケースを1件実行 (ケース画面 [▶ 実行])", "route": "{{route:test.case_run}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "空の本文"},
-      {"action": "実行の取消 (TSタブ [取消])", "route": "{{route:test.cancel}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "不可"},
-      {"action": "ケース結果の記録 (人が確認するケース)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "`{doc_id, results: [{case_id, status, actual}]}`"},
-      {"action": "ケースの実施・結果を見る", "route": "{{route:test.case_review_list}}", "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可", "body": "ケースごとに `execution`(実施)・`review_result`(結果)・`review_note`・証跡"},
-      {"action": "ケース結果(合格・不合格)の記入 (レビューAI)", "route": "{{route:test.case_reviews}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "レビューAIのみ (レビューするTS)", "body": "`{results: [{case_id, result: \"pass\" | \"fail\", note}]}`。不合格は note 必須、合格は実施・実施しないのケースのみ"},
-      {"action": "総評の保存 (成績画面)", "route": "{{route:test.results}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "可", "body": "`{doc_id, results: [], overall_comment}`"},
-      {"action": "証跡の一覧・プレビュー・ダウンロード", "route": ["{{route:test.evidence.list}}", "{{route:test.evidence.preview}}", "{{route:test.evidence.download}}"], "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可", "body": "一覧の `cases.<case_id>.attempt` が今回の試行番号です。"},
-      {"action": "証跡のアップロード", "route": "{{route:test.evidence.upload}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "可", "body": "multipart `file`、`kind`(input · log · output)、`attempt`。ファイルごとに別々にアップロードし、返された `fg-attachment` リンクを使います。"},
-      {"action": "証跡の削除", "route": "{{route:test.evidence.delete}}", "permission": "project.document.update", "chat": "承認リクエストで", "card_ai": "自分のTSのみ", "body": "レポートで使われているファイルは409 `evidence_in_report`です。"},
-      {"action": "証跡の削除リクエスト", "route": "{{route:test.evidence.delete_request}}", "permission": "project.document.update(承認する人)", "chat": "すべてのモード", "card_ai": "不可", "body": "`{items: [{ts_doc_id, key}], note}`(items 1〜100、note 500文字以内)。人がチャットで承認すると、その人の権限で削除します。承認を待たずに作業を続け、回答にリクエストを書きます。"},
-      {"action": "備考の閲覧", "route": "{{route:test.remarks}}", "permission": "project.document.read", "chat": "すべてのモード", "card_ai": "可"},
-      {"action": "備考の追加・解決", "route": ["{{route:test.remark.add}}", "{{route:test.remark.update}}"], "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "可", "body": "追加 `{text, phase}`、解決 `{state: \"resolved\"}`"},
-      {"action": "試験アセットの閲覧・修正", "route": ["{{route:test.assets.read}}", "{{route:test.assets.write}}"], "permission": "project.run", "chat": "閲覧: すべてのモード / 修正: 編集モード", "card_ai": "不可"}
+      {"action": "カードシナリオの確保・照会", "route": ["{{route:scenario.secure}}", "{{route:scenario.card}}"], "permission": "project.document.update (照会は project.document.read)", "chat": "確保: 実行・編集モード / 照会: 全モード", "card_ai": "照会のみ"},
+      {"action": "シナリオとケースごとの現在状態", "route": "{{route:scenario.read}}", "permission": "project.document.read", "chat": "全モード", "card_ai": "可"},
+      {"action": "ケース登録", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "`{cases: [{case_label, title, required, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec}]}`"},
+      {"action": "ケースの修正・削除", "route": ["{{route:scenario.case.update}}", "{{route:scenario.case.remove}}"], "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)"},
+      {"action": "ケース一つを実行", "route": "{{route:scenario.case.run}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "空の本文"},
+      {"action": "複数ケースを実行", "route": "{{route:scenario.runs}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "`{case_ids: [...]}` または `{open_cases: true}`"},
+      {"action": "manualケースの結果記録", "route": "{{route:scenario.run.result}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分が開いた実行)", "body": "`{state: \"done\", outcome: \"pass\" | \"fail\", actual}` または `{state: \"skipped\", skip_reason}`。codeケースは拒否(`code_case_server_only`)"},
+      {"action": "実行の取消", "route": "{{route:scenario.run.cancel}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ"},
+      {"action": "終了前に残る必須ケース", "route": "{{route:scenario.open_cases}}", "permission": "project.document.read", "chat": "全モード", "card_ai": "可", "body": "セルフチェックと同じ判定です。"},
+      {"action": "証跡のアップロード", "route": "{{route:scenario.run.evidence}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AIのみ", "body": "multipart `file`、`kind`(input · log · output · screenshot · file · url · manual_note)"},
+      {"action": "証跡の一覧・プレビュー・ダウンロード", "route": ["{{route:scenario.run.evidence.list}}", "{{route:scenario.evidence.preview}}", "{{route:scenario.evidence.download}}"], "permission": "project.document.read", "chat": "全モード", "card_ai": "可"},
+      {"action": "証跡の削除依頼", "route": "{{route:scenario.evidence.delete_request}}", "permission": "project.document.update", "chat": "不可 (人のみ)", "card_ai": "不可"},
+      {"action": "ケース結果(合格・不合格)の記入", "route": "{{route:scenario.reviews}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "検収AIのみ (検収するカード)", "body": "`{results: [{case_id, exec_id, verdict: \"pass\" | \"fail\", note}]}`"},
+      {"action": "ケースごとの実行履歴", "route": "{{route:scenario.case.runs}}", "permission": "project.document.read", "chat": "全モード", "card_ai": "可", "body": "応答 `runs`: そのケースの実行記録(結果・証跡を含む)"},
+      {"action": "ケースごとの検収履歴", "route": "{{route:scenario.case.reviews}}", "permission": "project.document.read", "chat": "全モード", "card_ai": "可", "body": "応答 `reviews`: そのケースの検収結果の記録。実行記録は上の実行履歴で別に読みます"},
+      {"action": "備考の閲覧・追加", "route": ["{{route:scenario.case.remarks}}", "{{route:scenario.case.remark.add}}"], "permission": "閲覧 project.document.read / 追加 project.document.update", "chat": "閲覧: 全モード / 追加: 実行・編集モード", "card_ai": "追加は実行AIのみ"}
     ],
     "cases": {
-      "example": "---\ntest_contract_version: 2\n---\n# ログイン試験\n## 試験仕様\n### TC-001: 正しいパスワードでログインできる\n- procedure: ログイン画面でアカウントとパスワードを入力し [ログイン] を押す\n- expected: ダッシュボードに移動しユーザー名が表示される\n- check: code\n- run_command: node --test tests/login.test.mjs\n- timeout_sec: 300\n### TC-002: Escを押すと編集が取り消される\n- procedure: メッセージ編集中にEscを押す\n- expected: 編集前の内容に戻り編集画面が閉じる\n- check: manual\n- checker: ai",
-      "fields": {
-        "check": "必須。`code` = 実行AI(または人)がケース実行APIで run_command を実行し、終了コード0なら PASS / `manual` = 直接確認",
-        "checker": "manual のとき誰が確認するか: `ai`(省略時) · `human` · `external`",
-        "run_command": "code なら必須。実行ファイル1つ + 引数、リポジトリのルート。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
-        "timeout_sec": "code ケース自身の制限時間。60~1800秒。あればこの値、なければカードの verify_run_sec",
-        "required": "省略すると必須。必須ケースだけがセルフチェックと総合判定に入る"
+      "example": {
+        "cases": [
+          {"case_label": "TC-001", "title": "正しいパスワードでログインできる", "required": true, "check_method": "code", "procedure": "ログイン画面でアカウントとパスワードを入力し[ログイン]を押す", "expected": "ダッシュボードに移動しユーザー名が表示される", "run_command": "node --test tests/login.test.mjs", "timeout_sec": 300},
+          {"case_label": "TC-002", "title": "Escで編集が取り消される", "required": true, "check_method": "manual", "checker": "ai", "procedure": "メッセージ編集中にEscを押す", "expected": "編集前の内容に戻り編集欄が閉じる"}
+        ]
       },
-      "legacy": "旧語 `execution_mode: manual` は人による確認(`checker: human`)として保存されます。AIセルフチェックは `check: manual` だけを書くか `checker: ai` を書きます。"
+      "fields": {
+        "case_label": "必須。シナリオ内で一つだけの名前(例: TC-001)。削除したケースの名前も再利用しません",
+        "check_method": "必須。`code` = サーバーが run_command を実行し終了コード0なら合格 / `manual` = 直接確認",
+        "checker": "manualのとき誰が確認するか: `ai`(省略時) · `human` · `external`。human・externalケースは人が記録します",
+        "run_command": "codeなら必須。実行ファイル一つと引数、リポジトリのルート(または run_cwd)。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
+        "timeout_sec": "codeケース自身の制限時間。60〜1800秒。なければカードの verify_run_sec",
+        "required": "省略すると必須。必須ケースだけがセルフチェックに入ります"
+      }
     },
     "settings": {
-      "review_count": "レビュー回数。レビューAIが差し戻すと実行AIが修正し、もう一度レビューする。使い切ると自動承認して次のカードへ進む",
-      "restart": "セルフチェックが実行AIに戻す最大回数(-1 = 制限なし)。戻しはレビュー回数を使わない",
+      "review_count": "検収回数。検収AIが差し戻すと実行AIが直してから再び検収します。使い切ると自動承認して次のカードへ進みます",
+      "restart": "セルフチェックが実行AIに差し戻す最大回数(-1 = 無制限)。差し戻しは検収回数を使いません",
       "time_limit_sec": "実行AI一回全体の制限時間",
-      "verify_run_sec": "ケース1つを実行するときの制限時間(ケースに timeout_sec がないとき)"
+      "verify_run_sec": "ケース一つを実行するときの制限時間(ケースに timeout_sec がないとき)"
     }
   },
   "response": {
     "recording": [
-      {"case": "code", "by": "実行AI (または人)", "how": "ケース実行APIで直接、選んだ順に。サーバーは実施と証跡だけを記録し、自分で実行・再実行しない。結果を直接送ると拒否(`refused_results`)"},
-      {"case": "manual · ai", "by": "カードAI (または実行・編集モードのチャット)", "how": "証跡(output)のアップロード → {{route:test.results}}"},
-      {"case": "manual · human", "by": "人 (または人の指示を受けたチャット)", "how": "同じ {{route:test.results}}"}
+      {"case": "code", "by": "サーバー", "how": "実行AI(または人)が実行を開くとサーバーが実行し、結果・output証跡を記録します。結果を直接送ると拒否されます。"},
+      {"case": "manual · ai", "by": "実行AI (または実行・編集モードのチャット)", "how": "実行を開く → 直接確認 → 証跡アップロード → 結果記録"},
+      {"case": "manual · human / external", "by": "人", "how": "同じ順序で人が記録します。"}
     ],
-    "status": "記録値は `PASS` · `FAIL` · `BLOCKED` · `NOT_RUN`。ケースごとに二つの値で読みます。実施 `execution`: `not_run` 未実施 · `done` 実施 · `broken` 不良 · `skipped` 実施しない。結果 `review_result`: `not_run` 未実施 · `pass` 合格 · `fail` 不合格(レビューAIが書く)。最後まで動いたが失敗した code ケースは実施で、レビューAIが結果を不合格と書きます。総評に「全体PASS」と書いても結果としては記録されません。",
-    "evidence": "直接確認するケースをPASSとして残すには、今回の試行のoutput証跡が必要です。",
-    "verdict": "[合格] ボタンはありません。実行AIが終わるとセルフチェックが、必須ケースが今のソースですべて実施かを見て、そうでなければ実行AIに戻します(レビュー回数は使わない)。すべて実施ならシナリオがレビューへ進みます。成績書(TSR)は作りません。"
+    "status": "ケースごとに二つの欄で読みます。実施 `run_state`: `not_run` 未実施 · `running` 実行中 · `done` 実施 · `broken` 不良 · `skipped` 実施せず · `rerun_needed` 再実行が必要(定義かソースが変わった)。結果 `review_result`: `pass` 合格 · `fail` 不合格 · `fail_no_run` 実施なしで不合格 · `waiting` 検収待ち · `unreviewed` 未検収(検収AIが記入)。",
+    "verdict": "[合格]ボタンはありません。実行AIが終わるとセルフチェックが必須ケースが現在の定義・現在のソースですべて実施済みかを見て、そうでなければ実行AIに差し戻します(検収回数を使わない)。すべて実施済みならシナリオが検収に進みます。成績書(TSR)は作りません。"
   },
-  "errors": "権限は人を基準に判定します。チャットは呼び出した人として判定するため、その人に権限がなければチャットも403 `permission_denied` です。読み取りモードのチャットが書き込みアクションを呼ぶと403 `chat_read_mode_forbidden` です。code ケースの結果を直接送ると、その項目だけ `refused_results` で拒否され、残りは記録されます。"
+  "errors": "権限は人を基準に判定します。チャットは呼び出した人で判定するため、その人に権限がなければチャットも403 `permission_denied` です。読取モードのチャットが書き込みアクションを呼ぶと403 `chat_read_mode_forbidden` です。カードAIのトークンがシナリオを確保しようとすると403 `scenario_ensure_forbidden` です。テストカードのTS文書本文の書き込みと `/documents/{ts_id}/test-spec/...` の実行・結果・検収・証跡・備考の書き込みは、カードシナリオの有無にかかわらず409 `scenario_is_api_only` で拒否されます(呼び出し側の権限・トークン判定が先で、権限がなければこれまでどおり403です)。応答の `next_action` がすることです: `use_scenario_api` なら `scenario`・`cases`・`runs`・`reviews` を使い、`secure_scenario` なら `secure` で先にシナリオを確保し、`migrate_scenario`(`question_required: true`)ならシナリオ行に文書時代のTSがあり確保が拒否されるため、`migration` に示されたTSを人が移行してからシナリオAPIを使います。codeケースの結果を直接送ると409 `code_case_server_only` です。"
 }
