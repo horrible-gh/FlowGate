@@ -20,7 +20,8 @@ beforeEach(() => {
 const names = (w: VueWrapper) => w.findAll('[data-test="designer-inspector-body"] [data-test="inspector-slot"]').map((row) => row.get('[data-test="inspector-slot-name"]').text())
 const settingsPath = (nodeId: string) => `/api/v1/flows/${PLACED_FLOW}/nodes/${nodeId}/settings`
 
-const CARDS_WITH_INSTRUCTION = PLACED_CARDS.filter((entry) => entry.node.cardDocuments!.some((own) => own.slot === 'instruction'))
+// A current test card keeps its brief in the `brief` slot, not an `instruction` line (see placedCardLines.spec.ts).
+const CARDS_WITH_INSTRUCTION = PLACED_CARDS.filter((entry) => entry.node.docType !== 'TS' && entry.node.cardDocuments!.some((own) => own.slot === 'instruction'))
 
 describe('the instruction line follows the card settings', () => {
   // Every card with an instruction line, whatever its name (design cards call it the design instruction).

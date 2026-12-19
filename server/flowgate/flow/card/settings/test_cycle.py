@@ -18,6 +18,8 @@ import json
 import logging
 from typing import Optional
 
+from flowgate.shared.ai_run_ports import CASE_REVIEW_FAILED, CASE_REVIEWS_MISSING, CASE_RUN_STALE, NO_CASES
+
 _log = logging.getLogger(__name__)
 
 RESULT_TYPE = "TS"                      # the plan's result: the scenario itself
@@ -168,9 +170,6 @@ def _live_basis_id(doc: dict, record: Optional[dict]) -> Optional[str]:
     return judged.get("live_basis_id") or None
 
 
-NO_CASES = "scenario_no_cases"             # a scenario with no active case: never a result, never a pass
-
-
 def open_cases(doc: dict) -> list[dict]:
     """The self-check: the required cases not done (done or skipped) on the current source, in the
     scenario's order. A case done on another source counts as not done, and so does a done case whose source cannot
@@ -205,10 +204,7 @@ def open_cases(doc: dict) -> list[dict]:
     return out
 
 
-# ── the review AI's verdict comes after a result for every case ──
-CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
-CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
-CASE_RUN_STALE = "case_run_stale"                  # a pass verdict over a required case that needs a new run
+# ── the review AI's verdict comes after a result for every case (codes: ``ai_run_ports``) ──
 _JUDGED = ("pass", "fail")
 _SCENARIO_JUDGED = ("pass", "fail", "fail_no_run")
 

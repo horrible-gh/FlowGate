@@ -435,11 +435,11 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
     # case-reviews before its verdict; a pass / issues verdict with a case left without one is
     # refused here, before the dry-run gate, so a dry-run answers what the real submission would.
     # A hold is never refused. An unreadable check refuses too: the card never moves on a
-    # verdict whose case results could not be confirmed (``test_cycle.verdict_refusal``).
+    # verdict whose case results could not be confirmed (``test_cycle.verdict_refusal``, through ``ai_run_ports``).
     if str(doc.get("type_code") or "").upper() == "TS" and verdict in ("pass", "issues"):
-        from flowgate.flow.card.settings import test_cycle
+        from flowgate.shared import ai_run_ports
         try:
-            _case_refusal = test_cycle.verdict_refusal(doc, verdict)
+            _case_refusal = ai_run_ports.case_verdict_refusal(doc, verdict)
         except Exception:  # noqa: BLE001 — not confirmed: refused, the reviewer submits again
             import logging
             logging.getLogger(__name__).warning("case results not read for the review of %s", doc_id, exc_info=True)
@@ -449,17 +449,17 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             _case_body = (" {\"results\": [{\"case_id\", \"exec_id\", \"verdict\", \"note\"}]}"
                           if _case_refusal.get("reviews") else " {\"results\": [{\"case_id\", \"result\", \"note\"}]}")
             _case_messages = {
-                test_cycle.CASE_REVIEWS_MISSING: (
+                ai_run_ports.CASE_REVIEWS_MISSING: (
                     "Write a result (pass / fail) for every case before the verdict: POST " + _case_url
                     + _case_body + ". Cases without a result: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])),
-                test_cycle.NO_CASES: (
+                ai_run_ports.NO_CASES: (
                     "A pass verdict cannot stand over a scenario with no active case. Submit issues: the execution "
                     "AI registers and runs the cases."),
-                test_cycle.CASE_RUN_STALE: (
+                ai_run_ports.CASE_RUN_STALE: (
                     "A pass verdict cannot stand over a required case that needs a new run: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"]) + ". Submit issues."),
-                test_cycle.CASE_REVIEW_FAILED: (
+                ai_run_ports.CASE_REVIEW_FAILED: (
                     "A pass verdict cannot stand over a required case whose result is fail: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])
                     + ". Submit issues, or correct the case result first: POST " + _case_url),

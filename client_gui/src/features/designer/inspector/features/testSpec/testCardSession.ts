@@ -17,7 +17,7 @@ import {
   testScenarioOfCard as scenarioOfCard,
   testScenarioRead as readScenario,
   testSpecResultOf,
-  testCaseReviewsMatch,
+  testSpecCaseReviewsMatch,
   toTestSpecCaseDetail,
   type TestCaseReviewList,
   type TestCaseReviewsState,
@@ -213,7 +213,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     const data = caseReviews.data.value, shown = view.value
     if (caseReviews.status.value === 'error') return 'error'
     if (!data || !shown || caseReviews.status.value !== 'ready' || caseReviews.stale.value) return 'loading'
-    return data.forView === shown && testCaseReviewsMatch(data, shown) ? 'ready' : 'loading'
+    return data.forView === shown && testSpecCaseReviewsMatch(data, shown) ? 'ready' : 'loading'
   })
   /**
    * The scenario list: the scenario's cases with their recorded results, 실시 · 결과 (the case reviews while they are the

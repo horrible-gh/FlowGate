@@ -225,7 +225,7 @@ def _agent_base_wins(run: dict, current: str) -> bool:
         return True
     if run.get("action_scope") == "chat":
         return False
-    from flowgate.flow.graph.engine.nodes import operator_base
+    from flowgate.account.settings.system import operator_base
     if current == operator_base.configured_base():
         return False
     return current == operator_base.remembered(run.get("issued_to"))

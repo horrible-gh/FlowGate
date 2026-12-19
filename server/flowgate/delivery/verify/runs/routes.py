@@ -11,7 +11,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.source.auth_outbound import _reader_user, is_chat_token, verify_bearer
+from flowgate.ai.source.auth_outbound import _reader_user, is_chat_token, verify_bearer, worker_text_gate
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.shared import ai_run_ports
@@ -450,6 +450,28 @@ def get_case_reviews(ts_id: str, request: Request):
         raise
 
 
+def _guard_case_review_notes(request: Request, auth: dict, body: dict) -> Optional[JSONResponse]:
+    """Encoding gate of the notes a review AI wrote; a matched probe line is stripped from each."""
+    results = (body or {}).get("results")
+    items = results if isinstance(results, list) else []
+    if not auth.get("_is_user_jwt"):
+        # record_case_reviews stores any note as str(note); a worker's non-text note would skip the text check.
+        for index, item in enumerate(items, 1):
+            note = item.get("note") if isinstance(item, dict) else None
+            if note is not None and not isinstance(note, str):
+                return JSONResponse(status_code=422, content={
+                    "ok": False, "http_status": 422,
+                    "error_message": f"results[{index}].note must be a string.",
+                    "error": {"code": "case_review_note_invalid", "field": f"results[{index}].note"}})
+    notes = {f"results[{index}].note": item for index, item in enumerate(items, 1)
+             if isinstance(item, dict) and isinstance(item.get("note"), str)}
+    texts = {key: item["note"] for key, item in notes.items()}
+    rejected, cleaned = worker_text_gate(request, auth, texts, tuple(texts))
+    for key, item in notes.items():
+        item["note"] = cleaned[key]
+    return rejected
+
+
 @router.post("/documents/{ts_id}/test-spec/case-reviews")
 def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
     """The review AI's result (pass / fail, with a note for a fail) of the scenario's cases. A review token bound
@@ -468,6 +490,9 @@ def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
     api_only = _scenario_api_only(doc)
     if api_only is not None:
         return JSONResponse(status_code=409, content=api_only)
+    rejected = _guard_case_review_notes(request, auth, body)
+    if rejected is not None:
+        return rejected
     with graph_source_hooks.write_session():
         try:
             graph_source_hooks.require_writable(auth, "case_review", report=True)

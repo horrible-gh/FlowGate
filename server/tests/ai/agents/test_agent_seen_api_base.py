@@ -7,7 +7,7 @@ from flowgate.account.settings.repository import system_settings
 from flowgate.account.settings.system import runtime_values
 from flowgate.ai.agents.registry import AgentService, seen_api_base
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
-from flowgate.flow.graph.engine.nodes import operator_base
+from flowgate.account.settings.system import operator_base
 from testkit.fakes.agent_seen_api_base import (  # noqa: F401  (restarted: fixture)
     count_seen_base_writes, operator_base_is, person_address_stored, restarted)
 from testkit.fakes.ai_providers import completes, pull  # noqa: F401  (fixture)

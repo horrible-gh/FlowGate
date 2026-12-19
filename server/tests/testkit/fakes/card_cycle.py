@@ -191,6 +191,8 @@ def review_submission_route(monkeypatch, rows):
     if not os.environ[key]:
         monkeypatch.delenv(key)
     from flowgate.flow.card.identity import document_mentions
+    from flowgate.flow.graph.run import integration as run_integration
+    from flowgate.shared import ai_run_ports
     from flowgate.workspace.document.inbox import routes_review
 
     doc = {"doc_id": "ts", "type_code": "TS", "group_id": "flow", "project_id": "p", "revision_no": 2}
@@ -210,6 +212,8 @@ def review_submission_route(monkeypatch, rows):
     monkeypatch.setattr(test_cycle, "scenario_only", lambda d: True)
     monkeypatch.setattr(test_cycle, "scenario_of", lambda d: None)
     monkeypatch.setattr(spec_results, "current_case_rows", lambda d, parsed=None: ({"run_id": "r1"}, rows))
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_VERDICT_REFUSAL,
+                        run_integration._case_verdict_refusal)
     return routes_review
 
 

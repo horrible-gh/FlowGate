@@ -35,6 +35,8 @@ GUARDED = {
     "flowgate/flow/card/scenario/routes.py::post_reviews": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_case_remark": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::patch_case_remark": "_text_gate(",
+    # Each note goes through the shared worker-text gate (``text_guard``) before anything is stored.
+    "flowgate/delivery/verify/runs/routes.py::post_case_reviews": "worker_text_gate(",
 }
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
 EXEMPT: dict = {

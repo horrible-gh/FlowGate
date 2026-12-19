@@ -197,6 +197,24 @@ def can_read_project(auth: dict, project_id: str) -> bool:
     return auth.get("project") == project_id and has_permission(user_id, project_id, _READ)
 
 
+def worker_text_gate(
+    request: Request, auth: dict, fields: dict, probe_fields: tuple = (),
+) -> tuple[Optional[JSONResponse], dict]:
+    """Encoding verdict (``text_guard``) for a worker token's text: ``(422 response or None, cleaned fields)``.
+
+    A user JWT posts UTF-8 from the browser and is not checked."""
+    from flowgate.ai.invoke import text_guard
+
+    token_rec = None if auth.get("_is_user_jwt") else auth
+    locale = auth.get("continuation_locale") or request.headers.get("x-locale") or "ko"
+    violation, cleaned = text_guard.check(token_rec, fields, probe_fields, locale)
+    if violation is None:
+        return None, cleaned
+    content = {"ok": False, "http_status": 422, "error_message": violation["message"], "help_url": help_url(),
+               "error": {key: violation[key] for key in ("code", "field", "signal")}}
+    return JSONResponse(status_code=422, content=content), cleaned
+
+
 def readable_project_clause(auth: dict, column: str) -> tuple[str, list]:
     """SQL fragment (starting with ``AND``) limiting ``column`` to readable projects.
 
