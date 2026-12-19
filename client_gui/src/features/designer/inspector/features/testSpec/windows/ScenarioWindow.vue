@@ -9,6 +9,7 @@
       <InspectorPaneState v-else-if="cases.status.value === 'error'" state="error" retryable @retry="cases.load()" />
       <div v-else-if="cases.status.value === 'none'" class="cw-actions">
         <Button size="sm" :disabled="cases.readOnly.value || !!cases.busy.value" :loading="cases.busy.value === 'ensure'" data-test="cw-create" @click="cases.ensure()">{{ t(k('create')) }}</Button>
+        <InspectorReason v-if="failureText" tone="danger" :text="failureText" data-test="cw-failure" />
       </div>
       <template v-else-if="view">
         <header class="cw-head">
