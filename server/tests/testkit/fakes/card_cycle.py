@@ -108,11 +108,12 @@ class CardWorld:
         return True
 
 
-def finish_direct(monkeypatch, left, *, may_return=True):
-    """The execution stage's finish (``_finish_direct``) with ``left`` as the cases still open; returns its outcome
-    and the calls it made."""
+def finish_direct(monkeypatch, left=None, *, may_return=True, ts=None):
+    """The execution stage's finish (``_finish_direct``) with ``left`` as the cases still open — or, given ``ts`` (a
+    scenario anchor), the self-check reading its scenario; returns its outcome and the calls it made."""
     calls = {}
-    monkeypatch.setattr(ts_execution.test_cycle, "open_cases", lambda ts: left)
+    if ts is None:
+        monkeypatch.setattr(ts_execution.test_cycle, "open_cases", lambda ts: left)
     monkeypatch.setattr(ts_execution.test_cycle, "may_return", lambda flow_id, key, attempt: may_return)
     monkeypatch.setattr(ts_execution, "load_context", lambda *args: SimpleNamespace(jobs=[]))
     monkeypatch.setattr(ts_execution.stages, "act_result_stage",
@@ -123,9 +124,21 @@ def finish_direct(monkeypatch, left, *, may_return=True):
     monkeypatch.setattr(ts_execution.stages, "fail", lambda a, cause, *args, **kw: calls.setdefault("failed", cause))
     monkeypatch.setattr(ts_execution.run_steps, "set_dispatch_error", lambda run_id, key, error: None)
     outcome = ts_execution._finish_direct(
-        {"run_id": "run"}, TEST_NODE, {"provider_id": "exec-ai"}, "att", {"doc_id": "ts", "project_id": "p"},
+        {"run_id": "run"}, TEST_NODE, {"provider_id": "exec-ai"}, "att", ts or {"doc_id": "ts", "project_id": "p"},
         {"instruction_type": None, "result_type": "TS"}, {"group_id": "flow", "issued_to": "u"}, [])
     return outcome, calls
+
+
+def exhaustion_decisions(monkeypatch, rows):
+    """The run's review count exhaustion decisions (``exhaustion.DECIDED``) are ``rows``; returns the reads made
+    ``(run_id, node_key, attempt_id, cause)``."""
+    asked = []
+
+    def records(run_id, node_key, attempt_id, cause):
+        asked.append((run_id, node_key, attempt_id, cause))
+        return list(rows) if cause == exhaustion.DECIDED else []
+    monkeypatch.setattr(exhaustion, "records", records)
+    return asked
 
 
 def stored_requests(monkeypatch, rows):
@@ -165,6 +178,7 @@ def open_cases_of(monkeypatch, rows, *, meta, judged=None, raised=False):
 def verdict_refusal_of(monkeypatch, rows, verdict, *, own_cycle=True):
     """What ``verdict_refusal`` answers for ``verdict`` over the case rows ``rows``."""
     monkeypatch.setattr(test_cycle, "scenario_only", lambda doc: own_cycle)
+    monkeypatch.setattr(test_cycle, "scenario_of", lambda doc: None)            # a TS of the document era
     monkeypatch.setattr(spec_results, "current_case_rows", lambda doc, parsed=None: ({"run_id": "r1"}, rows))
     return test_cycle.verdict_refusal({"doc_id": "ts", "type_code": "TS", "group_id": "flow"}, verdict)
 
@@ -194,6 +208,7 @@ def review_submission_route(monkeypatch, rows):
 
     monkeypatch.setattr(routes_review, "_review_provenance", recorded)
     monkeypatch.setattr(test_cycle, "scenario_only", lambda d: True)
+    monkeypatch.setattr(test_cycle, "scenario_of", lambda d: None)
     monkeypatch.setattr(spec_results, "current_case_rows", lambda d, parsed=None: ({"run_id": "r1"}, rows))
     return routes_review
 

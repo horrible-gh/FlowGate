@@ -108,6 +108,14 @@ def _base_rule_for(doc, request=None):
     if code == "TR2":
         return Tr2Rule()
     if code == "TS":
+        from flowgate.delivery.verify.repository import scenario_store
+        scenario = scenario_store.scenario_of_anchor(doc)
+        if scenario is not None:
+            from flowgate.flow.card.document_edit.errors import GraphApiError
+            raise GraphApiError(409, "scenario_is_api_only", {
+                "doc_id": doc["doc_id"], "scenario_id": scenario["scenario_id"],
+                "scenario": f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}",
+                "next_action": "use_scenario_api", "question_required": False})
         return MarkdownRule(request, "TS")
     if template_provision.is_design_type(code):
         return MarkdownRule(request, "DESIGN")

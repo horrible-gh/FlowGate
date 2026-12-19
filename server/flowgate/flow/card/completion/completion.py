@@ -162,23 +162,34 @@ def record(flow_id: str, run_id: str, node_key: str, attempt_id: Optional[str], 
            "actor_id": actor_id, "requested_by": requested_by,
            "verdict_id": None if verdict_id is None else str(verdict_id), "decision_id": decision_id}
     with legacy.transaction():
-        latest = repository.by_key(run_id, node_key, attempt_id, result_doc_id)
-        if latest is None:
-            return repository.insert(row, 0)
-        if latest["status"] == RECORDED and revision_no is not None and latest.get("revision_no") is not None \
-                and int(latest["revision_no"]) != int(revision_no):
-            repository.set_status(latest["completion_id"], (RECORDED,), SUPERSEDED, "revision_changed")
+        written, created = _write(row, revision_no, decision_id)
+        if created and written["status"] in LIVE:
+            # a test card's approval: its scenario's approval snapshot (F198-4 3.4)
+            from flowgate.flow.card.settings import test_cycle
+            test_cycle.record_approval(result_doc_id, cause, actor_id or requested_by, run_id=run_id,
+                                       node_key=node_key, attempt_id=attempt_id, revision_no=revision_no)
+        return written, created
+
+
+def _write(row: dict, revision_no: Optional[int], decision_id: Optional[str]) -> tuple[dict, bool]:
+    run_id, node_key, attempt_id, result_doc_id = row["run_id"], row["node_key"], row["attempt_id"], row["result_doc_id"]
+    latest = repository.by_key(run_id, node_key, attempt_id, result_doc_id)
+    if latest is None:
+        return repository.insert(row, 0)
+    if latest["status"] == RECORDED and revision_no is not None and latest.get("revision_no") is not None \
+            and int(latest["revision_no"]) != int(revision_no):
+        repository.set_status(latest["completion_id"], (RECORDED,), SUPERSEDED, "revision_changed")
+        latest = repository.by_id(latest["completion_id"]) or latest
+    if latest["status"] == RECORDED and latest.get("cause") == HUMAN_APPROVED:
+        from flowgate.flow.card.completion import human
+        if not human.record_valid(latest):
+            repository.set_status(latest["completion_id"], (RECORDED,), SUPERSEDED, "human_decision_changed")
             latest = repository.by_id(latest["completion_id"]) or latest
-        if latest["status"] == RECORDED and latest.get("cause") == HUMAN_APPROVED:
-            from flowgate.flow.card.completion import human
-            if not human.record_valid(latest):
-                repository.set_status(latest["completion_id"], (RECORDED,), SUPERSEDED, "human_decision_changed")
-                latest = repository.by_id(latest["completion_id"]) or latest
-        renewed_decision = (latest["status"] == SUPERSEDED and latest.get("status_reason") == "human_decision_changed"
-                            and decision_id and decision_id != latest.get("decision_id"))
-        if _renews(latest, revision_no) or renewed_decision:
-            return repository.insert(row, int(latest.get("generation") or 0) + 1)
-        return latest, False
+    renewed_decision = (latest["status"] == SUPERSEDED and latest.get("status_reason") == "human_decision_changed"
+                        and decision_id and decision_id != latest.get("decision_id"))
+    if _renews(latest, revision_no) or renewed_decision:
+        return repository.insert(row, int(latest.get("generation") or 0) + 1)
+    return latest, False
 
 
 # ── whether a record still answers the node ──────────────────────────────────

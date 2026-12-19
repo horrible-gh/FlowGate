@@ -85,6 +85,11 @@ def save_scenario(token: dict, ts_id: str, body, *, locale: str = "ko") -> dict:
             or not doc.get("group_id") or token.get("group_id") != doc["group_id"]
             or doc.get("project_id") != token.get("project")):
         raise ScenarioSaveRefused(403, "test_run_scope_forbidden")
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is not None:
+        raise ScenarioSaveRefused(409, "scenario_is_api_only", doc_id=ts_id, scenario_id=scenario["scenario_id"],
+                                  scenario=f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}")
     mapped = one_stage_attempt(token)
     if mapped is None:
         raise ScenarioSaveRefused(403, "scenario_write_forbidden", doc_id=ts_id,
