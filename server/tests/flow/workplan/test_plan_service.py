@@ -250,18 +250,6 @@ def test_empty_selection_keeps_a_word_key_that_every_locale_can_render():
     assert "수량을 확인할 타입" in ko["msg"] and "数量を確認するタイプ" in ja["msg"] and "수량을" not in ja["msg"]
 
 
-def test_the_message_for_text_that_is_not_json_says_where_it_broke():
-    from flowgate.flow.workplan.plan import service as wp
-
-    raw = "# Work plan\n\n| type | count |\n"
-    with pytest.raises(json.JSONDecodeError) as raised:
-        json.loads(raw)
-
-    message = wp.inbox_not_json_message(raw, raised.value, "ko")
-
-    assert "JSON" in message and "1행 1열" in message and "'#'" in message
-
-
 def test_provider_status_tells_a_renamed_provider_from_a_candidate_nobody_registered(project):
     from flowgate.flow.workplan.plan import service as wp
 

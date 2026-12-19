@@ -246,10 +246,10 @@ export interface QnaBodyLine {
 }
 
 /**
- * Line types that always have a body (the slot rows' SLOT_ALWAYS_FILLED_TYPES, parts/slotStateView.ts: M and WP); a
+ * Line types that always have a body (the slot rows' SLOT_ALWAYS_FILLED_TYPES, parts/slotStateView.ts: M); a
  * model imports no part, so it keeps its own copy.
  */
-export const QNA_ALWAYS_BODY_TYPES: readonly string[] = ['M', 'WP']
+export const QNA_ALWAYS_BODY_TYPES: readonly string[] = ['M']
 
 export interface QnaBodyFacts {
   readonly docId: string | null
@@ -269,7 +269,7 @@ export function qnaBodyContext(facts: QnaBodyFacts): QnaBodyContext {
   const line = facts.docId ? facts.lines.find((candidate) => candidate.docId === facts.docId) : undefined
   if (!line) return 'unconfirmed'
   if (line.unreadable) return 'unreadable'
-  // A blank line (has_body false) and a line whose body was not sent are not known to have a body; M / WP always have one.
+  // A blank line (has_body false) and a line whose body was not sent are not known to have a body; M always has one.
   if (line.hasBody !== true && !QNA_ALWAYS_BODY_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')) return 'unconfirmed'
   // A body that reads, of a document not yet known not to be superseded, is not confirmed current.
   return facts.superseded === null ? 'unconfirmed' : 'readable'

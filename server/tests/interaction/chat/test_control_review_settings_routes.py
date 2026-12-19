@@ -30,11 +30,11 @@ def roles_url(flow_id, key):
     return f"/api/v2/chat/flows/{flow_id}/nodes/{key}/roles"
 
 
-def test_the_roles_api_offers_the_review_ai_choices_on_a_work_a_test_and_a_plan_card():
+def test_the_roles_api_offers_the_review_ai_choices_on_a_work_and_a_test_card():
     from flowgate.flow.card.settings import fields
     from flowgate.interaction.chat.control import run_settings
 
-    for kind in (fields.RUN, fields.TEST, fields.PLAN):
+    for kind in (fields.RUN, fields.TEST):
         assert run_settings.applicable(kind)[-2:] == list(REVIEW), kind
     assert run_settings.parse({"review_basis": "last", "after_review_exhausted": None}, "settings") == {
         "review_basis": "last", "after_review_exhausted": None}

@@ -14,7 +14,7 @@ def resolved(flow, card, role):
 
 @pytest.mark.parametrize("kind,roles", [
     (fields.RUN, ("instruction", "execution", "review")), (fields.TEST, ("instruction", "execution", "review")),
-    (fields.PLAN, ("execution", "review")), (fields.CHECK, ()), (None, ())])
+    (fields.CHECK, ()), (None, ())])
 def test_card_kind_decides_which_roles_apply(kind, roles):
     assert resolve.applicable_roles(kind) == roles
 
@@ -107,7 +107,6 @@ LEGACY = [
     (fields.RUN, "execution", {}, {}, "needs_setup", "legacy_fields"),
     (fields.RUN, "instruction", {"instruction_ai": PID}, {}, "ai", "legacy_fields"),
     (fields.RUN, "instruction", {"run_ai": PID}, {}, "ai", "legacy_fields"),
-    (fields.PLAN, "execution", {}, {}, "person", "legacy_fields"),
 ]
 
 

@@ -1,74 +1,13 @@
-// what the special document views decide without a screen or a server call: the
-// name a document type is shown by (never its code), the work plan's cards and Step labels (the v0.1
-// WorkPlanEditor's table, read only), the marks of a test verdict and execution mode (the v0.1
+// what the special document views decide without a screen or a server call: the marks of a test verdict and execution mode (the v0.1
 // TestSpecPanel / TestReportPanel badges, as glyph + color with the word in the tooltip) and the Case rows
 // of a test report as its saved text says them.
-import type { TestScenarioRow, TestSpecDocument, TestSpecEvidence, TestSpecRecordRow, TestSpecResultRow, WorkPlanDocument, WorkPlanQuantity } from '@/features/document'
+import type { TestScenarioRow, TestSpecDocument, TestSpecEvidence, TestSpecRecordRow, TestSpecResultRow } from '@/features/document'
 import { testSpecCheckOf, testSpecResultOf } from '@/features/document'
 import { splitDocumentSource } from './documentWindowModel'
 import { PRODUCT_NAME } from '@shared/productName'
-import type { ReportRow, ReportSection, ReportShape, ReportWords, TestFlag, TestMark, TestReportRecord, WorkPlanSheetCard, WorkPlanSheetRow, WorkPlanStepPlace } from './specialDocumentTypes'
+import type { ReportRow, ReportSection, ReportShape, ReportWords, TestFlag, TestMark, TestReportRecord } from './specialDocumentTypes'
 
-export type { TestFlag, TestMark, TestMarkTone, TestReportRecord, WorkPlanSheetCard, WorkPlanSheetRow, WorkPlanStepPlace } from './specialDocumentTypes'
-
-// --- Document type names ---------------------------------------------------------------------------
-
-/** The types a work plan Step may carry (server WORK_PLAN_STEP_TYPES); each has a name under `types`. */
-const NAMED_TYPES = new Set(['DS', 'D', 'P', 'L', 'DB', 'N', 'NR', 'T', 'TR', 'T2', 'TR2', 'TS', 'TSR'])
-
-/** Message key (under `gui.document_window.`) of a document type's name; an unknown type is just a document. */
-export function documentTypeNameKey(type: string | null): string {
-  const code = (type ?? '').toUpperCase()
-  return NAMED_TYPES.has(code) ? `types.${code}` : 'types.other'
-}
-
-/** Instruction types counted in sets: their quantity box is named after the set (Investigation · Work · Apply · Test). */
-const SET_NAMES = new Set(['N', 'T', 'T2', 'TS'])
-
-/** Message key of a quantity box's name (the v0.1 qtyCardName: a set by its set name, a sheet by its type). */
-export function workPlanQuantityNameKey(box: Pick<WorkPlanQuantity, 'type' | 'unit'>): string {
-  const code = box.type.toUpperCase()
-  return box.unit === 'set' && SET_NAMES.has(code) ? `work_plan.sets.${code}` : documentTypeNameKey(code)
-}
-
-// --- The work plan table ------------------------------------------------------------------------------
-
-function stepPlace(doc: WorkPlanDocument, type: string | null, ordinal: number | null, pairKey: string | null): WorkPlanStepPlace | null {
-  if (ordinal === null || type === null) return null
-  const own = doc.quantities.find((box) => box.type === type)
-  const pairType = pairKey ? pairKey.split('#')[0] : null
-  const box = own ?? doc.quantities.find((item) => item.type === pairType)
-  if (!box) return null
-  if (box.unit === 'sheet' && own) return box.count <= 1 ? { key: 'work_plan.sheet', n: ordinal } : { key: 'work_plan.sheet_of', n: ordinal, total: box.count }
-  return { key: 'work_plan.set', n: ordinal }
-}
-
-/** The plan's cards in plan order: a single Step, or an instruction Step with its result Step. */
-export function workPlanSheetCards(doc: WorkPlanDocument | null): WorkPlanSheetCard[] {
-  if (!doc) return []
-  const cards = new Map<string, { started: boolean; rows: WorkPlanSheetRow[] }>()
-  doc.view.steps.forEach((step, index) => {
-    const detail = doc.details[step.key]
-    const row: WorkPlanSheetRow = {
-      key: step.key,
-      no: index + 1,
-      type: step.type,
-      place: stepPlace(doc, step.type, step.ordinal, step.pairKey),
-      result: step.pairRole === 'result',
-      providerName: step.providerName,
-      locked: step.locked,
-      reviewCount: step.locked ? 0 : detail?.reviewCount ?? step.reviewCount,
-      note: step.locked ? null : detail?.note ?? null,
-      hasInstruction: !step.locked && step.pairRole !== 'result' && detail?.hasInstruction === true,
-    }
-    const card = cards.get(step.cardId)
-    if (card) {
-      card.rows.push(row)
-      card.started = card.started || step.started
-    } else cards.set(step.cardId, { started: step.started, rows: [row] })
-  })
-  return [...cards.entries()].map(([cardId, card]) => ({ cardId, started: card.started, rows: card.rows }))
-}
+export type { TestFlag, TestMark, TestMarkTone, TestReportRecord } from './specialDocumentTypes'
 
 // --- Test marks ---------------------------------------------------------------------------------------
 

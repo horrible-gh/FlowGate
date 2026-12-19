@@ -2,14 +2,11 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FlowGraphCardDocument, FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import { closeAllDocumentWindows, documentIoForget, documentIoGuarded, documentIoUpload, documentWindowList } from '@/features/documentWindow'
-import { closeAllWorkPlanEditWindows, workPlanEditWindowList } from '@/features/workPlanWindow'
-import { downloadCapture, readBlobText } from '@testkit/browser/downloadCapture'
+import { downloadCapture } from '@testkit/browser/downloadCapture'
 import { cardLine, cardNode } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
 import {
   docIoDoc,
-  docIoFlow,
   docIoMountFrame,
-  docIoPlanBody,
   docIoServer,
   type DocIoServer,
 } from '@testkit/seed/features/designer/inspector/DesignerInspector/docIoServer'
@@ -23,7 +20,6 @@ let server: DocIoServer
 
 function reset(): void {
   closeAllDocumentWindows()
-  closeAllWorkPlanEditWindows()
   documentIoForget()
 }
 
@@ -106,51 +102,5 @@ describe('card document lines in the Frame', () => {
     closeAllDocumentWindows()
     await row.get('[data-test="inspector-slot-edit"]').trigger('click')
     expect(documentWindowList().map((win) => [win.docId, win.mode])).toEqual([[id, 'edit']])
-  })
-
-  describe('the plan line of a work plan card', () => {
-    const plan = docIoDoc('0006', 'WP')
-    const planNode: FlowGraphNode = {
-      id: 'gn_wp',
-      kind: 'plan',
-      title: '작업계획',
-      state: 'done',
-      docType: 'WP',
-      x: 0,
-      y: 0,
-      document: { docId: plan, typeCode: 'WP', seq: 6, title: '작업계획', docReviewStatus: 'approved', status: 'open', supersedes: [] },
-      slot: null,
-      nodeRun: null,
-    }
-    const planRow = (wrapper: VueWrapper) => wrapper.get('[data-test="inspector-slot"][data-slot="plan"]')
-    const planReads = () => server.planReads().filter((request) => request.path === `/api/v1/documents/${plan}/work-plan`)
-
-    it('downloads the stored plan body as <docId>.json, not the Markdown file', async () => {
-      const saved = downloadCapture()
-      const wrapper = await docIoMountFrame(planNode)
-      const row = planRow(wrapper)
-      expect(row.get('[data-test="document-io"]').attributes('data-doc')).toBe(plan)
-      const readsBefore = planReads().length
-      await row.get('[data-test="document-io-download"]').trigger('click')
-      await settle()
-      expect(planReads()).toHaveLength(readsBefore + 1)
-      expect(server.downloads()).toEqual([])
-      expect(saved.downloads.map((download) => download.filename)).toEqual([`${plan}.json`])
-      const blob = saved.downloads[0].blob!
-      expect(blob.type).toBe('application/json;charset=utf-8')
-      expect(await readBlobText(blob)).toBe(`${JSON.stringify(docIoPlanBody, null, 2)}\n`)
-    })
-
-    it("asks for the plan window's import on upload, with no file pick and no content save", async () => {
-      const wrapper = await docIoMountFrame(planNode)
-      const upload = planRow(wrapper).get('[data-test="document-io-upload"]')
-      expect(upload.attributes('title')).toBe('JSON 가져오기')
-      await upload.trigger('click')
-      await settle()
-      expect(workPlanEditWindowList().map((win) => [win.docId, win.request.groupId, win.request.initialMode])).toEqual([[plan, docIoFlow, 'import']])
-      expect(document.body.querySelector('input[type="file"]')).toBeNull()
-      expect(server.cards.calls).toEqual([])
-      expect(server.cards.standaloneCalls).toEqual([])
-    })
   })
 })

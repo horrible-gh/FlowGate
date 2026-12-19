@@ -116,14 +116,14 @@ export type SlotFill = 'missing' | 'blank' | 'filled'
 
 /**
  * Line types whose `has_body` is always true (O3 §4-1): M (deployment · AI delegation records — auto-completing by the v0.1
- * approval rule) and WP (an empty plan still has its JSON body). Such a line is never "비어 있음"; it is decided
+ * approval rule). Such a line is never "비어 있음"; it is decided
  * here by type too, so an older answer cannot draw one blank either.
  */
-export const SLOT_ALWAYS_FILLED_TYPES: readonly string[] = ['M', 'WP']
+export const SLOT_ALWAYS_FILLED_TYPES: readonly string[] = ['M']
 
 /**
  * The state of a card line: no document -> missing; a document the server says has no body -> blank (never an M
- * or WP line); else filled. A line whose `hasBody` was not sent is filled (nothing is claimed).
+ * line); else filled. A line whose `hasBody` was not sent is filled (nothing is claimed).
  */
 export function slotFill(line: SlotCardLine | null | undefined): SlotFill {
   if (!line || line.docId === null) return 'missing'
@@ -135,7 +135,7 @@ export function slotFill(line: SlotCardLine | null | undefined): SlotFill {
  * Card line slots [Create] writes (O3 §4-2 `slot`). The test card's Scenario line shares its instruction's document
  * (422 slot_shares_a_document), so it is written through the instruction line.
  */
-export const SLOT_WRITABLE_SLOTS: readonly string[] = ['requirement', 'delegation', 'plan', 'deploy', 'instruction', 'report']
+export const SLOT_WRITABLE_SLOTS: readonly string[] = ['requirement', 'delegation', 'instruction', 'report']
 
 /** A row action of a line (the docRowActions list): [작성] of a line without a document, [AI 호출] of a line with one. */
 export type SlotActionKey = 'write' | 'ai_invoke'

@@ -29,12 +29,12 @@ ai/groups -> flow/graph	1
 ai/invoke -> flow/card	14
 ai/invoke -> flow/graph	38
 ai/invoke -> flow/workflow	34
-ai/invoke -> flow/workplan	5
+ai/invoke -> flow/workplan	4
 ai/invoke -> interaction/chat	13
 ai/prompt -> flow/card	5
 ai/prompt -> flow/graph	6
-ai/prompt -> flow/workflow	5
-ai/prompt -> flow/workplan	2
+ai/prompt -> flow/workflow	4
+ai/prompt -> flow/workplan	1
 ai/prompt -> interaction/chat	3
 ai/prompt -> interaction/help	12
 ai/providers -> flow/workflow	2
@@ -110,7 +110,7 @@ workspace/document -> ai/source	12
 workspace/document -> flow/card	13
 workspace/document -> flow/graph	70
 workspace/document -> flow/workflow	46
-workspace/document -> flow/workplan	10
+workspace/document -> flow/workplan	9
 workspace/document -> interaction/chat	2
 workspace/document -> interaction/help	2
 workspace/project -> ai/evaluation	1

@@ -62,6 +62,15 @@ def test_save_content_of_a_terminal_document_is_refused(client, flow, admin_user
     assert status in response.json()["detail"]
 
 
+def test_save_content_of_a_work_plan_is_retired(client, flow, admin_user):
+    plan = seed.documents.create_document(flow, admin_user, type_code="WP")
+
+    response = client.patch(f"/api/v1/documents/{plan['doc_id']}/content", json={"content": "{}"})
+
+    assert response.status_code == 410
+    assert response.json()["detail"]["code"] == "work_plan_retired"
+
+
 # ── GET /api/v1/documents/{doc_id}/content ──────────────────────────────────
 
 def test_read_content_without_credentials_is_refused(api_client, document, save_body):

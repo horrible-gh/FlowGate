@@ -165,7 +165,6 @@ export default {
     node_kinds: {
       requirement: '要件',
       research: '調査',
-      plan: '作業計画',
       task: '作業',
       test: 'テスト',
       approval: '確認',
@@ -328,7 +327,6 @@ export default {
       logic: 'ロジック',
       db_design: 'DB設計',
       research: '調査',
-      plan: '作業計画',
       task: '作業',
       test: 'テスト',
       confirm: '確認',

@@ -8,20 +8,19 @@ import {
 } from '@/features/designer/inspector/parts/slotStateView'
 
 describe('slot rules', () => {
-  it('slotFill: no document is missing, no body is blank, else filled; M and WP are never blank; an unsent body flag is filled', () => {
+  it('slotFill: no document is missing, no body is blank, else filled; M is never blank; an unsent body flag is filled', () => {
     expect(slotFill(null)).toBe('missing')
     expect(slotFill({ slot: 'report', docType: 'TR', docId: null, hasBody: false })).toBe('missing')
     expect(slotFill({ slot: 'report', docType: 'TR', docId: 'd', hasBody: false })).toBe('blank')
     expect(slotFill({ slot: 'report', docType: 'TR', docId: 'd', hasBody: true })).toBe('filled')
     expect(slotFill({ slot: 'report', docType: 'TR', docId: 'd' })).toBe('filled')
-    expect(SLOT_ALWAYS_FILLED_TYPES).toEqual(['M', 'WP'])
-    expect(slotFill({ slot: 'plan', docType: 'WP', docId: 'd', hasBody: false })).toBe('filled')
-    expect(slotFill({ slot: 'deploy', docType: 'm', docId: 'd', hasBody: false })).toBe('filled')
+    expect(SLOT_ALWAYS_FILLED_TYPES).toEqual(['M'])
+    expect(slotFill({ slot: 'delegation', docType: 'm', docId: 'd', hasBody: false })).toBe('filled')
   })
 
   it('slotLineCard: write on a missing writable line of a changeable card; blank, history and AI call on the line of its document', () => {
     const changeable = { changeable: true, running: () => false }
-    expect(SLOT_WRITABLE_SLOTS).toEqual(['requirement', 'delegation', 'plan', 'deploy', 'instruction', 'report'])
+    expect(SLOT_WRITABLE_SLOTS).toEqual(['requirement', 'delegation', 'instruction', 'report'])
     expect(slotLineCard({ id: null, empty: true }, { slot: 'report', docType: 'TR', docId: null }, changeable)).toEqual({
       cardSlot: 'report',
       blank: false,

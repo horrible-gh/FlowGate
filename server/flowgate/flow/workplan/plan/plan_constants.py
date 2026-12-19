@@ -34,9 +34,8 @@ LOCKED_REASON_SERVER_ASSEMBLED = "server_assembled"
 CARD_ID_MAX_CHARS = 64
 CARD_ID_RESERVED_PREFIX = "retired:"
 CARD_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_#.:-]{0,63}$")
-# Fields a step may omit. ``card_id`` is optional on the wire: a new card is sent without
-# one and the server assigns it (assign_card_ids), and a legacy body without any card_id is
-# filled with ``card_id = key`` in memory when read.
+# Fields a step may omit. A legacy body without any ``card_id`` is filled with
+# ``card_id = key`` in memory when read.
 OPTIONAL_STEP_FIELDS = frozenset({"card_id", "instruction_mode"})
 
 

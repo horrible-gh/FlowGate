@@ -51,7 +51,8 @@ def test_start_by_a_user_without_run_permission_is_refused(api_client, body, pro
     ({"continuation_step_timeout_sec": 60}, "continuation_step_timeout_sec"),
     ({"client_request_id": "press-0001"}, "client_request_id"),
     ({"client_provider_origin": "user_pick"}, "client_provider_origin"),
-    ({"action_scope": "work_plan_proposal", "mode": "continuous", "continuation_target_seq": 1}, "mode"),
+    ({"action_scope": "work_plan_fill"}, "action_scope"),
+    ({"action_scope": "work_plan_proposal"}, "action_scope"),
     ({"action_scope": "resolve_conflict"}, "merge_id"),
 ])
 def test_start_with_an_invalid_field_is_refused(client, body, provider, provider_process, fields, loc):

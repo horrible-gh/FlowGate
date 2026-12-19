@@ -3,7 +3,7 @@
 // Not server data. Ids and titles are the mockup's (group 0008).
 // Stage 2 adds one target per card kind × document state for the card parts, fixture views for the
 // settings parts' shapes that have no server side yet (AI 위임 ON, test counts, Git choice), and fixed
-// v7 example slot lines for the cards whose real lines need a server read (WP · test · check).
+// v7 example slot lines for the cards whose real lines need a server read (test · check).
 import type { FlowGraph, FlowGraphNode, FlowGraphSelection } from '@/features/designer/center/graph/flowGraph'
 import type { CheckSettingsView } from '@/features/designer/inspector/features/checkSettings/checkSettingsModel'
 import type { RequirementSettingsView } from './legacy/requirementSettings/requirementSettingsModel'
@@ -190,20 +190,6 @@ export const TEST_TS_RUNNING = target(
   ),
 )
 
-/** 작업계획 (WP) · 작성 중 (unassigned). */
-export const PLAN_WP = target(
-  graphOf(FLOW, 'unassigned', {
-    id: `doc:${FLOW}.0004-WP`,
-    kind: 'plan',
-    title: '수정 계획',
-    state: 'draft',
-    docType: 'WP',
-    x: 0,
-    y: 0,
-    document: { docId: `${FLOW}.0004-WP`, typeCode: 'WP', seq: 4, title: '수정 계획', docReviewStatus: null, status: 'draft', supersedes: [] },
-  }),
-)
-
 /** 확인 (AC) · 확인 대기 (v0.1). */
 export const CHECK_AC = target(graphOf(FLOW, 'v01', v01Node('approval', 11, 'AC', '최종 확인', 'review', 'pending_review', 'open')))
 
@@ -258,13 +244,10 @@ export const SLOT_FIXTURES: readonly SlotFixture[] = [
   { name: '레포트', empty: true, emptyText: '실행 후', caption: '문서 없는 줄 · 점선 · “실행 후” 문구' },
   { name: '레포트', empty: true, emptyText: '실패 · 제한 시간 초과', danger: true, caption: '문서 없는 줄 · 실패 (danger)' },
   { name: '시나리오', id: '0008.0008-TS', state: { label: '승인', tone: 'success' }, summary: '케이스 57 · automated 49 · manual 6 · external 2', open: true, caption: '문서 슬롯 · 요약 줄임' },
-  { name: '작업계획', id: '0008.0004-WP', state: { label: '스냅샷', tone: 'neutral' }, open: true, caption: '문서 슬롯 · 스냅샷 (idle · 배지 없음)' },
   { name: '레포트', id: '0008.0010-TSR', state: { label: '진행 중', tone: 'running' }, summary: 'automated 12/49', progress: 24, open: true, caption: '문서 슬롯 · 진행도' },
   { name: '레포트', id: '0008.0010-TSR', state: { label: '결함 3', tone: 'danger' }, summary: '통과 54 · 실패 3', open: true, focus: true, caption: '문서 슬롯 · 결함 (focus)' },
   { kind: 'result', name: '확인 결과', state: { label: '보류', tone: 'hold' }, summary: '확인 완료 · Git 반영 보류', nav: 'Git 탭', open: true, caption: '결과 슬롯 · 보류 · 이동 버튼' },
-  { kind: 'result', name: '전개', state: { label: '계획과 다름 1', tone: 'hold' }, summary: 'Node 4 · 작업: 검수 횟수 2→1', open: true, caption: '결과 슬롯 · 계획과 다름' },
   { kind: 'result', name: 'AI 위임', state: { label: '한도 도달', tone: 'danger' }, summary: '총 검수/재작업 30/30', progress: 50, open: true, focus: true, danger: true, caption: '결과 슬롯 · 한도 도달 (danger + 진행도)' },
-  { kind: 'result', name: '전개', empty: true, emptyText: '전개 전', caption: '빈 결과 슬롯' },
 ]
 
 // --- Run settings (insp.js execSettings) ---------------------------------------------------------
@@ -377,20 +360,6 @@ export const CARD_SLOT_FIXTURES: readonly CardSlotFixture[] = [
         historyDetail: { reviews: 2, rejections: 1 },
         actions: [{ key: 'ai_invoke', state: 'running' }],
       },
-    ],
-  },
-  {
-    caption: '작업계획 · 사람 WP · 작성 중 · 전개 전 (v7 plan.m.draft)',
-    lines: [
-      { key: 'plan', name: '작업계획', id: '0008.0004-WP', state: { label: '작성 중', tone: 'info' }, summary: 'rev 1 · Step 4', focus: true, open: 'enabled' },
-      { key: 'deploy', kind: 'result', name: '전개', empty: true, emptyText: '전개 전' },
-    ],
-  },
-  {
-    caption: '작업계획 · 전개됨 · 계획과 다름 (v7 plan.m.diff)',
-    lines: [
-      { key: 'plan', name: '작업계획', id: '0008.0004-WP', state: { label: '스냅샷', tone: 'neutral' }, summary: 'rev 1 · Step 4', open: 'enabled' },
-      { key: 'deploy', kind: 'result', name: '전개', state: { label: '계획과 다름 1', tone: 'hold' }, summary: 'Node 4 · 작업: 검수 횟수 2→1', open: 'enabled' },
     ],
   },
   {

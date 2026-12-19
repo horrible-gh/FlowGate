@@ -5,7 +5,6 @@ Moved out of ``routes.py`` unchanged; ``routes.py`` re-exports every name.
 from __future__ import annotations
 
 from flowgate.workspace.document.core.routes_common import document_write_ports
-import json as _json
 from typing import Any, Optional
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -183,9 +182,9 @@ def create_next_empty_document(
         raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
     # the group's permanent module key wins over the request's module.
     module = _canonical_doc_module(body.project_id, body.group_id, body.module)
-    if type_code != WORK_PLAN_TYPE and not title:
+    if not title:
         raise HTTPException(status_code=422, detail="Title is required.")
-    if type_code != WORK_PLAN_TYPE and len(title) > 100:
+    if len(title) > 100:
         raise HTTPException(status_code=422, detail="Title must be 100 characters or fewer.")
     if type_code in {"AC", "RJ", "V", "C"}:
         raise HTTPException(status_code=422, detail=f"Cannot create an empty document for type: {type_code}")
@@ -263,35 +262,18 @@ def create_next_empty_document(
     seq_no = int(numeric) if numeric is not None else 0
     doc_id = f"{body.group_id}.{doc_code}"
     next_type = _next_workflow_type(seq["id"], head["id"])
-    # a work plan's canonical form is JSON, not Markdown (decision 2).
-    # Writing a Markdown skeleton here when the head slot is WP creates the document but its
-    # reader cannot open it, leaving "this work plan cannot be opened as a table" on screen (user report).
-    is_work_plan = type_code == WORK_PLAN_TYPE
-    from flowgate.flow.workplan.plan import service as _wp
-    # a TR2 is a canonical JSON proposal too. This route used to register a
+    # a TR2 is a canonical JSON proposal. This route used to register a
     # Markdown skeleton for it, which the TR2 reader then failed to open ("No such file ...
     # _document.json"). Its row now names the canonical file, and the canonical writer
     # creates that file as revision 1 once the slot is registered (same writer as inbox).
     is_tr2 = type_code == "TR2"
     from flowgate.delivery.report.tr2 import service as _tr2
 
-    wp_plan = (
-        _wp.auto_plan_body(body.project_id, _db_wfseq.get_sequence_items(seq["id"]))
-        if is_work_plan else None
-    )
-    wp_title_locale = (
-        _wp.resolve_title_locale(creation_locale=request.headers.get("x-locale"))
-        if is_work_plan else None
-    )
-    if wp_plan is not None and wp_title_locale is not None:
-        title = _wp.derived_title(wp_plan, wp_title_locale)
-
     doc_file_path = storage_paths.document_path(
         project_id=body.project_id,
         group_code=body.group_id,
         doc_code=doc_code,
-        filename=(_wp.DOCUMENT_FILENAME if is_work_plan
-                  else _tr2.DOCUMENT_FILENAME if is_tr2 else "document.md"),
+        filename=(_tr2.DOCUMENT_FILENAME if is_tr2 else "document.md"),
         module=module,
         branch=_get_project_branch(body.project_id),
     )
@@ -299,14 +281,6 @@ def create_next_empty_document(
     try:
         if is_tr2:
             pass  # Written by tr2_service.create inside the transaction below.
-        elif is_work_plan:
-            # This path has no create dialog, so no user-chosen quantities or providers. Rather
-            # than inventing them it reads from what is already settled — quantities from this
-            # group's workflow sequence, providers from the project's run chain and per-doc-type table (work_plan_service.auto_plan_body).
-            _wp.write_body_atomically(
-                doc_file_path,
-                wp_plan,
-            )
         else:
             md_content = _build_next_empty_content(
                 project_id=body.project_id,
@@ -340,9 +314,6 @@ def create_next_empty_document(
     if is_tr2:
         # tr2_service derives the canonical path from the row; keep it on this branch directory.
         data["branch"] = _get_project_branch(body.project_id)
-    if is_work_plan:
-        # The marker the work-plan screen reads as "a human-created plan". Same value as the create-dialog path.
-        data["meta"] = _json.dumps({"work_plan": {"origin": "human", "title_locale": wp_title_locale}}, ensure_ascii=False)
 
     try:
         store = get_store()
@@ -395,15 +366,6 @@ def create_next_empty_document(
                     asker_kind="ai",
                     project_id=body.project_id,
                     document_accompanied=True,
-                )
-            if is_work_plan:
-                # next-empty has no later body synthesis. Snapshot the
-                # canonical JSON written above, inside the creation transaction.
-                _wp.ensure_revision_snapshot(
-                    doc,
-                    doc_file_path,
-                    created_by=current_user["user_id"],
-                    revision_no=0,
                 )
     except Exception as exc:
         try:

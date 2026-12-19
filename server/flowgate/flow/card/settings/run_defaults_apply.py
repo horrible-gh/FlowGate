@@ -17,7 +17,7 @@ REQUEST_TABLE = "card_run_default_apply_requests"
 FLOW_TABLE = "card_run_default_apply_flows"
 REQUEST_ID_MAX = 64
 _BODY_KEYS = {"dry_run", "fields", "flow_id", "expected", "request_id"}
-_KINDS = {fields.RUN: "run", fields.PLAN: "plan", fields.TEST: "test"}
+_KINDS = {fields.RUN: "run", fields.TEST: "test"}
 _LEGACY = {new: old for old, new in fields.LEGACY_SECONDS.items()}
 SKIP_REASONS = ("card_explicit", "running", "time_machine", "no_permission", "changed_since_preview")
 

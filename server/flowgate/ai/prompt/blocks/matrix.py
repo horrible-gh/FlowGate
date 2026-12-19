@@ -19,7 +19,6 @@ MATRIX = {
     "review": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
     "workflow": ("documents/unreadable", "question/register", "question/precheck", "submit/format"),
     "sequence": ("documents/doc_type", "question/register", "question/precheck", "submit/format"),
-    "work_plan": ("submit/format",),
     "answer": ("documents/unreadable", "question/answers"),
     "failure_origin": (),
     "prompt_copy": (),

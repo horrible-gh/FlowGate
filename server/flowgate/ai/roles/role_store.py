@@ -6,8 +6,8 @@ Migration 163: ``user_ai_role_defaults``, ``graph_node_role_slots``, ``graph_nod
   and ``setup_completed_at`` only by the INSERT, so the first completion time stays when two first saves
   race; the last commit decides the values. A transaction-level failure (lock, deadlock) runs the save again,
   three attempts in all.
-- A slot row is the role's explicit marker. There are exactly two DELETE statements: the
-  replace (the same key is inserted again at once) and the WP re-deploy's removal of a ``wp_plan`` slot.
+- A slot row is the role's explicit marker. There is exactly one DELETE statement: the
+  replace (the same key is inserted again at once).
 - An init row is the card's init state; no row = ``LEGACY``. It only moves
   ``pending_init -> initialized``.
 - Slot and init writes run inside the caller's Flow guard; when one changed something the caller moves the card
@@ -223,14 +223,6 @@ def write_slot(flow_id: str, node_key: str, slot: RoleSlot) -> bool:
          slot.source, slot.set_by, slot.set_at])
     stored = RoleValue(value.kind, value.provider_id, name_snapshot(value.provider_name))
     return before is None or (before.value, before.source, before.set_by) != (stored, slot.source, slot.set_by)
-
-
-def remove_wp_plan_slot(flow_id: str, node_key: str, role: str) -> bool:
-    """The WP re-deploy's plan no longer sets this role. Only a ``wp_plan`` slot goes; a slot of any other
-    source stays. True when a row was removed."""
-    return get_store()._execute_affected(
-        "DELETE FROM graph_node_role_slots WHERE group_id = ? AND node_key = ? AND role = ? AND source = 'wp_plan'",
-        [flow_id, node_key, role]) > 0
 
 
 # ── card init state ──────────────────────────────────────────

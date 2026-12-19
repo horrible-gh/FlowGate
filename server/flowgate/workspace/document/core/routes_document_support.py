@@ -182,8 +182,7 @@ def stage_body_save(doc: dict, *, relative: str, size: int, actor_user_id: str, 
     The document row points at ``relative``; ``write_file`` (when given) puts the bytes there; the save evidence
     (``record_body_saved`` with ``source``) is written in the same transaction and the document refresh is queued
     after the commit, with the Canvas' document event unless ``canvas_event`` is off. The content PATCH above writes
-    its file here; the work plan deploy (``flowgate.flow.workplan.deploy``) passes no ``write_file`` because it replaces
-    the file itself as the last, restorable step of its own guard, and announces its draft change once.
+    its file here.
     """
     from flowgate.flow.graph.ports import card_document_ports
     return card_document_ports.write_gate("stage", doc, lambda: _stage_body_save(doc, relative=relative, size=size, actor_user_id=actor_user_id, source=source, write_file=write_file, canvas_event=canvas_event, after_guard=after_guard), relative=relative)
@@ -243,6 +242,8 @@ def _save_target(doc: dict) -> Path:
 
 
 def _save_write_checks(doc: dict) -> None:
+    if str(doc.get("type_code") or "").upper() == "WP":
+        raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
     from flowgate.flow.graph.ports import card_document_ports
     card_document_ports.write_gate("none", doc)
     _reject_if_group_disposed(doc)

@@ -23,7 +23,7 @@ const DICTIONARY_PART_BUG = [
   'ko/designerPanels.ts', 'ko/settings.ts', 'ko/settingsScopes.ts', 'ko/settingsSystem.ts', 'en/designerPanels.ts', 'en/settings.ts', 'ja/designerPanels.ts', 'ja/settings.ts',
 ].map((path) => `src/app/i18n/${path}`)
 const SLOT_CALLERS = [
-  'DesignSlots.vue', 'GateSlots.vue', 'RequirementSlots.vue', 'ResearchSlots.vue', 'TaskSlots.vue', 'TestSpecTab.vue', 'WorkPlanTab.vue',
+  'DesignSlots.vue', 'GateSlots.vue', 'RequirementSlots.vue', 'ResearchSlots.vue', 'TaskSlots.vue', 'TestSpecTab.vue',
 ]
 const productNameLines = (): string[] => {
   const parts = ['ko', 'en', 'ja'].flatMap((locale) => appDictionaryParts(srcRoot, locale))

@@ -194,12 +194,6 @@ def rejection_count(doc: Optional[dict]) -> int:
     return card_docs.rejection_count(doc)
 
 
-def work_sets(doc: Optional[dict]) -> int:
-    from flowgate.flow.card.documents import document_access as card_docs  # noqa: PLC0415
-
-    return card_docs.work_sets(doc) if doc else 0
-
-
 def register_result(doc_id: str, token_id: str, user_id: str) -> bool:
     from flowgate.flow.card.documents import document_access as card_docs  # noqa: PLC0415
 

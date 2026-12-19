@@ -417,7 +417,7 @@ export const brokenRegistrations = (): Record<string, unknown> => ({
   'features/two/register.ts': { default: { key: 'one', order: 10, requiresDocument: true, tab: { key: 'documents', component: {} }, messages: message(null) } },
   'features/three/register.ts': {
     default: {
-      key: 'three', order: 30, requiresDocument: true, cardKinds: ['test'], docTypes: ['TS', 'WP'], ownerships: ['legacy'],
+      key: 'three', order: 30, requiresDocument: true, cardKinds: ['test'], docTypes: ['TS', 'AC'], ownerships: ['legacy'],
       tab: { key: 'documents', component: {} }, messages: message(null),
     },
   },

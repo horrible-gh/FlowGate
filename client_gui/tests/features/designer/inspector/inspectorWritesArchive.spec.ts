@@ -19,11 +19,11 @@ import { settle } from '@testkit/time/settle'
 
 const PROJECT = 'flowgate'
 const FLOW = 'flowgate.plan'
-const NODE = 'gn_wp'
-const WP_DOC = 'flowgate.plan.wp-WP'
+const NODE = 'gn_t'
+const T_DOC = 'flowgate.plan.0006-T'
 const SETTINGS_PATH = `/api/v1/flows/${FLOW}/nodes/${NODE}/settings`
 const FIELDS: readonly (readonly [string, unknown, readonly unknown[] | null])[] = [
-  ['pre_instruction_auto', false, [true, false]],
+  ['instruction', 'use', ['use', 'omit']],
   ['run_ai', null, null],
   ['review_ai', null, null],
   ['hold', false, [true, false]],
@@ -35,7 +35,7 @@ const answer = () => ({
   ok: true,
   flow_id: FLOW,
   node_key: NODE,
-  card_kind: 'plan',
+  card_kind: 'run',
   locked: false,
   fields: Object.fromEntries(FIELDS.map(([name, def, choices]) => [name, { value: name in stored ? stored[name] : def, stored: name in stored, default: def, choices }])),
 })
@@ -48,15 +48,15 @@ function write(request: RecordedRequest): Reply {
 
 const CARD: FlowGraphNode = {
   id: NODE,
-  kind: 'plan',
-  title: '작업계획',
+  kind: 'task',
+  title: '작업',
   state: 'draft',
-  docType: 'WP',
+  docType: 'T',
   x: 0,
   y: 0,
-  definition: { nodeType: 'document', docType: 'WP', paletteItemId: null, label: '작업계획', assignee: null, rootBound: false },
-  document: { docId: WP_DOC, typeCode: 'WP', seq: 6, title: '작업계획', docReviewStatus: null, status: 'open', supersedes: [] },
-  cardDocuments: [{ slot: 'plan', docType: 'WP', author: 'human', docId: WP_DOC, title: '카드 · plan', status: 'open', docReviewStatus: null }],
+  definition: { nodeType: 'document', docType: 'T', paletteItemId: null, label: '작업', assignee: null, rootBound: false },
+  document: { docId: T_DOC, typeCode: 'T', seq: 6, title: '작업', docReviewStatus: null, status: 'open', supersedes: [] },
+  cardDocuments: [{ slot: 'instruction', docType: 'T', author: 'human', docId: T_DOC, title: '카드 · instruction', status: 'open', docReviewStatus: null }],
   slot: null,
   nodeRun: null,
 }
@@ -94,13 +94,13 @@ async function mountWith(check: ReturnType<typeof archiveCheck>): Promise<W> {
   await settle(3)
   return wrapper as W
 }
-const toggle = (w: W) => w.get('[data-test="settings-pre-instruction-switch"]')
-const isOn = (w: W) => toggle(w).attributes('aria-checked') === 'true'
+const omit = (w: W) => w.get('[data-test="settings-instruction-switch"] [data-value="omit"]')
+const isOn = (w: W) => omit(w).attributes('aria-checked') === 'true'
 const patches = () => apiFake.requests
   .filter((request) => request.method === 'PATCH' && request.path === SETTINGS_PATH)
   .map((request) => { const body = request.body as { field: string; value: unknown }; return [body.field, body.value] })
 async function flip(w: W) {
-  await toggle(w).trigger('click')
+  await omit(w).trigger('click')
   await settle(3)
 }
 
@@ -123,7 +123,7 @@ describe('a card setting changed while the archive state is read again (shown op
     expect(patches()).toEqual([])
     check.settle(true)
     await settle(3)
-    expect(patches()).toEqual([['pre_instruction_auto', true]])
+    expect(patches()).toEqual([['instruction', 'omit']])
     expect(isOn(w)).toBe(true)
   })
 
@@ -142,7 +142,7 @@ describe('a card setting changed while the archive state is read again (shown op
     const w = await mountWith(check)
     await flip(w)
     expect(check.asked).toEqual([FLOW])
-    expect(patches()).toEqual([['pre_instruction_auto', true]])
+    expect(patches()).toEqual([['instruction', 'omit']])
   })
 })
 

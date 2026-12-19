@@ -161,10 +161,8 @@ export default {
       title: '{name}を作成',
       editor: '作成する本文',
       placeholder: '本文を Markdown で書きます。空のまま保存すると空の下書きが作られます。',
-      contentless: '空の作業計画を作ります。内容は作成後に編集します。',
       result_note: 'カードは実行フローで開かれています。この行がカードの結果であれば、保存した文書が結果として登録され、カードは承認待ちになります。結果には本文が必要です。',
       save: '保存',
-      create: '作成',
       cancel: 'キャンセル',
       close: '閉じる',
       failure: {
@@ -217,7 +215,7 @@ export default {
         other: 'AI を実行できませんでした。',
       },
     },
-    // special document views: type names, the work plan table, the test views.
+    // special document views: type names, the test views.
     types: {
       // 「設計指示」 everywhere, as ko.
       DS: '設計指示',
@@ -234,33 +232,6 @@ export default {
       TS: 'テストシナリオ',
       TSR: 'テストレポート',
       other: '文書',
-    },
-    work_plan: {
-      label: '作業計画',
-      // the totals tiles (design · work · steps) are gone; the quantity boxes are the count.
-      quantities: '数量',
-      assignments: 'ステップ別担当',
-      sets: {
-        N: '調査',
-        T: '作業',
-        T2: '反映',
-        TS: 'テスト',
-      },
-      unit: {
-        sheet: '枚',
-        set: 'セット',
-      },
-      sheet_of: '{n}/{total}枚',
-      sheet: '{n}枚',
-      set: '{n}セット',
-      step_no: 'ステップ{n}',
-      provider_none: '担当未定',
-      provider_server: 'サーバーが作成',
-      review: 'レビュー{n}回',
-      review_until_approved: '承認までレビュー',
-      instruction: '事前指示あり',
-      started: '開始済み',
-      unreadable: '表として読めません',
     },
     test: {
       spec: 'テストシナリオ',

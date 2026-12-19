@@ -31,19 +31,13 @@ answer what a node's AI start takes from its card.
   written. The structure lock of the definition is not touched.
 - The requirement card's AI delegation on / off adds / removes the card's AI delegation document
   line (``card_documents.lines.set_delegation``), in the same guard.
-- a work plan card (WP) reads and writes its plan settings (``fields.PLAN``: the AI
-  pre-instruction writing switch and the run block) by the same GET / PATCH, locks and failures. Nothing here touches
-  the plan document (its Steps' AI, review AI, pre-instructions and attachments). the earlier implementation revision
-  (revised): the run block is read by a run now. ``uses_ai`` judges the plan card's writer (an explicit person assignee,
-  else the card's work AI, else an explicit AI assignee, else a person) and ``run_settings`` hands an AI writer its
-  work AI, time limit and restarts (``fields.run_plan``).
 - ``run_settings`` is the Graph's ``card_settings_ports.run_settings`` handler: stored values and the
-  run/plan execution defaults are handed on, matching the values shown in the Inspector. ``result_type`` is its
+  run execution defaults are handed on, matching the values shown in the Inspector. ``result_type`` is its
   ``result_type`` handler: the type an AI node's result is bound as (the dispatch told the AI the same).
 - ``token_step_type`` is the source tools' ``worker_step_type_hooks`` handler: the token of an open AI
   node whose card changes what it writes is judged by that type (an omitted instruction's report),
   so the source access of the token follows what the AI was told to write. a card
-  that changes nothing (a WP / TS card, an omitted D / P / L / DB / T2 instruction, a card run opened before
+  that changes nothing (a TS card, an omitted D / P / L / DB / T2 instruction, a card run opened before
   migration 148, a person's node) answers its node's own type, as the result binder binds it
   (``result_binder.result_type``) — never None, which the source tools read as the Flow root's type.
 - ``instruction_document`` is the Graph's ``card_settings_ports.instruction_document``
@@ -421,20 +415,13 @@ def uses_ai(flow_id: str, node: dict) -> bool:
 def legacy_uses_ai(flow_id: str, node: dict) -> bool:
     """B7: Designer cards have no explicit assignee. Runnable cards use their run AI,
     then the invoke service's project default. An explicit human assignment is never overridden;
-    requirement delegation, gates and cards without a run plan retain their own contracts.
-
-    a work plan card (WP) is judged in this order — an explicit person assignee:
-    a person; the card's work AI (``run_ai``) stored: AI; an explicit AI assignee: AI; nothing: a person (the default
-    stays a person's writing, so a WP a person already writes is never handed to an AI by a later command). Run / test
-    cards keep their judgement (unassigned: AI, the project default when the card names none)."""
+    requirement delegation, gates and cards without a run plan retain their own contracts."""
     assignment = node.get("assignee_kind")
     if assignment is not None:
         return assignment == "ai"
     if not repository.available():
         return False
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
-    if kind == fields.PLAN:
-        return bool(node.get("node_key")) and bool(repository.values(flow_id, node["node_key"]).get("run_ai"))
     return kind in (fields.RUN, fields.TEST)
 
 
@@ -511,9 +498,9 @@ def instruction_document(flow_id: str, node: dict) -> dict:
 def required_instruction(flow_id: str, node: dict) -> Optional[str]:
     """(T-3, the discussion seq 9 T-3 "required outputs"): the instruction type the card's completion requires
     approved — the card uses an instruction — whoever writes it, else None. An assigned attempt: its plan names it (a test
-    card's TS only in its two-stage run; a plan card none). No assigned attempt: the card's stored instruction use — a run
+    card's TS only in its two-stage run). No assigned attempt: the card's stored instruction use — a run
     card's instruction stage type (``fields.instruction_stage``: none when omitted), a test card's TS only with
-    ``scenario_pre_approval`` (``card_slots.scenario_stage``). A card with no instruction (requirement, plan,
+    ``scenario_pre_approval`` (``card_slots.scenario_stage``). A card with no instruction (requirement,
     gate) has none."""
     if not node.get("node_key") or node.get("node_type") == "gate":
         return None

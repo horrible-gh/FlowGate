@@ -39,8 +39,7 @@ describe('inspector settings kind of a target', () => {
     ['document', 'B', 'requirement'],
     ['gate', null, 'check'],
     ['custom', null, 'run'],
-    // a Graph work plan card keeps the plan settings.
-    ['document', 'WP', 'plan'],
+    ['document', 'WP', null],
     ['document', 'NR', null],
     ['document', 'TR', null],
     ['document', 'XYZ', null],
@@ -66,9 +65,6 @@ describe('inspector settings kind of a target', () => {
     expect(inspectorSettingsKind({ ...v01Step, slot: null })).toBeNull()
     expect(inspectorSettingsKind({ ...v01Step, cardKind: 'test' })).toBe('test')
     expect(inspectorSettingsKind({ ...v01Step, cardKind: 'test', slot: null })).toBeNull()
-    // a v0.1 Flow's work plan Node has no store (only a Graph WP card keeps plan settings).
-    expect(inspectorSettingsKind({ ...v01Step, cardKind: 'plan' })).toBeNull()
-    expect(inspectorSettingsKind({ ...v01Step, cardKind: 'plan', slot: null })).toBeNull()
     expect(inspectorSettingsKind({ ...v01Step, cardKind: 'requirement', slot: null })).toBe('requirement')
     expect(inspectorSettingsKind({ ...v01Step, cardKind: 'check', slot: null })).toBe('check')
   })
@@ -98,7 +94,7 @@ describe('settingsKinds (registry condition)', () => {
   })
 
   it('the three settings parts declare their kinds and historical delegation has no part', () => {
-    expect(entry('settings').settingsKinds).toEqual(['run', 'test', 'plan'])
+    expect(entry('settings').settingsKinds).toEqual(['run', 'test'])
     expect(entry('testRunSettings').settingsKinds).toEqual(['test'])
     expect(inspectorRegistry.entries.some(item => item.key === 'requirementSettings')).toBe(false)
     expect(entry('checkSettings').settingsKinds).toEqual(['check'])
@@ -115,8 +111,7 @@ describe('settingsKinds (registry condition)', () => {
     ['requirement', 'document', 'R', []],
     ['bug', 'document', 'B', []],
     ['check gate', 'gate', null, ['checkSettings']],
-    // the settings tab draws the WP card's switch and run block.
-    ['work plan', 'document', 'WP', ['settings']],
+    ['work plan', 'document', 'WP', []],
   ] as const)('a just placed %s card gets its settings parts', (_name, nodeType, docType, parts) => {
     expect(partsOf(card(nodeType, docType))).toEqual(parts)
     // in every ownership, done or not

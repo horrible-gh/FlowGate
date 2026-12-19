@@ -54,10 +54,6 @@ from flowgate.ai.prompt.mention.submit_copy import (
     _SEQUENCE_EDIT_ITEM_ID_COPY, _SEQUENCE_EDIT_METADATA_COPY, _SUBMIT_BODY_POINTER_TEXT, _SUBMIT_POINTER_TEXT,
     _WORK_INSTRUCTION_LABEL, _authoring_guide_pointer_section,
 )
-from flowgate.ai.prompt.mention.work_plan_scope import (
-    _WORK_PLAN_SCOPE_COPY, _WORK_PLAN_SCOPE_HEAD_TYPE, _work_plan_provider_names, _work_plan_scope_lines,
-    _work_plan_scope_section, _work_plan_type_counts,
-)
 from flowgate.ai.prompt.mention.authoring_guides import (
     _NT_AUTHORING_TEXT, _NT_AUTHORING_TYPES, _TS_AUTHORING_TEXT, _TS_AUTHORING_TYPES, _TS_POSIX_SHELL_GUIDANCE,
     _TS_SPEC_AUTHORING_TEXT, _TS_WINDOWS_SHELL_GUIDANCE, _nt_authoring_section, _ts_authoring_section,
@@ -70,7 +66,7 @@ from flowgate.ai.prompt.mention.card_materials import (
     _CARD_MATERIAL_HEADERS, _card_review_materials, _first_card_names, add_card_materials,
 )
 from flowgate.ai.prompt.mention.workflow_mentions import (
-    build_sequence_edit_mention, build_work_plan_fill_mention, build_workflow_decision_mention,
+    build_sequence_edit_mention, build_workflow_decision_mention,
 )
 # AUTO_REPORT_MAP is imported lazily at its use site to avoid a service import cycle.
 
@@ -257,10 +253,6 @@ def build_mention(
     # ``continuous``), the replacement block is the review variant that keeps the Q
     # latitude (scrutinise → Q-if-blocked → else proceed) instead of "never stop, never ask".
     continuous_review_mode: bool = False,
-    # the work-plan proposal scope a person chose on screen
-    # ({quantity_type_codes, step_keys, provider_ids}). Read ONLY when the head type is
-    # WP and this is not an edit; every other mention is byte-identical without it.
-    work_plan_scope: Optional[dict] = None,
     card_token_rec: Optional[dict] = None,
     card_locale: Optional[str] = None,
     card_node: Optional[str] = None,
@@ -744,18 +736,6 @@ def build_mention(
     if snapshot_policy_section:
         sections.append(snapshot_policy_section)
     sections.append(_section(s2_header, s2_body))
-    # [mention body]: right after '## Instruction to include next document header'
-    # and right before '## Document template'. With a non-WP head, or no scope received, nothing
-    # is appended, so existing mentions are unchanged.
-    if (
-        work_plan_scope is not None
-        and not is_edit
-        and str(head_type or "").upper() == _WORK_PLAN_SCOPE_HEAD_TYPE
-    ):
-        try:
-            sections.append(_work_plan_scope_section(work_plan_scope, project, locale, parent_doc_id))
-        except Exception:  # a scope section must never abort mention generation
-            logger.warning("work-plan scope section failed", exc_info=True)
     if scope_section and not review_continuous:
         sections.append(scope_section)
     if nt_authoring_section and not review_continuous:
@@ -993,7 +973,7 @@ def __getattr__(name: str):
 __all__ = [
     "BODY_UNREADABLE_ANSWER_REFERENCE", "BODY_UNREADABLE_RULES", "Optional", "STEP_NOTE_MAX_CHARS",
     "add_card_materials", "annotations", "build_mention", "build_mention_from_token_rec", "build_review_mention",
-    "build_sequence_edit_mention", "build_work_plan_fill_mention", "build_workflow_decision_mention", "compose",
+    "build_sequence_edit_mention", "build_workflow_decision_mention", "compose",
     "conversation_query_service", "document_service", "get_type_name", "identifiable_review_row_id", "json",
     "logger", "logging", "resolve_current_review_and_row_id", "source_mode_service", "template_provision",
     "terminal_prompt", "test_command_service", "tool_registry", "tr_scope_service", "turn_store", "turn_wire",

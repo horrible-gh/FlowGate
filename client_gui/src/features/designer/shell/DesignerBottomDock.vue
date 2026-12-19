@@ -6,9 +6,7 @@
        Minimap stays on screen dimmed and unavailable (confirmed initial-state design).
        the Inspector gets the selection context and its
        Host intents are passed up unchanged — the Dock knows no Inspector feature.
-       so is the card title save the Center column gives (the Inspector header's).
-       and the session's run lock of any Flow (the work plan windows').
-       and the session's latest node run of any shown card (a WP card's plan window). -->
+       so is the card title save the Center column gives (the Inspector header's). -->
   <section
     class="designer-bottom-dock"
     data-test="designer-bottom-dock"
@@ -21,8 +19,6 @@
         :unselected="unselected"
         :save-title="inspector?.saveTitle ?? null"
         :flow-writable="inspector?.flowWritable ?? null"
-        :flow-run-lock="inspector?.flowRunLock ?? null"
-        :card-run="inspector?.cardRun ?? null"
         :card-actions="inspector?.cardActions ?? null"
         :choose-card-action="inspector?.chooseCardAction ?? null"
         @host="inspector?.host($event)"
@@ -93,17 +89,6 @@ interface BottomDockInspector {
   readonly saveTitle?: DesignerCenterSession['saveNodeTitle'] | null
   /** whether a write to the Flow may go now (the session's archive answer); null = none. */
   readonly flowWritable?: ((flowId: string) => boolean | Promise<boolean>) | null
-  /** any open Flow's run lock now (the session's run marks), for the work plan windows. */
-  readonly flowRunLock?: ((flowId: string) => 'run' | 'unknown' | 'archived' | null) | null
-  /** any shown card's latest node run (the session's), for a WP card's plan window. */
-  readonly cardRun?:
-    | ((flowId: string, nodeKey: string) => {
-        readonly status: string | null
-        readonly resultDocId: string | null
-        readonly runningExecutionCount: number
-        readonly lineDocId: string | null
-      } | null)
-    | null
   /** the card's Discard… / Undo discard items (the Canvas card menu's), and choosing one. */
   readonly cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[]) | null
   readonly chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null

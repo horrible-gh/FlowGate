@@ -697,53 +697,6 @@ def _classify_cards(doc: dict, plan: dict, items: list[dict]) -> Optional[dict]:
     return work_plan_card_identity.classify_rows(wp_doc=doc, plan=plan, items=items)
 
 
-def started_card_ids(doc: dict, plan: dict) -> list[str]:
-    """The cards of this plan that already started (S, O0 identity), read-only.
-
-    the editor locks these cards (no move, no removal) and keeps every
-    other card behind them. Empty when the plan never poured. The reflecting paths (O2,
-    post-write check) stay the final guard, so a failed read here only loses the hint.
-    """
-    owner = doc.get("target_id") or doc.get("triggered_by")
-    if not owner:
-        return []
-    _sequence_row, current = _sequence(owner)
-    classification = _classify_cards(doc, plan, current)
-    return list((classification or {}).get("started_card_ids") or [])
-
-
-def graph_started_card_ids(doc: dict) -> set[str]:
-    """The plan's cards whose deployed v0.2 Graph card already ran, or whose run facts cannot be read.
-
-    The deploy's own judgement (``work_plan_card_starts`` port, ``flowgate.flow.workplan.deploy``): the card's node by
-    its ``wp_source`` and that node's run history, also after the run lock is released. Read errors propagate.
-    """
-    from flowgate.flow.workplan.plan import card_starts as work_plan_card_starts
-
-    return {card for card, ran in work_plan_card_starts.card_starts(doc).items() if ran is not False}
-
-
-def instruction_mode_lock_errors(doc: dict, previous: Optional[dict], plan: dict) -> list[dict]:
-    """The field errors of a save that changes a started card's instruction choice, or.
-
-    Started is the v0.1 sequence's (``started_card_ids``) or the v0.2 Graph's (``graph_started_card_ids``). A save
-    that changes no instruction choice reads neither; when the facts cannot be read every changed card counts as
-    started, as the deploy protects a card it cannot judge.
-    """
-    from flowgate.flow.workplan.plan import service as wp
-
-    changes = wp.instruction_mode_changes(previous, plan)
-    if not changes:
-        return []
-    try:
-        locked = set(started_card_ids(doc, previous or plan)) | graph_started_card_ids(doc)
-    except Exception as exc:  # noqa: BLE001 — unreadable run facts protect the card
-        import LogAssist.log as logger
-        logger.warning(f"[work-plan] started card lookup failed, instruction choice kept: {exc}")
-        locked = {step["card_id"] for _index, step in changes}
-    return wp.instruction_mode_started_errors(changes, locked)
-
-
 def _legacy_acknowledged(acknowledged_codes: Optional[Iterable[str]]) -> bool:
     from flowgate.flow.workplan.plan import card_identity as work_plan_card_identity
 

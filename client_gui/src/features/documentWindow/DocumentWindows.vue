@@ -9,8 +9,6 @@
   <DocumentHistoryWindow v-for="win in historyWindows" :key="`history:${win.docId}`" :win="win" />
   <SlotWriteWindow v-for="win in writeWindows" :key="`write:${win.key}`" :win="win" />
   <DocumentAiWindow v-for="win in aiWindows" :key="`ai:${win.docId}`" :win="win" />
-  <!-- and every work plan edit window (features/workPlanWindow; opened from the WP card in the earlier implementation). -->
-  <WorkPlanEditWindows />
   <!-- and the Commit reflection window and Compare files window of a card (features/reflectionWindow; opened from the card's Commit reflection line). -->
   <ReflectionWindows />
   <ToastHost :toasts="ioToasts" :dismiss-label="t('gui.document_window.close')" @dismiss="(id) => dismissDocumentIoNotice(Number(id))" />
@@ -21,7 +19,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import { ReflectionWindows } from '@/features/reflectionWindow'
-import WorkPlanEditWindows from '@/features/workPlanWindow/WorkPlanEditWindows.vue'
 import DocumentAiWindow from './DocumentAiWindow.vue'
 import DocumentHistoryWindow from './DocumentHistoryWindow.vue'
 import DocumentWindow from './DocumentWindow.vue'

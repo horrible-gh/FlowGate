@@ -13,13 +13,13 @@ export interface CardDocumentButton {
   /** the test card's Instruction button (shown only when its settings use the Instruction; `docId` '' before it has a
    * document). Blank, it looks empty and opens the Instruction write window. */
   brief?: boolean
-  /** the server says the document has no body yet (`has_body` false; never M / WP). The button
+  /** the server says the document has no body yet (`has_body` false; never M). The button
    * looks disabled but still opens the document, so a person can start writing it from the card. */
   empty?: boolean
 }
-/** Line types that always have a body (O3 §4-1: M records, WP plans), as the Inspector's slotStateView decides; the
+/** Line types that always have a body (O3 §4-1: M records), as the Inspector's slotStateView decides; the
  * Center imports no Inspector part, so it keeps its own copy. */
-const ALWAYS_FILLED_TYPES = ['M', 'WP']
+const ALWAYS_FILLED_TYPES = ['M']
 const REPORT_TYPES = ['NR', 'TR', 'TR2', 'TSR']
 function emptyLine(line: { docType: string | null; hasBody?: boolean }): boolean {
   return line.hasBody === false && !ALWAYS_FILLED_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')

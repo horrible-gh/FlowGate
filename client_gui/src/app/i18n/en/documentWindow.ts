@@ -161,10 +161,8 @@ export default {
       title: 'Write {name}',
       editor: 'Body to write',
       placeholder: 'Write the body in Markdown. Saving it blank makes an empty draft.',
-      contentless: 'An empty work plan is made. Edit it once it is made.',
       result_note: 'The card is open in the run. If this line is the card result, the saved document is registered as the result and the card waits for approval. A result needs a body.',
       save: 'Save',
-      create: 'Create',
       cancel: 'Cancel',
       close: 'Close',
       failure: {
@@ -217,7 +215,7 @@ export default {
         other: 'Could not run the AI.',
       },
     },
-    // special document views: type names, the work plan table, the test views.
+    // special document views: type names, the test views.
     types: {
       DS: 'Design instruction',
       D: 'Basic design',
@@ -233,33 +231,6 @@ export default {
       TS: 'Test scenario',
       TSR: 'Test report',
       other: 'Document',
-    },
-    work_plan: {
-      label: 'Work plan',
-      // the totals tiles (design · work · steps) are gone; the quantity boxes are the count.
-      quantities: 'Quantities',
-      assignments: 'Assignments',
-      sets: {
-        N: 'Research',
-        T: 'Task',
-        T2: 'Apply',
-        TS: 'Test',
-      },
-      unit: {
-        sheet: 'sheet(s)',
-        set: 'set(s)',
-      },
-      sheet_of: 'sheet {n}/{total}',
-      sheet: 'sheet {n}',
-      set: 'set {n}',
-      step_no: 'Step {n}',
-      provider_none: 'No one assigned',
-      provider_server: 'Built by the server',
-      review: '{n} review(s)',
-      review_until_approved: 'Reviewed until approved',
-      instruction: 'Has a pre-instruction',
-      started: 'Started',
-      unreadable: 'Cannot be read as a table',
     },
     test: {
       spec: 'Test scenario',

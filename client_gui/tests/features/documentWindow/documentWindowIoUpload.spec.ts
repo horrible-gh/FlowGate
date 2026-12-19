@@ -26,7 +26,6 @@ const DOC = 'flowgate.v02.0053.0007-T'
 const NEXT = 'flowgate.v02.0053.0009-T'
 const OTHER = 'flowgate.v02.0053.0008-TR'
 const DOWNLOAD = 'GET /api/v1/document/:doc/download'
-const PLAN_READ = 'GET /api/v1/documents/:doc/work-plan'
 
 const OLD = '---\ntitle: 옛 제목\n---\n# 옛 본문\n'
 const NEW = '---\ntitle: 새 제목\n---\n# 새 본문\n'
@@ -322,18 +321,6 @@ describe('upload: the reflect', () => {
     expect(store.saves()).toEqual([[DOC, NEW]])
     expect(store.files.get(NEXT)).toBe('# 이어진 문서\n')
     expect(editButton(DOC).disabled).toBe(false)
-  })
-})
-
-describe('upload: a document that is not a work plan', () => {
-  it('keeps the upload hint and the save of its text; the work plan is never read', async () => {
-    const plan = apiFake.on(PLAN_READ, httpError(404))
-    await open(DOC)
-    expect(q(titlebar(DOC), 'document-io-upload')!.getAttribute('title')).toBe('파일 내용으로 문서 전체를 교체')
-    await upload(DOC, NEW)
-    await settle(3)
-    expect(store.saves()).toEqual([[DOC, NEW]])
-    expect(plan.requests).toHaveLength(0)
   })
 })
 
