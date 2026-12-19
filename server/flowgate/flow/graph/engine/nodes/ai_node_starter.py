@@ -84,7 +84,7 @@ def api_base_url(user_id: Optional[str] = None) -> str:
     (``remote_api_base_unreachable: api_base_loopback``) while chat on the same Agent worked, because chat hands
     over the person's request origin. ``operator_base.resolve`` answers the configured
     ``FLOWGATE_OPERATOR_API_BASE``, else ``user_id``'s own latest non-loopback request origin, else loopback."""
-    from flowgate.flow.graph.engine.nodes.operator_base import resolve                             # noqa: PLC0415
+    from flowgate.account.settings.system.operator_base import resolve                             # noqa: PLC0415
 
     return resolve(user_id)
 

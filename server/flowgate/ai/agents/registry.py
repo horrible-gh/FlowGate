@@ -57,7 +57,7 @@ def _cleanup(r):
 SEEN_API_BASE_MAX=2048
 def _reachable_base(v):
  """``v`` when it names a host other than loopback, else None."""
- from flowgate.flow.graph.engine.nodes.operator_base import is_loopback
+ from flowgate.account.settings.system.operator_base import is_loopback
  v=(v or "").strip()
  if not v or len(v)>SEEN_API_BASE_MAX or is_loopback(v): return None
  return v

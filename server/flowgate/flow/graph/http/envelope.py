@@ -218,7 +218,7 @@ def authenticate(request: Request) -> str:
         raise GraphApiError(401, "unauthorized")
     # the origin this person reached the server on, for their request-less AI starts
     # (a remote Agent must not be handed loopback; ``operator_base``). Never refuses the request.
-    from flowgate.flow.graph.engine.nodes import operator_base  # noqa: PLC0415
+    from flowgate.account.settings.system import operator_base  # noqa: PLC0415
     operator_base.remember(str(user_id), request)
     return str(user_id)
 

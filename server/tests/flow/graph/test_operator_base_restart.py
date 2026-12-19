@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.flow.graph.engine.nodes import operator_base
+from flowgate.account.settings.system import operator_base
 
 
 def request_from(origin):
