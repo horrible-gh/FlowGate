@@ -1,9 +1,10 @@
-"""The test scenario store (migration 243): unique keys, definition history, runs, evidence links, approvals."""
+"""The test scenario store (migrations 243, 244): unique keys, definition history, runs, evidence links, approvals, kept requests."""
 import pytest
 
 from flowgate.delivery.verify.repository import scenario_store as db
 from flowgate.delivery.verify.repository import ts_case_remarks as remarks
-from flowgate.infra.db import connection, dialect
+from flowgate.infra.db import dialect
+from testkit.seed import delivery_verify
 
 CODE = {"check_method": "code", "checker": "ai", "run_command": "pytest -q tests/test_a.py", "expected": "exit 0"}
 MANUAL = {"check_method": "manual", "checker": "human", "case_procedure": "open the page", "expected": "a list"}
@@ -40,23 +41,6 @@ def test_an_anchor_document_anchors_one_scenario(scenario):
     assert db.get_scenario_by_anchor("p.m.0001.0001-TS")["scenario_id"] == scenario["scenario_id"]
 
 
-def _lose_the_race(patch, table, winner):
-    """Another transaction stores ``winner`` and commits between the caller's first read and its own INSERT, and
-    plain reads keep replaying the caller's earlier snapshot (MySQL REPEATABLE READ): they no longer see the
-    winner's key, only a current read does."""
-    insert, plain_one = db._insert, db._one
-    stale = {"test_scenarios": "flow_id = ? AND node_key = ?",
-             "test_case_runs": "case_id = ? AND idempotency_key = ?"}[table]
-
-    def insert_after_the_winner(name, row, savepoint):
-        if name == table:
-            assert insert(name, winner, savepoint + "_w")
-        return insert(name, row, savepoint)
-
-    patch.setattr(db, "_insert", insert_after_the_winner)
-    patch.setattr(db, "_one", lambda sql, params: None if stale in sql else plain_one(sql, params))
-
-
 def _scenario_row(**values):
     row = {"scenario_id": "tsn_winner", "title": "", "created_via": "card_cycle", "change_seq": 0,
            "approved_snapshot_id": None, "migrated_from": None, "created_at": "2026-12-19T00:00:00",
@@ -65,10 +49,9 @@ def _scenario_row(**values):
     return row
 
 
-def test_a_card_lost_to_a_concurrent_call_returns_the_winner_scenario(store, monkeypatch):
-    with monkeypatch.context() as patch, store.transaction():
-        _lose_the_race(patch, "test_scenarios",
-                       _scenario_row(flow_id="flow-1", node_key="n1", anchor_doc_id="p.m.0001.0001-TS"))
+def test_a_card_lost_to_a_concurrent_call_returns_the_winner_scenario(store, scenario_race):
+    winner = _scenario_row(flow_id="flow-1", node_key="n1", anchor_doc_id="p.m.0001.0001-TS")
+    with scenario_race("test_scenarios", winner), store.transaction():
         assert db.get_scenario_for_card("flow-1", "n1") is None
         row, created = db.insert_scenario(flow_id="flow-1", node_key="n1", anchor_doc_id="p.m.0001.0002-TS",
                                           created_via="card_cycle")
@@ -77,10 +60,9 @@ def test_a_card_lost_to_a_concurrent_call_returns_the_winner_scenario(store, mon
     assert row["anchor_doc_id"] == "p.m.0001.0001-TS"
 
 
-def test_an_anchor_taken_concurrently_by_another_card_still_refuses(store, monkeypatch):
-    with monkeypatch.context() as patch:
-        _lose_the_race(patch, "test_scenarios",
-                       _scenario_row(flow_id="flow-1", node_key="n2", anchor_doc_id="p.m.0001.0001-TS"))
+def test_an_anchor_taken_concurrently_by_another_card_still_refuses(store, scenario_race):
+    winner = _scenario_row(flow_id="flow-1", node_key="n2", anchor_doc_id="p.m.0001.0001-TS")
+    with scenario_race("test_scenarios", winner):
         with pytest.raises(db.DuplicateKey):
             db.insert_scenario(flow_id="flow-1", node_key="n1", anchor_doc_id="p.m.0001.0001-TS",
                                created_via="card_cycle")
@@ -89,13 +71,12 @@ def test_an_anchor_taken_concurrently_by_another_card_still_refuses(store, monke
     assert db.get_scenario_by_anchor("p.m.0001.0001-TS")["scenario_id"] == "tsn_winner"
 
 
-def test_a_run_key_used_by_a_concurrent_call_returns_the_winner_run(store, case, monkeypatch):
+def test_a_run_key_used_by_a_concurrent_call_returns_the_winner_run(store, case, scenario_race):
     winner = {"exec_id": "tcx_winner", "case_id": case["case_id"], "scenario_id": case["scenario_id"],
               "definition_version": 1, "actor_kind": "server", "state": "running", "idempotency_key": "k1",
               "started_at": "2026-12-19T00:00:00"}
 
-    with monkeypatch.context() as patch, store.transaction():
-        _lose_the_race(patch, "test_case_runs", winner)
+    with scenario_race("test_case_runs", winner), store.transaction():
         run, created = db.insert_run(case["case_id"], definition_version=1, actor_kind="ai", idempotency_key="k1")
 
     assert created is False and run["exec_id"] == "tcx_winner" and run["actor_kind"] == "server"
@@ -104,11 +85,8 @@ def test_a_run_key_used_by_a_concurrent_call_returns_the_winner_run(store, case,
 
 @pytest.mark.parametrize("engine, suffix", [(dialect.MYSQL, " FOR UPDATE"), (dialect.POSTGRESQL, ""),
                                             (dialect.SQLITE, "")])
-def test_the_winner_is_read_with_a_locking_read_on_mysql_only(store, monkeypatch, engine, suffix):
-    seen = []
-    with monkeypatch.context() as patch:
-        patch.setattr(connection.FlowGateStore, "dialect", property(lambda self: engine))
-        patch.setattr(store, "_fetch_one", lambda sql, params=None: seen.append(sql))
+def test_the_winner_is_read_with_a_locking_read_on_mysql_only(dialect_reads, engine, suffix):
+    with dialect_reads(engine) as seen:
         db._current_one("SELECT * FROM test_case_runs WHERE case_id = ? AND idempotency_key = ?", ["tc_1", "k1"])
 
     assert seen == ["SELECT * FROM test_case_runs WHERE case_id = ? AND idempotency_key = ?" + suffix]
@@ -181,9 +159,32 @@ def test_evidence_with_a_run_is_bound_to_it(case):
 
     assert evidence["link_state"] == "bound" and evidence["exec_id"] == run["exec_id"]
     assert [row["evidence_id"] for row in db.list_run_evidence(run["exec_id"])] == [evidence["evidence_id"]]
-    assert db.find_run_evidence(run["exec_id"], "a" * 64)["evidence_id"] == evidence["evidence_id"]
+    found = db.find_run_evidence(run["exec_id"], "a" * 64, kind="output", created_by_kind="server")
+    assert found["evidence_id"] == evidence["evidence_id"]
+    # the same bytes of another kind or from another kind of author are not this evidence
+    assert db.find_run_evidence(run["exec_id"], "a" * 64, kind="log", created_by_kind="server") is None
+    assert db.find_run_evidence(run["exec_id"], "a" * 64, kind="output", created_by_kind="ai") is None
     assert db.list_unbound_evidence(case["case_id"]) == []
 
+
+
+def test_a_request_key_keeps_one_request_and_its_result(scenario):
+    first, created = db.insert_request(scenario["scenario_id"], "runs", "k-1", request_sha256="s1",
+                                       result={"exec_ids": ["te_1"]})
+    again, created_again = db.insert_request(scenario["scenario_id"], "runs", "k-1", request_sha256="s2",
+                                             result={"exec_ids": ["te_2"]})
+
+    assert created and created_again is False
+    assert (again["request_sha256"], again["result"]) == ("s1", {"exec_ids": ["te_1"]})
+    assert db.get_request(scenario["scenario_id"], "runs", "k-1")["result"] == {"exec_ids": ["te_1"]}
+    assert db.get_request(scenario["scenario_id"], "cases", "k-1") is None       # a key is per operation
+
+
+def test_a_run_keeps_who_started_it(case):
+    run, _ = db.insert_run(case["case_id"], definition_version=1, actor_kind="ai", actor_ref="tok-1",
+                           attempt_id="att-1")
+
+    assert (db.get_run(run["exec_id"])["actor_ref"], run["attempt_id"]) == ("tok-1", "att-1")
 
 def test_evidence_without_a_run_is_unbound_legacy_evidence_only(case):
     run, _ = db.insert_run(case["case_id"], definition_version=1, actor_kind="server")
@@ -211,12 +212,7 @@ def test_evidence_is_bound_only_to_a_run_of_its_own_case(scenario, case):
 
 def test_the_table_refuses_a_bound_row_without_a_run(store, scenario, case):
     with pytest.raises(Exception):
-        with store.transaction():
-            store._execute(
-                "INSERT INTO test_case_evidence (evidence_id, scenario_id, case_id, exec_id, link_state, "
-                "attachment_id, kind, created_by_kind, state, created_at) "
-                "VALUES ('tce_x', ?, ?, NULL, 'bound', 1, 'log', 'server', 'active', '2026-12-19T00:00:00')",
-                [scenario["scenario_id"], case["case_id"]])
+        delivery_verify.bound_evidence_without_run(scenario["scenario_id"], case["case_id"], "tce_x")
     assert db.get_evidence("tce_x") is None
 
 

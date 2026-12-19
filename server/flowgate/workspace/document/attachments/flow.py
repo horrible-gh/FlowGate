@@ -149,7 +149,12 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
     owner = context(flow_id, user, True)
     if conflict not in ("ask", "keep_both", "overwrite"):
         raise AttachmentError(422, "INVALID_REQUEST", "Unknown conflict choice.")
-    if test_evidence is not None:
+    scenario_evidence = test_evidence is not None and "scenario_id" in test_evidence
+    if scenario_evidence:
+        test_evidence = scenario_evidence_tag(flow_id, test_evidence)
+        if conflict != "keep_both":
+            raise AttachmentError(422, "INVALID_REQUEST", "Evidence files must preserve previous attempts.")
+    elif test_evidence is not None:
         from flowgate.delivery.verify.runs.evidence import validate_tag
         test_evidence = validate_tag(flow_id, test_evidence)
         if conflict != "keep_both":
@@ -186,7 +191,9 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
             placed.update(backup=backup, dest=dest)
             final_name = existing["filename"]
         else:
-            if test_evidence is not None:
+            if scenario_evidence:
+                scenario_evidence_limit(fresh, current, test_evidence)
+            elif test_evidence is not None:
                 reused = evidence_reuse_or_limit(flow_id, fresh, current, test_evidence, data)
                 if reused:
                     return reused
@@ -238,6 +245,35 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
     return result
 
 
+SCENARIO_TAG_KEYS = ("scenario_id", "case_id", "exec_id", "kind")
+
+
+def scenario_evidence_tag(flow_id, raw):
+    """The tag of a test card scenario's evidence file: its scenario, case, run and kind. The scenario service
+    decides who may upload; here the run must be a run of that case in a scenario of this Flow."""
+    from flowgate.delivery.verify.repository import scenario_store
+    tag = {key: raw.get(key) for key in SCENARIO_TAG_KEYS}
+    if not all(isinstance(value, str) and value for value in tag.values()):
+        raise AttachmentError(422, "invalid_evidence_tag", "Evidence must name its scenario, case, run and kind.")
+    scenario = scenario_store.get_scenario(tag["scenario_id"])
+    run = scenario_store.get_run(tag["exec_id"])
+    if (not scenario or scenario.get("flow_id") != flow_id or not run or run["case_id"] != tag["case_id"]
+            or run["scenario_id"] != tag["scenario_id"]):
+        raise AttachmentError(422, "invalid_evidence_tag", "Evidence must belong to a run of a scenario in this Flow.")
+    return tag
+
+
+def scenario_evidence_limit(doc, current, tag):
+    """A scenario keeps at most the card's evidence limit of files (the same setting a TS has)."""
+    from flowgate.delivery.verify.runs import spec
+    mine = sum(1 for r in current if r.get("test_evidence")
+               and spec.load_result_meta(r["test_evidence"]).get("scenario_id") == tag["scenario_id"])
+    limit = int(request_settings.effective(doc["project_id"])[EVIDENCE_LIMIT_KEY])
+    if mine >= limit:
+        raise AttachmentError(409, "ATTACHMENT_LIMIT_REACHED", "The test evidence limit of this card was reached.",
+                              reason="evidence_limit", limit=limit, scenario_id=tag["scenario_id"])
+
+
 def evidence_reuse_or_limit(flow_id, doc, current, tag, data):
     """The same file already kept for this TS, case and kind is reused for this attempt; else the TS limit applies."""
     from flowgate.delivery.verify.runs import spec
@@ -275,7 +311,7 @@ def remove(flow_id, attachment_key, user, expected_sha):
         row = find(flow_id, attachment_key)
         if not expected_sha or row["content_sha256"] != expected_sha:
             raise AttachmentError(409, "ATTACHMENT_CHANGED", "The file changed. Check it again.")
-        removed["test_evidence"] = row.get("test_evidence")
+        removed.update(test_evidence=row.get("test_evidence"), attachment_id=row.get("id"))
         doc = service.load_document(row["doc_id"])
         _, path = resolve_registered_attachment(doc, row["filename"], require_file=False)
         if path.exists():
@@ -293,10 +329,23 @@ def remove(flow_id, attachment_key, user, expected_sha):
         raise
     emit(owner)
     if removed.get("test_evidence"):
+        scenario_evidence_removed(removed["test_evidence"], removed.get("attachment_id"))
         # A test evidence file is gone, so its TS report md is rebuilt as after an evidence upload.
         from flowgate.delivery.verify.runs.evidence import evidence_removed
         evidence_removed(removed["test_evidence"])
     return result
+
+
+def scenario_evidence_removed(raw_tag, attachment_id):
+    """A test scenario evidence file is gone (deleted here directly, or by an approved delete request): its evidence
+    rows become ``deleted`` and the scenario's change number goes up. The run and the rows stay."""
+    from flowgate.delivery.verify.repository import scenario_store
+    from flowgate.delivery.verify.runs import spec
+    tag = spec.load_result_meta(raw_tag)
+    if not tag.get("scenario_id") or attachment_id is None:
+        return
+    if scenario_store.set_attachment_evidence_state(attachment_id, ("active", "delete_requested"), "deleted"):
+        scenario_store.bump_change_seq(tag["scenario_id"])
 
 
 def archive(flow_id, keys, user):

@@ -264,8 +264,35 @@ def remove_approved(doc, key, user, expected_sha):
         _removal.rebuilt = None
 
 
+def flow_file(flow_id, key):
+    """The Flow attachment row under ``key`` now (None: gone, or no Flow)."""
+    if not flow_id or not key:
+        return None
+    try:
+        return flow.find(flow_id, key)
+    except AttachmentError:
+        return None
+
+
+def scenario_tagged(doc):
+    """The evidence files of the test scenario whose anchor document is ``doc`` (tagged with its ``scenario_id``)."""
+    from flowgate.delivery.verify.repository import scenario_store
+    scenario = scenario_store.get_scenario_by_anchor(doc["doc_id"])
+    if scenario is None:
+        return []
+    out = []
+    for row in flow.rows(doc["group_id"]):
+        tag = spec.load_result_meta(row.get("test_evidence"))
+        if tag.get("scenario_id") == scenario["scenario_id"]:
+            out.append({**row, "test_evidence": tag})
+    return out
+
+
 def file_row(doc, key):
+    """One evidence file of this TS, or of the test scenario it anchors."""
     row = next((r for r in tagged(doc) if r["key"] == key), None)
+    if row is None:
+        row = next((r for r in scenario_tagged(doc) if r["key"] == key), None)
     if row is None:
         raise HTTPException(404, detail={"error": "evidence_not_found"})
     return row
@@ -286,7 +313,13 @@ def download(doc, key):
 def preview(doc, key):
     row = file_row(doc, key)
     path, _ = service.resolve_download(row["doc_id"], row["filename"])
-    suffix = Path(row["filename"]).suffix.lower()
+    return preview_file(path, row["filename"])
+
+
+def preview_file(path, filename):
+    """The preview of one evidence file: the first lines of a text file, an image (inline up to 2 MB, else a
+    download), or a file to download."""
+    suffix = Path(filename).suffix.lower()
     if suffix in (".csv", ".json", ".txt", ".log"):
         with path.open("rb") as stream:
             content = stream.read(8192).decode("utf-8", errors="replace")

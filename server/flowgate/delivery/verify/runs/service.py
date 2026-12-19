@@ -605,6 +605,10 @@ def _build_spec_result_mention(
     )
 
 
+# run kind -> the function that executes a job of that kind, registered by the package that owns the kind
+RUN_KIND_EXECUTORS: dict = {}
+
+
 def execute_run(run: dict) -> None:
     # Safety net: the inner executor finalizes the run row on every
     # *expected* path (setup_failed / passed / failed), but an unexpected exception anywhere
@@ -614,7 +618,10 @@ def execute_run(run: dict) -> None:
     # future re-run would 409 — the exact "re-run impossible" symptom this group fixes. Guarantee
     # the row is terminalized, then re-raise so the worker loop still logs the failure as before.
     try:
-        if run.get("contract_version") == test_spec_service.CONTRACT_SPEC:
+        executor = RUN_KIND_EXECUTORS.get(db_test_runs._run_kind(run))
+        if executor is not None:
+            executor(run)
+        elif run.get("contract_version") == test_spec_service.CONTRACT_SPEC:
             from flowgate.ai.invoke import spec_execution as spec_execution_service
             spec_execution_service.execute(run)
         else:
