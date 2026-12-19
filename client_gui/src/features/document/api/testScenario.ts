@@ -6,17 +6,20 @@
 //               GET  /api/v1/test-scenarios/{id}/removed-cases -> { cases[] } (the removed ones, read only)
 //   cases       POST /api/v1/test-scenarios/{id}/cases       { cases, idempotency_key }
 //               GET  /api/v1/test-cases/{case_id}            -> { case, current }
-//               GET  …/versions · …/runs · …/reviews · …/evidence · …/remarks
+//               GET  …/versions · …/runs · …/reviews (testScenarioCaseReviews) · …/evidence · …/remarks
 //               PATCH /api/v1/test-cases/{case_id}           { fields…, expected_definition_version }
 //               POST /api/v1/test-cases/{case_id}/remove · …/remarks
 //   runs        POST /api/v1/test-scenarios/{id}/runs        { case_ids | open_cases: true, idempotency_key }
 //               POST /api/v1/test-cases/{case_id}/runs       { idempotency_key }
 //               POST /api/v1/test-case-runs/{exec_id}/result { state, outcome, skip_reason, broken_reason, actual, idempotency_key }
 //               POST /api/v1/test-case-runs/{exec_id}/cancel
-//   evidence    GET  /api/v1/test-case-evidence/{id}/download
+//   evidence    GET  /api/v1/test-case-evidence/{id}/download · …/preview · POST …/delete-request (a person decides it)
+//               POST /api/v1/test-case-runs/{exec_id}/evidence  multipart { file, kind, idempotency_key }
+//   reviews     POST /api/v1/test-scenarios/{id}/reviews     { results: [{ case_id, exec_id | null, verdict, note }] }
+//   remarks     PATCH /api/v1/test-case-remarks/{remark_id}  { state }
 //
 // Refusals are `{ error: <code>, … }` with the HTTP status; they are thrown as they are (testScenarioErrorOf reads them).
-import { downloadBlobRequest, getRequest, patchRequest, postRequest } from '@shared/api'
+import { downloadBlobRequest, getRequest, patchRequest, postFormRequest, postRequest } from '@shared/api'
 
 const API = '/api/v1'
 type Raw = Record<string, unknown>
@@ -74,6 +77,7 @@ export interface TestScenarioVersion {
 }
 export interface TestScenarioRemark {
   remarkId: string; text: string; state: 'open' | 'resolved'; authorKind: string; authorName: string; createdAt: string | null
+  phase: string | null; aiReply: string | null; resolvedBy: string | null
 }
 export interface TestScenarioCaseHistory {
   versions: TestScenarioVersion[]; runs: TestScenarioRun[]; reviews: TestScenarioReview[]
@@ -154,7 +158,8 @@ function toVersion(raw: unknown): TestScenarioVersion {
 function toRemark(raw: unknown): TestScenarioRemark {
   const row = record(raw), author = record(row.author)
   return { remarkId: text(row.remark_id) ?? '', text: typeof row.text === 'string' ? row.text : '', state: row.state === 'resolved' ? 'resolved' : 'open',
-    authorKind: text(author.kind) ?? '', authorName: text(author.name) ?? '', createdAt: text(row.created_at) }
+    authorKind: text(author.kind) ?? '', authorName: text(author.name) ?? '', createdAt: text(row.created_at),
+    phase: text(row.phase), aiReply: text(row.ai_reply), resolvedBy: text(row.resolved_by) }
 }
 
 /** The refusal of a scenario call: its HTTP status and the server's `error` code (null when the server never answered). */
@@ -197,6 +202,11 @@ export async function testScenarioCaseRuns(caseId: string): Promise<TestScenario
 export async function testScenarioCaseRemarks(caseId: string): Promise<TestScenarioRemark[]> {
   const response = await getRequest<unknown>(`${API}/test-cases/${enc(caseId)}/remarks`)
   return list(record(response.data).remarks).map(toRemark)
+}
+/** Every review record of a case (its verdicts with their one-line notes, older definitions' too), as the server keeps them. */
+export async function testScenarioCaseReviews(caseId: string): Promise<TestScenarioReview[]> {
+  const response = await getRequest<unknown>(`${API}/test-cases/${enc(caseId)}/reviews`)
+  return list(record(response.data).reviews).map(toTestScenarioReview)
 }
 /** Everything the case detail shows: definition history, runs (with their evidence), reviews, unbound evidence, remarks. */
 export async function testScenarioCaseHistory(caseId: string): Promise<TestScenarioCaseHistory> {
@@ -257,4 +267,29 @@ export async function testScenarioRemarkAdd(caseId: string, body: string): Promi
 export async function testScenarioEvidenceDownload(evidenceId: string): Promise<Blob> {
   const response = await downloadBlobRequest(`${API}/test-case-evidence/${enc(evidenceId)}/download`)
   return response.data
+}
+/** One evidence file of a run (a code case run takes reference files only: its output is the server's). */
+export async function testScenarioEvidenceUpload(execId: string, file: File, kind: string, key: string): Promise<TestScenarioEvidence> {
+  const form = new FormData(); form.append('file', file); form.append('kind', kind); form.append('idempotency_key', key)
+  const response = await postFormRequest<unknown>(`${API}/test-case-runs/${enc(execId)}/evidence`, form)
+  return toTestScenarioEvidence(record(response.data).evidence)
+}
+/** The preview of an evidence file: `text` (its first lines), `image` (download it to draw) or a plain file. */
+export async function testScenarioEvidencePreview(evidenceId: string): Promise<{ kind: string; text?: string; download?: boolean }> {
+  const row = record((await getRequest<unknown>(`${API}/test-case-evidence/${enc(evidenceId)}/preview`)).data)
+  return { kind: text(row.kind) ?? 'file', ...(typeof row.text === 'string' ? { text: row.text } : {}), ...(row.download ? { download: true } : {}) }
+}
+/** A person asks to delete an evidence file; another person decides it (the file stays until then). */
+export async function testScenarioEvidenceDeleteRequest(evidenceId: string): Promise<void> {
+  await postRequest<unknown>(`${API}/test-case-evidence/${enc(evidenceId)}/delete-request`, {})
+}
+/** A verdict on a case: on its latest run (`execId`), or a 「no run」 fail with a note when it has none. */
+export interface TestScenarioReviewEntry { caseId: string; execId: string | null; verdict: 'pass' | 'fail'; note?: string }
+export async function testScenarioReviewAdd(scenarioId: string, entries: readonly TestScenarioReviewEntry[]): Promise<TestScenarioReview[]> {
+  const results = entries.map(entry => ({ case_id: entry.caseId, exec_id: entry.execId, verdict: entry.verdict, note: entry.note?.trim() || null }))
+  const response = await postRequest<unknown>(`${API}/test-scenarios/${enc(scenarioId)}/reviews`, { results })
+  return list(record(response.data).reviews).map(toTestScenarioReview)
+}
+export async function testScenarioRemarkState(remarkId: string, state: 'open' | 'resolved'): Promise<void> {
+  await patchRequest<unknown>(`${API}/test-case-remarks/${enc(remarkId)}`, { state })
 }

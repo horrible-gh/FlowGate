@@ -141,19 +141,45 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
     read: documentHistoryRead, events: ['doc_review_status_changed', 'document_explorer_refresh'],
   })
-  // remarks of the scenario's cases: people's and AIs' in one list, read with the card.
+  /**
+   * Whether the card's cases are still its TS document's (the document era) rather than the scenario API's. A card moved to
+   * the scenario API keeps its cases, results, reviews and remarks there, and its TS document refuses their routes
+   * (`409 scenario_is_api_only`); so the document's case reviews and remarks below are read only once the scenario API has
+   * said the card has no scenario (or could not be asked: a failed read leaves the card as it was before the move).
+   * Until it answers nothing is read. The windows' own scenario reads (scenarioCaseCounts) take precedence.
+   */
+  const cardScenario = shallowReactive(new Map<string, boolean | 'failed'>())
+  const cardScenarioKey = () => { const at = target(); return at?.flowId && at.nodeId ? scenarioCountKey(at) : null }
+  const documentEra = computed(() => {
+    const key = cardScenarioKey()
+    if (!key) return true
+    const count = scenarioCaseCounts.get(key)
+    if (count !== undefined) return count === null
+    const known = cardScenario.get(key)
+    return known === false || known === 'failed'
+  })
+  async function readCardScenario(): Promise<void> {
+    const at = target(), key = cardScenarioKey()
+    if (!at || !key || scenarioCaseCounts.has(key) || typeof cardScenario.get(key) === 'boolean') return
+    try { cardScenario.set(key, !!(await scenarioOfCard(at.flowId, at.nodeId))) } catch { cardScenario.set(key, 'failed') }
+  }
+  watch(cardScenarioKey, () => { void readCardScenario() }, { immediate: true })
+  /** The TS document the card's document-era reads go to: none for a card on the scenario API (or not known yet). */
+  const documentEraTarget = () => {
+    const current = target(), docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
+    return current && docId && documentEra.value ? { projectId: current.projectId, flowId: current.flowId, docId } : null
+  }
+  // remarks of the scenario's cases: people's and AIs' in one list, read with the card (a document-era card only).
   const remarks = useInspectorResource({
-    target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
-      return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
+    target: documentEraTarget,
     read: testSpecRemarksRead, events: ['doc_review_status_changed', 'document_explorer_refresh'],
   })
   // 실시 · 결과 of the scenario's cases, read with the card and again with every new test view (a run, a result recorded).
   // Each answer is kept with the test view shown when it came (`forView`). Every new view starts a read again, which throws
   // away an answer still on its way, so reviews read before a newer view (a case kept by id but changed in a new revision)
-  // are never joined to its cases.
+  // are never joined to its cases. A card on the scenario API reads none (its document answers 409 scenario_is_api_only).
   const caseReviews = useInspectorResource<TestCaseReviewList & { readonly forView: TestSpecView | null }>({
-    target: () => { const current = target(); const docId = test.view.value?.tsDocId ?? testSpecTargetDocId(current)
-      return current && docId ? { projectId: current.projectId, flowId: current.flowId, docId } : null },
+    target: documentEraTarget,
     read: (docId) => testSpecCaseReviewsRead(docId).then(list => ({ ...list, forView: test.view.value })),
     events: ['doc_review_status_changed', 'document_explorer_refresh'],
   })
@@ -248,7 +274,12 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   })
   onScopeDispose(() => clearTimeout(confirmationTimer))
 
-  async function reload() { await Promise.all([test.reload(), settings.reload(), reviewHistory.reload(), remarks.reload(), caseReviews.reload()]) }
+  async function reload() {
+    // a scenario read that failed is asked again first, so the document-era reads below go (or not) by its answer.
+    const key = cardScenarioKey()
+    if (key && cardScenario.get(key) === 'failed') { cardScenario.delete(key); await readCardScenario() }
+    await Promise.all([test.reload(), settings.reload(), reviewHistory.reload(), remarks.reload(), caseReviews.reload()])
+  }
 
   // An AI run on another document only supplies the Flow guard. It never becomes scenario writing.
   watch([() => test.guard.value, () => view.value?.tsDocId ?? null, () => target() !== null], async ([guard, tsId, active]) => {
@@ -340,13 +371,15 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   function openReason(kind: TestCardWindowKind, available = testCardWindowAvailable(kind)): string | null {
     if (kind === 'report' && reportDocId.value) return null
     if (!available) return 'guard.unconnected'
-    if (kind === 'remark') return view.value?.tsDocId ? null : 'reason.busy'
+    if (kind === 'remark') return view.value?.tsDocId || scenarioRead() ? null : 'reason.busy'
     if (writing.value === 'initial' || (kind === 'case' && writing.value)) return 'guard.writing'
     if (kind === 'follow') return presentation.value.canFollow ? null : 'guard.no_result'
     if (kind === 'report') return reportOpenable.value ? null : 'guard.no_result'
     if (kind === 'scenario') return view.value?.tsDocId ? null : 'reason.busy'
-    return presentation.value.hasScenario || can('caseAdd').enabled ? null : 'guard.no_case'
+    return presentation.value.hasScenario || can('caseAdd').enabled || scenarioRead() ? null : 'guard.no_case'
   }
+  /** The card's scenario was read through the scenario API (with or without one): its case and remark windows are that API's. */
+  function scenarioRead(): boolean { const at = target(); return !!at && scenarioCaseCounts.has(scenarioCountKey(at)) }
   function canOpen(kind: TestCardWindowKind): boolean { return openReason(kind, true) === null }
   function openWindow(kind: TestCardWindowKind, caseId: string | null = null, options: { evidence?: boolean } = {}): boolean {
     if (!canOpen(kind)) return false

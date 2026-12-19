@@ -1,5 +1,5 @@
 <template>
-  <ModelessShell kind-color="#f0a23a" v-if="card && state && draft" ref="shell" :open="state.open" :minimized="state.minimized"
+  <ModelessShell kind-color="#f0a23a" v-if="card && state && !scenarioMode && draft" ref="shell" :open="state.open" :minimized="state.minimized"
     :title="`${t(k('name'))} · ${caseLabel}`" :initial-x="geometry('x', 220)" :initial-y="geometry('y', 130)" :initial-width="geometry('width', 640)" :initial-height="geometry('height', 600)"
     :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
     <!-- the kind, then — muted, as the write window names its card — which case: its id and title once. -->
@@ -104,14 +104,119 @@
       </template>
     </div>
   </ModelessShell>
+  <ModelessShell kind-color="#f0a23a" v-else-if="card && state && scenarioMode && sc.draft" ref="shell" :open="state.open" :minimized="state.minimized"
+    :title="`${t(k('name'))} · ${sc.caseLabel}`" :initial-x="geometry('x', 220)" :initial-y="geometry('y', 130)" :initial-width="geometry('width', 640)" :initial-height="geometry('height', 600)"
+    :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
+    <!-- the kind, then — muted, as the write window names its card — which case: its number and title once. -->
+    <template #header><span class="heading" data-test="case-heading"><span class="heading-kind">{{ t(k('name')) }}</span><span class="heading-case" :title="sc.caseLabel" data-test="case-window-id">{{ sc.caseLabel }}</span>
+      <!-- A read-only view is one badge on the heading line; why is its tooltip. -->
+      <span v-if="sc.lockNote" class="lock" :title="sc.lockNote" data-test="case-readonly">🔒 {{ t(k('read_only')) }}</span></span></template>
+    <div class="case" data-test="case-window">
+      <InspectorPaneState v-if="sc.cases.status.value === 'error'" state="error" retryable @retry="sc.cases.load()" />
+        <!-- case window: two tabs. [작업]: title · edit (content · procedure · expected · command, each in its own window) ·
+             check (+ ▶ run) · time limit · 실시 · evidence (right under 실시). [검수]: 결과 · remarks. -->
+        <div class="case-tabs" role="tablist" data-test="case-tabs">
+          <button v-for="name in sc.TABS" :key="name" type="button" role="tab" class="case-tab" :class="{ 'case-tab--on': sc.tab === name }"
+            :aria-selected="sc.tab === name" :data-test="`case-tab-${name}`" @click="sc.tab = name">{{ t(k(`tab_${name}`)) }}</button>
+        </div>
+        <template v-if="sc.tab === 'work'">
+        <label><span>{{ t(k('title')) }}</span><Input v-model="sc.draft.title" :disabled="sc.locked" data-test="case-title" /></label>
+        <div class="field" role="group" :aria-label="t(k('edit'))"><span>{{ t(k('edit')) }}</span><div class="openers">
+          <button v-for="field in sc.editFields" :key="field" type="button" class="opener" :class="{ 'opener--open': sc.openTexts.includes(field) }" :aria-pressed="sc.openTexts.includes(field)"
+            :data-test="`case-edit-${sc.fieldTest(field)}`" @click="sc.toggleText(field)"><span class="pen" aria-hidden="true">✎</span>{{ sc.textLabel(field) }}<span class="window-mark" aria-hidden="true" /></button>
+        </div></div>
+        <div class="field" role="group" :aria-label="t(k('mode'))"><span>{{ t(k('mode')) }}</span><div class="control">
+          <span class="mode-line"><InspectorSegment :model-value="sc.shownMode" :options="sc.checkOptions" :disabled="sc.locked" :aria-label="t(k('mode'))" data-test="case-mode" @update:model-value="sc.pickMode" />
+            <!-- [▶ 실행] of a saved code case: the server runs the command; the 실시 and the evidence rows are read again while it runs.
+                 Off while it runs, or while the check, command or time limit shown is not the saved one. -->
+            <Button v-if="sc.draft.checkMethod === 'code' && !sc.adding" size="sm" variant="secondary" class="steady" :disabled="!sc.runEnabled" :loading="sc.runningCase" :title="sc.runTitle || t(k('run'))" data-test="case-run" @click="sc.runCase">{{ t(k('run')) }}</Button></span>
+          <!-- A reason line is drawn only while it has something to say; a long one is cut with its whole text as the tooltip. -->
+          <span v-if="sc.draft.checkMethod === 'code' && !sc.adding && sc.runReason && !sc.runningCase" class="reason-slot"><span class="hint slot-text" :title="sc.runReason" data-test="case-run-reason">{{ sc.runReason }}</span></span>
+          <InspectorReason v-if="sc.draft.checkMethod === 'code' && sc.commandCode" tone="danger" :text="sc.commandText" data-test="case-command-error" />
+          <InspectorReason v-if="sc.runFailure" tone="danger" :text="sc.runFailure" data-test="case-run-failure" />
+        </div></div>
+        <!-- a code case's own time limit, right under the check (a manual case runs no command, so it has none).
+             [number][unit ▾], 1 to 30 minutes; a value outside is moved to the nearest edge and the line under it says so. -->
+        <div v-if="sc.draft.checkMethod === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" :title="t(k('timeout_hint'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
+          <InspectorDurationInput :model-value="sc.shownTimeout" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="sc.locked" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="sc.setTimeoutSec" />
+        </div></div>
+        <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once; 안함 with its one-line reason. -->
+        <div class="field" role="group" :aria-label="t(k('execution'))"><span>{{ t(k('execution')) }}</span><div class="control">
+          <!-- The pressed button shows its request in flight on itself (a spinner in its place); 안함, on its [기록]. -->
+          <InspectorSegment :model-value="sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" data-test="case-execution" @update:model-value="sc.pickExecution" />
+          <span v-if="!sc.adding && sc.resultLine" class="reason-slot" data-test="case-result-line"><span class="hint slot-text result-line" :title="sc.resultLine">
+            <span v-if="sc.runningWords" data-test="case-result-running">{{ sc.runningWords }}</span>
+            <span v-if="sc.resultBy" data-test="case-result-by">{{ sc.resultBy }}</span>
+            <span v-if="sc.skipShown" data-test="case-skip-shown">{{ sc.skipShown }}</span></span></span>
+          <span v-if="sc.skipping" class="skip"><Input v-model="sc.skipReason" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="sc.recordSkip" />
+            <Button size="sm" variant="primary" class="steady" :disabled="!sc.skipReason.trim() || !sc.resultEnabled" :loading="sc.recordingExecution === 'skipped'" data-test="case-skip-submit" @click="sc.recordSkip">{{ t(k('record')) }}</Button>
+            <Button size="sm" variant="secondary" data-test="case-skip-cancel" @click="sc.skipping = false">{{ t(k('cancel')) }}</Button></span>
+          <span v-if="sc.resultReason" class="reason-slot"><span class="hint slot-text" :title="sc.resultReason" data-test="case-result-reason">{{ sc.resultReason }}</span></span>
+          <InspectorReason v-if="sc.resultFailure" tone="danger" :text="sc.resultFailure" data-test="case-result-failure" />
+        </div></div>
+        <div v-if="sc.evidenceSource" class="field" role="group" :aria-label="t(k('evidence'))"><span>{{ t(k('evidence')) }}</span>
+          <EvidenceRows :evidence="sc.evidence" :open="sc.openKinds" @toggle="sc.toggleKind" /></div>
+        </template>
+        <template v-else>
+        <!-- 결과: the review's judgement. 불합격 names its finding in one line; who judged and when under it. -->
+        <div class="field" role="group" :aria-label="t(k('review'))"><span>{{ t(k('review')) }}</span><div class="control">
+          <InspectorSegment :model-value="sc.failing ? 'fail' : sc.shownReview" :options="sc.reviewOptions" :disabled="!sc.reviewEnabled" :loading="sc.reviewing === 'pass' ? 'pass' : null" :aria-label="t(k('review'))" data-test="case-review" @update:model-value="sc.pickReview" />
+          <span v-if="sc.reviewLine" class="reason-slot" data-test="case-review-line"><span class="hint slot-text" :title="sc.reviewLine">{{ sc.reviewLine }}</span></span>
+          <!-- the case's earlier review records (the scenario API's review history), newest first: verdict · one-line reason · who · when. -->
+          <ul v-if="sc.reviewHistory.length" class="review-history" :aria-label="t(k('review'))" data-test="case-review-history">
+            <li v-for="entry in sc.reviewHistory" :key="entry.id" class="hint slot-text" :title="entry.words" data-test="case-review-record">{{ entry.words }}</li>
+          </ul>
+          <span v-if="sc.failing" class="skip"><Input v-model="sc.failNote" :placeholder="t(k('review_note_placeholder'))" data-test="case-review-note" @keydown.enter.prevent="sc.recordFail" />
+            <Button size="sm" variant="primary" class="steady" :disabled="!sc.failNote.trim() || !sc.reviewEnabled" :loading="sc.reviewing === 'fail'" data-test="case-review-submit" @click="sc.recordFail">{{ t(k('record')) }}</Button>
+            <Button size="sm" variant="secondary" data-test="case-review-cancel" @click="sc.failing = false">{{ t(k('cancel')) }}</Button></span>
+          <InspectorReason v-if="sc.reviewFailure" tone="danger" :text="sc.reviewFailure" data-test="case-review-failure" />
+        </div></div>
+        <!-- Remarks: one line only. It opens the modeless remark window beside this one. -->
+        <div class="field" role="group" :aria-label="t(k('remarks'))"><span>{{ t(k('remarks')) }}</span><div class="control">
+          <button type="button" class="remark-line" :class="{ 'remark-line--none': !sc.remarkTally.open && !sc.remarkTally.resolved }" :disabled="sc.adding" data-test="case-remarks" @click="sc.openRemarks">{{ sc.remarkLabel }}</button>
+        </div></div>
+        </template>
+      <template v-if="sc.conflict"><InspectorReason tone="danger" :text="t(k('conflict'))" data-test="case-conflict" /><Button size="sm" variant="secondary" data-test="case-reload" @click="sc.resetDraft">{{ t(k('reload')) }}</Button></template>
+      <InspectorReason v-if="!sc.conflict && sc.saveReason" :text="sc.saveReason" />
+      <InspectorReason v-if="sc.saveFailure && !sc.conflict" tone="danger" :text="sc.saveFailure" data-test="case-refusal" />
+      <!-- the delete confirmation belongs to the [작업] tab, as [삭제] does: another tab closes it (see the tab watch). -->
+      <div v-if="sc.confirming && sc.tab === 'work'" class="confirm" role="group" data-test="case-delete-confirm"><span>{{ t(k('delete_confirm'), { id: sc.item?.caseLabel ?? '' }) }}</span>
+        <Button size="sm" variant="secondary" @click="sc.confirming = false">{{ t(k('cancel')) }}</Button>
+        <Button size="sm" variant="danger" :disabled="sc.conflict || !sc.writable" data-test="case-delete-submit" @click="sc.remove">{{ t(k('delete')) }}</Button>
+      </div>
+      <!-- Existing card footer: [삭제] · [저장] · [닫기]. -->
+      <div class="case-bar">
+        <Button v-if="!sc.adding && sc.tab === 'work'" size="sm" variant="secondary" class="case-delete" :disabled="!sc.writable || sc.locked || sc.conflict || sc.confirming" data-test="case-delete" @click="sc.confirming = true">{{ t(k('delete')) }}</Button>
+        <Button v-if="testCardReadOnly(target) !== 'archived'" size="sm" variant="primary" :disabled="!sc.valid || sc.locked || sc.unchanged || sc.conflict || sc.checking || !sc.writable" :loading="sc.checking" :title="sc.saveTitle || (sc.unchanged ? unchangedWords : '')" data-test="case-save" @click="sc.save">{{ t(k('save')) }}</Button>
+        <Button size="sm" variant="secondary" data-test="case-close" @click="close">{{ t(k('close')) }}</Button>
+      </div>
+      <!-- The text and evidence windows of this case: modeless, beside the case window, any number at once. -->
+      <template v-if="!state.minimized && state.caseId">
+        <!-- A text window: the item's name as its title, several lines; it writes the case draft and [저장] here saves it. -->
+        <ModelessShell v-for="field in sc.openTexts" :key="`text:${field}`" kind-color="#3b82f6" :open="true" :title="`${sc.textLabel(field)} · ${sc.caseLabel}`"
+          :initial-x="sc.placed[`text:${field}`]?.x ?? 0" :initial-y="sc.placed[`text:${field}`]?.y ?? 0" :initial-width="sc.placed[`text:${field}`]?.width ?? 420" :initial-height="320" :close-on-escape="false" @close="sc.toggleText(field)">
+          <template #header><span class="heading" :data-test="`case-text-window-${sc.fieldTest(field)}`"><span class="heading-kind">{{ sc.textLabel(field) }}</span><span class="heading-case">{{ sc.caseLabel }}</span></span></template>
+          <div class="text-window">
+            <Textarea :model-value="sc.draft[field]" :rows="10" :class="{ mono: field === 'runCommand' }" :placeholder="sc.textPlaceholder(field)" :disabled="sc.locked"
+              :data-test="`case-${sc.fieldTest(field)}`" @update:model-value="sc.setText(field, $event)" />
+            <div class="text-bar"><Button size="sm" variant="secondary" :data-test="`case-text-close-${sc.fieldTest(field)}`" @click="sc.toggleText(field)">{{ t(k('close')) }}</Button></div>
+          </div>
+        </ModelessShell>
+        <template v-if="sc.evidenceSource">
+          <EvidenceWindow v-for="kind in sc.openKinds" :key="`evidence:${kind}`" :evidence="sc.evidence" :kind="kind" :case-id="sc.caseLabel"
+            :x="sc.placed[`evidence:${kind}`]?.x ?? 0" :y="sc.placed[`evidence:${kind}`]?.y ?? 0" :width="sc.placed[`evidence:${kind}`]?.width ?? 420" @close="sc.toggleKind(kind)" />
+        </template>
+      </template>
+    </div>
+  </ModelessShell>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, markRaw, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-import { testSpecCaseKey, testSpecCasePayload, testSpecExecutionOf, type TestCaseExecution, type TestCaseReviewResult, type TestEvidenceKind } from '@/features/document'
+import { testSpecCaseKey, testSpecCasePayload, testSpecExecutionOf, type TestCaseExecution, type TestCaseReviewResult, type TestEvidenceKind, type TestScenarioResultEntry, type TestScenarioReview } from '@/features/document'
 import Textarea from '@/components/ui/Textarea.vue'
 import { documentHistoryWhen, TestEvidenceRows as EvidenceRows, TestEvidenceWindow as EvidenceWindow, useTestEvidence } from '@/features/documentWindow'
 import InspectorReason from '@/components/inspector/InspectorReason.vue'
@@ -123,10 +228,19 @@ import { testCardReadOnly } from '../testCardSession'
 import { testSpecLiveRun, type TestSpecRunFacts } from '../testSpecModel'
 import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseChanged, caseDraft, evidenceToOpen, executionEntry, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, syncNewCaseTimeout, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
+import {
+  isScenarioCaseId, nextScenarioCaseLabel, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioReviewResult, scenarioRunChanged, scenarioShownRun,
+  useScenarioCases, useScenarioEvidence, NEW_SCENARIO_CASE, type ScenarioCaseDraft,
+} from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t, locale } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
 const { card, shell, state, close, current, geometry } = useScenarioWindow(() => props.target, 'case')
+/**
+ * A scenario case (the scenario window's `tc_` ids and its new case) is read and written through the scenario API only (`sc`
+ * below); a case of the document era (opened from the report window by its `TC-1` id) keeps the document's API as it was.
+ */
+const scenarioMode = computed(() => isScenarioCaseId(state.value?.caseId))
 const confirming = ref(false), checking = ref(false)
 const adding = computed(() => state.value?.caseId === '__new__')
 /**
@@ -137,6 +251,7 @@ const adding = computed(() => state.value?.caseId === '__new__')
  */
 const cardCaseTimeout = computed(() => card.value?.settings.durationShown('verify_run_sec') ?? null)
 const draft = computed(() => {
+  if (scenarioMode.value) return null
   const c = card.value, item = c?.cases.value.find(item => item.caseId === state.value?.caseId)
   if (c && adding.value) return sessionDraft<CaseDraft>(c.drafts, 't2:case:__new__', () => newCaseDraft(c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null, cardCaseTimeout.value))
   return c && item ? sessionDraft<CaseDraft>(c.drafts, `t2:case:${item.caseId}`, () => caseDraft(item, c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null, c.view.value?.caseTimeouts?.[item.caseId] ?? null)) : null
@@ -148,7 +263,7 @@ const caseLabel = computed(() => [draft.value?.original.case_id, draft.value?.or
 watch(() => [card.value?.test.status.value, card.value?.view.value, card.value?.writing.value,
   card.value?.busy.value, state.value?.open, state.value?.caseId] as const, () => {
   const c = card.value, id = state.value?.caseId
-  if (adding.value || !c || !state.value?.open || !id || c.test.status.value !== 'ready' || c.writing.value
+  if (scenarioMode.value || adding.value || !c || !state.value?.open || !id || c.test.status.value !== 'ready' || c.writing.value
     || c.test.view.value?.details?.complete !== true || c.formatErrors.value.length
     || c.busy.value === 'caseDelete' || c.cases.value.some(item => item.caseId === id)) return
   close()
@@ -411,7 +526,7 @@ const evidenceAttempt = computed(() => {
 /** One listing per case and attempt, shared by the three rows and the evidence windows (upload / eligibility / reload as before). */
 const evidenceSource = computed(() => {
   const tsId = card.value?.view.value?.tsDocId, caseId = state.value?.caseId
-  return !adding.value && tsId && caseId ? { tsId, caseId, flowId: props.target.flowId, revision: evidenceAttempt.value } : null
+  return !scenarioMode.value && !adding.value && tsId && caseId ? { tsId, caseId, flowId: props.target.flowId, revision: evidenceAttempt.value } : null
 })
 /**
  * This case's code run in flight: ▶'s request, or the live run (the one `reason.run_active` reads) when it selected this
@@ -458,7 +573,7 @@ watch(() => [state.value?.evidence, state.value?.caseId, evidenceSource.value?.c
   s.evidence = false
   for (const kind of kinds) toggleKind(kind)
 }, { immediate: true, flush: 'post' })
-const remarkTally = computed(() => adding.value || !state.value?.caseId ? { open: 0, resolved: 0 } : card.value?.remarkCounts(state.value.caseId) ?? { open: 0, resolved: 0 })
+const remarkTally = computed(() => scenarioMode.value || adding.value || !state.value?.caseId ? { open: 0, resolved: 0 } : card.value?.remarkCounts(state.value.caseId) ?? { open: 0, resolved: 0 })
 const remarkLabel = computed(() => remarkTally.value.open || remarkTally.value.resolved ? t(k('remarks_line'), { open: remarkTally.value.open, resolved: remarkTally.value.resolved }) : t(k('remarks_add')))
 function openRemarks() { const id = state.value?.caseId; if (id && !adding.value) card.value?.openWindow('remark', id) }
 
@@ -485,6 +600,294 @@ const save = () => commit(false)
 const remove = () => { if (confirming.value && tab.value === 'work') return commit(true) }
 /** Adopts the latest snapshot explicitly: a new draft (and a new pin) is made from the current view; the old pin is dropped with it. */
 function resetDraft() { if (card.value && draft.value) { delete card.value.drafts[`t2:case:${adding.value ? '__new__' : draft.value.original.case_id}`]; confirming.value = false } }
+
+// ── a scenario case: the same window over the scenario API (the scenario window's cases, shared with it) ──────────────
+function scenarioCaseWindow() {
+  const cases = markRaw(useScenarioCases(() => props.target))
+  watch(() => !!state.value?.open && scenarioMode.value, (due) => { if (due) void cases.load() }, { immediate: true })
+  const confirming = ref(false), checking = ref(false)
+  const adding = computed(() => state.value?.caseId === NEW_SCENARIO_CASE)
+  /** The case this window shows, as the scenario reads it now (none for a new case). */
+  const item = computed(() => adding.value || !scenarioMode.value ? null : cases.view.value?.cases.find(row => row.caseId === state.value?.caseId) ?? null)
+  const runs = computed(() => (item.value ? cases.runs.value[item.value.caseId] ?? [] : []))
+  const writable = computed(() => !cases.readOnly.value && !cases.busy.value)
+  /**
+   * a code case without a time limit of its own runs with the card's ⚙ time per verification (`verify_run_sec`): shown, not
+   * written. The case is saved without `timeout_sec` unless it was changed here, so it keeps following the card's value.
+   */
+  const cardCaseTimeout = computed(() => card.value?.settings.durationShown('verify_run_sec') ?? null)
+  /** The case being written: its fields as read and the definition version they were read at. */
+  const draft = computed(() => {
+    const c = card.value
+    if (!scenarioMode.value) return null
+    if (c && adding.value) return sessionDraft<ScenarioCaseDraft>(c.drafts, `t2:case:${NEW_SCENARIO_CASE}`, () => scenarioCaseDraft(null))
+    const found = item.value
+    return c && found ? sessionDraft<ScenarioCaseDraft>(c.drafts, `t2:case:${found.caseId}`, () => scenarioCaseDraft(found)) : null
+  })
+  /** Which case the window edits: its number and, once written, its title (a new case: the number it is to take). */
+  const caseLabel = computed(() => adding.value
+    ? nextScenarioCaseLabel((cases.view.value?.cases ?? []).map(row => row.caseLabel))
+    : [item.value?.caseLabel, item.value?.title.trim()].filter(Boolean).join(' · '))
+  /** Set while this window removes its own case: its [삭제] closes the window and says so, not the 「missing」 line. */
+  let removing = false
+  // A case no longer in the scenario (removed elsewhere) closes its window; a read in flight or failed proves nothing.
+  watch(() => [cases.status.value, cases.view.value, cases.busy.value, state.value?.open, state.value?.caseId] as const, () => {
+    const id = state.value?.caseId
+    if (!scenarioMode.value || adding.value || !state.value?.open || !id || cases.status.value !== 'ready' || removing || item.value) return
+    close()
+    notifySaved(t(k('missing'), { id }), 'info')
+  }, { immediate: true, flush: 'sync' })
+  /** The case changed since the draft was read (another window, an AI): a conflict, never a silent rebase. */
+  const conflict = computed(() => !adding.value && !!item.value && !!draft.value && draft.value.version !== item.value.definitionVersion)
+  // What a case must carry: its title, procedure and expected result; the check is always set.
+  const valid = computed(() => !!draft.value && (['title', 'procedure', 'expected'] as const).every(field => !!draft.value![field].trim()))
+  const locked = computed(() => cases.readOnly.value || (!adding.value && item.value?.state !== 'active'))
+  /** An existing case with nothing changed: [저장] is off (a save would only raise the definition for nothing). */
+  const unchanged = computed(() => !adding.value && !!draft.value && !!item.value && !Object.keys(scenarioCaseChanges(draft.value)).length)
+  const unchangedWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '바꾼 내용이 없습니다' : lang === 'ja' ? '変更がありません' : 'Nothing has changed' })
+  /** a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. */
+  const readOnlyNote = computed(() => {
+    const why = testCardReadOnly(props.target)
+    return !why ? '' : why === 'revision' ? t(k('read_only_revision')) : t(`gui.inspector.testSpec.reason.read_only_${why}`)
+  })
+  const lockNote = readOnlyNote
+  const saveTitle = computed(() => conflict.value ? t(k('conflict')) : !valid.value ? t(k('required_fields')) : '')
+  const saveReason = computed(() => (conflict.value || !valid.value ? saveTitle.value : ''))
+  const failureWords = () => { const f = cases.failure.value; return f ? [t(`gui.inspector.testSpec.${f.key}`), f.code].filter(Boolean).join(' · ') : '' }
+  const saveFailure = ref('')
+  // Why the command cannot run: a code case is saved with its command (the server judges it when it runs).
+  const commandCode = ref<string | null>(null)
+  const commandText = computed(() => t(`gui.inspector.testSpec.reason.${commandCode.value ?? 'command_missing'}`))
+  watch(() => [draft.value?.runCommand, draft.value?.checkMethod, state.value?.caseId], () => { commandCode.value = null })
+  // The checks: Run code / AI check / Human confirmation (an external check keeps its own word).
+  type CaseMode = 'code' | 'ai' | 'human' | 'external'
+  const shownMode = computed<CaseMode>(() => draft.value?.checkMethod === 'code' ? 'code' : draft.value?.checker === 'ai' ? 'ai' : draft.value?.checker === 'external' ? 'external' : 'human')
+  const checkOptions = computed(() => [
+    { value: 'code', label: t(k('code')) }, { value: 'ai', label: t(k('ai')) }, { value: 'human', label: t(k('human')) },
+    ...(shownMode.value === 'external' ? [{ value: 'external', label: t(k('external')) }] : []),
+  ])
+  function pickMode(value: string) {
+    const d = draft.value
+    if (!d || locked.value) return
+    if (value === 'code') { d.checkMethod = 'code'; return }
+    if (value === 'ai' || value === 'human' || value === 'external') { d.checkMethod = 'manual'; d.checker = value }
+  }
+
+  // ── 실시: not run / done / broken / skipped ─────────────────────────────────────────────────────────────
+  const execution = computed(() => scenarioExecution(item.value))
+  /** 실시 of the case as the scenario says it: 완료 → 실시, 깨짐 → 불량, 건너뜀 → 안함, 미실행 → 미실시; a running one selects none. */
+  const shownExecution = computed<TestCaseExecution | ''>(() => execution.value === 'running' ? '' : execution.value)
+  /** 미실시 cannot be recorded: it is what a case shows before its run, and what cancelling a run in flight returns it to. */
+  const executionOptions = computed(() => (['not_run', 'done', 'broken', 'skipped'] as const).map(value => ({ value, label: t(k(`execution_${value}`)),
+    disabled: value === 'not_run' && execution.value !== 'running' })))
+  /** A code case's 실시 is its run's, which only the server ends; a manual case's is recorded here. */
+  const resultKey = computed(() => adding.value || !item.value ? 'guard.save_first' : item.value.checkMethod === 'code' ? 'guard.server_result' : null)
+  const resultEnabled = computed(() => !resultKey.value && !locked.value && writable.value && !recording.value)
+  const resultReason = computed(() => (resultKey.value && !lockNote.value ? t(`gui.inspector.testSpec.${resultKey.value}`) : ''))
+  const shownRun = computed(() => (item.value ? scenarioShownRun(item.value, runs.value) : null))
+  /** Who recorded the 실시: "Human · Name · Timestamp" (an internal id is shown as the person's name). */
+  const resultBy = computed(() => {
+    const run = shownRun.value
+    if (!run || !['done', 'broken', 'skipped'].includes(execution.value)) return ''
+    return [t(k(`by_${run.actorKind === 'human' ? 'human' : 'ai'}`)), personName(run.actorName ?? '') || run.actorName, run.finishedAt ? documentHistoryWhen(run.finishedAt) : null].filter(Boolean).join(' · ')
+  })
+  const runningWords = computed(() => (execution.value === 'running' ? t('gui.document_window.test.scenario.result_running') : ''))
+  const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
+  const skipShown = computed(() => !skipping.value && execution.value === 'skipped' && shownRun.value?.skipReason ? `${t(k('skip_reason'))}: ${shownRun.value.skipReason}` : '')
+  const resultLine = computed(() => [runningWords.value, resultBy.value, skipShown.value].filter(Boolean).join(' · '))
+  /** The 실시 whose request is in flight (its button shows it; 안함 on its [기록]), or null; one request at a time. */
+  const recordingExecution = ref<TestCaseExecution | null>(null)
+  const recording = computed(() => recordingExecution.value !== null)
+  watch(() => state.value?.caseId, () => { confirming.value = false; skipping.value = false; skipReason.value = ''; resultFailure.value = ''; saveFailure.value = '' })
+  async function record(value: TestCaseExecution, reasonText = '') {
+    const found = item.value
+    if (!current() || !found || recording.value || !resultEnabled.value) return
+    // 미실시: the run in flight is cancelled. 불량 is recorded at once (its reason is its own word); 안함 with its reason.
+    const entry: TestScenarioResultEntry | null = value === 'done' ? { state: 'done', outcome: 'pass' }
+      : value === 'broken' ? { state: 'broken', reason: t(k('execution_broken')) } : value === 'skipped' ? { state: 'skipped', reason: reasonText } : null
+    const execId = found.current?.runState === 'running' ? found.current.execId : null
+    if (!entry && !execId) return
+    recordingExecution.value = value; resultFailure.value = ''
+    try {
+      const ok = entry ? await cases.recordExecution(found, entry) : await cases.cancelRun(execId!)
+      if (!current()) return
+      if (ok) { skipping.value = false; skipReason.value = '' } else resultFailure.value = failureWords() || t(k('result_failed'))
+    } finally { if (current()) recordingExecution.value = null }
+  }
+  function pickExecution(value: string) {
+    if (value === 'skipped') { skipping.value = true; return }
+    skipping.value = false
+    if (value === 'not_run' || value === 'done' || value === 'broken') void record(value)
+  }
+  function recordSkip() { if (skipReason.value.trim()) void record('skipped', skipReason.value.trim()) }
+
+  // ── 결과 (the review's judgement): not run / pass / fail ──────────────────────────────────────────────────────
+  /** The window's two tabs: [작업] (the case and its 실시 · evidence) and [검수] (its 결과 and remarks). */
+  const TABS = ['work', 'review'] as const
+  const tab = ref<typeof TABS[number]>('work')
+  watch(() => state.value?.caseId, () => { tab.value = 'work'; failing.value = false; failNote.value = ''; reviewFailure.value = '' })
+  // [삭제] and its confirmation are the [작업] tab's: leaving the tab drops an open confirmation (and a 안함 being written).
+  watch(tab, (now) => { if (now !== 'work') { confirming.value = false; skipping.value = false } })
+  const shownReview = computed(() => scenarioReviewResult(item.value))
+  const failing = ref(false), failNote = ref(''), reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
+  const reviewEnabled = computed(() => !adding.value && !!item.value && !locked.value && writable.value && reviewing.value === null && execution.value !== 'running')
+  /** 미실시 is what a case not judged yet shows; it is never pressed. 합격 is for a case carried out (실시 or 안함). */
+  const reviewOptions = computed(() => (['not_run', 'pass', 'fail'] as const).map(value => ({ value, label: t(k(`review_${value}`)),
+    disabled: value === 'not_run' || (value === 'pass' && execution.value !== 'done' && execution.value !== 'skipped') })))
+  /** A review record in words: its one-line reason, who judged and when (the verdict first when asked). */
+  const reviewWords = (review: TestScenarioReview, verdict = false) => [verdict ? t(k(`review_${review.verdict}`)) : null, review.note,
+    personName(review.reviewerName ?? '') || review.reviewerName || t(k(`by_${review.reviewerKind === 'human' ? 'human' : 'ai'}`)),
+    review.createdAt ? documentHistoryWhen(review.createdAt) : null].filter(Boolean).join(' · ')
+  /** The current verdict's line: its one-line reason, who judged and when ("reason · reviewer · time"), in the body. */
+  const reviewLine = computed(() => {
+    const review = item.value?.current?.review
+    if (!review || shownReview.value === 'not_run') return ''
+    return reviewWords(review)
+  })
+  // The case's review history (GET /test-cases/{id}/reviews), read for the case shown and again whenever the scenario changes.
+  watch(() => [scenarioMode.value && state.value?.open ? item.value?.caseId : null, cases.view.value?.changeSeq] as const, ([id]) => { if (id) void cases.loadReviews(id) }, { immediate: true })
+  /** Every earlier review record of the case, newest first (the current verdict is the line above). */
+  const reviewHistory = computed(() => {
+    const found = item.value, current = found?.current?.review?.reviewId
+    const records = found ? [...(cases.reviews.value[found.caseId] ?? [])].reverse() : []
+    return records.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).filter(review => review.reviewId !== current)
+      .map(review => ({ id: review.reviewId, words: reviewWords(review, true) }))
+  })
+  async function review(result: 'pass' | 'fail', note = '') {
+    const found = item.value
+    if (!current() || !found || !reviewEnabled.value) return
+    reviewing.value = result; reviewFailure.value = ''
+    try {
+      const ok = await cases.review(found, result, note)
+      if (!current()) return
+      if (ok) { failing.value = false; failNote.value = '' } else reviewFailure.value = failureWords() || t(k('review_failed'))
+    } finally { if (current()) reviewing.value = null }
+  }
+  function pickReview(value: string) {
+    if (value === 'fail') { failing.value = true; return }
+    failing.value = false
+    if (value === 'pass') void review('pass')
+  }
+  function recordFail() { if (failNote.value.trim()) void review('fail', failNote.value.trim()) }
+
+  // ── [▶ 실행]: the case run of the scenario API (POST /test-cases/{case_id}/runs) ─────────────────────────────────
+  const runningCase = computed(() => cases.busy.value === 'run')
+  /** A changed check, command or time limit is saved first: ▶ runs the saved case. */
+  const runUnsaved = computed(() => !!draft.value && !!item.value && scenarioRunChanged(draft.value))
+  const runKey = computed(() => adding.value || !item.value ? 'guard.save_first' : item.value.checkMethod !== 'code' ? 'guard.case_unavailable'
+    : execution.value === 'running' ? 'reason.run_active' : null)
+  const runEnabled = computed(() => !runKey.value && !locked.value && writable.value && !runUnsaved.value && !checking.value)
+  const runTitle = computed(() => {
+    if (runUnsaved.value) return t(k(draft.value && item.value && ['check_method', 'run_command'].some(name => name in scenarioCaseChanges(draft.value!)) ? 'run_save_first' : 'run_save_first_timeout'))
+    return runKey.value && !readOnlyNote.value ? t(`gui.inspector.testSpec.${runKey.value}`) : ''
+  })
+  const runReason = computed(() => runTitle.value)
+  /** The time limit shown: the case's own, else the card's ⚙ value (scenarioCaseTimeout, as the list's ⏱); the box gives seconds already moved inside 1..30 minutes. */
+  const shownTimeout = computed(() => scenarioCaseTimeout(draft.value?.timeoutSec, cardCaseTimeout.value))
+  function setTimeoutSec(seconds: number) { if (draft.value && !locked.value && seconds !== shownTimeout.value) draft.value.timeoutSec = seconds }
+  const runFailure = ref('')
+  async function runCase() {
+    const found = item.value
+    if (!current() || !found || !runEnabled.value) return
+    runFailure.value = ''
+    const ok = await cases.runCase(found.caseId)
+    if (current() && !ok) runFailure.value = failureWords() || t(k('run_failed'))
+  }
+  watch(() => state.value?.caseId, () => { runFailure.value = '' })
+
+  // ── Edit buttons: each text in its own modeless window beside this one ─────────────────────────────
+  type CaseTextField = 'content' | 'procedure' | 'expected' | 'runCommand'
+  /** The command button is there for a code case only, as the command field was. */
+  const editFields = computed<CaseTextField[]>(() => ['content', 'procedure', 'expected', ...(draft.value?.checkMethod === 'code' ? ['runCommand' as const] : [])])
+  const textLabel = (field: CaseTextField) => t(k(field === 'runCommand' ? 'edit_command' : field))
+  const textPlaceholder = (field: CaseTextField) => field === 'content' ? t(k('content_placeholder')) : field === 'runCommand' ? t(k('command_placeholder')) : ''
+  const fieldTest = (field: CaseTextField) => field === 'runCommand' ? 'command' : field
+  const openTexts = ref<CaseTextField[]>([]), openKinds = ref<TestEvidenceKind[]>([])
+  const placed = ref<Record<string, { x: number; y: number; width: number }>>({})
+  /**
+   * Beside the case window, never over it: the right side, or the left when it has more room, at 420px or narrowed to the
+   * room that side has (not under 280px). When neither side has 280px, the case window is moved (and, on a narrow screen,
+   * narrowed) so the window fits on its right. Each newly opened one sits a step lower.
+   */
+  function beside(key: string) {
+    const g = shell.value?.geometry() ?? { x: geometry('x', 220), y: geometry('y', 130), width: geometry('width', 640), height: geometry('height', 600) }
+    const spot = besideSpot(g, window.innerWidth)
+    if (spot.moved) shell.value?.setGeometry({ ...g, x: spot.moved.x, width: spot.moved.width })
+    const step = (openTexts.value.length + openKinds.value.length) * 28
+    placed.value[key] = { x: spot.x, width: spot.width, y: Math.max(8, Math.min(g.y + 40 + step, window.innerHeight - 240)) }
+  }
+  function toggleText(field: CaseTextField) {
+    if (openTexts.value.includes(field)) { openTexts.value = openTexts.value.filter(name => name !== field); return }
+    beside(`text:${field}`); openTexts.value = [...openTexts.value, field]
+  }
+  function setText(field: CaseTextField, value: string) { if (draft.value && !locked.value) draft.value[field] = value }
+  // A manual case has no command: its window closes with the button.
+  watch(() => draft.value?.checkMethod, (check) => { if (check !== 'code') openTexts.value = openTexts.value.filter(name => name !== 'runCommand') })
+  // Another case in this window: the previous case's text and evidence windows close.
+  watch(() => state.value?.caseId, () => { openTexts.value = []; openKinds.value = [] })
+
+  // ── Evidence rows (+ evidence windows) and the remark line ─────────────────────────────────────────
+  /** The case's evidence, run by run: the run shown is this attempt, the earlier ones the previous attempts. */
+  const evidenceSource = computed(() => (item.value && item.value.caseId in cases.runs.value ? { item: item.value, runs: runs.value } : null))
+  const evidence = markRaw(useScenarioEvidence(() => evidenceSource.value, cases))
+  function toggleKind(kind: TestEvidenceKind) {
+    if (openKinds.value.includes(kind)) { openKinds.value = openKinds.value.filter(name => name !== kind); return }
+    beside(`evidence:${kind}`); openKinds.value = [...openKinds.value, kind]
+  }
+  /** opened from a list row's 📎 — once this case's evidence is read, every kind with files opens in its evidence window. */
+  watch(() => [state.value?.evidence, state.value?.caseId, evidenceSource.value?.item.caseId, evidence.ready.value, evidence.failure.value] as const, () => {
+    const s = state.value, byKind = evidence.byKind.value
+    const kinds = evidenceToOpen({ requested: !!s?.evidence, caseId: s?.caseId ?? null, sourceCaseId: evidenceSource.value?.item.caseId ?? null,
+      ready: evidence.ready.value, failed: !!evidence.failure.value, open: openKinds.value,
+      counts: { input: byKind.input.length, log: byKind.log.length, output: byKind.output.length } })
+    if (!s || !kinds) return
+    s.evidence = false
+    for (const kind of kinds) toggleKind(kind)
+  }, { immediate: true, flush: 'post' })
+  const remarkTally = computed(() => {
+    const own = item.value ? cases.remarks.value[item.value.caseId] ?? [] : []
+    return { open: own.filter(remark => remark.state === 'open').length, resolved: own.filter(remark => remark.state === 'resolved').length }
+  })
+  const remarkLabel = computed(() => remarkTally.value.open || remarkTally.value.resolved ? t(k('remarks_line'), { open: remarkTally.value.open, resolved: remarkTally.value.resolved }) : t(k('remarks_add')))
+  function openRemarks() { const found = item.value; if (found) card.value?.openWindow('remark', found.caseId) }
+
+  // ── [저장] · [삭제] ─────────────────────────────────────────────────────────────────────────────────────────────
+  async function save() {
+    const d = draft.value, found = item.value
+    if (!current() || !d || checking.value || conflict.value || !valid.value || locked.value || unchanged.value) return
+    commandCode.value = d.checkMethod === 'code' && !d.runCommand.trim() ? 'command_missing' : null
+    if (commandCode.value) return
+    checking.value = true; saveFailure.value = ''
+    try {
+      const id = state.value?.caseId
+      // A new case on a card without a scenario makes the scenario first (a refused create is said under the list too).
+      const made = adding.value ? await cases.addCase(d) : null
+      const ok = adding.value ? !!made : !!found && await cases.saveCase(found, d)
+      if (!current()) return
+      if (!ok) { saveFailure.value = failureWords(); return }
+      if (card.value && id) delete card.value.drafts[`t2:case:${id}`]
+      close()
+      notifySaved(t(k('saved'), { id: made?.caseLabel ?? found?.caseLabel ?? '' }))
+    } finally { if (current()) checking.value = false }
+  }
+  async function remove() {
+    const found = item.value
+    if (!confirming.value || tab.value !== 'work' || !current() || !found || conflict.value) return
+    saveFailure.value = ''
+    removing = true
+    const ok = await cases.removeCase(found.caseId).finally(() => { removing = false })
+    if (!current()) return
+    if (!ok) { saveFailure.value = failureWords(); return }
+    if (card.value) delete card.value.drafts[`t2:case:${found.caseId}`]
+    close()
+    notifySaved(t(k('deleted'), { id: found.caseLabel }))
+  }
+  /** Adopts the case as it is now: a new draft is made from it (the old one is dropped). */
+  function resetDraft() { const id = state.value?.caseId; if (card.value && id) { delete card.value.drafts[`t2:case:${id}`]; confirming.value = false } }
+  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, runReason, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, failing, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, reviewHistory, item, failNote, recordFail, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, unchangedWords, save, placed, setText, textPlaceholder }
+}
+/** The scenario case's bindings; the evidence and the shared scenario are kept raw (their refs are read as refs). */
+const sc = reactive(scenarioCaseWindow())
 </script>
 <style scoped>
 /* The card memo window's form: the fields, then the bar at the bottom. */
@@ -516,6 +919,8 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 /* The remark line: one button the width of the field. */
 .remark-line { width: 100%; padding: 6px 10px; border: 1px solid var(--fg2-line-strong); border-radius: 8px; background: none; color: var(--fg2-yellow, #d9a441); font: inherit; text-align: left; cursor: pointer; }
 .remark-line--none { color: var(--fg2-muted); } .remark-line:disabled { cursor: default; opacity: 0.6; }
+/* the [검수] tab's earlier review records: one line each, cut with its whole text as the tooltip. */
+.review-history { display: flex; flex-direction: column; gap: 2px; align-self: stretch; min-width: 0; margin: 0; padding: 0; list-style: none; }
 /* The write window's heading (SlotWriteWindow): the kind, then the case muted and cut with an ellipsis. */
 /* A text window's body: the text fills it, [닫기] under it. */
 .text-window { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }

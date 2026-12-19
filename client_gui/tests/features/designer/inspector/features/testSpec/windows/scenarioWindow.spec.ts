@@ -1,196 +1,370 @@
-// The case window on the scenario API (F198-4 design 6): the list with each case's current state, its previous result
-// and review kept muted, the approval line and what changed since, the runs it starts, the removed cases, and the case
-// detail with its definition, histories, evidence and remarks. Every write goes to the scenario API only.
+// The scenario window and its case windows as they were before F198-9 (commit 1ec2635), on the scenario API: one
+// [＋ 케이스 추가], the 결과 tally and the six-column list, a case in its own window beside the list ([작업] · [검수]),
+// the first case of a card without a scenario, and the remark window. Every read and write goes to the scenario API only.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { apiFake } from '@testkit/network/apiFake'
+import { httpError } from '@testkit/network/httpErrors'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { windowsUi, type WindowsUi } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowHarness'
-import { testCardWindowServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowServer'
-import { SCENARIO_AT, testScenarioServer, type TestScenarioFake } from '@testkit/seed/features/designer/inspector/features/testSpec/testScenarioServer'
+import { testCardWindowServer, type WindowServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardWindowServer'
+import { SCENARIO_AT, scenarioFixture, testScenarioServer, type TestScenarioFake } from '@testkit/seed/features/designer/inspector/features/testSpec/testScenarioServer'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
-import { documentHistoryWhen } from '@/features/documentWindow'
 
 installInspectorFeatureMessages()
 
 let ui: WindowsUi
 let fake: TestScenarioFake
+let server: WindowServer
 beforeEach(() => {
   fakeClock()
-  testCardWindowServer()
+  server = testCardWindowServer()
   ui = windowsUi()
 })
 afterEach(() => ui.dispose())
 
-const open = async (initial: Parameters<typeof testScenarioServer>[0] = {}, locale: 'ko' | 'en' | 'ja' = 'ko') => {
+const open = async (initial: Parameters<typeof testScenarioServer>[0] = {}) => {
   fake = testScenarioServer(initial)
-  return ui.render(['scenario'], null, locale)
+  return ui.render(['scenario'], null)
 }
-const row = (w: VueWrapper, label: string) => w.get(`[data-test="cw-row"][data-case="${label}"]`)
-const cell = (w: VueWrapper, label: string, name: string) => row(w, label).get(`[data-test="cw-${name}"]`)
+type Raw = Record<string, unknown>
+/** The fixture with some cases' current state replaced (by case id). */
+const withCurrent = (states: Record<string, Raw>) => {
+  const base = scenarioFixture()
+  base.cases = base.cases.map(row => (states[String(row.case_id)] ? { ...row, current: { ...(row.current as Raw), ...states[String(row.case_id)] } } : row))
+  return base
+}
+const row = (w: VueWrapper, label: string) => w.get(`[data-test="test-scenario-row"][data-case="${label}"]`)
+const cell = (w: VueWrapper, label: string, name: string) => row(w, label).get(`[data-test="test-scenario-${name}"]`)
 const click = async (w: VueWrapper, selector: string) => { await w.get(selector).trigger('click'); await settle(4) }
-const openCase = async (w: VueWrapper, label: string) => { await row(w, label).get('[data-test="cw-open"]').trigger('click'); await settle(4) }
-/** Every write since the test began: none may go to the document-era routes. */
-const documentWrites = () => apiFake.requests.filter(request => request.method !== 'GET' && /\/documents?\//.test(request.path))
-const at = documentHistoryWhen(SCENARIO_AT)
+const openCase = async (w: VueWrapper, label: string) => { await row(w, label).get('[data-test="test-scenario-title"]').trigger('click'); await settle(4) }
+const pick = async (w: VueWrapper, name: string, label: string) => {
+  await w.get(`[data-test="${name}"]`).findAll('button').find(button => button.text() === label)!.trigger('click'); await settle(4)
+}
+const option = (w: VueWrapper, name: string, label: string) => w.get(`[data-test="${name}"]`).findAll('button').find(button => button.text() === label)!
+async function fillText(w: VueWrapper, field: string, value: string) {
+  if (!w.find(`[data-test="case-${field}"]`).exists()) { await w.get(`[data-test="case-edit-${field}"]`).trigger('click'); await settle(2) }
+  await w.get(`[data-test="case-${field}"]`).setValue(value)
+}
+/**
+ * Every call of the document era's TS document API: any write of a document, and any request (reads too) of its case
+ * routes — `/documents/{ts}/test-spec/…` (case reviews, remarks, evidence, runs) and `/documents/test-results`. The
+ * card session's own reads are counted too; a card on the scenario API sends none (its TS answers 409 scenario_is_api_only).
+ */
+const documentCalls = () => apiFake.requests.filter(request => (request.method !== 'GET' && /\/documents?\//.test(request.path))
+  || /\/api\/v1\/documents\/[^/]+\/test-spec\/|\/documents\/test-results/.test(request.path))
+const caseReviewCalls = () => apiFake.requests.filter(request => /\/test-spec\/case-reviews/.test(request.path))
 
-describe('the case list', () => {
-  it('shows a card without a scenario only the create button, which secures it through the scenario API', async () => {
-    const w = await open({ scenario: null })
-    expect(w.findAll('[data-test="cw-row"]')).toHaveLength(0)
-    expect(w.find('[data-test="cw-add"]').exists()).toBe(false)
-    expect(w.get('[data-test="cw-create"]').text()).toBe('시나리오 만들기')
-    await click(w, '[data-test="cw-create"]')
-    expect(fake.writes().map(write => write.route)).toEqual([expect.stringMatching(/^POST \/api\/v1\/flows\/[^/]+\/nodes\/[^/]+\/test-scenario$/)])
-    expect(w.get('[data-test="cw-title"]').text()).toBe('시나리오: Login')
-    expect(w.find('[data-test="cw-create"]').exists()).toBe(false)
-  })
-
-  it('has the columns of the design and each case\'s run state, result and review as the server computed them', async () => {
+describe('the scenario window', () => {
+  it('has [＋ 케이스 추가] alone on top, the 결과 tally and the six columns, and none of what F198-9 added', async () => {
     const w = await open()
     expect(w.get('.ui-modeless-title').text()).toBe('시나리오')
-    expect(w.findAll('thead th').map(th => th.text())).toEqual(['', '번호', '제목', '필수', '실행 상태', '결과', '검수', '마지막 실행', '증빙', '리마크'])
-    expect(w.findAll('[data-test="cw-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001', 'TC-002', 'TC-003'])
-    expect(cell(w, 'TC-001', 'run').text()).toBe('완료')
-    expect(cell(w, 'TC-001', 'outcome').text()).toBe('pass')
-    expect(cell(w, 'TC-001', 'review').text()).toBe(`합격 · AI · ${at}`)
-    expect(cell(w, 'TC-001', 'evidence').text()).toBe('2')
-    expect(cell(w, 'TC-001', 'last').text()).toBe(at)
-    expect(cell(w, 'TC-003', 'run').text()).toBe('미실행')
-    expect(cell(w, 'TC-003', 'review').text()).toBe(`불합격(미실행) · AI · ${at}`)
-    expect(row(w, 'TC-001').text()).toContain('●'); expect(row(w, 'TC-003').text()).not.toContain('●')
-    expect(cell(w, 'TC-002', 'remarks').text()).toBe('1')
+    expect(w.findAll('.window-actions button').map(button => button.attributes('data-test'))).toEqual(['scenario-add'])
+    expect(w.get('[data-test="scenario-add"]').text()).toBe('＋ 케이스 추가')
+    expect(w.get('[data-test="test-scenario-tally"]').text()).toContain('3 케이스')
+    expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
+    expect(w.get('[data-test="test-scenario-tally-fail"]').text()).toBe('불합격 1')
+    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 1')
+    expect(w.findAll('thead th').map(th => th.text())).toEqual(['케이스ID', '제목', '실시', '결과', '첨부', ''])
+    expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001', 'TC-002', 'TC-003'])
+    expect(cell(w, 'TC-001', 'execution').text()).toBe('실시')
+    expect(cell(w, 'TC-001', 'result').text()).toBe('합격')
+    expect(cell(w, 'TC-001', 'evidence').text()).toBe('📎 2')
+    // ⏱ beside a code case's title (TC-001 has no limit of its own: the card's, else the default); a manual case has none.
+    expect(cell(w, 'TC-001', 'timeout').text()).toContain('⏱')
+    expect(row(w, 'TC-002').find('[data-test="test-scenario-timeout"]').exists()).toBe(false)
+    // a case to run again shows 미실시, never 「다시 실행 필요」 or its previous 「이전:」 result.
+    expect(cell(w, 'TC-002', 'execution').text()).toBe('미실시')
+    expect(cell(w, 'TC-002', 'result').text()).toBe('미실시')
+    expect(cell(w, 'TC-003', 'result').text()).toBe('불합격')
+    expect(w.text()).not.toMatch(/승인|이전:|다시 실행 필요|제거된 케이스|선택 실행|필수 미완료 실행|원문 보기|전체 다시 작성|검수 · 반려/)
+    expect(w.findAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(w.find('[data-test="case-window"]').exists()).toBe(false)
+    expect(documentCalls()).toEqual([])
   })
 
-  it('keeps a case to run again with its previous result and review, muted as previous', async () => {
+  it('reads 실시 from the run state (깨짐 → 불량, 건너뜀 → 안함, 실행 중) and shows a code case\'s own time limit', async () => {
+    const base = withCurrent({ tc_1: { run_state: 'broken', review_result: 'waiting', review: null }, tc_2: { run_state: 'skipped', rerun_reason: null, review_result: 'pass' }, tc_3: { run_state: 'running', review_result: 'waiting', review: null } })
+    base.cases[0] = { ...base.cases[0], timeout_sec: 120 }
+    const w = await open(base)
+    expect(cell(w, 'TC-001', 'execution').text()).toBe('불량')
+    expect(cell(w, 'TC-002', 'execution').text()).toBe('안함')
+    expect(cell(w, 'TC-003', 'execution').text()).toBe('실행 중')
+    expect(cell(w, 'TC-002', 'result').text()).toBe('합격')
+    expect(cell(w, 'TC-001', 'timeout').text()).toContain('⏱')
+    expect(w.get('[data-test="test-scenario-tally-broken"]').text()).toBe('불량 1')
+    expect(w.get('[data-test="test-scenario-tally-skipped"]').text()).toBe('안함 1')
+  })
+
+  it('a card without a scenario has no create button: an empty list, a zero tally, and [＋ 케이스 추가]', async () => {
+    const w = await open({ scenario: null })
+    expect(w.find('[data-test="cw-create"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('시나리오 만들기')
+    expect(w.get('[data-test="test-scenario-empty"]').text()).toBe('케이스가 없습니다')
+    expect(w.get('[data-test="test-scenario-tally"]').text()).toContain('0 케이스')
+    expect(w.get('[data-test="scenario-add"]').attributes('disabled')).toBeUndefined()
+    expect(fake.writes()).toEqual([])
+  })
+
+  it('the first [＋ 케이스 추가] makes the scenario first, then saves that case', async () => {
+    const w = await open({ scenario: null })
+    await click(w, '[data-test="scenario-add"]')
+    expect(w.get('[data-test="case-window-id"]').text()).toBe('TC-001')
+    expect(w.find('[data-test="case-delete"]').exists()).toBe(false)
+    await w.get('[data-test="case-title"]').setValue('Login')
+    await fillText(w, 'procedure', 'Sign in'); await fillText(w, 'expected', 'Signed in'); await fillText(w, 'command', 'pytest -q tests/test_login.py')
+    await click(w, '[data-test="case-save"]')
+    expect(fake.writes().map(write => write.route)).toEqual([expect.stringMatching(/^POST \/api\/v1\/flows\/[^/]+\/nodes\/[^/]+\/test-scenario$/), 'POST /api/v1/test-scenarios/tsn_1/cases'])
+    expect(fake.writes()[1]!.body.cases).toEqual([expect.objectContaining({ case_label: 'TC-001', title: 'Login', procedure: 'Sign in', expected: 'Signed in',
+      check_method: 'code', run_command: 'pytest -q tests/test_login.py', timeout_sec: null })])
+    expect(ui.session().windows.case.open).toBe(false)
+    expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001'])
+  })
+
+  it('a refused create says F198-14\'s line with its code under the list, and saves no case', async () => {
+    const w = await open({ scenario: null })
+    apiFake.on('POST /api/v1/flows/:flow/nodes/:node/test-scenario', httpError(409, { error: 'node_not_test_card' }))
+    await click(w, '[data-test="scenario-add"]')
+    await w.get('[data-test="case-title"]').setValue('Login')
+    await fillText(w, 'procedure', 'Sign in'); await fillText(w, 'expected', 'Signed in'); await fillText(w, 'command', 'pytest')
+    await click(w, '[data-test="case-save"]')
+    expect(w.get('[data-test="scenario-failure"]').text()).toBe('테스트 실행 정보를 불러오지 못했습니다. · node_not_test_card')
+    expect(fake.writes().some(write => write.route.endsWith('/cases'))).toBe(false)
+    expect(ui.session().windows.case.open).toBe(true)
+  })
+
+  it('⏱ is the limit a code case runs with: its own, else the card\'s ⚙ time per verification (one rule with the case window)', async () => {
+    server.stored.set(ui.target.value.nodeId, { verify_run_sec: 300 })
+    const base = scenarioFixture()
+    base.cases[1] = { ...base.cases[1], check_method: 'code', checker: null, run_command: 'pytest -q', timeout_sec: 120 }
+    base.cases[2] = { ...base.cases[2], check_method: 'code', checker: null, run_command: 'pytest -q', timeout_sec: 300 }
+    const w = await open(base)
+    // TC-001 has no limit of its own and runs with the card's 300 s: the same words as TC-003's own 300 s, not TC-002's 120 s.
+    expect(cell(w, 'TC-001', 'timeout').text()).toContain('⏱')
+    expect(cell(w, 'TC-001', 'timeout').text()).toBe(cell(w, 'TC-003', 'timeout').text())
+    expect(cell(w, 'TC-001', 'timeout').text()).not.toBe(cell(w, 'TC-002', 'timeout').text())
+  })
+
+  it('a card on the scenario API: neither its windows nor the card session read its TS document\'s case reviews (409) or remarks', async () => {
     const w = await open()
-    expect(cell(w, 'TC-002', 'run').text()).toBe('다시 실행 필요(정의 변경)')
-    expect(cell(w, 'TC-002', 'outcome').text()).toBe('이전: fail')
-    expect(cell(w, 'TC-002', 'review').text()).toBe('이전: 불합격')
-    expect(cell(w, 'TC-002', 'outcome').classes()).toContain('cw-prev')
-    expect(cell(w, 'TC-002', 'review').classes()).toContain('cw-prev')
-    expect(cell(w, 'TC-001', 'review').classes()).not.toContain('cw-prev')
+    await openCase(w, 'TC-002')
+    await click(w, '[data-test="case-tab-review"]')
+    await click(w, '[data-test="case-remarks"]')
+    await ui.session().reload(); await settle(4)
+    expect(caseReviewCalls()).toEqual([])
+    expect(documentCalls()).toEqual([])
+    expect(ui.session().caseReviews.status.value).toBe('idle')
+    expect(ui.session().remarks.status.value).toBe('idle')
   })
 
-  it('shows the approval and lists the cases changed since it', async () => {
-    const w = await open()
-    expect(w.get('[data-test="cw-approval"]').text()).toBe(`승인: ✓ ${at} (검수 통과)`)
-    expect(w.get('[data-test="cw-changed"]').text()).toBe('승인 이후 변경 1건')
-    await click(w, '[data-test="cw-changed"]')
-    expect(w.get('[data-test="cw-changed-list"]').text()).toBe('TC-002')
-  })
-
-  it('runs the checked cases, and every required case not finished, with a key per press', async () => {
-    const w = await open()
-    expect(w.get('[data-test="cw-run-selected"]').attributes('disabled')).toBeDefined()
-    await row(w, 'TC-003').get('[data-test="cw-select"]').setValue(true)
-    await click(w, '[data-test="cw-run-selected"]')
-    await click(w, '[data-test="cw-run-open"]')
-    const runs = fake.writes().filter(write => write.route === 'POST /api/v1/test-scenarios/tsn_1/runs')
-    expect(runs.map(write => ({ ...write.body, idempotency_key: typeof write.body.idempotency_key }))).toEqual([
-      { case_ids: ['tc_3'], idempotency_key: 'string' }, { open_cases: true, idempotency_key: 'string' }])
-    expect(runs[0]!.body.idempotency_key).not.toBe(runs[1]!.body.idempotency_key)
-    expect(cell(w, 'TC-003', 'run').text()).toBe('실행 중')
-    expect(documentWrites()).toEqual([])
-  })
-
-  it('lists the removed cases from the scenario API, also one in no approval, read only', async () => {
-    const w = await open({ approvals: [] })
-    expect(w.get('[data-test="cw-removed"]').text()).toBe('제거된 케이스 보기 (1)')
-    await click(w, '[data-test="cw-removed"]')
-    expect(w.get('[data-test="cw-removed-list"]').text()).toContain('TC-009 · Gone')
-    expect(apiFake.requests.filter(request => request.method === 'GET' && /\/(removed-cases|approvals)$/.test(request.path)).map(request => request.path))
-      .toEqual(['/api/v1/test-scenarios/tsn_1/removed-cases'])
-    await click(w, '[data-test="cw-removed-open"]')
-    expect(w.get('[data-test="cw-field-title"] input, input[data-test="cw-field-title"]').attributes('disabled')).toBeDefined()
-    expect(w.find('[data-test="cw-start"]').exists()).toBe(false)
-    expect(w.find('[data-test="cw-remove"]').exists()).toBe(false)
-  })
-
-  it.each([['en', 'Scenario: Login', 'Rerun needed (definition changed)'], ['ja', 'シナリオ: Login', '再実行が必要(定義変更)']] as const)('speaks %s', async (locale, title, rerun) => {
-    const w = await open({}, locale)
-    expect(w.get('[data-test="cw-title"]').text()).toBe(title)
-    expect(cell(w, 'TC-002', 'run').text()).toBe(rerun)
+  it('a card without a scenario still reads them (the document era) until its first case makes the scenario', async () => {
+    const w = await open({ scenario: null })
+    expect(caseReviewCalls().map(request => request.method)).toContain('GET')
+    await click(w, '[data-test="scenario-add"]')
+    await w.get('[data-test="case-title"]').setValue('Login')
+    await fillText(w, 'procedure', 'Sign in'); await fillText(w, 'expected', 'Signed in'); await fillText(w, 'command', 'pytest')
+    await click(w, '[data-test="case-save"]')
+    const before = documentCalls().length
+    await ui.session().reload(); await settle(4)
+    expect(documentCalls()).toHaveLength(before)
+    expect(ui.session().caseReviews.status.value).toBe('idle')
   })
 })
 
-describe('the case detail', () => {
-  it('shows the definition with its working directory and run target, and the histories, evidence and remarks', async () => {
+describe('the case window beside the list', () => {
+  it('opens from the title, the row and ✎ in a window of its own; the list stays', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
-    const detail = w.get('[data-test="cw-detail"]')
-    expect(detail.get('[data-test="cw-detail-title"]').text()).toBe('TC-001 · Sort')
-    expect(detail.text()).toContain('실행 작업 디렉터리'); expect(detail.text()).toContain('실행 대상')
-    expect((detail.get('[data-test="cw-field-cwd"] input, input[data-test="cw-field-cwd"]').element as HTMLInputElement).value).toBe('server')
-    expect((detail.get('[data-test="cw-field-target"] input, input[data-test="cw-field-target"]').element as HTMLInputElement).value).toBe('tests/test_sort.py')
-    expect(detail.findAll('[data-test="cw-run-row"]')).toHaveLength(1)
-    expect(detail.get('[data-test="cw-run-row"]').text()).toContain('abcdef1')
-    expect(detail.findAll('[data-test="cw-evidence-file"]').map(file => file.text())).toEqual(['output', 'log'])
-    await openCase(w, 'TC-002')
-    expect(w.get('[data-test="cw-versions"]').text()).toContain('r1–2')
-    expect(w.get('[data-test="cw-unrestored"]').text()).toContain('복원 불가')
-    expect(w.get('[data-test="cw-unbound"]').text()).toContain('screenshot')
-    expect(w.text()).toContain('이전 증빙(실행 미특정)')
-    expect(w.get('[data-test="cw-remark-list"]').text()).toContain('Check the order')
-    await openCase(w, 'TC-003')
-    expect(w.get('[data-test="cw-reviews"]').text()).toContain('불합격(미실행)')
+    expect(ui.session().windows.case.caseId).toBe('tc_1')
+    expect(w.get('[data-test="case-window-id"]').text()).toBe('TC-001 · Sort')
+    expect(w.find('[data-test="scenario-window"]').exists()).toBe(true)
+    expect(w.findAll('[data-test="case-tabs"] button').map(button => button.text())).toEqual(['작업', '검수'])
+    await row(w, 'TC-002').trigger('click'); await settle(4)
+    expect(w.get('[data-test="case-window-id"]').text()).toBe('TC-002 · Manual')
+    await row(w, 'TC-003').get('[data-test="test-scenario-open"]').trigger('click'); await settle(4)
+    expect(w.get('[data-test="case-window-id"]').text()).toBe('TC-003 · Optional')
+    // the fields the original window never had (working folder, run target, required) are not drawn.
+    expect(w.get('[data-test="case-window"]').text()).not.toMatch(/실행 작업 디렉터리|실행 대상|필수/)
+    expect(documentCalls()).toEqual([])
   })
 
-  it('has no result entry for a code case: it starts a run, and a running one can only be cancelled', async () => {
+  it('📎 opens the case with its evidence windows, the run shown\'s files by kind', async () => {
+    const w = await open()
+    await cell(w, 'TC-001', 'evidence').trigger('click'); await settle(6)
+    expect(ui.session().windows.case.caseId).toBe('tc_1')
+    expect(w.get('[data-test="case-evidence-count-output"]').text()).toBe('1')
+    expect(w.get('[data-test="case-evidence-count-log"]').text()).toBe('1')
+    expect(w.find('[data-test="case-evidence-window-output"]').exists()).toBe(true)
+    expect(w.find('[data-test="case-evidence-window-log"]').exists()).toBe(true)
+    expect(documentCalls()).toEqual([])
+  })
+
+  it('[저장] sends only the changed fields with the definition version it was read at, and is off while nothing changed', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
-    expect(w.find('[data-test="cw-record-open"]').exists()).toBe(false)
-    await click(w, '[data-test="cw-start"]')
+    expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test="case-title"]').setValue('Sort by date')
+    await click(w, '[data-test="case-save"]')
+    expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-cases/tc_1', body: { title: 'Sort by date', expected_definition_version: 1 } }])
+    expect(cell(w, 'TC-001', 'title').text()).toBe('Sort by date')
+  })
+
+  it('the check is chosen among 코드 실행 · AI 확인 · 사람 확인 and saved as the case\'s check', async () => {
+    const w = await open()
+    await openCase(w, 'TC-003')
+    expect(w.get('[data-test="case-mode"]').findAll('button').map(button => button.text())).toEqual(['코드 실행', 'AI 확인', '사람 확인'])
+    await pick(w, 'case-mode', '사람 확인')
+    await click(w, '[data-test="case-save"]')
+    expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-cases/tc_3', body: { checker: 'human', expected_definition_version: 1 } }])
+  })
+
+  it('▶ 실행 runs a saved code case through the case run', async () => {
+    const w = await open()
+    await openCase(w, 'TC-001')
+    await click(w, '[data-test="case-run"]')
     expect(fake.writes().map(write => write.route)).toEqual(['POST /api/v1/test-cases/tc_1/runs'])
-    expect(w.find('[data-test="cw-start"]').exists()).toBe(false)
-    expect(w.find('[data-test="cw-record-open"]').exists()).toBe(false)
-    await click(w, '[data-test="cw-cancel"]')
-    expect(fake.writes().at(-1)!.route).toBe('POST /api/v1/test-case-runs/tcx_new0/cancel')
+    expect(cell(w, 'TC-001', 'execution').text()).toBe('실행 중')
   })
 
-  it('records a manual case\'s result on the run it started', async () => {
+  it('a code case\'s 실시 is its run\'s: the four buttons are off and say why', async () => {
+    const w = await open()
+    await openCase(w, 'TC-001')
+    expect(option(w, 'case-execution', '실시').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="case-result-reason"]').text()).toBe('서버가 실행한 케이스의 결과는 직접 입력할 수 없습니다')
+  })
+
+  it('a manual case\'s 실시 is recorded on a run started for it: 실시 as done and passed', async () => {
     const w = await open()
     await openCase(w, 'TC-003')
-    await click(w, '[data-test="cw-start"]')
-    await click(w, '[data-test="cw-record-open"]')
-    await w.get('[data-test="cw-record-state"] [data-value="fail"], [data-test="cw-record-state"] button:nth-child(2)').trigger('click'); await settle(2)
-    await click(w, '[data-test="cw-record-submit"]')
-    const result = fake.writes().find(write => write.route.endsWith('/result'))!
-    expect(result.route).toBe('POST /api/v1/test-case-runs/tcx_new0/result')
-    expect(result.body).toMatchObject({ state: 'done', outcome: 'fail' })
-    expect(cell(w, 'TC-003', 'run').text()).toBe('완료')
-    expect(documentWrites()).toEqual([])
+    expect(w.get('[data-test="case-execution"]').findAll('button').map(button => button.text())).toEqual(['미실시', '실시', '불량', '안함'])
+    await pick(w, 'case-execution', '실시')
+    expect(fake.writes().map(write => write.route)).toEqual(['POST /api/v1/test-cases/tc_3/runs', 'POST /api/v1/test-case-runs/tcx_new0/result'])
+    expect(fake.writes()[1]!.body).toMatchObject({ state: 'done', outcome: 'pass' })
+    expect(cell(w, 'TC-003', 'execution').text()).toBe('실시')
   })
 
-  it('saves only the changed fields with the definition version it was read at', async () => {
+  it('불량 is recorded at once; 안함 asks its one-line reason first', async () => {
+    const w = await open()
+    await openCase(w, 'TC-002')
+    await pick(w, 'case-execution', '안함')
+    expect(fake.writes()).toEqual([])
+    await w.get('[data-test="case-skip-reason"]').setValue('Not on this device')
+    await click(w, '[data-test="case-skip-submit"]')
+    expect(fake.writes()[1]!.body).toMatchObject({ state: 'skipped', skip_reason: 'Not on this device' })
+    await openCase(w, 'TC-003')
+    await pick(w, 'case-execution', '불량')
+    expect(fake.writes().at(-1)!.body).toMatchObject({ state: 'broken', broken_reason: '불량' })
+  })
+
+  it('[삭제] asks first, then removes the case and closes its window', async () => {
+    const w = await open()
+    await openCase(w, 'TC-003')
+    await click(w, '[data-test="case-delete"]')
+    expect(w.get('[data-test="case-delete-confirm"]').text()).toContain('TC-003')
+    await click(w, '[data-test="case-delete-submit"]')
+    expect(fake.writes().map(write => write.route)).toEqual(['POST /api/v1/test-cases/tc_3/remove'])
+    expect(ui.session().windows.case.open).toBe(false)
+    expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001', 'TC-002'])
+  })
+
+  it('[검수]: 합격 is a verdict on the latest run; 불합격 of a case not run asks its finding', async () => {
+    const w = await open(withCurrent({ tc_1: { review_result: 'waiting', review: null } }))
+    await openCase(w, 'TC-001')
+    await click(w, '[data-test="case-tab-review"]')
+    await pick(w, 'case-review', '합격')
+    expect(fake.writes()).toEqual([{ route: 'POST /api/v1/test-scenarios/tsn_1/reviews', body: { results: [{ case_id: 'tc_1', exec_id: 'tcx_1', verdict: 'pass', note: null }] } }])
+    expect(cell(w, 'TC-001', 'result').text()).toBe('합격')
+    await openCase(w, 'TC-002')
+    await click(w, '[data-test="case-tab-review"]')
+    expect(option(w, 'case-review', '합격').attributes('disabled')).toBeDefined()
+    await pick(w, 'case-review', '불합격')
+    await w.get('[data-test="case-review-note"]').setValue('Steps are unclear')
+    await click(w, '[data-test="case-review-submit"]')
+    expect(fake.writes().at(-1)!.body).toEqual({ results: [{ case_id: 'tc_2', exec_id: null, verdict: 'fail', note: 'Steps are unclear' }] })
+    expect(cell(w, 'TC-002', 'result').text()).toBe('불합격')
+  })
+
+  it('the 💬 line opens the remark window on the case\'s remarks: resolve one, add one', async () => {
+    const w = await open()
+    await openCase(w, 'TC-002')
+    await click(w, '[data-test="case-tab-review"]')
+    await click(w, '[data-test="case-remarks"]')
+    expect(ui.session().windows.remark.caseId).toBe('tc_2')
+    expect(w.get('[data-test="remark-window-case"]').text()).toBe('TC-002 · Manual')
+    expect(w.get('[data-test="remark-open"]').text()).toContain('Check the order')
+    await click(w, '[data-test="remark-resolve"]')
+    expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-case-remarks/tcr_1', body: { state: 'resolved' } }])
+    await w.get('[data-test="remark-text"]').setValue('Too slow')
+    await w.get('form.entry').trigger('submit'); await settle(4)
+    expect(fake.writes().at(-1)).toEqual({ route: 'POST /api/v1/test-cases/tc_2/remarks', body: { text: 'Too slow', phase: 'test_run' } })
+    expect(w.get('[data-test="remark-open"]').text()).toContain('Too slow')
+    expect(documentCalls()).toEqual([])
+  })
+
+  it('[검수] shows the verdict\'s one-line reason in the window and the case\'s earlier review records, newest first', async () => {
+    const base = scenarioFixture()
+    const earlier = (reviewId: string, verdict: string, note: string | null, at: string) => ({ review_id: reviewId, case_id: 'tc_3', exec_id: null,
+      definition_version: 1, verdict, note, reviewer_kind: 'ai', reviewer_name: 'Codex', created_at: at })
+    base.reviews = { ...base.reviews, tc_3: [earlier('tcrv_a', 'pass', null, '2026-12-17T01:00:00Z'), earlier('tcrv_b', 'fail', 'Steps missing', '2026-12-18T01:00:00Z'), ...base.reviews.tc_3!] }
+    const w = await open(base)
+    await openCase(w, 'TC-003')
+    await click(w, '[data-test="case-tab-review"]')
+    expect(apiFake.requests.some(request => request.method === 'GET' && request.path === '/api/v1/test-cases/tc_3/reviews')).toBe(true)
+    // the current verdict (a 「no run」 fail): its reason in the body, then who judged it.
+    expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Wrong order · Reviewer/)
+    const records = () => w.findAll('[data-test="case-review-record"]').map(record => record.text())
+    expect(records()).toHaveLength(2)
+    expect(records()[0]).toMatch(/^불합격 · Steps missing · Codex/)
+    expect(records()[1]).toMatch(/^합격 · Codex/)
+    // TC-001 (합격, no records before it) judged again as 불합격: the new verdict is the line, the 합격 before it a record.
+    await openCase(w, 'TC-001')
+    await click(w, '[data-test="case-tab-review"]')
+    expect(w.find('[data-test="case-review-history"]').exists()).toBe(false)
+    await pick(w, 'case-review', '불합격')
+    await w.get('[data-test="case-review-note"]').setValue('Still wrong')
+    await click(w, '[data-test="case-review-submit"]')
+    expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Still wrong · /)
+    expect(records()).toHaveLength(1)
+    expect(records()[0]).toMatch(/^합격 · Reviewer/)
+    expect(documentCalls()).toEqual([])
+  })
+
+  it('[저장] sends what the window changed against the case as first read: a value saved meanwhile elsewhere stays', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
-    await w.get('[data-test="cw-field-cwd"] input, input[data-test="cw-field-cwd"]').setValue('server/tests')
-    await click(w, '[data-test="cw-save"]')
-    expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-cases/tc_1', body: { run_cwd: 'server/tests', expected_definition_version: 1 } }])
-  })
-
-  it('adds a case with the next free number and opens it', async () => {
-    const w = await open()
-    await click(w, '[data-test="cw-add"]')
-    const input = (name: string) => w.get(`[data-test="cw-field-${name}"] input, [data-test="cw-field-${name}"] textarea, input[data-test="cw-field-${name}"], textarea[data-test="cw-field-${name}"]`)
-    expect((input('label').element as HTMLInputElement).value).toBe('TC-004')
-    await input('title').setValue('Logout'); await input('procedure').setValue('Press it'); await input('expected').setValue('Signed out')
-    await click(w, '[data-test="cw-save"]')
-    const write = fake.writes()[0]!
-    expect(write.route).toBe('POST /api/v1/test-scenarios/tsn_1/cases')
-    expect(write.body.cases).toEqual([expect.objectContaining({ case_label: 'TC-004', title: 'Logout', procedure: 'Press it', expected: 'Signed out', check_method: 'manual', checker: 'human', required: true })])
-    expect(w.findAll('[data-test="cw-row"]').map(r => r.attributes('data-case'))).toContain('TC-004')
-    expect(w.get('[data-test="cw-detail-title"]').text()).toBe('TC-004 · Logout')
-  })
-
-  it('adds a remark to the case', async () => {
-    const w = await open()
+    await w.get('[data-test="case-title"]').setValue('Sort by date')
+    // meanwhile someone else makes TC-001 optional: a display field, so its definition version stays 1 (no conflict)…
+    const sorted = fake.cases.find(item => item.case_id === 'tc_1')!
+    sorted.required = 0
+    // …and the list is read again (another case's 불량 here) while TC-001's draft stays open.
+    await openCase(w, 'TC-003')
+    await pick(w, 'case-execution', '불량')
     await openCase(w, 'TC-001')
-    await w.get('[data-test="cw-remark-text"] textarea, textarea[data-test="cw-remark-text"]').setValue('Too slow')
-    await click(w, '[data-test="cw-remark-submit"]')
-    expect(fake.writes()).toEqual([{ route: 'POST /api/v1/test-cases/tc_1/remarks', body: { text: 'Too slow', phase: 'test_run' } }])
-    expect(w.get('[data-test="cw-remark-list"]').text()).toContain('Too slow')
+    expect((w.get('[data-test="case-title"]').element as HTMLInputElement).value).toBe('Sort by date')
+    expect(w.find('[data-test="case-conflict"]').exists()).toBe(false)
+    await click(w, '[data-test="case-save"]')
+    expect(fake.writes().at(-1)).toEqual({ route: 'PATCH /api/v1/test-cases/tc_1', body: { title: 'Sort by date', expected_definition_version: 1 } })
+    expect(sorted.required).toBe(0)
+  })
+
+  it('📎 counts every evidence kind the server keeps, and each file is in one of the three rows (screenshot · file · link → 출력, note → 로그)', async () => {
+    const base = scenarioFixture()
+    const file = (evidenceId: string, execId: string, kind: string) => ({ evidence_id: evidenceId, exec_id: execId, kind, created_by_kind: 'human', state: 'active', created_at: SCENARIO_AT })
+    base.runs = { ...base.runs, tc_1: [{ ...base.runs.tc_1![0]!, evidence: [file('tce_s', 'tcx_1', 'screenshot')] }],
+      tc_2: [{ ...base.runs.tc_2![0]!, evidence: [file('tce_n', 'tcx_2', 'manual_note'), file('tce_u', 'tcx_2', 'url'), file('tce_f', 'tcx_2', 'file'), file('tce_i', 'tcx_2', 'input')] }] }
+    const w = await open(base)
+    // a run with a screenshot only: 📎 1, and the case opens with that file in its 출력 window.
+    expect(cell(w, 'TC-001', 'evidence').text()).toBe('📎 1')
+    await cell(w, 'TC-001', 'evidence').trigger('click'); await settle(6)
+    expect(w.get('[data-test="case-evidence-count-output"]').text()).toBe('1')
+    expect(w.find('[data-test="case-evidence-window-output"]').exists()).toBe(true)
+    expect(w.findAll('[data-test="case-evidence-file"]').some(row => row.text().includes('screenshot_tce_s'))).toBe(true)
+    expect(cell(w, 'TC-002', 'evidence').text()).toBe('📎 4')
+    await cell(w, 'TC-002', 'evidence').trigger('click'); await settle(6)
+    expect(ui.session().windows.case.caseId).toBe('tc_2')
+    expect(['input', 'log', 'output'].map(kind => w.get(`[data-test="case-evidence-count-${kind}"]`).text())).toEqual(['1', '1', '2'])
+    expect(['input', 'log', 'output'].every(kind => w.find(`[data-test="case-evidence-window-${kind}"]`).exists())).toBe(true)
+    expect(documentCalls()).toEqual([])
   })
 })
