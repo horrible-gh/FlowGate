@@ -38,6 +38,30 @@ def restore_flow(flow_id: str, request: Request):
         flow_id, envelope.authenticate(request), False, envelope.authorize))
 
 
+@router.get("/projects/{project_id}/archived-flow-folders")
+def get_archived_flow_folders(project_id: str, request: Request):
+    """Archived Flows whose folders were left behind, with what would go. Read only."""
+    def handle() -> dict:
+        from flowgate.flow.graph.canvas import archived_flow_folders
+        envelope.authorize_project(envelope.authenticate(request), project_id, "read")
+        return archived_flow_folders.scan(project_id)
+    return envelope.run(request, handle)
+
+
+@router.post("/projects/{project_id}/archived-flow-folders/cleanup")
+def clean_archived_flow_folders(project_id: str, request: Request, body: Any = Body(default=None)):
+    """The explicit cleanup (``confirm: true``) of the listed archived Flows' folders."""
+    def handle() -> dict:
+        from flowgate.flow.graph.canvas import archived_flow_folders
+        user_id = envelope.authenticate(request)
+        envelope.authorize_project(user_id, project_id, "write")
+        flow_ids, errors = archived_flow_folders.parse_cleanup(body)
+        if errors:
+            raise envelope.invalid(request, errors)
+        return archived_flow_folders.clean(project_id, user_id, flow_ids)
+    return envelope.run(request, handle)
+
+
 @router.get("/flows/{flow_id}/nodes/{node_key}/ai-invocations")
 def get_ai_invocations(flow_id: str, node_key: str, request: Request):
     def handle():
