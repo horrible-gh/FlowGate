@@ -515,7 +515,7 @@ export async function testSpecCaseReviewsWrite(tsDocId: string, results: readonl
  * that view's scenario and of the result record (run) its list comes from. A run id missing on either side (nothing recorded
  * yet, an older answer) is not compared.
  */
-export function testCaseReviewsMatch(list: TestCaseReviewList, view: Pick<TestSpecView, 'tsDocId' | 'docId' | 'scenario' | 'latest'>): boolean {
+export function testSpecCaseReviewsMatch(list: TestCaseReviewList, view: Pick<TestSpecView, 'tsDocId' | 'docId' | 'scenario' | 'latest'>): boolean {
   if (list.docId !== (view.tsDocId ?? view.docId)) return false
   const run = view.scenario?.runId ?? view.latest?.runId ?? null
   return !list.runId || !run || list.runId === run
