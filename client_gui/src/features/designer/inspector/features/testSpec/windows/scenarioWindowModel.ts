@@ -1,10 +1,17 @@
-import { computed, h, nextTick, onBeforeUnmount, ref, render, watch } from 'vue'
+import { computed, getCurrentScope, h, nextTick, onBeforeUnmount, onScopeDispose, ref, render, shallowRef, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
+import {
+  testScenarioCaseAdd, testScenarioCaseChange, testScenarioCaseHistory, testScenarioCaseRead, testScenarioCaseRemarks,
+  testScenarioCaseRemove, testScenarioCaseRuns, testScenarioEnsure, testScenarioErrorOf, testScenarioEvidenceDownload, testScenarioKey,
+  testScenarioOfCard, testScenarioRead, testScenarioRemarkAdd, testScenarioRemovedCases, testScenarioRunCancel, testScenarioRunCase, testScenarioRunCases,
+  testScenarioRunResult, type TestScenarioCase, type TestScenarioCaseFields, type TestScenarioCaseHistory, type TestScenarioResultEntry,
+  type TestScenarioRun, type TestScenarioView,
+} from '@/features/document'
 import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestCaseExecution, type TestEvidenceKind, type TestSpecCaseDetail, type TestSpecCasePayload, type TestSpecResultEntry } from '@/features/document'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useTestCard, type TestCardWindowKind } from '../useTestCard'
-import type { CasesPin } from '../testCardSession'
+import { testCardReadOnly, scenarioCaseCounts, scenarioCountKey, type CasesPin } from '../testCardSession'
 import type { TsBase } from '@/features/documentWindow'
 
 // case fields: title · content · procedure · expected · check (code | manual) · run command (code only).
@@ -254,4 +261,146 @@ export function notifySaved(message: string, tone: ToastHostItem['tone'] = 'succ
   document.body.append(container)
   const dismiss = () => { render(null, container); container.remove() }
   render(h(ToastHost, { toasts: [{ id: 1, message, tone }], onDismiss: dismiss }), container)
+}
+
+// ── the case window on the scenario API (F198-4 design 6): the list, the case detail and their writes ─────────────
+
+/** What the list shows beside a case's state: its newest run's time, its current run's evidence and its remarks. */
+export interface ScenarioCaseExtras { lastRunAt: string | null; evidence: number; remarks: number }
+/** A case being written in the detail: its number (a new case only) and its fields. */
+export interface ScenarioCaseDraft extends TestScenarioCaseFields { label: string }
+export interface ScenarioCaseFailure { key: string; code: string | null }
+export const NEW_SCENARIO_CASE = '__new__'
+
+const FIELD_NAMES: Record<keyof TestScenarioCaseFields, string> = {
+  title: 'title', content: 'content', procedure: 'procedure', expected: 'expected', checkMethod: 'check_method', checker: 'checker',
+  runCommand: 'run_command', runCwd: 'run_cwd', automationRef: 'automation_ref', timeoutSec: 'timeout_sec', required: 'required',
+}
+export function scenarioCaseFields(item: TestScenarioCase | null): TestScenarioCaseFields {
+  return { title: item?.title ?? '', content: item?.content ?? '', procedure: item?.procedure ?? '', expected: item?.expected ?? '',
+    checkMethod: item?.checkMethod ?? 'manual', checker: item ? item.checker : 'human', runCommand: item?.runCommand ?? '',
+    runCwd: item?.runCwd ?? '', automationRef: item?.automationRef ?? '', timeoutSec: item?.timeoutSec ?? null, required: item?.required ?? true }
+}
+/** The next free case number (TC-001, TC-002, …) after every number the scenario has, removed ones included. */
+export function nextScenarioCaseLabel(labels: readonly string[]): string {
+  const top = labels.reduce((max, label) => Math.max(max, Number(/^TC-(\d+)$/.exec(label)?.[1] ?? 0)), 0)
+  return `TC-${String(top + 1).padStart(3, '0')}`
+}
+/** Only what differs from the case as read, in the server's field names (a code case has no checker, a manual one no time limit). */
+export function scenarioCaseChanges(item: TestScenarioCase, draft: TestScenarioCaseFields): Record<string, unknown> {
+  const wanted: TestScenarioCaseFields = { ...draft, checker: draft.checkMethod === 'code' ? null : draft.checker ?? 'human',
+    timeoutSec: draft.checkMethod === 'code' ? draft.timeoutSec : null }
+  const out: Record<string, unknown> = {}
+  for (const name of Object.keys(FIELD_NAMES) as (keyof TestScenarioCaseFields)[]) {
+    const before = item[name] ?? null, after = wanted[name] ?? null
+    if ((before === '' ? null : before) !== (after === '' ? null : after)) out[FIELD_NAMES[name]] = after === '' ? null : after
+  }
+  return out
+}
+/** The extras of one case from its runs and remarks: the newest run's start, the evidence of the run that counts now. */
+export function scenarioCaseExtras(item: TestScenarioCase, runs: readonly TestScenarioRun[], remarks: number): ScenarioCaseExtras {
+  const ordered = [...runs].sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
+  const shown = runs.find(run => run.execId === (item.current?.execId ?? item.current?.previousRun?.execId)) ?? ordered.at(-1) ?? null
+  return { lastRunAt: ordered.at(-1)?.startedAt ?? null, evidence: shown ? shown.evidence.filter(row => row.state !== 'deleted').length : 0, remarks }
+}
+/** The case labels the approval snapshot differs from now in (a case not in the list keeps its id). */
+export function scenarioChangedLabels(view: TestScenarioView | null, others: readonly TestScenarioCase[] = []): string[] {
+  const known = new Map([...(view?.cases ?? []), ...others].map(item => [item.caseId, item.caseLabel] as const))
+  return (view?.approval?.changedSince ?? []).map(id => known.get(id) ?? id)
+}
+
+/** The case window's data and writes for one test card. Every read and write is the scenario API's. */
+export function useScenarioCases(target: () => InspectorTarget) {
+  const status = ref<'loading' | 'none' | 'ready' | 'error'>('loading')
+  const view = shallowRef<TestScenarioView | null>(null)
+  const extras = shallowRef<Record<string, ScenarioCaseExtras>>({})
+  const removed = shallowRef<TestScenarioCase[] | null>(null)
+  const detail = shallowRef<{ caseId: string; item: TestScenarioCase | null; history: TestScenarioCaseHistory | null } | null>(null)
+  const busy = ref<string | null>(null)
+  const failure = shallowRef<ScenarioCaseFailure | null>(null)
+  const selected = ref<string[]>([])
+  const readOnly = computed(() => !!testCardReadOnly(target()))
+  let sequence = 0, extrasSeq = -1, timer: ReturnType<typeof setTimeout> | null = null, alive = true
+  const stopPolling = () => { if (timer) clearTimeout(timer); timer = null }
+  if (getCurrentScope()) onScopeDispose(() => { alive = false; stopPolling() })
+
+  async function load(): Promise<void> {
+    const at = target(), mine = ++sequence
+    stopPolling()
+    if (!view.value) status.value = 'loading'
+    try {
+      const summary = await testScenarioOfCard(at.flowId, at.nodeId)
+      const read = summary ? await testScenarioRead(summary.scenarioId) : null
+      if (!alive || mine !== sequence) return
+      view.value = read; status.value = read ? 'ready' : 'none'
+      scenarioCaseCounts.set(scenarioCountKey(at), read ? read.cases.length : null)
+      selected.value = selected.value.filter(id => read?.cases.some(item => item.caseId === id))
+      if (read && read.changeSeq !== extrasSeq) await loadExtras(read)
+      if (detail.value && detail.value.caseId !== NEW_SCENARIO_CASE) await loadDetail(detail.value.caseId).catch(() => undefined)
+      if (alive && mine === sequence && read?.cases.some(item => item.current?.runState === 'running')) timer = setTimeout(() => { void load() }, 3000)
+    } catch { if (alive && mine === sequence) status.value = 'error' }
+  }
+  async function loadExtras(read: TestScenarioView) {
+    extrasSeq = read.changeSeq
+    const rows = await Promise.all(read.cases.map(async item => {
+      const [runs, remarks] = await Promise.all([testScenarioCaseRuns(item.caseId), testScenarioCaseRemarks(item.caseId)])
+      return [item.caseId, scenarioCaseExtras(item, runs, remarks.length)] as const
+    })).catch(() => null)
+    if (rows && alive) extras.value = Object.fromEntries(rows)
+  }
+  async function loadDetail(caseId: string) {
+    const [item, history] = await Promise.all([testScenarioCaseRead(caseId), testScenarioCaseHistory(caseId)])
+    if (alive && detail.value?.caseId === caseId) detail.value = { caseId, item, history }
+  }
+  /** One write at a time; a refusal is kept with its code, and the window is read again either way. */
+  async function write(name: string, failureKey: string, call: () => Promise<unknown>): Promise<boolean> {
+    if (busy.value || readOnly.value) return false
+    busy.value = name; failure.value = null
+    try { await call(); return true }
+    catch (error) { failure.value = { key: failureKey, code: testScenarioErrorOf(error).code }; return false }
+    finally { busy.value = null; extrasSeq = -1; await load() }
+  }
+  const scenarioId = () => view.value?.scenario.scenarioId ?? ''
+  function openCase(caseId: string) {
+    failure.value = null
+    detail.value = { caseId, item: null, history: null }
+    if (caseId !== NEW_SCENARIO_CASE) void loadDetail(caseId).catch(() => { if (detail.value?.caseId === caseId) failure.value = { key: 'error.other', code: null } })
+  }
+  async function showRemoved() {
+    const rows = await testScenarioRemovedCases(scenarioId()).catch(() => null)
+    if (alive) removed.value = rows
+  }
+  return {
+    status, view, extras, removed, detail, busy, failure, selected, readOnly, load, openCase, showRemoved,
+    closeCase: () => { detail.value = null },
+    ensure: () => write('ensure', 'error.other', async () => { const at = target(); await testScenarioEnsure(at.flowId, at.nodeId) }),
+    saveCase: (draft: ScenarioCaseDraft) => {
+      const open = detail.value
+      if (!open) return Promise.resolve(false)
+      if (open.caseId === NEW_SCENARIO_CASE) {
+        const key = testScenarioKey()
+        return write('save', 'guard.save_failed', async () => {
+          const [made] = await testScenarioCaseAdd(scenarioId(), draft.label.trim(), draft, key)
+          if (made) detail.value = { caseId: made.caseId, item: null, history: null }
+        })
+      }
+      const item = open.item
+      if (!item) return Promise.resolve(false)
+      return write('save', 'guard.save_failed', () => testScenarioCaseChange(item.caseId, scenarioCaseChanges(item, draft), item.definitionVersion))
+    },
+    removeCase: (caseId: string) => write('remove', 'guard.save_failed', async () => { await testScenarioCaseRemove(caseId); detail.value = null }),
+    runSelected: () => { const key = testScenarioKey(), ids = [...selected.value]; return write('run', 'window.case.run_failed', () => testScenarioRunCases(scenarioId(), { caseIds: ids }, key)) },
+    runOpen: () => { const key = testScenarioKey(); return write('run', 'window.case.run_failed', () => testScenarioRunCases(scenarioId(), { openCases: true }, key)) },
+    runCase: (caseId: string) => { const key = testScenarioKey(); return write('run', 'window.case.run_failed', () => testScenarioRunCase(caseId, key)) },
+    cancelRun: (execId: string) => write('cancel', 'window.case.run_failed', () => testScenarioRunCancel(execId)),
+    recordResult: (execId: string, entry: TestScenarioResultEntry) => { const key = testScenarioKey(); return write('result', 'window.case.result_failed', () => testScenarioRunResult(execId, entry, key)) },
+    addRemark: (caseId: string, body: string) => write('remark', 'window.remark.failed', () => testScenarioRemarkAdd(caseId, body)),
+    download: async (evidenceId: string) => {
+      try {
+        const blob = await testScenarioEvidenceDownload(evidenceId)
+        const url = URL.createObjectURL(blob), link = document.createElement('a')
+        link.href = url; link.download = evidenceId; link.click(); URL.revokeObjectURL(url)
+      } catch (error) { failure.value = { key: 'error.other', code: testScenarioErrorOf(error).code } }
+    },
+  }
 }

@@ -99,6 +99,8 @@ def test_a_review_token_reads_and_reviews_but_writes_no_case(scenario, admin_use
     assert review.post(f"/api/v1/flows/{scenario['flow_id']}/nodes/{scenario['node_key']}/test-scenario",
                        json={}).status_code == 403
     assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}").status_code == 403
+    assert review.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 200
+    assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 403
 
 
 def test_broken_text_from_a_card_token_is_refused_before_anything_is_stored(scenario, admin_user, api_client):
@@ -169,6 +171,10 @@ def test_cases_are_read_changed_ordered_removed_and_keep_evidence_through_the_ap
     approvals = client.get(f"/api/v1/test-scenarios/{scenario_id}/approvals")
     assert approvals.status_code == 200 and approvals.json()["approvals"] == []
     assert [case["case_id"] for case in scenario_store.list_cases(scenario_id)] == [first]
+    listed = client.get(f"/api/v1/test-scenarios/{scenario_id}/removed-cases")     # in no approval snapshot
+    assert listed.status_code == 200, listed.text
+    assert [(case["case_id"], case["state"]) for case in listed.json()["cases"]] == [(second, "removed")]
+    assert client.get(f"/api/v1/test-scenarios/{scenario_id}").json()["removed_case_count"] == 1
 
 
 def test_an_open_cases_start_by_someone_without_permission_is_refused_before_anything_is_read(

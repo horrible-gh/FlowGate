@@ -203,6 +203,16 @@ def get_open_cases(scenario_id: str, request: Request):
     return _answer(call)
 
 
+@router.get("/test-scenarios/{scenario_id}/removed-cases")
+def get_removed_cases(scenario_id: str, request: Request):
+    """The removed cases (read only): the active ones come with the scenario, the removed ones only as a count."""
+    def call():
+        scenario, doc = _scenario(scenario_id)
+        _actor(_auth(request), doc, need=_VIEW, permission=_READ, card=_reader)
+        return {"ok": True, "scenario_id": scenario_id, "cases": service.removed_cases(scenario)}
+    return _answer(call)
+
+
 @router.get("/test-scenarios/{scenario_id}/approvals")
 def get_approvals(scenario_id: str, request: Request):
     def call():

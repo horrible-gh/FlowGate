@@ -1,175 +1,272 @@
 <template>
-  <ModelessShell kind-color="#f0a23a" v-if="card && state" ref="shell" :open="state.open" :minimized="state.minimized" :title="t(k('title'))"
+  <ModelessShell kind-color="#f0a23a" v-if="card && state" ref="shell" :open="state.open" :minimized="state.minimized" :title="t(w('title'))"
     :initial-x="geometry('x', 90)" :initial-y="geometry('y', 80)" :initial-width="geometry('width', 1040)" :initial-height="geometry('height', 640)"
     :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
-    <template #header>{{ t(k('title')) }}</template>
-    <template #actions>
-      <span class="window-actions" @mousedown.stop>
-      <Dropdown><template #trigger="{ toggle, triggerAttrs }"><Button size="sm" variant="secondary" v-bind="triggerAttrs" data-test="scenario-history" @click="toggle">{{ t(k('history'), { n: reviewCount }) }} ▾</Button></template>
-        <div class="history">
-          <InspectorPaneState v-if="card.reviewHistory.status.value === 'loading'" state="loading" />
-          <InspectorPaneState v-else-if="card.reviewHistory.status.value === 'error'" state="error" retryable @retry="card.reviewHistory.reload()" />
-          <p v-else-if="!reviewCount">{{ t(k('history_empty')) }}</p>
-          <article v-for="review in card.reviewHistory.data.value?.reviews ?? []" :key="review.id"><b data-test="scenario-history-verdict">{{ t(`gui.document_window.history.verdict.${documentHistoryVerdictKey(review.verdict)}`, { n: review.findingCount }) }}</b> · {{ review.reviewerName }} · <span data-test="scenario-history-time">{{ documentHistoryWhen(review.at) }}</span><p>{{ review.comment }}</p><p v-for="(finding, i) in review.findings" :key="i">{{ finding.locus }} · {{ finding.note }}</p></article>
-          <article v-for="rejection in card.reviewHistory.data.value?.rejections ?? []" :key="rejection.id"><b>{{ t(k('rejected')) }}</b> · {{ rejection.rejectionProviderName ?? rejection.rejectedBy }} · {{ documentHistoryWhen(rejection.rejectedAt) }}<p>{{ documentHistoryReasonText(rejection.reason, (key) => t(`gui.document_window.history.${key}`)) }}</p><p>{{ rejection.aiResponse }}</p></article>
+    <template #header>{{ t(w('title')) }}</template>
+    <!-- the case window (F198-4 design 6): every read and write goes through the scenario API (useScenarioCases). -->
+    <div class="scenario" data-test="scenario-window" :data-status="cases.status.value">
+      <InspectorPaneState v-if="cases.status.value === 'loading'" state="loading" />
+      <InspectorPaneState v-else-if="cases.status.value === 'error'" state="error" retryable @retry="cases.load()" />
+      <div v-else-if="cases.status.value === 'none'" class="cw-actions">
+        <Button size="sm" :disabled="cases.readOnly.value || !!cases.busy.value" :loading="cases.busy.value === 'ensure'" data-test="cw-create" @click="cases.ensure()">{{ t(k('create')) }}</Button>
+      </div>
+      <template v-else-if="view">
+        <header class="cw-head">
+          <span data-test="cw-title">{{ t(k('scenario'), { title: view.scenario.title }) }}</span>
+          <span v-if="view.approval" class="cw-approval" data-test="cw-approval">{{ approvalText }}</span>
+          <button v-if="changedLabels.length" type="button" class="cw-link" data-test="cw-changed" @click="changedOpen = !changedOpen">{{ t(k('changed_since'), { n: changedLabels.length }) }}</button>
+        </header>
+        <ul v-if="changedOpen && changedLabels.length" class="cw-changed" data-test="cw-changed-list"><li v-for="label in changedLabels" :key="label">{{ label }}</li></ul>
+        <div class="cw-actions">
+          <Button size="sm" :disabled="!writable" data-test="cw-add" @click="cases.openCase(NEW_SCENARIO_CASE)">{{ t(k('add')) }}</Button>
+          <Button size="sm" variant="secondary" :disabled="!writable || !cases.selected.value.length" :loading="cases.busy.value === 'run' && running === 'selected'" data-test="cw-run-selected" @click="run('selected')">{{ t(k('run_selected')) }}</Button>
+          <Button size="sm" variant="secondary" :disabled="!writable" :loading="cases.busy.value === 'run' && running === 'open'" data-test="cw-run-open" @click="run('open')">{{ t(k('run_open')) }}</Button>
         </div>
-      </Dropdown>
-      <Button size="sm" variant="secondary" data-test="scenario-raw" @click="openRaw">{{ t(k('raw')) }}</Button>
-      <InspectorAiButton :label="t(k('rewrite'))" :title="reason('rewriteAll') || t(k('rewrite'))" :disabled="!card.can('rewriteAll').enabled" data-test="scenario-rewrite" @click="rewrite" />
-      <Button size="sm" :disabled="!card.can('caseAdd').enabled" :title="reason('caseAdd')" data-test="scenario-add" @click="card.openWindow('case', '__new__')">{{ t(k('add')) }}</Button>
-      </span>
-    </template>
-    <div ref="scenarioRoot" class="scenario" data-test="scenario-window">
-      <h3>{{ t(k('cases')) }}</h3>
-      <template v-if="card.formatErrors.value.length"><p class="errors">{{ t(k('errors'), { n: card.formatErrors.value.length }) }}</p><ul class="errors" data-test="scenario-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul></template>
-      <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
-      <!-- the list is case id · title · 실시 · 결과 · 첨부; its summary line is the 결과 tally. -->
-      <p v-if="card.writing.value" class="placeholder" data-test="scenario-writing">{{ t(k('writing')) }}</p>
-      <TestScenarioList v-else :rows="card.scenarioRows.value" :pending-case-ids="pending" :timeout-labels="timeoutLabels" :reviews="card.reviewsState.value" interactive
-        @open="card.openWindow('case', $event)" @evidence="card.openWindow('case', $event, { evidence: true })" />
-      <section v-if="raw.open" class="raw" data-test="scenario-raw-overlay">
-        <h3>{{ t(k('raw_title')) }}</h3>
-        <ul v-if="card.formatErrors.value.length" class="errors" data-test="raw-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul>
-        <InspectorPaneState v-if="reading" state="loading" />
-        <InspectorPaneState v-else-if="readError" state="error" :message="readError" retryable @retry="loadRaw" />
-        <Textarea v-else v-model="raw.text" class="mono raw-text" :rows="16" :disabled="!card.can('rawSave').enabled" data-test="scenario-raw-text" />
-        <template v-if="rawConflict"><InspectorReason tone="danger" :text="t(k('conflict'))" /><Textarea v-if="raw.latest !== null" class="raw-text" :model-value="raw.latest" readonly :rows="6" data-test="raw-latest" /><Button size="sm" variant="secondary" :disabled="raw.latest === null" data-test="raw-adopt-merge" @click="adoptMerge">{{ t(k('adopt_merge')) }}</Button><Button size="sm" variant="secondary" data-test="raw-reload" @click="loadLatest">{{ t(k('reload')) }}</Button></template>
-        <InspectorReason v-if="reason('rawSave')" :text="reason('rawSave')" />
-        <InspectorReason v-if="!rawConflict && card.refusal.value?.operation === 'rawSave'" tone="danger" :text="refusalText" data-test="raw-refusal" />
-        <footer><Button size="sm" variant="secondary" @click="raw.open = false">{{ t(k('close')) }}</Button>
-          <Button size="sm" :disabled="!raw.loaded || reading || !!readError || raw.text === raw.baseline || rawConflict || !card.can('rawSave').enabled" :title="reason('rawSave')" data-test="scenario-raw-save" @click="saveRaw">{{ t(k('save')) }}</Button></footer>
+        <InspectorReason v-if="failureText" tone="danger" :text="failureText" data-test="cw-failure" />
+        <div class="table-scroll"><table data-test="cw-table">
+          <thead><tr><th /><th>{{ t(k('col_label')) }}</th><th>{{ t(k('col_title')) }}</th><th>{{ t(k('col_required')) }}</th><th>{{ t(k('col_run')) }}</th>
+            <th>{{ t(k('col_outcome')) }}</th><th>{{ t(k('col_review')) }}</th><th>{{ t(k('col_last')) }}</th><th>{{ t(k('col_evidence')) }}</th><th>{{ t(k('col_remarks')) }}</th></tr></thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.item.caseId" data-test="cw-row" :data-case="row.item.caseLabel" :data-run="row.item.current?.runState" :class="{ 'cw-row--open': cases.detail.value?.caseId === row.item.caseId }">
+              <td><input v-model="cases.selected.value" type="checkbox" :value="row.item.caseId" :aria-label="row.item.caseLabel" data-test="cw-select" /></td>
+              <td class="cw-id">{{ row.item.caseLabel }}</td>
+              <td><button type="button" class="cw-open" data-test="cw-open" @click="cases.openCase(row.item.caseId)">{{ row.item.title || row.item.caseLabel }}</button></td>
+              <td>{{ row.item.required ? '●' : '' }}</td>
+              <td data-test="cw-run">{{ row.run }}</td>
+              <td :class="{ 'cw-prev': row.outcomePrevious }" data-test="cw-outcome">{{ row.outcome }}</td>
+              <td :class="{ 'cw-prev': row.reviewPrevious }" data-test="cw-review">{{ row.review }}</td>
+              <td data-test="cw-last">{{ row.last }}</td>
+              <td data-test="cw-evidence">{{ row.extras?.evidence ?? '' }}</td>
+              <td data-test="cw-remarks">{{ row.extras?.remarks ?? '' }}</td>
+            </tr>
+          </tbody>
+        </table></div>
+        <button v-if="view.removedCaseCount" type="button" class="cw-link" data-test="cw-removed" @click="toggleRemoved">{{ t(k('removed'), { n: view.removedCaseCount }) }}</button>
+        <ul v-if="removedOpen && cases.removed.value" class="cw-removed" data-test="cw-removed-list">
+          <li v-for="item in cases.removed.value" :key="item.caseId"><button type="button" class="cw-open" data-test="cw-removed-open" @click="cases.openCase(item.caseId)">{{ item.caseLabel }} · {{ item.title }}</button>
+            <span class="cw-muted">{{ when(item.removedAt) }}</span></li>
+        </ul>
+      </template>
+      <!-- the case detail: definition (edit), definition history, runs, reviews, evidence (by run + unbound) and remarks. -->
+      <section v-if="cases.detail.value && draft" class="cw-detail" data-test="cw-detail">
+        <header class="cw-detail-head"><b data-test="cw-detail-title">{{ detailTitle }}</b>
+          <Button size="sm" variant="secondary" data-test="cw-detail-close" @click="cases.closeCase()">{{ t(c('close')) }}</Button></header>
+        <InspectorReason v-if="failureText" tone="danger" :text="failureText" />
+        <h4>{{ t(k('definition')) }}</h4>
+        <div class="cw-form" :class="{ 'cw-form--locked': locked }">
+          <label v-if="adding"><span>{{ t(k('col_label')) }}</span><Input v-model="draft.label" data-test="cw-field-label" /></label>
+          <label><span>{{ t(c('title')) }}</span><Input v-model="draft.title" :disabled="locked" data-test="cw-field-title" /></label>
+          <label><span>{{ t(c('content')) }}</span><Textarea v-model="draft.content" :rows="2" :disabled="locked" data-test="cw-field-content" /></label>
+          <label><span>{{ t(c('procedure')) }}</span><Textarea v-model="draft.procedure" :rows="3" :disabled="locked" data-test="cw-field-procedure" /></label>
+          <label><span>{{ t(c('expected')) }}</span><Textarea v-model="draft.expected" :rows="2" :disabled="locked" data-test="cw-field-expected" /></label>
+          <div class="cw-field"><span>{{ t(c('mode')) }}</span><InspectorSegment :model-value="mode" :options="modeOptions" :disabled="locked" :aria-label="t(c('mode'))" data-test="cw-field-mode" @update:model-value="pickMode" /></div>
+          <template v-if="draft.checkMethod === 'code'">
+            <label><span>{{ t(c('command')) }}</span><Input v-model="draft.runCommand" class="mono" :disabled="locked" data-test="cw-field-command" /></label>
+            <label><span>{{ t(c('timeout')) }}</span><Input :model-value="draft.timeoutSec === null ? '' : String(draft.timeoutSec)" :disabled="locked" data-test="cw-field-timeout" @update:model-value="setTimeoutSec" /></label>
+          </template>
+          <label><span>{{ t(k('run_cwd')) }}</span><Input v-model="draft.runCwd" class="mono" :disabled="locked" data-test="cw-field-cwd" /></label>
+          <label><span>{{ t(k('automation_ref')) }}</span><Input v-model="draft.automationRef" class="mono" :disabled="locked" data-test="cw-field-target" /></label>
+          <label class="cw-check"><span>{{ t(k('col_required')) }}</span><input v-model="draft.required" type="checkbox" :disabled="locked" data-test="cw-field-required" /></label>
+        </div>
+        <div class="cw-actions cw-actions--end">
+          <Button v-if="!adding && detailItem?.state === 'active'" size="sm" variant="secondary" :disabled="!writable" :loading="cases.busy.value === 'remove'" data-test="cw-remove" @click="removeCase">{{ t(c('delete')) }}</Button>
+          <Button size="sm" :disabled="locked || !savable" :loading="cases.busy.value === 'save'" data-test="cw-save" @click="save">{{ t(c('save')) }}</Button>
+        </div>
+        <template v-if="detailItem && detailItem.state === 'active'">
+          <div class="cw-actions" data-test="cw-run-actions">
+            <Button v-if="!liveRun" size="sm" :disabled="!writable" :loading="cases.busy.value === 'run'" data-test="cw-start" @click="cases.runCase(detailItem.caseId)">{{ t(k('start')) }}</Button>
+            <template v-else>
+              <Button size="sm" variant="secondary" :disabled="!writable" :loading="cases.busy.value === 'cancel'" data-test="cw-cancel" @click="cases.cancelRun(liveRun)">{{ t(k('cancel')) }}</Button>
+              <Button v-if="detailItem.checkMethod !== 'code'" size="sm" :disabled="!writable" data-test="cw-record-open" @click="recording = !recording">{{ t(k('record')) }}</Button>
+            </template>
+          </div>
+          <div v-if="recording && liveRun && detailItem.checkMethod !== 'code'" class="cw-record" data-test="cw-record">
+            <InspectorSegment v-model="entry" :options="entryOptions" :aria-label="t(k('record'))" data-test="cw-record-state" />
+            <Input v-if="entry === 'broken' || entry === 'skipped'" v-model="entryReason" data-test="cw-record-reason" />
+            <Button size="sm" :disabled="!writable || !entryReady" :loading="cases.busy.value === 'result'" data-test="cw-record-submit" @click="record">{{ t(k('record')) }}</Button>
+          </div>
+        </template>
+        <template v-if="history">
+          <h4>{{ t(k('versions')) }}</h4>
+          <ul class="cw-list" data-test="cw-versions"><li v-for="version in [...history.versions].reverse()" :key="version.definitionVersion">v{{ version.definitionVersion }} · {{ version.changedBy }} · {{ when(version.changedAt) }}
+            <span v-if="version.changeNote"> · {{ version.changeNote }}</span><span v-if="version.sourceRevision"> · r{{ version.sourceRevision.first }}–{{ version.sourceRevision.last }}</span>
+            <span v-if="!version.restored" class="cw-warn" data-test="cw-unrestored"> · {{ t(k('unrestored')) }}</span></li></ul>
+          <h4>{{ t(k('runs')) }}</h4>
+          <ul class="cw-list" data-test="cw-runs"><li v-for="item in [...history.runs].reverse()" :key="item.execId" data-test="cw-run-row">{{ when(item.startedAt) }} · {{ by(item.actorKind, item.actorName) }}
+            <span v-if="item.sourceCommit"> · {{ item.sourceCommit.slice(0, 7) }}{{ item.sourceDirty ? '*' : '' }}</span> · {{ runWord(item.state) }}<span v-if="item.outcome"> · {{ item.outcome }}</span>
+            <span v-if="item.brokenReason || item.skipReason" class="cw-muted"> · {{ item.brokenReason || item.skipReason }}</span><span v-if="item.evidence.length"> · 📎 {{ item.evidence.length }}</span></li></ul>
+          <h4>{{ t(k('reviews')) }}</h4>
+          <ul class="cw-list" data-test="cw-reviews"><li v-for="item in [...history.reviews].reverse()" :key="item.reviewId">{{ t(k(`review_${item.execId || item.verdict === 'pass' ? item.verdict : 'fail_no_run'}`)) }} · {{ by(item.reviewerKind, item.reviewerName) }} · {{ when(item.createdAt) }}
+            <span v-if="item.note" class="cw-muted"> · {{ item.note }}</span></li></ul>
+          <h4>{{ t(k('evidence')) }}</h4>
+          <ul class="cw-list" data-test="cw-evidence-list">
+            <template v-for="item in [...history.runs].reverse()" :key="item.execId"><li v-for="file in item.evidence" :key="file.evidenceId">{{ when(item.startedAt) }} ·
+              <button type="button" class="cw-link" data-test="cw-evidence-file" @click="cases.download(file.evidenceId)">{{ file.kind }}</button> · {{ file.createdByKind }}</li></template>
+          </ul>
+          <template v-if="history.unboundEvidence.length">
+            <h5>{{ t(k('unbound')) }}</h5>
+            <ul class="cw-list" data-test="cw-unbound"><li v-for="file in history.unboundEvidence" :key="file.evidenceId"><button type="button" class="cw-link" @click="cases.download(file.evidenceId)">{{ file.kind }}</button> · {{ when(file.createdAt) }}</li></ul>
+          </template>
+          <h4>{{ t(k('remarks')) }}</h4>
+          <ul class="cw-list" data-test="cw-remark-list"><li v-for="item in history.remarks" :key="item.remarkId">{{ item.authorName || by(item.authorKind, null) }} · {{ when(item.createdAt) }} · {{ item.text }}</li></ul>
+          <p v-if="!history.remarks.length" class="cw-muted">{{ t('gui.inspector.testSpec.window.remark.empty') }}</p>
+          <div v-if="detailItem?.state === 'active'" class="cw-remark-new"><Textarea v-model="remark" :rows="2" :disabled="!writable" :placeholder="t('gui.inspector.testSpec.window.remark.placeholder')" data-test="cw-remark-text" @keydown.ctrl.enter.prevent="addRemark" />
+            <Button size="sm" :disabled="!writable || !remark.trim()" :loading="cases.busy.value === 'remark'" data-test="cw-remark-submit" @click="addRemark">{{ t('gui.inspector.testSpec.window.remark.submit') }}</Button></div>
+        </template>
       </section>
-      <ToastHost :toasts="toasts" @dismiss="toasts = []" />
     </div>
   </ModelessShell>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Button from '@/components/ui/Button.vue'
-import Dropdown from '@/components/ui/Dropdown.vue'
+import Input from '@/components/ui/Input.vue'
 import Textarea from '@/components/ui/Textarea.vue'
-import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { TestScenarioList, documentHistoryReasonText, documentHistoryVerdictKey, documentHistoryWhen } from '@/features/documentWindow'
 import InspectorReason from '@/components/inspector/InspectorReason.vue'
 import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
-import InspectorAiButton from '../../../parts/InspectorAiButton.vue'
+import { documentHistoryWhen } from '@/features/documentWindow'
+import type { TestScenarioCase, TestScenarioRunState } from '@/features/document'
+import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
-import type { TestCardCommand } from '../useTestCard'
-import { joinFrontmatter, splitFrontmatter } from '@/features/document'
-import type { TsBase } from '@/features/documentWindow'
-import { sessionDraft, useScenarioWindow, type RawDraft } from './scenarioWindowModel'
-import { durationParts } from '../../../parts/durationModel'
 import { SCENARIO_RESULT_FOCUS } from '../testCardSession'
+import { NEW_SCENARIO_CASE, nextScenarioCaseLabel, scenarioCaseChanges, scenarioCaseFields, scenarioChangedLabels, sessionDraft, useScenarioCases, useScenarioWindow, type ScenarioCaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
-const k = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`
-const { card, shell, state, close, geometry, current } = useScenarioWindow(() => props.target, 'scenario')
-const scenarioRoot = ref<HTMLElement | null>(null)
-// [결과 기록 ↗]: the first case without a result (else the first case) takes the focus once the list is drawn.
-watch(() => !!state.value?.open && state.value.caseId === SCENARIO_RESULT_FOCUS && !card.value?.writing.value, async (due) => {
-  if (!due) return
-  await nextTick()
-  const root = scenarioRoot.value
-  const button = root?.querySelector<HTMLElement>('tr[data-result="not_run"] [data-test="test-scenario-open"]')
-    ?? root?.querySelector<HTMLElement>('[data-test="test-scenario-open"]')
-  button?.scrollIntoView({ block: 'nearest' })
-  button?.focus()
-  if (state.value) state.value.caseId = null
-}, { immediate: true })
-const reading = ref(false), readError = ref(''), rawConflict = ref(false)
-const toasts = ref<ToastHostItem[]>([])
-const raw = computed(() => sessionDraft<RawDraft>(card.value!.drafts, 't2:raw', () => ({ docId: '', baseline: '', text: '', loaded: false, open: false, tsBase: null, latest: null, latestBase: null })))
-const reviewCount = computed(() => (card.value?.reviewHistory.data.value?.reviews.length ?? 0) + (card.value?.reviewHistory.data.value?.rejections.length ?? 0))
-/** Code cases the live run is running now: shown as running, not as their previous result. */
-const pending = computed(() => {
-  const c = card.value
-  if (!c || !c.test.runState.value.active) return []
-  return c.cases.value.filter(item => item.executionMode === 'automated' && ['case_selectable', 'suite_only'].includes(c.view.value?.caseCapabilities[item.caseId] ?? '')
-    && (c.presentation.value.runScope === 'all' || c.presentation.value.retryCaseId === item.caseId)).map(item => item.caseId)
+const k = (key: string) => `gui.inspector.testSpec.cases.${key}`
+const w = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`
+const c = (key: string) => `gui.inspector.testSpec.window.case.${key}`
+const { card, shell, state, close, geometry } = useScenarioWindow(() => props.target, 'scenario')
+const cases = useScenarioCases(() => props.target)
+const view = computed(() => cases.view.value)
+watch(() => state.value?.open, (open) => { if (open) void cases.load() }, { immediate: true })
+// the header's [결과 기록 ↗] request of the document era: the list is the case window now, nothing to focus.
+watch(() => state.value?.caseId, (id) => { if (id === SCENARIO_RESULT_FOCUS && state.value) state.value.caseId = null }, { immediate: true })
+const writable = computed(() => !cases.readOnly.value && !cases.busy.value)
+const when = (at: string | null | undefined) => (at ? documentHistoryWhen(at) : '')
+const by = (kind: string, name: string | null) => name || (kind === 'ai' || kind === 'human' ? t(c(`by_${kind}`)) : kind)
+const runWord = (runState: TestScenarioRunState) => t(k(`run_${runState}`))
+
+// ── the list ───────────────────────────────────────────────────────────────────────────────────────────────────
+const approvalText = computed(() => {
+  const approval = view.value?.approval
+  if (!approval) return ''
+  const words = t(k('approved'), { at: when(approval.approvedAt) })
+  return approval.approvalKind === 'review_pass' ? `${words} (${t(k('kind_review_pass'))})` : words
 })
-/** each code case's time limit as words ("⏱ 2 min" beside its title): its own limit, else the one the server runs it with. */
-const timeoutLabels = computed<Record<string, string>>(() => Object.fromEntries(Object.entries(card.value?.view.value?.caseTimeouts ?? {})
-  .map(([id, seconds]) => [id, durationParts(seconds).map(([n, part]) => t(`gui.designer.inspector.run_settings.duration.part_${part}`, { n })).join(' ')])))
-const reason = (op: TestCardCommand) => { const key = card.value?.can(op).reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' }
-const refusalText = computed(() => { const r = card.value?.refusal.value; return r ? [t(`gui.inspector.testSpec.${r.key}`), r.message].filter(Boolean).join(' · ') : '' })
-async function rewrite() {
-  if (!current() || !card.value?.can('rewriteAll').enabled) return
-  await card.value.rewriteAll()
+const changedOpen = ref(false), removedOpen = ref(false)
+const changedLabels = computed(() => scenarioChangedLabels(view.value, cases.removed.value ?? []))
+function runLabel(item: TestScenarioCase): string {
+  const current = item.current
+  if (!current) return ''
+  return current.runState === 'rerun_needed' ? t(k('run_rerun_needed'), { reason: t(k(`reason_${current.rerunReason ?? 'definition_changed'}`)) }) : runWord(current.runState)
 }
-async function openRaw() {
-  raw.value.open = true
-  if (!raw.value.loaded || raw.value.docId !== card.value?.view.value?.tsDocId) await loadRaw()
+/** A row's words: a case to run again shows its previous result and review muted as 「이전:」, never blanked. */
+const rows = computed(() => (view.value?.cases ?? []).map((item) => {
+  const current = item.current, rerun = current?.runState === 'rerun_needed'
+  const previousOutcome = rerun ? current?.previousRun?.outcome ?? null : null
+  const review = current?.review, previousReview = rerun ? current?.previousReview ?? null : null
+  const reviewWords = previousReview ? t(k('previous'), { value: t(k(`review_${previousReview.verdict}`)) })
+    : current ? [t(k(`review_${current.reviewResult}`)), review ? by(review.reviewerKind, null) : null, review ? when(review.createdAt) : null].filter(Boolean).join(' · ') : ''
+  const extras = cases.extras.value[item.caseId]
+  return { item, run: runLabel(item), outcome: previousOutcome ? t(k('previous'), { value: previousOutcome }) : current?.outcome ?? '-',
+    outcomePrevious: !!previousOutcome, review: reviewWords, reviewPrevious: !!previousReview, last: when(extras?.lastRunAt) || '-', extras }
+}))
+const running = ref<'selected' | 'open' | null>(null)
+async function run(which: 'selected' | 'open') {
+  running.value = which
+  try { await (which === 'selected' ? cases.runSelected() : cases.runOpen()) } finally { running.value = null }
 }
-let readSequence = 0
-async function loadRaw() {
-  const id = card.value?.view.value?.tsDocId
-  if (!id) return
-  const sequence = ++readSequence
-  reading.value = true; readError.value = ''
-  try {
-    // §2.15: the whole text, its doc_id and its revision are one v2 snapshot; the revision is this draft's base.
-    const data = await card.value!.pinRaw()
-    if (!current() || sequence !== readSequence) return
-    if (data === null) { readError.value = t(k('read_failed')); return }
-    Object.assign(raw.value, { docId: id, baseline: data.content, text: data.content, loaded: true, tsBase: data.base, latest: null, latestBase: null })
-    rawConflict.value = false
-    if (card.value?.refusal.value?.operation === 'rawSave') card.value.refusal.value = null
-  } catch { if (current() && sequence === readSequence) readError.value = t(k('read_failed')) }
-  finally { if (current() && sequence === readSequence) reading.value = false }
-}
-async function saveRaw() {
-  const c = card.value, draft = raw.value
-  if (!current() || !c?.can('rawSave').enabled || !draft.loaded || !draft.tsBase || reading.value || draft.text === draft.baseline || rawConflict.value) return
-  const text = draft.text
-  let answered: { base: TsBase; text: string; same: boolean } | null = null
-  const ok = await c.changeDocument('rawSave', async () => {
-    // The draft's own pinned base: no re-read right before the save, the server's CAS judges any race.
-    answered = await c.reviseRaw(draft.tsBase!, text)
-  })
-  if (ok && current() && answered) {
-    // Own confirmed SAVED / REPLAY only: the base moves to N+1 with the text the CONFIRMED request submitted. A resent
-    // earlier (uncertain) request makes that earlier text the baseline; the current text then stays an unsaved draft.
-    const done = answered as { base: TsBase; text: string; same: boolean }
-    draft.baseline = done.text; draft.tsBase = done.base
-    if (done.same) toasts.value = [{ id: Date.now(), message: t(k('saved')), tone: 'success' }]
-    else if (c.refusal.value === null) c.refusal.value = { operation: 'rawSave', key: 'failure.uncertain', kind: 'uncertain', status: null, code: null, message: null, fieldErrors: [], error: null }
-    return
+async function toggleRemoved() { removedOpen.value = !removedOpen.value; if (removedOpen.value) await cases.showRemoved() }
+const failureText = computed(() => {
+  const failure = cases.failure.value
+  return failure ? [t(`gui.inspector.testSpec.${failure.key}`), failure.code].filter(Boolean).join(' · ') : ''
+})
+
+// ── the case detail ────────────────────────────────────────────────────────────────────────────────────────────
+const adding = computed(() => cases.detail.value?.caseId === NEW_SCENARIO_CASE)
+const detailItem = computed(() => cases.detail.value?.item ?? null)
+const history = computed(() => cases.detail.value?.history ?? null)
+const drafts = reactive<Record<string, unknown>>({})
+/** The case's draft: kept per case and definition version, so a change read from the server starts a fresh one. */
+const draft = computed<ScenarioCaseDraft | null>(() => {
+  const open = cases.detail.value
+  if (!open) return null
+  if (open.caseId === NEW_SCENARIO_CASE) {
+    const labels = [...(view.value?.cases ?? []), ...(cases.removed.value ?? [])].map(item => item.caseLabel)
+    return sessionDraft<ScenarioCaseDraft>(drafts, NEW_SCENARIO_CASE, () => ({ label: nextScenarioCaseLabel(labels), ...scenarioCaseFields(null) }))
   }
-  if (current() && c.refusal.value?.kind === 'conflict') { rawConflict.value = true; await loadLatest() }
+  const item = open.item
+  return item ? sessionDraft<ScenarioCaseDraft>(drafts, `${item.caseId}:${item.definitionVersion}:${item.title}:${item.required}`, () => ({ label: item.caseLabel, ...scenarioCaseFields(item) })) : null
+})
+const detailTitle = computed(() => adding.value ? t(k('add')) : [detailItem.value?.caseLabel, detailItem.value?.title].filter(Boolean).join(' · '))
+const locked = computed(() => !writable.value || (!adding.value && detailItem.value?.state !== 'active'))
+const savable = computed(() => {
+  const d = draft.value
+  if (!d || !d.title.trim() || !d.procedure.trim() || !d.expected.trim()) return false
+  return adding.value ? !!d.label.trim() : !!detailItem.value && Object.keys(scenarioCaseChanges(detailItem.value, d)).length > 0
+})
+async function save() {
+  const d = draft.value
+  if (!d || !savable.value) return
+  const made = adding.value
+  if (await cases.saveCase(d) && made) delete drafts[NEW_SCENARIO_CASE]
 }
-/** CONFLICT: the latest text is read apart; the draft and its base stay until the user adopts a merged text. */
-async function loadLatest() {
-  const data = await card.value?.pinRaw().catch(() => null)
-  if (!current() || !data) return
-  Object.assign(raw.value, { latest: data.content, latestBase: data.base })
+async function removeCase() { const item = detailItem.value; if (item) await cases.removeCase(item.caseId) }
+type Mode = 'code' | 'ai' | 'human' | 'external'
+const mode = computed<Mode>(() => draft.value?.checkMethod === 'code' ? 'code' : draft.value?.checker ?? 'human')
+const modeOptions = computed(() => (['code', 'ai', 'human', ...(mode.value === 'external' ? ['external'] : [])] as Mode[]).map(value => ({ value, label: t(c(value)) })))
+function pickMode(value: string) {
+  const d = draft.value
+  if (!d || locked.value) return
+  if (value === 'code') { d.checkMethod = 'code'; return }
+  d.checkMethod = 'manual'; d.checker = value as 'ai' | 'human' | 'external'
 }
-/** The user merged by hand in the text: adopt it on the latest document's revision as the new base (explicit). */
-function adoptMerge() {
-  const draft = raw.value
-  if (draft.latest === null || !draft.latestBase) return
-  // The slot's document changed: never adopt an old draft as the new document's text (a separate edit session is needed).
-  if (draft.latestBase.docId !== draft.docId) { readError.value = t(k('conflict')); return }
-  // The latest frontmatter / identity is adopted with the latest revision; only the body the user merged is kept.
-  const merged = joinFrontmatter(splitFrontmatter(draft.latest).frontmatter, splitFrontmatter(draft.text).body)
-  draft.baseline = draft.latest; draft.tsBase = draft.latestBase; draft.text = merged
-  draft.latest = null; draft.latestBase = null
-  rawConflict.value = false
-  if (card.value?.refusal.value?.operation === 'rawSave') card.value.refusal.value = null
+function setTimeoutSec(value: string) { if (draft.value) draft.value.timeoutSec = /^\d+$/.test(value.trim()) ? Number(value.trim()) : null }
+/** The case's run in flight: the one [취소] and, for a manual case, [결과 기록] act on. */
+const liveRun = computed(() => detailItem.value?.current?.runState === 'running' ? detailItem.value.current.execId : null)
+const recording = ref(false), entry = ref('pass'), entryReason = ref('')
+const entryOptions = computed(() => [{ value: 'pass', label: 'pass' }, { value: 'fail', label: 'fail' }, { value: 'broken', label: runWord('broken') }, { value: 'skipped', label: runWord('skipped') }])
+const entryReady = computed(() => entry.value === 'pass' || entry.value === 'fail' || !!entryReason.value.trim())
+watch(() => cases.detail.value?.caseId, () => { recording.value = false; entry.value = 'pass'; entryReason.value = ''; remark.value = '' })
+async function record() {
+  const execId = liveRun.value
+  if (!execId || !entryReady.value) return
+  const value = entry.value
+  const ok = await cases.recordResult(execId, value === 'pass' || value === 'fail' ? { state: 'done', outcome: value } : { state: value === 'broken' ? 'broken' : 'skipped', reason: entryReason.value.trim() })
+  if (ok) { recording.value = false; entryReason.value = '' }
+}
+const remark = ref('')
+async function addRemark() {
+  const item = detailItem.value, body = remark.value.trim()
+  if (item && body && await cases.addRemark(item.caseId, body)) remark.value = ''
 }
 </script>
 <style scoped>
-.scenario { color: var(--fg2-text); font-size: var(--fg2-control-font-size); position: relative; }
-.window-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 65vw; }
-small { color: var(--fg2-muted); font-size: 12px; font-weight: normal; }
-h3 { display: flex; gap: 14px; align-items: center; font-size: 13px; } h3 small { margin-left: auto; }
-.table-scroll { overflow: auto; } table { width: 100%; border-collapse: collapse; font-size: 12px; } th { text-align: left; color: var(--fg2-muted); font-weight: normal; }
-th, td { padding: 9px 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; } td:nth-child(3) { min-width: 170px; } td:nth-child(4) { min-width: 130px; }
-.warning { color: var(--fg2-yellow); } .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-/* a case id is written in the list's own type (no monospace of its own), muted, on one line. */
-.case-id { color: var(--fg2-muted); white-space: nowrap; } .errors { color: var(--fg2-status-danger-fg); }
-.confirm, footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px; } .confirm { border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); }
-.raw { position: absolute; inset: 0; min-height: 480px; background: var(--fg2-panel); border: 1px solid var(--fg2-line-strong); padding: 14px; box-sizing: border-box; z-index: 1; }
-.raw-text { width: 100%; } .placeholder { color: var(--fg2-muted); } .history { max-width: 640px; max-height: 400px; overflow: auto; padding: 10px; color: var(--fg2-text); font-size: 12px; } .history article { border-bottom: 1px solid var(--fg2-line); padding: 8px; white-space: pre-wrap; }
+.scenario { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 100%; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
+.cw-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; }
+.cw-approval { color: var(--fg2-status-success-fg, var(--fg2-text)); }
+.cw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .cw-actions--end { justify-content: flex-end; }
+.cw-link { padding: 0; border: 0; background: none; color: var(--fg2-accent); font: inherit; text-align: left; cursor: pointer; }
+.cw-changed, .cw-removed, .cw-list { margin: 0; padding-left: 18px; font-size: 12px; } .cw-list li { padding: 2px 0; }
+.table-scroll { overflow: auto; } table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { color: var(--fg2-muted); font-weight: normal; text-align: left; white-space: nowrap; }
+th, td { padding: 7px 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }
+.cw-row--open td { background: var(--fg2-hover, transparent); }
+.cw-id { color: var(--fg2-muted); white-space: nowrap; }
+.cw-open { padding: 0; border: 0; background: none; color: var(--fg2-text); font: inherit; text-align: left; cursor: pointer; } .cw-open:hover { text-decoration: underline; }
+/* a previous result or review of a case to run again: shown muted, never blanked. */
+.cw-prev { color: var(--fg2-muted); opacity: 0.6; }
+.cw-muted { color: var(--fg2-muted); } .cw-warn { color: var(--fg2-yellow); }
+.cw-detail { position: absolute; inset: 0; overflow: auto; padding: 14px; border: 1px solid var(--fg2-line-strong); background: var(--fg2-panel); box-sizing: border-box; z-index: 1; }
+.cw-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cw-detail h4 { margin: 14px 0 6px; font-size: 12.5px; } .cw-detail h5 { margin: 8px 0 4px; font-size: 12px; color: var(--fg2-muted); }
+.cw-form { display: flex; flex-direction: column; gap: 8px; }
+.cw-form label, .cw-field { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px; align-items: start; }
+.cw-form label > span, .cw-field > span { padding-top: 6px; color: var(--fg2-muted); }
+.cw-check input { justify-self: start; margin-top: 8px; }
+.cw-record, .cw-remark-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.cw-remark-new .ui-textarea, .cw-remark-new textarea { flex: 1; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 </style>

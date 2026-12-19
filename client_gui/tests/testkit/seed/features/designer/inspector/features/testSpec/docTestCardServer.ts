@@ -53,6 +53,8 @@ export function docTestCardServer(slots: readonly string[], caseIds: readonly st
     const docId = decodeURIComponent(request.path.split('/')[4] ?? '')
     return apiFake.ok({ doc_id: docId, project_id: 'p_provider', group_id: 'f_provider', type_code: 'TS', title: docId, status: 'open', doc_review_status: null, is_editable: true, group_disposed: false })
   })
+  // the card's scenario on the scenario API: none (a card of the document era keeps its document's cases).
+  apiFake.on('GET /api/v1/flows/:flow/nodes/:node/test-scenario', apiFake.ok({ ok: true, scenario: null }))
   apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ active: false }))
   const starts = apiFake.on('POST /api/v1/documents/:doc/test-spec/runs', () => {
     server.view.active_run = { run_id: 'run-1', status: 'running', phase: 'executing', case_total: caseIds.length, selected_case_ids: [...caseIds], reported_case_ids: [] }
