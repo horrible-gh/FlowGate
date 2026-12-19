@@ -457,7 +457,9 @@ def engine_progress(run: dict) -> Optional[dict]:
 
 def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> dict:
     """``{case_id: state}`` of active cases (3.1). Display (``measure`` False) reuses the last source
-    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source."""
+    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source. The commit an
+    ended card attempt left is the exception (``run_basis_verdict``): it never changes, so the first display after
+    the card ended -- or after a restart -- measures it once, and a run it no longer matches is a rerun at once."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
     for case in cases:
         _reconcile(case)
@@ -511,10 +513,13 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
 
 
 def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, measure: bool) -> dict:
-    """The Basis verdict of a finished run against the source it was made on (its attempt's tree while the Group
-    worktree is still the one it started from, ``basis.case_verdict``)."""
+    """The Basis verdict of a finished run against the source it was made on (its attempt's source while the Group
+    worktree is still the one it started from, ``basis.case_verdict``): the attempt's tree while the card runs, the
+    commit it left once the card ended (``graph_source_hooks.judged_source``). A card that ended therefore keeps a
+    run done and its review while that commit is the source the run was made on; only a source that really changed
+    makes the case wait for a new run."""
     return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=not measure,
-                                   source_root=graph_source_hooks.source_root)
+                                   source_root=graph_source_hooks.judged_source)
 
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:

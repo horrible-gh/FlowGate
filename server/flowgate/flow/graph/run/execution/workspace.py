@@ -254,6 +254,32 @@ def source_root(attempt_id, *, project_id=None, group_id=None, locale="ko", docu
     return root.resolve()
 
 
+def judged_source(attempt_id, *, project_id=None, group_id=None, locale="ko", ended_only=False):
+    """Read only: the source a test run made in the attempt is judged against (``graph_source_hooks.judged_source``).
+    An active attempt: its tree (``source_root``). An attempt that ended (not invalidated) has no tree of its own
+    any more (``cleanup_ended`` may have removed it, and what it left uncommitted is not its result): the commit it
+    left, its ``result_commit`` or, with none, its ``input_commit`` (``source_fingerprint.CommitTree``), read in the
+    Group worktree's repository, which holds it. An ended attempt with neither (document-only) or no Group worktree
+    raises ``GraphSourceError``. Nothing is written: ``source_root`` / ``mutation`` keep refusing an attempt that is
+    not active. ``ended_only``: an attempt that did not end is None (its tree is neither resolved nor checked)."""
+    row = attempt(attempt_id)
+    if not row or row["status"] != "ended":
+        if ended_only:
+            return None
+        return source_root(attempt_id, project_id=project_id, group_id=group_id, locale=locale)
+    project_id = _project(row, project_id, group_id)
+    commit = row.get("result_commit") or row.get("input_commit")
+    if not commit:
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale, reason="result_missing")
+    from flowgate.ai.source import source_fingerprint
+    try:
+        repo = source_fingerprint.resolve_worktree(project_id, row["group_id"])
+    except source_fingerprint.SourceFingerprintError as exc:
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale,
+                                    reason="repository_missing") from exc
+    return source_fingerprint.CommitTree(repo=repo, commit=commit)
+
+
 @contextmanager
 def mutation(attempt_id, *, project_id, group_id):
     from flowgate.flow.graph.run.execution import fencing
