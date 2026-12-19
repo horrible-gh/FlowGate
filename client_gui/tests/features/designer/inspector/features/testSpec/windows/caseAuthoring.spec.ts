@@ -93,7 +93,7 @@ describe('verification modes and the case save contract', () => {
     const w = await ui.render(['case'], 'TC-2'); await settle(3)
     const save = () => w.get('[data-test="case-save"]')
     expect(save().attributes('disabled')).toBeDefined()
-    expect(save().attributes('title')).toBe('바꾼 내용이 없습니다')
+    expect(save().attributes('title')).toBeFalsy()
     await save().trigger('click'); await settle(3)
     expect(server.saved('spec')).toHaveLength(0)
     // a change turns it on; changing it back (human verification → AI verification → human verification) turns it off again.

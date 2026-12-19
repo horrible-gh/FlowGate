@@ -67,7 +67,7 @@ const caseIdOf = (label: string) => items.value.find(item => item.caseLabel === 
 /** [＋ 케이스 추가] also on a card without a scenario: the first case makes it (the case window's [저장]). */
 const addable = computed(() => !cases.readOnly.value && !cases.busy.value && (cases.status.value === 'ready' || cases.status.value === 'none'))
 function openCase(caseId: string, evidence = false) { card.value?.openWindow('case', caseId, { evidence }) }
-// a refused create of the first case's scenario says so under the list with its code (F198-14's line), as every refusal does.
+// a refusal (a failed create of the first case's scenario too) is one line under the list with its code.
 const failureText = computed(() => {
   const failure = cases.failure.value
   return failure ? [t(`gui.inspector.testSpec.${failure.key}`), failure.code].filter(Boolean).join(' · ') : ''

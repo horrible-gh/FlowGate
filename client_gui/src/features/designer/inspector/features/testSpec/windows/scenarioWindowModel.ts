@@ -398,7 +398,7 @@ export function scenarioListRow(item: TestScenarioCase, runs: readonly TestScena
   }
 }
 
-/** The scenario could not be made for the first case: its refusal is the one a create shows (F198-14). */
+/** The scenario could not be made for the first case: its refusal is kept as the create failure. */
 class EnsureRefused { cause: unknown; constructor(cause: unknown) { this.cause = cause } }
 
 /** One card's scenario as its windows read and write it: the list, each case window and the remark window share it. */
@@ -451,7 +451,7 @@ function scenarioCasesStore(first: () => InspectorTarget) {
     } finally { busy.value = null; extrasSeq = -1; await load() }
   }
   const scenarioId = () => view.value?.scenario.scenarioId ?? ''
-  /** The scenario is made first when the card has none (the first [＋ 케이스 추가]); its refusal is F198-14's line. */
+  /** The scenario is made first when the card has none (the first [＋ 케이스 추가]). */
   async function ensured(): Promise<string> {
     if (scenarioId()) return scenarioId()
     const at = target()
@@ -461,7 +461,7 @@ function scenarioCasesStore(first: () => InspectorTarget) {
       return made.scenarioId
     } catch (error) { throw new EnsureRefused(error) }
   }
-  const saveFailure = (error: unknown) => (error instanceof EnsureRefused ? 'error.other' : 'guard.save_failed')
+  const saveFailure = (error: unknown) => (error instanceof EnsureRefused ? 'guard.create_failed' : 'guard.save_failed')
   /** A case's review records (GET /test-cases/{id}/reviews); the latest read of a case wins, a failed one keeps what is shown. */
   async function loadReviews(caseId: string): Promise<void> {
     const mine = (reviewReads.get(caseId) ?? 0) + 1
@@ -476,7 +476,7 @@ function scenarioCasesStore(first: () => InspectorTarget) {
     status, view, runs, remarks, reviews, loadReviews, busy, failure, readOnly, load,
     join(next: () => InspectorTarget) { target = next; users++ },
     leave() { users = Math.max(0, users - 1); if (!users) stopPolling(); return users },
-    ensure: () => write('ensure', 'error.other', async () => { await ensured() }),
+    ensure: () => write('ensure', 'guard.create_failed', async () => { await ensured() }),
     /** A new case: the scenario first if there is none, then the case with the next free number (removed ones counted). */
     addCase: async (draft: TestScenarioCaseFields): Promise<TestScenarioCase | null> => {
       const out: { made: TestScenarioCase | null } = { made: null }
@@ -510,10 +510,10 @@ function scenarioCasesStore(first: () => InspectorTarget) {
       () => testScenarioReviewAdd(scenarioId(), [{ caseId: item.caseId, execId: item.current?.execId ?? null, verdict, note }])),
     addRemark: (caseId: string, body: string) => write('remark', 'window.remark.failed', () => testScenarioRemarkAdd(caseId, body)),
     setRemarkState: (remarkId: string, state: 'open' | 'resolved') => write('remark', 'window.remark.failed', () => testScenarioRemarkState(remarkId, state)),
-    uploadEvidence: (execId: string, files: readonly File[], kind: TestEvidenceKind) => write('evidence', 'error.other', async () => {
+    uploadEvidence: (execId: string, files: readonly File[], kind: TestEvidenceKind) => write('evidence', 'guard.evidence_failed', async () => {
       for (const file of files) await testScenarioEvidenceUpload(execId, file, kind, testScenarioKey())
     }),
-    requestEvidenceDelete: (evidenceId: string) => write('evidence', 'error.other', () => testScenarioEvidenceDeleteRequest(evidenceId)),
+    requestEvidenceDelete: (evidenceId: string) => write('evidence', 'guard.evidence_failed', () => testScenarioEvidenceDeleteRequest(evidenceId)),
   }
 }
 export type ScenarioCases = ReturnType<typeof scenarioCasesStore>

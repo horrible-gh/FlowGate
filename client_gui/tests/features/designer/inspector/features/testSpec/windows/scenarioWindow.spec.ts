@@ -122,14 +122,14 @@ describe('the scenario window', () => {
     expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001'])
   })
 
-  it('a refused create says F198-14\'s line with its code under the list, and saves no case', async () => {
+  it('a refused create says so with its code under the list, and saves no case', async () => {
     const w = await open({ scenario: null })
     apiFake.on('POST /api/v1/flows/:flow/nodes/:node/test-scenario', httpError(409, { error: 'node_not_test_card' }))
     await click(w, '[data-test="scenario-add"]')
     await w.get('[data-test="case-title"]').setValue('Login')
     await fillText(w, 'procedure', 'Sign in'); await fillText(w, 'expected', 'Signed in'); await fillText(w, 'command', 'pytest')
     await click(w, '[data-test="case-save"]')
-    expect(w.get('[data-test="scenario-failure"]').text()).toBe('테스트 실행 정보를 불러오지 못했습니다. · node_not_test_card')
+    expect(w.get('[data-test="scenario-failure"]').text()).toBe('시나리오를 만들지 못했습니다 · node_not_test_card')
     expect(fake.writes().some(write => write.route.endsWith('/cases'))).toBe(false)
     expect(ui.session().windows.case.open).toBe(true)
   })
@@ -227,11 +227,14 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-001', 'execution').text()).toBe('실행 중')
   })
 
-  it('a code case\'s 실시 is its run\'s: the four buttons are off and say why', async () => {
+  it('a code case\'s 실시 is its run\'s: the four buttons are off, why is their tooltip only', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
     expect(option(w, 'case-execution', '실시').attributes('disabled')).toBeDefined()
-    expect(w.get('[data-test="case-result-reason"]').text()).toBe('서버가 실행한 케이스의 결과는 직접 입력할 수 없습니다')
+    expect(w.get('[data-test="case-execution"]').attributes('title')).toBe('서버가 실행한 케이스의 결과는 직접 입력할 수 없습니다')
+    expect(w.find('[data-test="case-result-reason"]').exists()).toBe(false)
+    // a server run (▶) reads as its starter and time, never as 「AI」.
+    expect(w.get('[data-test="case-result-by"]').text()).toMatch(/^Runner( · |$)/)
   })
 
   it('a manual case\'s 실시 is recorded on a run started for it: 실시 as done and passed', async () => {
@@ -302,7 +305,7 @@ describe('the case window beside the list', () => {
     expect(documentCalls()).toEqual([])
   })
 
-  it('[검수] shows the verdict\'s one-line reason in the window and the case\'s earlier review records, newest first', async () => {
+  it('[검수] shows the current verdict\'s one-line reason only, no list of earlier review records', async () => {
     const base = scenarioFixture()
     const earlier = (reviewId: string, verdict: string, note: string | null, at: string) => ({ review_id: reviewId, case_id: 'tc_3', exec_id: null,
       definition_version: 1, verdict, note, reviewer_kind: 'ai', reviewer_name: 'Codex', created_at: at })
@@ -310,23 +313,18 @@ describe('the case window beside the list', () => {
     const w = await open(base)
     await openCase(w, 'TC-003')
     await click(w, '[data-test="case-tab-review"]')
-    expect(apiFake.requests.some(request => request.method === 'GET' && request.path === '/api/v1/test-cases/tc_3/reviews')).toBe(true)
     // the current verdict (a 「no run」 fail): its reason in the body, then who judged it.
     expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Wrong order · Reviewer/)
-    const records = () => w.findAll('[data-test="case-review-record"]').map(record => record.text())
-    expect(records()).toHaveLength(2)
-    expect(records()[0]).toMatch(/^불합격 · Steps missing · Codex/)
-    expect(records()[1]).toMatch(/^합격 · Codex/)
-    // TC-001 (합격, no records before it) judged again as 불합격: the new verdict is the line, the 합격 before it a record.
+    expect(w.find('[data-test="case-review-history"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Steps missing')
+    // TC-001 judged again as 불합격: the new verdict is the line.
     await openCase(w, 'TC-001')
     await click(w, '[data-test="case-tab-review"]')
-    expect(w.find('[data-test="case-review-history"]').exists()).toBe(false)
     await pick(w, 'case-review', '불합격')
     await w.get('[data-test="case-review-note"]').setValue('Still wrong')
     await click(w, '[data-test="case-review-submit"]')
     expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Still wrong · /)
-    expect(records()).toHaveLength(1)
-    expect(records()[0]).toMatch(/^합격 · Reviewer/)
+    expect(w.find('[data-test="case-review-record"]').exists()).toBe(false)
     expect(documentCalls()).toEqual([])
   })
 

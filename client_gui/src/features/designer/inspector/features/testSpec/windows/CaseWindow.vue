@@ -82,7 +82,7 @@
       <!-- Existing card footer: [삭제] · [저장] · [닫기]. Unimplemented actions stay hidden. -->
       <div class="case-bar">
         <Button v-if="!adding && tab === 'work'" size="sm" variant="secondary" class="case-delete" :disabled="!card.can('caseDelete').enabled || conflict || confirming" :title="deleteReason" data-test="case-delete" @click="confirming = true">{{ t(k('delete')) }}</Button>
-        <Button v-if="testCardReadOnly(target) !== 'archived'" size="sm" variant="primary" :disabled="!valid || locked || unchanged || conflict || checking" :loading="checking" :title="saveTitle || (unchanged ? unchangedWords : '')" data-test="case-save" @click="save">{{ t(k('save')) }}</Button>
+        <Button v-if="testCardReadOnly(target) !== 'archived'" size="sm" variant="primary" :disabled="!valid || locked || unchanged || conflict || checking" :loading="checking" :title="saveTitle" data-test="case-save" @click="save">{{ t(k('save')) }}</Button>
         <Button size="sm" variant="secondary" data-test="case-close" @click="close">{{ t(k('close')) }}</Button>
       </div>
       <!-- The text and evidence windows of this case: modeless, beside the case window, any number at once. -->
@@ -127,11 +127,8 @@
         </div></div>
         <div class="field" role="group" :aria-label="t(k('mode'))"><span>{{ t(k('mode')) }}</span><div class="control">
           <span class="mode-line"><InspectorSegment :model-value="sc.shownMode" :options="sc.checkOptions" :disabled="sc.locked" :aria-label="t(k('mode'))" data-test="case-mode" @update:model-value="sc.pickMode" />
-            <!-- [▶ 실행] of a saved code case: the server runs the command; the 실시 and the evidence rows are read again while it runs.
-                 Off while it runs, or while the check, command or time limit shown is not the saved one. -->
+            <!-- [▶ 실행] of a saved code case; why it is off is its tooltip only. -->
             <Button v-if="sc.draft.checkMethod === 'code' && !sc.adding" size="sm" variant="secondary" class="steady" :disabled="!sc.runEnabled" :loading="sc.runningCase" :title="sc.runTitle || t(k('run'))" data-test="case-run" @click="sc.runCase">{{ t(k('run')) }}</Button></span>
-          <!-- A reason line is drawn only while it has something to say; a long one is cut with its whole text as the tooltip. -->
-          <span v-if="sc.draft.checkMethod === 'code' && !sc.adding && sc.runReason && !sc.runningCase" class="reason-slot"><span class="hint slot-text" :title="sc.runReason" data-test="case-run-reason">{{ sc.runReason }}</span></span>
           <InspectorReason v-if="sc.draft.checkMethod === 'code' && sc.commandCode" tone="danger" :text="sc.commandText" data-test="case-command-error" />
           <InspectorReason v-if="sc.runFailure" tone="danger" :text="sc.runFailure" data-test="case-run-failure" />
         </div></div>
@@ -143,7 +140,7 @@
         <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once; 안함 with its one-line reason. -->
         <div class="field" role="group" :aria-label="t(k('execution'))"><span>{{ t(k('execution')) }}</span><div class="control">
           <!-- The pressed button shows its request in flight on itself (a spinner in its place); 안함, on its [기록]. -->
-          <InspectorSegment :model-value="sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" data-test="case-execution" @update:model-value="sc.pickExecution" />
+          <InspectorSegment :model-value="sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" :title="sc.resultReason || undefined" data-test="case-execution" @update:model-value="sc.pickExecution" />
           <span v-if="!sc.adding && sc.resultLine" class="reason-slot" data-test="case-result-line"><span class="hint slot-text result-line" :title="sc.resultLine">
             <span v-if="sc.runningWords" data-test="case-result-running">{{ sc.runningWords }}</span>
             <span v-if="sc.resultBy" data-test="case-result-by">{{ sc.resultBy }}</span>
@@ -151,7 +148,6 @@
           <span v-if="sc.skipping" class="skip"><Input v-model="sc.skipReason" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="sc.recordSkip" />
             <Button size="sm" variant="primary" class="steady" :disabled="!sc.skipReason.trim() || !sc.resultEnabled" :loading="sc.recordingExecution === 'skipped'" data-test="case-skip-submit" @click="sc.recordSkip">{{ t(k('record')) }}</Button>
             <Button size="sm" variant="secondary" data-test="case-skip-cancel" @click="sc.skipping = false">{{ t(k('cancel')) }}</Button></span>
-          <span v-if="sc.resultReason" class="reason-slot"><span class="hint slot-text" :title="sc.resultReason" data-test="case-result-reason">{{ sc.resultReason }}</span></span>
           <InspectorReason v-if="sc.resultFailure" tone="danger" :text="sc.resultFailure" data-test="case-result-failure" />
         </div></div>
         <div v-if="sc.evidenceSource" class="field" role="group" :aria-label="t(k('evidence'))"><span>{{ t(k('evidence')) }}</span>
@@ -162,10 +158,6 @@
         <div class="field" role="group" :aria-label="t(k('review'))"><span>{{ t(k('review')) }}</span><div class="control">
           <InspectorSegment :model-value="sc.failing ? 'fail' : sc.shownReview" :options="sc.reviewOptions" :disabled="!sc.reviewEnabled" :loading="sc.reviewing === 'pass' ? 'pass' : null" :aria-label="t(k('review'))" data-test="case-review" @update:model-value="sc.pickReview" />
           <span v-if="sc.reviewLine" class="reason-slot" data-test="case-review-line"><span class="hint slot-text" :title="sc.reviewLine">{{ sc.reviewLine }}</span></span>
-          <!-- the case's earlier review records (the scenario API's review history), newest first: verdict · one-line reason · who · when. -->
-          <ul v-if="sc.reviewHistory.length" class="review-history" :aria-label="t(k('review'))" data-test="case-review-history">
-            <li v-for="entry in sc.reviewHistory" :key="entry.id" class="hint slot-text" :title="entry.words" data-test="case-review-record">{{ entry.words }}</li>
-          </ul>
           <span v-if="sc.failing" class="skip"><Input v-model="sc.failNote" :placeholder="t(k('review_note_placeholder'))" data-test="case-review-note" @keydown.enter.prevent="sc.recordFail" />
             <Button size="sm" variant="primary" class="steady" :disabled="!sc.failNote.trim() || !sc.reviewEnabled" :loading="sc.reviewing === 'fail'" data-test="case-review-submit" @click="sc.recordFail">{{ t(k('record')) }}</Button>
             <Button size="sm" variant="secondary" data-test="case-review-cancel" @click="sc.failing = false">{{ t(k('cancel')) }}</Button></span>
@@ -187,7 +179,7 @@
       <!-- Existing card footer: [삭제] · [저장] · [닫기]. -->
       <div class="case-bar">
         <Button v-if="!sc.adding && sc.tab === 'work'" size="sm" variant="secondary" class="case-delete" :disabled="!sc.writable || sc.locked || sc.conflict || sc.confirming" data-test="case-delete" @click="sc.confirming = true">{{ t(k('delete')) }}</Button>
-        <Button v-if="testCardReadOnly(target) !== 'archived'" size="sm" variant="primary" :disabled="!sc.valid || sc.locked || sc.unchanged || sc.conflict || sc.checking || !sc.writable" :loading="sc.checking" :title="sc.saveTitle || (sc.unchanged ? unchangedWords : '')" data-test="case-save" @click="sc.save">{{ t(k('save')) }}</Button>
+        <Button v-if="testCardReadOnly(target) !== 'archived'" size="sm" variant="primary" :disabled="!sc.valid || sc.locked || sc.unchanged || sc.conflict || sc.checking || !sc.writable" :loading="sc.checking" :title="sc.saveTitle" data-test="case-save" @click="sc.save">{{ t(k('save')) }}</Button>
         <Button size="sm" variant="secondary" data-test="case-close" @click="close">{{ t(k('close')) }}</Button>
       </div>
       <!-- The text and evidence windows of this case: modeless, beside the case window, any number at once. -->
@@ -216,7 +208,7 @@ import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-import { testSpecCaseKey, testSpecCasePayload, testSpecExecutionOf, type TestCaseExecution, type TestCaseReviewResult, type TestEvidenceKind, type TestScenarioResultEntry, type TestScenarioReview } from '@/features/document'
+import { testSpecCaseKey, testSpecCasePayload, testSpecExecutionOf, type TestCaseExecution, type TestCaseReviewResult, type TestEvidenceKind, type TestScenarioResultEntry } from '@/features/document'
 import Textarea from '@/components/ui/Textarea.vue'
 import { documentHistoryWhen, TestEvidenceRows as EvidenceRows, TestEvidenceWindow as EvidenceWindow, useTestEvidence } from '@/features/documentWindow'
 import InspectorReason from '@/components/inspector/InspectorReason.vue'
@@ -233,7 +225,7 @@ import {
   useScenarioCases, useScenarioEvidence, NEW_SCENARIO_CASE, type ScenarioCaseDraft,
 } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
 const { card, shell, state, close, current, geometry } = useScenarioWindow(() => props.target, 'case')
 /**
@@ -293,7 +285,6 @@ function builderFor(deleting: boolean, d: CaseDraft) {
 const locked = computed(() => !card.value?.can(adding.value ? 'caseAdd' : 'caseSave').enabled)
 /** An existing case with nothing changed: [저장] is off (a save would only raise the revision and drop the run's results). */
 const unchanged = computed(() => !adding.value && !!draft.value && !caseChanged(draft.value))
-const unchangedWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '바꾼 내용이 없습니다' : lang === 'ja' ? '変更がありません' : 'Nothing has changed' })
 /**
  * a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. The sentence is no longer
  * repeated under the result, the run button and the save bar (the reasons below stay silent while the view is read only).
@@ -644,7 +635,6 @@ function scenarioCaseWindow() {
   const locked = computed(() => cases.readOnly.value || (!adding.value && item.value?.state !== 'active'))
   /** An existing case with nothing changed: [저장] is off (a save would only raise the definition for nothing). */
   const unchanged = computed(() => !adding.value && !!draft.value && !!item.value && !Object.keys(scenarioCaseChanges(draft.value)).length)
-  const unchangedWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '바꾼 내용이 없습니다' : lang === 'ja' ? '変更がありません' : 'Nothing has changed' })
   /** a read-only view says so once — a 🔒 badge on the heading line, its reason as the tooltip. */
   const readOnlyNote = computed(() => {
     const why = testCardReadOnly(props.target)
@@ -685,11 +675,12 @@ function scenarioCaseWindow() {
   const resultEnabled = computed(() => !resultKey.value && !locked.value && writable.value && !recording.value)
   const resultReason = computed(() => (resultKey.value && !lockNote.value ? t(`gui.inspector.testSpec.${resultKey.value}`) : ''))
   const shownRun = computed(() => (item.value ? scenarioShownRun(item.value, runs.value) : null))
-  /** Who recorded the 실시: "Human · Name · Timestamp" (an internal id is shown as the person's name). */
+  /** Who recorded the 실시: "사람 · Name · Timestamp"; a server run (▶) is its starter's name and time only, never "AI". */
   const resultBy = computed(() => {
     const run = shownRun.value
     if (!run || !['done', 'broken', 'skipped'].includes(execution.value)) return ''
-    return [t(k(`by_${run.actorKind === 'human' ? 'human' : 'ai'}`)), personName(run.actorName ?? '') || run.actorName, run.finishedAt ? documentHistoryWhen(run.finishedAt) : null].filter(Boolean).join(' · ')
+    const kind = run.actorKind === 'human' ? t(k('by_human')) : run.actorKind === 'ai' ? t(k('by_ai')) : null
+    return [kind, personName(run.actorName ?? '') || run.actorName, run.finishedAt ? documentHistoryWhen(run.finishedAt) : null].filter(Boolean).join(' · ')
   })
   const runningWords = computed(() => (execution.value === 'running' ? t('gui.document_window.test.scenario.result_running') : ''))
   const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
@@ -734,24 +725,12 @@ function scenarioCaseWindow() {
   /** 미실시 is what a case not judged yet shows; it is never pressed. 합격 is for a case carried out (실시 or 안함). */
   const reviewOptions = computed(() => (['not_run', 'pass', 'fail'] as const).map(value => ({ value, label: t(k(`review_${value}`)),
     disabled: value === 'not_run' || (value === 'pass' && execution.value !== 'done' && execution.value !== 'skipped') })))
-  /** A review record in words: its one-line reason, who judged and when (the verdict first when asked). */
-  const reviewWords = (review: TestScenarioReview, verdict = false) => [verdict ? t(k(`review_${review.verdict}`)) : null, review.note,
-    personName(review.reviewerName ?? '') || review.reviewerName || t(k(`by_${review.reviewerKind === 'human' ? 'human' : 'ai'}`)),
-    review.createdAt ? documentHistoryWhen(review.createdAt) : null].filter(Boolean).join(' · ')
-  /** The current verdict's line: its one-line reason, who judged and when ("reason · reviewer · time"), in the body. */
+  /** The current verdict's line: its one-line reason, who judged and when ("reason · reviewer · time"). */
   const reviewLine = computed(() => {
     const review = item.value?.current?.review
     if (!review || shownReview.value === 'not_run') return ''
-    return reviewWords(review)
-  })
-  // The case's review history (GET /test-cases/{id}/reviews), read for the case shown and again whenever the scenario changes.
-  watch(() => [scenarioMode.value && state.value?.open ? item.value?.caseId : null, cases.view.value?.changeSeq] as const, ([id]) => { if (id) void cases.loadReviews(id) }, { immediate: true })
-  /** Every earlier review record of the case, newest first (the current verdict is the line above). */
-  const reviewHistory = computed(() => {
-    const found = item.value, current = found?.current?.review?.reviewId
-    const records = found ? [...(cases.reviews.value[found.caseId] ?? [])].reverse() : []
-    return records.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).filter(review => review.reviewId !== current)
-      .map(review => ({ id: review.reviewId, words: reviewWords(review, true) }))
+    return [review.note, personName(review.reviewerName ?? '') || review.reviewerName || t(k(`by_${review.reviewerKind === 'human' ? 'human' : 'ai'}`)),
+      review.createdAt ? documentHistoryWhen(review.createdAt) : null].filter(Boolean).join(' · ')
   })
   async function review(result: 'pass' | 'fail', note = '') {
     const found = item.value
@@ -781,7 +760,6 @@ function scenarioCaseWindow() {
     if (runUnsaved.value) return t(k(draft.value && item.value && ['check_method', 'run_command'].some(name => name in scenarioCaseChanges(draft.value!)) ? 'run_save_first' : 'run_save_first_timeout'))
     return runKey.value && !readOnlyNote.value ? t(`gui.inspector.testSpec.${runKey.value}`) : ''
   })
-  const runReason = computed(() => runTitle.value)
   /** The time limit shown: the case's own, else the card's ⚙ value (scenarioCaseTimeout, as the list's ⏱); the box gives seconds already moved inside 1..30 minutes. */
   const shownTimeout = computed(() => scenarioCaseTimeout(draft.value?.timeoutSec, cardCaseTimeout.value))
   function setTimeoutSec(seconds: number) { if (draft.value && !locked.value && seconds !== shownTimeout.value) draft.value.timeoutSec = seconds }
@@ -884,7 +862,7 @@ function scenarioCaseWindow() {
   }
   /** Adopts the case as it is now: a new draft is made from it (the old one is dropped). */
   function resetDraft() { const id = state.value?.caseId; if (card.value && id) { delete card.value.drafts[`t2:case:${id}`]; confirming.value = false } }
-  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, runReason, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, failing, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, reviewHistory, item, failNote, recordFail, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, unchangedWords, save, placed, setText, textPlaceholder }
+  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, failing, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, failNote, recordFail, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
 }
 /** The scenario case's bindings; the evidence and the shared scenario are kept raw (their refs are read as refs). */
 const sc = reactive(scenarioCaseWindow())
@@ -920,7 +898,6 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 .remark-line { width: 100%; padding: 6px 10px; border: 1px solid var(--fg2-line-strong); border-radius: 8px; background: none; color: var(--fg2-yellow, #d9a441); font: inherit; text-align: left; cursor: pointer; }
 .remark-line--none { color: var(--fg2-muted); } .remark-line:disabled { cursor: default; opacity: 0.6; }
 /* the [검수] tab's earlier review records: one line each, cut with its whole text as the tooltip. */
-.review-history { display: flex; flex-direction: column; gap: 2px; align-self: stretch; min-width: 0; margin: 0; padding: 0; list-style: none; }
 /* The write window's heading (SlotWriteWindow): the kind, then the case muted and cut with an ellipsis. */
 /* A text window's body: the text fills it, [닫기] under it. */
 .text-window { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
