@@ -124,7 +124,7 @@ def finishing_spec_run(monkeypatch, run):
     def refused(*args, **kwargs):
         raise AssertionError("no report, failure review or chain on the card's own cycle")
 
-    monkeypatch.setattr(spec_results, "scenario_only", lambda doc: True)
+    monkeypatch.setattr(spec_results, "writes_no_report", lambda doc: True)
     monkeypatch.setattr(spec_results.db_test_runs, "get_run", lambda run_id: run)
     monkeypatch.setattr(spec_results, "_emit_finished", lambda *args: None)
     for name in ("assemble_tsr", "_handle_spec_failure", "continue_chain_after_test_gate"):

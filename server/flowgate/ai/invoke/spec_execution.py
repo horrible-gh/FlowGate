@@ -343,9 +343,11 @@ def admit_on_approval(doc: dict, parsed: dict, selected: list[dict], *, runner_i
     TS without its run or a run without its approval. Nothing here touches the source.
     """
     from flowgate.delivery.verify.runs import service as runner
+    from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
     run = _insert_run(doc, parsed["cases"], selected, runner_id=runner_id, locale=locale,
                       triggered_via="ui", admission=ADMISSION_APPROVAL, chain_context=None)
-    tsr_doc_id = runner.open_execution_tsr(doc, parsed["cases"], run, locale=locale)
+    tsr_doc_id = (None if spec_results.writes_no_report(doc)     # a test card's scenario writes no report (TSR)
+                  else runner.open_execution_tsr(doc, parsed["cases"], run, locale=locale))
     return {"run": db_test_runs.get_run(run["run_id"]) or run, "tsr_doc_id": tsr_doc_id,
             "selected_case_ids": [case["case_id"] for case in selected]}
 
@@ -459,7 +461,7 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
             run = db_test_runs.get_run(run["run_id"])
         try:
             from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
-            if not spec_results.scenario_only(doc):      # a test card's own cycle writes no report (TSR)
+            if not spec_results.writes_no_report(doc):   # a test card's scenario writes no report (TSR)
                 runner.open_execution_tsr(doc, all_cases, run, locale=locale)
         except Exception:  # noqa: BLE001 -- the run still records; finalize assembles the report
             runner.logger.warning("opening the report for %s failed", run["run_id"], exc_info=True)

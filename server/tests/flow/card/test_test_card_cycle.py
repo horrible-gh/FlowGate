@@ -107,6 +107,47 @@ def test_the_server_never_runs_a_case_again_by_itself(monkeypatch):
     assert (outcome["tsr_doc_id"], outcome["failure_origin"], outcome["continuation"]) == (None, None, None)
 
 
+def test_a_scenario_on_a_test_card_writes_no_report_whatever_the_plan_or_a_failed_judgment(monkeypatch):
+    from flowgate.flow.card.documents import lines as card_lines
+    from flowgate.flow.graph.store import run_store
+    ts = {"doc_id": "ts", "type_code": "TS", "group_id": "flow"}
+    monkeypatch.setattr(card_lines, "node_keys_showing", lambda flow_id, doc_id: [TEST_NODE])
+    monkeypatch.setattr(run_store, "active_run", lambda flow_id: {"run_id": "run"})
+    monkeypatch.setattr(run_store, "active_attempt_id", lambda run_id, key: "att")
+    monkeypatch.setattr(sa, "stage_plan", lambda attempt: {"instruction_type": "T", "result_type": "TSR"})
+
+    assert not test_cycle.scenario_only(ts)            # an attempt of the old path is running it
+    assert spec_results.writes_no_report(ts)           # still no report
+
+    monkeypatch.setattr(card_lines, "node_keys_showing", lambda flow_id, doc_id: [])
+    assert not spec_results.writes_no_report(ts)       # a TS on no card (v0.1) keeps its report
+
+    def unreadable(flow_id, doc_id):
+        raise RuntimeError("lines unreadable")
+
+    monkeypatch.setattr(card_lines, "node_keys_showing", unreadable)
+    assert spec_results.writes_no_report(ts)           # not judged: no report
+
+
+def test_the_approval_admission_opens_no_report_for_a_test_cards_scenario(monkeypatch):
+    from flowgate.ai.invoke import spec_execution
+    from flowgate.delivery.verify.runs import service as runner
+
+    def opened(*args, **kwargs):
+        raise AssertionError("no report for a test card's scenario")
+
+    monkeypatch.setattr(spec_execution, "_insert_run", lambda *args, **kwargs: {"run_id": "r1"})
+    monkeypatch.setattr(spec_execution.db_test_runs, "get_run", lambda run_id: None)
+    monkeypatch.setattr(spec_results, "writes_no_report", lambda doc: True)
+    monkeypatch.setattr(runner, "open_execution_tsr", opened)
+
+    admitted = spec_execution.admit_on_approval({"doc_id": "ts"}, {"cases": []}, [{"case_id": "TC-001"}],
+                                                runner_id="u", locale="ko")
+
+    assert (admitted["tsr_doc_id"], admitted["selected_case_ids"]) == (None, ["TC-001"])
+
+
+
 @pytest.mark.parametrize("status, skip_reason, execution", [
     ("PASS", "", "done"),
     ("FAIL", "", "done"),              # ran to the end but failed: execution done; the review AI writes a fail

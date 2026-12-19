@@ -58,6 +58,15 @@ def scenario_only(doc: Optional[dict]) -> bool:
     return True
 
 
+def on_test_card(doc: Optional[dict]) -> bool:
+    """``doc`` is a scenario a test card holds: no report (TSR) is written for it, whatever plan the running attempt
+    has. A TS on no card (a v0.1 document) keeps its report."""
+    if not doc or str(doc.get("type_code") or "").upper() != "TS" or not doc.get("group_id"):
+        return False
+    from flowgate.flow.card.documents import lines as card_lines  # noqa: PLC0415
+    return bool(card_lines.node_keys_showing(doc["group_id"], doc["doc_id"]))
+
+
 BASIS_UNCONFIRMED = "basis_unconfirmed"    # a done case's source could not be placed on the source now
 
 
