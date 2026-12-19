@@ -30,7 +30,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../../../../components/ui/IconButton.vue'
 import { INSPECTOR_HOST } from '../../inspectorHost'
@@ -45,7 +45,7 @@ import InspectorPaneState from '../../../../../components/inspector/InspectorPan
 import type { InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, DocumentIoGroup, openDocumentHistory, useDocumentRefusals } from '../../openDocument'
 import { editTestBrief, openTestBrief, testBriefLine } from './testBrief'
-import { testBriefSettingOmitted, type TestCardWindowKind } from './testCardSession'
+import { readScenarioCaseCount, testBriefSettingOmitted, scenarioCaseCounts, scenarioCountKey, type TestCardWindowKind } from './testCardSession'
 import { testCardPresentation, type TestSpecSlotTone } from './testSpecModel'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -58,6 +58,9 @@ const k = (key: string) => `gui.inspector.testSpec.${key}`
 const card = useTestCard(() => props.target)
 const host = inject(INSPECTOR_HOST, null)
 const view = computed(() => card.value?.view.value ?? null)
+// the scenario API's case count of the card (null: no scenario yet, a card of the document era keeps the document's cases).
+watch(() => scenarioCountKey(props.target), () => { void readScenarioCaseCount(props.target) }, { immediate: true })
+const scenarioCases = computed(() => scenarioCaseCounts.get(scenarioCountKey(props.target)))
 const stage = computed(() => card.value?.presentation.value ?? testCardPresentation(null))
 const form = computed(() => card.value?.test.form.value ?? 'none')
 function canOpen(kind: TestCardWindowKind) {
@@ -88,7 +91,8 @@ const scenario = computed<ScenarioLine | null>(() => {
   const v = view.value, state = stage.value, writing = card.value?.writing.value
   const own = (slot: string) => props.target.cardDocuments.find((line) => line.slot === slot)
   const id = v?.tsDocId ?? own('scenario')?.docId ?? own('instruction')?.docId ?? (props.target.docType === 'TS' ? props.target.docId : null)
-  return { id, blank: !state.hasScenario, label: t(k(writing ? 'card.writing' : state.hasScenario ? 'card.written' : 'stage.waiting')), tone: writing ? 'running' : state.hasScenario ? 'success' : 'neutral' }
+  const has = state.hasScenario || (scenarioCases.value ?? 0) > 0
+  return { id, blank: !has, label: t(k(writing ? 'card.writing' : has ? 'card.written' : 'stage.waiting')), tone: writing ? 'running' : has ? 'success' : 'neutral' }
 })
 /**
  * The card's document decision slot of the scenario — where the server keeps the TS, not a screen name: `scenario` once
@@ -96,7 +100,7 @@ const scenario = computed<ScenarioLine | null>(() => {
  */
 const decisionSlot = computed(() => (decisions.resource.data.value?.documents?.scenario ? 'scenario' : 'instruction'))
 /** The cases the scenario window lists (0 cases → the scenario cannot be approved). */
-const caseCount = computed(() => (stage.value.hasScenario ? card.value?.cases?.value?.length ?? 0 : 0))
+const caseCount = computed(() => typeof scenarioCases.value === 'number' ? scenarioCases.value : (stage.value.hasScenario ? card.value?.cases?.value?.length ?? 0 : 0))
 /** The work card's line decision ([✓ 승인] ↔ [✕ 취소]); a scenario without cases cannot be approved (✓ off, "no cases" tooltip). */
 const decision = computed(() => {
   const row = decisions.row(decisionSlot.value, scenario.value?.id ?? null)

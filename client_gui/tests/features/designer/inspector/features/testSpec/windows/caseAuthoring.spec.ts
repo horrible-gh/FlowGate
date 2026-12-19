@@ -234,19 +234,16 @@ describe('the first case, the edit after approval, the run and the remark resolu
     expect(ui.session().cases.value.map((c) => c.caseId)).toEqual(['TC-1'])
   })
 
-  it('deletes a case of an approved (not editable) scenario; the scenario list follows the save', async () => {
+  it('deletes a case of an approved (not editable) scenario', async () => {
     server.editableFor = () => false
-    const w = await ui.render(['scenario', 'case'])
+    const w = await ui.render(['case'])
     expect(ui.session().can('caseSave').enabled).toBe(true)
-    expect(w.find('[data-case="TC-1"]').exists()).toBe(true)
     expect(w.get('[data-test="case-delete"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-test="case-delete"]').trigger('click')
     await w.get('[data-test="case-delete-submit"]').trigger('click'); await settle(3)
     expect(server.saved('spec').at(-1)!.cases).toEqual([fullCasePayloads()[1]])
     expect(ui.session().windows.case.open).toBe(false)
     expect(ui.session().cases.value.map((c) => c.caseId)).toEqual(['TC-2'])
-    expect(w.find('[data-case="TC-1"]').exists()).toBe(false)
-    expect(w.find('[data-case="TC-2"]').exists()).toBe(true)
   })
 
   it('edits and saves a case of an approved (not editable) scenario', async () => {

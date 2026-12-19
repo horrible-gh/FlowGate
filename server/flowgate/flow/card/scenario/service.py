@@ -510,15 +510,19 @@ def scenario_view(scenario: dict) -> dict:
     cases = store.list_cases(scenario["scenario_id"])
     states = case_states(scenario, cases)
     approval = store.get_approval(scenario["approved_snapshot_id"]) if scenario.get("approved_snapshot_id") else None
-    removed = [case for case in store.list_cases(scenario["scenario_id"], include_removed=True)
-               if case["state"] == "removed"]
     return {"scenario": scenario, "change_seq": scenario["change_seq"],
             "cases": [{**case, "current": states[case["case_id"]]} for case in cases],
-            "removed_case_count": len(removed),
+            "removed_case_count": len(removed_cases(scenario)),
             "approval": None if approval is None else {
                 "snapshot_id": approval["snapshot_id"], "approval_kind": approval["approval_kind"],
                 "approved_at": approval["approved_at"], "approved_by": approval["approved_by"],
                 "changed_since": _changed_since(approval, cases, states)}}
+
+
+def removed_cases(scenario: dict) -> list[dict]:
+    """The scenario's removed cases (rows and history kept), in case order: the case window's removed list."""
+    return [case for case in store.list_cases(scenario["scenario_id"], include_removed=True)
+            if case["state"] == "removed"]
 
 
 def _snapshot_case(case: dict, state: dict) -> dict:
