@@ -50,6 +50,7 @@ import {
   type WorkPlanEditRequest,
 } from '@/features/documentWindow'
 import { isTestCardLines, testScenarioStorageSlot } from '../center/graph/testCardLines'
+export { TEST_BRIEF_SLOT } from '../center/graph/testCardLines'
 import QnaTab from './features/qna/QnaTab.vue'
 import type { InspectorHost } from './inspectorHost'
 import { inspectorCardNodeKey, type InspectorCardDocument, type InspectorReadOnly, type InspectorTarget } from './inspectorTarget'

@@ -22,7 +22,7 @@ import { aiRolePayload, type AiRoleValue } from '@/features/document'
 import { INSPECTOR_HOST, flowWritableOf, type InspectorHost } from '../../inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import { captureInspectorResourceContext, useInspectorFieldWrite, useInspectorResource, type InspectorEventMatch, type InspectorEventScope, type InspectorResourceStatus } from '../../useInspectorResource'
-import { cardSettingsBlockedBy, type CardSettingsBlocked, type CardSettingsFailureKind, type CardSettingsField } from './cardSettingsModel'
+import { cardSettingsBlockedBy, cardSettingsDurationShown, type CardSettingsBlocked, type CardSettingsDurationField, type CardSettingsFacts, type CardSettingsFailureKind, type CardSettingsField } from './cardSettingsModel'
 import { noteTestBriefSetting } from '../../../center/graph/testCardLines'
 
 /** Server events after which the card's settings are read again (its run, hence its lock, moved). */
@@ -36,6 +36,10 @@ const cardKeyOf = (flowId: string, nodeKey: string) => `${flowId}\n${nodeKey}`
 
 /** The card of a settings key (Flow, node_key and the settings context): the key without its context. */
 const cardOfSettingsKey = (key: string) => key.slice(0, key.lastIndexOf('\n'))
+
+function durationShownOf(node: CardSettingsFacts | null, pending: Readonly<Record<string, unknown>>, field: CardSettingsDurationField): number | null {
+  return node?.fields[field] ? cardSettingsDurationShown(node, pending, field) : null
+}
 
 function splitKey(key: string): [string, string] {
   const at = key.indexOf('\n')
@@ -64,6 +68,8 @@ export interface CardSettingsState {
   readonly blocked: Readonly<Ref<CardSettingsBlocked>>
   /** The target is a card just placed (`tmp_`): nothing to read yet. */
   readonly placing: ComputedRef<boolean>
+  /** A time setting's shown seconds (pending value first), or null while the read has no such field. */
+  durationShown(field: CardSettingsDurationField): number | null
   change(field: CardSettingsField, value: unknown): Promise<boolean>
   reload(): Promise<void>
   /** Whether a write to the Flow may go now: the Host's archive check a change waits for (no Host: it goes). */
@@ -191,6 +197,7 @@ export function useCardSettings(target: () => InspectorTarget | null, host?: () 
     errorKind: computed(() => (resource.status.value === 'error' ? settingsNodeErrorOf(resource.error.value) : null)),
     failure,
     blocked,
+    durationShown: (field) => durationShownOf(resource.data.value, writes.pending.value, field),
     placing: computed(() => {
       const current = target()
       return current !== null && current.nodeType !== null && inspectorCardNodeKey(current) === null
@@ -268,6 +275,7 @@ export function useSharedCardSettings(target: () => InspectorTarget | null): Car
     failure: computed(() => current.value?.state.failure.value ?? null),
     blocked: computed(() => current.value?.state.blocked.value ?? null),
     placing: computed(() => current.value?.state.placing.value ?? false),
+    durationShown: (field) => current.value?.state.durationShown(field) ?? null,
     change: (field, value) => current.value?.state.change(field, value) ?? Promise.resolve(false),
     reload: () => current.value?.state.reload() ?? Promise.resolve(),
     writable: (flowId) => current.value?.state.writable(flowId) ?? true,
