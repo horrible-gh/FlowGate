@@ -13,7 +13,7 @@ export const TEST_AI_ZONES = {
 } as const
 export type TestAiZone = keyof typeof TEST_AI_ZONES
 /**
- * The AI tab's role rows, in instruction · Run · review order, for the roles the server gives the card (a WP card has no Instruction AI).
+ * The AI tab's role rows, in instruction · Run · review order, for the roles the server gives the card.
  * a card that omits its instruction keeps its instruction AI row, `held` (off, its value kept).
  * a card whose instruction already has a body never calls its instruction AI (the written
  * instruction is reused at run time), so the row shows Disabled, `held` and `written`; the stored value is not
@@ -36,8 +36,8 @@ export function cardRoleRows(roles: CardAiRoles | null | undefined, instruction:
 export function instructionWritten(lines: readonly { readonly slot: string; readonly docId: string | null; readonly hasBody?: boolean }[] | null | undefined): boolean {
   return !!lines?.some(line => line.slot === 'instruction' && line.docId !== null && line.hasBody === true)
 }
-export const SETTINGS_FIELDS = { run: ['instruction'], test: ['instruction', 'result_cause', 'follow_scope'], plan: ['pre_instruction_auto'] } as const
-export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_run_sec'], plan: ['review_count', 'review_basis', 'after_review_exhausted', 'time_limit_sec', 'restart'] } as const
+export const SETTINGS_FIELDS = { run: ['instruction'], test: ['instruction', 'result_cause', 'follow_scope'] } as const
+export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_run_sec'] } as const
 /** the AI tab's [Advanced ▾] — Run settings (Restart · execution time limit · review criteria), then instruction review. */
 export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'], instructionReview: ['instruction_review_ai', 'instruction_review_count'] } as const
 /**

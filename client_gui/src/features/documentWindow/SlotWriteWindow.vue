@@ -20,23 +20,20 @@
     </template>
 
     <div class="slot-write" data-test="slot-write-window" :data-key="win.key" :data-slot="request.slot">
-      <p v-if="contentless" class="slot-write-note" data-test="slot-write-contentless">{{ t(k('contentless')) }}</p>
-      <template v-else>
-        <p v-if="request.nodeRunning" class="slot-write-note slot-write-note--info" data-test="slot-write-result-note">{{ t(k('result_note')) }}</p>
-        <textarea
-          v-model="text"
-          class="slot-write-textarea"
-          :class="{ 'is-invalid': fieldText !== '' }"
-          spellcheck="false"
-          :aria-label="t(k('editor'))"
-          :placeholder="t(k('placeholder'))"
-          :disabled="saving || existing"
-          data-test="slot-write-textarea"
-          @keydown.ctrl.s.prevent="save"
-          @keydown.meta.s.prevent="save"
-        />
-        <p v-if="fieldText" class="slot-write-field-error" data-test="slot-write-field-error" :data-key="failure?.key ?? problemKey">{{ fieldText }}</p>
-      </template>
+      <p v-if="request.nodeRunning" class="slot-write-note slot-write-note--info" data-test="slot-write-result-note">{{ t(k('result_note')) }}</p>
+      <textarea
+        v-model="text"
+        class="slot-write-textarea"
+        :class="{ 'is-invalid': fieldText !== '' }"
+        spellcheck="false"
+        :aria-label="t(k('editor'))"
+        :placeholder="t(k('placeholder'))"
+        :disabled="saving || existing"
+        data-test="slot-write-textarea"
+        @keydown.ctrl.s.prevent="save"
+        @keydown.meta.s.prevent="save"
+      />
+      <p v-if="fieldText" class="slot-write-field-error" data-test="slot-write-field-error" :data-key="failure?.key ?? problemKey">{{ fieldText }}</p>
       <p
         v-if="noticeText"
         class="slot-write-notice"
@@ -53,7 +50,7 @@
           :loading="saving"
           data-test="slot-write-save"
           @click="save"
-        >{{ t(k(contentless ? 'create' : 'save')) }}</Button>
+        >{{ t(k('save')) }}</Button>
       </div>
     </div>
   </ModelessShell>
@@ -62,8 +59,8 @@
 <script setup lang="ts">
 // [작성] of a card line without a document: an editor window on
 // ModelessShell (the document windows' look). Nothing is made until [저장]: then the line's document is written
-// (cardLineWrite — the body after the server's front matter; a blank text makes an empty draft, a work plan line
-// is made as an empty plan with no text). After the 201 the window closes, the answer's line stands for the
+// (cardLineWrite — the body after the server's front matter; a blank text makes an empty draft).
+// After the 201 the window closes, the answer's line stands for the
 // card's line until the Canvas read shows it, and the opener reads the Canvas again (a result bound to a running
 // card turns the card to "승인 대기" there).
 // A refusal that means the line has a document now (409 slot_has_document · node_token_unavailable) reads the
@@ -89,7 +86,7 @@ const k = (key: string) => `gui.document_window.write.${key}`
 
 const shell = ref<InstanceType<typeof ModelessShell> | null>(null)
 
-const { request, contentless, text, saving, failure, existing, problemKey, save } = useSlotWrite(() => props.win)
+const { request, text, saving, failure, existing, problemKey, save } = useSlotWrite(() => props.win)
 
 // the line's kind in the current language (its key), or the name it came with.
 const kindName = computed(() => lineKindName(request.value, t, te))

@@ -33,7 +33,7 @@ class CardRoleInputs:
 def applicable_roles(kind):
     if kind in (fields.RUN, fields.TEST):
         return role_store.ROLES
-    return ("execution", "review") if kind == fields.PLAN else ()
+    return ()
 
 
 def read_card_role_inputs(flow_id, node):
@@ -115,8 +115,6 @@ def resolve_legacy(kind, role, inputs, ctx=None, *, project_id=None):
     pid = node.get("assignee_provider_id")
     if actor == "ai":
         return ai(pid) if _id_state(pid, True) == "present" else result("needs_setup")
-    if role == "execution" and kind == fields.PLAN:
-        return result("person")
     return result("needs_setup")
 
 

@@ -19,10 +19,8 @@ Deliberately NOT here: apply/preview/fill and the applications journal
 """
 from __future__ import annotations
 from flowgate.ai.prompt import terminal_prompt
-from flowgate.flow.graph.ports import card_document_ports as document_write_ports
 
 import json
-import os
 import re
 import secrets
 import tempfile
@@ -30,7 +28,6 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from flowgate.workspace.document.repository import document_revisions as db_revisions
 from flowgate.workspace.document.repository import templates as db_templates
 from flowgate.workspace.document.core.constants import (
     STEP_NOTE_MAX_CHARS,
@@ -57,8 +54,7 @@ from flowgate.flow.workplan.plan.plan_constants import (  # noqa: F401
 )
 from flowgate.flow.workplan.plan.plan_errors import (  # noqa: F401
     RevisionSnapshotError, WorkPlanUnreadable, WorkPlanValidationError, _EMPTY_SELECTION_WHAT, _ERROR_COPY,
-    _HEADLINE, _INBOX_NOT_JSON, _INBOX_NOT_JSON_WHERE, _INBOX_PREFIX, _copy, _error, _is_retired_type,
-    _meta_object, empty_selection_error, error_response, inbox_error_message, inbox_not_json_message,
+    _HEADLINE, _copy, _error, _is_retired_type, _meta_object, empty_selection_error, error_response,
     metadata_with_title_locale, normalize_locale, render_errors, resolve_title_locale,
 )
 from flowgate.flow.workplan.plan.plan_types import (  # noqa: F401
@@ -80,7 +76,7 @@ from flowgate.flow.workplan.plan.plan_canonical import (  # noqa: F401
     plan_path_for_doc, write_body_atomically,
 )
 from flowgate.flow.workplan.plan.plan_card_ids import (  # noqa: F401
-    _BASE36, _fixed_order_keys, assign_card_ids, card_type_of_step, new_card_id,
+    _BASE36, card_type_of_step, new_card_id,
 )
 from flowgate.flow.workplan.plan.plan_template import (  # noqa: F401
     TEMPLATE_HEADING, TEMPLATE_RULES, _contract_rule_lines, canonical_step_examples,
@@ -315,8 +311,7 @@ def validate(
         seen_keys.add(key)
     # a body with no card_id anywhere is a legacy body — fill
     # card_id = key in memory. A body where only some steps carry one is not a legacy body
-    # and not a complete one either; the save path assigns ids before this runs
-    # (assign_card_ids), so a partial body here is refused rather than guessed at.
+    # and not a complete one either, so a partial body here is refused rather than guessed at.
     with_card_id = [
         step for step in steps
         if isinstance(step, dict) and step.get("card_id") is not None
@@ -521,101 +516,6 @@ def resolve_revision_snapshot(
     return resolved
 
 
-def ensure_revision_snapshot(
-    doc: dict,
-    canonical_path,
-    *,
-    created_by: str,
-    revision_no: int = 0,
-    edit_reason: str = "user_comment",
-) -> dict:
-    """Preserve the exact canonical WP bytes as one durable revision snapshot.
-
-    Repeated calls return the existing row after validating its path and body. They
-    never rewrite its file, even when the live canonical has since changed. An
-    unexplained file at the deterministic destination is not adopted as a baseline.
-    """
-    from flowgate.infra.storage import paths as storage_paths
-
-    doc_id = str(doc.get("doc_id") or "")
-    project_id = doc.get("project_id")
-    canonical = Path(canonical_path).resolve(strict=False)
-    if (
-        not doc_id
-        or not canonical.is_file()
-        or not storage_paths.within_allowed_roots(canonical, project_id)
-    ):
-        raise RevisionSnapshotError("canonical work plan path is missing or outside storage")
-
-    try:
-        existing = db_revisions.get_single_by_doc_revision(doc_id, int(revision_no))
-    except db_revisions.RevisionAmbiguityError as exc:
-        raise RevisionSnapshotError(str(exc)) from exc
-    if existing is not None:
-        resolve_revision_snapshot(existing, project_id=project_id, doc_id=doc_id)
-        return existing
-
-    suffix = canonical.suffix or ".json"
-    revisions_dir = canonical.parent / "revisions"
-    destination = revisions_dir / f"{doc_id}.r{int(revision_no)}{suffix}"
-    if not storage_paths.within_allowed_roots(destination, project_id):
-        raise RevisionSnapshotError("revision snapshot destination is outside storage")
-
-    try:
-        source_bytes = canonical.read_bytes()
-        revisions_dir.mkdir(parents=True, exist_ok=True)
-        destination = destination.resolve(strict=False)
-        if not storage_paths.within_allowed_roots(destination, project_id):
-            raise RevisionSnapshotError("revision snapshot destination is outside storage")
-        with document_write_ports.write_paths([destination]), destination.open("xb") as fh:
-            fh.write(source_bytes)
-            fh.flush()
-            os.fsync(fh.fileno())
-    except FileExistsError as exc:
-        raise RevisionSnapshotError(
-            "revision snapshot file exists without an unambiguous database row"
-        ) from exc
-    except RevisionSnapshotError:
-        raise
-    except (OSError, UnicodeError) as exc:
-        raise RevisionSnapshotError(f"revision snapshot write failed: {exc}") from exc
-
-    try:
-        # Validate the bytes that were actually made durable, not a regenerated body.
-        try:
-            load_body(destination, project_id=project_id, doc_id=doc_id)
-        except WorkPlanUnreadable as exc:
-            raise RevisionSnapshotError(
-                f"revision snapshot is not a readable work plan: {exc.reason}"
-            ) from exc
-        row, created = db_revisions.create_once({
-            "doc_id": doc_id,
-            "revision_no": int(revision_no),
-            "backup_path": storage_paths.to_storage_relative(destination, project_id),
-            "edit_reason": edit_reason,
-            "linked_doc_id": None,
-            "created_by": created_by,
-        })
-        if not created:
-            # A competing process won the DB identity. Its source is authoritative;
-            # this call's unreferenced file must not become a second candidate.
-            winner = resolve_revision_snapshot(
-                row, project_id=project_id, doc_id=doc_id,
-            )
-            if winner.resolve(strict=False) != destination:
-                try:
-                    destination.unlink()
-                except OSError:
-                    pass
-        return row
-    except BaseException:
-        try:
-            destination.unlink()
-        except OSError:
-            pass
-        raise
-
-
 # ── Derived views (computed on read, never stored) ───────────────
 
 INSTRUCTION_MODE_PAIR_TYPES = ("N", "T")
@@ -636,71 +536,11 @@ def instruction_omitted(step: dict) -> bool:
             and step.get("instruction_mode") == "omit")
 
 
-def _carries_instruction_mode(step: Any) -> bool:
-    return isinstance(step, dict) and instruction_mode_allowed(step) and isinstance(step.get("card_id"), str)
-
-
-def instruction_mode_changes(previous: Optional[dict], plan: dict) -> list[tuple[int, dict]]:
-    """``(index, step)`` of the plan's steps carrying an instruction choice (N/T instruction, D/P/L/DB design)
-    whose card had another instruction choice in ``previous`` (the body the save replaces; no field counts as
-    ``use``). A card the previous body did not have is new and has no run, so it is never listed (a started
-    card's choice is locked on save)."""
-    before = {
-        step["card_id"]: step.get("instruction_mode") or "use"
-        for step in ((previous or {}).get("steps") or []) if _carries_instruction_mode(step)
-    }
-    return [
-        (index, step) for index, step in enumerate(plan.get("steps") or [])
-        if _carries_instruction_mode(step) and step["card_id"] in before
-        and before[step["card_id"]] != (step.get("instruction_mode") or "use")
-    ]
-
-
-def instruction_mode_defaults(previous: Optional[dict], plan: dict) -> dict:
-    """``plan`` with ``instruction_mode: "use"`` written on each step carrying an instruction choice that has none
-    (no field or null) while its card had an explicit choice in ``previous`` (the body the save replaces).
-
-    No field reads as ``use`` wherever a plan is shown or counted, but the deploy leaves a card's setting alone on no
-    field (a legacy plan never chose). Once a plan has chosen for a card, a body that drops the field (a JSON import,
-    an AI edit, an older revision restored) withdraws that choice: it is stored as ``use``, so the read, the counts
-    and the deploy agree. The field is the step's last canonical field, before its ``x_`` fields."""
-    if (previous or {}).get("card_stage_model") == card_stages.MODEL:
-        plan = card_stages.upgrade(plan)
-    chosen = {
-        step["card_id"] for step in ((previous or {}).get("steps") or [])
-        if _carries_instruction_mode(step) and step.get("instruction_mode") in ("use", "omit")
-    }
-    if not chosen:
-        return plan
-    steps, changed = [], False
-    for step in plan.get("steps") or []:
-        if (_carries_instruction_mode(step) and step["card_id"] in chosen
-                and step.get("instruction_mode") is None):
-            fields = {k: v for k, v in step.items() if k != "instruction_mode" and not str(k).startswith("x_")}
-            extensions = {k: v for k, v in step.items() if str(k).startswith("x_")}
-            step = {**fields, "instruction_mode": "use", **extensions}
-            changed = True
-        steps.append(step)
-    return {**plan, "steps": steps} if changed else plan
-
-
-def instruction_mode_started_errors(changes: list[tuple[int, dict]], locked: set) -> list[dict]:
-    """The field errors (``instruction_mode_started``) of the changed steps whose card is in ``locked``."""
-    return [
-        _error("instruction_mode_started", f"steps[{index}].instruction_mode", step.get("key"),
-               value=step["card_id"], field=f"steps[{index}].instruction_mode")
-        for index, step in changes if step["card_id"] in locked
-    ]
-
-
-# ``plan_summary`` and ``plan_requests`` use the validator, the loader and the instruction helpers above and import this
-# module, so importing them here would be an import cycle. Their names are exported on first access instead.
+# ``plan_summary`` uses the validator, the loader and the instruction helpers above and imports this module, so
+# importing it here would be an import cycle. Its names are exported on first access instead.
 _SUMMARY_NAMES = frozenset({
     "_NOTE_CHANGED_TEMPLATES", "_QUANTITY_SET_TEMPLATES", "_quantities_line", "assignment_summary",
     "change_summary", "derived_title", "totals", "unassigned_step_count",
-})
-_REQUESTS_NAMES = frozenset({
-    "auto_plan_body", "load_previous_body", "request_work_plan_fill",
 })
 
 
@@ -709,10 +549,6 @@ def __getattr__(name: str):
         from flowgate.flow.workplan.plan import plan_summary
 
         return getattr(plan_summary, name)
-    if name in _REQUESTS_NAMES:
-        from flowgate.flow.workplan.plan import plan_requests
-
-        return getattr(plan_requests, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -721,5 +557,5 @@ def __getattr__(name: str):
 # defined or imported here (what a wildcard import took without ``__all__``) plus the public lazy names above.
 __all__ = sorted(
     {name for name in globals() if not name.startswith("_")}
-    | {name for name in _SUMMARY_NAMES | _REQUESTS_NAMES if not name.startswith("_")}
+    | {name for name in _SUMMARY_NAMES if not name.startswith("_")}
 )

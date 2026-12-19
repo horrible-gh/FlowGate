@@ -13,22 +13,6 @@
   padding: 6px 12px;
 }
 
-/* the WP card's switch line — the switch first, its name right of it. */
-.inspector-settings-switch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  color: #94a8bd;
-}
-
-.inspector-settings-switch-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: help;
-}
-
 /* Match the height of the 「사용자 정의」 self-check input to the selects. */
 .inspector-ai-custom {
   flex: none;

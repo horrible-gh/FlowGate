@@ -6,7 +6,7 @@ seconds. Times clamp to boundaries, integers are required (source card); a null 
 verify_max_runs) writes the user's own default again (source default), any other null restores the default.
 TS takes the run card's settings but verify_max_runs: restart, time_limit_sec and verify_run_sec (one case run).
 The review AI's two choices (review_basis: type | last; after_review_exhausted: continue | stop) are strings and
-belong to a work, plan and test card alike; null removes the stored one (the default type / continue again).
+belong to a work and test card alike; null removes the stored one (the default type / continue again).
 Every requested setting is checked before writes and audited in the caller's guard.
 """
 from __future__ import annotations

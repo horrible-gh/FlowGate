@@ -83,20 +83,6 @@ def test_slots_of_one_card_are_kept_apart_from_another(flow, guarded):
     assert role_store.slots(gid, "no-node") == {}
 
 
-def test_only_a_plan_slot_is_removed_by_a_plan_redeploy(flow, guarded):
-    gid = flow["group_id"]
-
-    def run():
-        role_store.write_slot(gid, NODE, slot("execution", RoleValue("assigned", "aip_a"), source="wp_plan"))
-        role_store.write_slot(gid, NODE, slot("review", RoleValue("not_used"), source="card_explicit"))
-        return [role_store.remove_wp_plan_slot(gid, NODE, "execution"),
-                role_store.remove_wp_plan_slot(gid, NODE, "execution"),
-                role_store.remove_wp_plan_slot(gid, NODE, "review")]
-
-    assert guarded(flow, run) == [True, False, False]
-    assert set(role_store.slots(gid, NODE)) == {"review"}
-
-
 # ââ card init ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
 
 def test_card_without_an_init_row_is_a_legacy_card(flow):

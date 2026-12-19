@@ -5,7 +5,7 @@
 // Reuse, not a parallel structure: an item's `nodeKind` is the open Node kind key
 // of the Graph model (center/graph/flowGraph.ts `FlowGraphNode.kind`); the default items use
 // the known keys of flowNodeKinds.ts. `docType` is the FlowGate document type
-// code (D / P / L / DB / N / WP / T / TS) a default item stands for, so the four Design items
+// code (D / P / L / DB / N / T / TS) a default item stands for, so the four Design items
 // that share the 'design' kind stay distinguishable. User-defined items have no document type
 // and use their own id as an open kind key — the Canvas draws an unknown kind with the default
 // look until the Designer gives it one.

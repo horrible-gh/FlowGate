@@ -18,10 +18,10 @@ def dedicated(action, *args, **kwargs):
         generated as generated_bridge,
     )
     from flowgate.flow.card.document_edit.legacy import snapshots as legacy_snapshots
-    handlers = {"tr2_backfill": legacy_snapshots.tr2_backfill, "wp_save": dedicated_windows.wp_save, "wp_restore": dedicated_windows.wp_restore,
+    handlers = {"tr2_backfill": legacy_snapshots.tr2_backfill,
                 "tr2_save": dedicated_windows.tr2_save, "tr2_create": dedicated_windows.tr2_create,
                 "tr2_registration": dedicated_windows.tr2_registration,
-                "recover": recovery_bridge.recover, "wp_heal": recovery_bridge.heal,
+                "recover": recovery_bridge.recover,
                 "convert": generated_bridge.convert, "tsr": generated_bridge.tsr,
                 "generated_boundary": generated_bridge.generated_boundary, "tsr_open": generated_bridge.open_tsr,
                 "conversion_stage": generated_bridge.conversion_stage,

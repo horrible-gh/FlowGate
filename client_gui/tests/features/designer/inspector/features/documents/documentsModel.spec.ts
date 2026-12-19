@@ -253,7 +253,6 @@ const KIND_TYPE: Record<string, string> = {
   design: 'D',
   test: 'TSR',
   check: 'AC',
-  plan: 'WP',
   other: 'M',
 }
 

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import DesignSlots from '@/features/designer/inspector/features/designCard/DesignSlots.vue'
 import GateSlots from '@/features/designer/inspector/features/gateCard/GateSlots.vue'
 import RequirementSlots from '@/features/designer/inspector/features/requirementCard/RequirementSlots.vue'
-import WorkPlanTab from '@/features/designer/inspector/features/workPlan/WorkPlanTab.vue'
 import InspectorSlotList from '@/features/designer/inspector/parts/InspectorSlotList.vue'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import {
@@ -23,7 +22,6 @@ describe('the decision rows drawn by each card part', () => {
     { name: 'Design', component: DesignSlots, type: 'D', slots: ['instruction', 'report'], custom: false, rows: ['instruction', 'report'] },
     { name: 'Gate custom', component: GateSlots, type: 'X', slots: ['instruction', 'report'], custom: true, rows: ['instruction', 'report'] },
     { name: 'Requirement', component: RequirementSlots, type: 'R', slots: ['requirement', 'delegation'], custom: false, rows: ['document'] },
-    { name: 'WorkPlan', component: WorkPlanTab, type: 'WP', slots: ['plan'], custom: false, rows: ['plan'] },
   ])('$name keeps the card, the row icons and the identity of the pressed slot and document', async ({ component, type, slots, custom, rows }) => {
     const server = decisionProviderServer(slots)
     const wrapper = await decisionMountProvider(component, decisionProviderTarget(type, slots, custom))

@@ -165,7 +165,6 @@ export default {
     node_kinds: {
       requirement: 'Requirement',
       research: 'Research',
-      plan: 'Work plan',
       task: 'Task',
       test: 'Test',
       approval: 'Confirm',
@@ -328,7 +327,6 @@ export default {
       logic: 'Logic',
       db_design: 'DB design',
       research: 'Research',
-      plan: 'Work plan',
       task: 'Task',
       test: 'Test',
       confirm: 'Confirm',

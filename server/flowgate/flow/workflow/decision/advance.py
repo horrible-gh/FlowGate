@@ -166,10 +166,6 @@ def advance_workflow(
     # Normalized + (lightly) validated here; the caller decides how strict — see
     # validate_continuation_auto_approve_item_seqs's reject_already_done docstring.
     continuation_auto_approve_item_seqs: Optional[list] = None,
-    # the work-plan proposal scope chosen on screen. Handed to the mention
-    # builder untouched; it renders the work-plan-scope section only when the head
-    # type is WP, so every other advance is byte-identical with or without this argument.
-    work_plan_scope: Optional[dict] = None,
 ) -> dict:
     """Advance to next step — numbering + token issuance + mention creation + head → in_progress.
 
@@ -384,6 +380,8 @@ def advance_workflow(
     # The official assembly path calls assemble_tsr() directly and never comes through here.
     if is_server_assembled_type(head_type):
         raise ValueError(f"server_assembled_head:{head_type.upper()}:{doc_id}")
+    if head_type.upper() == "WP":
+        raise ValueError(f"work_plan_retired:{doc_id}")
 
     # Continuation metadata rides on the next token only in continuous mode; otherwise
     # the token is an ordinary single-step token (NULL/0 columns — migration 050).
@@ -456,7 +454,6 @@ def advance_workflow(
         head_context_doc=head_context_doc,
         continuous=continuous,
         continuous_review_mode=bool(continuous and continuation_review_mode),
-        work_plan_scope=work_plan_scope,
     )
 
     # continuation_remaining = steps left from the current head to the target (inclusive

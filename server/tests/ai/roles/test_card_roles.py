@@ -1,4 +1,4 @@
-"""Card role slots and init state: creation copy, pending fill, explicit writes, WP re-deploy and the role view."""
+"""Card role slots and init state: creation copy, pending fill, explicit writes and the role view."""
 import pytest
 
 from flowgate.ai.roles import card_init, card_roles, role_store
@@ -129,42 +129,6 @@ def test_invalid_role_write_is_refused_and_stores_nothing(flow, card, admin_user
     assert (refused.value.status, refused.value.code) == (422, "invalid_request")
     assert refused.value.params["errors"] == errors
     assert slot_state(flow, card["node_key"]) == {}
-
-
-# ââ WP re-deploy âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
-
-def test_wp_redeploy_sets_plan_roles_initializes_and_removes_roles_the_plan_dropped(
-        flow, card, admin_user, provider, other_provider, guarded):
-    def redeploy(plan):
-        return guarded(flow, lambda: card_init.apply_wp_redeploy_roles(
-            flow["group_id"], card["node_key"], fields.PLAN, admin_user["user_id"], plan))
-
-    both = {"execution": provider["id"], "review": other_provider["id"]}
-    assert card_init.redeploy_role_changes(flow["group_id"], card["node_key"], fields.PLAN, both) is True
-
-    first, same = redeploy(both), redeploy(both)
-
-    uid = admin_user["user_id"]
-    assert (first, same) == ("CHANGED", "NO_CHANGE")
-    assert slot_state(flow, card["node_key"]) == {
-        "execution": ("assigned", provider["id"], "wp_plan", uid),
-        "review": ("assigned", other_provider["id"], "wp_plan", uid)}
-    assert init_state(flow, card) == "initialized"
-    assert card_init.redeploy_role_changes(flow["group_id"], card["node_key"], fields.PLAN, both) is False
-
-    assert redeploy({"execution": provider["id"]}) == "CHANGED"
-    assert set(slot_state(flow, card["node_key"])) == {"execution"}
-    assert init_state(flow, card) == "initialized"
-
-
-def test_wp_redeploy_keeps_a_role_the_card_set_explicitly(flow, card, admin_user, provider, guarded):
-    write(flow, card, guarded, "review_role", {"kind": "not_used"}, admin_user)
-
-    result = guarded(flow, lambda: card_init.apply_wp_redeploy_roles(
-        flow["group_id"], card["node_key"], fields.PLAN, admin_user["user_id"], {"execution": provider["id"]}))
-
-    assert result == "CHANGED"
-    assert slot_state(flow, card["node_key"])["review"][2] == "card_explicit"
 
 
 # ââ role view ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ

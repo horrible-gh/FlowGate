@@ -22,7 +22,6 @@ const runKey = (key: string) => `gui.designer.inspector.run_settings.${key}`
 /** The settings tab's field texts (SettingsTab.vue): option labels, field labels, select options and label tooltips. */
 export function useSettingsFieldText(
   views: ComputedRef<Record<CardSettingsField, FieldView>>,
-  kind: ComputedRef<'run' | 'test' | 'plan'>,
   t: Translate,
   durationDefault: (field: CardSettingsDurationField) => number,
 ) {
@@ -39,11 +38,6 @@ export function useSettingsFieldText(
     return isInstructionReview(field) ? t(`gui.inspector.ai.${field}`) : fieldLabel(field)
   }
 
-  /** a WP card's review count says how a person's WP is reviewed (once per submission). */
-  function planHint(name: string): string | null {
-    return kind.value === 'plan' && name === 'review_count' ? t(k('plan.review_count_hint')) : null
-  }
-
   /**
    * a select's options on the AI tab. the earlier change B: the two review counts offer the
    * server's choices up to its effective maximum (Off · 1 time … n times), without "until it passes" (-1); a stored value
@@ -57,7 +51,7 @@ export function useSettingsFieldText(
   }
 
   /**
-   * Why the field is off (its label's tooltip), or the WP card's review count tooltip. What
+   * Why the field is off (its label's tooltip). What
    * when the review limit is exhausted does (for the chosen value) and that instruction review follows it are their labels' tooltips — never a line
    * drawn in the ⚙ window.
    */
@@ -71,8 +65,8 @@ export function useSettingsFieldText(
     if (field === 'time_limit_sec') return durationHint('time.time_limit_hint', field)
     if (field === 'auto_case_timeout_sec') return durationHint('test_time.code_run_hint', field)
     if (field === 'ai_judge_run_sec') return durationHint('test_time.run_hint', field)
-    return field === 'review_count' ? planHint('review_count') : null
+    return null
   }
 
-  return { labelOf, fieldLabel, isInstructionReview, advancedLabel, planHint, optionsOf, hintOf }
+  return { labelOf, fieldLabel, isInstructionReview, advancedLabel, optionsOf, hintOf }
 }

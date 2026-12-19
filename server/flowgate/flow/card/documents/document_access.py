@@ -3,7 +3,7 @@
 Everything this package takes from the v0.1 code goes through here, called only — never
 changed: the v0.1 document rows, numbering (``reserve_document``), the document service
 (``create_document`` / ``delete_document``, with their ``doc_created`` / ``doc_deleted`` events),
-the document file path, the empty work plan body, the Graph's document liveness / supersede
+the document file path, the Graph's document liveness / supersede
 rules (so a card shows a document exactly as the Canvas does) and the empty body rule (``approvable_body``, the one
 judgement behind ``lines.has_body``, the earlier change the earlier implementation). That rule is the v0.2
 completion's body gate (``card_completion.gates``), no longer the v0.1 approval's own judgement asked here.
@@ -16,10 +16,6 @@ Flow's active run - the Graph's own judgements of what its result is (``result_b
 and the registration of a result made with that token: inside the line write's Flow guard the token is claimed
 (the compare-and-swap consume, ``token_consumed``) and the document submitted; after the commit the Graph is told
 (the inbox's contact, ``after_inbox_registered``).
-
-a person's work plan is registered as it is (the card's own plan draft, filled in its editor):
-the work sets its stored plan counts (``work_plan_service.totals``), and whether the card's AI or review still works
-on the node whatever its state (``card_settings_ports.ai_working`` with the node's bound result).
 """
 from __future__ import annotations
 
@@ -56,7 +52,7 @@ __all__ = ["CANCELLED_STATUS", "is_alive", "live_end", "flow_documents", "docume
            "GraphApiError", "with_flow_guard", "registered_doc_types", "authenticate", "authorize", "invalid", "run",
            "locale_of",
            "load_flow", "require_writable", "running_node", "node_result", "register_result", "discard_file",
-           "tell_graph", "work_sets", "card_working"]
+           "tell_graph"]
 
 CREATE_PERMISSION = "project.document.create"     # the v0.1 document create routes' permission
 
@@ -125,8 +121,7 @@ def create_document(group: dict, node: dict, slot: cs.CardSlot, user_id: Optiona
 
     the title is made in ``locale``, the creating request's (ko / ja / en; none or
     anything else is ko). ``resolved_title`` (internal only, never an API input) is a title the caller already
-    decided with ``_title`` for the same document: a Markdown line takes it as is for its row and front matter. A
-    work plan always derives its own title."""
+    decided with ``_title`` for the same document: a Markdown line takes it as is for its row and front matter."""
     from flowgate.workspace.document.core import service as document_service   # noqa: PLC0415
     from flowgate.workspace.project.numbering import service as numbering_service  # noqa: PLC0415
 
@@ -135,12 +130,9 @@ def create_document(group: dict, node: dict, slot: cs.CardSlot, user_id: Optiona
     code = numbering_service.reserve_document(group_id=flow_id, doc_type=slot.doc_type, module=module)
     doc_id = f"{flow_id}.{code}"
     created_empty = not (body or "").strip()
-    if slot.doc_type == "WP":
-        body, title = _work_plan_body(project_id, locale)
-    else:
-        title = resolved_title if resolved_title is not None else _title(node.get("label") or "", slot, locale)
-        text = _front_matter(project_id, module, flow_id, slot.doc_type, code, title)
-        body = text + body if body else text
+    title = resolved_title if resolved_title is not None else _title(node.get("label") or "", slot, locale)
+    text = _front_matter(project_id, module, flow_id, slot.doc_type, code, title)
+    body = text + body if body else text
     file_path = _write_file(project_id, flow_id, module, code, slot.slot, body, node["node_key"])
     from flowgate.infra.storage.files import file_identity, remove_owned_file
     from flowgate.infra.storage.paths import resolve_storage_path
@@ -196,15 +188,6 @@ def _front_matter(project_id: str, module: str, flow_id: str, doc_type: str, cod
     from flowgate.workspace.document.core.body_recovery import card_front_matter   # noqa: PLC0415
 
     return card_front_matter(project_id, module, flow_id, doc_type, code, title)
-
-
-def _work_plan_body(project_id: str, locale: Optional[str] = None) -> tuple[str, str]:
-    """A valid, undecided plan (the WP reader opens nothing else); WP titles are derived, in the creating
-    request's locale."""
-    from flowgate.flow.workplan.plan import service as wp   # noqa: PLC0415
-
-    body = wp.empty_recovery_body(project_id or None)
-    return wp.dumps(body), wp.derived_title(body, cs.title_locale(locale))
 
 
 def _write_file(project_id: str, flow_id: str, module: str, code: str, slot: str, body: str,
@@ -326,31 +309,6 @@ def running_node(flow_id: str, node_key: str) -> Optional[dict]:
             "token_id": _dispatch_token(run_row["run_id"], node_key),
             "instruction_type": str((instruction or {}).get("doc_type") or "").upper() or None,
             "stage_token_id": _stage_token(run_row["run_id"], node_key) if in_stage else None}
-
-
-def card_working(flow_id: str, node_key: str) -> bool:
-    """the node of the Flow's active run (open or in review) has its AI or its card's review
-    still working on it — the card's review loop is judged on the node's bound result."""
-    run_row = run_store.active_run(flow_id)
-    if run_row is None:
-        return False
-    row = next((r for r in run_store.node_runs(run_row["run_id"]) if r["node_key"] == node_key), None)
-    if row is None:
-        return False
-    return card_settings_ports.ai_working(flow_id, node_key, row.get("result_doc_id"))
-
-
-def work_sets(doc: dict) -> int:
-    """the work sets the stored work plan of ``doc`` counts (``work_plan_service.totals``, the
-    「Work set n」 of its derived title); 0 when the plan cannot be read."""
-    from flowgate.flow.workplan.plan import service as wp   # noqa: PLC0415
-
-    try:
-        body = wp.load_body(wp.plan_path_for_doc(doc), project_id=doc.get("project_id"), doc_id=doc.get("doc_id"))
-    except Exception:  # noqa: BLE001 — an unreadable plan is no written plan
-        _log.warning("card work plan not read doc=%s", doc.get("doc_id"), exc_info=True)
-        return 0
-    return int(wp.totals(body).get("work_sets") or 0)
 
 
 def node_result(flow_id: str, node_key: str) -> Optional[str]:

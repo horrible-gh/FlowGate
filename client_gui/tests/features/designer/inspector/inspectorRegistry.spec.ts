@@ -38,7 +38,7 @@ describe('createInspectorRegistry contract checks', () => {
     ['an unknown card kind', [registration({ key: 'a', order: 1, headerMeta: PART, cardKinds: ['memo' as never] })], undefined, /cardKinds has unknown value 'memo'/],
     ['an unknown ownership', [registration({ key: 'a', order: 1, headerMeta: PART, ownerships: ['legacy'] })], undefined, /ownerships has unknown value 'legacy'/],
     ['an unknown doc type', [registration({ key: 'a', order: 1, headerMeta: PART, docTypes: ['M'] })], undefined, /docTypes has unknown value 'M'/],
-    ['a doc type outside its card kinds', [registration({ key: 'a', order: 1, headerMeta: PART, cardKinds: ['test'], docTypes: ['TS', 'WP'] })], undefined, /docTypes 'WP' is not a type of cardKinds \[test\]/],
+    ['a doc type outside its card kinds', [registration({ key: 'a', order: 1, headerMeta: PART, cardKinds: ['test'], docTypes: ['TS', 'AC'] })], undefined, /docTypes 'AC' is not a type of cardKinds \[test\]/],
     ['an unknown tab key', [registration({ key: 'a', order: 1, tab: { key: 'memo' as never, component: PART } })], undefined, /tab key 'memo' is not an Inspector tab/],
     ['no contribution', [registration({ key: 'a', order: 1 })], undefined, /contributes no tab, header action, header meta, header kind, header menu or header memo/],
     ['a missing locale', [registration({ key: 'a', order: 1, headerMeta: PART, messages: { ko: {}, en: {} } as never })], undefined, /messages has no 'ja' block/],
@@ -53,7 +53,7 @@ describe('createInspectorRegistry contract checks', () => {
   })
 
   it('accepts docTypes of any card kind when cardKinds is empty', () => {
-    expect(registrationViolations(registrationModules([registration({ key: 'a', order: 1, headerMeta: PART, docTypes: ['WP', 'TS'] })]))).toEqual([])
+    expect(registrationViolations(registrationModules([registration({ key: 'a', order: 1, headerMeta: PART, docTypes: ['AC', 'TS'] })]))).toEqual([])
   })
 
   it('builds the module registry of the real feature folders without violations', () => {

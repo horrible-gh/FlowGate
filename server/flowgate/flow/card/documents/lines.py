@@ -144,9 +144,6 @@ def _line_document(group: dict, node: dict, slot: cs.CardSlot, made: dict, regis
                    user_id: Optional[str], locale: Optional[str] = None) -> tuple[Optional[str], bool]:
     """(document of a new line, whether the card owns it); (None, _) = the line stays empty. Only a document made
     here is titled (in ``locale``); a shown root or shared document keeps its own title."""
-    # Existing WP lines stay readable, but saving an old card cannot regenerate missing plan/deploy drafts.
-    if node.get("doc_type") == "WP":
-        return None, False
     # 0065 #33: preserve the slot, but do not create an omitted instruction draft.
     # TS also owns the scenario, so its shared document remains available.
     if instruction_omitted(group["group_id"], node["node_key"], slot.slot, slot.doc_type):

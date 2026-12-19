@@ -67,15 +67,12 @@ def build(kind, locale, mention_args, token_rec, target_doc):
         return service.build_review_mention(api_base_url=BASE, **common)
     if kind == "workflow":
         return service.build_workflow_decision_mention(api_base_url=BASE, **common)
-    if kind == "sequence":
-        return service.build_sequence_edit_mention(api_base_url=BASE, sequence_items=None, **common)
-    return service.build_work_plan_fill_mention(api_base_url="http://testserver", body={"steps": [], "quantities": {}},
-                                                scope={}, **common)
+    return service.build_sequence_edit_mention(api_base_url=BASE, sequence_items=None, **common)
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 @pytest.mark.parametrize("kind", ["new", "edit", "first_write", "rework", "preflight", "review", "workflow",
-                                  "sequence", "work_plan"])
+                                  "sequence"])
 def test_delivered_prompt_ends_with_one_block_after_everything_carried_over(
         kind, locale, mention_args, token_rec, target_doc):
     prompt = build(kind, locale, mention_args, token_rec, target_doc)

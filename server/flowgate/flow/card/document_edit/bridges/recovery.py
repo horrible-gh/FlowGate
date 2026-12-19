@@ -1,4 +1,4 @@
-"""Card recovery and unwritten WP healing: protected diagnosis and N -> N+1."""
+"""Card recovery: protected diagnosis and N -> N+1."""
 import json
 from pathlib import Path
 from flowgate.workspace.document.repository import documents
@@ -6,7 +6,7 @@ from flowgate.infra.db.connection import after_commit
 from flowgate.workspace.document.core import body_recovery as old
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.storage import files, paths
-from flowgate.flow.card.document_edit.rules import boundary, guards
+from flowgate.flow.card.document_edit.rules import boundary
 from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_bridge
 from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.write import contacts
@@ -109,49 +109,6 @@ def recover(doc_id, expected_method, actor):
                 "before_file_path": before, "after_file_path": after, "content": data.decode("utf-8")})
     result, saved = own(doc, actor, build, "body_recovered")
     return {key: value for key, value in result.items() if key not in {"doc_id", "revision_no", "updated_at"}} | {"data": saved}
-
-
-class AlreadyHealed(Exception):
-    def __init__(self, doc, body):
-        self.doc, self.body = doc, body
-
-
-def heal(doc, exc, actor):
-    from flowgate.flow.workplan.plan import routes as window
-    from flowgate.flow.workplan.plan import service as wp
-    from flowgate.flow.card.document_edit.bridges.dedicated_windows import editable
-    if exc.reason != "not_json" or not wp.is_unwritten_plan(exc.raw):
-        return None
-    if not guards.has_permission(actor, doc["project_id"], "project.document.update"):
-        return None
-    def build(fresh, body):
-        editable(fresh)
-        if not guards.has_permission(actor, fresh["project_id"], "project.document.update"):
-            raise internal_error()
-        try:
-            current = wp.load_body(window._plan_path(fresh), project_id=fresh["project_id"], doc_id=fresh["doc_id"])
-        except wp.WorkPlanUnreadable as problem:
-            if problem.reason != "not_json" or not wp.is_unwritten_plan(problem.raw):
-                raise
-        else:
-            raise AlreadyHealed(fresh, current)
-        if body.data is None or body.identity is None:
-            raise old.RecoveryRefused("read_error")
-        plan = wp.auto_plan_body(fresh["project_id"], window._workflow_items(fresh))
-        locale = wp.resolve_title_locale(fresh.get("meta"), current_title=fresh.get("title"))
-        path = window._canonical_path(fresh)
-        return Built(wp.dumps(plan).encode("utf-8"), target_path=path,
-            row_updates={"title": wp.derived_title(plan, locale),
-                         "meta": json.dumps(wp.metadata_with_title_locale(fresh.get("meta"), locale), ensure_ascii=False)},
-            snapshot_policy="RECOVERY_BEFORE", body_action="REPLACE" if path == body.path else "CREATE_FILE",
-            type_tasks=[lambda: contacts.work_plan_refresh(fresh, actor)], result={"body": plan})
-    try:
-        result, saved = own(doc, actor, build, "wp_unwritten_plan_healed")
-    except AlreadyHealed as done:
-        doc.update(done.doc)
-        return done.body
-    doc.update(saved)
-    return result["body"]
 
 
 def draft_recovery_lineage(doc):

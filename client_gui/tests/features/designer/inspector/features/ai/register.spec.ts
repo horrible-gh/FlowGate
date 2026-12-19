@@ -10,7 +10,7 @@ describe('AI tab registration', () => {
     ['T', 'document', true],
     ['N', 'document', true],
     ['TS', 'document', true],
-    ['WP', 'document', true],
+    ['WP', 'document', false],
     ['R', 'document', false],
     ['B', 'document', false],
     ['AC', 'document', false],

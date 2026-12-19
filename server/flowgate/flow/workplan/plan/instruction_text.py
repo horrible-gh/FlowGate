@@ -1,7 +1,7 @@
 """The instruction text a work plan step's pre-instruction makes.
 
 One composition rule for the v0.1 next-approved materializer (``documents._work_plan_instruction_document`` /
-``_work_plan_instruction_body``) and the v0.2 work plan deploy (``flowgate.flow.workplan.deploy``): the attached
+``_work_plan_instruction_body``): the attached
 instruction file comes first (its own front matter dropped), the written text follows it under the
 "additional instruction" heading, and a body that does not open with a heading gets the document title as one.
 """

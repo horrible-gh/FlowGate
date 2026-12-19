@@ -8,8 +8,7 @@ from flowgate.ai.prompt import terminal_prompt as terminal
 from flowgate.ai.prompt.blocks import registry
 
 KINDS = ["chat", "new", "first_write", "edit", "rework", "review", "preflight", "q_answer", "workflow", "sequence",
-         "work_plan", "merge_review", "conflict", "repair", "failure_origin", "test_run", "test_spec", "next_step",
-         "generic"]
+         "merge_review", "conflict", "repair", "failure_origin", "test_run", "test_spec", "next_step", "generic"]
 HEADERS = {"ko": "## 지금 할 일", "en": "## What to do now", "ja": "## 今やること"}
 KOREAN = re.compile("[가-힣]")
 

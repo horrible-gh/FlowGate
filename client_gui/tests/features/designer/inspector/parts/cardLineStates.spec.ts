@@ -61,7 +61,7 @@ describe('the three states of a card line on the documents tab', () => {
     expect(openedWindows()).toEqual([[cardDoc('0011', 'T'), 'edit']])
   })
 
-  it('shows a missing line with its write action, a usual line with neither, and never a blank M or WP line', async () => {
+  it('shows a missing line with its write action and a usual line with neither', async () => {
     await mountFrame(TASK)
     const report = row('report')
     expect(report.attributes('data-empty')).toBe('true')
@@ -78,15 +78,6 @@ describe('the three states of a card line on the documents tab', () => {
     expect(reflection.get('[data-test="inspector-reflection-open"]').attributes('disabled')).toBeDefined()
     expect(reflection.get('[data-test="inspector-reflection-download"]').attributes('disabled')).toBeDefined()
     expect(actions('report')).toEqual([['ai_invoke', 'AI 호출']])
-    frame!.unmount()
-    frame = null
-    const plan = {
-      ...cardNode('gn_wp', 'WP', [cardLine('plan', 'WP', cardDoc('0003', 'WP'), { hasBody: false }), cardLine('deploy', 'M', cardDoc('0004', 'M'), { hasBody: false })]),
-      kind: 'plan',
-    }
-    await mountFrame(plan)
-    // The work plan card shows its plan line only, and never as blank.
-    expect(rows().map((item) => item.attributes('data-blank') ?? 'false')).toEqual(['false'])
   })
 
   it('carries the history count on the history button, with the AI review and rejection split in its hover text', async () => {

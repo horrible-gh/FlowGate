@@ -9,14 +9,13 @@ import { mountAiTab, prepareAiTab } from '@testkit/seed/features/designer/inspec
 import { settle } from '@testkit/time/settle'
 
 describe('SettingsTab procedure fields', () => {
-  it.each(['run', 'test', 'plan'] as const)('a %s card draws its procedure fields only: no run settings, no AI rows and no write', async (kind) => {
+  it.each(['run', 'test'] as const)('a %s card draws its procedure fields only: no run settings, no AI rows and no write', async (kind) => {
     const { wrapper, server } = await mountAiTab({ kind, panel: 'settings' })
     expect(wrapper.get('[data-test="inspector-settings"]').attributes('data-kind')).toBe(kind)
     expect(wrapper.find('[data-test="inspector-run-settings"]').exists()).toBe(false)
     expect(wrapper.find('[data-role]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="settings-instruction"]').exists()).toBe(kind !== 'plan')
+    expect(wrapper.find('[data-test="settings-instruction"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="settings-result-check"]').exists()).toBe(kind === 'test')
-    expect(wrapper.find('[data-test="settings-pre-instruction-switch"]').exists()).toBe(kind === 'plan')
     expect(server.writes()).toHaveLength(0)
   })
 

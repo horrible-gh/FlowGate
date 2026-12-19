@@ -61,7 +61,7 @@ describe('feature public surfaces', () => {
 
 describe('document feature public surface', () => {
   it('has the api file of every area (an extension may add more)', () => {
-    expect(API_AREAS).toEqual(expect.arrayContaining(['check', 'document', 'kindSwitch', 'qa', 'review', 'settings', 'testSpec', 'workPlan']))
+    expect(API_AREAS).toEqual(expect.arrayContaining(['check', 'document', 'kindSwitch', 'qa', 'review', 'settings', 'testSpec']))
   })
 
   it('re-exports every api file, the common error file and the edit session model, nothing else', () => {

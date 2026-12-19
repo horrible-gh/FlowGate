@@ -49,9 +49,3 @@ def run(plan):
 
 def run_replay(plan):
     return run(plan)
-
-
-def work_plan_refresh(doc, actor_user_id):
-    broadcast_event_threadsafe(FlowEvent(event_type=EventType.GROUP_VIEW_REFRESH,
-        payload={"group_id": doc.get("group_id"), "reason": "document_updated"},
-        project=doc["project_id"], group_id=doc.get("group_id"), doc_id=doc["doc_id"], audience=actor_user_id))

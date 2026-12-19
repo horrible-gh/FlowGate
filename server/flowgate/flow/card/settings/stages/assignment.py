@@ -1,6 +1,6 @@
 """Stage assignments of a card run.
 
-A role card (RUN / TEST / PLAN) of an attempt opened while the assignment store is available records, for each stage it
+A role card (RUN / TEST) of an attempt opened while the assignment store is available records, for each stage it
 starts, who works it — one AI, a person, no review, or a wait — once (``(attempt_id, stage, seq)``, first writer wins),
 and every later step reads that record instead of the card settings:
 
@@ -153,8 +153,6 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
     if kind == fields.TEST:
         # the execution AI writes the scenario and runs its cases; the scenario is the result (``test_cycle``)
         return {"instruction_type": None, "result_type": "TS"}
-    if kind == fields.PLAN:
-        return {"instruction_type": None, "result_type": "WP"}
     nt, dt = node.get("node_type"), node.get("doc_type")
     return {"instruction_type": fields.instruction_stage(nt, dt, stored),
             "result_type": fields.result_doc_type(nt, dt, stored, one_stage=False) or run_reads.run_doc_type(nt, dt)}
@@ -916,9 +914,9 @@ def act_instruction_stage(ctx, node: dict, a: dict, issued_to: str, token: dict,
 
 
 def report_line(flow_id: str, node: dict, plan: dict) -> tuple[Optional[dict], Optional[dict]]:
-    """(line, its live document) of the card's result line of the plan's result type (RUN / TEST: the report line,
-    PLAN: the plan line); an invalidated attempt's document counts as none."""
-    slot = {"WP": card_slots.PLAN, "TS": card_slots.SCENARIO}.get(plan.get("result_type"), card_slots.REPORT)
+    """(line, its live document) of the card's result line of the plan's result type (RUN / TEST: the report line);
+    an invalidated attempt's document counts as none."""
+    slot = {"TS": card_slots.SCENARIO}.get(plan.get("result_type"), card_slots.REPORT)
     line = card_lines.line_document(flow_id, node["node_key"], slot, node.get("node_type"), node.get("doc_type"))
     if not line:
         return None, None
@@ -931,8 +929,6 @@ def report_line(flow_id: str, node: dict, plan: dict) -> tuple[Optional[dict], O
 def result_has_body(kind: Optional[str], doc: Optional[dict]) -> bool:
     if not doc:
         return False
-    if kind == fields.PLAN:
-        return run_steps.work_sets(doc) >= 1
     return card_lines.has_body(doc)
 
 

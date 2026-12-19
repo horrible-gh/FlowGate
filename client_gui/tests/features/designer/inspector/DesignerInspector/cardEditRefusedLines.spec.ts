@@ -2,27 +2,23 @@ import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import { DocumentWindows, closeAllDocumentWindows } from '@/features/documentWindow'
-import { closeAllWorkPlanEditWindows } from '@/features/workPlanWindow'
 import type { FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import { mountApp } from '@testkit/mount/mountApp'
-import { apiFake } from '@testkit/network/apiFake'
 import { mountCardFrame, serveCardLinesOnly } from '@testkit/seed/features/designer/inspector/cardLineFixtures'
 import { VIEWER_SENTENCE, grantDeveloper, grantViewer } from '@testkit/seed/features/designer/inspector/features/cardMemo/cardEditRefused'
 import { openedDocumentWindows } from '@testkit/seed/features/designer/inspector/features/memo/memoScreen'
-import { placedCard, placedDoc, placedGraph, placedLine, placedNode, PLACED_FLOW } from '@testkit/seed/features/designer/inspector/placedCards'
-import { planReadAnswer } from '@testkit/seed/features/workPlanWindow/workPlanWindowData'
+import { placedCard, placedDoc, placedGraph, placedLine, placedNode } from '@testkit/seed/features/designer/inspector/placedCards'
 import { resetCapabilities } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
-/** The card kinds whose documents tab draws ✎ (the test card's ✎ is its own button, below; the plan has none). */
+/** The card kinds whose documents tab draws ✎ (the test card's ✎ is its own button, below). */
 const CARDS = ['requirement', 'design D', 'research', 'task', 'custom without a document'].map((name) => placedCard(name))
 const TASK = placedCard('task').node
 
 beforeEach(async () => {
   resetCapabilities()
   closeAllDocumentWindows()
-  closeAllWorkPlanEditWindows()
   serveCardLinesOnly()
   await mountApp(DocumentWindows)
 })
@@ -127,26 +123,6 @@ describe('a viewer: every card edit button is off with the server’s reason (sa
     const dev = await mountFrame(test)
     await waitUntil(() => expect(dev.find('[data-test="test-card-brief-edit"]').exists()).toBe(true))
     expect(brief(dev).attributes('disabled')).toBeUndefined()
-  })
-
-  it('the work plan card: its plan window opens locked with the server’s sentence; a developer’s is not locked for permission', async () => {
-    apiFake.on('GET /api/v1/documents/:doc/work-plan', apiFake.ok(planReadAnswer({ doc_id: placedDoc('0003', 'WP'), group_id: PLACED_FLOW })))
-    const openPlan = async (w: VueWrapper) => {
-      await rows(w)[0]!.get('[data-test="inspector-slot-open"]').trigger('click')
-      await waitUntil(() => expect(onScreen('wp-edit-body')?.getAttribute('data-phase')).toBe('ready'))
-    }
-    grantViewer()
-    const w = await mountFrame(placedCard('work plan').node)
-    await openPlan(w)
-    const lock = onScreen('wp-edit-lock')!
-    expect([lock.getAttribute('data-reason'), lock.textContent?.trim()]).toEqual(['permission', `🔒${VIEWER_SENTENCE.ko}`])
-    w.unmount()
-    closeAllWorkPlanEditWindows()
-    await settle()
-    expect(onScreen('wp-edit-body')).toBeNull()
-    grantDeveloper()
-    await openPlan(await mountFrame(placedCard('work plan').node))
-    expect(onScreen('wp-edit-lock')?.getAttribute('data-reason')).not.toBe('permission')
   })
 })
 

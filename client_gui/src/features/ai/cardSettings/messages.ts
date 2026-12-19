@@ -33,17 +33,6 @@ export default {
       use: '사용',
       omit: '생략',
     },
-    // the WP card: the AI 사전 지시서 작성 switch (a card value; no writer runs from it yet,
-    // and off deletes no Step's 사전 지시서) and the run block's 작업 AI.
-    pre_instruction: {
-      label: 'AI 사전 지시서 작성',
-      hint: '카드에만 저장 · 자동 작성은 아직 연결되지 않음 · 꺼도 단계의 사전 지시서는 지워지지 않음',
-    },
-    plan: {
-      run_ai: '작업 AI',
-      // the 검수 횟수 tooltip of a WP card: a person's WP is reviewed once per submission.
-      review_count_hint: '사람이 쓴 작업 계획은 제출마다 검수 1회 · 1회 이상과 통과할 때까지가 같게 동작',
-    },
     instruction_ai: {
       label: '지시 AI',
       hint: '지시서를 쓰는 AI · 비우면 실행 AI, 그다음 담당 AI가 씁니다',
@@ -168,14 +157,6 @@ export default {
       use: 'Use',
       omit: 'Omit',
     },
-    pre_instruction: {
-      label: 'Write AI pre-instructions',
-      hint: 'Card value · no auto writer yet · off keeps pre-instructions',
-    },
-    plan: {
-      run_ai: 'Work AI',
-      review_count_hint: "A person's work plan is reviewed once per submission",
-    },
     instruction_ai: {
       label: 'Instruction AI',
       hint: 'Writes the instruction · empty: run AI, then assigned AI',
@@ -296,14 +277,6 @@ export default {
       hint: '省略すると文書タブに指示書の行が出ません',
       use: '使用',
       omit: '省略',
-    },
-    pre_instruction: {
-      label: 'AI事前指示書の作成',
-      hint: 'カードにのみ保存 · 自動作成は未接続 · オフでもステップの事前指示書は消えません',
-    },
-    plan: {
-      run_ai: '作業AI',
-      review_count_hint: '人が書いた作業計画は提出ごとにレビュー1回 · 1回以上と合格するまでは同じ動作',
     },
     instruction_ai: {
       label: '指示AI',

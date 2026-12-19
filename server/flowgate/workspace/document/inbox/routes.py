@@ -73,7 +73,7 @@ from flowgate.workspace.document.inbox.routes_common import (  # noqa: F401 - re
     _extract_bearer, _fail, _help_url, _is_valid_doc_type, _LEGACY_DOC_CODE_RE, _LEGACY_DOC_ID_RE,
     _LEGACY_GROUP_ID_RE, _LEGACY_GROUP_SEQ_RE, _maybe_dry_run, _NEW_PERM_DEFAULT, _NEW_PERM_MAP, _normalize_doc_id,
     _normalize_group_name, _permission_for_new, _resolve_group, _resolve_storage_path, _token_scratch_dir, _truthy,
-    document_write_ports, InboxEditRequest, InboxNewRequest, router, validate_doc_path, work_plan_service,
+    document_write_ports, InboxEditRequest, InboxNewRequest, router, validate_doc_path,
 )
 from flowgate.workspace.document.inbox.routes_source import (  # noqa: F401 - re-exported
     _editable_source_path, _editable_source_root, _emit_source_edit_refresh, _group_path_is_deleted, _source_etag,
@@ -748,6 +748,9 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     project = str(project)
     module = str(module)
     doc_type = str(doc_type)
+    if doc_type.upper() == WORK_PLAN_TYPE:
+        return _fail(410, "Work plan (WP) documents are retired and can no longer be created.",
+                     error={"code": "work_plan_retired"})
     try:
         group_name = _normalize_group_name(project, module, str(group_raw))
         prev_doc_id = _normalize_doc_id(group_name, str(prev_doc_raw))
@@ -892,64 +895,8 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     if design_error is not None:
         return design_error
 
-    # ── Step 5.6: work-plan (WP) body interpretation ───────
-    # When doc_type is WP, the body is not prose but the canonical JSON. It calls the
-    # SAME validator as the human path (PUT /documents/{doc_id}/work-plan) — if the two
-    # paths each had their own check, the rules would immediately diverge.
-    # Since inbox only changes the format and reuses the same path as-is (the plan
-    # decision 8), token verification, number issuance, and workflow linking all ride
-    # the flow below unchanged.
-    #
-    # Placement matters. It sits *before* the dry-run branch, so the preview and the
-    # real registration receive the same verdict, and a rejection happens before
-    # numbering/storage, so neither the document number nor the token is consumed
-    #. The title and the linked target take the inbox metadata as
-    # canonical (decision 9); writing title or parent_doc_id into the body trips the
-    # validator's unknown-field rule and gets rejected — silently ignoring it would let
-    # the AI believe the title it wrote was applied.
-    wp_plan: Optional[dict] = None
-    if doc_type.upper() == WORK_PLAN_TYPE:
-        wp_locale = work_plan_service.normalize_locale(
-            token_rec.get("continuation_locale") or request.headers.get("x-locale")
-        )
-        wp_raw = body_for_guards
-        if wp_raw is None:
-            wp_raw = _submission_text(doc_path, content) or ""
-        wp_parsed: object = None
-        try:
-            wp_parsed = json.loads(wp_raw)
-        except (json.JSONDecodeError, ValueError) as exc:
-            return _fail(
-                400,
-                work_plan_service.inbox_not_json_message(wp_raw, exc, wp_locale),
-                help_url=work_plan_service.HELP_TEMPLATE_PATH,
-            )
-        if not isinstance(wp_parsed, dict):
-            return _fail(
-                400,
-                work_plan_service.inbox_not_json_message(wp_raw, None, wp_locale),
-                help_url=work_plan_service.HELP_TEMPLATE_PATH,
-            )
-        try:
-            # a new body has nothing to compare against, so sent card
-            # ids are kept and only missing ones are assigned by the server.
-            wp_plan = work_plan_service.validate(
-                work_plan_service.assign_card_ids(
-                    wp_parsed, None, project_id=project, action="create",
-                ),
-                project_id=project,
-                action="create",
-                allow_pre_instruction_attachments=False,
-            )
-        except work_plan_service.WorkPlanValidationError as exc:
-            return _fail(
-                400,
-                work_plan_service.inbox_error_message(exc, wp_locale),
-                help_url=work_plan_service.HELP_TEMPLATE_PATH,
-            )
-
     # a specification TS (test_contract_version: 2) is validated at submission,
-    # before dry-run and numbering, like the WP body above — a malformed spec never gets a
+    # before dry-run and numbering — a malformed spec never gets a
     # document number. A TS without the marker is a legacy executable TS and is untouched.
     if doc_type.upper() == "TS":
         spec_failure = _spec_ts_submission_failure(
@@ -984,15 +931,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     try:
         body_for_fp = body_for_guards if body_for_guards is not None else _submission_text(doc_path, content)
         fingerprints = _content_fingerprints(body_for_fp)
-        # Work plans are excluded from this guard. the plan DEFERRED decided "we will not
-        # build a path that copies a plan over from another group — the [Copy] on the
-        # source view plus inbox creation stands in for it instead," so putting the same
-        # plan into another group as-is is a **supported use**. Blocking it with the
-        # same body-fingerprint judgment would close the one copy path the design chose.
-        twin = (
-            None if wp_plan is not None
-            else _find_body_twin(fingerprints, exclude_group_id=group["group_id"])
-        )
+        twin = _find_body_twin(fingerprints, exclude_group_id=group["group_id"])
         if twin is not None:
             return _fail(
                 409,
@@ -1212,8 +1151,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
         new_checks.append("dup_body")
     if commit_message_draft is not None:
         new_checks.append("commit_message")
-    if wp_plan is not None:
-        new_checks.append("work_plan_body")
     if normalizations:
         new_checks.append("header_normalized")
     would_register: dict = {
@@ -1263,16 +1200,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
         stored_path.parent.mkdir(parents=True, exist_ok=True)
         if tr2_body is not None:
             pass  # tr2_service.save writes after workflow slot registration.
-        elif wp_plan is not None:
-            # The canonical body is written from the standard form the validator
-            # returned, not the characters that were sent (decision 3-4).
-            # If key order and whitespace wobbled on every save, the diff between
-            # revisions would grow bigger than the value that actually changed. Writes
-            # to a temp file then swaps it in wholesale, so a half-written canonical
-            # body is never left behind.
-            work_plan_service.write_body_atomically(stored_path, wp_plan)
-            # the `doc_path` source in the token scratch is left in
-            # place (see the plain-body branch below).
         else:
             # task 2.2: the canonical body is the single normalized string
             # every guard above already checked — never the pre-normalization
@@ -1301,10 +1228,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
         file_content_for_title = stored_path.read_text(encoding="utf-8")
     except OSError:
         file_content_for_title = content if isinstance(content, str) else ""
-    if wp_plan is not None:
-        wp_title_locale = work_plan_service.resolve_title_locale(creation_locale=wp_locale)
-        extracted_title = work_plan_service.derived_title(wp_plan, wp_title_locale)
-    elif title_override:
+    if title_override:
         extracted_title = title_override
     else:
         extracted_title = _extract_title_from_content(file_content_for_title) or canonical_doc_id
@@ -1336,16 +1260,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     _force_encoding_reason = str(body.get("force_encoding_reason") or "").strip()
     if _force_encoding_reason:
         meta_payload["force_encoding_reason"] = _force_encoding_reason
-    # Authorship-path display (decision 7): the document info panel's
-    # "Authored via: Human / AI" line reads this value. Human-
-    # made and AI-made documents get the same review, but a reviewer must be able to
-    # tell them apart. Also records which run made it.
-    if wp_plan is not None:
-        meta_payload["work_plan"] = {
-            "origin": "ai",
-            "origin_run_id": token_rec.get("ai_run_id"),
-            "title_locale": wp_title_locale,
-        }
     meta_value = json.dumps(meta_payload) if meta_payload else None
     # 081: freeze who authored this document at creation time. token_rec.ai_run_id
     # is only ever set on tokens issued to an AI run (0075) — an unmanned/manual token
@@ -1396,15 +1310,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
                     notify_audience=actor_user_id,
                     asker_provenance={"ai_run_id": _origin_run_id, "actual_provider_name": _origin_provider_name},
                     document_accompanied=True,
-                )
-            if wp_plan is not None:
-                # persist the exact canonical AI-created bytes as r0 only
-                # after the document row and any attached questions are registered.
-                work_plan_service.ensure_revision_snapshot(
-                    created_doc,
-                    stored_path,
-                    created_by=actor_user_id,
-                    revision_no=0,
                 )
         except Exception as exc:
             # storage/DB rollback: q_service validation failures must not leave a half-created
@@ -1645,19 +1550,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
                        f"gate commands {len(spec['gate']['commands'])}"}
         resp_content.update({"doc_type": "TR2", "revision_no": tr2_saved["new_revision"],
                              "body": tr2_saved["body"]})
-    elif wp_plan is not None:
-        # A work plan has neither sections nor lines (decision 10). What an
-        # unmanned worker needs to confirm is not "which section which line landed in"
-        # but whether the quantities and assignments it sent were saved as-is, so it
-        # distinguishes the format by kind and returns a dedicated summary.
-        resp_content["change_summary"] = work_plan_service.change_summary(wp_plan, locale=_locale)
-        resp_content.update({
-            "doc_type": doc_type.upper(),
-            "title": extracted_title,
-            "revision_no": 0,
-            "origin": "ai",
-            "origin_run_id": token_rec.get("ai_run_id"),
-        })
     else:
         resp_content["change_summary"] = _build_change_summary(
             doc_id=canonical_doc_id,
