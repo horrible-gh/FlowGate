@@ -1,10 +1,13 @@
-"""User card run time and count defaults. Partial upserts keep the other saved fields; NULL = the system default."""
+"""User card run time, count and review exhaustion defaults. Partial upserts keep the other saved fields; NULL = the
+system default."""
 from flowgate.infra.db.connection import get_store, now_iso
 
 TABLE = "user_card_run_defaults"
 TIME_COLUMNS = ("time_limit_sec", "verify_run_sec", "ai_judge_run_sec", "code_case_timeout_sec")
 COUNT_COLUMNS = ("verify_max_runs", "restart", "review_count")      # migration 237; review_count 238
-COLUMNS = TIME_COLUMNS + COUNT_COLUMNS
+# migration 242: what follows an exhausted review count on a new work / test card ('continue' | 'stop')
+CHOICE_COLUMNS = ("after_review_exhausted_run", "after_review_exhausted_test")
+COLUMNS = TIME_COLUMNS + COUNT_COLUMNS + CHOICE_COLUMNS
 
 
 def available():
@@ -13,7 +16,7 @@ def available():
 
 def _readable():
     store = get_store()
-    return TIME_COLUMNS + tuple(key for key in COUNT_COLUMNS if store.column_exists(TABLE, key))
+    return TIME_COLUMNS + tuple(key for key in COUNT_COLUMNS + CHOICE_COLUMNS if store.column_exists(TABLE, key))
 
 
 def get(user_id, only=COLUMNS):

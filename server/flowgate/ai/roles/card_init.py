@@ -174,12 +174,15 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp, own_review,
 
 
 def copy_run_times(flow_id, user_id, nodes, own_defaults):
-    """The creator's own run time and count defaults on each new card (source ``default``); a value already stored
-    stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
+    """The creator's own run time and count defaults on each new card (source ``default``), and on a work / test card
+    their own review exhaustion default (``fields.EXHAUSTED_DEFAULT_NAME``) when it is not the kind's system one; a value already
+    stored stays. A restart default outside the creator's repeat choices now is their nearest one (``run_defaults.merged``)."""
     mine = None
     for node in nodes:
-        names = fields.source_fields(fields.card_kind(node.get("node_type"), node.get("doc_type")))
-        if not names:
+        kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
+        names = fields.source_fields(kind)
+        exhausted = fields.EXHAUSTED_DEFAULT_NAME.get(kind)
+        if not names and not exhausted:
             continue
         if mine is None:
             mine = own_defaults(user_id)
@@ -190,6 +193,10 @@ def copy_run_times(flow_id, user_id, nodes, own_defaults):
             if name not in stored:
                 changed = repository.put(flow_id, key, name, mine[fields.default_name(name)], user_id,
                                          source=repository.DEFAULT) or changed
+        # only a value other than the kind's system one is stored: no stored value already runs with that
+        value = mine.get(exhausted) if exhausted else None
+        if value and value != fields.after_exhausted_default(kind) and "after_review_exhausted" not in stored:
+            changed = repository.put(flow_id, key, "after_review_exhausted", value, user_id) or changed
         if changed:
             repository.bump_version(flow_id, key)
 

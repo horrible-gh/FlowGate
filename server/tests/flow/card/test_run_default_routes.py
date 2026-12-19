@@ -12,10 +12,13 @@ def test_new_user_sees_the_system_defaults(client):
     assert response.status_code == 200, response.text
     body = response.json()
     expected = {"time_limit_sec": 14400, "verify_run_sec": 300, "ai_judge_run_sec": 300,
-                "code_case_timeout_sec": 120, "verify_max_runs": 10, "restart": 3, "review_count": 0}
+                "code_case_timeout_sec": 120, "verify_max_runs": 10, "restart": 3, "review_count": 0,
+                "after_review_exhausted_run": "continue", "after_review_exhausted_test": "stop"}
     assert body["values"] == {name: None for name in expected}
     assert body["effective"] == body["system"] == expected
     assert body["choices"]["review_count"] == body["choices"]["restart"]
+    assert body["choices"]["after_review_exhausted_run"] == body["choices"]["after_review_exhausted_test"] == [
+        "continue", "stop"]
     assert "review_count" not in body
     assert body["ranges"]["time_limit_sec"] == [1800, 14400]
 
@@ -28,7 +31,8 @@ def test_patch_changes_only_the_given_fields(client):
     assert response.json()["clamped"] is False
     assert read.json()["values"]["time_limit_sec"] == 3600
     assert read.json()["values"]["verify_run_sec"] is None
-    assert read.json()["effective"] == {**run_defaults.SYSTEM, "review_count": 0, "time_limit_sec": 3600}
+    assert read.json()["effective"] == {**run_defaults.SYSTEM, **run_defaults.EXHAUSTED_SYSTEM, "review_count": 0,
+                                        "time_limit_sec": 3600}
 
 
 @pytest.mark.parametrize("count", [-1, 0, 2])
@@ -131,6 +135,57 @@ def test_created_card_copies_the_creators_effective_counts(client, card_flow, ad
     assert fields["restart"]["value"] == expected
     assert fields["review_count"]["stored"] is True
     assert fields["review_count"]["value"] == expected
+
+
+def test_review_exhaustion_defaults_are_saved_per_card_kind_and_cleared(client):
+    path = "/api/v1/me/card-run-defaults"
+    saved = client.patch(path, json={"after_review_exhausted_run": "stop", "after_review_exhausted_test": "continue"})
+
+    assert saved.status_code == 200, saved.text
+    body = client.get(path).json()
+    assert (body["values"]["after_review_exhausted_run"], body["values"]["after_review_exhausted_test"]) == (
+        "stop", "continue")
+    assert (body["effective"]["after_review_exhausted_run"], body["effective"]["after_review_exhausted_test"]) == (
+        "stop", "continue")
+    assert (body["system"]["after_review_exhausted_run"], body["system"]["after_review_exhausted_test"]) == (
+        "continue", "stop")
+
+    cleared = client.patch(path, json={"after_review_exhausted_test": None}).json()
+    assert cleared["values"]["after_review_exhausted_test"] is None
+    assert cleared["effective"]["after_review_exhausted_test"] == "stop"
+    assert cleared["values"]["after_review_exhausted_run"] == "stop"
+
+
+@pytest.mark.parametrize("body, expected", [
+    ({"after_review_exhausted_run": "pause"}, {"field": "after_review_exhausted_run", "reason": "not_a_choice"}),
+    ({"after_review_exhausted_test": 1}, {"field": "after_review_exhausted_test", "reason": "not_a_string"}),
+    ({"after_review_exhausted": "stop"}, {"field": "after_review_exhausted", "reason": "unknown_field"}),
+])
+def test_a_bad_review_exhaustion_default_is_refused(client, body, expected):
+    response = client.patch("/api/v1/me/card-run-defaults", json=body)
+
+    assert response.status_code == 422, response.text
+    assert expected in response.json()["errors"]
+    values = client.get("/api/v1/me/card-run-defaults").json()["values"]
+    assert values["after_review_exhausted_run"] is None and values["after_review_exhausted_test"] is None
+
+
+def test_a_new_card_takes_its_creators_review_exhaustion_default_and_a_test_card_stops_without_one(
+        client, card_flow, admin_user):
+    defaults = "/api/v1/me/card-run-defaults"
+    work = flow_graph.save_draft(card_flow, admin_user, [flow_graph.card("plain")])["keys"]["plain"]
+    plain = client.get(f"/api/v1/flows/{card_flow['group_id']}/nodes/{work}/settings").json()["fields"]
+    # no own default: nothing is stored and the kind's own default stands
+    assert (plain["after_review_exhausted"]["value"], plain["after_review_exhausted"]["stored"]) == ("continue", False)
+
+    assert client.patch(defaults, json={"after_review_exhausted_run": "stop"}).status_code == 200
+    key = flow_graph.save_draft(card_flow, admin_user, [flow_graph.kept(flow_graph.card("plain"), work),
+                                                        flow_graph.card("mine")])["keys"]["mine"]
+    mine = client.get(f"/api/v1/flows/{card_flow['group_id']}/nodes/{key}/settings").json()["fields"]
+    assert (mine["after_review_exhausted"]["value"], mine["after_review_exhausted"]["stored"]) == ("stop", True)
+    assert mine["after_review_exhausted"]["default"] == "continue"
+    again = client.get(f"/api/v1/flows/{card_flow['group_id']}/nodes/{work}/settings").json()["fields"]
+    assert again["after_review_exhausted"]["value"] == "continue"            # an existing card keeps its own
 
 
 def test_null_clears_a_saved_default(client):

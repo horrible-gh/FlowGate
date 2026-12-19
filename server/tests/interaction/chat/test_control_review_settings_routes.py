@@ -40,8 +40,10 @@ def test_the_roles_api_offers_the_review_ai_choices_on_a_work_a_test_and_a_plan_
         "review_basis": "last", "after_review_exhausted": None}
 
 
-@pytest.mark.parametrize("doc_type", ["TS", "T"])
-def test_the_review_ai_choices_are_read_and_saved_through_the_roles_api(worker_client, flow_id, root_doc, doc_type):
+# a test card stops on an exhausted review count by default, a work card goes on (F198)
+@pytest.mark.parametrize("doc_type, default, other", [("TS", "stop", "continue"), ("T", "continue", "stop")])
+def test_the_review_ai_choices_are_read_and_saved_through_the_roles_api(worker_client, flow_id, root_doc, doc_type,
+                                                                        default, other):
     from flowgate.interaction.chat.control import card_role_store
 
     key = place(worker_client, flow_id, doc_type)
@@ -51,18 +53,18 @@ def test_the_review_ai_choices_are_read_and_saved_through_the_roles_api(worker_c
     assert set(REVIEW) <= set(body["applicable_settings"]), body["applicable_settings"]
     assert body["settings"]["review_basis"] == {"value": "type", "stored": False, "default": "type",
                                                 "choices": ["type", "last"]}
-    assert body["settings"]["after_review_exhausted"] == {"value": "continue", "stored": False, "default": "continue",
+    assert body["settings"]["after_review_exhausted"] == {"value": default, "stored": False, "default": default,
                                                           "choices": ["continue", "stop"]}
 
     changed = worker_client.patch(roles_url(flow_id, key), json={
-        "settings": {"review_basis": "last", "after_review_exhausted": "stop"},
+        "settings": {"review_basis": "last", "after_review_exhausted": other},
         "expected_settings_version": body["settings_version"]})
 
     assert changed.status_code == 200, changed.text
     assert sorted(changed.json()["changed_settings"]) == sorted(REVIEW)
     again = worker_client.get(roles_url(flow_id, key)).json()["settings"]
     assert (again["review_basis"]["value"], again["review_basis"]["stored"]) == ("last", True)
-    assert (again["after_review_exhausted"]["value"], again["after_review_exhausted"]["stored"]) == ("stop", True)
+    assert (again["after_review_exhausted"]["value"], again["after_review_exhausted"]["stored"]) == (other, True)
     assert sorted(row["field"] for row in card_role_store.setting_audit_rows(flow_id, key)) == sorted(REVIEW)
 
     back = worker_client.patch(roles_url(flow_id, key), json={
@@ -72,7 +74,7 @@ def test_the_review_ai_choices_are_read_and_saved_through_the_roles_api(worker_c
     assert back.status_code == 200, back.text
     restored = worker_client.get(roles_url(flow_id, key)).json()["settings"]
     assert (restored["review_basis"]["value"], restored["review_basis"]["stored"]) == ("type", False)
-    assert (restored["after_review_exhausted"]["value"], restored["after_review_exhausted"]["stored"]) == ("continue", False)
+    assert (restored["after_review_exhausted"]["value"], restored["after_review_exhausted"]["stored"]) == (default, False)
 
 
 @pytest.mark.parametrize("settings, reason", [

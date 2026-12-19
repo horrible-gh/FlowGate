@@ -63,7 +63,7 @@ How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``
   the v0.1 document review loop (review count, review basis, rework by the run AI); every review hop
   is told the review basis (``review_basis_note``);
 - a passed review or no review approves the result. Review count exhaustion alone follows
-  ``after_review_exhausted`` (continue by default, stop optionally). Failures, holds and human
+  ``after_review_exhausted`` (continue by default, stop optionally; a test card stops by default). Failures, holds and human
   revision waits never qualify for exhaustion approval. A stored ``after_review`` value is not a field any more, so nothing reads it
   (migration 147 deletes the rows).
 
@@ -185,6 +185,11 @@ _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
 _TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
 _REVIEW_BASIS = Field("review_basis", CHOICE, "type", tuple(REVIEW_CRITERIA))
 _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continue", "stop"))
+# a test card stops on an exhausted review count unless set otherwise (F198): it waits for a rerun or a person's ✓
+_AFTER_EXHAUSTED_TEST = Field(_AFTER_EXHAUSTED.name, CHOICE, "stop", _AFTER_EXHAUSTED.choices)
+# The creator's own default (``run_defaults``) a new card of the kind copies into ``after_review_exhausted``; a plan
+# card copies none and keeps the field default.
+EXHAUSTED_DEFAULT_NAME = {RUN: "after_review_exhausted_run", TEST: "after_review_exhausted_test"}
 # (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = 10 runs and
 # the runner's default time (``verify_limits.resolve_verify_limits``, a card made before the copy); the system default is 300 seconds.
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
@@ -245,8 +250,8 @@ _FIELDS = {
     TEST: (
         # the roles and numbers of a work card: its execution AI runs the cases itself (``test_cycle``)
         # and its review AI ⚙: the review basis and what follows an exhausted review count, as a work card's
-        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS, _AFTER_EXHAUSTED,
-        VERIFY_RUN_SEC,
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _RESTART, _REVIEW_AI, _REVIEW_COUNT, _TIME_LIMIT, _REVIEW_BASIS,
+        _AFTER_EXHAUSTED_TEST, VERIFY_RUN_SEC,
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
         Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
@@ -312,6 +317,12 @@ def time_fields(kind: Optional[str]) -> tuple:
 def source_fields(kind: Optional[str]) -> tuple:
     """The time fields and run counts of a card kind: copied from the creator's own defaults, each with a source."""
     return time_fields(kind) + tuple(f.name for f in fields_of(kind) if f.name in COUNT_FIELDS)
+
+
+def after_exhausted_default(kind: Optional[str]) -> str:
+    """What follows an exhausted review count on a card of ``kind`` that stores no value of its own."""
+    field = field_of(kind, _AFTER_EXHAUSTED.name)
+    return field.default if field else _AFTER_EXHAUSTED.default
 
 
 def field_of(kind: Optional[str], name: str) -> Optional[Field]:

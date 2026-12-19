@@ -80,14 +80,16 @@ def test_view_shows_stored_values_and_defaults_in_order():
     assert shown["verify_run_sec"]["value"] is None
 
 
-@pytest.mark.parametrize("kind", ["run", "test", "plan"])
-def test_review_ai_settings_of_a_work_card_a_test_card_and_a_plan_card_are_the_same(kind):
+# the same choices; only the default differs: a test card stops on an exhausted review count (F198)
+@pytest.mark.parametrize("kind, default", [("run", "continue"), ("test", "stop"), ("plan", "continue")])
+def test_review_ai_settings_of_a_work_card_a_test_card_and_a_plan_card_are_the_same(kind, default):
     names = [f.name for f in fields.fields_of(kind)]
     assert names.index("review_basis") + 1 == names.index("after_review_exhausted")
     shown = fields.view(kind, {}, (0, 1))
     assert shown["review_basis"] == {"value": "type", "stored": False, "default": "type", "choices": ["type", "last"]}
-    assert shown["after_review_exhausted"] == {"value": "continue", "stored": False, "default": "continue",
+    assert shown["after_review_exhausted"] == {"value": default, "stored": False, "default": default,
                                                "choices": ["continue", "stop"]}
+    assert fields.after_exhausted_default(kind) == default
     assert check("after_review_exhausted", "stop", kind=kind) == "stop"
     assert check("review_basis", "last", kind=kind) == "last"
     with pytest.raises(fields.InvalidValue):
