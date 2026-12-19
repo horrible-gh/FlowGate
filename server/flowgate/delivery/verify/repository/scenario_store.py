@@ -1,4 +1,5 @@
-"""Test card scenarios (migration 243): scenarios, cases, definition history, runs, evidence, reviews, approvals.
+"""Test card scenarios (migrations 243, 244): scenarios, cases, definition history, runs, evidence, reviews, approvals
+and the requests kept for their idempotency keys.
 
 One scenario per test card (``flow_id``, ``node_key``) and per anchor document. A case's label is unique in its
 scenario, removed cases included. Changing a definition field raises the case's ``definition_version`` and stores
@@ -13,6 +14,7 @@ JSON columns (``migrated_from``, ``source_revision``, ``basis_detail``, ``legacy
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from typing import Any, Iterable, Optional
 
@@ -52,7 +54,8 @@ class DuplicateKey(ValueError):
 
 
 def _new_id(prefix: str) -> str:
-    return prefix + uuid.uuid4().hex
+    """Ids grow with time, so rows stored in the same second (``started_at`` / ``created_at``) keep their order."""
+    return prefix + f"{time.time_ns():016x}" + uuid.uuid4().hex[:16]
 
 
 def _dump(value: Any) -> Optional[str]:
@@ -125,14 +128,19 @@ def _definition(definition: dict) -> dict:
 
 # ── scenarios ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def new_scenario_id() -> str:
+    return _new_id("tsn_")
+
+
 def insert_scenario(*, flow_id: str, node_key: str, anchor_doc_id: str, created_via: str, title: str = "",
-                    migrated_from: Any = None) -> tuple[dict, bool]:
+                    migrated_from: Any = None, scenario_id: Optional[str] = None) -> tuple[dict, bool]:
     """Store the card's scenario unless it has one. ``(row, True)`` when this call stored it, ``(the card's
-    scenario, False)`` otherwise. :class:`DuplicateKey` when the anchor document already anchors another card."""
+    scenario, False)`` otherwise. :class:`DuplicateKey` when the anchor document already anchors another card.
+    ``scenario_id``: the id to store (``new_scenario_id``), when the caller names it before the row exists."""
     _choice(created_via, CREATED_VIA, "created_via")
     now = now_iso()
     row = {
-        "scenario_id": _new_id("tsn_"), "flow_id": flow_id, "node_key": node_key, "anchor_doc_id": anchor_doc_id,
+        "scenario_id": scenario_id or new_scenario_id(), "flow_id": flow_id, "node_key": node_key, "anchor_doc_id": anchor_doc_id,
         "title": title or "", "created_via": created_via, "change_seq": 0, "approved_snapshot_id": None,
         "migrated_from": _dump(migrated_from), "created_at": now, "updated_at": now,
     }
@@ -294,11 +302,12 @@ def list_case_versions(case_id: str) -> list[dict]:
 # ── runs ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def insert_run(case_id: str, *, definition_version: int, actor_kind: str, actor_name: Optional[str] = None,
-               state: str = "running", attempt_id: Optional[str] = None, idempotency_key: Optional[str] = None,
-               engine_job_id: Optional[str] = None, legacy_record: Any = None, started_at: Optional[str] = None,
+               actor_ref: Optional[str] = None, state: str = "running", attempt_id: Optional[str] = None,
+               idempotency_key: Optional[str] = None, engine_job_id: Optional[str] = None, legacy_record: Any = None, started_at: Optional[str] = None,
                **result) -> tuple[dict, bool]:
     """One run of a case. ``(row, True)`` when stored, ``(the run stored with the same idempotency key, False)``
-    when the key was used before. ``result``: the end fields of a run stored already ended (migration)."""
+    when the key was used before. ``actor_ref``: who started it (the card token id, the person's user id). ``result``:
+    the end fields of a run stored already ended (migration)."""
     _choice(actor_kind, ACTOR_KINDS, "actor_kind")
     _choice(state, RUN_STATES, "state")
     unknown = set(result) - set(_RUN_RESULT_FIELDS)
@@ -309,7 +318,7 @@ def insert_run(case_id: str, *, definition_version: int, actor_kind: str, actor_
         raise ValueError(f"no case {case_id}")
     row = {"exec_id": _new_id("tcx_"), "case_id": case_id, "scenario_id": case["scenario_id"],
            "definition_version": int(definition_version), "attempt_id": attempt_id, "actor_kind": actor_kind,
-           "actor_name": actor_name, "state": state, "engine_job_id": engine_job_id,
+           "actor_name": actor_name, "actor_ref": actor_ref, "state": state, "engine_job_id": engine_job_id,
            "legacy_record": _dump(legacy_record), "idempotency_key": idempotency_key,
            "started_at": started_at or now_iso()}
     row.update({key: result.get(key) for key in _RUN_RESULT_FIELDS})
@@ -420,10 +429,18 @@ def list_case_evidence(case_id: str) -> list[dict]:
                 [case_id])
 
 
-def find_run_evidence(exec_id: str, content_sha256: str) -> Optional[dict]:
-    """The active evidence of one run with these bytes, if any."""
-    return _one("SELECT * FROM test_case_evidence WHERE exec_id = ? AND content_sha256 = ? AND state = 'active' "
-                "ORDER BY created_at ASC, evidence_id ASC", [exec_id, content_sha256])
+def find_run_evidence(exec_id: str, content_sha256: str, *, kind: str, created_by_kind: str) -> Optional[dict]:
+    """The active evidence of one run with these bytes, of this kind and from this kind of author, if any (the same
+    bytes as another kind's file or another author's are their own evidence)."""
+    return _one("SELECT * FROM test_case_evidence WHERE exec_id = ? AND content_sha256 = ? AND kind = ? "
+                "AND created_by_kind = ? AND state = 'active' ORDER BY created_at ASC, evidence_id ASC",
+                [exec_id, content_sha256, kind, created_by_kind])
+
+
+def list_attachment_evidence(attachment_id: int) -> list[dict]:
+    """The evidence rows kept in one attachment file."""
+    return _all("SELECT * FROM test_case_evidence WHERE attachment_id = ? ORDER BY created_at ASC, evidence_id ASC",
+                [int(attachment_id)])
 
 
 def set_evidence_state(evidence_id: str, from_states: Iterable[str], to_state: str) -> Optional[dict]:
@@ -436,6 +453,51 @@ def set_evidence_state(evidence_id: str, from_states: Iterable[str], to_state: s
         f"UPDATE test_case_evidence SET state = ? WHERE evidence_id = ? "
         f"AND state IN ({', '.join('?' for _ in allowed)})", [to_state, evidence_id, *allowed])
     return get_evidence(evidence_id) if affected else None
+
+
+def set_attachment_evidence_state(attachment_id: int, from_states: Iterable[str], to_state: str) -> list[dict]:
+    """Compare-and-set the state of every evidence row of one attachment file; the rows that moved."""
+    _choice(to_state, EVIDENCE_STATES, "state")
+    moved = []
+    for row in list_attachment_evidence(attachment_id):
+        changed = set_evidence_state(row["evidence_id"], from_states, to_state)
+        if changed is not None:
+            moved.append(changed)
+    return moved
+
+
+# ── retried requests (migration 244) ───────────────────────────────────────────────────────────────────────────────
+
+REQUEST_OPERATIONS = ("cases", "runs", "result", "evidence")
+
+
+def get_request(scenario_id: str, operation: str, idempotency_key: str) -> Optional[dict]:
+    row = get_store()._fetch_one(
+        "SELECT * FROM test_scenario_requests WHERE scenario_id = ? AND operation = ? AND idempotency_key = ?",
+        [scenario_id, operation, idempotency_key])
+    if row is None:
+        return None
+    row = dict(row)
+    row["result"] = json.loads(row["result"]) if row.get("result") else None
+    return row
+
+
+def insert_request(scenario_id: str, operation: str, idempotency_key: str, *, request_sha256: str,
+                   result: Any) -> tuple[dict, bool]:
+    """Keep what a keyed request stored. ``(row, True)`` when this call kept it, ``(the row kept with the same key,
+    False)`` when a concurrent call with the key came first."""
+    _choice(operation, REQUEST_OPERATIONS, "operation")
+    row = {"scenario_id": scenario_id, "operation": operation, "idempotency_key": idempotency_key,
+           "request_sha256": request_sha256, "result": _dump(result), "created_at": now_iso()}
+    store = get_store()
+    with store.transaction():
+        if _insert("test_scenario_requests", row, "fg_tsr_ins"):
+            return get_request(scenario_id, operation, idempotency_key), True
+        existing = _current_one("SELECT scenario_id FROM test_scenario_requests WHERE scenario_id = ? "
+                                "AND operation = ? AND idempotency_key = ?", [scenario_id, operation, idempotency_key])
+    if existing is None:
+        raise DuplicateKey(f"request {operation}/{idempotency_key} clashed without a stored request")
+    return get_request(scenario_id, operation, idempotency_key), False
 
 
 # ── reviews ────────────────────────────────────────────────────────────────────────────────────────────────────────

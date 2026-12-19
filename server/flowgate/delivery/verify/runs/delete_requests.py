@@ -92,9 +92,11 @@ def require_permission(user: Optional[dict], permission: str, project_id: Option
 
 
 def _emit(row: Optional[dict]) -> None:
-    """Invalidation signal for screens (never an authoritative payload)."""
+    """Invalidation signal for screens (never an authoritative payload), sent after every status change; a test
+    scenario's evidence row follows its request here (``_settle``)."""
     if not row:
         return
+    _settle(row)
     try:
         from flowgate.delivery.gate.merge import review as git_service
 
@@ -105,6 +107,51 @@ def _emit(row: Optional[dict]) -> None:
         })
     except Exception:
         logger.debug("evidence delete request event failed", exc_info=True)
+
+
+def _settle(row: dict) -> None:
+    """A test scenario evidence file whose request ended without deleting it (rejected, expired, skipped, failed)
+    is ``active`` again. A file that is gone was already marked ``deleted`` by the attachment delete
+    (``attachments.flow.remove``)."""
+    if row.get("status") in db.OPEN_STATUSES or row.get("status") == db.STATUS_DELETED:
+        return
+    try:
+        from flowgate.delivery.verify.repository import scenario_store
+        scenario = scenario_store.get_scenario_by_anchor(row.get("ts_doc_id") or "")
+        if scenario is None:
+            return
+        attachment = evidence.flow_file(row.get("group_id"), str(row.get("evidence_key") or ""))
+        if attachment is None or attachment.get("content_sha256") != row.get("content_sha256"):
+            return
+        if scenario_store.set_attachment_evidence_state(attachment["id"], ("delete_requested",), "active"):
+            scenario_store.bump_change_seq(scenario["scenario_id"])
+    except Exception:  # noqa: BLE001 -- the request's own status stays right; the evidence row is shown as asked
+        logger.warning("scenario evidence state not settled for %s", row.get("request_id"), exc_info=True)
+
+
+def ask_for_scenario_evidence(doc: dict, key: str, attachment: dict, *, requested_by: Optional[str],
+                              card_name: Optional[str], case_label: Optional[str], kind: Optional[str],
+                              retention_days: int) -> dict:
+    """A person's request to delete one evidence file of a test scenario: the same pending request a chat AI's is
+    (one per file and bytes, decided by a person, ``decide``), named by the scenario's anchor document (``ts_doc_id``)
+    and the file's attachment key. A file already waiting for a decision gives back that request."""
+    now = now_iso()
+    existing = db.find_pending(doc["doc_id"], key, attachment.get("content_sha256"))
+    if existing is not None and str(existing.get("expires_at") or "") <= now:
+        _expire(existing, now)
+        existing = None
+    if existing is not None:
+        return public(existing)
+    expires_at = (datetime.now(_JST) + timedelta(days=int(retention_days))).isoformat(timespec="seconds")
+    stored, created = db.create_pending(
+        request_id=f"{ID_PREFIX}{uuid.uuid4().hex[:24]}", project_id=doc.get("project_id"),
+        group_id=doc.get("group_id"), source_doc_id=doc["doc_id"], requested_by=requested_by, ts_doc_id=doc["doc_id"],
+        card_name=card_name, case_id=case_label, kind=kind, evidence_key=key, filename=attachment.get("filename"),
+        size=attachment.get("size"), content_type=attachment.get("content_type"),
+        content_sha256=attachment.get("content_sha256"), expires_at=expires_at)
+    if created:
+        _emit(stored)
+    return public(stored)
 
 
 # ── rows as the screen reads them ───────────────────────────────────────────

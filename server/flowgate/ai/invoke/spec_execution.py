@@ -666,8 +666,9 @@ def _case_timeout(case: dict | None, active) -> int:
 class ExistingRunnerAdapter:
     @staticmethod
     def run_pytest(nodeid: str, root: Path, scratch: Path, active,
-                   case: dict | None = None) -> tuple[str, str, int | None, str, int]:
-        """One pytest node in the run root, through the command queue (test card line).
+                   case: dict | None = None, cwd: Path | None = None) -> tuple[str, str, int | None, str, int]:
+        """One pytest node in the run root (or in ``cwd``, a checked folder inside it, with ``nodeid`` relative to
+        it), through the command queue (test card line).
 
         Process ownership, timeout, cancel and output tails are the queue's controller's
         (the layer TR Self-check and Chat use); the command, its environment and what the
@@ -685,7 +686,7 @@ class ExistingRunnerAdapter:
         argv = [_python(env), "-m", "pytest", nodeid, "-q", "-p", "no:cacheprovider",
                 "--junitxml=" + str(junit_path)]
         timeout = _case_timeout(case, active)
-        outcome = _queued_case(argv, root, command_requests.env_ref(
+        outcome = _queued_case(argv, cwd or root, command_requests.env_ref(
             "testrun", port=port, scratch=str(scratch), root=str(root), command=None), timeout, active)
         reason = _not_run(outcome)
         if reason is not None:

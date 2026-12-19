@@ -59,6 +59,8 @@ REASON_BASIS_MISSING = "basis_missing"
 REASON_BASIS_REPLACED = "basis_replaced"
 REASON_BASIS_OUTDATED = "basis_version_outdated"
 REASON_TS_REVISION = "ts_revision_changed"
+# A test card scenario judges a case run by the case's definition version instead of the TS revision.
+REASON_DEFINITION = "case_definition_changed"
 REASON_SOURCE = "source_changed"
 REASON_MANIFEST = "manifest_changed"
 REASON_BUNDLE_POLICY = "bundle_policy_changed"
@@ -362,16 +364,21 @@ def case_missing_assets(case: dict, missing: set[str]) -> list[str]:
 
 
 def _identity(doc: dict, *, policy: str, fingerprint: str, manifest: list[dict]) -> dict:
-    return {
+    """A scenario case (``case_doc``) is identified by its definition version, a TS by its revision."""
+    identity = {
         "basis_version": BASIS_VERSION,
         "ts_document_id": doc["doc_id"],
-        "ts_revision_no": doc.get("revision_no") or 0,
         "source": {"kind": SOURCE_KIND, "exclusion_policy_version": policy,
                    "content_fingerprint": fingerprint},
         "test_assets": {"policy_version": ASSET_POLICY_VERSION,
                         "manifest_hash": canonical_hash(manifest), "asset_count": len(manifest)},
         "execution_profile": {"runner_generation": RUNNER_GENERATION},
     }
+    if doc.get("case_definition") is not None:
+        identity["case_definition"] = doc["case_definition"]
+    else:
+        identity["ts_revision_no"] = doc.get("revision_no") or 0
+    return identity
 
 
 def _group_of(doc: dict) -> tuple[str, str]:
@@ -440,6 +447,109 @@ def resolve(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | 
                       "source_dirty": live["source_dirty"]}}
 
 
+# ── scenario cases: one Basis per case run ─────────────────────────────────────────────────────────────────────────
+
+def case_doc(doc: dict, case_id: str, definition_version: int) -> dict:
+    """The anchor document of a scenario, seen as one case at one definition version (``_identity``)."""
+    return {**doc, "case_definition": {"case_id": case_id, "definition_version": int(definition_version)}}
+
+
+def case_basis(doc: dict, run_basis: dict, case: dict) -> dict:
+    """One case's Basis out of an engine run's Basis: the bytes the run measured, the case's own test assets and
+    its definition (``case["definition"]``: ``{case_id, definition_version}``), so another case's change never
+    makes it stale."""
+    hashes = {item["path"]: item.get("content_hash") for item in run_basis.get("manifest") or []}
+    manifest = [{"path": path, "content_hash": hashes.get(path) if asset_kind(path) else None, "role": role,
+                 "kind": asset_kind(path)} for path, role in sorted(_roles([case]).items())]
+    source = run_basis.get("source") or {}
+    identity = _identity({**doc, "case_definition": case["definition"]},
+                         policy=source.get("exclusion_policy_version"),
+                         fingerprint=source.get("content_fingerprint"), manifest=manifest)
+    return {"basis_id": canonical_hash(identity), **identity, "binding": dict(run_basis.get("binding") or {}),
+            "manifest": manifest}
+
+
+def case_live(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | None = None) -> dict:
+    """``{case["definition"]["case_id"]: live Basis}`` of several scenario cases from one measurement of the
+    source (``resolve`` per case would measure it once per case). Raises as ``resolve``."""
+    try:
+        root = source if source is not None else worktree(doc)
+    except source_fingerprint.SourceFingerprintError as exc:
+        raise BasisUnverifiable(exc.code) from exc
+    if memo:
+        live = source_fingerprint.memo_lookup(root)
+        if live is None:
+            raise SourceNotMeasured(REASON_NOT_MEASURED)
+    else:
+        try:
+            live = source_fingerprint.measure(root)
+        except source_fingerprint.SourceFingerprintError as exc:
+            raise BasisUnverifiable(exc.code) from exc
+    out = {}
+    for case in cases:
+        manifest = _manifest(_roles([case]), live["hashes"])
+        identity = _identity({**doc, "case_definition": case["definition"]},
+                             policy=live["exclusion_policy_version"], fingerprint=live["content_fingerprint"],
+                             manifest=manifest)
+        out[case["definition"]["case_id"]] = {
+            "basis_id": canonical_hash(identity), **identity, "manifest": manifest,
+            "probe": {"source_revision": live["source_revision"], "source_dirty": live["source_dirty"]}}
+    return out
+
+
+def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool = False) -> dict:
+    """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge``."""
+    def every(state: dict) -> dict:
+        return {case["definition"]["case_id"]: state for case in cases}
+    if not doc:
+        return every({"live": None, "state": UNVERIFIABLE, "no_worktree": False,
+                      "reasons": [REASON_UNMEASURABLE + ":ts_missing"]})
+    try:
+        lives = case_live(doc, cases, memo=memo)
+    except SourceNotMeasured:
+        return every({"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED], "no_worktree": False})
+    except BasisUnverifiable as exc:
+        return every({"live": None, "state": UNVERIFIABLE, "reasons": [str(exc)],
+                      "no_worktree": exc.code == NO_WORKTREE})
+    except Exception as exc:  # noqa: BLE001 -- a source that cannot be judged is unverifiable
+        reason = REASON_UNMEASURABLE + ":" + (
+            (str(exc).split(":", 1)[0] if isinstance(exc, (ValueError, TypeError)) else "") or type(exc).__name__)
+        return every({"live": None, "state": UNVERIFIABLE, "reasons": [reason], "no_worktree": False})
+    return {key: {"live": live, "state": None, "reasons": [], "no_worktree": False} for key, live in lives.items()}
+
+
+def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
+                 source_root=None) -> dict:
+    """``judge`` of one case run's Basis. A run made in its card attempt's own tree is judged against that tree
+    (``source_root(token)``) while the Group worktree is still the one it started from (``run_live_state``'s rule,
+    per case)."""
+    judged = judge(stored, state)
+    binding = (stored or {}).get("binding") or {}
+    live_id = (state.get("live") or {}).get("basis_id")
+    token_id = binding.get("execution_token_id")
+    if (judged["state"] == VALID or not token_id or not doc or not live_id
+            or live_id != binding.get("group_case_basis_id")):
+        return judged
+    try:
+        from flowgate.account.identity.repository import tokens
+        token = tokens.get_by_id(token_id)
+        if (not token or token.get("doc_ref") != doc["doc_id"] or token.get("group_id") != doc.get("group_id")
+                or binding.get("group_id") != doc.get("group_id")):
+            raise ValueError("execution_token_binding_changed")
+        root = source_root(token) if source_root else None
+        if root is None:
+            raise ValueError("execution_source_missing")
+        live = case_live(doc, [case], memo=memo, source=root)[case["definition"]["case_id"]]
+        return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
+    except SourceNotMeasured:
+        return judge(stored, {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],
+                              "no_worktree": False})
+    except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed
+        return judge(stored, {"live": None, "state": UNVERIFIABLE,
+                              "reasons": [REASON_UNMEASURABLE + ":execution_source_unavailable"],
+                              "no_worktree": False})
+
+
 def outdated(basis: dict | None) -> bool:
     """A v1 (HEAD tree) or v2 (Source Bundle) Basis can no longer be judged valid."""
     return bool(basis) and (basis.get("basis_version") != BASIS_VERSION or
@@ -459,7 +569,10 @@ def _judged(state: str, reasons: list[str], basis: dict | None, live: dict | Non
 
 def _stale_reasons(stored: dict, live: dict) -> list[str]:
     reasons = []
-    if stored.get("ts_revision_no") != live.get("ts_revision_no"):
+    if "case_definition" in stored or "case_definition" in live:
+        if stored.get("case_definition") != live.get("case_definition"):
+            reasons.append(REASON_DEFINITION)
+    elif stored.get("ts_revision_no") != live.get("ts_revision_no"):
         reasons.append(REASON_TS_REVISION)
     source, live_source = stored.get("source") or {}, live.get("source") or {}
     if source.get("content_fingerprint") != live_source.get("content_fingerprint"):
