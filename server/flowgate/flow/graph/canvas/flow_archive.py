@@ -25,6 +25,10 @@ archive record changes only its mark, as before.
 
 Only one transition at a time: an archive request while a restore is under way (or the other way round) is refused
 with 409 ``archive_in_progress``; a second request of the same kind drives the same job. Documents are never touched.
+
+The folder cleanup of a Flow archived before its source was cleaned up (``archived_flow_folders.clean``) runs the same
+preserve job in an archive transition marked ``cleanup``: the Flow stays archived throughout and whatever the job's
+outcome (a failed preserve deletes nothing and takes no mark back).
 """
 from __future__ import annotations
 
@@ -113,12 +117,21 @@ def _all_statuses() -> tuple:
     return job_db.WAITING_STATUSES + job_db.EXECUTING_STATUSES + job_db.TERMINAL_STATUSES + ("recovery_required",)
 
 
-def _begin(flow_id: str, op: str, actor: str) -> None:
+def _begin(flow_id: str, op: str, actor: str, *, cleanup: bool = False) -> None:
     """In the Flow guard: the transition, written with the mark (or before the restore). The jobs of its kind that
-    already ended are not its own; one still waiting is (the request joins it)."""
+    already ended are not its own; one still waiting is (the request joins it). ``cleanup`` is the archive preserve of
+    a Flow that is already archived (``archived_flow_folders``): its mark is never taken back, whatever the outcome."""
     _store, _publish, job_db = _jobs()
     prior = [row["job_id"] for row in job_db.jobs_of_group(flow_id, _kind(op), job_db.TERMINAL_STATUSES)]
-    _save_transition({"flow_id": flow_id, "op": op, "actor": actor, "since": now_iso(), "prior": prior}, actor)
+    marker = {"flow_id": flow_id, "op": op, "actor": actor, "since": now_iso(), "prior": prior}
+    if cleanup:
+        marker["cleanup"] = True
+    _save_transition(marker, actor)
+
+
+def _is_cleanup(marker: Optional[dict]) -> bool:
+    """The transition is the folder cleanup of an already archived Flow (an archive op that keeps the mark)."""
+    return bool(marker and marker.get("op") == ARCHIVE and marker.get("cleanup"))
 
 
 def _outcome(flow_id: str, marker: dict) -> tuple[str, Optional[dict]]:
@@ -152,9 +165,10 @@ def _conclude(flow_id: str, seen: dict, state: str, job: Optional[dict]) -> Opti
     group = canvas_service.load_flow(flow_id)
     actor = marker.get("actor") or (job or {}).get("requested_by") or ""
     if marker["op"] == ARCHIVE:
+        cleanup = _is_cleanup(marker)          # an archived Flow's folder cleanup: the mark stays as it is
         if state == "succeeded":
             db_settings.delete(_key(flow_id))
-            if group.get("archived_at") is not None:
+            if group.get("archived_at") is not None and not cleanup:
                 _publish(group, True, actor)
             return None
         if job is not None and _archive_moved_work(flow_id):
@@ -166,7 +180,8 @@ def _conclude(flow_id: str, seen: dict, state: str, job: Optional[dict]) -> Opti
                          flow_id, error)
             return marker
         db_settings.delete(_key(flow_id))
-        groups.set_archive(flow_id, False, actor)
+        if not cleanup:
+            groups.set_archive(flow_id, False, actor)
         return None
     db_settings.delete(_key(flow_id))
     if state == "succeeded" and groups.set_archive(flow_id, False, actor):
@@ -224,8 +239,10 @@ def _in_progress(flow_id: str, marker: dict) -> GraphApiError:
 
 def _view(group: dict) -> dict:
     marker = _transition(group["group_id"])
-    # An archive under way is not an archive yet (its preserve has not finished).
-    archived = group.get("archived_at") is not None and not (marker and marker["op"] == ARCHIVE)
+    # An archive under way is not an archive yet (its preserve has not finished); the folder cleanup of an archived
+    # Flow is (it stays archived throughout).
+    archived = (group.get("archived_at") is not None
+                and not (marker and marker["op"] == ARCHIVE and not _is_cleanup(marker)))
     eligibility = archive_eligibility(group["group_id"])
     if marker is not None:
         eligibility.update(eligible=False, reason="archive_in_progress")
