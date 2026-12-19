@@ -108,14 +108,14 @@ def _base_rule_for(doc, request=None):
     if code == "TR2":
         return Tr2Rule()
     if code == "TS":
-        from flowgate.delivery.verify.repository import scenario_store
-        scenario = scenario_store.scenario_of_anchor(doc)
-        if scenario is not None:
+        # a test card's TS (its scenario's anchor, or a TS its line shows before the card has a scenario) is never
+        # written as a document: its cases go through the scenario API. A TS on no card keeps the document rule.
+        from flowgate.flow.card.settings import test_cycle
+        refusal = test_cycle.api_only_refusal(doc)
+        if refusal is not None:
             from flowgate.flow.card.document_edit.errors import GraphApiError
-            raise GraphApiError(409, "scenario_is_api_only", {
-                "doc_id": doc["doc_id"], "scenario_id": scenario["scenario_id"],
-                "scenario": f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}",
-                "next_action": "use_scenario_api", "question_required": False})
+            raise GraphApiError(409, "scenario_is_api_only",
+                                {key: value for key, value in refusal.items() if key != "error"})
         return MarkdownRule(request, "TS")
     if template_provision.is_design_type(code):
         return MarkdownRule(request, "DESIGN")

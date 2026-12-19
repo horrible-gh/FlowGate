@@ -47,6 +47,91 @@ def scenario_of(doc: Optional[dict]) -> Optional[dict]:
     return scenario_store.scenario_of_anchor(doc)
 
 
+def card_of_scenario(doc: Optional[dict]) -> Optional[dict]:
+    """The test card (kind ``test``) that holds the TS ``doc``: ``{doc_id, flow_id, node_key, scenario_id}``, the
+    scenario id None while the card has no scenario yet. The scenario ``doc`` anchors names its card; otherwise the
+    test cards whose lines show ``doc`` (a TS written in the document era, or the empty TS a placement made). None for
+    any other document, and for a TS on no card (a v0.1 document)."""
+    if not doc or str(doc.get("type_code") or "").upper() != "TS" or not doc.get("doc_id"):
+        return None
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is not None:
+        return {"doc_id": doc["doc_id"], "flow_id": scenario["flow_id"], "node_key": scenario["node_key"],
+                "scenario_id": scenario["scenario_id"]}
+    flow_id = doc.get("group_id")
+    if not flow_id:
+        return None
+    from flowgate.flow.card.documents import lines as card_lines  # noqa: PLC0415
+    from flowgate.flow.card.documents import slots  # noqa: PLC0415
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    for key in card_lines.node_keys_showing(flow_id, doc["doc_id"]):
+        node = service.card_node(flow_id, key)
+        if node is None or not slots.is_test_card(node.get("node_type"), node.get("doc_type")):
+            continue
+        held = scenario_store.get_scenario_for_card(flow_id, key)
+        return {"doc_id": doc["doc_id"], "flow_id": flow_id, "node_key": key,
+                "scenario_id": held["scenario_id"] if held else None}
+    return None
+
+
+API_BASE = "/flowgate/api/v1"
+
+
+USE_SCENARIO_API, SECURE_SCENARIO, MIGRATE_SCENARIO = "use_scenario_api", "secure_scenario", "migrate_scenario"
+MIGRATION_TOOL = "flowgate.flow.card.scenario.migration.migrate_ts"
+
+
+def written_document(flow_id: str, node_key: str) -> Optional[str]:
+    """The doc id of a TS of the document era on the test card's scenario line (no scenario yet), else None: securing
+    the scenario refuses that card (``scenario_document_written``) until the migration moves the TS."""
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    return service.scenario_document_written(flow_id, node_key)
+
+
+def api_places(flow_id: str, node_key: str, scenario_id: Optional[str], *, written: Optional[str] = None) -> dict:
+    """Where a test card's scenario is secured, read and written now (the scenario API), for a refusal's body.
+
+    A card with no scenario whose scenario line holds a TS of the document era (``written``) gets no ``secure``:
+    ``POST .../test-scenario`` would refuse it (``scenario_document_written``). Its ``migration`` names the TS and the
+    server's migration, which a person runs; the scenario API serves the card after it."""
+    card = f"{API_BASE}/flows/{flow_id}/nodes/{node_key}/test-scenario"
+    places = {"card_scenario": card, "help": "cards/test"}
+    if scenario_id:
+        base = f"{API_BASE}/test-scenarios/{scenario_id}"
+        places.update(secure=f"POST {card}", scenario=base, cases=f"{base}/cases", runs=f"{base}/runs",
+                      reviews=f"{base}/reviews", open_cases=f"{base}/open-cases")
+    elif written:
+        places["migration"] = {
+            "doc_id": written, "tool": MIGRATION_TOOL, "by": "person", "then": f"GET {card}",
+            "why": "scenario_document_written",
+            "message": "This test card's scenario line holds a TS written in the document era. POST test-scenario "
+                       "refuses it (scenario_document_written) and its old test-spec path is closed. A person runs "
+                       "the migration to move this TS into the card's scenario; then use the scenario API."}
+    else:
+        places["secure"] = f"POST {card}"
+    return places
+
+
+def api_only_refusal(doc: Optional[dict]) -> Optional[dict]:
+    """The 409 ``SCENARIO_API_ONLY`` body for a test card's TS, whether or not its card has a scenario yet: the old
+    document path (the body with cases, ``/documents/{ts_id}/test-spec/...`` runs, results, remarks, case reviews and
+    evidence) is closed and the body names the scenario API to use. ``next_action``: ``use_scenario_api`` (the card
+    has its scenario), ``secure_scenario`` (none yet: ``POST .../test-scenario`` makes it) or ``migrate_scenario``
+    (none yet and the scenario line holds a TS of the document era: a person runs the migration first, so
+    ``question_required``). None for any other document."""
+    held = card_of_scenario(doc)
+    if held is None:
+        return None
+    sid = held["scenario_id"]
+    written = None if sid else written_document(held["flow_id"], held["node_key"])
+    action = USE_SCENARIO_API if sid else (MIGRATE_SCENARIO if written else SECURE_SCENARIO)
+    return {"error": SCENARIO_API_ONLY, "doc_id": held["doc_id"], "flow_id": held["flow_id"],
+            "node_key": held["node_key"], "scenario_id": sid,
+            **api_places(held["flow_id"], held["node_key"], sid, written=written),
+            "next_action": action, "question_required": bool(written)}
+
+
 def secure_scenario(ctx, node: dict, by: Optional[str]) -> Optional[str]:
     """The result stage's opening: the card's scenario secured in the step's own guard, its anchor's doc id. None:
     the scenario line holds a TS written in the document era (the migration moves it); that attempt keeps the
@@ -62,9 +147,12 @@ def secure_scenario(ctx, node: dict, by: Optional[str]) -> Optional[str]:
 
 
 def new_scenario_refusal(token_rec: Optional[dict]) -> Optional[dict]:
-    """A TS new document asked with a test card's token whose card keeps a scenario (mapped to the card, or bound
-    to its anchor): refused as ``SCENARIO_API_ONLY``, ``{scenario_id, node_key}``. None: not such a token."""
+    """A TS new document asked with a test card's token (mapped to a test card, or bound to a test card's TS),
+    whether or not the card keeps a scenario yet: refused as ``SCENARIO_API_ONLY``, ``{scenario_id, node_key}`` and
+    the scenario API's places. None: not such a token."""
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    from flowgate.flow.card.documents import slots  # noqa: PLC0415
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415
     from flowgate.workspace.document.repository import documents  # noqa: PLC0415
     token_rec = token_rec or {}
@@ -73,11 +161,24 @@ def new_scenario_refusal(token_rec: Optional[dict]) -> Optional[dict]:
         return None
     rows = get_store()._fetch_all("SELECT node_key FROM graph_run_token_map WHERE token_id = ?",
                                   [token_rec["token_id"]]) or []
-    found = [scenario_store.get_scenario_for_card(flow_id, row["node_key"]) for row in rows]
-    if token_rec.get("doc_ref"):
-        found.append(scenario_store.scenario_of_anchor(documents.get_by_id(token_rec["doc_ref"])))
-    scenario = next((row for row in found if row), None)
-    return None if scenario is None else {"scenario_id": scenario["scenario_id"], "node_key": scenario["node_key"]}
+    held = None
+    for row in rows:
+        scenario = scenario_store.get_scenario_for_card(flow_id, row["node_key"])
+        if scenario is not None:
+            held = {"flow_id": flow_id, "node_key": row["node_key"], "scenario_id": scenario["scenario_id"]}
+            break
+        node = service.card_node(flow_id, row["node_key"])
+        if held is None and node is not None and slots.is_test_card(node.get("node_type"), node.get("doc_type")):
+            held = {"flow_id": flow_id, "node_key": row["node_key"], "scenario_id": None}
+    if (held is None or not held["scenario_id"]) and token_rec.get("doc_ref"):
+        held = card_of_scenario(documents.get_by_id(token_rec["doc_ref"])) or held
+    if held is None:
+        return None
+    sid = held["scenario_id"]
+    written = None if sid else written_document(held["flow_id"], held["node_key"])
+    return {"scenario_id": sid, "node_key": held["node_key"],
+            **api_places(held["flow_id"], held["node_key"], sid, written=written),
+            "next_action": USE_SCENARIO_API if sid else (MIGRATE_SCENARIO if written else SECURE_SCENARIO)}
 
 
 def record_approval(doc_id: str, cause: str, approved_by: Optional[str], *, run_id: Optional[str] = None,

@@ -1,7 +1,8 @@
-"""One help item, cards/test, for the test card AI and the chat AI."""
+"""One help item, cards/test, for the test card AI and the chat AI: the card scenario API only."""
+import json
+
 import pytest
 
-from flowgate.delivery.verify.runs.spec import parse_spec
 from flowgate.interaction.help import loader
 
 ITEM = "/api/v1/help/items/cards/test"
@@ -15,14 +16,13 @@ def test_cards_test_passes_the_catalog_check_in_every_language():
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
-def test_the_example_specification_parses_in_every_language(locale):
+def test_the_example_is_a_scenario_api_case_registration_in_every_language(locale):
     item, resolved, _missing = loader.load_item("cards/test", locale)
     assert resolved == locale
 
-    parsed = parse_spec(item["request"]["cases"]["example"])
+    cases = item["request"]["cases"]["example"]["cases"]
 
-    assert parsed["errors"] == []
-    assert [(c["case_id"], c["check"]) for c in parsed["cases"]] == [("TC-001", "code"), ("TC-002", "manual")]
+    assert [(c["case_label"], c["check_method"]) for c in cases] == [("TC-001", "code"), ("TC-002", "manual")]
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
@@ -32,5 +32,25 @@ def test_test_card_token_and_chat_token_read_the_same_item(token_client, chat_cl
 
     assert card.status_code == 200, card.text
     assert chat.status_code == 200, chat.text
-    assert card.json()["content"]["request"]["actions"] == chat.json()["content"]["request"]["actions"]
-    assert "/test-spec/cases/{case_id}/run" in card.json()["content"]["request"]["actions"][1]["route"]
+    request = card.json()["content"]["request"]
+    assert request["actions"] == chat.json()["content"]["request"]["actions"]
+    # secure the scenario -> register cases -> check them in the [Scenario] window -> run
+    order = [json.dumps(step["route"]) for step in request["order"]]
+    assert "/test-scenario" in order[0] and "/test-scenarios/{scenario_id}/cases" in order[1]
+    assert "/test-scenarios/{scenario_id}" in order[2] and "/test-cases/{case_id}/runs" in order[3]
+    # the old document path is not taught any more
+    assert "/test-spec/" not in json.dumps(request)
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_a_cases_run_history_and_review_history_are_two_routes(token_client, locale):
+    response = token_client("TS", scope="test_run").get(f"{ITEM}?locale={locale}")
+    assert response.status_code == 200, response.text
+    content = response.json()["content"]
+    routes = [json.dumps(action["route"]) for action in content["request"]["actions"]]
+
+    assert any("GET" in r and "/test-cases/{case_id}/runs" in r for r in routes), routes
+    assert any("GET" in r and "/test-cases/{case_id}/reviews" in r for r in routes), routes
+    # a card whose scenario line holds a TS of the document era is told to have it migrated, not to secure it again
+    assert "scenario_document_written" in json.dumps(content["request"]["order"][0])
+    assert "migrate_scenario" in content["errors"]

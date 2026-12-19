@@ -139,15 +139,17 @@ def ensure_scenario(flow_id: str, node_key: str, *, by: Optional[str], created_v
         return lost.row, False
 
 
-def ensure_scenario_held(flow_id: str, node: dict, *, by: Optional[str], locale: Optional[str] = None) -> dict:
-    """``ensure_scenario`` for the card cycle's dispatch step, which already holds the Flow's guard: the result
-    stage's opening secures the card's scenario (``created_via`` card_cycle) in the step's own transaction."""
+def ensure_scenario_held(flow_id: str, node: dict, *, by: Optional[str], locale: Optional[str] = None,
+                         created_via: str = "card_cycle") -> dict:
+    """``ensure_scenario`` for a caller that already holds the Flow's guard: the card cycle's dispatch step (the
+    result stage's opening secures the card's scenario, ``created_via`` card_cycle) or a chat's card placement
+    (``human``, the same as the chat's own ``POST .../test-scenario``), in the caller's own transaction."""
     found = store.get_scenario_for_card(flow_id, node["node_key"])
     if found:
         return found
     group, node = _test_card(flow_id, node["node_key"], node)
     try:
-        return _make_scenario(group, node, by=by, created_via="card_cycle", title=None, locale=locale)
+        return _make_scenario(group, node, by=by, created_via=created_via, title=None, locale=locale)
     except _Lost as lost:
         return lost.row
 
@@ -163,13 +165,30 @@ def _test_card(flow_id: str, node_key: str, node: Optional[dict]) -> tuple[dict,
     return group, node
 
 
+def _written_document(line: Optional[dict]) -> Optional[str]:
+    """The doc id of the TS the scenario ``line`` holds when it was written in the document era (a body and no
+    scenario anchored on it): securing a scenario refuses it (``scenario_document_written``), the migration moves
+    it. None otherwise."""
+    from flowgate.flow.card.documents import lines
+    held = db_docs.get_by_id(line["doc_id"]) if line and line.get("doc_id") else None
+    if held and lines.has_body(held) and not store.get_scenario_by_anchor(held["doc_id"]):
+        return held["doc_id"]
+    return None
+
+
+def scenario_document_written(flow_id: str, node_key: str) -> Optional[str]:
+    """The test card's scenario line holds a TS of the document era (``_written_document``): its doc id, else None.
+    A refusal names the migration then, never ``POST .../test-scenario`` (which would refuse the same line)."""
+    return _written_document(_scenario_line(flow_id, node_key))
+
+
 def _make_scenario(group: dict, node: dict, *, by, created_via, title, locale) -> dict:
     from flowgate.flow.card.documents import document_access as card_docs, lines, repository as line_store, slots
     flow_id, node_key = group["group_id"], node["node_key"]
     line = _scenario_line(flow_id, node_key)
-    held = db_docs.get_by_id(line["doc_id"]) if line and line.get("doc_id") else None
-    if held and lines.has_body(held) and not store.get_scenario_by_anchor(held["doc_id"]):
-        raise refuse(409, "scenario_document_written", doc_id=held["doc_id"])
+    written = _written_document(line)
+    if written:
+        raise refuse(409, "scenario_document_written", doc_id=written)
     scenario_id = store.new_scenario_id()
     slot = slots.CardSlot(slots.SCENARIO, "TS", slots.RUN)
     anchor_id = card_docs.create_document(group, node, slot, by, body=GUIDE.format(scenario_id=scenario_id),
