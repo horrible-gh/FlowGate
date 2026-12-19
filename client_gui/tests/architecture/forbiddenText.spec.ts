@@ -81,7 +81,9 @@ describe('removed or fixed words', () => {
     const current = `${legacy}_exhausted`
     expect(removedNamesInText(`fields.${current} + "inspector-run-settings-${current}"`)).toEqual([])
     expect(removedNamesInText(`fields.${current} + fields.${legacy}`)).toEqual([legacy])
+    expect(removedNamesInText(`${current}_run ${current}_test`)).toEqual([])
     expect(removedNamesInText(`${legacy}_exhausted_legacy`)).toEqual([legacy])
+    expect(removedNamesInText(`${legacy}_exhausted_runner`)).toEqual([legacy])
     expect(removedNamesInText(`${legacyCamel} ${legacyLabel}`)).toEqual([legacyCamel, legacyLabel])
   })
 

@@ -63,8 +63,8 @@ export function clientFolders(srcRoot: string, testsRoot: string): string[] {
 /** Removed setting names used in the given text. */
 export function removedNamesInText(text: string): string[] {
   // The server's current exhaustion-only field is distinct from the removed setting.
-  // Only that exact name is excluded; the other removed names and suffixes remain banned.
-  const currentExhaustionField = new RegExp(`${REMOVED_NAMES[0]}_exhausted(?![\\w])`, 'g')
+  // Only that exact name and its own per-kind defaults (`_run` / `_test`) are excluded; other suffixes remain banned.
+  const currentExhaustionField = new RegExp(`${REMOVED_NAMES[0]}_exhausted(?:_run|_test)?(?![\\w])`, 'g')
   const remaining = text.replace(currentExhaustionField, ' ')
   return REMOVED_NAMES.filter((name) => remaining.includes(name))
 }
