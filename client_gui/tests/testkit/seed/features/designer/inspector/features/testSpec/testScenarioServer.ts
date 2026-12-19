@@ -1,7 +1,8 @@
 // The scenario API as the case window reads and writes it (F198-4 design 5.1): one card's scenario, its cases with their
 // current state, runs, reviews, definition versions, evidence, remarks and approvals. A write changes this state, so the
 // next read shows it. The current state of a case is the fixture's (the server computes it; this fake does not).
-import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
+import { apiFake, type RecordedRequest, type Reply } from '@testkit/network/apiFake'
+import { httpError } from '@testkit/network/httpErrors'
 
 type Raw = Record<string, unknown>
 export interface TestScenarioFake {
@@ -74,7 +75,7 @@ const bodyOf = (request: RecordedRequest) => (request.body ?? {}) as Raw
 /** Registers the scenario routes over the card's other routes; `initial` replaces parts of the fixture (`scenario: null`: no scenario yet). */
 export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writes'>> = {}): TestScenarioFake {
   const fake: TestScenarioFake = { ...scenarioFixture(), ...initial, writes: () => apiFake.requests
-    .filter(request => request.method !== 'GET' && /\/(test-scenarios|test-cases|test-case-runs|flows)\//.test(request.path))
+    .filter(request => request.method !== 'GET' && /\/(test-scenarios|test-cases|test-case-runs|test-case-remarks|test-case-evidence|flows)\//.test(request.path))
     .map(request => ({ route: `${request.method} ${request.path}`, body: bodyOf(request) })) }
   const caseOf = (caseId: string) => fake.cases.find(row => row.case_id === caseId)
   const active = () => fake.cases.filter(row => row.state === 'active')
@@ -145,5 +146,33 @@ export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writ
     fake.remarks[caseId] = [...(fake.remarks[caseId] ?? []), remark]
     return apiFake.ok({ ok: true, remark }, 201)
   })
+  apiFake.on('POST /api/v1/test-scenarios/:id/reviews', (request) => {
+    const made = (bodyOf(request).results as Raw[]).map((item, n) => {
+      const caseId = String(item.case_id), execId = (item.exec_id as string | null) ?? null
+      const row = review(`tcrv_new${n}`, caseId, execId, String(item.verdict), { note: item.note ?? null, reviewer_kind: 'human', reviewer_name: 'Me' })
+      fake.reviews[caseId] = [...(fake.reviews[caseId] ?? []), row]
+      const target = caseOf(caseId)!
+      target.current = { ...(target.current as Raw), review_result: execId ? item.verdict : 'fail_no_run', review: row }
+      return row
+    })
+    bump()
+    return apiFake.ok({ ok: true, reviews: made })
+  })
+  apiFake.on('PATCH /api/v1/test-case-remarks/:remark', (request) => {
+    const remarkId = id(request, 4), state = bodyOf(request).state
+    for (const key of Object.keys(fake.remarks)) {
+      fake.remarks[key] = fake.remarks[key]!.map(row => (row.remark_id === remarkId ? { ...row, state, resolved_by: state === 'resolved' ? 'Me' : null } : row))
+    }
+    return apiFake.ok({ ok: true })
+  })
+  // The TS document the scenario is anchored on: once the card has a scenario the server refuses its case routes with
+  // 409 scenario_is_api_only (delivery/verify/runs/routes.py `_scenario_api_only`), as here; without one they answer as before.
+  const apiOnly = (answer: (request: RecordedRequest) => Reply) => (request: RecordedRequest): Reply => (fake.scenario
+    ? httpError(409, { error: 'scenario_is_api_only', doc_id: id(request, 4), scenario_id: fake.scenario.scenario_id, next_action: 'use_scenario_api' })
+    : answer(request))
+  apiFake.on('GET /api/v1/documents/:doc/test-spec/case-reviews', apiOnly(request => apiFake.ok({ doc_id: id(request, 4), revision_no: 4, run_id: null, cases: [] })))
+  apiFake.on('POST /api/v1/documents/:doc/test-spec/case-reviews', apiOnly(() => apiFake.ok({ ok: true })))
+  apiFake.on('GET /api/v1/test-case-evidence/:evidence/preview', () => apiFake.ok({ ok: true, kind: 'text', text: 'head' }))
+  apiFake.on('POST /api/v1/test-case-evidence/:evidence/delete-request', () => apiFake.ok({ ok: true }))
   return fake
 }
