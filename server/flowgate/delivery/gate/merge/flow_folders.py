@@ -7,6 +7,8 @@ archive preserve, the end cleanup of a run, the cleanup of an already archived F
 the one place that lists and removes it:
 
 - ``leftovers``: the paths ``remove`` would delete now -- a dry run, nothing is touched;
+- ``flow_worktree``: the ``flow`` worktree folder when one is there -- what stays for a caller that does not release
+  the slot (nothing is touched);
 - ``remove``: every ``line/<NN>`` folder (``git worktree remove`` when git owns it, else the folder itself), the
   ``work`` folder (``service.flow_work_target``: only a folder that is the Flow's own), then ``line/`` and the number
   folder once they are empty.
@@ -29,6 +31,7 @@ from typing import Optional
 _log = logging.getLogger(__name__)
 
 LINE_DIR = "line"
+FLOW_DIR = "flow"
 _LINE_NAME = re.compile(r"[0-9]{2,}")
 
 
@@ -83,15 +86,21 @@ def _dirty_live(base_root: Optional[Path], folder: Path) -> bool:
 
 
 def leftovers(project_name: str, flow_branch: str, base_root: Optional[Path] = None, *,
-              force: bool = False) -> list[Path]:
+              force: bool = False, include_flow: bool = False) -> list[Path]:
     """What ``remove`` (with the same ``force``) would delete now, in its order: the ``line/<NN>`` folders, the ``work``
-    folder, then ``line/`` and the number folder when nothing else is left in them. Nothing is touched. Never raises."""
+    folder, then ``line/`` and the number folder when nothing else is left in them. ``include_flow`` lists the ``flow``
+    worktree first and counts it as gone: for a caller whose Git archive preserve releases the slot (and so removes that
+    worktree) before ``remove`` runs. Nothing is touched. Never raises."""
     try:
         number = number_dir(project_name, flow_branch)
         if number is None or number.is_symlink() or not number.is_dir():
             return []
         root = Path(base_root) if base_root else None
-        going: list[Path] = [p for p in _line_folders(number) if force or not _dirty_live(root, p)]
+        going: list[Path] = []
+        flow = number / FLOW_DIR
+        if include_flow and flow.is_dir() and not flow.is_symlink():
+            going.append(flow)
+        going += [p for p in _line_folders(number) if force or not _dirty_live(root, p)]
         work = _work(project_name, flow_branch, root)
         if work is not None:
             going.append(work)
@@ -104,6 +113,20 @@ def leftovers(project_name: str, flow_branch: str, base_root: Optional[Path] = N
     except Exception:  # noqa: BLE001 -- a read only
         _log.warning("flow folders of %s could not be listed", flow_branch, exc_info=True)
         return []
+
+
+def flow_worktree(project_name: str, flow_branch: str) -> Optional[Path]:
+    """The Flow's ``flow`` worktree folder when anything is there (a folder, a file or a link), else None: what stays
+    of the Flow's folder for a caller whose cleanup does not release the slot. Nothing is touched. Never raises."""
+    try:
+        number = number_dir(project_name, flow_branch)
+        if number is None or number.is_symlink() or not number.is_dir():
+            return None
+        flow = number / FLOW_DIR
+        return flow if os.path.lexists(flow) else None
+    except Exception:  # noqa: BLE001 -- a read only
+        _log.warning("flow worktree of %s could not be looked up", flow_branch, exc_info=True)
+        return None
 
 
 def _uncommitted(root: Path) -> bool:
