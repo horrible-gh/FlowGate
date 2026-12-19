@@ -25,7 +25,7 @@ def register():
     result_merge.install()      # every session close of a group reaches its Graph integrations
     from flowgate.flow.graph.ports import graph_source_hooks
     graph_source_hooks.register(workspace.source_root, workspace.mutation, fencing.require_token,
-                                workspace.prepare_attempt)
+                                workspace.prepare_attempt, judged_handler=workspace.judged_source)
 
 
 def request_write(job):

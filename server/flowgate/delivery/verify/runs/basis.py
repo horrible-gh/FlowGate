@@ -10,7 +10,9 @@ TS revision change makes earlier results stale without any invalidation step.
 
 The scan, exclusion and hash rules are the source fingerprint module's. Decision paths
 (run finalize, manual result submission, TSR gate) measure; display paths only reuse a
-memo of the last measurement and say "unchecked" when it no longer fits.
+memo of the last measurement and say "unchecked" when it no longer fits. The one exception
+is a commit (an ended card attempt's result): it never changes, so the first display path
+that finds no memo of it measures it once (``source_fingerprint.measured_commit``).
 
 The binding (git revision, dirty flag, measured time, run) is display information kept
 beside the identity, never part of basis_id. v1/v2 Basis values (a HEAD tree or a Source
@@ -419,13 +421,19 @@ def measure_run(doc: dict, cases: list[dict], target: Path, *, run_id: str | Non
             "manifest": manifest}
 
 
-def resolve(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | None = None) -> dict:
-    """The identity the live source has now (no binding).
-
-    Decision paths measure (``memo=False``) and raise BasisUnverifiable when the source
-    cannot be measured. Display paths (``memo=True``) never hash: the last measurement is
-    reused while the scan is unchanged, otherwise SourceNotMeasured.
-    """
+def _measured_source(doc: dict, memo: bool, source=None) -> dict:
+    """The measurement of ``source`` -- a tree (the TS's Group worktree when None, a card attempt's own tree) or a
+    commit (``source_fingerprint.CommitTree``: an ended card attempt's result, measured as a checkout of it).
+    Raises as ``resolve``. A commit never changes: decision paths measure it, display paths reuse its measurement or,
+    with none yet (the first look after the card ended or after a restart), measure it once -- so a display path
+    never shows an ended card's run as unchecked for want of a memo."""
+    if isinstance(source, source_fingerprint.CommitTree):
+        try:
+            if memo:
+                return source_fingerprint.measured_commit(source)
+            return source_fingerprint.measure_commit(source)
+        except source_fingerprint.SourceFingerprintError as exc:
+            raise BasisUnverifiable(exc.code) from exc
     try:
         root = source if source is not None else worktree(doc)
     except source_fingerprint.SourceFingerprintError as exc:
@@ -434,11 +442,21 @@ def resolve(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | 
         live = source_fingerprint.memo_lookup(root)
         if live is None:
             raise SourceNotMeasured(REASON_NOT_MEASURED)
-    else:
-        try:
-            live = source_fingerprint.measure(root)
-        except source_fingerprint.SourceFingerprintError as exc:
-            raise BasisUnverifiable(exc.code) from exc
+        return live
+    try:
+        return source_fingerprint.measure(root)
+    except source_fingerprint.SourceFingerprintError as exc:
+        raise BasisUnverifiable(exc.code) from exc
+
+
+def resolve(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | None = None) -> dict:
+    """The identity the live source has now (no binding).
+
+    Decision paths measure (``memo=False``) and raise BasisUnverifiable when the source
+    cannot be measured. Display paths (``memo=True``) never hash: the last measurement is
+    reused while the scan is unchanged, otherwise SourceNotMeasured.
+    """
+    live = _measured_source(doc, memo, source)
     manifest = _manifest(_roles(cases), live["hashes"])
     identity = _identity(doc, policy=live["exclusion_policy_version"],
                          fingerprint=live["content_fingerprint"], manifest=manifest)
@@ -472,19 +490,7 @@ def case_basis(doc: dict, run_basis: dict, case: dict) -> dict:
 def case_live(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | None = None) -> dict:
     """``{case["definition"]["case_id"]: live Basis}`` of several scenario cases from one measurement of the
     source (``resolve`` per case would measure it once per case). Raises as ``resolve``."""
-    try:
-        root = source if source is not None else worktree(doc)
-    except source_fingerprint.SourceFingerprintError as exc:
-        raise BasisUnverifiable(exc.code) from exc
-    if memo:
-        live = source_fingerprint.memo_lookup(root)
-        if live is None:
-            raise SourceNotMeasured(REASON_NOT_MEASURED)
-    else:
-        try:
-            live = source_fingerprint.measure(root)
-        except source_fingerprint.SourceFingerprintError as exc:
-            raise BasisUnverifiable(exc.code) from exc
+    live = _measured_source(doc, memo, source)
     out = {}
     for case in cases:
         manifest = _manifest(_roles([case]), live["hashes"])
@@ -518,36 +524,63 @@ def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool = False)
     return {key: {"live": live, "state": None, "reasons": [], "no_worktree": False} for key, live in lives.items()}
 
 
+_EXECUTION_SOURCE_UNAVAILABLE = REASON_UNMEASURABLE + ":execution_source_unavailable"
+
+
+def _attempt_source(doc: dict, binding: dict, source_root, *, project: bool = False, ended_only: bool = False):
+    """The source the card attempt a run was made in is judged on now: ``source_root(token)`` of the run's token, once
+    that token is still ``doc``'s and its Group's (``project``: and the run's project is the document's). Raises when
+    it is not or there is no such source -- a lost attempt binding. ``ended_only``: only the commit an ended attempt
+    left (``judged_source(..., ended_only=True)``), None while the attempt has not ended."""
+    from flowgate.account.identity.repository import tokens
+    token = tokens.get_by_id(binding.get("execution_token_id"))
+    if (not token or token.get("doc_ref") != doc["doc_id"] or token.get("group_id") != doc.get("group_id")
+            or binding.get("group_id") != doc.get("group_id")
+            or (project and binding.get("project_id") != doc.get("project_id"))):
+        raise ValueError("execution_token_binding_changed")
+    if ended_only:
+        return source_root(token, ended_only=True) if source_root else None
+    root = source_root(token) if source_root else None
+    if root is None:
+        raise ValueError("execution_source_missing")
+    return root
+
+
 def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
                  source_root=None) -> dict:
     """``judge`` of one case run's Basis. A run made in its card attempt's own tree is judged against that tree
-    (``source_root(token)``) while the Group worktree is still the one it started from (``run_live_state``'s rule,
-    per case)."""
+    while the Group worktree is still the one it started from (``run_live_state``'s rule, per case):
+    ``source_root(token)`` gives it (``graph_source_hooks.judged_source``) -- the attempt's tree while it is active,
+    the commit it left once it ended (``source_fingerprint.CommitTree``), so a card that ended keeps its runs valid
+    while that source is the one they ran on, and they turn stale only when it is not.
+
+    The commit of an ended attempt is judged also when the Group's verdict is already valid -- the attempt's tree held
+    the Group's own bytes when the run was made, so the Group still matching proves nothing about what the attempt
+    left. While the attempt is active that case keeps the Group's verdict (unchanged), and so does a run whose attempt
+    source cannot be resolved any more; any other lost binding fails closed (unverifiable)."""
     judged = judge(stored, state)
     binding = (stored or {}).get("binding") or {}
     live_id = (state.get("live") or {}).get("basis_id")
-    token_id = binding.get("execution_token_id")
-    if (judged["state"] == VALID or not token_id or not doc or not live_id
+    if (not binding.get("execution_token_id") or not doc or not live_id
             or live_id != binding.get("group_case_basis_id")):
         return judged
+    unavailable = {"live": None, "state": UNVERIFIABLE, "reasons": [_EXECUTION_SOURCE_UNAVAILABLE],
+                   "no_worktree": False}
+    held = judged["state"] == VALID   # the run's Basis is the Group's baseline: the attempt's tree held those bytes
     try:
-        from flowgate.account.identity.repository import tokens
-        token = tokens.get_by_id(token_id)
-        if (not token or token.get("doc_ref") != doc["doc_id"] or token.get("group_id") != doc.get("group_id")
-                or binding.get("group_id") != doc.get("group_id")):
-            raise ValueError("execution_token_binding_changed")
-        root = source_root(token) if source_root else None
-        if root is None:
-            raise ValueError("execution_source_missing")
+        root = _attempt_source(doc, binding, source_root, ended_only=held)
+    except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed unless the Group already holds the run
+        return judged if held else judge(stored, unavailable)
+    if root is None:  # only ``held``: the attempt has not ended, the Group's verdict stands
+        return judged
+    try:
         live = case_live(doc, [case], memo=memo, source=root)[case["definition"]["case_id"]]
         return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
     except SourceNotMeasured:
         return judge(stored, {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],
                               "no_worktree": False})
-    except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed
-        return judge(stored, {"live": None, "state": UNVERIFIABLE,
-                              "reasons": [REASON_UNMEASURABLE + ":execution_source_unavailable"],
-                              "no_worktree": False})
+    except Exception:  # noqa: BLE001 -- a source that cannot be measured fails closed
+        return judge(stored, unavailable)
 
 
 def outdated(basis: dict | None) -> bool:
@@ -627,34 +660,32 @@ def run_live_state(doc: dict | None, basis: dict | None, cases: list[dict] | Non
     """
     state = live_state(doc, cases, memo=memo)
     binding = (basis or {}).get("binding") or {}
-    token_id = binding.get("execution_token_id")
-    if not token_id or not doc:
+    if not binding.get("execution_token_id") or not doc:
         return state
     live_id = (state.get("live") or {}).get("basis_id")
-    if live_id == basis.get("basis_id"):
-        return state  # The tested bytes have reached the group worktree.
     if not live_id or live_id != binding.get("group_basis_id"):
-        return state  # A real group edit or an unavailable measurement is not ignored.
+        # A real group edit (the tested bytes reaching it included) or an unavailable measurement is not ignored.
+        return state
+    # The Group is still the baseline. ``held``: the run's Basis is that baseline (its attempt's tree held the Group's
+    # own bytes) -- valid while the attempt is active, but once it ended the commit it left is judged all the same.
+    held = live_id == basis.get("basis_id")
+    from flowgate.flow.graph.ports import graph_source_hooks
     try:
-        from flowgate.account.identity.repository import tokens
-        from flowgate.flow.graph.ports import graph_source_hooks
-        token = tokens.get_by_id(token_id)
-        if (not token or token.get("doc_ref") != doc["doc_id"]
-                or token.get("group_id") != doc.get("group_id")
-                or binding.get("project_id") != doc.get("project_id")
-                or binding.get("group_id") != doc.get("group_id")):
-            raise ValueError("execution_token_binding_changed")
-        root = graph_source_hooks.source_root(token)
-        if root is None:
-            raise ValueError("execution_source_missing")
+        # the attempt's tree while it is active, the commit it left once it ended (``case_verdict``)
+        root = _attempt_source(doc, binding, graph_source_hooks.judged_source, project=True, ended_only=held)
+    except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed unless the Group already holds the run
+        return state if held else {"live": None, "state": UNVERIFIABLE, "reasons": [_EXECUTION_SOURCE_UNAVAILABLE],
+                                   "no_worktree": False}
+    if root is None:  # only ``held``: the attempt has not ended
+        return state
+    try:
         live = resolve(doc, cases if cases is not None else _doc_cases(doc), memo=memo, source=root)
         return {"live": live, "state": None, "reasons": [], "no_worktree": False}
     except SourceNotMeasured:
         return {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],
                 "no_worktree": False}
-    except Exception:
-        return {"live": None, "state": UNVERIFIABLE,
-                "reasons": [REASON_UNMEASURABLE + ":execution_source_unavailable"],
+    except Exception:  # noqa: BLE001 -- a source that cannot be measured fails closed
+        return {"live": None, "state": UNVERIFIABLE, "reasons": [_EXECUTION_SOURCE_UNAVAILABLE],
                 "no_worktree": False}
 
 

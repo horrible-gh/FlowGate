@@ -14,6 +14,7 @@ _handler = None
 _mutation_handler = None
 _fence_handler = None
 _prepare_handler = None
+_judged_handler = None
 _session = threading.local()
 
 
@@ -33,15 +34,15 @@ class GraphAttemptInactive(GraphSourceError, ExecutionLeaseLost):
         GraphSourceError.__init__(self, "graph_attempt_inactive", locale=locale, **details)
 
 
-def register(handler, mutation_handler, fence_handler=None, prepare_handler=None):
-    global _handler, _mutation_handler, _fence_handler, _prepare_handler
+def register(handler, mutation_handler, fence_handler=None, prepare_handler=None, judged_handler=None):
+    global _handler, _mutation_handler, _fence_handler, _prepare_handler, _judged_handler
     _handler, _mutation_handler, _fence_handler = handler, mutation_handler, fence_handler
-    _prepare_handler = prepare_handler
+    _prepare_handler, _judged_handler = prepare_handler, judged_handler
 
 
 def unregister():
-    global _handler, _mutation_handler, _fence_handler, _prepare_handler
-    _handler = _mutation_handler = _fence_handler = _prepare_handler = None
+    global _handler, _mutation_handler, _fence_handler, _prepare_handler, _judged_handler
+    _handler = _mutation_handler = _fence_handler = _prepare_handler = _judged_handler = None
 
 
 def binding(token):
@@ -65,6 +66,29 @@ def source_root(token, *, project_id=None, group_id=None):
                     group_id=group_id or token.get("group_id"),
                     locale=token.get("continuation_locale") or "ko")
     if root is None:
+        raise GraphSourceError("graph_worktree_unavailable", attempt_id=attempt_id)
+    return root
+
+
+def judged_source(token, *, project_id=None, group_id=None, ended_only=False):
+    """Read only: the source a mapped token's test run is judged against (a Basis verdict), never written. The
+    attempt's tree (a ``Path``, as ``source_root``) while the attempt is active; once it ended, the commit it left
+    (``source_fingerprint.CommitTree``: its ``result_commit``, else its ``input_commit``). None for an unmapped v0.1
+    token. Raises ``GraphSourceError`` (an invalidated attempt, an ended one with no commit). A write keeps
+    ``source_root`` / ``mutation``, which refuse an attempt that is not active.
+    ``ended_only``: only the commit of an ended attempt; any other attempt is None, its tree neither resolved nor
+    checked (a verdict that needs the attempt's source only once it ended)."""
+    attempt_id = binding(token)
+    if not attempt_id:
+        return None
+    if _judged_handler is None:
+        return None if ended_only else source_root(token, project_id=project_id, group_id=group_id)
+    root = _judged_handler(attempt_id, project_id=project_id or token.get("project"),
+                           group_id=group_id or token.get("group_id"),
+                           locale=token.get("continuation_locale") or "ko", ended_only=ended_only)
+    if root is None:
+        if ended_only:
+            return None
         raise GraphSourceError("graph_worktree_unavailable", attempt_id=attempt_id)
     return root
 
