@@ -1,7 +1,8 @@
-"""A case run made in a card attempt's own tree is judged, once the attempt ended, on the commit it left
-(``source_fingerprint.CommitTree``), measured as a checkout of that commit on a real repository: the same source keeps
-the run valid, a changed one makes it stale -- also when the attempt's tree held the Group's own bytes, so the Group
-still matching the run proves nothing -- and a display path with nothing remembered measures the commit once."""
+"""The commit an ended card attempt left (``source_fingerprint.CommitTree``) measures as a checkout of that commit on a
+real repository. A case run of a card that ended (``ended``, read by the caller from the records) is not compared with
+any source: neither the commit it left nor a Group worktree that moved on or cannot be reached makes it
+stale, only a change of its case definition does, and nothing is measured for it. While the attempt runs, its run is
+judged on the card's own tree whatever the Group worktree holds: only a change of that tree makes it stale."""
 import os
 import stat
 
@@ -93,6 +94,21 @@ def _card_run(root, group):
     return stored, {"live": {"basis_id": group_id}, "state": None, "reasons": [], "no_worktree": False}
 
 
+def _group_states(state):
+    """The Group's live state as the run's baseline (``state``), as a Group worktree that moved on, as a display path
+    with nothing remembered of it and as a Group worktree that cannot be reached any more."""
+    return (state, {"live": {"basis_id": "moved"}, "state": None, "reasons": [], "no_worktree": False},
+            {"live": None, "state": basis.UNCHECKED, "reasons": [basis.REASON_NOT_MEASURED], "no_worktree": False},
+            {"live": None, "state": basis.UNVERIFIABLE, "reasons": [basis.REASON_UNMEASURABLE + ":worktree_missing"],
+             "no_worktree": False})
+
+
+def _unreachable(token, **kwargs):
+    """``graph_source_hooks.judged_source`` of an ended attempt whose Group repository cannot be found."""
+    from flowgate.flow.graph.ports import graph_source_hooks
+    raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", reason="repository_missing")
+
+
 @pytest.mark.parametrize("group", [APART, HELD])
 def test_a_run_of_an_ended_attempt_stays_valid_on_the_commit_it_left(commit_sources, attempt_hooks, tmp_path,  # noqa: F811
                                                                      group):
@@ -100,54 +116,146 @@ def test_a_run_of_an_ended_attempt_stays_valid_on_the_commit_it_left(commit_sour
     stored, state = _card_run(root, group)
     attempt_hooks.source = _left(root, git, tmp_path, change=False)    # another commit, the same source
 
-    shown = basis.case_verdict(DOC, stored, CASE, state, memo=True, source_root=attempt_hooks.judged)
-    judged = basis.case_verdict(DOC, stored, CASE, state, memo=False, source_root=attempt_hooks.judged)
+    shown = basis.case_verdict(DOC, stored, CASE, state, memo=True, source_root=attempt_hooks.judged, ended=True)
+    judged = basis.case_verdict(DOC, stored, CASE, state, memo=False, source_root=attempt_hooks.judged, ended=True)
 
-    assert (shown["state"], shown["reasons"]) == (basis.VALID, [])     # the first look measured the commit
-    assert source_fingerprint.commit_memo(attempt_hooks.source) is not None
+    assert (shown["state"], shown["reasons"]) == (basis.VALID, [])
     assert (judged["state"], judged["reasons"]) == (basis.VALID, [])
+    assert source_fingerprint.commit_memo(attempt_hooks.source) is None   # nothing was measured for it
+    assert attempt_hooks.asked == []                                      # no source was even asked for
 
 
 @pytest.mark.parametrize("group", [APART, HELD])
-def test_a_run_of_an_ended_attempt_is_stale_when_the_commit_it_left_changed_the_source(commit_sources, attempt_hooks,  # noqa: F811
-                                                                                      tmp_path, group):
+def test_a_run_of_an_ended_attempt_stays_valid_when_the_commit_it_left_or_the_group_changed_the_source(  # noqa: F811
+        commit_sources, attempt_hooks, tmp_path, group):
     root, git = commit_sources
     stored, state = _card_run(root, group)
-    attempt_hooks.source = _left(root, git, tmp_path, change=True)
+    attempt_hooks.source = _left(root, git, tmp_path, change=True)     # what it left is not what the run was made on
 
-    for memo in (True, False):          # the first look with nothing remembered, then a decision
-        judged = basis.case_verdict(DOC, stored, CASE, state, memo=memo, source_root=attempt_hooks.judged)
-        assert judged["state"] == basis.STALE and basis.REASON_SOURCE in judged["reasons"]
+    for live in _group_states(state):
+        for memo in (True, False):      # a display, then a decision
+            judged = basis.case_verdict(DOC, stored, CASE, live, memo=memo, source_root=attempt_hooks.judged,
+                                        ended=True)
+            assert (judged["state"], judged["reasons"]) == (basis.VALID, [])
+    assert source_fingerprint.commit_memo(attempt_hooks.source) is None
 
 
-def test_a_run_of_an_active_attempt_that_held_the_groups_bytes_keeps_the_groups_verdict(commit_sources,  # noqa: F811
-                                                                                        attempt_hooks):
+@pytest.mark.parametrize("group", [APART, HELD])
+def test_a_run_of_an_ended_attempt_is_stale_only_when_its_case_definition_changed(commit_sources, attempt_hooks,  # noqa: F811
+                                                                                 tmp_path, group):
+    root, git = commit_sources
+    stored, state = _card_run(root, group)
+    attempt_hooks.source = _left(root, git, tmp_path, change=False)
+    changed = {**CASE, "definition": {"case_id": "case-1", "definition_version": 2}}
+
+    for live in _group_states(state):
+        judged = basis.case_verdict(DOC, stored, changed, live, memo=True, source_root=attempt_hooks.judged,
+                                    ended=True)
+        assert (judged["state"], judged["reasons"]) == (basis.STALE, [basis.REASON_DEFINITION])
+
+
+@pytest.mark.parametrize("group", [APART, HELD])
+def test_a_run_of_an_ended_attempt_keeps_its_verdict_when_its_group_repository_cannot_be_found(commit_sources,  # noqa: F811
+                                                                                              group):
+    """Whether the card ended is read from its records, not from a source: an ended attempt whose Group repository is
+    gone (``judged_source`` raises) with a Group worktree that cannot be measured keeps its run."""
     root, _git = commit_sources
-    stored, state = _card_run(root, HELD)
-    attempt_hooks.source = root                                         # the attempt still works in its tree
+    stored, state = _card_run(root, group)
+    unverifiable = _group_states(state)[-1]
+    changed = {**CASE, "definition": {"case_id": "case-1", "definition_version": 2}}
 
-    judged = basis.case_verdict(DOC, stored, CASE, state, memo=True, source_root=attempt_hooks.judged)
+    for memo in (True, False):
+        judged = basis.case_verdict(DOC, stored, CASE, unverifiable, memo=memo, source_root=_unreachable, ended=True)
+        assert (judged["state"], judged["reasons"]) == (basis.VALID, [])
+    judged = basis.case_verdict(DOC, stored, changed, unverifiable, memo=False, source_root=_unreachable, ended=True)
+    assert (judged["state"], judged["reasons"]) == (basis.STALE, [basis.REASON_DEFINITION])
 
-    assert (judged["state"], attempt_hooks.asked) == (basis.VALID, [True])   # its tree was not even resolved
+
+def test_a_run_whose_attempt_ended_after_its_record_was_read_is_judged_as_ended(commit_sources, attempt_hooks,  # noqa: F811
+                                                                               tmp_path):
+    root, git = commit_sources
+    stored, state = _card_run(root, APART)
+    attempt_hooks.source = _left(root, git, tmp_path, change=True)     # the hook already gives the commit it left
+
+    judged = basis.case_verdict(DOC, stored, CASE, state, memo=False, source_root=attempt_hooks.judged)
+
+    assert (judged["state"], judged["reasons"]) == (basis.VALID, [])
+    assert source_fingerprint.commit_memo(attempt_hooks.source) is None
 
 
-@pytest.mark.parametrize("group, expected", [
-    (APART, (basis.UNVERIFIABLE, [basis.REASON_UNMEASURABLE + ":execution_source_unavailable"])),
-    (HELD, (basis.VALID, [])),
+def _active_run(root, git, tmp_path):
+    """A case run made in an active card attempt's own tree, checked out of the Group worktree ``root`` (``git
+    worktree add``) so both held the same bytes when the run was made: its Basis is the Group's of that moment
+    (``group_case_basis_id``). ``(tree, stored Basis)``; nothing stays remembered."""
+    tree = tmp_path / "attempt"
+    git("worktree", "add", "-q", "--detach", str(tree), "HEAD")
+    stored = basis.case_live(DOC, [CASE], source=tree)["case-1"]
+    stored.pop("probe")
+    group_id = basis.case_live(DOC, [CASE], source=root)["case-1"]["basis_id"]
+    assert group_id == stored["basis_id"]
+    stored["binding"] = {"execution_token_id": "tok-1", "group_id": DOC["group_id"], "group_case_basis_id": group_id}
+    source_fingerprint.forget()
+    return tree, stored
+
+
+@pytest.mark.parametrize("changed, expected", [
+    ((), (basis.VALID, [])),
+    (("card",), (basis.STALE, [basis.REASON_SOURCE])),
+    (("group",), (basis.VALID, [])),
+    (("card", "group"), (basis.STALE, [basis.REASON_SOURCE])),
 ])
-def test_a_run_whose_source_cannot_be_resolved_fails_closed_unless_the_group_holds_it(commit_sources, group,  # noqa: F811
-                                                                                      expected):
+def test_a_run_of_an_active_attempt_is_judged_on_the_cards_own_tree_whatever_the_group_holds(  # noqa: F811
+        commit_sources, attempt_hooks, tmp_path, changed, expected):
+    """While the card runs only a change of its own tree makes its run stale (``source_changed``): the attempt's tree
+    and the Group worktree held the same bytes when the run was made, and the Group changing alone changes nothing."""
+    root, git = commit_sources
+    tree, stored = _active_run(root, git, tmp_path)
+    if "card" in changed:
+        (tree / "server" / "app" / "main.py").write_text("print('card')\n", encoding="utf-8")
+    if "group" in changed:
+        (root / "server" / "app" / "main.py").write_text("print('group')\n", encoding="utf-8")
+    attempt_hooks.source = tree                                         # the attempt still works in its tree
+    group = basis.case_live_states(DOC, [CASE])["case-1"]               # the Group worktree measured now
+
+    assert (group["live"]["basis_id"] == stored["basis_id"]) == ("group" not in changed)
+    judged = basis.case_verdict(DOC, stored, CASE, group, memo=False, source_root=attempt_hooks.judged)
+
+    assert (judged["state"], judged["reasons"]) == expected
+    assert attempt_hooks.asked == [False]                               # its tree, never whether it ended
+
+
+@pytest.mark.parametrize("change, expected", [(False, (basis.VALID, [])), (True, (basis.STALE, [basis.REASON_SOURCE]))])
+def test_a_run_of_an_active_attempt_apart_from_the_group_is_judged_on_the_cards_own_tree(  # noqa: F811
+        commit_sources, attempt_hooks, tmp_path, change, expected):
+    """The attempt's tree and the Group held other bytes when the run was made: the attempt's tree alone is judged."""
+    root, git = commit_sources
+    stored, state = _card_run(root, APART)
+    tree = tmp_path / "attempt"
+    git("worktree", "add", "-q", "--detach", str(tree), "HEAD")
+    if change:
+        (tree / "server" / "app" / "main.py").write_text("print('b')\n", encoding="utf-8")
+    attempt_hooks.source = tree                                         # the attempt still works in its tree
+
+    judged = basis.case_verdict(DOC, stored, CASE, state, memo=False, source_root=attempt_hooks.judged)
+
+    assert (judged["state"], judged["reasons"]) == expected
+    assert attempt_hooks.asked == [False]
+
+
+@pytest.mark.parametrize("group", [APART, HELD])
+def test_a_run_of_an_active_attempt_whose_source_cannot_be_resolved_fails_closed(commit_sources, group):  # noqa: F811
     from flowgate.flow.graph.ports import graph_source_hooks
 
     root, _git = commit_sources
     stored, state = _card_run(root, group)
 
     def refused(token, **kwargs):
-        raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", reason="attempt_not_active")
+        raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", reason="worktree_missing")
 
     judged = basis.case_verdict(DOC, stored, CASE, state, memo=False, source_root=refused)
 
-    assert (judged["state"], judged["reasons"]) == expected
+    assert (judged["state"], judged["reasons"]) == (
+        basis.UNVERIFIABLE, [basis.REASON_UNMEASURABLE + ":execution_source_unavailable"])
 
 
 @pytest.mark.parametrize("change, expected", [(False, basis.VALID), (True, basis.STALE)])

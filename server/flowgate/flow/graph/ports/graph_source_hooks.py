@@ -93,6 +93,35 @@ def judged_source(token, *, project_id=None, group_id=None, ended_only=False):
     return root
 
 
+def _attempts_kept() -> bool:
+    store = get_store()
+    return store.table_exists("graph_node_attempts") and store.table_exists("graph_runs")
+
+
+def attempt_status(attempt_id):
+    """Read only, from the records: the status of a card attempt (``active``, ``ended``, ``invalidated``), None for
+    no such attempt. No source is resolved or checked: a Basis verdict asks it before any source, so a Group worktree
+    or repository that cannot be reached never changes whether the attempt ended."""
+    if not attempt_id or not _attempts_kept():
+        return None
+    row = run_store._one("SELECT status FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    return row["status"] if row else None
+
+
+def card_status(flow_id, node_key):
+    """Read only, from the records: the status of the card ``node_key`` of the Flow -- ``active`` while one of its
+    attempts is open, else the status of its last attempt (``ended``: the card is done) -- None for a card never
+    opened. No source is resolved or checked (``attempt_status``)."""
+    if not flow_id or not node_key or not _attempts_kept():
+        return None
+    rows = run_store._all(
+        "SELECT a.status FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
+        "WHERE r.group_id = ? AND a.node_key = ? ORDER BY a.created_at DESC, a.attempt_id DESC", [flow_id, node_key])
+    if any(row["status"] == run_store.ATTEMPT_ACTIVE for row in rows):
+        return run_store.ATTEMPT_ACTIVE
+    return rows[0]["status"] if rows else None
+
+
 def attempt_scope(token, *, project_id=None, group_id=None):
     """what a mapped token's work is measured against — the attempt's validated tree and
     its ``input_commit``. ``source_root`` has already held the marker's ``input_commit`` equal to the attempt row's,
