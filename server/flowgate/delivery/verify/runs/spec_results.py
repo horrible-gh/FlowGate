@@ -481,11 +481,10 @@ def scenario_only(doc: dict) -> bool:
 
 
 def writes_no_report(doc: dict) -> bool:
-    """``doc`` is a test card's scenario (``test_cycle.on_test_card``): no report (TSR) is written for it. Not judged:
-    no report either, only a warning."""
+    """``doc`` is a test card's scenario (``test_cycle.on_test_card``, through ``ai_run_ports``): no report (TSR) is
+    written for it. Not judged: no report either, only a warning."""
     try:
-        from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
-        return test_cycle.on_test_card(doc)
+        return ai_run_ports.on_test_card(doc)
     except Exception:  # noqa: BLE001
         logger.warning("test card not judged for %s: no report written", (doc or {}).get("doc_id"), exc_info=True)
         return True

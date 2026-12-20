@@ -62,8 +62,11 @@ class MarkdownRule:
         meta.pop("content_sha256", None)
         meta.pop("content_sha256_norm", None)
         meta.update(inbox._content_fingerprints(text))
-        meta.pop("tr_scope", None)
-        if doc["type_code"] in inbox.tool_registry.MUTATING_STEP_TYPES:
+        if doc["type_code"] in inbox.tool_registry.SOURCE_WRITE_STEP_TYPES:
+            # Only a source-writing step is re-measured. A TS/TSR keeps its stored verdict:
+            # it is the frozen record of when that step could change source, and
+            # group_declared_paths reads its reported paths from it.
+            meta.pop("tr_scope", None)
             from flowgate.delivery.report.commit import scope as tr_scope_service
             token = self.request.origin.token if self.request is not None else None
             result = tr_scope_service.evaluate(

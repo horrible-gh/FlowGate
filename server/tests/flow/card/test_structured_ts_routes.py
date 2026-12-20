@@ -167,15 +167,31 @@ def _sent_to_the_scenario_api(response, card, scenario):
     assert params["secure"].endswith(f"/nodes/{card['node_key']}/test-scenario")
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_structured_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card, scenario,
-                                                                                    kind):
+def test_structured_spec_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card,
+                                                                                         scenario):
     """A test card's TS is never revised as a document, before its card has a scenario too: the structured command
     (and the same command resent) is refused with the scenario API's places and the revision stays."""
-    path = _path(card_flow, card["node_key"], kind) + "/revisions"
-
     for _ in range(2):
-        _sent_to_the_scenario_api(client.post(path, json=_command(scenario, kind)), card, scenario)
+        response = client.post(
+            f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/test-spec/revisions",
+            json=_command(scenario, "test-spec"))
+
+        assert response.status_code == 409, response.text
+        _sent_to_the_scenario_api(response, card, scenario)
+
+    assert flow_card.document(scenario["doc_id"])["revision_no"] == 0
+
+
+def test_structured_brief_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card,
+                                                                                          scenario):
+    """The brief's structured command is refused the same way, resent too, and the revision stays."""
+    for _ in range(2):
+        response = client.post(
+            f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/test-brief/revisions",
+            json=_command(scenario, "test-brief"))
+
+        assert response.status_code == 409, response.text
+        _sent_to_the_scenario_api(response, card, scenario)
 
     assert flow_card.document(scenario["doc_id"])["revision_no"] == 0
 

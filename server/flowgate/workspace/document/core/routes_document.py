@@ -142,7 +142,7 @@ def get_document(
         verdict = _tr_scope.verdict_from_meta(doc.get("meta"))
         if verdict is None:
             verdict = _tr_scope.unevaluated_verdict(
-                doc.get("type_code"), _scope_fallback_body(doc)
+                doc.get("type_code"), _scope_fallback_body(doc), doc.get("meta")
             )
         if verdict is not None:
             out["tr_scope"] = verdict

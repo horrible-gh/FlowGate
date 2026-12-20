@@ -807,18 +807,69 @@ def verdict_from_meta(meta) -> Optional[dict]:
     Depending on the dialect, meta arrives as TEXT (a JSON string) or as a dict, so both are
     accepted. A TR predating the check has no such key, and then the screen hides the area.
     """
-    if isinstance(meta, str):
-        try:
-            meta = json.loads(meta)
-        except (ValueError, TypeError):
-            return None
-    if not isinstance(meta, dict):
+    meta = _meta_dict(meta)
+    if meta is None:
         return None
     value = meta.get("tr_scope")
     return value if isinstance(value, dict) else None
 
 
-def unevaluated_verdict(type_code, body: Optional[str]) -> Optional[dict]:
+def _meta_dict(meta) -> Optional[dict]:
+    """``documents.meta`` (JSON text or dict) → a dict, or None when absent or unreadable."""
+    if isinstance(meta, str):
+        try:
+            meta = json.loads(meta)
+        except (ValueError, TypeError):
+            return None
+    return meta if isinstance(meta, dict) else None
+
+
+# A TS/TSR created once source writing became TR-only (``SOURCE_WRITE_STEP_TYPES``) carries
+# this marker in meta. It is what tells such a read-only document apart from an older TS/TSR,
+# which keeps its work-scope card (stored verdict or the unevaluated one below) as before.
+SOURCE_ACCESS_META_KEY = "source_access"
+SOURCE_ACCESS_READ = "read"
+
+
+def _tool_registry():
+    """``flowgate.ai.source.tools.registry`` (its step type sets), imported when first needed."""
+    from flowgate.ai.source.tools import registry as tool_registry
+
+    return tool_registry
+
+
+def read_only_source_marker(type_code) -> dict:
+    """Meta entries to stamp on a document created now: the read-only marker for a type that
+    stays in ``MUTATING_STEP_TYPES`` (its stored records are still read) but may no longer
+    change source. Empty for every other type."""
+    tool_registry = _tool_registry()
+    code = str(type_code or "").upper()
+    if code in tool_registry.MUTATING_STEP_TYPES and code not in tool_registry.SOURCE_WRITE_STEP_TYPES:
+        return {SOURCE_ACCESS_META_KEY: SOURCE_ACCESS_READ}
+    return {}
+
+
+def stamp_read_only_source(type_code, meta):
+    """``meta`` (JSON text, dict or None) with ``read_only_source_marker`` applied, as JSON text.
+
+    Returned unchanged for a type that gets no marker, and for meta text that cannot be read
+    (it is not this function's to rewrite)."""
+    marker = read_only_source_marker(type_code)
+    if not marker:
+        return meta
+    parsed = _meta_dict(meta)
+    if parsed is None and meta not in (None, ""):
+        return meta
+    return json.dumps({**(parsed or {}), **marker}, ensure_ascii=False)
+
+
+def is_read_only_source(meta) -> bool:
+    """True when ``documents.meta`` carries the read-only marker (a TS/TSR created read-only)."""
+    parsed = _meta_dict(meta)
+    return parsed is not None and parsed.get(SOURCE_ACCESS_META_KEY) == SOURCE_ACCESS_READ
+
+
+def unevaluated_verdict(type_code, body: Optional[str], meta=None) -> Optional[dict]:
     """A display-only verdict for documents with no stored one.
 
     ``meta['tr_scope']`` is computed once at submission time and frozen, so a document
@@ -841,10 +892,17 @@ def unevaluated_verdict(type_code, body: Optional[str]) -> Optional[dict]:
     offering it only when a declared list exists.
 
     The same holds when ``body`` is None (the body file is unreadable) — it draws zero declarations.
-    """
-    from flowgate.ai.source.tools import registry as tool_registry
 
-    if str(type_code or "").upper() not in tool_registry.MUTATING_STEP_TYPES:
+    TS/TSR may no longer change source, but an older TS/TSR keeps exactly the card above
+    (with or without a section). Only a document whose ``meta`` carries the read-only marker
+    (``is_read_only_source``: created after the change) gets no card — it never had a
+    change set to show.
+    """
+    tool_registry = _tool_registry()
+    code = str(type_code or "").upper()
+    if code not in tool_registry.MUTATING_STEP_TYPES:
+        return None
+    if code not in tool_registry.SOURCE_WRITE_STEP_TYPES and is_read_only_source(meta):
         return None
     reported = parse_reported_files(body or "")
     declared = [path for path in reported.paths if not is_excluded_path(path)]

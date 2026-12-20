@@ -132,7 +132,8 @@ def test_scope_is_judged_before_the_path(remote, source):
 
 
 @pytest.mark.parametrize("doc_type, action_scope, may_write", [
-    ("TR", "edit", True), ("TSR", "edit", True), ("TS", "edit", True), ("TR", "new", True),
+    ("TR", "edit", True), ("TR", "new", True),
+    ("TSR", "edit", False), ("TS", "edit", False), ("TS", "new", False), ("TSR", "new", False),
     ("N", "edit", False), ("NR", "edit", False), ("CH", "edit", False), ("N", "new", False),
     ("TR", "review", False),
 ])
@@ -147,6 +148,27 @@ def test_worker_token_may_write_only_for_implementation_steps(remote, source, do
     assert read == 200
     if not may_write:
         assert body["error"]["code"] == "forbidden"
+
+
+@pytest.mark.parametrize("action_scope", ["new", "edit"])
+@pytest.mark.parametrize("doc_type", ["TS", "TSR"])
+@pytest.mark.parametrize("operation, expected", [
+    ("read", 200), ("grep", 200), ("glob", 200), ("stat", 200),
+    ("write", 403), ("patch", 403), ("move", 403), ("remove", 403),
+])
+def test_test_card_token_reads_but_never_changes_source(remote, source, doc_type, action_scope, operation, expected):
+    token = source.worker_token(doc_type, action_scope=action_scope)["raw_token"]
+    before = source.get("app/main.py")
+
+    status, body = remote(token, operation, OPERATION_BODIES[operation])
+
+    assert status == expected
+    if expected == 403:
+        assert body["error"]["code"] == "forbidden"
+        assert source.get("app/main.py") == before and (source.root / "docs/readme.md").exists()
+        assert not (source.root / "docs/new.md").exists() and not (source.root / "docs/moved.md").exists()
+    else:
+        assert body["ok"] is True
 
 
 def test_worker_token_gets_its_grant_on_the_first_call(remote, source):

@@ -149,6 +149,10 @@ def _scope_fallback_body(doc: dict) -> Optional[str]:
 
     if str(doc.get("type_code") or "").upper() not in tool_registry.MUTATING_STEP_TYPES:
         return None
+    from flowgate.delivery.report.commit import scope as tr_scope_service
+
+    if tr_scope_service.is_read_only_source(doc.get("meta")):
+        return None  # a read-only TS/TSR draws no card, so its body is not needed
     try:
         path = _document_file_path(doc)
     except HTTPException:
@@ -246,8 +250,8 @@ def _refuse_test_card_ts(doc: dict) -> None:
     cases) of it is refused 409 ``scenario_is_api_only`` with the scenario API's places
     (``test_cycle.api_only_refusal``). Called after the route's own permission and before the card document gate,
     so a permitted caller gets these places and not the gate's bare ``card_document_edit_required``."""
-    from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
-    refusal = test_cycle.api_only_refusal(doc)
+    from flowgate.shared import ai_run_ports  # noqa: PLC0415 — the card owns the cycle
+    refusal = ai_run_ports.api_only_refusal(doc)
     if refusal is not None:
         raise HTTPException(status_code=409, detail=refusal)
 

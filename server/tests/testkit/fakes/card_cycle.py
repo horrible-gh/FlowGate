@@ -221,7 +221,9 @@ def scenario_on_cards(monkeypatch, showing):
     """The scenario is shown on the cards ``showing`` (a list, or the exception reading the card lines raises) while
     an attempt of the old path (its result a TSR) runs it."""
     from flowgate.flow.card.documents import lines as card_lines  # noqa: PLC0415
+    from flowgate.flow.graph.run import integration as run_integration  # noqa: PLC0415
     from flowgate.flow.graph.store import run_store  # noqa: PLC0415
+    from flowgate.shared import ai_run_ports  # noqa: PLC0415
 
     def nodes(flow_id, doc_id):
         if isinstance(showing, Exception):
@@ -229,6 +231,7 @@ def scenario_on_cards(monkeypatch, showing):
         return showing
 
     monkeypatch.setattr(card_lines, "node_keys_showing", nodes)
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.ON_TEST_CARD, run_integration._on_test_card)
     monkeypatch.setattr(run_store, "active_run", lambda flow_id: {"run_id": "run"})
     monkeypatch.setattr(run_store, "active_attempt_id", lambda run_id, key: "att")
     monkeypatch.setattr(sa, "stage_plan", lambda attempt: {"instruction_type": "T", "result_type": "TSR"})

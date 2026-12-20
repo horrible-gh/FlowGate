@@ -48,14 +48,17 @@ def test_non_mutating_types_are_offered_the_read_tools_only(source, doc_type):
     assert names_of(run_for(source, doc_type)) == READ_SET
 
 
-@pytest.mark.parametrize("doc_type, scope, with_self_check", [
-    ("TR", "new", True), ("TR", "edit", True), ("TSR", "new", False), ("TSR", "edit", False),
-    ("TS", "new", False), ("TS", "edit", False),
-])
-def test_mutating_types_are_offered_every_source_tool(source, doc_type, scope, with_self_check):
-    expected = BASE + list(tools.SOURCE_OPS) + (list(tools.SELF_CHECK_NAMES) if with_self_check else []) + REQUEST + SEARCH
+@pytest.mark.parametrize("scope", ["new", "edit"])
+def test_source_writing_type_is_offered_every_source_tool(source, scope):
+    expected = BASE + list(tools.SOURCE_OPS) + list(tools.SELF_CHECK_NAMES) + REQUEST + SEARCH
 
-    assert names_of(run_for(source, doc_type, scope)) == expected
+    assert names_of(run_for(source, "TR", scope)) == expected
+
+
+@pytest.mark.parametrize("scope", ["new", "edit"])
+@pytest.mark.parametrize("doc_type", ["TS", "TSR"])
+def test_test_card_types_are_offered_the_read_tools_only(source, doc_type, scope):
+    assert names_of(run_for(source, doc_type, scope)) == READ_SET
 
 
 def test_tr_review_reads_self_check_evidence_but_cannot_run_or_cancel_it(source):
@@ -135,7 +138,7 @@ def test_source_call_runs_the_remote_operation_with_the_live_token(source):
     assert "continuation" not in payload
 
 
-@pytest.mark.parametrize("doc_type, status", [("TR", 200), ("TSR", 200), ("N", 403)])
+@pytest.mark.parametrize("doc_type, status", [("TR", 200), ("TSR", 403), ("TS", 403), ("N", 403)])
 def test_source_call_write_is_granted_by_the_step_kind_of_the_token(source, doc_type, status):
     raw = source.worker_token(doc_type)["raw_token"]
     body = {"path": "docs/by-api.md", "content": "w", "mode": "create"}

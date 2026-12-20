@@ -116,7 +116,7 @@ class AgentRule:
                         "stale/reused content (correct title, wrong body). Re-send with this document's own content."), doc, legacy=True)
                 raise invalid("invalid_content", "content", "invalid_format", doc,
                               validation={"reason": "duplicate_body"})
-            if doc["type_code"] in inbox.tool_registry.MUTATING_STEP_TYPES:
+            if doc["type_code"] in inbox.tool_registry.SOURCE_WRITE_STEP_TYPES:
                 try:
                     scope = tr_scope_service.evaluate(project_id=doc["project_id"], group_id=doc.get("group_id"),
                         body=text, locale=req.locale, prior_declared=inbox._prior_tr_declared(doc.get("group_id"), exclude_doc_id=doc["doc_id"]),
@@ -132,8 +132,13 @@ class AgentRule:
             except (TypeError, ValueError):
                 meta = {}
             meta = meta if isinstance(meta, dict) else {}
-            for key in ("content_sha256", "content_sha256_norm", "tr_scope"):
+            for key in ("content_sha256", "content_sha256_norm"):
                 meta.pop(key, None)
+            # Only a source-writing step is re-measured here. A TS/TSR's stored verdict is the
+            # frozen record of when that step could still change source: keep it, so its
+            # display and its paths in group_declared_paths survive the edit.
+            if doc["type_code"] in inbox.tool_registry.SOURCE_WRITE_STEP_TYPES:
+                meta.pop("tr_scope", None)
             meta.update(fingerprints)
             if scope and scope.get("verdict") != tr_scope_service.VERDICT_SKIPPED:
                 meta["tr_scope"] = inbox._tr_scope_meta(scope)
@@ -172,7 +177,7 @@ class AgentRule:
             result["doc_type"] = "TR2"
         if self.normalizations:
             result["normalizations"] = self.normalizations
-        if doc["type_code"] in inbox.tool_registry.MUTATING_STEP_TYPES:
+        if doc["type_code"] in inbox.tool_registry.SOURCE_WRITE_STEP_TYPES:
             result["worktree_untracked"] = inbox.git_service.worktree_untracked_summary(doc["project_id"], doc.get("group_id"))
         try:
             if doc["type_code"] == "TR2":

@@ -791,15 +791,15 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
 
     if doc_type.upper() == "TS":
         # a test card whose scenario lives in the scenario tables writes no TS document: its cases go through the API
-        from flowgate.flow.card.settings import test_cycle
-        _api_only = test_cycle.new_scenario_refusal(token_rec)
+        from flowgate.shared import ai_run_ports  # the card owns the cycle
+        _api_only = ai_run_ports.new_scenario_refusal(token_rec)
         if _api_only is not None:
             _message = ("This test card's scenario is managed through the scenario API: "
                         f"{_api_only.get('scenario') or _api_only['card_scenario']}")
             if _api_only.get("migration"):
                 # the card's scenario line holds a TS of the document era: securing refuses it until it is migrated
                 _message += ". " + _api_only["migration"]["message"]
-            return _fail(409, _message, error={"code": test_cycle.SCENARIO_API_ONLY, "details": _api_only})
+            return _fail(409, _message, error={"code": ai_run_ports.SCENARIO_API_ONLY, "details": _api_only})
 
     # old mapped new tokens must be reissued, never silently converted to edits.
     from flowgate.flow.graph.engine.run import result_slot_binding
@@ -987,7 +987,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     _locale = template_provision.normalize_locale(
         token_rec.get("continuation_locale") or request.headers.get("x-locale")
     )
-    if doc_type.upper() in tool_registry.MUTATING_STEP_TYPES:
+    if doc_type.upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
         try:
             scope_body = body_for_guards
             if scope_body is None:
@@ -1266,6 +1266,8 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     # collapses it anyway.
     if tr_scope_result is not None:
         meta_payload["tr_scope"] = _tr_scope_meta(tr_scope_result)
+    # A TS/TSR registered now cannot change source: mark it so its detail draws no scope card.
+    meta_payload.update(tr_scope_service.read_only_source_marker(doc_type))
     if snapshot_provenance:
         meta_payload["scratch_snapshot_provenance"] = snapshot_provenance
     # record the corruption/fingerprint bypass reason for audit purposes

@@ -17,7 +17,7 @@ from flowgate.flow.graph.ports import graph_source_hooks  # noqa: F401
 
 OPS = ("read", "diff", "log", "show", "merge_preview", "write", "grep", "glob", "remove", "patch", "stat", "move", "resolve_base_dirty")
 _WORKER_GRANT_PREFIX = "worker_"
-# The mutating step types live in tool_registry.MUTATING_STEP_TYPES — the single judgement
+# The source-writing step types live in tool_registry.SOURCE_WRITE_STEP_TYPES — the single judgement
 # point. This module reaches them through tool_registry.kind_for_token.
 # Types whose own document type decides their source scope, ignoring any workflow
 # sequence they happen to sit in (see _worker_token_step_type).

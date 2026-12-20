@@ -14,8 +14,16 @@ NOTE_TEST_RECORD = "note_test_record"
 NOTE_REVIEW_SUBMISSION = "note_review_submission"
 SCENARIO_ONLY = "scenario_only"
 CASE_VERDICT_REFUSAL = "case_verdict_refusal"
+ON_TEST_CARD = "on_test_card"
+API_ONLY_REFUSAL = "api_only_refusal"
+NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
-              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_VERDICT_REFUSAL)
+              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_VERDICT_REFUSAL,
+              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL)
+
+# the error code of an ``api_only_refusal`` / ``new_scenario_refusal`` answer: a test card's TS goes through the
+# scenario API only
+SCENARIO_API_ONLY = "scenario_is_api_only"
 
 # the codes of a ``case_verdict_refusal`` answer
 CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
@@ -99,3 +107,18 @@ def scenario_only(doc: Optional[dict]) -> bool:
 def case_verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dict]:
     """Why the review verdict ``verdict`` on the test card's scenario ``doc`` is refused, or None."""
     return _call(CASE_VERDICT_REFUSAL, doc, verdict)
+
+
+def on_test_card(doc: Optional[dict]) -> bool:
+    """``doc`` is a test card's scenario: no report (TSR) is written for it."""
+    return bool(_call(ON_TEST_CARD, doc))
+
+
+def api_only_refusal(doc: Optional[dict]) -> Optional[dict]:
+    """The 409 ``SCENARIO_API_ONLY`` body for a test card's TS (the document path is refused), or None."""
+    return _call(API_ONLY_REFUSAL, doc)
+
+
+def new_scenario_refusal(token_rec: Optional[dict]) -> Optional[dict]:
+    """Why a new TS document of the test card behind ``token_rec`` is refused (``SCENARIO_API_ONLY``), or None."""
+    return _call(NEW_SCENARIO_REFUSAL, token_rec)

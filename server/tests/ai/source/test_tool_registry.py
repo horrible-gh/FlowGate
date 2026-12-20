@@ -30,8 +30,8 @@ def registry_of(source, doc_type: str, locale: str = "ko", action_scope: str = "
 
 @pytest.mark.parametrize("doc_type, scope, kind, expected", [
     ("TR", "new", "read_write", FULL_NAMES), ("TR", "edit", "read_write", FULL_NAMES),
-    ("TSR", "new", "read_write", FULL_NAMES), ("TSR", "edit", "read_write", FULL_NAMES),
-    ("TS", "edit", "read_write", FULL_NAMES),
+    ("TSR", "new", "read", READ_NAMES), ("TSR", "edit", "read", READ_NAMES),
+    ("TS", "edit", "read", READ_NAMES),
     ("T", "new", "read", READ_NAMES), ("T", "edit", "read", READ_NAMES),
     ("N", "edit", "read", READ_NAMES), ("NR", "new", "read", READ_NAMES),
     ("TR", "review", "read", READ_NAMES),
@@ -162,8 +162,8 @@ def test_registry_of_a_console_user_has_no_source_mode_and_one_note():
     ("resolve_conflict", None, False, ("read", None)),
     ("resolve_base_dirty", None, False, ("read_write", None)),
     ("test_run", None, False, ("none", "token_scope_none")),
-    ("new", "TR", False, ("read_write", None)), ("edit", "TSR", False, ("read_write", None)),
-    ("edit", "TS", False, ("read_write", None)),
+    ("new", "TR", False, ("read_write", None)), ("edit", "TSR", False, ("read", None)),
+    ("edit", "TS", False, ("read", None)),
     ("new", "T", False, ("read", None)), ("edit", "N", False, ("read", None)),
     ("new", "TR", True, ("read", "step_lookup_failed")), ("edit", None, True, ("read", "step_lookup_failed")),
 ])
