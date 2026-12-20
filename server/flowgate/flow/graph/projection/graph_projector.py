@@ -11,8 +11,10 @@
   showing no document otherwise shows its first line's document (title and state stay the node's).
   The canvas service hands each view the lines of the kind that view gives the node (a retyped draft
   node and its confirmed revision each show their own; ``card_document_ports.card_view``).
-  The documents a card made and the live documents of this view's card lines are never free document nodes
-  (``hidden_doc_ids``, the earlier implementation / NR). Reference edges use the card that shows each such line.
+  The documents a card line holds or held are never free document nodes, whether or not the card is in this
+  view's definition (``hidden_doc_ids``: a card that ran and left the Graph, or a draft-only card a save removed,
+  leaves no free card behind); only a root a card shows without having made it (R / B) is drawn on its own.
+  Reference edges use the card that shows each line.
 - a Custom card (``custom`` node) is titled with the name a person gave it (its
   label), also once a run bound a result document to it — that name is all that tells one apart.
 - the earlier change T-B4b: every Graph / draft node carries its card's title
@@ -50,12 +52,13 @@ class GraphView:
     bound_doc_id: Optional[str] = None                # the bound root document (live end)
     node_runs: dict = field(default_factory=dict)     # node_key -> the plan ``node_run`` block
     card_docs: dict = field(default_factory=dict)     # node_key -> card lines of the node's kind in this view
-    hidden_doc_ids: frozenset = frozenset()            # owned documents plus this view's live line documents
+    hidden_doc_ids: frozenset = frozenset()            # line documents (past too) but a shown root, plus this view's
     title_states: dict = field(default_factory=dict)  # node_key -> stored title state (0064 T-B4b)
 
     def __post_init__(self) -> None:
-        # CardView supplies owned-only ids. Add only the lines of nodes in this definition,
-        # already resolved to live documents and filtered by the kind that this view shows.
+        # CardView supplies the documents every card line holds or held, in this definition or not (a root line
+        # the card only shows excepted). Add the lines of nodes in this definition, already resolved to live documents
+        # and filtered by the kind that this view shows.
         self.hidden_doc_ids = frozenset(self.hidden_doc_ids) | frozenset(
             line["doc_id"] for row in self.nodes for line in self.card_docs.get(row["node_key"], [])
             if line.get("doc_id")
