@@ -109,21 +109,26 @@ def dialect_reads(monkeypatch, store):
 @pytest.fixture
 def scenario_sources(monkeypatch, tmp_path):
     """The sources a scenario case is measured on, without git: ``sources = scenario_sources()`` gives
-    ``sources.fingerprints`` (``{"group": "f1", "attempt": "f1"}``: what the Group worktree and a card attempt's tree
-    hold now; None: that source cannot be measured) and ``sources.bind(token_id, attempt_id)``, which puts a card
-    token in a card attempt whose tree is ``fingerprints["attempt"]``."""
+    ``sources.fingerprints`` (``{"group": "f1", "attempt": "f1", "commit": "f1"}``: what the Group worktree, a card
+    attempt's tree and the commit an ended card attempt left hold now; None: that source cannot be measured),
+    ``sources.bind(token_id, attempt_id)``, which puts a card token in a card attempt whose tree is
+    ``fingerprints["attempt"]``, and ``sources.end(attempt_id)``: the attempt ended, so its tree is refused
+    (``attempt_not_active``) and it is judged on the commit it left (``fingerprints["commit"]``)."""
     from types import SimpleNamespace
 
+    from flowgate.ai.source import source_fingerprint
     from flowgate.delivery.verify.runs import basis
     from flowgate.flow.graph.ports import graph_source_hooks
 
-    fingerprints = {"group": "f1", "attempt": "f1"}
+    fingerprints = {"group": "f1", "attempt": "f1", "commit": "f1"}
     bound: dict = {}
+    ended: set = set()
     tree = tmp_path / "attempt-tree"
     tree.mkdir()
 
     def case_live(doc, cases, *, memo=False, source=None):
-        fingerprint = fingerprints["attempt" if source is not None else "group"]
+        fingerprint = fingerprints["group" if source is None else (
+            "commit" if isinstance(source, source_fingerprint.CommitTree) else "attempt")]
         if fingerprint is None:
             raise basis.BasisUnverifiable("revision_unavailable")
         out = {}
@@ -139,14 +144,186 @@ def scenario_sources(monkeypatch, tmp_path):
     def attempt(token):
         return bound.get((token or {}).get("token_id"))
 
+    def source_root(token, **kwargs):
+        found = attempt(token)
+        if found in ended:
+            raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
+                                                      reason="attempt_not_active")
+        return tree if found else None
+
+    def judged_source(token, *, ended_only=False, **kwargs):
+        found = attempt(token)
+        if found in ended:
+            return source_fingerprint.CommitTree(repo=tree, commit="c-" + found)
+        return tree if found and not ended_only else None
+
     monkeypatch.setattr(basis, "case_live", case_live)
     monkeypatch.setattr(graph_source_hooks, "binding", attempt)
-    monkeypatch.setattr(graph_source_hooks, "source_root",
-                        lambda token, **kwargs: tree if attempt(token) else None)
+    monkeypatch.setattr(graph_source_hooks, "source_root", source_root)
+    monkeypatch.setattr(graph_source_hooks, "judged_source", judged_source)
     monkeypatch.setattr(graph_source_hooks, "attempt_scope", lambda token, **kwargs: (
         {"attempt_id": attempt(token), "root": tree, "input_commit": "c0", "input_source": None}
         if attempt(token) else None))
-    return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__)
+    return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__, end=ended.add)
+
+
+def _git_in(root):
+    """``git(*args)`` run in ``root``: its output, stripped; a failure raises."""
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+    return git
+
+
+def _module_limits(monkeypatch):
+    """The source limits are the module's own: no saved System setting is read."""
+    from flowgate.ai.source import source_fingerprint
+
+    monkeypatch.setattr(source_fingerprint, "measure_seconds", lambda: 60)
+    monkeypatch.setattr(source_fingerprint, "max_files", lambda: source_fingerprint.MAX_FILES)
+    monkeypatch.setattr(source_fingerprint, "max_total_bytes", lambda: source_fingerprint.MAX_TOTAL_BYTES)
+
+
+def _checkout(tmp_path):
+    """``(root, git)``: a clone -- a real checkout, its files written by Git under the process umask -- of a repository
+    with one commit: ``server/app/main.py``, ``tests/test_a.py`` and ``run.sh``, which Git records executable
+    (100755). Nothing on disk is given a mode by hand."""
+    seed = tmp_path / "seed"
+    (seed / "server" / "app").mkdir(parents=True)
+    (seed / "server" / "app" / "main.py").write_text("print('a')\n", encoding="utf-8")
+    (seed / "tests").mkdir()
+    (seed / "tests" / "test_a.py").write_text("def test_a():\n    assert True\n", encoding="utf-8")
+    (seed / "run.sh").write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
+    root = (tmp_path / "repo").resolve()
+    for where, args in ((seed, ("init", "-q")), (seed, ("add", "-A")), (seed, ("update-index", "--chmod=+x", "run.sh")),
+                        (seed, ("-c", "user.email=test@example.invalid", "-c", "user.name=test", "commit", "-q",
+                                "-m", "one")),
+                        (tmp_path, ("clone", "-q", str(seed), str(root)))):
+        _git_in(where)(*args)
+    git = _git_in(root)
+    for key, value in (("user.email", "test@example.invalid"), ("user.name", "test"), ("core.autocrlf", "false")):
+        git("config", key, value)
+    return root, git
+
+
+@pytest.fixture
+def checkout_umask():
+    """The umask ``commit_sources`` checks its repository out under and its test measures under: None keeps the
+    process's. A test parametrizes it (``0o077``) to check a restrictive one."""
+    return None
+
+
+@pytest.fixture
+def commit_sources(monkeypatch, tmp_path, checkout_umask):
+    """The commit an ended card attempt left, on a real repository: ``root, git = commit_sources`` -- a clean checkout
+    (``_checkout``, under ``checkout_umask``, which stays set for the test) and ``git(*args)`` run in it. The source
+    limits are the module's own and every card token is the one a run of TS ``ts-1`` in Group ``g-1`` was made with
+    (``tokens.get_by_id``)."""
+    import os
+
+    from flowgate.account.identity.repository import tokens
+    from flowgate.ai.source import source_fingerprint
+
+    _module_limits(monkeypatch)
+    monkeypatch.setattr(tokens, "get_by_id", lambda token_id: {"token_id": token_id, "doc_ref": "ts-1",
+                                                               "group_id": "g-1"})
+    source_fingerprint.forget()
+    previous = None if checkout_umask is None else os.umask(checkout_umask)
+    try:
+        yield _checkout(tmp_path)
+    finally:
+        if previous is not None:
+            os.umask(previous)
+        source_fingerprint.forget()
+
+
+@pytest.fixture
+def attempt_hooks(monkeypatch, commit_sources):
+    """``hooks = attempt_hooks``: ``commit_sources``'s checkout is the Group worktree of every TS (``basis.worktree``)
+    and ``hooks.judged`` stands in for ``graph_source_hooks.judged_source``, also installed there: a card token's
+    attempt source is ``hooks.source`` -- a ``Path`` while the attempt is active, a ``CommitTree`` once it ended (None:
+    an unmapped token). Asked ``ended_only``, an attempt that did not end is None. ``hooks.asked`` lists each call's
+    ``ended_only``."""
+    from types import SimpleNamespace
+
+    from flowgate.ai.source import source_fingerprint
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.flow.graph.ports import graph_source_hooks
+
+    root, _git = commit_sources
+    hooks = SimpleNamespace(source=None, asked=[])
+
+    def judged(token, *, ended_only=False, **kwargs):
+        hooks.asked.append(ended_only)
+        if ended_only and not isinstance(hooks.source, source_fingerprint.CommitTree):
+            return None
+        return hooks.source
+
+    hooks.judged = judged
+    monkeypatch.setattr(basis, "worktree", lambda doc: root)
+    monkeypatch.setattr(graph_source_hooks, "judged_source", judged)
+    return hooks
+
+
+@pytest.fixture
+def scenario_repo_sources(monkeypatch, tmp_path):
+    """The sources of a scenario case on real repositories, nothing measured or remembered beforehand:
+    ``sources = scenario_repo_sources()`` -- ``sources.group`` (a clean checkout, ``_checkout``) is the Group worktree
+    (``basis.worktree``); ``sources.attempt(attempt_id)`` checks a card attempt's own tree out of it (``git worktree
+    add``, as a card attempt's is) and returns it, ``sources.bind(token_id, attempt_id)`` puts a card token in it and
+    ``sources.end(attempt_id, commit)`` ends the attempt on the commit it left: its tree is refused from then on
+    (``attempt_not_active``) and it is judged on that commit (``CommitTree`` in the Group's repository).
+    ``sources.git(path, *args)`` runs git in a checkout. The attempt hooks are stand-ins; scanning, hashing, the memos
+    and the verdicts are real."""
+    from types import SimpleNamespace
+
+    from flowgate.ai.source import source_fingerprint
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.flow.graph.ports import graph_source_hooks
+
+    _module_limits(monkeypatch)
+    source_fingerprint.forget()
+    group, _git = _checkout(tmp_path)
+    trees: dict = {}
+    bound: dict = {}
+    ended: dict = {}
+
+    def git(path, *args):
+        return _git_in(path)(*args)
+
+    def attempt(attempt_id):
+        trees[attempt_id] = tree = (tmp_path / ("attempt-" + attempt_id)).resolve()
+        git(group, "worktree", "add", "-q", "--detach", str(tree), "HEAD")
+        return tree
+
+    def attempt_of(token):
+        return bound.get((token or {}).get("token_id"))
+
+    def source_root(token, **kwargs):
+        found = attempt_of(token)
+        if found in ended:
+            raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
+                                                      reason="attempt_not_active")
+        return trees[found] if found else None
+
+    def judged_source(token, *, ended_only=False, **kwargs):
+        found = attempt_of(token)
+        if found in ended:
+            return source_fingerprint.CommitTree(repo=group, commit=ended[found])
+        return trees[found] if found and not ended_only else None
+
+    monkeypatch.setattr(basis, "worktree", lambda doc: group)
+    monkeypatch.setattr(graph_source_hooks, "binding", attempt_of)
+    monkeypatch.setattr(graph_source_hooks, "source_root", source_root)
+    monkeypatch.setattr(graph_source_hooks, "judged_source", judged_source)
+    monkeypatch.setattr(graph_source_hooks, "attempt_scope", lambda token, **kwargs: (
+        {"attempt_id": attempt_of(token), "root": source_root(token), "input_commit": git(group, "rev-parse", "HEAD"),
+         "input_source": None} if attempt_of(token) else None))
+    yield lambda: SimpleNamespace(group=group, git=git, attempt=attempt, bind=bound.__setitem__,
+                                  end=ended.__setitem__)
+    source_fingerprint.forget()
 
 
 @pytest.fixture

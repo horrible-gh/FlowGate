@@ -78,7 +78,10 @@ GATE_LABELS = {"ko": "확인", "ja": "確認", "en": "Confirm"}
 RUN_FIELDS = ("run_id", "status", "revision_no", "mode", "idle_reason", "open_node_keys", "pending_node_keys")
 NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. Write each card's instruction "
                     "into its instruction line (card document edit, slot=instruction): the user's own words, facts you checked (file:line), what was decided and rejected, the done "
-                    "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start. Then start the run (start_flow_run).")
+                    "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start: "
+                    "each comes with its card scenario (`scenario_id`, `scenario_api`). Register its cases through the scenario API "
+                    "(POST `scenario_api.cases`, see help cards/test), check them in the card's [Scenario] window, and never write the TS "
+                    "document or the old /documents/{ts_id}/test-spec routes (409 scenario_is_api_only). Then start the run (start_flow_run).")
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
@@ -527,6 +530,33 @@ def _wrap_plan(current: dict, edges: list, base: dict, new: list, plan: dict, in
     return dict(zip(tail, points))
 
 
+def _secure_scenarios(flow_id: str, user_id: Optional[str], nodes: list[dict], locale: str) -> None:
+    """Each test (TS) card this placement made gets its card scenario now, in the draft save's own Flow guard: its
+    anchor TS on the scenario line and the scenario row (``scenario_service.ensure_scenario_held``), so the chat
+    registers cases through the scenario API right away. A refusal places nothing."""
+    from fastapi import HTTPException
+    from flowgate.flow.card.scenario import service as scenario_service
+    for node in nodes:
+        if not cs.is_test_card(node.get("node_type"), node.get("doc_type")):
+            continue
+        try:
+            scenario_service.ensure_scenario_held(flow_id, node, by=user_id, locale=locale, created_via="human")
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {"error": str(exc.detail)}
+            raise GraphApiError(exc.status_code, str(detail.get("error") or "scenario_not_secured"),
+                                {"flow_id": flow_id, "node_key": node["node_key"],
+                                 **{k: v for k, v in detail.items() if k != "error"}}) from exc
+
+
+def _scenario_of(flow_id: str, node_key: str) -> dict:
+    """The placed test card's scenario id and where its cases go (``scenario_id`` None: not secured)."""
+    from flowgate.delivery.verify.repository import scenario_store
+    from flowgate.flow.card.settings import test_cycle
+    row = scenario_store.get_scenario_for_card(flow_id, node_key)
+    sid = row["scenario_id"] if row else None
+    return {"scenario_id": sid, "scenario_api": test_cycle.api_places(flow_id, node_key, sid)}
+
+
 def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, owner: Optional[dict] = None) -> dict:
     """Place the chat's work cards (and a confirm card when needed) on the Flow's draft. Nothing is confirmed or run.
     ``owner`` (``authz.owner``): the placing chat, recorded for each new work card."""
@@ -671,8 +701,9 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
             if issued:
                 current = definition_store.draft(flow_id)
-                card_settings_ports.cards_created(group, user_id,
-                                                 [node for node in current["nodes"] if node["node_key"] in issued])
+                created = [node for node in current["nodes"] if node["node_key"] in issued]
+                card_settings_ports.cards_created(group, user_id, created)
+                _secure_scenarios(flow_id, user_id, created, _locale(locale))
             after_save(saved)
         return started, saved, record, root, chosen
 
@@ -694,7 +725,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                        "clamped": any(name in run_settings.fields.SECOND_RANGES and value is not None
                                        and run_settings.fields.seconds_value({name: value}, name, value) != value
                                        for name, value in (card.get("settings") or {}).items()),
-                       "settings": _settings_summary(flow_id, key, card["doc_type"])})
+                       "settings": _settings_summary(flow_id, key, card["doc_type"]),
+                       **(_scenario_of(flow_id, key) if card["doc_type"] == "TS" else {})})
     work = [card for card in placed if card.get("node_type") != JOIN_NODE_TYPE]     # a join card has no AI roles
     _record_owner(flow_id, [card["node_key"] for card in work], owner)
     defaults = placement_roles.defaults_used({c["node_key"]: c["roles"] for c in work})

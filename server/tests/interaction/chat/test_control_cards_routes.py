@@ -23,6 +23,20 @@ def test_placed_cards_stay_in_the_draft_and_the_second_joins_the_chain_of_the_fi
     assert {card["node_key"], key} <= {node["node_key"] for node in draft["nodes"]}
 
 
+def test_a_placed_test_card_comes_with_its_card_scenario(worker_client, flow_id, root_doc):
+    from flowgate.delivery.verify.repository import scenario_store
+
+    placed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
+        "cards": [{"label": "Write tests", "doc_type": "TS"}], "layout": {"direction": "horizontal"}})
+
+    assert placed.status_code == 201, placed.text
+    card = placed.json()["cards"][0]
+    row = scenario_store.get_scenario_for_card(flow_id, card["node_key"])
+    assert row is not None and card["scenario_id"] == row["scenario_id"]
+    assert card["scenario"]["doc_id"] == row["anchor_doc_id"]
+    assert card["scenario_api"]["cases"].endswith(f"/test-scenarios/{row['scenario_id']}/cases")
+
+
 def test_a_card_placed_after_an_unknown_anchor_is_refused(worker_client, flow_id, placed):
     refused = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "y"}], "after": "n99"})
 

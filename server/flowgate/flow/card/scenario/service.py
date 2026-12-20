@@ -139,15 +139,17 @@ def ensure_scenario(flow_id: str, node_key: str, *, by: Optional[str], created_v
         return lost.row, False
 
 
-def ensure_scenario_held(flow_id: str, node: dict, *, by: Optional[str], locale: Optional[str] = None) -> dict:
-    """``ensure_scenario`` for the card cycle's dispatch step, which already holds the Flow's guard: the result
-    stage's opening secures the card's scenario (``created_via`` card_cycle) in the step's own transaction."""
+def ensure_scenario_held(flow_id: str, node: dict, *, by: Optional[str], locale: Optional[str] = None,
+                         created_via: str = "card_cycle") -> dict:
+    """``ensure_scenario`` for a caller that already holds the Flow's guard: the card cycle's dispatch step (the
+    result stage's opening secures the card's scenario, ``created_via`` card_cycle) or a chat's card placement
+    (``human``, the same as the chat's own ``POST .../test-scenario``), in the caller's own transaction."""
     found = store.get_scenario_for_card(flow_id, node["node_key"])
     if found:
         return found
     group, node = _test_card(flow_id, node["node_key"], node)
     try:
-        return _make_scenario(group, node, by=by, created_via="card_cycle", title=None, locale=locale)
+        return _make_scenario(group, node, by=by, created_via=created_via, title=None, locale=locale)
     except _Lost as lost:
         return lost.row
 
@@ -163,13 +165,30 @@ def _test_card(flow_id: str, node_key: str, node: Optional[dict]) -> tuple[dict,
     return group, node
 
 
+def _written_document(line: Optional[dict]) -> Optional[str]:
+    """The doc id of the TS the scenario ``line`` holds when it was written in the document era (a body and no
+    scenario anchored on it): securing a scenario refuses it (``scenario_document_written``), the migration moves
+    it. None otherwise."""
+    from flowgate.flow.card.documents import lines
+    held = db_docs.get_by_id(line["doc_id"]) if line and line.get("doc_id") else None
+    if held and lines.has_body(held) and not store.get_scenario_by_anchor(held["doc_id"]):
+        return held["doc_id"]
+    return None
+
+
+def scenario_document_written(flow_id: str, node_key: str) -> Optional[str]:
+    """The test card's scenario line holds a TS of the document era (``_written_document``): its doc id, else None.
+    A refusal names the migration then, never ``POST .../test-scenario`` (which would refuse the same line)."""
+    return _written_document(_scenario_line(flow_id, node_key))
+
+
 def _make_scenario(group: dict, node: dict, *, by, created_via, title, locale) -> dict:
     from flowgate.flow.card.documents import document_access as card_docs, lines, repository as line_store, slots
     flow_id, node_key = group["group_id"], node["node_key"]
     line = _scenario_line(flow_id, node_key)
-    held = db_docs.get_by_id(line["doc_id"]) if line and line.get("doc_id") else None
-    if held and lines.has_body(held) and not store.get_scenario_by_anchor(held["doc_id"]):
-        raise refuse(409, "scenario_document_written", doc_id=held["doc_id"])
+    written = _written_document(line)
+    if written:
+        raise refuse(409, "scenario_document_written", doc_id=written)
     scenario_id = store.new_scenario_id()
     slot = slots.CardSlot(slots.SCENARIO, "TS", slots.RUN)
     anchor_id = card_docs.create_document(group, node, slot, by, body=GUIDE.format(scenario_id=scenario_id),
@@ -438,7 +457,9 @@ def engine_progress(run: dict) -> Optional[dict]:
 
 def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> dict:
     """``{case_id: state}`` of active cases (3.1). Display (``measure`` False) reuses the last source
-    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source."""
+    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source. The commit an
+    ended card attempt left is the exception (``run_basis_verdict``): it never changes, so the first display after
+    the card ended -- or after a restart -- measures it once, and a run it no longer matches is a rerun at once."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
     for case in cases:
         _reconcile(case)
@@ -492,10 +513,13 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
 
 
 def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, measure: bool) -> dict:
-    """The Basis verdict of a finished run against the source it was made on (its attempt's tree while the Group
-    worktree is still the one it started from, ``basis.case_verdict``)."""
+    """The Basis verdict of a finished run against the source it was made on (its attempt's source while the Group
+    worktree is still the one it started from, ``basis.case_verdict``): the attempt's tree while the card runs, the
+    commit it left once the card ended (``graph_source_hooks.judged_source``). A card that ended therefore keeps a
+    run done and its review while that commit is the source the run was made on; only a source that really changed
+    makes the case wait for a new run."""
     return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=not measure,
-                                   source_root=graph_source_hooks.source_root)
+                                   source_root=graph_source_hooks.judged_source)
 
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:

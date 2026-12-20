@@ -85,16 +85,18 @@ def save_scenario(token: dict, ts_id: str, body, *, locale: str = "ko") -> dict:
             or not doc.get("group_id") or token.get("group_id") != doc["group_id"]
             or doc.get("project_id") != token.get("project")):
         raise ScenarioSaveRefused(403, "test_run_scope_forbidden")
-    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
-    scenario = scenario_store.scenario_of_anchor(doc)
-    if scenario is not None:
-        raise ScenarioSaveRefused(409, "scenario_is_api_only", doc_id=ts_id, scenario_id=scenario["scenario_id"],
-                                  scenario=f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}")
     mapped = one_stage_attempt(token)
     if mapped is None:
         raise ScenarioSaveRefused(403, "scenario_write_forbidden", doc_id=ts_id,
                                   detail="Only the active one-stage attempt of a test card writes its scenario; "
                                          "a two-stage test run runs the approved scenario as it is.")
+    # a test card's TS is never written as a document: only the writer this route would admit (its own TS, the active
+    # one-stage attempt) is told where the scenario API is; any other token keeps its 403 above
+    from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415
+    refusal = test_cycle.api_only_refusal(doc)
+    if refusal is not None:
+        raise ScenarioSaveRefused(409, "scenario_is_api_only",
+                                  **{key: value for key, value in refusal.items() if key != "error"})
     running = db_test_runs.get_running_by_doc(ts_id)
     if running is not None:
         raise ScenarioSaveRefused(409, "run_in_progress", doc_id=ts_id, run_id=running.get("run_id"))

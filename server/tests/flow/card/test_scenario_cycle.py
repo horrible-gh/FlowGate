@@ -166,8 +166,9 @@ def test_the_anchor_is_written_through_the_api_only(flow, card, scenario, anchor
     assert refused.value.status == 409 and refused.value.code == test_cycle.SCENARIO_API_ONLY
 
     token = {"token_id": "tok_none", "group_id": flow["group_id"], "doc_ref": anchor["doc_id"]}
-    assert test_cycle.new_scenario_refusal(token) == {"scenario_id": scenario["scenario_id"],
-                                                     "node_key": card["node_key"]}
+    refusal = test_cycle.new_scenario_refusal(token)
+    assert (refusal["scenario_id"], refusal["node_key"]) == (scenario["scenario_id"], card["node_key"])
+    assert refusal["cases"].endswith(f"/test-scenarios/{scenario['scenario_id']}/cases")
     assert test_cycle.new_scenario_refusal({**token, "doc_ref": None}) is None
     assert test_cycle.record_approval("no-such-document", "human_approved", "u") is None
 

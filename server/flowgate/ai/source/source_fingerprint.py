@@ -10,6 +10,9 @@ module is now the only owner of these rules. Three measurements share them:
   bytes actually copied, in one read (a spec run's preparing phase).
 * ``memo_lookup`` -- display paths: the last measured fingerprint while every scanned path,
   size and mtime is unchanged. It never hashes; a miss is "not measured", not a measurement.
+* ``measure_commit`` -- a commit's tree (``CommitTree``: an ended card attempt's result), measured
+  as a clean checkout of it under the same rules; ``commit_memo`` recalls it, and ``measured_commit``
+  (display paths) measures a commit once when nothing is remembered: a commit never changes.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -18,10 +21,13 @@ import hashlib
 import logging
 import os
 import re
+import shutil
 import stat
+import tempfile
 import threading
 import time
 from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from flowgate.workspace.project.repository import groups as db_groups
@@ -395,6 +401,7 @@ def forget(root: Path | None = None) -> None:
     with _MEMO_GUARD:
         if root is None:
             _MEMO.clear()
+            _COMMIT_MEMO.clear()
         else:
             _MEMO.pop(str(root), None)
 
@@ -466,3 +473,103 @@ def copy_measured(root: Path, target: Path) -> dict:
     return {**measured, "metrics": {"file_count": len(entries),
                                     "byte_size": sum(item["size"] for item in entries),
                                     "duration_ms": int((time.monotonic() - started) * 1000)}}
+
+
+# ── a commit's tree ───────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class CommitTree:
+    """A commit whose tree is the source to measure: an ended card attempt's result (``result_commit``, else its
+    ``input_commit``), whose own tree is gone or no longer its own. ``repo`` is a worktree of the repository that
+    holds the commit (the Group worktree); it is only read."""
+    repo: Path
+    commit: str
+
+
+# Commits never change, so a measured commit stays measured: keyed by the commit's full id.
+_COMMIT_MEMO: dict[str, dict] = {}
+# One measurement of a commit at a time (``measured_commit``): requests that wait for it reuse its result.
+_COMMIT_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _git_timeout(deadline) -> int:
+    return max(1, int(deadline - time.monotonic()))
+
+
+def _commit_key(source: CommitTree) -> str:
+    return str(source.commit).strip().lower()
+
+
+def commit_memo(source: CommitTree) -> dict | None:
+    """The measurement of ``source``'s commit if one was made (``measure_commit``); never checks anything out."""
+    with _MEMO_GUARD:
+        return _COMMIT_MEMO.get(_commit_key(source))
+
+
+def measured_commit(source: CommitTree) -> dict:
+    """``source``'s commit as measured once (display paths). A working tree changes, so a display path never hashes
+    one (``memo_lookup``); a commit never changes, so the first request that finds no memo measures it
+    (``measure_commit``) -- also the first one after a restart -- and every later one reuses that. Concurrent requests
+    for one commit wait for a single measurement. Raises as ``measure_commit``."""
+    hit = commit_memo(source)
+    if hit is not None:
+        return hit
+    key = _commit_key(source)
+    with _MEMO_GUARD:
+        lock = _COMMIT_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        hit = commit_memo(source)
+        if hit is not None:
+            return hit
+        try:
+            return measure_commit(source)
+        finally:
+            with _MEMO_GUARD:
+                if _COMMIT_LOCKS.get(key) is lock:
+                    _COMMIT_LOCKS.pop(key)
+
+
+def measure_commit(source: CommitTree) -> dict:
+    """The fingerprint of ``source.commit``'s tree, as ``measure`` gives it for a checkout of that commit.
+
+    The tree is checked out through a temporary index (``GIT_INDEX_FILE``) into a temporary folder, so the
+    repository's own index, HEAD and worktree are never touched and no Git lock is taken; the folder is scanned,
+    excluded and hashed by the same rules and removed. ``source_revision`` is the commit, ``source_dirty`` False.
+    Execute bits: ``checkout-index`` writes a file exactly as the ``git worktree add`` that made a card attempt's tree
+    did -- an executable (100755) 0777, any other 0666, less the process umask that both inherit from the server --
+    so the commit carries the execute bits that tree had for the same bytes (0755 under umask 022, 0700 under
+    umask 077). Nothing is re-moded: forcing Git's 0755 would differ from that tree under any other umask.
+    A commit the repository does not hold, or a tree that cannot be checked out, is ``revision_unavailable``.
+    """
+    deadline = time.monotonic() + measure_seconds()
+    _check_time(deadline)
+    found = git_service._run_git(["rev-parse", "--verify", "--quiet", str(source.commit) + "^{commit}"],
+                                 cwd=source.repo, timeout=min(30, _git_timeout(deadline)))
+    commit = (found.stdout or "").strip().lower()
+    if found.returncode or not commit:
+        raise SourceFingerprintError("revision_unavailable", "commit unavailable")
+    # resolved: the hash step holds every file inside the resolved root (``_safe_file``)
+    scratch = Path(tempfile.mkdtemp(prefix="flowgate-commit-measure-")).resolve()
+    try:
+        tree = scratch / "tree"
+        env = {"GIT_INDEX_FILE": str(scratch / "index")}
+        for args in (["read-tree", commit], ["checkout-index", "--all", "--force", "--prefix=" + tree.as_posix() + "/"]):
+            _check_time(deadline)
+            done = git_service._run_git(args, cwd=source.repo, timeout=_git_timeout(deadline), extra_env=env)
+            if done.returncode:
+                raise SourceFingerprintError("revision_unavailable", "commit tree could not be checked out")
+        tree.mkdir(exist_ok=True)  # a commit with no file checks nothing out
+        files, dirs = _scan(tree, deadline)
+        entries = [_hash_file(tree, name, st, deadline, gated=False) for name, st in files]
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    measured = _measured({"source_revision": commit, "source_dirty": False,
+                          "content_fingerprint": _fingerprint(entries, dirs), "entries": entries})
+    with _MEMO_GUARD:
+        # under the full id, and under the name it was asked by when that is another (an abbreviated id)
+        for key in dict.fromkeys((commit, _commit_key(source))):
+            _COMMIT_MEMO.pop(key, None)
+            if len(_COMMIT_MEMO) >= _MEMO_LIMIT:
+                _COMMIT_MEMO.pop(next(iter(_COMMIT_MEMO)))
+            _COMMIT_MEMO[key] = measured
+    return measured

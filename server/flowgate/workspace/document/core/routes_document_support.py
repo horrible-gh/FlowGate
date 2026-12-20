@@ -241,9 +241,21 @@ def _save_target(doc: dict) -> Path:
     return target
 
 
+def _refuse_test_card_ts(doc: dict) -> None:
+    """A test card's TS is written through the scenario API only: a body save (whole body, brief or structured
+    cases) of it is refused 409 ``scenario_is_api_only`` with the scenario API's places
+    (``test_cycle.api_only_refusal``). Called after the route's own permission and before the card document gate,
+    so a permitted caller gets these places and not the gate's bare ``card_document_edit_required``."""
+    from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
+    refusal = test_cycle.api_only_refusal(doc)
+    if refusal is not None:
+        raise HTTPException(status_code=409, detail=refusal)
+
+
 def _save_write_checks(doc: dict) -> None:
     if str(doc.get("type_code") or "").upper() == "WP":
         raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
+    _refuse_test_card_ts(doc)
     from flowgate.flow.graph.ports import card_document_ports
     card_document_ports.write_gate("none", doc)
     _reject_if_group_disposed(doc)

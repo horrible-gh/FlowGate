@@ -1,6 +1,6 @@
-"""The worker scenario save is limited to a one-stage test card's own TS."""
+"""The worker scenario save is limited to a one-stage test card's own TS, and even that writer no longer writes a test
+card's TS document: it is sent to the card scenario API (409 ``scenario_is_api_only``) after its own scope checks."""
 import hashlib
-import json
 
 import pytest
 
@@ -68,45 +68,21 @@ def worker_payload(doc, cases):
             "body_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(), "body_chars": len(content)}
 
 
-def test_one_stage_writer_saves_and_replays_without_consuming_its_token(
+def test_one_stage_writer_is_sent_to_the_scenario_api_without_consuming_its_token(
         api_client, admin_user, card_flow, scenario):
+    """The writer this route admits (its own TS, the active one-stage attempt) no longer writes the TS document: 409
+    ``scenario_is_api_only`` with the card's places, the revision unchanged and the token still usable."""
     card, doc = scenario
     token = flow_card.scenario_worker(card_flow, card, doc, admin_user)
     worker_client = api_client(token=token["raw_token"])
-    payload = worker_payload(doc, CASES)
     url = f"/api/v1/documents/{doc['doc_id']}/test-spec/scenario"
-    response = worker_client.post(url, json=payload)
-    assert response.status_code == 200, response.text
-    saved = response.json()
-    assert saved["revision_no"] == doc["revision_no"] + 1
-    assert saved["token_consumed"] is False and saved["replayed"] is False
-    assert "### TC-001: login page opens" in flow_card.body_text(doc["doc_id"])
-    replay = worker_client.post(url, json=payload)
-    assert replay.status_code == 200, replay.text
-    assert replay.json()["replayed"] is True and replay.json()["token_consumed"] is False
-    assert flow_card.document(doc["doc_id"])["revision_no"] == saved["revision_no"]
-
-def test_scenario_history_compares_the_same_attempts_saved_revisions(
-        client, api_client, admin_user, card_flow, scenario):
-    from flowgate.flow.card.documents import scenario_history
-    from flowgate.flow.graph.store import run_store
-
-    card, doc = scenario
-    doc = flow_card.write_line(client, card_flow, card, "scenario", worker_payload(doc, CASES)["content"])
-    token = flow_card.scenario_worker(card_flow, card, doc, admin_user)
-    attempt = run_store.token_attempt(token["token_id"])
-    scenario_history.record_scenario_stage_start(doc["doc_id"], run_id=attempt["run_id"],
-                                                  node_key=attempt["node_key"], attempt_id=attempt["attempt_id"])
-    changed = CASES.replace("the login form is shown", "the login form and logo are shown")
-    response = api_client(token=token["raw_token"]).post(
-        f"/api/v1/documents/{doc['doc_id']}/test-spec/scenario", json=worker_payload(doc, changed))
-    assert response.status_code == 200, response.text
-    current = flow_card.document(doc["doc_id"])
-    run = {"revision_no": current["revision_no"], "result_meta": json.dumps({"execution_token_id": token["token_id"]})}
-    section = scenario_history.scenario_changes_section(current, run, "en")
-    assert "## Scenario Changes" in section
-    assert "| TC-001 | changed | expected |" in section
-    assert "the login form is shown → the login form and logo are shown" in section
-    unmapped = seed.tokens.issue_worker_token(current, admin_user, action_scope="test_run")
-    run["result_meta"] = json.dumps({"execution_token_id": unmapped["token_id"]})
-    assert scenario_history.scenario_changes_section(current, run, "en") == ""
+    for _ in range(2):
+        response = worker_client.post(url, json=worker_payload(doc, CASES))
+        assert response.status_code == 409, response.text
+        body = response.json()
+        assert body["error"] == "scenario_is_api_only"
+        assert (body["node_key"], body["scenario_id"], body["next_action"]) == (card["node_key"], None,
+                                                                                "secure_scenario")
+        assert body["secure"].endswith(f"/flows/{card_flow['group_id']}/nodes/{card['node_key']}/test-scenario")
+    assert flow_card.document(doc["doc_id"])["revision_no"] == doc["revision_no"]
+    assert "### TC-001: login page opens" not in (flow_card.body_text(doc["doc_id"]) or "")
