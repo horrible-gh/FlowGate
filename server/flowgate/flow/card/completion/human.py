@@ -45,20 +45,38 @@ def instruction_approval(flow_id, node, doc_id):
     return approval or ({'cause': 'preserved_instruction'} if carry else None)
 
 
+def _scenario_is_result(flow_id, node):
+    """A one-stage test card's scenario is its result (``slots.card_slots``: no TSR is made), so a person's approval
+    of it is the card's human-approved result -- only once the node's run has a result (in review, or done). A
+    two-stage card's scenario is its instruction (``outputs.instruction_type`` names it), and a scenario approved
+    before the node ran is no result."""
+    if not slots.is_test_card(node.get('node_type'), node.get('doc_type')) or outputs.instruction_type(flow_id, node):
+        return False
+    run = legacy.active_run(flow_id)
+    row = legacy.node_run(run['run_id'], node['node_key']) if run else None
+    return bool(row and row.get('status') in ('review', 'done'))
+
+
 def evidence(flow_id, node):
     """Required live outputs with a human-approved result, or None. No raw badge shortcut."""
     if not node or node.get('node_type') in ('gate', 'exec') or node.get('doc_type') in ('R', 'B'):
         return None
+    preparation = slots.preparation_slot(node.get("node_type"), node.get("doc_type"))
     result_slots = [s.slot for s in slots.approval_slots(node.get('node_type'), node.get('doc_type'))
-                    if s.slot != slots.preparation_slot(node.get("node_type"), node.get("doc_type"))]
+                    if s.slot != preparation]
+    scenario_result = not result_slots and _scenario_is_result(flow_id, node)
+    if scenario_result:
+        result_slots = [preparation]
     for slot in result_slots:
         doc = _document(flow_id, node, slot)
         decision = decision_repository.valid_approval(flow_id, node['node_key'], slot, doc)
-        if not decision:
+        if not decision or (scenario_result and decision.get('actor_kind') != 'user'):
             continue
-        # a test report (TSR) a person approved is judged on its body alone, and so is the instruction
-        # approved with it; its result's state (FAIL, stale, none) never holds the card back.
-        check = gates.require_body if str(doc.get('type_code') or '').upper() == 'TSR' else gates.require_gates
+        # a test report (TSR) or a one-stage test card's scenario (TS) a person approved is judged on its body
+        # alone, and so is the instruction approved with it; its result's state (FAIL, stale, none) never holds
+        # the card back.
+        check = gates.require_body if scenario_result or str(doc.get('type_code') or '').upper() == 'TSR' \
+            else gates.require_gates
         try:
             check(doc)
             wanted = outputs.instruction_type(flow_id, node)
