@@ -149,7 +149,7 @@ describe('my card defaults by tab', () => {
   it.each([
     ['work', 'after_review_exhausted_run', 'continue', '승인 후 진행', 'stop'],
     ['test', 'after_review_exhausted_test', 'stop', '미통과로 중단', 'continue'],
-  ] as const)('%s: 「검수 횟수 소진 시」 shows the system choice, saves mine and resets it to null', async (tab, field, systemValue, text, other) => {
+  ] as const)('%s: when the review count is spent shows the system choice, saves mine and resets it to null', async (tab, field, systemValue, text, other) => {
     const mine = { ...defaults, values: { ...defaults.values, [field]: other }, effective: { ...system, [field]: other } }
     apiFake.on(patchDefaults, apiFake.ok(mine), apiFake.ok(defaults))
     const wrapper = await mountPanel({ tab })
