@@ -75,7 +75,7 @@
           </ul>
         </template>
 
-        <!-- Archive Group: display-only; the Group's Flows, documents, runs and Git stay as they are. -->
+        <!-- Archive Group: the Group's Flows, documents and runs stay; each Flow's worktree and branch are removed (work kept in Git). -->
         <!-- title → the one key sentence → the Group in its own box → the supporting points → buttons. -->
         <template v-else-if="shown.kind === 'group.archive'">
           <p class="dma-lead" data-test="dma-group-archive-note">{{ t('archive.note') }}</p>

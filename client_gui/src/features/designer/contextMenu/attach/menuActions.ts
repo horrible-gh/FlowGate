@@ -81,8 +81,9 @@ export interface DesignerMenuServerDeps {
   /** `identifier`  is sent only when it changed; it renames the module key, so the Group's Flow ids change. */
   readonly renameGroup: (projectId: string, groupId: string, title: string, identifier?: string) => Promise<MenuActionResult>
   /**
-   * a Group's display-only archive (the Archive Group window) and restore (Restore Group runs at once). Its
-   * Flows, documents, runs and Git stay as they are. Absent: the Group menu shows neither item.
+   * a Group's archive (the Archive Group window) and restore (Restore Group runs at once). Its Flows, documents and
+   * runs stay; each Flow's worktree and branch are removed (work kept in Git) and come back on restore. Absent: the
+   * Group menu shows neither item.
    */
   readonly archiveGroup?: (projectId: string, groupId: string) => Promise<MenuActionResult>
   readonly restoreGroup?: (projectId: string, groupId: string) => Promise<MenuActionResult>
