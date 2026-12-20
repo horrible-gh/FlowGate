@@ -230,14 +230,13 @@ def test_a_verdict_with_a_case_left_without_its_result_is_refused(monkeypatch):
     assert verdict_refusal_of(monkeypatch, rows, "pass", own_cycle=False) is None    # a v0.1 TS / an old-path attempt
 
 
-def test_a_pass_over_a_required_failed_case_is_refused_and_issues_is_taken(monkeypatch):
+def test_every_case_judged_passes_with_a_required_failed_case(monkeypatch):
+    # a fail is the code's, fixed in a later card or a chat: it never holds the approval
     rows = [_reviewed("TC-001", "pass"), _reviewed("TC-002", "fail", note="wrong total"),
             _reviewed("TC-003", "fail", required=False, note="slow")]
 
-    assert verdict_refusal_of(monkeypatch, rows, "pass") == {"code": test_cycle.CASE_REVIEW_FAILED,
-                                                   "cases": [{"case_id": "TC-002", "review_note": "wrong total"}]}
+    assert verdict_refusal_of(monkeypatch, rows, "pass") is None
     assert verdict_refusal_of(monkeypatch, rows, "issues") is None
-    assert verdict_refusal_of(monkeypatch, [_reviewed("TC-001", "pass"), rows[2]], "pass") is None
 
 
 def test_the_review_submission_refuses_the_verdict_before_anything_is_recorded(monkeypatch):

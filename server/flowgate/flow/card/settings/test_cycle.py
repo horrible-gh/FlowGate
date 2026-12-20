@@ -6,9 +6,11 @@ registers and runs the cases through the scenario API; the anchor's body is neve
 
 When the execution AI ends, the self-check returns the work to it while a required case is not done on the
 current source. A return is no review and spends no review count; the card's ``restart`` bounds the returns. Once
-every required case is done, the scenario goes to the review AI. The review AI writes each case's result (pass / fail).
-A rejection goes to the execution AI's rework, and a spent review count approves as a work card does
-(``review.assigned``). No report (TSR) is written.
+every required case is done, the scenario goes to the review AI. The review AI writes each case's result (pass / fail)
+or, on a case that is itself wrong, a remark and no result. Every case judged approves, fail results included (the
+code is fixed in a later card or a chat); an open remark sends the work back to the execution AI's rework, which fixes
+or removes the case. A spent review count approves as a work card does (``review.assigned``). No report (TSR) is
+written.
 
 An attempt opened before this cycle (its plan's result is a TSR) keeps its old path.
 """
@@ -18,7 +20,7 @@ import json
 import logging
 from typing import Optional
 
-from flowgate.shared.ai_run_ports import CASE_REVIEW_FAILED, CASE_REVIEWS_MISSING, CASE_RUN_STALE, NO_CASES
+from flowgate.shared.ai_run_ports import CASE_REMARKS_OPEN, CASE_REVIEWS_MISSING, NO_CASES
 
 _log = logging.getLogger(__name__)
 
@@ -314,8 +316,9 @@ def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dic
     """Why the review verdict ``verdict`` on ``doc`` is refused, or None. Only a test card's scenario in the card's own
     cycle (``scenario_only``) is judged: its review AI writes a result (pass / fail) for every case of the current
     scenario before a ``pass`` or ``issues`` verdict (``case-reviews``). A case left without one — not run included —
-    refuses the verdict (``CASE_REVIEWS_MISSING``), and a ``pass`` over a required case whose result is fail is refused
-    too (``CASE_REVIEW_FAILED``). A ``hold`` (a person decides) is never refused here. ``{"code", "cases"}``."""
+    refuses the verdict (``CASE_REVIEWS_MISSING``). Once every case has a result the pass stands, fail results
+    included: a fail is the code's, fixed in a later card or a chat, never by this card. A ``hold`` (a person decides)
+    is never refused here. ``{"code", "cases"}``."""
     if verdict not in ("pass", "issues"):
         return None
     scenario = scenario_of(doc)
@@ -330,18 +333,17 @@ def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dic
                for row in rows if row.get("review_result") not in _JUDGED]
     if missing:
         return {"code": CASE_REVIEWS_MISSING, "cases": missing}
-    failed = [{"case_id": row["case_id"], "review_note": row.get("review_note") or ""}
-              for row in rows if row.get("required") and row.get("review_result") == "fail"]
-    if verdict == "pass" and failed:
-        return {"code": CASE_REVIEW_FAILED, "cases": failed}
     return None
 
 
 def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
-    """``verdict_refusal`` over the scenario's current state (3.3), the source measured: a pass over no active case
-    (``NO_CASES``; issues sends it back), an active case with no current review (a no-run fail counts as one), then
-    for a pass a required case whose review fails or that needs a new run. ``reviews`` names the route the reviews
-    are written through."""
+    """``verdict_refusal`` over the scenario's current state (3.3), the source measured. The reviewer gives every
+    active case a verdict (pass / fail, a no-run fail included) or, when the case itself is wrong, an open remark and
+    no verdict: the execution AI fixes or removes a remarked case. A pass over no active case is refused
+    (``NO_CASES``; issues sends it back); a case with neither a verdict nor an open remark refuses both verdicts
+    (``CASE_REVIEWS_MISSING``); a pass while a case has an open remark is refused (``CASE_REMARKS_OPEN``: issues sends
+    it back). Once every case has a verdict and no remark is open the pass stands, fail verdicts included: a fail is
+    the code's, fixed in a later card or a chat. ``reviews`` names the route the reviews are written through."""
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
     from flowgate.flow.card.scenario import service  # noqa: PLC0415
     cases = scenario_store.list_cases(scenario["scenario_id"])
@@ -349,6 +351,7 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
     path = f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}/reviews"
     if not cases:
         return {"code": NO_CASES, "cases": [], "reviews": path} if verdict == "pass" else None
+    remarked = service.open_remark_case_ids(scenario)
 
     def listed(keep) -> list[dict]:
         return [{"case_id": case["case_label"], "scenario_case_id": case["case_id"],
@@ -356,16 +359,15 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
                  "review_note": (states[case["case_id"]].get("review") or {}).get("note") or ""}
                 for case in cases if keep(case, states[case["case_id"]])]
 
-    found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED)
+    found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED
+                   and case["case_id"] not in remarked)
     if found:
         return {"code": CASE_REVIEWS_MISSING, "cases": found, "reviews": path}
     if verdict != "pass":
         return None
-    for code, keep in ((CASE_REVIEW_FAILED, lambda state: state["review_result"] in ("fail", "fail_no_run")),
-                       (CASE_RUN_STALE, lambda state: state["run_state"] == service.RERUN)):
-        found = listed(lambda case, state, keep=keep: bool(case.get("required")) and keep(state))
-        if found:
-            return {"code": code, "cases": found, "reviews": path}
+    found = listed(lambda case, state: case["case_id"] in remarked)
+    if found:
+        return {"code": CASE_REMARKS_OPEN, "cases": found, "reviews": path}
     return None
 
 
