@@ -6,15 +6,7 @@ system decision is no person's approval."""
 import pytest
 
 from flowgate.flow.card.completion import human
-from testkit.fakes.card_cycle import human_scenario_completion
-from testkit.fakes.human_completion import DOC, NODE, USER
-
-
-@pytest.fixture
-def world(monkeypatch):
-    state = {"status": "review", "instruction": None, "decision": USER, "checked": []}
-    human_scenario_completion(monkeypatch, DOC, state)
-    return state
+from testkit.fakes.human_completion import DOC, NODE, USER, world  # noqa: F401  (world: fixture)
 
 
 @pytest.mark.parametrize("status", ["review", "done"])

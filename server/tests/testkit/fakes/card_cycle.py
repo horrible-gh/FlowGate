@@ -250,20 +250,3 @@ def approval_admission(monkeypatch):
     monkeypatch.setattr(spec_results, "writes_no_report", lambda doc: True)
     monkeypatch.setattr(runner, "open_execution_tsr", opened)
     return spec_execution.admit_on_approval
-
-
-def human_scenario_completion(monkeypatch, doc, state):
-    """``completion.human`` reading a card whose scenario slot holds ``doc``: the approval is ``state["decision"]``,
-    the card's instruction type ``state["instruction"]`` and its node status ``state["status"]``; the gates it checks
-    are appended to ``state["checked"]``. Returns the module."""
-    from flowgate.flow.card.completion import human  # noqa: PLC0415
-
-    monkeypatch.setattr(human, "_document", lambda flow_id, node, slot: doc if slot == "scenario" else None)
-    monkeypatch.setattr(human.decision_repository, "valid_approval",
-                        lambda flow_id, key, slot, found: state["decision"] if found else None)
-    monkeypatch.setattr(human.outputs, "instruction_type", lambda flow_id, node: state["instruction"])
-    monkeypatch.setattr(human.legacy, "active_run", lambda flow_id: {"run_id": "run_1"})
-    monkeypatch.setattr(human.legacy, "node_run", lambda run_id, key: {"node_key": key, "status": state["status"]})
-    monkeypatch.setattr(human.gates, "require_body", lambda found: state["checked"].append("body"))
-    monkeypatch.setattr(human.gates, "require_gates", lambda found: state["checked"].append("gates"))
-    return human
