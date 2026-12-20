@@ -10,12 +10,19 @@ removed only through the existing v0.1 services (``document_access``).
   card shows the Flow's existing root document instead of making a second root (two live roots
   would block the root binding); with no root yet its draft becomes the root.
 - Removing a draft-only card deletes its own documents that are still drafts. A document that went
-  further (submitted, reviewed, superseded) or that the card did not create is only unlinked and
-  stays a free document node: v0.1 removes such documents only by a person's delete / cancel
-  decision (``documents`` DELETE route, ``process_service.cancel_document``). Lines are kept per
+  further (submitted, reviewed, superseded) or that the card did not create is only unlinked: its line
+  is gone and v0.1 removes the document only by a person's delete / cancel decision (``documents`` DELETE
+  route, ``process_service.cancel_document``). The Canvas still never draws the card's own document as a free
+  document node: its card meta (``graph_card``) keeps the link the deleted line had. Lines are kept per
   card kind: a line a confirmed revision of the node shows stays, even when the draft removes or
   retypes the node — the revision view and its runs still show it; a retyped node gets the new
   kind's lines next to it and each view shows the lines of its own kind (``slots.lines_of``).
+- A document a card line holds or held is drawn only inside its card, never as a free document node, whether
+  the card is in the viewed definition or not: a card that ran keeps its lines through its confirmed revision,
+  and a draft-only card a save removed leaves its own documents the card meta names, so when the card leaves
+  the Graph its documents (a test card's scenario, a run's report, an approved instruction) must not stay on the
+  Canvas as a free card nobody can discard or delete (``CardView.hidden_doc_ids``). The one exception is a root
+  line the card only shows (not owned, ``slots.ROOT_TYPES``): the Flow's root stays on the Canvas without its card.
 - A save first releases every line it frees (removed cards, retyped cards) and only then fills the
   missing lines, so the root a requirement card gets never depends on the order of the request's
   nodes; the root is decided on the documents and lines as they are at that card, so the cards of
@@ -558,18 +565,58 @@ def line_document(flow_id: str, node_key: str, slot: str, node_type: Optional[st
 
 class CardView:
     """The Canvas read of one request: each node's lines of the kind the viewed definition gives it,
-    and the documents a card made (drawn inside the card, never as free document nodes)."""
+    and the documents never drawn as free document nodes (``hidden_doc_ids``): every document a stored line of any
+    card holds and the live document each such line shows, and every document a card made (its card meta) with the
+    live end of its supersede chain -- whether or not that card is in the viewed definition, and also once a save
+    deleted the line -- except a root line the card only shows (not owned, ``slots.ROOT_TYPES``)."""
 
     def __init__(self, flow_id: str, docs_by_id: dict):
         available = repository.available()
         self._lines = lines_by_node(flow_id, docs_by_id) if available else {}
         self._omitted = _omitted_keys(flow_id)
-        self.hidden_doc_ids = frozenset(repository.doc_ids(flow_id, owned_only=True)) if available else frozenset()
+        self.hidden_doc_ids = (_inside_cards(flow_id, repository.rows(flow_id), self._lines, docs_by_id)
+                               if available else frozenset())
 
     def lines_for(self, node: dict) -> list:
         shown = cs.lines_of(node.get("node_type"), node.get("doc_type"), self._lines.get(node.get("node_key")) or [])
         # Missing instruction documents still have a virtual slot, including after use is restored.
         return _with_virtual_lines(node, shown, self._omitted, (cs.INSTRUCTION, cs.BRIEF))
+
+
+def _inside_cards(flow_id: str, rows: list[dict], lines: dict[str, list[dict]], docs_by_id: dict) -> frozenset:
+    """The documents the Canvas draws only inside cards: the stored document of every line (``rows``) and the live
+    document each line shows (``lines``, the ``lines_by_node`` read), of every card -- one a definition no longer
+    has too. A line a save released (a removed or retyped draft-only card) has no row left, but the document the
+    card made for it still names the card in its meta (``_made_by_card``): it and the live end of its supersede chain
+    stay inside the card as well. A root line the card did not create only shows the Flow's root, which stays on the
+    Canvas on its own -- also when the root's meta names the card that once made it."""
+    held = {row["doc_id"] for row in rows if row["owned"] or row["doc_type"] not in cs.ROOT_TYPES}
+    shown = {line["doc_id"] for node_lines in lines.values() for line in node_lines
+             if line.get("doc_id") and line.get("doc_type") not in cs.ROOT_TYPES}
+    made = {kept for doc_id, doc in docs_by_id.items() if _made_by_card(doc)
+            for kept in _with_live_end(flow_id, doc_id, docs_by_id)}
+    only_shown = {kept for row in rows if not row["owned"] and row["doc_type"] in cs.ROOT_TYPES
+                  for kept in _with_live_end(flow_id, row["doc_id"], docs_by_id)}
+    return frozenset(held | shown | (made - only_shown))
+
+
+def _with_live_end(flow_id: str, doc_id: str, docs_by_id: dict) -> set[str]:
+    """``doc_id`` and, when it was superseded, the live end of its supersede chain."""
+    doc = docs_by_id.get(doc_id)
+    end = legacy.live_end(flow_id, doc, docs_by_id)[0] if doc and doc.get("superseded_by") else None
+    return {doc_id, end["doc_id"]} if end else {doc_id}
+
+
+def _made_by_card(doc: Optional[dict]) -> bool:
+    """``doc`` was made by a card for one of its lines: its meta names the card (``graph_card.node_key``, written by
+    ``document_access.create_document`` and kept by a succession conversion), whatever became of that line."""
+    meta = (doc or {}).get("meta")
+    try:
+        meta = json.loads(meta) if isinstance(meta, str) else meta
+    except ValueError:
+        return False
+    card = meta.get("graph_card") if isinstance(meta, dict) else None
+    return isinstance(card, dict) and isinstance(card.get("node_key"), str)
 
 
 def _with_virtual_lines(node: dict, shown: list, omitted, slot_keys: tuple) -> list:
