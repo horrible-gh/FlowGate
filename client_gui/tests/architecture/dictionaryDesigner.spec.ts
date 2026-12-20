@@ -12,8 +12,7 @@ const { srcRoot } = realRoots
 // The blocks of the designer part, one per designer area.
 const DESIGNER_BLOCKS = ['center', 'file_explorer', 'file_menu', 'inspector', 'nodeTitle', 'palette', 'project_explorer', 'shell', 'top']
 
-// The lines of each known bug. A line that is not listed here is a new violation and stays in the rest of its judgment. The center text and
-// the palette items are matched by pattern.
+// The lines of each known bug. A line that is not listed here is a new violation and stays in the rest of its judgment. The center text is matched by pattern.
 const BLOCK_BUG = ['archive', 'lines'].map((name) => `designer: unexpected: ${name}`)
 const CENTER_KEY_BUG = [
   'ai_unavailable_tip_more', 'card_document_brief', 'card_document_brief_blank', 'card_document_empty', 'card_document_scenario', 'card_failure_reasons',
@@ -23,7 +22,6 @@ const CENTER_KEY_BUG = [
   'tab_chat_end', 'tab_conflict', 'tab_run', 'tab_run_end', 'time_machine', 'uncarried',
 ].map((key) => `designer.center: unexpected: ${key}`)
 const CENTER_TERM_BUG = /^(?:ko|ja): .*Flow/
-const PALETTE_BUG = /^palette\.items: /
 const INSPECTOR_BUG = ['card_id_copied', 'card_id_copy', 'copy_doc_id', 'doc_id_copied'].map((key) => `inspector.header: unexpected: ${key}`)
 
 const paletteLines = async (locale: (typeof LOCALES)[number]): Promise<string[]> => {
@@ -75,12 +73,8 @@ describe('designer dictionary blocks', () => {
   })
 
   for (const locale of LOCALES) {
-    it.fails(`product bug: ${locale} palette items hold the key plan that the palette model does not list`, async () => {
-      expect(splitViolations(await paletteLines(locale), PALETTE_BUG).known).toEqual([])
-    })
-
     it(`covers the categories, icons and colors of the palette model in the ${locale} dictionary`, async () => {
-      expect(splitViolations(await paletteLines(locale), PALETTE_BUG).rest).toEqual([])
+      expect(await paletteLines(locale)).toEqual([])
     })
   }
 

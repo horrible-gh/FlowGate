@@ -6,6 +6,7 @@ import { cardSettingsDisabledReason } from '@/features/designer/inspector/featur
 import SettingsTab from '@/features/designer/inspector/features/settings/SettingsTab.vue'
 import { toInspectorTarget, type InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { mountApp } from '@testkit/mount/mountApp'
+import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import {
@@ -167,6 +168,8 @@ describe('card settings capability', () => {
   it('lets a test card change settings by the settings capability while its document commands stay revision protected', async () => {
     const server = cardSettingsServer(CONTEXT)
     server.raw.card_kind = 'test'
+    // The test card tabs read the card's scenario while they open; the card has none yet.
+    apiFake.on('GET /api/v1/flows/:flow/nodes/:node/test-scenario', apiFake.ok({ ok: true, scenario: null }))
     const selected = target({}, { ...node, docType: 'TS', definition: { ...node.definition!, docType: 'TS' } })
     const w = await open(AiTab, selected)
     expect(w.get('[data-role="execution"] select').attributes('disabled')).toBeUndefined()

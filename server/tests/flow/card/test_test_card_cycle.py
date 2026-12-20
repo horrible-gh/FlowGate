@@ -48,7 +48,7 @@ def test_review_count_one_reviews_once_then_the_execution_ai_reworks_then_the_ca
     third = _loop_step(loop, reviews=rejected, doc=rev2, last_hop_kind="rework", last_hop_outcome="succeeded")
     assert (third["current_stage"], third["stop_reason"]) == ("stopped", exhaustion.EXHAUSTED)
 
-    # the stopped loop is consumed on a card that stores 「승인 후 진행」: the reworked revision is approved
+    # the stopped loop is consumed on a card that stores "approve and continue": the reworked revision is approved
     # automatically, the node moves to the next card
     a = {**review, "basis_doc_id": "ts", "basis_revision_no": 1, "basis_rejection_count": 0}
     world = CardWorld(monkeypatch, a, {"doc_id": "ts", "type_code": "TS", "revision_no": 2, "rejection_count": 1,
