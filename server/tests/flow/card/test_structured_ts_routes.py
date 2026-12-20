@@ -188,3 +188,21 @@ def test_raw_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(clien
 
     _sent_to_the_scenario_api(response, card, scenario)
     assert flow_card.document(scenario["doc_id"])["revision_no"] == 0
+
+
+def test_test_spec_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card, scenario):
+    response = client.post(
+        f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/test-spec/revisions",
+        json=_command(scenario, "test-spec"))
+
+    assert response.status_code == 409, response.text
+    _sent_to_the_scenario_api(response, card, scenario)
+
+
+def test_test_brief_revision_of_a_test_cards_scenario_is_sent_to_the_scenario_api(client, card_flow, card, scenario):
+    response = client.post(
+        f"/api/v2/flows/{card_flow['group_id']}/nodes/{card['node_key']}/slots/scenario/document/test-brief/revisions",
+        json=_command(scenario, "test-brief"))
+
+    assert response.status_code == 409, response.text
+    _sent_to_the_scenario_api(response, card, scenario)
