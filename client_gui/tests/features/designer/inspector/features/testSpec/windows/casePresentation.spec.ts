@@ -183,7 +183,7 @@ describe('case window presentation', () => {
     expect(server.requests('POST', '/test-results')).toHaveLength(3)
   })
 
-  it('draws the execution line only once there is something to say: who, the stale tag and a skip reason share it', async () => {
+  it('draws the execution line only once there is something to say: who and the stale tag share it; a skip reason has its own line', async () => {
     const report = (fields: Record<string, unknown>) => ({ run_id: 'tr_2', cases: [{ case_id: 'TC-1', title: 'Sort', check: 'code', result: 'not_run', evidence: { total: 0 }, ...fields }] })
     setView(server, { scenario_report: report({}) })
     const w = await ui.render(['case']); await settle(3)
@@ -202,8 +202,9 @@ describe('case window presentation', () => {
     await ui.session().reload(); await settle(3)
     expect(checked()).toBe('안함')
     expect(line().find('[data-test="case-result-stale"]').exists()).toBe(false)
-    expect(line().get('[data-test="case-skip-shown"]').text()).toContain('No device')
-    expect(line().get('.result-line').attributes('title')).toContain('No device')
+    expect(line().find('[data-test="case-skip-shown"]').exists()).toBe(false)
+    expect(line().get('.result-line').attributes('title')).not.toContain('No device')
+    expect(w.get('[data-test="case-skip-field"]').get('[data-test="case-skip-shown"]').text()).toBe('No device')
   })
 
   const RUN_ACTIVE = '실행이 진행 중입니다.'
