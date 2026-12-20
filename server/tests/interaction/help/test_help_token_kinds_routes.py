@@ -55,7 +55,9 @@ def test_report_token_opens_the_write_tools_and_the_report_format(token_client):
 def test_test_spec_token_shows_the_verified_commands_and_no_self_check(token_client):
     client = token_client("TS")
 
-    assert {"test_commands", "changed_files"} <= children_of(client, "submit")
+    submit = children_of(client, "submit")
+    assert "test_commands" in submit and "changed_files" not in submit
+    assert not {"write", "patch", "move", "remove"} & children_of(client, "source_tools")
     assert client.get("/api/v1/help/items/submit/self_check").status_code == 404
 
 

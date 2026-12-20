@@ -149,6 +149,10 @@ def _scope_fallback_body(doc: dict) -> Optional[str]:
 
     if str(doc.get("type_code") or "").upper() not in tool_registry.MUTATING_STEP_TYPES:
         return None
+    from flowgate.delivery.report.commit import scope as tr_scope_service
+
+    if tr_scope_service.is_read_only_source(doc.get("meta")):
+        return None  # a read-only TS/TSR draws no card, so its body is not needed
     try:
         path = _document_file_path(doc)
     except HTTPException:

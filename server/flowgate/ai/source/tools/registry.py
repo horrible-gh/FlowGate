@@ -15,6 +15,9 @@ DISPLAY_ORDER = ("read", "grep", "glob", "stat", "diff", "log", "show", "merge_p
 READ_TOOLS = frozenset({"read", "grep", "glob", "stat", "diff", "log", "show", "merge_preview"})
 WRITE_TOOLS = frozenset({"write", "patch", "move", "remove", "resolve_base_dirty"})
 MUTATING_STEP_TYPES = frozenset({"TR", "TSR", "TS"})
+# Only these steps may change source. TS/TSR stay in MUTATING_STEP_TYPES so their stored
+# changed-files records keep showing; they no longer get write tools.
+SOURCE_WRITE_STEP_TYPES = frozenset({"TR"})
 
 # Tools that belong to ONE action scope rather than to a kind (x 0507/0492).
 # `resolve_base_dirty` reads its project identity from the run token and
@@ -835,7 +838,7 @@ def kind_for_step(
         return "none", "token_scope_none"
     if lookup_failed:
         return "read", "step_lookup_failed"
-    if step_type in MUTATING_STEP_TYPES:
+    if step_type in SOURCE_WRITE_STEP_TYPES:
         return "read_write", None
     return "read", None
 

@@ -208,7 +208,7 @@ def _scopes_for_worker_token(token_rec: dict) -> list[str]:
     scope vocabulary. When the two judged independently (they did until now), the mention
     could advertise a tool this function then refused.
 
-    Implementation work (T/TR/TSR) receives full CRUD. Investigation/review/design
+    Implementation work (TR) receives full CRUD. Investigation/review/design
     handoffs receive read/search only so their source-access instructions cannot
     silently override the document-level "do not modify source" scope.
     """

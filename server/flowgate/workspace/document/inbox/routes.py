@@ -987,7 +987,7 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     _locale = template_provision.normalize_locale(
         token_rec.get("continuation_locale") or request.headers.get("x-locale")
     )
-    if doc_type.upper() in tool_registry.MUTATING_STEP_TYPES:
+    if doc_type.upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
         try:
             scope_body = body_for_guards
             if scope_body is None:
@@ -1266,6 +1266,8 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     # collapses it anyway.
     if tr_scope_result is not None:
         meta_payload["tr_scope"] = _tr_scope_meta(tr_scope_result)
+    # A TS/TSR registered now cannot change source: mark it so its detail draws no scope card.
+    meta_payload.update(tr_scope_service.read_only_source_marker(doc_type))
     if snapshot_provenance:
         meta_payload["scratch_snapshot_provenance"] = snapshot_provenance
     # record the corruption/fingerprint bypass reason for audit purposes

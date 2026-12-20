@@ -65,7 +65,7 @@ GUIDE_TYPES = frozenset({"N", "T", "T2", "TR", "TR2", "TS"})
 
 INVESTIGATION_TYPES = frozenset({"N", "NR"})
 
-MUTATING_TYPES = frozenset({"TR", "TSR", "TS"})
+MUTATING_TYPES = frozenset({"TR"})
 
 AREA_LEAVES = {
     "conversation": {"turn": "chat_turn", "encoding": "chat_turn", "recovery": "chat_recovery"},

@@ -61,8 +61,8 @@ def test_tool_label_follows_the_worker_locale_with_korean_fallback(mention_args,
 @pytest.mark.parametrize("head_type,expected", [
     ("T", READ),
     ("TR", READ_WRITE),
-    ("TSR", READ_WRITE),
-    ("TS", READ_WRITE),
+    ("TSR", READ),
+    ("TS", READ),
     ("NR", READ),
     ("D", READ),
 ])
@@ -125,8 +125,8 @@ READ_WRITE_NAMES = READ_WRITE.split(", ")
 
 @pytest.mark.parametrize("action_scope,step_type,names", [
     ("edit", "TR", READ_WRITE_NAMES),
-    ("edit", "TSR", READ_WRITE_NAMES),
-    ("new", "TS", READ_WRITE_NAMES),
+    ("edit", "TSR", READ_NAMES),
+    ("new", "TS", READ_NAMES),
     ("new", "NR", READ_NAMES),
     ("review", None, READ_NAMES),
     ("workflow_decide", None, READ_NAMES),

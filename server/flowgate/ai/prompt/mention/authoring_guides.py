@@ -56,17 +56,17 @@ _TS_SPEC_AUTHORING_TEXT = {
         '- check_points: <확인 관점>\n'
         '- run_command: <automated 필수: 테스트를 실행하는 명령; 예: node --test tests/login.test.mjs / npm test / go test ./...>\n'
         '\n'
-        'automated 케이스는 제출 전에 실제 assertion이 있는 테스트 코드를 소스 도구로 작성하거나 기존 테스트를 확인하십시오. 언어와 테스트 프레임워크는 프로젝트에 맞춥니다.\n'
+        'automated 케이스는 제출 전에 실제 assertion이 있는 기존 테스트를 확인하십시오.\n'
         'run_command에는 실행 파일 하나와 인수만 적고, 저장소 루트 기준으로 실행됩니다.\n'
         '셸, 파이프·리다이렉션, 인라인 코드, git·네트워크·삭제 도구는 거부됩니다. {junit}은 JUnit XML 보고서 경로로 바뀝니다. 종료 코드 0이 PASS입니다.\n'
-        '숫자, 설명, 존재하지 않는 파일을 실행 명령으로 쓰지 마십시오. 코드를 작성하지 못하면 완료로 보고하지 마십시오.\n'
+        '숫자, 설명, 존재하지 않는 파일을 실행 명령으로 쓰지 마십시오.\n'
         '규칙: Case ID는 TS 안에서 유일해야 합니다. 모든 Case가 required: false여도 됩니다.\n'
         'required를 생략하면 필수(true)로 봅니다. execution_mode는 automated=서버가 run_command를\n'
         '실행, ai=AI 작업자가 직접 확인해 결과를 기록, manual=사람이 확인, external=외부에서 기록입니다.\n'
         '필드 이름(category, requirement, …)은 번역하지 않는 문법 토큰입니다. cmd/assert/setup 같은\n'
         '실행형 필드는 시험사양서에서 거부됩니다. 기대 결과는 구현을 보고 쓰지 말고 R/승인 설계/AC/\n'
         '지시를 근거로 쓰십시오. 케이스 수보다 요구사항·AC 커버리지(정상/부정/경계/회귀)를 우선하십시오.\n'
-        '자동 시험 코드는 저장소 테스트로 두고, JUnit 결과에서 `flowgate.case_id` 속성이나 테스트 이름의\n'
+        'JUnit 결과에서 `flowgate.case_id` 속성이나 테스트 이름의\n'
         '`TC_001` 토큰으로 Case ID를 연결할 수 있습니다. 서버는 필수 Case 기준으로 종합 판정을 직접\n'
         '계산하므로 문서나 결과에 적은 종합 PASS는 판정에 쓰이지 않습니다.\n'
         '\n'
@@ -99,10 +99,10 @@ _TS_SPEC_AUTHORING_TEXT = {
         '- check_points: <確認観点>\n'
         '- run_command: <automatedでは必須: テストを実行するコマンド; 例: node --test tests/login.test.mjs / npm test / go test ./...>\n'
         '\n'
-        'automatedケースは提出前に、実際のassertionを持つテストコードをソースツールで作成するか既存テストを確認してください。言語とテストフレームワークはプロジェクトに合わせます。\n'
+        'automatedケースは提出前に、実際のassertionを持つ既存テストを確認してください。\n'
         'run_commandには実行ファイル1つと引数だけを書き、リポジトリのルートで実行されます。\n'
         'シェル、パイプ・リダイレクト、インラインコード、git・ネットワーク・削除ツールは拒否されます。{junit}はJUnit XMLレポートのパスに置き換わります。終了コード0がPASSです。\n'
-        '数値、説明、存在しないファイルを実行コマンドにしないでください。コードを作成できなければ完了と報告しないでください。\n'
+        '数値、説明、存在しないファイルを実行コマンドにしないでください。\n'
         '規則: Case IDはTS内で一意です。全Caseをrequired: falseにできます。requiredを省略すると\n'
         '必須(true)とみなします。execution_modeは automated=サーバーがrun_commandを実行、\n'
         'ai=AI作業者が自ら確認して結果を記録、manual=人が確認、external=外部で記録です。フィールド名は\n'
@@ -141,10 +141,10 @@ _TS_SPEC_AUTHORING_TEXT = {
         '- check_points: <what to check>\n'
         '- run_command: <required for automated: the command that runs the test; e.g. node --test tests/login.test.mjs / npm test / go test ./...>\n'
         '\n'
-        'Before submitting automated cases, use the source tools to write test code with real assertions or verify existing tests. Pick the language and test framework the project uses.\n'
+        'Before submitting automated cases, verify existing tests with real assertions.\n'
         'run_command is one executable and its arguments, run at the repository root.\n'
         'Shells, pipes/redirection, inline code and git/network/delete tools are refused. {junit} becomes a JUnit XML report path. Exit code 0 is PASS.\n'
-        'Never use a number, prose or missing file as the command. If code cannot be written, do not report completion.\n'
+        'Never use a number, prose or missing file as the command.\n'
         'Rules: Case IDs are unique within the TS; all cases may be optional. An omitted\n'
         '`required` means true. execution_mode: automated = the server runs run_command,\n'
         'ai = an AI worker checks the case itself and records the result, manual = a person checks it,\n'
@@ -195,7 +195,6 @@ _TS_AUTHORING_TEXT = {
         "- assert: json_equals:data.enabled=true\n\n"
         "자리표시자 — {PORT}: FlowGate가 할당하는 포트(환경변수 FLOWGATE_TEST_PORT로도 제공);\n"
         "{SCRATCH}: 실행별 스크래치 디렉터리, 종료 후 삭제(환경변수 FLOWGATE_TEST_SCRATCH).\n"
-        "실제 테스트 코드를 이 단계에서 저장소에 커밋하십시오(자동 생성 없음).\n"
         "제한: 케이스 최대 50개, 준비/정리 단계 최대 20개, 서비스 최대 5개.\n\n"
         "테스트 목적은 명령 실행 성공이 아니라 요구사항의 기능 결과 검증입니다. assert 필드를 쓰면\n"
         "native 비교(위 6개 mode)가 그 케이스의 판정을 대체합니다. assert 필드가 없는 케이스는\n"
@@ -257,7 +256,6 @@ _TS_AUTHORING_TEXT = {
         "- assert: json_equals:data.enabled=true\n\n"
         "プレースホルダ — {PORT}: FlowGateが割り当てるポート(環境変数FLOWGATE_TEST_PORTでも取得可);\n"
         "{SCRATCH}: 実行ごとのスクラッチディレクトリ、終了後に削除(環境変数FLOWGATE_TEST_SCRATCH)。\n"
-        "実際のテストコードはこのステップでリポジトリにコミットしてください(自動生成なし)。\n"
         "上限: ケース最大50件、setup/teardownステップ最大20件、サービス最大5件。\n\n"
         "テスト目的はコマンド実行の成功ではなく、要件どおりの機能結果を検証することです。ケースに\n"
         "assertフィールドがあれば、そのnative比較(上記6モード)がそのケースの判定を置き換えます。\n"
@@ -317,7 +315,6 @@ _TS_AUTHORING_TEXT = {
         "- assert: json_equals:data.enabled=true\n\n"
         "Placeholders — {PORT}: port FlowGate allocates (also env FLOWGATE_TEST_PORT);\n"
         "{SCRATCH}: per-run scratch dir, deleted afterward (env FLOWGATE_TEST_SCRATCH).\n"
-        "Commit the actual test code to the repo in this step (no auto-generation).\n"
         "Limits: at most 50 cases, 20 setup/teardown steps, 5 services.\n\n"
         "The test goal is to verify required functional results, not merely command execution.\n"
         "When a case has an `assert` field, its native comparison (the 6 modes above) replaces\n"

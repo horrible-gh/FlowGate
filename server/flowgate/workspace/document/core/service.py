@@ -63,7 +63,13 @@ def create_document(data: dict[str, Any], actor_user_id: str) -> dict:
     """Create a document and record workflow_event(doc_created).
 
     If an A-type document has target_id, automatically close the linked Q document.
+    A TS/TSR created now is stamped read-only (``scope.stamp_read_only_source``).
     """
+    from flowgate.delivery.report.commit import scope as tr_scope_service
+
+    stamped = tr_scope_service.stamp_read_only_source(data.get("type_code"), data.get("meta"))
+    if stamped is not data.get("meta"):
+        data = {**data, "meta": stamped}
     doc = db_docs.create(data)
 
     db_events.create({
