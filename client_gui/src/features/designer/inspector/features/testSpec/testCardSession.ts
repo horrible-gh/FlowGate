@@ -296,7 +296,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   // The document may have been regenerated, but not temporarily absent during writing/reloads.
   watch([() => test.status.value, () => writing.value], () => {
     if (test.status.value !== 'ready' || writing.value) return
-    if (!presentation.value.hasScenario) {
+    // a card read through the scenario API keeps its cases there, not in the TS document's case list (hasScenario).
+    if (!presentation.value.hasScenario && !scenarioRead()) {
       // The empty scenario is an authoring surface too.
       if (windows.case.caseId !== '__new__') windows.case.open = false
       windows.remark.open = false
