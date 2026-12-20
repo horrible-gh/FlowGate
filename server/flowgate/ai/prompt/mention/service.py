@@ -607,7 +607,7 @@ def build_mention(
             + rejection_required_notice
             + "\nInspect change_summary after a successful save; report refusals honestly."
         )
-        if str(parent_type or "").upper() in tool_registry.MUTATING_STEP_TYPES:
+        if str(parent_type or "").upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
             s5_body += "\n" + _CHANGED_FILES_REQUIRED_TEXT[loc].format(url=f"{base}/help/items/submit/changed_files")
     else:
         # The request format, the field-by-field
@@ -624,7 +624,7 @@ def build_mention(
             f"\n"
             f"{_SUBMIT_POINTER_TEXT[loc].format(url=f'{base}/help/items/submit/format')}"
         )
-        if str(doc_type_value).upper() in tool_registry.MUTATING_STEP_TYPES:
+        if str(doc_type_value).upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
             s5_body += "\n" + _CHANGED_FILES_REQUIRED_TEXT[loc].format(
                 url=f"{base}/help/items/submit/changed_files"
             )

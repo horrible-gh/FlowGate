@@ -182,10 +182,12 @@ def tsr(doc, *, run=None, kind="result", state=None, reason=None, cases=None, lo
             if path.exists() or files.document_using_file(path, ()) is not None:
                 raise files.FileChanged(path)
             files.write_new_file(path, text.encode("utf-8"))
+            from flowgate.delivery.report.commit import scope as tr_scope_service
             documents.create({"doc_id": tsr_id, "project_id": ts["project_id"], "branch": ts.get("branch") or "main",
                 "module": ts.get("module") or "none", "group_id": ts["group_id"], "type_code": "TSR", "seq": seq,
                 "title": title, "file_path": paths.to_storage_relative(path, ts["project_id"]), "status": "open",
-                "owner_id": ts.get("owner_id"), "target_id": ts_id, "triggered_by": ts_id})
+                "owner_id": ts.get("owner_id"), "target_id": ts_id, "triggered_by": ts_id,
+                "meta": tr_scope_service.stamp_read_only_source("TSR", None)})
             from flowgate.flow.card.document_edit.contracts import ContactPlan, RestoreLog
             pending = dedicated_bridge.PendingContacts(RestoreLog())
             pending.plan = ContactPlan(ts["project_id"], ts["group_id"], documents.get_by_id(tsr_id), actor)

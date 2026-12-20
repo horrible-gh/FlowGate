@@ -331,7 +331,7 @@ def _content_submit(ctx: dict) -> dict:
             "body_chars": "<optional: character count of content>",
             "force_encoding_reason": "<optional: only if a genuinely-flagged content must go through anyway>",
         }
-        if str(doc_type).upper() in tool_registry.MUTATING_STEP_TYPES:
+        if str(doc_type).upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
             body["content"] = "<Fill this in>\n\n" + tr_scope_service.tr_section_placeholder(ctx["locale"])
             if str(doc_type).upper() == "TR":
                 body["commit_message"] = (
@@ -374,7 +374,7 @@ def _content_submit(ctx: dict) -> dict:
             "template_url": f"{base}/help/items/design_template/{WORK_PLAN_TYPE}",
             "guidance": _copy(_ITEM_NOTES, ctx["locale"], "submit_work_plan"),
         }
-    if str(doc_type).upper() in tool_registry.MUTATING_STEP_TYPES and scope != "edit":
+    if str(doc_type).upper() in tool_registry.SOURCE_WRITE_STEP_TYPES and scope != "edit":
         payload["changed_files_required"] = True
     return payload
 
