@@ -7,10 +7,7 @@ import pytest
 
 from flowgate.flow.card.completion import human
 from testkit.fakes.card_cycle import human_scenario_completion
-
-NODE = {"node_key": "gn_test", "node_type": "document", "doc_type": "TS"}
-DOC = {"doc_id": "f.g.0001-TS", "type_code": "TS", "revision_no": 0}
-USER = {"decision_id": "dec_1", "actor_kind": "user", "actor_id": "u1", "action": "approve", "valid": True}
+from testkit.fakes.human_completion import DOC, NODE, USER
 
 
 @pytest.fixture

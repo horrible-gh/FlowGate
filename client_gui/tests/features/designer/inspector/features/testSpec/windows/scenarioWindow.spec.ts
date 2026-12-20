@@ -57,7 +57,7 @@ const documentCalls = () => apiFake.requests.filter(request => (request.method !
 const caseReviewCalls = () => apiFake.requests.filter(request => /\/test-spec\/case-reviews/.test(request.path))
 
 describe('the scenario window', () => {
-  it('has [＋ 케이스 추가] alone on top, the 결과 tally and the six columns, and none of what F198-9 added', async () => {
+  it('has the add-case button alone on top, the result tally and the six columns, and nothing more', async () => {
     const w = await open()
     expect(w.get('.ui-modeless-title').text()).toBe('시나리오')
     expect(w.findAll('.window-actions button').map(button => button.attributes('data-test'))).toEqual(['scenario-add'])
@@ -84,7 +84,7 @@ describe('the scenario window', () => {
     expect(documentCalls()).toEqual([])
   })
 
-  it('reads 실시 from the run state (깨짐 → 불량, 건너뜀 → 안함, 실행 중) and shows a code case\'s own time limit', async () => {
+  it('reads the execution from the run state (broken → failed, skipped → not done, running) and shows a code case\'s own time limit', async () => {
     const base = withCurrent({ tc_1: { run_state: 'broken', review_result: 'waiting', review: null }, tc_2: { run_state: 'skipped', rerun_reason: null, review_result: 'pass' }, tc_3: { run_state: 'running', review_result: 'waiting', review: null } })
     base.cases[0] = { ...base.cases[0], timeout_sec: 120 }
     const w = await open(base)
@@ -97,7 +97,7 @@ describe('the scenario window', () => {
     expect(w.get('[data-test="test-scenario-tally-skipped"]').text()).toBe('안함 1')
   })
 
-  it('a card without a scenario has no create button: an empty list, a zero tally, and [＋ 케이스 추가]', async () => {
+  it('a card without a scenario has no create button: an empty list, a zero tally, and the add-case button', async () => {
     const w = await open({ scenario: null })
     expect(w.find('[data-test="cw-create"]').exists()).toBe(false)
     expect(w.text()).not.toContain('시나리오 만들기')
@@ -107,7 +107,7 @@ describe('the scenario window', () => {
     expect(fake.writes()).toEqual([])
   })
 
-  it('the first [＋ 케이스 추가] makes the scenario first, then saves that case', async () => {
+  it('the first add-case press makes the scenario first, then saves that case', async () => {
     const w = await open({ scenario: null })
     await click(w, '[data-test="scenario-add"]')
     expect(w.get('[data-test="case-window-id"]').text()).toBe('TC-001')
@@ -200,7 +200,7 @@ describe('the case window beside the list', () => {
     expect(documentCalls()).toEqual([])
   })
 
-  it('[저장] sends only the changed fields with the definition version it was read at, and is off while nothing changed', async () => {
+  it('save sends only the changed fields with the definition version it was read at, and is off while nothing changed', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
     expect(w.get('[data-test="case-save"]').attributes('disabled')).toBeDefined()
@@ -210,7 +210,7 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-001', 'title').text()).toBe('Sort by date')
   })
 
-  it('the check is chosen among 코드 실행 · AI 확인 · 사람 확인 and saved as the case\'s check', async () => {
+  it('the check is chosen among run code, AI check and human check and saved as the case\'s check', async () => {
     const w = await open()
     await openCase(w, 'TC-003')
     expect(w.get('[data-test="case-mode"]').findAll('button').map(button => button.text())).toEqual(['코드 실행', 'AI 확인', '사람 확인'])
@@ -219,7 +219,7 @@ describe('the case window beside the list', () => {
     expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-cases/tc_3', body: { checker: 'human', expected_definition_version: 1 } }])
   })
 
-  it('▶ 실행 runs a saved code case through the case run', async () => {
+  it('the run button runs a saved code case through the case run', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
     await click(w, '[data-test="case-run"]')
@@ -227,7 +227,7 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-001', 'execution').text()).toBe('실행 중')
   })
 
-  it('a code case\'s 실시 is its run\'s: the four buttons are off, why is their tooltip only', async () => {
+  it('a code case\'s execution is its run\'s: the four buttons are off, why is their tooltip only', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
     expect(option(w, 'case-execution', '실시').attributes('disabled')).toBeDefined()
@@ -237,7 +237,7 @@ describe('the case window beside the list', () => {
     expect(w.get('[data-test="case-result-by"]').text()).toMatch(/^Runner( · |$)/)
   })
 
-  it('a manual case\'s 실시 is recorded on a run started for it: 실시 as done and passed', async () => {
+  it('a manual case\'s execution is recorded on a run started for it: execution as done and passed', async () => {
     const w = await open()
     await openCase(w, 'TC-003')
     expect(w.get('[data-test="case-execution"]').findAll('button').map(button => button.text())).toEqual(['미실시', '실시', '불량', '안함'])
@@ -247,7 +247,7 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-003', 'execution').text()).toBe('실시')
   })
 
-  it('불량 is recorded at once; 안함 asks its one-line reason first', async () => {
+  it('failed is recorded at once; not done asks its one-line reason first', async () => {
     const w = await open()
     await openCase(w, 'TC-002')
     await pick(w, 'case-execution', '안함')
@@ -260,7 +260,7 @@ describe('the case window beside the list', () => {
     expect(fake.writes().at(-1)!.body).toMatchObject({ state: 'broken', broken_reason: '불량' })
   })
 
-  it('[삭제] asks first, then removes the case and closes its window', async () => {
+  it('delete asks first, then removes the case and closes its window', async () => {
     const w = await open()
     await openCase(w, 'TC-003')
     await click(w, '[data-test="case-delete"]')
@@ -271,7 +271,7 @@ describe('the case window beside the list', () => {
     expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001', 'TC-002'])
   })
 
-  it('[검수]: 합격 is a verdict on the latest run; 불합격 of a case not run asks its finding', async () => {
+  it('review: pass is a verdict on the latest run; fail of a case not run asks its finding', async () => {
     const w = await open(withCurrent({ tc_1: { review_result: 'waiting', review: null } }))
     await openCase(w, 'TC-001')
     await click(w, '[data-test="case-tab-review"]')
@@ -305,7 +305,7 @@ describe('the case window beside the list', () => {
     expect(documentCalls()).toEqual([])
   })
 
-  it('[검수] shows the current verdict\'s one-line reason only, no list of earlier review records', async () => {
+  it('review shows the current verdict\'s one-line reason only, no list of earlier review records', async () => {
     const base = scenarioFixture()
     const earlier = (reviewId: string, verdict: string, note: string | null, at: string) => ({ review_id: reviewId, case_id: 'tc_3', exec_id: null,
       definition_version: 1, verdict, note, reviewer_kind: 'ai', reviewer_name: 'Codex', created_at: at })
@@ -328,7 +328,7 @@ describe('the case window beside the list', () => {
     expect(documentCalls()).toEqual([])
   })
 
-  it('[저장] sends what the window changed against the case as first read: a value saved meanwhile elsewhere stays', async () => {
+  it('save sends what the window changed against the case as first read: a value saved meanwhile elsewhere stays', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
     await w.get('[data-test="case-title"]').setValue('Sort by date')
@@ -346,7 +346,7 @@ describe('the case window beside the list', () => {
     expect(sorted.required).toBe(0)
   })
 
-  it('📎 counts every evidence kind the server keeps, and each file is in one of the three rows (screenshot · file · link → 출력, note → 로그)', async () => {
+  it('the attachment count covers every evidence kind the server keeps, and each file is in one of the three rows (screenshot, file, link → output; note → log)', async () => {
     const base = scenarioFixture()
     const file = (evidenceId: string, execId: string, kind: string) => ({ evidence_id: evidenceId, exec_id: execId, kind, created_by_kind: 'human', state: 'active', created_at: SCENARIO_AT })
     base.runs = { ...base.runs, tc_1: [{ ...base.runs.tc_1![0]!, evidence: [file('tce_s', 'tcx_1', 'screenshot')] }],
