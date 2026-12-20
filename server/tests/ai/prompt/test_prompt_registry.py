@@ -270,7 +270,7 @@ def tool_names(lines):
 
 
 @pytest.mark.parametrize("action_scope,step_type", [
-    ("new", "TR"), ("new", "TSR"), ("new", "TS"), ("edit", "TR"), ("edit", "TS"),
+    ("new", "TR"), ("edit", "TR"),
 ])
 def test_mutating_step_types_get_the_write_tools(action_scope, step_type):
     lines = source_tools.remote_source_crud_lines(BASE, "tok", step_type, action_scope=action_scope, locale="en")
@@ -286,7 +286,7 @@ def test_mutating_step_types_get_the_write_tools(action_scope, step_type):
 @pytest.mark.parametrize("action_scope,step_type", [
     ("new", "N"), ("new", "NR"), ("new", "T"), ("new", "D"), ("edit", "N"), ("edit", None),
     ("review", "TR"), ("workflow_decide", "R"), ("chat", "CH"), ("resolve_conflict", "TR"),
-    ("new", "TRX"),
+    ("new", "TRX"), ("new", "TSR"), ("new", "TS"), ("edit", "TS"),  # TS and TSR may no longer change source
 ])
 def test_other_steps_and_read_scopes_get_the_read_tools_only(action_scope, step_type):
     names = tool_names(source_tools.remote_source_crud_lines(BASE, "tok", step_type, action_scope=action_scope))
