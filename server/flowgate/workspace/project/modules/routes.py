@@ -625,56 +625,18 @@ def _module_archive_view(row: dict, project_id: str, module_name: str) -> dict:
     }
 
 
-def _write_module_archive(store, project_id: str, module_name: str, archived: bool, actor: Optional[str]):
-    """One conditional write. Returns the row after it, or an error response (nothing written)."""
-    existing = store._fetch_one(
-        "SELECT * FROM project_modules WHERE project_id = ? AND name = ?", [project_id, module_name],
-    )
-    now = now_iso()
-    if existing is None:
-        # A Group known only through groups.module (no project_modules row yet) gets its row here,
-        # as the title edit does, so the flag has somewhere to live.
-        in_groups = store._fetch_one(
-            "SELECT 1 AS hit FROM groups WHERE project_id = ? AND module = ? LIMIT 1", [project_id, module_name],
-        )
-        if in_groups is None:
-            return _fail_code(404, "module_not_found", f"Module '{module_name}' not found")
-        if not archived:
-            return _fail_code(409, "not_archived", f"Module '{module_name}' is not archived")
-        store._execute(
-            "INSERT INTO project_modules (module_id, project_id, name, title, created_at, updated_at, "
-            "archived_at, archived_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [f"{project_id}:{module_name}", project_id, module_name, module_name, now, now, now, actor],
-        )
-    elif archived:
-        if store._execute_affected(
-            "UPDATE project_modules SET archived_at = ?, archived_by = ? "
-            "WHERE project_id = ? AND name = ? AND archived_at IS NULL",
-            [now, actor, project_id, module_name],
-        ) == 0:
-            return _fail_code(409, "already_archived", f"Module '{module_name}' is already archived")
-    elif store._execute_affected(
-        "UPDATE project_modules SET archived_at = NULL, archived_by = NULL "
-        "WHERE project_id = ? AND name = ? AND archived_at IS NOT NULL",
-        [project_id, module_name],
-    ) == 0:
-        return _fail_code(409, "not_archived", f"Module '{module_name}' is not archived")
-    return store._fetch_one(
-        "SELECT * FROM project_modules WHERE project_id = ? AND name = ?", [project_id, module_name],
-    )
-
-
 def _change_module_archive(request: Request, project_id: str, module_name: str, archived: bool):
-    """Display-only Group archive.
-
-    Only ``project_modules.archived_at / archived_by`` change: the Group's Flows, documents, runs,
-    worktrees and branches stay exactly as they are, and running work is not a reason to refuse
-    (the Group is only hidden from the default tree). Same authentication as the Group create /
-    title edit. Already archived / not archived answer 409 ``already_archived`` / ``not_archived``.
+    """Group archive / restore (``group_archive.change``): the Group's mark and, Flow by Flow, the Flow archive's
+    source cleanup or restore. As the Flow archive / restore: a person only (a worker token answers 403
+    ``token_kind_not_allowed``) with ``project.document.update`` on the project (403 ``project_access_denied``).
+    Already archived / not archived answer 409 ``already_archived`` / ``not_archived``; a refusal because of the
+    Group's Flows answers its code with ``details.flows``. The answer carries each Flow's ``outcome`` (``flows``).
     """
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
+    if not (isinstance(auth, dict) and auth.get("_is_user_jwt")):
+        return _fail_code(403, "token_kind_not_allowed", "A worker token cannot archive or restore a module")
 
     try:
         validate_module_name(module_name)
@@ -684,42 +646,28 @@ def _change_module_archive(request: Request, project_id: str, module_name: str, 
         # The "All" bucket of Flows without a Group is not a Group of its own (as in patch_module).
         return _fail_code(404, "module_not_found", f"Module '{module_name}' not found")
 
-    store = get_store()
-    actor = _actor_id(auth)
+    from flowgate.flow.graph.canvas import group_archive
     try:
-        with store.transaction():
-            result = _write_module_archive(store, project_id, module_name, archived, actor)
-    except Exception:
-        # Two first archives of a groups.module-only Group raced on the row insert: the other won.
-        row = store._fetch_one(
-            "SELECT archived_at FROM project_modules WHERE project_id = ? AND name = ?", [project_id, module_name],
+        done = group_archive.change(project_id, module_name, archived, _actor_id(auth))
+    except group_archive.Refused as exc:
+        return JSONResponse(
+            status_code=exc.status,
+            content={"ok": False, "http_status": exc.status, "code": exc.code, "error_message": exc.message,
+                     "details": exc.details, "help_url": help_url()},
         )
-        if row is None or (row.get("archived_at") is not None) != archived:
-            raise
-        return _fail_code(409, "already_archived" if archived else "not_archived",
-                          f"Module '{module_name}' archive state already changed")
-    if isinstance(result, JSONResponse):
-        return result
-
-    try:
-        from flowgate.flow.graph.canvas import canvas_events
-        canvas_events.publish_module_archive_changed(
-            project_id=project_id, module=module_name, archived=archived, actor_user_id=actor,
-        )
-    except Exception:
-        pass  # Best-effort refresh signal; the stored state is the source of truth.
-    return JSONResponse(content=_module_archive_view(result or {}, project_id, module_name))
+    return JSONResponse(content={**_module_archive_view(done["row"] or {}, project_id, module_name),
+                                 "flows": done["flows"]})
 
 
 @router.post("/projects/{project_id}/modules/{module_name}/archive")
 def archive_module(request: Request, project_id: str, module_name: str):
-    """Hide a Group from the default project tree (``include_archived=true`` still shows it)."""
+    """Archive the Group and each of its Flows (hidden from the default tree; ``include_archived=true`` shows it)."""
     return _change_module_archive(request, project_id, module_name, True)
 
 
 @router.post("/projects/{project_id}/modules/{module_name}/restore")
 def restore_module(request: Request, project_id: str, module_name: str):
-    """Show an archived Group in the default project tree again. Its Flows' own archive state is kept."""
+    """Restore the Group and the Flows its archive archived; a Flow archived on its own before stays archived."""
     return _change_module_archive(request, project_id, module_name, False)
 
 
