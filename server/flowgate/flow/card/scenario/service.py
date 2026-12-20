@@ -457,10 +457,11 @@ def engine_progress(run: dict) -> Optional[dict]:
 
 def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> dict:
     """``{case_id: state}`` of active cases (3.1). Display (``measure`` False) reuses the last source
-    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source. The commit an
-    ended card attempt left is the exception (``run_basis_verdict``): it never changes, so the first display after
-    the card ended -- or after a restart -- measures it once, and a run it no longer matches is a rerun at once."""
+    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source. A run of a card
+    that ended is the exception (``run_basis_verdict``): it shows what was recorded for it, and only a change of its
+    case definition makes it a rerun -- never a source change."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
+    ended = card_ended(scenario)
     for case in cases:
         _reconcile(case)
     latest = {case["case_id"]: latest_run(case) for case in cases}
@@ -490,7 +491,7 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
             state["engine"] = engine_progress(run)
             state["review_result"] = REVIEW_WAITING
         else:
-            judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=measure)
+            judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=measure, card_ended=ended)
             state["basis_state"] = judged["state"]
             state["basis_reasons"] = judged["reasons"]
             state["outcome"] = run.get("outcome")
@@ -512,14 +513,38 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
     return out
 
 
-def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, measure: bool) -> dict:
-    """The Basis verdict of a finished run against the source it was made on (its attempt's source while the Group
-    worktree is still the one it started from, ``basis.case_verdict``): the attempt's tree while the card runs, the
-    commit it left once the card ended (``graph_source_hooks.judged_source``). A card that ended therefore keeps a
-    run done and its review while that commit is the source the run was made on; only a source that really changed
-    makes the case wait for a new run."""
+def card_ended(scenario: dict) -> bool:
+    """The scenario's card has ended (its last attempt ended, none is open), read from the Graph records only
+    (``graph_source_hooks.card_status``): no source is resolved for it."""
+    return graph_source_hooks.card_status(scenario.get("flow_id"), scenario.get("node_key")) == "ended"
+
+
+def _run_ended(run: dict, card_ended: bool) -> bool:
+    """The card a run belongs to has ended, read from the records only: the card attempt the run was made in
+    (``attempt_id``, else the attempt its card token was mapped to) by that attempt's status
+    (``graph_source_hooks.attempt_status``); a run made in no card attempt -- a person's or an external checker's --
+    by the scenario's card (``card_ended``)."""
+    attempt_id = run.get("attempt_id")
+    if not attempt_id:
+        token_id = ((run.get("basis_detail") or {}).get("binding") or {}).get("execution_token_id")
+        attempt_id = graph_source_hooks.binding({"token_id": token_id}) if token_id else None
+    if attempt_id:
+        return graph_source_hooks.attempt_status(attempt_id) == "ended"
+    return card_ended
+
+
+def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, measure: bool,
+                      card_ended: bool = False) -> dict:
+    """The Basis verdict of a finished run (``basis.case_verdict``). Once the card the run belongs to ended
+    (``_run_ended``: its card attempt, or the scenario's card for a run made in no attempt), the run is not compared
+    with any source: it keeps its result and review whatever the Group worktree or the commit the card left holds,
+    also when neither can be reached; only a changed case definition makes the case wait for a new run. While the
+    card runs, a run made in its attempt is judged against the attempt's own tree
+    (``graph_source_hooks.judged_source``) whatever the Group worktree holds, so only a change of the card's own
+    source makes the case wait for a new run. A run made in no card attempt of a card that has not ended is judged
+    against the Group worktree (``live_state``)."""
     return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=not measure,
-                                   source_root=graph_source_hooks.judged_source)
+                                   source_root=graph_source_hooks.judged_source, ended=_run_ended(run, card_ended))
 
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
@@ -1019,8 +1044,9 @@ def _judge_sources(scenario: dict, pairs: list[tuple[dict, dict]]) -> None:
         return
     doc = anchor_of(scenario)
     lives = test_basis.case_live_states(doc, [spec_case(case) for case, _ in pairs])
+    ended = card_ended(scenario)
     for case, run in pairs:
-        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=True)
+        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=True, card_ended=ended)
         if judged["state"] != test_basis.VALID:
             raise refuse(409, CASE_RUN_STALE, case_id=case["case_id"], exec_id=run["exec_id"],
                          basis_state=judged["state"], reasons=judged["reasons"])

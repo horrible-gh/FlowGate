@@ -113,7 +113,11 @@ def scenario_sources(monkeypatch, tmp_path):
     attempt's tree and the commit an ended card attempt left hold now; None: that source cannot be measured),
     ``sources.bind(token_id, attempt_id)``, which puts a card token in a card attempt whose tree is
     ``fingerprints["attempt"]``, and ``sources.end(attempt_id)``: the attempt ended, so its tree is refused
-    (``attempt_not_active``) and it is judged on the commit it left (``fingerprints["commit"]``)."""
+    (``attempt_not_active``) and it is judged on the commit it left (``fingerprints["commit"]``). The attempt's record
+    says so too (``graph_source_hooks.attempt_status``: ``active`` once bound, ``ended`` once ended), and
+    ``sources.card["status"]`` is the scenario card's (``graph_source_hooks.card_status``; None: never opened).
+    ``sources.repository["found"] = False``: the Group repository an ended attempt's commit is read in cannot be
+    found, so ``judged_source`` of an ended attempt raises (``repository_missing``)."""
     from types import SimpleNamespace
 
     from flowgate.ai.source import source_fingerprint
@@ -123,6 +127,8 @@ def scenario_sources(monkeypatch, tmp_path):
     fingerprints = {"group": "f1", "attempt": "f1", "commit": "f1"}
     bound: dict = {}
     ended: set = set()
+    card: dict = {"status": None}
+    repository: dict = {"found": True}
     tree = tmp_path / "attempt-tree"
     tree.mkdir()
 
@@ -154,6 +160,9 @@ def scenario_sources(monkeypatch, tmp_path):
     def judged_source(token, *, ended_only=False, **kwargs):
         found = attempt(token)
         if found in ended:
+            if not repository["found"]:
+                raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
+                                                          reason="repository_missing")
             return source_fingerprint.CommitTree(repo=tree, commit="c-" + found)
         return tree if found and not ended_only else None
 
@@ -164,7 +173,11 @@ def scenario_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(graph_source_hooks, "attempt_scope", lambda token, **kwargs: (
         {"attempt_id": attempt(token), "root": tree, "input_commit": "c0", "input_source": None}
         if attempt(token) else None))
-    return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__, end=ended.add)
+    monkeypatch.setattr(graph_source_hooks, "attempt_status", lambda attempt_id: (
+        "ended" if attempt_id in ended else "active" if attempt_id in bound.values() else None))
+    monkeypatch.setattr(graph_source_hooks, "card_status", lambda flow_id, node_key: card["status"])
+    return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__, end=ended.add, card=card,
+                                   repository=repository)
 
 
 def _git_in(root):
@@ -274,7 +287,8 @@ def scenario_repo_sources(monkeypatch, tmp_path):
     (``basis.worktree``); ``sources.attempt(attempt_id)`` checks a card attempt's own tree out of it (``git worktree
     add``, as a card attempt's is) and returns it, ``sources.bind(token_id, attempt_id)`` puts a card token in it and
     ``sources.end(attempt_id, commit)`` ends the attempt on the commit it left: its tree is refused from then on
-    (``attempt_not_active``) and it is judged on that commit (``CommitTree`` in the Group's repository).
+    (``attempt_not_active``), it is judged on that commit (``CommitTree`` in the Group's repository) and its record
+    says it ended (``graph_source_hooks.attempt_status``).
     ``sources.git(path, *args)`` runs git in a checkout. The attempt hooks are stand-ins; scanning, hashing, the memos
     and the verdicts are real."""
     from types import SimpleNamespace
@@ -321,6 +335,9 @@ def scenario_repo_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(graph_source_hooks, "attempt_scope", lambda token, **kwargs: (
         {"attempt_id": attempt_of(token), "root": source_root(token), "input_commit": git(group, "rev-parse", "HEAD"),
          "input_source": None} if attempt_of(token) else None))
+    monkeypatch.setattr(graph_source_hooks, "attempt_status", lambda attempt_id: (
+        "ended" if attempt_id in ended else "active" if attempt_id in trees else None))
+    monkeypatch.setattr(graph_source_hooks, "card_status", lambda flow_id, node_key: None)
     yield lambda: SimpleNamespace(group=group, git=git, attempt=attempt, bind=bound.__setitem__,
                                   end=ended.__setitem__)
     source_fingerprint.forget()

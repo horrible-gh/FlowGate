@@ -546,33 +546,45 @@ def _attempt_source(doc: dict, binding: dict, source_root, *, project: bool = Fa
     return root
 
 
-def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
-                 source_root=None) -> dict:
-    """``judge`` of one case run's Basis. A run made in its card attempt's own tree is judged against that tree
-    while the Group worktree is still the one it started from (``run_live_state``'s rule, per case):
-    ``source_root(token)`` gives it (``graph_source_hooks.judged_source``) -- the attempt's tree while it is active,
-    the commit it left once it ended (``source_fingerprint.CommitTree``), so a card that ended keeps its runs valid
-    while that source is the one they ran on, and they turn stale only when it is not.
+def _definition_verdict(stored: dict, case: dict) -> dict:
+    """The verdict of a run of a card that ended: only the case definition is judged. The run keeps the result and
+    the review recorded for it however the Group worktree or the commit the card attempt left changes, and whether or
+    not either can be reached; a case whose definition changed since waits for a new run (``definition_changed``)."""
+    if stored.get("case_definition") != case.get("definition"):
+        return _judged(STALE, [REASON_DEFINITION], stored)
+    return _judged(VALID, [], stored)
 
-    The commit of an ended attempt is judged also when the Group's verdict is already valid -- the attempt's tree held
-    the Group's own bytes when the run was made, so the Group still matching proves nothing about what the attempt
-    left. While the attempt is active that case keeps the Group's verdict (unchanged), and so does a run whose attempt
-    source cannot be resolved any more; any other lost binding fails closed (unverifiable)."""
-    judged = judge(stored, state)
+
+def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
+                 source_root=None, ended: bool = False) -> dict:
+    """``judge`` of one case run's Basis: a source change is a rerun only while the card runs and only for the
+    card's own source.
+
+    ``ended``: the card the run belongs to has ended -- the card attempt the run was made in, or for a run made in no
+    card attempt (a person's or an external checker's) the scenario's card. The caller reads it from the records
+    (``graph_source_hooks.attempt_status`` / ``card_status``), never from a source, so a Group worktree or repository
+    that cannot be reached does not change it. A run of a card that ended keeps what was recorded for it: no source
+    is compared or measured, only its case definition is judged (``_definition_verdict``).
+
+    Otherwise a run made in a card attempt is judged against that attempt's own tree, whatever the Group worktree
+    holds or held: ``source_root(token)`` (``graph_source_hooks.judged_source``) gives it, so a change of the card's
+    own tree makes the run stale (``source_changed``) and a change of the Group alone never does. An attempt the hook
+    finds ended meanwhile (it gives the commit it left) is judged as ended. A lost attempt binding or a tree that
+    cannot be measured fails closed (unverifiable). A run made in no card attempt is judged against the Group worktree
+    (``state``)."""
     binding = (stored or {}).get("binding") or {}
-    live_id = (state.get("live") or {}).get("basis_id")
-    if (not binding.get("execution_token_id") or not doc or not live_id
-            or live_id != binding.get("group_case_basis_id")):
-        return judged
+    if stored and ended:
+        return _definition_verdict(stored, case)
+    if not binding.get("execution_token_id") or not doc:
+        return judge(stored, state)
     unavailable = {"live": None, "state": UNVERIFIABLE, "reasons": [_EXECUTION_SOURCE_UNAVAILABLE],
                    "no_worktree": False}
-    held = judged["state"] == VALID   # the run's Basis is the Group's baseline: the attempt's tree held those bytes
     try:
-        root = _attempt_source(doc, binding, source_root, ended_only=held)
-    except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed unless the Group already holds the run
-        return judged if held else judge(stored, unavailable)
-    if root is None:  # only ``held``: the attempt has not ended, the Group's verdict stands
-        return judged
+        root = _attempt_source(doc, binding, source_root)
+    except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed
+        return judge(stored, unavailable)
+    if isinstance(root, source_fingerprint.CommitTree):   # the attempt ended since the caller read its record
+        return _definition_verdict(stored, case)
     try:
         live = case_live(doc, [case], memo=memo, source=root)[case["definition"]["case_id"]]
         return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
@@ -671,7 +683,8 @@ def run_live_state(doc: dict | None, basis: dict | None, cases: list[dict] | Non
     held = live_id == basis.get("basis_id")
     from flowgate.flow.graph.ports import graph_source_hooks
     try:
-        # the attempt's tree while it is active, the commit it left once it ended (``case_verdict``)
+        # the attempt's tree while it is active, the commit it left once it ended (a TS spec run; a scenario case
+        # run of an ended attempt is never compared with a source, ``case_verdict``)
         root = _attempt_source(doc, binding, graph_source_hooks.judged_source, project=True, ended_only=held)
     except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed unless the Group already holds the run
         return state if held else {"live": None, "state": UNVERIFIABLE, "reasons": [_EXECUTION_SOURCE_UNAVAILABLE],

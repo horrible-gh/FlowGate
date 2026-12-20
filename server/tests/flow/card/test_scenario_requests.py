@@ -193,6 +193,7 @@ def test_a_manual_result_whose_source_cannot_be_measured_is_refused(scenario, ac
 
 
 def test_a_run_made_on_another_source_waits_for_a_new_run_and_takes_no_verdict(scenario, actor, scenario_sources):
+    """A person's run of a card that has not ended (never opened here) is judged against the Group worktree."""
     sources = scenario_sources()
     manual, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
     run, = service.start_runs(scenario, [manual["case_id"]], actor)
@@ -214,10 +215,10 @@ def test_a_run_made_on_another_source_waits_for_a_new_run_and_takes_no_verdict(s
     assert len(scenario_store.list_reviews(manual["case_id"])) == 1
 
 
-def test_a_card_that_ended_keeps_its_runs_while_the_commit_it_left_is_their_source(scenario, admin_user,
-                                                                                   scenario_sources):
-    """A run made in the card attempt's own tree is judged on the commit that attempt left once it ended,
-    never a rerun for an unverifiable source because the tree is no longer the attempt's."""
+def test_a_card_that_ended_keeps_its_runs_whatever_its_source_holds_now(scenario, admin_user, scenario_sources):
+    """A run made in the card attempt's own tree keeps its result and review once that attempt ended:
+    never a rerun for an unverifiable source because the tree is no longer the attempt's, nor for a source that
+    changed since -- the commit it left or the Group worktree. Only a changed case definition asks for a new run."""
     sources = scenario_sources()
     sources.fingerprints.update(group="g1", attempt="f1", commit="f1")    # the card works in its own tree
     token = _card_token(scenario, admin_user)
@@ -236,21 +237,59 @@ def test_a_card_that_ended_keeps_its_runs_while_the_commit_it_left_is_their_sour
         assert (state["run_state"], state["rerun_reason"], state["review_result"]) == ("done", None, "pass")
         assert state["review"]["verdict"] == "pass" and state["basis_state"] == "valid"
 
-    sources.fingerprints["commit"] = "f2"                 # what it left is not the source the run was made on
+    sources.fingerprints.update(commit="f2", group="g2")  # what it left and the Group are other sources now
+    for measure in (False, True):
+        state = service.case_states(scenario, [manual], measure=measure)[manual["case_id"]]
+        assert (state["run_state"], state["rerun_reason"], state["review_result"]) == ("done", None, "pass")
+        assert state["review"]["verdict"] == "pass" and state["basis_state"] == "valid"
+    sources.fingerprints.update(commit=None, group=None)  # neither can be measured any more
     state = service.case_states(scenario, [manual], measure=True)[manual["case_id"]]
-    assert (state["run_state"], state["rerun_reason"], state["review_result"]) == (
-        service.RERUN, service.RERUN_SOURCE, service.REVIEW_WAITING)
-    assert state["previous_review"]["verdict"] == "pass"
+    assert (state["run_state"], state["rerun_reason"], state["review_result"]) == ("done", None, "pass")
+
+    changed = service.update_case(manual, {"expected": "two lists", "expected_definition_version": 1}, by="ai")
+    state = service.case_states(scenario, [changed], measure=True)[manual["case_id"]]
+    assert (state["run_state"], state["rerun_reason"]) == (service.RERUN, service.RERUN_DEFINITION)
+
+
+@pytest.mark.parametrize("group", ["g1", "f1"])
+def test_a_running_card_waits_for_a_new_run_only_when_its_own_source_changed(scenario, admin_user, scenario_sources,
+                                                                             group):
+    """While the card runs, a run made in its attempt's tree is judged on that tree whatever the Group worktree holds:
+    the Group changing alone keeps the run, a change of the card's own tree is a rerun -- whether the Group held
+    other bytes (``g1``) or the very bytes of the attempt's tree (``f1``) when the run was made."""
+    sources = scenario_sources()
+    sources.fingerprints.update(group=group, attempt="f1")  # the card works in its own tree
+    sources.card["status"] = "active"
+    token = _card_token(scenario, admin_user)
+    sources.bind(token, "att-1")
+    card = _card_actor(admin_user, token)
+    manual, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    run, = service.start_runs(scenario, [manual["case_id"]], card, token={"token_id": token})
+    service.record_result(run, PASS, card, token={"token_id": token})
+    state = service.case_states(scenario, [manual], measure=True)[manual["case_id"]]
+    assert (state["run_state"], state["rerun_reason"], state["basis_state"]) == ("done", None, "valid")
+
+    sources.fingerprints["group"] = "g2"                 # another card's work reached the Group worktree
+    for measure in (True, False):
+        state = service.case_states(scenario, [manual], measure=measure)[manual["case_id"]]
+        assert (state["run_state"], state["rerun_reason"], state["basis_state"]) == ("done", None, "valid")
+    service.record_reviews(scenario, [{"case_id": manual["case_id"], "exec_id": run["exec_id"], "verdict": "pass"}],
+                           reviewer_kind="ai", reviewer_name="reviewer")
+
+    sources.fingerprints.update(group=group, attempt="f2")   # the card changed its own source after the run
+    state = service.case_states(scenario, [manual], measure=True)[manual["case_id"]]
+    assert (state["run_state"], state["rerun_reason"], state["basis_state"], state["review_result"]) == (
+        service.RERUN, service.RERUN_SOURCE, "stale", service.REVIEW_WAITING)
 
 
 @pytest.mark.parametrize("left", ["the same source", "another source"])
-def test_the_window_judges_an_ended_card_on_the_commit_it_left_at_the_first_look(scenario, admin_user,
-                                                                                scenario_repo_sources, left):
+def test_the_window_shows_an_ended_card_as_recorded_whatever_the_commit_it_left(scenario, admin_user,
+                                                                               scenario_repo_sources, left):
     """On real repositories, with the card attempt's tree checked out of the Group worktree so both held the same
-    bytes when the run was recorded (the Group's verdict alone stays valid), and nothing remembered of the commit the
-    attempt left: the scenario window (``scenario_view``, a display path) and its approval's ``changed_since``
-    already tell, at the first look after the card ended and again after a restart, whether that commit is the
-    source the run was made on."""
+    bytes when the run was recorded, and nothing remembered of the commit the attempt left: the scenario window
+    (``scenario_view``, a display path) and its approval's ``changed_since`` show the recorded run and review at the
+    first look after the card ended and again after a restart, whether that commit is the source the run was made on
+    or another one; the Group worktree moving on changes nothing either."""
     sources = scenario_repo_sources()
     tree = sources.attempt("att-1")
     token = _card_token(scenario, admin_user)
@@ -278,10 +317,10 @@ def test_the_window_judges_an_ended_card_on_the_commit_it_left_at_the_first_look
     first = look()
     source_fingerprint.forget()                           # a restart: nothing is remembered
     source_fingerprint.measure(sources.group)             # the Group measured again by a decision path elsewhere
-    for current, changed_since in (first, look()):
+    second = look()
+    (sources.group / "server" / "app" / "main.py").write_text("print('g')\n", encoding="utf-8")   # the Group moved on
+    source_fingerprint.measure(sources.group)
+    for current, changed_since in (first, second, look()):
         state = (current["run_state"], current["rerun_reason"], current["review_result"], current["basis_state"])
-        if left == "the same source":
-            assert state == ("done", None, "pass", "valid") and changed_since == []
-        else:
-            assert state == (service.RERUN, service.RERUN_SOURCE, service.REVIEW_WAITING, "stale")
-            assert current["previous_review"]["verdict"] == "pass" and changed_since == [manual["case_id"]]
+        assert state == ("done", None, "pass", "valid") and changed_since == []
+    assert source_fingerprint.commit_memo(commit) is None   # the commit it left was never measured for it
