@@ -95,7 +95,8 @@ _STEPS = {
            "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
            "\"procedure\", \"expected\", \"run_command\", \"run_cwd\", \"automation_ref\", \"timeout_sec\"}}]}} "
            "(Idempotency-Key 헤더). 수정: PATCH {api}/test-cases/<case_id> (정의 칸을 바꾸면 "
-           "expected_definition_version). 제거: POST {api}/test-cases/<case_id>/remove\n"
+           "expected_definition_version). 케이스는 지우지 않는다(지우기는 사람·채팅만): 필요 없는 manual 케이스는 "
+           "이유를 적고 안함(결과 {{\"state\": \"skipped\", \"skip_reason\"}})으로 두고, code 케이스는 PATCH로 고친다.\n"
            "- 실행: POST {api}/test-cases/<case_id>/runs, 여러 개는 POST {api}/test-scenarios/{sid}/runs "
            "{{\"case_ids\"}} 또는 {{\"open_cases\": true}}. code 케이스는 서버가 실행하고 결과와 output 증빙을 기록한다. "
            "한 시나리오의 code 실행은 한 번에 하나다.\n"
@@ -113,7 +114,9 @@ _STEPS = {
            "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
            "\"procedure\", \"expected\", \"run_command\", \"run_cwd\", \"automation_ref\", \"timeout_sec\"}}]}} "
            "(Idempotency-Key header). Change: PATCH {api}/test-cases/<case_id> (expected_definition_version when a "
-           "definition field changes). Remove: POST {api}/test-cases/<case_id>/remove\n"
+           "definition field changes). Never remove a case (only a person or a chat removes one): leave an unneeded "
+           "manual case skipped with its reason (result {{\"state\": \"skipped\", \"skip_reason\"}}); fix a code case "
+           "with PATCH.\n"
            "- Run: POST {api}/test-cases/<case_id>/runs, several with POST {api}/test-scenarios/{sid}/runs "
            "{{\"case_ids\"}} or {{\"open_cases\": true}}. The server runs a code case and records its result and output "
            "evidence. One code run per scenario at a time.\n"
@@ -135,9 +138,16 @@ _API_TEXT = {
                           "{cases}. 이 케이스를 실시하고 끝낸다.\n"),
            "no_cases": ("- 셀프 체크로 돌아온 요청이다. 시나리오에 케이스가 하나도 없다. 케이스를 등록하고 실행한 뒤 "
                         "끝낸다.\n"),
-           "rework": ("- 검수가 반려했다. 반려 사유와 케이스별 검수(GET {api}/test-cases/<case_id>/reviews)를 읽고 "
-                      "소스나 틀린 케이스를 고친 뒤 불합격 케이스를 다시 실행하고 끝낸다. 문서 수정(edit)은 제출하지 "
-                      "않는다: 시나리오가 바뀌면(change_seq) 다시 검수로 간다.\n")},
+           "rework": ("- 검수가 케이스에 지적을 달아 돌려보냈다. 반려 사유와 케이스별 지적(GET "
+                      "{api}/test-cases/<case_id>/remarks)을 읽고, 지적 받은 케이스(검수가 새로 등록한 케이스 "
+                      "포함)를 고치거나(PATCH {api}/test-cases/<case_id>, 고친 이유는 change_note), 필요 없다고 보면 "
+                      "이유를 적어 안함으로 둔다(manual 케이스의 실행 결과 {{\"state\": \"skipped\", \"skip_reason\"}}). "
+                      "안함은 manual 케이스만 된다: code 케이스는 PATCH로 고친다. 케이스는 지우지 않는다(지우기는 "
+                      "사람·채팅만). 새로 등록된 케이스는 실행하고 고친 케이스는 "
+                      "다시 실행한다. 처리한 지적은 해결로 바꾼다(PATCH {api}/test-case-remarks/<remark_id> "
+                      "{{\"state\": \"resolved\"}}). 소스(코드)는 고치지 않는다: 불합격은 코드 "
+                      "문제로 후속 카드나 채팅에서 고친다. 문서 수정(edit)은 제출하지 않는다: 시나리오가 바뀌면"
+                      "(change_seq) 다시 검수로 간다.\n")},
     "en": {"heading": "## Scenario and case runs (scenario API)\n---\n",
            "intro": ("This card's scenario is written through the scenario API only. The body of the anchor document "
                      "{doc_id} is never written (409 scenario_is_api_only). No report (TSR) is made.\n"),
@@ -145,9 +155,17 @@ _API_TEXT = {
                           "current definition and the current source: {cases}. Run them, then end.\n"),
            "no_cases": ("- This request was returned by the self-check. The scenario has no case. Register the cases "
                         "and run them, then end.\n"),
-           "rework": ("- The review rejected the scenario. Read the rejection and each case's reviews (GET "
-                      "{api}/test-cases/<case_id>/reviews), fix the source or the wrong case, run the failed cases again "
-                      "and end. Submit no document edit: a scenario change (change_seq) goes back to review.\n")},
+           "rework": ("- The review sent the scenario back with remarks on cases. Read the rejection and each case's "
+                      "remarks (GET {api}/test-cases/<case_id>/remarks). Fix each remarked case, a case the review "
+                      "registered included (PATCH {api}/test-cases/<case_id>, the reason in change_note), or, for a "
+                      "case you find unneeded, leave it skipped with its reason (a manual case's run result "
+                      "{{\"state\": \"skipped\", \"skip_reason\"}}). Only a manual case can be skipped: fix a code "
+                      "case with PATCH. Never remove a case (only a person or a chat removes one). Run a "
+                      "newly registered case, and run a fixed case again. Resolve each remark you "
+                      "handled (PATCH "
+                      "{api}/test-case-remarks/<remark_id> {{\"state\": \"resolved\"}}). Do not change the source "
+                      "(code): a fail is the code's, fixed in a later card or a chat. Submit no document edit: a "
+                      "scenario change (change_seq) goes back to review.\n")},
 }
 
 
@@ -324,13 +342,28 @@ def case_review_body(api_base_url: str, doc_id: str) -> str:
             f"Before the verdict, judge every case: POST {api_base_url}/test-scenarios/{sid}/reviews (same Bearer) "
             "{\"results\": [{\"case_id\": \"<case_id>\", \"exec_id\": \"<current exec_id>\" | null, "
             "\"verdict\": \"pass\" | \"fail\", \"note\": \"...\"}]}.\n"
-            "- A case with a run of its current definition: judge its latest run (exec_id). A case not run on its "
-            "current definition: exec_id null, verdict fail with a note (a no-run verdict).\n"
-            "- fail needs a note; a broken run cannot pass. A required case judged fail is an issue the execution AI "
-            "reworks; an optional case's fail does not block a pass.\n"
-            "- The server refuses a pass or issues verdict while a case has no current verdict (409 "
-            "case_reviews_missing), and a pass over a required case judged fail (409 case_review_failed) or needing "
-            "a new run (409 case_run_stale), or over a scenario with no case (409 scenario_no_cases).\n"
+            "Your job is each case's verdict. Never change a case or the code yourself.\n"
+            "- A case the requirement needs but the scenario lacks: register it (POST "
+            f"{api_base_url}/test-scenarios/{sid}/cases, same Bearer, {{\"cases\": [{{\"case_label\", \"title\", "
+            "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\", \"procedure\", \"expected\", "
+            "\"run_command\"}]}) and leave a remark on it saying why it is needed (no verdict: it has no run yet). "
+            "Never remove a case (only a person or a chat removes one).\n"
+            "- The case ran as written and its evidence meets the expected result: verdict pass on its latest run "
+            "(exec_id).\n"
+            "- The code is wrong (the case ran as written and the result misses its expected result): verdict fail "
+            "on its latest run (exec_id) with a note. A broken run cannot pass. fail needs a note.\n"
+            "- The case itself is wrong (its procedure or expected result is mistaken, it cannot be run as written, "
+            "or it was not run on its current definition): give it no verdict. Leave a remark instead: POST "
+            f"{api_base_url}/test-cases/<case_id>/remarks {{\"text\": \"what is wrong with the case\"}}. The "
+            "execution AI fixes that case, or leaves it skipped with its reason (skip_reason).\n"
+            "- Every case judged and no remark open: submit pass, fail verdicts included. A fail is the code's, fixed "
+            "in a later card or a chat, never by this card.\n"
+            "- A remark open on any case: submit issues. The scenario goes back to the execution AI; when it returns, "
+            f"read the remarks (GET {api_base_url}/test-cases/<case_id>/remarks), resolve the ones answered (PATCH "
+            f"{api_base_url}/test-case-remarks/<remark_id> {{\"state\": \"resolved\"}}) and judge again.\n"
+            "- The server refuses a pass or issues verdict while a case has neither a current verdict nor an open "
+            "remark (409 case_reviews_missing), a pass while a remark is open (409 case_remarks_open), and a pass "
+            "over a scenario with no case (409 scenario_no_cases).\n"
         )
     return (
         f"Read each case's run and evidence: GET {api_base_url}/documents/{doc_id}/test-spec/case-reviews "
@@ -339,8 +372,8 @@ def case_review_body(api_base_url: str, doc_id: str) -> str:
         "(same Bearer) {\"results\": [{\"case_id\": \"TC-001\", \"result\": \"pass\" | \"fail\", \"note\": \"...\"}]}.\n"
         "- pass: the case ran (done) or was skipped with a valid reason, and its evidence meets the expected result.\n"
         "- fail: a note is required. A case that ran to the end but failed is done, and its result is fail.\n"
-        "- A required case with a fail result is an issue of your verdict: the execution AI reworks it.\n"
+        "- Once every case has a result, submit pass, fail results included: a fail is the code's, fixed in a later "
+        "card or a chat.\n"
         "- The server refuses a pass or issues verdict while any case has no result (409 case_reviews_missing, not run "
-        "cases included: write fail with a note), and a pass verdict over a required case whose result is fail "
-        "(409 case_review_failed).\n"
+        "cases included: write fail with a note).\n"
     )

@@ -14,6 +14,7 @@ import {
   OTHER_TS_DOC, testCardSessionServer, type TestCardSessionServer,
 } from '@testkit/seed/features/designer/inspector/features/testSpec/testCardSessionServer'
 import { liveRun, TSR_DOC, TS_DOC, tsDocument } from '@testkit/seed/features/designer/inspector/features/testSpec/testSpecFixtures'
+import { testScenarioServer } from '@testkit/seed/features/designer/inspector/features/testSpec/testScenarioServer'
 import { settle } from '@testkit/time/settle'
 import type { VueWrapper } from '@vue/test-utils'
 
@@ -367,5 +368,26 @@ describe('the shared test card session', () => {
     await card.reload()
     expect(await card.cancel()).toBe(true)
     expect(server.requests('POST', '/cancel')[0]!.path).toContain('/run-live/cancel')
+  })
+
+  it('keeps the case and remark windows of a card read through the scenario API open when its test view is read again', async () => {
+    // the cases are the scenario API's: the TS document's own case list is empty, so hasScenario stays false
+    server.views.set(TS_DOC, tsDocument({ cases: [], latest_result: null, effective_result: null }))
+    testScenarioServer()
+    await ui.render()
+    await settle(3)
+    const card = ui.contexts.one
+    expect(card.presentation.value.hasScenario).toBe(false)
+    expect(card.openWindow('case', 'TC-001')).toBe(true)
+    expect(card.openWindow('remark', 'TC-001')).toBe(true)
+    // coming back to the browser reads the card again: loading → ready
+    const read = card.test.reload()
+    expect(card.test.status.value).toBe('loading')
+    await read
+    await settle(3)
+    expect(card.test.status.value).toBe('ready')
+    expect(card.windows.case.open).toBe(true)
+    expect(card.windows.case.caseId).toBe('TC-001')
+    expect(card.windows.remark.open).toBe(true)
   })
 })

@@ -38,19 +38,22 @@
         <div v-if="draft.check === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" :title="t(k('timeout_hint'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
           <InspectorDurationInput :model-value="draft.timeout_sec" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="locked" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="setTimeoutSec" />
         </div></div>
-        <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once (no reason); 안함 with its one-line reason. -->
+        <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once (no reason); 안함 with its one-line reason, on the 사유 line under it. -->
         <div class="field" role="group" :aria-label="t(k('execution'))"><span>{{ t(k('execution')) }}</span><div class="control">
           <!-- The pressed button shows its request in flight on itself (a spinner in its place); 안함, on its [기록]. -->
           <InspectorSegment :model-value="skipping ? 'skipped' : shownExecution" :options="executionOptions" :disabled="!resultEnabled" :loading="recordingExecution === 'skipped' ? null : recordingExecution" :aria-label="t(k('execution'))" data-test="case-execution" @update:model-value="pickExecution" />
           <span v-if="!adding && resultLine" class="reason-slot" data-test="case-result-line"><span class="hint slot-text result-line" :title="resultLine">
             <span v-if="resultBy" data-test="case-result-by">{{ resultBy }}</span>
-            <span v-if="row?.stale" data-test="case-result-stale">{{ staleWords }}</span>
-            <span v-if="skipShown" data-test="case-skip-shown">{{ skipShown }}</span></span></span>
-          <span v-if="skipping" class="skip"><Input v-model="skipReason" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="recordSkip" />
-            <Button size="sm" variant="primary" class="steady" :disabled="!skipReason.trim() || !resultEnabled" :loading="recordingExecution === 'skipped'" data-test="case-skip-submit" @click="recordSkip">{{ t(k('record')) }}</Button>
-            <Button size="sm" variant="secondary" data-test="case-skip-cancel" @click="skipping = false">{{ t(k('cancel')) }}</Button></span>
+            <span v-if="row?.stale" data-test="case-result-stale">{{ staleWords }}</span></span></span>
           <span v-if="resultReason" class="reason-slot"><span class="hint slot-text" :title="resultReason" data-test="case-result-reason">{{ resultReason }}</span></span>
           <InspectorReason v-if="resultFailure" tone="danger" :text="resultFailure" data-test="case-result-failure" />
+        </div></div>
+        <!-- 사유: 안함's own line under 실시 — its input with [기록] [취소] while it is written, then its whole text, wrapped. -->
+        <div v-if="skipping || skipShown" class="field" role="group" :aria-label="t(k('skip_reason'))" data-test="case-skip-field"><span>{{ t(k('skip_reason')) }}</span><div class="control">
+          <span v-if="skipping" class="skip"><Input v-model="skipReason" class="skip-input" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="recordSkip" />
+            <Button size="sm" variant="primary" class="steady" :disabled="!skipReason.trim() || !resultEnabled" :loading="recordingExecution === 'skipped'" data-test="case-skip-submit" @click="recordSkip">{{ t(k('record')) }}</Button>
+            <Button size="sm" variant="secondary" data-test="case-skip-cancel" @click="skipping = false">{{ t(k('cancel')) }}</Button></span>
+          <p v-else class="skip-text" data-test="case-skip-shown">{{ skipShown }}</p>
         </div></div>
         <div v-if="evidenceSource" class="field" role="group" :aria-label="t(k('evidence'))"><span>{{ t(k('evidence')) }}</span>
           <EvidenceRows :evidence="evidence" :open="openKinds" @toggle="toggleKind" /></div>
@@ -137,18 +140,21 @@
         <div v-if="sc.draft.checkMethod === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" :title="t(k('timeout_hint'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
           <InspectorDurationInput :model-value="sc.shownTimeout" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="sc.locked" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="sc.setTimeoutSec" />
         </div></div>
-        <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once; 안함 with its one-line reason. -->
+        <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once; 안함 with its one-line reason, on the 사유 line under it. -->
         <div class="field" role="group" :aria-label="t(k('execution'))"><span>{{ t(k('execution')) }}</span><div class="control">
           <!-- The pressed button shows its request in flight on itself (a spinner in its place); 안함, on its [기록]. -->
           <InspectorSegment :model-value="sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" :title="sc.resultReason || undefined" data-test="case-execution" @update:model-value="sc.pickExecution" />
           <span v-if="!sc.adding && sc.resultLine" class="reason-slot" data-test="case-result-line"><span class="hint slot-text result-line" :title="sc.resultLine">
             <span v-if="sc.runningWords" data-test="case-result-running">{{ sc.runningWords }}</span>
-            <span v-if="sc.resultBy" data-test="case-result-by">{{ sc.resultBy }}</span>
-            <span v-if="sc.skipShown" data-test="case-skip-shown">{{ sc.skipShown }}</span></span></span>
-          <span v-if="sc.skipping" class="skip"><Input v-model="sc.skipReason" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="sc.recordSkip" />
+            <span v-if="sc.resultBy" data-test="case-result-by">{{ sc.resultBy }}</span></span></span>
+          <InspectorReason v-if="sc.resultFailure" tone="danger" :text="sc.resultFailure" data-test="case-result-failure" />
+        </div></div>
+        <!-- 사유: 안함's own line under 실시 — its input with [기록] [취소] while it is written, then its whole text, wrapped. -->
+        <div v-if="sc.skipping || sc.skipShown" class="field" role="group" :aria-label="t(k('skip_reason'))" data-test="case-skip-field"><span>{{ t(k('skip_reason')) }}</span><div class="control">
+          <span v-if="sc.skipping" class="skip"><Input v-model="sc.skipReason" class="skip-input" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="sc.recordSkip" />
             <Button size="sm" variant="primary" class="steady" :disabled="!sc.skipReason.trim() || !sc.resultEnabled" :loading="sc.recordingExecution === 'skipped'" data-test="case-skip-submit" @click="sc.recordSkip">{{ t(k('record')) }}</Button>
             <Button size="sm" variant="secondary" data-test="case-skip-cancel" @click="sc.skipping = false">{{ t(k('cancel')) }}</Button></span>
-          <InspectorReason v-if="sc.resultFailure" tone="danger" :text="sc.resultFailure" data-test="case-result-failure" />
+          <p v-else class="skip-text" data-test="case-skip-shown">{{ sc.skipShown }}</p>
         </div></div>
         <div v-if="sc.evidenceSource" class="field" role="group" :aria-label="t(k('evidence'))"><span>{{ t(k('evidence')) }}</span>
           <EvidenceRows :evidence="sc.evidence" :open="sc.openKinds" @toggle="sc.toggleKind" /></div>
@@ -376,9 +382,10 @@ const resultBy = computed(() => {
 })
 const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
 const staleWords = computed(() => row.value?.stale ? t('gui.inspector.testSpec.window.report.tag_previous_stale') : '')
-const skipShown = computed(() => !skipping.value && shownExecution.value === 'skipped' && row.value?.skipReason ? `${t(k('skip_reason'))}: ${row.value.skipReason}` : '')
-/** The one 실시 line (who, the previous-source tag, a skip's reason): its whole text is the tooltip when it is cut. */
-const resultLine = computed(() => [resultBy.value, staleWords.value, skipShown.value].filter(Boolean).join(' · '))
+/** A recorded 안함's reason, whole: the 사유 line under 실시 shows it (not the 실시 line). */
+const skipShown = computed(() => !skipping.value && shownExecution.value === 'skipped' && row.value?.skipReason ? row.value.skipReason : '')
+/** The one 실시 line (who, the previous-source tag): its whole text is the tooltip when it is cut. */
+const resultLine = computed(() => [resultBy.value, staleWords.value].filter(Boolean).join(' · '))
 /** The 실시 whose request is in flight (its button shows it; 안함 on its [기록]), or null; one request at a time. */
 const recordingExecution = ref<TestCaseExecution | null>(null)
 const recording = computed(() => recordingExecution.value !== null)
@@ -684,8 +691,9 @@ function scenarioCaseWindow() {
   })
   const runningWords = computed(() => (execution.value === 'running' ? t('gui.document_window.test.scenario.result_running') : ''))
   const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
-  const skipShown = computed(() => !skipping.value && execution.value === 'skipped' && shownRun.value?.skipReason ? `${t(k('skip_reason'))}: ${shownRun.value.skipReason}` : '')
-  const resultLine = computed(() => [runningWords.value, resultBy.value, skipShown.value].filter(Boolean).join(' · '))
+  /** A recorded 안함's reason, whole: the 사유 line under 실시 shows it (not the 실시 line). */
+  const skipShown = computed(() => !skipping.value && execution.value === 'skipped' && shownRun.value?.skipReason ? shownRun.value.skipReason : '')
+  const resultLine = computed(() => [runningWords.value, resultBy.value].filter(Boolean).join(' · '))
   /** The 실시 whose request is in flight (its button shows it; 안함 on its [기록]), or null; one request at a time. */
   const recordingExecution = ref<TestCaseExecution | null>(null)
   const recording = computed(() => recordingExecution.value !== null)
@@ -873,6 +881,10 @@ const sc = reactive(scenarioCaseWindow())
 label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; } label > span, .field > span { color: var(--fg2-muted); padding-top: 7px; }
 .control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: 11.5px; }
 .skip { display: flex; align-items: center; gap: 6px; width: 100%; }
+/* 안함's input on the 사유 line: the height, border and type size of [기록] [취소] and the 실시 buttons beside it, not the window's width. */
+.skip > .skip-input { flex: 0 1 240px; width: auto; height: var(--fg2-control-h-sm); padding: 0 10px; border-radius: var(--fg2-control-radius-sm); font-size: 12px; }
+/* a recorded 안함's reason: its whole text, wrapped (never cut), level with the 사유 name. */
+.skip-text { align-self: stretch; min-width: 0; margin: 0; padding-top: 7px; color: var(--fg2-text); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* a line's fixed place: exactly one line high, empty or full, as wide as the field; what does not fit is cut (tooltip). */
 .reason-slot { display: flex; flex: none; align-items: center; align-self: stretch; height: 16px; min-width: 0; overflow: hidden; line-height: 16px; }
 .slot-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

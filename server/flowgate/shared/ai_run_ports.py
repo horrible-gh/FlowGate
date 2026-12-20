@@ -27,8 +27,7 @@ SCENARIO_API_ONLY = "scenario_is_api_only"
 
 # the codes of a ``case_verdict_refusal`` answer
 CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
-CASE_REVIEW_FAILED = "case_review_failed"          # a pass verdict over a required case whose result is fail
-CASE_RUN_STALE = "case_run_stale"                  # a pass verdict over a required case that needs a new run
+CASE_REMARKS_OPEN = "case_remarks_open"            # a pass verdict while a case has an open remark (it goes back)
 NO_CASES = "scenario_no_cases"                     # a scenario with no active case: never a result, never a pass
 
 _handlers: dict[str, Callable[..., Any]] = {}

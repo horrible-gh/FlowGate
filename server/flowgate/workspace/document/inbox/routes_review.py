@@ -451,18 +451,19 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             _case_messages = {
                 ai_run_ports.CASE_REVIEWS_MISSING: (
                     "Write a result (pass / fail) for every case before the verdict: POST " + _case_url
-                    + _case_body + ". Cases without a result: "
+                    + _case_body + (". A case that is itself wrong takes a remark instead (POST "
+                                    "/flowgate/api/v1/test-cases/<case_id>/remarks). Cases with neither: "
+                                    if _case_refusal.get("reviews") else ". Cases without a result: ")
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])),
+                ai_run_ports.CASE_REMARKS_OPEN: (
+                    "A pass verdict cannot stand while a case has an open remark: "
+                    + ", ".join(c["case_id"] for c in _case_refusal["cases"])
+                    + ". Submit issues: the execution AI fixes those cases or skips them. Resolve a remark already "
+                    "answered first: PATCH "
+                    "/flowgate/api/v1/test-case-remarks/<remark_id> {\"state\": \"resolved\"}"),
                 ai_run_ports.NO_CASES: (
                     "A pass verdict cannot stand over a scenario with no active case. Submit issues: the execution "
                     "AI registers and runs the cases."),
-                ai_run_ports.CASE_RUN_STALE: (
-                    "A pass verdict cannot stand over a required case that needs a new run: "
-                    + ", ".join(c["case_id"] for c in _case_refusal["cases"]) + ". Submit issues."),
-                ai_run_ports.CASE_REVIEW_FAILED: (
-                    "A pass verdict cannot stand over a required case whose result is fail: "
-                    + ", ".join(c["case_id"] for c in _case_refusal["cases"])
-                    + ". Submit issues, or correct the case result first: POST " + _case_url),
             }
             return _fail(
                 409,

@@ -553,6 +553,11 @@
     "method": "POST",
     "path": "/test-cases/{case_id}/remarks",
     "api": "v1"
+  },
+  "scenario.case.remark.update": {
+    "method": "PATCH",
+    "path": "/test-case-remarks/{remark_id}",
+    "api": "v1"
   }
 }
 
