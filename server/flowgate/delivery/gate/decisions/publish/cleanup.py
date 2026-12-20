@@ -16,7 +16,8 @@ crash or a lost lease is reconciled and resumed at its recorded step. One run of
    execution or integration. Anything else ends the job with nothing judged (``skipped``) - the next completion
    asks again;
 3. the judgement, as before: the real HEAD of the group branch and the work tree (uncommitted files keep the slot,
-   ``retained``); the keep-branch requests of every decision of every gate and round, OR-ed (one true keeps the slot);
+   ``retained``), and the Flow's ``line/NN`` worktrees (uncommitted or untracked files in one keep the slot too,
+   ``line_worktree_uncommitted``: their work is in no ref); the keep-branch requests of every decision of every gate and round, OR-ed (one true keeps the slot);
    an abandon's recovery obligation whose ref could not be written keeps the slot until the ref exists (tried again
    here, under M: ``recovery_ref_unpreserved``); otherwise the slot may go only when a basis that stays holds the HEAD
    (the same commit or a descendant, read from the real objects): an archive checkpoint ref at its recorded SHA, a
@@ -25,7 +26,9 @@ crash or a lost lease is reconciled and resumed at its recorded step. One run of
    (``retained_uncovered_head``). The HEAD and the basis are read again right before the delete (a change keeps it);
 4. before anything is deleted, the plan - the real end HEAD, the branch, the basis ref and its observed SHA, the
    paths - is stored on the job (a fenced write). Then the steps, each recorded before it runs and each idempotent:
-   ``worktree`` (a clean one, never forced), ``branch`` (exactly at the end HEAD, a CAS), ``ledger`` (the slot let go),
+   ``worktree`` (a clean one, never forced; then what the Flow's number folder still holds - ``line/NN``, ``work``,
+   the emptied ``line/`` and number folder - through ``flow_folders.remove``; one that stays ends the job
+   ``failed``), ``branch`` (exactly at the end HEAD, a CAS), ``ledger`` (the slot let go),
    ``record`` (the cleanup record, once per job, with the job ``succeeded`` in one transaction). A step that cannot be
    done ends the job ``failed`` with a ``failed`` record: the slot is never shown as free when it is not.
 
@@ -73,6 +76,11 @@ def _store():
 def _gs():
     from flowgate.delivery.gate.merge import review as git_service
     return git_service
+
+
+def _folders():
+    from flowgate.delivery.gate.merge import flow_folders
+    return flow_folders
 
 
 def _json(value) -> dict:
@@ -315,6 +323,24 @@ def _obligations_unmet(ctx, slot: git.Slot) -> list[dict]:
     return unmet
 
 
+def _dirty_lines(slot: git.Slot) -> list[str]:
+    """The ``line/NN`` worktrees of the Flow that hold uncommitted or untracked files: their work is in no ref, so
+    the slot stays while one exists (like the ``flow`` worktree's own uncommitted files). Read as the difference
+    between what ``flow_folders.leftovers`` would delete with and without ``force`` - the one place that decides what a
+    dirty line worktree is. Nothing is touched."""
+    try:
+        project_name = _gs()._project_name(slot.project_id)
+        if not project_name:
+            return []
+        folders = _folders()
+        safe = {str(p) for p in folders.leftovers(project_name, slot.group_branch, slot.base_root)}
+        every = folders.leftovers(project_name, slot.group_branch, slot.base_root, force=True)
+        return [str(p) for p in every if str(p) not in safe and Path(p).parent.name == folders.LINE_DIR]
+    except Exception:  # noqa: BLE001 -- a read only; the folders step still refuses to let the slot go
+        _log.warning("gate end cleanup line worktrees of %s could not be read", slot.group_id, exc_info=True)
+        return []
+
+
 def _judge(ctx, slot: git.Slot, run_id: Optional[str], targets: list, base_branch: str) -> tuple[str, dict]:
     """``("record", record)`` for a slot that stays (or cannot be read), ``("plan", plan)`` for one that may go."""
     branch_ref = f"refs/heads/{slot.group_branch}"
@@ -333,6 +359,11 @@ def _judge(ctx, slot: git.Slot, run_id: Optional[str], targets: list, base_branc
     if keep:
         return "record", {**base, "keep_requested": True, "result": RETAINED,
                           "result_reason": "keep_branch_requested", "evidence": evidence}
+    lines = _dirty_lines(slot)
+    if lines:
+        evidence["dirty_lines"] = lines
+        return "record", {**base, "keep_requested": False, "result": RETAINED,
+                          "result_reason": "line_worktree_uncommitted", "evidence": evidence}
     unmet = _obligations_unmet(ctx, slot)
     if unmet:
         evidence["unpreserved"] = unmet
@@ -363,7 +394,37 @@ def _step_worktree(plan: dict) -> Optional[str]:
         if removed.returncode != 0 or wt.exists():
             return "worktree_remove_failed"
     gs._run_git(["worktree", "prune"], cwd=base_root)
-    return None
+    return _step_folders(plan)
+
+
+def _step_folders(plan: dict) -> Optional[str]:
+    """With the ``flow`` worktree gone: what the Flow's number folder still holds - its ``line/NN`` worktrees, its
+    ``work`` folder, then ``line/`` and the number folder once empty - goes through ``flow_folders.remove`` (the one
+    place that lists and removes them; M is held). It is reached only after the judgement kept nothing back, and that
+    judgement already kept the slot for a line worktree with uncommitted files (``_dirty_lines``), so ``force`` is not
+    given: a line worktree that got dirty after the judgement is still never deleted. A ``line/NN`` or ``work`` folder
+    that is still there afterwards (or a failed removal) is a failed step - the slot is never let go with the Flow's
+    folders behind it. What else stays in ``line/`` or the number folder (a file this module does not know) is only
+    logged. Idempotent: a folder gone is not looked at again, so a resumed job runs it again."""
+    try:
+        project_name = _gs()._project_name(plan["project_id"])
+        if not project_name:
+            _log.warning("gate end cleanup of %s: no project name, its folders were not looked at", plan.get("group_id"))
+            return None
+        folders = _folders()
+        out = folders.remove(project_name, plan["branch"], Path(plan["base_root"]))
+        number = folders.number_dir(project_name, plan["branch"])
+        parents = set() if number is None else {str(number), str(number / folders.LINE_DIR)}
+        stuck = [path for path in out.get("kept") or [] if path not in parents]
+        if stuck:
+            _log.warning("gate end cleanup of %s left folders: %s", plan.get("group_id"), stuck)
+            return "flow_folders_remain"
+        if out.get("kept"):
+            _log.info("gate end cleanup of %s left folders it does not know: %s", plan.get("group_id"), out["kept"])
+        return None
+    except Exception:
+        _log.warning("gate end cleanup folders of %s failed", plan.get("group_id"), exc_info=True)
+        return "flow_folders_remove_failed"
 
 
 def _step_branch(plan: dict) -> Optional[str]:

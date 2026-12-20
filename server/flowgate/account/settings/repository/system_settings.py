@@ -51,6 +51,42 @@ def delete(setting_key: str) -> None:
     )
 
 
+def insert_if_absent(
+    setting_key: str,
+    setting_value: str,
+    value_type: str = "string",
+    description: str | None = None,
+    updated_by: str | None = None,
+) -> bool:
+    """Write the key only when it is not there yet. True when this call wrote it."""
+    store = get_store()
+    with store.transaction():
+        return store.insert_isolated(
+            "INSERT INTO system_settings "
+            "(setting_key, setting_value, value_type, description, updated_at, updated_by) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [setting_key, setting_value, value_type, description, now_iso(), updated_by],
+            "system_setting_insert",
+        )
+
+
+def replace_if(setting_key: str, expected: str, setting_value: str, updated_by: str | None = None) -> bool:
+    """Replace the value only while it is still ``expected``. True when this call replaced it."""
+    return get_store()._execute_affected(
+        "UPDATE system_settings SET setting_value = ?, updated_at = ?, updated_by = ? "
+        "WHERE setting_key = ? AND setting_value = ?",
+        [setting_value, now_iso(), updated_by, setting_key, expected],
+    ) == 1
+
+
+def delete_if(setting_key: str, expected: str) -> bool:
+    """Delete the key only while its value is still ``expected``. True when this call deleted it."""
+    return get_store()._execute_affected(
+        "DELETE FROM system_settings WHERE setting_key = ? AND setting_value = ?",
+        [setting_key, expected],
+    ) == 1
+
+
 def create(data: dict[str, Any]) -> dict:
     return set_value(
         data["setting_key"],

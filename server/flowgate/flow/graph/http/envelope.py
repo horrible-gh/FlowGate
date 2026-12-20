@@ -39,6 +39,11 @@ _MESSAGES = {
         "en": "You do not have permission for this flow.",
         "ja": "このフローへの権限がありません。",
     },
+    "project_access_denied": {
+        "ko": "이 프로젝트에 대한 권한이 없습니다.",
+        "en": "You do not have permission for this project.",
+        "ja": "このプロジェクトへの権限がありません。",
+    },
     "flow_not_found": {"ko": "Flow를 찾을 수 없습니다.", "en": "Flow not found.", "ja": "フローが見つかりません。"},
     "draft_not_found": {
         "ko": "편집 중인 초안이 없습니다.", "en": "There is no draft being edited.", "ja": "編集中の下書きがありません。",
@@ -227,6 +232,13 @@ def authorize(user_id: str, group: dict, required: str) -> None:
     permission = READ_PERMISSION if required == "read" else WRITE_PERMISSION
     if not has_permission(user_id, group.get("project_id") or "", permission):
         raise GraphApiError(403, "flow_access_denied", {"flow_id": group["group_id"], "required": required})
+
+
+def authorize_project(user_id: str, project_id: str, required: str) -> None:
+    """The same permissions as ``authorize``, for a project-wide request (no single Flow)."""
+    permission = READ_PERMISSION if required == "read" else WRITE_PERMISSION
+    if not has_permission(user_id, project_id or "", permission):
+        raise GraphApiError(403, "project_access_denied", {"project_id": project_id, "required": required})
 
 
 def client_id_of(request: Request) -> Optional[str]:
