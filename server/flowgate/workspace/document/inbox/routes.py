@@ -791,15 +791,15 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
 
     if doc_type.upper() == "TS":
         # a test card whose scenario lives in the scenario tables writes no TS document: its cases go through the API
-        from flowgate.flow.card.settings import test_cycle
-        _api_only = test_cycle.new_scenario_refusal(token_rec)
+        from flowgate.shared import ai_run_ports  # the card owns the cycle
+        _api_only = ai_run_ports.new_scenario_refusal(token_rec)
         if _api_only is not None:
             _message = ("This test card's scenario is managed through the scenario API: "
                         f"{_api_only.get('scenario') or _api_only['card_scenario']}")
             if _api_only.get("migration"):
                 # the card's scenario line holds a TS of the document era: securing refuses it until it is migrated
                 _message += ". " + _api_only["migration"]["message"]
-            return _fail(409, _message, error={"code": test_cycle.SCENARIO_API_ONLY, "details": _api_only})
+            return _fail(409, _message, error={"code": ai_run_ports.SCENARIO_API_ONLY, "details": _api_only})
 
     # old mapped new tokens must be reissued, never silently converted to edits.
     from flowgate.flow.graph.engine.run import result_slot_binding

@@ -18,7 +18,8 @@ import json
 import logging
 from typing import Optional
 
-from flowgate.shared.ai_run_ports import CASE_REVIEW_FAILED, CASE_REVIEWS_MISSING, CASE_RUN_STALE, NO_CASES
+from flowgate.shared.ai_run_ports import (
+    CASE_REVIEW_FAILED, CASE_REVIEWS_MISSING, CASE_RUN_STALE, NO_CASES, SCENARIO_API_ONLY)
 
 _log = logging.getLogger(__name__)
 
@@ -36,9 +37,6 @@ def direct_plan(plan: Optional[dict]) -> bool:
 def direct_attempt(attempt_id: Optional[str]) -> bool:
     from flowgate.flow.card.settings.stages import assignment as stages  # noqa: PLC0415 — the stages use this module
     return direct_plan(stages.stage_plan(attempt_id))
-
-
-SCENARIO_API_ONLY = "scenario_is_api_only"
 
 
 def scenario_of(doc: Optional[dict]) -> Optional[dict]:

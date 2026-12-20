@@ -171,7 +171,7 @@ def build_scenario_mention(*, doc: dict, scenario: dict, api_base_url: str, raw_
     """The execution AI's mention for a scenario kept by the scenario API: its first request, a self-check
     return, or the rework after a rejection (``reject_reason``)."""
     from flowgate.delivery.verify.runs import service as runner  # noqa: PLC0415
-    from flowgate.ai.prompt import terminal_prompt  # noqa: PLC0415
+    from flowgate.delivery.verify.runs.run_state import terminal_prompt  # noqa: PLC0415
     lang = locale if locale in _API_TEXT else "en" if locale == "ja" else "ko"
     words = _API_TEXT[lang]
     try:

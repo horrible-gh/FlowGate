@@ -127,15 +127,14 @@ def _scenario_api_only(doc: Optional[dict], *, write: bool = True) -> Optional[d
     refuse it with the place to use (``scenario_is_api_only``). A write, a run or a result record is refused for
     every TS a test card holds, with or without its scenario yet (``test_cycle.api_only_refusal``); a read
     (``write=False``) only for a scenario's anchor, so a TS of the document era still shows what it recorded. None
-    for any other TS."""
-    from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415 — the card owns the cycle
+    for any other TS. The card owns the cycle: reached through ``ai_run_ports``."""
     if write:
-        return test_cycle.api_only_refusal(doc)
+        return ai_run_ports.api_only_refusal(doc)
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
     scenario = scenario_store.scenario_of_anchor(doc)
     if scenario is None:
         return None
-    return test_cycle.api_only_refusal(doc)
+    return ai_run_ports.api_only_refusal(doc)
 
 
 def _note_test_record(auth: dict, ts_id: str, kind: str, response):

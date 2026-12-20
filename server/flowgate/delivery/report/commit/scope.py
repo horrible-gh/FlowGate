@@ -831,12 +831,18 @@ SOURCE_ACCESS_META_KEY = "source_access"
 SOURCE_ACCESS_READ = "read"
 
 
+def _tool_registry():
+    """``flowgate.ai.source.tools.registry`` (its step type sets), imported when first needed."""
+    from flowgate.ai.source.tools import registry as tool_registry
+
+    return tool_registry
+
+
 def read_only_source_marker(type_code) -> dict:
     """Meta entries to stamp on a document created now: the read-only marker for a type that
     stays in ``MUTATING_STEP_TYPES`` (its stored records are still read) but may no longer
     change source. Empty for every other type."""
-    from flowgate.ai.source.tools import registry as tool_registry
-
+    tool_registry = _tool_registry()
     code = str(type_code or "").upper()
     if code in tool_registry.MUTATING_STEP_TYPES and code not in tool_registry.SOURCE_WRITE_STEP_TYPES:
         return {SOURCE_ACCESS_META_KEY: SOURCE_ACCESS_READ}
@@ -892,8 +898,7 @@ def unevaluated_verdict(type_code, body: Optional[str], meta=None) -> Optional[d
     (``is_read_only_source``: created after the change) gets no card — it never had a
     change set to show.
     """
-    from flowgate.ai.source.tools import registry as tool_registry
-
+    tool_registry = _tool_registry()
     code = str(type_code or "").upper()
     if code not in tool_registry.MUTATING_STEP_TYPES:
         return None
