@@ -2928,7 +2928,8 @@
         "scenario.case.runs",
         "scenario.case.reviews",
         "scenario.case.remarks",
-        "scenario.case.remark.add"
+        "scenario.case.remark.add",
+        "scenario.case.remark.update"
       ],
       "aliases": []
     },

@@ -1071,6 +1071,16 @@ def update_remark(remark_id: str, payload: dict, *, resolved_by: str = "") -> di
     return test_spec.shape_remark(db_remarks.update(remark_id, state=state, ai_reply=reply) or current)
 
 
+def open_remark_case_ids(scenario: dict) -> set[str]:
+    """The scenario's cases with an open remark: the reviewer's sign that the case itself is wrong (the execution AI
+    fixes or removes it). Remarks are not read when their table is not there."""
+    from flowgate.delivery.verify.repository import ts_case_remarks as db_remarks
+    if not db_remarks.available():
+        return set()
+    return {str(row["scenario_case_id"]) for row in db_remarks.list_by_scenario(scenario["scenario_id"])
+            if row.get("scenario_case_id") and (row.get("state") or "open") != "resolved"}
+
+
 def remark_scenario(remark_id: str) -> Optional[str]:
     from flowgate.delivery.verify.repository import ts_case_remarks as db_remarks
     return (db_remarks.get(remark_id) or {}).get("scenario_id")

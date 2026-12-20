@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.ai.invoke.engine import review_loop_view
+from flowgate.ai.invoke.engine import oracle, review_loop_view
 from flowgate.delivery.verify.repository import scenario_store
 from flowgate.delivery.verify.runs import direct_mention
 from flowgate.flow.card.completion import own_effects
@@ -101,11 +101,28 @@ def test_the_self_check_and_the_verdict_read_the_scenarios_cases(scenario, ancho
     _review(scenario, optional, "fail", note="not run")           # an optional case never run: a no-run verdict
 
     assert test_cycle.verdict_refusal(anchor, "issues") is None
-    failed = test_cycle.verdict_refusal(anchor, "pass")
-    assert failed["code"] == test_cycle.CASE_REVIEW_FAILED and [c["case_id"] for c in failed["cases"]] == ["TC-001"]
-    _review(scenario, required, "pass", run["exec_id"])
-    assert test_cycle.verdict_refusal(anchor, "pass") is None      # the optional case's fail does not block a pass
+    assert test_cycle.verdict_refusal(anchor, "pass") is None      # every case judged: a fail is the code's
     assert test_cycle.verdict_refusal(anchor, "hold") is None
+
+
+def test_a_remark_on_a_wrong_case_sends_it_back_in_place_of_a_verdict(scenario, anchor, actor):
+    required, optional = _cases(scenario)
+    run = _done(scenario, required, actor)
+    _review(scenario, required, "pass", run["exec_id"])
+    remark = service.add_remark(scenario, optional, {"text": "the expected list is wrong"}, author_kind="ai",
+                                author_name="reviewer")              # the case itself is wrong: no verdict
+
+    assert test_cycle.verdict_refusal(anchor, "issues") is None    # issues sends it back to the execution AI
+    refused = test_cycle.verdict_refusal(anchor, "pass")
+    assert refused["code"] == test_cycle.CASE_REMARKS_OPEN and [c["case_id"] for c in refused["cases"]] == ["TC-002"]
+    _review(scenario, optional, "fail", note="not run")
+    assert test_cycle.verdict_refusal(anchor, "pass")["code"] == test_cycle.CASE_REMARKS_OPEN
+
+    service.update_remark(remark["remark_id"], {"state": "resolved"})
+    assert test_cycle.verdict_refusal(anchor, "pass") is None
+    service.add_remark(scenario, optional, {"text": "still wrong"}, author_kind="ai", author_name="reviewer")
+    service.remove_case(optional, by="ai")                         # the execution AI removed the wrong case
+    assert test_cycle.verdict_refusal(anchor, "pass") is None
 
 
 @pytest.mark.parametrize("cause, decided, kind", [("ai_review_passed", False, "review_pass"),
@@ -190,8 +207,10 @@ def test_a_rework_is_told_by_the_scenarios_change_number(store, scenario, anchor
 
     assert mark == scenario_store.get_scenario(scenario["scenario_id"])["change_seq"]
     assert review_loop_view.scenario_reworked(rejected) is False
+    probed = oracle._probe_doc_revision(anchor["doc_id"])     # the rework hop's judge: no revision is ever made
     _cases(scenario)
     assert review_loop_view.scenario_reworked(rejected) is True
+    assert oracle._probe_doc_revision(anchor["doc_id"]) > probed
     assert review_loop_view.scenario_reworked({"doc_id": "other", "type_code": "TS"}) is None
 
 
@@ -208,4 +227,7 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     assert "The scenario has no case" in empty and "These required cases" not in empty
     rework = direct_mention.scenario_rework_mention(anchor, api, "tok", "TC-001 wrong", "en")
     assert "TC-001 wrong" in rework and "Submit no document edit" in rework
-    assert f"{api}/test-scenarios/{sid}/reviews" in direct_mention.case_review_body(api, anchor["doc_id"])
+    review = direct_mention.case_review_body(api, anchor["doc_id"])
+    assert f"{api}/test-scenarios/{sid}/reviews" in review and f"{api}/test-cases/<case_id>/remarks" in review
+    assert "case_remarks_open" in review and "case_review_failed" not in review
+    assert f"{api}/test-case-remarks/<remark_id>" in rework and "change_note" in rework

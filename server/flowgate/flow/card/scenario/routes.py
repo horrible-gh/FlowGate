@@ -2,7 +2,8 @@
 
 Who may do what (5.1): a person or a chat follows its permission on the scenario's anchor document. A card's
 execution AI token (``test_run``, or ``edit`` for its rework, bound to the anchor document) writes its own scenario's
-cases, runs, manual results and evidence; its review AI token (``review``) reads and records reviews only. No token
+cases, runs, manual results and evidence; its review AI token (``review``) reads, records reviews and writes or
+resolves case remarks (a remark marks a case that is itself wrong: the execution AI fixes or removes it). No token
 writes a code case result, no AI token writes another card's scenario and no AI token secures a scenario.
 """
 from __future__ import annotations
@@ -473,6 +474,14 @@ def post_reviews(scenario_id: str, request: Request, body: dict = Body(...)):
 
 # ── remarks ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def _remark_writable(auth: dict) -> None:
+    """A review token's remark is part of its review (the same gate as its verdicts); any other caller's is a write."""
+    if auth.get("action_scope") in REVIEW_SCOPES:
+        _writable(auth, "case_review", report=True)
+    else:
+        _writable(auth)
+
+
 @router.get("/test-cases/{case_id}/remarks")
 def get_case_remarks(case_id: str, request: Request):
     def call():
@@ -487,10 +496,11 @@ def post_case_remark(case_id: str, request: Request, body: dict = Body(...)):
     def call():
         case, scenario, doc = _of_case(case_id)
         auth = _auth(request)
-        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_execution)
+        # the review AI points at a wrong case with a remark (no verdict); the execution AI answers it
+        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_reader)
         _text_gate(request, auth, body)
         with graph_source_hooks.write_session():
-            _writable(auth)
+            _remark_writable(auth)
             remark = service.add_remark(scenario, case, body or {}, author_kind="human" if actor["kind"] == "human"
                                         else "ai", author_name=actor["name"])
         return JSONResponse(status_code=201, content={"ok": True, "remark": remark})
@@ -505,10 +515,10 @@ def patch_case_remark(remark_id: str, request: Request, body: dict = Body(...)):
             raise _Stop(JSONResponse(status_code=404, content={"error": "remark_not_found"}))
         _, doc = _scenario(scenario_id)
         auth = _auth(request)
-        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_execution)
+        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_reader)
         _text_gate(request, auth, body)
         with graph_source_hooks.write_session():
-            _writable(auth)
+            _remark_writable(auth)
             remark = service.update_remark(remark_id, body or {}, resolved_by=actor["name"])
         return {"ok": True, "remark": remark}
     return _answer(call)

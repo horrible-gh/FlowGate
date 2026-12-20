@@ -80,8 +80,20 @@ def _probe_conversation_head(doc_id: str) -> int:
 
 
 def _probe_doc_revision(doc_id: str) -> int:
-    """Revisions of the bound document. `_handle_edit` does `revision_no = revision_no + 1`."""
-    return int((db_docs.get_by_id(doc_id) or {}).get("revision_no") or 0)
+    """Revisions of the bound document. `_handle_edit` does `revision_no = revision_no + 1`.
+
+    A test card's scenario anchor is never revised: its rework changes the scenario through the scenario API (a case
+    fixed, removed or run again), so its scenario's change number is added. Both only go up, so the sum moves exactly
+    when either does (``review_loop_view.scenario_reworked`` reads the same number)."""
+    doc = db_docs.get_by_id(doc_id) or {}
+    return int(doc.get("revision_no") or 0) + _scenario_change_seq(doc)
+
+
+def _scenario_change_seq(doc: dict) -> int:
+    """The change number of the scenario ``doc`` anchors (0 for any other document)."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415 — only a TS anchor reads it
+    scenario = scenario_store.scenario_of_anchor(doc)
+    return int((scenario or {}).get("change_seq") or 0)
 
 
 def _probe_doc_reviews(doc_id: str) -> int:

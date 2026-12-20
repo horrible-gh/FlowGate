@@ -102,6 +102,17 @@ def test_a_review_token_reads_and_reviews_but_writes_no_case(scenario, admin_use
     assert review.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 200
     assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 403
 
+    # a case that is itself wrong takes the review AI's remark (no verdict); it may resolve it once answered
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    remark = review.post(f"/api/v1/test-cases/{case['case_id']}/remarks", json={"text": "the expected list is wrong"})
+    assert remark.status_code == 201, remark.text
+    assert remark.json()["remark"]["author"]["kind"] == "ai"
+    resolved = review.patch(f"/api/v1/test-case-remarks/{remark.json()['remark']['remark_id']}",
+                            json={"state": "resolved"})
+    assert resolved.status_code == 200 and resolved.json()["remark"]["state"] == "resolved"
+    assert outsider_client.post(f"/api/v1/test-cases/{case['case_id']}/remarks",
+                                json={"text": "a"}).status_code == 403
+
 
 def test_broken_text_from_a_card_token_is_refused_before_anything_is_stored(scenario, admin_user, api_client):
     anchor = documents.get_by_id(scenario["anchor_doc_id"])
