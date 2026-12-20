@@ -2,8 +2,11 @@
 
 Who may do what (5.1): a person or a chat follows its permission on the scenario's anchor document. A card's
 execution AI token (``test_run``, or ``edit`` for its rework, bound to the anchor document) writes its own scenario's
-cases, runs, manual results and evidence; its review AI token (``review``) reads, records reviews and writes or
-resolves case remarks (a remark marks a case that is itself wrong: the execution AI fixes or removes it). No token
+cases, runs, manual results and evidence; its review AI token (``review``) reads, registers and changes cases,
+records reviews and writes or
+resolves case remarks (a remark marks a case that is itself wrong, or one the review registered because the scenario
+lacked it: the execution AI fixes it or leaves it skipped with its reason). No card AI token removes a case (a person
+or a chat does). No token
 writes a code case result, no AI token writes another card's scenario and no AI token secures a scenario.
 """
 from __future__ import annotations
@@ -230,7 +233,7 @@ def post_cases(scenario_id: str, request: Request, body: dict = Body(...)):
     def call():
         scenario, doc = _scenario(scenario_id)
         auth = _auth(request)
-        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_execution)
+        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_reader)
         _text_gate(request, auth, body)
         _writable(auth)
         cases = service.register_cases(scenario, (body or {}).get("cases"), by=actor["name"],
@@ -286,7 +289,7 @@ def patch_case(case_id: str, request: Request, body: dict = Body(...)):
     def call():
         case, _, doc = _of_case(case_id)
         auth = _auth(request)
-        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_execution)
+        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_reader)
         _text_gate(request, auth, body)
         _writable(auth)
         return {"ok": True, "case": service.update_case(case, body or {}, by=actor["name"])}
@@ -295,10 +298,16 @@ def patch_case(case_id: str, request: Request, body: dict = Body(...)):
 
 @router.post("/test-cases/{case_id}/remove")
 def post_case_remove(case_id: str, request: Request):
+    """A person or a chat removes a case. A card AI token (execution or review) is refused (403
+    ``case_remove_card_forbidden``): a case it finds unneeded stays, skipped with its reason."""
     def call():
-        case, _, doc = _of_case(case_id)
         auth = _auth(request)
-        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_execution)
+        # a card AI token is refused before the case is looked up: the same 403 whether or not the case exists
+        refused = run_routes._card_refused_first(auth, False, "case_remove_card_forbidden")
+        if refused is not None:
+            raise _Stop(refused)
+        case, _, doc = _of_case(case_id)
+        actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=None, refusal="case_remove_card_forbidden")
         _writable(auth)
         return {"ok": True, "case": service.remove_case(case, by=actor["name"])}
     return _answer(call)

@@ -458,8 +458,9 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
                 ai_run_ports.CASE_REMARKS_OPEN: (
                     "A pass verdict cannot stand while a case has an open remark: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])
-                    + ". Submit issues: the execution AI fixes or removes those cases. Resolve a remark already "
-                    "answered first: PATCH /flowgate/api/v1/test-case-remarks/<remark_id> {\"state\": \"resolved\"}"),
+                    + ". Submit issues: the execution AI fixes those cases or skips them. Resolve a remark already "
+                    "answered first: PATCH "
+                    "/flowgate/api/v1/test-case-remarks/<remark_id> {\"state\": \"resolved\"}"),
                 ai_run_ports.NO_CASES: (
                     "A pass verdict cannot stand over a scenario with no active case. Submit issues: the execution "
                     "AI registers and runs the cases."),

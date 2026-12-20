@@ -88,30 +88,58 @@ def test_the_api_alone_secures_registers_runs_reviews_and_runs_again(flow, card,
         first, second]
 
 
-def test_a_review_token_reads_and_reviews_but_writes_no_case(scenario, admin_user, api_client, outsider_client):
+def test_a_review_token_reads_reviews_and_registers_cases_but_removes_none(scenario, admin_user, api_client,
+                                                                           outsider_client):
     anchor = documents.get_by_id(scenario["anchor_doc_id"])
     review = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="review")["raw_token"])
 
     assert review.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}").status_code == 200
     written = review.post(f"/api/v1/test-scenarios/{scenario['scenario_id']}/cases",
                           json={"cases": [_case("TC-001", MANUAL)]})
-    assert written.status_code == 403 and written.json()["error"] == "scenario_scope_forbidden"
+    assert written.status_code == 201, written.text
+    case_id = written.json()["cases"][0]["case_id"]
+    changed = review.patch(f"/api/v1/test-cases/{case_id}", json={"expected": "two rows",
+                                                                    "expected_definition_version": 1})
+    assert changed.status_code == 200 and changed.json()["case"]["definition_version"] == 2, changed.text
+    removed = review.post(f"/api/v1/test-cases/{case_id}/remove")
+    assert removed.status_code == 403 and removed.json()["error"] == "case_remove_card_forbidden", removed.text
+    assert [case["case_id"] for case in scenario_store.list_cases(scenario["scenario_id"])] == [case_id]
     assert review.post(f"/api/v1/flows/{scenario['flow_id']}/nodes/{scenario['node_key']}/test-scenario",
                        json={}).status_code == 403
     assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}").status_code == 403
     assert review.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 200
     assert outsider_client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}/removed-cases").status_code == 403
 
-    # a case that is itself wrong takes the review AI's remark (no verdict); it may resolve it once answered
-    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
-    remark = review.post(f"/api/v1/test-cases/{case['case_id']}/remarks", json={"text": "the expected list is wrong"})
+    # the case it registered because the scenario lacked it takes its remark (no verdict: it has no run yet), like a
+    # case that is itself wrong; the remark is open until it is resolved once answered
+    remark = review.post(f"/api/v1/test-cases/{case_id}/remarks", json={"text": "needed: the list must be sorted"})
     assert remark.status_code == 201, remark.text
     assert remark.json()["remark"]["author"]["kind"] == "ai"
+    assert service.open_remark_case_ids(scenario) == {case_id}
     resolved = review.patch(f"/api/v1/test-case-remarks/{remark.json()['remark']['remark_id']}",
                             json={"state": "resolved"})
     assert resolved.status_code == 200 and resolved.json()["remark"]["state"] == "resolved"
-    assert outsider_client.post(f"/api/v1/test-cases/{case['case_id']}/remarks",
-                                json={"text": "a"}).status_code == 403
+    assert service.open_remark_case_ids(scenario) == set()
+    assert outsider_client.post(f"/api/v1/test-cases/{case_id}/remarks", json={"text": "a"}).status_code == 403
+
+
+def test_an_execution_token_removes_no_case_a_person_does(scenario, admin_user, api_client):
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    anchor = documents.get_by_id(scenario["anchor_doc_id"])
+    worker = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="test_run")["raw_token"])
+
+    refused = worker.post(f"/api/v1/test-cases/{case['case_id']}/remove")
+
+    assert refused.status_code == 403 and refused.json()["error"] == "case_remove_card_forbidden", refused.text
+    assert scenario_store.get_case(case["case_id"])["state"] == "active"
+    # a card token is refused before the case is looked up: 403, not a 404 about a case it may not remove
+    for scope in ("test_run", "review"):
+        card = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope=scope)["raw_token"])
+        missing = card.post("/api/v1/test-cases/tsc_missing/remove")
+        assert missing.status_code == 403 and missing.json()["error"] == "case_remove_card_forbidden", missing.text
+    assert api_client(admin_user).post("/api/v1/test-cases/tsc_missing/remove").status_code == 404
+    removed = api_client(admin_user).post(f"/api/v1/test-cases/{case['case_id']}/remove")
+    assert removed.status_code == 200 and removed.json()["case"]["state"] == "removed", removed.text
 
 
 def test_broken_text_from_a_card_token_is_refused_before_anything_is_stored(scenario, admin_user, api_client):

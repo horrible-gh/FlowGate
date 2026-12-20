@@ -231,3 +231,11 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     assert f"{api}/test-scenarios/{sid}/reviews" in review and f"{api}/test-cases/<case_id>/remarks" in review
     assert "case_remarks_open" in review and "case_review_failed" not in review
     assert f"{api}/test-case-remarks/<remark_id>" in rework and "change_note" in rework
+    # the review registers a case the scenario lacks and remarks on it; no AI is told to remove a case
+    assert f"{api}/test-scenarios/{sid}/cases" in review and f"{api}/test-cases/<case_id>/remove" not in review
+    assert f"{api}/test-cases/<case_id>/remove" not in run
+    for locale in ("ko", "en"):
+        rework = direct_mention.scenario_rework_mention(anchor, api, "tok", "TC-001 wrong", locale)
+        assert f"{api}/test-cases/<case_id>/remarks" in rework and "skip_reason" in rework
+        assert f"{api}/test-cases/<case_id>/remove" not in rework
+        assert f"{api}/test-cases/<case_id>/reviews" not in rework
