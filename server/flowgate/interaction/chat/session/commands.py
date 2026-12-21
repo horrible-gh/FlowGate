@@ -27,13 +27,11 @@ concurrency layer is not part of v0.2); only the self-check process ownership la
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 import tempfile
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -47,38 +45,22 @@ from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import backends
 from flowgate.interaction.chat.session import repository as repo
 
-logger = logging.getLogger(__name__)
+# Split by responsibility into ``command_access`` and ``command_results``. Every name this module
+# used to define there is re-exported here, so ``flowgate.interaction.chat.session.commands`` keeps its API.
+from flowgate.interaction.chat.session.command_access import (  # noqa: F401
+    _live_run, _now_iso, _provider_name, _require_command_access, _require_execute_scope, _run_token_id,
+    _token_expired, chat_run_budget_sec, note_progress, resolve_policy, worktree_root,
+)
+from flowgate.interaction.chat.session.command_results import (  # noqa: F401
+    TOOL_DESCRIPTION, TOOL_NAME, TOOL_PROMPT_HINT, TOOL_SCHEMA, _CANCEL_MESSAGES, _RESULT_BUILD_ATTEMPTS,
+    _STATUS_MESSAGES, _TRUNCATION_NOTE, _allocate_streams, _clip_args, _clip_text, _json_len, _message,
+    _rejected_by, ai_result, cli_mention_section, cli_payload, cli_wait_seconds, error_result, public,
+)
 
-TOOL_NAME = "run_command"
-TOOL_DESCRIPTION = (
-    "Run one local command (tests, build/lint/typecheck, git status/diff/log/add/commit, ...) in "
-    "this conversation's group worktree and get its exit_code/stdout/stderr back. Give the "
-    "program and its arguments separately: no shell, no pipes/redirection/&&, no inline "
-    "`python -c`/`node -e`. `cwd` is relative to the worktree root (default '.'). The user's "
-    "command policy decides whether it runs immediately, waits for their approval, or is "
-    "refused; a refusal or an expired approval comes back as a result so you can continue. "
-    "Use this instead of saying you cannot run tests or git commands."
-)
-TOOL_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "program": {"type": "string", "description": "Executable name only, e.g. pytest, git, npm"},
-        "args": {"type": "array", "items": {"type": "string"}, "maxItems": policy.ARGS_MAX},
-        "cwd": {"type": "string", "description": "Worktree-relative directory, default '.'"},
-        "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": policy.TIMEOUT_MAX_SEC},
-    },
-    "required": ["program"],
-    "additionalProperties": False,
-}
-TOOL_PROMPT_HINT = (
-    "When the work needs a test, build or git command, call `run_command`; its result (or the "
-    "user's refusal) comes back here and you continue from it."
-)
+logger = logging.getLogger(__name__)
 
 # The executor keeps the last 64 KiB of each stream; a tail that long was cut there.
 _EXECUTOR_TAIL_BYTES = 64 * 1024
-_TRUNCATION_NOTE = "Only the end of the output is included; the full output is shown to the user."
-_RESULT_BUILD_ATTEMPTS = 4
 
 _events: dict[str, threading.Event] = {}
 _controls: dict[str, tuple[object, threading.Event]] = {}
@@ -99,53 +81,6 @@ _lock = threading.RLock()
 
 
 # ── run helpers ──────────────────────────────────────────────────────────────
-
-def chat_run_budget_sec(run: Optional[dict]) -> float:
-    """Seconds a command of ``run`` may still wait or run: hard-ceiling remainder minus safety.
-
-    ``= _absolute_remaining_sec(run) - RUN_SAFETY_SEC``. Recomputed at every
-    check by its callers. A run whose clock cannot be read has no budget.
-    """
-    if not run:
-        return 0.0
-    try:
-        return backends.absolute_remaining_sec(run) - c.RUN_SAFETY_SEC
-    except Exception:
-        logger.warning("chat run budget unreadable for %s", (run or {}).get("run_id"), exc_info=True)
-        return 0.0
-
-
-def note_progress(run: Optional[dict]) -> None:
-    """Record command activity as progress of ``run``. Never raises."""
-    if not run:
-        return
-    try:
-        now = backends.now_mono()
-        run["stall_anchor_mono"] = now
-        run["last_progress_mono"] = now
-        run["last_progress_at"] = _now_iso()
-        run["last_progress_signal"] = "command"
-        run["progress_observations"] = int(run.get("progress_observations") or 0) + 1
-    except Exception:
-        logger.debug("chat command progress note failed", exc_info=True)
-
-
-def _now_iso() -> str:
-    from flowgate.infra.db.connection import now_iso
-
-    return now_iso()
-
-
-def _live_run(run_id: Optional[str]) -> Optional[dict]:
-    return backends.get_run_record(run_id)
-
-
-def _provider_name(run: dict) -> Optional[str]:
-    provider = run.get("provider")
-    if isinstance(provider, dict):
-        provider = provider.get("name") or provider.get("id")
-    return str(provider)[:200] if provider else None
-
 
 def _run_closed(run_id: Optional[str]) -> Optional[str]:
     """The reason the run's commands were closed, or None while it is open."""
@@ -171,101 +106,6 @@ def _close_run(run_id: str, reason: str, on_closed: Optional[Callable[[], None]]
                 _closed_runs.pop(next(iter(_closed_runs)))
         if on_closed is not None:
             on_closed()
-
-
-def _run_token_id(run: Optional[dict]) -> str:
-    """The run's current token id: ``current_token_id`` first, else the admission ``token_id``."""
-    return str((run or {}).get("current_token_id") or (run or {}).get("token_id") or "")
-
-
-def _token_expired(rec: dict) -> bool:
-    try:
-        expires = datetime.fromisoformat(str(rec.get("expires_at")))
-    except (TypeError, ValueError):
-        return True             # unreadable expiry fails closed
-    if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=timezone.utc)
-    return expires <= datetime.now(timezone.utc)
-
-
-def _require_execute_scope(command: object) -> None:
-    """Execute mode: refuse a command that changes files.
-
-    ``command`` is a validated :class:`policy.ChatCommand`, or a stored request row, which is
-    validated and classified again here -- the stored category is never trusted.
-    """
-    if isinstance(command, dict):
-        try:
-            command = policy.validate_request({
-                "program": command.get("program"),
-                "args": list(command.get("args") or []),
-                "cwd": command.get("cwd_relative") or ".",
-                "timeout_seconds": int(command.get("timeout_seconds") or policy.TIMEOUT_DEFAULT_SEC),
-            })
-        except Exception as exc:
-            raise c.ConversationError(403, c.ERR_EXECUTE_MODE_DENIED,
-                                      "the stored command could not be judged for execute mode") from exc
-    try:
-        reason = policy.execute_mode_refusal(command)
-    except Exception:
-        logger.warning("execute mode judgement failed", exc_info=True)
-        reason = "the command could not be judged for execute mode"
-    if reason:
-        raise c.ConversationError(403, c.ERR_EXECUTE_MODE_DENIED, reason)
-
-
-def _require_command_access(run: dict, token_id: Optional[str], command: object = None) -> str:
-    """Fixed issued-token capability: only a live CH token issued with command access runs commands.
-
-    Returns ``"edit"`` (a ``read_write`` token: edit, or an edit_once that won its claim --
-    the 0180 rule) or ``"execute"`` (an execute-mode token: commands only, its source stays
-    ``read``; the earlier change). A reading-mode token is refused. With ``command``
-    given, an execute token is also held to :func:`_require_execute_scope`.
-
-    The authority is the persisted row of the run's current token -- never the run's own
-    flags nor the user's current source-access setting, so an ``edit_once`` token that won
-    its claim stays ``read_write`` for its whole run even after the setting fell back to
-    ``read_only``, and a reading token is never lifted by a later switch to execute or edit.
-    ``token_id`` is the token the request belongs to: at creation the caller's, at approval
-    and spawn the one stored on the request row. It must still be the run's current token,
-    so a request never outlives a replaced, revoked, expired or consumed token. Anything
-    missing, legacy or corrupt fails closed through the registry's own judgement
-    (``tool_registry.command_access_for_token``).
-    """
-    from flowgate.account.identity.repository import tokens as db_tokens
-    from flowgate.ai.source.tools import registry as tool_registry
-
-    live_id = _run_token_id(run)
-    if not live_id or str(token_id or "") != live_id:
-        raise c.ConversationError(403, c.ERR_FORBIDDEN, "AI token is not current for this run")
-    try:
-        rec = db_tokens.get_by_id(live_id)
-    except Exception as exc:
-        logger.warning("chat command token read failed for %s", run.get("run_id"), exc_info=True)
-        raise c.ConversationError(403, c.ERR_FORBIDDEN, "AI token could not be verified") from exc
-    if not rec or rec.get("action_scope") != "chat":
-        raise c.ConversationError(403, c.ERR_FORBIDDEN, "a live AI chat run token is required")
-    axes = (
-        (rec.get("project") or rec.get("project_id"), run.get("project_id")),
-        (rec.get("group_id"), run.get("group_id")),
-        (rec.get("ai_run_id"), run.get("run_id")),
-        (rec.get("doc_ref"), run.get("doc_ref")),
-    )
-    if any(not left or str(left) != str(right or "") for left, right in axes):
-        raise c.ConversationError(403, c.ERR_FORBIDDEN, "AI run/token scope does not match")
-    if rec.get("revoked_at") or rec.get("consumed_at") or _token_expired(rec):
-        raise c.ConversationError(403, c.ERR_FORBIDDEN, "AI token is no longer live")
-    try:
-        access = tool_registry.command_access_for_token(rec)
-    except Exception:
-        logger.warning("chat command token access unreadable for %s", run.get("run_id"), exc_info=True)
-        access = None
-    if access not in (tool_registry.COMMAND_ACCESS_EDIT, tool_registry.COMMAND_ACCESS_EXECUTE):
-        raise c.ConversationError(403, c.ERR_CAPABILITY_REQUIRED,
-                                  "this AI chat run was issued in reading mode, without command access")
-    if access == tool_registry.COMMAND_ACCESS_EXECUTE and command is not None:
-        _require_execute_scope(command)
-    return access
 
 
 def command_access(run: Optional[dict]) -> Optional[str]:
@@ -363,45 +203,6 @@ def authorize_token(token: dict, run: Optional[dict]) -> dict:
     return _authorize_run(run, str(token.get("token_id") or ""))
 
 
-def worktree_root(project_id: str, group_id: str, expected: Optional[str] = None,
-                  *, token_id: Optional[str] = None) -> Path:
-    """The group's managed worktree, strictly -- never the base checkout.
-
-    ``expected`` is the root the run was admitted with; a mismatch (re-provisioned group,
-    a run that fell back to another checkout) refuses instead of running elsewhere.
-    """
-    from flowgate.account.identity.repository import tokens as db_tokens
-    from flowgate.flow.graph.ports import graph_source_hooks
-    token = db_tokens.get_by_id(token_id) if token_id else None
-    if token_id and not token:
-        raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE, "source token is missing")
-    try:
-        root = graph_source_hooks.source_root(token, project_id=project_id, group_id=group_id)
-    except graph_source_hooks.GraphSourceError as exc:
-        raise c.ConversationError(409, exc.code, exc.message) from exc
-    try:
-        root, reason = ((root, backends.WORKTREE_REASON) if root is not None
-                        else backends.effective_src_root_ex(project_id, group_id))
-    except Exception as exc:
-        raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE, str(exc)[:200]) from exc
-    if reason != backends.WORKTREE_REASON or not root:
-        raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE,
-                                  "this group has no managed worktree to run commands in")
-    try:
-        path = Path(root).resolve(strict=True)
-    except OSError as exc:
-        raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE, str(exc)[:200]) from exc
-    if expected:
-        try:
-            bound = Path(expected).resolve(strict=False)
-        except OSError:
-            bound = Path(expected)
-        if bound != path:
-            raise c.ConversationError(409, c.ERR_WORKTREE_MISMATCH,
-                                      "the run's source root is not this group's worktree")
-    return path
-
-
 # ── notification ─────────────────────────────────────────────────────────────
 
 def _event(request_id: str) -> threading.Event:
@@ -424,226 +225,7 @@ def _notify(row: Optional[dict]) -> None:
     })
 
 
-# ── views ────────────────────────────────────────────────────────────────────
-
-def _rejected_by(row: dict) -> Optional[str]:
-    if row.get("status") != c.REJECTED:
-        return None
-    return c.DECIDED_BY_POLICY if row.get("decision_source") == c.DECIDED_BY_POLICY else c.DECIDED_BY_USER
-
-
-def public(row: dict) -> dict:
-    """The browser / CLI view of one request (the full stored tails, redacted)."""
-    args = list(row.get("args") or [])
-    _category, high_impact = policy.classify(row["program"], args)
-    return {
-        "request_id": row["request_id"], "ai_run_id": row["ai_run_id"], "doc_id": row["doc_id"],
-        "project_id": row["project_id"], "group_id": row["group_id"],
-        "program": row["program"], "args": args, "command": policy.display(row["program"], args),
-        "cwd": row["cwd_relative"], "timeout_seconds": row["timeout_seconds"],
-        "category": row["category"], "high_impact": high_impact, "policy": row["policy"],
-        "provider_name": row.get("provider_name"), "status": row["status"],
-        "decision_source": row.get("decision_source"), "rejected_by": _rejected_by(row),
-        "decided_by": row.get("decided_by"), "decided_at": row.get("decided_at"),
-        "started_at": row.get("started_at"), "finished_at": row.get("finished_at"),
-        "duration_ms": row.get("duration_ms"), "exit_code": row.get("exit_code"),
-        "timed_out": bool(row.get("timed_out")),
-        "stdout_tail": backends.redact(row.get("stdout_tail")),
-        "stderr_tail": backends.redact(row.get("stderr_tail")),
-        "stdout_truncated": bool(row.get("stdout_truncated")),
-        "stderr_truncated": bool(row.get("stderr_truncated")),
-        "error_code": row.get("error_code"),
-        "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
-        "anchor_seq": row.get("anchor_seq"), "anchor_position": row.get("anchor_position"),
-        "anchor_state": row.get("anchor_state"),
-    }
-
-
-_STATUS_MESSAGES = {
-    c.SUCCEEDED: "The command ran and exited with code 0.",
-    c.TIMED_OUT: "The command was killed after reaching its timeout.",
-    c.PENDING_APPROVAL: "Waiting for the user's approval.",
-    c.APPROVED: "Approved; starting.",
-    c.RUNNING: "Running.",
-}
-_CANCEL_MESSAGES = {
-    c.REASON_CANCELLED_BY_USER: "The user cancelled this command before it completed.",
-    c.REASON_APPROVAL_WAIT_EXPIRED: (
-        "The user did not decide within the approval wait limit, so the request was withdrawn and "
-        "nothing was run. You may request it again."
-    ),
-    c.REASON_RUN_BUDGET_EXHAUSTED: (
-        "This AI run's remaining time was not enough to wait for or finish the command, so it was "
-        "cancelled."
-    ),
-    c.REASON_RUN_FINISHED: "The AI run finished before the command completed, so it was cancelled.",
-    c.REASON_RUN_CANCELLED: "The AI run was cancelled, so the command was cancelled.",
-    c.REASON_SERVER_RESTARTED: "The server restarted before the command completed, so it was cancelled.",
-}
-
-
-def _message(row: dict) -> str:
-    status = row["status"]
-    if status == c.REJECTED:
-        if _rejected_by(row) == c.DECIDED_BY_POLICY:
-            return "The user's command policy refuses command execution; nothing was run."
-        return "The user rejected this command; nothing was run."
-    if status == c.CANCELLED:
-        return _CANCEL_MESSAGES.get(row.get("error_code"), "The command was cancelled before it completed.")
-    if status == c.FAILED:
-        if row.get("exit_code") is not None:
-            return f"The command ran and failed with exit code {row['exit_code']}."
-        return "The command could not be started."
-    return _STATUS_MESSAGES.get(status, status)
-
-
-def _json_len(value) -> int:
-    return len(json.dumps(value, ensure_ascii=False))
-
-
-def _clip_text(text: str, limit: int) -> tuple[str, bool]:
-    """Longest prefix whose JSON-escaped form (without quotes) fits ``limit``."""
-    if _json_len(text) - 2 <= limit:
-        return text, False
-    low, high = 0, min(len(text), limit)
-    while low < high:
-        mid = (low + high + 1) // 2
-        if _json_len(text[:mid]) - 2 <= limit:
-            low = mid
-        else:
-            high = mid - 1
-    return text[:low], True
-
-
-def _clip_args(args: list[str], limit: int) -> tuple[list[str], bool]:
-    """Leading args whose serialized list fits ``limit`` (the last one may be cut)."""
-    if _json_len(args) <= limit:
-        return list(args), False
-    kept: list[str] = []
-    for arg in args:
-        if _json_len([*kept, arg]) <= limit:
-            kept.append(arg)
-            continue
-        room = limit - _json_len([*kept, ""])
-        if room > 0:
-            part, _ = _clip_text(str(arg), room)
-            if part:
-                kept.append(part)
-        break
-    return kept, True
-
-
-def _allocate_streams(out: str, err: str, budget: int) -> tuple[str, str]:
-    """Tails of both streams within one shared budget (rule 2)."""
-    budget = max(0, int(budget))
-    half = budget // 2
-
-    def tail(text: str, size: int) -> str:
-        return text[-size:] if size > 0 else ""
-
-    if len(out) <= half and len(err) <= half:
-        return out, err
-    if len(out) <= half:
-        return out, tail(err, budget - len(out))
-    if len(err) <= half:
-        return tail(out, budget - len(err)), err
-    return tail(out, half), tail(err, budget - half)
-
-
-def ai_result(row: dict) -> dict:
-    """What the model gets back, built to fit ``AI_RESULT_MAX_CHARS`` serialized.
-
-    Item order is the serialization order; ``stdout``/``stderr`` come last. The whole
-    ``json.dumps(result, ensure_ascii=False)`` stays within the API worker's tool-result
-    cap so its safety-net cut never breaks this JSON.
-    """
-    args = [str(a) for a in (row.get("args") or [])]
-    limit = c.RESULT_META_FIELD_CHARS
-    program, cut_program = _clip_text(str(row.get("program") or ""), limit)
-    command, cut_command = _clip_text(policy.display(str(row.get("program") or ""), args), limit)
-    shown_args, cut_args = _clip_args(args, limit)
-    cwd, cut_cwd = _clip_text(str(row.get("cwd_relative") or ""), limit)
-    full_out = backends.redact(row.get("stdout_tail")) or ""
-    full_err = backends.redact(row.get("stderr_tail")) or ""
-    status = row["status"]
-    rejected_by = _rejected_by(row)
-
-    def build(stream_budget: int) -> dict:
-        out, err = _allocate_streams(full_out, full_err, stream_budget)
-        out_cut = len(out) < len(full_out) or bool(row.get("stdout_truncated"))
-        err_cut = len(err) < len(full_err) or bool(row.get("stderr_truncated"))
-        message = _message(row)
-        if out_cut or err_cut:
-            message = f"{message} {_TRUNCATION_NOTE}"
-        message, cut_message = _clip_text(message, limit)
-        result: dict = {
-            "ok": True,
-            "request_id": row["request_id"],
-            "status": status,
-            "error_code": row.get("error_code"),
-            "rejected": status == c.REJECTED,
-        }
-        if rejected_by is not None:
-            result["rejected_by"] = rejected_by
-        result.update({
-            "cancelled": status == c.CANCELLED,
-            "exit_code": row.get("exit_code"),
-            "timed_out": bool(row.get("timed_out")),
-            "duration_ms": row.get("duration_ms"),
-            "message": message,
-            "stdout_truncated": out_cut,
-            "stderr_truncated": err_cut,
-            "meta_truncated": bool(cut_program or cut_command or cut_args or cut_cwd or cut_message),
-            "program": program,
-            "command": command,
-            "args": shown_args,
-            "cwd": cwd,
-            "stdout": out,
-            "stderr": err,
-        })
-        return result
-
-    budget = c.RESULT_STREAMS_TOTAL_CHARS
-    result = build(budget)
-    for _ in range(_RESULT_BUILD_ATTEMPTS):
-        over = _json_len(result) - c.AI_RESULT_MAX_CHARS
-        if over <= 0:
-            return result
-        budget = max(0, budget - over)
-        result = build(budget)
-    if _json_len(result) > c.AI_RESULT_MAX_CHARS:
-        result = build(0)
-    return result
-
-
-def error_result(code: str, message: str) -> dict:
-    """Error-shaped tool result, held to the same caps as ``ai_result``.
-
-    Input errors may echo what the model sent (an unknown field name, a program), so the
-    code and message are clipped like meta fields and the whole serialized result stays
-    within ``AI_RESULT_MAX_CHARS``; the worker's safety-net cut never breaks this JSON.
-    """
-    limit = c.RESULT_META_FIELD_CHARS
-    code_text, cut_code = _clip_text(str(code or ""), limit)
-    text, cut_message = _clip_text(str(message or ""), limit)
-    result = {"ok": False, "op": TOOL_NAME, "error": {"code": code_text, "message": text},
-              "meta_truncated": bool(cut_code or cut_message)}
-    if _json_len(result) > c.AI_RESULT_MAX_CHARS:
-        result["error"]["message"] = ""
-    return result
-
-
 # ── request / decision ───────────────────────────────────────────────────────
-
-def resolve_policy(user_id: Optional[str]) -> str:
-    """Read per request, so a policy switched mid-run applies to the next command."""
-    try:
-        value = backends.resolve_command_policy(user_id)
-    except Exception:
-        logger.warning("chat command policy unavailable; using default", exc_info=True)
-        return c.POLICY_USER_APPROVAL
-    return value if value in c.COMMAND_POLICIES else c.POLICY_USER_APPROVAL
-
 
 def create_request(run: dict, payload: object, *, token_id: Optional[str] = None) -> dict:
     """Validate, bind to the worktree, apply the user's policy and store. Returns the row.
@@ -1167,25 +749,6 @@ def run_tool(run: dict, tool_input: object) -> tuple[int, dict]:
     return 200, ai_result(row)
 
 
-def cli_wait_seconds(value: object) -> float:
-    """CLI long-poll request value: default when missing / negative / not a number, capped."""
-    if isinstance(value, str):
-        try:
-            value = float(value.strip())
-        except ValueError:
-            return float(c.CLI_WAIT_DEFAULT_SEC)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value < 0:
-        return float(c.CLI_WAIT_DEFAULT_SEC)
-    return float(min(value, c.CLI_WAIT_MAX_SEC))
-
-
-def cli_payload(row: dict) -> dict:
-    """CLI response: request view, terminal flag and (when terminal) the AI result."""
-    terminal = row["status"] in c.TERMINAL_STATUSES
-    return {"ok": True, "request": public(row), "terminal": terminal,
-            "result": ai_result(row) if terminal else None}
-
-
 def _cli_wait(row: dict, run: dict, requested: object) -> dict:
     # One long-poll: min(request, CLI cap, run budget); answered at once when <= 0.
     wait = min(cli_wait_seconds(requested), chat_run_budget_sec(run))
@@ -1207,34 +770,6 @@ def cli_read(run: dict, request_id: str, wait: object) -> dict:
     if row is None or row["ai_run_id"] != run.get("run_id"):
         raise c.ConversationError(404, c.ERR_NOT_FOUND, "command request not found")
     return cli_payload(_cli_wait(row, run, wait))
-
-
-def cli_mention_section(api_base: str, raw_token: str) -> str:
-    """How a CLI chat worker runs commands through FlowGate (added to the chat mention)."""
-    lines = [
-        "## Command execution",
-        "---",
-        "Run tests, builds, linters and git commands for this conversation through FlowGate so",
-        "they execute in this group's worktree under the user's command policy (run at once,",
-        "wait for the user's approval, or refuse). API tool-calling runs use the `run_command`",
-        "tool instead of this endpoint.",
-        "",
-        f"POST {api_base}/chat-commands",
-        f"Authorization: Bearer {raw_token}",
-        "",
-        '{"program": "pytest", "args": ["-q", "server/tests/test_x.py"], "cwd": ".",',
-        ' "timeout_seconds": 300, "wait_seconds": 60}',
-        "",
-        "program is the executable name only and args are separate strings: no shell, no",
-        "pipes/redirection/&&, no inline `python -c` / `node -e`. cwd is relative to the worktree.",
-        "When the response has terminal=false (waiting for approval, or still running), keep",
-        f"calling GET {api_base}/chat-commands/<request_id>?wait=60 with the same Authorization until",
-        "terminal=true. result carries status, error_code, exit_code, stdout, stderr, timed_out,",
-        "rejected and rejected_by. A rejected command was not run: do not resend it unchanged;",
-        "continue with what you have and say so in your reply. Running commands does not consume",
-        "this token, so finish the commands you need before you submit your turn.",
-    ]
-    return "\n".join(lines)
 
 
 # what an execute-mode chat is told (API tool text and CLI mention).
