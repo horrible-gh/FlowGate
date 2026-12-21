@@ -37,6 +37,10 @@ class _ReviewReceiptClaimFailed(Exception):
     """Raised when a validated receipt loses its single-use CAS race."""
 
 
+class _ReviewRoundMoved(Exception):
+    """Raised inside the review transaction when the document left the review round its receipt was issued for."""
+
+
 _REVIEW_ROUND_DUPLICATE_MESSAGES = {
     "ko": "이 AI 검수 회차에는 이미 등록된 결과가 있어 두 번째 검수 결과를 등록하지 않았습니다.",
     "en": "This AI review round already has a registered verdict; no second review was added.",
@@ -484,10 +488,17 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
     # The identity is computed only after external JSON has been merged and every current
     # validation has passed. Key order/whitespace are immaterial; findings order and all
     # semantically relevant review/encoding values remain significant.
+    #
+    # The receipt is bound to the review ROUND (``db_rounds.round_revision``), not the bare document revision: a test
+    # card's scenario anchor keeps its revision while its scenario changes, so a revision-bound receipt issued in one
+    # round would register the same verdict in the next one. The dry run binds the round it saw; a scenario changed
+    # before the real submission is ``receipt_stale_revision`` (dry-run again), and the transaction below checks the
+    # round once more at the write. Every other document's round is its revision, as before.
     from flowgate.delivery.report.review import review_receipt as review_receipt_service
-    revision_no = int(doc.get("revision_no") or 0)
+    from flowgate.workspace.document.repository import document_review_rounds as db_rounds
+    round_revision = db_rounds.round_revision(doc)
     receipt_identity = review_receipt_service.payload_identity(
-        doc_id=doc_id, revision_no=revision_no, verdict=verdict, findings=findings,
+        doc_id=doc_id, revision_no=round_revision, verdict=verdict, findings=findings,
         comment=comment, body_sha256=body.get("body_sha256"),
         body_chars=body.get("body_chars"),
         force_encoding_reason=body.get("force_encoding_reason"),
@@ -521,7 +532,7 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             return _fail(422, _ENCODING_GUARD_COPY[_locale]["corrupted_no_force"].format(field=_display_name))
         issued = review_receipt_service.issue(
             token_rec=token_rec, project_id=project, group_id=token_rec.get("group_id"),
-            doc_id=doc_id, revision_no=revision_no, identity=receipt_identity,
+            doc_id=doc_id, revision_no=round_revision, identity=receipt_identity,
             validation=_review_validation,
         )
         return JSONResponse(status_code=200, content={
@@ -537,7 +548,7 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
 
     receipt_reason = review_receipt_service.classify(
         body.get("receipt"), token_rec=token_rec, project_id=project,
-        group_id=token_rec.get("group_id"), doc_id=doc_id, revision_no=revision_no,
+        group_id=token_rec.get("group_id"), doc_id=doc_id, revision_no=round_revision,
         identity=receipt_identity,
     )
     if receipt_reason != "ok":
@@ -562,15 +573,21 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
     # rest of the deployment boundary: a verdict an old process writes after 113 has
     # already run carries no claim, and a review token issued before the deploy can
     # submit after it.
-    from flowgate.workspace.document.repository import document_review_rounds as db_rounds
+    #
+    # The round's revision is ``db_rounds.round_revision`` (read once, above, and bound into
+    # the receipt): a test card's scenario anchor is reworked through the scenario API
+    # without a new revision, so its scenario's change number is added (0 for any other
+    # document, whose round stays its revision). The review row below records the same
+    # value, which is what the loop's round view and every revision match of the review
+    # rows read.
     round_run_id = review_provider.get("review_run_id")
-    if round_run_id and db_rounds.is_registered(round_run_id, doc_id, revision_no):
+    if round_run_id and db_rounds.is_registered(round_run_id, doc_id, round_revision):
         # Cheap pre-write answer for the ordinary duplicate. The claim INSERT inside
         # the transaction is what actually closes the race; this only keeps a known
         # duplicate from touching the receipt or the token on its way to the same
         # conclusion.
         return _review_round_duplicate(
-            db_reviews.get_for_round(doc_id, revision_no, round_run_id), doc_id, _locale
+            db_reviews.get_for_round(doc_id, round_revision, round_run_id), doc_id, _locale
         )
 
     # ── Step 6+7: claim receipt + token and store review atomically ──
@@ -592,7 +609,7 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             if not review_receipt_service.db_receipts.claim(
                 receipt_id=body["receipt"], token_id=token_rec["token_id"],
                 project_id=project, group_id=token_rec.get("group_id"), doc_id=doc_id,
-                revision_no=revision_no, payload_identity=receipt_identity,
+                revision_no=round_revision, payload_identity=receipt_identity,
                 claimed_at=now_iso(),
             ):
                 raise _ReviewReceiptClaimFailed()
@@ -614,11 +631,11 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
                 # inside this same transaction.
                 db_rounds.claim(
                     review_run_id=round_run_id, doc_id=doc_id,
-                    revision_no=revision_no, token_id=token_rec["token_id"],
+                    revision_no=round_revision, token_id=token_rec["token_id"],
                 )
             db_reviews.insert_review(
                 doc_id=doc_id,
-                revision_no=revision_no,
+                revision_no=round_revision,
                 # (T-1): the reviewer is the AI provider that ran the review (its run's issuer
                 # stays the token's ``issued_to``); a review with no provider evidence keeps the issuer as before.
                 reviewer_id=review_provider.get("actual_provider_id") or actor_user_id,
@@ -628,12 +645,20 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
                 reviewed_at=now_iso(),
                 **review_provider,
             )
+            # The round the receipt was issued for -- and this row records -- must still be the
+            # document's when the registration writes. Read last, inside this transaction, so a
+            # scenario change that committed after the receipt check rolls the whole registration
+            # back (receipt, token, claim and row): that verdict judged a round that is gone.
+            if db_rounds.round_revision(db_docs.get_by_id(doc_id)) != round_revision:
+                raise _ReviewRoundMoved()
+    except _ReviewRoundMoved:
+        return _review_receipt_failure("receipt_stale_revision", _locale)
     except _ReviewReceiptClaimFailed:
         # Re-read only after rollback to classify a concurrent winner without exposing the
         # opaque credential. No business write made by this request survives.
         reason = review_receipt_service.classify(
             body.get("receipt"), token_rec=token_rec, project_id=project,
-            group_id=token_rec.get("group_id"), doc_id=doc_id, revision_no=revision_no,
+            group_id=token_rec.get("group_id"), doc_id=doc_id, revision_no=round_revision,
             identity=receipt_identity,
         )
         return _review_receipt_failure(
@@ -648,9 +673,9 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
         # survives; a claim or a durable verdict that is really there is a winner (a
         # concurrent one, or one that predates the claim table), and anything else was a
         # genuine DB fault wearing the same exception.
-        if db_rounds.is_registered(round_run_id, doc_id, revision_no):
+        if db_rounds.is_registered(round_run_id, doc_id, round_revision):
             return _review_round_duplicate(
-                db_reviews.get_for_round(doc_id, revision_no, round_run_id), doc_id, _locale
+                db_reviews.get_for_round(doc_id, round_revision, round_run_id), doc_id, _locale
             )
         return _fail(500, f"DB registration error: {exc}")
     except Exception as exc:

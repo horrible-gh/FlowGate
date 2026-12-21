@@ -17,9 +17,10 @@ from flowgate.delivery.verify.runs import spec, spec_results
 from flowgate.flow.card.settings import fields, test_cycle, ts_execution
 from flowgate.flow.card.settings.review import assigned, exhaustion
 from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 from testkit.fakes.card_cycle import (
-    TEST_NODE, CardWorld, approval_admission, finish_direct, finishing_spec_run, no_stored_card_values, open_cases_of,
-    review_assignment, review_submission_route, scenario_on_cards, stored_requests, verdict_refusal_of)
+    TEST_NODE, CardWorld, anchor_scenario, approval_admission, finish_direct, finishing_spec_run, no_stored_card_values,
+    open_cases_of, review_assignment, review_submission_route, scenario_on_cards, stored_requests, verdict_refusal_of)
 
 
 def _loop_step(loop, **state):
@@ -62,12 +63,14 @@ def test_review_count_two_reviews_the_rework_and_the_second_issues_spend_it_then
     # automatically, the node moves to the next card
     a = {**review, "basis_doc_id": "ts", "basis_revision_no": 1, "basis_rejection_count": 0}
     world = CardWorld(monkeypatch, a, {"doc_id": "ts", "type_code": "TS", "revision_no": 1, "rejection_count": 2,
-                                        "doc_review_status": "rejected"}, stored={"after_review_exhausted": "continue"})
+                                        "doc_review_status": "rejected"}, stored={"after_review_exhausted": "continue"},
+                      change_seq=3)
     jobs = []
     assigned.consume_loop_verdict("flow", a, {**loop, **fourth}, assigned.AUTO, jobs)
 
     assert world.rows[world.key]["verdict"] == sa.AUTO_APPROVED
     assert world.approved == [("ts", 1, assigned.auto_approval.AUTOMATION, "k")]
+    assert world.rounds == [4]                      # the review round is pinned too: revision 1 + scenario change 3
     assert [cause for cause, _ in world.events] == [exhaustion.DECIDED, exhaustion.APPROVED]
     assert world.person == []                       # no review again, no take-over, no person's wait (B-1)
 
@@ -104,17 +107,59 @@ def test_only_a_test_cards_loop_reviews_the_rework_after_its_last_counted_review
     assert (step["current_stage"], step["stop_reason"]) == expected
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "server bug: a scenario anchor is reworked without a new revision, so its review rounds share one revision_no "
-    "and are read as one round (the round key of the review view and of the review registration)"))
-def test_the_second_review_of_an_unrevised_scenario_anchor_spends_a_count_of_two():
+def test_the_second_review_of_an_unrevised_scenario_anchor_spends_a_count_of_two(monkeypatch):
     loop = {"review_count": 2, "test_card_cycle": True}
-    twice = [_issues(2, "TC-003", "missing case"), _issues(1, "TC-002", "wrong total")]
+    anchor = {"doc_id": "ts", "type_code": "TS", "revision_no": 1}
+    scenario = anchor_scenario(monkeypatch, ["ts"], change_seq=3)
+    first = review_rounds.round_revision(anchor)          # the round revision the first review is registered under
+    scenario["change_seq"] = 5                             # the rework changed the scenario; the anchor keeps revision 1
+    second = review_rounds.round_revision(anchor)
+    twice = [_issues(2, "TC-003", "missing case", revision_no=second),
+             _issues(1, "TC-002", "wrong total", revision_no=first)]
 
-    step = _loop_step(loop, reviews=twice, doc={"doc_id": "ts", "revision_no": 1}, last_hop_kind="review",
-                      last_hop_outcome="succeeded")
+    step = _loop_step(loop, reviews=twice, doc=anchor, last_hop_kind="review", last_hop_outcome="succeeded")
 
+    assert (first, second) == (4, 6)
     assert (step["current_stage"], step["stop_reason"]) == ("stopped", exhaustion.EXHAUSTED)
+
+
+@pytest.mark.parametrize("doc", [
+    pytest.param({"doc_id": "tr", "type_code": "TR", "revision_no": 3}, id="a report"),
+    pytest.param({"doc_id": "ts", "type_code": "T", "revision_no": 3}, id="an instruction"),
+    pytest.param({"doc_id": "ts", "revision_no": 3}, id="no type"),
+])
+def test_any_document_but_a_scenario_anchor_keeps_its_revision_as_its_review_round(monkeypatch, doc):
+    anchor_scenario(monkeypatch, None)                    # reading a scenario fails the test
+
+    assert review_rounds.round_revision(doc) == 3
+
+
+def test_a_ts_that_anchors_no_scenario_keeps_its_revision_as_its_review_round(monkeypatch):
+    anchor_scenario(monkeypatch, ["another"], change_seq=7)
+
+    assert review_rounds.round_revision({"doc_id": "ts", "type_code": "TS", "revision_no": 3}) == 3
+
+
+@pytest.mark.parametrize("changed, expected", [
+    pytest.param(0, True, id="the decided round: approved"),
+    pytest.param(1, assigned.MOVED, id="the scenario changed since: not approved"),
+])
+def test_a_spent_count_approves_only_the_review_round_it_was_decided_in(monkeypatch, changed, expected):
+    review = review_assignment(monkeypatch, "TS", review_count=2)
+    no_stored_card_values(monkeypatch)
+    a = {**review, "basis_doc_id": "ts", "basis_revision_no": 1, "basis_rejection_count": 0}
+    world = CardWorld(monkeypatch, a, {"doc_id": "ts", "type_code": "TS", "revision_no": 1, "rejection_count": 2,
+                                        "doc_review_status": "rejected"}, stored={"after_review_exhausted": "continue"},
+                      change_seq=4)
+    decided = exhaustion.remember(a["run_id"], a["node_key"], a["attempt_id"], a["stage"], {}, world.docs["ts"], a["seq"])
+    world.scenario["change_seq"] += changed                 # the anchor keeps revision 1 either way
+
+    moved = assigned.approve_for("flow", a, world.docs["ts"], assigned.AUTO)
+
+    assert (decided["revision_no"], decided["round_revision_no"]) == (1, 5)
+    assert moved == expected
+    assert world.approved == ([("ts", 1, assigned.auto_approval.AUTOMATION, "k")] if expected is True else [])
+    assert world.rounds == ([5] if expected is True else [])
 
 
 @pytest.mark.parametrize("test_card_cycle, review_count, expected", [

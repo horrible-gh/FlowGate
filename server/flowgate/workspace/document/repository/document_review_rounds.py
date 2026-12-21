@@ -1,7 +1,9 @@
 """Semantic claims for one AI review round.
 
 A review round is ``(review_run_id, doc_id, revision_no)``: the server-owned ai-invoke
-run that is reviewing, the document, and the revision it reviewed.  Two submissions that
+run that is reviewing, the document, and the round revision it reviewed
+(:func:`round_revision`: the document's ``revision_no`` plus the change number of the test
+card scenario it anchors, 0 for any other document).  Two submissions that
 share all three belong to the SAME round however they differ otherwise --
 ``attempt_no`` names a provider launch rather than a round, and a
 requested/actual provider difference is a fallback inside one round, not a new one.  An
@@ -27,11 +29,50 @@ from __future__ import annotations
 
 from typing import Optional
 
+from flowgate.delivery.verify.repository import scenario_store
 from flowgate.infra.db.connection import get_store, now_iso
 
 
 class RoundAlreadyClaimed(Exception):
     """This review round is already registered, so its verdict is already durable."""
+
+
+def round_revision(doc: Optional[dict]) -> int:
+    """The revision a review of ``doc`` is registered under: its ``revision_no`` plus the ``change_seq`` of the
+    test card scenario it anchors (0 for any other document, so every other document keeps its plain revision).
+
+    A scenario anchor is reworked through the scenario API and never gets a new revision, while each change of its
+    scenario raises the change number. Both numbers only go up, so the sum moves exactly when either does: one
+    review round per sum. The review registration records it as the review row's ``revision_no``, and every reader
+    that matches review rows to the document (the round barrier, the loop's round view, the pass and the approval
+    pin) compares it with this value of the document."""
+    revision = int((doc or {}).get("revision_no") or 0)
+    scenario = scenario_store.scenario_of_anchor(doc)
+    return revision + int((scenario or {}).get("change_seq") or 0)
+
+
+def decided_round(doc: Optional[dict], review_run_id: Optional[str]) -> Optional[int]:
+    """The review round a review run's loop ended ``doc`` in, read from the verdict rows the run registered rather
+    than from the document as it is now.
+
+    A test card's scenario anchor: its loop stops on a verdict (a test card's spent count stops on the issues of its
+    last review, never after an unreviewed rework), so the decided round is the one that verdict row was registered
+    under -- the newest round (``revision_no``, :func:`round_revision`) the run registered for the anchor. A scenario
+    change after that verdict is a later round no review answered, never the decided one. None when the run
+    registered no verdict for the anchor: there is no reviewed round to pin, and the caller refuses.
+
+    Every other document: its plain revision (:func:`round_revision`). A work card's loop may stop after the rework
+    that spent its count without reviewing it, and that revision is the one the loop decided on."""
+    if scenario_store.scenario_of_anchor(doc) is None:
+        return int((doc or {}).get("revision_no") or 0)
+    if not review_run_id:
+        return None
+    row = get_store()._fetch_one(
+        "SELECT MAX(revision_no) AS round_no FROM document_reviews WHERE doc_id = ? AND review_run_id = ?",
+        [doc["doc_id"], review_run_id],
+    )
+    value = (row or {}).get("round_no")
+    return None if value is None else int(value)
 
 
 def get(review_run_id: str, doc_id: str, revision_no: int) -> Optional[dict]:

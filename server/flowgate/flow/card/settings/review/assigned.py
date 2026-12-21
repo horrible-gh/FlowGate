@@ -29,6 +29,7 @@ from flowgate.flow.card.settings import fields, repository
 from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
 from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps, auto_approval, question_reads
 from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 _log = logging.getLogger(__name__)
 store = sa.store                                   # reads raise ``AssignmentUnreadable`` (L-2 §2.14)
@@ -600,7 +601,7 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
     if (stage == sa.RESULT_REVIEW and reason == EXHAUSTED_REASON and doc.get("doc_review_status") == REVISED
             and (version is None or repository.settings_version(flow_id, key) == version)
             and (store.asked_for_revision(stage, doc_id, int(doc.get("revision_no") or 0))
-                 or run_reads.revision_reviewed(doc_id, int(doc.get("revision_no") or 0)))):
+                 or run_reads.revision_reviewed(doc_id, review_rounds.round_revision(doc)))):
         return None
     return node, cur, doc
 
@@ -608,8 +609,15 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
 def _auto_approval_matches(a: dict, doc: dict) -> bool:
     decision = review_exhaustion.decision(a["run_id"], a["node_key"], a["attempt_id"], a["stage"], a["seq"])
     if decision:
-        return decision["doc_id"] == doc["doc_id"] and decision["revision_no"] == int(doc.get("revision_no") or 0)
+        return decision["doc_id"] == doc["doc_id"] and decision["revision_no"] == int(doc.get("revision_no") or 0) \
+            and _same_round(review_exhaustion.round_of(decision), doc)
     return sa.basis_of(a) == sa.mark(doc)
+
+
+def _same_round(reviewed_round: Optional[int], doc: dict) -> bool:
+    """``doc`` is still in the review round ``reviewed_round`` (``document_review_rounds.round_revision``); None (no round
+    was recorded: a decision written before rounds were) pins nothing beyond the revision."""
+    return reviewed_round is None or int(reviewed_round) == review_rounds.round_revision(doc)
 
 
 def _passed_completion_due(ctx, row: dict) -> Optional[dict]:
@@ -652,12 +660,13 @@ def _repair_passed_completion(flow_id: str, a: dict) -> None:
         if not doc or not sa.card_lines.has_body(doc):
             return
         if doc.get("doc_review_status") not in APPROVED:
-            if a["verdict"] == sa.PASSED and not run_reads.submission_passed(doc["doc_id"]):
+            passed = run_reads.passed_round(doc["doc_id"]) if a["verdict"] == sa.PASSED else None
+            if a["verdict"] == sa.PASSED and passed is None:
                 return
             if a["verdict"] == sa.AUTO_APPROVED and not _auto_approval_matches(a, doc):
                 return
             # Explicit intent retries only the approval, under the same body/test/RBAC gates.
-            if approve_for(flow_id, a, doc, HELD, int(doc.get("revision_no") or 0)) == MOVED:
+            if approve_for(flow_id, a, doc, HELD, int(doc.get("revision_no") or 0), passed) == MOVED:
                 return
         after_approved(flow_id, a, _doc(doc["doc_id"]), HELD, jobs)
     _run_jobs(jobs)
@@ -803,7 +812,7 @@ def command_review_due(flow_id: str, run_id: str, row: Optional[dict]) -> Option
     revision = int(doc.get("revision_no") or 0)
     if store.asked_for_revision(sa.RESULT_REVIEW, doc["doc_id"], revision):
         return None                             # this revision's review was asked already (any attempt, any seq)
-    if run_reads.revision_reviewed(doc["doc_id"], revision):
+    if run_reads.revision_reviewed(doc["doc_id"], review_rounds.round_revision(doc)):
         return None                             # a review row answers this revision already (any verdict)
     if review_stage.ai_working(flow_id, key, doc["doc_id"]):
         return None
@@ -989,10 +998,12 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
     if loop.get("run_id") and question_wait.open_questions(flow_id, loop["run_id"]) != []:
         return                                              # its answers come first
     stop = loop.get("stop_reason")
-    if stop == PASSED_STOP and not sa.needs_new_submission(a, doc) and doc and run_reads.submission_passed(doc["doc_id"]):
+    # the round of the pass row itself (``run_reads.passed_round``), handed to the approval as it was read here
+    passed = run_reads.passed_round(doc["doc_id"]) if stop == PASSED_STOP and doc else None
+    if stop == PASSED_STOP and not sa.needs_new_submission(a, doc) and passed is not None:
         reviewed = int(doc.get("revision_no") or 0)        # the revision the pass answered (K-6, L-2 §2.8.4)
         if _claim(flow_id, a, sa.PASSED):
-            if approve_for(flow_id, a, doc, mode, reviewed) == MOVED:
+            if approve_for(flow_id, a, doc, mode, reviewed, passed) == MOVED:
                 take_over_submission(flow_id, a, mode, jobs)    # a newer submission: its own review, no approval
                 return
             after_approved(flow_id, a, _doc(doc["doc_id"]), mode, jobs)
@@ -1030,14 +1041,22 @@ def _approve_exhausted(flow_id, a, loop, doc, mode, jobs):
 MOVED = "submission_moved"                         # the reviewed submission is no longer the document's current one
 
 
-def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed: Optional[int] = None):
+def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed: Optional[int] = None,
+                reviewed_round: Optional[int] = None):
     """The system's automatic approval of the reviewed document (result: ``auto_approval.approve`` AUTOMATION; instruction:
     ``review_stage.approve_instruction``), under ``hold_of(mode)``; a refusal is its B-1 (this submission's mark).
 
     K-6 / L-2 §2.8.4: only the reviewed submission is approved. ``reviewed`` (the revision the verdict answered; the
     assignment's basis when None) is judged again under the hold and handed to the approval as its expected revision,
     which the approval's own transaction checks before and after its write. A document changed since (a person's
-    edit, a resubmission) is not approved: ``MOVED`` — the caller hands the newer submission to its own review."""
+    edit, a resubmission) is not approved: ``MOVED`` — the caller hands the newer submission to its own review.
+
+    The review round is pinned with the revision (``document_review_rounds.round_revision``): the round the exhaustion
+    decision recorded (``review_exhaustion.remember``: the round of the loop's last verdict row), or ``reviewed_round``,
+    the round of the pass row the caller read (``run_reads.passed_round``). It is never read again from the document
+    here: a test card's scenario anchor keeps its revision while its scenario changes, so a scenario changed after the
+    verdict was read is ``MOVED`` too. Without either (an approval on the assignment's basis alone) only the revision
+    is pinned. Every other document's round is its revision: nothing more is pinned."""
     from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415
 
     if not doc:
@@ -1054,6 +1073,7 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
         if exhaustion["doc_id"] != doc["doc_id"]:
             return MOVED
         reviewed = exhaustion["revision_no"]
+        reviewed_round = review_exhaustion.round_of(exhaustion)
     expected = int(reviewed if reviewed is not None else basis.get("revision_no", doc.get("revision_no") or 0))
     with hold_of(mode, flow_id, a["run_id"], a["node_key"], a["attempt_id"],
                  "instruction_approval" if a["stage"] == sa.INSTRUCTION_REVIEW else "result_approval") as owned:
@@ -1067,7 +1087,7 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
         # (T-1): a result approved before (T the earlier implementation A-4, a report taken already approved) is no
         # node completion by itself — this attempt's pass completes it — and is judged as any other result first: the
         # reviewed revision must still be the document's and the submission the one the assignment reviewed.
-        if int(current.get("revision_no") or 0) != expected \
+        if int(current.get("revision_no") or 0) != expected or not _same_round(reviewed_round, current) \
                 or (a.get("author") != sa.AI and sa.needs_new_submission(a, current)):
             return MOVED
         submission = sa.mark(current)
@@ -1079,7 +1099,7 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
             # requested_by is the run's started_by and its author kind the assignment's (L-2: ``author``).
             done = auto_approval.approve(flow_id, current["doc_id"], issuer, auto_approval.AUTOMATION, node_key=a["node_key"],
                                   attempt_id=a["attempt_id"], mark=submission, expected_revision=expected,
-                                  author=a.get("author"))
+                                  author=a.get("author"), expected_round=reviewed_round)
         if done is True and exhaustion:
             review_exhaustion.approved(flow_id, a["run_id"], exhaustion)
         return MOVED if done == auto_approval.REVISION_MOVED else done
@@ -1221,11 +1241,14 @@ def after_verdict(flow_id: str, a: dict, mode: str, jobs: list) -> None:
     doc = _doc(review_target(a, row))
     verdict = a.get("verdict")
     if verdict in (sa.PASSED, sa.AUTO_APPROVED) and doc and not sa.needs_new_submission(a, doc):
-        if doc.get("doc_review_status") not in APPROVED and (verdict == sa.AUTO_APPROVED or run_reads.submission_passed(
-                doc["doc_id"])) and intervention.retry_due(approval_wait_reasons_for(
+        passed = None
+        if doc.get("doc_review_status") not in APPROVED and verdict == sa.PASSED:
+            passed = run_reads.passed_round(doc["doc_id"])
+        if doc.get("doc_review_status") not in APPROVED and (verdict == sa.AUTO_APPROVED or passed is not None) \
+                and intervention.retry_due(approval_wait_reasons_for(
                     a["run_id"], a["node_key"], a["attempt_id"], sa.mark(doc), _b1_stage(a))):
             reviewed = None if verdict == sa.AUTO_APPROVED else int(doc.get("revision_no") or 0)
-            if approve_for(flow_id, a, doc, mode, reviewed) == MOVED:
+            if approve_for(flow_id, a, doc, mode, reviewed, passed) == MOVED:
                 take_over_submission(flow_id, a, mode, jobs)
                 return
         after_approved(flow_id, a, _doc(doc["doc_id"]), mode, jobs)

@@ -21,6 +21,7 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.card.settings.runtime.run_reads import OPEN_NODE_STATUS, _module_of, active_attempt_id, active_run
 from flowgate.flow.card.settings.runtime.run_steps import document_row, isolated
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 __all__ = ["default_reviewer", "last_rejection", "start_review_loop", "approve", "AUTOMATION",
            "AUTOMATION_APPROVE_PERMISSIONS", "record_approval_wait", "record_approval_authority", "approval_waits",
@@ -171,10 +172,12 @@ def _answer_unanswered_issues(doc_id: str, revision: int, issuer: str) -> bool:
     except Exception:  # noqa: BLE001 — no review read: the loop reviews the document
         _log.warning("card review: latest review of %s unreadable", doc_id, exc_info=True)
         return False
-    if (not latest or str(latest.get("verdict") or "").lower() != "issues"
-            or int(latest.get("revision_no") or 0) != int(revision)):
-        return False
     doc = document_row(doc_id) or {}
+    # a review row records its round revision (``document_review_rounds.round_revision``), the revision for any document
+    # but a test card's scenario anchor
+    if (not latest or str(latest.get("verdict") or "").lower() != "issues"
+            or int(latest.get("revision_no") or 0) != review_rounds.round_revision({**doc, "revision_no": revision})):
+        return False
     try:
         from flowgate.flow.graph.engine.nodes.ai_node_starter import api_base_url  # noqa: PLC0415
         base_url = api_base_url()
@@ -314,7 +317,8 @@ def completion_cause(verdict: Optional[dict], author: Optional[str], automation:
 
 def approve(flow_id: str, doc_id: str, actor_user_id: str, authority: Optional[str] = None, *,
             node_key: Optional[str] = None, attempt_id: Optional[str] = None, mark: Optional[dict] = None,
-            expected_revision: Optional[int] = None, cause: Optional[str] = None, author: Optional[str] = None):
+            expected_revision: Optional[int] = None, cause: Optional[str] = None, author: Optional[str] = None,
+            expected_round: Optional[int] = None):
     """The automatic completion of the node whose result in review is ``doc_id``: the v0.2
     completion record (``flowgate.flow.card.completion``) — the only source of the node's done — written with the document's
     status display (``approved``, by the system) in one transaction, then applied in the Flow guard (the node done, its
@@ -349,6 +353,10 @@ def approve(flow_id: str, doc_id: str, actor_user_id: str, authority: Optional[s
       the completion write checks it in its own transaction before and after the write (``pinned``; a TS's in its
       effect's transaction, a TR2's in its apply). A document whose revision moved meanwhile is not completed and
       nothing is recorded: ``REVISION_MOVED`` (the caller hands the newer submission to its own review).
+    - Review round: ``expected_round`` (``document_review_rounds.round_revision``: the revision plus the change number
+      of the test card scenario the document anchors) is pinned the same way, before and in the write's transaction. A
+      scenario anchor keeps its revision while its scenario changes, so a scenario changed since the reviewed round is
+      ``REVISION_MOVED``. None pins the revision alone. The passing review is the latest one of the current round.
     """
     from flowgate.workspace.document.repository import documents as db_documents  # noqa: PLC0415
     from flowgate.account.identity.repository import users as db_users  # noqa: PLC0415
@@ -377,6 +385,11 @@ def approve(flow_id: str, doc_id: str, actor_user_id: str, authority: Optional[s
         _log.info("card approval not made flow=%s doc=%s: revision %s moved to %s", flow_id, doc_id,
                   expected_revision, revision)
         return REVISION_MOVED
+    round_revision = review_rounds.round_revision(doc)
+    if expected_round is not None and int(expected_round) != round_revision:
+        _log.info("card approval not made flow=%s doc=%s: review round %s moved to %s", flow_id, doc_id,
+                  expected_round, round_revision)
+        return REVISION_MOVED
     own_effect = own_effects.has_effect(doc)
     found = completion.target_of(flow_id, doc_id, node_key)
     if found is None:
@@ -398,7 +411,7 @@ def approve(flow_id: str, doc_id: str, actor_user_id: str, authority: Optional[s
         _log.warning("card completion refused flow=%s doc=%s", flow_id, doc_id, exc_info=True)
         record_approval_wait(flow_id, found["node_key"], doc_id, APPROVAL_REFUSED, attempt_id=attempt_id, mark=mark)
         return False
-    verdict = completion.passing_verdict(doc_id, revision)
+    verdict = completion.passing_verdict(doc_id, round_revision)
     cause = cause or completion_cause(verdict, author, automation)
     writer = completion_records.submission_author(doc) if cause == completion.HUMAN_SUBMITTED else None
     actor_kind, actor_id = completion.actor_of(cause, verdict, writer)
@@ -420,7 +433,7 @@ def approve(flow_id: str, doc_id: str, actor_user_id: str, authority: Optional[s
         if own_effect:
             own_effects.run(doc, flow_id=flow_id, issuer=actor_user_id, permissions=permissions, revision=revision,
                             write=write)
-        rec = pinned(doc_id, revision, write)   # the effect's record read back, or written now (a lost one: recovery)
+        rec = pinned(doc_id, revision, write, expected_round)   # the effect's record read back, or written now
     except (RevisionMoved, own_effects.EffectRevisionMoved):
         _log.info("card completion not made flow=%s doc=%s: revision %s moved", flow_id, doc_id, revision)
         return REVISION_MOVED
@@ -542,22 +555,25 @@ class RevisionMoved(RuntimeError):
     """``pinned``: the document's revision is not the expected one (its transaction is rolled back)."""
 
 
-def pinned(doc_id: str, revision: int, write):
+def pinned(doc_id: str, revision: int, write, round_revision: Optional[int] = None):
     """(K-6, L-2): ``write`` (an approval's transition) in one transaction with the
     document's revision checked before and after it — an edit committed before the write's end rolls the write back
     (``RevisionMoved``); one committed after it is a later edit of an approved document. The TR2 approval checks its
-    own ``expected_revision``."""
+    own ``expected_revision``. ``round_revision`` (``document_review_rounds.round_revision``) is checked the same way
+    when given: a change of the scenario the document anchors moves it."""
     store = get_store()
 
-    def current() -> Optional[int]:
+    def moved() -> bool:
         row = store._fetch_one("SELECT revision_no FROM documents WHERE doc_id = ?", [doc_id])
-        return int(row["revision_no"] or 0) if row else None
+        if row is None or int(row["revision_no"] or 0) != int(revision):
+            return True
+        return round_revision is not None and review_rounds.round_revision(document_row(doc_id)) != int(round_revision)
 
     with store.transaction():
-        if current() != int(revision):
+        if moved():
             raise RevisionMoved(doc_id)
         result = write()
-        if current() != int(revision):
+        if moved():
             raise RevisionMoved(doc_id)
         return result
 

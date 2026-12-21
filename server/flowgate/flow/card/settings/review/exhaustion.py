@@ -10,6 +10,7 @@ import logging
 
 from flowgate.flow.card.settings import fields, repository
 from flowgate.flow.card.settings.runtime import flow_access, run_steps
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 _log = logging.getLogger(__name__)
 
@@ -50,17 +51,35 @@ def decision(run_id, key, attempt_id, stage, seq=None, loop_id=None):
                  and (loop_id is None or r.get("loop_id") == loop_id)), None)
 
 
+# The round recorded when the loop registered no verdict for a scenario anchor: no document is ever in it (a round is
+# at least its revision), so the approval pinned to it is refused rather than made on a round no review judged.
+NO_VERDICT_ROUND = -1
+
+
 def remember(run_id, key, attempt_id, stage, loop, doc, seq=None):
-    """Caller holds the Flow guard. Never retarget a recorded decision to a newer revision."""
+    """Caller holds the Flow guard. Never retarget a recorded decision to a newer revision.
+
+    ``revision_no`` is the document's revision (the one the next cards are told); ``round_revision_no`` the review
+    round the loop ended in (``document_review_rounds.decided_round``), which the approval pins as well. For a
+    scenario anchor that is the round its last verdict row was registered under, not the scenario as it is when the
+    decision is stored: a scenario changed after the last issues is a later round, and its approval is refused."""
     old = decision(run_id, key, attempt_id, stage, seq, loop.get("run_id"))
     if old:
         return old
+    decided = review_rounds.decided_round(doc, loop.get("run_id"))
     data = {"node_key": key, "attempt_id": attempt_id, "stage": stage, "seq": seq,
             "loop_id": loop.get("run_id"), "doc_id": doc["doc_id"],
             "revision_no": int(doc.get("revision_no") or 0),
+            "round_revision_no": NO_VERDICT_ROUND if decided is None else decided,
             "review_count": loop.get("review_count"), "stop_reason": EXHAUSTED}
     run_steps.append_run_event(run_id, DECIDED, EXHAUSTED, data)
     return data
+
+
+def round_of(data):
+    """The review round a decision was made in; None for a decision recorded without one (its revision alone)."""
+    value = (data or {}).get("round_revision_no")
+    return None if value is None else int(value)
 
 
 def approved(flow_id, run_id, data):
