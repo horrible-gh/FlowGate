@@ -99,11 +99,19 @@ def _read_group_review_count(flow_id, node_key, creator_id=None):
 
 def copy_review_count(flow_id, node_key, kind, actor, own_review, nearest):
     """Store the creator's own default review count, else the group's, on a just-created card, inside its Flow guard.
+    A test card stores the creator's own test review count, else ``fields.DEFAULT_TEST_REVIEW_COUNT``.
     True when written."""
     if fields.field_of(kind, REVIEW_COUNT) is None or not repository.available():
         return False
     if repository.stored(flow_id, node_key, REVIEW_COUNT) is not repository.ABSENT:
         return False                     # the stored value (0 included) or an unreadable row stays as it is
+    if kind == fields.TEST:
+        # a test card: the creator's own test review count, else the system's; never the role group's
+        mine = own_review(actor, fields.TEST_REVIEW_DEFAULT_NAME)
+        count = nearest(fields.DEFAULT_TEST_REVIEW_COUNT if mine is None else mine, card_review_count_choices())
+        repository.put(flow_id, node_key, REVIEW_COUNT, count, actor)
+        log.info("TEST_REVIEW_COUNT_COPIED flow_id=%s node_key=%s value=%s saved=%s", flow_id, node_key, count, mine)
+        return True
     mine = own_review(actor)
     if mine is not None:
         count = nearest(mine, card_review_count_choices())

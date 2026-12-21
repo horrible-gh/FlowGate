@@ -54,6 +54,25 @@ def _answer_rework_only(run: dict) -> bool:
         return False
 
 
+def _count_exhausted(common: dict, limit: int, rounds_counted: int, rounds_used: int) -> dict:
+    """The loop stopped on its spent review count."""
+    detail = f"review count {limit} exhausted"
+    if rounds_counted != rounds_used:
+        detail += f" ({rounds_used - rounds_counted} question-caused review(s) not counted)"
+    return {**common, "current_stage": "stopped", "stop_reason": "review_count_exhausted", "stop_detail": detail}
+
+
+def _test_cycle_count_spent(bundle: dict, current: list[dict]) -> bool:
+    """A test card's loop (``test_card_cycle``) whose counted reviews reached a finite review count. Its last review's
+    issues spend the count (``review_count_exhausted``, then ``after_review_exhausted``) even when they repeat the
+    previous round's findings, so the stall stop below never takes that review over."""
+    if not bundle.get("test_card_cycle"):
+        return False
+    limit = resolve_round_limit(int(bundle["review_count"]))
+    counted = _document_loop_counted_rounds(current, bundle.get("count_excluded_review_ids"))
+    return limit != REVIEW_ROUNDS_NO_LIMIT and counted >= limit
+
+
 def resolve_document_review_loop_gate(bundle: dict) -> dict:
     """Return the next persisted stage, or a terminal stopped state."""
     now = bundle.get("now")
@@ -78,6 +97,7 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
         and (_loop_finding_count(current[0]) or 0) > 0
         and (_loop_finding_count(current[1]) or 0) > 0
         and oracle.review_finding_digest(current[0]) == oracle.review_finding_digest(current[1])
+        and not (latest.get("verdict") == "issues" and _test_cycle_count_spent(bundle, current))
     ):
         return {
             **common, "current_stage": "stopped",
@@ -139,17 +159,19 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
         # writer reworked with the answers (its revision moved or not); the card approves next, no review round runs
         return {**common, "current_stage": "stopped", "stop_reason": "review_passed",
                 "stop_detail": ANSWER_REWORK_DONE_DETAIL}
+    # A test card's loop (``test_card_cycle``: it reviews a scenario anchor) cycles work -> review: every succeeded
+    # rework is reviewed, and the spent count is judged when a review returns issues (below). A work card's loop
+    # stops after the rework that spent its count, without reviewing that rework.
+    test_cycle = bool(bundle.get("test_card_cycle"))
+    count_spent = limit != REVIEW_ROUNDS_NO_LIMIT and rounds_counted >= limit
     if (
         bundle.get("last_hop_kind") == REWORK_HOP_KIND
         and bundle.get("last_hop_outcome") == "succeeded"
         and (bundle.get("scenario_reworked")
              or int(doc.get("revision_no") or 0) > int(history_latest.get("revision_no") or bundle.get("baseline_revision_no") or 0))
     ):
-        if limit != REVIEW_ROUNDS_NO_LIMIT and rounds_counted >= limit:
-            detail = f"review count {limit} exhausted"
-            if rounds_counted != rounds_used:
-                detail += f" ({rounds_used - rounds_counted} question-caused review(s) not counted)"
-            return {**common, "current_stage": "stopped", "stop_reason": "review_count_exhausted", "stop_detail": detail}
+        if count_spent and not test_cycle:
+            return _count_exhausted(common, limit, rounds_counted, rounds_used)
         return {**common, "current_stage": REVIEW_HOP_KIND, "attempts_used": 0}
     if rounds_used == 0:
         if (bundle.get("starts_with_rework") and doc.get("doc_review_status") != "rejected"
@@ -167,6 +189,8 @@ def resolve_document_review_loop_gate(bundle: dict) -> dict:
             # revises and submits again, which starts a loop of its own.
             return {**common, "current_stage": "stopped", "stop_reason": AUTHOR_REVISION_STOP_REASON,
                     "stop_detail": AUTHOR_REVISION_STOP_DETAIL}
+        if test_cycle and count_spent:
+            return _count_exhausted(common, limit, rounds_counted, rounds_used)
         return {**common, "current_stage": REWORK_HOP_KIND, "round_no": rounds_used + 1, "attempts_used": 0}
     if int(doc.get("revision_no") or 0) > int(history_latest.get("revision_no") or bundle.get("baseline_revision_no") or 0):
         return {**common, "current_stage": REVIEW_HOP_KIND, "round_no": rounds_used + 1, "attempts_used": 0}

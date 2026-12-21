@@ -46,7 +46,7 @@
       }
     },
     "settings": {
-      "review_count": "Review count. When the review AI sends the scenario back with remarks on cases, the execution AI fixes or removes those cases and the review runs again. When it is spent, the card is approved and the next card goes on",
+      "review_count": "Review count. A test card cycles work → review. When the review AI sends the scenario back with remarks on cases, the execution AI fixes or removes those cases and the review runs again. When the last review also has remarks, the card follows its \"When reviews run out\" setting (default: stop without passing)",
       "restart": "How many times the self-check may return the work to the execution AI (-1 = no limit). A return spends no review count",
       "time_limit_sec": "The time limit of one whole execution AI request",
       "verify_run_sec": "The time limit of one case run (when the case has no timeout_sec)"

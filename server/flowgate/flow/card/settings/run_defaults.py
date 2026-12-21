@@ -26,13 +26,17 @@ RUN_COUNTS = ("verify_max_runs",)                       # 1 or more, presets ``f
 RESTART = "restart"                                     # one of the user's own repeat choices
 # Review count: a repeat choice like restart; its system value is the creator's role group's; never applied to cards.
 REVIEW = "review_count"
+# A new test card's review count: a repeat choice like ``review_count``, copied at creation only; its system value is
+# ``fields.DEFAULT_TEST_REVIEW_COUNT``, never the role group's.
+REVIEW_TEST = fields.TEST_REVIEW_DEFAULT_NAME
+REVIEWS = (REVIEW, REVIEW_TEST)
 # What follows an exhausted review count on a new work / test card (F198): a choice, copied at creation like the
 # counts (``card_init.copy_run_times``) and never applied to existing cards. The system's is the card kind's default.
 EXHAUSTED = tuple(fields.EXHAUSTED_DEFAULT_NAME.values())
 EXHAUSTED_SYSTEM = {name: fields.after_exhausted_default(kind) for kind, name in fields.EXHAUSTED_DEFAULT_NAME.items()}
 EXHAUSTED_CHOICES = {name: tuple(fields.field_of(kind, "after_review_exhausted").choices)
                      for kind, name in fields.EXHAUSTED_DEFAULT_NAME.items()}
-EDITABLE = NAMES + (REVIEW,) + EXHAUSTED
+EDITABLE = NAMES + REVIEWS + EXHAUSTED
 COUNT_MAX = 2 ** 31 - 1                                 # the INTEGER column (237) on all three DBs
 
 
@@ -67,14 +71,15 @@ def own(user_id: Optional[str]) -> dict:
     return _checked(saved, EDITABLE)
 
 
-def own_review_in_guard(user_id: Optional[str]) -> Optional[int]:
-    """The user's saved review count read inside a Flow guard (a failed read rolls back to a savepoint); None: none."""
+def own_review_in_guard(user_id: Optional[str], name: str = REVIEW) -> Optional[int]:
+    """The user's saved review count ``name`` (``REVIEW``, or ``REVIEW_TEST`` for a test card) read inside a Flow guard
+    (a failed read rolls back to a savepoint); None: none."""
     from flowgate.ai.roles.role_reads import isolated_read  # noqa: PLC0415
 
-    if not user_id:
+    if not user_id or name not in REVIEWS:
         return None
     try:
-        return isolated_read(lambda: _checked(_repo().get(user_id, (REVIEW,)), (REVIEW,))[REVIEW],
+        return isolated_read(lambda: _checked(_repo().get(user_id, (name,)), (name,))[name],
                              "fg_run_review_read")
     except Exception:  # noqa: BLE001 - no table / column yet: none saved
         return None
@@ -101,7 +106,7 @@ def _checked(saved: dict, names: Iterable[str] = NAMES) -> dict:
             ok = type(value) is int and low <= value <= high
         elif name in EXHAUSTED_CHOICES:
             ok = isinstance(value, str) and value in EXHAUSTED_CHOICES[name]
-        elif name in (RESTART, REVIEW):
+        elif name == RESTART or name in REVIEWS:
             ok = type(value) is int and value in _stored_restarts()
         else:
             ok = type(value) is int and fields.VERIFY_RUNS_MIN <= value <= COUNT_MAX
@@ -178,12 +183,14 @@ def system_review_count(user_id: Optional[str]) -> int:
 def payload(user_id: Optional[str]) -> dict:
     # one read: ``effective`` comes from these very ``values``, never from a second read a PATCH may have changed
     mine, restarts = own(user_id), restart_choices(user_id)
-    system = {**SYSTEM, REVIEW: system_review_count(user_id), **EXHAUSTED_SYSTEM}
-    review = system[REVIEW] if mine[REVIEW] is None else nearest(mine[REVIEW], restarts)
-    return {"values": mine, "system": system, "effective": {**merged(mine, restarts), REVIEW: review},
+    system = {**SYSTEM, REVIEW: system_review_count(user_id), REVIEW_TEST: fields.DEFAULT_TEST_REVIEW_COUNT,
+              **EXHAUSTED_SYSTEM}
+    reviews = {name: system[name] if mine[name] is None else nearest(mine[name], restarts) for name in REVIEWS}
+    return {"values": mine, "system": system, "effective": {**merged(mine, restarts), **reviews},
             "ranges": {name: list(RANGES[name]) for name in RANGES},
             "choices": {**{name: list(fields.VERIFY_RUN_CHOICES) for name in RUN_COUNTS}, RESTART: list(restarts),
-                        REVIEW: list(restarts), **{name: list(EXHAUSTED_CHOICES[name]) for name in EXHAUSTED}}}
+                        **{name: list(restarts) for name in REVIEWS},
+                        **{name: list(EXHAUSTED_CHOICES[name]) for name in EXHAUSTED}}}
 
 
 def patch(user_id: str, body: Any) -> dict:
@@ -200,11 +207,12 @@ def patch(user_id: str, body: Any) -> dict:
     errors += [{"field": key, "reason": "not_a_choice"} for key in EXHAUSTED
                if isinstance(body.get(key), str) and body[key] not in EXHAUSTED_CHOICES[key]]
     if not errors:
-        restarts = restart_choices(user_id) if any(body.get(k) is not None for k in (RESTART, REVIEW)) else ()
+        repeats = (RESTART,) + REVIEWS
+        restarts = restart_choices(user_id) if any(body.get(k) is not None for k in repeats) else ()
         errors += [{"field": key, "reason": "not_a_choice"} for key in EDITABLE if body.get(key) is not None and (
             (key in RANGES and not RANGES[key][0] <= body[key] <= RANGES[key][1])
             or (key in RUN_COUNTS and not fields.VERIFY_RUNS_MIN <= body[key] <= COUNT_MAX)
-            or (key in (RESTART, REVIEW) and body[key] not in restarts))]
+            or (key in repeats and body[key] not in restarts))]
     if errors:
         raise InvalidDefault(errors)
     _repo().patch(user_id, {name: body[name] for name in EDITABLE if name in body})

@@ -173,11 +173,15 @@ _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continu
 _AFTER_EXHAUSTED_TEST = Field(_AFTER_EXHAUSTED.name, CHOICE, "stop", _AFTER_EXHAUSTED.choices)
 # The creator's own default (``run_defaults``) a new card of the kind copies into ``after_review_exhausted``.
 EXHAUSTED_DEFAULT_NAME = {RUN: "after_review_exhausted_run", TEST: "after_review_exhausted_test"}
+# The creator's own review count default (``run_defaults``) a new test card copies into ``review_count``; none saved:
+# ``DEFAULT_TEST_REVIEW_COUNT``. A work card copies ``review_count`` (else its role group's).
+TEST_REVIEW_DEFAULT_NAME = "review_count_test"
+DEFAULT_TEST_REVIEW_COUNT = 2
 # (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = 10 runs and
 # the runner's default time (``verify_limits.resolve_verify_limits``, a card made before the copy); the system default is 300 seconds.
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
 DEFAULT_VERIFY_RUN_SEC = 300
-DEFAULT_AI_JUDGE_RUN_SEC = 300
+DEFAULT_AI_JUDGE_RUN_SEC = 600
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
 # A test card's code run time (``auto_case_timeout_sec``, the ⚙ "Code run time"): the limit of a ``check: code``
 # case the server runs when the case has no ``timeout_sec`` of its own (a case's own value wins). A new card copies its

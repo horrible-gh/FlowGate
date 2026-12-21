@@ -4,7 +4,8 @@ from flowgate.infra.db.connection import get_store, now_iso
 
 TABLE = "user_card_run_defaults"
 TIME_COLUMNS = ("time_limit_sec", "verify_run_sec", "ai_judge_run_sec", "code_case_timeout_sec")
-COUNT_COLUMNS = ("verify_max_runs", "restart", "review_count")      # migration 237; review_count 238
+# migration 237; review_count 238; review_count_test 246 (a new test card's review count)
+COUNT_COLUMNS = ("verify_max_runs", "restart", "review_count", "review_count_test")
 # migration 242: what follows an exhausted review count on a new work / test card ('continue' | 'stop')
 CHOICE_COLUMNS = ("after_review_exhausted_run", "after_review_exhausted_test")
 COLUMNS = TIME_COLUMNS + COUNT_COLUMNS + CHOICE_COLUMNS

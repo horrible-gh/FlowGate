@@ -11,12 +11,13 @@ def test_new_user_sees_the_system_defaults(client):
 
     assert response.status_code == 200, response.text
     body = response.json()
-    expected = {"time_limit_sec": 14400, "verify_run_sec": 300, "ai_judge_run_sec": 300,
+    expected = {"time_limit_sec": 14400, "verify_run_sec": 300, "ai_judge_run_sec": 600,
                 "code_case_timeout_sec": 120, "verify_max_runs": 10, "restart": 3, "review_count": 0,
+                "review_count_test": 2,
                 "after_review_exhausted_run": "continue", "after_review_exhausted_test": "stop"}
     assert body["values"] == {name: None for name in expected}
     assert body["effective"] == body["system"] == expected
-    assert body["choices"]["review_count"] == body["choices"]["restart"]
+    assert body["choices"]["review_count"] == body["choices"]["review_count_test"] == body["choices"]["restart"]
     assert body["choices"]["after_review_exhausted_run"] == body["choices"]["after_review_exhausted_test"] == [
         "continue", "stop"]
     assert "review_count" not in body
@@ -32,7 +33,7 @@ def test_patch_changes_only_the_given_fields(client):
     assert read.json()["values"]["time_limit_sec"] == 3600
     assert read.json()["values"]["verify_run_sec"] is None
     assert read.json()["effective"] == {**run_defaults.SYSTEM, **run_defaults.EXHAUSTED_SYSTEM, "review_count": 0,
-                                        "time_limit_sec": 3600}
+                                        "review_count_test": 2, "time_limit_sec": 3600}
 
 
 @pytest.mark.parametrize("count", [-1, 0, 2])
@@ -67,6 +68,40 @@ def test_review_count_is_copied_at_creation_and_excluded_from_bulk_apply(client,
         {"field": "fields", "reason": "not_default_names", "names": list(run_defaults.NAMES)},
     ]
     assert client.get(path).json()["fields"]["review_count"]["value"] == 2
+
+
+def test_test_review_count_is_saved_and_cleared_on_its_own(client):
+    path = "/api/v1/me/card-run-defaults"
+    saved = client.patch(path, json={"review_count_test": 1, "review_count": 0})
+
+    assert saved.status_code == 200, saved.text
+    reread = client.get(path).json()
+    assert reread["values"]["review_count_test"] == reread["effective"]["review_count_test"] == 1
+    assert reread["system"]["review_count_test"] == 2
+    cleared = client.patch(path, json={"review_count_test": None}).json()
+    assert cleared["values"]["review_count_test"] is None
+    assert cleared["effective"]["review_count_test"] == 2
+    assert cleared["values"]["review_count"] == 0
+
+
+def _test_card(alias: str) -> dict:
+    return {"alias": alias, "node_type": "document", "doc_type": "TS", "label": f"Test {alias}"}
+
+
+def test_a_new_test_card_copies_the_test_review_count_and_a_work_card_its_own(client, card_flow, admin_user):
+    defaults = "/api/v1/me/card-run-defaults"
+    path = f"/api/v1/flows/{card_flow['group_id']}/nodes"
+    first = flow_graph.save_draft(card_flow, admin_user, [_test_card("first")])["keys"]["first"]
+    copied = client.get(f"{path}/{first}/settings").json()["fields"]["review_count"]
+    assert (copied["value"], copied["stored"]) == (2, True)                  # none saved: the system's 2
+
+    assert client.patch(defaults, json={"review_count_test": 1, "review_count": 0}).status_code == 200
+    keys = flow_graph.save_draft(card_flow, admin_user, [flow_graph.kept(_test_card("first"), first),
+                                                         _test_card("second"), flow_graph.card("work")])["keys"]
+
+    assert client.get(f"{path}/{keys['second']}/settings").json()["fields"]["review_count"]["value"] == 1
+    assert client.get(f"{path}/{keys['work']}/settings").json()["fields"]["review_count"]["value"] == 0
+    assert client.get(f"{path}/{first}/settings").json()["fields"]["review_count"]["value"] == 2   # kept
 
 
 def test_explicit_zero_overrides_the_role_group_until_cleared(client, card_flow, admin_user):
@@ -235,6 +270,8 @@ def test_defaults_are_per_user(client, api_client, store):
     ({"time_limit_sec": "1h"}, {"field": "time_limit_sec", "reason": "not_an_integer"}),
     ({"time_limit_sec": True}, {"field": "time_limit_sec", "reason": "not_an_integer"}),
     ({"review_count": 999}, {"field": "review_count", "reason": "not_a_choice"}),
+    ({"review_count_test": 999}, {"field": "review_count_test", "reason": "not_a_choice"}),
+    ({"review_count_test": "2"}, {"field": "review_count_test", "reason": "not_an_integer"}),
     ({"ai_judge_runs": 5}, {"field": "ai_judge_runs", "reason": "unknown_field"}),
     ({"timeout": 5}, {"field": "timeout", "reason": "unknown_field"}),
     ([1], {"field": "body", "reason": "not_an_object"}),

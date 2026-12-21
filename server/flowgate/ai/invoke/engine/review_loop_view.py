@@ -268,6 +268,14 @@ def scenario_reworked(doc: Optional[dict]) -> Optional[bool]:
     return bool(marks) and int(scenario["change_seq"]) > int(marks[-1])
 
 
+def scenario_anchor(doc: Optional[dict]) -> bool:
+    """``doc`` is a test card's scenario anchor: its loop runs the test card cycle (``review_loop_gate``,
+    ``test_card_cycle``: every succeeded rework is reviewed)."""
+    from flowgate.delivery.verify.repository import scenario_store
+
+    return scenario_store.scenario_of_anchor(doc) is not None
+
+
 def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> bool:
     """Verify the just-finished hop, never progress left by an earlier round."""
     kind = bundle.get("last_hop_kind")
