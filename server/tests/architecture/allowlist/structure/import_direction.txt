@@ -108,7 +108,7 @@ workspace/document -> ai/invoke	25
 workspace/document -> ai/prompt	2
 workspace/document -> ai/source	12
 workspace/document -> flow/card	13
-workspace/document -> flow/graph	70
+workspace/document -> flow/graph	69
 workspace/document -> flow/workflow	46
 workspace/document -> flow/workplan	9
 workspace/document -> interaction/chat	2

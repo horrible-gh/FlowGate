@@ -10,10 +10,9 @@ sqloader rule: no inline SQL. Go through queries.json + the db module.
 """
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
-from typing import Any, Optional, Union
+from typing import Any, Optional
 
 from fastapi import HTTPException
 
@@ -21,31 +20,50 @@ from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.workspace.question.repository import question_items as db_question_items
 from flowgate.workspace.question.repository import answers as db_answers
-from flowgate.account.identity.repository import users as db_users
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.infra.db.connection import get_store
 from flowgate.infra.events.event_types import EventType
 from flowgate.infra.events.publisher import FlowEvent, publish_event_threadsafe
-
-# Reserved system user (DB0006 §4.1 seed). Used as the container created_by for paths
-# with no human subject (AI registration / artifact-accompanied) to satisfy the
-# created_by FK and NOT NULL constraints.
-AI_SYSTEM_USER = "u-system"
+from flowgate.workspace.question.q_common import (  # noqa: F401 - re-exported
+    AI_SYSTEM_USER,
+    MAX_OPTION_LABEL,
+    MAX_OPTIONS,
+    MAX_SELECTED,
+    OPTION_REQUIREMENTS,
+    QuestionInput,
+    _assign_option_ids,
+    _dump_json,
+    _normalize_questions,
+    _option_entries,
+    _parse_options,
+    _validate_options,
+)
+from flowgate.workspace.question.q_responders import (  # noqa: F401 - re-exported
+    RESPONDER_ERROR_USER_DECISION,
+    _RESPONDER_MESSAGE_MAX,
+    _announce_responder_state,
+    _clip_message,
+    _notify_responder_state,
+    escalate_to_user,
+    is_question_responder_run,
+    mark_responder_failed,
+    startup_recover_question_responders,
+)
+from flowgate.workspace.question.q_lookup import (  # noqa: F401 - re-exported
+    _answer_provenance_view,
+    _attach_author_names,
+    _parse_selected_options,
+    _provider_view,
+    _responder_view,
+    get_answers_for_document,
+    get_qa_detail,
+    list_open_items,
+    open_item_snapshot,
+    project_open_items,
+    qa_bundle_by_doc,
+)
 
 logger = logging.getLogger(__name__)
-
-QuestionInput = Union[str, dict]
-
-# ── Option limits ─────────────────────────────────────────────────────
-# question_items.options / answers.selected_options carry no DB-level CHECK — JSON
-# validation has no common syntax across the three dialects — so the
-# validation below is the ONLY enforcement of every invariant in DB0007 §5.
-MAX_OPTIONS = 10          # hard cap on options per question item (abuse guard)
-MAX_OPTION_LABEL = 200    # max label length (after strip); long proposals go in the question body
-# what an option may require before the asking card goes on when an answer selects it
-# (``flowgate.flow.card.settings.wait.action_guard``): ``new_attempt`` — the card's work cannot go on in the attempt that asked.
-OPTION_REQUIREMENTS = ("new_attempt",)
-MAX_SELECTED = 1          # v1 is single-select
 
 
 # ── SSE notifications ────────────────────────────────────────────────────────────
@@ -99,169 +117,6 @@ def _notify_q_answered(
         project=project_id,
         doc_id=doc_id,
     ))
-
-
-def _notify_responder_state(
-    audience: Optional[str],
-    doc_id: str,
-    project_id: Optional[str],
-    item_id: int,
-    *,
-    state: str,
-    error_code: Optional[str],
-    message: Optional[str],
-    run_id: Optional[str],
-) -> None:
-    """The automatic responder left this item unanswered — refresh + toast.
-
-    Carries the state so the toast can tell a technical failure from an explicit
-    hand-off, but the panel re-reads the item (`fg:qa_refresh`) for the durable truth.
-    """
-    if not audience:
-        return
-    publish_event_threadsafe(FlowEvent(
-        event_type=EventType.QNA_RESPONDER_STATE_CHANGED,
-        payload={
-            "doc_id": doc_id,
-            "project_id": project_id,
-            "item_id": item_id,
-            "state": state,
-            "error_code": error_code,
-            "message": message,
-            "run_id": run_id,
-        },
-        audience=audience,
-        project=project_id,
-        doc_id=doc_id,
-    ))
-
-
-# ── Input normalization ──────────────────────────────────────────────────────────
-
-def _option_entries(raw_options: Any) -> list[tuple[str, Optional[str]]]:
-    """Validate a query item's raw options payload → [(stripped label, requires or None)].
-
-    The request carries plain label strings; ids are always server-assigned
-    (_assign_option_ids), so the request surface never accepts one.
-    an option may also be ``{"label": ..., "requires": "new_attempt"}`` — the asking card does
-    not go on after an answer selects it until that action happened (``OPTION_REQUIREMENTS``). No other key is taken.
-    """
-    if not isinstance(raw_options, list):
-        raise HTTPException(status_code=400, detail="options must be an array of strings")
-    if len(raw_options) > MAX_OPTIONS:
-        raise HTTPException(
-            status_code=400, detail=f"options must contain at most {MAX_OPTIONS} items"
-        )
-    labels: list[str] = []
-    entries: list[tuple[str, Optional[str]]] = []
-    for item in raw_options:
-        requires: Optional[str] = None
-        if isinstance(item, dict):
-            if set(item) - {"label", "requires"} or not isinstance(item.get("label"), str):
-                raise HTTPException(
-                    status_code=400,
-                    detail='each option must be a string label or {"label", "requires"}',
-                )
-            requires = item.get("requires")
-            if requires is not None and requires not in OPTION_REQUIREMENTS:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"option requires must be one of: {', '.join(OPTION_REQUIREMENTS)}",
-                )
-            item = item["label"]
-        elif not isinstance(item, str):
-            raise HTTPException(status_code=400, detail="each option must be a string label")
-        label = item.strip()
-        if not label:
-            raise HTTPException(status_code=400, detail="option label must not be empty")
-        if len(label) > MAX_OPTION_LABEL:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"option label must be {MAX_OPTION_LABEL} characters or fewer; "
-                    "describe a long alternative in the question body instead"
-                ),
-            )
-        if label in labels:
-            raise HTTPException(status_code=400, detail=f"duplicate option label: {label}")
-        labels.append(label)
-        entries.append((label, requires))
-    return entries
-
-
-def _validate_options(raw_options: Any) -> list[str]:
-    """The stripped labels of a valid options payload (``_option_entries``)."""
-    return [label for label, _requires in _option_entries(raw_options)]
-
-
-def _assign_option_ids(labels: list[str], requires: Optional[list[Optional[str]]] = None) -> list[dict]:
-    """Labels → [{"id": "o1", "label": ...}, ...].
-
-    An id only has to be unique within its item (an answer references it in item scope),
-    and the 1-based position makes that structural. Options are immutable once registered
-    — v1 has no edit/delete API — so ids are never reassigned and selected_options keeps
-    referential integrity over time.
-    """
-    out: list[dict] = []
-    for n, label in enumerate(labels, start=1):
-        option = {"id": f"o{n}", "label": label}
-        need = requires[n - 1] if requires and n - 1 < len(requires) else None
-        if need:
-            option["requires"] = need              # only when set — other options stay byte-identical
-        out.append(option)
-    return out
-
-
-def _dump_json(value: Any) -> str:
-    """Serialize to compact JSON, keeping non-ASCII as-is so a stored label matches its
-    original text byte for byte."""
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _normalize_questions(
-    questions: list[QuestionInput],
-) -> list[tuple[Optional[str], str, list[dict]]]:
-    """[{title?, body, options?}|str, ...] → [(title, body, options), ...]. body is required.
-
-    Options are normalized HERE rather than at the call site: the tuple this returns is the
-    only thing add_questions writes, so an option normalized anywhere else would be dropped
-    silently instead of raising. A plain-string question (legacy worker payload)
-    normalizes to options=[] — byte-identical behaviour to before this extension.
-    """
-    out: list[tuple[Optional[str], str, list[dict]]] = []
-    for q in questions:
-        if isinstance(q, str):
-            title, body, raw_options = None, q, []
-        elif isinstance(q, dict):
-            title = (q.get("title") or None)
-            body = q.get("body") or ""
-            raw_options = q.get("options") or []
-        else:
-            raise HTTPException(
-                status_code=400, detail="question must be a string or {title, body, options}"
-            )
-        if not body or not body.strip():
-            raise HTTPException(status_code=400, detail="question body must not be empty")
-        entries = _option_entries(raw_options)
-        out.append((title, body, _assign_option_ids([label for label, _ in entries],
-                                                    [need for _, need in entries])))
-    return out
-
-
-def _parse_options(item: dict) -> list[dict]:
-    """Stored options JSON → [{"id", "label"}]. Unparseable →.
-
-    Unreachable on the live path (the single write gate validates before storing), but a
-    malformed row must not take down a read.
-    """
-    raw = item.get("options")
-    if not raw:
-        return []
-    try:
-        parsed = json.loads(raw) if isinstance(raw, str) else raw
-    except (TypeError, ValueError):
-        return []
-    return parsed if isinstance(parsed, list) else []
 
 
 # ── Lazy container creation (keyed by doc_id) ────────────────────────
@@ -806,465 +661,6 @@ def register_answer(
     if not after_release(lambda: ai_run_end_hooks.question_answered(answered)):
         ai_run_end_hooks.question_answered(answered)
     return result
-
-
-# ── Automatic responder outcomes ────────────────
-#
-# Three outcomes of a responder run are kept apart on purpose (the earlier implementation "failure ≠ normal answer ≠
-# human judgment needed"): an answer row (register_answer above), a TECHNICAL failure
-# (mark_responder_failed — the item stays open and can be re-dispatched from the panel),
-# and the responder's EXPLICIT hand-off to a person (escalate_to_user — nothing retries
-# it; a human answers). None of them touches the container status or the parked chain:
-# `auto_resume_answered_chain`'s open-Q gate keeps the original run parked until the LAST
-# of its own hop's items carries an answer (unrelated open items do not count).
-
-RESPONDER_ERROR_USER_DECISION = "user_decision_required"
-_RESPONDER_MESSAGE_MAX = 2000
-
-
-def _clip_message(text: Optional[str]) -> Optional[str]:
-    if not text:
-        return None
-    text = str(text).strip()
-    return text[:_RESPONDER_MESSAGE_MAX] if text else None
-
-
-def _announce_responder_state(
-    container: dict,
-    item: dict,
-    *,
-    state: str,
-    error_code: Optional[str],
-    message: Optional[str],
-    run_id: Optional[str],
-    actor_user_id: Optional[str],
-    notify_audience: Optional[str],
-) -> None:
-    """SSE refresh/toast + the durable notification-feed row. Best-effort on both."""
-    doc_id = container.get("doc_id")
-    project_id = container.get("project_id")
-    try:
-        _notify_responder_state(
-            notify_audience or container.get("pm_id") or container.get("created_by"),
-            doc_id, project_id, item["id"],
-            state=state, error_code=error_code, message=message, run_id=run_id,
-        )
-    except Exception:
-        logger.warning("responder state notice failed for %s/%s", doc_id, item.get("id"),
-                       exc_info=True)
-    try:
-        from flowgate.flow.workflow.pipeline import event_logger
-
-        doc = db_documents.get_by_id(doc_id) if doc_id else None
-        event_logger.log_question_responder_event(
-            event_type=(
-                event_logger.EVT_QNA_USER_DECISION_REQUIRED
-                if state == db_question_items.RESPONDER_USER_DECISION
-                else event_logger.EVT_QNA_RESPONDER_FAILED
-            ),
-            project_id=project_id or (doc or {}).get("project_id") or "",
-            actor_user_id=actor_user_id or container.get("created_by") or AI_SYSTEM_USER,
-            group_id=(doc or {}).get("group_id"),
-            document_id=(doc or {}).get("id"),
-            doc_id=doc_id,
-            item_id=item.get("id"),
-            item_seq=item.get("seq"),
-            run_id=run_id,
-            error_code=error_code,
-            message=message,
-            requested_provider_id=item.get("responder_requested_provider_id"),
-        )
-    except Exception:
-        logger.warning("responder state event failed for %s/%s", doc_id, item.get("id"),
-                       exc_info=True)
-
-
-def mark_responder_failed(
-    item_id: int,
-    error_code: str,
-    message: Optional[str],
-    *,
-    run_id: Optional[str] = None,
-    actor_user_id: Optional[str] = None,
-    notify_audience: Optional[str] = None,
-) -> bool:
-    """Record a TECHNICAL responder failure on the item (state 'failed').
-
-    Never flags an item that already carries an answer, and with ``run_id`` only the
-    owning run's finalization can write it (its own 'dispatched' claim). Without
-    ``run_id`` (an admission refusal: this attempt never claimed the item) it never
-    touches a 'dispatched' claim or a 'user_decision' hand-off at all -- a claim is
-    written inside the issue builder BEFORE the run is registered live, so a liveness
-    probe cannot tell a dead claim from one that is just starting (review).
-    The reads below only pick the early exits; the write itself is one CAS
-    (``fail_responder``: answer_count = 0, plus the owner's 'dispatched' claim with
-    ``run_id``, or the very state/run the caller read without it), so an answer or a new
-    claim committed after these reads is never relabelled 'failed'. Returns whether the
-    state changed (and was announced).
-    """
-    item = db_question_items.get_by_pk(item_id)
-    if item is None or int(item.get("answer_count") or 0) > 0:
-        return False
-    observed_state = item.get("responder_state")
-    if run_id is None and observed_state in (
-        db_question_items.RESPONDER_DISPATCHED, db_question_items.RESPONDER_USER_DECISION,
-    ):
-        return False
-    changed = db_question_items.fail_responder(
-        item_id, error_code, _clip_message(message), run_id=run_id,
-        observed_state=observed_state, observed_run_id=item.get("responder_run_id"),
-    )
-    if not changed:
-        return False
-    container = db_questions.get_by_pk(item["question_id"]) or {}
-    _announce_responder_state(
-        container, item,
-        state=db_question_items.RESPONDER_FAILED, error_code=error_code,
-        message=_clip_message(message), run_id=run_id or item.get("responder_run_id"),
-        actor_user_id=actor_user_id, notify_audience=notify_audience,
-    )
-    return True
-
-
-def escalate_to_user(
-    doc_id: str,
-    item_id: int,
-    reason: str,
-    *,
-    writer_ai_run_id: Optional[str],
-    actor_user_id: Optional[str] = None,
-    notify_audience: Optional[str] = None,
-    policy_item: Optional[str] = None,
-) -> dict:
-    """The assigned AI responder says a HUMAN must decide this question.
-
-    ``policy_item`` — the question policy's item that makes it a person's — is kept
-    on the item as the first line of its hand-off message (``question_turn.escalation_message``), so the Q tells why
-    (read back as ``handoff_policy_item``).
-
-    A separate signal from an answer POST: no answer row is written, answer_count stays 0,
-    the container stays 'pending' and the parked chain stays parked. Only the responder
-    run that was dispatched for this very item (``question_items.responder_run_id``) may
-    send it — a work AI's own token, a copied mention or a session cannot — and an item
-    that already has an answer cannot be escalated. Idempotent for a repeated signal
-    from the same run.
-    """
-    reason = (reason or "").strip()
-    if not reason:
-        raise HTTPException(status_code=400, detail="reason must not be empty")
-    container = db_questions.get_container_by_doc(doc_id)
-    if container is None:
-        raise HTTPException(status_code=404, detail=f"Question container for {doc_id} does not exist")
-    item = db_question_items.get_by_pk(item_id)
-    if item is None or item["question_id"] != container["id"]:
-        raise HTTPException(
-            status_code=404,
-            detail=f"question_item {item_id} does not belong to document {doc_id}",
-        )
-    if not writer_ai_run_id or item.get("responder_run_id") != writer_ai_run_id:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Only the AI responder run dispatched for this question may hand it to a "
-                "user."
-            ),
-        )
-    if int(item.get("answer_count") or 0) > 0:
-        raise HTTPException(status_code=409, detail="This question already has an answer.")
-    from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
-    message = _clip_message(question_turn.escalation_message(reason, policy_item))
-    if item.get("responder_state") == db_question_items.RESPONDER_USER_DECISION:
-        return {
-            "doc_id": doc_id, "item_id": item_id,
-            "state": db_question_items.RESPONDER_USER_DECISION, "status": container["status"],
-            "already": True,
-        }
-    # One CAS (review): only this run's 'dispatched' claim on a still
-    # unanswered item becomes 'user_decision' — a person's answer that committed after the
-    # checks above wins and the hand-off is refused instead of overwriting 'answered'.
-    changed = db_question_items.escalate_responder(
-        item_id, writer_ai_run_id, RESPONDER_ERROR_USER_DECISION, message,
-    )
-    if not changed:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "This question was answered or its responder state changed concurrently; it "
-                "was not handed to a user."
-            ),
-        )
-    _announce_responder_state(
-        container, item,
-        state=db_question_items.RESPONDER_USER_DECISION,
-        error_code=RESPONDER_ERROR_USER_DECISION, message=message, run_id=writer_ai_run_id,
-        actor_user_id=actor_user_id, notify_audience=notify_audience,
-    )
-    return {
-        "doc_id": doc_id, "item_id": item_id,
-        "state": db_question_items.RESPONDER_USER_DECISION, "status": container["status"],
-        "already": False,
-    }
-
-
-def is_question_responder_run(run_id: Optional[str]) -> bool:
-    """Was ``run_id`` dispatched as an answer-only responder for some question item?
-
-    Durable (question_items.responder_run_id), so it holds across a restart and for a
-    manual [Request AI answer] run alike. False on lookup failure — the caller uses it to
-    deny a responder a second kind of write, and an unknown run keeps the ordinary rules.
-    """
-    if not run_id:
-        return False
-    try:
-        return bool(db_question_items.list_by_responder_run(run_id))
-    except Exception:
-        logger.warning("responder run lookup failed for %s", run_id, exc_info=True)
-        return False
-
-
-def startup_recover_question_responders() -> int:
-    """Settle responder items whose run died with the previous process.
-
-    At startup nothing is live, so every item still 'dispatched' belongs to a run that
-    never finalized. An item that received an answer meanwhile is closed as 'answered';
-    the rest become a visible 'failed / interrupted' the panel can re-dispatch — instead
-    of a 'dispatched' that would block the next dispatch forever. Returns the number of
-    rows settled.
-    """
-    try:
-        rows = db_question_items.list_dispatched()
-    except Exception:
-        logger.warning("question responder startup sweep could not read items", exc_info=True)
-        return 0
-    settled = 0
-    for row in rows:
-        run_id = row.get("responder_run_id")
-        try:
-            from flowgate.ai.invoke.repository import ai_run_identity
-            from flowgate.ai.invoke.engine import runtime as ai_runtime
-
-            if ai_run_identity.foreign_run_id(run_id):
-                continue  # dispatched by FlowGate v0.1 on the shared DB, not ours
-            if run_id and ai_runtime.is_run_live(run_id):
-                continue
-            if int(row.get("answer_count") or 0) > 0:
-                db_question_items.set_responder_state(
-                    row["id"], db_question_items.RESPONDER_ANSWERED, None, None, run_id=run_id,
-                )
-                settled += 1
-                continue
-            if mark_responder_failed(
-                row["id"], "interrupted",
-                f"Responder run {run_id or '(unknown)'} was lost to a server restart before it "
-                "registered an answer. Use [AI 답변 요청] on the question to dispatch it again.",
-                run_id=run_id,
-            ):
-                settled += 1
-        except Exception:
-            logger.warning("question responder startup sweep failed for item %s",
-                           row.get("id"), exc_info=True)
-    if settled:
-        logger.warning("[q_service] startup settled %d interrupted question responder(s)", settled)
-    return settled
-
-
-# ── Lookup ───────────────────────────────────────────────────────────────────────
-
-def _parse_selected_options(answer: dict) -> list[str]:
-    """Stored selected_options JSON → list of option ids. Unparseable →."""
-    raw = answer.get("selected_options")
-    if not raw:
-        return []
-    try:
-        parsed = json.loads(raw) if isinstance(raw, str) else raw
-    except (TypeError, ValueError):
-        return []
-    return [o for o in parsed if isinstance(o, str)] if isinstance(parsed, list) else []
-
-
-def _provider_view(run_id: Any, provider_id: Any, provider_name: Any) -> Optional[dict]:
-    """Nest one AI run/provider snapshot into the canonical public shape.
-
-    None when there is no evidence at all — a human item, or an AI item whose token
-    carried no bound run (legacy row / [Copy Mention] hand-off) — so the UI can render
-    an explicit "external/unconfirmed" label instead of a fabricated provider name.
-    """
-    if not run_id and not provider_id and not provider_name:
-        return None
-    return {"ai_run_id": run_id, "ai_provider_id": provider_id, "ai_provider_name": provider_name}
-
-
-def _responder_view(item_dict: dict) -> Optional[dict]:
-    """Pop the migration-142 responder columns into one nested block.
-
-    None when no in-app responder ever touched the item (legacy rows, human-only Q&A), so
-    the UI shows nothing rather than an empty state machine.
-    """
-    state = item_dict.pop("responder_state", None)
-    run_id = item_dict.pop("responder_run_id", None)
-    requested = item_dict.pop("responder_requested_provider_id", None)
-    source = item_dict.pop("responder_provider_source", None)
-    code = item_dict.pop("responder_error_code", None)
-    message = item_dict.pop("responder_error_message", None)
-    attempts = item_dict.pop("responder_attempts", None)
-    updated_at = item_dict.pop("responder_updated_at", None)
-    if not state:
-        return None
-    return {
-        "state": state,
-        "run_id": run_id,
-        "requested_provider_id": requested,
-        "provider_source": source,
-        "error_code": code,
-        "error_message": message,
-        "attempts": int(attempts or 0),
-        "updated_at": updated_at,
-    }
-
-
-def _answer_provenance_view(answer_dict: dict) -> Optional[dict]:
-    """Pop the requested-provider half of an AI answer's evidence.
-
-    `author_provider` (above) keeps its 0582 shape — the ACTUAL provider. This sibling
-    says what was ASKED for and whether a fallback ran, so a row can prove on its own
-    that the assigned reviewer (or not) answered. None when there is no evidence.
-    """
-    requested = answer_dict.pop("author_requested_provider_id", None)
-    source = answer_dict.pop("author_provider_source", None)
-    fallback = answer_dict.pop("author_fallback_used", None)
-    if requested is None and source is None and fallback is None:
-        return None
-    return {
-        "requested_provider_id": requested,
-        "provider_source": source,
-        "fallback_used": None if fallback is None else bool(fallback),
-    }
-
-
-def get_qa_detail(doc_id: str) -> dict:
-    """The document's query container + items + answers tree. Empty structure if no container.
-
-    Returns {doc_id, status, items: [{...item, options: [{id, label}], answers: [...]}]}.
-    options / selected_options are handed to the UI parsed, never as the stored JSON text.
-    Each AI item (asker_kind/author_kind='ai') nests its raw asker_*/author_* columns
-    into ``asker_provider``/``answer.provider`` — the same
-    {ai_run_id, ai_provider_id, ai_provider_name} shape every other AI-provenance
-    surface uses, rather than exposing the raw column names to the API.
-    Every answer also carries ``author_name`` (``_attach_author_names``, the earlier change T-B5).
-    """
-    container = db_questions.get_container_by_doc(doc_id)
-    if container is None:
-        from flowgate.workspace.question.repository import question_search_audits as audits
-        return {"doc_id": doc_id, "status": None, "items": [], "search_prechecks": audits.for_doc(doc_id)}
-
-    items = db_question_items.list_by_question(container["id"])
-    result = dict(container)
-    result["doc_id"] = doc_id
-    from flowgate.workspace.question.repository import question_search_audits as audits
-    search_records = audits.for_doc(doc_id)
-    result["search_prechecks"] = search_records
-    result["items"] = []
-    all_answers: list[dict] = []
-    for item in items:
-        item_dict = dict(item)
-        item_dict["options"] = _parse_options(item)
-        item_dict["asker_provider"] = _provider_view(
-            item_dict.pop("asker_ai_run_id", None),
-            item_dict.pop("asker_actual_provider_id", None),
-            item_dict.pop("asker_actual_provider_name", None),
-        )
-        item_dict["responder"] = _responder_view(item_dict)
-        record = next((r for r in search_records if item["id"] in r.get("added_item_ids", [])), None)
-        item_dict["search_summary"] = audits.summary(record)
-        answers = []
-        for answer in db_answers.list_by_question_item(item["id"]):
-            answer_dict = dict(answer)
-            answer_dict["selected_options"] = _parse_selected_options(answer)
-            answer_dict["author_provider"] = _provider_view(
-                answer_dict.pop("author_ai_run_id", None),
-                answer_dict.pop("author_actual_provider_id", None),
-                answer_dict.pop("author_actual_provider_name", None),
-            )
-            answer_dict["author_provenance"] = _answer_provenance_view(answer_dict)
-            answers.append(answer_dict)
-            all_answers.append(answer_dict)
-        item_dict["answers"] = answers
-        result["items"].append(item_dict)
-    _attach_author_names(all_answers)
-    return result
-
-
-def _attach_author_names(answers: list[dict]) -> None:
-    """Add ``author_name`` to every answer.
-
-    A person's answer gets ``users.username`` of its ``author_id`` (there is no display-name
-    column), looked up once for the whole list; an AI answer, a person not found (a removed
-    user) or a failed lookup reads null — the client then shows the generic "person" label.
-    """
-    human_ids = [a.get("author_id") for a in answers if a.get("author_kind") == "human" and a.get("author_id")]
-    names: dict[str, str] = {}
-    if human_ids:
-        try:
-            names = db_users.usernames_by_ids(human_ids)
-        except Exception:
-            logger.warning("[q] answer author name lookup failed", exc_info=True)
-            names = {}
-    for answer_dict in answers:
-        author_id = answer_dict.get("author_id")
-        answer_dict["author_name"] = (
-            names.get(author_id) if answer_dict.get("author_kind") == "human" and author_id else None
-        )
-
-
-def get_answers_for_document(doc_id: str) -> list[dict]:
-    """Array of Q&A pairs for document doc_id (legacy document_routes compatibility).
-
-    Returns [{"id": item_id, "doc_id": doc_id, "Q": item_body, "A": latest_answer_body_or_null}, ...].
-    """
-    # this was 2 + N queries (container, items, then
-    # one answers SELECT per item) on the GET /document path, which every worker
-    # hits. question_items.qa_bundle_by_doc is the same data as one LEFT JOIN
-    # already ordered by (seq, answer created_at), so the whole thing is one
-    # query regardless of item count. Rows for an unanswered item carry
-    # answer_body = NULL, which is exactly the "A": None this returned before.
-    result: list[dict] = []
-    for row in db_question_items.qa_bundle_by_doc(doc_id):
-        seq = row.get("seq")
-        if result and result[-1]["_seq"] == seq:
-            # Later row for the same item = later answer (ORDER BY a.created_at).
-            result[-1]["A"] = row.get("answer_body")
-        else:
-            result.append({"_seq": seq, "id": row.get("id"), "Q": row.get("body"), "A": row.get("answer_body")})
-    return [{"id": r["id"], "doc_id": doc_id, "Q": r["Q"], "A": r["A"]} for r in result]
-
-
-def open_item_snapshot(project_id: Optional[str] = None) -> list[dict]:
-    """Read the shared open-question row snapshot, including document title enrichment."""
-    return db_questions.list_open_items(project_id)
-
-
-def project_open_items(rows: list[dict]) -> list[dict]:
-    """Project a snapshot to the stable public /q item shape."""
-    keys = ("doc_id", "seq", "title", "type_code")
-    from flowgate.workspace.question.repository import question_search_audits as audits
-    records = {doc_id: audits.for_doc(doc_id) for doc_id in {r.get("doc_id") for r in rows} if doc_id}
-    result = []
-    for row in rows:
-        item = {key: row.get(key) for key in keys}
-        record = next((r for r in records.get(row.get("doc_id"), []) if row.get("item_id") in r.get("added_item_ids", [])), None)
-        item["search_summary"] = audits.summary(record)
-        result.append(item)
-    return result
-
-
-def list_open_items(project_id: Optional[str] = None) -> list[dict]:
-    """Aggregate of 'open queries' (items being answered, the design). project_id=None → all."""
-    return project_open_items(open_item_snapshot(project_id))
-
-
-def qa_bundle_by_doc(doc_id: str) -> list[dict]:
-    """Q&A bundle for ment assembly."""
-    return db_question_items.qa_bundle_by_doc(doc_id)
 
 
 def qa_context_doc_ids(doc_id: str) -> list[str]:

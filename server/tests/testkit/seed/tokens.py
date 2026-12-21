@@ -19,3 +19,10 @@ def issue_worker_token(document: dict, issued_to: dict, *, ai_run_id: str | None
         issued_to=issued_to["user_id"],
         ai_run_id=ai_run_id,
     )
+
+
+def count_in_project(project_id: str) -> int:
+    """How many tokens of every kind were ever issued in the project (consumed and revoked ones included)."""
+    from flowgate.infra.db.connection import get_store
+
+    return get_store()._fetch_one("SELECT COUNT(*) AS cnt FROM tokens WHERE project = ?", [project_id])["cnt"]
