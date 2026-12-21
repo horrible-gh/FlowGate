@@ -214,6 +214,13 @@ def test_a_rework_is_told_by_the_scenarios_change_number(store, scenario, anchor
     assert review_loop_view.scenario_reworked({"doc_id": "other", "type_code": "TS"}) is None
 
 
+def test_only_a_scenario_anchors_loop_runs_the_test_card_cycle(scenario, anchor):
+    assert review_loop_view.scenario_anchor(anchor) is True
+    assert review_loop_view.scenario_anchor({"doc_id": "other", "type_code": "TS"}) is False
+    assert review_loop_view.scenario_anchor({**anchor, "type_code": "TR"}) is False
+    assert review_loop_view.scenario_anchor(None) is False
+
+
 
 def test_a_fail_with_its_reason_as_a_remark_passes_once_every_case_is_judged(scenario, anchor, actor):
     required, optional = _cases(scenario)
