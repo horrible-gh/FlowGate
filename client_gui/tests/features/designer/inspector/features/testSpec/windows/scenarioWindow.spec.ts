@@ -271,7 +271,7 @@ describe('the case window beside the list', () => {
     expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001', 'TC-002'])
   })
 
-  it('review: pass is a verdict on the latest run; fail of a case not run asks its finding', async () => {
+  it('review: pass is a verdict on the latest run; fail of a case not run is recorded at once with no note', async () => {
     const w = await open(withCurrent({ tc_1: { review_result: 'waiting', review: null } }))
     await openCase(w, 'TC-001')
     await click(w, '[data-test="case-tab-review"]')
@@ -282,9 +282,8 @@ describe('the case window beside the list', () => {
     await click(w, '[data-test="case-tab-review"]')
     expect(option(w, 'case-review', '합격').attributes('disabled')).toBeDefined()
     await pick(w, 'case-review', '불합격')
-    await w.get('[data-test="case-review-note"]').setValue('Steps are unclear')
-    await click(w, '[data-test="case-review-submit"]')
-    expect(fake.writes().at(-1)!.body).toEqual({ results: [{ case_id: 'tc_2', exec_id: null, verdict: 'fail', note: 'Steps are unclear' }] })
+    expect(w.find('[data-test="case-review-note"]').exists()).toBe(false)
+    expect(fake.writes().at(-1)!.body).toEqual({ results: [{ case_id: 'tc_2', exec_id: null, verdict: 'fail', note: null }] })
     expect(cell(w, 'TC-002', 'result').text()).toBe('불합격')
   })
 
@@ -305,7 +304,7 @@ describe('the case window beside the list', () => {
     expect(documentCalls()).toEqual([])
   })
 
-  it('review shows the current verdict\'s one-line reason only, no list of earlier review records', async () => {
+  it('review shows who judged the current verdict and when, no note and no list of earlier review records', async () => {
     const base = scenarioFixture()
     const earlier = (reviewId: string, verdict: string, note: string | null, at: string) => ({ review_id: reviewId, case_id: 'tc_3', exec_id: null,
       definition_version: 1, verdict, note, reviewer_kind: 'ai', reviewer_name: 'Codex', created_at: at })
@@ -313,17 +312,16 @@ describe('the case window beside the list', () => {
     const w = await open(base)
     await openCase(w, 'TC-003')
     await click(w, '[data-test="case-tab-review"]')
-    // the current verdict (a 「no run」 fail): its reason in the body, then who judged it.
-    expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Wrong order · Reviewer/)
+    // the current verdict (a 「no run」 fail): who judged it and when; its stored note is not shown.
+    expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Reviewer · /)
+    expect(w.text()).not.toContain('Wrong order')
     expect(w.find('[data-test="case-review-history"]').exists()).toBe(false)
     expect(w.text()).not.toContain('Steps missing')
     // TC-001 judged again as 불합격: the new verdict is the line.
     await openCase(w, 'TC-001')
     await click(w, '[data-test="case-tab-review"]')
     await pick(w, 'case-review', '불합격')
-    await w.get('[data-test="case-review-note"]').setValue('Still wrong')
-    await click(w, '[data-test="case-review-submit"]')
-    expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Still wrong · /)
+    expect(w.get('[data-test="case-review-line"]').text()).toMatch(/^Me · /)
     expect(w.find('[data-test="case-review-record"]').exists()).toBe(false)
     expect(documentCalls()).toEqual([])
   })
