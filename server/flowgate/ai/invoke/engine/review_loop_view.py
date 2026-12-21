@@ -154,6 +154,12 @@ def _document_loop_review_view(bundle: dict, reviews: list[dict]) -> tuple[list[
     review rows share a revision exactly when they belong to the same round (a duplicate
     delivery, or a retried hop) and differ whenever a real round boundary was crossed.
 
+    A review row's `revision_no` is the round revision its registration recorded
+    (`document_review_rounds.round_revision`: the document's revision plus the change number
+    of the test card scenario it anchors, 0 for any other document). A scenario anchor is
+    reworked through the scenario API and keeps its revision, so its rounds differ by the
+    change number alone; every other document's round is its plain revision, as before.
+
     That same-revision collapse is READ-SIDE TOLERANCE, not a licence (the earlier implementation section
     6). Writing two verdicts into one round is not normal and is no longer possible: the
     registration barrier (`db/document_review_rounds.py`) refuses the second INSERT for a

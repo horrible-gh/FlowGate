@@ -6,11 +6,13 @@ import os
 from contextlib import nullcontext
 from types import SimpleNamespace
 
+from flowgate.delivery.verify.repository import scenario_store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec_results
 from flowgate.flow.card.settings import test_cycle, ts_execution
 from flowgate.flow.card.settings.review import assigned, exhaustion
 from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 TEST_NODE = {"node_key": "k", "node_type": "document", "doc_type": "TS"}
 
@@ -59,17 +61,41 @@ def recorded_card_puts(monkeypatch):
     return puts
 
 
+def anchor_scenario(monkeypatch, anchors, change_seq=0):
+    """The documents ``anchors`` (doc ids) anchor a test card scenario whose change number is the returned row's
+    ``change_seq`` (change it to change the scenario). ``anchors`` None: no scenario may be read at all."""
+    scenario = {"scenario_id": "tsn", "change_seq": change_seq}
+
+    def by_anchor(doc_id):
+        if anchors is None:
+            raise AssertionError(f"the scenario of {doc_id} was read")
+        return dict(scenario, anchor_doc_id=doc_id) if doc_id in anchors else None
+
+    monkeypatch.setattr(scenario_store, "get_scenario_by_anchor", by_anchor)
+    return scenario
+
+
 class CardWorld:
     """The stored rows ``consume_loop_verdict`` reads and writes after the loop stopped: the review assignment, the
-    node run in review, the scenario (revision 2, the rework's), the run events, the automatic approval (the contact
-    that completes the node and starts the next card) and every person path (take-over, B-1, a new review)."""
+    node run in review, the scenario (revision 2, the rework's) and its change number (``scenario["change_seq"]``), the
+    run events, the automatic approval (the contact that completes the node and starts the next card; the review round
+    each approval pinned is kept in ``rounds``) and every person path (take-over, B-1, a new review).
 
-    def __init__(self, monkeypatch, a, doc, stored=None):
+    The loop's verdict rows: ``verdict_round`` is the round its last verdict was registered in (the round the world
+    starts in), ``passed`` the round of a pass that answers the current submission (None: no pass). ``between`` (when
+    set) runs right after the pass is read: a change made there lands between the pass and the approval."""
+
+    def __init__(self, monkeypatch, a, doc, stored=None, change_seq=0):
         self.key = (a["attempt_id"], a["stage"], a["seq"])
         self.rows = {self.key: dict(a, stage_state=sa.ACTIVE, verdict=None)}
         self.docs = {doc["doc_id"]: dict(doc)}
-        self.events, self.approved, self.person = [], [], []
+        self.events, self.approved, self.person, self.rounds = [], [], [], []
         mp = monkeypatch
+        self.scenario = anchor_scenario(mp, [doc["doc_id"]], change_seq)
+        self.verdict_round = review_rounds.round_revision(doc)
+        self.passed, self.between = None, None
+        mp.setattr(review_rounds, "decided_round", lambda d, review_run_id: self.verdict_round)
+        mp.setattr(assigned.run_reads, "passed_round", self._passed_round)
         mp.setattr(assigned.flow_access, "with_flow_guard", lambda flow_id, body: body())
         mp.setattr(sa.store, "read", lambda attempt, stage, seq: self.rows.get((attempt, stage, seq)))
         mp.setattr(sa.store, "update_state", self._update_state)
@@ -94,6 +120,12 @@ class CardWorld:
         for name in ("take_over_submission", "record_once", "open_review_stage_locked"):
             mp.setattr(assigned, name, lambda *args, _name=name, **kw: self.person.append(_name))
 
+    def _passed_round(self, doc_id):
+        passed = self.passed
+        if self.between is not None:
+            self.between()
+        return passed
+
     def _update_state(self, attempt, stage, seq, state, new_state, verdict=None):
         row = self.rows[(attempt, stage, seq)]
         if row["stage_state"] != state:
@@ -102,9 +134,10 @@ class CardWorld:
         return True
 
     def _approve(self, flow_id, doc_id, actor, authority=None, *, node_key=None, attempt_id=None, mark=None,
-                 expected_revision=None, author=None):
+                 expected_revision=None, author=None, expected_round=None):
         self.docs[doc_id]["doc_review_status"] = "approved"
         self.approved.append((doc_id, expected_revision, authority, node_key))
+        self.rounds.append(expected_round)
         return True
 
 
@@ -215,6 +248,47 @@ def review_submission_route(monkeypatch, rows):
     monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_VERDICT_REFUSAL,
                         run_integration._case_verdict_refusal)
     return routes_review
+
+
+def review_run(monkeypatch, doc, run_id):
+    """A live review run ``run_id`` of ``doc`` (the inbox registers its verdicts under ``run_id``) with the test card's
+    case results check wired; returns ``token(issued_to)``, which issues a new review token of the run for ``doc`` (as
+    a stage retry does) and returns its raw value."""
+    key = "FLOWGATE_AGENT_PEPPER_ID"        # the inbox's imports may mirror it into the environment: put back after
+    monkeypatch.setenv(key, os.environ.get(key, ""))
+    if not os.environ[key]:
+        monkeypatch.delenv(key)
+    from flowgate.account.identity.tokens import service as token_service  # noqa: PLC0415
+    from flowgate.ai.invoke.engine import runtime  # noqa: PLC0415
+    from flowgate.flow.graph.run import integration as run_integration  # noqa: PLC0415
+    from flowgate.shared import ai_run_ports  # noqa: PLC0415
+
+    monkeypatch.setitem(runtime._svc()._runs, run_id, {
+        "run_id": run_id, "group_id": doc["group_id"], "status": "running", "doc_ref": doc["doc_id"],
+        "action_scope": "review"})
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_VERDICT_REFUSAL,
+                        run_integration._case_verdict_refusal)
+
+    def token(issued_to):
+        return token_service.issue(project=doc["project_id"], group_id=doc["group_id"], action_scope="review",
+                                   doc_ref=doc["doc_id"], issued_to=issued_to, ai_run_id=run_id)["raw_token"]
+    return token
+
+
+def scenario_changed_at_review_write(monkeypatch, scenario_id):
+    """A change of the scenario lands inside the review registration, right after its review row is written; returns
+    ``restore()``, after which a registration writes as before."""
+    from flowgate.workspace.document.repository import document_reviews  # noqa: PLC0415
+
+    original = document_reviews.insert_review
+
+    def insert(*args, **kwargs):
+        row = original(*args, **kwargs)
+        scenario_store.bump_change_seq(scenario_id)
+        return row
+
+    monkeypatch.setattr(document_reviews, "insert_review", insert)
+    return lambda: monkeypatch.setattr(document_reviews, "insert_review", original)
 
 
 def scenario_on_cards(monkeypatch, showing):

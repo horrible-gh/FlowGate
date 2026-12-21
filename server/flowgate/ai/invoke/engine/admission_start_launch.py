@@ -16,6 +16,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.workspace.document.repository import document_review_rounds as db_document_review_rounds
 from flowgate.workspace.document.repository import document_reviews as db_document_reviews
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
@@ -79,7 +80,8 @@ def _start_issue_token(
         review_admission_superseded_review_id: Optional[int] = None
         if action_scope == "review" and review_intent is not None:
             doc = db_docs.get_by_id(doc_ref) or {}
-            revision_no = int(doc.get("revision_no") or 0)
+            # the review rows record the round revision: a scenario anchor's changed scenario is a new round
+            revision_no = db_document_review_rounds.round_revision(doc)
             completed = db_document_reviews.get_latest_for_revision(doc_ref, revision_no)
             if completed is not None and review_intent == "normal":
                 if not project_scoped and not graph_exec_id:

@@ -50,6 +50,7 @@ from typing import Optional
 from flowgate.flow.card.completion import run_records as legacy
 from flowgate.flow.card.completion import repository
 from flowgate.flow.card.completion.repository import APPLIED, LIVE, RECORDED, REVOKED, SUPERSEDED, TERMINAL
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 _log = logging.getLogger(__name__)
 
@@ -317,7 +318,8 @@ def complete(flow_id: str, doc_id: str, *, cause: str, requested_by: Optional[st
     doc = legacy.document(doc_id) or {}
     revision = int(doc.get("revision_no") or 0)
     if cause == AI_REVIEW_PASSED and verdict is None:
-        verdict = passing_verdict(doc_id, revision)
+        # a review row records its round revision: the revision, plus the scenario's change number for an anchor
+        verdict = passing_verdict(doc_id, review_rounds.round_revision(doc))
     if cause == HUMAN_SUBMITTED and author is None and actor is None:
         author = legacy.submission_author(doc)
     kind, actor_id = actor or actor_of(cause, verdict, author)
