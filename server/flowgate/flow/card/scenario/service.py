@@ -1032,7 +1032,6 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
                                            verdict=verdict, reviewer_kind=reviewer_kind, exec_id=exec_id,
                                            note=None, reviewer_name=reviewer_name,
                                            review_round_ref=review_round_ref))
-        store.bump_change_seq(scenario["scenario_id"])
     return out
 
 
