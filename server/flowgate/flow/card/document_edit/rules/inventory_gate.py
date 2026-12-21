@@ -137,14 +137,6 @@ def scope(kind, **data):
                 source = old._find_file_in_accept(name) if name else None
                 if source:
                     paths.extend((source, cancelled(source)))
-    elif kind == 'legacy_apply':
-        from flowgate.workspace.document.inbox import legacy_service as old
-        filename = data['filename']
-        actual = old._resolve_duplicate_filename(filename)
-        paths.extend((Path(old.db.INBOX_DIR)/filename, Path(old.db.INBOX_DIR)/actual,
-                      Path(old.db.PROCESSED_DIR)/actual, Path(old.db.ACCEPT_DIR)/actual,
-                      Path(old.db.ERROR_DIR)/filename, Path(old.db.ERROR_DIR)/('_error_'+filename),
-                      Path(old.db.CONFLICT_DIR)/filename, Path(old.db.CONFLICT_DIR)/('_conflict_'+filename)))
     elif kind == 'restore_numbering':
         from flowgate.infra.db.connection import get_store
         renamed = data.get('renames') or {}
