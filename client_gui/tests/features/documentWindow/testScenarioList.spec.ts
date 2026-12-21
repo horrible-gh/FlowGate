@@ -29,7 +29,7 @@ describe('scenario and report list columns', () => {
       ['실시', '미실시'], ['안함', '합격'], ['불량', '미실시'], ['실시', '불합격'],
     ])
     expect(cell('TC-2', 'execution').attributes('title')).toBe('No device')
-    expect(cell('TC-4', 'result').attributes('title')).toBe('Wrong order')
+    expect(cell('TC-4', 'result').attributes('title')).toBeUndefined()
     expect(cell('TC-1', 'evidence').text()).toBe('📎2')
     expect(wrapper.find('[data-case="TC-2"] [data-test="test-scenario-evidence"]').exists()).toBe(false)
   })

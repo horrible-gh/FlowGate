@@ -97,7 +97,7 @@ describe('case window presentation', () => {
     expect(w.get('[data-test="case-tabs"]').text()).toBe('작업검수')
   })
 
-  it('a review result of a case not carried out can only be fail, which asks a one-line reason and writes the case reviews', async () => {
+  it('a review result of a case not carried out can only be fail, which is recorded at once with no note', async () => {
     apiFake.on('POST /api/v1/documents/:doc/test-spec/case-reviews', apiFake.ok({ doc_id: TS_DOC, cases: [] }))
     const w = await ui.render(['case']); await settle(3)
     await w.get('[data-test="case-tab-review"]').trigger('click'); await settle(1)
@@ -105,16 +105,13 @@ describe('case window presentation', () => {
     expect(option('미실시').attributes('disabled')).toBeDefined()
     expect(option('합격').attributes('disabled')).toBeDefined()
     expect(option('불합격').attributes('disabled')).toBeUndefined()
-    await option('불합격').trigger('click'); await settle(1)
-    expect(w.get('[data-test="case-review-submit"]').attributes('disabled')).toBeDefined()
-    await w.get('[data-test="case-review-note"]').setValue('Wrong order')
-    await w.get('[data-test="case-review-submit"]').trigger('click'); await settle(3)
-    expect(server.requests('POST', '/case-reviews').map(r => r.body)).toEqual([{ results: [{ case_id: 'TC-1', result: 'fail', note: 'Wrong order' }] }])
+    await option('불합격').trigger('click'); await settle(3)
+    expect(server.requests('POST', '/case-reviews').map(r => r.body)).toEqual([{ results: [{ case_id: 'TC-1', result: 'fail' }] }])
     expect(w.find('[data-test="case-review-note"]').exists()).toBe(false)
     expect(w.find('[data-test="case-review-failure"]').exists()).toBe(false)
   })
 
-  it('a case carried out can pass; the reviewer and time follow the review result, the finding as its tooltip', async () => {
+  it('a case carried out can pass; the reviewer and time follow the review result, a stored note shown nowhere', async () => {
     const reviews = [{ case_id: 'TC-1', execution: 'done', review_result: 'fail', review_note: 'Wrong order', reviewed_by: 'Kim', reviewed_at: '2026-10-11T10:00:00Z' }]
     apiFake.on('GET /api/v1/documents/:doc/test-spec/case-reviews', () => apiFake.ok({ doc_id: TS_DOC, cases: reviews }))
     apiFake.on('POST /api/v1/documents/:doc/test-spec/case-reviews', apiFake.ok({ doc_id: TS_DOC, cases: [] }))
@@ -125,7 +122,8 @@ describe('case window presentation', () => {
     expect(option('불합격').attributes('aria-checked')).toBe('true')
     const line = w.get('[data-test="case-review-line"]')
     expect(line.text()).toContain('Kim')
-    expect(line.get('span').attributes('title')).toBe('Wrong order')
+    expect(line.get('span').attributes('title')).toBe(line.text())
+    expect(w.text()).not.toContain('Wrong order')
     expect(option('합격').attributes('disabled')).toBeUndefined()
     await option('합격').trigger('click'); await settle(3)
     expect(server.requests('POST', '/case-reviews').map(r => r.body)).toEqual([{ results: [{ case_id: 'TC-1', result: 'pass' }] }])
