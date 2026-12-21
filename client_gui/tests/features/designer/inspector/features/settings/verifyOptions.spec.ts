@@ -156,7 +156,7 @@ describe('time hints: the default they show', () => {
       expect(hints[field]).toContain(HINT_FIELDS[field])
       expectDefault(hints[field], DURATION_DEFAULT[field])
     }
-    expect(DURATION_DEFAULT).toEqual({ verify_run_sec: 300, auto_case_timeout_sec: 120, ai_judge_run_sec: 300, time_limit_sec: 14400 })
+    expect(DURATION_DEFAULT).toEqual({ verify_run_sec: 300, auto_case_timeout_sec: 120, ai_judge_run_sec: 600, time_limit_sec: 14400 })
   })
 
   it('updates the creation hints when the server defaults change', () => {
