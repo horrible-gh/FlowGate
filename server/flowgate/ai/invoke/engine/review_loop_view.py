@@ -154,6 +154,12 @@ def _document_loop_review_view(bundle: dict, reviews: list[dict]) -> tuple[list[
     review rows share a revision exactly when they belong to the same round (a duplicate
     delivery, or a retried hop) and differ whenever a real round boundary was crossed.
 
+    A review row's `revision_no` is the round revision its registration recorded
+    (`document_review_rounds.round_revision`: the document's revision plus the change number
+    of the test card scenario it anchors, 0 for any other document). A scenario anchor is
+    reworked through the scenario API and keeps its revision, so its rounds differ by the
+    change number alone; every other document's round is its plain revision, as before.
+
     That same-revision collapse is READ-SIDE TOLERANCE, not a licence (the earlier implementation section
     6). Writing two verdicts into one round is not normal and is no longer possible: the
     registration barrier (`db/document_review_rounds.py`) refuses the second INSERT for a
@@ -266,6 +272,14 @@ def scenario_reworked(doc: Optional[dict]) -> Optional[bool]:
     marks = [item["scenario_change_seq"] for item in history
              if isinstance(item, dict) and item.get("scenario_change_seq") is not None]
     return bool(marks) and int(scenario["change_seq"]) > int(marks[-1])
+
+
+def scenario_anchor(doc: Optional[dict]) -> bool:
+    """``doc`` is a test card's scenario anchor: its loop runs the test card cycle (``review_loop_gate``,
+    ``test_card_cycle``: every succeeded rework is reviewed)."""
+    from flowgate.delivery.verify.repository import scenario_store
+
+    return scenario_store.scenario_of_anchor(doc) is not None
 
 
 def check_expected_progress(bundle: dict, doc: dict, reviews: list[dict]) -> bool:

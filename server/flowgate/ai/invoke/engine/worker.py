@@ -318,7 +318,7 @@ def _worker(run: dict, chain: list[dict], prompt: str) -> None:
                 loop_issue_builder = run.get("issue_builder")
                 if loop_issue_builder is not None:
                     loop_issue_builder.loop_stage = loop["current_stage"]
-                prepared = _svc()._prepare_retry_token(run)
+                prepared = _svc()._prepare_retry_token(run, loop_stage=loop["current_stage"])
                 selected_id = review.resolve_loop_provider(loop, loop["current_stage"])
                 # the run's requester may have picked their own AI.
                 selected = ai_settings_service.run_selectable_provider(run, selected_id)

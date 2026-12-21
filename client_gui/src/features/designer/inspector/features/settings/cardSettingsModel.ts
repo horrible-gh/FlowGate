@@ -76,7 +76,7 @@ const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count',
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
  * (60..1800, default 300); a test card's test run: the code run time (`auto_case_timeout_sec`, 60..1800, default 120 —
  * the limit of one `check: code` case the server runs when the case has no `timeout_sec` of its own; a case's own value
- * wins) and the manual check time (`ai_judge_run_sec`, 60..1800, default 300 — one `check: manual` judgement; × the
+ * wins) and the manual check time (`ai_judge_run_sec`, 60..1800, default 600 — one `check: manual` judgement; × the
  * count = the AI check limit). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
@@ -91,7 +91,7 @@ export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly
 }
 /**
  * The contract's defaults, used only when the server sends no `default` (the system values are
- * 300 s for one verification and one manual check, 120 s for one code case). The server's `default` is the reader's own effective
+ * 300 s for one verification, 600 s for one manual check, 120 s for one code case). The server's `default` is the reader's own effective
  * value — My settings › Card run duration (the code run time: Code case time limit), else the system's — so a card without its
  * own value shows what will run for this person.
  */
@@ -99,7 +99,7 @@ export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number
   time_limit_sec: 14400,
   verify_run_sec: 300,
   auto_case_timeout_sec: 120,
-  ai_judge_run_sec: 300,
+  ai_judge_run_sec: 600,
 }
 
 /** The three counts a new card copies from my defaults (My card management › Counts); their `source` reads as a time's. */

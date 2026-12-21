@@ -8,6 +8,7 @@ import pytest
 
 from flowgate.ai.invoke import service as ai_invoke_service
 from testkit import seed, wait
+from testkit.fakes.account_identity import token_clock, token_revoke_fails  # noqa: F401  (fixtures)
 from testkit.fakes.ai_invoke import (  # noqa: F401  (fixtures)
     chat_press_hold, provider_process, stop_check_hold, worktree_prepare_hold)
 

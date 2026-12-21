@@ -6,7 +6,7 @@
 //
 // These are the values written into a new card when it is created: my value (`values`, null = not set), else the system
 // value (`system`). `effective` is mine, else the system's; `ranges` are [lowest, highest] seconds (the four times only).
-// The three counts (verify_max_runs, restart, review_count) take `choices` instead. The two review exhaustion choices
+// The four counts (verify_max_runs, restart, review_count, review_count_test) take `choices` instead. The two review exhaustion choices
 // (after_review_exhausted_run / _test: continue | stop) are strings, kept apart in `exhausted`.
 import { ref, type Ref } from 'vue'
 
@@ -19,7 +19,7 @@ export const CARD_RUN_DEFAULTS_FIELDS: readonly CardRunDefaultsField[] = ['time_
 export const CARD_RUN_SYSTEM_DEFAULTS: Readonly<Record<CardRunDefaultsField, number>> = {
   time_limit_sec: 14400,
   verify_run_sec: 300,
-  ai_judge_run_sec: 300,
+  ai_judge_run_sec: 600,
   code_case_timeout_sec: 120,
 }
 
@@ -31,10 +31,13 @@ export const CARD_RUN_RANGES: Readonly<Record<CardRunDefaultsField, readonly [nu
   code_case_timeout_sec: [60, 1800],
 }
 
-/** The three counts a new card copies (the card settings' names). review_count / restart: 0 none, -1 until it passes / is done. */
-export type CardRunCountField = 'verify_max_runs' | 'restart' | 'review_count'
-export const CARD_RUN_COUNT_FIELDS: readonly CardRunCountField[] = ['verify_max_runs', 'restart', 'review_count']
-/** All seven values of GET/PATCH /me/card-run-defaults. */
+/**
+ * The four counts a new card copies (the card settings' names). review_count / review_count_test (a new test card's
+ * result review) / restart: 0 none, -1 until it passes / is done.
+ */
+export type CardRunCountField = 'verify_max_runs' | 'restart' | 'review_count' | 'review_count_test'
+export const CARD_RUN_COUNT_FIELDS: readonly CardRunCountField[] = ['verify_max_runs', 'restart', 'review_count', 'review_count_test']
+/** All eight numbers of GET/PATCH /me/card-run-defaults. */
 export type CardRunDefaultsKey = CardRunDefaultsField | CardRunCountField
 
 /** The card settings' defaults (used only while the server sends no counts). */
@@ -42,6 +45,7 @@ export const CARD_RUN_COUNT_SYSTEM_DEFAULTS: Readonly<Record<CardRunCountField, 
   verify_max_runs: 10,
   restart: 3,
   review_count: 1,
+  review_count_test: 2,
 }
 
 /** What a new work / test card does when its review count runs out (copied to the card's `after_review_exhausted`). */
@@ -69,8 +73,11 @@ export interface MyCardRunDefaults {
   effective: Record<CardRunDefaultsKey, number>
   ranges: Record<CardRunDefaultsField, readonly [number, number]>
   choices: Record<CardRunCountField, readonly number[]>
-  /** The server sent the three counts (an older one sends the times only): the count rows can draw. */
-  counts: boolean
+  /**
+   * Per count: the server sent it in `system` and `effective`, so its row can draw. Each count stands alone: an older
+   * server sends the times only (none), and one from before review_count_test sends the other three.
+   */
+  counts: Record<CardRunCountField, boolean>
   /** The review exhaustion choices, or null when the server sends none (an older one): their rows do not draw. */
   exhausted: MyCardRunExhausted | null
   clamped?: boolean
@@ -100,7 +107,8 @@ const integerList = (value: unknown): number[] => (Array.isArray(value) ? value.
 /**
  * The body as the screens use it, or null when it is not the contract's shape (an older server). `system` and
  * `effective` must carry every time; a missing range falls back to the contract's, a missing / odd value counts as not set.
- * Counts missing from `system` / `effective` leave `counts` false (their slots hold the card settings' defaults).
+ * A count missing from `system` / `effective` leaves its own `counts` entry false (its slots hold the card settings'
+ * default); the other counts are read as they are.
  */
 export function toMyCardRunDefaults(raw: unknown): MyCardRunDefaults | null {
   const body = record(raw)
@@ -113,15 +121,17 @@ export function toMyCardRunDefaults(raw: unknown): MyCardRunDefaults | null {
   const out: MyCardRunDefaults = {
     values: {} as MyCardRunDefaults['values'], system: {} as MyCardRunDefaults['system'], effective: {} as MyCardRunDefaults['effective'],
     ranges: {} as MyCardRunDefaults['ranges'], choices: {} as MyCardRunDefaults['choices'],
-    counts: CARD_RUN_COUNT_FIELDS.every((field) => isSeconds(system[field]) && isSeconds(effective[field])),
+    counts: {} as MyCardRunDefaults['counts'],
     exhausted: toExhausted(values, system, effective),
   }
   for (const field of CARD_RUN_COUNT_FIELDS) {
-    const mine = values[field]
-    out.system[field] = out.counts ? system[field] as number : CARD_RUN_COUNT_SYSTEM_DEFAULTS[field]
-    out.effective[field] = out.counts ? effective[field] as number : CARD_RUN_COUNT_SYSTEM_DEFAULTS[field]
-    out.values[field] = out.counts && isSeconds(mine) ? mine : null
-    out.choices[field] = integerList(choices[field])
+    const sys = system[field], eff = effective[field], mine = values[field]
+    const sent = isSeconds(sys) && isSeconds(eff)
+    out.counts[field] = sent
+    out.system[field] = sent ? sys : CARD_RUN_COUNT_SYSTEM_DEFAULTS[field]
+    out.effective[field] = sent ? eff : CARD_RUN_COUNT_SYSTEM_DEFAULTS[field]
+    out.values[field] = sent && isSeconds(mine) ? mine : null
+    out.choices[field] = sent ? integerList(choices[field]) : []
   }
   for (const field of CARD_RUN_DEFAULTS_FIELDS) {
     const sys = system[field], eff = effective[field], mine = values[field], range = ranges[field]
@@ -145,9 +155,9 @@ export function cardRunClamp(prefs: MyCardRunDefaults, field: CardRunDefaultsFie
 
 export const isCardRunCountField = (field: string): field is CardRunCountField => (CARD_RUN_COUNT_FIELDS as readonly string[]).includes(field)
 
-/** A count the server takes: `restart` / `review_count` one of its choices, `verify_max_runs` any whole number of 1 or more. */
+/** A count the server takes (only one it sent): `restart` / `review_count` / `review_count_test` one of its choices, `verify_max_runs` any whole number of 1 or more. */
 export function cardRunCountAccepted(prefs: MyCardRunDefaults, field: CardRunCountField, value: number): boolean {
-  if (!Number.isSafeInteger(value)) return false
+  if (!prefs.counts[field] || !Number.isSafeInteger(value)) return false
   return field === 'verify_max_runs' ? value >= 1 : prefs.choices[field].includes(value)
 }
 

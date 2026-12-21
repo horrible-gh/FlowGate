@@ -30,7 +30,7 @@ __all__ = ["node_running", "node_running_cause", "test_run_active", "with_test_a
            "no_result_node_of_ai_run", "node_of_key", "nodes_of_ai_run", "review_loop_row", "review_loop_active",
            "settle_graph_run", "person_plan_reviewed", "active_run", "node_run", "active_attempt_id", "run_issuer",
            "person_stage_open", "person_hold", "attempt_node", "submission_judged", "revision_reviewed", "submission_passed",
-           "explicit_request", "node_runs", "result_ai_run", "stage_ai_run", "review_loops"]
+           "passed_round", "explicit_request", "node_runs", "result_ai_run", "stage_ai_run", "review_loops"]
 
 _log = logging.getLogger(__name__)
 
@@ -700,14 +700,16 @@ def attempt_node(attempt_id: Optional[str]) -> Optional[tuple[str, str]]:
 def submission_judged(doc_id: str) -> bool:
     """A review verdict already answers the document's current submission: the latest review of its current revision
     — unless that was an ``issues`` the document was rejected for (its ``rejection_history`` names the review) and the
-    document was put back in review since (``mark_revised``): that is a new submission of the same revision."""
+    document was put back in review since (``mark_revised``): that is a new submission of the same revision. A review
+    row's revision is its round revision (``document_review_rounds.round_revision``), compared with the document's."""
+    from flowgate.workspace.document.repository import document_review_rounds as db_rounds  # noqa: PLC0415
     from flowgate.workspace.document.repository import document_reviews as db_reviews  # noqa: PLC0415
     from flowgate.workspace.document.repository import documents as db_documents  # noqa: PLC0415
     from flowgate.ai.invoke.engine import review as v01_review  # noqa: PLC0415
     from flowgate.flow.workflow.pipeline.service import parse_rejection_history  # noqa: PLC0415
 
     doc = db_documents.get_by_id(doc_id) or {}
-    revision = int(doc.get("revision_no") or 0)
+    revision = db_rounds.round_revision(doc)
     reviews = [r for r in db_reviews.list_by_doc(doc_id) or [] if int(r.get("revision_no") or 0) == revision]
     if not reviews:
         return False
@@ -731,14 +733,27 @@ def revision_reviewed(doc_id: str, revision_no: int) -> bool:
 
 def submission_passed(doc_id: str) -> bool:
     """WP-4: the latest review of the document's current revision passed it — a pass of an older revision (the
-    document revised in place while its review worked) does not answer the current submission."""
+    document revised in place while its review worked) does not answer the current submission. The current revision is
+    the round revision (``document_review_rounds.round_revision``) the review rows record: a scenario anchor's pass
+    answers the scenario as it was reviewed, never a later change of it."""
+    return passed_round(doc_id) is not None
+
+
+def passed_round(doc_id: str) -> Optional[int]:
+    """The review round of the pass that answers the document's current submission (``submission_passed``): the
+    ``revision_no`` of that pass row (``document_review_rounds.round_revision``), or None when there is no such pass.
+
+    An approval made on the pass pins this round (``assigned.approve_for``), never the document's round read again
+    later: a scenario change between this read and the approval is a round the pass does not answer, and the
+    approval is refused instead of being made on it."""
+    from flowgate.workspace.document.repository import document_review_rounds as db_rounds  # noqa: PLC0415
     from flowgate.workspace.document.repository import document_reviews as db_reviews  # noqa: PLC0415
     from flowgate.workspace.document.repository import documents as db_documents  # noqa: PLC0415
 
-    revision = int((db_documents.get_by_id(doc_id) or {}).get("revision_no") or 0)
+    revision = db_rounds.round_revision(db_documents.get_by_id(doc_id) or {})
     reviews = [r for r in db_reviews.list_by_doc(doc_id) or [] if int(r.get("revision_no") or 0) == revision]
     latest = max(reviews, key=lambda r: int(r.get("id") or 0)) if reviews else {}
-    return str(latest.get("verdict") or "").lower() == "pass"
+    return int(latest["revision_no"]) if str(latest.get("verdict") or "").lower() == "pass" else None
 
 
 def explicit_request():

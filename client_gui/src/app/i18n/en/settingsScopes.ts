@@ -19,6 +19,7 @@ export default {
     verify_max_runs: 'Self-checks',
     restart: 'Restart on failure',
     review_count: 'Result review',
+    review_count_test: 'Result review',
     // 내 카드 관리 › 작업 · 테스트 tabs: what a new card of the kind does when its review count runs out.
     after_review_exhausted_run: 'When reviews run out',
     after_review_exhausted_test: 'When reviews run out',

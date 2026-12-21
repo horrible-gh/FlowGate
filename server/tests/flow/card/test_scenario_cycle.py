@@ -16,8 +16,11 @@ from flowgate.flow.card.scenario import service
 from flowgate.flow.card.settings import test_cycle, ts_execution
 from flowgate.flow.card.settings.review import exhaustion
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.card.settings.runtime import auto_approval, run_reads
 from flowgate.flow.workflow.pipeline import service as pipeline_service
-from flowgate.workspace.document.repository import documents
+from flowgate.infra.db.connection import now_iso
+from flowgate.workspace.document.repository import document_review_rounds as review_rounds
+from flowgate.workspace.document.repository import document_reviews, documents
 from testkit.fakes import card_cycle
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
 from testkit.seed import flow_card
@@ -212,6 +215,52 @@ def test_a_rework_is_told_by_the_scenarios_change_number(store, scenario, anchor
     assert review_loop_view.scenario_reworked(rejected) is True
     assert oracle._probe_doc_revision(anchor["doc_id"]) > probed
     assert review_loop_view.scenario_reworked({"doc_id": "other", "type_code": "TS"}) is None
+
+
+def test_only_a_scenario_anchors_loop_runs_the_test_card_cycle(scenario, anchor):
+    assert review_loop_view.scenario_anchor(anchor) is True
+    assert review_loop_view.scenario_anchor({"doc_id": "other", "type_code": "TS"}) is False
+    assert review_loop_view.scenario_anchor({**anchor, "type_code": "TR"}) is False
+    assert review_loop_view.scenario_anchor(None) is False
+
+
+def test_an_anchors_review_round_moves_with_its_scenario_and_not_with_a_second_verdict(scenario, anchor):
+    revision = int(anchor["revision_no"] or 0)
+    first = review_rounds.round_revision(anchor)
+    review_rounds.claim("loop-1", anchor["doc_id"], first)
+
+    assert first == revision + scenario_store.get_scenario(scenario["scenario_id"])["change_seq"]
+    assert first == oracle._probe_doc_revision(anchor["doc_id"])
+    assert review_rounds.is_registered("loop-1", anchor["doc_id"], review_rounds.round_revision(anchor))
+    _cases(scenario)                                    # the rework: the scenario changes, the anchor does not
+    reworked = documents.get_by_id(anchor["doc_id"])
+    assert int(reworked["revision_no"] or 0) == revision
+    assert review_rounds.round_revision(reworked) > first
+    assert not review_rounds.is_registered("loop-1", anchor["doc_id"], review_rounds.round_revision(reworked))
+    # any other document keeps its plain revision as its round
+    assert review_rounds.round_revision({**reworked, "type_code": "TR"}) == revision
+    assert review_rounds.round_revision({"doc_id": "other", "type_code": "TS", "revision_no": 2}) == 2
+
+
+def test_a_pass_answers_the_review_round_it_was_registered_in(scenario, anchor, admin_user):
+    document_reviews.insert_review(anchor["doc_id"], review_rounds.round_revision(anchor), admin_user["user_id"], "pass",
+                                   "[]", None, now_iso(), review_run_id="loop-1")
+
+    assert run_reads.submission_passed(anchor["doc_id"]) is True
+    assert run_reads.submission_judged(anchor["doc_id"]) is True
+    _cases(scenario)                                    # changed after the pass: a round no review answered
+    assert run_reads.submission_passed(anchor["doc_id"]) is False
+    assert run_reads.submission_judged(anchor["doc_id"]) is False
+
+
+def test_the_approval_pin_holds_the_anchors_review_round(scenario, anchor):
+    revision, reviewed = int(anchor["revision_no"] or 0), review_rounds.round_revision(anchor)
+
+    assert auto_approval.pinned(anchor["doc_id"], revision, lambda: "written", reviewed) == "written"
+    _cases(scenario)                                    # the scenario changes, the anchor keeps its revision
+    with pytest.raises(auto_approval.RevisionMoved):
+        auto_approval.pinned(anchor["doc_id"], revision, lambda: "written", reviewed)
+    assert auto_approval.pinned(anchor["doc_id"], revision, lambda: "written") == "written"     # the revision alone
 
 
 
