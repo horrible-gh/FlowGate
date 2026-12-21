@@ -131,6 +131,26 @@ def _active_ai_run_response_for_user(doc: Optional[dict], auth: dict):
         return mutation_error_response(exc)
     return None
 
+
+_UPDATE_DENIED = {"error": "workflow_decision_permission_denied"}
+
+
+def _person_may_not_update(auth: dict, doc_id: str) -> bool:
+    """True when a person's login token lacks the project's read or update grant on the document.
+
+    The same check ``decision-request`` makes, looked up by the stored document's ``project_id``.
+    The shared access check only asks for the read grant, so without this a viewer or reviewer
+    could decide, advance or edit a workflow and hand out review tokens. Worker tokens are not
+    looked at here: they keep their own ``action_scope`` rules.
+    """
+    if not auth.get("_is_user_jwt"):
+        return False
+    project_id = ((_db_documents.get_by_id(doc_id) or {}).get("project_id")) or ""
+    return not (
+        has_permission(auth["issued_to"], project_id, "project.document.read")
+        and has_permission(auth["issued_to"], project_id, "project.document.update")
+    )
+
 # ── Request schemas ───────────────────────────────────────────────────────────
 
 class SequenceItem(BaseModel):
@@ -305,6 +325,8 @@ def post_workflow_decide(doc_id: str, body: DecideRequest, request: Request):
                     "doc_id": doc_id,
                 },
             )
+    elif _person_may_not_update(auth, doc_id):
+        return JSONResponse(status_code=403, content=_UPDATE_DENIED)
 
     if not body.sequence:
         return JSONResponse(
@@ -604,6 +626,9 @@ def _advance_after_auth(
     get from the same point in the original single function.
     """
     _refused = log.refused
+    # Before the disposed, lease and Graph checks, so a person without the grant is told so first.
+    if _person_may_not_update(auth, doc_id):
+        return _refused(403, _UPDATE_DENIED["error"], _UPDATE_DENIED)
 
     issued_to: str = auth["issued_to"]
     api_base_url = _build_api_base(request)
@@ -746,6 +771,8 @@ def post_review_request(body: ReviewRequestBody, request: Request):
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
+    if _person_may_not_update(auth, body.doc_id):
+        return JSONResponse(status_code=403, content=_UPDATE_DENIED)
 
     issued_to: str = auth["issued_to"]
     api_base_url = _build_api_base(request)
@@ -974,6 +1001,8 @@ def patch_workflow_sequence_endpoint(body: EditSequenceBodyRequest, request: Req
                     "doc_id": body.doc_id,
                 },
             )
+    elif _person_may_not_update(auth, body.doc_id):
+        return JSONResponse(status_code=403, content=_UPDATE_DENIED)
 
     # (3rd pass): editing the workflow sequence of a
     # document in a disposed (DC) group is a forward write and must be rejected at the
