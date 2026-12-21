@@ -83,6 +83,15 @@ def claim(credential: str) -> dict | None:
     return handed["job"] if handed else None
 
 
+def job_input(job_id: str, attempt_id: str) -> dict:
+    """Stored input fields, for verifying that a claimed job no longer retains its credential."""
+    from flowgate.ai.agents.jobs import AgentJobService
+
+    return AgentJobService().s._fetch_one(
+        "SELECT stdin_text, auth_header FROM agent_jobs WHERE job_id=? AND attempt_id=?",
+        [job_id, attempt_id])
+
+
 def start(credential: str, job: dict) -> dict:
     from flowgate.ai.agents.jobs import AgentJobService
 

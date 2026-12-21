@@ -1,6 +1,7 @@
 # Migration files whose ordinal another file of the same engine also carries today: <engine>/<file name><TAB>1.
 # Lines may only be removed; a new file takes a free ordinal or a letter (089a_), never a listed ordinal.
-# ceiling: 384
+# Already shipped on main before branch convergence; retain its ledger filename.
+# ceiling: 387
 sqlite/089_tokens_revoke_claim.sql	1
 sqlite/089_user_ui_settings.sql	1
 sqlite/094_ai_invoke_provider_selection.sql	1
@@ -116,6 +117,7 @@ sqlite/216_chat_execution_limits.sql	1
 sqlite/216_graph_command_cards.sql	1
 sqlite/216_graph_node_documents_brief_slot.sql	1
 sqlite/216_os_users.sql	1
+sqlite/217_agent_job_auth_header.sql	1
 sqlite/217_chat_card_followup.sql	1
 sqlite/217_workspace_teams.sql	1
 sqlite/218_ai_group_owners.sql	1
@@ -245,6 +247,7 @@ postgres/216_chat_execution_limits.sql	1
 postgres/216_graph_command_cards.sql	1
 postgres/216_graph_node_documents_brief_slot.sql	1
 postgres/216_os_users.sql	1
+postgres/217_agent_job_auth_header.sql	1
 postgres/217_chat_card_followup.sql	1
 postgres/217_workspace_teams.sql	1
 postgres/218_ai_group_owners.sql	1
@@ -372,6 +375,7 @@ mysql/216_chat_execution_limits.sql	1
 mysql/216_graph_command_cards.sql	1
 mysql/216_graph_node_documents_brief_slot.sql	1
 mysql/216_os_users.sql	1
+mysql/217_agent_job_auth_header.sql	1
 mysql/217_chat_card_followup.sql	1
 mysql/217_workspace_teams.sql	1
 mysql/218_ai_group_owners.sql	1

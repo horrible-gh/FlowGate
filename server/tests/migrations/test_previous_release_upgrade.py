@@ -63,6 +63,21 @@ def test_upgrade_applies_every_later_file_and_records_it(previous_release, datab
     assert previous_release.applied_files() == migration_seed.migration_names(database_kind)
 
 
+def test_upgrade_preserves_the_already_shipped_auth_header_migration(previous_release, database_kind, tmp_path):
+    name = "217_agent_job_auth_header.sql"
+    folder = tmp_path / "main-security-patch"
+    folder.mkdir()
+    source = migration_seed.MIGRATIONS_ROOT / database_kind / name
+    (folder / name).write_bytes(source.read_bytes())
+    previous_release.migrate(folder, repair=False)
+    assert name in previous_release.applied_files()
+
+    assert previous_release.migrate() == []
+
+    assert previous_release.applied_files() == migration_seed.migration_names(database_kind)
+    assert "auth_header" in previous_release.schema()["tables"]["agent_jobs"]
+
+
 def test_upgrade_leaves_the_schema_a_fresh_install_has(upgraded, latest_database):
     fresh = latest_database.schema()
     result = upgraded.schema()

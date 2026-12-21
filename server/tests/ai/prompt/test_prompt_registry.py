@@ -258,6 +258,7 @@ def test_remote_cli_contract_is_served_per_locale_and_refuses_an_unknown_locale(
     assert registry.brief(name, "en") == table["en"] and table["en"].startswith(heading)
     assert registry.detail(name, "ja") == table["ja"] and registry.brief(name) == table["ko"]
     assert all("FLOWGATE_TOKEN" in text for text in table.values())
+    assert all("curl -H @.flowgate-auth-header" in text for text in table.values())
     with pytest.raises(KeyError):
         registry.brief(name, "fr")
 

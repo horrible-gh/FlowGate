@@ -8,6 +8,16 @@ OTHER_ENGINES = ("postgres", "mysql")
 
 
 @pytest.mark.parametrize("dialect", DIALECTS)
+def test_shipped_remote_cli_auth_header_migration_adds_only_a_nullable_column(dialect):
+    path = migration_seed.MIGRATIONS_ROOT / dialect / "217_agent_job_auth_header.sql"
+    sql = migration_seed.without_comments(path.read_text(encoding="utf-8"))
+    statements = [line.strip().lower() for line in sql.splitlines() if line.strip()]
+
+    assert statements and all(line.startswith("alter table agent_jobs add column auth_header ") for line in statements)
+    assert all("not null" not in line and "default" not in line for line in statements)
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
 def test_every_file_name_carries_an_ordinal_and_a_slug(dialect):
     bad = [path.name for path in migration_seed.migration_files(dialect) if not FILE_NAME.match(path.name)]
     assert bad == []

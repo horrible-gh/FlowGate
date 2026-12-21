@@ -12,6 +12,7 @@ from flowgate.ai.agents.registry import AgentService
 from flowgate.ai.invoke.engine.providers import remote as provider_remote, remote_supervisor
 from testkit import seed
 from testkit.fakes.ai_providers import completes, ends, refuses
+from testkit.seed import ai_agents as agent_seed
 from testkit.seed import ai_providers as provider_seed
 from testkit.seed.ai_providers import add_agent
 from testkit.seed.ai_providers import remote_cli_provider as remote, remote_cli_run as make_run
@@ -47,7 +48,9 @@ def test_remote_cli_runs_only_on_its_target_agent_and_the_result_is_the_ai_resul
     assert bystander.received == [] and len(worker.received) == 1
     job = worker.received[0]
     assert job["cwd"] == f"/tmp/flowgate/{job['job_id']}" and run["remote_job"]["workdir"] == job["cwd"]
-    assert TOKEN in job["stdin_text"] and TOKEN_SCRATCH not in job["stdin_text"]
+    assert TOKEN not in job["stdin_text"] and TOKEN_SCRATCH not in job["stdin_text"]
+    assert provider_remote.AUTH_HEADER_LINE in job["stdin_text"]
+    assert job["auth_header"] == f"Authorization: Bearer {TOKEN}"
     assert job["command_line"] == COMMAND
     assert run["last_message"] == "line one\n\nfinal answer" and run["exit_code"] == 0 and not run["timed_out"]
     assert run["stdout_tail"].endswith("final answer")
@@ -57,6 +60,19 @@ def test_remote_cli_runs_only_on_its_target_agent_and_the_result_is_the_ai_resul
     assert (meta["status"], meta["lease_owner_agent_id"], meta["ai_run_id"]) == ("DONE", target["agent_id"], run["run_id"])
     assert meta["retrieval_state"] == "collected" and meta["scrubbed_at"] and meta["terminal_cause"] == "agent_report"
     assert run["remote_job_active"] is False
+    assert agent_seed.job_input(job["job_id"], job["attempt_id"])["auth_header"] is None
+
+
+def test_detach_token_replaces_header_and_bare_token():
+    run = make_run()
+    prompt = f"POST /inbox\nAuthorization: Bearer {TOKEN}\nor ?t={TOKEN}"
+
+    detached, header = provider_remote._detach_token(prompt, run)
+
+    assert header == f"Authorization: Bearer {TOKEN}" and TOKEN not in detached
+    assert provider_remote.AUTH_HEADER_LINE in detached and provider_remote.AUTH_TOKEN_REF in detached
+    assert provider_remote._detach_token("no secret here", run) == ("no secret here", None)
+    assert provider_remote._detach_token(prompt, make_run(raw_token=None)) == (prompt, None)
 
 
 @pytest.mark.parametrize("label, code, reason", [

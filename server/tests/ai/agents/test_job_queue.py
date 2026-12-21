@@ -25,6 +25,12 @@ def refused(call, *args, **kwargs):
     {"timeout_seconds": "30"},
     {"timeout_seconds": True},
     {"job_id": "j" * 97},
+    {"auth_header": "Authorization: Bearer a\nX-Other: b"},
+    {"auth_header": "Authorization: Bearer a b"},
+    {"auth_header": "Authorization: Bearer "},
+    {"auth_header": "Cookie: a"},
+    {"auth_header": "Authorization: Bearer " + "a" * 5000},
+    {"auth_header": 7},
 ])
 def test_a_job_with_an_invalid_field_is_refused(agent, fields):
     assert refused(agent_seed.enqueue, agent["agent_id"], **fields) == (422, "validation_failed")
@@ -67,6 +73,23 @@ def test_zero_timeout_is_an_unlimited_job_and_differs_from_a_finite_one_with_the
 
     assert other == (409, "attempt_payload_conflict")
     assert job["timeout_seconds"] == 0
+
+
+def test_auth_header_is_delivered_once_and_scrubbed(agent):
+    header = "Authorization: Bearer test-worker-token"
+    queued = agent_seed.enqueue(agent["agent_id"], run_id="run_header", auth_header=header)
+
+    job = agent_seed.claim(agent["credential"])
+
+    assert job["auth_header"] == header and job["job_id"] == queued["job_id"]
+    assert agent_seed.job_input(job["job_id"], job["attempt_id"]) == {"stdin_text": "", "auth_header": None}
+    assert agent_seed.claim(agent["credential"]) is None
+
+
+def test_a_job_without_auth_header_keeps_the_old_wire_shape(agent):
+    agent_seed.enqueue(agent["agent_id"], run_id="run_no_header")
+
+    assert "auth_header" not in agent_seed.claim(agent["credential"])
 
 
 def test_an_unknown_target_agent_is_not_found(agent):
