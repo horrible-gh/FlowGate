@@ -1,34 +1,40 @@
 """Canonical TR2 document domain: one validator, writer and fingerprint implementation."""
 from __future__ import annotations
-from flowgate.flow.graph.ports import card_document_ports as document_write_ports
+# First, as before the split: ``storage`` imports ``card_document_ports`` ahead of everything else.
+from flowgate.delivery.report.tr2.storage import (  # noqa: F401 (re-exported)
+    DOCUMENT_FILENAME, REVISIONS_DIRNAME, canonical_path_for_doc, load_body, canonical_relative_path,
+    _same_storage_path, _registered_at_canonical, _write_bytes_atomically, write_body_atomically,
+    SOURCE_ROOT_ERROR_CODES, resolve_source_root, ensure_source_root, revisions_dir, snapshot_path,
+    _snapshot_rows, _snapshot_row, _raw_current,
+)
+from flowgate.delivery.report.tr2.spec import (  # noqa: F401 (re-exported)
+    _SPEC_HEX, _SOURCE_HEX, Tr2ValidationError, _invalid, _object, _text, parse, normalized_target_path,
+    target_set, target_kind, _target_path, _json, dumps, spec_fingerprint, target_fingerprint, derived_files,
+    unavailable_files, ITEM_COLLECTIONS, empty_edit_spec, find_item, _collection,
+)
+from flowgate.delivery.report.tr2.view import (  # noqa: F401 (re-exported)
+    _history_state, read_view, public_attempt, revert_pending, group_revert_pending, mutation_block,
+    _assert_mutable,
+)
 
 import hashlib
 import json
 import logging
-import os
-import re
-import tempfile
 import threading
-from pathlib import Path
 
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.core.type_code import doc_id_type_code
 from flowgate.shared.id_validators import DOC_ID
-from flowgate.delivery.report.tr2.errors import TR2_ERRORS
 from flowgate.delivery.verify.runs.command import normalize_command
 from flowgate.infra.storage import paths as storage_paths
-from flowgate.infra.storage.safe_path import is_safe_relative, resolve_in_root
 
 T2_TYPE_CODE = "T2"
 TR2_TYPE_CODE = "TR2"
 TR2_BODY_VERSION = 1
-DOCUMENT_FILENAME = "document.json"
 TR2_COMMAND_MAX_COUNT = 50
 TR2_COMMAND_MAX_LEN = 500
-_SPEC_HEX = re.compile(r"^[0-9a-f]{64}$")
-_SOURCE_HEX = re.compile(r"^sha256:[0-9a-f]{64}$")
 _DEFERRED_REASONS = frozenset({
     "not_expressible_as_edit", "needs_runtime", "policy_direction",
     "multi_file_design", "anchor_not_grounded",
@@ -41,87 +47,9 @@ log = logging.getLogger(__name__)
 # itself and are never approval-attempt states (rollback/recovery_required stay separate).
 BODY_ERROR_CODES = frozenset({"tr2_body_missing", "tr2_body_corrupt",
                               "tr2_body_schema_invalid", "tr2_storage_mismatch"})
-REVISIONS_DIRNAME = "revisions"
 # document_revisions.edit_reason is a closed set; a TR2 snapshot records who saved it.
 ORIGIN_HUMAN = "user_comment"
 ORIGIN_AI = "worker_self"
-
-
-class Tr2ValidationError(Exception):
-    def __init__(self, code: str, loc: str = "", details: dict | None = None):
-        if code not in TR2_ERRORS:
-            raise ValueError(f"Unknown TR2 error: {code}")
-        self.code = code
-        self.loc = loc
-        self.details = {"loc": loc, **(details or {})}
-        super().__init__(f"{code}: {loc}")
-
-
-def _invalid(loc: str, reason: str) -> None:
-    raise Tr2ValidationError("tr2_spec_invalid", loc, {"reason": reason})
-
-
-def _object(value, loc: str, allowed: set[str], required: set[str] = frozenset()) -> dict:
-    if not isinstance(value, dict):
-        _invalid(loc, "object required")
-    unknown = set(value) - allowed
-    if unknown:
-        _invalid(loc, f"unknown keys: {sorted(unknown)}")
-    missing = required - set(value)
-    if missing:
-        _invalid(loc, f"missing keys: {sorted(missing)}")
-    return value
-
-
-def _text(value, loc: str, *, nonempty: bool = True) -> str:
-    if not isinstance(value, str) or (nonempty and not value.strip()):
-        _invalid(loc, "non-empty string required")
-    return value
-
-
-def parse(raw: str) -> dict:
-    try:
-        body = json.loads(raw)
-    except (TypeError, ValueError) as exc:
-        raise Tr2ValidationError("tr2_spec_invalid", "body", {"reason": str(exc)}) from exc
-    if not isinstance(body, dict):
-        _invalid("body", "object required")
-    return body
-
-
-def normalized_target_path(edit: dict) -> str:
-    p = edit.get("file")
-    if not isinstance(p, str) or not p or "\x00" in p or not is_safe_relative(p):
-        raise Tr2ValidationError("tr2_path_unsafe", "file")
-    p = p.replace("\\", "/")
-    parts = [part for part in p.split("/") if part not in ("", ".")]
-    if not parts or any(part in ("..", ".git") or ":" in part for part in parts):
-        raise Tr2ValidationError("tr2_path_unsafe", "file")
-    return "/".join(parts)
-
-
-def target_set(edit_spec: dict) -> list[str]:
-    return sorted({normalized_target_path(e) for e in edit_spec["edits"]},
-                  key=lambda path: path.encode("utf-8"))
-
-
-def target_kind(edit_spec: dict, path: str) -> str:
-    return ("create_file" if any(normalized_target_path(e) == path and
-            e.get("kind", "edit") == "create_file" for e in edit_spec["edits"]) else "edit")
-
-
-def _target_path(source_root, path: str, kind: str) -> Path:
-    root = Path(source_root).resolve()
-    target = root.joinpath(*path.split("/"))
-    checked = resolve_in_root(root, path)
-    if checked is None or target.is_symlink():
-        raise Tr2ValidationError("tr2_path_unsafe", path)
-    parent = resolve_in_root(root, str(Path(path).parent))
-    if parent is None or (kind == "create_file" and not parent.is_dir()):
-        raise Tr2ValidationError("tr2_path_unsafe", path)
-    if target.exists() and not target.is_file():
-        raise Tr2ValidationError("tr2_path_unsafe", path)
-    return target
 
 
 def validate(body: dict, *, doc: dict) -> dict:
@@ -268,65 +196,6 @@ def canonicalize(body: dict) -> dict:
     return body
 
 
-def _json(value) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-
-
-def dumps(body: dict) -> str:
-    return _json(body) + "\n"
-
-
-def spec_fingerprint(edit_spec: dict) -> str:
-    result = hashlib.sha256(_json(edit_spec).encode("utf-8")).hexdigest()
-    if not _SPEC_HEX.fullmatch(result):
-        raise Tr2ValidationError("tr2_history_invariant_error", "spec_fingerprint")
-    return result
-
-
-def target_fingerprint(edit_spec: dict, source_root) -> str:
-    material = bytearray()
-    for path in target_set(edit_spec):
-        kind = target_kind(edit_spec, path)
-        target = _target_path(source_root, path, kind)
-        digest = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else "ABSENT"
-        material.extend(path.encode("utf-8") + b"\x00" + kind.encode("utf-8") +
-                        b"\x00" + digest.encode("ascii") + b"\n")
-    result = "sha256:" + hashlib.sha256(material).hexdigest()
-    if not _SOURCE_HEX.fullmatch(result):
-        raise Tr2ValidationError("tr2_history_invariant_error", "target_fingerprint")
-    return result
-
-
-def canonical_path_for_doc(doc: dict) -> Path:
-    group_id = doc["group_id"]
-    doc_id = doc["doc_id"]
-    code = doc_id[len(group_id)+1:] if doc_id.startswith(group_id+".") else doc_id
-    return storage_paths.document_path(doc["project_id"], group_id, code, DOCUMENT_FILENAME,
-                                       module=doc.get("module") or "none",
-                                       branch=doc.get("branch") or "main")
-
-
-def load_body(path) -> dict:
-    return parse(Path(path).read_text(encoding="utf-8"))
-
-
-def canonical_relative_path(doc: dict) -> str:
-    return storage_paths.to_storage_relative(canonical_path_for_doc(doc), doc["project_id"])
-
-
-def _same_storage_path(stored, expected: str) -> bool:
-    return str(stored or "").replace("\\", "/").strip() == expected.replace("\\", "/")
-
-
-def _registered_at_canonical(doc: dict, expected: str) -> bool:
-    stored = doc.get("file_path")
-    if _same_storage_path(stored, expected):
-        return True
-    # Older rows may hold an absolute or /storage/-prefixed spelling of the same file.
-    resolved = storage_paths.resolve_storage_path(stored or "", doc["project_id"]) if stored else None
-    return resolved is not None and resolved.resolve() == canonical_path_for_doc(doc).resolve()
-
-
 def _body_error(code: str, doc: dict, loc: str, reason: str, *, cause=None) -> Tr2ValidationError:
     # The operator log keeps the diagnosis; the error sent to screens carries only a code,
     # a location inside the proposal and a path-free reason.
@@ -385,113 +254,6 @@ def _decode_canonical(raw: bytes, doc: dict, *, loc: str) -> dict:
     return body
 
 
-def _write_bytes_atomically(path, content: bytes) -> None:
-    with document_write_ports.write_paths([path]):
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(prefix=".tr2-", suffix=".json", dir=path.parent)
-        try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temp, path)
-        finally:
-            if os.path.exists(temp):
-                os.unlink(temp)
-
-
-def write_body_atomically(path, body: dict) -> None:
-    _write_bytes_atomically(path, dumps(body).encode("utf-8"))
-
-
-# every way the source root can be missing, by who can fix it. Git on: the
-# group worktree is not usable YET (still provisioning, or provisioning lost a lock race) -
-# a retry or a synchronous ensure can fix it. Git off: src/<project_name>/branches/<branch> is not
-# there and nothing in FlowGate creates it - only an operator can, so it is not retryable.
-SOURCE_ROOT_ERROR_CODES = frozenset({
-    "tr2_git_unavailable", "tr2_source_root_missing", "tr2_worktree_provision_failed",
-})
-
-
-def resolve_source_root(project_id: str, group_id: str) -> Path:
-    from flowgate.delivery.gate.merge import review as git_service
-    from flowgate.workspace.project.repository import projects as db_projects
-    root, reason = git_service.effective_src_root_ex(project_id, group_id)
-    if root is not None:
-        return Path(root)
-    if reason != git_service.SRC_ROOT_INTEGRATION_OFF:
-        # The internal SRC_ROOT_* name says which git-state check failed; operators read it
-        # in the log. The response carries only the public enum.
-        log.info("TR2 source root unavailable for %s: %s", group_id, reason)
-        raise Tr2ValidationError("tr2_git_unavailable", "source_root",
-                                 {"reason": "worktree_provisioning"})
-    project = db_projects.get_by_id(project_id)
-    name = (project or {}).get("project_name")
-    if not name:
-        raise Tr2ValidationError("tr2_source_root_missing", "source_root",
-                                 {"reason": "project_name_missing"})
-    settings = db_projects.get_settings(project_id) or {}
-    root = storage_paths.src_root(name, settings.get("branch") or "main").resolve()
-    if not root.is_dir():
-        raise Tr2ValidationError("tr2_source_root_missing", "source_root",
-                                 {"reason": "project_source_missing"})
-    return root
-
-
-def ensure_source_root(project_id: str, group_id: str, module: str | None = None) -> Path:
-    """The source root a new TR2 needs, provisioning the group worktree if it is not ready.
-
-    (RC1-a): the worktree a decide starts asynchronously may not exist yet,
-    or its provisioning may have lost the project git lock (``provision_error=git_busy``)
-    and never been retried. Creation used to trust that async result and fail. It now runs
-    the same idempotent ``ensure_worktree`` the remote-write and AI-invoke gates use, once,
-    synchronously, and only then decides. Called BEFORE anything is reserved or written,
-    so a refusal leaves no document, slot, file or revision behind.
-
-    Git off (RC1-b) is never provisioned here: FlowGate does not create a project's source
-    directory, so a missing one is reported as ``tr2_source_root_missing`` (not retryable).
-    """
-    from flowgate.delivery.gate.merge import review as git_service
-    try:
-        return resolve_source_root(project_id, group_id)
-    except Tr2ValidationError as exc:
-        if exc.code != "tr2_git_unavailable":
-            raise
-    outcome = git_service.ensure_worktree(
-        project_id, module or git_service._module_of(group_id), group_id,
-        trigger="tr2_create",
-    )
-    if outcome == "ok":
-        try:
-            return resolve_source_root(project_id, group_id)
-        except Tr2ValidationError:
-            pass
-    try:
-        state = git_service.db_git.get_state(group_id) or {}
-    except Exception:  # noqa: BLE001 - the state only refines the reason
-        state = {}
-    provision_error = str(state.get("provision_error") or "")
-    try:
-        merge_claim = git_service.get_branch_merge_group_claim(group_id)
-    except Exception:  # noqa: BLE001 - the claim only refines the reason
-        merge_claim = None
-    if merge_claim is not None:
-        raise Tr2ValidationError("tr2_git_unavailable", "source_root",
-                                 {"reason": "branch_merge_active"})
-    if provision_error == "git_busy":
-        raise Tr2ValidationError("tr2_git_unavailable", "source_root", {"reason": "git_busy"})
-    if outcome == "ok" or not provision_error:
-        raise Tr2ValidationError("tr2_git_unavailable", "source_root",
-                                 {"reason": "worktree_provisioning"})
-    # The provisioning error can be Git stderr with host paths: the log keeps it, the
-    # response carries only the public reason.
-    log.warning("TR2 create: worktree provisioning failed for %s: %s", group_id,
-                 provision_error[:500])
-    raise Tr2ValidationError("tr2_worktree_provision_failed", "source_root",
-                             {"reason": "worktree_provision_failed"})
-
-
 def verify_pair(tr2_doc_id: str, body: dict) -> None:
     result = db_wfseq.get_item_by_result_doc_id(tr2_doc_id)
     paired = db_wfseq.get_paired_instruction_item(tr2_doc_id, T2_TYPE_CODE)
@@ -539,30 +301,6 @@ def verify_pending_pair(project_id: str, group_id: str, source_t2_doc_id: str) -
         raise Tr2ValidationError("tr2_workflow_conflict", "source_t2_doc_id")
 
 
-def derived_files(edit_spec: dict, source_root) -> list[dict]:
-    files = []
-    for path in target_set(edit_spec):
-        kind = target_kind(edit_spec, path)
-        target = _target_path(source_root, path, kind)
-        exists = target.is_file()
-        files.append({"path": path, "kind": kind, "exists": exists,
-                      "is_regular_file": exists,
-                      "size": target.stat().st_size if exists else None,
-                      "current_sha256": hashlib.sha256(target.read_bytes()).hexdigest() if exists else None,
-                      "edit_ids": [e["id"] for e in edit_spec["edits"]
-                                   if normalized_target_path(e) == path]})
-    return files
-
-
-def unavailable_files(edit_spec: dict) -> list[dict]:
-    """``derived_files`` when the source cannot be read: the declared targets, facts unknown."""
-    return [{"path": path, "kind": target_kind(edit_spec, path), "exists": None,
-             "is_regular_file": None, "size": None, "current_sha256": None,
-             "edit_ids": [e["id"] for e in edit_spec["edits"]
-                          if normalized_target_path(e) == path]}
-            for path in target_set(edit_spec)]
-
-
 def read_file_projection(doc_id: str, requested_path: str) -> dict:
     """Read one declared target from the current source; never persist a preview."""
     doc = db_docs.get_by_id(doc_id)
@@ -597,86 +335,6 @@ def read_file_projection(doc_id: str, requested_path: str) -> dict:
     }
 
 
-def _history_state(doc: dict) -> str:
-    from flowgate.delivery.report.tr2.history import source_history_state
-    return source_history_state(doc["doc_id"])
-
-
-def read_view(doc: dict, body: dict) -> dict:
-    from flowgate.delivery.report.repository import tr_commit_ledger
-    from flowgate.delivery.report.repository import tr2_approval_attempts
-    from flowgate.workspace.document.core import service as document_service
-    from flowgate.delivery.report.tr2.errors import TR2_ERRORS
-    from flowgate.delivery.report.tr2.approval_service import retry_state
-    spec = body["edit_spec"]
-    baseline = body["baseline_fingerprint"]
-    if not _SOURCE_HEX.fullmatch(baseline):
-        raise Tr2ValidationError("tr2_history_invariant_error", "baseline_fingerprint")
-    # The stored proposal loads without the source: an unregistered, missing or
-    # broken group worktree leaves the source-derived facts unknown, and readiness below
-    # carries the authoritative tr2_git_unavailable instead of failing the whole read.
-    try:
-        source_root = resolve_source_root(doc["project_id"], doc["group_id"])
-    except Tr2ValidationError as exc:
-        if exc.code not in SOURCE_ROOT_ERROR_CODES:
-            raise
-        source_root = None
-    if source_root is not None and not Path(source_root).is_dir():
-        source_root = None
-    live = target_fingerprint(spec, source_root) if source_root is not None else None
-    ledger = [row for row in tr_commit_ledger.list_by_group(doc["group_id"])
-              if row.get("doc_id", row.get("tr_doc_id")) == doc["doc_id"]]
-    anchors = None
-    if (source_root is not None and spec.get("termination") == "ready_to_apply"
-            and spec.get("edits")):
-        from flowgate.delivery.report.tr2.apply_adapter import adapter
-        anchors = adapter.evaluate(spec, source_root, baseline=baseline)["edits"]
-    editable = document_service.is_document_editable(
-        doc, final_approved=document_service.is_final_approved(doc))
-    block = mutation_block(doc)
-    attempts = [{**public_attempt(row),
-                 "retryable": (TR2_ERRORS[row["error_code"]].retryable
-                               if row.get("error_code") in TR2_ERRORS else None)}
-                for row in tr2_approval_attempts.list_by_doc(doc["doc_id"])]
-    from flowgate.delivery.report.tr2.precheck import readiness
-    from flowgate.delivery.report.tr2.command_admission import (
-        classify_gate_commands, public_admission,
-    )
-    gate_admission = public_admission(classify_gate_commands(
-        doc["project_id"], spec.get("gate", {}).get("commands", [])))
-    return {
-        "document": {**doc, "editable": editable},
-        "readiness": readiness(doc, body),
-        "gate_admission": gate_admission,
-        "mutation": {"allowed": editable and block is None,
-                     "reason": block if block is not None else (None if editable else "not_editable")},
-        "body": body,
-        "derived": {
-            "files": (derived_files(spec, source_root) if source_root is not None
-                      else unavailable_files(spec)),
-            "spec_fingerprint": spec_fingerprint(spec),
-            "live_precheck": {"source_available": source_root is not None,
-                              "baseline_fingerprint": baseline, "live_fingerprint": live,
-                              "drift": baseline != live if source_root is not None else None,
-                              "targets": [{"path": p, "kind": target_kind(spec, p),
-                                           "exists": ((source_root / p).is_file()
-                                                      if source_root is not None else None),
-                                           "is_regular_file": ((source_root / p).is_file()
-                                                               if source_root is not None
-                                                               else None)}
-                                          for p in target_set(spec)], "anchors": anchors}},
-        "approval": {"latest_attempt": attempts[0] if attempts else None,
-                     "attempts": attempts,
-                     "retry": retry_state(doc)},
-        "history": {"source_history_state": _history_state(doc), "ledger": ledger},
-    }
-
-
-def public_attempt(row: dict) -> dict:
-    """An approval attempt as clients see it: ``error_detail`` is exception text for the log."""
-    return {key: value for key, value in row.items() if key != "error_detail"}
-
-
 def read(doc_id: str) -> dict:
     doc = db_docs.get_by_id(doc_id)
     if not doc or doc.get("type_code") != TR2_TYPE_CODE:
@@ -702,61 +360,6 @@ def _lock(doc_id: str) -> threading.Lock:
         return _locks.setdefault(doc_id, threading.Lock())
 
 
-def revert_pending(doc: dict) -> bool:
-    """True while a reopened TR2's own approval commit is still live in the worktree.
-
-    (RC3) invariant: "TR2 reopen complete" <=> "its approval commit is no
-    longer live". A Time Machine reopen commits the document rewind first and cancels the
-    commit afterwards (K8: git never fails a rewind), so a cancel blocked by lock
-    contention leaves an editable TR2 on top of the source it already changed. A revision
-    saved in that window takes its baseline from the approved source and can never apply
-    again. This is the explicit intermediate state: not approved, yet a live, cancelable
-    ledger row for this document. Only a successful cancel retry
-    (``/return-point/cancel-commits``) clears it.
-    """
-    if doc.get("doc_review_status") == "approved" or not doc.get("group_id"):
-        return False
-    from flowgate.delivery.report.repository import tr_commit_ledger
-    return bool(tr_commit_ledger.live_rows(doc["group_id"], [doc["doc_id"]]))
-
-
-def group_revert_pending(group_id: str) -> list[str]:
-    """The group's TR2 documents in the ``revert_pending`` state (see :func:`revert_pending`).
-
-    (RC3): the pending state belongs to the whole group, not only to the
-    TR2. While it is non-empty the workflow may not rewind further, advance, approve or
-    create the next step; the cancel retry (``/return-point/cancel-commits``) is the one
-    group workflow operation left open, and its success empties this list.
-    """
-    from flowgate.delivery.report.repository import tr_commit_ledger
-    return tr_commit_ledger.revert_pending_doc_ids(group_id)
-
-
-def mutation_block(doc: dict) -> str | None:
-    """Why the proposal is immutable right now, or None. Approval history owns these states."""
-    from flowgate.delivery.report.repository import tr2_approval_attempts
-    if doc.get("doc_review_status") == "approved":
-        return "approved"
-    if tr2_approval_attempts.in_progress(doc["doc_id"]):
-        return "applying"
-    if tr2_approval_attempts.recovery_required(doc["doc_id"]):
-        return "recovery_required"
-    if revert_pending(doc):
-        return "revert_pending"
-    return None
-
-
-def _assert_mutable(doc: dict) -> None:
-    reason = mutation_block(doc)
-    if reason == "applying":
-        raise Tr2ValidationError("tr2_in_progress", "document", {"reason": reason})
-    if reason == "revert_pending":
-        raise Tr2ValidationError("tr2_revert_pending", "document",
-                                 {"reason": "commit_cancel_blocked"})
-    if reason is not None:
-        raise Tr2ValidationError("tr2_spec_immutable", "document", {"reason": reason})
-
-
 def save(doc_id: str, raw_body: str | dict, *, actor: str, expected_revision: int,
          origin: str = ORIGIN_HUMAN, operation: str = "save", token_id: str | None = None) -> dict:
     # This is the only canonical writer for human PUT, AI inbox and direct API. A whole
@@ -766,39 +369,12 @@ def save(doc_id: str, raw_body: str | dict, *, actor: str, expected_revision: in
                  operation=operation, needs_current=False, token_id=token_id)
 
 
-def revisions_dir(doc: dict) -> Path:
-    return canonical_path_for_doc(doc).parent / REVISIONS_DIRNAME
-
-
-def snapshot_path(doc: dict, revision_no: int) -> Path:
-    return revisions_dir(doc) / f"{doc['doc_id']}.r{int(revision_no)}.json"
-
-
-
-
 def _save(doc_id: str, build, *, actor: str, expected_revision: int,
           origin: str = ORIGIN_HUMAN, operation: str = "save",
           needs_current: bool = True, token_id: str | None = None) -> dict:
     from flowgate.flow.graph.ports.card_document_ports import dedicated_write
     return dedicated_write("tr2_save", doc_id, build, actor=actor, expected_revision=expected_revision,
                            origin=origin, operation=operation, needs_current=needs_current, token_id=token_id)
-
-
-ITEM_COLLECTIONS = ("edits", "deferred")
-
-
-def empty_edit_spec() -> dict:
-    """The smallest valid proposal: nothing to apply yet."""
-    return {"termination": "needs_more_work", "edits": [], "deferred": [],
-            "gate": {"commands": [], "apply": False}}
-
-
-def find_item(edit_spec: dict, item_id: str) -> tuple[str, int, dict] | None:
-    for collection in ITEM_COLLECTIONS:
-        for index, item in enumerate(edit_spec.get(collection) or []):
-            if isinstance(item, dict) and item.get("id") == item_id:
-                return collection, index, item
-    return None
 
 
 def read_item(doc_id: str, item_id: str) -> dict:
@@ -811,12 +387,6 @@ def read_item(doc_id: str, item_id: str) -> dict:
     collection, index, item = found
     return {"doc_id": doc_id, "revision_no": doc.get("revision_no") or 0,
             "collection": collection, "index": index, "item": item}
-
-
-def _collection(value, loc: str) -> str:
-    if value not in ITEM_COLLECTIONS:
-        _invalid(loc, f"collection must be one of {list(ITEM_COLLECTIONS)}")
-    return value
 
 
 def mutate(doc_id: str, operation: str, *, actor: str, expected_revision: int,
@@ -899,21 +469,6 @@ def initial_body(doc_id: str) -> dict:
             "edit_spec": empty_edit_spec()}
 
 
-def _snapshot_rows(doc: dict) -> list[dict]:
-    from flowgate.workspace.document.repository import document_revisions as db_revisions
-    rows = []
-    for row in db_revisions.list_by_doc(doc["doc_id"]):
-        backup = str(row.get("backup_path") or "").replace("\\", "/")
-        if backup.endswith(f"/{REVISIONS_DIRNAME}/{doc['doc_id']}.r{row.get('revision_no')}.json"):
-            rows.append(row)
-    return rows
-
-
-def _snapshot_row(doc: dict, revision_no: int) -> dict | None:
-    return next((row for row in _snapshot_rows(doc)
-                 if int(row.get("revision_no") or -1) == int(revision_no)), None)
-
-
 def _inspect_snapshot(doc: dict, row: dict) -> tuple[dict, bytes | None, dict | None]:
     """Describe one snapshot without exposing where it is stored."""
     revision_no = int(row["revision_no"])
@@ -957,22 +512,6 @@ def _backfill_current_snapshot(doc: dict) -> None:
         return dedicated_write("tr2_backfill", doc)
     except Exception:
         log.warning("TR2 snapshot backfill skipped for %s", doc.get("doc_id"), exc_info=True)
-
-
-def _raw_current(doc: dict) -> tuple[bytes | None, str | None]:
-    """Whatever bytes are still stored for the current body, canonical file first."""
-    candidates = [canonical_path_for_doc(doc)]
-    registered = storage_paths.resolve_storage_path(doc.get("file_path") or "", doc["project_id"]) \
-        if doc.get("file_path") else None
-    if registered is not None and registered not in candidates:
-        candidates.append(registered)
-    for candidate in candidates:
-        try:
-            if candidate.is_file():
-                return candidate.read_bytes(), candidate.name
-        except OSError:
-            continue
-    return None, None
 
 
 def _doc_or_conflict(doc_id: str) -> dict:
