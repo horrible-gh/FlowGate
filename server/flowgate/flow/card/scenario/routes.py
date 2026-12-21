@@ -463,17 +463,28 @@ def post_evidence_delete_request(evidence_id: str, request: Request):
 
 # ── reviews ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def _without_notes(results):
+    """A verdict keeps no note (a fail's reason is a remark on its case): a note still sent is dropped before the
+    encoding gate, so it is neither judged, stored nor a reason to refuse the verdicts."""
+    if not isinstance(results, list):
+        return results
+    return [{key: value for key, value in item.items() if key != "note"} if isinstance(item, dict) else item
+            for item in results]
+
+
 @router.post("/test-scenarios/{scenario_id}/reviews")
 def post_reviews(scenario_id: str, request: Request, body: dict = Body(...)):
-    """Verdicts on cases: ``results: [{case_id, exec_id | null, verdict, note}]`` (3.3)."""
+    """Verdicts on cases: ``results: [{case_id, exec_id | null, verdict}]`` (3.3); a fail's reason is a remark (a
+    ``note`` sent is dropped unread)."""
     def call():
         scenario, doc = _scenario(scenario_id)
         auth = _auth(request)
         actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_review)
-        _text_gate(request, auth, body)
+        sent = {**(body or {}), "results": _without_notes((body or {}).get("results"))}
+        _text_gate(request, auth, sent)
         with graph_source_hooks.write_session():
             _writable(auth, "case_review", report=True)
-            rows = service.record_reviews(scenario, (body or {}).get("results"),
+            rows = service.record_reviews(scenario, sent["results"],
                                           reviewer_kind="human" if actor["kind"] == "human" else "ai",
                                           reviewer_name=actor["name"],
                                           review_round_ref=(body or {}).get("review_round_ref"))

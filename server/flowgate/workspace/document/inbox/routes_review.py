@@ -446,8 +446,8 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             _case_refusal = {"code": "case_reviews_unreadable", "cases": []}
         if _case_refusal is not None:
             _case_url = _case_refusal.get("reviews") or f"/flowgate/api/v1/documents/{doc_id}/test-spec/case-reviews"
-            _case_body = (" {\"results\": [{\"case_id\", \"exec_id\", \"verdict\", \"note\"}]}"
-                          if _case_refusal.get("reviews") else " {\"results\": [{\"case_id\", \"result\", \"note\"}]}")
+            _case_body = (" {\"results\": [{\"case_id\", \"exec_id\", \"verdict\"}]}"
+                          if _case_refusal.get("reviews") else " {\"results\": [{\"case_id\", \"result\"}]}")
             _case_messages = {
                 ai_run_ports.CASE_REVIEWS_MISSING: (
                     "Write a result (pass / fail) for every case before the verdict: POST " + _case_url
@@ -456,7 +456,7 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
                                     if _case_refusal.get("reviews") else ". Cases without a result: ")
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])),
                 ai_run_ports.CASE_REMARKS_OPEN: (
-                    "A pass verdict cannot stand while a case has an open remark: "
+                    "A pass verdict cannot stand while a case with no verdict has an open remark: "
                     + ", ".join(c["case_id"] for c in _case_refusal["cases"])
                     + ". Submit issues: the execution AI fixes those cases or skips them. Resolve a remark already "
                     "answered first: PATCH "
