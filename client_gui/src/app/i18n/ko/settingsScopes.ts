@@ -19,6 +19,7 @@ export default {
     verify_max_runs: '셀프체크 횟수',
     restart: '실패 시 재시작',
     review_count: '결과 검수',
+    review_count_test: '결과 검수',
     // 내 카드 관리 › 작업 · 테스트 tabs: what a new card of the kind does when its review count runs out.
     after_review_exhausted_run: '검수 횟수 소진 시',
     after_review_exhausted_test: '검수 횟수 소진 시',

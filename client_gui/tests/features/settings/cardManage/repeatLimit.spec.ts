@@ -9,7 +9,7 @@ import { httpError, notFound } from '@testkit/network/httpErrors'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
-function savedDefault(field: 'review_count' | 'verify_max_runs', value: number) {
+function savedDefault(field: 'review_count' | 'review_count_test' | 'verify_max_runs', value: number) {
   return { ...defaults, values: { ...defaults.values, [field]: value }, effective: { ...system, [field]: value } }
 }
 
@@ -117,7 +117,7 @@ describe('my card defaults by tab', () => {
   it.each([
     ['basic', ['review_count', 'repeat_count_max']],
     ['work', ['time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'restart', 'after_review_exhausted_run']],
-    ['test', ['code_case_timeout_sec', 'ai_judge_run_sec', 'after_review_exhausted_test']],
+    ['test', ['code_case_timeout_sec', 'ai_judge_run_sec', 'review_count_test', 'after_review_exhausted_test']],
   ] as const)('opens %s with just its settings, in order, without writing', async (tab, fields) => {
     const wrapper = await mountPanel({ tab })
     expect(wrapper.findAll('.card-run-row').map((item) => item.attributes('data-field'))).toEqual(fields)
@@ -144,6 +144,29 @@ describe('my card defaults by tab', () => {
     expect((select.element as HTMLSelectElement).value).toBe('0')
     expect(resultReview.attributes('data-mine')).toBeUndefined()
     expect(value(wrapper)).toBe('5')
+  })
+
+  it('test: result review shows just its name and the system 2 times, saves mine and resets it to null', async () => {
+    apiFake.on(patchDefaults, apiFake.ok(savedDefault('review_count_test', 3)), apiFake.ok(defaults))
+    const wrapper = await mountPanel({ tab: 'test' })
+    const row = wrapper.get('[data-field="review_count_test"]')
+    expect(row.get('.fgs-row-label').text()).toBe('결과 검수')
+    const select = row.get('[data-testid="card-count-review_count_test"]')
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['통과할 때까지', '안 함', '1회', '2회', '3회', '4회', '5회'])
+    expect((select.element as HTMLSelectElement).value).toBe('2')
+    expect(row.attributes('data-mine')).toBeUndefined()
+    await select.setValue('3')
+    await settle(3)
+    expect((select.element as HTMLSelectElement).value).toBe('3')
+    expect(row.attributes('data-mine')).toBe('true')
+    await row.get('[data-testid="card-run-reset"]').trigger('click')
+    await settle(3)
+    expect(patches().map(({ path, body }) => [path, body])).toEqual([
+      ['/api/v1/me/card-run-defaults', { review_count_test: 3 }],
+      ['/api/v1/me/card-run-defaults', { review_count_test: null }],
+    ])
+    expect((select.element as HTMLSelectElement).value).toBe('2')
+    expect(row.attributes('data-mine')).toBeUndefined()
   })
 
   it.each([
@@ -179,6 +202,39 @@ describe('my card defaults by tab', () => {
     const row = wrapper.get('[data-field="after_review_exhausted_test"]')
     expect(row.find('[data-testid="card-choice-unavailable"]').exists()).toBe(true)
     expect(wrapper.get('[data-field="code_case_timeout_sec"]').find('input').exists()).toBe(true)
+    expect(patches()).toHaveLength(0)
+  })
+
+  it.each([
+    ['basic', 'review_count'],
+    ['work', 'verify_max_runs'],
+    ['work', 'restart'],
+  ] as const)('%s: keeps %s editable when the server sends no test result review count yet', async (tab, field) => {
+    const { review_count_test: _s, ...older } = system
+    const { review_count_test: _c, ...olderChoices } = defaults.choices
+    const { review_count_test: _v, ...olderValues } = defaults.values
+    apiFake.on(patchDefaults, apiFake.ok({ ...defaults, values: { ...olderValues, [field]: 2 }, system: older, effective: { ...older, [field]: 2 }, choices: olderChoices }))
+    const wrapper = await mountPanel({ tab, cardDefaults: apiFake.ok({ ...defaults, values: olderValues, system: older, effective: older, choices: olderChoices }) })
+    const row = wrapper.get(`[data-field="${field}"]`)
+    expect(row.find('[data-testid="card-count-unavailable"]').exists()).toBe(false)
+    const select = row.get(`[data-testid="card-count-${field}"]`)
+    await select.setValue('2')
+    await settle(3)
+    expect(patches().map(({ body }) => body)).toEqual([{ [field]: 2 }])
+    expect((select.element as HTMLSelectElement).value).toBe('2')
+    expect(row.attributes('data-mine')).toBe('true')
+  })
+
+  it('test: shows only the result review as unavailable when the server sends no review_count_test', async () => {
+    const { review_count_test: _s, ...older } = system
+    const { review_count_test: _c, ...olderChoices } = defaults.choices
+    const wrapper = await mountPanel({ tab: 'test', cardDefaults: apiFake.ok({ ...defaults, system: older, effective: older, choices: olderChoices }) })
+    const row = wrapper.get('[data-field="review_count_test"]')
+    expect(row.find('[data-testid="card-count-unavailable"]').exists()).toBe(true)
+    expect(row.find('[data-testid="card-count-review_count_test"]').exists()).toBe(false)
+    expect(row.find('[data-testid="card-run-reset"]').exists()).toBe(false)
+    expect(wrapper.get('[data-field="ai_judge_run_sec"]').find('input').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="card-choice-after_review_exhausted_test"]').exists()).toBe(true)
     expect(patches()).toHaveLength(0)
   })
 

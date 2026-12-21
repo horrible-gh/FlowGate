@@ -19,6 +19,7 @@ export default {
     verify_max_runs: 'セルフチェック回数',
     restart: '失敗時の再開始',
     review_count: '結果レビュー',
+    review_count_test: '結果レビュー',
     // 내 카드 관리 › 작업 · 테스트 tabs: what a new card of the kind does when its review count runs out.
     after_review_exhausted_run: '検収回数を使い切ったとき',
     after_review_exhausted_test: '検収回数を使い切ったとき',

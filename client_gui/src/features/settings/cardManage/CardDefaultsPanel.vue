@@ -33,7 +33,7 @@
             <span v-else class="card-count-missing" data-testid="card-choice-unavailable">{{ t('gui.settings.card_run.unavailable') }}</span>
           </template>
           <template v-else-if="row.kind === 'count'">
-            <template v-if="prefs.counts">
+            <template v-if="prefs.counts[row.field]">
               <Select
                 class="card-count-select"
                 :model-value="custom[row.field] !== undefined ? COUNT_CUSTOM : String(shown(row.field))"
@@ -129,6 +129,7 @@ const ROWS: Readonly<Record<CardManageTab, readonly Row[]>> = {
   test: [
     { kind: 'time', field: 'code_case_timeout_sec' },
     { kind: 'time', field: 'ai_judge_run_sec' },
+    { kind: 'count', field: 'review_count_test' },
     { kind: 'choice', field: 'after_review_exhausted_test' },
   ],
 }
