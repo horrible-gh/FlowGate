@@ -70,19 +70,25 @@ def source_root(token, *, project_id=None, group_id=None):
     return root
 
 
-def judged_source(token, *, project_id=None, group_id=None, ended_only=False):
+def judged_source(token, *, project_id=None, group_id=None, ended_only=False, attempt_id=None):
     """Read only: the source a mapped token's test run is judged against (a Basis verdict), never written. The
     attempt's tree (a ``Path``, as ``source_root``) while the attempt is active; once it ended, the commit it left
     (``source_fingerprint.CommitTree``: its ``result_commit``, else its ``input_commit``). None for an unmapped v0.1
     token. Raises ``GraphSourceError`` (an invalidated attempt, an ended one with no commit). A write keeps
     ``source_root`` / ``mutation``, which refuse an attempt that is not active.
     ``ended_only``: only the commit of an ended attempt; any other attempt is None, its tree neither resolved nor
-    checked (a verdict that needs the attempt's source only once it ended)."""
-    attempt_id = binding(token)
-    if not attempt_id:
+    checked (a verdict that needs the attempt's source only once it ended).
+    ``attempt_id``: the attempt to read instead of the token's own (``succeeding_attempt``)."""
+    own = binding(token)
+    if not own:
         return None
+    attempt_id = attempt_id or own
     if _judged_handler is None:
-        return None if ended_only else source_root(token, project_id=project_id, group_id=group_id)
+        if ended_only:
+            return None
+        if attempt_id != own:
+            raise GraphSourceError("graph_worktree_unavailable", attempt_id=attempt_id)
+        return source_root(token, project_id=project_id, group_id=group_id)
     root = _judged_handler(attempt_id, project_id=project_id or token.get("project"),
                            group_id=group_id or token.get("group_id"),
                            locale=token.get("continuation_locale") or "ko", ended_only=ended_only)
@@ -106,6 +112,29 @@ def attempt_status(attempt_id):
         return None
     row = run_store._one("SELECT status FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
     return row["status"] if row else None
+
+
+def succeeding_attempt(attempt_id):
+    """Read only, from the records: the attempt that carries on the card of an invalidated attempt (its card was
+    stopped or rewound and started again): ``{"attempt_id", "status", "prepared"}``, ``prepared`` once it has a source
+    of its own. The card's open attempt, else its last one that ended after this one was opened; None while the card
+    was not started again."""
+    if not attempt_id or not _attempts_kept():
+        return None
+    old = run_store._one(
+        "SELECT a.node_key, a.created_at, r.group_id FROM graph_node_attempts a JOIN graph_runs r "
+        "ON r.run_id = a.run_id WHERE a.attempt_id = ?", [attempt_id])
+    if not old:
+        return None
+    rows = run_store._all(
+        "SELECT a.attempt_id, a.status, a.input_commit FROM graph_node_attempts a JOIN graph_runs r "
+        "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ? AND a.attempt_id <> ? "
+        "AND (a.status = ? OR (a.status = ? AND a.created_at >= ?)) ORDER BY a.created_at DESC, a.attempt_id DESC",
+        [old["group_id"], old["node_key"], attempt_id, run_store.ATTEMPT_ACTIVE, run_store.ATTEMPT_ENDED,
+         old["created_at"]])
+    found = next((row for row in rows if row["status"] == run_store.ATTEMPT_ACTIVE), rows[0] if rows else None)
+    return found and {"attempt_id": found["attempt_id"], "status": found["status"],
+                      "prepared": bool(found.get("input_commit"))}
 
 
 def card_status(flow_id, node_key):

@@ -117,7 +117,9 @@ def scenario_sources(monkeypatch, tmp_path):
     says so too (``graph_source_hooks.attempt_status``: ``active`` once bound, ``ended`` once ended), and
     ``sources.card["status"]`` is the scenario card's (``graph_source_hooks.card_status``; None: never opened).
     ``sources.repository["found"] = False``: the Group repository an ended attempt's commit is read in cannot be
-    found, so ``judged_source`` of an ended attempt raises (``repository_missing``)."""
+    found, so ``judged_source`` of an ended attempt raises (``repository_missing``).
+    ``sources.stop(attempt_id, heir=None)``: the attempt is invalidated, so its tree is refused; ``heir`` is the
+    attempt that carries the card on (``graph_source_hooks.succeeding_attempt``), prepared once it is bound."""
     from types import SimpleNamespace
 
     from flowgate.ai.source import source_fingerprint
@@ -127,6 +129,7 @@ def scenario_sources(monkeypatch, tmp_path):
     fingerprints = {"group": "f1", "attempt": "f1", "commit": "f1"}
     bound: dict = {}
     ended: set = set()
+    stopped: dict = {}
     card: dict = {"status": None}
     repository: dict = {"found": True}
     tree = tmp_path / "attempt-tree"
@@ -152,13 +155,29 @@ def scenario_sources(monkeypatch, tmp_path):
 
     def source_root(token, **kwargs):
         found = attempt(token)
-        if found in ended:
+        if found in ended or found in stopped:
             raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
                                                       reason="attempt_not_active")
         return tree if found else None
 
-    def judged_source(token, *, ended_only=False, **kwargs):
-        found = attempt(token)
+    def attempt_status(attempt_id):
+        if attempt_id in stopped:
+            return "invalidated"
+        return "ended" if attempt_id in ended else "active" if attempt_id in bound.values() else None
+
+    def succeeding_attempt(attempt_id):
+        heir = stopped.get(attempt_id)
+        return heir and {"attempt_id": heir, "status": "ended" if heir in ended else "active",
+                         "prepared": heir in bound.values()}
+
+    def stop(attempt_id, heir=None):
+        stopped[attempt_id] = heir
+
+    def judged_source(token, *, ended_only=False, attempt_id=None, **kwargs):
+        found = attempt_id or attempt(token)
+        if found in stopped:
+            raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
+                                                      reason="attempt_not_active")
         if found in ended:
             if not repository["found"]:
                 raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
@@ -173,11 +192,11 @@ def scenario_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(graph_source_hooks, "attempt_scope", lambda token, **kwargs: (
         {"attempt_id": attempt(token), "root": tree, "input_commit": "c0", "input_source": None}
         if attempt(token) else None))
-    monkeypatch.setattr(graph_source_hooks, "attempt_status", lambda attempt_id: (
-        "ended" if attempt_id in ended else "active" if attempt_id in bound.values() else None))
+    monkeypatch.setattr(graph_source_hooks, "attempt_status", attempt_status)
+    monkeypatch.setattr(graph_source_hooks, "succeeding_attempt", succeeding_attempt)
     monkeypatch.setattr(graph_source_hooks, "card_status", lambda flow_id, node_key: card["status"])
-    return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__, end=ended.add, card=card,
-                                   repository=repository)
+    return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__, end=ended.add, stop=stop,
+                                   card=card, repository=repository)
 
 
 def _git_in(root):

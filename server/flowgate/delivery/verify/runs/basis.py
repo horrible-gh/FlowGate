@@ -556,7 +556,7 @@ def _definition_verdict(stored: dict, case: dict) -> dict:
 
 
 def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
-                 source_root=None, ended: bool = False) -> dict:
+                 source_root=None, ended: bool = False, shared: dict | None = None) -> dict:
     """``judge`` of one case run's Basis: a source change is a rerun only while the card runs and only for the
     card's own source.
 
@@ -571,7 +571,10 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     own tree makes the run stale (``source_changed``) and a change of the Group alone never does. An attempt the hook
     finds ended meanwhile (it gives the commit it left) is judged as ended. A lost attempt binding or a tree that
     cannot be measured fails closed (unverifiable). A run made in no card attempt is judged against the Group worktree
-    (``state``)."""
+    (``state``).
+
+    ``shared``: ``{"cases": [...], "lives": {}}`` of several verdicts taken together, so a tree is measured once for
+    all of those cases (``case_live``) and not once per case."""
     binding = (stored or {}).get("binding") or {}
     if stored and ended:
         return _definition_verdict(stored, case)
@@ -586,7 +589,12 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     if isinstance(root, source_fingerprint.CommitTree):   # the attempt ended since the caller read its record
         return _definition_verdict(stored, case)
     try:
-        live = case_live(doc, [case], memo=memo, source=root)[case["definition"]["case_id"]]
+        lives = shared["lives"].get(str(root)) if shared else None
+        if lives is None:
+            lives = case_live(doc, shared["cases"] if shared else [case], memo=memo, source=root)
+            if shared:
+                shared["lives"][str(root)] = lives
+        live = lives[case["definition"]["case_id"]]
         return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
     except SourceNotMeasured:
         return judge(stored, {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],

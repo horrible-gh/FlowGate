@@ -72,6 +72,15 @@ class GraphCards:
                               revision_no=doc.get("revision_no"))
         return attempt_id
 
+    def attempt_token(self, alias, attempt_id):
+        """A card token mapped to the attempt, as its source hooks read it."""
+        token_id = "tok_" + attempt_id
+        self.store._execute(
+            "INSERT INTO graph_run_token_map (token_id, run_id, node_key, attempt_id, map_kind, mapped_at) "
+            "VALUES (?, ?, ?, ?, 'attempt', ?)",
+            [token_id, self.run_id, self.keys[alias], attempt_id, "2026-01-01T00:00:00Z"])
+        return {"token_id": token_id, "project": self.project_id, "group_id": self.flow_id}
+
     def set_result(self, attempt_id, integration, reason=None, result_commit=None):
         self.store._execute(
             "UPDATE graph_node_attempts SET integration_status = ?, integration_reason = ?, result_commit = ? "

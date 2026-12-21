@@ -83,6 +83,10 @@ export interface TestScenarioRow {
   readonly execution?: TestCaseExecution
   /** 결과: the review's judgement (case reviews); not run without one. */
   readonly reviewResult?: TestCaseReviewResult
+  /** The case ran before and has to run again, and why: shown as its execution in place of not run. */
+  readonly rerunReason?: 'definition_changed' | 'source_changed' | 'source_unverifiable' | null
+  /** The case waits for its review: shown as its result in place of not run. */
+  readonly reviewWaiting?: boolean
   readonly reviewNote?: string | null
   readonly reviewedBy?: string | null
   readonly reviewedAt?: string | null

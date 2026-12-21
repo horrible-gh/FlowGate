@@ -8,6 +8,7 @@ writes rows. Nothing here writes a TS document body, a result record (``test_run
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import io
 import json
@@ -467,8 +468,9 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
     latest = {case["case_id"]: latest_run(case) for case in cases}
     judged_cases = [case for case in cases
                     if latest[case["case_id"]] and latest[case["case_id"]]["state"] != "running"]
-    lives = test_basis.case_live_states(doc, [spec_case(case) for case in judged_cases], memo=not measure) \
-        if judged_cases else {}
+    specs = [spec_case(case) for case in judged_cases]
+    lives = test_basis.case_live_states(doc, specs, memo=not measure) if judged_cases else {}
+    shared = {"cases": specs, "lives": {}}
     out = {}
     for case in cases:
         run = latest[case["case_id"]]
@@ -491,7 +493,8 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
             state["engine"] = engine_progress(run)
             state["review_result"] = REVIEW_WAITING
         else:
-            judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=measure, card_ended=ended)
+            judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=measure, card_ended=ended,
+                                       shared=shared)
             state["basis_state"] = judged["state"]
             state["basis_reasons"] = judged["reasons"]
             state["outcome"] = run.get("outcome")
@@ -519,32 +522,42 @@ def card_ended(scenario: dict) -> bool:
     return graph_source_hooks.card_status(scenario.get("flow_id"), scenario.get("node_key")) == "ended"
 
 
-def _run_ended(run: dict, card_ended: bool) -> bool:
-    """The card a run belongs to has ended, read from the records only: the card attempt the run was made in
-    (``attempt_id``, else the attempt its card token was mapped to) by that attempt's status
-    (``graph_source_hooks.attempt_status``); a run made in no card attempt -- a person's or an external checker's --
-    by the scenario's card (``card_ended``)."""
-    attempt_id = run.get("attempt_id")
-    if not attempt_id:
-        token_id = ((run.get("basis_detail") or {}).get("binding") or {}).get("execution_token_id")
-        attempt_id = graph_source_hooks.binding({"token_id": token_id}) if token_id else None
-    if attempt_id:
-        return graph_source_hooks.attempt_status(attempt_id) == "ended"
-    return card_ended
+def _run_attempt(run: dict) -> Optional[str]:
+    """The card attempt a run was made in: its ``attempt_id``, else the attempt its card token was mapped to. None for
+    a person's or an external checker's run."""
+    if run.get("attempt_id"):
+        return run["attempt_id"]
+    token_id = ((run.get("basis_detail") or {}).get("binding") or {}).get("execution_token_id")
+    return graph_source_hooks.binding({"token_id": token_id}) if token_id else None
 
 
 def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, measure: bool,
-                      card_ended: bool = False) -> dict:
+                      card_ended: bool = False, shared: Optional[dict] = None) -> dict:
     """The Basis verdict of a finished run (``basis.case_verdict``). Once the card the run belongs to ended
-    (``_run_ended``: its card attempt, or the scenario's card for a run made in no attempt), the run is not compared
+    (its card attempt, or the scenario's card for a run made in no attempt), the run is not compared
     with any source: it keeps its result and review whatever the Group worktree or the commit the card left holds,
     also when neither can be reached; only a changed case definition makes the case wait for a new run. While the
     card runs, a run made in its attempt is judged against the attempt's own tree
     (``graph_source_hooks.judged_source``) whatever the Group worktree holds, so only a change of the card's own
     source makes the case wait for a new run. A run made in no card attempt of a card that has not ended is judged
-    against the Group worktree (``live_state``)."""
+    against the Group worktree (``live_state``).
+
+    A card stopped or rewound and started again keeps its runs while the source is the same: a run of the invalidated
+    attempt is judged as a run of the attempt that carries the card on (``graph_source_hooks.succeeding_attempt``) --
+    on that attempt's own tree, or as recorded once it ended. While there is no such attempt, or it has no tree yet,
+    the run is judged against the Group worktree."""
+    attempt_id = _run_attempt(run)
+    status = graph_source_hooks.attempt_status(attempt_id) if attempt_id else None
+    judged_source = graph_source_hooks.judged_source
+    if status == "invalidated":
+        heir = graph_source_hooks.succeeding_attempt(attempt_id)
+        if heir is None or (heir["status"] != "ended" and not heir["prepared"]):
+            return test_basis.judge(run.get("basis_detail"), live_state)
+        status = heir["status"]
+        judged_source = functools.partial(judged_source, attempt_id=heir["attempt_id"])
     return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=not measure,
-                                   source_root=graph_source_hooks.judged_source, ended=_run_ended(run, card_ended))
+                                   source_root=judged_source, shared=shared,
+                                   ended=status == "ended" if attempt_id else card_ended)
 
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
@@ -1041,10 +1054,13 @@ def _judge_sources(scenario: dict, pairs: list[tuple[dict, dict]]) -> None:
     if not pairs:
         return
     doc = anchor_of(scenario)
-    lives = test_basis.case_live_states(doc, [spec_case(case) for case, _ in pairs])
+    specs = [spec_case(case) for case, _ in pairs]
+    lives = test_basis.case_live_states(doc, specs)
+    shared = {"cases": specs, "lives": {}}
     ended = card_ended(scenario)
     for case, run in pairs:
-        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=True, card_ended=ended)
+        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=True, card_ended=ended,
+                                   shared=shared)
         if judged["state"] != test_basis.VALID:
             raise refuse(409, CASE_RUN_STALE, case_id=case["case_id"], exec_id=run["exec_id"],
                          basis_state=judged["state"], reasons=judged["reasons"])

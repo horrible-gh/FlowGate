@@ -65,7 +65,9 @@ describe('the scenario window', () => {
     expect(w.get('[data-test="test-scenario-tally"]').text()).toContain('3 케이스')
     expect(w.get('[data-test="test-scenario-tally-pass"]').text()).toBe('합격 1')
     expect(w.get('[data-test="test-scenario-tally-fail"]').text()).toBe('불합격 1')
-    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 1')
+    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 0')
+    expect(w.get('[data-test="test-scenario-tally-waiting"]').text()).toBe('검수 대기 1')
+    expect(w.get('[data-test="test-scenario-tally-rerun"]').text()).toBe('다시 실행 필요 1')
     expect(w.findAll('thead th').map(th => th.text())).toEqual(['케이스ID', '제목', '실시', '결과', '첨부', ''])
     expect(w.findAll('[data-test="test-scenario-row"]').map(r => r.attributes('data-case'))).toEqual(['TC-001', 'TC-002', 'TC-003'])
     expect(cell(w, 'TC-001', 'execution').text()).toBe('실시')
@@ -74,11 +76,12 @@ describe('the scenario window', () => {
     // ⏱ beside a code case's title (TC-001 has no limit of its own: the card's, else the default); a manual case has none.
     expect(cell(w, 'TC-001', 'timeout').text()).toContain('⏱')
     expect(row(w, 'TC-002').find('[data-test="test-scenario-timeout"]').exists()).toBe(false)
-    // a case to run again shows 미실시, never 「다시 실행 필요」 or its previous 「이전:」 result.
-    expect(cell(w, 'TC-002', 'execution').text()).toBe('미실시')
-    expect(cell(w, 'TC-002', 'result').text()).toBe('미실시')
+    // a case to run again says so with its reason, never not run and never its previous result.
+    expect(cell(w, 'TC-002', 'execution').text()).toBe('다시 실행 필요 (정의 변경)')
+    expect(cell(w, 'TC-002', 'result').text()).toBe('검수 대기')
+    expect(cell(w, 'TC-003', 'execution').text()).toBe('미실시')
     expect(cell(w, 'TC-003', 'result').text()).toBe('불합격')
-    expect(w.text()).not.toMatch(/승인|이전:|다시 실행 필요|제거된 케이스|선택 실행|필수 미완료 실행|원문 보기|전체 다시 작성|검수 · 반려/)
+    expect(w.text()).not.toMatch(/승인|이전:|제거된 케이스|선택 실행|필수 미완료 실행|원문 보기|전체 다시 작성|검수 · 반려/)
     expect(w.findAll('input[type="checkbox"]')).toHaveLength(0)
     expect(w.find('[data-test="case-window"]').exists()).toBe(false)
     expect(documentCalls()).toEqual([])
@@ -95,6 +98,22 @@ describe('the scenario window', () => {
     expect(cell(w, 'TC-001', 'timeout').text()).toContain('⏱')
     expect(w.get('[data-test="test-scenario-tally-broken"]').text()).toBe('불량 1')
     expect(w.get('[data-test="test-scenario-tally-skipped"]').text()).toBe('안함 1')
+  })
+
+  it('a passed case to run again and a done case not reviewed yet are never told or counted as not run, in the list and the case window', async () => {
+    const w = await open(withCurrent({
+      tc_1: { run_state: 'rerun_needed', rerun_reason: 'source_unverifiable', review_result: 'waiting', review: null },
+      tc_2: { run_state: 'done', rerun_reason: null, review_result: 'waiting', review: null },
+    }))
+    expect(cell(w, 'TC-001', 'execution').text()).toBe('다시 실행 필요 (소스 확인 불가)')
+    expect(cell(w, 'TC-002', 'execution').text()).toBe('실시')
+    expect(cell(w, 'TC-002', 'result').text()).toBe('검수 대기')
+    expect(w.get('[data-test="test-scenario-tally-not_run"]').text()).toBe('미실시 0')
+    expect(w.get('[data-test="test-scenario-tally-waiting"]').text()).toBe('검수 대기 2')
+    await openCase(w, 'TC-001')
+    expect(w.get('[data-test="case-result-running"]').text()).toBe('다시 실행 필요 (소스 확인 불가)')
+    await click(w, '[data-test="case-tab-review"]')
+    expect(w.get('[data-test="case-review-line"]').text()).toBe('검수 대기')
   })
 
   it('a card without a scenario has no create button: an empty list, a zero tally, and the add-case button', async () => {

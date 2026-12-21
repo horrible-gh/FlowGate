@@ -88,6 +88,29 @@ def test_only_an_ended_attempt_has_a_source_to_judge_when_asked_for_ended_ones(g
         assert workspace.judged_source(ts, ended_only=True) is None     # its tree is neither resolved nor refused
 
 
+def test_a_token_of_a_stopped_attempt_reads_the_tree_of_the_attempt_that_carries_the_card_on(graph_cards,  # noqa: F811
+                                                                                            git_remote):
+    git_project(graph_cards, git_remote)
+    where = {"project_id": graph_cards.project_id, "group_id": graph_cards.flow_id}
+    old = graph_cards.attempt("ts", input_commit=None, prepared=False)
+    graph_cards.run_status("running")
+    workspace.prepare_attempt(old, **where)
+    token = graph_cards.attempt_token("ts", old)
+    tree = graph_source_hooks.judged_source(token)
+    assert tree == workspace.source_root(old)
+
+    graph_cards.store._execute("UPDATE graph_node_attempts SET status = 'invalidated', active_node_key = NULL "
+                               "WHERE attempt_id = ?", [old])
+    heir = graph_cards.attempt("ts", input_commit=None, prepared=False, attempt_id="att_again")
+    workspace.prepare_attempt(heir, **where)
+
+    with pytest.raises(graph_source_hooks.GraphSourceError):
+        graph_source_hooks.judged_source(token)
+    found = graph_source_hooks.succeeding_attempt(old)
+    assert found == {"attempt_id": heir, "status": "active", "prepared": True}
+    assert graph_source_hooks.judged_source(token, attempt_id=found["attempt_id"]) == workspace.source_root(heir) != tree
+
+
 def test_an_ended_attempt_with_no_commit_has_no_source_to_judge(graph_cards):  # noqa: F811
     ts = graph_cards.attempt("ts", status="ended", input_commit=None, prepared=False)
 

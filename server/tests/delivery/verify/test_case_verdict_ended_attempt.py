@@ -224,6 +224,22 @@ def test_a_run_of_an_active_attempt_is_judged_on_the_cards_own_tree_whatever_the
     assert attempt_hooks.asked == [False]                               # its tree, never whether it ended
 
 
+def test_verdicts_taken_together_measure_the_cards_tree_once(commit_sources, attempt_hooks, tmp_path):  # noqa: F811
+    root, git = commit_sources
+    tree, stored = _active_run(root, git, tmp_path)
+    attempt_hooks.source = tree
+    group = basis.case_live_states(DOC, [CASE])["case-1"]
+    shared = {"cases": [CASE], "lives": {}}
+
+    first = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged, shared=shared)
+    (tree / "server" / "app" / "main.py").write_text("print('card')\n", encoding="utf-8")
+    second = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged, shared=shared)
+
+    assert (first["state"], second["state"]) == (basis.VALID, basis.VALID)      # the one measurement of these verdicts
+    later = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged)
+    assert later["state"] == basis.STALE
+
+
 @pytest.mark.parametrize("change, expected", [(False, (basis.VALID, [])), (True, (basis.STALE, [basis.REASON_SOURCE]))])
 def test_a_run_of_an_active_attempt_apart_from_the_group_is_judged_on_the_cards_own_tree(  # noqa: F811
         commit_sources, attempt_hooks, tmp_path, change, expected):
