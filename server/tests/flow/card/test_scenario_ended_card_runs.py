@@ -28,9 +28,9 @@ def _register(scenario, checker="ai"):
     return case
 
 
-def _review(scenario, case, run, note=None):
-    service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": run["exec_id"], "verdict": "pass",
-                                       "note": note}], reviewer_kind="ai", reviewer_name="reviewer")
+def _review(scenario, case, run):
+    service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": run["exec_id"], "verdict": "pass"}],
+                           reviewer_kind="ai", reviewer_name="reviewer")
 
 
 def _state(scenario, case, *, measure):
@@ -64,7 +64,7 @@ def test_a_card_attempt_that_ended_keeps_its_runs_when_its_group_repository_cann
 
     for measure in (False, True):
         assert _state(scenario, case, measure=measure) == KEPT
-    _review(scenario, case, run, note="again")              # a verdict on it is still taken
+    _review(scenario, case, run)              # a verdict on it is still taken
     assert _definition_changed(scenario, case) == (service.RERUN, service.RERUN_DEFINITION)
 
 
@@ -93,5 +93,5 @@ def test_a_run_made_in_no_card_attempt_is_kept_once_the_card_ended(scenario, adm
         sources.fingerprints["group"] = group
         for measure in (False, True):
             assert _state(scenario, case, measure=measure) == KEPT
-    _review(scenario, case, run, note="again")
+    _review(scenario, case, run)
     assert _definition_changed(scenario, case) == (service.RERUN, service.RERUN_DEFINITION)

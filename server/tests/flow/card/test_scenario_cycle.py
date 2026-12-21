@@ -69,9 +69,9 @@ def _done(scenario, case, actor):
     return run
 
 
-def _review(scenario, case, verdict, exec_id=None, note=None):
-    service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": exec_id, "verdict": verdict,
-                                       "note": note}], reviewer_kind="ai", reviewer_name="reviewer")
+def _review(scenario, case, verdict, exec_id=None):
+    service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": exec_id, "verdict": verdict}],
+                           reviewer_kind="ai", reviewer_name="reviewer")
 
 
 def test_the_result_stage_secures_one_scenario_whose_anchor_is_the_cards_scenario_line(store, flow, card, admin_user):
@@ -97,8 +97,8 @@ def test_the_self_check_and_the_verdict_read_the_scenarios_cases(scenario, ancho
 
     run = _done(scenario, required, actor)
     assert test_cycle.open_cases(anchor) == []
-    _review(scenario, required, "fail", run["exec_id"], note="wrong total")
-    _review(scenario, optional, "fail", note="not run")           # an optional case never run: a no-run verdict
+    _review(scenario, required, "fail", run["exec_id"])
+    _review(scenario, optional, "fail")                           # an optional case never run: a no-run verdict
 
     assert test_cycle.verdict_refusal(anchor, "issues") is None
     assert test_cycle.verdict_refusal(anchor, "pass") is None      # every case judged: a fail is the code's
@@ -115,8 +115,8 @@ def test_a_remark_on_a_wrong_case_sends_it_back_in_place_of_a_verdict(scenario, 
     assert test_cycle.verdict_refusal(anchor, "issues") is None    # issues sends it back to the execution AI
     refused = test_cycle.verdict_refusal(anchor, "pass")
     assert refused["code"] == test_cycle.CASE_REMARKS_OPEN and [c["case_id"] for c in refused["cases"]] == ["TC-002"]
-    _review(scenario, optional, "fail", note="not run")
-    assert test_cycle.verdict_refusal(anchor, "pass")["code"] == test_cycle.CASE_REMARKS_OPEN
+    _review(scenario, optional, "fail")                            # judged: its open remark is the fail's reason
+    assert test_cycle.verdict_refusal(anchor, "pass") is None
 
     service.update_remark(remark["remark_id"], {"state": "resolved"})
     assert test_cycle.verdict_refusal(anchor, "pass") is None
@@ -215,6 +215,22 @@ def test_a_rework_is_told_by_the_scenarios_change_number(store, scenario, anchor
 
 
 
+def test_a_fail_with_its_reason_as_a_remark_passes_once_every_case_is_judged(scenario, anchor, actor):
+    required, optional = _cases(scenario)
+    run = _done(scenario, required, actor)
+    _review(scenario, required, "fail", run["exec_id"])
+    service.add_remark(scenario, required, {"text": "the total is off by one"}, author_kind="ai",
+                       author_name="reviewer")                     # the fail's reason
+    service.add_remark(scenario, optional, {"text": "the expected list is wrong"}, author_kind="ai",
+                       author_name="reviewer")                     # a wrong case: no verdict
+
+    refused = test_cycle.verdict_refusal(anchor, "pass")
+    assert refused["code"] == test_cycle.CASE_REMARKS_OPEN and [c["case_id"] for c in refused["cases"]] == ["TC-002"]
+    assert "review_note" not in refused["cases"][0]
+    _review(scenario, optional, "fail")
+    assert test_cycle.verdict_refusal(anchor, "pass") is None
+
+
 def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     _cases(scenario)
     api, sid = "https://fg.test/flowgate/api/v1", scenario["scenario_id"]
@@ -230,6 +246,7 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     review = direct_mention.case_review_body(api, anchor["doc_id"])
     assert f"{api}/test-scenarios/{sid}/reviews" in review and f"{api}/test-cases/<case_id>/remarks" in review
     assert "case_remarks_open" in review and "case_review_failed" not in review
+    assert "\"note\"" not in review and "why it fails" in review
     assert f"{api}/test-case-remarks/<remark_id>" in rework and "change_note" in rework
     # the review registers a case the scenario lacks and remarks on it; no AI is told to remove a case
     assert f"{api}/test-scenarios/{sid}/cases" in review and f"{api}/test-cases/<case_id>/remove" not in review
@@ -239,3 +256,4 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
         assert f"{api}/test-cases/<case_id>/remarks" in rework and "skip_reason" in rework
         assert f"{api}/test-cases/<case_id>/remove" not in rework
         assert f"{api}/test-cases/<case_id>/reviews" not in rework
+    assert "leave that case unchanged and that remark unresolved" in rework

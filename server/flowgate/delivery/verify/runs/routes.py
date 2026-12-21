@@ -464,31 +464,23 @@ def get_case_reviews(ts_id: str, request: Request):
         raise
 
 
-def _guard_case_review_notes(request: Request, auth: dict, body: dict) -> Optional[JSONResponse]:
-    """Encoding gate of the notes a review AI wrote; a matched probe line is stripped from each."""
+def _guard_case_reviews(request: Request, auth: dict, body: dict) -> Optional[JSONResponse]:
+    """A result keeps no note (a fail's reason is a remark on its case): a note still sent is dropped before anything
+    judges its form or encoding, so it neither stores nor refuses. The text left of each result (its case id and
+    result) passes the shared encoding gate."""
     results = (body or {}).get("results")
-    items = results if isinstance(results, list) else []
-    if not auth.get("_is_user_jwt"):
-        # record_case_reviews stores any note as str(note); a worker's non-text note would skip the text check.
-        for index, item in enumerate(items, 1):
-            note = item.get("note") if isinstance(item, dict) else None
-            if note is not None and not isinstance(note, str):
-                return JSONResponse(status_code=422, content={
-                    "ok": False, "http_status": 422,
-                    "error_message": f"results[{index}].note must be a string.",
-                    "error": {"code": "case_review_note_invalid", "field": f"results[{index}].note"}})
-    notes = {f"results[{index}].note": item for index, item in enumerate(items, 1)
-             if isinstance(item, dict) and isinstance(item.get("note"), str)}
-    texts = {key: item["note"] for key, item in notes.items()}
-    rejected, cleaned = worker_text_gate(request, auth, texts, tuple(texts))
-    for key, item in notes.items():
-        item["note"] = cleaned[key]
+    items = [item for item in (results if isinstance(results, list) else []) if isinstance(item, dict)]
+    for item in items:
+        item.pop("note", None)
+    texts = {f"results[{index}].{key}": value for index, item in enumerate(items, 1)
+             for key, value in item.items() if isinstance(value, str)}
+    rejected, _ = worker_text_gate(request, auth, texts)
     return rejected
 
 
 @router.post("/documents/{ts_id}/test-spec/case-reviews")
 def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
-    """The review AI's result (pass / fail, with a note for a fail) of the scenario's cases. A review token bound
+    """The review AI's result (pass / fail; a fail's reason is a remark) of the scenario's cases. A review token bound
     to the TS, or a person or chat that may update the document."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
@@ -504,7 +496,7 @@ def post_case_reviews(ts_id: str, request: Request, body: dict = Body(...)):
     api_only = _scenario_api_only(doc)
     if api_only is not None:
         return JSONResponse(status_code=409, content=api_only)
-    rejected = _guard_case_review_notes(request, auth, body)
+    rejected = _guard_case_reviews(request, auth, body)
     if rejected is not None:
         return rejected
     with graph_source_hooks.write_session():
@@ -536,16 +528,20 @@ class TestRemarkUpdateBody(BaseModel):
     ai_reply: Optional[str] = None
 
 
-def _remark_auth(ts_id: str, request: Request, permission: str):
+def _remark_auth(ts_id: str, request: Request, permission: str, *, review: bool = False):
+    """The caller of a TS's remarks. A card AI token is bound to that TS: its execution (``test_run``) or rework
+    (``edit``) AI's, and with ``review`` its review AI's too, bound as for its results (``post_case_reviews``): it
+    reads them and writes a fail's reason."""
     auth = verify_bearer(request)
     if isinstance(auth, JSONResponse):
         return auth
     doc = db_docs.get_by_id(ts_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "doc_not_found", "doc_id": ts_id})
+    worker, reviewer = _card("edit", "test_run"), _card("review", grouped=False)
     try:
         _test_actor(auth, doc, _VIEW if permission == _READ else _WRITE, permission,
-                    card=_card("edit", "test_run"), refusal="remark_scope_forbidden")
+                    card=lambda a, d: worker(a, d) or (review and reviewer(a, d)), refusal="remark_scope_forbidden")
     except _Refused as refused:
         return refused.response()
     if permission != _READ:
@@ -573,7 +569,7 @@ def _remark_author_name(auth: dict) -> str:
 @router.get("/documents/{ts_id}/test-spec/remarks")
 def get_spec_remarks(ts_id: str, request: Request, case_id: Optional[str] = None):
     """Remarks of a scenario: ``{ok, doc_id, remarks: [...], counts: {case: {open, resolved}}}``."""
-    auth = _remark_auth(ts_id, request, "project.document.read")
+    auth = _remark_auth(ts_id, request, "project.document.read", review=True)
     if isinstance(auth, JSONResponse):
         return auth
     from flowgate.delivery.verify.runs import remark as test_remark_service
@@ -587,14 +583,17 @@ def get_spec_remarks(ts_id: str, request: Request, case_id: Optional[str] = None
 
 @router.post("/documents/{ts_id}/test-spec/cases/{case_id}/remarks")
 def post_spec_remark(ts_id: str, case_id: str, body: TestRemarkBody, request: Request):
-    """A person's remark on a case -> 201 ``{ok, remark}``. Nothing is locked or approved by it."""
-    auth = _remark_auth(ts_id, request, "project.document.update")
+    """A remark on a case -> 201 ``{ok, remark}``. Nothing is locked or approved by it. The review AI's remark (the
+    reason of a fail) belongs to the test run: its phase is ``test_run`` unless it names one."""
+    auth = _remark_auth(ts_id, request, "project.document.update", review=True)
     if isinstance(auth, JSONResponse):
         return auth
     from flowgate.delivery.verify.runs import remark as test_remark_service
+    phase = body.phase or ("test_run" if auth.get("action_scope") == "review" and not auth.get("_is_user_jwt")
+                           else None)
     try:
         remark = test_remark_service.add_remark(
-            ts_id, case_id, {"text": body.text, **({"phase": body.phase} if body.phase else {})},
+            ts_id, case_id, {"text": body.text, **({"phase": phase} if phase else {})},
             author_kind="human" if auth.get("_is_user_jwt") else "ai", author_name=_remark_author_name(auth))
     except Exception as exc:
         if hasattr(exc, "status_code"):

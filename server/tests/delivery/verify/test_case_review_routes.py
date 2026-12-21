@@ -1,6 +1,9 @@
 """The review AI's result of the cases of a scenario: GET and POST /documents/{ts_id}/test-spec/case-reviews."""
 import pytest
 
+from testkit import seed
+from testkit.seed import delivery_verify
+
 MANUAL_PASS = [{"case_id": "TC-001", "status": "PASS"}]
 
 
@@ -59,14 +62,18 @@ def test_a_pass_is_kept_on_the_case_with_its_reviewer(client, recorded):
     assert case["review_result"] == "pass" and case["reviewed_by"] and case["reviewed_at"]
 
 
-def test_a_fail_keeps_its_finding(client, recorded):
+@pytest.mark.parametrize("item", [
+    {"case_id": "TC-001", "result": "fail"},
+    {"case_id": "TC-001", "result": "fail", "note": "wrong title"},
+])
+def test_a_fail_keeps_no_note(client, recorded, item):
     path = f"/api/v1/documents/{recorded['doc_id']}/test-spec/case-reviews"
 
-    response = client.post(path, json={"results": [{"case_id": "TC-001", "result": "fail", "note": "wrong title"}]})
+    response = client.post(path, json={"results": [item]})
 
     assert response.status_code == 200, response.json()
     case = client.get(path).json()["cases"][0]
-    assert case["review_result"] == "fail" and case["review_note"] == "wrong title"
+    assert case["review_result"] == "fail" and case["review_note"] == ""
 
 
 @pytest.mark.parametrize("results, error", [
@@ -83,7 +90,6 @@ def test_results_are_required(client, recorded, results, error):
 @pytest.mark.parametrize("item, code", [
     ({"case_id": "TC-777", "result": "pass"}, "unknown_case_id"),
     ({"case_id": "TC-001", "result": "maybe"}, "invalid_review_result"),
-    ({"case_id": "TC-001", "result": "fail"}, "review_note_required"),
 ])
 def test_a_result_that_does_not_validate_is_refused(client, recorded, item, code):
     response = client.post(f"/api/v1/documents/{recorded['doc_id']}/test-spec/case-reviews", json={"results": [item]})
@@ -121,3 +127,58 @@ def test_a_review_from_a_user_without_the_update_permission_is_refused(outsider_
                                     json={"results": [{"case_id": "TC-001", "result": "pass"}]})
 
     assert response.status_code in (403, 404)
+
+
+def _review(api_client, doc, owner):
+    """The review AI of ``doc``: a ``review`` card token bound to it."""
+    return api_client(token=seed.tokens.issue_worker_token(doc, owner, action_scope="review")["raw_token"])
+
+
+@pytest.mark.parametrize("item", [
+    {"case_id": "TC-001", "result": "fail"},
+    {"case_id": "TC-001", "result": "fail", "note": "???? ??? ????"},
+    {"case_id": "TC-001", "result": "fail", "note": {"why": ["not", "text"]}},
+])
+def test_the_review_ai_fails_a_case_and_leaves_its_reason_as_a_remark(api_client, admin_user, client, recorded, item):
+    """A result keeps no note: one still sent (broken text, or not text at all) is dropped unread, never refused. The
+    reason of the fail is a remark the same review token writes on the case (a remark of the test run)."""
+    review = _review(api_client, recorded, admin_user)
+    path = f"/api/v1/documents/{recorded['doc_id']}/test-spec"
+
+    judged = review.post(f"{path}/case-reviews", json={"results": [item]})
+    remark = review.post(f"{path}/cases/TC-001/remarks", json={"text": "the screen stays blank"})
+    listed = review.get(f"{path}/remarks")
+
+    assert judged.status_code == 200, judged.json()
+    case = client.get(f"{path}/case-reviews").json()["cases"][0]
+    assert case["review_result"] == "fail" and case["review_note"] == ""
+    assert remark.status_code == 201, remark.json()
+    assert remark.json()["remark"]["author"]["kind"] == "ai" and remark.json()["remark"]["phase"] == "test_run"
+    assert listed.status_code == 200, listed.json()
+    assert [(row["case_id"], row["text"], row["state"]) for row in listed.json()["remarks"]] == [
+        ("TC-001", "the screen stays blank", "open")]
+
+
+def test_the_rest_of_a_review_ais_result_is_still_encoding_checked(api_client, admin_user, recorded, error_of):
+    response = _review(api_client, recorded, admin_user).post(
+        f"/api/v1/documents/{recorded['doc_id']}/test-spec/case-reviews",
+        json={"results": [{"case_id": "???? ??? ????", "result": "fail"}]})
+
+    assert response.status_code == 422, response.json()
+    assert error_of(response) == "encoding_corrupted"
+
+
+def test_a_review_token_writes_remarks_on_its_own_scenario_only(api_client, admin_user, client, flow, recorded):
+    other = delivery_verify.create_ts(flow, admin_user, delivery_verify.SPEC_BODY, title="Other")
+    stranger = _review(api_client, other, admin_user)
+    path = f"/api/v1/documents/{recorded['doc_id']}/test-spec"
+    remark = client.post(f"{path}/cases/TC-001/remarks", json={"text": "the title is unclear"}).json()["remark"]
+
+    responses = [stranger.post(f"{path}/cases/TC-001/remarks", json={"text": "a"}), stranger.get(f"{path}/remarks"),
+                 # resolving stays with the execution / rework AI and people: the review AI only writes and reads
+                 _review(api_client, recorded, admin_user).patch(f"{path}/remarks/{remark['remark_id']}",
+                                                                  json={"state": "resolved"})]
+
+    assert [(response.status_code, response.json()["error"]) for response in responses] == [
+        (403, "remark_scope_forbidden")] * 3
+    assert [row["remark_id"] for row in client.get(f"{path}/remarks").json()["remarks"]] == [remark["remark_id"]]

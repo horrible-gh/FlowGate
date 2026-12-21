@@ -210,7 +210,7 @@ def test_a_run_made_on_another_source_waits_for_a_new_run_and_takes_no_verdict(s
     assert state["previous_run"]["exec_id"] == run["exec_id"]
     with pytest.raises(service.HTTPException) as refused:
         service.record_reviews(scenario, [{"case_id": manual["case_id"], "exec_id": run["exec_id"],
-                                           "verdict": "fail", "note": "x"}], reviewer_kind="ai", reviewer_name="r")
+                                           "verdict": "fail"}], reviewer_kind="ai", reviewer_name="r")
     assert refused.value.detail["error"] == service.CASE_RUN_STALE and refused.value.detail["basis_state"] == "stale"
     assert len(scenario_store.list_reviews(manual["case_id"])) == 1
 
