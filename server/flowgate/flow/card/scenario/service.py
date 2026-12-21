@@ -991,9 +991,10 @@ def request_evidence_delete(evidence: dict, user: dict) -> dict:
 def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_name: Optional[str],
                    review_round_ref: Optional[str] = None) -> list[dict]:
     """The reviewer's verdicts on cases, all or none. A verdict on a run names the case's latest run of its
-    current definition (``stale_run`` otherwise); a case with no such run takes a 「no run」 fail with a note and
-    no run (``exec_required`` when it has one). Nothing is judged while a case runs, and a run is judged only while
-    it stands for the source measured now (``case_run_stale``: the source changed or cannot be measured)."""
+    current definition (``stale_run`` otherwise); a case with no such run takes a 「no run」 fail with no run
+    (``exec_required`` when it has one). A verdict keeps no note (one sent is dropped): a fail's reason is a remark
+    on the case. Nothing is judged while a case runs, and a run is judged only while it stands for the source
+    measured now (``case_run_stale``: the source changed or cannot be measured)."""
     if not isinstance(items, list) or not items:
         raise refuse(422, "results_required")
     plan = []
@@ -1003,11 +1004,9 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
         case = case_or_404(str(item.get("case_id") or ""))
         if case["scenario_id"] != scenario["scenario_id"] or case["state"] != "active":
             raise refuse(404, "case_not_found", case_id=case["case_id"])
-        verdict, note, exec_id = item.get("verdict"), str(item.get("note") or "").strip(), item.get("exec_id")
+        verdict, exec_id = item.get("verdict"), item.get("exec_id")
         if verdict not in store.VERDICTS:
             raise refuse(422, "invalid_review", case_id=case["case_id"], field="verdict")
-        if verdict == "fail" and not note:
-            raise refuse(422, "review_note_required", case_id=case["case_id"])
         _reconcile(case)
         if _running(case):
             raise refuse(409, RUN_IN_PROGRESS, case_id=case["case_id"])
@@ -1023,15 +1022,15 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
                 raise refuse(409, EXEC_REQUIRED, case_id=case["case_id"], latest_exec_id=latest["exec_id"])
             if verdict != "fail":
                 raise refuse(422, "no_run_verdict_fail_only", case_id=case["case_id"])
-        plan.append((case, verdict, note or None, exec_id or None, latest if exec_id else None))
-    _judge_sources(scenario, [(case, run) for case, _, _, _, run in plan if run is not None])
-    plan = [item[:4] for item in plan]
+        plan.append((case, verdict, exec_id or None, latest if exec_id else None))
+    _judge_sources(scenario, [(case, run) for case, _, _, run in plan if run is not None])
+    plan = [item[:3] for item in plan]
     out = []
     with get_store().transaction():
-        for case, verdict, note, exec_id in plan:
+        for case, verdict, exec_id in plan:
             out.append(store.insert_review(case["case_id"], definition_version=case["definition_version"],
                                            verdict=verdict, reviewer_kind=reviewer_kind, exec_id=exec_id,
-                                           note=note, reviewer_name=reviewer_name,
+                                           note=None, reviewer_name=reviewer_name,
                                            review_round_ref=review_round_ref))
         store.bump_change_seq(scenario["scenario_id"])
     return out

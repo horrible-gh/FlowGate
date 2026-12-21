@@ -178,6 +178,7 @@ def test_a_case_never_run_is_judged_without_a_run(store, scenario, actor):
                                                  "note": "not run"}], reviewer_kind="ai", reviewer_name="reviewer")
 
     assert review["exec_id"] is None and review["definition_version"] == 1
+    assert review["note"] is None                                   # a verdict keeps no note: the reason is a remark
     assert _count(store, "SELECT COUNT(*) AS n FROM test_case_runs") == runs_before
     state = service.case_states(scenario, [manual])[manual["case_id"]]
     assert (state["run_state"], state["review_result"]) == (service.NOT_RUN, service.REVIEW_FAIL_NO_RUN)
@@ -185,7 +186,7 @@ def test_a_case_never_run_is_judged_without_a_run(store, scenario, actor):
     run, = service.start_runs(scenario, [manual["case_id"]], actor)
     service.record_result(run, {"state": "done", "outcome": "pass"}, actor)
     with pytest.raises(service.HTTPException) as refused:
-        service.record_reviews(scenario, [{"case_id": manual["case_id"], "verdict": "fail", "note": "x"}],
+        service.record_reviews(scenario, [{"case_id": manual["case_id"], "verdict": "fail"}],
                                reviewer_kind="ai", reviewer_name="reviewer")
     assert refused.value.detail["error"] == service.EXEC_REQUIRED
     assert service.case_states(scenario, [manual])[manual["case_id"]]["review_result"] == service.REVIEW_WAITING
@@ -211,7 +212,7 @@ def test_a_definition_change_needs_a_new_run_and_a_new_review(scenario, actor):
     assert refused.value.detail["error"] == service.STALE_RUN
     assert len(scenario_store.list_reviews(manual["case_id"])) == 1
 
-    service.record_reviews(scenario, [{"case_id": manual["case_id"], "verdict": "fail", "note": "not run"}],
+    service.record_reviews(scenario, [{"case_id": manual["case_id"], "verdict": "fail"}],
                            reviewer_kind="ai", reviewer_name="reviewer")
     state = service.case_states(scenario, [changed])[manual["case_id"]]
     assert state["review_result"] == service.REVIEW_FAIL_NO_RUN and state["previous_review"] is None

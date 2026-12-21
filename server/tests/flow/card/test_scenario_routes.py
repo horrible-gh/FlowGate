@@ -69,7 +69,7 @@ def test_the_api_alone_secures_registers_runs_reviews_and_runs_again(flow, card,
 
     reviewed = client.post(f"/api/v1/test-scenarios/{scenario_id}/reviews", json={"results": [
         {"case_id": manual_id, "exec_id": first, "verdict": "pass"},
-        {"case_id": code_id, "exec_id": None, "verdict": "fail", "note": "the code case did not run"}]})
+        {"case_id": code_id, "exec_id": None, "verdict": "fail"}]})
     assert reviewed.status_code == 200, reviewed.text
     view = {case["case_id"]: case["current"] for case in
             client.get(f"/api/v1/test-scenarios/{scenario_id}").json()["cases"]}
@@ -151,6 +151,32 @@ def test_broken_text_from_a_card_token_is_refused_before_anything_is_stored(scen
 
     assert sent.status_code == 422 and sent.json()["error"] == "encoding_corrupted", sent.text
     assert scenario_store.list_cases(scenario["scenario_id"]) == []
+
+
+def test_a_review_token_judges_with_no_note_and_a_note_sent_is_dropped_unread(scenario, admin_user, api_client):
+    """A verdict keeps no note (a fail's reason is a remark): the review AI's verdict needs none, and a note it still
+    sends (broken text, or not text at all) is dropped before the encoding gate: neither refused nor stored. The rest
+    of the body is still gated."""
+    bare, broken, odd = service.register_cases(
+        scenario, [_case("TC-001", MANUAL), _case("TC-002", MANUAL), _case("TC-003", MANUAL)], by="ai")
+    anchor = documents.get_by_id(scenario["anchor_doc_id"])
+    review = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="review")["raw_token"])
+    path = f"/api/v1/test-scenarios/{scenario['scenario_id']}/reviews"
+
+    without = review.post(path, json={"results": [{"case_id": bare["case_id"], "exec_id": None, "verdict": "fail"}]})
+    noted = review.post(path, json={"results": [
+        {"case_id": broken["case_id"], "exec_id": None, "verdict": "fail", "note": "???? ??? ????"},
+        {"case_id": odd["case_id"], "exec_id": None, "verdict": "fail", "note": {"why": ["not", "text"]}}]})
+    gated = review.post(path, json={"results": [{"case_id": bare["case_id"], "exec_id": None, "verdict": "fail"}],
+                                    "review_round_ref": "???? ??? ????"})
+
+    assert without.status_code == 200, without.text
+    assert noted.status_code == 200, noted.text
+    assert [row["note"] for row in without.json()["reviews"] + noted.json()["reviews"]] == [None, None, None]
+    for case in (bare, broken, odd):
+        assert [(row["verdict"], row["note"]) for row in scenario_store.list_reviews(case["case_id"])] == [
+            ("fail", None)]
+    assert gated.status_code == 422 and gated.json()["error"] == "encoding_corrupted", gated.text
 
 
 def test_cases_are_read_changed_ordered_removed_and_keep_evidence_through_the_api(scenario, admin_user, api_client):

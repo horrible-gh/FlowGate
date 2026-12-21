@@ -335,12 +335,13 @@ def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dic
 
 def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
     """``verdict_refusal`` over the scenario's current state (3.3), the source measured. The reviewer gives every
-    active case a verdict (pass / fail, a no-run fail included) or, when the case itself is wrong, an open remark and
-    no verdict: the execution AI fixes or removes a remarked case. A pass over no active case is refused
-    (``NO_CASES``; issues sends it back); a case with neither a verdict nor an open remark refuses both verdicts
-    (``CASE_REVIEWS_MISSING``); a pass while a case has an open remark is refused (``CASE_REMARKS_OPEN``: issues sends
-    it back). Once every case has a verdict and no remark is open the pass stands, fail verdicts included: a fail is
-    the code's, fixed in a later card or a chat. ``reviews`` names the route the reviews are written through."""
+    active case a verdict (pass / fail, a no-run fail included; a fail's reason is a remark on the case) or, when the
+    case itself is wrong, an open remark and no verdict: the execution AI fixes or removes a remarked case. A pass over
+    no active case is refused (``NO_CASES``; issues sends it back); a case with neither a verdict nor an open remark
+    refuses both verdicts (``CASE_REVIEWS_MISSING``); a pass while a case without a verdict has an open remark is
+    refused (``CASE_REMARKS_OPEN``: issues sends it back). Once every case has a verdict the pass stands, fail verdicts
+    and their remarks included: a fail is the code's, fixed in a later card or a chat. ``reviews`` names the route the
+    reviews are written through."""
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
     from flowgate.flow.card.scenario import service  # noqa: PLC0415
     cases = scenario_store.list_cases(scenario["scenario_id"])
@@ -352,8 +353,7 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
 
     def listed(keep) -> list[dict]:
         return [{"case_id": case["case_label"], "scenario_case_id": case["case_id"],
-                 "required": bool(case.get("required")), "execution": states[case["case_id"]]["run_state"],
-                 "review_note": (states[case["case_id"]].get("review") or {}).get("note") or ""}
+                 "required": bool(case.get("required")), "execution": states[case["case_id"]]["run_state"]}
                 for case in cases if keep(case, states[case["case_id"]])]
 
     found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED
@@ -362,7 +362,8 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
         return {"code": CASE_REVIEWS_MISSING, "cases": found, "reviews": path}
     if verdict != "pass":
         return None
-    found = listed(lambda case, state: case["case_id"] in remarked)
+    found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED
+                   and case["case_id"] in remarked)
     if found:
         return {"code": CASE_REMARKS_OPEN, "cases": found, "reviews": path}
     return None

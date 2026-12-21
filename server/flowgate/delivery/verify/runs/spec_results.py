@@ -527,13 +527,14 @@ def current_case_rows(doc: dict, parsed: Optional[dict] = None) -> tuple[Optiona
 
 
 def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
-    """The review AI's result (pass / fail) and finding (note) of the scenario's cases, kept on the record the cases are read
-    from now (``current_case_rows``). A ``fail`` names its finding; a case not carried out (execution not_run / broken) is
-    never passed. Nothing is run and no record is made: a case run again later starts not judged."""
+    """The review AI's result (pass / fail) of the scenario's cases, kept on the record the cases are read from now
+    (``current_case_rows``). A result keeps no note (one sent is dropped): a ``fail``'s reason is a remark on the
+    case. A case not carried out (execution not_run / broken) is never passed. Nothing is run and no record is made:
+    a case run again later starts not judged."""
     doc, parsed = load_spec_ts(doc_id)
     if not isinstance(results, list) or not results:
         raise _http_error(422, "case_review_results_required", doc_id=doc_id,
-                          detail="Send results: [{case_id, result: pass|fail, note}].")
+                          detail="Send results: [{case_id, result: pass|fail}].")
     with _admission_lock:
         running = db_test_runs.get_running_by_doc(doc_id)
         if running is not None:
@@ -554,7 +555,6 @@ def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
             key = test_spec_service.case_id_key(test_spec_service.normalize_case_id(raw_id)) if raw_id else ""
             row = by_key.get(key)
             result = str(item.get("result") or "").strip().lower()
-            note = test_spec_service._clip(item.get("note"), test_spec_service.MAX_REVIEW_NOTE_CHARS).strip()
             if row is None:
                 errors.append({"code": "unknown_case_id", "message": f"{ref}: no case {raw_id!r} in this scenario.",
                                "case_id": raw_id or None})
@@ -564,21 +564,18 @@ def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
             elif result not in ("pass", "fail"):
                 errors.append({"code": "invalid_review_result", "message": f"{ref}: result must be pass or fail.",
                                "case_id": raw_id})
-            elif result == "fail" and not note:
-                errors.append({"code": "review_note_required", "message": f"{ref}: a fail names its finding (note).",
-                               "case_id": raw_id})
             elif result == "pass" and row.get("execution") not in ("done", "skipped"):
                 errors.append({"code": "case_not_executed", "case_id": raw_id, "execution": row.get("execution"),
                                "message": f"{ref}: {raw_id} was not carried out ({row.get('execution')}); "
                                           "it cannot pass."})
             else:
-                wanted[key] = (row["case_id"], result, note)
+                wanted[key] = (row["case_id"], result)
         if errors:
             raise _http_error(422, "invalid_case_reviews", doc_id=doc_id, errors=errors)
         at = now_iso()
         stored_rows = {test_spec_service.case_id_key(s.get("case_no") or ""): s
                        for s in db_test_runs.list_cases(record["run_id"]) if (s.get("kind") or "case") == "case"}
-        for key, (case_id, result, note) in wanted.items():
+        for key, (case_id, result) in wanted.items():
             stored = stored_rows.get(key)
             if stored is None:
                 continue
@@ -587,7 +584,7 @@ def record_case_reviews(*, doc_id: str, results, reviewer: str) -> dict:
             except (TypeError, ValueError):
                 meta = {}
             meta = meta if isinstance(meta, dict) else {}
-            meta.update(review_result=result, review_note=note, reviewed_by=reviewer, reviewed_at=at)
+            meta.update(review_result=result, review_note="", reviewed_by=reviewer, reviewed_at=at)
             db_test_runs.set_case_meta(record["run_id"], stored["case_no"], json.dumps(meta, ensure_ascii=False))
     return {"ok": True, **case_review_view(doc_id)}
 

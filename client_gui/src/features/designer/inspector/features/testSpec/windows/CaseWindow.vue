@@ -59,13 +59,10 @@
           <EvidenceRows :evidence="evidence" :open="openKinds" @toggle="toggleKind" /></div>
         </template>
         <template v-else>
-        <!-- 결과: the review's judgement. 불합격 names its finding in one line; who judged and when under it. -->
+        <!-- 결과: the review's judgement, recorded at once; who judged and when under it. -->
         <div class="field" role="group" :aria-label="t(k('review'))"><span>{{ t(k('review')) }}</span><div class="control">
-          <InspectorSegment :model-value="failing ? 'fail' : shownReview" :options="reviewOptions" :disabled="!reviewEnabled" :loading="reviewing === 'pass' ? 'pass' : null" :aria-label="t(k('review'))" data-test="case-review" @update:model-value="pickReview" />
-          <span v-if="reviewLine" class="reason-slot" data-test="case-review-line"><span class="hint slot-text" :title="row?.reviewNote || reviewLine">{{ reviewLine }}</span></span>
-          <span v-if="failing" class="skip"><Input v-model="failNote" :placeholder="t(k('review_note_placeholder'))" data-test="case-review-note" @keydown.enter.prevent="recordFail" />
-            <Button size="sm" variant="primary" class="steady" :disabled="!failNote.trim() || !reviewEnabled" :loading="reviewing === 'fail'" data-test="case-review-submit" @click="recordFail">{{ t(k('record')) }}</Button>
-            <Button size="sm" variant="secondary" data-test="case-review-cancel" @click="failing = false">{{ t(k('cancel')) }}</Button></span>
+          <InspectorSegment :model-value="shownReview" :options="reviewOptions" :disabled="!reviewEnabled" :loading="reviewing" :aria-label="t(k('review'))" data-test="case-review" @update:model-value="pickReview" />
+          <span v-if="reviewLine" class="reason-slot" data-test="case-review-line"><span class="hint slot-text" :title="reviewLine">{{ reviewLine }}</span></span>
           <InspectorReason v-if="reviewFailure" tone="danger" :text="reviewFailure" data-test="case-review-failure" />
         </div></div>
         <!-- Remarks: one line only. It opens the modeless remark window beside this one. -->
@@ -160,13 +157,10 @@
           <EvidenceRows :evidence="sc.evidence" :open="sc.openKinds" @toggle="sc.toggleKind" /></div>
         </template>
         <template v-else>
-        <!-- 결과: the review's judgement. 불합격 names its finding in one line; who judged and when under it. -->
+        <!-- 결과: the review's judgement, recorded at once; who judged and when under it. -->
         <div class="field" role="group" :aria-label="t(k('review'))"><span>{{ t(k('review')) }}</span><div class="control">
-          <InspectorSegment :model-value="sc.failing ? 'fail' : sc.shownReview" :options="sc.reviewOptions" :disabled="!sc.reviewEnabled" :loading="sc.reviewing === 'pass' ? 'pass' : null" :aria-label="t(k('review'))" data-test="case-review" @update:model-value="sc.pickReview" />
+          <InspectorSegment :model-value="sc.shownReview" :options="sc.reviewOptions" :disabled="!sc.reviewEnabled" :loading="sc.reviewing" :aria-label="t(k('review'))" data-test="case-review" @update:model-value="sc.pickReview" />
           <span v-if="sc.reviewLine" class="reason-slot" data-test="case-review-line"><span class="hint slot-text" :title="sc.reviewLine">{{ sc.reviewLine }}</span></span>
-          <span v-if="sc.failing" class="skip"><Input v-model="sc.failNote" :placeholder="t(k('review_note_placeholder'))" data-test="case-review-note" @keydown.enter.prevent="sc.recordFail" />
-            <Button size="sm" variant="primary" class="steady" :disabled="!sc.failNote.trim() || !sc.reviewEnabled" :loading="sc.reviewing === 'fail'" data-test="case-review-submit" @click="sc.recordFail">{{ t(k('record')) }}</Button>
-            <Button size="sm" variant="secondary" data-test="case-review-cancel" @click="sc.failing = false">{{ t(k('cancel')) }}</Button></span>
           <InspectorReason v-if="sc.reviewFailure" tone="danger" :text="sc.reviewFailure" data-test="case-review-failure" />
         </div></div>
         <!-- Remarks: one line only. It opens the modeless remark window beside this one. -->
@@ -413,13 +407,13 @@ function recordSkip() { if (skipReason.value.trim()) void record('skipped', skip
 /** The window's two tabs: [작업] (the case and its 실시 · evidence) and [검수] (its 결과 and remarks). */
 const TABS = ['work', 'review'] as const
 const tab = ref<typeof TABS[number]>('work')
-watch(() => state.value?.caseId, () => { tab.value = 'work'; failing.value = false; failNote.value = ''; reviewFailure.value = '' })
+watch(() => state.value?.caseId, () => { tab.value = 'work'; reviewFailure.value = '' })
 // [삭제] and its confirmation are the [작업] tab's: leaving the tab drops an open confirmation (and a 안함 being written).
 watch(tab, (now) => { if (now !== 'work') { confirming.value = false; skipping.value = false } })
 /** the case reviews are this view's (testCardSession reviewsState): until then no 결과 is selected and none is recorded. */
 const reviewsReady = computed(() => card.value?.reviewsState.value === 'ready')
 const shownReview = computed<TestCaseReviewResult | ''>(() => reviewsReady.value ? row.value?.reviewResult ?? 'not_run' : '')
-const failing = ref(false), failNote = ref(''), reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
+const reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
 const reviewAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('caseReview', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const reviewEnabled = computed(() => reviewAvailability.value.enabled && reviewing.value === null && reviewsReady.value)
 /**
@@ -428,29 +422,25 @@ const reviewEnabled = computed(() => reviewAvailability.value.enabled && reviewi
  */
 const reviewOptions = computed(() => (['not_run', 'pass', 'fail'] as const).map(value => ({ value, label: t(k(`review_${value}`)),
   disabled: value === 'not_run' || (value === 'pass' && shownExecution.value !== 'done' && shownExecution.value !== 'skipped') })))
-/** Who judged and when ("reviewer · time"); its finding is the tooltip. */
+/** Who judged and when ("reviewer · time"). */
 const reviewLine = computed(() => {
   if (!reviewsReady.value && !adding.value) return t(`gui.document_window.test.scenario.${card.value?.reviewsState.value === 'error' ? 'reviews_error' : 'reviews_loading'}`)
   return shownReview.value === 'not_run' || shownReview.value === '' ? '' : [personName(row.value?.reviewedBy ?? '') || row.value?.reviewedBy, row.value?.reviewedAt ? documentHistoryWhen(row.value.reviewedAt) : null].filter(Boolean).join(' · ')
 })
-async function review(result: 'pass' | 'fail', note = '') {
+async function review(result: 'pass' | 'fail') {
   const c = card.value, id = state.value?.caseId
   if (!current() || !c || !id || !reviewEnabled.value) return
   reviewing.value = result; reviewFailure.value = ''
   try {
-    const answer = await c.reviewCase(id, result, note)
+    const answer = await c.reviewCase(id, result, '')
     if (!current()) return
-    if (answer.ok) { failing.value = false; failNote.value = '' }
-    else reviewFailure.value = t(k('review_failed'))
+    if (!answer.ok) reviewFailure.value = t(k('review_failed'))
   } finally { if (current()) reviewing.value = null }
 }
-/** 불합격 names its finding in one line; 합격 is recorded at once. */
+/** 합격 and 불합격 are recorded at once (a fail's finding goes to [지적 달기]). */
 function pickReview(value: string) {
-  if (value === 'fail') { failing.value = true; return }
-  failing.value = false
-  if (value === 'pass') void review('pass')
+  if (value === 'pass' || value === 'fail') void review(value)
 }
-function recordFail() { if (failNote.value.trim()) void review('fail', failNote.value.trim()) }
 
 // ── [▶ 실행]: the same case run the AI's test run asks for (POST /test-spec/cases/{case_id}/run) ──────────────────────
 const runAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('rerunCase', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
@@ -724,38 +714,35 @@ function scenarioCaseWindow() {
   /** The window's two tabs: [작업] (the case and its 실시 · evidence) and [검수] (its 결과 and remarks). */
   const TABS = ['work', 'review'] as const
   const tab = ref<typeof TABS[number]>('work')
-  watch(() => state.value?.caseId, () => { tab.value = 'work'; failing.value = false; failNote.value = ''; reviewFailure.value = '' })
+  watch(() => state.value?.caseId, () => { tab.value = 'work'; reviewFailure.value = '' })
   // [삭제] and its confirmation are the [작업] tab's: leaving the tab drops an open confirmation (and a 안함 being written).
   watch(tab, (now) => { if (now !== 'work') { confirming.value = false; skipping.value = false } })
   const shownReview = computed(() => scenarioReviewResult(item.value))
-  const failing = ref(false), failNote = ref(''), reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
+  const reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
   const reviewEnabled = computed(() => !adding.value && !!item.value && !locked.value && writable.value && reviewing.value === null && execution.value !== 'running')
   /** 미실시 is what a case not judged yet shows; it is never pressed. 합격 is for a case carried out (실시 or 안함). */
   const reviewOptions = computed(() => (['not_run', 'pass', 'fail'] as const).map(value => ({ value, label: t(k(`review_${value}`)),
     disabled: value === 'not_run' || (value === 'pass' && execution.value !== 'done' && execution.value !== 'skipped') })))
-  /** The current verdict's line: its one-line reason, who judged and when ("reason · reviewer · time"). */
+  /** The current verdict's line: who judged and when ("reviewer · time"). */
   const reviewLine = computed(() => {
     const review = item.value?.current?.review
     if (!review || shownReview.value === 'not_run') return ''
-    return [review.note, personName(review.reviewerName ?? '') || review.reviewerName || t(k(`by_${review.reviewerKind === 'human' ? 'human' : 'ai'}`)),
+    return [personName(review.reviewerName ?? '') || review.reviewerName || t(k(`by_${review.reviewerKind === 'human' ? 'human' : 'ai'}`)),
       review.createdAt ? documentHistoryWhen(review.createdAt) : null].filter(Boolean).join(' · ')
   })
-  async function review(result: 'pass' | 'fail', note = '') {
+  async function review(result: 'pass' | 'fail') {
     const found = item.value
     if (!current() || !found || !reviewEnabled.value) return
     reviewing.value = result; reviewFailure.value = ''
     try {
-      const ok = await cases.review(found, result, note)
+      const ok = await cases.review(found, result)
       if (!current()) return
-      if (ok) { failing.value = false; failNote.value = '' } else reviewFailure.value = failureWords() || t(k('review_failed'))
+      if (!ok) reviewFailure.value = failureWords() || t(k('review_failed'))
     } finally { if (current()) reviewing.value = null }
   }
   function pickReview(value: string) {
-    if (value === 'fail') { failing.value = true; return }
-    failing.value = false
-    if (value === 'pass') void review('pass')
+    if (value === 'pass' || value === 'fail') void review(value)
   }
-  function recordFail() { if (failNote.value.trim()) void review('fail', failNote.value.trim()) }
 
   // ── [▶ 실행]: the case run of the scenario API (POST /test-cases/{case_id}/runs) ─────────────────────────────────
   const runningCase = computed(() => cases.busy.value === 'run')
@@ -870,7 +857,7 @@ function scenarioCaseWindow() {
   }
   /** Adopts the case as it is now: a new draft is made from it (the old one is dropped). */
   function resetDraft() { const id = state.value?.caseId; if (card.value && id) { delete card.value.drafts[`t2:case:${id}`]; confirming.value = false } }
-  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, failing, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, failNote, recordFail, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
+  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
 }
 /** The scenario case's bindings; the evidence and the shared scenario are kept raw (their refs are read as refs). */
 const sc = reactive(scenarioCaseWindow())

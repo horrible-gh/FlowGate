@@ -125,14 +125,14 @@ describe('test scenario in the document window', () => {
     expect(shown(panel)).not.toMatch(TYPE_CODE)
   })
 
-  it('reads the review result from the case reviews: the summary counts them and a fail shows its note on hover', async () => {
+  it('reads the review result from the case reviews: the summary counts them and a fail\'s stored note is not shown on hover', async () => {
     reviews.set(SPEC, [
       { case_id: 'C-1', execution: 'done', review_result: 'pass', review_note: '', reviewed_by: 'reviewer', reviewed_at: '2026-12-01T10:00:00Z' },
       { case_id: 'C-2', execution: 'done', review_result: 'fail', review_note: '잠금 안내가 없음', reviewed_by: 'reviewer', reviewed_at: '2026-12-01T10:00:00Z' },
     ])
     const panel = await open(SPEC)
     expect(qa(panel, 'test-scenario-result').map(text)).toEqual(['합격', '불합격'])
-    expect(qa(panel, 'test-scenario-result')[1].getAttribute('title')).toBe('잠금 안내가 없음')
+    expect(qa(panel, 'test-scenario-result')[1].getAttribute('title')).toBeNull()
     expect(text(q(panel, 'test-scenario-tally-pass'))).toBe('합격 1')
     expect(text(q(panel, 'test-scenario-tally-fail'))).toBe('불합격 1')
     expect(text(q(panel, 'test-scenario-tally-not_run'))).toBe('미실시 0')
