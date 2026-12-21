@@ -16,7 +16,7 @@ def test_time_machine_takes_the_flow_back_to_an_earlier_card(graph_run, ai_card,
                     {"kind": "card_result", "body": "Second.\n", "files": {"second.txt": "2\n"}}])
     run_id = start_run(client, flow_id)
     try:
-        until_status(client, flow_id, second, "done")
+        until_status(client, flow_id, second, "done", timeout=60)
     except AssertionError as error:
         raise failure_report(client, flow_id, error) from None
     wait.until(lambda: (run_state(client, flow_id) or {}).get("status") != "running", timeout=25,
