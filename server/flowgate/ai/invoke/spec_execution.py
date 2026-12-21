@@ -19,10 +19,6 @@ pytest invocation it always had.
 from __future__ import annotations
 
 import json
-import posixpath
-import shutil
-import sys
-import time
 import threading
 from pathlib import Path
 
@@ -32,29 +28,28 @@ from flowgate.infra.db.connection import now_iso
 from flowgate.infra.process import process_runner
 from flowgate.delivery.verify.runs import basis as test_basis_service, spec as test_spec_service
 from flowgate.delivery.report.self_check import policy as command_policy
+# Run constants and row helpers, the worktree hold and the Case command helpers live in
+# `spec_run_meta`, `spec_worktree` and `spec_case_commands`; re-exported so
+# `spec_execution.<name>` keeps working.
+from flowgate.ai.invoke.spec_run_meta import (  # noqa: F401
+    RUN_KIND, ADMISSION_APPROVAL, ADMISSION_REQUEST, GRAPH_CODE_RUN, GRAPH_CODE_RUN_OPERATION,
+    PHASE_QUEUED, PHASE_WORKTREE, PHASE_PREPARING, PHASE_EXECUTING, PHASE_FINALIZING,
+    PHASE_FINISHED, ATTEMPT_WORKTREE_PREPARE_FAILED, run_availability, merge_run_meta,
+    _stop_chain_without_result,
+)
+from flowgate.ai.invoke.spec_worktree import (  # noqa: F401
+    GIT_DISABLED, WORKTREE_PREPARE_FAILED, WORKTREE_RETRY_DELAYS, _WARM_COOLDOWN_SEC,
+    _worktree_lock, _preparing_groups, _warmed_at, _warm_worktree, _worktree_cause, _held_status,
+    _finish_cancelled_hold, _release_held_run, _give_up_held_run, _prepare_worktree,
+)
+from flowgate.ai.invoke.spec_case_commands import (  # noqa: F401
+    _python, _env_path, command_env, _not_run, ACTUAL_OUTPUT_CHARS, ACTUAL_CHARS, _with_output,
+    _shown_output, _execution_ms, _command_args, _automatic_timeout, _case_timeout,
+)
 
 
 class AutomationRefResolver:
     resolve = staticmethod(test_basis_service.locator)
-
-
-RUN_KIND = "spec_execution"
-ADMISSION_APPROVAL = "approval"
-ADMISSION_REQUEST = "request"
-
-# a TEST card's code run (``flow.card.settings.ts_code_first``): the card it is bound to, in result_meta, and the
-# fence operation its source is judged under.
-GRAPH_CODE_RUN = "graph_code_run"
-GRAPH_CODE_RUN_OPERATION = "test_code_run"
-
-# Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
-PHASE_QUEUED = "queued"
-# admitted while the Group has no worktree; held off the worker until it is made.
-PHASE_WORKTREE = "preparing_worktree"
-PHASE_PREPARING = "preparing"
-PHASE_EXECUTING = "executing"
-PHASE_FINALIZING = "finalizing"
-PHASE_FINISHED = "finished"
 
 
 def automated_selection(cases: list[dict]) -> list[dict]:
@@ -99,49 +94,6 @@ def check_automation_assets(doc: dict, selected: list[dict]) -> None:
                 raise ValueError(f"{exc}: {case['case_id']}: {path}") from exc
 
 
-ATTEMPT_WORKTREE_PREPARE_FAILED = "attempt_worktree_prepare_failed"
-
-
-def run_availability(doc: dict, execution_token: dict | None = None, *, prepare: bool = False) -> dict:
-    """Use Self-check's managed tree resolver, without its TR/settings restrictions.
-
-    ``prepare`` (a TEST card's code run on its attempt token): an attempt no AI of it has started in yet -- a two-stage
-    card whose scenario a person wrote, or a new attempt handed the approved scenario -- has no attempt tree, since an
-    AI's execution makes it when it starts and the code run now comes before any AI. It is made first, as that
-    execution would make it (``graph_source_hooks.prepare``; an attempt already prepared: nothing). A preparation that
-    fails is ``attempt_worktree_prepare_failed`` with its cause in ``run_block_detail``."""
-    from flowgate.delivery.report.self_check import service as self_check
-    from flowgate.flow.graph.ports import graph_source_hooks
-    target = doc
-    try:
-        if execution_token and prepare:
-            try:
-                graph_source_hooks.prepare(execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
-            except graph_source_hooks.GraphSourceError as exc:
-                details = exc.details if isinstance(exc.details, dict) else {}
-                return {"run_available": False, "run_block_reason": ATTEMPT_WORKTREE_PREPARE_FAILED,
-                        "run_block_detail": details.get("reason") or exc.code}
-        if execution_token:
-            scope = graph_source_hooks.attempt_scope(
-                execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
-            if scope:
-                target = {**doc, "attempt_id": scope["attempt_id"],
-                          "input_commit": scope["input_commit"], "attempt_token": execution_token}
-        self_check._worktree(target)
-    except (self_check.SelfCheckError, graph_source_hooks.GraphSourceError):
-        return {"run_available": False, "run_block_reason": "managed_worktree_missing"}
-    return {"run_available": True, "run_block_reason": None}
-
-
-GIT_DISABLED = "git_integration_disabled"
-WORKTREE_PREPARE_FAILED = "worktree_prepare_failed"
-WORKTREE_RETRY_DELAYS = (10, 30, 60)
-_WARM_COOLDOWN_SEC = 60
-_worktree_lock = threading.Lock()
-_preparing_groups: set = set()
-_warmed_at: dict = {}
-
-
 def _git_enabled(project_id: str | None) -> bool:
     from flowgate.delivery.gate.repository import git_integration as db_git
     if not project_id:
@@ -151,23 +103,6 @@ def _git_enabled(project_id: str | None) -> bool:
     except Exception:  # noqa: BLE001 -- same reading as the AI admission gate
         return False
     return bool(cfg and cfg.get("enabled"))
-
-
-def _warm_worktree(doc: dict) -> None:
-    """Start making the Group worktree in the background; repeated calls are ignored."""
-    from flowgate.delivery.gate.merge import review as git_service
-    group_id = doc.get("group_id")
-    if not group_id:
-        return
-    now = time.monotonic()
-    with _worktree_lock:
-        if group_id in _preparing_groups or now - _warmed_at.get(group_id, -_WARM_COOLDOWN_SEC) < _WARM_COOLDOWN_SEC:
-            return
-        _warmed_at[group_id] = now
-    try:
-        git_service.ensure_worktree_async(doc["project_id"], "", group_id)
-    except Exception:  # noqa: BLE001 -- display path
-        pass
 
 
 def display_availability(doc: dict) -> dict:
@@ -182,111 +117,6 @@ def display_availability(doc: dict) -> dict:
         return {"run_available": False, "run_block_reason": GIT_DISABLED, "worktree_ready": False}
     _warm_worktree(doc)
     return {"run_available": True, "run_block_reason": None, "worktree_ready": False}
-
-
-def _worktree_cause(group_id: str) -> str:
-    from flowgate.delivery.gate.repository import git_integration as db_git
-    try:
-        state = db_git.get_state(group_id) or {}
-    except Exception:  # noqa: BLE001
-        state = {}
-    return str(state.get("provision_error") or "worktree_missing")
-
-
-def _held_status(run_id: str) -> str | None:
-    """'running' while the run still waits for its worktree, else the row's status."""
-    run = db_test_runs.get_run(run_id) or {}
-    status = run.get("status")
-    if status == "running" and test_spec_service.load_result_meta(
-            run.get("result_meta")).get("phase") != PHASE_WORKTREE:
-        return "released"
-    return status
-
-
-def _finish_cancelled_hold(doc: dict, run_id: str) -> None:
-    from flowgate.delivery.verify.runs import service as runner
-    with runner._get_run_lock(run_id):
-        merge_run_meta(run_id, phase=PHASE_FINISHED, worktree_wait=None)
-        db_test_runs.cas_cancelling_to_cancelled(run_id, error="cancelled_by_user")
-    runner._emit_finished(doc, db_test_runs.get_run(run_id) or {"run_id": run_id}, None)
-    _stop_chain_without_result(doc, run_id)
-
-
-def _release_held_run(doc: dict, run_id: str) -> None:
-    from flowgate.delivery.verify.runs import service as runner
-    with runner._get_run_lock(run_id):
-        if _held_status(run_id) != "running":
-            return
-        merge_run_meta(run_id, phase=PHASE_QUEUED, worktree_wait=None)
-        db_test_runs.release_run(run_id)
-    runner._emit_phase(doc, {"run_id": run_id}, PHASE_QUEUED)
-
-
-def _give_up_held_run(doc: dict, run_id: str, cause: str) -> None:
-    """Three failures: no run happened. Cases stay waiting; the cause goes to the admins."""
-    from flowgate.delivery.verify.runs import service as runner
-    from flowgate.delivery.gate.repository import git_integration as db_git
-    from flowgate.flow.workflow.repository import events as db_events
-    with runner._get_run_lock(run_id):
-        if _held_status(run_id) != "running":
-            return
-        merge_run_meta(run_id, phase=PHASE_FINISHED, worktree_wait=None,
-                       prepare_refused={"error": WORKTREE_PREPARE_FAILED, "reasons": cause})
-        db_test_runs.finish_run(run_id=run_id, status="failed", error=WORKTREE_PREPARE_FAILED)
-    group_id, project_id = doc.get("group_id"), doc.get("project_id")
-    try:
-        state = db_git.get_state(group_id) or {}
-        if not state.get("provision_error"):
-            db_git.upsert_provision_failure(group_id, project_id, state.get("branch") or "",
-                                            "test_run_prepare: " + cause)
-        db_events.insert_event(doc["doc_id"], "test_run_worktree_prepare_failed",
-                               note=json.dumps({"run_id": run_id, "cause": cause}, ensure_ascii=False))
-    except Exception:  # noqa: BLE001 -- the run's terminal state is already written
-        runner.logger.warning("recording worktree failure for %s failed", run_id, exc_info=True)
-    runner._emit_finished(doc, db_test_runs.get_run(run_id) or {"run_id": run_id}, None)
-    _stop_chain_without_result(doc, run_id)
-    runner._unregister_active_run(run_id)
-
-
-def _prepare_worktree(doc: dict, run_id: str) -> None:
-    """Make the Group worktree for a held run, then hand the run to the worker.
-
-    Nothing is waited for first: the worktree is made at once. A failure is retried
-    after 10s, 30s and 1m before the run is given up.
-    """
-    from flowgate.delivery.verify.runs import service as runner
-    from flowgate.delivery.gate.merge import review as git_service
-    project_id, group_id = doc["project_id"], doc["group_id"]
-    active = runner._register_active_run(run_id)
-    delays = list(WORKTREE_RETRY_DELAYS)
-    cause = "worktree_missing"
-    with _worktree_lock:
-        _preparing_groups.add(group_id)
-    try:
-        while True:
-            status = _held_status(run_id)
-            if status == "cancelling":
-                _finish_cancelled_hold(doc, run_id)
-                runner._unregister_active_run(run_id)
-                return
-            if status != "running":
-                return
-            git_service.ensure_worktree(project_id, "", group_id, trigger="test_run_prepare")
-            if run_availability(doc)["run_available"]:
-                _release_held_run(doc, run_id)
-                return
-            cause = _worktree_cause(group_id)
-            if not delays:
-                break
-            merge_run_meta(run_id, worktree_wait="retry")
-            active.cancel_event.wait(delays.pop(0))
-        _give_up_held_run(doc, run_id, cause)
-    except Exception:  # noqa: BLE001 -- a held run must never stay held
-        runner.logger.warning("worktree prepare failed for %s", run_id, exc_info=True)
-        _give_up_held_run(doc, run_id, "internal_error")
-    finally:
-        with _worktree_lock:
-            _preparing_groups.discard(group_id)
 
 
 def admission_blocker(doc_id: str) -> dict | None:
@@ -317,21 +147,6 @@ def _insert_run(doc: dict, all_cases: list[dict], selected: list[dict], *, runne
                                 "selected_case_ids": selected_ids, "spec_cases": all_cases,
                                 "chain": chain_context}, ensure_ascii=False),
     )
-
-
-def merge_run_meta(run_id: str, **updates) -> dict:
-    """Read-modify-write of one run's result_meta under the admission lock.
-
-    The worker, a chain attaching to the run and the report bookkeeping all write here;
-    merging keeps one writer from dropping another's keys (the chain context above all).
-    """
-    from flowgate.delivery.verify.runs import service as runner
-    with runner._admission_lock:
-        current = db_test_runs.get_run(run_id) or {}
-        meta = test_spec_service.load_result_meta(current.get("result_meta"))
-        meta.update(updates)
-        db_test_runs.set_run_result_meta(run_id, json.dumps(meta, ensure_ascii=False))
-    return meta
 
 
 def admit_on_approval(doc: dict, parsed: dict, selected: list[dict], *, runner_id: str,
@@ -391,24 +206,6 @@ def attach_chain(doc: dict, chain_context: dict, *, run_id=ANY_RUN) -> dict | No
 
 
 _attach_chain = attach_chain
-
-
-def _stop_chain_without_result(doc: dict, run_id: str) -> None:
-    """A run that ended without recording a result still answers its chain.
-
-    A prepare refusal or an execution error records no result, so the result path never
-    reaches the test gate. A chain riding this run would wait forever: tell the human why it
-    stopped and let the gate relabel the parked chain as blocked.
-    """
-    from flowgate.delivery.verify.runs import service as runner
-    finished = db_test_runs.get_run(run_id) or {"run_id": run_id}
-    if not test_spec_service.load_result_meta(finished.get("result_meta")).get("chain"):
-        return
-    try:
-        runner._maybe_notify_chain_failure(doc, {**finished, "triggered_via": "token"})
-        runner.continue_chain_after_test_gate(doc, None)
-    except Exception:  # noqa: BLE001 -- the run's terminal state is already written
-        runner.logger.warning("chain stop after %s failed", run_id, exc_info=True)
 
 
 def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
@@ -551,23 +348,6 @@ _PREPARE_REFUSALS = {"test_asset_not_captured", "basis_capture_failed",
                      "source_root_missing"}
 
 
-def _python(env: dict) -> str:
-    return shutil.which("python", path=env.get("PATH")) or sys.executable
-
-
-def _env_path(env: dict) -> str:
-    return next((value for key, value in env.items() if key.upper() == "PATH"), "")
-
-
-def command_env(env: dict, root: Path) -> dict:
-    """A run_command Case's env: the spec run's env with the controlled PATH of ``root`` (also
-    built again where the queued command starts, ``command_requests`` ``testrun``)."""
-    path_value, _ = command_policy.controlled_path(root, _env_path(env))
-    out = {key: value for key, value in env.items() if key.upper() != "PATH"}
-    out["PATH"] = path_value
-    return out
-
-
 def _queued_case(argv: list[str], cwd: Path, env_ref: str, timeout: int, active):
     """One Case process registered on the command queue (test card line) and waited
     for; a cancel of the run cancels it (``_set_current_control``)."""
@@ -583,84 +363,6 @@ def _queued_case(argv: list[str], cwd: Path, env_ref: str, timeout: int, active)
     finally:
         if active is not None:
             runner._clear_current_control(active, handle)
-
-
-def _not_run(result) -> str | None:
-    """Why a queued Case never gave a result (refused, could not start, interrupted), else None."""
-    from flowgate.infra.process import command_requests
-    if result.refusal is not None:
-        return command_requests.refusal_text(result.refusal)
-    if result.spawn_failed:
-        return "process owner unavailable: " + (result.stderr_tail or result.error_code or "")
-    if result.unfinished and not result.timed_out and not result.cancelled:
-        return str(result.error_code or "command_failed")
-    return None
-
-
-# The end of a code Case's output its 「actual result」 shows (the evidence file keeps it whole).
-ACTUAL_OUTPUT_CHARS = 1000
-ACTUAL_CHARS = 4000
-
-
-def _with_output(actual: str, output: str) -> str:
-    """A code Case's 「actual result」 with the output the command printed (``_shown_output``: the stream its
-    output evidence file holds) after its exit line; a long output keeps its end and says it was cut. No output: as is."""
-    if not output:
-        return actual[:ACTUAL_CHARS]
-    if len(output) > ACTUAL_OUTPUT_CHARS:
-        part = (f"\noutput (last {ACTUAL_OUTPUT_CHARS} of {len(output)} chars, truncated):\n"
-                + output[-ACTUAL_OUTPUT_CHARS:])
-    else:
-        part = "\noutput:\n" + output
-    return actual[:ACTUAL_CHARS - len(part)] + part
-
-
-def _shown_output(raw: bytes | None, text: str) -> str:
-    """The output a code Case's 「actual result」 shows -- the bytes of the stream its output evidence
-    file keeps, decoded as UTF-8 with each byte that is not UTF-8 written ``\\xNN`` (nothing is dropped, so
-    a stream with any byte shows something). Without bytes (a run that kept none): the stream's text tail."""
-    if raw is None:
-        return text or ""
-    return bytes(raw).decode("utf-8", "backslashreplace")
-
-
-def _execution_ms(outcome) -> int:
-    """How long a queued Case command ran -- its worker's measure from the process start
-    (``command_runs.duration_ms``), never the wait in the queue. 0 when no process ran."""
-    return int(getattr(outcome, "duration_ms", None) or 0)
-
-
-def _command_args(loc: dict, junit_path: Path) -> list[str]:
-    """run_command arguments with the placeholders filled; ``{target}`` is cwd-relative."""
-    command = loc["command"]
-    folder = command["cwd"]
-    path = loc.get("path") or ""
-    target = path if folder == "." or not path else posixpath.relpath(path, folder)
-    node = loc.get("node") or ""
-    args = []
-    for arg in command["args"]:
-        if arg == test_basis_service.PLACEHOLDER_NODE and not node:
-            continue
-        args.append(arg.replace(test_basis_service.PLACEHOLDER_TARGET, target)
-                    .replace(test_basis_service.PLACEHOLDER_NODE, node)
-                    .replace(test_basis_service.PLACEHOLDER_JUNIT, str(junit_path)))
-    return args
-
-
-def _automatic_timeout(active) -> int:
-    """A Case saved before its own time limit existed: the value its card had (else the default)."""
-    from flowgate.delivery.verify.runs import service as runner
-    run_id = getattr(active, "run_id", None)
-    run = db_test_runs.get_run(run_id) if run_id else None
-    doc = db_docs.get_by_id(run["doc_id"]) if run else None
-    return runner.automatic_case_timeout(doc) if doc else test_spec_service.CASE_TIMEOUT_DEFAULT
-
-
-def _case_timeout(case: dict | None, active) -> int:
-    """the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
-    if case and case.get("timeout_sec") not in (None, ""):
-        return test_spec_service.case_timeout(case)
-    return test_spec_service.case_timeout({}, _automatic_timeout(active))
 
 
 class ExistingRunnerAdapter:
