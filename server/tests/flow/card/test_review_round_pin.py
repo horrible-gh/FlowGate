@@ -183,6 +183,22 @@ def test_one_round_registers_one_verdict_and_a_changed_scenario_takes_a_new_rece
     assert _registered(anchor) == [registered + 1, registered]
 
 
+def test_case_verdicts_written_again_after_the_registration_keep_the_round(judged, scenario, anchor, reviewer):
+    first, payload = reviewer()
+    assert _submit(first, payload, _dry_run(first, payload)).status_code == 201
+    seq = scenario_store.get_scenario(scenario["scenario_id"])["change_seq"]
+    registered = _round(anchor)
+    service.record_reviews(scenario, [{"case_id": judged["case_id"], "exec_id": service.latest_run(judged)["exec_id"],
+                                       "verdict": "pass"}], reviewer_kind="ai", reviewer_name="reviewer")
+
+    assert scenario_store.get_scenario(scenario["scenario_id"])["change_seq"] == seq
+    assert _round(anchor) == registered
+    retry, _ = reviewer()                                             # the same run retried in the same stage
+    duplicate = _submit(retry, payload, _dry_run(retry, payload))
+    assert (duplicate.status_code, duplicate.json()["code"]) == (409, "review_round_already_registered")
+    assert _registered(anchor) == [registered]
+
+
 def test_a_scenario_change_inside_the_registration_rolls_it_back(monkeypatch, judged, scenario, anchor, reviewer):
     client, payload = reviewer()
     receipt = _dry_run(client, payload)
