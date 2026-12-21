@@ -221,7 +221,7 @@ import { testSpecLiveRun, type TestSpecRunFacts } from '../testSpecModel'
 import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseChanged, caseDraft, evidenceToOpen, executionEntry, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, syncNewCaseTimeout, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 import {
-  isScenarioCaseId, nextScenarioCaseLabel, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioRerunReason, scenarioReviewResult, scenarioReviewWaiting, scenarioRunChanged, scenarioShownRun,
+  isScenarioCaseId, nextScenarioCaseLabel, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioReviewResult, scenarioRunChanged, scenarioShownRun,
   useScenarioCases, useScenarioEvidence, NEW_SCENARIO_CASE, type ScenarioCaseDraft,
 } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -662,9 +662,8 @@ function scenarioCaseWindow() {
 
   // ── 실시: not run / done / broken / skipped ─────────────────────────────────────────────────────────────
   const execution = computed(() => scenarioExecution(item.value))
-  const rerunReason = computed(() => scenarioRerunReason(item.value))
-  /** The execution of the case as the scenario says it: done, broken, skipped or not run; a running one or one to run again selects none (the line under it says which). */
-  const shownExecution = computed<TestCaseExecution | ''>(() => execution.value === 'running' || rerunReason.value ? '' : execution.value)
+  /** 실시 of the case as the scenario says it: 완료 → 실시, 깨짐 → 불량, 건너뜀 → 안함, 미실행 → 미실시; a running one selects none. */
+  const shownExecution = computed<TestCaseExecution | ''>(() => execution.value === 'running' ? '' : execution.value)
   /** 미실시 cannot be recorded: it is what a case shows before its run, and what cancelling a run in flight returns it to. */
   const executionOptions = computed(() => (['not_run', 'done', 'broken', 'skipped'] as const).map(value => ({ value, label: t(k(`execution_${value}`)),
     disabled: value === 'not_run' && execution.value !== 'running' })))
@@ -680,9 +679,7 @@ function scenarioCaseWindow() {
     const kind = run.actorKind === 'human' ? t(k('by_human')) : run.actorKind === 'ai' ? t(k('by_ai')) : null
     return [kind, personName(run.actorName ?? '') || run.actorName, run.finishedAt ? documentHistoryWhen(run.finishedAt) : null].filter(Boolean).join(' · ')
   })
-  const LIST = 'gui.document_window.test.scenario'
-  const runningWords = computed(() => (execution.value === 'running' ? t(`${LIST}.result_running`)
-    : rerunReason.value ? `${t(`${LIST}.execution_rerun`)} (${t(`${LIST}.rerun_${rerunReason.value}`)})` : ''))
+  const runningWords = computed(() => (execution.value === 'running' ? t('gui.document_window.test.scenario.result_running') : ''))
   const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
   /** A recorded 안함's reason, whole: the 사유 line under 실시 shows it (not the 실시 line). */
   const skipShown = computed(() => !skipping.value && execution.value === 'skipped' && shownRun.value?.skipReason ? shownRun.value.skipReason : '')
@@ -720,8 +717,7 @@ function scenarioCaseWindow() {
   watch(() => state.value?.caseId, () => { tab.value = 'work'; reviewFailure.value = '' })
   // [삭제] and its confirmation are the [작업] tab's: leaving the tab drops an open confirmation (and a 안함 being written).
   watch(tab, (now) => { if (now !== 'work') { confirming.value = false; skipping.value = false } })
-  const reviewWaiting = computed(() => scenarioReviewWaiting(item.value))
-  const shownReview = computed<TestCaseReviewResult | ''>(() => reviewWaiting.value ? '' : scenarioReviewResult(item.value))
+  const shownReview = computed(() => scenarioReviewResult(item.value))
   const reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
   const reviewEnabled = computed(() => !adding.value && !!item.value && !locked.value && writable.value && reviewing.value === null && execution.value !== 'running')
   /** 미실시 is what a case not judged yet shows; it is never pressed. 합격 is for a case carried out (실시 or 안함). */
@@ -730,7 +726,6 @@ function scenarioCaseWindow() {
   /** The current verdict's line: who judged and when ("reviewer · time"). */
   const reviewLine = computed(() => {
     const review = item.value?.current?.review
-    if (reviewWaiting.value) return t(`${LIST}.result_waiting`)
     if (!review || shownReview.value === 'not_run') return ''
     return [personName(review.reviewerName ?? '') || review.reviewerName || t(k(`by_${review.reviewerKind === 'human' ? 'human' : 'ai'}`)),
       review.createdAt ? documentHistoryWhen(review.createdAt) : null].filter(Boolean).join(' · ')

@@ -4,7 +4,7 @@ import {
   testScenarioCaseAdd, testScenarioCaseChange, testScenarioCaseRemarks, testScenarioCaseRemove, testScenarioCaseReviews, testScenarioCaseRuns, testScenarioEnsure,
   testScenarioErrorOf, testScenarioEvidenceDeleteRequest, testScenarioEvidenceDownload, testScenarioEvidencePreview, testScenarioEvidenceUpload,
   testScenarioKey, testScenarioOfCard, testScenarioRead, testScenarioRemarkAdd, testScenarioRemarkState, testScenarioRemovedCases, testScenarioReviewAdd,
-  testScenarioRunCancel, testScenarioRunCase, testScenarioRunResult, type TestScenarioCase, type TestScenarioCaseFields, type TestScenarioRemark, type TestScenarioRerunReason,
+  testScenarioRunCancel, testScenarioRunCase, testScenarioRunResult, type TestScenarioCase, type TestScenarioCaseFields, type TestScenarioRemark,
   type TestScenarioResultEntry, type TestScenarioReview, type TestScenarioRun, type TestScenarioView,
 } from '@/features/document'
 import { testSpecCasePayload, type TestCaseCheck, type TestCaseChecker, type TestCaseExecution, type TestCaseReviewResult, type TestEvidenceKind, type TestRemark, type TestScenarioRow, type TestSpecCaseDetail, type TestSpecCasePayload, type TestSpecEvidenceFile, type TestSpecEvidencePreview, type TestSpecResultEntry } from '@/features/document'
@@ -367,14 +367,6 @@ export function scenarioReviewResult(item: TestScenarioCase | null | undefined):
   const result = item?.current?.reviewResult
   return result === 'pass' ? 'pass' : result === 'fail' || result === 'fail_no_run' ? 'fail' : 'not_run'
 }
-/** Why a case that ran before has to run again (the server's reason), null for any other case: never told as not run. */
-export function scenarioRerunReason(item: TestScenarioCase | null | undefined): TestScenarioRerunReason | null {
-  return item?.current?.runState === 'rerun_needed' ? item.current.rerunReason ?? 'source_unverifiable' : null
-}
-/** The case waits for its review (the server's `waiting`), as opposed to a case with nothing to review yet. */
-export function scenarioReviewWaiting(item: TestScenarioCase | null | undefined): boolean {
-  return item?.current?.reviewResult === 'waiting'
-}
 /** The case's runs oldest first (by their start); the one shown is its current run, else its newest. */
 export function scenarioRunsInOrder(runs: readonly TestScenarioRun[]): TestScenarioRun[] {
   return [...runs].sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
@@ -400,7 +392,6 @@ export function scenarioListRow(item: TestScenarioCase, runs: readonly TestScena
     resultBy: finished && run ? { kind: run.actorKind === 'human' ? 'human' : 'ai', name: run.actorName ?? '' } : null,
     resultAt: finished ? run?.finishedAt ?? null : null, skipReason: execution === 'skipped' ? run?.skipReason ?? null : null,
     execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item),
-    rerunReason: scenarioRerunReason(item), reviewWaiting: scenarioReviewWaiting(item),
     reviewNote: review?.note ?? null, reviewedBy: review?.reviewerName ?? null, reviewedAt: review?.createdAt ?? null,
     openRemarks: remarks.filter(remark => remark.state === 'open').length, resolvedRemarks: remarks.filter(remark => remark.state === 'resolved').length,
     evidence: { input: count('input'), log: count('log'), output: count('output'), total: files.length }, stale: false,
