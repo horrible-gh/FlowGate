@@ -1,4 +1,5 @@
-"""Stand-ins for the account/identity tests: password hash cost, wall clock, host sign-in (PAM) and the database ping.
+"""Stand-ins for the account/identity tests: password hash cost, wall clock, host sign-in (PAM), the database ping and
+the token revoke write.
 
 Every swap of a server module attribute lives here (test folders only request the fixtures); the folder's
 conftest.py re-exports them.
@@ -120,6 +121,22 @@ def database_ping_fails(store, monkeypatch):
         return original(sql, *args, **kwargs)
 
     monkeypatch.setattr(store, "_fetch_one", fetch_one)
+
+
+@pytest.fixture
+def token_revoke_fails(store, monkeypatch):
+    """The ``UPDATE tokens SET revoked_at`` that revokes a token fails; every other statement still runs."""
+    from flowgate.infra.db.connection import get_store
+
+    store = get_store()
+    original = store._execute
+
+    def execute(sql, *args, **kwargs):
+        if str(sql).strip().startswith("UPDATE tokens SET revoked_at"):
+            raise RuntimeError("simulated database outage")
+        return original(sql, *args, **kwargs)
+
+    monkeypatch.setattr(store, "_execute", execute)
 
 
 @pytest.fixture

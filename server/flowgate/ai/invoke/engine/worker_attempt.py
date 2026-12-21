@@ -20,8 +20,8 @@ from flowgate.account.identity.tokens import service as token_service
 from flowgate.flow.workplan.plan import attachment as work_plan_attachment_service
 from flowgate.ai.invoke.engine import admission, carryover, oracle as oracle_module
 from flowgate.ai.invoke.engine.runtime import (
-    RETRY_MIN_REMAINING_SEC, _absolute_remaining_sec, _note_issued_prompt, _note_issued_raw_token,
-    _svc, excerpt, logger, prompt_digest,
+    RETRY_MIN_REMAINING_SEC, REVIEW_HOP_KIND, REWORK_HOP_KIND, _absolute_remaining_sec,
+    _note_issued_prompt, _note_issued_raw_token, _svc, excerpt, logger, prompt_digest,
 )
 from flowgate.ai.invoke.engine.worker_register import _adopt_continuation_token
 
@@ -142,7 +142,70 @@ def _token_reusable(row: dict) -> bool:
     return remaining >= RETRY_MIN_REMAINING_SEC
 
 
-def _prepare_retry_token(run: dict) -> Optional[dict]:
+def _token_still_valid(row: dict) -> bool:
+    """Could this token still authenticate? Neither consumed nor revoked, and not past expires_at.
+
+    Unlike `_token_reusable` there is no safety margin: a token with one second left still
+    authenticates for that second. An expiry that is missing or cannot be read counts as valid.
+    """
+    if row.get("consumed_at") or row.get("revoked_at"):
+        return False
+    expires_at = row.get("expires_at")
+    if not expires_at:
+        return True
+    try:
+        remaining = (
+            datetime.fromisoformat(str(expires_at)) - datetime.now(timezone.utc)
+        ).total_seconds()
+    except Exception:
+        return True
+    return remaining > 0
+
+
+# The token action_scope each document review loop stage submits under: a review hop posts
+# its verdict with a review token, a rework hop posts its revision with an edit token.
+_LOOP_STAGE_ACTION_SCOPE = {REVIEW_HOP_KIND: "review", REWORK_HOP_KIND: "edit"}
+
+
+def _token_fits_loop_stage(row: dict, loop_stage: str) -> bool:
+    """Does the token's action_scope match the review-loop stage it would be handed to?
+
+    A rework hop that never submitted through /inbox (a test card reworks through the
+    scenario API only) leaves its edit token unconsumed, so `_token_reusable` alone would
+    hand it to the next review hop, whose verdict /inbox then refuses with a context
+    binding mismatch. An unknown stage has no matching scope and is never a fit.
+    """
+    expected = _LOOP_STAGE_ACTION_SCOPE.get(loop_stage)
+    return expected is not None and row.get("action_scope") == expected
+
+
+def _retire_stage_mismatched_token(run: dict, token_id: str) -> bool:
+    """Revoke the previous review-loop stage's token; True only once it can no longer authenticate.
+
+    The revoke's own outcome is not trusted either way. The row is read again afterwards, and the
+    next stage may start only when that row is consumed, revoked, past expires_at or gone. A token
+    that is still valid, or a row that cannot be read, returns False: the caller then stops the
+    stage switch instead of starting the next stage while the old token still works.
+    """
+    try:
+        token_service.revoke(token_id, reason="document_review_loop_stage_scope_mismatch")
+    except Exception:
+        logger.warning("ai-invoke %s: stage-mismatched review-loop token revoke failed",
+                       run["run_id"], exc_info=True)
+    try:
+        row = db_tokens.get_by_id(token_id)
+    except Exception:
+        logger.error("ai-invoke %s: stage-mismatched review-loop token %s could not be re-read "
+                     "after its revoke", run["run_id"], token_id, exc_info=True)
+        return False
+    if row is not None and _token_still_valid(row):
+        logger.error("ai-invoke %s: stage-mismatched review-loop token %s is still valid after "
+                     "its revoke; the next stage does not start", run["run_id"], token_id)
+        return False
+    return True
+
+
+def _prepare_retry_token(run: dict, *, loop_stage: Optional[str] = None) -> Optional[dict]:
     """A usable work token + prompt for the next attempt.
 
     Reuse first. A dead hop's token is normally neither consumed nor revoked — the review found
@@ -151,6 +214,13 @@ def _prepare_retry_token(run: dict) -> Optional[dict]:
     or about to expire: advance_workflow re-opens the SAME head (this hop registered nothing, so
     the effective head has not moved) and revokes the stale token itself, which is why this can
     neither double-issue nor skip a slot. No reissue path at all means no retry.
+
+    ``loop_stage`` is the stage a document review loop is switching to. When given, a token
+    that is neither consumed nor revoked and whose action_scope does not fit that stage is
+    revoked instead of reused, however long it has left, and the reissue below mints one for
+    the stage. If that token cannot be confirmed as revoked (or consumed, or expired), None is
+    returned and no new token is issued, so the caller stops the switch. Without ``loop_stage``
+    (a same-stage retry, or an ordinary run) reuse is decided exactly as before.
     """
     token_id = run.get("token_id")
     row = None
@@ -161,7 +231,17 @@ def _prepare_retry_token(run: dict) -> Optional[dict]:
             logger.warning("ai-invoke retry token lookup failed for %s",
                            run["run_id"], exc_info=True)
             row = None
-    if row is not None and _token_reusable(row):
+    stage_switch = loop_stage is not None and bool(run.get("document_review_loop"))
+    if stage_switch and token_id and (row is None or (
+            not _token_fits_loop_stage(row, loop_stage)
+            and not row.get("consumed_at") and not row.get("revoked_at"))):
+        # The previous stage's token is retired before the next stage's token is minted,
+        # however long it has left: the reissue below never revokes it, so one skipped here
+        # would stay valid next to the new token until it expired. A row that could not be
+        # read is retired the same way, since nothing says it is not still valid.
+        if not _retire_stage_mismatched_token(run, token_id):
+            return None
+    elif row is not None and _token_reusable(row):
         return {"mention": run.get("mention"), "token_id": token_id,
                 "token_id_before": token_id, "reissued": False}
 
