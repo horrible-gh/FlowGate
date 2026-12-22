@@ -64,8 +64,8 @@ def register_cases(scenario: dict, items: list, *, by: Optional[str],
                     out.append(store.insert_case(
                         scenario["scenario_id"], case_label=label, definition=definition,
                         title=item.get("title") or "", category=item.get("category"),
-                        required=item.get("required", True) is not False, order_no=int(item.get("order_no") or 0),
-                        created_by=by, change_note=item.get("change_note")))
+                        order_no=int(item.get("order_no") or 0), created_by=by,
+                        change_note=item.get("change_note")))
                 except store.DuplicateKey:
                     raise refuse(409, "case_label_taken", case_label=label) from None
             if any(not row.get("reused") for row in out):
@@ -79,7 +79,7 @@ def register_cases(scenario: dict, items: list, *, by: Optional[str],
 
 def update_case(case: dict, body: dict, *, by: Optional[str]) -> dict:
     """Change a case. Definition fields need ``expected_definition_version`` (a concurrent change is refused) and
-    raise the version; display fields and ``required`` keep it."""
+    raise the version; display fields keep it. No case can be made optional: ``required`` is an unknown field."""
     if case["state"] != "active":
         raise refuse(409, "case_removed", case_id=case["case_id"])
     raw = {("case_procedure" if key == "procedure" else key): value for key, value in body.items()}
@@ -99,8 +99,7 @@ def update_case(case: dict, body: dict, *, by: Optional[str]) -> dict:
             else:
                 updated = store.update_case_definition(
                     case["case_id"], expected_version=int(expected), definition=values,
-                    title=raw.get("title"), required=raw.get("required"), changed_by=by,
-                    change_note=raw.get("change_note"))
+                    title=raw.get("title"), changed_by=by, change_note=raw.get("change_note"))
                 if updated is None:
                     raise refuse(409, "definition_version_conflict", case_id=case["case_id"],
                                  definition_version=(store.get_case(case["case_id"]) or {}).get("definition_version"))

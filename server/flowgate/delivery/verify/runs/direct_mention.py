@@ -27,10 +27,10 @@ _SCENARIO_TEXT = {
                 "  - 실시하지 않을 케이스는 BLOCKED와 skip_reason(안함 사유)으로 기록한다.\n"
                 "- 끝까지 돌았지만 실패한 케이스도 실시다. 합격·불합격(결과)은 검수 AI가 케이스마다 쓴다.\n"
                 "- 실시한 뒤 TS를 다시 저장하면 바뀐 케이스는 미실시로 돌아간다. 바뀌지 않은 케이스의 실시는 이어진다.\n"
-                "- 끝내면 셀프 체크가 필수 케이스가 지금 소스에서 모두 실시인지 본다. 아니면 그 케이스를 들고 이 요청이 "
-                "다시 온다(검수 횟수를 쓰지 않음). 모두 실시면 시나리오가 검수로 간다.\n"
+                "- 끝내면 셀프 체크가 모든 케이스가 지금 소스에서 실시 또는 안함인지 본다. 아니면 그 케이스를 들고 이 요청이 "
+                "다시 온다(검수 횟수를 쓰지 않음). 남은 케이스가 없으면 시나리오가 검수로 간다.\n"
                 "- 전체 제한 시간은 카드의 time_limit_sec({time_limit_sec}초)다. 레포트(TSR)는 만들지 않는다.\n"),
-        "self_check": ("- 셀프 체크로 돌아온 요청이다. 다음 필수 케이스가 지금 소스에서 실시되지 않았다: {cases}. "
+        "self_check": ("- 셀프 체크로 돌아온 요청이다. 다음 케이스가 지금 소스에서 실시되지 않았다: {cases}. "
                        "이 케이스를 실시하고 끝낸다.\n"),
     },
     "en": {
@@ -54,11 +54,11 @@ _SCENARIO_TEXT = {
                 "- A case that ran to the end but failed is run all the same. The review AI writes each case's pass / "
                 "fail.\n"
                 "- Saving the TS after a run makes a changed case not run again; an unchanged case keeps its run.\n"
-                "- When you end, the self-check looks at whether every required case is run on the current source. If not, "
+                "- When you end, the self-check looks at whether every case is run or skipped on the current source. If not, "
                 "this request comes back with those cases (no review count used). If so, the scenario goes to review.\n"
                 "- The whole request runs within the card's time_limit_sec ({time_limit_sec} seconds). No report (TSR) is "
                 "made.\n"),
-        "self_check": ("- This request was returned by the self-check. These required cases are not run on the current "
+        "self_check": ("- This request was returned by the self-check. These cases are not run on the current "
                        "source: {cases}. Run them, then end.\n"),
     },
     "ja": {
@@ -80,10 +80,10 @@ _SCENARIO_TEXT = {
                 "  - 実施しないケースは BLOCKED と skip_reason(実施しない理由)で記録する。\n"
                 "- 最後まで動いたが失敗したケースも実施である。合格・不合格(結果)はレビューAIがケースごとに書く。\n"
                 "- 実施後にTSを保存し直すと、変わったケースは未実施に戻る。変わらないケースの実施は引き継がれる。\n"
-                "- 終えるとセルフチェックが、必須ケースが今のソースですべて実施かを見る。そうでなければそのケースを持って"
-                "この依頼が戻る(レビュー回数は使わない)。すべて実施ならシナリオがレビューへ進む。\n"
+                "- 終えるとセルフチェックが、すべてのケースが今のソースで実施または実施しないになっているかを見る。そうでなければ"
+                "そのケースを持ってこの依頼が戻る(レビュー回数は使わない)。残りがなければシナリオがレビューへ進む。\n"
                 "- 全体の制限時間はカードの time_limit_sec({time_limit_sec}秒)。レポート(TSR)は作らない。\n"),
-        "self_check": ("- セルフチェックで戻った依頼である。次の必須ケースが今のソースで実施されていない: {cases}。"
+        "self_check": ("- セルフチェックで戻った依頼である。次のケースが今のソースで実施されていない: {cases}。"
                        "これらを実施して終える。\n"),
     },
 }
@@ -92,7 +92,7 @@ _SCENARIO_TEXT = {
 _STEPS = {
     "ko": ("- 시나리오와 케이스별 현재 상태: GET {api}/test-scenarios/{sid}\n"
            "- 케이스 등록: POST {api}/test-scenarios/{sid}/cases {{\"cases\": [{{\"case_label\": \"TC-001\", \"title\", "
-           "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
+           "\"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
            "\"procedure\", \"expected\", \"run_command\", \"run_cwd\", \"automation_ref\", \"timeout_sec\"}}]}} "
            "(Idempotency-Key 헤더). 수정: PATCH {api}/test-cases/<case_id> (정의 칸을 바꾸면 "
            "expected_definition_version). 케이스는 지우지 않는다(지우기는 사람·채팅만): 필요 없는 manual 케이스는 "
@@ -105,13 +105,14 @@ _STEPS = {
            "\"pass\"|\"fail\", \"actual\"}} 또는 {{\"state\": \"skipped\", \"skip_reason\"}}. human·external 케이스는 "
            "사람이 기록한다.\n"
            "- 케이스 정의를 고치면 그 케이스만 다시 실행이 필요하다. 합격·불합격은 검수 AI가 케이스마다 쓴다.\n"
-           "- 끝내기 전 확인: GET {api}/test-scenarios/{sid}/open-cases. 끝내면 셀프 체크가 같은 판정으로 필수 케이스를 "
-           "본다. 남으면 그 케이스를 들고 이 요청이 다시 온다(검수 횟수를 쓰지 않음).\n"
+           "- 끝내기 전 확인: GET {api}/test-scenarios/{sid}/open-cases. 끝내면 셀프 체크가 같은 판정으로 모든 케이스를 "
+           "본다. 실시도 안함도 아닌 케이스가 남으면 그 케이스를 들고 이 요청이 다시 온다(검수 횟수를 쓰지 않음). "
+           "사람이 아직 기록하지 않은 human·external 케이스도 남은 케이스다: 이유를 적고 안함으로 둔다.\n"
            "- 케이스 하나의 제한 시간은 timeout_sec, 없으면 카드의 verify_run_sec({verify_run_sec}초). 전체 제한 시간은 "
            "time_limit_sec({time_limit_sec}초).\n"),
     "en": ("- The scenario and each case's current state: GET {api}/test-scenarios/{sid}\n"
            "- Register cases: POST {api}/test-scenarios/{sid}/cases {{\"cases\": [{{\"case_label\": \"TC-001\", \"title\", "
-           "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
+           "\"check_method\": \"code\"|\"manual\", \"checker\": \"ai\"|\"human\"|\"external\", \"content\", "
            "\"procedure\", \"expected\", \"run_command\", \"run_cwd\", \"automation_ref\", \"timeout_sec\"}}]}} "
            "(Idempotency-Key header). Change: PATCH {api}/test-cases/<case_id> (expected_definition_version when a "
            "definition field changes). Never remove a case (only a person or a chat removes one): leave an unneeded "
@@ -125,8 +126,9 @@ _STEPS = {
            "\"outcome\": \"pass\"|\"fail\", \"actual\"}} or {{\"state\": \"skipped\", \"skip_reason\"}}. A person records "
            "human and external cases.\n"
            "- Changing a case's definition needs a new run of that case only. The review AI writes each case's verdict.\n"
-           "- Before you end: GET {api}/test-scenarios/{sid}/open-cases. When you end, the self-check judges the required "
-           "cases the same way; cases left bring this request back (no review count used).\n"
+           "- Before you end: GET {api}/test-scenarios/{sid}/open-cases. When you end, the self-check judges every case "
+           "the same way; a case neither done nor skipped brings this request back (no review count used). A human or "
+           "external case no one has recorded yet is left too: leave it skipped with its reason.\n"
            "- One case runs within its timeout_sec, else the card's verify_run_sec ({verify_run_sec} seconds); the whole "
            "request within time_limit_sec ({time_limit_sec} seconds).\n"),
 }
@@ -134,7 +136,7 @@ _API_TEXT = {
     "ko": {"heading": "## 시나리오 · 케이스 실시 (시나리오 API)\n---\n",
            "intro": ("이 카드의 시나리오는 시나리오 API로만 쓴다. 기준 문서 {doc_id}의 본문은 쓰지 않는다"
                      "(409 scenario_is_api_only). 레포트(TSR)는 만들지 않는다.\n"),
-           "self_check": ("- 셀프 체크로 돌아온 요청이다. 다음 필수 케이스가 지금 정의·지금 소스에서 끝나지 않았다: "
+           "self_check": ("- 셀프 체크로 돌아온 요청이다. 다음 케이스가 지금 정의·지금 소스에서 끝나지 않았다: "
                           "{cases}. 이 케이스를 실시하고 끝낸다.\n"),
            "no_cases": ("- 셀프 체크로 돌아온 요청이다. 시나리오에 케이스가 하나도 없다. 케이스를 등록하고 실행한 뒤 "
                         "끝낸다.\n"),
@@ -153,7 +155,7 @@ _API_TEXT = {
     "en": {"heading": "## Scenario and case runs (scenario API)\n---\n",
            "intro": ("This card's scenario is written through the scenario API only. The body of the anchor document "
                      "{doc_id} is never written (409 scenario_is_api_only). No report (TSR) is made.\n"),
-           "self_check": ("- This request was returned by the self-check. These required cases are not done on their "
+           "self_check": ("- This request was returned by the self-check. These cases are not done on their "
                           "current definition and the current source: {cases}. Run them, then end.\n"),
            "no_cases": ("- This request was returned by the self-check. The scenario has no case. Register the cases "
                         "and run them, then end.\n"),
@@ -182,8 +184,7 @@ def _scenario_cases(scenario: dict) -> list[str]:
     lines = []
     for case in scenario_store.list_cases(scenario["scenario_id"]):
         who = "code" if case["check_method"] == "code" else f"manual/{case.get('checker') or 'ai'}"
-        required = "required" if case.get("required") else "optional"
-        lines.append(f"- {case['case_label']} [{case['case_id']}] ({who}, {required}): {case.get('title') or ''}")
+        lines.append(f"- {case['case_label']} [{case['case_id']}] ({who}): {case.get('title') or ''}")
     return lines
 
 
@@ -286,8 +287,7 @@ def build_direct_run_mention(*, doc: dict, api_base_url: str, raw_token: str, lo
     for case in cases:
         check, checker = test_spec.case_check(case)
         who = check if check == "code" else f"{check}/{checker or 'ai'}"
-        required = "required" if case.get("required") else "optional"
-        lines.append(f"- {case['case_id']} ({who}, {required}): {case.get('title') or ''}")
+        lines.append(f"- {case['case_id']} ({who}): {case.get('title') or ''}")
     block = scenario_block(api_base_url, doc, has_cases=test_spec.is_spec_content(text) and test_spec.has_cases(text),
                            locale=locale, start_doc_id=start_doc_id, self_check_case_ids=self_check_case_ids,
                            times=times)
@@ -351,7 +351,7 @@ def case_review_body(api_base_url: str, doc_id: str) -> str:
             "Your job is each case's verdict. Never change a case or the code yourself.\n"
             "- A case the requirement needs but the scenario lacks: register it (POST "
             f"{api_base_url}/test-scenarios/{sid}/cases, same Bearer, {{\"cases\": [{{\"case_label\", \"title\", "
-            "\"required\", \"check_method\": \"code\"|\"manual\", \"checker\", \"procedure\", \"expected\", "
+            "\"check_method\": \"code\"|\"manual\", \"checker\", \"procedure\", \"expected\", "
             "\"run_command\"}]}) and leave a remark on it saying why it is needed (no verdict: it has no run yet). "
             "Never remove a case (only a person or a chat removes one).\n"
             "- The case ran as written and its evidence meets the expected result: verdict pass on its latest run "

@@ -154,9 +154,9 @@ RETURNED, TAKEN, FAILED = "returned", "taken", "failed"
 
 
 def _finish_direct(active, node, assignment, attempt, ts, plan, work, jobs) -> str:
-    """The end of the execution AI's request in the card's own cycle. The self-check: a required case not done on the
-    current source returns the work to the execution AI with those cases (no review, no review count), up to the
-    card's ``restart``. Every required case done: the scenario is the stage's result and goes to its review."""
+    """The end of the execution AI's request in the card's own cycle. The self-check: a case not done or skipped on
+    the current source returns the work to the execution AI with those cases (no review, no review count), up to the
+    card's ``restart``. Every case done or skipped: the scenario is the stage's result and goes to its review."""
     key = node["node_key"]
     issued_to = work.get("issued_to") or ""
     error = None
