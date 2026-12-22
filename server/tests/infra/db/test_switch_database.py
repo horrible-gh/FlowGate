@@ -6,7 +6,7 @@ from testkit import db
 from testkit.fakes.infra_db import NewDatabase, OldDatabase
 from testkit.seed import infra_db
 
-RETURN = "Remove the DB_BACKEND line to start with sqloader again"
+RETURN = "Set DB_BACKEND=sqloader to start with sqloader again"
 
 
 @pytest.fixture

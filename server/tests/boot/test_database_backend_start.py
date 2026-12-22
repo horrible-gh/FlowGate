@@ -52,20 +52,22 @@ def state(started) -> str:
     return next(line for line in started.stdout.splitlines() if line.startswith("STATE"))
 
 
-def test_server_runs_on_sqloader_unless_the_setting_says_otherwise(start):
-    assert state(start()) == "STATE SQLiteWrapper False True True"
+@pytest.mark.parametrize("value", ["", "sqlalchemy"])
+def test_sqlalchemy_takes_every_query_over_unless_the_setting_says_otherwise(start, value):
+    assert state(start(DB_BACKEND=value)) == "STATE SQLAlchemyDatabase True True True"
 
 
-def test_sqlalchemy_takes_every_query_over_and_without_the_setting_sqloader_is_back(start):
-    assert state(start(DB_BACKEND="sqlalchemy")) == "STATE SQLAlchemyDatabase True True True"
-    assert state(start()) == "STATE SQLiteWrapper False True True"
+def test_sqloader_setting_brings_sqloader_back_and_without_it_sqlalchemy_takes_over_again(start):
+    assert state(start(DB_BACKEND="sqloader")) == "STATE SQLiteWrapper False True True"
+    assert state(start()) == "STATE SQLAlchemyDatabase True True True"
 
 
 def test_missing_sqlalchemy_package_stops_the_start_and_names_the_way_back(start, tmp_path):
     (tmp_path / "sqlalchemy.py").write_text("raise ImportError('not installed here')\n", encoding="utf-8")
 
-    started = start(DB_BACKEND="sqlalchemy", PYTHONPATH=str(tmp_path))
+    started = start(PYTHONPATH=str(tmp_path))
 
     assert started.returncode == 1 and "STATE" not in started.stdout
     assert "DB_BACKEND=sqlalchemy could not start: not installed here" in started.stderr
-    assert "Remove the DB_BACKEND line" in started.stderr
+    assert "Set DB_BACKEND=sqloader to start with sqloader again" in started.stderr
+    assert state(start(DB_BACKEND="sqloader", PYTHONPATH=str(tmp_path))) == "STATE SQLiteWrapper False True True"

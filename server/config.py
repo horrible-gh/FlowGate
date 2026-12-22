@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     CONTEXT: str
     DB_TYPE: DBType
-    DB_BACKEND: DBBackend = DBBackend.SQLOADER
+    DB_BACKEND: DBBackend = DBBackend.SQLALCHEMY
     DB_HOST: str = ""
     DB_PORT: int = 0
     DB_USER: str = ""
@@ -516,7 +516,7 @@ class DatabaseSetting:
         except ImportError as error:
             # Left as an ImportError, a caller that guards its import of this module would go on without a database.
             message = (f"DB_BACKEND=sqlalchemy could not start: {error}. "
-                       "Remove the DB_BACKEND line to start with sqloader again.")
+                       "Set DB_BACKEND=sqloader to start with sqloader again.")
             logger.error(message)
             raise SystemExit(message) from None
 

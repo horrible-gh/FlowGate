@@ -185,7 +185,7 @@ def check_database_pool(settings, db_instance, *, logger=None) -> dict:
         problems = pool_problems(state, pool_min=settings.DB_POOL_MIN, pool_max=settings.DB_POOL_MAX,
                                  max_parallel_queries=settings.DB_MAX_PARALLEL_QUERIES)
         report["pool_problems"] = problems
-        chosen = getattr(settings, "DB_BACKEND", "sqloader")
+        chosen = getattr(settings, "DB_BACKEND", "sqlalchemy")
         backend = getattr(chosen, "value", chosen)   # the package that runs the queries has the same name
         message = (f"[startup] db pool {state['impl']} minconn={state['minconn']} "
                    f"maxconn={state['maxconn']} max_parallel_queries={state['max_parallel_queries']} "

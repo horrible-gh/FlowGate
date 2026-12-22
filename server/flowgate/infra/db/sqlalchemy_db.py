@@ -333,7 +333,7 @@ def switch_database(previous: Any, close_previous: "Callable[[Any], None]",
 
 def _start_stopped(reason: str) -> SystemExit:
     return SystemExit(f"DB_BACKEND=sqlalchemy could not start: {reason}. "
-                      "Remove the DB_BACKEND line to start with sqloader again.")
+                      "Set DB_BACKEND=sqloader to start with sqloader again.")
 
 
 # ── engine ───────────────────────────────────────────────────────────────────
