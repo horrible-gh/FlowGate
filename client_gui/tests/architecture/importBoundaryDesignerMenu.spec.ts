@@ -55,6 +55,11 @@ const AREA_FILES = [
   'features/project/explorer/ProjectExplorer.vue',
   'features/files/DesignerFileExplorer.vue',
 ]
+// The one mobile file that draws the same menu: its list, its texts and its windows, and nothing else of the folder.
+const MOBILE_READER = {
+  path: 'app/mobile/useMobileTreeMenu.ts',
+  imports: ['messages', 'projectTreeMenu', 'types', 'attach/menuActions', 'attach/DesignerMenuActions.vue'].map((name) => `@/${MENU}/${name}`),
+}
 
 const FIRST_STEP = [
   'project.newGroup', 'group.newFlow', 'folder.open', 'tab.close', 'tab.closeOthers', 'tab.closeAll',
@@ -86,8 +91,10 @@ describe('designer context menu boundaries', () => {
     expect(splitViolations(menuLines(), MENU_IMPORT_BUG).rest).toEqual([])
   })
 
-  it('is installed by the designer shell only; the five areas reach it through the injection key and import nothing of it', () => {
-    expect(menuInstallViolations(srcRoot, MENU, SHELL, ['../contextMenu/DesignerContextMenu.vue', '../contextMenu/attach/designerMenuConnector'], AREA_FILES)).toEqual([])
+  it('is installed by the designer shell only; the five areas reach it through the injection key, and one mobile file reads its listed modules', () => {
+    expect(menuInstallViolations(
+      srcRoot, MENU, SHELL, ['../contextMenu/DesignerContextMenu.vue', '../contextMenu/attach/designerMenuConnector'], AREA_FILES, MOBILE_READER,
+    )).toEqual([])
     expect(connectorText()).toContain(`export const DESIGNER_CONTEXT_MENU = ${CONTEXT_MENU_KEY}`)
   })
 

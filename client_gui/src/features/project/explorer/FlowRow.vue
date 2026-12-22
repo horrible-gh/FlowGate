@@ -34,13 +34,13 @@
       <FlowRunMark v-if="activity.run" :state="activity.run" data-test="project-explorer-flow-run" :data-run-status="activity.run" />
       <FlowChatMark v-if="activity.chat" data-test="project-explorer-flow-chat" />
     </span>
-    <!-- the Flow's ⋯ at the line's very end, after the marks (mobile tree only). -->
+    <!-- the Flow's ⋯ at the line's very end, after the marks: the same menu as a right click (shown as the Group's). -->
     <button
-      v-if="menu"
       type="button"
       class="row-menu"
       tabindex="-1"
       :aria-label="t('gui.designer.project_explorer.flow_menu')"
+      :title="t('gui.designer.project_explorer.flow_menu')"
       aria-haspopup="menu"
       data-test="project-explorer-flow-menu"
       @click.stop="emit('menu', $event)"
@@ -66,8 +66,6 @@ defineProps<{
   labelWidth?: number
   /** the Flow's run / chat marks; null / absent = none. */
   activity?: FlowActivityMark | null
-  /** a ⋯ button at the line's end; absent = none. */
-  menu?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -127,15 +125,14 @@ const { t } = useI18n()
   margin-left: auto;
 }
 
-/* A fixed 32px cell (44px to touch) at the very end, so the marks never move it. */
+/* A fixed cell at the very end, so the marks never move it. */
 .row-menu {
-  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 20px;
+  height: 20px;
   margin-left: auto;
   padding: 0;
   border: 0;
@@ -146,16 +143,11 @@ const { t } = useI18n()
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
+  visibility: hidden;
 }
 
 .row-activity + .row-menu {
   margin-left: 0;
-}
-
-.row-menu::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
 }
 
 .row-menu:hover {
@@ -166,5 +158,13 @@ const { t } = useI18n()
 .row-menu:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: -2px;
+}
+
+/* Hover, selection or keyboard focus of this Flow's line. */
+:deep(.explorer-row:hover) > .row-menu,
+:deep(.explorer-row.is-selected) > .row-menu,
+.row-menu:focus-visible,
+.explorer-node:focus > :deep(.explorer-row) > .row-menu {
+  visibility: visible;
 }
 </style>

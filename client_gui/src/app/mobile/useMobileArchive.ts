@@ -4,11 +4,8 @@
 import { computed, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ToastHostAction, ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { flowArchiveReason, useProjectStore, type FlowArchiveState } from '@/features/project'
-import type { MobileActionItem } from './MobileActionSheet.vue'
+import { flowArchiveReason, useProjectStore, type FlowArchiveState, type ProjectTreeResult } from '@/features/project'
 import { useMobileMessages, type MobileMessages, type MobileText } from './mobileMessages'
-
-export type MobileArchiveCommand = 'flow.archive' | 'flow.restore' | 'group.archive' | 'group.restore'
 
 export interface MobileArchiveFlow {
   readonly projectId: string
@@ -37,15 +34,29 @@ export interface MobileArchiveChange {
   readonly archived: boolean
 }
 
-export interface MobileFlowArchiveOptions {
+interface MobileArchiveCheck {
+  /** Asked right before the archive request: false (the target is gone or its menu item is off by now) sends nothing. */
+  readonly stillValid?: () => boolean
+}
+
+export interface MobileFlowArchiveOptions extends MobileArchiveCheck {
   /** The Flow's run status (server `running` | `paused` | `stopping` | …). */
   readonly runStatus?: MaybeRefOrGetter<string | null | undefined>
   /** Buttons after 「되돌리기」 in the toast (「프로젝트로」, 「목록 열기」). */
   readonly actions?: readonly ToastHostAction[]
 }
 
-export interface MobileGroupArchiveOptions {
+export interface MobileGroupArchiveOptions extends MobileArchiveCheck {
   readonly actions?: readonly ToastHostAction[]
+}
+
+/** What the tree menu reads of a Flow's archive. */
+export interface MobileFlowArchiveView {
+  readonly archived: boolean
+  readonly eligible: boolean
+  readonly busy: boolean
+  /** Why Archive is off; '' = not known yet. */
+  readonly reason: string
 }
 
 export interface MobileArchiveConfirm {
@@ -66,7 +77,6 @@ const UNDO_DURATION = 6000
 const ARCHIVE_MESSAGES: MobileMessages = {
   ko: {
     group_archive: '그룹 아카이브',
-    group_restore: '그룹 복원',
     confirm_flow: '완료되지 않은 플로우입니다. 아카이브할까요? 「아카이브 포함」을 켜고 ⋯ → 복원으로 되돌릴 수 있습니다.',
     confirm_group: '작업 폴더와 브랜치를 지웁니다. 그룹 복원으로 되돌립니다.',
     archived: '아카이브했습니다.',
@@ -77,7 +87,6 @@ const ARCHIVE_MESSAGES: MobileMessages = {
   },
   en: {
     group_archive: 'Archive group',
-    group_restore: 'Restore group',
     confirm_flow: 'This flow is not completed. Archive it? Turn on “Include archived” and use ⋯ → Restore to undo.',
     confirm_group: 'Removes worktrees and branches. Restore group brings them back.',
     archived: 'Archived.',
@@ -88,7 +97,6 @@ const ARCHIVE_MESSAGES: MobileMessages = {
   },
   ja: {
     group_archive: 'グループをアーカイブ',
-    group_restore: 'グループを復元',
     confirm_flow: '完了していないフローです。アーカイブしますか？「アーカイブを含める」をオンにして ⋯ → 復元で元に戻せます。',
     confirm_group: '作業フォルダーとブランチを削除します。グループを復元で戻せます。',
     archived: 'アーカイブしました。',
@@ -137,34 +145,27 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
   }
 
   /**
-   * The Flow's menu item: 「복원」 for an archived Flow, else 「아카이브」, off (with its reason) while it runs or the
-   * server says no. `archived` is what the row shows until the state is read.
+   * The Flow's archive as its menu needs it: not eligible (with the reason) while it runs or the server says no.
+   * `archived` is what the row shows until the state is read.
    */
-  function flowItem(flowId: string, runStatus?: MaybeRefOrGetter<string | null | undefined>, archived?: boolean): MobileActionItem {
+  function flowView(flowId: string, runStatus: string | null | undefined, archived: boolean): MobileFlowArchiveView {
     const read = reads.value[flowId]
-    const state = read?.status === 'ready' ? read.state : null
-    const busy = !!projectStore.archiveBusy[flowId]
-    if (state ? state.archived : archived === true) {
-      return { key: 'flow.restore', label: t('gui.designer.archive.restore'), disabled: busy }
-    }
-    const running = runActive(toValue(runStatus))
+    const state = flowState(flowId)
+    const running = runActive(runStatus)
     const known = read !== undefined && read.status !== 'loading'
     let reason = ''
     if (known) reason = flowArchiveReason(state, running, t, te)
     else if (running) reason = flowArchiveReason({ eligible: true }, true, t, te)
     return {
-      key: 'flow.archive',
-      label: t('gui.designer.archive.action'),
-      disabled: busy || running || !state?.eligible,
+      archived: state ? state.archived : archived,
+      eligible: !running && !!state?.eligible,
+      busy: !!projectStore.archiveBusy[flowId],
       reason,
     }
   }
 
-  function groupItem(group: MobileArchiveGroup): MobileActionItem {
-    const busy = !!groupBusy.value[groupKey(group)]
-    return group.archived
-      ? { key: 'group.restore', label: text('group_restore'), disabled: busy }
-      : { key: 'group.archive', label: text('group_archive'), disabled: busy }
+  function groupIsBusy(group: Pick<MobileArchiveGroup, 'projectId' | 'moduleName'>): boolean {
+    return !!groupBusy.value[groupKey(group)]
   }
 
   // ── toasts ──
@@ -193,6 +194,13 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
     ])
   }
 
+  /** True, after a toast, when the change must not be sent any more. */
+  function dropped(opts: MobileArchiveCheck): boolean {
+    if (!opts.stillValid || opts.stillValid()) return false
+    pushToast(t('gui.designer.archive.failed'), 'warning')
+    return true
+  }
+
   // ── confirmation ──
   const pending = ref<Pending | null>(null)
 
@@ -212,7 +220,7 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
     pending.value = null
     if (!now) return
     if (now.kind === 'flow') void confirmFlow(now.flow, now.options)
-    else void changeGroup(now.group, true, now.options)
+    else if (!dropped(now.options)) void changeGroup(now.group, true, now.options)
   }
 
   function cancel(): void {
@@ -223,6 +231,7 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
   async function changeFlow(flow: MobileArchiveFlow, archived: boolean, opts: MobileFlowArchiveOptions = {}): Promise<void> {
     if (projectStore.archiveBusy[flow.flowId]) return
     if (archived && runActive(toValue(opts.runStatus))) return
+    if (dropped(opts)) return
     try {
       const state = await projectStore.setFlowArchived(flow.projectId, flow.flowId, archived)
       readSeqs.set(flow.flowId, (readSeqs.get(flow.flowId) ?? 0) + 1)
@@ -284,7 +293,7 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
 
   // ── Group ──
   const groupBusy = ref<Record<string, boolean>>({})
-  const groupKey = (group: MobileArchiveGroup) => `${group.projectId}\u0000${group.moduleName}`
+  const groupKey = (group: Pick<MobileArchiveGroup, 'projectId' | 'moduleName'>) => `${group.projectId}\u0000${group.moduleName}`
 
   function groupRefusal(error: unknown): string {
     const refusal = projectStore.sourceRefusal(error)
@@ -293,9 +302,12 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
     return t(`gui.designer.project_explorer.source_refusal.reason.${refusal.reason}`)
   }
 
-  async function changeGroup(group: MobileArchiveGroup, archived: boolean, opts: MobileGroupArchiveOptions = {}): Promise<void> {
+  /** `quiet`: a refusal is only answered, not said in a toast. */
+  async function changeGroup(
+    group: MobileArchiveGroup, archived: boolean, opts: MobileGroupArchiveOptions = {}, quiet = false,
+  ): Promise<ProjectTreeResult> {
     const key = groupKey(group)
-    if (groupBusy.value[key]) return
+    if (groupBusy.value[key]) return { ok: false, refusal: { reason: 'failed', status: null, code: null } }
     groupBusy.value = { ...groupBusy.value, [key]: true }
     try {
       const result = await projectStore.setGroupArchived(group.projectId, group.moduleName, archived)
@@ -303,8 +315,10 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
       if (archived && result.archived) {
         pushArchived(group.name, () => { void restoreGroup({ ...group, archived: true }) }, opts.actions)
       }
+      return { ok: true, value: undefined }
     } catch (error) {
-      pushToast(archived ? groupRefusal(error) : t('gui.designer.archive.group_restore_failed'), 'warning')
+      if (!quiet) pushToast(archived ? groupRefusal(error) : t('gui.designer.archive.group_restore_failed'), 'warning')
+      return { ok: false, refusal: projectStore.sourceRefusal(error) }
     } finally {
       const next = { ...groupBusy.value }
       delete next[key]
@@ -318,21 +332,27 @@ export function useMobileArchive(options: MobileArchiveOptions = {}) {
     pending.value = { kind: 'group', group, options: opts }
   }
 
+  /** Archive instead, from the Delete Group window: no second question, and a refusal stays in that window. */
+  function archiveGroupNow(group: MobileArchiveGroup): Promise<ProjectTreeResult> {
+    return changeGroup(group, true, {}, true)
+  }
+
   /** Restore Group runs at once. */
-  function restoreGroup(group: MobileArchiveGroup): Promise<void> {
-    return changeGroup(group, false)
+  async function restoreGroup(group: MobileArchiveGroup): Promise<void> {
+    await changeGroup(group, false)
   }
 
   return {
-    /** ko / en / ja of this part: `undo`, `to_project`, `open_list`, `group_archive`, `group_restore`. */
+    /** ko / en / ja of this part: `undo`, `to_project`, `open_list`, `group_archive`. */
     text,
     readFlow,
     flowState,
-    flowItem,
-    groupItem,
+    flowView,
+    groupIsBusy,
     archiveFlow,
     restoreFlow,
     archiveGroup,
+    archiveGroupNow,
     restoreGroup,
     confirmDialog,
     confirm,
