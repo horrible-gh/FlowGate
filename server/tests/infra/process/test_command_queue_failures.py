@@ -17,7 +17,7 @@ from flowgate.delivery.report.self_check import proof
 from flowgate.infra.process import command_limits, command_queue, command_runs
 from testkit import wait
 from testkit.fakes.infra_process import (  # noqa: F401 -- fixtures
-    command_settings, held_spawn_failure, lapsed_leases, oom_kill, unprovable_tree)
+    command_settings, held_spawn_failure, lapsed_leases, oom_kill, provable_tree, unprovable_tree)
 from testkit.seed import infra_process as seed
 
 pytestmark = pytest.mark.skipif(not (sys.platform.startswith("linux") and os.path.isdir("/proc")),
@@ -40,7 +40,7 @@ def finished(row):
 # -- the process cannot start ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("line", ["ai", "card", "test"])
-def test_request_whose_program_cannot_start_fails_with_the_spawn_error(store, tmp_path, line):
+def test_request_whose_program_cannot_start_fails_with_the_spawn_error(store, provable_tree, tmp_path, line):
     row = broken_request(tmp_path, line)
     assert command_queue.dispatch_once() == 1
     done = finished(row)
@@ -101,11 +101,13 @@ def held_after_failed_spawn(tmp_path, command_settings):
 
 
 def test_failed_spawn_with_an_unprovable_tree_keeps_the_request_running(store, unprovable_tree, command_settings,
-                                                                        tmp_path):
+                                                                        tmp_path, caplog):
     row = held_after_failed_spawn(tmp_path, command_settings)
     kept = row_of(row)
     assert (kept["status"], kept["error_code"], kept["finished_at"]) == ("running", None, None)
     assert kept["lease_owner"] and kept["spawn_started_at"] and unprovable_tree.asked == 1
+    wait.until(lambda: "processes not proved gone (unknown {})" in caplog.text, timeout=10,
+               message="the warning did not say what was unproven")
     waiting = command_queue.enqueue("ai", seed.python_argv("print('wait')"), tmp_path)
     assert command_queue.dispatch_once() == 0 and row_of(waiting)["status"] == "queued"
 
