@@ -65,6 +65,8 @@ Sign in at `http://localhost:3001/app/login.html`. Vite proxies backend requests
 
 Run `./setup.sh` on Linux for a virtual environment, configuration, client build, systemd service, and admin setup. On Windows, `.\setup.ps1` creates the environment, builds the client, and generates `run.bat`. Both default to SQLite; Linux accepts `DB_TYPE=postgres DB_HOST=... ./setup.sh`, and Windows accepts `.\setup.ps1 -DbType postgres -DbHost ...` with the remaining database credentials.
 
+To update the service file of an existing Linux installation, run `./setup.sh` again, or add `RestartPreventExitStatus=78` under `[Service]` and run `systemctl daemon-reload`.
+
 Docker keeps SQLite, document storage, and generated secrets in the `flowgate-data` volume. For a bundled network database:
 
 ```bash

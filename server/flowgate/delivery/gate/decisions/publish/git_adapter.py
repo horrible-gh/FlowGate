@@ -135,7 +135,7 @@ def push(slot: Slot, sha: str, branch: str) -> tuple[str, str, dict]:
     lowered = (proc.stderr or "").lower()
     if proc.returncode == -1 or any(mark in lowered for mark in _TRANSIENT_MARKS):
         return result(PUSH_TRANSIENT, "push_network_error")
-    if any(mark in lowered for mark in _AUTH_MARKS) or re.search(r"\b(?:401|403)\b", lowered):
+    if any(mark in lowered for mark in _AUTH_MARKS) or re.search(r"returned error: 40[13]\b", lowered):
         return result(PUSH_REJECTED, "push_auth_failed")
     if any(mark in lowered for mark in _PROTECTED_MARKS):
         return result(PUSH_REJECTED, "push_protected")

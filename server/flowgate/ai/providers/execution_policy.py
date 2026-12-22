@@ -12,6 +12,7 @@ reads the settings repository directly to avoid a circular dependency.
 from __future__ import annotations
 
 from flowgate.account.settings.repository import system_settings as _system_settings
+from flowgate.infra.db.connection import isolated_read
 
 SETTING_KEY = "ai_repeat_count_max"
 REPEAT_COUNT_DEFAULT_MAX = 3
@@ -29,7 +30,7 @@ def get_user_repeat_count_max(user_id) -> int:
     if user_id:
         try:
             from flowgate.ai.providers.repository import user_ai_preferences
-            own = user_ai_preferences.get(user_id)["repeat_count_max"]
+            own = isolated_read(lambda: user_ai_preferences.get(user_id)["repeat_count_max"], "fg_user_repeat_max")
         except Exception:  # noqa: BLE001 — like get_repeat_count_max, this getter must never fail a caller
             own = None
         if valid_user_repeat_count_max(own):
@@ -47,10 +48,11 @@ def get_repeat_count_max() -> int:
 
     A missing row, a legacy/corrupt value ("", "abc", "0", "31", non-numeric) or a
     DB access failure all fall back to REPEAT_COUNT_DEFAULT_MAX silently.
-    A settings read failure must not prevent callers from resolving a repeat count.
+    A settings read failure must not prevent callers from resolving a repeat count, nor abort the transaction they
+    are in (``isolated_read``).
     """
     try:
-        raw = _system_settings.get_value(SETTING_KEY)
+        raw = isolated_read(lambda: _system_settings.get_value(SETTING_KEY), "fg_system_repeat_max")
         if raw is None:
             return REPEAT_COUNT_DEFAULT_MAX
         value = int(str(raw).strip(), 10)

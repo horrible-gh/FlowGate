@@ -34,7 +34,7 @@ _log = logging.getLogger(__name__)
 SLOT_STATUSES = ("none", "awaiting_choice", "merging", "conflict", "waiting")  # not terminal
 
 _AUTH_FAIL_PATTERNS = (
-    "authentication failed", "invalid username", "401", "403",
+    "authentication failed", "invalid username", "returned error: 401", "returned error: 403",
     "could not read username", "permission denied (publickey",
 )
 
@@ -45,6 +45,17 @@ _UNREACHABLE_PATTERNS = (
 
 
 # ── Connection test ──────────────────────────────────
+
+
+def connection_failure(stderr: Optional[str]) -> tuple[str, bool, Optional[bool]]:
+    """``(code, reachable, authenticated)`` of a failed connection test. The refusal of a login is judged first: its
+    text also says "unable to access"."""
+    low = (stderr or "").lower()
+    if any(p in low for p in _AUTH_FAIL_PATTERNS):
+        return "auth_failed", True, False
+    if any(p in low for p in _UNREACHABLE_PATTERNS):
+        return "unreachable", False, None
+    return "git_error", True, None
 
 
 def test_connection(project_id: str, override: Optional[dict] = None) -> dict:
@@ -116,13 +127,7 @@ def test_connection(project_id: str, override: Optional[dict] = None) -> dict:
         }
 
     err = (proc.stderr or "").strip()
-    low = err.lower()
-    if any(p in low for p in _AUTH_FAIL_PATTERNS):
-        code, reachable, authenticated = "auth_failed", True, False
-    elif any(p in low for p in _UNREACHABLE_PATTERNS):
-        code, reachable, authenticated = "unreachable", False, None
-    else:
-        code, reachable, authenticated = "git_error", True, None
+    code, reachable, authenticated = connection_failure(err)
     last_line = err.splitlines()[-1] if err else "git command failed"
     return {
         "reachable": reachable,
