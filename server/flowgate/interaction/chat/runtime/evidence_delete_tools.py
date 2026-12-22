@@ -26,8 +26,10 @@ SCHEMA = {
             "type": "array", "minItems": 1, "maxItems": svc.MAX_ITEMS,
             "items": {
                 "type": "object",
-                "properties": {"ts_doc_id": {"type": "string", "minLength": 1},
-                               "key": {"type": "string", "minLength": 1}},
+                "properties": {"ts_doc_id": {"type": "string", "minLength": 1,
+                                             "description": "a test card's scenario: its anchor_doc_id"},
+                               "key": {"type": "string", "minLength": 1,
+                                       "description": "the file's evidence_id, or its key in the Flow's attachments"}},
                 "required": ["ts_doc_id", "key"],
                 "additionalProperties": False,
             },

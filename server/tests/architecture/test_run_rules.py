@@ -131,14 +131,14 @@ def test_distribution_that_splits_a_file_is_rejected(dist):
     assert "a test file must stay on one worker" in slots.dist_mode_problem(4, dist)
 
 
-def run_tool(*args):
+def run_tool(*args, **settings):
     env = {name: value for name, value in os.environ.items() if not name.endswith("_TEST_DSN")}
-    return subprocess.run([sys.executable, str(TEST_RUN), *args], cwd=str(SERVER.parent), env=env,
+    return subprocess.run([sys.executable, str(TEST_RUN), *args], cwd=str(SERVER.parent), env={**env, **settings},
                           capture_output=True, text=True, timeout=60)
 
 
-def plan(*args) -> dict:
-    done = run_tool(*args, "--plan")
+def plan(*args, **settings) -> dict:
+    done = run_tool(*args, "--plan", **settings)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
@@ -155,6 +155,17 @@ def test_tool_runs_the_named_folder_with_the_file_limit():
 
 def test_tool_runs_one_named_file():
     assert plan("server/tests/architecture/test_run_rules.py")["files"] == ["tests/architecture/test_run_rules.py"]
+
+
+@pytest.mark.parametrize("db, dsn_name", [
+    ("postgres", "FLOWGATE_PG_TEST_DSN"), ("mysql", "FLOWGATE_MYSQL_TEST_DSN"),
+    ("postgres", "PG_TEST_DSN"), ("mysql", "MYSQL_TEST_DSN")])
+def test_tool_runs_one_named_file_on_the_named_database(db, dsn_name):
+    name = "server/tests/architecture/test_run_rules.py"
+    planned = plan(name, f"--db={db}", **{dsn_name: f"{db}://fg@localhost/flowgate"})
+
+    assert planned["db"] == db and planned["workers"] is None
+    assert planned["files"] == plan(name)["files"]
 
 
 def test_tool_resolves_changed_paths_to_the_test_folder():
@@ -185,6 +196,24 @@ def test_tool_starts_pytest_with_the_server_root_as_the_only_added_import_path(t
     assert str(TESTS) not in env["PYTHONPATH"].split(os.pathsep)
     assert env["FLOWGATE_TEST_DB"] == "postgres"
     assert command[1:3] == [str(TEST_RUN), "--pytest-child"] and "-p" not in command
+
+
+def test_address_named_without_the_prefix_reaches_the_tests_under_the_full_name(tool, monkeypatch):
+    monkeypatch.delenv("FLOWGATE_PG_TEST_DSN", raising=False)
+    monkeypatch.setenv("PG_TEST_DSN", "postgres://fg@localhost/short")
+    assert tool.child_env("postgres")["FLOWGATE_PG_TEST_DSN"] == "postgres://fg@localhost/short"
+    assert "FLOWGATE_PG_TEST_DSN" not in tool.child_env("sqlite")
+
+    monkeypatch.setenv("FLOWGATE_PG_TEST_DSN", "postgres://fg@localhost/full")
+    assert tool.child_env("postgres")["FLOWGATE_PG_TEST_DSN"] == "postgres://fg@localhost/full"
+
+
+def test_backend_option_sets_the_switch_and_its_absence_keeps_the_callers(tool, monkeypatch):
+    monkeypatch.setenv("FLOWGATE_TEST_DB_BACKEND", "of-the-caller")
+
+    assert tool.child_env("sqlite", "sqloader")["FLOWGATE_TEST_DB_BACKEND"] == "sqloader"
+    assert tool.child_env("sqlite", "")["FLOWGATE_TEST_DB_BACKEND"] == ""
+    assert tool.child_env("sqlite")["FLOWGATE_TEST_DB_BACKEND"] == "of-the-caller"
 
 
 AREAS = {
@@ -225,7 +254,7 @@ def test_earlier_area_option_selects_the_folders_that_exist(tool, tmp_path):
     ((), "name test files or folders"),
     (("verify", "--area=nowhere.at_all"), "unknown area 'nowhere.at_all'"),
     (("--all", "server/tests/architecture"), "do not combine"),
-    (("server/tests/architecture", "--db=postgres"), "--db is only for --all"),
+    (("server/tests/architecture/test_run_rules.py", "--db=postgres"), "needs FLOWGATE_PG_TEST_DSN"),
     (("--all", "--db=postgres"), "needs FLOWGATE_PG_TEST_DSN"),
     (("--all", "--db=mysql"), "needs FLOWGATE_MYSQL_TEST_DSN"),
     (("--changed=flowgate/nowhere/pkg/x.py",), "tests/nowhere/pkg does not exist"),

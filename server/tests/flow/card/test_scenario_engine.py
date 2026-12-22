@@ -115,6 +115,20 @@ def test_the_last_evidence_slot_keeps_the_output_that_passes(scenario, actor, sc
     assert _evidence_of(run) == [("output", "server")]
 
 
+def test_an_output_the_evidence_limit_refused_is_named_in_the_broken_reason(scenario, actor, scenario_engine,
+                                                                            scenario_evidence_limit):
+    scenario_engine(exit_code=0)
+    code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")
+    runs = service.start_runs(scenario, [code["case_id"]], actor)
+    service.upload_evidence(runs[0], filename="note.txt", data=b"note\n", kind="file", actor=actor)
+    scenario_evidence_limit(1)
+
+    _run_job(runs)
+
+    run = scenario_store.get_run(runs[0]["exec_id"])
+    assert (run["state"], run["broken_reason"]) == ("broken", service.OUTPUT_EVIDENCE_MISSING + ": evidence_limit")
+
+
 def test_the_same_bytes_as_another_authors_file_are_the_servers_own_output(scenario, actor, scenario_engine):
     scenario_engine(exit_code=0)
     code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")

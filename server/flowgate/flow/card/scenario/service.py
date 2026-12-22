@@ -27,9 +27,11 @@ from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-expor
     refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, RERUN_SOURCE, RERUN_UNVERIFIABLE,
     RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS, REVIEW_WAITING, run_basis_verdict,
     RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable, scenario_document_written, scenario_or_404, scenario_view,
-    spec_case, STALE_RUN, summary, unresolved_legacy)
+    spec_case, STALE_RUN, summary, unresolved_legacy, window_states)
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store, now_iso
+
+CASE_ALREADY_JUDGED = "case_already_judged"    # a card AI's run of a case whose verdict still stands
 
 
 def register_cases(scenario: dict, items: list, *, by: Optional[str],
@@ -136,6 +138,19 @@ def reorder(scenario: dict, case_ids: list, *, by: Optional[str]) -> list[dict]:
     return store.list_cases(scenario["scenario_id"])
 
 
+def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
+    """A card AI starts no new run of a case whose pass / fail stands on the current definition and source: the new
+    run would take the verdict off the case. A person or a chat still may."""
+    reviewed = [case for case in cases if store.list_reviews(case["case_id"])]
+    if not reviewed:
+        return
+    states = case_states(scenario, reviewed, measure=True)
+    judged = [case["case_id"] for case in reviewed if states[case["case_id"]]["run_state"] in ("done", "skipped")
+              and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)]
+    if judged:
+        raise refuse(409, CASE_ALREADY_JUDGED, case_ids=judged)
+
+
 def start_runs(scenario: dict, case_ids: Optional[list], actor: dict, *, idempotency_key: Optional[str] = None,
                token: Optional[dict] = None, locale: str = "ko", open_cases_only: bool = False) -> list[dict]:
     """Start one run per case (``case_ids``, or with ``open_cases_only`` every case a self-check sends back now).
@@ -177,6 +192,8 @@ def start_runs(scenario: dict, case_ids: Optional[list], actor: dict, *, idempot
             running = _running(case)
             if running:
                 raise refuse(409, RUN_IN_PROGRESS, case_id=case["case_id"], exec_id=running["exec_id"])
+        if actor.get("card"):
+            _refuse_judged(scenario, code + manual)
         if manual and actor["kind"] == "external" and any(case.get("checker") != "external" for case in manual):
             raise refuse(403, "external_checker_only")
         if code and actor["kind"] == "external":
@@ -408,8 +425,9 @@ def upload_evidence(run: dict, *, filename: str, data: bytes, kind: str, actor: 
 def request_evidence_delete(evidence: dict, user: dict) -> dict:
     """A person asks to delete an evidence file through the evidence delete request flow (``delete_requests``, the
     same pending request and decisions as a TS evidence file, keyed by the scenario's anchor document and the file's
-    attachment key). The evidence waits as ``delete_requested``: an approved delete removes the file and the row
-    becomes ``deleted``; a rejected or expired request makes it ``active`` again (``delete_requests._settle``)."""
+    attachment key). Its approval box is shown in the Flow's chat (``conversation_turns.recent_chat``), after the turns
+    there now. The evidence waits as ``delete_requested``: an approved delete removes the file and the row becomes
+    ``deleted``; a rejected or expired request makes it ``active`` again (``delete_requests._settle``)."""
     if evidence["state"] != "active":
         raise refuse(409, "evidence_not_active", state=evidence["state"])
     scenario = scenario_or_404(evidence["scenario_id"])
@@ -417,13 +435,16 @@ def request_evidence_delete(evidence: dict, user: dict) -> dict:
     attachment = _attachment(evidence)
     case = store.get_case(evidence["case_id"]) or {}
     from flowgate.delivery.verify.runs import delete_requests
+    from flowgate.workspace.conversation.repository import conversation_turns
     from flowgate.workspace.document.attachments import flow
     from flowgate.workspace.document.attachments.requests import settings as request_settings
+    chat = conversation_turns.recent_chat(scenario["flow_id"], user.get("user_id"))
     try:
         request = delete_requests.ask_for_scenario_evidence(
             doc, flow.key(attachment), attachment, requested_by=user.get("user_id"), card_name=scenario.get("title"),
             case_label=case.get("case_label"), kind=evidence["kind"],
-            retention_days=int(request_settings.effective(doc["project_id"])["request_retention_days"]))
+            retention_days=int(request_settings.effective(doc["project_id"])["request_retention_days"]),
+            chat_doc_id=chat, chat_head_seq=conversation_turns.current_head_seq(chat) if chat else None)
     except delete_requests.DeleteRequestError as exc:
         raise refuse(exc.status, exc.code, **exc.details) from exc
     row = store.set_evidence_state(evidence["evidence_id"], ("active",), "delete_requested")
@@ -491,7 +512,7 @@ def _judge_sources(scenario: dict, pairs: list[tuple[dict, dict]]) -> None:
     lives = test_basis.case_live_states(doc, [spec_case(case) for case, _ in pairs])
     ended = card_ended(scenario)
     for case, run in pairs:
-        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=True, card_ended=ended)
+        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], memo=False, card_ended=ended)
         if judged["state"] != test_basis.VALID:
             raise refuse(409, CASE_RUN_STALE, case_id=case["case_id"], exec_id=run["exec_id"],
                          basis_state=judged["state"], reasons=judged["reasons"])

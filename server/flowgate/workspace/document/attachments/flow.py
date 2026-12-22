@@ -264,14 +264,24 @@ def scenario_evidence_tag(flow_id, raw):
 
 
 def scenario_evidence_limit(doc, current, tag):
-    """A scenario keeps at most the card's evidence limit of files (the same setting a TS has)."""
+    """A scenario keeps at most the card's evidence limit of files (the same setting a TS has). The refusal says how
+    many files are of earlier runs of their case (``removable``)."""
     from flowgate.delivery.verify.runs import spec
-    mine = sum(1 for r in current if r.get("test_evidence")
-               and spec.load_result_meta(r["test_evidence"]).get("scenario_id") == tag["scenario_id"])
+    tags = [spec.load_result_meta(r["test_evidence"]) for r in current if r.get("test_evidence")]
+    mine = [old for old in tags if old.get("scenario_id") == tag["scenario_id"]]
     limit = int(request_settings.effective(doc["project_id"])[EVIDENCE_LIMIT_KEY])
-    if mine >= limit:
-        raise AttachmentError(409, "ATTACHMENT_LIMIT_REACHED", "The test evidence limit of this card was reached.",
-                              reason="evidence_limit", limit=limit, scenario_id=tag["scenario_id"])
+    if len(mine) < limit:
+        return
+    from flowgate.delivery.verify.repository import scenario_store
+    latest = {run["case_id"]: run["exec_id"] for run in scenario_store.list_scenario_runs(tag["scenario_id"])
+              if run["state"] != "cancelled"}  # oldest first: the last one of a case stays
+    removable = sum(1 for old in mine if old.get("exec_id") != latest.get(old.get("case_id")))
+    raise AttachmentError(
+        409, "ATTACHMENT_LIMIT_REACHED",
+        f"The test evidence limit of this card was reached: {len(mine)} files, {removable} of them from earlier runs. "
+        "Sending the file again does not help: a person deletes files of earlier runs (a chat may ask with "
+        f"POST /evidence-delete-requests) or raises the setting {EVIDENCE_LIMIT_KEY}.",
+        reason="evidence_limit", limit=limit, scenario_id=tag["scenario_id"], removable=removable)
 
 
 def evidence_reuse_or_limit(flow_id, doc, current, tag, data):

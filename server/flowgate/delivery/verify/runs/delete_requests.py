@@ -131,10 +131,13 @@ def _settle(row: dict) -> None:
 
 def ask_for_scenario_evidence(doc: dict, key: str, attachment: dict, *, requested_by: Optional[str],
                               card_name: Optional[str], case_label: Optional[str], kind: Optional[str],
-                              retention_days: int) -> dict:
+                              retention_days: int, chat_doc_id: Optional[str] = None,
+                              chat_head_seq: Optional[int] = None) -> dict:
     """A person's request to delete one evidence file of a test scenario: the same pending request a chat AI's is
     (one per file and bytes, decided by a person, ``decide``), named by the scenario's anchor document (``ts_doc_id``)
-    and the file's attachment key. A file already waiting for a decision gives back that request."""
+    and the file's attachment key. Its approval box is shown in the chat ``chat_doc_id``, after the turn
+    ``chat_head_seq``; a Flow without a chat keeps it on the anchor document, which no chat shows. A file already
+    waiting for a decision gives back that request."""
     now = now_iso()
     existing = db.find_pending(doc["doc_id"], key, attachment.get("content_sha256"))
     if existing is not None and str(existing.get("expires_at") or "") <= now:
@@ -145,7 +148,8 @@ def ask_for_scenario_evidence(doc: dict, key: str, attachment: dict, *, requeste
     expires_at = (datetime.now(_JST) + timedelta(days=int(retention_days))).isoformat(timespec="seconds")
     stored, created = db.create_pending(
         request_id=f"{ID_PREFIX}{uuid.uuid4().hex[:24]}", project_id=doc.get("project_id"),
-        group_id=doc.get("group_id"), source_doc_id=doc["doc_id"], requested_by=requested_by, ts_doc_id=doc["doc_id"],
+        group_id=doc.get("group_id"), source_doc_id=chat_doc_id or doc["doc_id"], requested_by=requested_by,
+        run_start_seq=chat_head_seq if chat_doc_id else None, ts_doc_id=doc["doc_id"],
         card_name=card_name, case_id=case_label, kind=kind, evidence_key=key, filename=attachment.get("filename"),
         size=attachment.get("size"), content_type=attachment.get("content_type"),
         content_sha256=attachment.get("content_sha256"), expires_at=expires_at)
@@ -234,13 +238,51 @@ def _expire(row: dict, now: str) -> Optional[dict]:
     return updated
 
 
+def _evidence_files(doc: dict) -> dict[str, dict]:
+    """The evidence files of a scenario by attachment key: a TS's own, and those of the test card scenario it anchors.
+    A file of the latter is tagged with its case's id: the request shows the case's label."""
+    from flowgate.delivery.verify.repository import scenario_store
+
+    files = {row["key"]: row for row in evidence.tagged(doc)}
+    labels: dict[str, str] = {}
+    for row in evidence.scenario_tagged(doc):
+        tag = row["test_evidence"]
+        case_id = str(tag.get("case_id") or "")
+        if case_id not in labels:
+            labels[case_id] = (scenario_store.get_case(case_id) or {}).get("case_label") or case_id
+        files[row["key"]] = {**row, "test_evidence": {**tag, "case_id": labels[case_id]}}
+    return files
+
+
+def _named_file(files: dict[str, dict], key: str) -> Optional[dict]:
+    """The file a request names: by its attachment key, or by the ``evidence_id`` the scenario API lists."""
+    if key in files:
+        return files[key]
+    from flowgate.delivery.verify.repository import scenario_store
+
+    kept = scenario_store.get_evidence(key)
+    if kept is None:
+        return None
+    return next((row for row in files.values() if row["id"] == kept["attachment_id"]), None)
+
+
+def _mark_asked(attachment: dict) -> None:
+    """A test scenario's evidence waits as ``delete_requested`` while its request is open (``_settle`` puts it back)."""
+    from flowgate.delivery.verify.repository import scenario_store
+
+    scenario_id = attachment["test_evidence"].get("scenario_id")
+    if scenario_id and scenario_store.set_attachment_evidence_state(attachment["id"], ("active",), "delete_requested"):
+        scenario_store.bump_change_seq(scenario_id)
+
+
 def create(requester: dict, body: Any, *, retention_days: int,
            card_name: Callable[[dict], Optional[str]]) -> dict:
     """Store one pending request per file the chat AI named and answer at once.
 
     ``requester``: ``project_id``, ``flow_id`` (the chat's Flow), ``source_doc_id`` (its CH), ``ai_run_id``,
     ``token_id``, ``requested_by``, ``provider_name``, ``run_start_seq``. A scenario outside the chat's Flow is
-    refused ``evidence_scope_forbidden``, a key that is not that scenario's evidence ``evidence_not_found``. A file
+    refused ``evidence_scope_forbidden``, a key that is not that scenario's evidence ``evidence_not_found``. A test
+    card's evidence is named by the scenario's anchor document (``_evidence_files``, ``_named_file``). A file
     that already waits for a decision gives back its pending request instead of a new one: the database keeps one
     pending row per file (``db.create_pending``), also when two server processes ask at the same moment. A pending
     request past its retention is ended ``expired`` first and a new one is stored."""
@@ -256,15 +298,16 @@ def create(requester: dict, body: Any, *, retention_days: int,
             doc = evidence.scenario(ts_doc_id)
             docs[ts_doc_id] = doc if doc and doc.get("group_id") == requester.get("flow_id") else None
             if docs[ts_doc_id]:
-                files[ts_doc_id] = {row["key"]: row for row in evidence.tagged(doc)}
+                files[ts_doc_id] = _evidence_files(doc)
         doc = docs[ts_doc_id]
         if doc is None:
             refused.append({"ts_doc_id": ts_doc_id, "key": key, "code": "evidence_scope_forbidden"})
             continue
-        row = files[ts_doc_id].get(key)
+        row = _named_file(files[ts_doc_id], key)
         if row is None:
             refused.append({"ts_doc_id": ts_doc_id, "key": key, "code": "evidence_not_found"})
             continue
+        key = row["key"]
         existing = db.find_pending(ts_doc_id, key, row.get("content_sha256"))
         if existing is not None and str(existing.get("expires_at") or "") <= now:
             _expire(existing, now)
@@ -283,6 +326,7 @@ def create(requester: dict, body: Any, *, retention_days: int,
         if stored["request_id"] not in {r["request_id"] for r in rows}:
             rows.append(stored)
         if created:
+            _mark_asked(row)
             _emit(stored)
     reports: dict = {}
     return {"ok": True, "requests": [public(row, reports) for row in rows], "refused": refused, "message": MESSAGE}

@@ -43,6 +43,25 @@ function keepFlowOf(projectId: string | null): void {
   if (state.flow && state.flow.projectId !== projectId) state.flow = null
 }
 
+/** Forgets the open Flow when it is `flowId`; whether it was. */
+function closeFlow(flowId: string): boolean {
+  if (state.flow?.flowId !== flowId) return false
+  state.flow = null
+  return true
+}
+
+/** Forgets the open Flow when it belongs to `projectId`. */
+function closeFlowOf(projectId: string): void {
+  if (state.flow?.projectId === projectId) state.flow = null
+}
+
+/** A Group identifier change gave the Group and its Flows new ids: the open Flow follows them, the screen stays. */
+function rekeyFlow(projectId: string, groupIds: Readonly<Record<string, string>>, flowIds: Readonly<Record<string, string>>): void {
+  const flow = state.flow
+  if (!flow || flow.projectId !== projectId || (!flowIds[flow.flowId] && !groupIds[flow.moduleId])) return
+  state.flow = { ...flow, flowId: flowIds[flow.flowId] ?? flow.flowId, moduleId: groupIds[flow.moduleId] ?? flow.moduleId }
+}
+
 /** The open Flow takes the name the server gave it (nothing changes when another Flow is open). */
 function renameFlow(flowId: string, flowName: string): void {
   if (state.flow && state.flow.flowId === flowId && state.flow.flowName !== flowName) state.flow = { ...state.flow, flowName }
@@ -61,6 +80,9 @@ const context = {
   showHome,
   openFlow,
   keepFlowOf,
+  closeFlow,
+  closeFlowOf,
+  rekeyFlow,
   renameFlow,
   refreshTree,
 }
