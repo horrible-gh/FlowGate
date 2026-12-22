@@ -302,7 +302,12 @@ class SQLAlchemyDatabase:
             self._slots.release()
 
 
-# ── taking over from the previous database object ────────────────────────────
+# ── start ────────────────────────────────────────────────────────────────────
+
+def open_database(db_type: str, **settings: Any) -> SQLAlchemyDatabase:
+    """The database object of ``create_database`` once it answered a query; else stop the start."""
+    return _answering(_prepared(lambda: create_database(db_type, **settings)))
+
 
 def switch_database(previous: Any, close_previous: "Callable[[Any], None]",
                     prepare: "Callable[[], SQLAlchemyDatabase]") -> SQLAlchemyDatabase:
@@ -311,16 +316,24 @@ def switch_database(previous: Any, close_previous: "Callable[[Any], None]",
     ``prepare`` builds the object without connecting and ``close_previous`` raises unless every old
     connection is seen closed, so two pools are never open together.
     """
-    try:
-        database = prepare()
-    except Exception as error:
-        raise _start_stopped(f"the engine could not be prepared ({type(error).__name__})") from None
+    database = _prepared(prepare)
     try:
         close_previous(previous)
     except ConnectionsNotClosed as error:
         raise _start_stopped(f"the previous connections are not closed: {error}") from None
     except Exception as error:
         raise _start_stopped(f"the previous connections are not closed ({type(error).__name__})") from None
+    return _answering(database)
+
+
+def _prepared(prepare: "Callable[[], SQLAlchemyDatabase]") -> SQLAlchemyDatabase:
+    try:
+        return prepare()
+    except Exception as error:
+        raise _start_stopped(f"the engine could not be prepared ({type(error).__name__})") from None
+
+
+def _answering(database: SQLAlchemyDatabase) -> SQLAlchemyDatabase:
     try:
         database.fetch_one("SELECT 1 AS answer")
     except Exception as error:
@@ -332,8 +345,7 @@ def switch_database(previous: Any, close_previous: "Callable[[Any], None]",
 
 
 def _start_stopped(reason: str) -> SystemExit:
-    return SystemExit(f"DB_BACKEND=sqlalchemy could not start: {reason}. "
-                      "Set DB_BACKEND=sqloader to start with sqloader again.")
+    return SystemExit(f"The database engine could not start: {reason}.")
 
 
 # ── engine ───────────────────────────────────────────────────────────────────

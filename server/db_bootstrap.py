@@ -107,9 +107,8 @@ def open_target(target: Target, readonly: bool = False) -> tuple[Any, Target]:
 def q(sql: str, db_type: str) -> str:
     """Translate SQLite-style '?' placeholders to the engine's native form.
 
-    Mirrors what SQLoader does for the shared query files (config.py declares
-    "placeholder": "?" for exactly this reason), so the SQL in the bootstrap
-    scripts stays written one way. Only bare '?' outside string literals is
+    The SQL in the bootstrap scripts stays written one way, like the shared
+    query files. Only bare '?' outside string literals is
     rewritten — the bootstrap SQL contains no literal question marks, and the
     guard keeps that assumption from silently breaking if one is added.
     """
@@ -182,5 +181,5 @@ def describe_target(db_type: str, base_dir: str) -> str:
 
 
 def migrations_dirname(db_type: str) -> str:
-    """Migration subdirectory sqloader applies for this engine (config.py)."""
+    """Subdirectory of sql/migrations with the files of the previous method for this engine."""
     return {SQLITE: "sqlite", MYSQL: "mysql", POSTGRES: "postgres"}[db_type]

@@ -9,11 +9,23 @@ from pathlib import Path
 
 import pytest
 
-from db_migration.renames import RENAMES
 from testkit import db
 from testkit.seed import migrations as migration_seed
 
 SERVER = Path(__file__).resolve().parents[2]
+# The second answer comes after the account's default schema changed under the running server.
+SCHEMA_CHECKS = """
+import config
+from flowgate.account.settings.system import first_run_checklist
+from flowgate.infra.db.connection import get_store
+
+def schema_check():
+    return {check["key"]: check["ok"] for check in first_run_checklist.describe(None)["checks"]}["migrations"]
+
+before = schema_check()
+get_store()._execute("SET search_path TO public, app")
+print("CHECKS", before, schema_check())
+"""
 
 
 @pytest.fixture
@@ -30,7 +42,7 @@ def run(scratch, tmp_path):
     def start(*command, **environment):
         address = db.parse_dsn("postgres", os.environ[db.DB_DSN_ENV["postgres"]])
         settings = {"ALLOWED_ORIGIN": "http://localhost", "SECRET_KEY": "start-test-secret-key-of-32-chars",
-                    "CONTEXT": "/flowgate", "TESTING": "0", "AUTO_MIGRATION": "true", "DB_BACKEND": "", "DB_PATH": "",
+                    "CONTEXT": "/flowgate", "TESTING": "0", "AUTO_MIGRATION": "true", "DB_PATH": "",
                     "FLOWGATE_STORAGE_DIR": str(tmp_path), "FLOWGATE_STARTUP_ENV_FILE": str(tmp_path / "startup.env"),
                     "DB_TYPE": "postgres", "DB_HOST": address["host"], "DB_PORT": str(address["port"]),
                     "DB_USER": address["user"], "DB_PASSWORD": address["password"], "DB_DATABASE": scratch.database,
@@ -57,9 +69,8 @@ def target_of(finished) -> str:
     return next(line for line in finished.stdout.splitlines() if "DB target: " in line).partition("DB target: ")[2]
 
 
-@pytest.mark.parametrize("backend", ["sqlalchemy", "sqloader"])
-def test_other_schema_than_the_configured_one_stops_both_and_writes_nothing(scratch, run, backend):
-    started = run("-c", "import config", DB_SCHEMA="app", DB_BACKEND=backend)
+def test_other_schema_than_the_configured_one_stops_both_and_writes_nothing(scratch, run):
+    started = run("-c", "import config", DB_SCHEMA="app")
     checked = run("check_db_ready.py", "--wait", "600", DB_SCHEMA="app")
 
     assert (started.returncode, checked.returncode) == (78, 1), started.stderr[-2000:]
@@ -81,33 +92,16 @@ def test_tables_outside_the_connected_schema_stop_both_and_nothing_is_written(sc
 
 
 def test_two_schemas_with_tables_are_judged_by_the_connected_one(scratch, run):
-    scratch.create_ledger([])
     connect_to_app_first(scratch)
-    scratch.execute("SET search_path TO app")
-    scratch.create_ledger(sorted(migration_seed.migration_names("postgres")))
+    installed = run("-c", "import config", DB_SCHEMA="app")
+    assert installed.returncode == 0, installed.stdout[-2000:] + installed.stderr[-2000:]
+    scratch.create_ledger(["of_another_program.sql"])
 
-    started = run("-c", "import config", DB_SCHEMA="app")
+    started = run("-c", SCHEMA_CHECKS, DB_SCHEMA="app")
     checked = run("check_db_ready.py", DB_SCHEMA="app")
 
     assert (started.returncode, checked.returncode) == (0, 0), started.stderr[-2000:] + checked.stdout
     assert target_of(started) == target_of(checked)
     assert target_of(started).endswith(f"/{scratch.database} schema=app")
     assert [name for schema, name in tables(scratch) if schema == "public"] == ["migrations"]
-
-
-def test_rename_step_leaves_the_schema_that_differs_in_letter_case_alone(scratch, run):
-    old, new = RENAMES[-1]
-    before = migration_seed.migration_names("postgres") - {new} | {old}
-    for schema in ("app", "App"):
-        scratch.execute(f'CREATE SCHEMA "{schema}"')
-        scratch.execute(f'SET search_path TO "{schema}"')
-        scratch.create_ledger(sorted(before))
-    scratch.execute(f'ALTER DATABASE "{scratch.database}" SET search_path = "App"')
-
-    started = run("-c", "import config")
-
-    assert started.returncode == 0, started.stderr[-2000:]
-    assert target_of(started).endswith(" schema=App")
-    applied = {schema: {row["filename"] for row in scratch.query(f'SELECT filename FROM "{schema}".migrations')}
-               for schema in ("app", "App")}
-    assert applied == {"app": before, "App": migration_seed.migration_names("postgres")}
+    assert "CHECKS True False" in started.stdout.splitlines()

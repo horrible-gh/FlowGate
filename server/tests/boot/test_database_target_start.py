@@ -4,19 +4,9 @@ Every start is a process of its own on a copy of ``server/``, so a test can writ
 PostgreSQL is a stand-in for the driver's ``connect`` that prints what it is asked.
 """
 import os
-import shutil
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from db_migration.renames import RENAMES
-from testkit.seed import migrations as migration_seed
-
-SERVER = Path(__file__).resolve().parents[2]
-LEFT_OUT = shutil.ignore_patterns("tests", "tools", "_tools", "docs", "logs", "__pycache__", ".env*", "*.db*", ".venv",
-                                  "venv")
 START = "import config"
 START_BY_STG = "import stg, config"
 SCRIPT = "import runpy, sys; sys.argv[1:] = {arguments!r}; runpy.run_path({script!r}, run_name='__main__')\n"
@@ -25,41 +15,16 @@ INSTALL_TOOL = """
 import {tool} as tool
 print("DB target: " + tool.dbb.describe_target(tool.dbb.resolve_db_type(), tool.BASE_DIR))
 """
-# FAKE_SCHEMA: the schema of the account; FAKE_APPLIED: the file applied in it and in the schema of the same name
-# in lower case; FAKE_LIMIT: connections accepted before the server is gone.
-FAKE_DRIVER = r"""
-import atexit
+# FAKE_SCHEMA: the schema of the account; FAKE_LIMIT: connections accepted before the server is gone.
+FAKE_DRIVER = """
 import os
-import re
 import psycopg2
 
-account_schema = os.environ["FAKE_SCHEMA"]
-applied = {name: set(os.environ.get("FAKE_APPLIED", "").split()) for name in (account_schema, account_schema.lower())}
-atexit.register(lambda: [print("APPLIED", name, *sorted(files)) for name, files in applied.items()])
-
-def schema_of(options):
-    if options is None:
-        return account_schema
-    value = re.sub(r"\\(.)", r"\1", options.partition("search_path=")[2])
-    return value[1:-1].replace('""', '"') if value.startswith('"') else value.lower()
-
 class Cursor:
-    description = [("filename",)]
-    def __init__(self, schema):
-        self.schema = schema
+    description = [("version_num",)]
     def execute(self, sql, params=()):
         print("SQL", " ".join(sql.split()))
-        files = applied[self.schema]
-        self.rows = []
-        if sql == "SELECT current_schema()":
-            self.rows = [(self.schema,)]
-        elif sql.startswith("SELECT filename FROM migrations"):
-            self.rows = [(name,) for name in files]
-        elif sql.startswith("UPDATE migrations"):
-            files.remove(params[1])
-            files.add(params[0])
-        elif sql.startswith("DELETE FROM migrations"):
-            files.remove(params[0])
+        self.rows = [(os.environ["FAKE_SCHEMA"],)] if sql == "SELECT current_schema()" else []
     def fetchone(self):
         return self.rows[0] if self.rows else None
     def fetchall(self):
@@ -70,10 +35,8 @@ class Cursor:
 class Connection:
     class info:
         host = "real.example"
-    def __init__(self, schema):
-        self.schema = schema
     def cursor(self):
-        return Cursor(self.schema)
+        return Cursor()
     rollback = commit = close = lambda self: None
 
 opened = []
@@ -84,7 +47,7 @@ def connect(*args, **options):
     opened.append(options)
     print("CONNECT", options.get("host"), options.get("port"), options.get("user"), options.get("dbname"),
           options.get("options"))
-    return Connection(schema_of(options.get("options")))
+    return Connection()
 
 psycopg2.connect = connect
 """
@@ -103,43 +66,6 @@ form = {"db_type": "postgres", "host": "typed.example", "port": "6000", "user": 
         "database": "typed"}
 print("ANSWER", install_app._inspect_db(install_app._db_values(form), True))
 """
-
-
-class Installation:
-    """A copy of the server and the three places its settings come from."""
-
-    def __init__(self, folder: Path):
-        self.folder = folder
-        self.startup_file = folder.parent / "startup.env"
-
-    def settings(self, startup: str = "", env_file: str = "") -> None:
-        self.startup_file.write_text(startup, encoding="utf-8")
-        (self.folder / ".env").write_text(env_file, encoding="utf-8")
-
-    def run(self, code: str, *, folder: "Path | None" = None, **environment):
-        inherited = {name: value for name, value in os.environ.items() if not name.startswith("DB_")}
-        required = {"ALLOWED_ORIGIN": "http://localhost", "SECRET_KEY": "start-test-secret-key-of-32-chars",
-                    "CONTEXT": "/flowgate", "AUTO_MIGRATION": "false", "TESTING": "0", "PYTHONIOENCODING": "utf-8",
-                    "FLOWGATE_STORAGE_DIR": str(self.folder.parent), "FLOWGATE_STARTUP_ENV_FILE": str(self.startup_file),
-                    "PYTHONPATH": str(self.folder), "DB_TYPE": "sqlite3"}
-        settings = {name: value for name, value in {**required, **environment}.items() if value is not None}
-        return subprocess.run([sys.executable, "-c", code], cwd=folder or self.folder, env={**inherited, **settings},
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=50)
-
-
-@pytest.fixture(scope="module")
-def copied(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("installed") / "server"
-    shutil.copytree(SERVER, folder, ignore=LEFT_OUT)
-    (folder / "data").mkdir()
-    return folder
-
-
-@pytest.fixture
-def installation(copied):
-    made = Installation(copied)
-    made.settings()
-    return made
 
 
 def target_of(finished) -> str:
@@ -203,12 +129,7 @@ def test_agent_pepper_is_not_called_safe_when_the_server_of_the_lower_case_setti
 
 
 @pytest.mark.parametrize("file,other", [("data%20x.db", "data x.db"), ("data%23x.db", "data#x.db")])
-def test_file_name_with_a_percent_sign_is_the_same_file_for_both(installation, tmp_path, file, other):
-    with migration_seed.open_scratch("sqlite", tmp_path) as complete:
-        complete.create_ledger(sorted(migration_seed.migration_names("sqlite")))
-        complete.close()
-        shutil.copyfile(complete.path, installation.folder / file)
-
+def test_file_name_with_a_percent_sign_is_the_same_file_for_both(installation, file, other):
     started = installation.run(START, DB_PATH=file)
     assert started.returncode == 0, started.stderr[-2000:]
     assert not (installation.folder / other).exists()
@@ -220,7 +141,7 @@ def test_file_name_with_a_percent_sign_is_the_same_file_for_both(installation, t
 
 
 def test_database_a_start_migrated_is_ready(installation):
-    started = installation.run(START, DB_PATH="migrated.db", AUTO_MIGRATION="true")
+    started = installation.run(START, DB_PATH="migrated.db")
     checked = installation.run(READY.format(arguments=[]), DB_PATH="migrated.db")
 
     assert (started.returncode, checked.returncode) == (0, 0), started.stderr[-2000:] + checked.stdout
@@ -252,10 +173,8 @@ SERVER_DATABASE = {"DB_TYPE": "postgres", "DB_HOST": "db.example", "DB_USER": "f
                    "DB_DATABASE": "flow", "FAKE_SCHEMA": "public"}
 
 
-@pytest.mark.parametrize("backend", ["sqlalchemy", "sqloader"])
-def test_start_in_another_schema_stops_before_anything_is_written(installation, backend):
-    started = installation.run(FAKE_DRIVER + START, **SERVER_DATABASE, DB_SCHEMA="app", DB_BACKEND=backend,
-                               AUTO_MIGRATION="true")
+def test_start_in_another_schema_stops_before_anything_is_written(installation):
+    started = installation.run(FAKE_DRIVER + START, **SERVER_DATABASE, DB_SCHEMA="app")
 
     assert started.returncode == 78, started.stderr[-2000:]
     assert "DB_SCHEMA=app, but the connection is in schema public" in started.stdout
@@ -281,18 +200,8 @@ def test_start_and_readiness_check_name_the_server_and_schema_they_reached(insta
 
     assert target_of(started) == target_of(checked) == "postgres:real.example:5432/flow schema=app"
     assert "hidden-value" not in started.stdout + started.stderr + checked.stdout + checked.stderr
-    # The rename step connects by itself: to the same server and schema.
-    assert 'CONNECT real.example 5432 flow flow -c search_path="app"' in started.stdout
-
-
-def test_rename_step_writes_to_the_checked_schema_and_not_to_one_that_differs_in_letter_case(installation):
-    old, new = RENAMES[-1]
-
-    started = installation.run(FAKE_DRIVER + START, **{**SERVER_DATABASE, "FAKE_SCHEMA": "App"}, FAKE_APPLIED=old,
-                               FAKE_LIMIT="2")
-
-    assert target_of(started).endswith(" schema=App")
-    assert lines_of(started, "APPLIED") == [f"APPLIED App {new}", f"APPLIED app {old}"], started.stderr[-2000:]
+    # The lock connects by itself, to the server the first connection reached.
+    assert "CONNECT real.example 5432 flow flow None" in started.stdout
 
 
 def test_install_wizard_connects_with_the_typed_values_only(installation):

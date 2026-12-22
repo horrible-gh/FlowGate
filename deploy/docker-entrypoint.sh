@@ -110,7 +110,7 @@ export FLOWGATE_STORAGE_DIR CONTEXT ALLOWED_ORIGIN DB_TYPE
 # Compose forwards unset overrides (e.g. `DB_PORT: ${DB_PORT:-}`) as EMPTY
 # strings. pydantic would then try to coerce "" into DB_PORT:int and crash on a
 # plain SQLite start. Drop empty DB_* overrides so the declared defaults apply.
-for _v in DB_BACKEND DB_HOST DB_PORT DB_USER DB_PASSWORD DB_DATABASE DB_SCHEMA; do
+for _v in DB_HOST DB_PORT DB_USER DB_PASSWORD DB_DATABASE DB_SCHEMA; do
     eval "_val=\${$_v:-}"
     [ -z "$_val" ] && unset "$_v" 2>/dev/null || true
 done
@@ -240,10 +240,14 @@ fi
 # account; re-runs skip if it already exists.
 if [ -n "${FLOWGATE_ADMIN_USERNAME:-}" ] && [ -n "${FLOWGATE_ADMIN_PASSWORD:-}" ]; then
     echo "[entrypoint] ensuring admin account '$FLOWGATE_ADMIN_USERNAME' ..."
-    # Importing config runs auto-migration → creates the schema before seeding.
-    ( cd /app/server && python -c "import config" ) \
-        || echo "[entrypoint] schema init warning (continuing)"
-    ( cd /app/server && python create_dev_user.py \
+    # Importing config prepares the database, or says why it cannot and ends with the server's exit code.
+    _rc=0
+    ( cd "${FLOWGATE_SERVER_DIR:-/app/server}" && python -c "import config" ) || _rc=$?
+    if [ "$_rc" -ne 0 ]; then
+        echo "[entrypoint] the database is not ready (reason above); no account created, server not started (exit $_rc)"
+        exit "$_rc"
+    fi
+    ( cd "${FLOWGATE_SERVER_DIR:-/app/server}" && python create_dev_user.py \
         --username "$FLOWGATE_ADMIN_USERNAME" \
         --email "${FLOWGATE_ADMIN_EMAIL:-${FLOWGATE_ADMIN_USERNAME}@flowgate.local}" \
         --password "$FLOWGATE_ADMIN_PASSWORD" --admin ) \

@@ -1,4 +1,9 @@
 """The administrator's checklist is persistent system state, with required and optional items."""
+import pytest
+
+from db_migration.revisions import read_revisions
+
+NEWEST = read_revisions().heads[0]
 
 
 def items(body):
@@ -35,6 +40,21 @@ def test_checklist_choices_persist_and_can_be_reopened(client):
     assert body["permission_confirm"] == "on"
     assert items(body)["permission"] == items(body)["voice"] == "done"
     assert items(body)["totp"] == "needed"
+
+
+def schema_check(client):
+    checks = client.get("/api/v1/system/first-run-checklist").json()["checks"]
+    return {check["key"]: check["ok"] for check in checks}["migrations"]
+
+
+@pytest.mark.parametrize("versions,ok", [((NEWEST,), True), (("another",), False), ((NEWEST, "another"), False)])
+def test_schema_check_passes_only_when_the_one_version_is_the_newest(client, store, versions, ok):
+    assert schema_check(client) is None
+
+    rows = " UNION ALL ".join(f"SELECT '{version}' AS version_num" for version in versions)
+    store._execute(f"CREATE TABLE alembic_version AS {rows}")
+
+    assert schema_check(client) is ok
 
 
 def test_required_ai_cannot_be_skipped_and_rejected_patch_writes_nothing(client):

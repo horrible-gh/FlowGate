@@ -6,7 +6,7 @@ from testkit import db
 from testkit.fakes.infra_db import NewDatabase, OldDatabase
 from testkit.seed import infra_db
 
-RETURN = "Set DB_BACKEND=sqloader to start with sqloader again"
+STOPPED = "The database engine could not start: "
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def refused(old, prepare) -> str:
     with pytest.raises(SystemExit) as stopped:
         switch(old, prepare)
     message = str(stopped.value)
-    assert RETURN in message and "server.example" not in message
+    assert message.startswith(STOPPED) and "server.example" not in message
     return message
 
 
