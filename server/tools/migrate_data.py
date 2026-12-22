@@ -2,25 +2,24 @@
 """One-off data migration: copy every row from the SQLite ``flowgate.db`` into a
 target PostgreSQL or MariaDB/MySQL database.
 
-The target *schema* is built by the normal sqloader auto-migration
-(``sql/migrations/<dialect>``), so this tool only moves DATA. Point it at an
-EMPTY target database (it will run the migrations to create the tables, then
-load the rows).
+The target *schema* is built by ``db_migration``, as at a server start, so this
+tool only moves DATA. Point it at an EMPTY target database (it will create the
+tables, then load the rows).
 
-Run from the ``server/`` directory so ``sql/migrations`` resolves on the
-relative path::
+Run from the ``server/`` directory::
 
     # Postgres
     python tools/migrate_data.py --target postgres \
-        --host 192.168.0.250 --port 5432 --user flowgate --password flowgate \
-        --database flowgate --schema public
+        --host <host> --port 5432 --user <user> --password <password> \
+        --database <database> --schema public
 
     # MariaDB / MySQL
     python tools/migrate_data.py --target mysql \
-        --host 192.168.0.250 --port 3306 --user flowgate --password flowgate \
-        --database flowgate
+        --host <host> --port 3306 --user <user> --password <password> \
+        --database <database>
 
 Source defaults to ``./flowgate.db`` (override with ``--sqlite-path``).
+``--schema`` has to be the schema the PostgreSQL account connects to.
 Use ``--no-migrate`` to skip schema creation (target already has the schema).
 Use ``--dry-run`` to print the plan and per-table row counts without writing.
 """
@@ -29,29 +28,41 @@ import argparse
 import os
 import sys
 
-# Make sure we can import the project's sqloader + config helpers regardless of
-# the invoking CWD (we still default relative paths to the server/ dir).
+# Make sure we can import the server's modules regardless of the invoking CWD.
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _SERVER_DIR = os.path.dirname(_THIS_DIR)
 if _SERVER_DIR not in sys.path:
     sys.path.insert(0, _SERVER_DIR)
 
-from sqloader.init import database_init  # noqa: E402
-from sqloader import SQLiteWrapper  # noqa: E402
+from db_migration.engine import create_migration_engine  # noqa: E402
+from db_migration.errors import EXIT_NEEDS_PERSON, MigrationError  # noqa: E402
+from db_migration.legacy import examine, explain, hand_over  # noqa: E402
+from db_migration.lock import migration_lock  # noqa: E402
+from db_migration.runner import apply_revisions  # noqa: E402
+from db_migration.state import Step, read_catalog  # noqa: E402
+from db_migration.target import (POSTGRES, SQLITE, BootstrapDBError, Target,  # noqa: E402
+                                 WrongTargetError)
 
-# Tables that must never be copied: the migrator owns ``migrations`` on the
-# target, and ``sqlite_sequence`` is a SQLite-internal bookkeeping table.
-EXCLUDED_TABLES = {"migrations", "sqlite_sequence"}
+# Never import ``flowgate`` here: its database package loads ``config``, which
+# prepares the database of this installation.
 
-MIGRATION_PATHS = "sql/migrations"
-SERVICE_SQLOADER = "sql/queries"
+# Tables that must never be copied: ``alembic_version`` and ``migrations`` say
+# what was applied to the target itself, and ``sqlite_sequence`` is a
+# SQLite-internal bookkeeping table.
+EXCLUDED_TABLES = {"alembic_version", "migrations", "sqlite_sequence"}
+
+
+def fetch_all(engine, sql, params=None):
+    with engine.connect() as connection:
+        return [dict(row) for row in connection.exec_driver_sql(sql, params).mappings()]
 
 
 # --------------------------------------------------------------------------- #
 # Source (SQLite) introspection
 # --------------------------------------------------------------------------- #
 def list_source_tables(src):
-    rows = src.fetch_all(
+    rows = fetch_all(
+        src,
         "SELECT name FROM sqlite_master WHERE type='table' "
         "AND name NOT LIKE 'sqlite_%' ORDER BY name"
     )
@@ -60,7 +71,7 @@ def list_source_tables(src):
 
 def foreign_key_parents(src, table):
     """Return the set of parent tables referenced by ``table`` (excluding self)."""
-    rows = src.fetch_all(f'PRAGMA foreign_key_list("{table}")')
+    rows = fetch_all(src, f'PRAGMA foreign_key_list("{table}")')
     return {r["table"] for r in rows if r["table"] != table}
 
 
@@ -98,12 +109,13 @@ def target_tables(tgt, db_type, schema, database):
     """Tables that actually exist on the target.
 
     Some source tables (e.g. the 2FA ``totp_auth`` / ``backup_codes``) are
-    created at app runtime by the auth2fa library, not by sql/migrations, so a
-    freshly-migrated target may not have them.
+    created at app runtime by the auth2fa library, not by the revisions, so a
+    freshly prepared target may not have them.
     """
     where = "table_schema = %s"
     arg = database if db_type == "mysql" else (schema or "public")
-    rows = tgt.fetch_all(
+    rows = fetch_all(
+        tgt,
         f"SELECT table_name FROM information_schema.tables WHERE {where}",
         (arg,),
     )
@@ -119,7 +131,8 @@ def target_boolean_columns(tgt, db_type, schema, database):
     """
     if db_type != "postgres":
         return {}
-    rows = tgt.fetch_all(
+    rows = fetch_all(
+        tgt,
         "SELECT table_name, column_name FROM information_schema.columns "
         "WHERE table_schema = %s AND data_type = 'boolean'",
         (schema or "public",),
@@ -159,39 +172,31 @@ def _row_multipass(tgt, table, insert_sql, data, db_type):
 
     Returns ``(inserted, skipped, last_err)``.
     """
-    tx = tgt.begin_transaction()
-    try:
+    with tgt.begin() as tx:
         if db_type == "mysql":
-            tx.cursor.execute("SET FOREIGN_KEY_CHECKS=0")
+            tx.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
         pending, inserted, last_err = data, 0, None
         while pending:
             failed = []
             for params in pending:
                 if db_type == "postgres":
-                    tx.cursor.execute("SAVEPOINT sp_row")
+                    tx.exec_driver_sql("SAVEPOINT sp_row")
                 try:
-                    tx.cursor.execute(insert_sql, params)
+                    tx.exec_driver_sql(insert_sql, params)
                     if db_type == "postgres":
-                        tx.cursor.execute("RELEASE SAVEPOINT sp_row")
+                        tx.exec_driver_sql("RELEASE SAVEPOINT sp_row")
                     inserted += 1
                 except Exception as e:
                     if db_type == "postgres":
-                        tx.cursor.execute("ROLLBACK TO SAVEPOINT sp_row")
+                        tx.exec_driver_sql("ROLLBACK TO SAVEPOINT sp_row")
                     last_err = e
                     failed.append(params)
             if len(failed) == len(pending):
                 # No progress this pass: the rest are genuinely unloadable
                 # (orphan FKs). Keep what we have, report the rest.
-                tx.commit()
                 return inserted, failed, last_err
             pending = failed
-        tx.commit()
-        return inserted, [], None
-    except Exception:
-        tx.rollback()
-        raise
-    finally:
-        tx.close()
+    return inserted, [], None
 
 
 def load_table(tgt, table, rows, db_type, bool_cols):
@@ -221,34 +226,26 @@ def load_table(tgt, table, rows, db_type, bool_cols):
     # Keep bound params under the protocol limit (~65535 for psycopg2).
     chunk_rows = max(1, 60000 // max(1, len(columns)))
 
-    tx = tgt.begin_transaction()
     try:
-        if db_type == "mysql":
-            tx.cursor.execute("SET FOREIGN_KEY_CHECKS=0")
-        for i in range(0, len(data), chunk_rows):
-            chunk = data[i:i + chunk_rows]
-            sql = base_sql + ", ".join([one_row] * len(chunk))
-            flat = [v for row in chunk for v in row]
-            tx.cursor.execute(sql, flat)
-        tx.commit()
+        with tgt.begin() as tx:
+            if db_type == "mysql":
+                tx.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
+            for i in range(0, len(data), chunk_rows):
+                chunk = data[i:i + chunk_rows]
+                sql = base_sql + ", ".join([one_row] * len(chunk))
+                flat = tuple(v for row in chunk for v in row)
+                tx.exec_driver_sql(sql, flat)
         return len(data), [], None
     except Exception:
-        tx.rollback()
-        tx.close()
         # Fall back to the resilient row-wise path (isolates bad rows).
         return _row_multipass(tgt, table, insert_sql, data, db_type)
-    finally:
-        try:
-            tx.close()
-        except Exception:
-            pass
 
 
 def truncate_target(tgt, tables, db_type):
     """Empty all target tables before loading.
 
-    The schema auto-migration seeds reference data (permissions, roles, …), so
-    a fresh-migrated target is NOT empty and a plain INSERT collides on PK. The
+    The baseline seeds reference data (permissions, roles, …), so
+    a freshly prepared target is NOT empty and a plain INSERT collides on PK. The
     same seed rows also live in the SQLite source, so wiping and reloading from
     SQLite yields a faithful, complete copy.
     """
@@ -256,70 +253,88 @@ def truncate_target(tgt, tables, db_type):
         return
     if db_type == "postgres":
         ids = ", ".join(quote_ident(t, db_type) for t in tables)
-        tgt.execute(f"TRUNCATE {ids} RESTART IDENTITY CASCADE")
+        with tgt.begin() as tx:
+            tx.exec_driver_sql(f"TRUNCATE {ids} RESTART IDENTITY CASCADE")
     else:  # mysql — TRUNCATE is non-transactional; disable FK on the session
-        tx = tgt.begin_transaction()
-        try:
-            tx.cursor.execute("SET FOREIGN_KEY_CHECKS=0")
+        with tgt.begin() as tx:
+            tx.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
             for t in tables:
-                tx.cursor.execute(f"TRUNCATE TABLE {quote_ident(t, db_type)}")
-            tx.cursor.execute("SET FOREIGN_KEY_CHECKS=1")
-            tx.commit()
-        finally:
-            tx.close()
+                tx.exec_driver_sql(f"TRUNCATE TABLE {quote_ident(t, db_type)}")
+            tx.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")
 
 
 def reset_postgres_sequences(tgt, tables, schema):
     """Advance SERIAL/identity sequences past the max id we just inserted."""
-    for t in tables:
-        cols = tgt.fetch_all(
-            "SELECT column_name, column_default FROM information_schema.columns "
-            "WHERE table_schema = %s AND table_name = %s "
-            "AND column_default LIKE 'nextval%%'",
-            (schema or "public", t),
-        )
-        for c in cols:
-            col = c["column_name"]
-            tgt.execute(
-                f"SELECT setval(pg_get_serial_sequence(%s, %s), "
-                f'(SELECT COALESCE(MAX("{col}"), 1) FROM "{t}"), true)',
-                (f'{schema or "public"}.{t}', col),
-            )
+    with tgt.begin() as tx:
+        for t in tables:
+            cols = tx.exec_driver_sql(
+                "SELECT column_name, column_default FROM information_schema.columns "
+                "WHERE table_schema = %s AND table_name = %s "
+                "AND column_default LIKE 'nextval%%'",
+                (schema or "public", t),
+            ).mappings().all()
+            for c in cols:
+                col = c["column_name"]
+                tx.exec_driver_sql(
+                    f"SELECT setval(pg_get_serial_sequence(%s, %s), "
+                    f'(SELECT COALESCE(MAX("{col}"), 1) FROM "{t}"), true)',
+                    (f'{schema or "public"}.{t}', col),
+                )
 
 
 # --------------------------------------------------------------------------- #
 # Target wiring
 # --------------------------------------------------------------------------- #
-def build_target(args, run_migration):
-    if args.target == "mysql":
-        conn = {
-            "host": args.host, "port": args.port, "user": args.user,
-            "password": args.password, "database": args.database,
-            "schema": args.schema, "log": False,
-        }
-    else:  # postgres
-        conn = {
-            "host": args.host, "port": args.port, "user": args.user,
-            "password": args.password, "database": args.database,
-            "schema": args.schema, "log": False,
-        }
-    cfg = {
-        "type": args.target,
-        "placeholder": "?",
-        args.target: conn,
-        "service": {"log": False, "sqloder": SERVICE_SQLOADER},
-    }
-    if run_migration:
-        cfg["migration"] = {
-            "auto_migration": True,
-            "migration_path": f"{MIGRATION_PATHS}/{args.target}",
-        }
-    db_instance, _sqloader, _migrator = database_init(cfg)
-    return db_instance
+def connected_target(args):
+    """The target as its connection sees it. Nothing is written."""
+    target, _catalog = read_catalog(
+        Target(args.target, host=args.host, port=args.port, user=args.user,
+               password=args.password, database=args.database), {})
+    if target.kind == POSTGRES and args.schema and args.schema != target.schema:
+        raise WrongTargetError(
+            f"--schema {args.schema}, but the connection is in schema {target.schema}. "
+            "Change the default search_path of the database account, or correct --schema.")
+    return target
+
+
+def prepare_target(target):
+    """Bring the target to the version of the code, as a server start does.
+
+    Returns the last judgement; its next step is START only when that worked.
+    """
+    with migration_lock(target):
+        while True:
+            judgement = examine(target).judgement
+            step = judgement.next_step(True)
+            if step is Step.HAND_OVER:
+                hand_over(judgement)
+            elif step is Step.APPLY:
+                apply_revisions(judgement)
+            else:
+                return judgement
+
+
+def stop(lines, exit_code):
+    print("[!] " + "\n    ".join(lines), file=sys.stderr)
+    sys.exit(exit_code)
+
+
+def open_target(args):
+    """Check and, unless ``--no-migrate``, prepare the target; ``(engine, schema)``."""
+    try:
+        target = connected_target(args)
+        print(f"DB target: {target.describe()}")
+        if not args.no_migrate:
+            judgement = prepare_target(target)
+            if judgement.next_step(True) is not Step.START:
+                stop([judgement.state.value, *explain(judgement)], judgement.exit_code)
+    except (BootstrapDBError, MigrationError, OSError) as error:
+        stop([str(error)], getattr(error, "exit_code", EXIT_NEEDS_PERSON))
+    return create_migration_engine(target), target.schema
 
 
 # --------------------------------------------------------------------------- #
-def main():
+def main(arguments=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target", required=True, choices=["postgres", "mysql"])
@@ -331,13 +346,13 @@ def main():
     ap.add_argument("--schema", default="public")
     ap.add_argument("--sqlite-path", default="flowgate.db")
     ap.add_argument("--no-migrate", action="store_true",
-                    help="target already has the schema; skip auto-migration")
+                    help="target already has the schema; do not prepare it")
     ap.add_argument("--keep-existing", action="store_true",
                     help="do NOT truncate target tables before load "
                          "(default: wipe seeded/old rows for a faithful copy)")
     ap.add_argument("--dry-run", action="store_true",
                     help="report tables and row counts, write nothing")
-    args = ap.parse_args()
+    args = ap.parse_args(arguments)
 
     # Windows consoles may default to a legacy codepage (cp932/cp949); force
     # UTF-8 so summary output never crashes on a non-ASCII character.
@@ -354,9 +369,9 @@ def main():
     print(f"Target : {args.target}  {args.user}@{args.host}:{args.port}/{args.database}")
     print("-" * 60)
 
-    src = SQLiteWrapper(db_name=args.sqlite_path)
+    src = create_migration_engine(Target(SQLITE, path=args.sqlite_path), read_only=True)
     tables = topo_sort(src, list_source_tables(src))
-    counts = {t: src.fetch_all(f'SELECT COUNT(*) AS n FROM "{t}"')[0]["n"]
+    counts = {t: fetch_all(src, f'SELECT COUNT(*) AS n FROM "{t}"')[0]["n"]
               for t in tables}
     total = sum(counts.values())
     print(f"Tables : {len(tables)}   Rows : {total}")
@@ -368,10 +383,10 @@ def main():
         print("[dry-run] nothing written")
         return
 
-    tgt = build_target(args, run_migration=not args.no_migrate)
+    tgt, schema = open_target(args)
 
     # Only operate on tables that exist on BOTH sides.
-    tgt_set = target_tables(tgt, args.target, args.schema, args.database)
+    tgt_set = target_tables(tgt, args.target, schema, args.database)
     absent = [t for t in tables if t not in tgt_set]
     if absent:
         print("Tables in source but NOT on target (skipped):")
@@ -381,7 +396,7 @@ def main():
         tables = [t for t in tables if t in tgt_set]
         print("-" * 60)
 
-    bool_cols = target_boolean_columns(tgt, args.target, args.schema, args.database)
+    bool_cols = target_boolean_columns(tgt, args.target, schema, args.database)
 
     if not args.keep_existing:
         print("Truncating target tables (RESTART IDENTITY / FK-safe) ...")
@@ -392,7 +407,7 @@ def main():
         if counts[t] == 0:
             loaded[t] = 0
             continue
-        rows = src.fetch_all(f'SELECT * FROM "{t}"')
+        rows = fetch_all(src, f'SELECT * FROM "{t}"')
         n, dropped, err = load_table(tgt, t, rows, args.target,
                                      bool_cols.get(t, set()))
         loaded[t] = n
@@ -404,7 +419,7 @@ def main():
 
     if args.target == "postgres":
         print("Resetting sequences ...")
-        reset_postgres_sequences(tgt, tables, args.schema)
+        reset_postgres_sequences(tgt, tables, schema)
 
     print("-" * 60)
     if skipped:

@@ -38,10 +38,10 @@ from flowgate.infra.db import dialect as _dialect
 
 _log = logging.getLogger(__name__)
 
-# Tables the walk never rewrites: migration bookkeeping (file names, checksums) and the retired alias
+# Tables the walk never rewrites: migration bookkeeping (versions, file names, checksums) and the retired alias
 # table (migration 188 drops it; a database that still has it must not carry stale rows forward).
 _SKIP_TABLES = frozenset({
-    "schema_migrations", "migrations", "_migrations", "flowgate_migrations", "sqlite_sequence",
+    "alembic_version", "schema_migrations", "migrations", "_migrations", "flowgate_migrations", "sqlite_sequence",
     "project_module_identifiers",
 })
 
