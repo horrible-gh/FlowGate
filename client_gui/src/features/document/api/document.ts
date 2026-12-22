@@ -120,7 +120,12 @@ export async function documentInfoRead(docId: string): Promise<DocumentInfo> {
 /** One rejection of a document (`rejection_history` item). */
 export interface DocumentRejection {
   readonly rejectionId: string | null
+  /** The AI review it came from (`review_id`), as text. */
+  readonly reviewId: string | null
+  /** '' for an automatic rejection stored without a text of its own. */
   readonly reason: string
+  /** That review's comment, else its findings; null when the read carries neither. */
+  readonly reviewText: string | null
   readonly rejectedAt: string | null
   readonly rejectedBy: string | null
   /** How the AI answered this rejection when it re-submitted the document, if recorded. */
@@ -135,14 +140,34 @@ export interface DocumentDetail extends DocumentRecord {
   readonly hasAiReview: boolean
 }
 
-function toDocumentRejection(raw: unknown): DocumentRejection | null {
+/** An id the server sent as a number or a string, as text. */
+const idText = (value: unknown): string | null => (typeof value === 'number' ? String(value) : text(value)?.trim() || null)
+
+/** What an `ai_review_history` item says: its comment, else its findings one per line. */
+function reviewTextOf(review: Raw | undefined): string | null {
+  const comment = text(review?.comment)
+  if (comment?.trim()) return comment
+  const findings = Array.isArray(review?.findings) ? (review.findings as (Raw | null)[]) : []
+  const lines = findings.flatMap((finding) => {
+    const note = text(finding?.note)
+    const locus = text(finding?.locus)
+    return note === null ? [] : [locus ? `${locus} — ${note}` : note]
+  })
+  return lines.join('\n') || null
+}
+
+function toDocumentRejection(raw: unknown, reviews: readonly unknown[]): DocumentRejection | null {
   if (!raw || typeof raw !== 'object') return null
   const item = raw as Raw
   const reason = text(item.reason)
-  if (reason === null) return null
+  const reviewId = idText(item.review_id)
+  if (reason === null && reviewId === null) return null
+  const review = reviewId === null ? undefined : (reviews as (Raw | null)[]).find((candidate) => idText(candidate?.id) === reviewId)
   return {
     rejectionId: text(item.rejection_id),
-    reason,
+    reviewId,
+    reason: reason ?? '',
+    reviewText: reviewTextOf(review ?? undefined),
     rejectedAt: text(item.rejected_at),
     rejectedBy: text(item.rejected_by),
     aiResponse: text(item.ai_response),
@@ -157,7 +182,7 @@ export function toDocumentDetail(raw: unknown): DocumentDetail {
   const reviews = Array.isArray(row.ai_review_history) ? row.ai_review_history : []
   return {
     ...record,
-    rejectionHistory: history.map(toDocumentRejection).filter((item): item is DocumentRejection => item !== null),
+    rejectionHistory: history.map((item) => toDocumentRejection(item, reviews)).filter((item): item is DocumentRejection => item !== null),
     hasAiReview: reviews.length > 0 || (!!row.ai_review && typeof row.ai_review === 'object'),
   }
 }

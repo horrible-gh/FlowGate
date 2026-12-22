@@ -43,57 +43,47 @@
 
       <ul v-else class="history-list" data-test="history-list">
         <li v-for="entry in shown" :key="entry.key" class="history-entry" data-test="history-entry" :data-kind="entry.kind" :data-key="entry.key">
-          <!-- A rejection: the reason is the card; the AI response hangs under it (the v0.1 shape). -->
-          <template v-if="entry.kind === 'reject'">
-            <div class="history-card history-card--reject">
-              <div class="history-head">
-                <span class="history-tag history-tag--reject">{{ t(k('tag_reject')) }}</span>
-                <span class="history-who" data-test="history-who">{{ rejectedBy(entry.rejection) }}</span>
-                <span class="history-when" data-test="history-when">{{ documentHistoryWhen(entry.rejection.rejectedAt) }}</span>
-                <button
-                  type="button"
-                  class="history-fold"
-                  :aria-expanded="!folded.has(entry.key)"
-                  :aria-label="t(k(folded.has(entry.key) ? 'unfold' : 'fold'))"
-                  :title="t(k(folded.has(entry.key) ? 'unfold' : 'fold'))"
-                  data-test="history-fold"
-                  @click="toggle(entry.key)"
-                >{{ folded.has(entry.key) ? '▸' : '▾' }}</button>
-              </div>
-              <p class="history-text history-reason" :class="{ 'is-folded': folded.has(entry.key) }" data-test="history-reason">{{ documentHistoryReasonText(entry.rejection.reason, (key) => t(k(key))) }}</p>
+          <!-- A rejection of its own (a person's, or an old one no review in the history matches): the reason is the card. -->
+          <div v-if="entry.kind === 'reject'" class="history-card history-card--reject">
+            <div class="history-head">
+              <span class="history-tag history-tag--reject">{{ t(k('tag_reject')) }}</span>
+              <span class="history-who" data-test="history-who">{{ rejectedBy(entry.rejection) }}</span>
+              <span class="history-when" data-test="history-when">{{ documentHistoryWhen(entry.rejection.rejectedAt) }}</span>
+              <button
+                v-if="entry.rejection.reason"
+                type="button"
+                class="history-fold"
+                :aria-expanded="!folded.has(entry.key)"
+                :aria-label="t(k(folded.has(entry.key) ? 'unfold' : 'fold'))"
+                :title="t(k(folded.has(entry.key) ? 'unfold' : 'fold'))"
+                data-test="history-fold"
+                @click="toggle(entry.key)"
+              >{{ folded.has(entry.key) ? '▸' : '▾' }}</button>
             </div>
-            <div v-if="entry.rejection.aiResponse" class="history-response" data-test="history-response">
-              <div class="history-head">
-                <span class="history-response-label">↳ {{ t(k('ai_response')) }} <span class="history-who">{{ aiName(entry.rejection.responseProviderName) }}</span></span>
-                <span v-if="entry.rejection.respondedAt" class="history-when">{{ documentHistoryWhen(entry.rejection.respondedAt) }}</span>
-                <button
-                  type="button"
-                  class="history-fold"
-                  :aria-expanded="!folded.has(`${entry.key}:response`)"
-                  :aria-label="t(k(folded.has(`${entry.key}:response`) ? 'unfold' : 'fold'))"
-                  :title="t(k(folded.has(`${entry.key}:response`) ? 'unfold' : 'fold'))"
-                  data-test="history-fold-response"
-                  @click="toggle(`${entry.key}:response`)"
-                >{{ folded.has(`${entry.key}:response`) ? '▸' : '▾' }}</button>
-              </div>
-              <p class="history-text" :class="{ 'is-folded': folded.has(`${entry.key}:response`) }" data-test="history-response-text">{{ entry.rejection.aiResponse }}</p>
-            </div>
-          </template>
+            <p v-if="entry.rejection.reason" class="history-text history-reason" :class="{ 'is-folded': folded.has(entry.key) }" data-test="history-reason">{{ reasonText(entry.rejection) }}</p>
+          </div>
 
-          <!-- An AI review: verdict · provenance · rev · time; the reviewer, the comment, the findings. -->
-          <div v-else class="history-card history-card--review">
+          <!-- An AI review: verdict · rejected · provenance · rev · time; the reviewer, the comment, the findings, and
+               the reason of its rejection only when a person rewrote it (else it is a copy of the review). -->
+          <div v-else class="history-card" :class="entry.rejections.length ? 'history-card--reject' : 'history-card--review'">
             <div class="history-head">
               <span class="history-tag history-tag--review">{{ t(k('tag_ai_review')) }}</span>
               <span class="history-verdict" :class="`history-verdict--${documentHistoryVerdictKey(entry.review.verdict)}`" data-test="history-verdict">
                 {{ t(k(`verdict.${documentHistoryVerdictKey(entry.review.verdict)}`), { n: entry.review.findingCount }) }}
               </span>
+              <span
+                v-if="entry.rejections.length"
+                class="history-tag history-tag--reject"
+                :title="`${documentHistoryWhen(entry.rejections[entry.rejections.length - 1].rejectedAt)} ${t(k('tag_reject'))}`.trim()"
+                data-test="history-rejected"
+              >{{ t(k('tag_reject')) }}</span>
               <span v-if="entry.review.intent" class="history-intent" :class="`history-intent--${entry.review.intent}`" data-test="history-intent">
                 {{ t(k(entry.review.intent === 'rerun' ? 'intent_rerun' : 'intent_normal')) }}
               </span>
               <span v-if="entry.review.revisionNo !== null" class="history-rev" data-test="history-rev">{{ t(k('rev'), { n: entry.review.revisionNo }) }}</span>
               <span class="history-when" data-test="history-when">{{ documentHistoryWhen(entry.review.at) }}</span>
               <button
-                v-if="entry.review.comment"
+                v-if="entry.review.comment || entry.rejections.some((rejection) => rejection.corrected)"
                 type="button"
                 class="history-fold"
                 :aria-expanded="!folded.has(entry.key)"
@@ -114,7 +104,30 @@
                 <strong v-if="finding.locus">{{ finding.locus }}</strong><span v-if="finding.locus"> — </span>{{ finding.note }}
               </li>
             </ul>
+            <template v-for="rejection in entry.rejections" :key="rejection.id">
+              <p v-if="rejection.corrected && rejection.reason" class="history-text history-reason" :class="{ 'is-folded': folded.has(entry.key) }" data-test="history-reason">{{ reasonText(rejection) }}</p>
+            </template>
           </div>
+
+          <!-- The AI response to the rejection hangs under its card, whichever kind the card is. -->
+          <template v-for="rejection in documentHistoryRejections(entry)" :key="rejection.id">
+            <div v-if="rejection.aiResponse" class="history-response" data-test="history-response">
+              <div class="history-head">
+                <span class="history-response-label">↳ {{ t(k('ai_response')) }} <span class="history-who">{{ aiName(rejection.responseProviderName) }}</span></span>
+                <span v-if="rejection.respondedAt" class="history-when">{{ documentHistoryWhen(rejection.respondedAt) }}</span>
+                <button
+                  type="button"
+                  class="history-fold"
+                  :aria-expanded="!folded.has(responseKey(rejection))"
+                  :aria-label="t(k(folded.has(responseKey(rejection)) ? 'unfold' : 'fold'))"
+                  :title="t(k(folded.has(responseKey(rejection)) ? 'unfold' : 'fold'))"
+                  data-test="history-fold-response"
+                  @click="toggle(responseKey(rejection))"
+                >{{ folded.has(responseKey(rejection)) ? '▸' : '▾' }}</button>
+              </div>
+              <p class="history-text" :class="{ 'is-folded': folded.has(responseKey(rejection)) }" data-test="history-response-text">{{ rejection.aiResponse }}</p>
+            </div>
+          </template>
         </li>
       </ul>
     </div>
@@ -142,6 +155,7 @@ import {
   documentHistoryCounts,
   documentHistoryFiltered,
   documentHistoryReasonText,
+  documentHistoryRejections,
   documentHistorySupersedes,
   documentHistoryTimeline,
   documentHistoryVerdictKey,
@@ -205,6 +219,13 @@ function toggle(key: string): void {
   if (next.has(key)) next.delete(key)
   else next.add(key)
   folded.value = next
+}
+
+/** The fold key of the AI response to a rejection (it folds on its own). */
+const responseKey = (rejection: DocumentHistoryRejection) => `reject:${rejection.id}:response`
+
+function reasonText(rejection: DocumentHistoryRejection): string {
+  return documentHistoryReasonText(rejection.reason, (key) => t(k(key)))
 }
 
 /** Who rejected: the reviewing AI of an automatic rejection, else the person. */
@@ -457,6 +478,11 @@ onMounted(() => {
 
 .history-reason {
   color: #ffb4bf;
+}
+
+.history-text + .history-reason,
+.history-findings + .history-reason {
+  margin-top: 6px;
 }
 
 /* Folded: a two-line preview (the v0.1 clamp). */
