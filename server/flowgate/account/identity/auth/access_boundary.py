@@ -258,7 +258,6 @@ INDIRECT = (
     ("/api/v1/chat-commands/", "request_id", "chat_command_requests", "request_id"),
     ("/api/v1/attachment-requests/", "request_id", "attachment_upload_requests", "request_id"),
     ("/api/v1/evidence-delete-requests/", "request_id", "evidence_delete_requests", "request_id"),
-    ("/api/v1/snapshots/", "snapshot_id", "snapshot_requests", "snapshot_id"),
     ("/api/v1/runs/", "run_id", "graph_runs", "run_id"),
     ("/api/v1/self-check/", "run_id", "tr_self_check_runs", "self_check_run_id"),
     ("/api/v1/documents/test-run/", "run_id", "test_runs", "run_id"),

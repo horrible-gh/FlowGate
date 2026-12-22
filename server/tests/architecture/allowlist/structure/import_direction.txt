@@ -41,7 +41,7 @@ ai/providers -> flow/workflow	2
 ai/roles -> flow/card	17
 ai/roles -> flow/graph	4
 ai/source -> flow/graph	6
-ai/source -> flow/workflow	4
+ai/source -> flow/workflow	1
 ai/source -> interaction/help	3
 delivery/gate -> ai/invoke	15
 delivery/gate -> ai/prompt	1
@@ -106,7 +106,7 @@ workspace/conversation -> interaction/chat	4
 workspace/conversation -> interaction/help	1
 workspace/document -> ai/invoke	25
 workspace/document -> ai/prompt	2
-workspace/document -> ai/source	12
+workspace/document -> ai/source	11
 workspace/document -> flow/card	13
 workspace/document -> flow/graph	70
 workspace/document -> flow/workflow	46

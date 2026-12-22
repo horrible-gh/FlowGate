@@ -79,7 +79,6 @@ from flowgate.workspace.voice.stream_routes import router as _voice_stream_route
 # the Designer terminal: admin-only shell on the server PC.
 from flowgate.workspace.terminal.routes import router as _terminal_router
 from flowgate.workspace.conversation.media.audio_routes import router as _message_audio_router
-from flowgate.ai.source.snapshot.routes import router as _snapshot_router
 from flowgate.delivery.report.self_check.routes import router as _self_check_router
 from flowgate.delivery.report.self_check.card_routes import router as _self_check_card_router
 from flowgate.delivery.report.self_check.routes import draft_router as _self_check_draft_router
@@ -163,7 +162,6 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_message_audio_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_attachment_request_router, prefix=f"{CONTEXT}/api/v1", tags=["AttachmentRequests"])
     app.include_router(_evidence_delete_request_router, prefix=f"{CONTEXT}/api/v1", tags=["EvidenceDeleteRequests"])
-    app.include_router(_snapshot_router, prefix=f"{CONTEXT}", tags=["Snapshots"])
     app.include_router(_agent_router, prefix=f"{CONTEXT}/api/v1", tags=["Agents"])
     app.include_router(_agent_job_router, prefix=f"{CONTEXT}/api/v1", tags=["AgentJobs"])
     app.include_router(_graph_canvas_router, prefix=f"{CONTEXT}", tags=["GraphCanvas"])

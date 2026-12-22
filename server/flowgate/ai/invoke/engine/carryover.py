@@ -45,7 +45,7 @@ from flowgate.ai.invoke.engine.runtime import _known_run_raw_tokens, logger
 
 # Run scratch top-level entries that are infrastructure, not drafts.
 RUN_SCRATCH_EXCLUDE = ("tmp", "cache", "last_message.txt")
-TOKEN_SCRATCH_EXCLUDE = (token_scratch.CARRYOVER_DIR, "source-snapshots")
+TOKEN_SCRATCH_EXCLUDE = (token_scratch.CARRYOVER_DIR,)
 # R3 identity cross-check (0138 guard): how far apart the run row and the scratch
 # manifest may be before the directory is treated as another run's.
 _RUN_ROW_SKEW = timedelta(minutes=10)

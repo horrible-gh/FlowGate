@@ -1,9 +1,8 @@
-"""``POST /remote/move``: its history row, the two-path ownership check in a Flow worktree, the promotion guard, the catalog."""
+"""``POST /remote/move``: its history row, the two-path ownership check in a Flow worktree, the catalog."""
 from dataclasses import dataclass
 
 import pytest
 
-from flowgate.ai.source import source_common
 from flowgate.ai.source.tools import api_server, registry
 from testkit import seed
 from testkit.seed import ai_source, infra_git
@@ -125,33 +124,6 @@ def test_move_through_a_folder_alias_of_the_worktree_is_422_on_either_side(remot
 
     assert status == 422 and body["error"]["code"] == "SOURCE_PATH_ALIAS_NOT_ALLOWED"
     assert (slot.path / "notes/a.txt").is_file() and not (slot.path / "notes/x.txt").exists()
-
-
-@pytest.mark.parametrize("tool, body", [
-    ("move_source_file", {"source_path": "source-snapshots/snap_123/copy.py", "target_path": "b.py"}),
-    ("move_source_file", {"source_path": "a.py", "target_path": "source-snapshots/snap_123/copy.py"}),
-    ("move_source_file", {"source_path": "a.py", "target_path": "x\\source-snapshots\\snap_9\\copy.py"}),
-    ("write_source_file", {"path": "work/source-snapshots/snap_1/source/app.py", "content": "x"}),
-    ("patch_source_file", {"path": "source-snapshots/snap_1", "old_string": "a", "new_string": "b"}),
-    ("remove_source_file", {"path": "source-snapshots/snap_1/source/app.py"}),
-])
-def test_the_promotion_guard_refuses_a_mutation_that_names_a_snapshot_copy(tool, body):
-    with pytest.raises(source_common.PromotionBlocked) as refused:
-        source_common.guard_artifact_promotion(tool, body)
-
-    assert refused.value.status == 403 and refused.value.code == "snapshot_promotion_blocked"
-    assert refused.value.payload("move") == {"ok": False, "op": "move", "error": {
-        "code": "snapshot_promotion_blocked", "message": refused.value.message}}
-
-
-@pytest.mark.parametrize("tool, body", [
-    ("move_source_file", {"source_path": "app/a.py", "target_path": "app/b.py"}),
-    ("move_source_file", {"source_path": "docs/source-snapshots.md", "target_path": "docs/snapshots/list.md"}),
-    ("write_source_file", {"path": "source-snapshots/readme.md", "content": "x"}),
-    ("read_source_file", {"path": "source-snapshots/snap_1/source/app.py"}),
-])
-def test_the_promotion_guard_lets_other_paths_and_other_tools_through(tool, body):
-    source_common.guard_artifact_promotion(tool, body)
 
 
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
