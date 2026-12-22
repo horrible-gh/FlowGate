@@ -203,7 +203,7 @@ def test_failed_two_factor_setup_stops_the_start_and_says_what_to_do(installatio
     assert_started(installation.run(START, DB_PATH="two_factor.db"))
     scratch = migration_seed.Scratch("sqlite", path=installation.folder / "two_factor.db")
     scratch.execute("DROP TABLE totp_auth")
-    scratch.execute("CREATE TABLE totp_auth (user_id TEXT)")
+    scratch.execute("CREATE VIEW totp_auth AS SELECT 'user' AS user_id")
     scratch.close()
 
     assert_stopped(installation, 1, ["2FA initialization failed: ", "Fix the cause, then start the server again."],

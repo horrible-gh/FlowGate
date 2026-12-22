@@ -449,9 +449,7 @@ limits==5.8.0 \
 logassist==1.1.4 \
     --hash=sha256:64b2e2ed94da2451e2aa4030f071369e56e21e9e9c7f16c6ae49e01c762429e4 \
     --hash=sha256:866ba6778668e2c401925285c932941785e5bf64251b591c943915301723d01c
-    # via
-    #   -r requirements.in
-    #   sqloader
+    # via -r requirements.in
 mako==1.4.3 \
     --hash=sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f \
     --hash=sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a
@@ -985,9 +983,7 @@ pyjwt==2.10.1 \
 pymysql==1.1.1 \
     --hash=sha256:4de15da4c61dc132f4fb9ab763063e693d521a80fd0e87943b9a453dd4c19d6c \
     --hash=sha256:e127611aaf2b417403c60bf4dc570124aeb4a57f5f37b8e95ae399a42f904cd0
-    # via
-    #   -r requirements.in
-    #   sqloader
+    # via -r requirements.in
 pyotp==2.9.0 \
     --hash=sha256:346b6642e0dbdde3b4ff5a930b664ca82abfa116356ed48cc42c7d6590d36f63 \
     --hash=sha256:81c2e5865b8ac55e825b0358e496e1d9387c811e85bb40e71a3b29b288963612
@@ -1207,14 +1203,6 @@ sqlalchemy==2.1.10 \
     # via
     #   -r server/requirements.txt
     #   alembic
-sqloader==0.2.17 \
-    --hash=sha256:2d5dd914cb40f6981e42036065e4620f7e8a9d16e8bb699962c8446aacadedf0 \
-    --hash=sha256:b5301bfa135c5c7a5fef3b218d06a8314e6c0a804a4f6afac2d88d03838cf819
-    # via -r server/requirements.txt
-sqlparse==0.6.1 \
-    --hash=sha256:3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f \
-    --hash=sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7
-    # via sqloader
 starlette==0.45.3 \
     --hash=sha256:2cbcba2a75806f8a41c722141486f37c28e30a0921c5f6fe4346cb0dcee1302f \
     --hash=sha256:dfb6d332576f136ec740296c7e8bb8c8a7125044e7c6da30744718880cdd059d

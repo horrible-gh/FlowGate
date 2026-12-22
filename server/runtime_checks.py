@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 REQUIREMENTS_PATH = Path(__file__).resolve().parent / "requirements.txt"
-CRITICAL_PACKAGES = frozenset({"sqloader", "sqlalchemy", "psycopg2-binary"})
+CRITICAL_PACKAGES = frozenset({"alembic", "sqlalchemy", "psycopg2-binary"})
 POLICY_ENV = "FLOWGATE_DEPENDENCY_PIN_POLICY"
 _POLICIES = ("warn", "fail", "off")
 _PIN = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*==\s*([^\s;#]+)")
