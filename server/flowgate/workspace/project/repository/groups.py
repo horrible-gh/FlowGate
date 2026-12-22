@@ -204,20 +204,21 @@ def update_work_base_ref(group_id: str, work_base_ref: str) -> None:
     )
 
 
-def list_open_groups_by_work_base(project_id: str, work_base_ref: str) -> list[dict]:
+def list_groups_pinning_work_base(project_id: str, work_base_ref: str) -> list[dict]:
     """Groups of ``project_id`` that still pin ``work_base_ref`` for their lifecycle.
 
     a stored work base is re-read by worktree
     provisioning, H1/H2 retry, restart/reprovision and terminal reopen, so it
-    stays referenced until the group reaches a terminal status (CLOSED /
-    DISCARDED, or the legacy CANCELLED) or is soft-deleted. NULL rows are legacy
-    groups that resolve through the project base and never match here.
+    stays referenced until the group is discarded (it has a ``DC`` document) or
+    soft-deleted. NULL rows are legacy groups that resolve through the project
+    base and never match here.
     """
     return get_store()._fetch_all(
-        "SELECT group_id, status FROM groups"
-        " WHERE project_id = ? AND work_base_ref = ? AND deleted_at IS NULL"
-        " AND UPPER(COALESCE(status, 'OPEN')) NOT IN ('CLOSED', 'DISCARDED', 'CANCELLED')"
-        " ORDER BY group_id",
+        "SELECT g.group_id FROM groups g"
+        " WHERE g.project_id = ? AND g.work_base_ref = ? AND g.deleted_at IS NULL"
+        " AND NOT EXISTS (SELECT 1 FROM documents d"
+        " WHERE d.group_id = g.group_id AND d.type_code = 'DC')"
+        " ORDER BY g.group_id",
         [project_id, work_base_ref],
     )
 
