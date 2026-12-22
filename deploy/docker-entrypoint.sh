@@ -110,7 +110,7 @@ export FLOWGATE_STORAGE_DIR CONTEXT ALLOWED_ORIGIN DB_TYPE
 # Compose forwards unset overrides (e.g. `DB_PORT: ${DB_PORT:-}`) as EMPTY
 # strings. pydantic would then try to coerce "" into DB_PORT:int and crash on a
 # plain SQLite start. Drop empty DB_* overrides so the declared defaults apply.
-for _v in DB_HOST DB_PORT DB_USER DB_PASSWORD DB_DATABASE DB_SCHEMA; do
+for _v in DB_BACKEND DB_HOST DB_PORT DB_USER DB_PASSWORD DB_DATABASE DB_SCHEMA; do
     eval "_val=\${$_v:-}"
     [ -z "$_val" ] && unset "$_v" 2>/dev/null || true
 done
