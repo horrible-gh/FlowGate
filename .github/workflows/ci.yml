@@ -16,11 +16,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  server:
-    name: Server checks
+  server-tests:
+    name: Server tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # The step runs the whole server suite (`--all`); its duration has not been measured yet.
+    # The step runs one of the four shards of the whole server suite (`--all`).
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +36,19 @@ jobs:
       - name: Install server test dependencies
         run: python -m pip install -r server/requirements.txt
       - name: Run server tests
-        run: python tools/test_run.py --all
+        run: python tools/test_run.py --all --shard=${{ matrix.shard }}/4
+
+  server:
+    name: Server checks
+    needs: server-tests
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.server-tests.result }}
+        run: test "$RESULT" = "success"
 
   client:
     name: Client checks
