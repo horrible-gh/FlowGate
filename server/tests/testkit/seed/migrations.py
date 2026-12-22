@@ -52,7 +52,7 @@ PREVIOUS_RELEASE_LAST = "216_os_users.sql"
 
 CORE_TABLES = (
     "users", "roles", "permissions", "role_permissions", "projects", "project_settings", "groups",
-    "sub_groups", "user_project_roles", "documents", "events", "tv_scenarios", "document_types",
+    "sub_groups", "user_project_roles", "documents", "events", "document_types",
     "document_type_templates", "id_counter", "token_blacklist", "refresh_tokens", "workflow_events",
     "numbering_jobs", "system_settings", "migrations",
 )
