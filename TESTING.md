@@ -132,6 +132,7 @@ Run from the repository root. There are three commands, and each takes `--db`:
 python tools/test_run.py server/tests/flow/graph                       # named files or folders
 python tools/test_run.py --changed=flowgate/flow/graph/run/stop.py     # the test folders that cover those server paths
 python tools/test_run.py --all                                         # every test file, split by file across workers
+python tools/test_run.py --all --shard=1/4                             # the first of four parts of --all
 python tools/test_run.py server/tests/infra/db/test_connection.py --db=postgres   # the same selection on that database (or --db=mysql)
 ```
 
@@ -163,7 +164,9 @@ changed server paths to `--changed`. Run the whole suite only through `--all`; C
 
 ## 5. CI
 
-`.github/workflows/ci.yml` runs `python -m compileall`, then `python tools/test_run.py --all` for the server.
+`.github/workflows/ci.yml` runs the server tests in four jobs, `Server tests (1/4)` to `Server tests (4/4)`. Each runs
+`python -m compileall`, then its part of the suite (`python tools/test_run.py --all --shard=1/4` to `--shard=4/4`).
+The job `Server checks` passes only when all four pass.
 For the client (job `Client checks`) it runs the production build and then the whole vitest suite (`npm test`); a spec
 file that takes more than 20 seconds fails the run (section 6).
 
