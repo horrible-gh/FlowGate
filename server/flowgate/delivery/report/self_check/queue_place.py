@@ -163,20 +163,14 @@ def copy_place(target: dict, root: Path, branch: str | None) -> CopyPlace:
     when that is the Flow's or one of its lines'. The copy: ``line/NN`` for a line worktree (its
     branch) or a Graph attempt on line N >= 2 (its owner marker), else ``flow``. A Flow without a
     Flow branch has no work folder: ``QueueError(selfcheck_snapshot_failed)``."""
-    from flowgate.delivery.gate.merge import review as git_service
-    from flowgate.infra.storage import paths as storage_paths
-    project_name = git_service._project_name(target["project_id"])
-    if not project_name:
-        raise QueueError(SNAPSHOT_FAILED, "no work folder: the project has no name")
-    state = git_service.db_git.get_state(target["group_id"]) or {}
-    work = None
-    for name in (str(state.get("branch") or "").strip(), (branch or "").strip()):
-        if name and storage_paths.flow_of_branch(name) is not None:
-            work = storage_paths.flow_work_dir(project_name, name)
-            break
+    from flowgate.delivery.gate import run_folders
+    try:
+        work = run_folders.branch_work(target["project_id"], target["group_id"], branch)
+    except run_folders.NoWorkFolder as exc:
+        raise QueueError(SNAPSHOT_FAILED, f"no work folder: {exc}") from exc
     if work is None:
         raise QueueError(SNAPSHOT_FAILED, "no work folder: the Flow has no Flow branch")
-    return CopyPlace(Path(os.path.abspath(work)), _copy_name(target, root, branch))
+    return CopyPlace(work, _copy_name(target, root, branch))
 
 
 def _copy_name(target: dict, root: Path, branch: str | None) -> str:

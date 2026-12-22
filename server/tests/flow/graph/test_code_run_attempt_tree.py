@@ -6,6 +6,7 @@ from flowgate.ai.source import source_fingerprint
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.flow.graph.run.execution import workspace
 from testkit import git
+from testkit.seed import delivery_gate
 from testkit.seed.graph_test_cards import graph_cards  # noqa: F401 (fixture)
 
 
@@ -74,7 +75,9 @@ def test_an_ended_attempt_is_judged_on_the_commit_it_left_and_still_never_writte
 
     judged = workspace.judged_source(ts)          # no result commit: the input it started from
     assert isinstance(judged, source_fingerprint.CommitTree) and judged.commit == base
+    assert judged.tmp_root == delivery_gate.work_folder(graph_cards.flow) / "tmp"
     assert source_fingerprint.measure_commit(judged)["source_revision"] == base   # its repository holds it
+    assert list(judged.tmp_root.iterdir()) == []  # its tree was unpacked there and is gone
 
     graph_cards.set_result(ts, "none", result_commit="feedc0de")
     assert workspace.judged_source(ts).commit == "feedc0de"

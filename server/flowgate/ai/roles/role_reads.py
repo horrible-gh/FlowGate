@@ -1,7 +1,7 @@
 """Legacy service boundary for the account/role application rules."""
 from flowgate.ai.providers.repository import ai_providers
 from flowgate.ai.groups.repository import ai_groups, ai_group_role_profiles
-from flowgate.infra.db.connection import get_store, in_transaction
+from flowgate.infra.db.connection import get_store, in_transaction, isolated_read  # noqa: F401 - re-exported boundary
 from flowgate.ai.groups.repository.ai_group_role_profiles import effective_review_count, stored_review_count  # noqa: F401 - re-exported boundary
 from flowgate.ai.providers import execution_policy as ai_execution_policy_service
 from flowgate.account.identity.workspaces import service as workspace_service
@@ -24,27 +24,8 @@ def creation_group_profiles(user_id=None):
     return ai_group_role_profiles.list_profiles(group["ai_group_id"]) if group else []
 
 
-def card_review_count_choices():
-    """The card review count values a stored card setting may hold (-1, 0, 1..the effective max), as the card PATCH.
+def card_review_count_choices(user_id=None):
+    """The card review count values a new card of ``user_id`` may store (-1, 0, 1..their own max repeat count, the
+    system's for an unknown creator), as the card PATCH.
     The same policy call as ``ai_group_role_profile_service.card_review_count_choices`` (the API's effective value)."""
-    return ai_execution_policy_service.repeat_count_choices(allow_zero=True)
-
-
-def isolated_read(read, savepoint):
-    """A recoverable optional read must not abort its caller's write transaction."""
-    if not in_transaction():
-        return read()
-    from flowgate.infra.db import connection
-    if not connection._SAVEPOINT_NAME.fullmatch(savepoint):
-        raise ValueError("invalid role read savepoint")
-    store = get_store()
-    connection._open_sqlite_transaction(getattr(connection._tx_local, "txn", None))
-    store._execute("SAVEPOINT " + savepoint)
-    try:
-        result = read()
-    except Exception:
-        store._execute("ROLLBACK TO SAVEPOINT " + savepoint)
-        store._execute("RELEASE SAVEPOINT " + savepoint)
-        raise
-    store._execute("RELEASE SAVEPOINT " + savepoint)
-    return result
+    return ai_execution_policy_service.repeat_count_choices(allow_zero=True, user_id=user_id)

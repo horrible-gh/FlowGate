@@ -25,7 +25,7 @@ from flowgate.ai.providers import execution_policy as ai_execution_policy_servic
 __all__ = ["GraphApiError", "GitServiceError", "judge_merge_target", "merge_target_view",
            "invalidate_merge_targets", "MERGE_TARGET_UNFIT", "MERGE_TARGET_GIT_UNAVAILABLE", "with_flow_guard",
            "registered_doc_types", "authenticate", "authorize", "invalid", "locale_of", "client_id_of", "run", "load_flow",
-           "require_writable", "repeat_choices", "ai_exists", "ai_of_another_user", "team_exists"]
+           "require_writable", "repeat_choices", "stored_repeat_choices", "ai_exists", "ai_of_another_user", "team_exists"]
 
 def authenticate(request) -> str:
     return envelope.authenticate(request)
@@ -64,6 +64,12 @@ def require_writable(flow_id: str) -> None:
 def repeat_choices(user_id=None) -> tuple[int, ...]:
     """-1 (until it passes / restarts until done), 0 (none), 1..the configured max."""
     return ai_execution_policy_service.repeat_count_choices(allow_zero=True, user_id=user_id)
+
+
+def stored_repeat_choices() -> tuple[int, ...]:
+    """What a count already stored on a card is read against: -1, 0, 1..30. It was checked against its author's own max
+    when it was saved (``repeat_choices``), so no max is applied to it again."""
+    return ai_execution_policy_service.stored_repeat_count_choices(allow_zero=True)
 
 
 def ai_exists(provider_id: str) -> bool:

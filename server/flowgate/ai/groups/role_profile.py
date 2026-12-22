@@ -39,11 +39,11 @@ def review_count_choices(user_id=None) -> tuple[int, ...]:
     return policy.repeat_count_choices(allow_zero=True, allow_unlimited=False, user_id=user_id)
 
 
-def card_review_count_choices() -> tuple[int, ...]:
-    """The card review count values a new card may store (-1, 0, 1..the effective max) — the same policy call as the
+def card_review_count_choices(user_id=None) -> tuple[int, ...]:
+    """The card review count values a new card of ``user_id`` may store (-1, 0, 1..their max) — the same policy call as the
     creation copy's ``flowgate.ai.roles.role_reads.card_review_count_choices``. ``effective_review_count`` is
-    judged against these, so the API's effective value is what a new card copies today."""
-    return policy.repeat_count_choices(allow_zero=True)
+    judged against these for the viewer, so the API's effective value is what the viewer's new card copies today."""
+    return policy.repeat_count_choices(allow_zero=True, user_id=user_id)
 
 
 def options(ai_group_id: str, locale: str = "ko", user_id=None) -> dict:
@@ -62,7 +62,7 @@ def profiles(ai_group_id: str) -> dict:
         raise groups.AIGroupError("ai_role_profiles_inconsistent", 500)
     available, registry = groups._available(), {}
     common = next(row for row in rows if row["type_key"] == repo.COMMON)
-    card_choices = card_review_count_choices()
+    card_choices = card_review_count_choices(groups._viewer.get())
     items, counts = [], {}
     for row in rows:
         values = {}

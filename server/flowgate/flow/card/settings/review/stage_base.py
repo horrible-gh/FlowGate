@@ -396,8 +396,8 @@ NO_REVIEW, NEEDS_REVIEW = "none", "review"
 
 def review_setting(flow_id: str, node_key: str, field: str = "review_count") -> Optional[str]:
     """The card's review setting as stored, not as ``fields.after_result`` reads it (that one takes a value it cannot
-    read for 'none'): ``NO_REVIEW`` (no row, or the integer 0), ``NEEDS_REVIEW`` (a non-zero value of the card's own
-    choices, ``flow_access.repeat_choices``: -1, 1..the configured max — the earlier change, no frozen 1, 2, 3), else
+    read for 'none'): ``NO_REVIEW`` (no row, or the integer 0), ``NEEDS_REVIEW`` (a non-zero stored count,
+    ``flow_access.stored_repeat_choices``: -1, 1..30, whatever the max repeat count is today), else
     None — unknown (a row that does not parse, a string, any other number)."""
     value = repository.stored(flow_id, node_key, field)
     if value is repository.ABSENT:
@@ -406,7 +406,7 @@ def review_setting(flow_id: str, node_key: str, field: str = "review_count") -> 
         return None
     if value == 0:
         return NO_REVIEW
-    return NEEDS_REVIEW if value in flow_access.repeat_choices() else None
+    return NEEDS_REVIEW if value in flow_access.stored_repeat_choices() else None
 
 
 def _ai_card(flow_id: str, node_key: str) -> Optional[dict]:

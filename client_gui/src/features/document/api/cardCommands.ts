@@ -11,8 +11,8 @@
 //   command = { command, cwd, timeout_seconds, on_failure: stop | continue }
 //   run     = { command_run_id, run_no, status: running | succeeded | partial | failed | interrupted, total, succeeded,
 //               stopped_at, current, trigger: manual | flow, started_at, finished_at, results: [result…] }
-//   result  = { index, command, status: pending | running | succeeded | failed | timed_out | skipped, exit_code,
-//               started_at, finished_at, duration_ms, output_tail }
+//   result  = { index, command, cwd, timeout_seconds, on_failure, status: pending | running | succeeded | failed | timed_out |
+//               skipped, exit_code, started_at, finished_at, duration_ms, output_tail, output_truncated }
 //
 // Refusals are the Graph envelope `{ ok: false, error: { code, message, params } }`, thrown as they are
 // (cardCommandsErrorOf): 422 invalid_request (params.errors[0] { field: commands[i].command · …, reason }), 409
@@ -65,6 +65,10 @@ export interface CardCommandRunSummary {
 export interface CardCommandResult {
   readonly index: number
   readonly command: string
+  /** The list entry as it was when the run started. */
+  readonly cwd: string
+  readonly timeoutSeconds: number | null
+  readonly onFailure: CardCommandOnFailure
   /** `pending` | `running` | `succeeded` | `failed` | `timed_out` | `skipped` (open key). */
   readonly status: string
   readonly exitCode: number | null
@@ -72,6 +76,8 @@ export interface CardCommandResult {
   readonly finishedAt: string | null
   readonly durationMs: number | null
   readonly outputTail: string
+  /** The output was longer than the end kept in `outputTail` (false on a record made before the server told it). */
+  readonly outputTruncated: boolean
 }
 
 export interface CardCommandRun extends CardCommandRunSummary {
@@ -122,12 +128,16 @@ function toResult(raw: unknown): CardCommandResult {
   return {
     index: whole(row.index) ?? 0,
     command: typeof row.command === 'string' ? row.command : '',
+    cwd: text(row.cwd) ?? '.',
+    timeoutSeconds: whole(row.timeout_seconds),
+    onFailure: row.on_failure === 'continue' ? 'continue' : 'stop',
     status: text(row.status) ?? 'pending',
     exitCode: whole(row.exit_code),
     startedAt: text(row.started_at),
     finishedAt: text(row.finished_at),
     durationMs: whole(row.duration_ms),
     outputTail: typeof row.output_tail === 'string' ? row.output_tail : '',
+    outputTruncated: row.output_truncated === true,
   }
 }
 

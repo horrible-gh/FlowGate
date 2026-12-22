@@ -191,7 +191,7 @@ export function useVoiceInput(options: VoiceInputOptions) {
       recording = null
       if (audio.blob.size === 0) throw new VoiceRequestError('empty recording', 'voice_empty_transcription', null)
       if (mode.value === 'text') {
-        const result = await transcribeAudio(audio.blob, audio.filename)
+        const result = await transcribeAudio(audio.blob, audio.filename, null, owner.groupId)
         if (!isCurrent(gen)) return
         if (result.text.trim()) options.onText(result.text.trim())
         else notice.value = { kind: 'error', code: 'voice_empty_transcription' }

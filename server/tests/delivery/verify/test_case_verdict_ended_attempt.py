@@ -5,13 +5,14 @@ stale, only a change of its case definition does, and nothing is measured for it
 judged on the card's own tree whatever the Group worktree holds: only a change of that tree makes it stale."""
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
 from flowgate.ai.source import source_fingerprint
 from flowgate.delivery.verify.runs import basis
 from testkit.fakes.flow_card_scenario import (  # noqa: F401 -- fixtures
-    attempt_hooks, checkout_umask, commit_sources, git_timeouts)
+    attempt_hooks, checkout_umask, commit_sources, git_timeouts, measure_limit)
 
 DOC = {"doc_id": "ts-1", "project_id": "p-1", "group_id": "g-1"}
 CASE = {"case_id": "TC-1", "execution_mode": "manual", "definition": {"case_id": "case-1", "definition_version": 1}}
@@ -20,7 +21,7 @@ APART, HELD = "G", None
 
 
 def _commit(root, sha):
-    return source_fingerprint.CommitTree(repo=root, commit=sha)
+    return source_fingerprint.CommitTree(repo=root, commit=sha, tmp_root=root.parent / "flow-tmp")
 
 
 def _left(root, git, tmp_path, *, change):
@@ -81,6 +82,59 @@ def test_a_commit_is_measured_once_then_recalled_and_a_missing_one_is_unavailabl
         with pytest.raises(source_fingerprint.SourceFingerprintError) as missing:
             measure(_commit(root, "0" * 40))
         assert missing.value.code == "revision_unavailable"
+
+
+def _watched_commit(root, git, then):
+    """A commit with a file whose checkout filter notes the temp folders Git gave it, then runs the shell command
+    ``then``. ``(source, temp folders)``: the second answers the folders it noted."""
+    noted = root.parent / "temp-dirs.txt"
+    (root / ".gitattributes").write_text("*.txt filter=watched\n", encoding="utf-8")
+    (root / "watched.txt").write_text("text\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "watched")
+    git("config", "filter.watched.smudge",
+        f"printf '%s\\n' \"$TMPDIR\" \"$TMP\" \"$TEMP\" > '{noted.as_posix()}'; {then}")
+    git("config", "filter.watched.required", "true")
+    return (_commit(root, git("rev-parse", "HEAD")),
+            lambda: {Path(line) for line in noted.read_text(encoding="utf-8").splitlines()})
+
+
+def _assert_was_in_a_run_folder_that_is_gone(source, folders):
+    (temp,) = folders
+    assert temp.name == "tmp" and temp.parent.name.startswith("commit-")
+    assert temp.parent.parent == source.tmp_root.resolve()
+    assert list(source.tmp_root.iterdir()) == []
+
+
+@pytest.mark.usefixtures("store")       # a folder is deleted through the write gate, which is connected with the store
+def test_git_has_its_temp_folder_in_the_run_folder_a_commit_is_checked_out_in(commit_sources):  # noqa: F811
+    source, folders = _watched_commit(*commit_sources, "cat")
+
+    measured = source_fingerprint.measure_commit(source)
+
+    assert "watched.txt" in measured["hashes"]
+    _assert_was_in_a_run_folder_that_is_gone(source, folders())
+
+
+@pytest.mark.usefixtures("store")
+@pytest.mark.parametrize("ending", ["fails", "times out"])
+def test_a_commit_whose_checkout_does_not_finish_leaves_nothing(commit_sources, measure_limit, tmp_path,  # noqa: F811
+                                                                ending):
+    release = tmp_path / "release.flag"
+    held = f"n=0; while [ ! -e '{release.as_posix()}' ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done"
+    source, folders = _watched_commit(*commit_sources, "exit 1" if ending == "fails" else held)
+    if ending == "times out":
+        measure_limit(3)
+
+    try:
+        with pytest.raises(source_fingerprint.SourceFingerprintError) as refused:
+            source_fingerprint.measure_commit(source)
+    finally:
+        release.touch()
+
+    assert refused.value.code == "revision_unavailable"
+    assert source_fingerprint.commit_memo(source) is None
+    _assert_was_in_a_run_folder_that_is_gone(source, folders())
 
 
 def _card_run(root, group):
