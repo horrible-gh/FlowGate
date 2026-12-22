@@ -108,6 +108,15 @@
   color: var(--fg2-text-3);
   font-size: var(--fg2-fs-xs);
 }
+/* A phone-wide window: a long id shortens instead of leaving its box. */
+@media (max-width: 400px) {
+  .dma-target-meta {
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .dma-points {
   display: grid;
   gap: 8px;

@@ -16,20 +16,25 @@
           <span v-if="meta" class="mas-meta">{{ meta }}</span>
         </div>
         <div class="mas-items">
-          <button
-            v-for="item in items"
-            :key="item.key"
-            type="button"
-            role="menuitem"
-            class="mas-item"
-            :class="{ 'is-danger': item.danger }"
-            :disabled="item.disabled"
-            :data-test="`mobile-action-${item.key}`"
-            @click="choose(item)"
-          >
-            <span class="mas-label">{{ item.label }}</span>
-            <small v-if="item.disabled && item.reason" class="mas-reason">{{ item.reason }}</small>
-          </button>
+          <template v-for="item in items" :key="item.key">
+            <div v-if="item.kind === 'separator'" class="mas-separator" role="separator" />
+            <button
+              v-else
+              type="button"
+              role="menuitem"
+              class="mas-item"
+              :class="{ 'is-danger': item.danger }"
+              :disabled="item.disabled"
+              :data-test="`mobile-action-${item.key}`"
+              @click="choose(item)"
+            >
+              <span v-if="item.icon" class="mas-icon" aria-hidden="true">{{ item.icon }}</span>
+              <span class="mas-text">
+                <span class="mas-label">{{ item.label }}</span>
+                <small v-if="item.disabled && item.reason" class="mas-reason">{{ item.reason }}</small>
+              </span>
+            </button>
+          </template>
           <button v-if="!tablet" type="button" class="mas-item mas-cancel" data-test="mobile-action-cancel" @click="close(false)">
             <span class="mas-label">{{ t('cancel') }}</span>
           </button>
@@ -47,18 +52,27 @@ import { MOBILE_TABLET_CHROME } from './mobileContext'
 import { useMobileMessages } from './mobileMessages'
 
 export interface MobileActionItem {
+  kind: 'action'
   key: string
   label: string
+  icon?: string
   disabled?: boolean
   /** Shown under a disabled item. */
   reason?: string
   danger?: boolean
 }
 
+export interface MobileActionSeparator {
+  kind: 'separator'
+  key: string
+}
+
+export type MobileActionEntry = MobileActionItem | MobileActionSeparator
+
 const props = withDefaults(
   defineProps<{
     open: boolean
-    items: readonly MobileActionItem[]
+    items: readonly MobileActionEntry[]
     /** The ⋯ button: the tablet menu opens under it, and pressing it does not count as outside. */
     anchor?: HTMLElement | null
     title?: string
@@ -240,10 +254,8 @@ onBeforeUnmount(() => listen(false))
   width: 100%;
   min-height: 40px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   padding: 4px 12px;
   border: 0;
   border-radius: var(--fg2-control-radius);
@@ -265,10 +277,30 @@ onBeforeUnmount(() => listen(false))
   color: var(--fg2-status-danger-fg);
 }
 
+.mas-icon {
+  flex: none;
+  width: 18px;
+  text-align: center;
+}
+
+.mas-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mas-separator {
+  height: 1px;
+  margin: 0 8px;
+  background: var(--fg2-line);
+}
+
 .mas-item:disabled {
   cursor: default;
 }
 
+.mas-item:disabled .mas-icon,
 .mas-item:disabled .mas-label {
   opacity: var(--fg2-control-disabled-opacity-strong);
 }
@@ -279,7 +311,7 @@ onBeforeUnmount(() => listen(false))
 }
 
 .mas-cancel {
-  align-items: center;
+  justify-content: center;
   margin-top: 4px;
   border: 1px solid var(--fg2-line-strong);
 }

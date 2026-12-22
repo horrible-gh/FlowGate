@@ -76,10 +76,20 @@ export interface ProjectExplorerFlowEvent extends ProjectExplorerGroupEvent {
   flowName: string
 }
 
-/** A Flow or Group row's ⋯ in a tree with row menus (`rowMenu`): the button and the row it belongs to. */
-export type ProjectExplorerRowMenuEvent =
-  | { kind: 'flow'; projectId: string; anchor: HTMLElement; flow: ExplorerFlow; group: ExplorerGroup; mark: () => FlowActivityMark | null }
-  | { kind: 'group'; projectId: string; anchor: HTMLElement; group: ExplorerGroup }
+interface RowMenuEventBase {
+  projectId: string
+  anchor: HTMLElement
+  /** The row is still in the latest tree. */
+  alive: () => boolean
+}
+
+/** A row's ⋯ in a tree with row menus (`rowMenu`): the button and the row it belongs to. */
+export type ProjectExplorerRowMenuEvent = RowMenuEventBase & (
+  | { kind: 'project'; project: ExplorerProject }
+  // `now` = the row as the latest tree has it (null once it is gone); `group` / `flow` stay as they were pressed.
+  | { kind: 'group'; group: ExplorerGroup; now: () => ExplorerGroup | null }
+  | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup; now: () => ExplorerFlow | null; mark: () => FlowActivityMark | null }
+)
 
 /** The one row the user last clicked. Selection is not activation. */
 export type ExplorerSelection = { kind: 'project' | 'group' | 'flow'; id: string } | null

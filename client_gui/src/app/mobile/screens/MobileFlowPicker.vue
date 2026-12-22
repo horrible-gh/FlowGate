@@ -43,13 +43,14 @@
         />
       </div>
       <MobileActionSheet
-        v-model:open="rowMenuOpen"
-        :items="rowMenuItems"
+        v-model:open="treeMenu.open.value"
+        :items="treeMenu.items.value"
         :anchor="rowMenu?.anchor ?? null"
         :title="rowMenuTitle"
         :meta="rowMenuMeta"
-        @select="onRowMenuSelect"
+        @select="treeMenu.select"
       />
+      <MobileTreeMenuHost :menu="treeMenu" />
       <MobileArchiveHost :archive="archive" :position="toastPosition" />
     </template>
     <div v-else class="mflows-empty">
@@ -60,8 +61,8 @@
     <GroupCreateDialog v-if="dialog === 'group'" :open="true" :project-id="dialogProjectId" @update:project-id="onDialogProject"
       @close="dialog = null" @created="onGroupCreated" />
     <!-- with-requirement as on the PC: the server names a Flow (its title too) only when it has its requirement card. -->
-    <FlowCreateDialog v-if="dialog === 'flow' && canCreateFlow" :open="true" :project-id="dialogProjectId" with-requirement
-      @update:project-id="onDialogProject" @close="dialog = null" @created="onFlowCreated" />
+    <FlowCreateDialog v-if="dialog === 'flow'" :open="true" :project-id="dialogProjectId" :group-id="flowGroup" with-requirement
+      keep-archived-group @update:project-id="onDialogProject" @close="dialog = null" @created="onFlowCreated" />
     <ProjectCreateDialog v-if="canCreateProject" :open="dialog === 'project'" @close="dialog = null" @created="dialog = null" />
   </div>
 </template>
@@ -75,10 +76,12 @@ import type { ExplorerFlow, ProjectExplorerFlowEvent, ProjectExplorerRowMenuEven
 import type { DesignerCreatedFlow } from '@/features/designer/fileMenu/DesignerFlowCreateDialog.vue'
 import type { ToastHostPosition } from '@/components/ui/ToastHost.vue'
 import { useI18n } from 'vue-i18n'
-import MobileActionSheet, { type MobileActionItem } from '../MobileActionSheet.vue'
+import MobileActionSheet from '../MobileActionSheet.vue'
 import MobileArchiveHost from '../MobileArchiveHost.vue'
 import MobileHeader from '../MobileHeader.vue'
-import { useMobileArchive, type MobileArchiveGroup } from '../useMobileArchive'
+import MobileTreeMenuHost from '../MobileTreeMenuHost.vue'
+import { useMobileArchive } from '../useMobileArchive'
+import { useMobileTreeMenu, type MobileTreeRow } from '../useMobileTreeMenu'
 import { useMobileContext } from '../mobileContext'
 import { useMobileMessages } from '../mobileMessages'
 
@@ -99,6 +102,7 @@ const t = useMobileMessages('flows', {
     in_project: '이 프로젝트에',
     no_project: '열린 프로젝트가 없습니다.',
     choose_project: '프로젝트 고르기',
+    kind_project: '프로젝트',
     kind_flow: '플로우',
     kind_group: '그룹',
     flow_count: '플로우 {count}개',
@@ -114,6 +118,7 @@ const t = useMobileMessages('flows', {
     in_project: 'In this project',
     no_project: 'No project is open.',
     choose_project: 'Choose a project',
+    kind_project: 'Project',
     kind_flow: 'Flow',
     kind_group: 'Group',
     flow_count: '{count} flows',
@@ -129,6 +134,7 @@ const t = useMobileMessages('flows', {
     in_project: 'このプロジェクトに',
     no_project: '開いているプロジェクトがありません。',
     choose_project: 'プロジェクトを選ぶ',
+    kind_project: 'プロジェクト',
     kind_flow: 'フロー',
     kind_group: 'グループ',
     flow_count: 'フロー {count}件',
@@ -151,6 +157,7 @@ const projectName = computed(
 // - Group (POST /projects/{id}/modules): any signed-in person; a refusal shows in the dialog.
 // - Flow (POST /groups): `project.group.manage`, which the server's permission set (workflow router
 //   `_get_user_permissions`) gives administrators only — so the item shows only for an administrator (/auth/me).
+//   A Group row's New flow shows to everyone, as on the PC; a refusal shows in the dialog.
 // - Project: administrators, as on the PC.
 const isAdmin = computed(() => user.value?.isAdmin === true)
 const canCreateFlow = isAdmin
@@ -165,13 +172,18 @@ const refreshToken = computed(() => createdToken.value + ctx.state.treeRevision)
 // the create dialogs' 「Project」 field — they create in the Project picked there (null = the current one).
 const dialogProject = ref<string | null>(null)
 const dialogProjectId = computed(() => dialogProject.value ?? projectId.value)
+// the Group whose ⋯ asked for New flow (null = the dialog's own default).
+const flowGroup = ref<string | null>(null)
 
 watch(projectId, () => {
   menuOpen.value = false
   dialog.value = null
-  rowMenuOpen.value = false
+  treeMenu.open.value = false
 })
-watch(dialog, () => { dialogProject.value = null })
+watch(dialog, (next) => {
+  dialogProject.value = null
+  if (next !== 'flow') flowGroup.value = null
+})
 
 function openDialog(kind: 'group' | 'flow' | 'project'): void {
   menuOpen.value = false
@@ -180,7 +192,9 @@ function openDialog(kind: 'group' | 'flow' | 'project'): void {
 }
 
 function onDialogProject(pid: string): void {
+  if (pid === dialogProjectId.value) return
   dialogProject.value = pid
+  flowGroup.value = null
 }
 
 function open(flow: ProjectExplorerFlowEvent): void {
@@ -201,7 +215,7 @@ function onFlowCreated(flow: DesignerCreatedFlow): void {
   if (pid) open({ projectId: pid, groupId: flow.groupId, flowId: flow.id, flowName: flow.title })
 }
 
-// A Flow or Group row's ⋯: Archive / Restore. A change the server took reads the tree again.
+// A row's ⋯: the Designer's own project tree menu. A change the server took reads the tree again.
 const { t: gt } = useI18n({ useScope: 'global' })
 const archive = useMobileArchive({ onChange: () => { createdToken.value += 1 } })
 // An archive / restore from elsewhere (the Conversation header's ⋯ or its 「복원」 row, a toast's 「되돌리기」) reads the
@@ -209,36 +223,34 @@ const archive = useMobileArchive({ onChange: () => { createdToken.value += 1 } }
 // same change from this list's own ⋯ bumps both, and the second forced read joins the first (fetchGroupTree).
 watch(() => projectStore.archiveRevision, () => { createdToken.value += 1 })
 const rowMenu = ref<ProjectExplorerRowMenuEvent | null>(null)
-const rowMenuOpen = ref(false)
+const treeMenu = useMobileTreeMenu({
+  archive,
+  newGroup: () => openDialog('group'),
+  newFlow: (_projectId, groupId) => {
+    flowGroup.value = groupId
+    dialog.value = 'flow'
+  },
+})
 
 const flowTitle = (flow: ExplorerFlow) => (flow.label ? `${flow.label} ${flow.name}` : flow.name)
-
-function archiveGroup(row: Extract<ProjectExplorerRowMenuEvent, { kind: 'group' }>): MobileArchiveGroup {
-  return { projectId: row.projectId, moduleName: row.group.moduleName, name: row.group.name, archived: !!row.group.archived }
-}
-
-const flowRun = () => (rowMenu.value?.kind === 'flow' ? rowMenu.value.mark()?.run ?? null : null)
-
-const rowMenuItems = computed<MobileActionItem[]>(() => {
-  const row = rowMenu.value
-  if (!row) return []
-  return row.kind === 'flow' ? [archive.flowItem(row.flow.id, flowRun, !!row.flow.archived)] : [archive.groupItem(archiveGroup(row))]
-})
 
 const rowMenuTitle = computed(() => {
   const row = rowMenu.value
   if (!row) return ''
+  if (row.kind === 'project') return row.project.name
   return row.kind === 'flow' ? flowTitle(row.flow) : row.group.name
 })
 
 const rowMenuMeta = computed(() => {
   const row = rowMenu.value
   if (!row) return ''
+  if (row.kind === 'project') return t('kind_project')
   if (row.kind === 'group') {
-    return [t('kind_group'), t('flow_count', { count: row.group.flows.length }), ...(row.group.archived ? [gt('gui.designer.center.tab_archived')] : [])].join(' · ')
+    const group = row.now() ?? row.group
+    return [t('kind_group'), t('flow_count', { count: group.flows.length }), ...(group.archived ? [gt('gui.designer.center.tab_archived')] : [])].join(' · ')
   }
   const mark = row.mark()
-  const archived = archive.flowState(row.flow.id)?.archived ?? !!row.flow.archived
+  const archived = archive.flowState(row.flow.id)?.archived ?? !!(row.now() ?? row.flow).archived
   return [
     t('kind_flow'),
     row.group.name,
@@ -248,24 +260,26 @@ const rowMenuMeta = computed(() => {
   ].join(' · ')
 })
 
-function openRowMenu(row: ProjectExplorerRowMenuEvent): void {
-  rowMenu.value = row
-  rowMenuOpen.value = true
-  if (row.kind === 'flow') void archive.readFlow(row.flow.id)
+function treeRow(row: ProjectExplorerRowMenuEvent): MobileTreeRow {
+  const base = { projectId: row.projectId, alive: row.alive }
+  if (row.kind === 'project') return { ...base, kind: 'project' }
+  if (row.kind === 'group') return { ...base, kind: 'group', group: row.group, now: row.now }
+  const { flow, group, now, mark } = row
+  return {
+    ...base,
+    kind: 'flow',
+    groupId: group.id,
+    flowId: flow.id,
+    name: flow.name,
+    title: flowTitle(flow),
+    archived: () => !!(now() ?? flow).archived,
+    runStatus: () => mark()?.run ?? null,
+  }
 }
 
-function onRowMenuSelect(key: string): void {
-  const row = rowMenu.value
-  if (!row) return
-  if (row.kind === 'group') {
-    const group = archiveGroup(row)
-    if (key === 'group.archive') archive.archiveGroup(group)
-    else if (key === 'group.restore') void archive.restoreGroup(group)
-    return
-  }
-  const flow = { projectId: row.projectId, flowId: row.flow.id, name: flowTitle(row.flow) }
-  if (key === 'flow.archive') void archive.archiveFlow(flow, { runStatus: () => row.mark()?.run ?? null })
-  else if (key === 'flow.restore') void archive.restoreFlow(flow)
+function openRowMenu(row: ProjectExplorerRowMenuEvent): void {
+  rowMenu.value = row
+  treeMenu.show(treeRow(row))
 }
 
 // The archive toasts: sideways tablet = the chat's bottom middle above its input line, upright tablet = the drawer's
@@ -420,26 +434,26 @@ onBeforeUnmount(() => {
 }
 
 /* The PC tree for fingers: 44px rows (each row's ⋯ has its own 44px area), 44px search field, 32px icon buttons with
-   44px ::after areas, the Group ⋯ in the Flow ⋯'s 32px cell. */
+   44px ::after areas, every row's ⋯ in an always shown 32px cell. */
 .mflows-tree :deep(.explorer-row) {
   min-height: 44px;
 }
 
-.mflows-tree :deep([data-test='project-explorer-group-menu']) {
+.mflows-tree :deep([data-test='project-explorer-project-menu']),
+.mflows-tree :deep([data-test='project-explorer-group-menu']),
+.mflows-tree :deep([data-test='project-explorer-flow-menu']) {
   position: relative;
   width: 32px;
   height: 32px;
   visibility: visible;
 }
 
-.mflows-tree :deep([data-test='project-explorer-group-menu']::after) {
+.mflows-tree :deep([data-test='project-explorer-project-menu']::after),
+.mflows-tree :deep([data-test='project-explorer-group-menu']::after),
+.mflows-tree :deep([data-test='project-explorer-flow-menu']::after) {
   content: '';
   position: absolute;
   inset: -6px;
-}
-
-.mflows-tree :deep([data-test='project-explorer-project-menu']) {
-  display: none;
 }
 
 .mflows-tree :deep(.project-explorer-search) {
