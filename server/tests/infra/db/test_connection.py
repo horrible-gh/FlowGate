@@ -6,7 +6,9 @@ import pytest
 
 from flowgate.account.identity.repository import users as user_repository
 from flowgate.infra.db import connection, dialect
-from testkit import seed
+from testkit import db, seed
+
+DIALECTS = {"sqlite": dialect.SQLITE, "mysql": dialect.MYSQL, "postgres": dialect.POSTGRESQL}
 
 
 class Violation(Exception):
@@ -19,7 +21,7 @@ class Violation(Exception):
 
 def test_store_in_use_is_the_one_get_store_returns(store):
     assert connection.get_store() is store
-    assert store.dialect == dialect.SQLITE
+    assert store.dialect == DIALECTS[db.db_kind()]
 
 
 def test_transaction_flag_follows_the_frame(store):
