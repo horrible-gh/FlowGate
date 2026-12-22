@@ -137,17 +137,6 @@ def cleanup(run: dict, *, handoff: bool = False, reason: str = "normal_finish") 
     lease_ok = lease_ok and graph_ok and children_ok
     run["lease_cleanup_pending"] = not lease_ok
 
-    def _cleanup_run_snapshots() -> None:
-        from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
-        # The FK'd actor must be a real users.user_id: the run's own issued-to user when
-        # known, else the reserved system user (migration 038) — never a free-text label.
-        snapshot_materialization_service.cleanup_for_run(
-            str(run.get("run_id") or ""),
-            actor=run.get("issued_to") or snapshot_materialization_service.SYSTEM_ACTOR_USER_ID,
-        )
-
-    attempt(run, "snapshot_cleanup", _cleanup_run_snapshots)
-
     if run.get("action_scope") == "resolve_conflict" and run.get("merge_id") is not None:
         # A resolver that ended with conflicts left FAILED - say so on its
         # session, where the conflict card and the Git execution waiting on it read it.

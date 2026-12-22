@@ -482,24 +482,12 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                 run["tool_calls_executed"] = run.get("tool_calls_executed", 0) + 1
                 try:
                     if call["name"] in api_server_tools.SOURCE_OPS:
-                        run["source_tool_calls"] = int(run.get("source_tool_calls") or 0) + 1
                         _status, resp = api_server_tools.source_call(run, current_token, call["name"], call["input"])
                     elif call["name"] in api_server_tools.SELF_CHECK_NAMES:
                         _status, resp = api_server_tools.self_check_call(run, current_token, call["name"], call["input"])
                     elif call["name"] == api_server_tools.ATTACHMENT_REQUEST_NAME and not is_chat:
                         # stored at once, decided later by a person.
                         _status, resp = api_server_tools.attachment_request_call(run, call["input"])
-                    elif call["name"] == "request_source_snapshot":
-                        _status, resp = api_server_tools.request_source_snapshot(
-                            run, current_token, call["input"],
-                            min(_svc()._remaining_sec(run), _absolute_remaining_sec(run)),
-                        )
-                    elif call["name"] == "access_source_snapshot":
-                        _status, resp = api_server_tools.access_source_snapshot(run, current_token, call["input"])
-                    elif call["name"] == "run_source_snapshot":
-                        _status, resp = api_server_tools.run_source_snapshot(
-                            run, current_token, call["input"], _svc()._remaining_sec(run)
-                        )
                     elif call["name"] == "search_question_answers":
                         from flowgate.workspace.question import tools as question_tools
                         _status, resp = question_tools.search(run, current_token, call["input"])
@@ -556,7 +544,7 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                     call["name"] not in api_server_tools.SOURCE_OPS
                     and call["name"] not in (
                         "read_help", _CHAT_HISTORY_TOOL_NAME, chat_command_service.TOOL_NAME,
-                        api_server_tools.ATTACHMENT_REQUEST_NAME, *api_server_tools.SNAPSHOT_NAMES,
+                        api_server_tools.ATTACHMENT_REQUEST_NAME,
                     )
                     and call["name"] not in chat_tool_handlers
                 ):

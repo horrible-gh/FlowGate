@@ -68,11 +68,6 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.warning("terminal session shutdown failed", exc_info=True)
     try:
-        from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
-        snapshot_materialization_service.shutdown()
-    except Exception:
-        logger.warning("snapshot cleanup shutdown failed", exc_info=True)
-    try:
         from flowgate.infra.git.locks import instance_registry
         instance_registry.shutdown()
     except Exception:

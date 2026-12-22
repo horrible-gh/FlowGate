@@ -37,7 +37,6 @@ PERMITTED = {
     "ai/providers/provider_probe.py": AI_CLI,
     "workspace/question/qa_routes.py": AI_CLI,
     "workspace/project/settings/env_vars_routes.py": AI_CLI,
-    "ai/source/snapshot/access.py": AI_CLI,
     "infra/process/command_queue.py": CONTROLLER,
     "infra/process/process_runner.py": CONTROLLER,
     "delivery/report/self_check/executor.py": CONTROLLER,

@@ -377,15 +377,6 @@ def record_deployment():
         logger.warning(f"[startup] deployment marker failed: {exc}")
 
 
-def start_snapshot_cleanup():
-    """Recover interrupted snapshots, sweep expired ones, and start the TTL worker."""
-    try:
-        from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
-        snapshot_materialization_service.startup()
-    except Exception as exc:
-        logger.warning(f"[startup] snapshot cleanup bootstrap failed: {exc}")
-
-
 # the directory Source Bundle kept its Bundles and AI Scratch copies in,
 # under every storage root. Its DB rows went with migration 140.
 RETIRED_SOURCE_BUNDLE_DIR = "source-bundles"
@@ -697,7 +688,6 @@ def run_all():
     encrypt_ai_provider_keys()
     check_agent_pepper()
     recover_ai_evaluations()
-    start_snapshot_cleanup()
     remove_retired_source_bundle_storage()
     recover_chat_commands()
     start_attachment_requests()
