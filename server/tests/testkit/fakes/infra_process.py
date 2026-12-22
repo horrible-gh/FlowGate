@@ -181,6 +181,12 @@ def unprovable_tree(monkeypatch):
 
 
 @pytest.fixture
+def provable_tree(monkeypatch):
+    """The host proves a run's tree empty at once, whatever else is running on it."""
+    UnprovableTree(monkeypatch).lift()
+
+
+@pytest.fixture
 def transient_unprovable_tree(monkeypatch):
     """The first termination proof is inconclusive; the next proves the tree empty."""
     return UnprovableTree(monkeypatch, unknown_checks=1)
