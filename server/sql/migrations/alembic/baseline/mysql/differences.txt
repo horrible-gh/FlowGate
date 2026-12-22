@@ -1,0 +1,803 @@
+# Where the MariaDB baseline differs from the PostgreSQL baseline, because MariaDB cannot do the same.
+# One a line: kind | exact name | reason. The tests refuse a difference that is not here and a line that is none.
+# Spelled differently, but the same and so not here: INT for integer, DATETIME(6) for timestamp, LONGTEXT for text,
+# AUTO_INCREMENT for a sequence, RESTRICT for NO ACTION of a foreign key.
+
+length | agent_credentials.agent_id | VARCHAR(64); part of a key, which needs a limit
+length | agent_credentials.credential_id | VARCHAR(191); part of a key, which needs a limit; the earlier files said TEXT
+length | agent_enrollments.agent_id | VARCHAR(64); part of a key, which needs a limit
+length | agent_enrollments.enrollment_id | VARCHAR(191); part of a key, which needs a limit; the earlier files said TEXT
+length | agent_jobs.ai_run_id | VARCHAR(96); part of a key, which needs a limit
+length | agent_jobs.attempt_id | VARCHAR(96); part of a key, which needs a limit
+length | agent_jobs.created_at | VARCHAR(40); part of a key, which needs a limit
+length | agent_jobs.graph_exec_id | VARCHAR(191); part of a key, which needs a limit
+length | agent_jobs.job_id | VARCHAR(96); part of a key, which needs a limit
+length | agent_jobs.lease_expires_at | VARCHAR(40); part of a key, which needs a limit
+length | agent_jobs.requested_by_user_id | VARCHAR(191); part of a key, which needs a limit
+length | agent_jobs.status | VARCHAR(16); part of a key, which needs a limit
+length | agent_jobs.target_agent_id | VARCHAR(96); part of a key, which needs a limit
+length | agents.agent_id | VARCHAR(64); part of a key, which needs a limit
+length | agents.owner_user_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_runs.created_by | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_runs.evaluation_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_runs.project_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_runs.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_scores.criterion_key | VARCHAR(64); part of a key, which needs a limit
+length | ai_evaluation_scores.evaluation_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_sets.created_by | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluation_sets.set_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluations.created_at | VARCHAR(64); part of a key, which needs a limit
+length | ai_evaluations.created_by | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluations.evaluation_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluations.evaluation_set_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_evaluations.target_provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_member_roles.ai_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_member_roles.member_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_member_roles.role_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_members.ai_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_members.member_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_members.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_role_profiles.ai_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_roles.ai_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_roles.role_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_runtime_bindings.ai_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_group_runtime_bindings.slot | VARCHAR(32); part of a key, which needs a limit
+length | ai_groups.ai_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_groups.default_key | VARCHAR(191); part of a key, which needs a limit
+length | ai_groups.owner_key | VARCHAR(255); part of a key, which needs a limit
+length | ai_groups.updated_at | VARCHAR(64); part of a key, which needs a limit
+length | ai_invoke_document_review_loops.doc_ref | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_document_review_loops.group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_document_review_loops.reviewer_provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_document_review_loops.rework_provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_document_review_loops.run_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_paused_chains.continuation_base_provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_paused_chains.continuation_work_executor_provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_paused_chains.doc_ref | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_paused_chains.group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_paused_chains.paused_by | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.finished_at | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.graph_exec_id | VARCHAR(64); part of a key, which needs a limit
+length | ai_invoke_runs.group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.issued_to | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.project_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.run_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_invoke_runs.started_at | VARCHAR(191); part of a key, which needs a limit
+length | ai_provider_doctype_map.doc_type | VARCHAR(191); part of a key, which needs a limit
+length | ai_provider_doctype_map.project_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_provider_doctype_map.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_providers.name | VARCHAR(512); part of a key, which needs a limit; the earlier files said TEXT
+length | ai_providers.owner_scope | VARCHAR(10); part of a key, which needs a limit
+length | ai_providers.owner_user_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_providers.project_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_providers.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_providers.target_agent_id | VARCHAR(64); part of a key, which needs a limit
+length | ai_remote_recovery_holds.run_id | VARCHAR(96); part of a key, which needs a limit
+length | ai_role_invocation_outputs.ai_run_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_role_invocation_outputs.inv_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_role_invocations.ai_run_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_role_invocations.graph_exec_id | VARCHAR(64); part of a key, which needs a limit
+length | ai_role_invocations.inv_id | VARCHAR(255); part of a key, which needs a limit
+length | ai_role_invocations.target_group_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_role_invocations.target_node_key | VARCHAR(200); part of a key, which needs a limit
+length | ai_role_setup_requests.request_id | VARCHAR(64); part of a key, which needs a limit
+length | ai_role_setup_requests.user_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_run_source_changes.created_at | VARCHAR(64); part of a key, which needs a limit
+length | ai_run_source_changes.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | ai_run_source_changes.run_id | VARCHAR(191); part of a key, which needs a limit
+length | answers.author_id | VARCHAR(191); part of a key, which needs a limit
+length | answers.created_at | VARCHAR(191); part of a key, which needs a limit
+length | attachment_upload_requests.backup_expires_at | VARCHAR(40); part of a key, which needs a limit
+length | attachment_upload_requests.created_at | VARCHAR(40); part of a key, which needs a limit
+length | attachment_upload_requests.expires_at | VARCHAR(40); part of a key, which needs a limit
+length | attachment_upload_requests.graph_run_id | VARCHAR(64); part of a key, which needs a limit
+length | attachment_upload_requests.group_id | VARCHAR(191); part of a key, which needs a limit
+length | attachment_upload_requests.project_id | VARCHAR(191); part of a key, which needs a limit
+length | attachment_upload_requests.request_id | VARCHAR(64); part of a key, which needs a limit
+length | attachment_upload_requests.source_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | attachment_upload_requests.status | VARCHAR(16); part of a key, which needs a limit
+length | attachment_upload_requests.target_flow_id | VARCHAR(191); part of a key, which needs a limit
+length | attachment_upload_requests.target_node_key | VARCHAR(191); part of a key, which needs a limit
+length | attachments.content_sha256 | VARCHAR(64); part of a key, which needs a limit
+length | attachments.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | attachments.file_path | VARCHAR(512); part of a key, which needs a limit
+length | attachments.filename | VARCHAR(255); part of a key, which needs a limit
+length | attachments.uploaded_by | VARCHAR(191); part of a key, which needs a limit
+length | auth_sessions.session_id | VARCHAR(191); part of a key, which needs a limit
+length | auth_sessions.user_id | VARCHAR(191); part of a key, which needs a limit
+length | backup_codes.user_id | VARCHAR(191); part of a key, which needs a limit
+length | card_run_default_apply_flows.flow_id | VARCHAR(191); part of a key, which needs a limit
+length | card_run_default_apply_flows.request_id | VARCHAR(64); part of a key, which needs a limit
+length | card_run_default_apply_flows.user_id | VARCHAR(191); part of a key, which needs a limit
+length | card_run_default_apply_requests.request_id | VARCHAR(64); part of a key, which needs a limit
+length | card_run_default_apply_requests.user_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_ai_leases.doc_id | VARCHAR(255); part of a key, which needs a limit
+length | chat_ai_leases.run_id | VARCHAR(255); part of a key, which needs a limit
+length | chat_card_layout_marks.group_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_card_layout_marks.node_key | VARCHAR(200); part of a key, which needs a limit
+length | chat_card_layout_marks.user_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_card_role_audit.audit_id | VARCHAR(64); part of a key, which needs a limit
+length | chat_card_role_audit.created_at | VARCHAR(40); part of a key, which needs a limit
+length | chat_card_role_audit.group_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_card_role_audit.node_key | VARCHAR(200); part of a key, which needs a limit
+length | chat_card_setting_audit.audit_id | VARCHAR(64); part of a key, which needs a limit
+length | chat_card_setting_audit.created_at | VARCHAR(40); part of a key, which needs a limit
+length | chat_card_setting_audit.group_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_card_setting_audit.node_key | VARCHAR(200); part of a key, which needs a limit
+length | chat_command_requests.ai_run_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_command_requests.created_at | VARCHAR(64); part of a key, which needs a limit
+length | chat_command_requests.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_command_requests.request_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_command_requests.status | VARCHAR(64); part of a key, which needs a limit
+length | chat_placed_cards.chat_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_placed_cards.group_id | VARCHAR(191); part of a key, which needs a limit
+length | chat_placed_cards.node_key | VARCHAR(200); part of a key, which needs a limit
+length | chat_run_observations.run_id | VARCHAR(255); part of a key, which needs a limit
+length | command_queue_lock.lock_id | VARCHAR(64); part of a key, which needs a limit
+length | command_runs.cmd_line | VARCHAR(16); part of a key, which needs a limit
+length | command_runs.finished_at | VARCHAR(40); part of a key, which needs a limit
+length | command_runs.host_node_key | VARCHAR(191); part of a key, which needs a limit
+length | command_runs.queue_order | VARCHAR(40); part of a key, which needs a limit
+length | command_runs.run_id | VARCHAR(64); part of a key, which needs a limit
+length | command_runs.status | VARCHAR(16); part of a key, which needs a limit
+length | commands.command_id | VARCHAR(191); part of a key, which needs a limit
+length | commands.kind | VARCHAR(191); part of a key, which needs a limit
+length | commands.name | VARCHAR(191); part of a key, which needs a limit
+length | commit_reflections.commit_sha | VARCHAR(64); part of a key, which needs a limit
+length | commit_reflections.group_id | VARCHAR(191); part of a key, which needs a limit
+length | commit_reflections.node_key | VARCHAR(191); part of a key, which needs a limit
+length | conversation_backward_page_audit.created_at | VARCHAR(191); part of a key, which needs a limit
+length | conversation_backward_page_audit.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | conversation_docs.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | conversation_docs.migration_state | VARCHAR(191); part of a key, which needs a limit
+length | conversation_participants.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | conversation_participants.participant_key | VARCHAR(191); part of a key, which needs a limit
+length | conversation_turns.created_at | VARCHAR(191); part of a key, which needs a limit
+length | conversation_turns.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | conversation_turns.idempotency_hash | VARCHAR(191); part of a key, which needs a limit
+length | conversation_turns.participant_key | VARCHAR(191); part of a key, which needs a limit
+length | conversation_turns.source_run_id | VARCHAR(191); part of a key, which needs a limit
+length | document_mention_copies.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | document_mention_copies.user_id | VARCHAR(191); part of a key, which needs a limit
+length | document_review_round_claims.doc_id | VARCHAR(255); part of a key, which needs a limit
+length | document_review_round_claims.review_run_id | VARCHAR(96); part of a key, which needs a limit
+length | document_reviews.created_at | VARCHAR(191); part of a key, which needs a limit
+length | document_reviews.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | document_reviews.review_run_id | VARCHAR(191); part of a key, which needs a limit
+length | document_revisions.created_at | VARCHAR(191); part of a key, which needs a limit
+length | document_revisions.created_by | VARCHAR(191); part of a key, which needs a limit
+length | document_revisions.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | document_type_descriptions.locale | VARCHAR(191); part of a key, which needs a limit
+length | document_type_names.locale | VARCHAR(191); part of a key, which needs a limit
+length | document_type_template_contents.locale | VARCHAR(191); part of a key, which needs a limit
+length | document_type_template_contents.updated_by | VARCHAR(191); part of a key, which needs a limit
+length | document_type_templates.project_id | VARCHAR(191); part of a key, which needs a limit
+length | document_type_templates.type_code | VARCHAR(191); part of a key, which needs a limit
+length | document_type_templates.uploaded_by | VARCHAR(191); part of a key, which needs a limit
+length | document_types.project_id | VARCHAR(191); part of a key, which needs a limit
+length | document_types.series | VARCHAR(191); part of a key, which needs a limit
+length | document_types.type_code | VARCHAR(191); part of a key, which needs a limit
+length | documents.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | documents.group_id | VARCHAR(191); part of a key, which needs a limit
+length | documents.module | VARCHAR(64); part of a key, which needs a limit
+length | documents.owner_id | VARCHAR(191); part of a key, which needs a limit
+length | documents.project_id | VARCHAR(191); part of a key, which needs a limit
+length | documents.status | VARCHAR(64); part of a key, which needs a limit
+length | documents.sub_group_id | VARCHAR(191); part of a key, which needs a limit
+length | documents.target_id | VARCHAR(191); part of a key, which needs a limit
+length | documents.type_code | VARCHAR(191); part of a key, which needs a limit
+length | documents.updated_at | VARCHAR(191); part of a key, which needs a limit
+length | engine_recipes.engine | VARCHAR(191); part of a key, which needs a limit
+length | engine_recipes.status | VARCHAR(16); part of a key, which needs a limit
+length | env_variables.kind | VARCHAR(191); part of a key, which needs a limit
+length | env_variables.name | VARCHAR(191); part of a key, which needs a limit
+length | env_variables.var_id | VARCHAR(191); part of a key, which needs a limit
+length | events.actor_user_id | VARCHAR(191); part of a key, which needs a limit
+length | events.created_at | VARCHAR(191); part of a key, which needs a limit
+length | events.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | events.event_type | VARCHAR(191); part of a key, which needs a limit
+length | events.related_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | evidence_delete_bulk_runs.block_id | VARCHAR(64); part of a key, which needs a limit
+length | evidence_delete_bulk_runs.bulk_id | VARCHAR(64); part of a key, which needs a limit
+length | evidence_delete_bulk_runs.group_id | VARCHAR(191); part of a key, which needs a limit
+length | evidence_delete_bulk_runs.source_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | evidence_delete_claims.owner | VARCHAR(64); part of a key, which needs a limit
+length | evidence_delete_claims.request_id | VARCHAR(64); part of a key, which needs a limit
+length | evidence_delete_requests.created_at | VARCHAR(40); part of a key, which needs a limit
+length | evidence_delete_requests.expires_at | VARCHAR(40); part of a key, which needs a limit
+length | evidence_delete_requests.group_id | VARCHAR(191); part of a key, which needs a limit
+length | evidence_delete_requests.pending_slot | VARCHAR(64); part of a key, which needs a limit
+length | evidence_delete_requests.project_id | VARCHAR(191); part of a key, which needs a limit
+length | evidence_delete_requests.request_id | VARCHAR(64); part of a key, which needs a limit
+length | evidence_delete_requests.source_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | evidence_delete_requests.status | VARCHAR(16); part of a key, which needs a limit
+length | evidence_delete_requests.ts_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | gate_archive_checkpoints.archive_id | VARCHAR(64); part of a key, which needs a limit
+length | gate_archive_checkpoints.decision_id | VARCHAR(40); part of a key, which needs a limit
+length | gate_archive_checkpoints.group_id | VARCHAR(191); part of a key, which needs a limit
+length | gate_archive_checkpoints.preserved_at | VARCHAR(40); part of a key, which needs a limit
+length | gate_archive_checkpoints.ref_name | VARCHAR(255); part of a key, which needs a limit
+length | gate_cleanup_records.cleanup_id | VARCHAR(64); part of a key, which needs a limit
+length | gate_cleanup_records.created_at | VARCHAR(40); part of a key, which needs a limit
+length | gate_cleanup_records.group_id | VARCHAR(191); part of a key, which needs a limit
+length | gate_data_migrations.name | VARCHAR(100); part of a key, which needs a limit
+length | gate_decision_effects.decision_id | VARCHAR(40); part of a key, which needs a limit
+length | gate_decision_effects.phase | VARCHAR(40); part of a key, which needs a limit
+length | gate_decision_requests.action | VARCHAR(16); part of a key, which needs a limit
+length | gate_decision_requests.actor_user_id | VARCHAR(191); part of a key, which needs a limit
+length | gate_decision_requests.created_at | VARCHAR(40); part of a key, which needs a limit
+length | gate_decision_requests.decision_id | VARCHAR(40); part of a key, which needs a limit
+length | gate_decision_requests.request_id | VARCHAR(128); part of a key, which needs a limit
+length | gate_decisions.accepted_at | VARCHAR(40); part of a key, which needs a limit
+length | gate_decisions.actor_user_id | VARCHAR(191); part of a key, which needs a limit
+length | gate_decisions.decision_id | VARCHAR(40); part of a key, which needs a limit
+length | gate_decisions.group_id | VARCHAR(191); part of a key, which needs a limit
+length | gate_decisions.node_key | VARCHAR(200); part of a key, which needs a limit
+length | gate_decisions.request_id | VARCHAR(128); part of a key, which needs a limit
+length | gate_decisions.run_id | VARCHAR(64); part of a key, which needs a limit
+length | gate_decisions.status | VARCHAR(24); part of a key, which needs a limit
+length | gate_decisions.valid_attempt_key | VARCHAR(64); part of a key, which needs a limit
+length | git_merge_session.group_id | VARCHAR(191); part of a key, which needs a limit
+length | git_merge_session.project_id | VARCHAR(191); part of a key, which needs a limit
+length | git_merge_session.status | VARCHAR(10); part of a key, which needs a limit
+length | git_merge_session_file.path | VARCHAR(191); part of a key, which needs a limit
+length | git_project_lock.project_id | VARCHAR(191); part of a key, which needs a limit
+length | git_resolution_checkpoint.checkpoint_id | VARCHAR(64); part of a key, which needs a limit
+length | git_resolution_checkpoint.group_id | VARCHAR(191); part of a key, which needs a limit
+length | git_resolution_checkpoint.project_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_assignments.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_attempt_report_baselines.attempt_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_attempt_report_baselines.node_key | VARCHAR(191); part of a key, which needs a limit
+length | graph_attempt_report_baselines.recorded_at | VARCHAR(40); part of a key, which needs a limit
+length | graph_attempt_report_baselines.run_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_attempt_runs.ai_run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_attempt_runs.assignment_stage | VARCHAR(24); part of a key, which needs a limit
+length | graph_attempt_runs.attempt_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_attempt_runs.exec_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_attempt_runs.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_attempt_runs.status | VARCHAR(32); part of a key, which needs a limit
+length | graph_card_completion_meta.meta_key | VARCHAR(64); part of a key, which needs a limit
+length | graph_card_completions.attempt_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_completions.completion_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_completions.node_key | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_completions.result_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_completions.run_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_completions.status | VARCHAR(16); part of a key, which needs a limit
+length | graph_card_counters.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_numbers.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_card_numbers.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_document_decision_requests.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_document_decision_requests.node_key | VARCHAR(191); part of a key, which needs a limit
+length | graph_document_decision_requests.request_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_document_decision_requests.request_key | VARCHAR(128); part of a key, which needs a limit
+length | graph_document_decisions.decision_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_document_decisions.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_document_decisions.node_key | VARCHAR(191); part of a key, which needs a limit
+length | graph_document_decisions.slot | VARCHAR(32); part of a key, which needs a limit
+length | graph_draft_edges.edge_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_draft_edges.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_draft_nodes.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_draft_nodes.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_drafts.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_flow_guards.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_identity_records.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_identity_rows.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_identity_rows.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_layout_undo.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_layout_undo.undo_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_line_edge_order.edge_id | VARCHAR(200); part of a key, which needs a limit
+length | graph_line_edge_order.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_line_mainlines.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_line_mainlines.source_node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_line_pins.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_line_pins.head_node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_attempts.active_node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_attempts.attempt_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_node_attempts.created_at | VARCHAR(40); part of a key, which needs a limit
+length | graph_node_attempts.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_attempts.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_node_command_runs.command_run_id | VARCHAR(80); part of a key, which needs a limit
+length | graph_node_command_runs.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_command_runs.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_command_runs.status | VARCHAR(16); part of a key, which needs a limit
+length | graph_node_commands.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_commands.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_documents.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_documents.doc_type | VARCHAR(16); part of a key, which needs a limit
+length | graph_node_documents.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_documents.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_documents.slot | VARCHAR(32); part of a key, which needs a limit
+length | graph_node_memos.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_memos.memo_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_node_memos.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_positions.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_positions.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_role_init.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_role_init.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_role_slots.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_role_slots.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_role_slots.role | VARCHAR(16); part of a key, which needs a limit
+length | graph_node_runs.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_runs.result_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_runs.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_node_settings.field | VARCHAR(64); part of a key, which needs a limit
+length | graph_node_settings.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_settings.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_settings_version.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_settings_version.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_node_title_states.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_node_title_states.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_propagations.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_propagations.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_propagations.status | VARCHAR(32); part of a key, which needs a limit
+length | graph_recovery_inputs.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_recovery_inputs.owner_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_recovery_requests.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_recovery_requests.request_id | VARCHAR(128); part of a key, which needs a limit
+length | graph_retired_node_keys.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_retired_node_keys.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_revision_edges.edge_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_revision_edges.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_revision_edges.source_node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_revision_edges.target_node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_revision_nodes.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_revision_nodes.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_revisions.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_root_bindings.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_root_bindings.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_run_command_requests.command_request_id | VARCHAR(36); part of a key, which needs a limit
+length | graph_run_command_requests.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_run_events.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_run_policy_entries.impl_version | VARCHAR(64); part of a key, which needs a limit
+length | graph_run_policy_entries.policy_key | VARCHAR(32); part of a key, which needs a limit
+length | graph_run_policy_entries.policy_value | VARCHAR(64); part of a key, which needs a limit
+length | graph_run_policy_entries.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_run_token_map.attempt_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_run_token_map.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_run_token_map.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_run_token_map.token_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_runs.active_group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_runs.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_runs.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_runs.started_at | VARCHAR(40); part of a key, which needs a limit
+length | graph_stage_assignments.attempt_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_stage_assignments.intent_exec_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_stage_assignments.node_key | VARCHAR(200); part of a key, which needs a limit
+length | graph_stage_assignments.run_id | VARCHAR(64); part of a key, which needs a limit
+length | graph_stage_assignments.stage | VARCHAR(24); part of a key, which needs a limit
+length | graph_viewports.group_id | VARCHAR(191); part of a key, which needs a limit
+length | graph_viewports.user_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_lease_events.created_at | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_lease_events.event_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_lease_events.event_type | VARCHAR(64); part of a key, which needs a limit
+length | group_ai_lease_events.group_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_lease_events.run_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_lease_events.token_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_leases.expires_at | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_leases.group_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_leases.project_id | VARCHAR(191); part of a key, which needs a limit
+length | group_ai_leases.run_id | VARCHAR(191); part of a key, which needs a limit
+length | group_events.group_id | VARCHAR(191); part of a key, which needs a limit
+length | group_git_state.group_id | VARCHAR(191); part of a key, which needs a limit
+length | group_git_state.project_id | VARCHAR(191); part of a key, which needs a limit
+length | group_git_state.status | VARCHAR(20); part of a key, which needs a limit
+length | group_work_base_sync_log.created_at | VARCHAR(64); part of a key, which needs a limit
+length | group_work_base_sync_log.group_id | VARCHAR(191); part of a key, which needs a limit
+length | group_work_base_sync_log.log_id | VARCHAR(191); part of a key, which needs a limit
+length | groups.deleted_at | VARCHAR(191); part of a key, which needs a limit
+length | groups.group_id | VARCHAR(191); part of a key, which needs a limit
+length | groups.module | VARCHAR(191); part of a key, which needs a limit
+length | groups.parent_id | VARCHAR(191); part of a key, which needs a limit
+length | groups.project_id | VARCHAR(191); part of a key, which needs a limit
+length | groups.status | VARCHAR(191); part of a key, which needs a limit
+length | id_counter.group_seq | VARCHAR(64); part of a key, which needs a limit
+length | id_counter.module | VARCHAR(64); part of a key, which needs a limit
+length | id_counter.project_id | VARCHAR(64); part of a key, which needs a limit
+length | id_counter.series | VARCHAR(64); part of a key, which needs a limit
+length | id_counter.sub_group_seq | VARCHAR(64); part of a key, which needs a limit
+length | id_counter.type_code | VARCHAR(64); part of a key, which needs a limit
+length | legacy_admission_gate.legacy_holder | VARCHAR(191); part of a key, which needs a limit
+length | legacy_admission_gate.project_id | VARCHAR(191); part of a key, which needs a limit
+length | notification_seen.project_id | VARCHAR(191); part of a key, which needs a limit
+length | notification_seen.user_id | VARCHAR(191); part of a key, which needs a limit
+length | numbering_jobs.project_id | VARCHAR(191); part of a key, which needs a limit
+length | numbering_jobs.requested_by | VARCHAR(191); part of a key, which needs a limit
+length | numbering_jobs.status | VARCHAR(191); part of a key, which needs a limit
+length | operation_job.group_id | VARCHAR(191); part of a key, which needs a limit
+length | operation_job.project_id | VARCHAR(191); part of a key, which needs a limit
+length | permissions.permission_id | VARCHAR(191); part of a key, which needs a limit
+length | permissions.permission_name | VARCHAR(191); part of a key, which needs a limit
+length | permissions_legacy_0090.permission_id | VARCHAR(191); part of a key, which needs a limit
+length | project_ai_leases.expires_at | VARCHAR(64); part of a key, which needs a limit
+length | project_ai_leases.project_id | VARCHAR(255); part of a key, which needs a limit
+length | project_ai_leases.run_id | VARCHAR(255); part of a key, which needs a limit
+length | project_attachment_request_settings.project_id | VARCHAR(191); part of a key, which needs a limit
+length | project_git_config.project_id | VARCHAR(191); part of a key, which needs a limit
+length | project_messages.doc_type | VARCHAR(191); part of a key, which needs a limit
+length | project_messages.project | VARCHAR(191); part of a key, which needs a limit
+length | project_modules.module_id | VARCHAR(191); part of a key, which needs a limit
+length | project_modules.name | VARCHAR(191); part of a key, which needs a limit
+length | project_modules.project_id | VARCHAR(191); part of a key, which needs a limit
+length | project_settings.project_id | VARCHAR(191); part of a key, which needs a limit
+length | project_test_commands.command | VARCHAR(500); part of a key, which needs a limit
+length | project_test_commands.project | VARCHAR(191); part of a key, which needs a limit
+length | project_test_commands.status | VARCHAR(16); part of a key, which needs a limit
+length | projects.project_id | VARCHAR(191); part of a key, which needs a limit
+length | projects.project_name | VARCHAR(191); part of a key, which needs a limit
+length | projects.workspace_id | VARCHAR(191); part of a key, which needs a limit
+length | question_items.responder_run_id | VARCHAR(191); part of a key, which needs a limit
+length | question_loop_waits.group_id | VARCHAR(191); part of a key, which needs a limit
+length | question_loop_waits.loop_run_id | VARCHAR(64); part of a key, which needs a limit
+length | question_loop_waits.resume_exec_id | VARCHAR(64); part of a key, which needs a limit
+length | question_loop_waits.status | VARCHAR(16); part of a key, which needs a limit
+length | questions.created_at | VARCHAR(191); part of a key, which needs a limit
+length | questions.created_by | VARCHAR(191); part of a key, which needs a limit
+length | questions.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | questions.pm_id | VARCHAR(191); part of a key, which needs a limit
+length | questions.project_id | VARCHAR(191); part of a key, which needs a limit
+length | questions.q_id | VARCHAR(191); part of a key, which needs a limit
+length | questions.status | VARCHAR(191); part of a key, which needs a limit
+length | rbac_migrations.migration_id | VARCHAR(191); part of a key, which needs a limit
+length | rbac_state.state_key | VARCHAR(191); part of a key, which needs a limit
+length | refresh_tokens.expires_at | VARCHAR(191); part of a key, which needs a limit
+length | refresh_tokens.jti | VARCHAR(191); part of a key, which needs a limit
+length | refresh_tokens.replaced_by | VARCHAR(191); part of a key, which needs a limit
+length | refresh_tokens.session_id | VARCHAR(191); part of a key, which needs a limit
+length | refresh_tokens.user_id | VARCHAR(191); part of a key, which needs a limit
+length | register_context_failures.axis_first_mismatch | VARCHAR(16); part of a key, which needs a limit
+length | register_context_failures.boundary | VARCHAR(32); part of a key, which needs a limit
+length | register_context_failures.correlation_id | VARCHAR(191); part of a key, which needs a limit
+length | register_context_failures.recorded_at | VARCHAR(64); part of a key, which needs a limit
+length | register_context_failures.run_id | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_grant.grant_id | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_grant.token_hash | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_grant_scope.grant_id | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_grant_scope.scope | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_op_log.grant_id | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_op_log.occurred_at | VARCHAR(191); part of a key, which needs a limit
+length | remote_tool_op_log.result | VARCHAR(191); part of a key, which needs a limit
+length | resource_lock.group_id | VARCHAR(191); part of a key, which needs a limit
+length | resource_lock.project_id | VARCHAR(191); part of a key, which needs a limit
+length | review_count_exclusions.doc_ref | VARCHAR(191); part of a key, which needs a limit
+length | review_dry_run_receipts.doc_id | VARCHAR(255); part of a key, which needs a limit
+length | review_dry_run_receipts.expires_at | VARCHAR(64); part of a key, which needs a limit
+length | review_dry_run_receipts.group_id | VARCHAR(255); part of a key, which needs a limit
+length | review_dry_run_receipts.project_id | VARCHAR(255); part of a key, which needs a limit
+length | review_dry_run_receipts.receipt_id | VARCHAR(96); part of a key, which needs a limit
+length | review_dry_run_receipts.token_id | VARCHAR(255); part of a key, which needs a limit
+length | role_permissions.permission_id | VARCHAR(191); part of a key, which needs a limit
+length | role_permissions.role_id | VARCHAR(191); part of a key, which needs a limit
+length | role_permissions_legacy_0090.permission_id | VARCHAR(191); part of a key, which needs a limit
+length | role_permissions_legacy_0090.role_id | VARCHAR(191); part of a key, which needs a limit
+length | roles.role_id | VARCHAR(191); part of a key, which needs a limit
+length | roles.role_name | VARCHAR(191); part of a key, which needs a limit
+length | server_logs.fingerprint | VARCHAR(64); part of a key, which needs a limit
+length | server_logs.first_seen_at | VARCHAR(40); part of a key, which needs a limit
+length | server_logs.last_seen_at | VARCHAR(40); part of a key, which needs a limit
+length | server_logs.level | VARCHAR(16); part of a key, which needs a limit
+length | snapshot_requests.chain_id | VARCHAR(191); part of a key, which needs a limit
+length | snapshot_requests.group_id | VARCHAR(191); part of a key, which needs a limit
+length | snapshot_requests.project_id | VARCHAR(191); part of a key, which needs a limit
+length | snapshot_requests.requested_at | VARCHAR(40); part of a key, which needs a limit
+length | snapshot_requests.run_id | VARCHAR(191); part of a key, which needs a limit
+length | snapshot_requests.snapshot_id | VARCHAR(64); part of a key, which needs a limit
+length | snapshot_requests.status | VARCHAR(32); part of a key, which needs a limit
+length | snapshot_usages.document_id | VARCHAR(191); part of a key, which needs a limit
+length | snapshot_usages.run_id | VARCHAR(191); part of a key, which needs a limit
+length | snapshot_usages.snapshot_id | VARCHAR(64); part of a key, which needs a limit
+length | snapshot_usages.usage_id | VARCHAR(64); part of a key, which needs a limit
+length | snapshot_usages.used_at | VARCHAR(40); part of a key, which needs a limit
+length | sub_groups.group_id | VARCHAR(191); part of a key, which needs a limit
+length | sub_groups.sub_group_id | VARCHAR(191); part of a key, which needs a limit
+length | system_paths.dir | VARCHAR(512); part of a key, which needs a limit
+length | system_paths.path_id | VARCHAR(191); part of a key, which needs a limit
+length | system_settings.setting_key | VARCHAR(191); part of a key, which needs a limit
+length | system_settings.updated_by | VARCHAR(191); part of a key, which needs a limit
+length | team_members.added_by | VARCHAR(191); part of a key, which needs a limit
+length | team_members.team_id | VARCHAR(191); part of a key, which needs a limit
+length | team_members.user_id | VARCHAR(191); part of a key, which needs a limit
+length | team_project_roles.granted_by | VARCHAR(191); part of a key, which needs a limit
+length | team_project_roles.project_id | VARCHAR(191); part of a key, which needs a limit
+length | team_project_roles.role_id | VARCHAR(191); part of a key, which needs a limit
+length | team_project_roles.team_id | VARCHAR(191); part of a key, which needs a limit
+length | teams.created_by | VARCHAR(191); part of a key, which needs a limit
+length | teams.name | VARCHAR(191); part of a key, which needs a limit
+length | teams.team_id | VARCHAR(191); part of a key, which needs a limit
+length | test_case_evidence.case_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_evidence.content_sha256 | VARCHAR(64); part of a key, which needs a limit
+length | test_case_evidence.evidence_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_evidence.exec_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_evidence.link_state | VARCHAR(16); part of a key, which needs a limit
+length | test_case_evidence.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_remarks.scenario_case_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_remarks.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_reviews.case_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_reviews.created_at | VARCHAR(40); part of a key, which needs a limit
+length | test_case_reviews.exec_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_reviews.review_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_reviews.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_runs.case_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_runs.engine_job_id | VARCHAR(191); part of a key, which needs a limit
+length | test_case_runs.exec_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_runs.idempotency_key | VARCHAR(191); part of a key, which needs a limit
+length | test_case_runs.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_case_runs.started_at | VARCHAR(40); part of a key, which needs a limit
+length | test_case_versions.case_id | VARCHAR(64); part of a key, which needs a limit
+length | test_cases.case_id | VARCHAR(64); part of a key, which needs a limit
+length | test_cases.case_label | VARCHAR(191); part of a key, which needs a limit
+length | test_cases.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_run_cases.case_no | VARCHAR(191); part of a key, which needs a limit
+length | test_run_cases.run_id | VARCHAR(191); part of a key, which needs a limit
+length | test_runs.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | test_runs.run_id | VARCHAR(191); part of a key, which needs a limit
+length | test_runs.tsr_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | test_scenario_approvals.approved_at | VARCHAR(40); part of a key, which needs a limit
+length | test_scenario_approvals.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_scenario_approvals.snapshot_id | VARCHAR(64); part of a key, which needs a limit
+length | test_scenario_requests.idempotency_key | VARCHAR(191); part of a key, which needs a limit
+length | test_scenario_requests.operation | VARCHAR(16); part of a key, which needs a limit
+length | test_scenario_requests.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | test_scenarios.anchor_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | test_scenarios.flow_id | VARCHAR(191); part of a key, which needs a limit
+length | test_scenarios.node_key | VARCHAR(191); part of a key, which needs a limit
+length | test_scenarios.scenario_id | VARCHAR(64); part of a key, which needs a limit
+length | token_blacklist.expires_at | VARCHAR(191); part of a key, which needs a limit
+length | token_blacklist.jti | VARCHAR(191); part of a key, which needs a limit
+length | token_blacklist.user_id | VARCHAR(191); part of a key, which needs a limit
+length | tokens.expires_at | VARCHAR(191); part of a key, which needs a limit
+length | tokens.group_id | VARCHAR(191); part of a key, which needs a limit
+length | tokens.hash | VARCHAR(191); part of a key, which needs a limit
+length | tokens.issued_to | VARCHAR(191); part of a key, which needs a limit
+length | tokens.project | VARCHAR(191); part of a key, which needs a limit
+length | tokens.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | tokens.token_id | VARCHAR(191); part of a key, which needs a limit
+length | tr2_approval_attempts.heartbeat_at | VARCHAR(64); part of a key, which needs a limit
+length | tr_commit_ledger.attempt_id | VARCHAR(64); part of a key, which needs a limit
+length | tr_commit_ledger.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_commit_ledger.group_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_history_recovery.group_id | VARCHAR(255); part of a key, which needs a limit
+length | tr_history_recovery.phase | VARCHAR(32); part of a key, which needs a limit
+length | tr_history_recovery.recovery_id | VARCHAR(64); part of a key, which needs a limit
+length | tr_self_check_anchor_tokens.anchor_id | VARCHAR(64); part of a key, which needs a limit
+length | tr_self_check_anchor_tokens.token_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_anchors.anchor_id | VARCHAR(64); part of a key, which needs a limit
+length | tr_self_check_anchors.group_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_anchors.project_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_anchors.tr_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_owner_scopes.ai_run_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_owner_scopes.hop_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_owner_scopes.owner_token_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_owner_scopes.provider_attempt_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_owner_scopes.scope_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.created_at | VARCHAR(40); part of a key, which needs a limit
+length | tr_self_check_runs.finished_at | VARCHAR(40); part of a key, which needs a limit
+length | tr_self_check_runs.group_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.owner_token_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.project_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.queue_key | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.queue_order | VARCHAR(40); part of a key, which needs a limit
+length | tr_self_check_runs.recovery_state | VARCHAR(32); part of a key, which needs a limit
+length | tr_self_check_runs.requested_by | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.self_check_run_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.status | VARCHAR(32); part of a key, which needs a limit
+length | tr_self_check_runs.tr_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | tr_self_check_runs.verify_stage_key | VARCHAR(64); part of a key, which needs a limit
+length | tv_scenarios.tv_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ai_defaults.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ai_defaults.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ai_order.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ai_order.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ai_preferences.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ai_role_defaults.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_canvas_width.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_card_layout.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_card_run_defaults.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_command_policy.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_execution_limits.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_flow_provider.group_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_flow_provider.project_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_flow_provider.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_flow_provider.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_settings.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_source_access.group_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_source_access.one_shot_token_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_source_access.project_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_source_access.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_source_access_legacy_177.one_shot_token_id | VARCHAR(191); part of a key, which needs a limit
+length | user_chat_source_access_legacy_177.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_conversation_settings.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | user_conversation_settings.provider_id | VARCHAR(191); part of a key, which needs a limit
+length | user_conversation_settings.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_designer_font_scale.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_designer_layout.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_designer_theme.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_designer_view.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_policy_sections.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_project_roles.granted_by | VARCHAR(191); part of a key, which needs a limit
+length | user_project_roles.project_id | VARCHAR(191); part of a key, which needs a limit
+length | user_project_roles.role_id | VARCHAR(191); part of a key, which needs a limit
+length | user_project_roles.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_project_roles_legacy_0090.project_id | VARCHAR(191); part of a key, which needs a limit
+length | user_project_roles_legacy_0090.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_question_policies.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_quick_messages.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_ui_settings.user_id | VARCHAR(191); part of a key, which needs a limit
+length | user_voice_settings.user_id | VARCHAR(191); part of a key, which needs a limit
+length | users.email | VARCHAR(191); part of a key, which needs a limit
+length | users.user_id | VARCHAR(191); part of a key, which needs a limit
+length | users.username | VARCHAR(191); part of a key, which needs a limit
+length | workflow_events.actor_user_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_events.created_at | VARCHAR(191); part of a key, which needs a limit
+length | workflow_events.event_type | VARCHAR(191); part of a key, which needs a limit
+length | workflow_events.group_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_events.project_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_item_results.status | VARCHAR(191); part of a key, which needs a limit
+length | workflow_return_point_docs.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_return_points.group_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_sequence_items.result_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_sequence_items.source_doc_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_sequences.doc_id | VARCHAR(191); part of a key, which needs a limit
+length | workflow_sequences.head_advanced_at | VARCHAR(191); part of a key, which needs a limit
+length | workspace_ai_allowlist.decided_by | VARCHAR(191); part of a key, which needs a limit
+length | workspace_ai_allowlist.requested_by | VARCHAR(191); part of a key, which needs a limit
+length | workspace_ai_allowlist.resource_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_ai_allowlist.resource_type | VARCHAR(16); part of a key, which needs a limit
+length | workspace_ai_allowlist.workspace_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_members.added_by | VARCHAR(191); part of a key, which needs a limit
+length | workspace_members.user_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_members.workspace_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_project_access.project_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_project_access.updated_by | VARCHAR(191); part of a key, which needs a limit
+length | workspace_project_access.user_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_project_access.workspace_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_role_permissions.permission_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_role_permissions.workspace_role | VARCHAR(16); part of a key, which needs a limit
+length | workspace_teams.added_by | VARCHAR(191); part of a key, which needs a limit
+length | workspace_teams.team_id | VARCHAR(191); part of a key, which needs a limit
+length | workspace_teams.workspace_id | VARCHAR(191); part of a key, which needs a limit
+length | workspaces.created_by | VARCHAR(191); part of a key, which needs a limit
+length | workspaces.name_key | VARCHAR(191); part of a key, which needs a limit
+length | workspaces.workspace_id | VARCHAR(191); part of a key, which needs a limit
+
+type | agent_jobs.cancel_requested | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agent_jobs.duration_seconds | DOUBLE does not take NaN and Infinity
+type | agent_jobs.stderr_truncated | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agent_jobs.stdout_truncated | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agent_jobs.timeout_unlimited | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.configured_ai_api | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.configured_ai_cli | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.configured_storage | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.enabled | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.reported_ai_api | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.reported_ai_cli | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.reported_storage | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | agents.workspace_cleanup_enabled | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | ai_invoke_document_review_loops.starts_with_rework | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | chat_card_layout_marks.sample_gap | DOUBLE does not take NaN and Infinity
+type | chat_card_layout_marks.x | DOUBLE does not take NaN and Infinity
+type | chat_card_layout_marks.y | DOUBLE does not take NaN and Infinity
+type | document_reviews.fallback_used | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | graph_node_positions.x | DOUBLE does not take NaN and Infinity
+type | graph_node_positions.y | DOUBLE does not take NaN and Infinity
+type | graph_viewports.x | DOUBLE does not take NaN and Infinity
+type | graph_viewports.y | DOUBLE does not take NaN and Infinity
+type | graph_viewports.zoom | DOUBLE does not take NaN and Infinity
+type | snapshot_requests.cleanup_failed | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | snapshot_requests.fallback_used | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | snapshot_requests.stale | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | snapshot_usages.current_worktree_claim | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | snapshot_usages.stale_at_use | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | snapshot_usages.success | BOOLEAN is TINYINT(1): other small numbers than 0 and 1 are not refused
+type | user_canvas_width.width | DOUBLE does not take NaN and Infinity
+
+default | backup_codes.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | document_mention_copies.copied_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | document_reviews.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | document_reviews.updated_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | document_revisions.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | engine_recipes.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | engine_recipes.updated_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | notification_seen.last_seen_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | numbering_jobs.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | project_messages.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | project_messages.updated_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | project_test_commands.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | project_test_commands.updated_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+default | workflow_events.created_at | the time in UTC, written with +00; PostgreSQL writes the time zone of the session
+
+column | agent_credentials._g_uq_agent_credentials_active | holds the condition of uq_agent_credentials_active; SELECT * leaves it out
+column | agent_enrollments._g_uq_agent_enrollments_pending | holds the condition of uq_agent_enrollments_pending; SELECT * leaves it out
+column | agent_jobs._g_uq_agent_jobs_active | holds the condition of uq_agent_jobs_active; SELECT * leaves it out
+column | ai_providers._g_ux_ai_providers_system_name | holds the condition of ux_ai_providers_system_name; SELECT * leaves it out
+column | ai_providers._g_ux_ai_providers_user_name | holds the condition of ux_ai_providers_user_name; SELECT * leaves it out
+column | document_type_templates._g_uq_dtt_global_type | holds the condition of uq_dtt_global_type; SELECT * leaves it out
+column | document_types._g_ux_doc_types_global | holds the condition of ux_doc_types_global; SELECT * leaves it out
+column | git_merge_session._g_uq_git_merge_session_open | holds the condition of uq_git_merge_session_open; SELECT * leaves it out
+column | graph_attempt_runs._g_idx_graph_exec_active | holds the condition of idx_graph_exec_active; SELECT * leaves it out
+column | snapshot_requests._g_uq_snapshot_pending_owner | holds the condition of uq_snapshot_pending_owner; SELECT * leaves it out
+
+index | agent_credentials.uq_agent_credentials_active | no index with a condition: unique over _g_uq_agent_credentials_active, which is NULL for the rows outside the condition
+index | agent_enrollments.uq_agent_enrollments_pending | no index with a condition: unique over _g_uq_agent_enrollments_pending, which is NULL for the rows outside the condition
+index | agent_jobs.uq_agent_jobs_active | no index with a condition: unique over _g_uq_agent_jobs_active, which is NULL for the rows outside the condition
+index | ai_evaluation_runs.ai_evaluation_runs_created_by_fkey | MariaDB adds it for the foreign key
+index | ai_evaluation_sets.ai_evaluation_sets_created_by_fkey | MariaDB adds it for the foreign key
+index | ai_evaluations.ai_evaluations_created_by_fkey | MariaDB adds it for the foreign key
+index | ai_group_member_roles.ai_group_member_roles_role_id_fkey | MariaDB adds it for the foreign key
+index | ai_invoke_document_review_loops.ai_invoke_document_review_loops_reviewer_provider_id_fkey | MariaDB adds it for the foreign key
+index | ai_invoke_document_review_loops.ai_invoke_document_review_loops_rework_provider_id_fkey | MariaDB adds it for the foreign key
+index | ai_invoke_document_review_loops.idx_aidrl_doc_updated | holds the first 191 characters of updated_at
+index | ai_invoke_document_review_loops.idx_aidrl_group_updated | holds the first 191 characters of updated_at
+index | ai_invoke_paused_chains.ai_invoke_paused_chains_continuation_base_provider_id_fkey | MariaDB adds it for the foreign key
+index | ai_invoke_paused_chains.ai_invoke_paused_chains_continuation_work_executor_provide_fkey | MariaDB adds it for the foreign key
+index | ai_invoke_runs.ai_invoke_runs_issued_to_fkey1 | MariaDB adds it for the foreign key
+index | ai_invoke_runs.ai_invoke_runs_provider_id_fkey1 | MariaDB adds it for the foreign key
+index | ai_provider_doctype_map.ai_provider_doctype_map_provider_id_fkey | MariaDB adds it for the foreign key
+index | ai_providers.ai_providers_owner_user_id_fkey | MariaDB adds it for the foreign key
+index | ai_providers.ux_ai_providers_system_name | no index with a condition: unique over _g_ux_ai_providers_system_name, which is NULL for the rows outside the condition
+index | ai_providers.ux_ai_providers_user_name | no index with a condition: unique over _g_ux_ai_providers_user_name, which is NULL for the rows outside the condition
+index | attachments.idx_attachments_doc_uploaded | holds the first 191 characters of uploaded_at
+index | auth_sessions.idx_auth_sessions_user | holds the first 191 characters of revoked_at
+index | document_revisions.document_revisions_created_by_fkey | MariaDB adds it for the foreign key
+index | document_type_template_contents.document_type_template_contents_updated_by_fkey | MariaDB adds it for the foreign key
+index | document_type_templates.document_type_templates__new_uploaded_by_fkey | MariaDB adds it for the foreign key
+index | document_type_templates.uq_dtt_global_type | no index with a condition: unique over _g_uq_dtt_global_type, which is NULL for the rows outside the condition
+index | document_types.ux_doc_types_global | no index with a condition: unique over _g_ux_doc_types_global, which is NULL for the rows outside the condition
+index | document_types.ux_doc_types_project | no index with a condition: covers every row, and NULL never repeats
+index | documents.idx_documents_group_type_review | holds the first 191 characters of doc_review_status
+index | documents.idx_documents_superseded_by | holds the first 191 characters of superseded_by
+index | git_merge_session.git_merge_session_group_id_fkey | MariaDB adds it for the foreign key
+index | git_merge_session.uq_git_merge_session_open | no index with a condition: unique over _g_uq_git_merge_session_open, which is NULL for the rows outside the condition
+index | graph_assignments.graph_assignments_group_id_assigned_revision_no_fkey | MariaDB adds it for the foreign key
+index | graph_attempt_runs.idx_graph_exec_active | no index with a condition: unique over _g_idx_graph_exec_active, which is NULL for the rows outside the condition
+index | graph_propagations.graph_propagations_run_id_node_key_fkey | MariaDB adds it for the foreign key
+index | graph_recovery_inputs.graph_recovery_inputs_group_id_fkey | MariaDB adds it for the foreign key
+index | graph_root_bindings.graph_root_bindings_group_id_bound_at_revision_no_node_key_fkey | MariaDB adds it for the foreign key
+index | graph_runs.graph_runs_group_id_revision_no_fkey | MariaDB adds it for the foreign key
+index | group_git_state.fk_group_git_state_merge | MariaDB adds it for the foreign key
+index | legacy_admission_gate.legacy_admission_gate_legacy_instance_id_fkey | MariaDB adds it for the foreign key
+index | notification_seen.notification_seen_project_id_fkey | MariaDB adds it for the foreign key
+index | numbering_jobs.numbering_jobs_requested_by_fkey | MariaDB adds it for the foreign key
+index | question_items.idx_question_items_unanswered | no index with a condition: covers every row
+index | questions.idx_questions_status | no index with a condition: covers every row
+index | questions.ux_questions_doc | no index with a condition: covers every row, and NULL never repeats
+index | refresh_tokens.refresh_tokens_replaced_by_fkey | MariaDB adds it for the foreign key
+index | review_dry_run_receipts.review_dry_run_receipts_project_id_fkey | MariaDB adds it for the foreign key
+index | snapshot_requests.idx_snapshot_requests_cleanup | holds the first 191 characters of expires_at and cleanup_next_at
+index | snapshot_requests.uq_snapshot_pending_owner | no index with a condition: unique over _g_uq_snapshot_pending_owner, which is NULL for the rows outside the condition
+index | system_settings.system_settings_updated_by_fkey | MariaDB adds it for the foreign key
+index | team_members.team_members_added_by_fkey | MariaDB adds it for the foreign key
+index | team_project_roles.team_project_roles_granted_by_fkey | MariaDB adds it for the foreign key
+index | team_project_roles.team_project_roles_role_id_fkey | MariaDB adds it for the foreign key
+index | teams.teams_created_by_fkey | MariaDB adds it for the foreign key
+index | test_case_evidence.test_case_evidence_scenario_id_fkey | MariaDB adds it for the foreign key
+index | test_runs.idx_test_runs_doc | holds the first 191 characters of created_at
+index | tokens.tokens_provider_id_fkey1 | MariaDB adds it for the foreign key
+index | tr2_approval_attempts.tr2_approval_attempts_ledger_row_id_fkey | MariaDB adds it for the foreign key
+index | tr_self_check_runs.tr_self_check_runs_requested_by_fkey | MariaDB adds it for the foreign key
+index | user_ai_defaults.user_ai_defaults_provider_id_fkey | MariaDB adds it for the foreign key
+index | user_ai_order.user_ai_order_provider_id_fkey | MariaDB adds it for the foreign key
+index | user_chat_flow_provider.user_chat_flow_provider_provider_id_fkey | MariaDB adds it for the foreign key
+index | user_conversation_settings.user_conversation_settings_provider_id_fkey | MariaDB adds it for the foreign key
+index | user_project_roles.user_project_roles_granted_by_fkey | MariaDB adds it for the foreign key
+index | user_project_roles.user_project_roles_project_id_fkey | MariaDB adds it for the foreign key
+index | workflow_events.workflow_events_actor_user_id_fkey | MariaDB adds it for the foreign key
+index | workflow_sequence_items.uq_wfseq_items_result_doc | no index with a condition: covers every row, and NULL never repeats
+index | workflow_sequences.idx_wfseq_head_advanced | no index with a condition: covers every row
+index | workspace_ai_allowlist.workspace_ai_allowlist_decided_by_fkey | MariaDB adds it for the foreign key
+index | workspace_ai_allowlist.workspace_ai_allowlist_requested_by_fkey | MariaDB adds it for the foreign key
+index | workspace_members.workspace_members_added_by_fkey | MariaDB adds it for the foreign key
+index | workspace_project_access.workspace_project_access_updated_by_fkey | MariaDB adds it for the foreign key
+index | workspace_project_access.workspace_project_access_user_id_fkey | MariaDB adds it for the foreign key
+index | workspace_role_permissions.workspace_role_permissions_permission_id_fkey | MariaDB adds it for the foreign key
+index | workspace_teams.workspace_teams_added_by_fkey | MariaDB adds it for the foreign key
+index | workspaces.workspaces_created_by_fkey | MariaDB adds it for the foreign key
+
+check | agent_credentials.agent_credentials_check | compares by bytes; PostgreSQL uses the sort order of the database
+check | agent_enrollments.agent_enrollments_check | compares by bytes; PostgreSQL uses the sort order of the database
+check | workflow_sequence_items.ck_wfseq_items_source_revision | missing: MariaDB refuses a CHECK on source_doc_id, which a foreign key sets to NULL
+
+foreign key | groups.groups_parent_id_fkey | checked for each deleted row; PostgreSQL checks when the statement has ended
+foreign key | refresh_tokens.refresh_tokens_replaced_by_fkey | checked for each deleted row; PostgreSQL checks when the statement has ended
+
+view | v_tv_progress | a text in documents.meta that is no JSON gives NULL where PostgreSQL stops with an error, and an object keeps its spelling

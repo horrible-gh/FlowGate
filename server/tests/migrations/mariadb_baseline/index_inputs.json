@@ -1,0 +1,67 @@
+{
+  "agent_credentials.uq_agent_credentials_active": {
+    "columns": ["agent_id", "revoked_at"],
+    "accepted": [[["a", null], ["b", null]], [["a", null], ["a", "x"]], [["a", "x"], ["a", "x"]], [["a", null], ["A", null]], [["a", null], ["a ", null]]],
+    "refused": [[["a", null], ["a", null]]]
+  },
+  "agent_enrollments.uq_agent_enrollments_pending": {
+    "columns": ["agent_id", "consumed_at", "revoked_at"],
+    "accepted": [[["a", null, null], ["b", null, null]], [["a", null, null], ["a", "x", null]], [["a", null, null], ["a", null, "x"]], [["a", "x", null], ["a", "x", null]], [["a", null, null], ["A", null, null]]],
+    "refused": [[["a", null, null], ["a", null, null]]]
+  },
+  "agent_jobs.uq_agent_jobs_active": {
+    "columns": ["job_id", "status"],
+    "accepted": [[["a", "NEW"], ["b", "NEW"]], [["a", "NEW"], ["a", "DONE"]], [["a", "DONE"], ["a", "DONE"]], [["a", "NEW"], ["a", "new"]], [["a", "NEW"], ["A", "NEW"]]],
+    "refused": [[["a", "NEW"], ["a", "NEW"]], [["a", "NEW"], ["a", "CLAIMED"]], [["a", "CLAIMED"], ["a", "STARTED"]]]
+  },
+  "ai_providers.ux_ai_providers_system_name": {
+    "columns": ["name", "owner_scope", "deleted_at"],
+    "accepted": [[["a", "system", null], ["b", "system", null]], [["a", "system", null], ["a", "user", null]], [["a", "system", null], ["a", "system", "x"]], [["a", "system", "x"], ["a", "system", "x"]], [["a", "system", null], ["A", "system", null]]],
+    "refused": [[["a", "system", null], ["a", "system", null]]]
+  },
+  "ai_providers.ux_ai_providers_user_name": {
+    "columns": ["owner_user_id", "name", "owner_scope", "deleted_at"],
+    "accepted": [[["u", "a", "user", null], ["u", "b", "user", null]], [["u", "a", "user", null], ["v", "a", "user", null]], [["u", "a", "user", null], ["u", "a", "system", null]], [["u", "a", "user", null], ["u", "a", "user", "x"]], [[null, "a", "user", null], [null, "a", "user", null]]],
+    "refused": [[["u", "a", "user", null], ["u", "a", "user", null]]]
+  },
+  "document_type_templates.uq_dtt_global_type": {
+    "columns": ["type_code", "project_id"],
+    "accepted": [[["a", null], ["b", null]], [["a", null], ["a", "p"]], [["a", "p"], ["a", "p"]], [["a", null], ["A", null]]],
+    "refused": [[["a", null], ["a", null]]]
+  },
+  "document_types.ux_doc_types_global": {
+    "columns": ["series", "type_code", "project_id"],
+    "accepted": [[["s", "a", null], ["s", "b", null]], [["s", "a", null], ["t", "a", null]], [["s", "a", null], ["s", "a", "p"]], [["s", "a", "p"], ["s", "a", "p"]], [["s", "a", null], ["s", "A", null]]],
+    "refused": [[["s", "a", null], ["s", "a", null]]]
+  },
+  "document_types.ux_doc_types_project": {
+    "columns": ["project_id", "series", "type_code"],
+    "accepted": [[["p", "s", "a"], ["p", "s", "b"]], [["p", "s", "a"], ["q", "s", "a"]], [[null, "s", "a"], [null, "s", "a"]], [["p", "s", "a"], ["P", "s", "a"]]],
+    "refused": [[["p", "s", "a"], ["p", "s", "a"]]]
+  },
+  "git_merge_session.uq_git_merge_session_open": {
+    "columns": ["group_id", "status"],
+    "accepted": [[["a", "open"], ["b", "open"]], [["a", "open"], ["a", "x"]], [["a", "x"], ["a", "x"]], [["a", "open"], ["A", "open"]]],
+    "refused": [[["a", "open"], ["a", "open"]]]
+  },
+  "graph_attempt_runs.idx_graph_exec_active": {
+    "columns": ["attempt_id", "status"],
+    "accepted": [[["a", "requested"], ["b", "requested"]], [["a", "requested"], ["a", "x"]], [["a", "x"], ["a", "x"]], [["a", "running"], ["A", "running"]]],
+    "refused": [[["a", "requested"], ["a", "requested"]], [["a", "requested"], ["a", "running"]]]
+  },
+  "questions.ux_questions_doc": {
+    "columns": ["doc_id"],
+    "accepted": [[["a"], ["b"]], [[null], [null]], [["a"], ["A"]]],
+    "refused": [[["a"], ["a"]]]
+  },
+  "snapshot_requests.uq_snapshot_pending_owner": {
+    "columns": ["project_id", "group_id", "chain_id", "run_id", "status"],
+    "accepted": [[["p", "g", "c", "r", "requested"], ["p", "g", "d", "r", "requested"]], [["p", "g", null, "r", "requested"], ["p", "g", null, "s", "requested"]], [["p", "g", "c", "r", "requested"], ["p", "g", "c", "r", "x"]], [["p", "g", "c", "r", "requested"], ["p", "h", "c", "r", "requested"]], [["p", "g", null, null, "requested"], ["p", "g", null, null, "requested"]], [[null, "g", "c", "r", "requested"], [null, "g", "c", "r", "requested"]]],
+    "refused": [[["p", "g", "c", "r", "requested"], ["p", "g", "c", "s", "requested"]], [["p", "g", null, "r", "requested"], ["p", "g", "", "r", "requested"]], [["p", "g", "r", "x", "requested"], ["p", "g", null, "r", "requested"]]]
+  },
+  "workflow_sequence_items.uq_wfseq_items_result_doc": {
+    "columns": ["result_doc_id"],
+    "accepted": [[["a"], ["b"]], [[null], [null]], [["a"], ["A"]]],
+    "refused": [[["a"], ["a"]]]
+  }
+}
