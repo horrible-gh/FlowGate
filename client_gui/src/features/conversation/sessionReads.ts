@@ -293,7 +293,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     }
     // Include referenced runs outside the list window, without guessing an id from a badge / time.
     for (const turn of state.turns) if (turn.sourceRunId) candidates.add(turn.sourceRunId)
-    for (const activity of state.activities) if (activity.runId) candidates.add(activity.runId)
+    for (const activity of state.activities) if (activity.kind !== 'command_run' && activity.runId) candidates.add(activity.runId)
     for (const runId of terminalRuns.keys()) candidates.add(runId)
     const confirmed: AiRunState[] = []
     for (const runId of candidates) {

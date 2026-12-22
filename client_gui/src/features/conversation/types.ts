@@ -123,7 +123,7 @@ export type CommandStatus =
   | 'rejected'
 
 /**
- * What a command card shows: the server status, or one of the two optimistic client-only
+ * What a command shows: the server status, or one of the two optimistic client-only
  * states while this client's own decision is in flight. The optimistic states
  * never come from the server and always fall back to a server status.
  */
@@ -178,8 +178,24 @@ export interface CommandRequestActivity {
   /** Extra text a source supplies (not used by the HTTP source). */
   detail?: string | null
   anchor?: ActivityAnchor | null
-  /** The server refused this user's decision (403): the card keeps its state, without buttons. */
+  /** The server refused this user's decision (403): the command keeps its state, without buttons. */
   decisionForbidden?: boolean
+}
+
+/**
+ * The server's count of the commands one AI run asked for (`GET /chat-activity` `command_runs`). It covers every stored
+ * command, while the activity read lists only the newest ones and the ones that have not ended.
+ */
+export interface CommandRunActivity {
+  kind: 'command_run'
+  /** `command_run:<run id>` */
+  id: string
+  runId: string
+  /** When the first command of the run was asked for. */
+  createdAt: string | null
+  total: number
+  counts: Partial<Record<CommandStatus, number>>
+  anchor?: ActivityAnchor | null
 }
 
 /** One changed file of a run change; numbers are null when git has none (binary). */
@@ -464,13 +480,14 @@ export const KIND_CHOICE_CONTEXT = 'fg.conversation.kindChoiceContext'
 
 export type ConversationActivity =
   | CommandRequestActivity
+  | CommandRunActivity
   | WorkChangeActivity
   | StatusActivity
   | AttachmentRequestActivity
   | EvidenceDeleteRequestActivity
 
-/** The activities TimelineActivity draws (attachment and evidence delete request blocks have their own components). */
-export type TimelineActivityEntry = CommandRequestActivity | WorkChangeActivity | StatusActivity
+/** The activities TimelineActivity draws (commands and the request blocks have their own components). */
+export type TimelineActivityEntry = WorkChangeActivity | StatusActivity
 
 /** The decisions the card offers (the wire also has `cancel`, not offered here — the design). */
 export type CommandDecision = 'approve' | 'reject'

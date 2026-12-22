@@ -26,6 +26,7 @@ from flowgate.interaction.chat.session import contracts as c
 # shorter tail, see commands.ai_result).
 MAX_TAIL_BYTES = 64 * 1024
 DOC_LIST_LIMIT = 200
+RUN_LIST_LIMIT = 1000
 
 
 def truncate_tail(text: Optional[str]) -> tuple[Optional[str], bool]:
@@ -159,14 +160,57 @@ def get_command(request_id: str) -> Optional[dict]:
 
 def list_commands_for_doc(doc_id: str, limit: int = DOC_LIST_LIMIT, *, from_seq: Optional[int] = None,
                           to_seq: Optional[int] = None, include_unplaced: bool = True) -> list[dict]:
-    """Newest ``limit`` rows of one CH, returned oldest first."""
-    sql, params = _range_filter("doc_id = ?", [doc_id], from_seq, to_seq, include_unplaced)
+    """Newest ``limit`` rows of one CH and every open row older than those, returned oldest first.
+
+    An open row is still waiting for a decision or a result, so the limit never hides it."""
+    where, params = _range_filter("doc_id = ?", [doc_id], from_seq, to_seq, include_unplaced)
+    newest = _newest_commands(where, params, limit)
+    if len(newest) < int(limit):
+        return newest
+    kept = {row["request_id"] for row in newest}
+    older = [row for row in _open_commands(where, params)
+             if row["request_id"] not in kept and row["created_at"] <= newest[0]["created_at"]]
+    return [*older, *newest]
+
+
+def list_commands_for_run(doc_id: str, ai_run_id: str, limit: int = RUN_LIST_LIMIT, *,
+                          from_seq: Optional[int] = None, to_seq: Optional[int] = None,
+                          include_unplaced: bool = True) -> list[dict]:
+    """Newest ``limit`` rows one run asked for in one CH, returned oldest first."""
+    return _newest_commands(*_range_filter("doc_id = ? AND ai_run_id = ?", [doc_id, ai_run_id],
+                                           from_seq, to_seq, include_unplaced), limit)
+
+
+def _newest_commands(where: str, params: list, limit: int) -> list[dict]:
     rows = get_store()._fetch_all(
-        f"SELECT * FROM chat_command_requests WHERE {sql} "
+        f"SELECT * FROM chat_command_requests WHERE {where} "
         "ORDER BY created_at DESC, request_id DESC LIMIT ?",
         [*params, int(limit)],
     )
     return [_normalize_command(row) for row in reversed(rows)]
+
+
+def _open_commands(where: str, params: list) -> list[dict]:
+    rows = get_store()._fetch_all(
+        f"SELECT * FROM chat_command_requests WHERE {where} AND status IN (?, ?, ?) "
+        "ORDER BY created_at ASC, request_id ASC",
+        [*params, *c.OPEN_STATUSES],
+    )
+    return [_normalize_command(row) for row in rows]
+
+
+def command_counts_for_doc(doc_id: str, *, from_seq: Optional[int] = None, to_seq: Optional[int] = None,
+                           include_unplaced: bool = True) -> list[dict]:
+    """How many rows each run has in one CH per status and anchor, the run asked first comes first."""
+    where, params = _range_filter("doc_id = ?", [doc_id], from_seq, to_seq, include_unplaced)
+    return get_store()._fetch_all(
+        "SELECT ai_run_id, status, anchor_seq, anchor_position, anchor_state, "
+        "COUNT(*) AS total, MIN(created_at) AS first_created_at "
+        f"FROM chat_command_requests WHERE {where} "
+        "GROUP BY ai_run_id, status, anchor_seq, anchor_position, anchor_state "
+        "ORDER BY MIN(created_at) ASC, ai_run_id ASC",
+        params,
+    )
 
 
 def list_open_commands_for_run(ai_run_id: str) -> list[dict]:

@@ -9,11 +9,6 @@
   flex-shrink: 0;
 }
 
-.tl-act--command {
-  border-color: var(--fg2-status-warning-border);
-  background: var(--fg2-status-warning-bg);
-}
-
 .tl-act--change {
   border-color: var(--fg2-status-success-border);
   background: var(--fg2-status-success-bg);
@@ -28,10 +23,6 @@
   border-bottom: 1px solid var(--fg2-line);
   font-size: 11px;
   font-weight: 700;
-}
-
-.tl-act--command .tl-act-head {
-  color: var(--fg2-status-warning-fg);
 }
 
 .tl-act--change .tl-act-head {
@@ -50,25 +41,6 @@
   font-size: 11px;
   line-height: 1.42;
   color: var(--fg2-muted);
-}
-
-.tl-command-line {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--fg2-text);
-  background: var(--fg2-bg);
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius-sm);
-  padding: 5px 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tl-act-detail {
-  margin: 5px 0 0;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .tl-act-actions {
@@ -98,116 +70,6 @@
 .tl-act-btn:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
-}
-
-.tl-act-btn--detail {
-  margin-right: auto;
-  border-color: var(--fg2-line-strong);
-  background: var(--fg2-bg);
-  color: var(--fg2-text);
-}
-
-.tl-act-btn--detail[aria-expanded='true'] {
-  border-color: var(--fg2-status-info-border);
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-}
-
-.tl-cmd-detail {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--fg2-line);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.tl-cmd-meta {
-  margin: 0;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 3px 8px;
-  align-items: baseline;
-}
-
-.tl-cmd-meta dt {
-  font-weight: 600;
-  color: var(--fg2-muted);
-  white-space: nowrap;
-}
-
-.tl-cmd-meta dd {
-  margin: 0;
-  min-width: 0;
-  color: var(--fg2-text);
-  overflow-wrap: anywhere;
-}
-
-.tl-cmd-mono,
-.tl-cmd-pre {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
-}
-
-.tl-cmd-pre {
-  margin: 0;
-  padding: 5px 6px;
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-bg);
-  color: var(--fg2-text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.tl-cmd-out {
-  max-height: 240px;
-  overflow: auto;
-}
-
-.tl-cmd-meta dd.tl-cmd-error {
-  color: var(--fg2-status-danger-fg);
-}
-
-.tl-cmd-stream {
-  min-width: 0;
-}
-
-.tl-cmd-stream-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--fg2-muted);
-}
-
-.tl-cmd-cut {
-  font-family: inherit;
-  font-weight: 600;
-  color: var(--fg2-status-warning-fg);
-}
-
-.tl-cmd-empty,
-.tl-cmd-notice {
-  margin: 0;
-  color: var(--fg2-muted);
-  font-style: italic;
-}
-
-.tl-act-btn--ok {
-  border-color: var(--fg2-status-success-border);
-  background: var(--fg2-status-success-bg);
-  color: var(--fg2-status-success-fg);
-}
-
-.tl-act-btn--reject {
-  border-color: var(--fg2-status-danger-border);
-  background: var(--fg2-status-danger-bg);
-  color: var(--fg2-status-danger-fg);
 }
 
 .tl-change-stats {
@@ -511,10 +373,6 @@ button.tl-change-fold:focus-visible {
   font-size: 11px;
   line-height: 1;
   cursor: pointer;
-}
-
-.tl-act-state + .tl-copy {
-  margin-left: 2px;
 }
 
 .tl-copy:hover,

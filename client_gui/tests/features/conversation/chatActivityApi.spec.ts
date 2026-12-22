@@ -4,7 +4,7 @@ import { httpError, networkError } from '@testkit/network/httpErrors'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { restoreConnection } from '@testkit/seed/shared/connectionRestore'
 import { signedIn } from '@testkit/network/signedIn'
-import { decideCommand, fetchActivities, fetchRunFileDiff, toCommand, toRunChange } from '@/features/conversation/api'
+import { decideCommand, fetchActivities, fetchRunCommands, fetchRunFileDiff, toCommand, toCommandRuns, toRunChange } from '@/features/conversation/api'
 
 const CHAT = 'flowgate.v02.0032.0011-CH'
 
@@ -128,7 +128,35 @@ describe('run change model', () => {
   })
 })
 
+describe('command counts per run', () => {
+  const RAW_RUN = {
+    run_id: 'run-1', total: 250, counts: { succeeded: 247, failed: 3, later_status: 1 }, created_at: '2026-10-06T10:00:00Z',
+    anchor_seq: 4, anchor_position: 'before', anchor_state: 'reply',
+  }
+
+  it('keeps the total, the counts of the known states, the first time and the anchor', () => {
+    expect(toCommandRuns([RAW_RUN])).toEqual([{
+      kind: 'command_run', id: 'command_run:run-1', runId: 'run-1', createdAt: '2026-10-06T10:00:00Z', total: 250,
+      counts: { succeeded: 247, failed: 3 }, anchor: { seq: 4, position: 'before', state: 'reply' },
+    }])
+  })
+
+  it('reads none from a response without the key and drops a row without a run or a command', () => {
+    expect(toCommandRuns(undefined)).toEqual([])
+    expect(toCommandRuns([{ ...RAW_RUN, run_id: null }, { ...RAW_RUN, total: 0 }, null])).toEqual([])
+  })
+})
+
 describe('activity / decision / diff calls', () => {
+  it('lists the counts before the commands and reads one run by its id', async () => {
+    apiFake.on(`GET /api/v1/chat-activity/${CHAT}`, apiFake.ok({
+      ok: true, doc_id: CHAT, commands: [RAW_COMMAND], changes: [], command_runs: [{ run_id: 'run-1', total: 1, counts: { pending_approval: 1 } }],
+    }))
+    expect((await fetchActivities(CHAT)).map((a) => a.id)).toEqual(['command_run:run-1', 'req-1'])
+    expect((await fetchRunCommands(CHAT, 'run-1')).map((a) => a.id)).toEqual(['req-1'])
+    expect(lastSent('GET', `/api/v1/chat-activity/${CHAT}`).query).toEqual({ run_id: 'run-1' })
+  })
+
   it('reads commands and run changes of a CH', async () => {
     apiFake.on(`GET /api/v1/chat-activity/${CHAT}`, apiFake.ok({ ok: true, doc_id: CHAT, commands: [RAW_COMMAND], changes: [RAW_CHANGE] }))
     const list = await fetchActivities(CHAT)
