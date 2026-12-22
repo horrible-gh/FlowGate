@@ -266,9 +266,12 @@ class ServerDatabase:
             conn.close()
 
     def _disconnect_others(self, cursor, database: str) -> None:
-        """PostgreSQL copies or drops a database only when nobody else is connected to it."""
-        cursor.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                       "WHERE datname = %s AND pid <> pg_backend_pid()", (database,))
+        """PostgreSQL copies or drops a database only when nobody else is connected to it.
+
+        Client sessions only: PostgreSQL ends an autovacuum worker itself, and a plain role may not.
+        """
+        cursor.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s "
+                       "AND pid <> pg_backend_pid() AND backend_type = 'client backend'", (database,))
 
     def _create(self, database: str, template: "str | None" = None) -> None:
         with self._admin() as cursor:

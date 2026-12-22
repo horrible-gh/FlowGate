@@ -80,12 +80,12 @@ def test_rows_are_plain_dicts_in_column_order_with_driver_values(database):
     database.execute(INSERT, [1, "one"])
     database.execute(INSERT, (2, "two"))
 
-    rows = database.fetch_all("SELECT label, id, NULL AS nothing, 1.5 AS part, x'00ff' AS raw "
+    rows = database.fetch_all("SELECT label, id, NULL AS missing, 1.5 AS part, x'00ff' AS raw "
                               "FROM engine_rows ORDER BY id")
 
-    assert rows == [{"label": "one", "id": 1, "nothing": None, "part": 1.5, "raw": b"\x00\xff"},
-                    {"label": "two", "id": 2, "nothing": None, "part": 1.5, "raw": b"\x00\xff"}]
-    assert type(rows[0]) is dict and list(rows[0]) == ["label", "id", "nothing", "part", "raw"]
+    assert rows == [{"label": "one", "id": 1, "missing": None, "part": 1.5, "raw": b"\x00\xff"},
+                    {"label": "two", "id": 2, "missing": None, "part": 1.5, "raw": b"\x00\xff"}]
+    assert type(rows[0]) is dict and list(rows[0]) == ["label", "id", "missing", "part", "raw"]
     assert database.fetch_one(SELECT) == {"id": 1, "label": "one"}
     assert database.fetch_one("SELECT id FROM engine_rows WHERE id = ?", [9]) is None
     assert database.fetch_all("SELECT id FROM engine_rows WHERE id = ?", [9]) == []
