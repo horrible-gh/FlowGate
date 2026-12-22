@@ -1,6 +1,8 @@
 """Changing the identifier of a module that has Flows and documents: ids, stored paths, files and refusals."""
 from pathlib import Path
 
+import pytest
+
 from testkit import git, seed
 from testkit.seed import workspace_project as workflows
 
@@ -71,6 +73,23 @@ def test_rename_moves_the_files_and_rewrites_the_ids_inside_them(client, admin_u
         encoding="utf-8")
     assert f"module: {NEW}\n" in text and f"group_id: {new_group}\n" in text
     assert f"see {new_group}.0001-R" in text
+
+
+@pytest.mark.parametrize("folder", [0, 1], ids=["current", "archive"])
+def test_test_report_original_stays_readable_after_the_rename(client, admin_user, project, storage_root,
+                                                              report_originals, folder):
+    flow = seed.flows.create_flow(project, module=OLD)
+    doc_id = f"{flow['group_id']}.0001-TV"
+    original = report_originals[folder] / f"{doc_id}.md"
+    original.write_text(f"see {doc_id}\n", encoding="utf-8")
+    seed.documents.create_document(flow, admin_user, type_code="TV", seq=1, file_path=str(original))
+    new_doc = doc_id.replace(f".{OLD}.", f".{NEW}.")
+
+    assert rename(client, project).status_code == 200
+
+    response = client.get(f"/api/v1/documents/{new_doc}/content")
+    assert response.status_code == 200 and response.json() == {"content": f"see {new_doc}\n"}
+    assert [path.name for path in report_originals[folder].iterdir()] == [f"{new_doc}.md"]
 
 
 def test_the_old_identifier_can_be_taken_by_another_module_after_the_rename(client, admin_user, project, storage_root):

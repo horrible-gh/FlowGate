@@ -11,7 +11,6 @@ answers.get_answers_by_author	1
 answers.get_answers_by_question_item	1
 answers.insert_answer	1
 answers.mark_answer_accepted	1
-documents.get_active_tv_for_t	1
 documents.get_all_documents	1
 documents.get_document_by_id	1
 documents.get_document_by_pk	1
@@ -28,7 +27,6 @@ documents.get_next_outbox_seq	1
 documents.get_open_documents	1
 documents.get_outbox_documents	1
 documents.get_pending_nr_tr_documents	1
-documents.get_previous_active_tv	1
 documents.get_recently_closed_or_rejected_documents	1
 documents.get_rejected_documents	1
 documents.insert_document	1
@@ -122,19 +120,6 @@ test_commands.insert	1
 test_commands.list_active	1
 test_commands.update_row	1
 test_commands.update_success_if_active	1
-tv_scenarios.disable_tv_scenario	1
-tv_scenarios.get_max_scenario_idx	1
-tv_scenarios.get_tv_scenarios	1
-tv_scenarios.insert_tv_scenario	1
-tv_scenarios.update_tv_scenario_hold_to_skip	1
-tv_scenarios.update_tv_scenario_result	1
-tv_views.extract_tv_status	1
-tv_views.get_active_tv_for_t	1
-tv_views.get_active_tvs_by_statuses	1
-tv_views.get_previous_active_tv	1
-tv_views.get_running_tv_in_env	1
-tv_views.get_tv_tvr_chain_tvrs	1
-tv_views.get_tv_tvr_chain_tvs	1
 workflow_item_results.get_latest_result_by_item	1
 workflow_item_results.get_pending_result_by_item	1
 workflow_item_results.insert_result	1

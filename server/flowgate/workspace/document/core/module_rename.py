@@ -170,7 +170,7 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
         legacy_module = project_docs / rw.old
         if legacy_module.is_dir() and any(c.is_dir() and c.name.isdigit() for c in legacy_module.iterdir()):
             moves.append(_TreeMove(legacy_module, project_docs / rw.new, True))
-    # Legacy attachment tree: one directory per full doc id (documents/attachments/legacy.py).
+    # Legacy attachment tree: one directory per full doc id.
     legacy_attach = root / "projects" / storage_paths.project_dir_name(project_id) / "attachments"
     for parent in (legacy_attach, legacy_attach / "_migrated"):
         if parent.is_dir():
@@ -179,8 +179,8 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
                 if renamed != child.name:
                     moves.append(_TreeMove(child, parent / renamed, False))
     # Legacy single-file stores whose file names carry the full doc id (process_service).
-    for attr in ("TEST_REPORTS_DIR", "TEST_REPORTS_ARCHIVE_DIR", "DESIGN_REOPEN_DIR", "OUTBOX_DIR"):
-        base = getattr(fg_db, attr, None)
+    single_file_stores = [getattr(fg_db, attr, None) for attr in ("DESIGN_REOPEN_DIR", "OUTBOX_DIR")]
+    for base in (*storage_paths.report_original_dirs(), *single_file_stores):
         if base and Path(base).is_dir():
             for child in sorted(Path(base).iterdir()):
                 renamed = rw.text(child.name)

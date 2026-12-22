@@ -30,22 +30,6 @@ def get_latest_t_number_in_group(group_id: str) -> int:
     return max_n
 
 
-def get_latest_ds_in_group(group_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM documents WHERE group_id = ? AND type_code = 'DS'"
-        " ORDER BY id DESC LIMIT 1",
-        [group_id],
-    )
-
-
-def get_latest_d_in_group(group_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM documents WHERE group_id = ? AND type_code = 'D'"
-        " ORDER BY id DESC LIMIT 1",
-        [group_id],
-    )
-
-
 def get_docs_for_tree_by_group(group_id: str) -> list[dict]:
     return get_store()._fetch_all(
         "SELECT * FROM documents WHERE group_id = ? ORDER BY doc_id DESC", [group_id]
