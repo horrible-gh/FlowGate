@@ -75,7 +75,7 @@ _WORDS = {
     'test_format': ('test-run 요청·완료 확인 계약 준수', 'Follow the test-run request/completion contract', 'test-run要求・完了確認契約を守る'),
     'spec_format': ('실제 증거가 있는 case 결과 JSON 제출', 'Submit case-result JSON supported by actual evidence', '実際の証拠があるcase結果JSONを提出'),
     'write_run_format': ('고친 케이스마다 구분(scenario_fix/expected_change)과 사유를 비고로 남기고 TS 저장 응답 확인', 'Leave a remark with its kind (scenario_fix/expected_change) and reason for each changed case, and confirm the TS save response', '修正したケースごとに区分(scenario_fix/expected_change)と理由を備考に残し、TS保存の応答を確認'),
-    'direct_run_format': ('필수 케이스를 모두 실시(또는 안함 사유로 기록)하고 실행·기록 응답 확인', 'Run every required case (or record it skipped with a reason) and confirm the run and record responses', '必須ケースをすべて実施(または理由付きで実施しないと記録)し、実行・記録の応答を確認'),
+    'direct_run_format': ('케이스를 모두 실시(또는 안함 사유로 기록)하고 실행·기록 응답 확인', 'Run every case (or record it skipped with a reason) and confirm the run and record responses', 'ケースをすべて実施(または理由付きで実施しないと記録)し、実行・記録の応答を確認'),
     'existing_format': ('위에 지정된 제출 형식 준수', 'Follow the submission format specified above', '上記で指定された提出形式を守る'),
 }
 _TASKS = {
