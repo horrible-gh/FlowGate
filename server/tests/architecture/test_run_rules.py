@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import random
 import subprocess
 import sys
 from pathlib import Path
@@ -188,6 +189,41 @@ def test_tool_all_selects_exactly_the_test_files_of_the_tree():
     assert plan("verify", "--all")["files"] == planned["files"]
 
 
+SHARDS = ("1/4", "2/4", "3/4", "4/4")
+
+
+def test_shards_together_hold_every_test_file_once():
+    parts = [plan("--all", f"--shard={shard}")["files"] for shard in SHARDS]
+
+    joined = [name for part in parts for name in part]
+    assert all(parts)
+    assert len(joined) == len(set(joined))
+    assert sorted(joined) == sorted(plan("--all")["files"])
+
+
+@pytest.mark.parametrize("shard", SHARDS)
+def test_shard_is_the_same_for_any_order_of_the_files(tool, shard):
+    files = tool.expand([TESTS / "architecture", TESTS / "ai" / "source"])
+    shuffled = random.Random(shard).sample(files, len(files))
+
+    names = [tool.file_key(path) for path in tool.shard_files(shuffled, shard)]
+
+    assert shuffled != files
+    assert names == sorted(map(tool.file_key, files))[int(shard[0]) - 1::4]
+    assert tool.shard_files(files, shard) == tool.shard_files(shuffled, shard)
+
+
+def test_plan_names_the_shard_and_null_without_one():
+    sharded = plan("--all", "--shard=2/4")
+    on_a_database = plan("install", "--shard=2/4", "--db=postgres", "--db-backend=sqlalchemy",
+                         PG_TEST_DSN="postgres://fg@localhost/flowgate")
+
+    assert sharded["shard"] == on_a_database["shard"] == "2/4"
+    assert on_a_database["files"] == sharded["files"] and on_a_database["db"] == "postgres"
+    assert plan("--all")["shard"] is None
+    assert plan("server/tests/architecture/test_run_rules.py")["shard"] is None
+
+
 def test_tool_starts_pytest_with_the_server_root_as_the_only_added_import_path(tool):
     env = tool.child_env("postgres")
     command = tool.pytest_command([TESTS / "architecture"], 120, Path("times"), None, [])
@@ -259,6 +295,15 @@ def test_earlier_area_option_selects_the_folders_that_exist(tool, tmp_path):
     (("--all", "--db=mysql"), "needs FLOWGATE_MYSQL_TEST_DSN"),
     (("--changed=flowgate/nowhere/pkg/x.py",), "tests/nowhere/pkg does not exist"),
     (("server/tests/architecture/test_missing.py",), "no such test file or folder"),
+    (("--shard=1/4",), "--shard is only for --all"),
+    (("server/tests/architecture", "--shard=1/4"), "--shard is only for --all"),
+    (("verify", "--changed=tests/testkit/db.py", "--shard=1/4"), "--shard is only for --all"),
+    (("--all", "--shard=0/4"), "--shard needs k/n with 1 <= k <= n"),
+    (("--all", "--shard=5/4"), "--shard needs k/n with 1 <= k <= n"),
+    (("--all", "--shard=a/4"), "--shard needs k/n with 1 <= k <= n"),
+    (("--all", "--shard=1"), "--shard needs k/n with 1 <= k <= n"),
+    (("--all", "--shard=1/0"), "--shard needs k/n with 1 <= k <= n"),
+    (("--all", "--shard=99999/99999"), "no test files in shard 99999/99999"),
 ])
 def test_tool_refuses_a_selection_it_cannot_run(args, message):
     done = run_tool(*args)
