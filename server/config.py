@@ -439,7 +439,7 @@ class DatabaseSetting:
         # that has already been carried over. Must precede database_init(), which
         # is what constructs (and runs) the migrator.
         try:
-            from flowgate.infra.db.migration_renames import apply_migration_renames
+            from db_migration.renames import apply_migration_renames
 
             carried = apply_migration_renames(
                 settings.DB_TYPE.value,

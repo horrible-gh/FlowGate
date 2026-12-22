@@ -8,7 +8,7 @@ from shutil import copyfile
 
 import pytest
 
-from flowgate.infra.db.migration_renames import RENAMES, apply_migration_renames
+from db_migration.renames import RENAMES, apply_migration_renames
 from migration_rename_repair import find_renamed_migrations, migration_key, migration_slug
 from testkit import db as testdb
 from testkit.seed import migrations as migration_seed
