@@ -8,7 +8,7 @@ RULES = {
 # Baselines of the restored structure checks live one folder down: allowlist/structure/restored/.
 RESTORED_RULES = {
     "document_raw_writes", "foreign_keys_without_index", "icon_attribution_gaps",
-    "migration_shared_ordinals", "worker_write_routes_unreviewed",
+    "worker_write_routes_unreviewed",
 }
 
 
