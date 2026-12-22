@@ -7,16 +7,19 @@ import pytest
 
 @pytest.fixture
 def scenario_engine(monkeypatch, tmp_path):
-    """``scenario_engine(exit_code=0, status="PASS")``: the code case engine without a worktree. The prepare step
-    and the command are stand-ins, the rest is real. Returns the list of case ids the command ran."""
+    """``scenario_engine(exit_code=0, status="PASS", refusal=None)``: the code case engine without a worktree. The
+    prepare step and the command are stand-ins, the rest is real. ``refusal``: the prepare step refuses with it.
+    Returns the list of case ids the command ran."""
     from flowgate.ai.invoke import spec_execution
     from flowgate.delivery.verify.runs import basis
     from flowgate.flow.card.scenario import executor
 
-    def install(exit_code=0, status="PASS"):
+    def install(exit_code=0, status="PASS", refusal=None):
         calls = []
 
         def prepare(doc, job, cases):
+            if refusal:
+                raise ValueError(refusal)
             scratch = tmp_path / ("scratch-" + job["run_id"])
             (scratch / "source").mkdir(parents=True)
             run_basis = {"basis_id": "b-" + job["run_id"], "manifest": [],
@@ -119,7 +122,9 @@ def scenario_sources(monkeypatch, tmp_path):
     ``sources.repository["found"] = False``: the Group repository an ended attempt's commit is read in cannot be
     found, so ``judged_source`` of an ended attempt raises (``repository_missing``).
     ``sources.stop(attempt_id, heir=None)``: the attempt is invalidated, so its tree is refused; ``heir`` is the
-    attempt that carries the card on (``graph_source_hooks.succeeding_attempt``), prepared once it is bound."""
+    attempt that carries the card on (``graph_source_hooks.succeeding_attempt``), prepared once it is bound.
+    The records and the handlers that resolve a tree are stand-ins; which attempt a run is judged on
+    (``graph_source_hooks.judged_source`` / ``attempt_status``) is real."""
     from types import SimpleNamespace
 
     from flowgate.ai.source import source_fingerprint
@@ -134,9 +139,10 @@ def scenario_sources(monkeypatch, tmp_path):
     repository: dict = {"found": True}
     tree = tmp_path / "attempt-tree"
     tree.mkdir()
+    group = tmp_path / "group-tree"
 
     def case_live(doc, cases, *, memo=False, source=None):
-        fingerprint = fingerprints["group" if source is None else (
+        fingerprint = fingerprints["group" if source is None or source == group else (
             "commit" if isinstance(source, source_fingerprint.CommitTree) else "attempt")]
         if fingerprint is None:
             raise basis.BasisUnverifiable("revision_unavailable")
@@ -160,7 +166,7 @@ def scenario_sources(monkeypatch, tmp_path):
                                                       reason="attempt_not_active")
         return tree if found else None
 
-    def attempt_status(attempt_id):
+    def recorded_status(attempt_id):
         if attempt_id in stopped:
             return "invalidated"
         return "ended" if attempt_id in ended else "active" if attempt_id in bound.values() else None
@@ -173,8 +179,7 @@ def scenario_sources(monkeypatch, tmp_path):
     def stop(attempt_id, heir=None):
         stopped[attempt_id] = heir
 
-    def judged_source(token, *, ended_only=False, attempt_id=None, **kwargs):
-        found = attempt_id or attempt(token)
+    def judged_handler(found, *, ended_only=False, **kwargs):
         if found in stopped:
             raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
                                                       reason="attempt_not_active")
@@ -188,11 +193,12 @@ def scenario_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(basis, "case_live", case_live)
     monkeypatch.setattr(graph_source_hooks, "binding", attempt)
     monkeypatch.setattr(graph_source_hooks, "source_root", source_root)
-    monkeypatch.setattr(graph_source_hooks, "judged_source", judged_source)
+    monkeypatch.setattr(graph_source_hooks, "_judged_handler", judged_handler)
+    monkeypatch.setattr(graph_source_hooks, "_stopped_handler", lambda attempt_id, **kwargs: group)
     monkeypatch.setattr(graph_source_hooks, "attempt_scope", lambda token, **kwargs: (
         {"attempt_id": attempt(token), "root": tree, "input_commit": "c0", "input_source": None}
         if attempt(token) else None))
-    monkeypatch.setattr(graph_source_hooks, "attempt_status", attempt_status)
+    monkeypatch.setattr(graph_source_hooks, "_recorded_status", recorded_status)
     monkeypatch.setattr(graph_source_hooks, "succeeding_attempt", succeeding_attempt)
     monkeypatch.setattr(graph_source_hooks, "card_status", lambda flow_id, node_key: card["status"])
     return lambda: SimpleNamespace(fingerprints=fingerprints, bind=bound.__setitem__, end=ended.add, stop=stop,
@@ -269,6 +275,22 @@ def commit_sources(monkeypatch, tmp_path, checkout_umask):
         if previous is not None:
             os.umask(previous)
         source_fingerprint.forget()
+
+
+@pytest.fixture
+def git_timeouts(monkeypatch):
+    """The seconds each git command of a source measurement was given, in order; the commands run as they are."""
+    from flowgate.ai.source import source_fingerprint
+
+    seen = []
+    run_git = source_fingerprint.git_service._run_git
+
+    def recorded(args, **kwargs):
+        seen.append(kwargs["timeout"])
+        return run_git(args, **kwargs)
+
+    monkeypatch.setattr(source_fingerprint.git_service, "_run_git", recorded)
+    return seen
 
 
 @pytest.fixture

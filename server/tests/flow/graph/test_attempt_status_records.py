@@ -35,9 +35,11 @@ def test_an_invalidated_attempt_is_carried_on_by_the_attempt_its_card_was_starte
 
     heir = graph_cards.attempt("ts", input_commit=None, attempt_id="att_2", prepared=False)
     assert graph_source_hooks.succeeding_attempt(old) == {"attempt_id": heir, "status": "active", "prepared": False}
+    assert graph_source_hooks.attempt_status(old) == "invalidated"
 
     graph_cards.attempt("ts", status="ended", attempt_id=heir, prepared=False)
     assert graph_source_hooks.succeeding_attempt(old) == {"attempt_id": heir, "status": "ended", "prepared": True}
+    assert graph_source_hooks.attempt_status(old) == "ended"      # its runs stand as those of the one that ended
     assert graph_source_hooks.succeeding_attempt("att_missing") is None
 
 

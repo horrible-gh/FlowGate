@@ -29,7 +29,7 @@ class GraphCards:
         self.store._execute("UPDATE graph_runs SET status = ? WHERE run_id = ?", [status, self.run_id])
 
     def attempt(self, alias, *, status="active", integration=None, reason=None,
-                input_commit="c0ffee", result_commit=None, approved=False, attempt_id=None, prepared=True):
+                input_commit="c0ffee", result_commit=None, approved=False, attempt_id=None, prepared=True, line=None):
         from flowgate.flow.card.completion import completion
         from flowgate.flow.graph.run.execution import workspace
         from flowgate.flow.graph.store import run_store
@@ -51,7 +51,8 @@ class GraphCards:
             run = run_store.run_by_id(self.run_id)
             seq = run["last_event_seq"] + 1
             run_store.append_event(self.run_id, seq, "graph_run_status_changed",
-                                   {"attempt_id": attempt_id, "mode": "worktree", "input_commit": input_commit},
+                                   {"attempt_id": attempt_id, "mode": "worktree", "input_commit": input_commit,
+                                    **(line or {})},
                                    node_key=None, from_status=run["status"], to_status=run["status"],
                                    cause=workspace.CAUSE, result_doc_id=None, canvas_state=None,
                                    actor_user_id=None, reason="worktree")
