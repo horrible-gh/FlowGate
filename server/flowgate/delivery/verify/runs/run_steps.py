@@ -8,12 +8,13 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.verify.runs.run_state import (
     CANCEL_TEARDOWN_BUDGET_SEC, CANCEL_TEARDOWN_STEP_TIMEOUT_SEC, CASE_EXIT_PASS, CASE_TIMEOUT_SEC, _ActiveRun,
     OUTPUT_TAIL_CHARS, RUN_TIMEOUT_SEC, SETUP_STEP_TIMEOUT_SEC, TEARDOWN_STEP_TIMEOUT_SEC, UnresolvedVariableError,
     WAIT_POLL_SEC, WAIT_TIMEOUT_SEC, _add_service_proc, _clear_current_control, _get_run_lock, _remove_service_proc,
     _safe_decode, _set_current_control, db_test_runs, document_write_ports, logger, no_mask, output_mask,
-    process_runner, resolve_for_run, storage_fs, storage_paths, test_command_service,
+    process_runner, resolve_for_run, storage_paths, test_command_service,
 )
 from flowgate.delivery.verify.runs.ts_parser import (
     _evaluate_case_assertion,
@@ -506,6 +507,13 @@ def _allocate_port() -> int:
 
 
 def _scratch_dir(doc: dict, run_id: str) -> Path:
+    """The run's folder: in its Flow's work folder, or ``_flowless_scratch_dir`` for a document without a Flow."""
+    if doc.get("group_id"):
+        return run_folders.test_card_dir(doc.get("project_id"), doc["group_id"], run_id)
+    return _flowless_scratch_dir(doc, run_id)
+
+
+def _flowless_scratch_dir(doc: dict, run_id: str) -> Path:
     return (
         storage_paths.get_storage_root(doc.get("project_id"), create=True)
         / "test_runs"
@@ -524,10 +532,16 @@ def _execution_env(port: int, scratch: Path) -> dict[str, str]:
     a killed or contending process can strand those directories in the source worktree.
     FlowGate does not rely on pytest's cross-run cache, so managed runs keep all transient
     state in FLOWGATE_TEST_SCRATCH instead of writing cache scaffolding into source.
+    TMPDIR / TMP / TEMP are ``tmp`` in the run's folder, made here: it exists before a command starts.
     """
+    tmp = scratch / "tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
     return {
         "FLOWGATE_TEST_PORT": str(port),
         "FLOWGATE_TEST_SCRATCH": str(scratch),
+        "TMPDIR": str(tmp),
+        "TMP": str(tmp),
+        "TEMP": str(tmp),
         "FLOWGATE_TEST_OS": test_command_service.current_os(),
         "FLOWGATE_TEST_SHELL": test_command_service.current_shell(),
         "PYTEST_ADDOPTS": "-p no:cacheprovider",
@@ -601,14 +615,4 @@ def _read_tail(path: Path, chars: int) -> str:
 
 
 def _remove_scratch(path: Path) -> bool:
-    # _scratch_dir returns a direct child of the project's managed test_runs root.
-    try:
-        storage_fs.remove_managed_tree(path, path.parent, missing_ok=True)
-    except Exception as exc:
-        logger.warning(
-            "scratch cleanup failed: owner=test-run id=%s stage=cleanup code=%s errno=%s winerror=%s path=%s",
-            path.name, getattr(exc, "code", "cleanup_failed"),
-            getattr(exc, "errno", None), getattr(exc, "winerror", None), path.name,
-        )
-        return False
-    return True
+    return run_folders.remove(path)

@@ -306,7 +306,8 @@ def test_the_window_shows_an_ended_card_as_recorded_whatever_the_commit_it_left(
     if left == "another source":
         (tree / "server" / "app" / "main.py").write_text("print('b')\n", encoding="utf-8")
     sources.git(tree, "commit", "-q", "--allow-empty", "-am", "the card's result")
-    commit = source_fingerprint.CommitTree(repo=sources.group, commit=sources.git(tree, "rev-parse", "HEAD"))
+    commit = source_fingerprint.CommitTree(repo=sources.group, commit=sources.git(tree, "rev-parse", "HEAD"),
+                                           tmp_root=tree.parent / "flow-tmp")
     sources.end("att-1", commit.commit)                   # the card ended: its tree is refused from now on
     assert source_fingerprint.commit_memo(commit) is None
 

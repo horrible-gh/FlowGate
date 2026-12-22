@@ -157,6 +157,65 @@ def start_scratch_sweeps():
     return thread
 
 
+def list_left_run_folders():
+    """The run folders of every Flow (``run_folders``) that exist now, before this server starts a run of its own."""
+    try:
+        from flowgate.delivery.gate import run_folders
+        from flowgate.workspace.project.repository import groups
+
+        return run_folders.left_folders((row["project_id"], row["group_id"]) for row in groups.get_all_groups())
+    except Exception as exc:
+        logger.warning(f"[startup] left run folders could not be listed: {exc}")
+        return []
+
+
+def end_left_run_requests(folders):
+    """Cancel the queue requests an earlier server registered for the listed run folders, so none starts again in a
+    folder the cleanup deletes; answers the folders no request uses any more. A folder whose command is not proved
+    ended stays for the next start.
+
+    Runs after this server is registered (a dead owner is proved from then on) and before the command queue starts."""
+    if not folders:
+        return []
+    try:
+        from flowgate.infra.process import command_requests
+
+        used = command_requests.cancel_in(folders)
+    except Exception as exc:
+        logger.warning(f"[startup] requests of left run folders could not be ended, the folders stay: {exc}")
+        return []
+    if used:
+        logger.warning(f"[startup] {len(used)} left run folder(s) stay: their commands are not proved ended")
+    return [folder for folder in folders if folder not in used]
+
+
+def _remove_left_run_folders(folders):
+    try:
+        from flowgate.delivery.gate import run_folders
+
+        removed = run_folders.remove_left(folders)
+    except Exception as exc:
+        logger.warning(f"[startup] left run folder cleanup failed: {exc}")
+        return
+    logger.info(f"[startup] removed {removed} of {len(folders)} left run folder(s)")
+
+
+def start_left_run_folder_cleanup(folders):
+    """Delete the listed run folders on their own daemon thread, off the lifespan; None when there is nothing to do.
+
+    The document write gate must be registered first: a tree delete is refused without it."""
+    if not folders:
+        return None
+    try:
+        thread = threading.Thread(target=_remove_left_run_folders, args=(folders,),
+                                  name="startup-run-folder-cleanup", daemon=True)
+        thread.start()
+    except Exception as exc:
+        logger.warning(f"[startup] left run folder cleanup thread could not start: {exc}")
+        return None
+    return thread
+
+
 def register_server_instance():
     """1a (L 2.26 steps 1~2): register this process before any lock recovery.
 
@@ -603,17 +662,20 @@ def run_all():
     record_deployment()
     from flowgate.infra.storage import src_layout_migration  # before any request or background work
     src_layout_migration.run()
+    left_run_folders = list_left_run_folders()    # before the test-run worker and the command queue start
     preload_singletons()
     migrate_rbac_0090()
     start_ai_run_ports()             # before any recovery that can start the resolver continuation loop
     recover_ai_invoke_leases()
     start_scratch_sweeps()           # AI-run -> Token -> purge, never awaited here
     register_server_instance()
+    left_run_folders = end_left_run_requests(left_run_folders)    # before the command queue starts them again
     recover_git_sessions()
     start_conversation_integration()
     start_card_document_integration()
     from flowgate.flow.card.document_edit import integration as card_document_edit_integration
     card_document_edit_integration.register()
+    start_left_run_folder_cleanup(left_run_folders)    # after the write gate it deletes through
     start_card_settings_integration()
     start_card_completion_integration()
     start_card_memo_integration()
