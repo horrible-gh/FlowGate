@@ -1,3 +1,7 @@
+from worker_guard import stop_if_worker
+
+stop_if_worker()  # before every other import: loading config runs the migrations
+
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, Request
