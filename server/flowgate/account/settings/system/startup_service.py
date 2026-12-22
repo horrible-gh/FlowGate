@@ -41,7 +41,6 @@ ITEMS: dict[str, tuple[str, str]] = {
     "node_id": ("FLOWGATE_NODE_ID", "node"),
     "storage_dir": ("FLOWGATE_STORAGE_DIR", "dir"),
     "voice_dir": ("FLOWGATE_VOICE_DIR", "dir"),
-    "design_reopen_dir": ("FLOWGATE_DESIGN_REOPEN_DIR", "dir"),
     "cli_env_passthrough": ("FLOWGATE_CLI_ENV_PASSTHROUGH", "names"),
     "dependency_pin_policy": ("FLOWGATE_DEPENDENCY_PIN_POLICY", "policy"),
     "db_log": ("DB_LOG", "bool"),
@@ -54,7 +53,6 @@ DEFAULTS: dict[str, str] = {
     "bind_host": "0.0.0.0",
     "node_id": "",
     "voice_dir": "",
-    "design_reopen_dir": "",
     "cli_env_passthrough": "",
     "dependency_pin_policy": "warn",
     "db_log": "false",
@@ -62,7 +60,7 @@ DEFAULTS: dict[str, str] = {
 # The container listens on the image's fixed port and keeps its data on the mounted volume.
 _FIXED_IN_CONTAINER = frozenset({"port", "bind_host", "storage_dir"})
 # A folder that may be saved empty (= the built-in place).
-_OPTIONAL_DIRS = frozenset({"voice_dir", "design_reopen_dir"})
+_OPTIONAL_DIRS = frozenset({"voice_dir"})
 
 # Keys. encrypt = base64 32-byte AES key whose previous value stays readable through *_PREV.
 SECRETS: dict[str, str] = {

@@ -225,7 +225,6 @@ export default {
       node_id: 'サーバー ID',
       storage_dir: '保存フォルダー',
       voice_dir: '音声モデルフォルダー',
-      design_reopen_dir: '設計再オープンフォルダー',
       cli_env_passthrough: 'AI CLI に渡す環境変数',
       dependency_pin_policy: 'DB ドライバーのバージョン確認',
       db_log: 'SQL ログ',
