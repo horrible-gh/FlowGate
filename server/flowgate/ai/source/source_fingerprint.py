@@ -23,16 +23,16 @@ import hashlib
 import logging
 import os
 import re
-import shutil
 import stat
-import tempfile
 import threading
 import time
+import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.ai.source.source_common import (
     EXCLUDED_DIR_NAMES, EXCLUDED_DIR_PREFIXES, EXCLUDED_FILE_NAMES,
@@ -518,9 +518,11 @@ def copy_measured(root: Path, target: Path) -> dict:
 class CommitTree:
     """A commit whose tree is the source to measure: an ended card attempt's result (``result_commit``, else its
     ``input_commit``), whose own tree is gone or no longer its own. ``repo`` is a worktree of the repository that
-    holds the commit (the Group worktree); it is only read."""
+    holds the commit (the Group worktree); it is only read. ``tmp_root`` is where its tree is unpacked while it is
+    measured: the folder of the Flow's run folders (``run_folders.tmp_root``)."""
     repo: Path
     commit: str
+    tmp_root: Path
 
 
 # Commits never change, so a measured commit stays measured: keyed by the commit's full id.
@@ -552,9 +554,11 @@ def measured_commit(source: CommitTree) -> dict:
 def measure_commit(source: CommitTree) -> dict:
     """The fingerprint of ``source.commit``'s tree, as ``measure`` gives it for a checkout of that commit.
 
-    The tree is checked out through a temporary index (``GIT_INDEX_FILE``) into a temporary folder, so the
-    repository's own index, HEAD and worktree are never touched and no Git lock is taken; the folder is scanned,
-    excluded and hashed by the same rules and removed. ``source_revision`` is the commit, ``source_dirty`` False.
+    The tree is checked out through a temporary index (``GIT_INDEX_FILE``) into a run folder of the Flow
+    (``source.tmp_root``), so the repository's own index, HEAD and worktree are never touched and no Git lock is
+    taken; Git's temp folder (TMPDIR / TMP / TEMP, also a checkout filter's) is in that folder too. The tree is
+    scanned, excluded and hashed by the same rules and the folder removed. ``source_revision`` is the commit,
+    ``source_dirty`` False.
     Execute bits: ``checkout-index`` writes a file exactly as the ``git worktree add`` that made a card attempt's tree
     did -- an executable (100755) 0777, any other 0666, less the process umask that both inherit from the server --
     so the commit carries the execute bits that tree had for the same bytes (0755 under umask 022, 0700 under
@@ -568,11 +572,20 @@ def measure_commit(source: CommitTree) -> dict:
     commit = (found.stdout or "").strip().lower()
     if found.returncode or not commit:
         raise SourceFingerprintError("revision_unavailable", "commit unavailable")
-    # resolved: the hash step holds every file inside the resolved root (``_safe_file``)
-    scratch = Path(tempfile.mkdtemp(prefix="flowgate-commit-measure-")).resolve()
     try:
+        folder = run_folders.make_in(source.tmp_root, "commit", uuid.uuid4().hex)
+    except OSError as exc:
+        raise SourceFingerprintError("revision_unavailable", "commit tree could not be checked out") from exc
+    try:
+        # resolved: the hash step holds every file inside the resolved root (``_safe_file``)
+        scratch = folder.resolve()
         tree = scratch / "tree"
-        env = {"GIT_INDEX_FILE": str(scratch / "index")}
+        tmp = scratch / "tmp"
+        try:
+            tmp.mkdir()
+        except OSError as exc:
+            raise SourceFingerprintError("revision_unavailable", "commit tree could not be checked out") from exc
+        env = {"GIT_INDEX_FILE": str(scratch / "index"), "TMPDIR": str(tmp), "TMP": str(tmp), "TEMP": str(tmp)}
         for args in (["read-tree", commit], ["checkout-index", "--all", "--force", "--prefix=" + tree.as_posix() + "/"]):
             _check_time(deadline)
             done = git_service._run_git(args, cwd=source.repo, timeout=_git_timeout(deadline), extra_env=env)
@@ -582,7 +595,7 @@ def measure_commit(source: CommitTree) -> dict:
         files, dirs = _scan(tree, deadline)
         entries = [_hash_file(tree, name, st, deadline, gated=False) for name, st in files]
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        run_folders.remove(folder)
     measured = _measured({"source_revision": commit, "source_dirty": False,
                           "content_fingerprint": _fingerprint(entries, dirs), "entries": entries})
     with _MEMO_GUARD:

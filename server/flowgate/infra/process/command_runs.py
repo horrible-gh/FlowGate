@@ -325,6 +325,14 @@ def by_source(source_ref: str) -> list[dict]:
     return [_row(r) for r in rows]
 
 
+def open_requests(host: str) -> list[dict]:
+    """Queued and running rows of this host, oldest first."""
+    rows = get_store()._fetch_all(
+        f"SELECT {_COLUMNS} FROM command_runs WHERE host_node_key = ? AND status IN ('queued', 'running')"
+        " ORDER BY queue_order, run_id", [host]) or []
+    return [_row(r) for r in rows]
+
+
 def waiting_since(host: str, cutoff: str) -> list[dict]:
     rows = get_store()._fetch_all(
         f"SELECT {_COLUMNS} FROM command_runs WHERE status = 'queued' AND host_node_key = ?"

@@ -73,7 +73,13 @@ import ModalShell from '../../../components/ui/ModalShell.vue'
 import Button from '../../../components/ui/Button.vue'
 import Select, { type SelectOption } from '../../../components/ui/Select.vue'
 
-const props = defineProps<{ open: boolean; projectId: string | null; groupId: string | null }>()
+const props = defineProps<{
+  open: boolean
+  projectId: string | null
+  groupId: string | null
+  /** Asked right before the save: false (the Flow is gone or its menu item is off by now) sends nothing. */
+  stillValid?: () => boolean
+}>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const { t } = useI18n()
 const store = useProjectStore()
@@ -153,6 +159,11 @@ async function load() {
 
 async function save() {
   if (!canSave.value || !view.value || !props.projectId || !props.groupId) return
+  if (props.stillValid && !props.stillValid()) {
+    state.value = 'readonly'
+    message.value = 'save_failed'
+    return
+  }
   const seq = generation
   const pid = props.projectId, gid = props.groupId
   const input = { workBaseRef: selected.value, expectedWorkBaseRef: view.value.workBaseRef }

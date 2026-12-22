@@ -492,6 +492,30 @@ def in_transaction() -> bool:
     return getattr(_tx_local, "txn", None) is not None
 
 
+def isolated_read(read, savepoint: str):
+    """A recoverable optional read must not abort its caller's write transaction.
+
+    Inside a transaction the read runs under ``savepoint``: a failed one is rolled back to it and raised, and the
+    transaction stays usable (on PostgreSQL a failed statement otherwise aborts it). Wrap the statement itself: a read
+    that swallows its own database error is taken for a successful one. Outside a transaction: a plain call.
+    """
+    if not in_transaction():
+        return read()
+    if not _SAVEPOINT_NAME.fullmatch(savepoint or ""):
+        raise ValueError(f"not a savepoint name: {savepoint!r}")
+    store = get_store()
+    _open_sqlite_transaction(getattr(_tx_local, "txn", None))
+    store._execute("SAVEPOINT " + savepoint)
+    try:
+        result = read()
+    except Exception:
+        store._execute("ROLLBACK TO SAVEPOINT " + savepoint)
+        store._execute("RELEASE SAVEPOINT " + savepoint)
+        raise
+    store._execute("RELEASE SAVEPOINT " + savepoint)
+    return result
+
+
 def after_commit(callback) -> bool:
     """Queue *callback* to run once the current transaction commits.
 

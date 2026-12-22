@@ -729,8 +729,17 @@ def cancel_source(source_ref: str) -> list[dict]:
     """Cancel every queued / running request of ``source_ref`` (a card run nobody waits for
     any more). A running one whose owning server is proved dead is recovered at once instead of
     after its lease, so it frees its line now. Returns the rows as they ended up."""
+    return _cancel_rows(db.by_source(source_ref))
+
+
+def cancel_where(wanted: Callable[[dict], object]) -> list[dict]:
+    """``cancel_source`` for the queued / running requests of this host that ``wanted(row)`` picks."""
+    return _cancel_rows([row for row in db.open_requests(_host()) if wanted(row)])
+
+
+def _cancel_rows(rows: list[dict]) -> list[dict]:
     out = []
-    for row in db.by_source(source_ref):
+    for row in rows:
         rid = row["run_id"]
         cancel(rid)
         current = db.get(rid)

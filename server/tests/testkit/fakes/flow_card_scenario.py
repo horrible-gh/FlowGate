@@ -187,7 +187,7 @@ def scenario_sources(monkeypatch, tmp_path):
             if not repository["found"]:
                 raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", attempt_id=found,
                                                           reason="repository_missing")
-            return source_fingerprint.CommitTree(repo=tree, commit="c-" + found)
+            return source_fingerprint.CommitTree(repo=tree, commit="c-" + found, tmp_root=tree.parent / "flow-tmp")
         return tree if found and not ended_only else None
 
     monkeypatch.setattr(basis, "case_live", case_live)
@@ -275,6 +275,14 @@ def commit_sources(monkeypatch, tmp_path, checkout_umask):
         if previous is not None:
             os.umask(previous)
         source_fingerprint.forget()
+
+
+@pytest.fixture
+def measure_limit(monkeypatch, commit_sources):
+    """``measure_limit(seconds)``: a measurement of ``commit_sources`` may take that long from then on."""
+    from flowgate.ai.source import source_fingerprint
+
+    return lambda seconds: monkeypatch.setattr(source_fingerprint, "measure_seconds", lambda: seconds)
 
 
 @pytest.fixture
@@ -366,7 +374,7 @@ def scenario_repo_sources(monkeypatch, tmp_path):
     def judged_source(token, *, ended_only=False, **kwargs):
         found = attempt_of(token)
         if found in ended:
-            return source_fingerprint.CommitTree(repo=group, commit=ended[found])
+            return source_fingerprint.CommitTree(repo=group, commit=ended[found], tmp_root=group.parent / "flow-tmp")
         return trees[found] if found and not ended_only else None
 
     monkeypatch.setattr(basis, "worktree", lambda doc: group)

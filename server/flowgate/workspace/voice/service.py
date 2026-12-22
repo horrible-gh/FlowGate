@@ -16,6 +16,7 @@ import time
 import uuid
 
 from flowgate.account.settings.repository import system_settings
+from flowgate.delivery.gate import run_folders
 from flowgate.infra.storage.paths import get_storage_root
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice import download
@@ -586,14 +587,16 @@ class Manager:
             raise VoiceError("voice_not_installed", "No default model installed", 409)
         return selected
 
-    def transcribe(self, data, service=None, model=None, user_id=None, testing=False):
+    def transcribe(self, data, service=None, model=None, user_id=None, testing=False, flow=None):
+        """``flow``: the (project_id, group_id) whose work folder holds the audio files; else the host's temp folder."""
         started = time.monotonic()
         with self.inference:
             if not testing and not configuration()["enabled"]:
                 raise VoiceError("voice_disabled", "Voice input is off", 409)
             selected = self.select(service, model, user_id)
             directory = self.service_dir(selected["service"])
-            with tempfile.TemporaryDirectory(prefix="flowgate-voice-") as temporary:
+            with (run_folders.temporary(*flow, "voice") if flow
+                  else tempfile.TemporaryDirectory(prefix="flowgate-voice-")) as temporary:
                 wav = convert(directory, data, Path(temporary))
                 self.runtime.start(directory, self.model_path(**selected))
                 text = self.runtime.transcribe(wav)

@@ -12,7 +12,8 @@ from util.secret_redaction import MASK, scrub_credentials
 
 MAX_LINES, LINE_CHARS, MAX_LINKS = 5, 300, 3
 PROTECTED_WORDS = ("protected branch", "pre-receive hook declined", "branch policy")
-AUTH_WORDS = ("authentication failed", "permission denied", "access denied", "403",
+# A bare "403" may sit inside a pushed sha or a repository path: only git's own phrase counts.
+AUTH_WORDS = ("authentication failed", "permission denied", "access denied", "returned error: 403",
               "could not read username", "publickey", "not allowed to push")
 _REMOTE_AHEAD = ("non-fast-forward", "fetch first", "stale info")
 _LARGE_FILE = ("gh001", "large files detected", "exceeds github's file size limit")
@@ -22,8 +23,8 @@ _RULE = ("gh013", "repository rule violation", "push protection", "push cannot c
 # workflow ... without `workflow` scope"). Only that phrase counts: a branch or file name that merely
 # contains "workflow" next to another "refusing to allow ..." refusal must stay its own kind.
 _WORKFLOW = re.compile(r"refusing to allow an? [^\n()]{1,80}? to create or update workflow")
-# A bare "403" may sit inside a pushed sha; after the hook phrases only the explicit forms count.
-_AUTH_LATE = tuple(w for w in AUTH_WORDS if w != "403") + ("returned error: 403", "permission to ")
+# "permission to " only counts after the hook phrases (``kind_of``); ``error_code`` does not read it.
+_AUTH_LATE = AUTH_WORDS + ("permission to ",)
 _LINK = re.compile(r"https://[^\s'\"<>()\[\]]+")
 
 

@@ -227,12 +227,13 @@ def finish(run: dict) -> bool:
 
 
 def _review(flow_id: str, run_id: str, node: dict, doc_id: str, issuer: str, attempt_id: str) -> bool:
-    """Start the brief's review loop when ``instruction_review_count`` asks for one; True when it started."""
+    """Start the brief's review loop when ``instruction_review_count`` asks for one (as stored: no max repeat count is
+    applied to it again); True when it started."""
     key = node["node_key"]
     stored = repository.values(flow_id, key)
     count = stored.get("instruction_review_count")
     if (not isinstance(count, int) or isinstance(count, bool) or count == 0
-            or count not in flow_access.repeat_choices()):
+            or count not in flow_access.stored_repeat_choices()):
         return False
     project_id = run_reads.project_of(flow_id)
     reviewer = stored.get("instruction_review_ai") or auto_approval.default_reviewer(project_id)

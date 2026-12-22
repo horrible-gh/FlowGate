@@ -152,9 +152,8 @@
             :selection="selection"
             :active-flow-id="activeFlowId ?? null"
             :label="t('gui.designer.project_explorer.title')"
+            :menu="rowMenu"
             :activity-of="activityMarks ? flowActivity.markOf : undefined"
-            :flow-menu="rowMenu"
-            :group-menu="groupMenuOf(single.pid)"
             @toggle="toggle"
             @select-project="onSelectProject"
             @select-group="onSelectGroup($event, single.pid)"
@@ -182,8 +181,6 @@
           :label="root.project.name"
           :active="root.pid === projectId"
           menu
-          :flow-menu="rowMenu"
-          :group-menu="groupMenuOf(root.pid)"
           @toggle="toggle"
           @select-project="onSelectProject"
           @select-group="onSelectGroup($event, root.pid)"
@@ -326,8 +323,8 @@ const props = withDefaults(
     /** run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
     activityMarks?: boolean
     /**
-     * a ⋯ on the Flow and Group rows that goes up as `row-menu` instead of the Designer menu, which a right click no
-     * longer opens either (the mobile Flow picker).
+     * the rows' ⋯ goes up as `row-menu` instead of opening the Designer menu, which a right click no longer opens
+     * either (the mobile Flow picker).
      */
     rowMenu?: boolean
   }>(),
@@ -357,7 +354,7 @@ const emit = defineEmits<{
   'update:selection': [selection: ExplorerSelection]
   /** every change of the open Groups (their ids), including the reset on a Project change. */
   'update:expanded': [groupIds: string[]]
-  /** a Flow or Group row's ⋯ was pressed (`rowMenu`). */
+  /** a row's ⋯ was pressed (`rowMenu`). */
   'row-menu': [payload: ProjectExplorerRowMenuEvent]
 }>()
 
@@ -734,35 +731,30 @@ interface ProjectContextMenu {
 }
 const contextMenu = inject<ProjectContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 
-/** The row is still in the latest tree of its Project (a search hiding it aside): a re-read may have removed it. */
+/** A Group / Flow in the latest tree of its open Project (a search hiding it aside); null once a re-read removed it. */
+function groupInTree(pid: string, groupId: string): ExplorerGroup | null {
+  return (rootIds.value.includes(pid) && treeOf(pid)?.groups.find((group) => group.id === groupId)) || null
+}
+function flowInTree(pid: string, groupId: string, flowId: string): ExplorerFlow | null {
+  return groupInTree(pid, groupId)?.flows.find((flow) => flow.id === flowId) ?? null
+}
+
 function rowInTree(row: ContextRowRef): boolean {
-  if (!rootIds.value.includes(row.projectId)) return false
-  if (row.kind === 'project') return true
-  const tree = treeOf(row.projectId)
-  const group = tree?.groups.find((candidate) => candidate.id === row.groupId)
-  return !!group && (row.kind === 'group' || group.flows.some((flow) => flow.id === row.flowId))
+  if (row.kind === 'project') return rootIds.value.includes(row.projectId)
+  return (row.kind === 'group' ? groupInTree(row.projectId, row.groupId) : flowInTree(row.projectId, row.groupId, row.flowId)) !== null
 }
 
 /**
- * A right click on a row (the innermost row first), or a Group's ⋯ button (the click event, anchored at
+ * A right click on a row (the innermost row first), or a Group's / Flow's ⋯ button (the click event, anchored at
  * the button): only the menu opens, nothing is selected or toggled. a root's ⋯ button opens its menu
  * (New group · Refresh · Close project); a right click on the root opens the same menu.
  */
 function onContext(
   event: MouseEvent,
-  row: { kind: 'project'; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup },
+  row: { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup },
   pid: string,
 ) {
-  if (props.rowMenu) {
-    const anchor = event.currentTarget
-    if (event.type !== 'click' || row.kind === 'project' || !(anchor instanceof HTMLElement) || !pid) return
-    const flowId = row.kind === 'flow' ? row.flow.id : ''
-    emit('row-menu', row.kind === 'flow'
-      ? { kind: 'flow', projectId: pid, anchor, flow: row.flow, group: row.group, mark: () => flowActivity.markOf(flowId) }
-      : { kind: 'group', projectId: pid, anchor, group: row.group })
-    return
-  }
-  if (!contextMenu || !pid) return
+  if (!pid || (!props.rowMenu && !contextMenu)) return
   const fallback = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   const target: ContextRowRef = row.kind === 'project'
     ? { kind: 'project', projectId: pid, ...(row.more ? { more: true } : {}) }
@@ -772,18 +764,27 @@ function onContext(
       ? { kind: 'group', projectId: pid, groupId: row.group.id, archived: !!row.group.archived,
           ...(typeof row.group.flowTotal === 'number' ? { flowTotal: row.group.flowTotal } : {}) }
       : { kind: 'flow', projectId: pid, groupId: row.flow.groupId, flowId: row.flow.id }
+  if (props.rowMenu) {
+    if (event.type !== 'click' || !fallback) return
+    const at = { projectId: pid, anchor: fallback, alive: () => rowInTree(target) }
+    if (row.kind === 'project') emit('row-menu', { ...at, kind: 'project', project: row.project })
+    else if (row.kind === 'group') emit('row-menu', { ...at, kind: 'group', group: row.group, now: () => groupInTree(pid, row.group.id) })
+    else {
+      const { flow, group } = row
+      emit('row-menu', {
+        ...at, kind: 'flow', flow, group, now: () => flowInTree(pid, flow.groupId, flow.id), mark: () => flowActivity.markOf(flow.id),
+      })
+    }
+    return
+  }
   // The menu checks the row against the tree while it is open and again right before a command runs.
-  contextMenu.project(event, target, fallback, () => rowInTree(target), {
+  contextMenu?.project(event, target, fallback, () => rowInTree(target), {
     refresh: () => refreshRoot(pid),
     close: () => projectStore.closeProject(pid),
     newGroup: () => emit('new-group', pid),
   })
 }
 
-/** A Group row's ⋯ with row menus: every Group but the "All" bucket (`module:{project}:none`), which cannot be archived. */
-function groupMenuOf(pid: string): ((group: ExplorerGroup) => boolean) | undefined {
-  return props.rowMenu ? (group) => group.id !== `module:${pid}:none` : undefined
-}
 
 // Double click / Enter. The Flow is also selected (the user pointed at it), but whether it
 // becomes the ACTIVE Flow is the Designer's call — it answers through `activeFlowId`.

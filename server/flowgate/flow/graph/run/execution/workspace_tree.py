@@ -210,12 +210,14 @@ def judged_source(attempt_id, *, project_id=None, group_id=None, locale="ko", en
     if not commit:
         raise port.GraphSourceError("graph_worktree_unavailable", locale=locale, reason="result_missing")
     from flowgate.ai.source import source_fingerprint
+    from flowgate.delivery.gate import run_folders
     try:
         repo = source_fingerprint.resolve_worktree(project_id, row["group_id"])
-    except source_fingerprint.SourceFingerprintError as exc:
+        tmp_root = run_folders.tmp_root(project_id, row["group_id"])
+    except (source_fingerprint.SourceFingerprintError, run_folders.NoWorkFolder) as exc:
         raise port.GraphSourceError("graph_worktree_unavailable", locale=locale,
                                     reason="repository_missing") from exc
-    return source_fingerprint.CommitTree(repo=repo, commit=commit)
+    return source_fingerprint.CommitTree(repo=repo, commit=commit, tmp_root=tmp_root)
 
 
 @contextmanager

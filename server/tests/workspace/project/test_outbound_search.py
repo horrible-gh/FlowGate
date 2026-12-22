@@ -2,7 +2,7 @@
 import pytest
 
 from testkit import seed
-from testkit.seed import workspace_project
+from testkit.seed import delivery_gate, flow_workflow, workspace_project
 
 
 def test_search_routes_refuse_a_caller_without_credentials(api_client):
@@ -120,6 +120,24 @@ def test_group_lookup_returns_the_flow_and_its_document_count(client, admin_user
     assert body["group_id"] == flow["group_id"] and body["title"] == flow["title"]
     assert body["document_count"] == 1 and body["flow_ref"] and body["flow_name"]
     assert "requested_id" not in body
+    assert "status" not in body and {"parent_id", "closed_at"} <= set(body)
+    assert (body["archived"], body["final_approved"], body["discarded"]) == (False, False, False)
+
+
+def test_group_lookup_shows_the_state_of_the_flow(client, admin_user, flow):
+    from flowgate.workspace.project.repository import groups
+    url = f"/api/v1/list/groups/{flow['group_id']}"
+
+    groups.set_archive(flow["group_id"], True, "seed")
+    archived = client.get(url).json()
+    groups.set_archive(flow["group_id"], False, "seed")
+    delivery_gate.root_document(flow, admin_user, review_status="wf_done")
+    approved = client.get(url).json()
+    flow_workflow.dispose(flow)
+    discarded = client.get(url).json()
+
+    assert [(body["archived"], body["final_approved"], body["discarded"]) for body in (archived, approved, discarded)] == [
+        (True, False, False), (False, True, False), (False, True, True)]
 
 
 def test_group_lookup_of_an_unreadable_group_is_forbidden_and_a_missing_one_not_found(api_client, outsider, flow):

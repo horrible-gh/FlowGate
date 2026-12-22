@@ -12,9 +12,9 @@ import os
 import shutil
 import uuid
 from pathlib import Path
-from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile, ZIP_DEFLATED
 
+from flowgate.delivery.gate import run_folders
 from flowgate.workspace.project.repository import groups
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.canvas.flow_guard import run_in_document_guard
@@ -349,12 +349,12 @@ def scenario_evidence_removed(raw_tag, attachment_id):
 
 
 def archive(flow_id, keys, user):
-    context(flow_id, user)
+    owner = context(flow_id, user)
     known = {r["key"]: r for r in rows(flow_id)}
     evidence = sum(1 for k in keys if (known.get(k) or {}).get("test_evidence"))
     if len(keys) - evidence > ATTACH_MAX_COUNT_PER_DOC or evidence > request_settings._INT_LIMITS[EVIDENCE_LIMIT_KEY][2]:
         raise AttachmentError(422, "INVALID_REQUEST", "Too many files.")
-    output = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+    output = run_folders.Spool(run_folders.tmp_root(owner["project_id"], owner["group_id"]), "zip", 8 * 1024 * 1024)
     try:
         with ZipFile(output, "w", ZIP_DEFLATED) as zip_file:
             for attachment_key in dict.fromkeys(keys):

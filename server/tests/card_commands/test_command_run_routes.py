@@ -210,6 +210,21 @@ def test_run_masks_secret_looking_values_in_the_output(client, flow_id, card, wo
     assert "abc123secret" not in output and "token=" in output
 
 
+def test_run_keeps_the_end_of_a_long_output_and_says_it_was_cut(client, flow_id, card, worktree, command_controller,
+                                                                put_commands, finished_run):
+    for name in ("ok.py", "long.py"):
+        card_commands.write_script(worktree, name)
+    put_commands([OK, {"command": "python long.py"}])
+    client.post(f"/api/v1/flows/{flow_id}/nodes/{card}/command-runs")
+
+    short, long = finished_run(card)["results"]
+
+    assert short["output_truncated"] is False
+    assert long["output_truncated"] is True
+    assert len(long["output_tail"]) == 4000
+    assert "first line" not in long["output_tail"] and long["output_tail"].rstrip().endswith("last line")
+
+
 def test_run_hands_shell_words_to_the_program_as_plain_arguments(client, flow_id, card, worktree, command_controller,
                                                                  put_commands, finished_run):
     card_commands.write_script(worktree, "argv.py")

@@ -88,7 +88,7 @@ def test_blank_value_falls_back_to_the_default(env, name, default):
     assert getattr(read(), name) == default
 
 
-@pytest.mark.parametrize("name", ["FLOWGATE_INBOX_CONTENT_MAX", "DB_POOL_MAX", "DB_ACQUIRE_TIMEOUT"])
+@pytest.mark.parametrize("name", ["FLOWGATE_INBOX_CONTENT_MAX", "DB_POOL_MAX", "DB_ACQUIRE_TIMEOUT", "FLOWGATE_WORKERS"])
 def test_non_numeric_value_is_still_refused_naming_the_key(env, name):
     env(**{name: "lots"})
 
@@ -96,6 +96,22 @@ def test_non_numeric_value_is_still_refused_naming_the_key(env, name):
         read()
 
     assert name in str(caught.value)
+
+
+@pytest.mark.parametrize("raw,value", [("0", 0), ("-1", -1)])
+def test_worker_count_below_one_is_accepted(env, raw, value):
+    env(FLOWGATE_WORKERS=raw)
+
+    assert read().FLOWGATE_WORKERS == value
+
+
+def test_blank_worker_count_is_refused_naming_the_key(env):
+    env(FLOWGATE_WORKERS="")
+
+    with pytest.raises(ValidationError) as caught:
+        read()
+
+    assert "FLOWGATE_WORKERS" in str(caught.value)
 
 
 def test_pool_smaller_than_the_parallel_query_limit_is_refused_naming_both_keys(env):

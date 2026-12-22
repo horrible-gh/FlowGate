@@ -42,14 +42,14 @@ const flowRow = (w: VueWrapper, id: string) => w.find(`[data-test="project-explo
 const activityRequests = () => apiFake.requests.filter((request) => request.path === ACTIVITY)
 
 describe('ProjectExplorer — Flow activity marks', () => {
-  it('draws the run mark then the chat bubble at the line end, after the number and the name', async () => {
+  it('draws the run mark then the chat bubble ahead of the row menu button, after the number and the name', async () => {
     const w = await mountTree({ activityMarks: true })
     expect(activityRequests().map((request) => request.query)).toEqual([{ project_id: 'p' }])
     const row = flowRow(w, 'p.ui.0001').find('.explorer-row')
     const parts = row.element.children
     const classes = Array.from(parts).map((el) => el.className)
     expect(classes.indexOf('row-number')).toBeLessThan(classes.indexOf('row-label'))
-    expect(classes[classes.length - 1]).toBe('row-activity')
+    expect(classes.slice(-2)).toEqual(['row-activity', 'row-menu'])
     const marks = row.find('[data-test="project-explorer-flow-activity"]')
     expect(Array.from(marks.element.children).map((el) => el.getAttribute('data-test')))
       .toEqual(['project-explorer-flow-run', 'project-explorer-flow-chat'])

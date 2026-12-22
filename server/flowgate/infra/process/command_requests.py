@@ -3,7 +3,8 @@
 - env builders (``command_queue.register_env``): a request stores only the builder name and the
   paths it needs, never env values; the env is built again where and when the command starts.
     ``scrubbed:{worktree, runtime, git_prompt}``  the Self-check scrubbed env (chat, card commands)
-    ``child``                                     the server env filtered for a child (TR approval)
+    ``child:{tmp}``                               the server env filtered for a child (TR approval);
+        ``tmp``: its temp folder, when given
     ``testrun:{port, scratch, root, command, path}``  a test card's env (``_execution_env``);
         ``command``: a step whose text carries registered values -- resolved here into
         ``FLOWGATE_RUN_COMMAND`` so the secret never reaches the queue row; ``path``: the spec
@@ -14,12 +15,14 @@
 - ``stdout_copy_argv``: the same command with its whole stdout also kept in a file (test card grading).
 - ``QueueHandle``: a queued request as a process control (``cancel`` / ``close``).
 - ``outcome``: a finished request row as the callers read it.
+- ``cancel_in``: the requests that use one of the given run folders, cancelled (server start).
 """
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
+from typing import Iterable
 
 from flowgate.infra.process import command_queue
 
@@ -45,9 +48,13 @@ def _scrubbed(raw: str | None) -> dict[str, str]:
     return env
 
 
-def _child(_raw: str | None) -> dict[str, str]:
+def _child(raw: str | None) -> dict[str, str]:
     from flowgate.infra.process import process_runner
-    return process_runner.child_env(None, policy=process_runner.CHILD_ENV_POLICY_DEFAULT)
+    tmp = _arg(raw).get("tmp")
+    if tmp:
+        Path(tmp).mkdir(parents=True, exist_ok=True)
+    return process_runner.child_env({"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if tmp else None,
+                                    policy=process_runner.CHILD_ENV_POLICY_DEFAULT)
 
 
 def _testrun(raw: str | None) -> dict[str, str]:
@@ -95,6 +102,24 @@ command_queue.register_env("child", _child)
 command_queue.register_env("testrun", _testrun)
 command_queue.register_env("evalcheck", _evalcheck)
 command_queue.register_env("evaltarget", _evaltarget)
+
+
+# The argument of an env reference that is the request's run folder.
+_FOLDER_ARG = {"scrubbed": "runtime", "child": "tmp", "testrun": "scratch"}
+
+
+def run_folder(ref: str | None) -> str | None:
+    """The run folder the env reference ``ref`` names, else None."""
+    name, _, raw = (ref or "").partition(":")
+    return _arg(raw).get(_FOLDER_ARG[name]) if name in _FOLDER_ARG else None
+
+
+def cancel_in(folders: Iterable[Path]) -> set[Path]:
+    """Cancel every queued / running request of this host whose run folder is one of ``folders``, so none starts (again)
+    there. Returns the folders a request may still run in: it is not proved ended (``command_queue.cancel_where``)."""
+    wanted = {str(folder): folder for folder in folders}
+    rows = command_queue.cancel_where(lambda row: run_folder(row.get("env_ref")) in wanted)
+    return {wanted[run_folder(row["env_ref"])] for row in rows if row["status"] not in command_queue.db.TERMINAL}
 
 
 def _comspec() -> str:

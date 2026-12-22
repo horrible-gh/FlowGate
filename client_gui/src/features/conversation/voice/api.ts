@@ -347,8 +347,12 @@ function audioForm(file: Blob, filename: string, selection?: VoiceSelection | nu
   return form
 }
 
-export const transcribeAudio = async (file: Blob, filename: string, selection?: VoiceSelection | null): Promise<VoiceTranscription> =>
-  toTranscription(await call(() => postFormRequest<unknown>(`${VOICE}/transcriptions`, audioForm(file, filename, selection))))
+/** `flowId` = the Flow whose chat the text goes to; the server keeps the audio in that Flow's work folder. */
+export const transcribeAudio = async (
+  file: Blob, filename: string, selection?: VoiceSelection | null, flowId?: string | null,
+): Promise<VoiceTranscription> =>
+  toTranscription(await call(() => postFormRequest<unknown>(
+    `${VOICE}/transcriptions${flowId ? `?flow_id=${enc(flowId)}` : ''}`, audioForm(file, filename, selection))))
 
 /** Administrator test of one installed model; works while voice input is switched off. */
 export const testTranscribe = async (file: Blob, filename: string, selection: VoiceSelection): Promise<VoiceTranscription> =>
