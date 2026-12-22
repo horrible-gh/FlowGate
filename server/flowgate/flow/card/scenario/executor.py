@@ -266,8 +266,8 @@ def execute(job: dict) -> None:
             code, _, reasons = str(exc).partition(":")
             if code.strip() not in _PREPARE_REFUSALS:
                 raise
-            # Not run at all: every run of the job is broken with the refusal, none of its cases ran.
-            _close_left(job_id, "broken", code.strip())
+            # Not run at all: every run of the job is broken with the refusal and its cause, none of its cases ran.
+            _close_left(job_id, "broken", ": ".join(part for part in (code.strip(), reasons.strip()) if part))
             with runner._get_run_lock(job_id):
                 _set_phase(job_id, PHASE_FINISHED, prepare_refused={"error": code.strip(), "reasons": reasons.strip()})
                 db_test_runs.finish_run(run_id=job_id, status="failed", error=code.strip())

@@ -200,6 +200,29 @@ def attach(repo: Path, root: Path, branch: str) -> Path:
     return root
 
 
+def stopped_root(attempt_id: str, *, project_id: Optional[str] = None, group_id: Optional[str] = None,
+                 locale: str = "ko") -> Path:
+    """Read only: the worktree the runs of a stopped card are judged on while no attempt carries the card on
+    (``graph_source_hooks.judged_source``): its line's worktree (N >= 2) while it stands, else the Group worktree --
+    the source the card starts from again, never the invalidated attempt's own tree. Raises ``GraphSourceError``."""
+    from flowgate.ai.source import source_fingerprint
+    from flowgate.flow.graph.run.execution import workspace
+    row = workspace.attempt(attempt_id)
+    if not row:
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale, reason="attempt_missing")
+    project_id = workspace._project(row, project_id, group_id)
+    branch = merge_branch(workspace._mode(row), _flow_branch(row["group_id"]))
+    if branch:
+        root = line_root(project_id, branch)
+        if root.is_dir() and git._worktree_link_ok(root) and _on_branch(root, branch):
+            return root.resolve()
+    try:
+        return source_fingerprint.resolve_worktree(project_id, row["group_id"])
+    except source_fingerprint.SourceFingerprintError as exc:
+        raise port.GraphSourceError("graph_worktree_unavailable", locale=locale,
+                                    reason="repository_missing") from exc
+
+
 def plan(row: dict) -> dict:
     """Under the attempt's Git locks, when its owner marker is made: the line the attempt works on, pinned in the
     marker as its input is (``line_no``, ``line_branch``, ``line_head``); ``{"line_no": 1}`` for line 1, which the

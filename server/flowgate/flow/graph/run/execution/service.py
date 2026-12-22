@@ -39,8 +39,10 @@ def register():
     graph_execution_hooks.register(lambda action, *args, **kwargs: _ACTIONS[action](*args, **kwargs))
     result_merge.install()      # every session close of a group reaches its Graph integrations
     from flowgate.flow.graph.ports import graph_source_hooks
+    from flowgate.flow.graph.run.execution import lines
     graph_source_hooks.register(workspace.source_root, workspace.mutation, fencing.require_token,
-                                workspace.prepare_attempt, judged_handler=workspace.judged_source)
+                                workspace.prepare_attempt, judged_handler=workspace.judged_source,
+                                stopped_handler=lines.stopped_root)
 
 
 def _lock(run):

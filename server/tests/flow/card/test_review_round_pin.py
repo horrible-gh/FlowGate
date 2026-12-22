@@ -90,17 +90,17 @@ def anchor(scenario):
 
 @pytest.fixture
 def judged(scenario, admin_user):
-    """Every case of the scenario judged, so a pass verdict may stand; the required case."""
+    """Every case of the scenario judged, so a pass verdict may stand; the first case."""
     actor = {"kind": "human", "user_id": admin_user["user_id"], "name": "tester", "is_admin": True}
-    required, optional = service.register_cases(scenario, [
-        {"case_label": "TC-001", "title": "required", **MANUAL},
-        {"case_label": "TC-002", "title": "optional", "required": False, **MANUAL}], by="ai")
-    run, = service.start_runs(scenario, [required["case_id"]], actor)
+    first, second = service.register_cases(scenario, [
+        {"case_label": "TC-001", "title": "first", **MANUAL},
+        {"case_label": "TC-002", "title": "second", **MANUAL}], by="ai")
+    run, = service.start_runs(scenario, [first["case_id"]], actor)
     service.record_result(run, {"state": "done", "outcome": "pass"}, actor)
-    for case, verdict, exec_id in ((required, "pass", run["exec_id"]), (optional, "fail", None)):
+    for case, verdict, exec_id in ((first, "pass", run["exec_id"]), (second, "fail", None)):
         service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": exec_id, "verdict": verdict}],
                                reviewer_kind="ai", reviewer_name="reviewer")
-    return required
+    return first
 
 
 @pytest.fixture
