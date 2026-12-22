@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from flowgate.delivery.verify.repository import scenario_store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec_results
-from flowgate.flow.card.settings import test_cycle, ts_execution
+from flowgate.flow.card.settings import brief_stage, test_cycle, ts_execution
 from flowgate.flow.card.settings.review import assigned, exhaustion
 from flowgate.flow.card.settings.stages import assignment as sa
 from flowgate.workspace.document.repository import document_review_rounds as review_rounds
@@ -29,7 +29,6 @@ def review_assignment(monkeypatch, plan_result_type, review_count=1):
     monkeypatch.setattr(sa.store, "insert_if_absent", lambda row: (row, False))
     monkeypatch.setattr(sa, "_initialize_pending", lambda *args: None)
     monkeypatch.setattr(sa, "_slot_value", lambda *args: (None, None))
-    monkeypatch.setattr(sa.flow_access, "repeat_choices", lambda: (-1, 1, 2, 3))
     monkeypatch.setattr(sa.resolve, "read_card_role_inputs",
                         lambda flow_id, node: SimpleNamespace(stored={"review_count": review_count}))
     monkeypatch.setattr(sa.resolve, "resolve_role",
@@ -38,6 +37,18 @@ def review_assignment(monkeypatch, plan_result_type, review_count=1):
         "actor": sa.AI, "provider_id": "review-ai", "provider_name": "review", "source": "card"})
     return sa.start_stage("flow", {"run_id": "run", "started_by": "u"}, TEST_NODE, "att", sa.RESULT_REVIEW, 0,
                           author=sa.AI, project_id="p")
+
+
+def recorded_review_loops(monkeypatch):
+    """The review loop requests a test card's brief review makes, in order; no AI starts."""
+    loops = []
+
+    def start(project_id, flow_id, doc_id, issued_to, loop, basis_note, node_key=None, **_options):
+        loops.append(loop)
+        return {"run_id": "loop"}
+
+    monkeypatch.setattr(brief_stage.auto_approval, "start_review_loop", start)
+    return loops
 
 
 def no_stored_card_values(monkeypatch):

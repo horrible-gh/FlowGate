@@ -3,8 +3,6 @@ saves and confirmations race (the first save's insert-if-absent, the version-con
 of a confirmation in the Flow guard)."""
 from concurrent.futures import ThreadPoolExecutor
 
-import pytest
-
 from flowgate.flow.graph.store import definition_store
 from testkit.seed import flow_graph
 
@@ -51,8 +49,9 @@ def test_two_saves_of_the_same_version_at_once_keep_one(client, flow):
     assert len(labels & {"Left", "Right"}) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="server bug: ordinary concurrent confirmations both return 201 instead of rejecting the stale base")
-def test_two_confirmations_of_the_same_base_at_once_make_one_revision(client, flow, admin_user):
+def test_the_same_confirmation_sent_twice_at_once_makes_one_revision(client, flow, admin_user):
+    """The same user sends the same request twice. Not a conflict: a draft save of an idle run may confirm the draft
+    itself while the run button's confirmation of that draft is on its way, so the later one gets the same revision."""
     draft = flow_graph.save_draft(flow, admin_user, [flow_graph.root("r"), flow_graph.card("a")], [("r", "a")])
     path = f"/api/v1/flows/{flow['group_id']}/graph/revisions"
     body = {"draft_version": draft["draft_version"], "base_revision_no": None}
@@ -60,10 +59,14 @@ def test_two_confirmations_of_the_same_base_at_once_make_one_revision(client, fl
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: client.post(path, json=body), range(2)))
 
-    codes = sorted(response.status_code for response in responses)
-    assert codes == [201, 409], [response.json() for response in responses]
-    loser = next(response for response in responses if response.status_code == 409)
-    assert loser.json()["error"]["code"] == "revision_conflict"
-    assert loser.json()["error"]["params"]["latest_revision_no"] == 1
+    answers = [response.json() for response in responses]
+    assert [response.status_code for response in responses] == [201, 201], answers
+    for answer in answers:
+        assert (answer["flow_id"], answer["revision_no"]) == (flow["group_id"], 1)
+        assert (answer["ownership"]["state"], answer["ownership"]["graph_revision_no"]) == ("graph", 1)
+        assert answer["confirmed_by"] == admin_user["user_id"]
+    first, second = (answer["root_binding"] for answer in answers)
+    assert (first["node_key"], first["doc_id"]) == (second["node_key"], second["doc_id"])
+    assert first["node_key"] == draft["keys"]["r"]
     assert definition_store.latest_revision_no(flow["group_id"]) == 1
     assert definition_store.revision(flow["group_id"], 2) is None

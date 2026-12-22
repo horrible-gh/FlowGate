@@ -139,18 +139,12 @@ def test_lowering_my_repeat_limit_keeps_the_saved_count_for_when_the_limit_rises
         assert (data["effective"]["review_count"], data["effective"]["restart"]) == (review, restart)
 
 
-_SYSTEM_LIMIT_ON_COPY = pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="server bug: new cards clamp personal review counts to the system ceiling instead of the creator's limit",
-)
-
-
 @pytest.mark.parametrize("saved, limit, expected", [
     (-1, 1, -1),
     (0, 1, 0),
     (2, 7, 2),
-    pytest.param(6, 7, 6, marks=_SYSTEM_LIMIT_ON_COPY),
-    pytest.param(6, 1, 1, marks=_SYSTEM_LIMIT_ON_COPY),
+    (6, 7, 6),
+    (6, 1, 1),
 ])
 def test_created_card_copies_the_creators_effective_counts(client, card_flow, admin_user, saved, limit, expected):
     prefs = "/api/v1/me/ai-preferences"
