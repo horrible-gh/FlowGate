@@ -27,6 +27,7 @@ Use ``--dry-run`` to print the plan and per-table row counts without writing.
 import argparse
 import os
 import sys
+from typing import NamedTuple
 
 # Make sure we can import the server's modules regardless of the invoking CWD.
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -69,37 +70,104 @@ def list_source_tables(src):
     return [r["name"] for r in rows if r["name"] not in EXCLUDED_TABLES]
 
 
-def foreign_key_parents(src, table):
-    """Return the set of parent tables referenced by ``table`` (excluding self)."""
-    rows = fetch_all(src, f'PRAGMA foreign_key_list("{table}")')
-    return {r["table"] for r in rows if r["table"] != table}
+class ForeignKey(NamedTuple):
+    columns: tuple
+    parent: str
+    parent_columns: tuple
+    row_key: tuple      # primary key of the table that holds ``columns``
+    can_wait: bool      # a row may be loaded without these values and get them later
 
 
-def topo_sort(src, tables):
+def foreign_keys(src, tables):
+    """``{table: [ForeignKey]}`` as the source declares them."""
+    names = {t.lower(): t for t in tables}
+    info = {t: fetch_all(src, f'PRAGMA table_info("{t}")') for t in tables}
+    row_keys = {t: tuple(c["name"] for c in sorted(info[t], key=lambda c: c["pk"]) if c["pk"]) for t in tables}
+    found = {}
+    for t in tables:
+        nullable = {c["name"] for c in info[t] if not c["notnull"] and not c["pk"]}
+        by_id = {}
+        for r in fetch_all(src, f'PRAGMA foreign_key_list("{t}")'):
+            by_id.setdefault(r["id"], []).append(r)
+        found[t] = []
+        for parts in by_id.values():
+            parts.sort(key=lambda r: r["seq"])
+            columns = tuple(r["from"] for r in parts)
+            parent = names.get(parts[0]["table"].lower(), parts[0]["table"])
+            # SQLite reports no parent column when the declaration leaves it out: the primary key is meant.
+            parent_columns = tuple(r["to"] for r in parts) if parts[0]["to"] else row_keys.get(parent, ())
+            can_wait = parts[0]["on_delete"] == "SET NULL" and nullable.issuperset(columns) and bool(row_keys[t])
+            found[t].append(ForeignKey(columns, parent, parent_columns, row_keys[t], can_wait))
+    return found
+
+
+def ancestors(table, parents):
+    """The tables that ``table`` needs, directly or through others; itself too when it is in a cycle."""
+    found, pending = set(), list(parents[table])
+    while pending:
+        t = pending.pop()
+        if t not in found:
+            found.add(t)
+            pending.extend(parents[t])
+    return found
+
+
+def load_order(keys):
     """Order tables so a parent is loaded before its children.
 
-    Self-references are ignored (handled by the row-wise multi-pass loader).
-    On a dependency cycle the remaining tables are appended in name order and a
-    warning is printed; the FK-disabled / multi-pass loaders still cope.
+    Returns ``(order, postponed, stuck)``. In a cycle, ``postponed`` maps a table
+    to the foreign keys whose values have to wait until every table is loaded.
+    ``stuck`` lists the tables of a cycle that has no such key. Self-references
+    are ignored (handled by the row-wise multi-pass loader).
     """
-    table_set = set(tables)
-    deps = {t: foreign_key_parents(src, t) & table_set for t in tables}
-    ordered, placed = [], set()
-    while len(ordered) < len(tables):
-        progressed = False
-        for t in tables:
-            if t in placed:
-                continue
-            if deps[t] <= placed:
-                ordered.append(t)
-                placed.add(t)
-                progressed = True
-        if not progressed:
-            remaining = sorted(t for t in tables if t not in placed)
-            print(f"  [warn] FK cycle among {remaining}; appending as-is")
-            ordered.extend(remaining)
-            placed.update(remaining)
-    return ordered
+    def parents_of(t, without=()):
+        return {k.parent for k in keys[t] if k not in without and k.parent in keys and k.parent != t}
+
+    parents = {t: parents_of(t) for t in keys}
+    postponed = {}
+    for t in keys:
+        waiting = [k for k in keys[t] if k.can_wait and k.parent in parents[t] and t in ancestors(k.parent, parents)]
+        if waiting:
+            postponed[t] = waiting
+    parents = {t: parents_of(t, postponed.get(t, ())) for t in keys}
+
+    order, placed = [], set()
+    while len(order) < len(keys):
+        ready = [t for t in keys if t not in placed and parents[t] <= placed]
+        if not ready:
+            remaining = sorted(t for t in keys if t not in placed)
+            return order + remaining, postponed, [t for t in remaining if t in ancestors(t, parents)]
+        order.extend(ready)
+        placed.update(ready)
+    return order, postponed, []
+
+
+def has_parent(connection, key, row, left_out):
+    """Whether the source holds the parent of ``row`` and that parent is not in ``left_out``."""
+    values = tuple(row[c] for c in key.columns)
+    if None in values:
+        return True
+    if key.parent not in left_out:
+        return False
+    where = " AND ".join(f'"{c}" = ?' for c in key.parent_columns)
+    parent = connection.exec_driver_sql(f'SELECT * FROM "{key.parent}" WHERE {where}', values).first()
+    return parent is not None and tuple(parent) not in left_out[key.parent]
+
+
+def find_orphans(src, table, keys, rows, left_out):
+    """Positions in ``rows`` of those whose parent the source lacks, or left out for that reason.
+
+    ``left_out`` maps every source table to such rows; the ones found are added.
+    """
+    found, pending = set(), dict(enumerate(rows))
+    with src.connect() as connection:
+        while True:
+            orphans = [i for i, row in pending.items()
+                       if not all(has_parent(connection, k, row, left_out) for k in keys)]
+            if not orphans:
+                return found
+            found.update(orphans)
+            left_out[table].update(tuple(pending.pop(i).values()) for i in orphans)
 
 
 # --------------------------------------------------------------------------- #
@@ -162,41 +230,45 @@ def coerce_row(row, columns, bool_cols):
     return tuple(vals)
 
 
+def reason_of(error):
+    return (str(error).splitlines() or [type(error).__name__])[0]
+
+
 def _row_multipass(tgt, table, insert_sql, data, db_type):
     """Row-wise multi-pass loader, used when the bulk insert fails.
 
     Inserts every row it can, retrying across passes so self-referential / out-
     of-order rows still land. Rows that never succeed (e.g. orphaned FK
     references — SQLite does not enforce FKs, the target does) are returned as
-    ``skipped`` rather than aborting the whole migration.
+    ``rejected`` rather than aborting the whole migration.
 
-    Returns ``(inserted, skipped, last_err)``.
+    Returns ``(inserted, rejected)``; ``rejected`` maps the position of a row in
+    ``data`` to the reason.
     """
     with tgt.begin() as tx:
         if db_type == "mysql":
             tx.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
-        pending, inserted, last_err = data, 0, None
+        pending, inserted = range(len(data)), 0
         while pending:
-            failed = []
-            for params in pending:
+            failed = {}
+            for position in pending:
                 if db_type == "postgres":
                     tx.exec_driver_sql("SAVEPOINT sp_row")
                 try:
-                    tx.exec_driver_sql(insert_sql, params)
+                    tx.exec_driver_sql(insert_sql, data[position])
                     if db_type == "postgres":
                         tx.exec_driver_sql("RELEASE SAVEPOINT sp_row")
                     inserted += 1
                 except Exception as e:
                     if db_type == "postgres":
                         tx.exec_driver_sql("ROLLBACK TO SAVEPOINT sp_row")
-                    last_err = e
-                    failed.append(params)
+                    failed[position] = reason_of(e)
             if len(failed) == len(pending):
-                # No progress this pass: the rest are genuinely unloadable
-                # (orphan FKs). Keep what we have, report the rest.
-                return inserted, failed, last_err
-            pending = failed
-    return inserted, [], None
+                # No progress this pass: the rest are genuinely unloadable.
+                # Keep what we have, report the rest.
+                return inserted, failed
+            pending = list(failed)
+    return inserted, {}
 
 
 def load_table(tgt, table, rows, db_type, bool_cols):
@@ -207,7 +279,7 @@ def load_table(tgt, table, rows, db_type, bool_cols):
     to disable enforcement. A per-table transaction also bounds lock usage
     (avoids ``max_locks_per_transaction`` exhaustion on big tables). If the bulk
     insert fails (e.g. an intra-table self-reference ordering issue) we fall
-    back to a row-wise multi-pass loader.
+    back to a row-wise multi-pass loader, whose result this returns.
     """
     columns = list(rows[0].keys())
     col_sql = ", ".join(quote_ident(c, db_type) for c in columns)
@@ -235,10 +307,28 @@ def load_table(tgt, table, rows, db_type, bool_cols):
                 sql = base_sql + ", ".join([one_row] * len(chunk))
                 flat = tuple(v for row in chunk for v in row)
                 tx.exec_driver_sql(sql, flat)
-        return len(data), [], None
+        return len(data), {}
     except Exception:
         # Fall back to the resilient row-wise path (isolates bad rows).
         return _row_multipass(tgt, table, insert_sql, data, db_type)
+
+
+def fill_postponed(tgt, table, key, rows, bool_cols):
+    """Give loaded rows the values of ``key`` that had to wait; returns a reason for each value refused."""
+    assigned = ", ".join(f'"{c}" = %s' for c in key.columns)
+    where = " AND ".join(f'"{c}" = %s' for c in key.row_key)
+    refused = []
+    with tgt.begin() as tx:
+        for row in rows:
+            try:
+                with tx.begin_nested():
+                    changed = tx.exec_driver_sql(f'UPDATE "{table}" SET {assigned} WHERE {where}',
+                                                 coerce_row(row, key.columns + key.row_key, bool_cols)).rowcount
+                if changed != 1:
+                    refused.append(f"{changed} rows have this primary key")
+            except Exception as e:
+                refused.append(reason_of(e))
+    return refused
 
 
 def truncate_target(tgt, tables, db_type):
@@ -370,7 +460,12 @@ def main(arguments=None):
     print("-" * 60)
 
     src = create_migration_engine(Target(SQLITE, path=args.sqlite_path), read_only=True)
-    tables = topo_sort(src, list_source_tables(src))
+    keys = foreign_keys(src, list_source_tables(src))
+    tables, postponed, stuck = load_order(keys)
+    if args.target == "mysql":
+        postponed = {}      # loaded without foreign key checks, so nothing has to wait
+    elif stuck:
+        stop([f"No order loads these tables, which refer to each other: {', '.join(stuck)}"], 1)
     counts = {t: fetch_all(src, f'SELECT COUNT(*) AS n FROM "{t}"')[0]["n"]
               for t in tables}
     total = sum(counts.values())
@@ -388,6 +483,7 @@ def main(arguments=None):
     # Only operate on tables that exist on BOTH sides.
     tgt_set = target_tables(tgt, args.target, schema, args.database)
     absent = [t for t in tables if t not in tgt_set]
+    failed = [(f"{t}: {counts[t]} row(s)", "the target has no such table") for t in absent if counts[t]]
     if absent:
         print("Tables in source but NOT on target (skipped):")
         for t in absent:
@@ -402,20 +498,48 @@ def main(arguments=None):
         print("Truncating target tables (RESTART IDENTITY / FK-safe) ...")
         truncate_target(tgt, tables, args.target)
 
-    loaded, skipped = {}, {}
+    loaded, skipped, waiting = {}, {}, []
+    left_out = {t: set() for t in keys}
     for t in tables:
         if counts[t] == 0:
             loaded[t] = 0
             continue
         rows = fetch_all(src, f'SELECT * FROM "{t}"')
-        n, dropped, err = load_table(tgt, t, rows, args.target,
-                                     bool_cols.get(t, set()))
+        later = postponed.get(t, [])
+        emptied = dict.fromkeys(c for k in later for c in k.columns)
+        n, rejected = load_table(tgt, t, [{**r, **emptied} for r in rows], args.target,
+                                 bool_cols.get(t, set()))
         loaded[t] = n
-        if dropped:
-            skipped[t] = (len(dropped), err)
-            print(f"  {t:<34} {n:>8}   (! {len(dropped)} orphan row(s) skipped)")
-        else:
-            print(f"  {t:<34} {n:>8}")
+        orphans = set()
+        if rejected and args.target == "postgres":      # MariaDB never refuses a row for its parent
+            positions = list(rejected)
+            found = find_orphans(src, t, [k for k in keys[t] if k not in later],
+                                 [rows[i] for i in positions], left_out)
+            orphans = {positions[i] for i in found}
+        notes = []
+        if orphans:
+            skipped[t] = (len(orphans), rejected[min(orphans)])
+            notes.append(f"{len(orphans)} orphan row(s) skipped")
+        refused = [reason for i, reason in rejected.items() if i not in orphans]
+        if refused:
+            failed.append((f"{t}: {len(refused)} row(s)", refused[0]))
+            notes.append(f"{len(refused)} row(s) refused")
+        if n + len(rejected) != counts[t]:
+            failed.append((f"{t}: unexplained row count", f"source={counts[t]} loaded={n}"))
+        print(f"  {t:<34} {n:>8}" + (f"   (! {', '.join(notes)})" if notes else ""))
+        waiting.extend((t, k, [r for i, r in enumerate(rows) if i not in rejected]) for k in later)
+
+    without_parent = {}
+    for t, key, rows in waiting:
+        with src.connect() as connection:
+            rows = [r for r in rows if None not in [r[c] for c in key.columns]]
+            found = [r for r in rows if has_parent(connection, key, r, left_out)]
+        place = f"{t}.{', '.join(key.columns)}"
+        if len(found) < len(rows):
+            without_parent[place] = len(rows) - len(found)
+        refused = fill_postponed(tgt, t, key, found, bool_cols.get(t, set()))
+        if refused:
+            failed.append((f"{place}: {len(refused)} value(s)", refused[0]))
 
     if args.target == "postgres":
         print("Resetting sequences ...")
@@ -425,17 +549,19 @@ def main(arguments=None):
     if skipped:
         print("Orphan rows skipped (FK target missing in SQLite source - "
               "SQLite does not enforce FKs):")
-        for t, (n, err) in skipped.items():
-            print(f"  {t}: {n} row(s)  e.g. {str(err).splitlines()[0]}")
+        for t, (n, reason) in skipped.items():
+            print(f"  {t}: {n} row(s)  e.g. {reason}")
+        print("-" * 60)
+    if without_parent:
+        print("Values left empty (FK target missing in SQLite source):")
+        for place, n in without_parent.items():
+            print(f"  {place}: {n} value(s)")
         print("-" * 60)
 
-    # A mismatch is only unexpected when it is NOT explained by skipped orphans.
-    bad = [t for t in tables
-           if loaded[t] + (skipped.get(t, (0,))[0]) != counts[t]]
-    if bad:
-        print("[FAIL] unexplained row count mismatch:")
-        for t in bad:
-            print(f"  {t}: source={counts[t]} loaded={loaded[t]}")
+    if failed:
+        print("[FAIL] not everything in the source is on the target:")
+        for what, reason in failed:
+            print(f"  {what} - {reason}")
         sys.exit(1)
 
     total_skipped = sum(n for n, _ in skipped.values())
