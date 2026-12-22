@@ -22,11 +22,11 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import shutil
-import tempfile
 import threading
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
+
+from flowgate.delivery.gate import run_folders
 
 logger = logging.getLogger(__name__)
 
@@ -44,18 +44,20 @@ _windows: list["_Window"] = []
 
 
 class _Ledger:
-    def __init__(self, run_id: str, root: Path):
+    def __init__(self, run_id: str, root: Path, flow: tuple):
         self.run_id = run_id
         self.root = root
+        self.flow = flow                        # (project_id, group_id)
         self.entries: dict[str, list] = {}      # path -> [base, synth]
 
 
 class _Window:
     """One command of a run, from right before its process exists until it ended."""
 
-    def __init__(self, run_id: str, root: Path, tree: str):
+    def __init__(self, run_id: str, root: Path, flow: tuple, tree: str):
         self.run_id = run_id
         self.root = root
+        self.flow = flow
         self.tree = tree
         self.foreign: set[str] = set()
         self.closed = False
@@ -68,10 +70,10 @@ def _git(root: Path, args: list[str], index_file: Optional[str] = None):
     return git_service._run_git(args, cwd=root, timeout=GIT_TIMEOUT_SEC, extra_env=extra)
 
 
-def _capture(root: Path) -> Optional[str]:
+def _capture(root: Path, flow: tuple) -> Optional[str]:
     from flowgate.interaction.chat.runtime import run_changes as chat_run_changes_service
 
-    return chat_run_changes_service.capture_tree(root)
+    return chat_run_changes_service.capture_tree(root, *flow)
 
 
 def _resolved(root) -> Optional[Path]:
@@ -114,14 +116,14 @@ def active() -> bool:
     return bool(_ledgers)
 
 
-def open_run(run_id: str, root) -> bool:
-    """Start recording ``run_id``'s own writes in the worktree ``root``."""
+def open_run(run_id: str, root, project_id: str, group_id: str) -> bool:
+    """Start recording ``run_id``'s own writes in the worktree ``root`` of the Flow."""
     resolved = _resolved(root)
     if not run_id or resolved is None:
         return False
     with _lock:
         _ledgers.pop(run_id, None)
-        _ledgers[run_id] = _Ledger(run_id, resolved)
+        _ledgers[run_id] = _Ledger(run_id, resolved, (project_id, group_id))
         while len(_ledgers) > MAX_OPEN_LEDGERS:     # runs that never reached finalize
             _ledgers.pop(next(iter(_ledgers)))
     return True
@@ -146,28 +148,26 @@ def reset() -> None:
 
 # ── recording ────────────────────────────────────────────────────────────────
 
-def _merge(ours: Side, base: Side, theirs: Side) -> Side:
+def _merge(flow: tuple, ours: Side, base: Side, theirs: Side) -> Side:
     """``ours`` plus the change ``base`` -> ``theirs``. Falls back to ``theirs``."""
     sides = (ours, base, theirs)
     if any(side is None or side[0] != "bytes" for side in sides):
         return theirs
-    tmpdir = tempfile.mkdtemp(prefix="flowgate-run-merge-")
     try:
-        names = []
-        for name, side in zip(("ours", "base", "theirs"), sides):
-            target = Path(tmpdir) / name
-            target.write_bytes(side[1])
-            names.append(str(target))
-        # Without -p the result replaces the first file, so no text decoding touches it.
-        merged = _git(Path(tmpdir), ["merge-file", "--theirs", *names])
-        if merged.returncode != 0:
-            return theirs
-        return ("bytes", (Path(tmpdir) / "ours").read_bytes())
+        with run_folders.temporary(*flow, "changes") as tmpdir:
+            names = []
+            for name, side in zip(("ours", "base", "theirs"), sides):
+                target = tmpdir / name
+                target.write_bytes(side[1])
+                names.append(str(target))
+            # Without -p the result replaces the first file, so no text decoding touches it.
+            merged = _git(tmpdir, ["merge-file", "--theirs", *names])
+            if merged.returncode != 0:
+                return theirs
+            return ("bytes", (tmpdir / "ours").read_bytes())
     except Exception:
         logger.warning("run source ledger merge failed", exc_info=True)
         return theirs
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def record(run_id: str, path: str, before: Side, after: Side) -> None:
@@ -181,7 +181,7 @@ def record(run_id: str, path: str, before: Side, after: Side) -> None:
             if not _same(before, after):
                 ledger.entries[path] = [before, after]
             return
-        synth = entry[1]
+        synth, flow = entry[1], ledger.flow
         if _same(after, synth):
             return
         if _same(before, synth):
@@ -189,7 +189,7 @@ def record(run_id: str, path: str, before: Side, after: Side) -> None:
             return
     # Somebody else changed the file since the run's last own write: replay only the
     # run's change. The merge runs a process, so it stays outside the lock.
-    merged = _merge(synth, before, after)
+    merged = _merge(flow, synth, before, after)
     with _lock:
         ledger = _ledgers.get(run_id)
         entry = ledger.entries.get(path) if ledger is not None else None
@@ -249,10 +249,10 @@ def begin_command(run_id: Optional[str]) -> Optional[_Window]:
             ledger = _ledgers.get(run_id or "")
         if ledger is None:
             return None
-        tree = _capture(ledger.root)
+        tree = _capture(ledger.root, ledger.flow)
         if not tree:
             return None
-        window = _Window(ledger.run_id, ledger.root, tree)
+        window = _Window(ledger.run_id, ledger.root, ledger.flow, tree)
         with _lock:
             _windows.append(window)
         return window
@@ -283,7 +283,7 @@ def end_command(window: Optional[_Window]) -> None:
     window.closed = True
     tree = None
     try:
-        tree = _capture(window.root)
+        tree = _capture(window.root, window.flow)
     except Exception:
         logger.warning("run source ledger: command end snapshot failed", exc_info=True)
     finally:
@@ -314,12 +314,12 @@ def _ignored(root: Path, paths: list[str]) -> set[str]:
     return ignored
 
 
-def _blob(root: Path, tmpdir: str, path: str, side: Side) -> Optional[str]:
+def _blob(root: Path, tmpdir: Path, path: str, side: Side) -> Optional[str]:
     if side is None:
         return None
     if side[0] == "oid":
         return side[1]
-    spool = Path(tmpdir) / "blob"
+    spool = tmpdir / "blob"
     spool.write_bytes(side[1])
     # --path: the same clean filters `git add` applies to that path in a snapshot.
     proc = _git(root, ["hash-object", "-w", f"--path={path}", str(spool)])
@@ -329,8 +329,8 @@ def _blob(root: Path, tmpdir: str, path: str, side: Side) -> Optional[str]:
     return oid
 
 
-def _tree(root: Path, tmpdir: str, name: str, items: list[tuple[str, str]]) -> str:
-    index_file = str(Path(tmpdir) / f"index-{name}")
+def _tree(root: Path, tmpdir: Path, name: str, items: list[tuple[str, str]]) -> str:
+    index_file = str(tmpdir / f"index-{name}")
     for start in range(0, len(items), _CHUNK):
         args = ["update-index", "--add"]
         for path, oid in items[start:start + _CHUNK]:
@@ -356,8 +356,7 @@ def close_run(run_id: Optional[str]) -> Optional[tuple[str, str]]:
     if ledger is None or not ledger.entries:
         return None
     root = ledger.root
-    tmpdir = tempfile.mkdtemp(prefix="flowgate-run-ledger-")
-    try:
+    with run_folders.temporary(*ledger.flow, "changes") as tmpdir:
         ignored = _ignored(root, sorted(ledger.entries))
         before: list[tuple[str, str]] = []
         after: list[tuple[str, str]] = []
@@ -375,5 +374,3 @@ def close_run(run_id: Optional[str]) -> Optional[tuple[str, str]]:
         if not before and not after:
             return None
         return _tree(root, tmpdir, "start", before), _tree(root, tmpdir, "end", after)
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)

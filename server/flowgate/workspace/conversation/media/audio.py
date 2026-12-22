@@ -3,13 +3,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import hashlib
 import os
-from pathlib import Path
 import re
-import tempfile
 from urllib.parse import quote
 import uuid
 
 from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.delivery.gate import run_folders
 from flowgate.workspace.document.attachments.requests import service as attachments
 from flowgate.workspace.document.attachments.locator import within_storage_jail
 from flowgate.workspace.document.attachments.naming import sanitize_path_component
@@ -52,11 +51,12 @@ def upload(flow_id, part, user, service=None, model=None):
     if not owner:
         raise VoiceError("message_audio_forbidden", "Authenticated owner required", 403)
     data = part.file.read(MAX_AUDIO_BYTES + 1)
-    with manager.inference, tempfile.TemporaryDirectory(prefix="flowgate-audio-") as temporary:
-        result = manager.transcribe(data, service, model, user["user_id"])
+    flow = (group["project_id"], group["group_id"])
+    with manager.inference, run_folders.temporary(*flow, "voice") as temporary:
+        result = manager.transcribe(data, service, model, user["user_id"], flow=flow)
         if not result["text"].strip():
             raise VoiceError("voice_empty_transcription", "No speech recognized", 422)
-        encoded = convert(manager.service_dir(result["service"]), data, Path(temporary), m4a=True).read_bytes()
+        encoded = convert(manager.service_dir(result["service"]), data, temporary, m4a=True).read_bytes()
     row = dict(audio_id="aud_" + uuid.uuid4().hex, flow_id=flow_id, project_id=group["project_id"],
                uploaded_by=owner, sha256=hashlib.sha256(encoded).hexdigest(), size=len(encoded),
                transcript=result["text"], state="temp", created_at=now_iso(), conversation_id=None, seq=None)

@@ -559,17 +559,17 @@ def require_snapshotable_index(root):
         raise GitServiceError(409, 'recovery_unpreserved_index', 'staged and working versions differ; save both before abort')
 
 
-def pending_tree(mid, root):
+def pending_tree(session, root):
     """Snapshot tracked working bytes with an isolated index, including conflict markers.
 
     The real index and MERGE_HEAD are untouched. New untracked files are rejected by
-    the caller. Tests set tempfile's root to the run scratch; no source artifacts.
+    the caller.
     """
-    import tempfile
-    from pathlib import Path
+    from flowgate.delivery.gate import run_folders
     s = gs()
-    with tempfile.TemporaryDirectory(prefix="fg-recovery-index-") as directory:
-        env = {"GIT_INDEX_FILE": str(Path(directory) / "index")}
+    mid = int(session['merge_id'])
+    with run_folders.temporary(s._session_project(session), session['group_id'], 'merge') as directory:
+        env = {"GIT_INDEX_FILE": str(directory / "index")}
         for args in (["read-tree", "HEAD"], ["add", "-A"], ["write-tree"]):
             session_claim.require(mid, 'recovery_snapshot_index')
             p = s._run_git(args, cwd=root, author_env=env, timeout=s.GIT_LOCAL_TIMEOUT_SEC)
@@ -602,7 +602,7 @@ def abort_locked(session, context, request_id, actor):
             require_snapshotable_index(target.root)
             # Preserve the current working bytes off-branch, including new conflict
             # edits. Existing resolution/integration refs were verified above.
-            tree = pending_tree(mid, target.root)
+            tree = pending_tree(session, target.root)
             ref = f'{preserve.preserve_ref_name(mid)}-abort-{request_id}'
             sha = rev(target.root, ref, optional=True)
             if not sha:
@@ -657,7 +657,7 @@ def abort_locked(session, context, request_id, actor):
         if mh:
             require_snapshotable_index(target.root)
             if (mh != progress['merge_head'] or head != progress['head']
-                    or pending_tree(mid, target.root) != context['abort_snapshot']['tree']
+                    or pending_tree(session, target.root) != context['abort_snapshot']['tree']
                     or read_git(target.root, ['ls-files', '--others', '--exclude-standard'])):
                 raise GitServiceError(409, 'recovery_unpreserved_edits', 'merge state changed after preservation')
             p = s._run_session_git(mid, context, 'merge', 'recovery_abort', ['merge', '--abort'], cwd=target.root)

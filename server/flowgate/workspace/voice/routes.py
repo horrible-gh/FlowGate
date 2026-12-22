@@ -1,14 +1,16 @@
 """Authenticated voice API; synchronous work runs in FastAPI's worker pool."""
 from functools import wraps
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool
 from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
+from flowgate.workspace.project.repository import groups
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES
 from flowgate.workspace.voice.service import manager
 
-router = APIRouter(prefix="/voice", tags=["Voice"])
+router = APIRouter(prefix="/voice", tags=["Voice"], route_class=FlowUploadRoute)
 
 
 def guard(handler):
@@ -106,9 +108,16 @@ def restart(user=Depends(get_current_user)):
 
 
 @router.post("/transcriptions")
+@of_flow(lambda request: groups.get_by_id(request.query_params.get("flow_id") or ""))
 @guard
-def transcribe(file: UploadFile = File(...), service: str | None = Form(None), model: str | None = Form(None), user=Depends(get_current_user)):
-    return manager.transcribe(file.file.read(MAX_AUDIO_BYTES + 1), service, model, user["user_id"])
+def transcribe(file: UploadFile = File(...), service: str | None = Form(None), model: str | None = Form(None),
+               flow_id: str | None = Query(None), user=Depends(get_current_user)):
+    flow = None
+    if flow_id:
+        from flowgate.workspace.conversation.media import audio
+        group = audio.context(flow_id, user, True)
+        flow = (group["project_id"], group["group_id"])
+    return manager.transcribe(file.file.read(MAX_AUDIO_BYTES + 1), service, model, user["user_id"], flow=flow)
 
 
 @router.post("/test")

@@ -6,6 +6,7 @@ import pytest
 from flowgate.account.settings.repository import system_settings
 from flowgate.delivery.gate import run_folders
 from testkit import seed
+from testkit.fakes.temp_folders import no_default_temp  # noqa: F401 -- fixture
 from testkit.seed import delivery_gate
 
 CARD_RUN = "trun_20260101_000001"
@@ -74,10 +75,47 @@ def test_a_folder_that_cannot_be_removed_is_answered_not_raised(tmp_path):
     assert (target / "left.txt").is_file()
 
 
+def test_a_temporary_folder_goes_with_its_block_also_when_it_fails(flow, storage_root):
+    with pytest.raises(KeyError):
+        with run_folders.temporary(*ids(flow), "merge") as folder:
+            (folder / "ours").write_text("x", encoding="utf-8")
+            assert folder.parent == run_folders.tmp_root(*ids(flow)) and folder.name.startswith("merge-")
+            raise KeyError("stop")
+
+    assert not folder.exists() and folder.parent.is_dir()
+
+
+def test_a_spool_makes_its_folder_only_when_it_outgrows_the_memory(flow, storage_root, no_default_temp):
+    root = run_folders.tmp_root(*ids(flow))
+    small, large = (run_folders.Spool(root, "zip", 4) for _ in range(2))
+
+    small.write(b"1234")
+    assert not root.exists()
+    large.write(b"12345")
+    assert [folder.name[:4] for folder in root.iterdir()] == ["zip-"]
+    large.seek(0)
+    assert large.read() == b"12345"
+
+    for spool in (small, large, large):
+        spool.close()
+    assert list(root.iterdir()) == []
+
+
+def test_a_spool_used_as_a_block_removes_its_folder(flow, storage_root):
+    root = run_folders.tmp_root(*ids(flow))
+
+    with run_folders.Spool(root, "upload", 1) as spool:
+        spool.write(b"12")
+        assert len(list(root.iterdir())) == 1
+
+    assert spool.closed and list(root.iterdir()) == []
+
+
 def test_only_folders_of_the_made_form_are_listed_and_removed(worktree_flow):
     work = delivery_gate.work_folder(worktree_flow)
     left = [filled(work / "test" / "card" / CARD_RUN),
-            *(filled(work / "tmp" / name) for name in ("card-cmdrun_1", "chat-ccr_1", "commit-0a", "tr2-0b"))]
+            *(filled(work / "tmp" / name) for name in ("card-cmdrun_1", "changes-0c", "chat-ccr_1", "commit-0a", "merge-0d",
+                                                       "stopped-0e", "tr2-0b", "upload-0f", "voice-1a", "zip-1b"))]
     kept = [filled(work / "test" / name / CARD_RUN) for name in ("flow", "line", "req", "run", "state")]
     kept += [filled(work / "test" / "card" / "notes"), filled(work / "tmp" / "notes"),
              filled(work / "tmp" / "other-1"), filled(work / CARD_RUN)]

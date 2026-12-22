@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from flowgate.workspace.document.core.constants import (
     WORK_PLAN_TYPE,
 )
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.infra.storage.paths import get_storage_root
 from flowgate.flow.graph.http import v01_contact as _graph_contact  #
@@ -96,7 +97,7 @@ def _get_project_branch(project_id: str) -> str:
     return "main"
 
 
-router = APIRouter(prefix="/documents", tags=["Documents"])
+router = APIRouter(prefix="/documents", tags=["Documents"], route_class=FlowUploadRoute)
 
 
 # Document types subject to parent transition on child creation (T528)

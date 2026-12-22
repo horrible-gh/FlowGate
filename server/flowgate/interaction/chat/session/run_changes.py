@@ -22,11 +22,10 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
-import tempfile
 from pathlib import Path
 from typing import Optional
 
+from flowgate.delivery.gate import run_folders
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import backends
@@ -51,7 +50,7 @@ def _git(root: Path, args: list[str], index_file: Optional[str] = None, timeout:
     return backends.run_git(root, args, timeout=timeout, index_file=index_file)
 
 
-def capture_tree(root: Path | str) -> str:
+def capture_tree(root: Path | str, project_id: str, group_id: str) -> str:
     """Tree oid of the worktree's current content (tracked + untracked, not ignored).
 
     Raises :class:`SnapshotError` when the tree cannot be written.
@@ -63,8 +62,7 @@ def capture_tree(root: Path | str) -> str:
     probe = _git(root, ["rev-parse", "--is-inside-work-tree"], timeout=read_timeout)
     if probe.returncode != 0 or (probe.stdout or "").strip() != "true":
         raise SnapshotError("not a git work tree")
-    tmpdir = tempfile.mkdtemp(prefix="flowgate-run-tree-")
-    try:
+    with run_folders.temporary(project_id, group_id, "changes") as tmpdir:
         index_file = os.path.join(tmpdir, "index")
         # Seeded from HEAD's tree, NOT from a copy of the real index: read-tree entries
         # carry no stat data, so `git add` hashes every file's content and a same-size
@@ -82,8 +80,6 @@ def capture_tree(root: Path | str) -> str:
         if tree.returncode != 0 or not oid:
             raise SnapshotError(f"write-tree failed: {(tree.stderr or '')[:200]}")
         return oid
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def diff_trees(root: Path, start_tree: str, end_tree: str) -> list[dict]:
@@ -162,7 +158,7 @@ def start_snapshot(run: dict) -> Optional[str]:
         _mark_unavailable(run, CAPTURE_REASON_NO_WORKTREE)
         return None
     try:
-        opened = backends.source_ledger().open_run(run.get("run_id"), root)
+        opened = backends.source_ledger().open_run(run.get("run_id"), root, run.get("project_id"), run.get("group_id"))
     except Exception as exc:
         logger.warning("chat run %s: start snapshot failed; run change disabled: %s",
                        run.get("run_id"), exc)
