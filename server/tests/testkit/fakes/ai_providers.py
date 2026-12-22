@@ -27,8 +27,10 @@ from __future__ import annotations
 import json
 import re
 import socket
+import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -366,3 +368,88 @@ def agent_silence(monkeypatch):
     clock = AgentJobClock()
     monkeypatch.setattr(registry, "now", clock.now)
     return clock
+
+
+# ── Repeat limit reads that fail in the database ────────────────────────────────────────────────
+
+_LIMIT_READS = {
+    "personal": lambda sql, params: "from user_ai_preferences" in sql,
+    "system": lambda sql, params: "from system_settings" in sql and "ai_repeat_count_max" in params,
+}
+
+
+class FailingReads:
+    """The test database with chosen repeat limit reads broken: ``fail("personal")``, ``fail("personal", "system")``,
+    ``restore()``.
+
+    A broken read is sent as a query on a table that does not exist, so the error is the database's own and no stored
+    value is touched. SQLite would go on with the transaction after it; here it refuses every statement until a
+    ``ROLLBACK TO SAVEPOINT``, as PostgreSQL does.
+    """
+
+    def __init__(self, backend):
+        from flowgate.infra.db import dialect
+
+        self._backend = backend
+        self._broken: tuple = ()
+        self.aborts = backend.db_type == dialect.SQLITE
+
+    def __getattr__(self, name):
+        return getattr(self._backend, name)
+
+    def fail(self, *reads: str) -> None:
+        self._broken = tuple(_LIMIT_READS[name] for name in reads)
+
+    def restore(self) -> None:
+        self._broken = ()
+
+    def breaks(self, sql: str, params) -> bool:
+        text = " ".join(sql.lower().split())
+        return any(chosen(text, list(params or [])) for chosen in self._broken)
+
+    def sent(self, sql: str, params):
+        return ("SELECT 1 FROM no_such_limit_table", []) if self.breaks(sql, params) else (sql, params)
+
+    def fetch_one(self, sql, params=None):
+        return self._backend.fetch_one(*self.sent(sql, params))
+
+    def fetch_all(self, sql, params=None):
+        return self._backend.fetch_all(*self.sent(sql, params))
+
+    @contextmanager
+    def begin_transaction(self):
+        with self._backend.begin_transaction() as txn:
+            wrapped = _AbortingTransaction(self, txn)
+            yield wrapped
+            wrapped.require_usable()
+
+
+class _AbortingTransaction:
+    def __init__(self, reads: FailingReads, txn):
+        self._reads, self._txn, self._aborted = reads, txn, False
+
+    def __getattr__(self, name):
+        return getattr(self._txn, name)
+
+    def require_usable(self) -> None:
+        if self._aborted:
+            raise sqlite3.OperationalError("current transaction is aborted")
+
+    def execute(self, sql, params=None):
+        if sql.lstrip().upper().startswith("ROLLBACK TO SAVEPOINT"):
+            self._aborted = False
+        self.require_usable()
+        broken = self._reads.breaks(sql, params)
+        try:
+            return self._txn.execute(*self._reads.sent(sql, params))
+        except Exception:
+            self._aborted = broken and self._reads.aborts
+            raise
+
+
+@pytest.fixture
+def failing_reads(store, monkeypatch):
+    """A ``FailingReads`` under the test's store; nothing fails until ``fail``."""
+    reads = FailingReads(store._db)
+    monkeypatch.setattr(store, "_db", reads)
+    return reads

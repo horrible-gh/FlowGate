@@ -56,6 +56,7 @@ def test_the_workflow_refusal_is_found_whatever_the_case():
 @pytest.mark.parametrize("stderr, expected", [
     ("fatal: unable to access 'https://example.test/repo.git/': The requested URL returned error: 403",
      "push_authentication_required"),
+    ("error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403", "push_authentication_required"),
     ("remote: Permission denied (publickey).", "push_authentication_required"),
     (" ! [rejected] main -> main (fetch first)", "push_rejected"),
     (" ! [remote rejected] main -> main (protected branch hook declined)", "push_protected_branch"),
@@ -77,8 +78,6 @@ def test_digits_in_a_repository_path_or_object_id_preserve_the_rejection_kind(st
     assert push_reject.build(_proc(stderr))["kind"] == kind
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="server bug: the run treats 403 in a repository path or object ID as an HTTP status")
 @pytest.mark.parametrize("stderr, _kind", _REJECTIONS)
 def test_digits_in_a_repository_path_or_object_id_do_not_signal_an_access_failure(stderr, _kind):
     assert push_reject.error_code(stderr) == "push_rejected"

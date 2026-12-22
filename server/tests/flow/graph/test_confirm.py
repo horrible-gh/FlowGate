@@ -93,6 +93,18 @@ def test_confirmation_on_an_old_base_revision_is_a_conflict(flow, admin_user):
     assert error.params["latest_revision_no"] == 1
 
 
+def test_another_users_confirmation_of_the_confirmed_draft_is_answered_with_that_revision(flow, admin_user):
+    draft = flow_graph.save_draft(flow, admin_user, LINE, [("r", "a")])
+    confirm(flow, admin_user, draft["draft_version"])
+
+    repeated = confirm(flow, seed.users.create_admin(), draft["draft_version"])
+
+    assert repeated["revision_no"] == 1
+    assert repeated["confirmed_by"] == admin_user["user_id"]
+    assert definition_store.latest_revision_no(flow["group_id"]) == 1
+    assert definition_store.revision(flow["group_id"], 2) is None
+
+
 def test_two_run_start_cards_are_refused_as_undecided(flow, admin_user):
     nodes = [flow_graph.root("r"), flow_graph.root("b", doc_type="B"), flow_graph.card("a")]
     draft = flow_graph.save_draft(flow, admin_user, nodes, [("r", "a"), ("b", "a")])

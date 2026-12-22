@@ -1,6 +1,8 @@
 """Default review count of a role profile row: stored apart from the AI cells, inherited from the common row."""
 import pytest
 
+from testkit.seed import ai_providers as provider_seed
+
 
 def code_of(response):
     return response.status_code, response.json()["error"]["code"]
@@ -97,3 +99,18 @@ def test_review_count_of_a_general_group_is_refused(client, group):
                           json={"review_count": 0})
 
     assert code_of(response) == (409, "ai_role_group_required")
+
+
+def test_effective_count_is_judged_by_the_viewers_own_limit_in_every_answer(client, admin_user, role_group, role_urls):
+    provider_seed.set_user_repeat_max(admin_user, 7)
+
+    answers = [
+        client.put(f"{role_urls}/common/review-count", json={"review_count": 6}),
+        client.get(role_urls),
+        client.put(f"{role_urls}/T"),
+        client.put(f"{role_urls}/common/roles/review", json={"kind": "not_used"}),
+        client.delete(f"{role_urls}/D"),
+    ]
+
+    assert [answer.status_code for answer in answers] == [200] * 5
+    assert [answer.json()["review_counts"]["common"]["effective_review_count"] for answer in answers] == [6] * 5
