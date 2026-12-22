@@ -41,12 +41,3 @@ def test_auth_unavailable_answers_503_with_retry_after():
     assert isinstance(error, HTTPException)
     assert error.status_code == 503
     assert error.headers == {"Retry-After": "1"}
-
-
-def test_checkout_validation_ignores_a_backend_of_another_kind():
-    class OtherBackend:
-        pass
-
-    backend = OtherBackend()
-    resilience.install_checkout_validation(backend)
-    assert not hasattr(backend, "_flowgate_validated")

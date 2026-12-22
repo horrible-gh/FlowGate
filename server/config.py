@@ -525,6 +525,3 @@ else:
 # 🔹 Functions used as dependency injections in FastAPI
 def get_db_instance():
     return db.get_db_instance()
-
-def get_sqloader_instance():
-    return None

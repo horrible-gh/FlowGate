@@ -19,7 +19,6 @@ from sqlalchemy.exc import TimeoutError as PoolWaitTimeout
 from sqlalchemy.pool import NullPool, QueuePool
 
 from flowgate.infra.db.dialect import MYSQL, POSTGRESQL, SQLITE
-from flowgate.infra.db.resilience import ConnectionsNotClosed
 
 log = logging.getLogger(__name__)
 
@@ -307,23 +306,6 @@ class SQLAlchemyDatabase:
 def open_database(db_type: str, **settings: Any) -> SQLAlchemyDatabase:
     """The database object of ``create_database`` once it answered a query; else stop the start."""
     return _answering(_prepared(lambda: create_database(db_type, **settings)))
-
-
-def switch_database(previous: Any, close_previous: "Callable[[Any], None]",
-                    prepare: "Callable[[], SQLAlchemyDatabase]") -> SQLAlchemyDatabase:
-    """Close ``previous`` and return the prepared database once it answers a query; else stop the start.
-
-    ``prepare`` builds the object without connecting and ``close_previous`` raises unless every old
-    connection is seen closed, so two pools are never open together.
-    """
-    database = _prepared(prepare)
-    try:
-        close_previous(previous)
-    except ConnectionsNotClosed as error:
-        raise _start_stopped(f"the previous connections are not closed: {error}") from None
-    except Exception as error:
-        raise _start_stopped(f"the previous connections are not closed ({type(error).__name__})") from None
-    return _answering(database)
 
 
 def _prepared(prepare: "Callable[[], SQLAlchemyDatabase]") -> SQLAlchemyDatabase:

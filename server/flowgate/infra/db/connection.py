@@ -1,6 +1,6 @@
 """FlowGate DB connection and base store.
 
-Based on the sqloader pattern. Uses get_db_instance() and get_sqloader_instance() from config.py.
+Uses get_db_instance() from config.py.
 When TESTING=1, it runs without external dependencies.
 """
 from __future__ import annotations
@@ -73,30 +73,18 @@ def _get_db():
         return None
 
 
-def _get_sq():
-    """Dynamically import get_sqloader_instance() from config.py. Return None when TESTING=1."""
-    if os.environ.get("TESTING") == "1":
-        return None
-    try:
-        from config import get_sqloader_instance
-        return get_sqloader_instance()
-    except ImportError:
-        return None
-
-
 _tx_local = threading.local()
 
 
 class FlowGateStore:
-    """sqloader-based DB access store."""
+    """DB access store: SQL from queries.json, run on the database object of config.py."""
 
     def __init__(self):
         self._db = _get_db()
-        self._sq = _get_sq()
 
     @property
     def dialect(self) -> int:
-        """Resolve the live backend dialect (sqloader db_type code).
+        """Resolve the live backend dialect (the db_type code of the database object).
 
         Defaults to SQLITE when absent (TESTING bridge / unknown backend), which
         makes translate() a no-op and preserves the existing SQLite behaviour.
@@ -171,10 +159,8 @@ class FlowGateStore:
                 # a hard "database is locked" error rather than a wait. This is
                 # the write locus, so raise the ceiling here.
                 #
-                # NOTE this is a partial fix. The production connection factory
-                # lives in the third-party sqloader package (config.get_db_instance),
-                # not in this tree, so read-only connections opened outside a
-                # transaction still get the 5s default. See the earlier implementation report.
+                # NOTE this is a partial fix: read-only connections opened outside a
+                # transaction still get the 5s that sqlalchemy_db connects with.
                 try:
                     txn.execute(f"PRAGMA busy_timeout = {_SQLITE_BUSY_TIMEOUT_MS}")
                 except Exception:
@@ -208,12 +194,10 @@ class FlowGateStore:
     def _execute_affected(self, sql: str, params=None) -> int:
         """Execute one write and return its actual affected-row count.
 
-        sqloader's three transaction adapters expose this through the live cursor:
-        SQLite returns that cursor from ``execute``; MySQL returns an integer but also
-        keeps ``transaction.cursor.rowcount``; PostgreSQL returns ``None`` and keeps
-        the count only on that cursor.  Running through ``transaction()`` therefore
-        gives one portable contract without dialect-specific SQL such as RETURNING,
-        ROW_COUNT(), or GET DIAGNOSTICS.
+        A transaction answers with an object that has ``rowcount`` or with the number
+        itself, or keeps the count only on ``transaction.cursor``.  Running through
+        ``transaction()`` therefore gives one portable contract without
+        dialect-specific SQL such as RETURNING, ROW_COUNT(), or GET DIAGNOSTICS.
 
         The count is read before the transaction context exits and closes its cursor.
         A missing/negative count is not a successful write: callers using this method
@@ -357,12 +341,7 @@ class FlowGateStore:
         return True
 
     def _sql(self, key: str) -> str:
-        sq = getattr(self, "_sq", None)
-        if sq is not None:
-            sql = sq.load_sql("queries", key)
-        else:
-            sql = _load_fallback_sql(key)
-        return sql.replace("%s", "?")
+        return _load_sql(key).replace("%s", "?")
 
     def update_cas(
         self,
@@ -406,7 +385,7 @@ _TRANSIENT_MYSQL_ERRORS = frozenset({1205, 1213})        # MySQL/MariaDB lock wa
 def _open_sqlite_transaction(txn) -> None:
     """Make sure the SQLite transaction connection is inside a transaction before a SAVEPOINT.
 
-    Python's sqlite3 (sqloader and the TESTING bridge both use its default deferred mode) leaves the connection
+    Python's sqlite3 (every backend uses its default deferred mode) leaves the connection
     in autocommit until the first INSERT / UPDATE / DELETE. A SAVEPOINT issued before that opens the transaction
     itself, and its RELEASE would then commit everything up to that point instead of nesting.
     """
@@ -459,17 +438,17 @@ def is_transient_failure(exc: BaseException) -> bool:
             return True
     return False
 
-_FALLBACK_QUERIES: dict | None = None
+_QUERIES: dict | None = None
 
 
-def _load_fallback_sql(key: str) -> str:
-    """Load a query from sql/queries/queries.json when sqloader is absent in tests."""
-    global _FALLBACK_QUERIES
-    if _FALLBACK_QUERIES is None:
+def _load_sql(key: str) -> str:
+    """Load a query from sql/queries/queries.json."""
+    global _QUERIES
+    if _QUERIES is None:
         path = Path(__file__).resolve().parents[3] / "sql" / "queries" / "queries.json"
-        _FALLBACK_QUERIES = json.loads(path.read_text(encoding="utf-8"))
+        _QUERIES = json.loads(path.read_text(encoding="utf-8"))
 
-    node = _FALLBACK_QUERIES
+    node = _QUERIES
     for part in key.split("."):
         if not isinstance(node, dict) or part not in node:
             raise KeyError(f"SQL query not found: {key}")

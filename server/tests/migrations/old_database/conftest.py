@@ -91,7 +91,7 @@ class Installation:
     def __init__(self, folder, old):
         self.folder, target = folder, old.target
         folder.mkdir()
-        for name in ("db_migrate.py", "db_bootstrap.py", "migration_rename_repair.py", "startup_env.py"):
+        for name in ("db_migrate.py", "startup_env.py"):
             shutil.copy(SERVER / name, folder / name)
         for name in ("db_migration", "sql/migrations/alembic", f"sql/migrations/{old.kind}"):
             shutil.copytree(SERVER / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
