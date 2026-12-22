@@ -1,9 +1,11 @@
-import startup_env as _startup_env
+import os as _os
+from db_migration import target as db_target
 
+_SERVER_DIR = _os.path.dirname(_os.path.abspath(__file__))
 # Before Settings() below reads the environment: a launcher that does not go through stg.py
 # (the container's uvicorn command, dev scripts) still gets the values saved on the
 # System > Server start settings screen. No-op when stg.py already applied them.
-_startup_env.apply()
+db_target.apply_start_settings(_SERVER_DIR)
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator, model_validator
@@ -16,8 +18,8 @@ from auth2fa import TwoFactorAuth, Auth2FAAdapter
 import os
 import re
 import LogAssist.log as logger
+import db_bootstrap
 from util import jsonutil as json
-import os as _os
 # Load logger.json relative to this file so tests running from other CWDs succeed
 _LOGGER_JSON_PATH = _os.path.join(_os.path.dirname(__file__), "logger.json")
 logger_config = json.json_read(_LOGGER_JSON_PATH)
@@ -165,6 +167,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "DB_BACKEND",
+        "DB_PORT",
         "DB_MAX_PARALLEL_QUERIES",
         "DB_POOL_MIN",
         "DB_POOL_MAX",
@@ -214,7 +217,7 @@ class Settings(BaseSettings):
             values = {k: v for k, v in values.items() if k.lower() != "terminal_enabled"}
         return values
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=_os.path.join(_SERVER_DIR, ".env"), env_file_encoding="utf-8")
 
 settings = Settings()
 
@@ -281,6 +284,7 @@ class DatabaseSetting:
         self.migrator = None
         self.tfa = None
         self.config = {}
+        self.target = self._confirm_target()
 
         # this used to dump the whole Settings
         # object (str(settings)), which put SECRET_KEY, DB_PASSWORD and the
@@ -357,8 +361,6 @@ class DatabaseSetting:
                 },
             }
         elif settings.DB_TYPE.value in (DBType.POSTGRES,):
-            if settings.DB_PORT == 0:
-                settings.DB_PORT = None
             self.config = {
                 "type": settings.DB_TYPE.value,
                 # Translate SQLite-style "?" placeholders in shared query files
@@ -399,10 +401,35 @@ class DatabaseSetting:
 
         self.instance_init()
 
+    def _confirm_target(self):
+        """The database this start uses, checked before anything is written to it.
+
+        Every later step reads the DB_* settings, so they take the resolved values here.
+        """
+        try:
+            values = db_target.read_settings(_SERVER_DIR)
+            target = seen = db_target.resolve(values, _SERVER_DIR)
+            db_target.check_start_folder(values, target)
+            if target.kind == db_target.POSTGRES:
+                conn, seen = db_bootstrap.open_target(target)
+                conn.close()
+        except db_target.WrongTargetError as error:
+            logger.error(f"❌ {error}")
+            raise SystemExit(db_target.EXIT_WRONG_TARGET) from None
+        except db_target.BootstrapDBError as error:
+            logger.error(f"❌ {error}")
+            raise
+        if db_target.resolve_kind(settings.DB_TYPE.value) != target.kind:
+            settings.DB_TYPE = DBType(target.kind)
+        for name in ("path", "host", "port", "user", "password", "database", "schema"):
+            setattr(settings, f"DB_{name.upper()}", getattr(target, name))
+        logger.info(f"DB target: {seen.describe()}")
+        return seen
 
     def instance_init(self):
         """Initialize DB instance."""
-        logger.debug("config", self.config)
+        # The connection block holds the password.
+        logger.debug("config", {name: self.config[name] for name in ("type", "service", "migration")})
 
         # sqloader's migrator keys the `migrations` table on the FILE
         # NAME, so the duplicate-number cleanup (031a / 042a / ... / 076b) looks
@@ -417,12 +444,13 @@ class DatabaseSetting:
             carried = apply_migration_renames(
                 settings.DB_TYPE.value,
                 sqlite_path=settings.DB_PATH,
-                host=settings.DB_HOST,
+                # Blank values would mean 127.0.0.1 and the schema public there.
+                host=self.target.host,
                 port=settings.DB_PORT,
                 user=settings.DB_USER,
                 password=settings.DB_PASSWORD,
                 database=settings.DB_DATABASE,
-                schema=settings.DB_SCHEMA,
+                schema=db_target.search_path_option(self.target.schema),
             )
             if carried:
                 logger.debug(f"✅ migration bookkeeping: {carried} renamed file(s) carried over")

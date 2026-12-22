@@ -23,7 +23,8 @@ Usage:
     python check_db_ready.py                      # one-shot check
     python check_db_ready.py --db /path/flowgate.db --wait 180
 
-Exit codes: 0 = ready, 1 = not ready (missing DB, pending migrations, timeout).
+Exit codes: 0 = ready, 1 = not ready (missing DB, pending migrations, timeout, or a
+connection outside DB_SCHEMA, which --wait does not wait for).
 """
 
 import argparse
@@ -33,7 +34,8 @@ import sys
 import time
 
 import db_bootstrap as dbb
-from db_bootstrap import BootstrapDBError
+from db_migration import target as db_target
+from db_migration.target import BootstrapDBError, WrongTargetError
 
 # Force UTF-8 so output does not break in Windows cp932/cp949 consoles
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
@@ -42,27 +44,12 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# .env is the only place the installers record DB_TYPE / DB_*, and this script
-# runs as a bare `python check_db_ready.py` with none of that exported. config.py
-# is deliberately NOT imported: constructing it runs the migrator, which would
-# advance the very state this script exists to observe.
-try:
-    from dotenv import load_dotenv
-    load_dotenv(os.path.join(BASE_DIR, ".env"))
-except ImportError:  # pragma: no cover - python-dotenv is pinned
-    pass
-
-
-DEFAULT_MIGRATIONS = os.path.join(BASE_DIR, "sql", "migrations", "sqlite")
+# config.py is deliberately NOT imported: constructing it runs the migrator, which
+# would advance the very state this script exists to observe.
 
 
 def migrations_dir_for(db_type: str) -> str:
     return os.path.join(BASE_DIR, "sql", "migrations", dbb.migrations_dirname(db_type))
-
-
-def default_db_path() -> str:
-    """Resolve the SQLite DB the same way create_dev_user.py does."""
-    return dbb.sqlite_db_path(BASE_DIR)
 
 
 def expected_migrations(migrations_dir: str) -> set:
@@ -72,13 +59,11 @@ def expected_migrations(migrations_dir: str) -> set:
     return {f for f in os.listdir(migrations_dir) if f.endswith(".sql")}
 
 
-def applied_migrations(db_path: str, db_type: str = dbb.SQLITE) -> set:
+def applied_migrations(target, on_connect) -> set:
     """Filenames already committed, or None if the DB cannot be read yet.
 
-    `db_path` stays the first parameter, and `db_type` defaults to sqlite, so the
-    0272 contract — applied_migrations(path) / pending(path, dir) — keeps working
-    unchanged. It is ignored for the networked engines, which are located by the
-    DB_* settings instead.
+    `on_connect` gets the target as the connection sees it. A connection that is in
+    the wrong schema raises WrongTargetError.
 
     SQLite is opened read-only so a missing file is reported rather than created
     as an empty DB — creating it would make the very check that guards the
@@ -87,16 +72,17 @@ def applied_migrations(db_path: str, db_type: str = dbb.SQLITE) -> set:
     guard; an unreachable server or an absent `migrations` table both mean
     "not ready yet", which is what None conveys.
     """
-    if db_type == dbb.SQLITE and db_path:
-        os.environ["DB_PATH"] = str(db_path)
     try:
-        conn = dbb.connect(db_type, BASE_DIR, readonly=True)
+        conn, seen = dbb.open_target(target, readonly=True)
+    except WrongTargetError:
+        raise
     except Exception:
         # BootstrapDBError (missing file / bad settings) or any driver-specific
         # connection error — both mean "cannot tell yet", i.e. not ready.
         return None
+    on_connect(seen)
     try:
-        rows = dbb.rows(dbb.execute(conn, db_type, "SELECT filename FROM migrations"))
+        rows = dbb.rows(dbb.execute(conn, target.kind, "SELECT filename FROM migrations"))
     except Exception:
         # Table absent (migrator has not created it yet), DB locked mid-write, or
         # the connection dropped. Each driver raises its own class, so catch broadly.
@@ -109,9 +95,9 @@ def applied_migrations(db_path: str, db_type: str = dbb.SQLITE) -> set:
     return {r["filename"] for r in rows}
 
 
-def pending(db_path: str, migrations_dir: str, db_type: str = dbb.SQLITE):
+def pending(target, migrations_dir: str, on_connect):
     """Return the set of not-yet-applied migrations, or None if unreadable."""
-    applied = applied_migrations(db_path, db_type)
+    applied = applied_migrations(target, on_connect)
     if applied is None:
         return None
     return expected_migrations(migrations_dir) - applied
@@ -138,15 +124,12 @@ def main() -> int:
     if db_type_arg is None and args.db:
         db_type_arg = "sqlite3"
     try:
-        db_type = dbb.resolve_db_type(db_type_arg)
+        target = db_target.resolve(db_target.read_settings(BASE_DIR), BASE_DIR, db_type=db_type_arg, path=args.db)
     except BootstrapDBError as exc:
         say(f"[!] {exc}")
         return 1
 
-    # --db is a SQLite-only convenience the installers already pass; for the
-    # networked engines the connection comes from DB_HOST/DB_PORT/... instead.
-    db_path = (args.db or default_db_path()) if db_type == dbb.SQLITE else None
-    migrations_dir = args.migrations or migrations_dir_for(db_type)
+    migrations_dir = args.migrations or migrations_dir_for(target.kind)
     expected = expected_migrations(migrations_dir)
     args.migrations = migrations_dir
 
@@ -156,10 +139,21 @@ def main() -> int:
         say(f"[!] No .sql migrations found under {args.migrations}")
         return 1
 
+    shown = []
+
+    def show_once(seen):
+        if not shown:
+            shown.append(seen)
+            say(f"    DB target: {seen.describe()}")
+
     deadline = time.monotonic() + max(args.wait, 0)
     last_remaining = None
     while True:
-        left = pending(db_path, args.migrations, db_type)
+        try:
+            left = pending(target, args.migrations, show_once)
+        except WrongTargetError as exc:
+            say(f"[!] {exc}")
+            return 1
         if left is not None and not left:
             say(f"    DB ready — {len(expected)} migrations applied.")
             return 0
@@ -172,7 +166,7 @@ def main() -> int:
 
         if time.monotonic() >= deadline:
             if left is None:
-                say(f"[!] DB not readable yet: {dbb.describe_target(db_type, BASE_DIR)}")
+                say(f"[!] DB not readable yet: {target.describe()}")
             else:
                 sample = ", ".join(sorted(left)[:3])
                 say(f"[!] {remaining} migration(s) still pending (e.g. {sample})")

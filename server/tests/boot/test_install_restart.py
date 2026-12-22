@@ -67,6 +67,7 @@ def _main_app(port: int):
 def test_main_app_starts_by_itself_after_install(tmp_path):
     for name in ("stg.py", "install_app.py", "install_admin.py", "db_bootstrap.py", "startup_env.py"):
         shutil.copy(SERVER / name, tmp_path / name)
+    shutil.copytree(SERVER / "db_migration", tmp_path / "db_migration", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(SERVER / "templates" / "install", tmp_path / "templates" / "install")
     (tmp_path / "routers").mkdir()
     (tmp_path / "routers" / "__init__.py").write_text("", encoding="utf-8")
