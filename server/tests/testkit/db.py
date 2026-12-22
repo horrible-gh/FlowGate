@@ -5,7 +5,7 @@ backend. So this module is the single place that points the store at a database:
 fixture binds a real ``FlowGateStore`` to the test's copy and puts it where ``get_store()`` looks.
 Every server module then reads and writes the same real database.
 
-``FLOWGATE_TEST_DB`` (set by ``tools/test_run.py --all --db=...``) picks the database:
+``FLOWGATE_TEST_DB`` (set by ``tools/test_run.py --db=...``) picks the database:
 
 - ``sqlite`` (default): the original is a file; each test gets a file copy.
 - ``postgres`` (``FLOWGATE_PG_TEST_DSN``): the original is a scratch database migrated by the
@@ -17,6 +17,14 @@ A DSN is ``<scheme>://user:password@host:port/database``; the named database is 
 connect for creating and dropping the scratch databases, and the user must be allowed to do that.
 On the server databases the backend is the product's own (``sqloader``), built from the same
 configuration shape as ``config.DatabaseSetting``.
+
+``FLOWGATE_TEST_DB_BACKEND`` (or ``--db-backend=...``) picks what runs the product's queries on that database:
+
+- empty (default): ``SqliteBackend`` of this module on SQLite, ``sqloader`` on the server databases.
+- ``sqloader``: the product's ``sqloader`` backend on every database, SQLite included.
+
+Only ``ServerDatabase.open_product_backend`` and the SQLite branch of ``store`` read it. The migrations
+always run on ``sqloader`` (``ServerDatabase.open_backend``).
 """
 from __future__ import annotations
 
@@ -41,6 +49,8 @@ QUERIES_DIR = SERVER_DIR / "sql" / "queries"
 DB_KIND_ENV = "FLOWGATE_TEST_DB"
 DB_DSN_ENV = {"postgres": "FLOWGATE_PG_TEST_DSN", "mysql": "FLOWGATE_MYSQL_TEST_DSN"}
 DB_KINDS = ("sqlite", "postgres", "mysql")
+DB_BACKEND_ENV = "FLOWGATE_TEST_DB_BACKEND"
+DB_BACKENDS = ("sqloader",)
 _DEFAULT_PORTS = {"postgres": 5432, "mysql": 3306}
 _BUSY_TIMEOUT_SECONDS = 15.0
 
@@ -51,6 +61,14 @@ def db_kind() -> str:
     if kind not in DB_KINDS:
         raise ValueError(f"{DB_KIND_ENV}={kind!r}: expected one of {', '.join(DB_KINDS)}")
     return kind
+
+
+def product_backend(name: "str | None" = None) -> str:
+    """The backend for the product's queries: ``name``, else ``FLOWGATE_TEST_DB_BACKEND``; empty is the default one."""
+    chosen = ((os.environ.get(DB_BACKEND_ENV) if name is None else name) or "").strip().lower()
+    if chosen and chosen not in DB_BACKENDS:
+        raise ValueError(f"{DB_BACKEND_ENV}={chosen!r}: expected empty or one of {', '.join(DB_BACKENDS)}")
+    return chosen
 
 
 def migration_files() -> list[Path]:
@@ -141,6 +159,18 @@ class SqliteBackend:
             return [dict(row) for row in conn.execute(sql, params or []).fetchall()]
         finally:
             conn.close()
+
+
+def open_sqlite_backend(path, name: "str | None" = None):
+    """The backend for the product's queries on one SQLite file (``name`` as for :func:`product_backend`)."""
+    if product_backend(name) != "sqloader":
+        return SqliteBackend(path)
+    from sqloader.init import database_init
+
+    backend, _queries, _migrator = database_init({
+        "type": "sqlite3", "placeholder": "?", "sqlite3": {"db_name": str(path), "log": False},
+        "service": {"sqloder": str(QUERIES_DIR)}})
+    return backend
 
 
 # ── PostgreSQL / MySQL ───────────────────────────────────────────────────────
@@ -262,6 +292,11 @@ class ServerDatabase:
         backend, _queries, _migrator = database_init(backend_config(self.kind, self.target, database))
         return backend
 
+    def open_product_backend(self, database: str, name: "str | None" = None):
+        """The backend for the product's queries on one scratch database (``name`` as for :func:`product_backend`)."""
+        product_backend(name)   # refuses an unknown name; every known one is sqloader here
+        return self.open_backend(database)
+
     def _migrate(self, database: str) -> None:
         """Apply every migration with the product's migrator, as ``config.DatabaseSetting`` does."""
         from sqloader.migrator import DatabaseMigrator
@@ -283,14 +318,14 @@ class ServerDatabase:
                 cursor.execute("SELECT table_name FROM information_schema.tables "
                                "WHERE table_schema = %s AND table_type = 'BASE TABLE'", (self.original,))
                 self._tables = sorted(row[0] for row in cursor.fetchall())
-            self._work_backend = self.open_backend(self.work)
+            self._work_backend = self.open_product_backend(self.work)
 
     def checkout(self):
         """``(backend, database)`` holding exactly the migrated original's rows."""
         if self.kind == "postgres":
             database = f"{self.prefix}_{uuid.uuid4().hex[:10]}"
             self._create(database, template=self.original)
-            return self.open_backend(database), database
+            return self.open_product_backend(database), database
         with self._admin(self.work) as cursor:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
             for table in self._tables:
@@ -374,7 +409,7 @@ def store(request, storage_root, monkeypatch):
     kind = db_kind()
     database = name = None
     if kind == "sqlite":
-        backend = SqliteBackend(request.getfixturevalue("db_path"))
+        backend = open_sqlite_backend(request.getfixturevalue("db_path"))
     else:
         database = request.getfixturevalue("server_database")
         backend, name = database.checkout()
@@ -391,3 +426,5 @@ def store(request, storage_root, monkeypatch):
         _reset_process_state()
         if database is not None:
             database.release(backend, name)
+        else:
+            _close_backend(backend)

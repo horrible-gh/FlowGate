@@ -1,7 +1,7 @@
 """Fixtures of the migration tests: a scratch database per engine under test.
 
 ``database_kind`` runs a test once per engine; SQLite always runs, PostgreSQL and MySQL run only
-when ``tools/test_run.py --all --db=<engine>`` selected them and are reported as skipped otherwise.
+when ``tools/test_run.py --db=<engine>`` selected them and are reported as skipped otherwise.
 """
 import pytest
 

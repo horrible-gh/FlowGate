@@ -1,4 +1,4 @@
-"""The database a run uses: SQLite by default, PostgreSQL or MySQL under ``--all --db=...``."""
+"""The database a run uses (SQLite by default, PostgreSQL or MySQL under ``--db=...``) and the backend on it."""
 import os
 import re
 
@@ -6,6 +6,7 @@ import pytest
 
 from flowgate.infra.db.connection import get_store
 from testkit import db
+from testkit.seed import migrations as migration_seed
 
 
 def test_run_uses_sqlite_unless_another_database_is_named(monkeypatch):
@@ -70,3 +71,82 @@ def test_store_of_this_run_is_bound_for_the_selected_database(store):
     assert get_store() is store
     assert store.table_exists("users")
     assert store.dialect == {"sqlite": 1, "mysql": 2, "postgres": 3}[db.db_kind()]
+
+
+# ── the backend of the product's queries, and the one of the migrations ─────────────────────────
+
+UNKNOWN_BACKENDS = ["sqlalchemy", "sqlite", "nowhere"]
+
+
+def is_sqloader(backend) -> bool:
+    return type(backend).__module__.split(".")[0] == "sqloader"
+
+
+@pytest.mark.parametrize("value, expected", [("", ""), ("  ", ""), ("sqloader", "sqloader"), (" SQLoader ", "sqloader")])
+def test_backend_switch_is_empty_or_a_known_name(monkeypatch, value, expected):
+    monkeypatch.setenv(db.DB_BACKEND_ENV, value)
+    assert db.product_backend() == expected
+
+    monkeypatch.delenv(db.DB_BACKEND_ENV)
+    assert db.product_backend() == ""
+    assert db.product_backend(value) == expected
+
+
+@pytest.mark.parametrize("value", UNKNOWN_BACKENDS)
+def test_unknown_backend_is_refused_wherever_product_queries_open_one(monkeypatch, tmp_path, value):
+    server = db.ServerDatabase("postgres", "postgresql://fg:pw@db.example/admin")
+    monkeypatch.setenv(db.DB_BACKEND_ENV, value)
+
+    with pytest.raises(ValueError, match="FLOWGATE_TEST_DB_BACKEND"):
+        db.open_sqlite_backend(tmp_path / "x.db")
+    with pytest.raises(ValueError, match="FLOWGATE_TEST_DB_BACKEND"):
+        server.open_product_backend("fgt_scratch")
+
+
+def test_backend_named_by_the_caller_wins_over_the_switch(monkeypatch, tmp_path):
+    monkeypatch.setenv(db.DB_BACKEND_ENV, "sqloader")
+    assert isinstance(db.open_sqlite_backend(tmp_path / "x.db", ""), db.SqliteBackend)
+    monkeypatch.setenv(db.DB_BACKEND_ENV, "")
+    assert is_sqloader(db.open_sqlite_backend(tmp_path / "x.db", "sqloader"))
+
+
+@pytest.mark.parametrize("value", ["", "sqloader"])
+def test_store_runs_on_the_chosen_backend(monkeypatch, request, value):
+    monkeypatch.setenv(db.DB_BACKEND_ENV, value)
+    store = request.getfixturevalue("store")
+
+    assert store.table_exists("users")
+    if value or db.db_kind() != "sqlite":
+        assert is_sqloader(store._db)
+    else:
+        assert isinstance(store._db, db.SqliteBackend)
+
+
+@pytest.mark.parametrize("value", ["", "sqloader", *UNKNOWN_BACKENDS])
+def test_sqlite_migrations_run_on_sqloader_whatever_the_switch_says(monkeypatch, tmp_path, value):
+    monkeypatch.setenv(db.DB_BACKEND_ENV, value)
+    with migration_seed.open_scratch("sqlite", tmp_path) as scratch:
+        assert is_sqloader(scratch._backend())
+
+
+@pytest.mark.parametrize("value", ["", "sqloader", *UNKNOWN_BACKENDS])
+def test_server_migrations_do_not_read_the_switch(monkeypatch, value):
+    # Nothing listens on port 1: getting as far as the driver shows that the value was not looked at.
+    server = db.ServerDatabase("postgres", "postgresql://fg:pw@127.0.0.1:1/admin")
+    monkeypatch.setenv(db.DB_BACKEND_ENV, value)
+
+    with pytest.raises(Exception) as refused:
+        server.open_backend("fgt_scratch")
+    assert type(refused.value).__module__.split(".")[0] == "psycopg2"
+
+
+def test_server_migrations_run_on_sqloader(monkeypatch, request):
+    if db.db_kind() == "sqlite":
+        pytest.skip("needs --db=postgres|mysql")
+    server = request.getfixturevalue("server_database")
+    monkeypatch.setenv(db.DB_BACKEND_ENV, "nowhere")
+    backend = server.open_backend(server.original)
+    try:
+        assert is_sqloader(backend)
+    finally:
+        db._close_backend(backend)
