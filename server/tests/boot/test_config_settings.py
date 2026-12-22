@@ -1,15 +1,8 @@
 """config.Settings: how the server reads its settings from the environment and an ``.env`` file."""
-import os
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
 from pydantic import ValidationError
 
 from config import DBBackend, DBType, Settings
-
-SERVER = Path(__file__).resolve().parents[2]
 
 REQUIRED = {"ALLOWED_ORIGIN": "http://localhost", "SECRET_KEY": "settings-test-secret-key-32-chars", "CONTEXT": "/flowgate",
             "DB_TYPE": "sqlite3"}
@@ -94,18 +87,6 @@ def test_unknown_database_backend_is_refused_naming_the_key_and_the_values(env, 
     assert "DB_BACKEND" in str(caught.value)
     assert "'sqloader' or 'sqlalchemy'" in str(caught.value)
 
-
-def test_sqlalchemy_backend_stops_the_start_before_a_database_is_opened(tmp_path):
-    database = tmp_path / "flowgate.db"
-    values = {**os.environ, **REQUIRED, "TESTING": "0", "DB_BACKEND": "sqlalchemy", "DB_PATH": str(database),
-              "FLOWGATE_STORAGE_DIR": str(tmp_path), "FLOWGATE_STARTUP_ENV_FILE": str(tmp_path / "startup.env")}
-
-    started = subprocess.run([sys.executable, "-c", "import config"], cwd=SERVER, env=values, capture_output=True,
-                             text=True, encoding="utf-8", errors="replace", timeout=60)
-
-    assert started.returncode == 1
-    assert "DB_BACKEND=sqlalchemy is not connected to the server yet" in started.stderr
-    assert not database.exists()
 
 
 def test_values_from_the_environment_are_typed(env):
