@@ -294,6 +294,44 @@ def test_verdicts_taken_together_measure_the_cards_tree_once(commit_sources, att
     assert basis.case_verdict(DOC, stored, CASE, again, source_root=attempt_hooks.judged)["state"] == basis.STALE
 
 
+def test_verdicts_taken_together_look_for_the_source_of_a_card_token_once(commit_sources, attempt_hooks,  # noqa: F811
+                                                                         tmp_path):
+    """Finding an attempt's tree runs git: many cases of one run ask for it once, another token's run asks again."""
+    root, git = commit_sources
+    tree, stored = _active_run(root, git, tmp_path)
+    other = {**stored, "binding": {**stored["binding"], "execution_token_id": "tok-2"}}
+    cases = [{**CASE, "definition": {"case_id": f"case-{number}", "definition_version": 1}} for number in range(1, 5)]
+    attempt_hooks.source = tree
+    states = basis.case_live_states(DOC, cases)
+
+    def judged(run, states):
+        return [basis.case_verdict(DOC, run, case, states[case["definition"]["case_id"]],
+                                   source_root=attempt_hooks.judged)["state"] for case in cases]
+
+    assert judged(stored, states)[0] == basis.VALID and attempt_hooks.asked == [False]
+    assert judged(other, states)[0] == basis.VALID and attempt_hooks.asked == [False] * 2
+    judged(stored, basis.case_live_states(DOC, cases))                  # the next look asks anew
+    assert attempt_hooks.asked == [False] * 3
+
+
+def test_a_source_that_could_not_be_found_is_not_looked_for_again_for_the_next_case(  # noqa: F811
+        commit_sources, attempt_hooks, tmp_path):
+    from flowgate.flow.graph.ports import graph_source_hooks
+
+    root, git = commit_sources
+    _tree, stored = _active_run(root, git, tmp_path)
+    state = basis.case_live_states(DOC, [CASE])["case-1"]
+    asked = []
+
+    def refused(token, **kwargs):
+        asked.append(token["token_id"])
+        raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable", reason="worktree_missing")
+
+    judged = [basis.case_verdict(DOC, stored, CASE, state, source_root=refused)["state"] for _ in range(2)]
+
+    assert judged == [basis.UNVERIFIABLE] * 2 and asked == ["tok-1"]
+
+
 def test_a_tree_that_could_not_be_measured_is_not_measured_again_for_the_next_case(commit_sources,  # noqa: F811
                                                                                   attempt_hooks, tmp_path):
     root, git = commit_sources
