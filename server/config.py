@@ -37,12 +37,17 @@ class DBType(str, Enum):
     POSTGRES = "postgres"
     LOCAL = "local"
 
+class DBBackend(str, Enum):
+    SQLOADER = "sqloader"
+    SQLALCHEMY = "sqlalchemy"
+
 class Settings(BaseSettings):
     ALLOWED_ORIGIN: str
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     CONTEXT: str
     DB_TYPE: DBType
+    DB_BACKEND: DBBackend = DBBackend.SQLOADER
     DB_HOST: str = ""
     DB_PORT: int = 0
     DB_USER: str = ""
@@ -159,6 +164,7 @@ class Settings(BaseSettings):
         return v
 
     @field_validator(
+        "DB_BACKEND",
         "DB_MAX_PARALLEL_QUERIES",
         "DB_POOL_MIN",
         "DB_POOL_MAX",
@@ -170,7 +176,7 @@ class Settings(BaseSettings):
         mode="before",
     )
     @classmethod
-    def _blank_pool_value_uses_default(cls, v, info):
+    def _blank_db_value_uses_default(cls, v, info):
         # Same blank-value hazard as FLOWGATE_INBOX_CONTENT_MAX above: a key that
         # is PRESENT but empty (`DB_POOL_MAX=` in a copied .env) never falls back
         # to the declared default and would crash the boot on "" -> int/float.
@@ -285,6 +291,7 @@ class DatabaseSetting:
             "settings",
             {
                 "DB_TYPE": settings.DB_TYPE.value,
+                "DB_BACKEND": settings.DB_BACKEND.value,
                 "DB_HOST": settings.DB_HOST,
                 "DB_PORT": settings.DB_PORT,
                 "DB_DATABASE": settings.DB_DATABASE,
@@ -296,6 +303,7 @@ class DatabaseSetting:
                 "AUTO_MIGRATION": settings.AUTO_MIGRATION,
             },
         )
+
 
         if settings.DB_TYPE.value == DBType.MYSQL:
             self.config = {
@@ -497,6 +505,43 @@ class DatabaseSetting:
             logger.error(f"❌ 2FA initialization failed: {e}")
             logger.error(traceback.format_exc())
             raise
+
+        if settings.DB_BACKEND is DBBackend.SQLALCHEMY:
+            self._switch_to_sqlalchemy()
+
+    def _switch_to_sqlalchemy(self):
+        """Run every query from here on through SQLAlchemy. Never falls back to sqloader."""
+        try:
+            from flowgate.infra.db import resilience, sqlalchemy_db
+        except ImportError as error:
+            # Left as an ImportError, a caller that guards its import of this module would go on without a database.
+            message = (f"DB_BACKEND=sqlalchemy could not start: {error}. "
+                       "Remove the DB_BACKEND line to start with sqloader again.")
+            logger.error(message)
+            raise SystemExit(message) from None
+
+        def prepare():
+            return sqlalchemy_db.create_database(
+                settings.DB_TYPE.value,
+                path=settings.DB_PATH,
+                host=settings.DB_HOST,
+                port=settings.DB_PORT,
+                user=settings.DB_USER,
+                password=settings.DB_PASSWORD,
+                database=settings.DB_DATABASE,
+                log_statements=settings.DB_LOG,
+                **_pool_settings(pooled=True),
+            )
+
+        try:
+            self.db_instance = sqlalchemy_db.switch_database(self.db_instance, resilience.close_confirmed, prepare)
+        except SystemExit as stopped:
+            logger.error(str(stopped))
+            raise
+        # Without a loader the store reads the query files itself.
+        self.sqloader = None
+        # The connections of the auth2fa object (self.tfa) and of the migrator are closed from here on.
+        logger.debug("✅ DB queries run on SQLAlchemy")
 
     def run_migrations(self, migration_config):
         """Apply pending migrations, after repairing renamed-file bookkeeping.

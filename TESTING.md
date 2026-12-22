@@ -126,16 +126,23 @@ def test_admin_lists_projects_after_one_is_created(client, admin_user):
 
 ## 4. Running tests
 
-Run from the repository root. There are four commands:
+Run from the repository root. There are three commands, and each takes `--db`:
 
 ```text
 python tools/test_run.py server/tests/flow/graph                       # named files or folders
 python tools/test_run.py --changed=flowgate/flow/graph/run/stop.py     # the test folders that cover those server paths
 python tools/test_run.py --all                                         # every test file, split by file across workers
-python tools/test_run.py --all --db=postgres                           # everything on that database (or --db=mysql)
+python tools/test_run.py server/tests/infra/db/test_connection.py --db=postgres   # the same selection on that database (or --db=mysql)
 ```
 
 - `--db=postgres` needs `FLOWGATE_PG_TEST_DSN`; `--db=mysql` needs `FLOWGATE_MYSQL_TEST_DSN`.
+  In commands FlowGate starts, use `PG_TEST_DSN` and `MYSQL_TEST_DSN`: it withholds every `FLOWGATE_*` variable.
+- `FLOWGATE_TEST_DB_BACKEND` picks what runs the product's queries. Empty: the test's own SQLite backend, or
+  `sqloader` on PostgreSQL and MySQL. `sqloader` / `sqlalchemy`: that backend of the product on every database.
+  Any other value is an error. The migrations of a run always use `sqloader`. `--db-backend=<name>` sets it for
+  one run.
+- `server/tests/infra/db/test_sqlalchemy_mysql.py` needs `--db=mysql` and makes only its own `fgt_` table in the
+  database the address names.
 - `--plan` prints the selected files and the pytest command without running anything.
 - Arguments after `--` go to pytest (`python tools/test_run.py <folder> -- -k stop`).
 - `--changed` takes paths relative to `server/`. Include changed test files too: `tests/<path>` selects

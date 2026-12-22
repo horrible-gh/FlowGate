@@ -5,7 +5,7 @@ backend. So this module is the single place that points the store at a database:
 fixture binds a real ``FlowGateStore`` to the test's copy and puts it where ``get_store()`` looks.
 Every server module then reads and writes the same real database.
 
-``FLOWGATE_TEST_DB`` (set by ``tools/test_run.py --all --db=...``) picks the database:
+``FLOWGATE_TEST_DB`` (set by ``tools/test_run.py --db=...``) picks the database:
 
 - ``sqlite`` (default): the original is a file; each test gets a file copy.
 - ``postgres`` (``FLOWGATE_PG_TEST_DSN``): the original is a scratch database migrated by the
@@ -17,9 +17,19 @@ A DSN is ``<scheme>://user:password@host:port/database``; the named database is 
 connect for creating and dropping the scratch databases, and the user must be allowed to do that.
 On the server databases the backend is the product's own (``sqloader``), built from the same
 configuration shape as ``config.DatabaseSetting``.
+
+``FLOWGATE_TEST_DB_BACKEND`` (or ``--db-backend=...``) picks what runs the product's queries on that database:
+
+- empty (default): ``SqliteBackend`` of this module on SQLite, ``sqloader`` on the server databases.
+- ``sqloader``: the product's ``sqloader`` backend on every database, SQLite included.
+- ``sqlalchemy``: the product's SQLAlchemy backend on every database.
+
+Only ``ServerDatabase.open_product_backend`` and ``open_sqlite_backend`` read it. The migrations
+always run on ``sqloader`` (``ServerDatabase.open_backend``).
 """
 from __future__ import annotations
 
+import itertools
 import os
 import shutil
 import sqlite3
@@ -41,6 +51,8 @@ QUERIES_DIR = SERVER_DIR / "sql" / "queries"
 DB_KIND_ENV = "FLOWGATE_TEST_DB"
 DB_DSN_ENV = {"postgres": "FLOWGATE_PG_TEST_DSN", "mysql": "FLOWGATE_MYSQL_TEST_DSN"}
 DB_KINDS = ("sqlite", "postgres", "mysql")
+DB_BACKEND_ENV = "FLOWGATE_TEST_DB_BACKEND"
+DB_BACKENDS = ("sqloader", "sqlalchemy")
 _DEFAULT_PORTS = {"postgres": 5432, "mysql": 3306}
 _BUSY_TIMEOUT_SECONDS = 15.0
 
@@ -51,6 +63,14 @@ def db_kind() -> str:
     if kind not in DB_KINDS:
         raise ValueError(f"{DB_KIND_ENV}={kind!r}: expected one of {', '.join(DB_KINDS)}")
     return kind
+
+
+def product_backend(name: "str | None" = None) -> str:
+    """The backend for the product's queries: ``name``, else ``FLOWGATE_TEST_DB_BACKEND``; empty is the default one."""
+    chosen = ((os.environ.get(DB_BACKEND_ENV) if name is None else name) or "").strip().lower()
+    if chosen and chosen not in DB_BACKENDS:
+        raise ValueError(f"{DB_BACKEND_ENV}={chosen!r}: expected empty or one of {', '.join(DB_BACKENDS)}")
+    return chosen
 
 
 def migration_files() -> list[Path]:
@@ -143,6 +163,23 @@ class SqliteBackend:
             conn.close()
 
 
+def open_sqlite_backend(path, name: "str | None" = None):
+    """The backend for the product's queries on one SQLite file (``name`` as for :func:`product_backend`)."""
+    chosen = product_backend(name)
+    if not chosen:
+        return SqliteBackend(path)
+    if chosen == "sqlalchemy":
+        from flowgate.infra.db.sqlalchemy_db import create_database
+
+        return create_database("sqlite3", path=str(path))
+    from sqloader.init import database_init
+
+    backend, _queries, _migrator = database_init({
+        "type": "sqlite3", "placeholder": "?", "sqlite3": {"db_name": str(path), "log": False},
+        "service": {"sqloder": str(QUERIES_DIR)}})
+    return backend
+
+
 # ── PostgreSQL / MySQL ───────────────────────────────────────────────────────
 
 def parse_dsn(kind: str, raw: str) -> dict:
@@ -229,9 +266,12 @@ class ServerDatabase:
             conn.close()
 
     def _disconnect_others(self, cursor, database: str) -> None:
-        """PostgreSQL copies or drops a database only when nobody else is connected to it."""
-        cursor.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                       "WHERE datname = %s AND pid <> pg_backend_pid()", (database,))
+        """PostgreSQL copies or drops a database only when nobody else is connected to it.
+
+        Client sessions only: PostgreSQL ends an autovacuum worker itself, and a plain role may not.
+        """
+        cursor.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s "
+                       "AND pid <> pg_backend_pid() AND backend_type = 'client backend'", (database,))
 
     def _create(self, database: str, template: "str | None" = None) -> None:
         with self._admin() as cursor:
@@ -262,6 +302,16 @@ class ServerDatabase:
         backend, _queries, _migrator = database_init(backend_config(self.kind, self.target, database))
         return backend
 
+    def open_product_backend(self, database: str, name: "str | None" = None):
+        """The backend for the product's queries on one scratch database (``name`` as for :func:`product_backend`)."""
+        if product_backend(name) != "sqlalchemy":
+            return self.open_backend(database)
+        from flowgate.infra.db.sqlalchemy_db import create_database
+
+        connection = backend_config(self.kind, self.target, database)[self.kind]
+        del connection["schema"], connection["log"]
+        return create_database(self.kind, **connection)
+
     def _migrate(self, database: str) -> None:
         """Apply every migration with the product's migrator, as ``config.DatabaseSetting`` does."""
         from sqloader.migrator import DatabaseMigrator
@@ -283,14 +333,17 @@ class ServerDatabase:
                 cursor.execute("SELECT table_name FROM information_schema.tables "
                                "WHERE table_schema = %s AND table_type = 'BASE TABLE'", (self.original,))
                 self._tables = sorted(row[0] for row in cursor.fetchall())
-            self._work_backend = self.open_backend(self.work)
+            self._work_backend = self.open_product_backend(self.work)
 
-    def checkout(self):
-        """``(backend, database)`` holding exactly the migrated original's rows."""
+    def checkout(self, name: "str | None" = None):
+        """``(backend, database)`` holding exactly the migrated original's rows.
+
+        ``name`` is as for :func:`product_backend`; the one MySQL work backend is opened before and ignores it.
+        """
         if self.kind == "postgres":
             database = f"{self.prefix}_{uuid.uuid4().hex[:10]}"
             self._create(database, template=self.original)
-            return self.open_backend(database), database
+            return self.open_product_backend(database, name), database
         with self._admin(self.work) as cursor:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
             for table in self._tables:
@@ -366,21 +419,14 @@ def db_path(request, tmp_path) -> Path:
     return path
 
 
-@pytest.fixture
-def store(request, storage_root, monkeypatch):
-    """The real ``FlowGateStore`` on this test's database; ``get_store()`` returns it everywhere."""
+@contextmanager
+def _bound(backend, patch):
+    """A real ``FlowGateStore`` on ``backend``; ``get_store()`` returns it everywhere until ``patch`` is undone."""
     from flowgate.infra.db import connection
 
-    kind = db_kind()
-    database = name = None
-    if kind == "sqlite":
-        backend = SqliteBackend(request.getfixturevalue("db_path"))
-    else:
-        database = request.getfixturevalue("server_database")
-        backend, name = database.checkout()
     bound = connection.FlowGateStore()
     bound._db = backend
-    monkeypatch.setattr(connection, "STORE", bound)
+    patch.setattr(connection, "STORE", bound)
     _reset_process_state()
     ports.connect()
     ports.mark_installed()
@@ -389,5 +435,58 @@ def store(request, storage_root, monkeypatch):
     finally:
         ai_lifecycle.drain()
         _reset_process_state()
+
+
+@pytest.fixture
+def store_on(request, tmp_path):
+    """``with store_on("sqlalchemy") as store``: a new copy of the migrated original on that backend.
+
+    For a test that compares backends: each block has its own database and storage folder. One block at a time.
+    """
+    kind = db_kind()
+    if kind == "mysql":
+        pytest.skip("MySQL runs have one work database, not a copy per store")
+    numbers = itertools.count(1)
+
+    @contextmanager
+    def open_store(name: str):
+        folder = tmp_path / f"copy{next(numbers)}"
+        (folder / "storage").mkdir(parents=True)
+        if kind == "sqlite":
+            shutil.copyfile(request.getfixturevalue("sqlite_template"), folder / "flowgate.db")
+            backend = open_sqlite_backend(folder / "flowgate.db", name)
+        else:
+            server = request.getfixturevalue("server_database")
+            backend, database = server.checkout(name)
+        try:
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setenv("FLOWGATE_STORAGE_DIR", str(folder / "storage"))
+                with _bound(backend, patch) as bound:
+                    yield bound
+        finally:
+            if kind == "sqlite":
+                _close_backend(backend)
+            else:
+                server.release(backend, database)
+
+    return open_store
+
+
+@pytest.fixture
+def store(request, storage_root, monkeypatch):
+    """The real ``FlowGateStore`` on this test's database; ``get_store()`` returns it everywhere."""
+    kind = db_kind()
+    database = name = None
+    if kind == "sqlite":
+        backend = open_sqlite_backend(request.getfixturevalue("db_path"))
+    else:
+        database = request.getfixturevalue("server_database")
+        backend, name = database.checkout()
+    try:
+        with _bound(backend, monkeypatch) as bound:
+            yield bound
+    finally:
         if database is not None:
             database.release(backend, name)
+        else:
+            _close_backend(backend)
