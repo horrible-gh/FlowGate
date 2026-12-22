@@ -252,13 +252,6 @@ def update_group_status_validated(group_id: str, new_status: str) -> tuple:
     return True, f"{group_id}: {current_status} → {target_status}"
 
 
-def update_group_updated_at(group_id: str) -> None:
-    now = datetime.now().isoformat()
-    get_store()._execute(
-        "UPDATE groups SET updated_at = ? WHERE group_id = ?", [now, group_id]
-    )
-
-
 def issue_group_id(project: str, module: str) -> str:
     """Reserve a group_id through numbering_service.reserve_group using the canonical format."""
     from flowgate.workspace.project.numbering import service as _ns

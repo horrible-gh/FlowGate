@@ -593,9 +593,8 @@ def document_path(
 # readers resolve them back through resolve_storage_path(). This makes path
 # columns invariant across host/OS migration (the the regression root cause: Windows
 # absolute paths like ``E:\...`` were stored verbatim and broke on Linux).
-# These two functions absorb the three legacy resolve variants
-# (documents._document_file_path, process_service._resolve_storage_path,
-# document_routes._fallback_file_path).
+# These two functions absorb the legacy resolve variants
+# (documents._document_file_path, document_routes._fallback_file_path).
 
 _DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
@@ -608,20 +607,29 @@ def _is_relative_to(path: Path, base: Path) -> bool:
         return False
 
 
+# Originals of existing TV/TVR documents stay under this repository folder, outside the storage root.
+_REPORT_ORIGINALS_BASE = Path(__file__).resolve().parents[4] / "_documents" / "FlowGate"
+
+
+def report_original_dirs() -> tuple[Path, Path]:
+    """The folders holding the originals of existing TV/TVR documents: current, then archived."""
+    return (_REPORT_ORIGINALS_BASE / "90_test_reports",
+            _REPORT_ORIGINALS_BASE / "98_archive" / "90_test_reports")
+
+
 def _allowed_roots(project_id: Optional[str] = None) -> list[Path]:
-    """Filesystem jail: storage root plus the special storage subtrees.
+    """Filesystem jail: storage root, the TV/TVR original folders and the special storage subtrees.
 
     Lazy-imports db to avoid a circular import (db/__init__ imports this module
     at load time). Mirrors the allow-list previously inlined in
     documents._document_file_path.
     """
     roots = [get_storage_root(project_id).resolve()]
+    roots.extend(folder.resolve() for folder in report_original_dirs())
     try:
         from flowgate.infra import db  # lazy — avoid import cycle
         for attr in (
             "STORAGE_DIR",
-            "TEST_REPORTS_DIR",
-            "TEST_REPORTS_ARCHIVE_DIR",
             "DESIGN_REOPEN_DIR",
         ):
             val = getattr(db, attr, None)
