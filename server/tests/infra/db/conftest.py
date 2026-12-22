@@ -10,7 +10,7 @@ from testkit.seed import infra_db_items
 def _backends() -> list[str]:
     """The backends the store tests of this folder run on.
 
-    A SQLite run with no choice made takes every one: its default backend is the test's own, so the
+    A SQLite run with no choice made takes both: its default backend is the test's own, so the
     product's would go untested. A chosen backend, and a server database, runs alone.
     """
     chosen = os.environ.get(db.DB_BACKEND_ENV, "").strip()

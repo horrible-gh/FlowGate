@@ -204,13 +204,13 @@ def test_other_structure_stops_the_start_and_the_log_shows_the_first_differences
     assert_untouched(old)
 
 
-def test_repairs_of_a_start_write_what_they_wrote_on_the_previous_engine(original, copy_of, old, start):
+def test_repairs_of_a_start_write_what_they_write_outside_a_start(original, copy_of, old, start):
     before = copy_of(original)
     for database in (before, old):
         add_rows_to_repair(database)
-    previous = before.scratch._backend()
-    repaired = (run_rejection_id_backfill(previous), run_register_context_failure_backfill(previous),
-                run_card_run_time_backfill(previous, fields, run_defaults)["cards"])
+    backend = before.scratch.product_backend()
+    repaired = (run_rejection_id_backfill(backend), run_register_context_failure_backfill(backend),
+                run_card_run_time_backfill(backend, fields, run_defaults)["cards"])
     assert min(repaired) > 0, repaired
     expected = repaired_rows(before)
     assert all(expected.values()), expected

@@ -137,10 +137,11 @@ python tools/test_run.py server/tests/infra/db/test_connection.py --db=postgres 
 
 - `--db=postgres` needs `FLOWGATE_PG_TEST_DSN`; `--db=mysql` needs `FLOWGATE_MYSQL_TEST_DSN`.
   In commands FlowGate starts, use `PG_TEST_DSN` and `MYSQL_TEST_DSN`: it withholds every `FLOWGATE_*` variable.
-- `FLOWGATE_TEST_DB_BACKEND` picks what runs the product's queries. Empty: the test's own SQLite backend, or
-  `sqloader` on PostgreSQL and MySQL. `sqloader` / `sqlalchemy`: that backend of the product on every database.
-  Any other value is an error. The migrations of a run always use `sqloader`. `--db-backend=<name>` sets it for
-  one run.
+- The database of a run is a new installation: the revisions the server applies at its start make it. Tests that
+  need the migration files of the previous method apply them through `testkit.seed.migrations`.
+- `FLOWGATE_TEST_DB_BACKEND` picks what runs the product's queries. Empty: the test's own SQLite backend, or the
+  product's SQLAlchemy backend on PostgreSQL and MySQL. `sqlalchemy`: the product's backend on every database.
+  Any other value is an error. `--db-backend=<name>` sets it for one run.
 - `server/tests/infra/db/test_sqlalchemy_mysql.py` needs `--db=mysql` and makes only its own `fgt_` table in the
   database the address names.
 - `--plan` prints the selected files and the pytest command without running anything.

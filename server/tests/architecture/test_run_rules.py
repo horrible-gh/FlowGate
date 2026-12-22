@@ -211,7 +211,7 @@ def test_address_named_without_the_prefix_reaches_the_tests_under_the_full_name(
 def test_backend_option_sets_the_switch_and_its_absence_keeps_the_callers(tool, monkeypatch):
     monkeypatch.setenv("FLOWGATE_TEST_DB_BACKEND", "of-the-caller")
 
-    assert tool.child_env("sqlite", "sqloader")["FLOWGATE_TEST_DB_BACKEND"] == "sqloader"
+    assert tool.child_env("sqlite", "sqlalchemy")["FLOWGATE_TEST_DB_BACKEND"] == "sqlalchemy"
     assert tool.child_env("sqlite", "")["FLOWGATE_TEST_DB_BACKEND"] == ""
     assert tool.child_env("sqlite")["FLOWGATE_TEST_DB_BACKEND"] == "of-the-caller"
 
