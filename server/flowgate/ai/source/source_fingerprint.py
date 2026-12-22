@@ -10,6 +10,8 @@ module is now the only owner of these rules. Three measurements share them:
   bytes actually copied, in one read (a spec run's preparing phase).
 * ``memo_lookup`` -- display paths: the last measured fingerprint while every scanned path,
   size and mtime is unchanged. It never hashes; a miss is "not measured", not a measurement.
+* ``measured_tree`` -- a display path that must show a changed source (the scenario window): the same
+  recall, and one measurement when it misses, so an unchanged tree is never hashed again.
 * ``measure_commit`` -- a commit's tree (``CommitTree``: an ended card attempt's result), measured
   as a clean checkout of it under the same rules; ``commit_memo`` recalls it, and ``measured_commit``
   (display paths) measures a commit once when nothing is remembered: a commit never changes.
@@ -52,6 +54,8 @@ MAX_FILES = _limit("FLOWGATE_SOURCE_MAX_FILES", 20000)
 MAX_FILE_BYTES = _limit("FLOWGATE_SOURCE_MAX_FILE_BYTES", 100 * 1024 * 1024)
 MAX_TOTAL_BYTES = _limit("FLOWGATE_SOURCE_MAX_TOTAL_BYTES", 500 * 1024 * 1024)
 MEASURE_SECONDS = _limit("FLOWGATE_SOURCE_MEASURE_SECONDS", 120)
+# The longest a window waits for a measurement of its own (``measured_tree``).
+DISPLAY_MEASURE_SECONDS = 20
 
 
 def _saved_or(key: str, fallback: int) -> int:
@@ -408,9 +412,10 @@ def forget(root: Path | None = None) -> None:
             _MEMO.pop(str(root), None)
 
 
-def measure(root: Path) -> dict:
-    """Live Probe of ``root`` (decision paths). Remembers the result for display paths."""
-    inspected = inspect_source(root, time.monotonic() + measure_seconds())
+def measure(root: Path, *, seconds: int | None = None) -> dict:
+    """Live Probe of ``root`` (decision paths). Remembers the result for display paths. ``seconds``: a time limit
+    other than the saved one."""
+    inspected = inspect_source(root, time.monotonic() + (measure_seconds() if seconds is None else seconds))
     measured = _measured(inspected)
     _remember(root, inspected["files"], inspected["dirs"], measured)
     return measured
@@ -431,6 +436,36 @@ def memo_lookup(root: Path) -> dict | None:
     except SourceFingerprintError:
         return None
     return hit[1] if hit[0] == _scan_signature(files, dirs) else None
+
+
+_ONCE_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _measured_once(key: str, recall, measure_now) -> dict:
+    """``recall()``, or ``measure_now()`` when nothing is remembered. Concurrent requests for one ``key`` wait for a
+    single measurement and recall it."""
+    hit = recall()
+    if hit is not None:
+        return hit
+    with _MEMO_GUARD:
+        lock = _ONCE_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        hit = recall()
+        if hit is not None:
+            return hit
+        try:
+            return measure_now()
+        finally:
+            with _MEMO_GUARD:
+                if _ONCE_LOCKS.get(key) is lock:
+                    _ONCE_LOCKS.pop(key)
+
+
+def measured_tree(root: Path) -> dict:
+    """``root`` as it is now for a window: the last measurement while nothing scanned changed since (``memo_lookup``),
+    else one measurement of at most ``DISPLAY_MEASURE_SECONDS``. Raises as ``measure``."""
+    return _measured_once("tree:" + str(root), lambda: memo_lookup(root),
+                          lambda: measure(root, seconds=min(measure_seconds(), DISPLAY_MEASURE_SECONDS)))
 
 
 def _keep_mode(copied: Path, st) -> None:
@@ -490,8 +525,6 @@ class CommitTree:
 
 # Commits never change, so a measured commit stays measured: keyed by the commit's full id.
 _COMMIT_MEMO: dict[str, dict] = {}
-# One measurement of a commit at a time (``measured_commit``): requests that wait for it reuse its result.
-_COMMIT_LOCKS: dict[str, threading.Lock] = {}
 
 
 def _git_timeout(deadline) -> int:
@@ -509,26 +542,11 @@ def commit_memo(source: CommitTree) -> dict | None:
 
 
 def measured_commit(source: CommitTree) -> dict:
-    """``source``'s commit as measured once (display paths). A working tree changes, so a display path never hashes
-    one (``memo_lookup``); a commit never changes, so the first request that finds no memo measures it
-    (``measure_commit``) -- also the first one after a restart -- and every later one reuses that. Concurrent requests
-    for one commit wait for a single measurement. Raises as ``measure_commit``."""
-    hit = commit_memo(source)
-    if hit is not None:
-        return hit
-    key = _commit_key(source)
-    with _MEMO_GUARD:
-        lock = _COMMIT_LOCKS.setdefault(key, threading.Lock())
-    with lock:
-        hit = commit_memo(source)
-        if hit is not None:
-            return hit
-        try:
-            return measure_commit(source)
-        finally:
-            with _MEMO_GUARD:
-                if _COMMIT_LOCKS.get(key) is lock:
-                    _COMMIT_LOCKS.pop(key)
+    """``source``'s commit as measured once (display paths). A commit never changes, so the first request that finds
+    no memo measures it (``measure_commit``) -- also the first one after a restart -- and every later one reuses that.
+    Concurrent requests for one commit wait for a single measurement. Raises as ``measure_commit``."""
+    return _measured_once("commit:" + _commit_key(source), lambda: commit_memo(source),
+                          lambda: measure_commit(source))
 
 
 def measure_commit(source: CommitTree) -> dict:

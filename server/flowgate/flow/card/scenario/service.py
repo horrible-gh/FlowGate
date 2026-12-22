@@ -27,7 +27,7 @@ from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-expor
     refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, RERUN_SOURCE, RERUN_UNVERIFIABLE,
     RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS, REVIEW_WAITING, run_basis_verdict,
     RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable, scenario_document_written, scenario_or_404, scenario_view,
-    spec_case, STALE_RUN, summary, unresolved_legacy)
+    spec_case, STALE_RUN, summary, unresolved_legacy, window_states)
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store, now_iso
 
@@ -508,7 +508,7 @@ def _judge_sources(scenario: dict, pairs: list[tuple[dict, dict]]) -> None:
     lives = test_basis.case_live_states(doc, [spec_case(case) for case, _ in pairs])
     ended = card_ended(scenario)
     for case, run in pairs:
-        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=True, card_ended=ended)
+        judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], memo=False, card_ended=ended)
         if judged["state"] != test_basis.VALID:
             raise refuse(409, CASE_RUN_STALE, case_id=case["case_id"], exec_id=run["exec_id"],
                          basis_state=judged["state"], reasons=judged["reasons"])

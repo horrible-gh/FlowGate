@@ -73,6 +73,9 @@ REASON_IDENTITY = "identity_changed"
 # Unverifiable reasons are "source_unmeasurable:<source fingerprint failure code>".
 REASON_UNMEASURABLE = "source_unmeasurable"
 REASON_NOT_MEASURED = "source_not_measured"
+# ``memo`` of the scenario case functions below: False measures (decision paths), True only recalls the last
+# measurement, MEMO_REFRESH recalls it and measures once when the source changed since (the scenario window).
+MEMO_REFRESH = "refresh"
 # A TS whose Group has no worktree has no source to measure (compat): its results
 # are recorded without a Basis and judged by the record alone.
 NO_WORKTREE = "group_worktree_unavailable"
@@ -381,12 +384,13 @@ def measure_run(doc: dict, cases: list[dict], target: Path, *, run_id: str | Non
             "manifest": manifest}
 
 
-def _measured_source(doc: dict, memo: bool, source=None) -> dict:
+def _measured_source(doc: dict, memo: bool | str, source=None) -> dict:
     """The measurement of ``source`` -- a tree (the TS's Group worktree when None, a card attempt's own tree) or a
     commit (``source_fingerprint.CommitTree``: an ended card attempt's result, measured as a checkout of it).
     Raises as ``resolve``. A commit never changes: decision paths measure it, display paths reuse its measurement or,
     with none yet (the first look after the card ended or after a restart), measure it once -- so a display path
-    never shows an ended card's run as unchecked for want of a memo."""
+    never shows an ended card's run as unchecked for want of a memo. ``MEMO_REFRESH`` measures a tree that changed
+    since its last measurement; when that fails the tree is not measured, as with no fitting memo."""
     if isinstance(source, source_fingerprint.CommitTree):
         try:
             if memo:
@@ -398,6 +402,11 @@ def _measured_source(doc: dict, memo: bool, source=None) -> dict:
         root = source if source is not None else worktree(doc)
     except source_fingerprint.SourceFingerprintError as exc:
         raise BasisUnverifiable(exc.code) from exc
+    if memo == MEMO_REFRESH:
+        try:
+            return source_fingerprint.measured_tree(root)
+        except source_fingerprint.SourceFingerprintError as exc:
+            raise SourceNotMeasured(REASON_NOT_MEASURED) from exc
     if memo:
         live = source_fingerprint.memo_lookup(root)
         if live is None:
@@ -447,7 +456,7 @@ def case_basis(doc: dict, run_basis: dict, case: dict) -> dict:
             "manifest": manifest}
 
 
-def case_live(doc: dict, cases: list[dict], *, memo: bool = False, source: Path | None = None) -> dict:
+def case_live(doc: dict, cases: list[dict], *, memo: bool | str = False, source: Path | None = None) -> dict:
     """``{case["definition"]["case_id"]: live Basis}`` of several scenario cases from one measurement of the
     source (``resolve`` per case would measure it once per case). Raises as ``resolve``."""
     live = _measured_source(doc, memo, source)
@@ -463,7 +472,7 @@ def case_live(doc: dict, cases: list[dict], *, memo: bool = False, source: Path 
     return out
 
 
-def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool = False) -> dict:
+def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool | str = False) -> dict:
     """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge`` and ``case_verdict``.
     Each state holds the same ``together`` (the cases and the trees measured for them so far), so ``case_verdict``
     measures a card attempt's tree once for all of them and not once per case."""
@@ -471,7 +480,7 @@ def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool = False)
     return {key: {**state, "together": together} for key, state in _group_states(doc, cases, memo=memo).items()}
 
 
-def _group_states(doc: dict | None, cases: list[dict], *, memo: bool) -> dict:
+def _group_states(doc: dict | None, cases: list[dict], *, memo: bool | str) -> dict:
     """``case_live_states`` on the Group worktree."""
     def every(state: dict) -> dict:
         return {case["definition"]["case_id"]: state for case in cases}
@@ -523,7 +532,7 @@ def _definition_verdict(stored: dict, case: dict) -> dict:
     return _judged(VALID, [], stored)
 
 
-def _tree_live(doc: dict, case: dict, together: dict, root: Path, *, memo: bool) -> dict:
+def _tree_live(doc: dict, case: dict, together: dict, root: Path, *, memo: bool | str) -> dict:
     """The live Basis of ``case`` on ``root``, measured once for the cases of ``together``. A measurement that failed
     is not tried again for the next of them: it raises the same."""
     lives = together["lives"].get(str(root))
@@ -538,7 +547,7 @@ def _tree_live(doc: dict, case: dict, together: dict, root: Path, *, memo: bool)
     return lives[case["definition"]["case_id"]]
 
 
-def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
+def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool | str = False,
                  source_root=None, ended: bool = False) -> dict:
     """``judge`` of one case run's Basis: a source change is a rerun only while the card runs and only for the
     card's own source.
