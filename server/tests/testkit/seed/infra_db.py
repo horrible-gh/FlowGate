@@ -75,3 +75,13 @@ def meta_value(key: str):
     row = connection.get_store()._fetch_one(
         "SELECT meta_value FROM graph_card_completion_meta WHERE meta_key = ?", [key])
     return None if row is None else row["meta_value"]
+
+
+# ── rows for the tests of the SQLAlchemy database object ───────────────────────
+# The table belongs to the test, in a database file of its own.
+
+ENGINE_TABLE = "CREATE TABLE engine_rows (id INTEGER PRIMARY KEY, label TEXT NOT NULL)"
+ENGINE_INSERT = "INSERT INTO engine_rows (id, label) VALUES (?, ?)"
+ENGINE_CHILD_TABLE = ("CREATE TABLE engine_children (id INTEGER PRIMARY KEY, "
+                      "row_id INTEGER REFERENCES engine_rows (id) DEFERRABLE INITIALLY DEFERRED)")
+ENGINE_CHILD_INSERT = "INSERT INTO engine_children (id, row_id) VALUES (?, ?)"
