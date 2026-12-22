@@ -474,9 +474,9 @@ def case_live(doc: dict, cases: list[dict], *, memo: bool | str = False, source:
 
 def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool | str = False) -> dict:
     """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge`` and ``case_verdict``.
-    Each state holds the same ``together`` (the cases and the trees measured for them so far), so ``case_verdict``
-    measures a card attempt's tree once for all of them and not once per case."""
-    together = {"cases": cases, "lives": {}}
+    Each state holds the same ``together`` (the cases, the attempt sources found and the trees measured for them so
+    far), so ``case_verdict`` finds and measures a card attempt's tree once for all of them and not once per case."""
+    together = {"cases": cases, "roots": {}, "lives": {}}
     return {key: {**state, "together": together} for key, state in _group_states(doc, cases, memo=memo).items()}
 
 
@@ -532,6 +532,25 @@ def _definition_verdict(stored: dict, case: dict) -> dict:
     return _judged(VALID, [], stored)
 
 
+def _found_once(source_root, together: dict):
+    """``source_root`` asked once per card token for the cases of ``together``: finding an attempt's tree checks it with
+    several git commands. A source that could not be found is not looked for again for the next of them: it raises the
+    same."""
+    roots = together["roots"]
+
+    def found(token):
+        key = token["token_id"]
+        if key not in roots:
+            try:
+                roots[key] = source_root(token)
+            except Exception as exc:  # noqa: BLE001 -- raised below, for this case and the next ones
+                roots[key] = exc
+        if isinstance(roots[key], Exception):
+            raise roots[key]
+        return roots[key]
+    return source_root and found
+
+
 def _tree_live(doc: dict, case: dict, together: dict, root: Path, *, memo: bool | str) -> dict:
     """The live Basis of ``case`` on ``root``, measured once for the cases of ``together``. A measurement that failed
     is not tried again for the next of them: it raises the same."""
@@ -563,7 +582,8 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     own tree makes the run stale (``source_changed``) and a change of the Group alone never does. An attempt the hook
     finds ended meanwhile (it gives the commit it left) is judged as ended. A lost attempt binding or a tree that
     cannot be measured fails closed (unverifiable). A run made in no card attempt is judged against the Group worktree
-    (``state``, of ``case_live_states``: the cases judged together share one measurement of a tree)."""
+    (``state``, of ``case_live_states``: the cases judged together share one look for an attempt's source and one
+    measurement of a tree)."""
     binding = (stored or {}).get("binding") or {}
     if stored and ended:
         return _definition_verdict(stored, case)
@@ -571,14 +591,15 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
         return judge(stored, state)
     unavailable = {"live": None, "state": UNVERIFIABLE, "reasons": [_EXECUTION_SOURCE_UNAVAILABLE],
                    "no_worktree": False}
+    together = state.get("together") or {"cases": [case], "roots": {}, "lives": {}}
     try:
-        root = _attempt_source(doc, binding, source_root)
+        root = _attempt_source(doc, binding, _found_once(source_root, together))
     except Exception:  # noqa: BLE001 -- a lost attempt binding fails closed
         return judge(stored, unavailable)
     if isinstance(root, source_fingerprint.CommitTree):   # the attempt ended since the caller read its record
         return _definition_verdict(stored, case)
     try:
-        live = _tree_live(doc, case, state.get("together") or {"cases": [case], "lives": {}}, root, memo=memo)
+        live = _tree_live(doc, case, together, root, memo=memo)
         return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
     except SourceNotMeasured:
         return judge(stored, {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],

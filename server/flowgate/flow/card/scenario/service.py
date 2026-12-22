@@ -425,8 +425,9 @@ def upload_evidence(run: dict, *, filename: str, data: bytes, kind: str, actor: 
 def request_evidence_delete(evidence: dict, user: dict) -> dict:
     """A person asks to delete an evidence file through the evidence delete request flow (``delete_requests``, the
     same pending request and decisions as a TS evidence file, keyed by the scenario's anchor document and the file's
-    attachment key). The evidence waits as ``delete_requested``: an approved delete removes the file and the row
-    becomes ``deleted``; a rejected or expired request makes it ``active`` again (``delete_requests._settle``)."""
+    attachment key). Its approval box is shown in the Flow's chat (``conversation_turns.recent_chat``), after the turns
+    there now. The evidence waits as ``delete_requested``: an approved delete removes the file and the row becomes
+    ``deleted``; a rejected or expired request makes it ``active`` again (``delete_requests._settle``)."""
     if evidence["state"] != "active":
         raise refuse(409, "evidence_not_active", state=evidence["state"])
     scenario = scenario_or_404(evidence["scenario_id"])
@@ -434,13 +435,16 @@ def request_evidence_delete(evidence: dict, user: dict) -> dict:
     attachment = _attachment(evidence)
     case = store.get_case(evidence["case_id"]) or {}
     from flowgate.delivery.verify.runs import delete_requests
+    from flowgate.workspace.conversation.repository import conversation_turns
     from flowgate.workspace.document.attachments import flow
     from flowgate.workspace.document.attachments.requests import settings as request_settings
+    chat = conversation_turns.recent_chat(scenario["flow_id"], user.get("user_id"))
     try:
         request = delete_requests.ask_for_scenario_evidence(
             doc, flow.key(attachment), attachment, requested_by=user.get("user_id"), card_name=scenario.get("title"),
             case_label=case.get("case_label"), kind=evidence["kind"],
-            retention_days=int(request_settings.effective(doc["project_id"])["request_retention_days"]))
+            retention_days=int(request_settings.effective(doc["project_id"])["request_retention_days"]),
+            chat_doc_id=chat, chat_head_seq=conversation_turns.current_head_seq(chat) if chat else None)
     except delete_requests.DeleteRequestError as exc:
         raise refuse(exc.status, exc.code, **exc.details) from exc
     row = store.set_evidence_state(evidence["evidence_id"], ("active",), "delete_requested")
