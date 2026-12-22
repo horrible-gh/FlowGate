@@ -2,6 +2,7 @@
 its source is the same. They are judged as runs of the attempt that carries the card on; only a changed source or case
 definition sends a case back."""
 import pytest
+from fastapi import HTTPException
 
 from flowgate.flow.card.scenario import service
 from flowgate.workspace.document.repository import documents
@@ -89,3 +90,45 @@ def test_a_changed_case_definition_is_run_again_after_the_card_started_again(sto
     changed = service.update_case(case, {"expected": "two lists", "expected_definition_version": 1}, by="ai")
 
     assert [state[:2] for state in _states(scenario, changed)] == [(service.RERUN, service.RERUN_DEFINITION)] * 2
+
+
+def _restarted(sources, admin_user):
+    """The card AI of the started-again card: ``(actor, token)``."""
+    sources.stop("att-1", "att-2")
+    sources.bind("tok-2", "att-2")
+    return ({"kind": "ai", "user_id": admin_user["user_id"], "is_admin": True, "name": "AI", "card": True,
+             "ref": "tok-2"}, {"token_id": "tok-2"})
+
+
+def test_the_card_ai_cannot_run_a_judged_case_again_on_the_same_source(stopped, admin_user):
+    sources, scenario, case, run = stopped
+    actor, token = _restarted(sources, admin_user)
+
+    with pytest.raises(HTTPException) as refused:
+        service.start_runs(scenario, [case["case_id"]], actor, token=token)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409, {"error": service.CASE_ALREADY_JUDGED, "case_ids": [case["case_id"]]})
+    assert [row["exec_id"] for row in service.case_history(case)["runs"]] == [run["exec_id"]]
+    assert _states(scenario, case) == [KEPT, KEPT]
+
+
+def test_a_person_can_still_run_a_judged_case_again(stopped, admin_user):
+    sources, scenario, case, run = stopped
+    _restarted(sources, admin_user)
+    person = {"kind": "human", "user_id": admin_user["user_id"], "is_admin": True, "name": "person", "card": False,
+              "ref": admin_user["user_id"]}
+
+    again, = service.start_runs(scenario, [case["case_id"]], person)
+
+    assert again["exec_id"] != run["exec_id"]
+
+
+def test_the_card_ai_runs_a_judged_case_again_once_its_source_changed(stopped, admin_user):
+    sources, scenario, case, run = stopped
+    actor, token = _restarted(sources, admin_user)
+    sources.fingerprints["attempt"] = "f2"
+
+    again, = service.start_runs(scenario, [case["case_id"]], actor, token=token)
+
+    assert again["exec_id"] != run["exec_id"]
