@@ -5,11 +5,15 @@
   handler creates the cooperative ``shutdown_event`` and sets it on shutdown.
 * The install-time scripts that open the database (``check_db_ready.py``, ``create_dev_user.py``) do it through
   ``db_bootstrap``, never with a driver of one engine, so every engine gets the readiness gate and the first admin.
+* ``routers/main.py`` checks the worker count before its other imports, and the service file does not restart a
+  refused start.
 """
 import ast
 from pathlib import Path
 
 import pytest
+
+import worker_guard
 
 ROOT = Path(__file__).resolve().parents[3]
 DRIVERS = {"sqlite3", "psycopg2", "pymysql", "MySQLdb"}
@@ -53,6 +57,19 @@ def test_lifespan_creates_the_shutdown_event_and_sets_it():
 
     assert "app.state.shutdown_event = asyncio.Event()" in text
     assert "app.state.shutdown_event.set()" in text
+
+
+def test_server_module_checks_the_worker_count_before_anything_else():
+    first, second = ast.parse(read("server/routers/main.py")).body[:2]
+
+    assert ast.unparse(first) == "from worker_guard import stop_if_worker"
+    assert ast.unparse(second) == "stop_if_worker()"
+
+
+def test_service_file_does_not_restart_a_refused_start():
+    lines = read("deploy/flowgate.service").splitlines()
+
+    assert f"RestartPreventExitStatus={worker_guard.EXIT_CODE}" in lines
 
 
 def imported_modules(source: str) -> set[str]:
