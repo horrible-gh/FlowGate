@@ -1,15 +1,20 @@
 """``auth2fa`` storing its records through the SQLAlchemy database object.
 
 The storage tests run on the database ``FLOWGATE_TEST_DB`` names, in an empty scratch database of their own.
+What differs between the releases of the package is read from the SQL files of the installed one.
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+import auth2fa
 import pyotp
 import pytest
+import sqlalchemy as sa
 from auth2fa import TwoFactorAuth
+from sqlalchemy.dialects import sqlite
 
 from flowgate.infra.db import dialect
 from flowgate.infra.db.auth2fa_adapter import Auth2faAdapter
@@ -19,7 +24,15 @@ from testkit.seed import migrations
 SERVER = Path(__file__).resolve().parents[3]
 RECORD = {"secret": "FIRSTSECRET", "enabled": False, "recovery_codes": ["A3F8K2M1", "B7D2N4P9"],
           "created_at": "2026-02-11T18:00:00"}
-COLUMNS = "totp_auth (user_id, secret, enabled, recovery_codes, created_at)"
+SQL_FILES = Path(auth2fa.__file__).parent / "sql" / "totp_auth"
+NOT_INSTALLED = "auth2fa 0.2.0 is not installed"
+needs_versions = pytest.mark.skipif(not (SQL_FILES / "has_version.sql").is_file(), reason=NOT_INSTALLED)
+FIRST_RELEASE_TABLE = (
+    "CREATE TABLE totp_auth (user_id VARCHAR(255) PRIMARY KEY, secret VARCHAR(255) NOT NULL, "
+    "enabled BOOLEAN DEFAULT FALSE, recovery_codes TEXT, created_at TIMESTAMP NOT NULL, "
+    "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+    "CREATE INDEX idx_totp_auth_enabled ON totp_auth(enabled)")
+SECOND_RELEASE_COLUMNS = {"last_used_step": "BIGINT", "version": "VARCHAR(32)"}
 RUN_WITHOUT_SQLOADER = """
 import sys
 sys.modules["sqloader"] = None
@@ -44,9 +57,55 @@ def database(tmp_path):
             made.close()
 
 
+def open_storage(database):
+    return TwoFactorAuth(issuer="FlowGate", sq=Auth2faAdapter(database)).storage
+
+
+def start_second_release(database):
+    """What creating the storage of 0.2.0 does to an existing ``totp_auth``, also where 0.1.4 is installed."""
+    if (SQL_FILES / "has_version.sql").is_file():
+        open_storage(database)
+        return
+    database.execute(shipped("create_table")[0])
+    for column, column_type in SECOND_RELEASE_COLUMNS.items():
+        check = f"SELECT {column} FROM totp_auth WHERE 1 = 0"
+        try:
+            database.fetch_all(check)
+            continue
+        except Exception:
+            pass
+        try:
+            database.execute(f"ALTER TABLE totp_auth ADD COLUMN {column} {column_type}")
+        except Exception:
+            database.fetch_all(check)
+
+
 @pytest.fixture
 def tfa(database):
     return TwoFactorAuth(issuer="FlowGate", sq=Auth2faAdapter(database))
+
+
+def stored_rows(database) -> list[dict]:
+    return [dict(row) for row in database.fetch_all("SELECT * FROM totp_auth ORDER BY user_id")]
+
+
+@pytest.fixture
+def old_row(database):
+    """The only row of a table made by 0.1.4."""
+    for statement in FIRST_RELEASE_TABLE:
+        database.execute(statement)
+    values = {"user_id": "user", "secret": "FIRSTSECRET", "enabled": True, "recovery_codes": '["A3F8K2M1"]',
+              "created_at": "2026-02-11 18:00:00"}
+    added = sa.insert(sa.table("totp_auth", *map(sa.column, values))).compile(dialect=sqlite.dialect())
+    database.execute(dialect.translate(str(added), database.db_type), list(values.values()))
+    [row] = stored_rows(database)
+    return row
+
+
+def shipped(name: str) -> list[str]:
+    """The statements of a SQL file of the installed package, each on one line."""
+    text = re.sub(r"(?m)^\s*--.*$", "", (SQL_FILES / f"{name}.sql").read_text(encoding="utf-8"))
+    return [" ".join(statement.split()) for statement in text.split(";") if statement.strip()]
 
 
 class RecordingDatabase:
@@ -92,7 +151,8 @@ def test_saved_record_is_read_back(tfa):
 
     found = tfa.storage.get("user")
 
-    assert {**found, "created_at": str(found["created_at"]).replace(" ", "T")} == RECORD
+    found["created_at"] = str(found["created_at"]).replace(" ", "T")
+    assert {name: found[name] for name in RECORD} == RECORD
     assert tfa.storage.exists("user") is True
 
 
@@ -143,6 +203,124 @@ def test_set_up_activate_verify_and_disable(tfa):
     assert tfa.storage.exists("user") is False
 
 
+# ── a table made by 0.1.4 ────────────────────────────────────────────────────
+
+def test_old_table_opened_twice_gets_only_the_columns_of_the_package_and_keeps_its_row(database, old_row):
+    added = {path.stem.removeprefix("add_"): None for path in SQL_FILES.glob("add_*.sql")}
+
+    opened = []
+    for _ in range(2):
+        assert open_storage(database).get("user")["recovery_codes"] == ["A3F8K2M1"]
+        opened.append(stored_rows(database))
+
+    assert opened == [[{**old_row, **added}]] * 2
+
+
+def test_query_of_a_missing_column_does_not_disturb_the_next_statements(database, tfa):
+    with pytest.raises(Exception, match="missing_one"):
+        database.fetch_all("SELECT missing_one FROM totp_auth WHERE 1 = 0")
+
+    database.execute("ALTER TABLE totp_auth ADD COLUMN missing_one BIGINT")
+    tfa.storage.save("user", RECORD)
+
+    assert [row["missing_one"] for row in stored_rows(database)] == [None]
+
+
+@needs_versions
+def test_row_of_an_old_table_is_saved_with_a_version(database, old_row):
+    storage = open_storage(database)
+    seen = storage.get("user")
+
+    assert set(stored_rows(database)[0]) - set(old_row) == {"last_used_step", "version"}
+    assert seen["version"] is None
+    assert storage.compare_and_save("user", seen, {**seen, "last_used_step": 59012345}) is True
+    saved = storage.get("user")
+    assert (saved["secret"], saved["last_used_step"]) == ("FIRSTSECRET", 59012345) and saved["version"]
+
+
+# ── a totp_auth that is not the table of the package ─────────────────────────
+
+def test_start_of_0_2_0_passes_on_a_table_with_the_key_only_and_saving_fails(database):
+    database.execute("CREATE TABLE totp_auth (user_id VARCHAR(191))")
+
+    for _ in range(2):
+        start_second_release(database)
+
+    assert list(database.fetch_all(f"SELECT user_id, {', '.join(SECOND_RELEASE_COLUMNS)} FROM totp_auth")) == []
+    with pytest.raises(Exception, match="secret"):
+        Auth2faAdapter(database).execute("totp_auth/insert", **{
+            **RECORD, "user_id": "other", "recovery_codes": "[]", "last_used_step": None, "version": "1"})
+
+
+@pytest.mark.parametrize("start", [open_storage, start_second_release])
+def test_start_passes_without_the_secret_column_in_every_release(database, start):
+    database.execute("CREATE TABLE totp_auth (user_id VARCHAR(191), enabled INTEGER)")
+
+    start(database)
+
+    with pytest.raises(Exception, match="secret"):
+        database.fetch_all("SELECT secret FROM totp_auth")
+
+
+@pytest.mark.parametrize("start", [open_storage, start_second_release])
+def test_start_fails_in_every_release_where_the_table_is_a_view(database, start):
+    database.execute("CREATE VIEW totp_auth AS SELECT 'user' AS user_id")
+
+    with pytest.raises(Exception, match="views may not be indexed|totp_auth|last_used_step"):
+        start(database)
+
+    assert stored_rows(database) == [{"user_id": "user"}]
+
+
+def test_server_does_not_start_where_the_table_is_a_view(tmp_path):
+    path = tmp_path / "view.db"
+    settings = {"ALLOWED_ORIGIN": "http://localhost", "SECRET_KEY": "start-test-secret-key-of-32-chars",
+                "CONTEXT": "/flowgate", "TESTING": "0", "AUTO_MIGRATION": "true", "DB_ALLOWED_NEWER_REVISION": "",
+                "FLOWGATE_STORAGE_DIR": str(tmp_path), "FLOWGATE_STARTUP_ENV_FILE": str(tmp_path / "startup.env"),
+                "DB_TYPE": "sqlite3", "DB_PATH": str(path), "PYTHONIOENCODING": "utf-8"}
+
+    def start():
+        return subprocess.run([sys.executable, "-c", "import config"], cwd=SERVER, env={**os.environ, **settings},
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=50)
+
+    started = start()
+    assert started.returncode == 0, started.stdout[-2000:] + started.stderr[-2000:]
+    scratch = migrations.Scratch("sqlite", path=path)
+    scratch.execute("DROP TABLE totp_auth")
+    scratch.execute("CREATE VIEW totp_auth AS SELECT 'user' AS user_id")
+    scratch.close()
+
+    stopped = start()
+
+    assert stopped.returncode == 1, stopped.stdout[-2000:] + stopped.stderr[-2000:]
+    assert "2FA initialization failed: " in stopped.stdout
+
+
+# ── saving only what was read ────────────────────────────────────────────────
+
+@needs_versions
+def test_row_changed_in_the_meantime_is_not_overwritten(tfa):
+    tfa.storage.save("user", RECORD)
+    seen = tfa.storage.get("user")
+    tfa.storage.save("user", {**RECORD, "secret": "SECONDSECRET"})
+    between = tfa.storage.get("user")
+
+    assert tfa.storage.compare_and_save("user", seen, {**RECORD, "secret": "THIRDSECRET"}) is False
+    assert tfa.storage.get("user") == between and between["secret"] == "SECONDSECRET"
+
+    assert tfa.storage.compare_and_save("user", between, {**RECORD, "secret": "THIRDSECRET"}) is True
+    assert tfa.storage.get("user")["secret"] == "THIRDSECRET"
+
+
+@needs_versions
+def test_row_expected_to_be_new_is_saved_once(tfa):
+    assert tfa.storage.compare_and_save("user", None, RECORD) is True
+    first = tfa.storage.get("user")
+
+    assert tfa.storage.compare_and_save("user", None, {**RECORD, "secret": "SECONDSECRET"}) is False
+    assert tfa.storage.get("user") == first and first["secret"] == "FIRSTSECRET"
+
+
 # ── statements per database ──────────────────────────────────────────────────
 
 @pytest.mark.parametrize("db_type,mark", [(dialect.SQLITE, "?"), (dialect.POSTGRESQL, "%s"), (dialect.MYSQL, "%s")])
@@ -156,32 +334,34 @@ def test_query_and_delete_take_the_placeholder_of_the_database(recorded, db_type
     assert sent == [query, query, (f"DELETE FROM totp_auth WHERE user_id = {mark}", ["user"])]
 
 
-@pytest.mark.parametrize("db_type,values,on_equal_key", [
-    (dialect.SQLITE, "?, ?, ?, ?, ?", "ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, "
-     "enabled = EXCLUDED.enabled, recovery_codes = EXCLUDED.recovery_codes"),
-    (dialect.POSTGRESQL, "%s, %s, %s, %s, %s", "ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, "
-     "enabled = EXCLUDED.enabled, recovery_codes = EXCLUDED.recovery_codes"),
-    (dialect.MYSQL, "%s, %s, %s, %s, %s", "ON DUPLICATE KEY UPDATE secret = VALUES(secret), "
-     "enabled = VALUES(enabled), recovery_codes = VALUES(recovery_codes)")])
-def test_save_updates_an_equal_key_in_the_way_of_the_database(recorded, db_type, values, on_equal_key):
+@pytest.mark.parametrize("db_type,mark,on_equal_key,new_value", [
+    (dialect.SQLITE, "?", "ON CONFLICT (user_id) DO UPDATE SET", "EXCLUDED.{}"),
+    (dialect.POSTGRESQL, "%s", "ON CONFLICT (user_id) DO UPDATE SET", "EXCLUDED.{}"),
+    (dialect.MYSQL, "%s", "ON DUPLICATE KEY UPDATE", "VALUES({})")])
+def test_save_updates_an_equal_key_in_the_way_of_the_database(recorded, db_type, mark, on_equal_key, new_value):
+    [insert] = shipped("insert")
+    columns = re.search(r"totp_auth \((.+?)\) VALUES", insert)[1].split(", ")
+    replaced = ", ".join(f"{name} = {new_value.format(name)}" for name in re.findall(r"(\w+) = EXCLUDED\.", insert))
     storage, sent = recorded(db_type)
 
     storage.save("user", RECORD)
 
     [(sql, params)] = sent
-    assert sql.endswith(f" {COLUMNS} VALUES ({values}) {on_equal_key}")
-    assert params == ["user", "FIRSTSECRET", False, '["A3F8K2M1", "B7D2N4P9"]', "2026-02-11T18:00:00"]
+    marks = ", ".join([mark] * len(columns))
+    assert sql.endswith(f" totp_auth ({', '.join(columns)}) VALUES ({marks}) {on_equal_key} {replaced}")
+    values = dict(zip(columns, params, strict=True))
+    assert {name: values[name] for name in ("user_id", *RECORD)} == {
+        **RECORD, "user_id": "user", "recovery_codes": '["A3F8K2M1", "B7D2N4P9"]'}
 
 
 @pytest.mark.parametrize("db_type", [dialect.SQLITE, dialect.POSTGRESQL, dialect.MYSQL])
-def test_table_and_index_are_two_statements_without_values(db_type):
+def test_table_file_is_sent_one_statement_at_a_time_without_values(db_type):
     recording = RecordingDatabase(db_type)
 
     assert Auth2faAdapter(recording).execute("totp_auth/create_table") == []
 
-    (table, no_values), index = recording.sent
-    assert table.startswith("CREATE TABLE IF NOT EXISTS totp_auth (") and no_values == []
-    assert index == ("CREATE INDEX IF NOT EXISTS idx_totp_auth_enabled ON totp_auth(enabled)", [])
+    assert recording.sent == [(statement, []) for statement in shipped("create_table")]
+    assert recording.sent[0][0].startswith("CREATE TABLE IF NOT EXISTS totp_auth (")
 
 
 @pytest.mark.parametrize("db_type", [None, 0, 4, "sqlite"])
@@ -198,10 +378,11 @@ def test_unknown_database_kind_is_refused_before_any_statement(db_type):
 def test_other_tests_of_this_file_pass_where_sqloader_cannot_be_imported():
     selected = "not sqloader_cannot_be_imported"
 
-    child = subprocess.run([sys.executable, "-c", RUN_WITHOUT_SQLOADER, "-q", "-p", "no:cacheprovider", "-k", selected,
-                            str(Path(__file__).resolve())], cwd=SERVER, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=100)
+    child = subprocess.run([sys.executable, "-c", RUN_WITHOUT_SQLOADER, "-q", "-rs", "-p", "no:cacheprovider",
+                            "-k", selected, str(Path(__file__).resolve())], cwd=SERVER, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=100)
 
     print(child.stdout, child.stderr)
     assert child.returncode == 0
-    assert " passed" in child.stdout and " skipped" not in child.stdout
+    skipped = [line for line in child.stdout.splitlines() if line.startswith("SKIPPED")]
+    assert " passed" in child.stdout and [line for line in skipped if NOT_INSTALLED not in line] == []
