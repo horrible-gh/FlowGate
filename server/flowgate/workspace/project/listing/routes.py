@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.repository import projects as db_projects
+from flowgate.workspace.project.listing.flow_state import flow_states
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.card.identity import card_ids, document_cards
 from flowgate.ai.prompt import display_names
@@ -179,6 +180,8 @@ def list_groups(
             status_code=400,
             content={"error": "invalid_params", "message": "before and offset cannot be used simultaneously"},
         )
+    if status is not None:
+        return _fail(400, "status is not supported")
 
     project = db_projects.get_by_id(p)
     if project is None or not can_read_project(auth, p):
@@ -198,24 +201,22 @@ def list_groups(
                 content={"error": "not_found", "before": before},
             )
 
-        base_sql = "SELECT * FROM groups WHERE project_id = ? AND group_id <= ?"
+        base_sql = "SELECT * FROM groups WHERE project_id = ? AND deleted_at IS NULL AND group_id <= ?"
         params: list = [p, before]
-        if status:
-            base_sql += " AND status = ?"
-            params.append(status.upper())
         if module:
             base_sql += " AND module = ?"
             params.append(module)
 
         data_sql = base_sql + " ORDER BY group_id DESC LIMIT ?"
         rows = store._fetch_all(data_sql, params + [limit])
+        states = flow_states(rows)
 
         items = [
             {
                 "group_id": r["group_id"],
                 "title": r.get("title"),
                 "module": r.get("module"),
-                "status": r.get("status"),
+                **states[r["group_id"]],
                 "seq": None,
                 "flow_label": card_ids.flow_label(r["group_id"]),
                 "flow_name": display_names.flow_name(r["group_id"], r.get("title")),
@@ -230,14 +231,10 @@ def list_groups(
 
     # ── existing offset/limit approach ───────────────────────────────────────────────
     effective_offset = offset if offset is not None else 0
-    base_sql = "SELECT * FROM groups WHERE project_id = ?"
-    count_sql = "SELECT COUNT(*) as cnt FROM groups WHERE project_id = ?"
+    base_sql = "SELECT * FROM groups WHERE project_id = ? AND deleted_at IS NULL"
+    count_sql = "SELECT COUNT(*) as cnt FROM groups WHERE project_id = ? AND deleted_at IS NULL"
     params = [p]
 
-    if status:
-        base_sql += " AND status = ?"
-        count_sql += " AND status = ?"
-        params.append(status.upper())
     if module:
         base_sql += " AND module = ?"
         count_sql += " AND module = ?"
@@ -248,13 +245,14 @@ def list_groups(
 
     data_sql = base_sql + " ORDER BY group_id LIMIT ? OFFSET ?"
     rows = store._fetch_all(data_sql, params + [limit, effective_offset])
+    states = flow_states(rows)
 
     items = [
         {
             "group_id": r["group_id"],
             "title": r.get("title"),
             "module": r.get("module"),
-            "status": r.get("status"),
+            **states[r["group_id"]],
             "seq": None,  # groups table has no seq column
             "flow_label": card_ids.flow_label(r["group_id"]),
             "flow_name": display_names.flow_name(r["group_id"], r.get("title")),
@@ -686,8 +684,9 @@ def get_group(request: Request, group_id: str):
     body = {
         "ok": True,
         **{key: group.get(key) for key in (
-            "group_id", "title", "module", "status", "parent_id",
+            "group_id", "title", "module", "parent_id",
             "created_at", "updated_at", "closed_at")},
+        **flow_states([group])[group["group_id"]],
         "document_count": count["cnt"] if count else 0,
         "flow_ref": card_ids.flow_ref(group_id),
         # How AI text names this Flow to the user (F77(name)); API calls keep group_id.

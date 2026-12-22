@@ -2,6 +2,7 @@
 import pytest
 
 from testkit import seed
+from testkit.seed import delivery_gate, flow_workflow, workspace_document_requests
 from testkit.seed import workspace_project as workflows
 
 
@@ -61,13 +62,51 @@ def test_list_groups_of_a_module_returns_its_flows_with_the_module_title(client,
     assert items[0]["module_title"] == "Core team" and items[0]["project"] == project["project_id"]
 
 
-def test_list_groups_of_a_module_filters_by_status(client, project):
-    seed.flows.create_flow(project, module="core")
+@pytest.mark.parametrize("status", ["OPEN", ""])
+def test_list_groups_of_a_module_with_a_status_is_refused(client, project, status):
+    response = client.get("/api/v1/modules/core/groups", params={"project_id": project["project_id"],
+                                                                 "status": status})
 
-    none = client.get("/api/v1/modules/core/groups", params={"project_id": project["project_id"],
-                                                             "status": "no-such-status"})
+    assert response.status_code == 400
 
-    assert none.status_code == 200 and none.json()["items"] == [] and none.json()["total"] == 0
+
+def test_list_groups_of_a_module_shows_the_state_of_each_flow(client, admin_user, project):
+    from flowgate.workspace.project.repository import groups
+    plain, archived, approved, discarded = [seed.flows.create_flow(project, module="core") for _ in range(4)]
+    groups.set_archive(archived["group_id"], True, "seed")
+    delivery_gate.root_document(approved, admin_user, review_status="wf_done")
+    flow_workflow.dispose(discarded)
+
+    response = client.get("/api/v1/modules/core/groups", params={"project_id": project["project_id"]})
+
+    items = {item["group_id"]: item for item in response.json()["items"]}
+    assert all("status" not in item for item in items.values())
+    assert {group_id: (item["archived"], item["final_approved"], item["discarded"])
+            for group_id, item in items.items()} == {
+        plain["group_id"]: (False, False, False), archived["group_id"]: (True, False, False),
+        approved["group_id"]: (False, True, False), discarded["group_id"]: (False, False, True)}
+
+
+def test_list_groups_of_a_module_archived_in_one_project_only(client, admin_user, project):
+    from flowgate.workspace.project.repository import module_archive
+    archived = seed.flows.create_flow(project, module="core")
+    active = seed.flows.create_flow(seed.projects.create_project(admin_user), module="core")
+    assert module_archive.set_archive(project["project_id"], "core", True, "seed") is None
+
+    response = client.get("/api/v1/modules/core/groups")
+
+    assert {item["group_id"]: item["archived"] for item in response.json()["items"]} == {
+        archived["group_id"]: True, active["group_id"]: False}
+
+
+def test_list_groups_of_a_module_leaves_out_deleted_flows(client, project):
+    kept, deleted = [seed.flows.create_flow(project, module="core") for _ in range(2)]
+    workspace_document_requests.close_flow(deleted, "deleted")
+
+    response = client.get("/api/v1/modules/core/groups", params={"project_id": project["project_id"]})
+
+    assert [item["group_id"] for item in response.json()["items"]] == [kept["group_id"]]
+    assert response.json()["total"] == 1
 
 
 @pytest.mark.parametrize("module, params, status", [
