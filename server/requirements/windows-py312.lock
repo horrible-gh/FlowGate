@@ -19,9 +19,9 @@ anyio==4.16.0 \
     #   httpx
     #   starlette
     #   watchfiles
-auth2fa==0.1.4 \
-    --hash=sha256:114b67e8001e55f597934f7e66d873b5ed4392296257e1c624a3b8fbcfe6bf66 \
-    --hash=sha256:df740bf713ec564b4afc6d989c087839db60bf69a7155a6b4df4df1f3b2c2883
+auth2fa==0.2.0 \
+    --hash=sha256:0334154db61f6499de041f8e3065d78217295e7f8693fe19740838afc6e41e12 \
+    --hash=sha256:dcdb66ae680a5c9a97cd6904bfa251e187882b16304d89814eb9ab56ea3d1810
     # via -r server/requirements.txt
 bcrypt==4.3.0 \
     --hash=sha256:0042b2e342e9ae3d2ed22727c1262f76cc4f345683b5c1715f0250cf4277294f \
@@ -292,6 +292,10 @@ fastapi==0.115.8 \
     --hash=sha256:0ce9111231720190473e222cdf0f07f7206ad7e53ea02beb1d2dc36e2f0741e9 \
     --hash=sha256:753a96dd7e036b34eeef8babdfcfe3f28ff79648f86551eb36bfc1b0bf4a8cbf
     # via -r server/requirements.txt
+filelock==4.7.0 \
+    --hash=sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b \
+    --hash=sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076
+    # via auth2fa
 future==0.18.3 \
     --hash=sha256:34a17436ed1e96697a86f9de3d15a3b0be01d8bc8de9c1dffd59fb8234ed5307
     # via python-jose
