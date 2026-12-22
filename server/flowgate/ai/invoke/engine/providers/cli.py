@@ -8,9 +8,7 @@ judging -- exactly the CLI half of what `worker.py` orchestrates.
 
 from __future__ import annotations
 
-import json
 import os
-import re
 import subprocess
 import threading
 import time
@@ -23,7 +21,6 @@ from flowgate.infra.process import process_runner
 from flowgate.account.settings.ai import service as ai_settings_service
 from flowgate.workspace.project.settings.command_template import (
     UnresolvedVariableError,
-    no_mask,
     output_mask,
     resolve_for_run,
 )
@@ -46,7 +43,6 @@ from flowgate.ai.invoke.engine.runtime import (
     ProbeOutcome,
     STALL_POLL_INTERVAL_SEC,
     STALL_WATCHDOG_JOIN_SEC,
-    _RUN_ID_RE,
     _absolute_cap_sec,
     _absolute_remaining_sec,
     _create_scratch,
@@ -58,6 +54,16 @@ from flowgate.ai.invoke.engine.runtime import (
     progress_window_lock,
     _validate_scratch_manifest,
     logger,
+)
+# The launch audit and the stdin / last-message helpers live in `cli_launch_audit` and
+# `cli_output`; re-exported so `cli.<name>` keeps working.
+from flowgate.ai.invoke.engine.providers.cli_launch_audit import (  # noqa: F401
+    _CLI_LAUNCH_AUDIT_SCHEMA, _shell_kind, _stable_provider_kind, _audit_cli_launch,
+    _blocked_cli_launch,
+)
+from flowgate.ai.invoke.engine.providers.cli_output import (  # noqa: F401
+    _cli_stdin, _agy_result, _agy_exit, _copilot_last_message, _recover_cli_last_message,
+    _cli_last_message,
 )
 
 
@@ -325,44 +331,6 @@ def _stop_progress_watchdog(stop_event: Optional[threading.Event], thread,
 
 # ── CLI adapter ─────────────────────────────────────────────────
 
-_CLI_LAUNCH_AUDIT_SCHEMA = "flowgate.external-cli-launch.v1"
-
-
-def _shell_kind() -> str:
-    return "windows_cmd" if os.name == "nt" else "posix_sh"
-
-
-def _stable_provider_kind(provider: dict) -> str:
-    kind = str(provider.get("kind") or "").lower()
-    return kind if kind in {"codex", "claude"} else "other"
-
-
-def _audit_cli_launch(decision: dict) -> None:
-    """Emit exactly one secret-free, line-safe launch decision event."""
-    allowed = {
-        "schema", "event", "decision", "reason", "run_id", "provider_kind",
-        "cwd_source", "spawn_cwd", "agent_cwd", "cwd_transition",
-        "shell_kind", "is_unc",
-    }
-    event = {key: decision.get(key) for key in allowed}
-    event["schema"] = _CLI_LAUNCH_AUDIT_SCHEMA
-    event["event"] = "external_cli_launch_decision"
-    try:
-        logger.info("ai-invoke cli spawn decision %s", json.dumps(event, ensure_ascii=True))
-    except Exception:
-        pass  # logging must never affect the launch outcome
-
-
-def _blocked_cli_launch(run: dict, provider: dict, reason: str) -> dict:
-    return {
-        "decision": "blocked", "reason": reason,
-        "run_id": run.get("run_id") if _RUN_ID_RE.fullmatch(str(run.get("run_id") or "")) else "<invalid>",
-        "provider_kind": _stable_provider_kind(provider),
-        "cwd_source": None, "spawn_cwd": None, "agent_cwd": None,
-        "cwd_transition": None, "shell_kind": _svc()._shell_kind(),
-        "is_unc": None,
-    }
-
 
 def _resolve_cli_launch(provider: dict, run: dict, command: str) -> tuple[Optional[dict], str]:
     """Resolve the sole product CLI spawn contract, or fail closed with a fixed code.
@@ -528,46 +496,6 @@ class _CliProcess:
                                    exc_info=True)
         finally:
             self.owner.close()
-
-
-def _cli_stdin(kind: str, prompt: str) -> str:
-    if kind == "gemini":
-        return json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
-    return prompt
-
-
-def _agy_result(stdout_text: str) -> tuple[Optional[str], Optional[str]]:
-    """Read the last terminal event from the agy NDJSON stream."""
-    for line in reversed(stdout_text.splitlines()):
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(event, dict) or event.get("event") != "result":
-            continue
-        result = event.get("result")
-        if not isinstance(result, dict):
-            break
-        status = result.get("status")
-        if status == "SUCCESS":
-            response = result.get("response")
-            if isinstance(response, str):
-                return response.strip() or None, None
-            break
-        error = result.get("error")
-        if isinstance(error, str) and error.strip():
-            return None, error.strip()
-        return None, f"agy result status: {status or 'unknown'}"
-    return None, "agy stream ended without a valid result"
-
-
-def _agy_exit(stdout_text: str, stderr_text: str, exit_code: Optional[int]) -> tuple[Optional[int], str]:
-    _, error = _agy_result(stdout_text)
-    if error:
-        stderr_text = "\n".join(part for part in (stderr_text, error) if part)
-        if exit_code == 0:
-            exit_code = 1
-    return exit_code, stderr_text
 
 
 def _execute_local(exec_id, cwd, prompt, env, *, command, run, decision, started, stopped):
@@ -824,75 +752,3 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
             deleted, why = _delete_owned_scratch(project_id, run_id, scratch, execution_nonce)
             if not deleted:
                 logger.warning("ai-invoke %s: probe scratch retained (%s)", run_id, why)
-
-
-def _copilot_last_message(stdout_text: str) -> Optional[str]:
-    """Last assistant text from copilot's `--output-format=json` event stream.
-
-    The stream is NDJSON — one event object per line, no blank lines anywhere — so the
-    blank-line block splitter below returns the WHOLE dump as a single "message" and the
-    operator sees MCP server status logs where the answer should be (the discussion, 0295
-    ). The answer lives in the last `assistant.message` event's `data.content`;
-    `assistant.message_delta` carries the same text in fragments and `result` carries no
-    text at all, so neither is a usable substitute.
-
-    Returns None when nothing parses, leaving the caller on its block-splitting fallback —
-    a copilot run that failed before emitting any event still has stderr/plain output worth
-    showing.
-    """
-    message: Optional[str] = None
-    for line in stdout_text.splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            event = json.loads(line)
-        except Exception:
-            continue
-        if not isinstance(event, dict) or event.get("type") != "assistant.message":
-            continue
-        data = event.get("data")
-        if not isinstance(data, dict):
-            continue
-        content = data.get("content")
-        if isinstance(content, str) and content.strip():
-            message = content.strip()
-    return message
-
-
-def _recover_cli_last_message(run: dict, kind: str, stdout_text: str, last_message_file: Path,
-                              mask=no_mask) -> None:
-    """A run keeps the tail of its last message (front truncated to LAST_MESSAGE_MAX_BYTES).
-
-    ``mask`` is applied to the recovered message too: codex's last_message.txt is read
-    here, apart from the already-masked stdout."""
-    message = _cli_last_message(kind, stdout_text, last_message_file)
-    if message:
-        message = mask(message)
-    run["last_message"] = oracle._truncate_front(message)
-    run["last_message_received"] = bool(message)
-
-
-def _cli_last_message(kind: str, stdout_text: str, last_message_file: Path) -> Optional[str]:
-    """Per-kind last-message recovery (hive providers.py rule table, rules only):
-    claude = full stdout trimmed / codex = --output-last-message file /
-    copilot = last `assistant.message` event / custom = last non-blank block of the tail.
-    Untruncated; storing it is the caller's concern."""
-    message: Optional[str] = None
-    if kind == "claude":
-        message = stdout_text.strip() or None
-    elif kind == "codex":
-        try:
-            if last_message_file.is_file():
-                message = last_message_file.read_text(encoding="utf-8", errors="replace").strip() or None
-        except Exception:
-            message = None
-    elif kind == "copilot":
-        message = _copilot_last_message(stdout_text)
-    elif kind == "gemini":
-        message, _ = _agy_result(stdout_text)
-    if message is None and kind not in ("claude", "codex", "gemini"):
-        tail = stdout_text[-OUTPUT_TAIL_BYTES:]
-        blocks = [b.strip() for b in re.split(r"\n\s*\n", tail) if b.strip()]
-        message = blocks[-1] if blocks else None
-    return message

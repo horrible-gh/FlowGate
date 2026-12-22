@@ -55,11 +55,10 @@ from flowgate.account.settings.repository import system_settings as db_settings
 from flowgate.workspace.terminal.repository import terminal_cleanup_snapshots as db_terminal_cleanup
 from flowgate.delivery.report.repository import tr_commit_ledger as db_tr_ledger
 from flowgate.infra.db.connection import get_store, now_iso
-from flowgate.ai.source import path_exclusion_rules
 from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.git import preserve
-from flowgate.delivery.gate.merge.finalize import reconcile_plan
+from flowgate.delivery.gate.merge.finalize import reconcile_plan  # noqa: F401 (re-exported)
 from flowgate.delivery.gate.merge import review_messages
 from flowgate.infra.storage.paths import get_storage_root, src_root
 
@@ -349,25 +348,11 @@ from flowgate.infra.git.worktree.service import (
 
 # ── Effective source-root resolution ───────────────────────
 
-# B: every reason the worktree is NOT used. The fallback itself is
-# intended design; what was missing is any record of WHICH condition fired, so a
-# "tests ran in main" report could never be confirmed or refuted after the fact.
-# These constants are persisted (test_runs.source_root_kind) and rendered in TSR.
-SRC_ROOT_WORKTREE = "worktree"
-SRC_ROOT_NO_GROUP = "no_group_context"
-SRC_ROOT_INTEGRATION_OFF = "git_integration_off"
-SRC_ROOT_NO_STATE = "no_group_git_state"
-SRC_ROOT_UNREGISTERED = "worktree_unregistered"
-SRC_ROOT_NO_BRANCH = "state_branch_empty"
-SRC_ROOT_NO_PROJECT_NAME = "project_name_missing"
-SRC_ROOT_DIR_MISSING = "worktree_dir_missing"
-# the directory is there but it is a corpse — an interrupted
-# `worktree remove` took its `.git` link and most of its content with it. Distinct
-# from *_dir_missing because the failure looks nothing alike in a TSR: the suite
-# runs, finds a tree with its test files but not its modules, and reports import
-# errors that read like product bugs.
-SRC_ROOT_DIR_BROKEN = "worktree_dir_broken"
-SRC_ROOT_ERROR = "resolution_error"
+from flowgate.delivery.gate.merge.review_source_rules import (  # noqa: F401 (re-exported)
+    SRC_ROOT_WORKTREE, SRC_ROOT_NO_GROUP, SRC_ROOT_INTEGRATION_OFF, SRC_ROOT_NO_STATE, SRC_ROOT_UNREGISTERED,
+    SRC_ROOT_NO_BRANCH, SRC_ROOT_NO_PROJECT_NAME, SRC_ROOT_DIR_MISSING, SRC_ROOT_DIR_BROKEN, SRC_ROOT_ERROR,
+    _is_hidden_source_path, path_exclusion_rules,
+)
 
 
 # ── Finalize state ───────────────────────────────────
@@ -459,30 +444,6 @@ def resolve_group_ref(project_id: str, group_id: str) -> tuple[Path, str, str]:
     if proc.returncode != 0 or not commit:
         raise GitServiceError(409, "invalid_state", f"branch '{branch}' not found in repository")
     return base_root, branch, commit
-
-
-def _is_hidden_source_path(path: str) -> bool:
-    """Group-explorer exposure rule (shared by tree/changes/blob).
-
-    proposal 3: this used to be a *second*, hand-rolled rule that disagreed
-    with the submission check — it hid ``server/.test-tmp-0313/...`` while
-    ``tr_scope_service`` demanded those same 261 paths be reported. The shared rule
-    in ``path_exclusion_rules`` is now the base, so a path the explorer hides as
-    "tool debris" is one the submission check also drops.
-
-    The one addition on top of the shared rule is a nested dotfile
-    (``server/.env.local``): the shared rule deliberately keeps those reportable so a
-    genuinely edited ``client/src/.eslintrc.json`` is still cross-checked, but the
-    explorer must not serve a secret-shaped file through the blob/write endpoints.
-    That direction is safe — it never hides debris the check would then demand.
-    The repository's own policy files (``.gitattributes`` …) are not secret-shaped and
-    are committed by ``git add -u``, so they stay visible.
-    """
-    if path_exclusion_rules.is_excluded_path(path):
-        return True
-    if path_exclusion_rules.is_repo_config_file(path):
-        return False
-    return path.split("/")[-1].startswith(".")
 
 
 from flowgate.infra.git.refs import (
@@ -622,64 +583,15 @@ def _last_line(text: Optional[str]) -> str:
 
 
 # ── General-merge review gate ─────
-# TR revert/reapply conflicts have stopped at a human commit press since 0332 (see
-# TR_CONFLICT_REVIEW_* above); this extends the same stop-and-look principle to an
-# ordinary finalize merge, whose resolution used to commit and push itself the
-# moment conflict markers were gone. The full state machine lives in the session's
-# free-form `context` (no schema change, matching every TR field before it):
-#
-#   review_state          resolved_pending_review | re_review | applying |
-#                         reconciling | completed
-#   auto_authority        recorded ONLY by record_auto_authority, from a human's
-#                         [Invoke AI] or direct [Submit resolution] press — never from a
-#                         resolve/approve/reject request's own fields
-#   snapshot_tree/_manifest, base_head, merge_head, expected_remote_head,
-#   review_fingerprint    the ONE frozen commit-candidate the human reviews,
-#                         approves against, and that is committed verbatim
-#   resolver_baseline     {base_head, merge_head} captured at session creation —
-#                         a reject re-runs THIS SAME merge to regenerate byte-
-#                         identical conflict markers, rather than hand-snapshotting
-#                         every conflicted file's raw index stage
-#   approval_attempt_id, merge_commit, apply_phase   idempotent approval/push
-#   reconciliation_kind, reconcile_next_at, reconcile_attempt_count   push outcome
-#                         unknown → durable retry, survives a server restart
-#   conversation          human/AI turns exchanged before approval
-
-REVIEW_STATE_PENDING = "resolved_pending_review"
-REVIEW_STATE_RE_REVIEW = "re_review"
-REVIEW_STATE_APPLYING = "applying"
-REVIEW_STATE_RECONCILING = "reconciling"
-REVIEW_STATE_COMPLETED = "completed"
-REVIEW_PENDING_STATES = (REVIEW_STATE_PENDING, REVIEW_STATE_RE_REVIEW)
-
-REVIEW_FINGERPRINT_VERSION = "flowgate-review-fingerprint-v1"
-MAX_CHAT_TURNS = 20
-MAX_CHAT_MESSAGE_CHARS = 4000
-PUSH_RECONCILE_DELAYS_SEC = (0, 1, 3)
-PUSH_RECONCILE_RETRY_INTERVAL_SEC = 60
-# Reconciliation kinds a durable worker (§2.8.1) is allowed to keep retrying.
-RECONCILE_AUTO_RETRY_KINDS = ("push_remote_unknown", "post_push_cleanup")
-# the approved resolution commit could not be pinned/verified under
-# refs/flowgate/preserve/. Deliberately NOT auto-retried: nothing is pushed, synced or
-# reset until a person re-runs the idempotent preserve.ensure_preserved.
-RECONCILE_KIND_PRESERVE_FAILED = "preserve_failed"
-# the non-destructive reconcile state machine (git/reconcile_plan.py).
-RECONCILE_MAX_CYCLES = reconcile_plan.RECONCILE_MAX_CYCLES            # 5 cycles per round
-RECONCILE_MAX_INTEGRATIONS = reconcile_plan.RECONCILE_MAX_INTEGRATIONS  # 2 per round
-RECONCILE_BACKOFF_MAX_SEC = reconcile_plan.RECONCILE_BACKOFF_MAX_SEC    # 900
-RECONCILE_KIND_PUSH_REMOTE_THIRD = "push_remote_third"
-RECONCILE_KIND_AUTH_REQUIRED = "reconcile_auth_required"
-RECONCILE_KIND_RETRY_EXHAUSTED = "reconcile_retry_exhausted"
-RECONCILE_KIND_RESET_FAILED = "reconcile_reset_failed"
-RECONCILE_KIND_LOCAL_STATE_MISMATCH = "reconcile_local_state_mismatch"
-# Every kind here waits for a person: review_state=reconciling, reconcile_next_at=None,
-# and none of them is in RECONCILE_AUTO_RETRY_KINDS (asserted by the earlier implementation tests).
-RECONCILE_USER_INTERVENTION_KINDS = (
-    RECONCILE_KIND_PRESERVE_FAILED, RECONCILE_KIND_PUSH_REMOTE_THIRD,
-    RECONCILE_KIND_AUTH_REQUIRED, RECONCILE_KIND_RETRY_EXHAUSTED,
-    RECONCILE_KIND_RESET_FAILED, RECONCILE_KIND_LOCAL_STATE_MISMATCH,
+from flowgate.delivery.gate.merge.review_states import (  # noqa: F401 (re-exported)
+    REVIEW_STATE_PENDING, REVIEW_STATE_RE_REVIEW, REVIEW_STATE_APPLYING, REVIEW_STATE_RECONCILING,
+    REVIEW_STATE_COMPLETED, REVIEW_PENDING_STATES, REVIEW_FINGERPRINT_VERSION, MAX_CHAT_TURNS, MAX_CHAT_MESSAGE_CHARS,
+    PUSH_RECONCILE_DELAYS_SEC, PUSH_RECONCILE_RETRY_INTERVAL_SEC, RECONCILE_AUTO_RETRY_KINDS,
+    RECONCILE_KIND_PRESERVE_FAILED, RECONCILE_MAX_CYCLES, RECONCILE_MAX_INTEGRATIONS, RECONCILE_BACKOFF_MAX_SEC,
+    RECONCILE_KIND_PUSH_REMOTE_THIRD, RECONCILE_KIND_AUTH_REQUIRED, RECONCILE_KIND_RETRY_EXHAUSTED,
+    RECONCILE_KIND_RESET_FAILED, RECONCILE_KIND_LOCAL_STATE_MISMATCH, RECONCILE_USER_INTERVENTION_KINDS,
+    INTEGRATION_COMMITS_MAX,
 )
-INTEGRATION_COMMITS_MAX = 20
 
 
 _FLOWGATE_REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -746,29 +658,6 @@ def _git_hash_object_write(base_root: Path, content: bytes) -> str:
     return proc.stdout.decode("ascii", "strict").strip()
 
 
-def record_auto_authority(group_id: str, merge_id: int, requested_auto: bool) -> None:
-    """``record_auto_authority`` — the ONLY place
-    ``auto_authority`` is ever written. Called from a human-authenticated request
-    at the exact moment a resolution run starts ([Invoke AI]) or a human submits a
-    direct [Submit resolution], with THAT request's checkbox value; a worker token's own
-    resolve submission never reaches this function.
-
-    A TR revert/reapply conflict silently ignores this call — "does not apply to
-    TR sessions" is modeled as a no-op here, not an error, because the
-    generic [Invoke AI] start path calls this unconditionally for every
-    resolve_conflict invocation and must not regress the pre-existing,
-    already-working TR conflict AI-call flow (the earlier implementation completion criteria: no
-    regression in the TR/group-update flows)."""
-    session = db_git.get_session(merge_id)
-    if session is None or session.get("group_id") != group_id:
-        raise GitServiceError(404, "review_not_found", f"merge session {merge_id} not found")
-    if db_git.session_kind(session) != db_git.SESSION_KIND_MERGE:
-        return
-    context = db_git.session_context(session)
-    context["auto_authority"] = bool(requested_auto)
-    db_git.set_session_context(merge_id, context)
-
-
 # ── Auto-recovery sweep (P scenario 6 / L) ─────────
 
 # sweep-daemon startup flag. Before decomposition this was a git_service global,
@@ -810,6 +699,9 @@ from flowgate.infra.git.status import (
 # ``review.<name>`` and ``from ...review import <name>`` load them on first use instead (module
 # ``__getattr__``, PEP 562).
 _LAZY_EXPORTS = {
+    "review_authority": (
+        "record_auto_authority",
+    ),
     "review_blob": (
         "_REF_PIN_RE", "_read_group_untracked_blob", "read_group_blob", "read_group_file_diff",
     ),
