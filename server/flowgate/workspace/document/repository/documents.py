@@ -597,40 +597,6 @@ def get_rejected_documents_with_reasons() -> list[dict]:
     return result
 
 
-def get_outbox_documents(group_id: str = None) -> list[dict]:
-    OUTBOX_TYPES = ("R", "B", "AC", "RJ")  # : A/V removed (doc types retired)
-    placeholders = ",".join(["?"] * len(OUTBOX_TYPES))
-    params = list(OUTBOX_TYPES)
-    where_extra = ""
-    if group_id:
-        where_extra = " AND group_id = ?"
-        params.append(group_id)
-    return get_store()._fetch_all(
-        f"SELECT * FROM documents WHERE type_code IN ({placeholders}){where_extra}"
-        f" ORDER BY created_at DESC, id DESC",
-        params,
-    )
-
-
-def get_inbox_process_documents(group_id: str = None, doc_type: str = None) -> list[dict]:
-    INBOX_PROCESS_TYPES = ("AR", "DS", "D", "DB", "P", "L", "DC", "N", "NR",  # : Q removed
-                           "T", "TR", "TV", "TVR", "VR", "M", "CH")  # : conversation
-    placeholders = ",".join(["?"] * len(INBOX_PROCESS_TYPES))
-    params = list(INBOX_PROCESS_TYPES)
-    where_extra = ""
-    if group_id:
-        where_extra += " AND group_id = ?"
-        params.append(group_id)
-    if doc_type:
-        where_extra += " AND type_code = ?"
-        params.append(doc_type)
-    return get_store()._fetch_all(
-        f"SELECT * FROM documents WHERE type_code IN ({placeholders}){where_extra}"
-        f" ORDER BY created_at DESC, id DESC",
-        params,
-    )
-
-
 def get_next_outbox_seq(group_id: str, doc_type: str) -> int:
     row = get_store()._fetch_one(
         "SELECT COUNT(*) as cnt FROM documents WHERE group_id = ? AND type_code = ?",
@@ -700,14 +666,6 @@ def update_document_status_validated(doc_id: str, new_status: str) -> tuple:
     return True, f"{doc_id}: {current} → {new_status}"
 
 
-def update_document_status_by_pk(pk: int, new_status: str) -> None:
-    now = datetime.now().isoformat()
-    get_store()._execute(
-        "UPDATE documents SET status = ?, updated_at = ? WHERE id = ?",
-        [new_status, now, pk],
-    )
-
-
 def update_document_metadata(doc_id: str, owner: str = None, priority: str = None,
                              due_date: str = None) -> bool:
     now = datetime.now().isoformat()
@@ -724,40 +682,6 @@ def update_document_metadata_validated(doc_id: str, owner: str = None,
         return False, f"Document not found: {doc_id}"
     update_document_metadata(doc_id, owner, priority, due_date)
     return True, f"{doc_id}: metadata updated"
-
-
-def update_document_fields(doc_id: str, **fields) -> None:
-    allowed = {
-        "title", "target_id", "group_id", "owner", "priority", "due_date",
-        "next", "direction", "status",
-        "tv_type", "pass_criteria", "worker_tier", "author_type", "requested_by",
-        "review_required", "superseded_by", "previous_tv", "previous_t",
-        "previous_ds", "triggered_by", "seq_num",
-    }
-    sets: list = []
-    params: list = []
-    for key, value in fields.items():
-        if key not in allowed:
-            continue
-        sets.append(f"{key} = ?")
-        params.append(value)
-    if not sets:
-        return
-    now = datetime.now().isoformat()
-    sets.append("updated_at = ?")
-    params.append(now)
-    params.append(doc_id)
-    get_store()._execute(
-        f"UPDATE documents SET {', '.join(sets)} WHERE doc_id = ?", params
-    )
-
-
-def set_review_required(doc_id: str, flag: bool) -> None:
-    now = datetime.now().isoformat()
-    get_store()._execute(
-        "UPDATE documents SET review_required = ?, updated_at = ? WHERE doc_id = ?",
-        [1 if flag else 0, now, doc_id],
-    )
 
 
 def set_superseded_by(doc_id: str, superseded_by: str) -> None:
@@ -789,22 +713,6 @@ def get_latest_t_number_in_group(group_id: str) -> int:
             except ValueError:
                 continue
     return max_n
-
-
-def get_latest_ds_in_group(group_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM documents WHERE group_id = ? AND type_code = 'DS'"
-        " ORDER BY id DESC LIMIT 1",
-        [group_id],
-    )
-
-
-def get_latest_d_in_group(group_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM documents WHERE group_id = ? AND type_code = 'D'"
-        " ORDER BY id DESC LIMIT 1",
-        [group_id],
-    )
 
 
 def get_docs_for_tree_by_group(group_id: str) -> list[dict]:

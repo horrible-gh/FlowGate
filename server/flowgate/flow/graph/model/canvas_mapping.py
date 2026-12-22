@@ -44,7 +44,7 @@ COLLAPSE_GROUPS = {
     "memo": frozenset({"M"}),
 }
 
-# v0.1 GROUP_HISTORY_EXCLUDED_STATUSES: a deleted document.
+# The status of a deleted document.
 CANCELLED_STATUS = "cancelled"
 
 OWNERSHIP_STATES = ("unassigned", "v01", "graph", "conflict")

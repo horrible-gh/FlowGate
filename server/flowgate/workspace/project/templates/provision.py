@@ -33,8 +33,8 @@ def is_design_type(type_code: str) -> bool:
 
     Single source of truth — delegates to the DB (document_types.series='design').
     DESIGN_TYPES above is only the design-time mirror used for skeleton coverage.
-    Re-exported here so the provision consumers (process_service Next-Step embed,
-    the worker mention) gate on one symbol instead of reaching into tdb directly.
+    Re-exported here so the worker mention gates on one symbol instead of reaching
+    into tdb directly.
     """
     return tdb.is_design_type(type_code)
 
@@ -331,13 +331,12 @@ def resolve_active_meta(project_id: str, type_code: str, req_locale: str) -> dic
     }
 
 
-# ── writer-facing render (shared by mention + AC/RJ self-contained sections) ──
+# ── writer-facing render (worker mention) ──
 def render_provision_block(type_code: str, req_locale: str, resolved: Resolved) -> str:
     """Render the writer-facing template block: heading + provenance badges + body.
 
-    Embeds the resolved body verbatim — NEVER a file path (AC-1). Single source of
-    truth so the worker mention (mention_service.build_mention) and the AC/RJ
-    self-contained sections (process_service) stay byte-identical and cannot drift.
+    Embeds the resolved body verbatim — NEVER a file path (AC-1). The worker mention
+    (mention_service.build_mention) uses it.
     """
     locale = normalize_locale(req_locale)
     copy = _PROVISION_COPY[locale]

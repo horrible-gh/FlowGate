@@ -547,12 +547,9 @@ import os
 def _enable_sqlite_wal() -> None:
     """Put the runtime SQLite DB into WAL journal mode, once, at boot.
 
-    `PRAGMA journal_mode = WAL` existed only in
-    db/migrations/migrate.py — a standalone legacy script that builds
-    flow_gate_new.db and is not on the boot path. The runtime DB was therefore
-    still in rollback-journal mode, where a write transaction takes an EXCLUSIVE
-    lock that blocks every concurrent READ. Under WAL, readers and a writer
-    proceed together, which removes that amplifier.
+    In rollback-journal mode, the SQLite default, a write transaction takes an
+    EXCLUSIVE lock that blocks every concurrent READ. Under WAL, readers and a
+    writer proceed together, which removes that amplifier.
 
     journal_mode is persisted in the database file itself, so applying it once
     per boot is sufficient and idempotent — unlike busy_timeout, which is

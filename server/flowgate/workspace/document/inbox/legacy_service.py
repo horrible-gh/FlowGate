@@ -9,6 +9,7 @@ from typing import Any
 from datetime import date, datetime
 
 from flowgate.infra import db
+from flowgate.infra.storage.paths import report_original_dirs
 from flowgate.workspace.document.core import header_lint as linter
 from flowgate.workspace.document.core.roots.live import conversion_mark
 
@@ -147,6 +148,17 @@ def _read_bucket_file(bucket: str, filename: str) -> str | None:
         return None
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+def _read_report_original(filename: str) -> tuple[str | None, str]:
+    """``(text, bucket label)`` of a TV/TVR original: the current folder first, then the archive."""
+    if _safe_filename(filename):
+        for folder, label in zip(report_original_dirs(), ("test_reports", "test_reports_archive")):
+            try:
+                return (folder / filename).read_text(encoding="utf-8"), label
+            except OSError:
+                continue
+    return None, ""
 
 
 def _extract_reason_from_sidecar(bucket: str, filename: str) -> dict[str, Any]:
@@ -321,22 +333,8 @@ def get_document_detail(doc_id: str) -> dict | None:
     source_content: str | None = None
     source_bucket = ""
     if source_memo:
-        doc_type = (doc.get("type") or "").strip()
-        if doc_type in ("TV", "TVR"):
-            # TV/TVR source files may be in 90_test_reports or the archive.
-            for base, label in (
-                (db.TEST_REPORTS_DIR, "test_reports"),
-                (db.TEST_REPORTS_ARCHIVE_DIR, "test_reports_archive"),
-            ):
-                candidate = os.path.join(base, source_memo)
-                if os.path.exists(candidate):
-                    try:
-                        with open(candidate, "r", encoding="utf-8") as f:
-                            source_content = f.read()
-                        source_bucket = label
-                        break
-                    except OSError:
-                        source_content = None
+        if (doc.get("type") or "").strip() in ("TV", "TVR"):
+            source_content, source_bucket = _read_report_original(source_memo)
         else:
             source_content = _read_bucket_file("processed", source_memo)
             if source_content is not None:
@@ -360,27 +358,6 @@ def get_document_detail(doc_id: str) -> dict | None:
     else:
         chain_unavailable_reason = "no group_id"
 
-    # ── TV/TVR-specific Data ──────────────────────────────────────
-    tv_extra: dict = {}
-    doc_type = (doc.get("type") or "").strip()
-    if doc_type == "TV":
-        tv_extra["tv_status_row"] = db.get_tv_status(doc_id)
-        tv_extra["tv_scenarios"] = db.get_tv_scenarios(doc_id)
-        tv_extra["tv_clear_scope"] = db.get_tv_clear_scope(doc_id)
-        # TVR link list
-        tvr_docs = db.get_documents_by_target_id(doc_id, types=("TVR",))
-        tv_extra["tvr_docs"] = list(tvr_docs)
-    elif doc_type == "TVR":
-        target_tv_id = (doc.get("target_id") or "").strip()
-        if target_tv_id:
-            tv_extra["target_tv_doc"] = db.get_document_by_id(target_tv_id)
-            tv_extra["target_tv_status_row"] = db.get_tv_status(target_tv_id)
-            tv_extra["target_tv_scenarios"] = db.get_tv_scenarios(target_tv_id)
-        else:
-            tv_extra["target_tv_doc"] = None
-            tv_extra["target_tv_status_row"] = None
-            tv_extra["target_tv_scenarios"] = []
-
     return {
         "doc": doc,
         "events": events,
@@ -395,7 +372,6 @@ def get_document_detail(doc_id: str) -> dict | None:
             "body": source_body,
             "raw": source_content or "",
         },
-        **tv_extra,
     }
 
 
@@ -1387,32 +1363,6 @@ def rebuild_index_view() -> dict:
     view = build_index_view()
     view["rebuilt"] = True
     return view
-
-
-# ── TV Dashboard Summary ─────────────────────────────────────────────
-
-def get_tv_dashboard_summary() -> dict:
-    """Return TV status summary for the dashboard.
-
-    Return structure:
-        {
-            "counts": {"Open": int, "Running": int, "Fail": int, "Reject": int},
-            "by_status": {"Open": [doc...], ...},
-        }
-    """
-    target_statuses = ("Open", "Running", "Fail", "Reject")
-    by_status: dict[str, list[dict]] = {s: [] for s in target_statuses}
-    rows = db.get_active_tvs_by_statuses(list(target_statuses))
-    for row in rows:
-        tv_st = row.get("tv_status") or ""
-        if tv_st in by_status:
-            by_status[tv_st].append(row)
-    counts = {s: len(items) for s, items in by_status.items()}
-    return {
-        "counts": counts,
-        "by_status": by_status,
-        "total": sum(counts.values()),
-    }
 
 
 # ── Handover ─────────────────────────────────────────────────────────
