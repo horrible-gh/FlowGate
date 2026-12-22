@@ -23,6 +23,7 @@ from flowgate.delivery.verify.runs import routes as run_routes
 from flowgate.flow.card.scenario import executor  # noqa: F401 -- registers the code case engine job
 from flowgate.flow.card.scenario import service
 from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.workspace.document.attachments.errors import AttachmentError
 
 router = APIRouter(prefix="/api/v1", tags=["TestScenario"], route_class=FlowUploadRoute)
 
@@ -48,7 +49,8 @@ class _Stop(Exception):
 
 
 def _answer(call: Callable[[], object], status: int = 200):
-    """Run one request: refusals of the service (HTTPException) and of the gates (``_Stop``) become responses."""
+    """Run one request: refusals of the service (HTTPException), of the attachment store (``AttachmentError``: the
+    evidence limit, a file that is gone) and of the gates (``_Stop``) become responses."""
     from fastapi import HTTPException
     try:
         result = call()
@@ -57,6 +59,9 @@ def _answer(call: Callable[[], object], status: int = 200):
     except HTTPException as exc:
         detail = exc.detail if isinstance(exc.detail, dict) else {"error": str(exc.detail)}
         return JSONResponse(status_code=exc.status_code, content=detail)
+    except AttachmentError as exc:
+        return JSONResponse(status_code=exc.status_code,
+                            content={**exc.details, "error": exc.code, "message": exc.message})
     if isinstance(result, (JSONResponse, FileResponse)):
         return result
     return JSONResponse(status_code=status, content=result)
@@ -457,7 +462,7 @@ def preview_evidence(evidence_id: str, request: Request):
 @router.post("/test-case-evidence/{evidence_id}/delete-request")
 def post_evidence_delete_request(evidence_id: str, request: Request):
     """A person asks to delete an evidence file (AI and chat tokens may not): an evidence delete request a person
-    decides (``POST /evidence-delete-requests/{request_id}/decide``)."""
+    decides in the Flow's chat (``POST /evidence-delete-requests/{request_id}/decision``)."""
     def call():
         auth = _auth(request)
         if not auth.get("_is_user_jwt"):
