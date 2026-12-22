@@ -1,6 +1,6 @@
 import type { SourceFile } from '@testkit/rules/folderRules'
 import { filesUnder, importViolations, listDifference, plain, readClientFile, readFolder, readSource } from '@testkit/rules/folderRules'
-import { anyModuleSpecifiers, importSpecifiers, importStatements } from '@testkit/rules/importScan'
+import { anyModuleSpecifiers, importSpecifiers, importStatements, moduleSpecifiers } from '@testkit/rules/importScan'
 
 // Judgments over the designer part: the center, the context menu and the files the server graph source needs.
 // Each function answers a list of lines, one per violation; an empty list means the rule holds.
@@ -116,19 +116,25 @@ export function menuPartViolations(files: readonly SourceFile[]): string[] {
 /**
  * Only the designer shell imports the menu view and its connector (and mounts the view once); no other file under `src` outside
  * the menu folder imports or mounts it or calls the right button guard. The files that carry the injection key must be `injecting`.
+ * `reader` is the one other file that may import menu modules, exactly its listed ones (dynamic imports count); it mounts no view.
  */
-export function menuInstallViolations(srcRoot: string, menuFolder: string, shellPath: string, expectedShellImports: readonly string[], injecting: readonly string[]): string[] {
+export function menuInstallViolations(
+  srcRoot: string, menuFolder: string, shellPath: string, expectedShellImports: readonly string[], injecting: readonly string[],
+  reader?: { readonly path: string; readonly imports: readonly string[] },
+): string[] {
   const out: string[] = []
   const found: string[] = []
   for (const path of filesUnder(srcRoot, '').filter((name) => /\.(vue|ts|tsx)$/.test(name))) {
     if (path.startsWith(`${menuFolder}/`)) continue
     const text = readSource(srcRoot, path)
-    const specifiers = anyModuleSpecifiers(text).filter((specifier) => /(?:^|\/)contextMenu(?:\/|$)/.test(specifier))
+    const specifiers = [...new Set([...anyModuleSpecifiers(text), ...moduleSpecifiers(text)])]
+      .filter((specifier) => /(?:^|\/)contextMenu(?:\/|$)/.test(specifier))
     if (path === shellPath) {
       out.push(...listDifference(specifiers, expectedShellImports).map((line) => `${path}: import ${line}`))
       if ((text.match(/<DesignerContextMenu\b/g) ?? []).length !== 1) out.push(`${path}: the menu view must be mounted exactly once`)
     } else {
-      for (const specifier of specifiers) out.push(`${path}: imports '${specifier}'`)
+      if (path === reader?.path) out.push(...listDifference(specifiers, reader.imports).map((line) => `${path}: import ${line}`))
+      else for (const specifier of specifiers) out.push(`${path}: imports '${specifier}'`)
       if (/<DesignerContextMenu\b/.test(text)) out.push(`${path}: mounts the menu view`)
     }
     if (/\battachRightButtonGuard\s*\(/.test(text)) out.push(`${path}: calls the right button guard`)

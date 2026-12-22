@@ -108,13 +108,13 @@ def copy_review_count(flow_id, node_key, kind, actor, own_review, nearest):
     if kind == fields.TEST:
         # a test card: the creator's own test review count, else the system's; never the role group's
         mine = own_review(actor, fields.TEST_REVIEW_DEFAULT_NAME)
-        count = nearest(fields.DEFAULT_TEST_REVIEW_COUNT if mine is None else mine, card_review_count_choices())
+        count = nearest(fields.DEFAULT_TEST_REVIEW_COUNT if mine is None else mine, card_review_count_choices(actor))
         repository.put(flow_id, node_key, REVIEW_COUNT, count, actor)
         log.info("TEST_REVIEW_COUNT_COPIED flow_id=%s node_key=%s value=%s saved=%s", flow_id, node_key, count, mine)
         return True
     mine = own_review(actor)
     if mine is not None:
-        count = nearest(mine, card_review_count_choices())
+        count = nearest(mine, card_review_count_choices(actor))
         repository.put(flow_id, node_key, REVIEW_COUNT, count, actor)
         log.info("OWN_REVIEW_COUNT_COPIED flow_id=%s node_key=%s value=%s saved=%s", flow_id, node_key, count, mine)
         return True
@@ -123,8 +123,8 @@ def copy_review_count(flow_id, node_key, kind, actor, own_review, nearest):
         return False                     # no row = the card default 0, the same as before this copy existed
     typed, common = found
     # The same judgment as the API's effective_review_count (ai_group_role_profile_service.profiles): a stored value
-    # outside today's card choices copies 0 ("default").
-    count, level = effective_review_count(typed, common, card_review_count_choices())
+    # outside the creator's choices copies 0 ("default").
+    count, level = effective_review_count(typed, common, card_review_count_choices(actor))
     stored, _ = stored_review_count(typed, common)
     if stored is not None and stored != count:
         log.warning("GROUP_REVIEW_COUNT_OUT_OF_CHOICES flow_id=%s node_key=%s value=%s", flow_id, node_key, stored)

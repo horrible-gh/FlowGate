@@ -272,14 +272,13 @@ def _review_count(value) -> Optional[int]:
 
 
 def _rounds(count: Optional[int]) -> Optional[int]:
-    """The review rounds of a stored count the card takes today, else None (no rounds of its own).
+    """The review rounds of a count stored on the card, else None (no rounds of its own).
 
-    A non-zero value of the card's own choices (``flow_access.repeat_choices``: -1, 1..the configured max) — the same set
-    the card PATCH and the creation copy of the group's default count accept, never a
-    frozen (1, 2, 3, -1): a count the policy allows is run as stored. 0 and a value outside today's choices are None."""
+    A non-zero stored count (``flow_access.stored_repeat_choices``: -1, 1..30) is run as stored: it was checked against
+    its author's own max when it was saved, and no max is applied to it again. 0 and any other value are None."""
     if count is None or count == 0:
         return None
-    return count if count in flow_access.repeat_choices() else None
+    return count if count in flow_access.stored_repeat_choices() else None
 
 
 def with_result_review_plan(a: dict, attempt_id: str, author: str, r, stored: dict) -> dict:

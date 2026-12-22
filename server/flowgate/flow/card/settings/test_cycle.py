@@ -366,6 +366,35 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
     return None
 
 
+def reworked_since_rejection(doc: Optional[dict]) -> bool:
+    """``doc`` is a rejected scenario whose rework is already done, whoever did it (the execution AI of the card run
+    again, a person, a chat): its next loop starts with the review, the document ``revised``. The cases moved since the
+    rejection (an evidence file moves the change number, not the cases; a rejection stored without its cases is judged
+    by the change number alone), every case is done or skipped on the current source and no case without a verdict has
+    an open remark. A judged case's remark is the code's, as in ``_scenario_refusal``. False for any other document."""
+    if (doc or {}).get("doc_review_status") != "rejected":
+        return False
+    scenario = scenario_of(doc)
+    if scenario is None:
+        return False
+    from flowgate.ai.invoke.engine import review  # noqa: PLC0415
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    rejection = review.last_scenario_rejection(doc)
+    if rejection is None or not review.scenario_reworked(doc):
+        return False
+    if rejection.get("scenario_work") == scenario_store.work_digest(scenario["scenario_id"]):
+        return False
+    cases = scenario_store.list_cases(scenario["scenario_id"])
+    if not cases:
+        return False
+    states = service.case_states(scenario, cases, measure=True)
+    remarked = service.open_remark_case_ids(scenario)
+    return all(states[case["case_id"]]["run_state"] in ("done", "skipped")
+               and (case["case_id"] not in remarked or states[case["case_id"]]["review_result"] in _SCENARIO_JUDGED)
+               for case in cases)
+
+
 def returns_used(attempt_id: str) -> int:
     """The self-check returns the attempt already made (its result requests flagged ``SELF_CHECK``)."""
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415

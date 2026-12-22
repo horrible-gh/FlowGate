@@ -169,6 +169,8 @@ const props = defineProps<{
    * false (Vue boolean prop casting): the desktop Shell and the mobile picker (MobileFlowPicker.vue) pass true.
    */
   withRequirement?: boolean
+  /** The calling Group stays selected and listed when it is archived; other archived Groups are never listed. */
+  keepArchivedGroup?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -391,7 +393,8 @@ async function retryOptions(event: MouseEvent) {
 }
 
 const groups = computed<ExplorerGroup[]>(() =>
-  props.projectId ? (buildExplorerProject(nodes.value, projectNodeId(props.projectId))?.groups ?? []) : [],
+  (props.projectId ? (buildExplorerProject(nodes.value, projectNodeId(props.projectId))?.groups ?? []) : [])
+    .filter((group) => !group.archived || group.id === props.groupId),
 )
 
 const groupOptions = computed<SelectOption[]>(() => groups.value.map((group) => ({ value: group.id, label: group.name })))
@@ -410,7 +413,7 @@ async function load() {
   const myGeneration = generation
   loading.value = true
   try {
-    const next = await projectStore.fetchGroupTree(pid)
+    const next = await projectStore.fetchGroupTree(pid, { includeArchived: props.keepArchivedGroup && props.groupId != null })
     if (myGeneration !== generation) return
     nodes.value = next
     // Only default to the first Group without a calling Group or an explicit user choice.

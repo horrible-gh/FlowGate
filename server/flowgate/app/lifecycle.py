@@ -641,7 +641,7 @@ def check_runtime_dependencies():
     """make dependency drift and pool shortfall loud.
 
     The pin check may raise ``runtime_checks.DependencyPinError`` — only when the operator
-    set FLOWGATE_DEPENDENCY_PIN_POLICY=fail and sqloader/psycopg2-binary is off-pin — and
+    set FLOWGATE_DEPENDENCY_PIN_POLICY=fail and a critical package is off-pin — and
     that refusal is deliberately not swallowed. The pool/budget report never raises.
     """
     import runtime_checks

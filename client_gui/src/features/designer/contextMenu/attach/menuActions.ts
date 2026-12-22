@@ -64,11 +64,11 @@ export interface MenuActionDiff {
 }
 
 /**
- * The existing server paths the Designer Shell lends (features/project store → the v0.1 contracts). Each answers a
- * result, never throws; on success the Shell has already refreshed what shows the change (Project tree, recent
- * lists, tab names, the File Explorer tree, a disposed Flow's tab).
+ * The Group / Flow server paths a project tree menu's windows need (the Designer Shell and the mobile tree menu lend
+ * them). Each answers a result, never throws; on success the host has already refreshed what shows the change
+ * (Project tree, recent lists, open names, a disposed Flow's tab).
  */
-export interface DesignerMenuServerDeps {
+export interface MenuTreeServerDeps {
   /**
    * The Group as the Project Explorer shows it now (display name, module key); null once gone. Also whether
    * it is archived and the server's count of all its Flows (`flowTotal`, archived and discarded included) when known.
@@ -95,6 +95,15 @@ export interface DesignerMenuServerDeps {
   readonly renameFlow: (projectId: string, groupId: string, flowId: string, title: string) => Promise<MenuActionResult>
   /** The existing dispose (DC) with its required reason. */
   readonly disposeFlow: (projectId: string, groupId: string, flowId: string, reason: string) => Promise<MenuActionResult>
+  /**
+   * A short note outside a window (Download file runs without one). a function is called each time
+   * the note renders, so its words follow a language switch; a string is shown as given.
+   */
+  readonly notify?: (message: string | (() => string), tone: 'success' | 'warning' | 'danger') => void
+}
+
+/** The folder / file server paths of a Flow's worktree. */
+export interface MenuSourceServerDeps {
   readonly createEntry: (projectId: string, flowId: string, kind: 'folder' | 'file', parentPath: string, name: string) => Promise<MenuActionResult>
   readonly download: (projectId: string, flowId: string, kind: 'folder' | 'file', path: string, fallbackName: string) => Promise<MenuActionResult<MenuActionFile>>
   /**
@@ -106,12 +115,15 @@ export interface DesignerMenuServerDeps {
   readonly remove: (projectId: string, flowId: string, kind: 'folder' | 'file', path: string) => Promise<MenuActionResult>
   /** One file of the Flow's worktree against the project Base (read from the project's Git status, named in the diff). */
   readonly fileDiff: (projectId: string, flowId: string, path: string) => Promise<MenuActionResult<MenuActionDiff>>
-  /**
-   * A short note outside a window (Download file runs without one). a function is called each time
-   * the note renders, so its words follow a language switch; a string is shown as given.
-   */
-  readonly notify?: (message: string | (() => string), tone: 'success' | 'warning' | 'danger') => void
 }
+
+/** The existing server paths the Designer Shell lends (features/project store → the v0.1 contracts). */
+export type DesignerMenuServerDeps = MenuTreeServerDeps & MenuSourceServerDeps
+
+/** What the windows run on: a host without folder / file items lends the tree paths only. */
+export type MenuWindowServerDeps = MenuTreeServerDeps & Partial<MenuSourceServerDeps>
+
+export const NOT_LENT = { ok: false, refusal: { reason: 'failed', status: null, code: null } } as const
 
 /** The dialog the host shows: the request and the re-check of the menu that made it. */
 export interface PendingMenuAction {

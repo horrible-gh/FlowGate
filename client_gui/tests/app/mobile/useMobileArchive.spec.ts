@@ -51,7 +51,7 @@ describe('mobile archive confirmation and feedback', () => {
     expect(route.requests).toHaveLength(1)
     expect(warning()).toBe(message)
     expect(onChange).not.toHaveBeenCalled()
-    expect(archive.groupItem(group).disabled).toBe(false)
+    expect(archive.groupIsBusy(group)).toBe(false)
   })
 
   it('cancels without writing and undoes a confirmed group archive without another prompt', async () => {

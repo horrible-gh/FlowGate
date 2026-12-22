@@ -60,7 +60,7 @@ import { flowTabMenu } from '../flowTabMenu'
 import { attachRightButtonGuard } from '../gesture'
 import { createDesignerMenuHost, type DesignerMenuHost } from '../host'
 import { paletteMenu } from '../paletteMenu'
-import { projectTreeMenu } from '../projectTreeMenu'
+import { isUngroupedBucket, projectTreeMenu } from '../projectTreeMenu'
 import { flowArchiveReason } from '../../archive/flowArchiveReason'
 import type {
   CanvasTarget,
@@ -75,7 +75,7 @@ import type {
 } from '../types'
 import DesignerMenuActions, { type DesignerMenuActionsHandle } from './DesignerMenuActions.vue'
 import type { DesignerMenuServerDeps, MenuActionTarget, PendingMenuAction } from './menuActions'
-export type { DesignerMenuServerDeps, MenuActionResult } from './menuActions'
+export type { DesignerMenuServerDeps } from './menuActions'
 
 /** The injection key the five areas use (`inject(Symbol.for('flowgate.designer.contextMenu'), null)`). */
 export const DESIGNER_CONTEXT_MENU = Symbol.for('flowgate.designer.contextMenu')
@@ -119,12 +119,6 @@ export type ProjectRowRef =
   | { readonly kind: 'group'; readonly projectId: string; readonly groupId: string; readonly archived?: boolean; readonly flowTotal?: number }
   | { readonly kind: 'flow'; readonly projectId: string; readonly groupId: string; readonly flowId: string }
 
-/**
- * the "All" bucket of Flows without a Group (server tree node `module:{project}:none`) is not a Group of
- * its own and cannot be archived (the server refuses it too).
- */
-const isUngroupedBucket = (target: { readonly projectId: string; readonly groupId: string }) =>
-  target.groupId === `module:${target.projectId}:none`
 
 /** ② A File Explorer row (or its blank area, the root folder). `available` reads the explorer now; null = gone. */
 export interface FileMenuEntry {

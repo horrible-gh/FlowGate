@@ -142,6 +142,30 @@ def test_an_execution_token_removes_no_case_a_person_does(scenario, admin_user, 
     assert removed.status_code == 200 and removed.json()["case"]["state"] == "removed", removed.text
 
 
+def test_an_execution_token_runs_no_judged_case_again_a_person_does(scenario, admin_user, api_client):
+    judged, left = service.register_cases(scenario, [_case("TC-001", MANUAL), _case("TC-002", MANUAL)], by="ai")
+    person = api_client(admin_user)
+    run = person.post(f"/api/v1/test-cases/{judged['case_id']}/runs", json={}).json()["runs"][0]["exec_id"]
+    done = person.post(f"/api/v1/test-case-runs/{run}/result", json={"state": "done", "outcome": "fail", "actual": "-"})
+    assert done.status_code == 200, done.text
+    reviewed = person.post(f"/api/v1/test-scenarios/{scenario['scenario_id']}/reviews", json={"results": [
+        {"case_id": judged["case_id"], "exec_id": run, "verdict": "fail"}]})
+    assert reviewed.status_code == 200, reviewed.text
+    anchor = documents.get_by_id(scenario["anchor_doc_id"])
+    worker = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="test_run")["raw_token"])
+    several = f"/api/v1/test-scenarios/{scenario['scenario_id']}/runs"
+
+    for refused in (worker.post(f"/api/v1/test-cases/{judged['case_id']}/runs", json={}),
+                    worker.post(several, json={"case_ids": [judged["case_id"], left["case_id"]]})):
+        assert refused.status_code == 409, refused.text
+        assert refused.json() == {"error": service.CASE_ALREADY_JUDGED, "case_ids": [judged["case_id"]]}
+    opened = worker.post(several, json={"open_cases": True})
+
+    assert [row["case_id"] for row in opened.json()["runs"]] == [left["case_id"]], opened.text
+    assert [row["exec_id"] for row in scenario_store.list_runs(judged["case_id"])] == [run]
+    assert person.post(f"/api/v1/test-cases/{judged['case_id']}/runs", json={}).status_code == 202
+
+
 def test_broken_text_from_a_card_token_is_refused_before_anything_is_stored(scenario, admin_user, api_client):
     anchor = documents.get_by_id(scenario["anchor_doc_id"])
     worker = api_client(token=tokens.issue_worker_token(anchor, admin_user, action_scope="test_run")["raw_token"])

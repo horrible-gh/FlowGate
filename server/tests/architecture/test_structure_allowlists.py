@@ -3,7 +3,7 @@ import pytest
 
 RULES = {
     "duplicate_definitions", "event_loop_blocking", "import_cycles", "import_direction",
-    "internal_comment_rows", "korean_comment_rows", "port_stdlib_imports",
+    "internal_comment_rows", "korean_comment_rows", "port_stdlib_imports", "query_file_keys",
 }
 # Baselines of the restored structure checks live one folder down: allowlist/structure/restored/.
 RESTORED_RULES = {

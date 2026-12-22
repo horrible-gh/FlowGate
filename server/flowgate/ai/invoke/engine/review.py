@@ -155,6 +155,9 @@ from flowgate.ai.invoke.engine.review_loop_view import (
     loop_question_wait_sec,
     _loop_count_exclusions,
     check_expected_progress,
+    last_scenario_rejection,
+    scenario_reworked,
+    reworked_since_rejection,
 )
 from flowgate.ai.invoke.engine.review_loop_gate import (
     AUTO_REJECT_FAILED_STOP_DETAIL,
@@ -165,6 +168,8 @@ from flowgate.ai.invoke.engine.review_loop_gate import (
     loop_stage_timeout_sec,
 )
 from flowgate.ai.invoke.engine.review_loop_checkpoint import (
+    REWORKED_KEY,
+    leave_rejected,
     _insert_document_review_loop,
     _restore_document_review_loop,
     _checkpoint_document_review_loop,

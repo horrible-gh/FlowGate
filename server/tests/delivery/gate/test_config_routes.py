@@ -1,4 +1,6 @@
 """Project Git config, connection test and base provisioning routes."""
+import socket
+
 import pytest
 
 from testkit.seed import delivery_gate
@@ -100,6 +102,18 @@ def test_connection_test_reaches_the_repository(client, project, remote, storage
     result = response.json()["result"]
     assert result["reachable"] is True and result["base_branch_exists"] is True
     assert result["remote_default_branch"] == "main"
+
+
+def test_connection_test_of_a_closed_port_is_unreachable_whatever_the_address_holds(client, project, storage_root):
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))  # bound but not listening: the port refuses every connection
+        response = client.post(f"/api/v1/projects/{project['project_id']}/git/test-connection",
+                               json={"repo_url": f"http://127.0.0.1:{closed.getsockname()[1]}/team403/repo.git"})
+
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["failure"]["code"] == "unreachable", result
+    assert result["reachable"] is False and result["authenticated"] is None
 
 
 def test_connection_test_refusals(client, outsider_client, project, storage_root):

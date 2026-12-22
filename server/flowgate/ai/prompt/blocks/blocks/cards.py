@@ -55,7 +55,8 @@ def _evidence_delete_request_lines(base, raw_token):
         "",
         '{"items": [{"ts_doc_id": "<TS doc_id>", "key": "<evidence key>"}], "note": "why"}',
         "",
-        "items: 1 to 100 files (key = the key in the scenario's evidence list); note: at most 500 characters.",
+        "items: 1 to 100 files (a test card's file: ts_doc_id = the scenario's anchor_doc_id, key = the file's",
+        "evidence_id or its key in the Flow's attachment list); note: at most 500 characters.",
         "A direct evidence DELETE from a chat is 403 chat_evidence_delete_forbidden: ask with this request.",
     ]
 

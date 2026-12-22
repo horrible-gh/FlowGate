@@ -93,6 +93,9 @@ def _start_select_provider(
             if document_review_loop.get("answer_rework") and document_review_loop.get("rework_provider_id"):
                 # The writer reworks with its questions' answers first (``execution._loop_baseline``)
                 document_review_loop["starts_with_rework"] = True
+            elif document_review_loop["starts_with_rework"] and review.reworked_since_rejection(doc_ref):
+                # A test card's scenario already reworked since its rejection is reviewed (written with the loop row)
+                document_review_loop.update({"starts_with_rework": False, review.REWORKED_KEY: True})
             initial_stage = (
                 REWORK_HOP_KIND if document_review_loop["starts_with_rework"] else REVIEW_HOP_KIND
             )

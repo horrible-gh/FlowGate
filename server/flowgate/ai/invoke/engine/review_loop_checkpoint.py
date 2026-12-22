@@ -37,17 +37,35 @@ from flowgate.ai.invoke.engine.review_reject import (
 )
 
 
+# The admission's mark on a loop that starts with the review of a rejected scenario anchor already reworked: the loop
+# row and the document's status are written together.
+REWORKED_KEY = "reworked_since_rejection"
+
+
+def leave_rejected(doc_ref: str) -> None:
+    """A test card's scenario anchor reworked through its API leaves ``rejected`` as a resubmitted revision does, so its
+    next ``issues`` is a rejection (and a change number) of its own. Written in the caller's transaction."""
+    from flowgate.infra.db.connection import now_iso
+
+    if (db_docs.get_by_id(doc_ref) or {}).get("doc_review_status") == "rejected":
+        db_docs.update(doc_ref, {"doc_review_status": "revised", "updated_at": now_iso()})
+
+
 def _insert_document_review_loop(run: dict) -> None:
     loop = run.get("document_review_loop")
     if not loop:
         return
     from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
-    db_loops.insert({
-        **loop,
-        "run_id": run["run_id"],
-        "group_id": run["group_id"],
-        "doc_ref": run["doc_ref"],
-    })
+    reworked = loop.pop(REWORKED_KEY, False)
+    with _svc().get_store().transaction():
+        if reworked:
+            leave_rejected(run["doc_ref"])
+        db_loops.insert({
+            **loop,
+            "run_id": run["run_id"],
+            "group_id": run["group_id"],
+            "doc_ref": run["doc_ref"],
+        })
     if run.get("graph_exec_id") and run.get("graph_review_run_ids"):
         # the run of a loop resumed after its questions takes the loop over; the parked
         # run's wait is resumed and its loop row closed as handed on (never raises).
@@ -312,10 +330,7 @@ def _checkpoint_document_review_loop_tx(run: dict, *, late_recheck: bool = False
     if stage == REWORK_HOP_KIND and bundle["last_hop_outcome"] == "succeeded" and scenario_reworked(doc):
         bundle["scenario_reworked"] = True
         if (doc or {}).get("doc_review_status") == "rejected":
-            # a test card's scenario anchor reworked through its API leaves ``rejected`` as a resubmitted revision
-            # does, so its next ``issues`` is a rejection (and a change number) of its own
-            from flowgate.infra.db.connection import now_iso
-            db_docs.update(persisted["doc_ref"], {"doc_review_status": "revised", "updated_at": now_iso()})
+            leave_rejected(persisted["doc_ref"])
             doc = db_docs.get_by_id(persisted["doc_ref"])
             bundle["doc"] = doc or {}
     rejected_submission = review_submission_rejection_label(run)

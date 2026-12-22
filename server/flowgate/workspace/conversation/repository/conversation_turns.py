@@ -34,6 +34,20 @@ def current_head_seq(doc_id: str) -> int:
     return int((row or {}).get("head_seq") or 0)
 
 
+def recent_chat(group_id: str, user_id: Optional[str]) -> Optional[str]:
+    """The chat (CH) of a Flow with the newest turn, one of ``user_id``'s own first; a chat without turns counts from
+    when it was made. None for a Flow without a chat."""
+    row = get_store()._fetch_one(
+        "SELECT d.doc_id, COALESCE(MAX(t.created_at), MAX(d.created_at)) AS last_at, "
+        "MAX(CASE WHEN d.owner_id = ? THEN 1 ELSE 0 END) AS own FROM documents d "
+        "LEFT JOIN conversation_turns t ON t.doc_id = d.doc_id "
+        "WHERE d.group_id = ? AND d.type_code = 'CH' GROUP BY d.doc_id "
+        "ORDER BY own DESC, last_at DESC, d.doc_id DESC LIMIT 1",
+        [user_id, group_id],
+    )
+    return (row or {}).get("doc_id")
+
+
 def get_turn(doc_id: str, seq: int) -> Optional[dict]:
     return get_store()._fetch_one(
         "SELECT * FROM conversation_turns WHERE doc_id = ? AND seq = ?",
