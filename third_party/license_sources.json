@@ -58,6 +58,22 @@
       "version": "1.7.4"
     },
     {
+      "path": "third_party/licenses/alembic-1.20.1-LICENSE.txt",
+      "sha256": "6e68d94a03a0e3e327ddf3e86d1ebedc14eece3922022618fc246a36296fd0cc",
+      "source_url": "https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl",
+      "artifact_sha256": "9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598",
+      "archive_member": "alembic-1.20.1.dist-info/licenses/LICENSE",
+      "version": "1.20.1"
+    },
+    {
+      "path": "third_party/licenses/mako-1.4.3-LICENSE.txt",
+      "sha256": "8c1d171bc5d341ad9cd33d5e2c39b96a82c7bd49b3ae89a470c37e5822232054",
+      "source_url": "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl",
+      "artifact_sha256": "723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f",
+      "archive_member": "mako-1.4.3.dist-info/licenses/LICENSE",
+      "version": "1.4.3"
+    },
+    {
       "path": "third_party/licenses/marked-18.0.5-LICENSE.txt",
       "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c",
       "source_url": "https://registry.npmjs.org/marked/-/marked-18.0.5.tgz",
