@@ -165,7 +165,7 @@ def test_container_creates_the_account_on_a_ready_database_only_and_ends_with_th
     assert served and accounts(old, "admin_first") == 1
 
     old.scratch.execute("DROP TABLE totp_auth")
-    old.scratch.execute("CREATE TABLE totp_auth (user_id VARCHAR(191))")
+    old.scratch.execute("CREATE VIEW totp_auth AS SELECT 'user' AS user_id")
     stopped, served = container("admin_second")
 
     assert (stopped.returncode, served) == (1, False), stopped.stdout[-2000:] + stopped.stderr[-2000:]

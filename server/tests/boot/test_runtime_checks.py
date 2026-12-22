@@ -7,7 +7,7 @@ import runtime_checks
 
 REQUIREMENTS = """\
 uvicorn[standard]==0.34.0
-sqloader==0.2.17
+alembic==1.20.1
 psycopg2-binary==2.9.12
 pytest==8.3.4
 jinja2>=3.1.0
@@ -41,10 +41,10 @@ def requirements(tmp_path):
 
 def test_pins_are_the_exact_versions_only():
     assert runtime_checks.parse_pins(REQUIREMENTS) == {
-        "uvicorn": "0.34.0", "sqloader": "0.2.17", "psycopg2-binary": "2.9.12", "pytest": "8.3.4"}
+        "uvicorn": "0.34.0", "alembic": "1.20.1", "psycopg2-binary": "2.9.12", "pytest": "8.3.4"}
 
 
-@pytest.mark.parametrize("name,normalized", [("Psycopg2_Binary", "psycopg2-binary"), ("a.b__c", "a-b-c"), ("SQLoader", "sqloader")])
+@pytest.mark.parametrize("name,normalized", [("Psycopg2_Binary", "psycopg2-binary"), ("a.b__c", "a-b-c"), ("SQLAlchemy", "sqlalchemy")])
 def test_package_names_are_normalized(name, normalized):
     assert runtime_checks.normalize_name(name) == normalized
 
@@ -55,14 +55,14 @@ def test_installed_version_of_a_missing_package_is_none():
 
 
 def test_drift_is_reported_and_a_missing_test_tool_is_not():
-    installed = {"uvicorn": "0.34.0", "sqloader": "0.2.15", "psycopg2-binary": "2.9.12"}
+    installed = {"uvicorn": "0.34.0", "alembic": "1.20.0", "psycopg2-binary": "2.9.12"}
 
     problems = runtime_checks.pin_mismatches(runtime_checks.parse_pins(REQUIREMENTS), installed.get)
 
-    assert problems == [{"package": "sqloader", "required": "0.2.17", "installed": "0.2.15", "critical": True}]
+    assert problems == [{"package": "alembic", "required": "1.20.1", "installed": "1.20.0", "critical": True}]
 
 
-@pytest.mark.parametrize("package", ["sqloader", "sqlalchemy", "psycopg2-binary"])
+@pytest.mark.parametrize("package", ["alembic", "sqlalchemy", "psycopg2-binary"])
 def test_missing_critical_package_is_reported(package):
     problems = runtime_checks.pin_mismatches({package: "1.0"}, {}.get)
 
@@ -71,32 +71,32 @@ def test_missing_critical_package_is_reported(package):
 
 def test_warn_policy_logs_an_error_and_lets_the_server_start(requirements):
     log = Log()
-    lookup = {"sqloader": "0.2.15", "psycopg2-binary": "2.9.12", "uvicorn": "0.34.0"}
+    lookup = {"alembic": "1.20.0", "psycopg2-binary": "2.9.12", "uvicorn": "0.34.0"}
 
     problems = runtime_checks.check_dependency_pins(requirements=requirements, policy="warn", logger=log, lookup=lookup.get)
 
     assert len(problems) == 1
     level, message = log.lines[0]
-    assert level == "error" and "sqloader required==0.2.17 installed=0.2.15 (critical)" in message
+    assert level == "error" and "alembic required==1.20.1 installed=1.20.0 (critical)" in message
 
 
 def test_fail_policy_refuses_critical_drift(requirements):
-    lookup = {"sqloader": "0.2.15", "psycopg2-binary": "2.9.12"}
+    lookup = {"alembic": "1.20.0", "psycopg2-binary": "2.9.12"}
 
     with pytest.raises(runtime_checks.DependencyPinError) as caught:
         runtime_checks.check_dependency_pins(requirements=requirements, policy="fail", logger=Log(), lookup=lookup.get)
 
-    assert "sqloader=0.2.15" in str(caught.value)
+    assert "alembic=1.20.0" in str(caught.value)
 
 
 def test_fail_policy_refuses_a_missing_critical_package(requirements):
     with pytest.raises(runtime_checks.DependencyPinError):
         runtime_checks.check_dependency_pins(requirements=requirements, policy="fail", logger=Log(),
-                                             lookup={"sqloader": "0.2.17"}.get)
+                                             lookup={"alembic": "1.20.1"}.get)
 
 
 def test_fail_policy_lets_non_critical_drift_through(requirements):
-    lookup = {"sqloader": "0.2.17", "psycopg2-binary": "2.9.12", "uvicorn": "0.33.0"}
+    lookup = {"alembic": "1.20.1", "psycopg2-binary": "2.9.12", "uvicorn": "0.33.0"}
 
     problems = runtime_checks.check_dependency_pins(requirements=requirements, policy="fail", logger=Log(), lookup=lookup.get)
 

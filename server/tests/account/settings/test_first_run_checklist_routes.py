@@ -49,6 +49,7 @@ def schema_check(client):
 
 @pytest.mark.parametrize("versions,ok", [((NEWEST,), True), (("another",), False), ((NEWEST, "another"), False)])
 def test_schema_check_passes_only_when_the_one_version_is_the_newest(client, store, versions, ok):
+    store._execute("DROP TABLE alembic_version")
     assert schema_check(client) is None
 
     rows = " UNION ALL ".join(f"SELECT '{version}' AS version_num" for version in versions)
