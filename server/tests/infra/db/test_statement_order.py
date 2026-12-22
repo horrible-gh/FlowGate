@@ -115,7 +115,9 @@ def test_plain_savepoint_as_the_first_statement(store, items):
                 items.add(1, "savepoint")
             raise RuntimeError("abort")
     # With no BEGIN before it SQLite takes the savepoint for the transaction, so its RELEASE commits.
-    assert items.names() == {"sqlite": ["savepoint"], "postgres": [], "mysql": []}[db.db_kind()]
+    # Only the SQLAlchemy backend sends that BEGIN.
+    commits = db.db_kind() == "sqlite" and db.product_backend() != "sqlalchemy"
+    assert items.names() == (["savepoint"] if commits else [])
 
 
 @pytest.mark.parametrize("write_first", [False, True])

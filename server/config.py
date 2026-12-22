@@ -304,11 +304,6 @@ class DatabaseSetting:
             },
         )
 
-        if settings.DB_BACKEND is DBBackend.SQLALCHEMY:
-            # Never fall back to sqloader: the operator could not tell which engine is running.
-            message = "DB_BACKEND=sqlalchemy is not connected to the server yet; use DB_BACKEND=sqloader."
-            logger.error(message)
-            raise SystemExit(message)
 
         if settings.DB_TYPE.value == DBType.MYSQL:
             self.config = {
@@ -510,6 +505,43 @@ class DatabaseSetting:
             logger.error(f"❌ 2FA initialization failed: {e}")
             logger.error(traceback.format_exc())
             raise
+
+        if settings.DB_BACKEND is DBBackend.SQLALCHEMY:
+            self._switch_to_sqlalchemy()
+
+    def _switch_to_sqlalchemy(self):
+        """Run every query from here on through SQLAlchemy. Never falls back to sqloader."""
+        try:
+            from flowgate.infra.db import resilience, sqlalchemy_db
+        except ImportError as error:
+            # Left as an ImportError, a caller that guards its import of this module would go on without a database.
+            message = (f"DB_BACKEND=sqlalchemy could not start: {error}. "
+                       "Remove the DB_BACKEND line to start with sqloader again.")
+            logger.error(message)
+            raise SystemExit(message) from None
+
+        def prepare():
+            return sqlalchemy_db.create_database(
+                settings.DB_TYPE.value,
+                path=settings.DB_PATH,
+                host=settings.DB_HOST,
+                port=settings.DB_PORT,
+                user=settings.DB_USER,
+                password=settings.DB_PASSWORD,
+                database=settings.DB_DATABASE,
+                log_statements=settings.DB_LOG,
+                **_pool_settings(pooled=True),
+            )
+
+        try:
+            self.db_instance = sqlalchemy_db.switch_database(self.db_instance, resilience.close_confirmed, prepare)
+        except SystemExit as stopped:
+            logger.error(str(stopped))
+            raise
+        # Without a loader the store reads the query files itself.
+        self.sqloader = None
+        # The connections of the auth2fa object (self.tfa) and of the migrator are closed from here on.
+        logger.debug("✅ DB queries run on SQLAlchemy")
 
     def run_migrations(self, migration_config):
         """Apply pending migrations, after repairing renamed-file bookkeeping.

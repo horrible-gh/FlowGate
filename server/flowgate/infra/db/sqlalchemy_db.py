@@ -19,6 +19,7 @@ from sqlalchemy.exc import TimeoutError as PoolWaitTimeout
 from sqlalchemy.pool import NullPool, QueuePool
 
 from flowgate.infra.db.dialect import MYSQL, POSTGRESQL, SQLITE
+from flowgate.infra.db.resilience import ConnectionsNotClosed
 
 log = logging.getLogger(__name__)
 
@@ -299,6 +300,40 @@ class SQLAlchemyDatabase:
             yield
         finally:
             self._slots.release()
+
+
+# ── taking over from the previous database object ────────────────────────────
+
+def switch_database(previous: Any, close_previous: "Callable[[Any], None]",
+                    prepare: "Callable[[], SQLAlchemyDatabase]") -> SQLAlchemyDatabase:
+    """Close ``previous`` and return the prepared database once it answers a query; else stop the start.
+
+    ``prepare`` builds the object without connecting and ``close_previous`` raises unless every old
+    connection is seen closed, so two pools are never open together.
+    """
+    try:
+        database = prepare()
+    except Exception as error:
+        raise _start_stopped(f"the engine could not be prepared ({type(error).__name__})") from None
+    try:
+        close_previous(previous)
+    except ConnectionsNotClosed as error:
+        raise _start_stopped(f"the previous connections are not closed: {error}") from None
+    except Exception as error:
+        raise _start_stopped(f"the previous connections are not closed ({type(error).__name__})") from None
+    try:
+        database.fetch_one("SELECT 1 AS answer")
+    except Exception as error:
+        with suppress(Exception):
+            database.close()
+        # A driver message can name the host and the user.
+        raise _start_stopped(f"the database did not answer ({type(error).__name__})") from None
+    return database
+
+
+def _start_stopped(reason: str) -> SystemExit:
+    return SystemExit(f"DB_BACKEND=sqlalchemy could not start: {reason}. "
+                      "Remove the DB_BACKEND line to start with sqloader again.")
 
 
 # ── engine ───────────────────────────────────────────────────────────────────

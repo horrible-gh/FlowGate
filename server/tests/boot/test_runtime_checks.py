@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 import runtime_checks
+from config import DBBackend
 
 REQUIREMENTS = """\
 uvicorn[standard]==0.34.0
@@ -62,10 +63,11 @@ def test_drift_is_reported_and_a_missing_test_tool_is_not():
     assert problems == [{"package": "sqloader", "required": "0.2.17", "installed": "0.2.15", "critical": True}]
 
 
-def test_missing_critical_package_is_reported():
-    problems = runtime_checks.pin_mismatches({"sqloader": "0.2.17"}, {}.get)
+@pytest.mark.parametrize("package", ["sqloader", "sqlalchemy", "psycopg2-binary"])
+def test_missing_critical_package_is_reported(package):
+    problems = runtime_checks.pin_mismatches({package: "1.0"}, {}.get)
 
-    assert problems == [{"package": "sqloader", "required": "0.2.17", "installed": None, "critical": True}]
+    assert problems == [{"package": package, "required": "1.0", "installed": None, "critical": True}]
 
 
 def test_warn_policy_logs_an_error_and_lets_the_server_start(requirements):
@@ -141,6 +143,19 @@ def test_pool_that_matches_the_configuration_is_clean():
     assert runtime_checks.pool_problems(None, pool_min=20, pool_max=24, max_parallel_queries=20) == []
 
 
+@pytest.mark.parametrize("pool_min, minconn, maxconn, differs", [
+    (0, 0, None, False), (1, 1, 24, False), (24, 24, 24, False), (-3, 0, None, True)])
+def test_edge_of_the_smallest_pool_size_differs_only_below_zero(pool_min, minconn, maxconn, differs):
+    # With DB_POOL_MIN at 0 or below, the SQLAlchemy backend keeps no pool: no idle connection and no upper bound.
+    state = {"impl": "Pool", "minconn": minconn, "maxconn": maxconn, "max_parallel_queries": 20}
+
+    problems = runtime_checks.pool_problems(state, pool_min=pool_min, pool_max=24, max_parallel_queries=20)
+
+    assert [problem for problem in problems if "but DB_" in problem] == (
+        [f"pool minconn=0 but DB_POOL_MIN={pool_min}"] if differs else [])
+    assert any("concurrent queries above minconn" in problem for problem in problems) is (minconn < 20)
+
+
 def test_parallel_query_limit_that_differs_from_the_built_one_is_flagged():
     state = {**POOL, "max_parallel_queries": 10}
 
@@ -197,6 +212,16 @@ def test_pool_check_logs_info_when_the_budget_fits():
 
     assert report["budget"]["ok"] is True
     assert [level for level, _message in log.lines] == ["info", "info"]
+
+
+@pytest.mark.parametrize("fields, backend", [
+    ({}, "sqloader"), ({"DB_BACKEND": DBBackend.SQLOADER}, "sqloader"), ({"DB_BACKEND": DBBackend.SQLALCHEMY}, "sqlalchemy")])
+def test_pool_line_names_the_backend_and_the_version_of_its_package(fields, backend):
+    log = Log()
+
+    runtime_checks.check_database_pool(SimpleNamespace(**vars(SETTINGS), **fields), Database({}), logger=log)
+
+    assert log.lines[0][1].endswith(f"backend={backend} {backend}={runtime_checks.installed_version(backend)}")
 
 
 def test_pool_check_without_the_server_numbers_reports_the_pool_only():
