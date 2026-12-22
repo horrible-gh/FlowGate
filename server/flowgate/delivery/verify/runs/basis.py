@@ -37,13 +37,14 @@ import json
 import os
 import posixpath
 import re
-import shlex
 import stat
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from flowgate.ai.source import source_fingerprint
-from flowgate.delivery.report.self_check import policy as command_policy
+from flowgate.delivery.verify.runs.basis_command import (  # noqa: F401
+    PLACEHOLDER_JUNIT, PLACEHOLDER_NODE, PLACEHOLDER_TARGET, run_command,
+)
 from flowgate.infra.storage import paths as storage_paths
 
 _LOCATOR = re.compile(r"^([A-Za-z0-9_./-]+)(?:::(\w+(?:::\w+)*))?$")
@@ -190,47 +191,6 @@ def safe_asset_file(root: Path, path: str) -> Path:
     if current.resolve() != base.resolve().joinpath(*parts):
         raise ValueError("test_asset_unsafe_path")
     return current
-
-
-# run_command placeholders, replaced when the Case runs: the target path (relative to
-# run_cwd), its ``::`` node, and a scratch file a JUnit XML reporter may write. Target and
-# node are only filled for a Case saved with ``automation_ref``.
-PLACEHOLDER_TARGET = "{target}"
-PLACEHOLDER_NODE = "{node}"
-PLACEHOLDER_JUNIT = "{junit}"
-
-
-def run_command(text, cwd) -> dict:
-    """The Case's execution command as ``{program, args, cwd}``, checked lexically.
-
-    ``text`` is split like a POSIX argument list (quotes group, nothing is interpreted) and
-    never reaches a shell. Program and arguments must pass the TR Self-check command policy:
-    one executable name, no shell operator, no inline code, nothing on its deny list
-    (shells, git, network, delete, package publish ...; a name unblocked on the System > AI
-    run screen is let through). The executable is resolved in the
-    run's copy when the Case runs. ``cwd`` is relative to the source root. Refusals are
-    ``ValueError(<code>)``.
-    """
-    try:
-        tokens = shlex.split(str(text or ""), posix=True)
-    except ValueError as exc:
-        raise ValueError("command_unparsable") from exc
-    if not tokens:
-        raise ValueError("command_missing")
-    program, args = tokens[0], tokens[1:]
-    try:
-        name = command_policy.canonical_name(program)
-        if name in command_policy.denied_now() or name.startswith("git-"):
-            raise command_policy.PolicyError("selfcheck_program_denied")
-        command_policy.validate_args(program, args)
-    except command_policy.PolicyError as exc:
-        raise ValueError(exc.code) from exc
-    folder = str(cwd or "").strip() or "."
-    if (folder.startswith("/") or "\\" in folder or ":" in folder
-            or any(part in ("", "..") or any(ord(c) < 32 or ord(c) == 127 for c in part)
-                   for part in folder.split("/"))):
-        raise ValueError("command_invalid_cwd")
-    return {"program": program, "args": args, "cwd": folder}
 
 
 def command_tests(command: dict) -> list[dict]:
@@ -504,7 +464,15 @@ def case_live(doc: dict, cases: list[dict], *, memo: bool = False, source: Path 
 
 
 def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool = False) -> dict:
-    """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge``."""
+    """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge`` and ``case_verdict``.
+    Each state holds the same ``together`` (the cases and the trees measured for them so far), so ``case_verdict``
+    measures a card attempt's tree once for all of them and not once per case."""
+    together = {"cases": cases, "lives": {}}
+    return {key: {**state, "together": together} for key, state in _group_states(doc, cases, memo=memo).items()}
+
+
+def _group_states(doc: dict | None, cases: list[dict], *, memo: bool) -> dict:
+    """``case_live_states`` on the Group worktree."""
     def every(state: dict) -> dict:
         return {case["definition"]["case_id"]: state for case in cases}
     if not doc:
@@ -555,6 +523,21 @@ def _definition_verdict(stored: dict, case: dict) -> dict:
     return _judged(VALID, [], stored)
 
 
+def _tree_live(doc: dict, case: dict, together: dict, root: Path, *, memo: bool) -> dict:
+    """The live Basis of ``case`` on ``root``, measured once for the cases of ``together``. A measurement that failed
+    is not tried again for the next of them: it raises the same."""
+    lives = together["lives"].get(str(root))
+    if lives is None:
+        try:
+            lives = case_live(doc, together["cases"], memo=memo, source=root)
+        except Exception as exc:  # noqa: BLE001 -- raised below, for this case and the next ones
+            lives = exc
+        together["lives"][str(root)] = lives
+    if isinstance(lives, Exception):
+        raise lives
+    return lives[case["definition"]["case_id"]]
+
+
 def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
                  source_root=None, ended: bool = False) -> dict:
     """``judge`` of one case run's Basis: a source change is a rerun only while the card runs and only for the
@@ -571,7 +554,7 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     own tree makes the run stale (``source_changed``) and a change of the Group alone never does. An attempt the hook
     finds ended meanwhile (it gives the commit it left) is judged as ended. A lost attempt binding or a tree that
     cannot be measured fails closed (unverifiable). A run made in no card attempt is judged against the Group worktree
-    (``state``)."""
+    (``state``, of ``case_live_states``: the cases judged together share one measurement of a tree)."""
     binding = (stored or {}).get("binding") or {}
     if stored and ended:
         return _definition_verdict(stored, case)
@@ -586,7 +569,7 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     if isinstance(root, source_fingerprint.CommitTree):   # the attempt ended since the caller read its record
         return _definition_verdict(stored, case)
     try:
-        live = case_live(doc, [case], memo=memo, source=root)[case["definition"]["case_id"]]
+        live = _tree_live(doc, case, state.get("together") or {"cases": [case], "lives": {}}, root, memo=memo)
         return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
     except SourceNotMeasured:
         return judge(stored, {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],

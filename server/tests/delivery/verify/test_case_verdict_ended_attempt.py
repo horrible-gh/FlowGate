@@ -12,7 +12,7 @@ import pytest
 from flowgate.ai.source import source_fingerprint
 from flowgate.delivery.verify.runs import basis
 from testkit.fakes.flow_card_scenario import (  # noqa: F401 -- fixtures
-    attempt_hooks, checkout_umask, commit_sources, measure_limit)
+    attempt_hooks, checkout_umask, commit_sources, git_timeouts, measure_limit)
 
 DOC = {"doc_id": "ts-1", "project_id": "p-1", "group_id": "g-1"}
 CASE = {"case_id": "TC-1", "execution_mode": "manual", "definition": {"case_id": "case-1", "definition_version": 1}}
@@ -277,6 +277,44 @@ def test_a_run_of_an_active_attempt_is_judged_on_the_cards_own_tree_whatever_the
 
     assert (judged["state"], judged["reasons"]) == expected
     assert attempt_hooks.asked == [False]                               # its tree, never whether it ended
+
+
+def test_verdicts_taken_together_measure_the_cards_tree_once(commit_sources, attempt_hooks, tmp_path):  # noqa: F811
+    root, git = commit_sources
+    tree, stored = _active_run(root, git, tmp_path)
+    attempt_hooks.source = tree
+    group = basis.case_live_states(DOC, [CASE])["case-1"]
+
+    first = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged)
+    (tree / "server" / "app" / "main.py").write_text("print('card')\n", encoding="utf-8")
+    second = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged)
+
+    assert (first["state"], second["state"]) == (basis.VALID, basis.VALID)      # the one measurement of these verdicts
+    again = basis.case_live_states(DOC, [CASE])["case-1"]
+    assert basis.case_verdict(DOC, stored, CASE, again, source_root=attempt_hooks.judged)["state"] == basis.STALE
+
+
+def test_a_tree_that_could_not_be_measured_is_not_measured_again_for_the_next_case(commit_sources,  # noqa: F811
+                                                                                  attempt_hooks, tmp_path):
+    root, git = commit_sources
+    tree, stored = _active_run(root, git, tmp_path)
+    group = basis.case_live_states(DOC, [CASE])["case-1"]
+    attempt_hooks.source = tmp_path / "gone"
+
+    first = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged)
+    tree.rename(attempt_hooks.source)                    # measurable now, but these verdicts already asked for it
+    second = basis.case_verdict(DOC, stored, CASE, group, source_root=attempt_hooks.judged)
+
+    assert (first["state"], second["state"]) == (basis.UNVERIFIABLE, basis.UNVERIFIABLE)
+
+
+def test_git_gets_the_time_the_measurement_has_left(commit_sources, git_timeouts):  # noqa: F811
+    """A ``git status`` that needs more than half a minute on a busy disk is waited for, not a missing revision."""
+    root, _git = commit_sources
+
+    source_fingerprint.measure(root)
+
+    assert len(git_timeouts) == 4 and min(git_timeouts) > 30
 
 
 @pytest.mark.parametrize("change, expected", [(False, (basis.VALID, [])), (True, (basis.STALE, [basis.REASON_SOURCE]))])

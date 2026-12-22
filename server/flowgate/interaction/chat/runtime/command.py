@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from datetime import datetime, timezone
 import threading
 import time
 import uuid
@@ -47,6 +46,15 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.self_check import executor
 from flowgate.delivery.report.self_check.service import _redact
 
+# Split by responsibility into ``command_access`` and ``command_results``. Every name this module
+# used to define there is re-exported here, so ``flowgate.interaction.chat.runtime.command`` keeps its API.
+from flowgate.interaction.chat.runtime.command_access import (  # noqa: F401
+    ChatCommandError, _forbidden, _live_token_id, _require_read_write, worktree_root,
+)
+from flowgate.interaction.chat.runtime.command_results import (  # noqa: F401
+    RESULT_STREAM_CHARS, ai_result, public,
+)
+
 logger = logging.getLogger(__name__)
 
 TOOL_NAME = "run_command"
@@ -59,8 +67,6 @@ APPROVAL_WAIT_MAX_SEC = 900
 # Per-call long-poll cap for the CLI transport.
 CLI_WAIT_DEFAULT_SEC = 30
 CLI_WAIT_MAX_SEC = 120
-# What one result hands back to the model per stream. The durable row keeps 64 KiB.
-RESULT_STREAM_CHARS = 12000
 _RUN_SAFETY_SEC = 5.0
 
 TOOL_DESCRIPTION = (
@@ -103,12 +109,6 @@ _CLOSED_RUNS_MAX = 4096
 _launch_gates: dict[str, threading.Lock] = {}
 _CANCEL_POLL_SEC = 1.0
 _lock = threading.RLock()
-
-
-class ChatCommandError(Exception):
-    def __init__(self, status: int, code: str, message: Optional[str] = None):
-        self.status, self.code, self.message = status, code, message or code
-        super().__init__(self.message)
 
 
 # ── policy setting ──────────────────────────────────────────────────────────
@@ -177,51 +177,6 @@ def _notify(row: Optional[dict]) -> None:
         "project_id": row["project_id"], "group_id": row["group_id"], "doc_id": row["doc_id"],
         "ai_run_id": row["ai_run_id"], "request_id": row["request_id"], "status": row["status"],
     })
-
-
-def _live_token_id(run: dict) -> str:
-    """The run's current token id: ``current_token_id`` first, else the admission ``token_id``."""
-    return str(run.get("current_token_id") or run.get("token_id") or "")
-
-
-def _forbidden(message: str) -> ChatCommandError:
-    return ChatCommandError(403, "chat_command_forbidden", message)
-
-
-def _require_read_write(run: dict, token_id: Optional[str]) -> None:
-    """Fixed issued-token capability (0180): only a live ``read_write`` CH token may run commands.
-
-    The authority is the persisted row of the run's current token -- never the run's own
-    ``source_access`` nor the user's current settings. ``token_id`` (the request's token) must
-    be that same live token, so a request can not outlive a replaced/revoked token. Anything
-    missing, null, legacy or corrupt fails closed, using the registry's own kind judgment.
-    """
-    from flowgate.ai.source.tools import registry as tool_registry
-
-    live_id = _live_token_id(run)
-    if not live_id or str(token_id or "") != live_id:
-        raise _forbidden("AI token is not current for this run")
-    rec = db_tokens.get_by_id(live_id)
-    if not rec or rec.get("action_scope") != "chat":
-        raise _forbidden("a live AI chat run token is required")
-    axes = (
-        (rec.get("project"), run.get("project_id")), (rec.get("group_id"), run.get("group_id")),
-        (rec.get("ai_run_id"), run.get("run_id")), (rec.get("doc_ref"), run.get("doc_ref")),
-    )
-    if any(not left or str(left) != str(right or "") for left, right in axes):
-        raise _forbidden("AI run/token scope does not match")
-    try:
-        expires = datetime.fromisoformat(str(rec.get("expires_at")))
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=timezone.utc)
-        expired = expires < datetime.now(timezone.utc)
-    except ValueError:
-        expired = True
-    if rec.get("revoked_at") or rec.get("consumed_at") or expired:
-        raise _forbidden("AI token is no longer live")
-    if tool_registry.kind_for_token(rec)[0] != "read_write":
-        raise ChatCommandError(403, "chat_command_capability_required",
-                               "this AI chat run was issued without source write access")
 
 
 def token_allows_commands(run: Optional[dict]) -> bool:
@@ -326,105 +281,6 @@ def authorize_token(token: dict, run: Optional[dict]) -> dict:
     if current and str(token.get("token_id") or "") != current:
         raise ChatCommandError(403, "chat_command_forbidden", "AI token is not current for this run")
     return _authorize_run(run, str(token.get("token_id") or ""))
-
-
-def worktree_root(project_id: str, group_id: str, expected: Optional[str] = None,
-                  *, token_id: Optional[str] = None) -> Path:
-    """The group's managed worktree, strictly -- never the base checkout.
-
-    ``expected`` is the root the run was admitted with; a mismatch (the group was
-    re-provisioned, the run fell back to another checkout) refuses instead of running
-    the command somewhere the conversation is not working.
-    """
-    from flowgate.flow.graph.ports import graph_source_hooks
-    token = db_tokens.get_by_id(token_id) if token_id else None
-    if token_id and not token:
-        raise ChatCommandError(409, "chat_command_worktree_unavailable", "source token is missing")
-    try:
-        root = graph_source_hooks.source_root(token, project_id=project_id, group_id=group_id)
-    except graph_source_hooks.GraphSourceError as exc:
-        raise ChatCommandError(409, exc.code, exc.message) from exc
-    try:
-        root, reason = (root, "worktree") if root is not None else git_service.effective_src_root_ex(project_id, group_id)
-    except Exception as exc:
-        raise ChatCommandError(409, "chat_command_worktree_unavailable", str(exc)[:200]) from exc
-    if reason != "worktree" or not root:
-        raise ChatCommandError(409, "chat_command_worktree_unavailable",
-                               "this group has no managed worktree to run commands in")
-    try:
-        path = Path(root).resolve(strict=True)
-    except OSError as exc:
-        raise ChatCommandError(409, "chat_command_worktree_unavailable", str(exc)[:200]) from exc
-    if expected:
-        try:
-            bound = Path(expected).resolve(strict=False)
-        except OSError:
-            bound = Path(expected)
-        if bound != path:
-            raise ChatCommandError(409, "chat_command_worktree_mismatch",
-                                   "the run's source root is not this group's worktree")
-    return path
-
-
-def public(row: dict) -> dict:
-    """The browser/CLI view of one request."""
-    args = list(row.get("args") or [])
-    _category, high_impact = policy.classify(row["program"], args)
-    return {
-        "request_id": row["request_id"], "ai_run_id": row["ai_run_id"], "doc_id": row["doc_id"],
-        "project_id": row["project_id"], "group_id": row["group_id"],
-        "program": row["program"], "args": args, "command": policy.display(row["program"], args),
-        "cwd": row["cwd_relative"], "timeout_seconds": row["timeout_seconds"],
-        "category": row["category"], "high_impact": high_impact, "policy": row["policy"],
-        "provider_name": row.get("provider_name"), "status": row["status"],
-        "decision_source": row.get("decision_source"), "decided_by": row.get("decided_by"),
-        "decided_at": row.get("decided_at"), "started_at": row.get("started_at"),
-        "finished_at": row.get("finished_at"), "duration_ms": row.get("duration_ms"),
-        "exit_code": row.get("exit_code"), "timed_out": bool(row.get("timed_out")),
-        "stdout_tail": _redact(row.get("stdout_tail")), "stderr_tail": _redact(row.get("stderr_tail")),
-        "error_code": row.get("error_code"), "created_at": row.get("created_at"),
-        "updated_at": row.get("updated_at"),
-        # where the row sits in the conversation, decided by the server.
-        "anchor_seq": row.get("anchor_seq"), "anchor_position": row.get("anchor_position"),
-        "anchor_state": row.get("anchor_state"),
-    }
-
-
-def ai_result(row: dict) -> dict:
-    """What the model gets back: enough to judge success, failure or refusal."""
-    args = list(row.get("args") or [])
-    status = row["status"]
-    rejected = status == "rejected"
-    rejected_by = None
-    if rejected:
-        rejected_by = "policy" if row.get("decision_source") == "policy" else "user"
-    stdout = _redact(row.get("stdout_tail")) or ""
-    stderr = _redact(row.get("stderr_tail")) or ""
-    messages = {
-        "succeeded": "The command ran and exited with code 0.",
-        "failed": "The command ran and failed." if row.get("exit_code") is not None
-                  else "The command could not be started.",
-        "timed_out": "The command was killed after reaching its timeout.",
-        "cancelled": "The command was cancelled before it completed.",
-        "rejected": ("The user's command policy refuses command execution; nothing was run."
-                     if rejected_by == "policy" else "The user rejected this command; nothing was run."),
-        "pending_approval": "Waiting for the user's approval.",
-        "approved": "Approved; starting.",
-        "running": "Running.",
-    }
-    return {
-        "ok": True,
-        "request_id": row["request_id"],
-        "command": policy.display(row["program"], args),
-        "program": row["program"], "args": args, "cwd": row["cwd_relative"],
-        "status": status, "exit_code": row.get("exit_code"),
-        "timed_out": bool(row.get("timed_out")), "rejected": rejected, "rejected_by": rejected_by,
-        "cancelled": status == "cancelled", "duration_ms": row.get("duration_ms"),
-        "stdout": stdout[-RESULT_STREAM_CHARS:], "stdout_truncated": len(stdout) > RESULT_STREAM_CHARS,
-        "stderr": stderr[-RESULT_STREAM_CHARS:], "stderr_truncated": len(stderr) > RESULT_STREAM_CHARS,
-        "error_code": row.get("error_code"),
-        "message": messages.get(status, status),
-    }
 
 
 # ── request / decision ──────────────────────────────────────────────────────

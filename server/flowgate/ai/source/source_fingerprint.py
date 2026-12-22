@@ -176,11 +176,13 @@ def resolve_worktree(project_id: str, group_id: str) -> Path:
 
 
 def _identity(root: Path, deadline):
+    """``(revision, dirty)`` of the worktree. Git gets all the time the measurement has left, so a busy disk makes it
+    slow or ``build_timeout``, never a revision that seems missing."""
     _check_time(deadline)
-    timeout = max(1, min(30, int(deadline - time.monotonic())))
+    timeout = max(1, int(deadline - time.monotonic()))
     head = git_service._run_git(["rev-parse", "HEAD"], cwd=root, timeout=timeout)
     _check_time(deadline)
-    timeout = max(1, min(30, int(deadline - time.monotonic())))
+    timeout = max(1, int(deadline - time.monotonic()))
     status = git_service._run_git(["status", "--porcelain", "-z", "--untracked-files=all"], cwd=root, timeout=timeout)
     _check_time(deadline)
     if head.returncode or status.returncode or not head.stdout.strip():
