@@ -284,7 +284,7 @@ def list_group_work_base_options(project_id: str) -> dict:
 
 
 def groups_pinning_work_base(project_id: str, branch: str) -> list[str]:
-    """Return the non-terminal groups whose durable work base is ``branch``.
+    """Return the groups, not discarded or deleted, whose durable work base is ``branch``.
 
     The branch delete guard consults this so an ordinary local branch cannot be
     removed while a group may still provision, retry, reprovision or reopen its
@@ -293,7 +293,7 @@ def groups_pinning_work_base(project_id: str, branch: str) -> list[str]:
     """
     return [
         row["group_id"]
-        for row in db_groups.list_open_groups_by_work_base(project_id, branch)
+        for row in db_groups.list_groups_pinning_work_base(project_id, branch)
     ]
 
 

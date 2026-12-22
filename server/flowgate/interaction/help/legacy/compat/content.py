@@ -132,7 +132,7 @@ def _content_document_access(ctx: dict) -> dict:
             "list": {"method": "GET", "url": f"{base}/list/projects/{{project}}/groups",
                      "summary": "List flows with their names."},
             "info": {"method": "GET", "url": f"{base}/list/groups/{{group_id}}",
-                     "summary": "Read flow name, module, status, dates and document_count."},
+                     "summary": "Read flow name, module, archived, final_approved, discarded, dates and document_count."},
             "permission": "The requesting user must have document read permission on the target project. Unreadable and missing targets return 404. Other flow canvases and writes remain restricted.",
         },
         "answers": _answers_lookup(ctx),

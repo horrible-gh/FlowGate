@@ -4,10 +4,10 @@ The instruction AI writes the brief. The result stage's opening secures the card
 anchor TS is the stage's document and its cases, runs and reviews live in the scenario tables. The execution AI
 registers and runs the cases through the scenario API; the anchor's body is never written (``scenario_is_api_only``).
 
-When the execution AI ends, the self-check returns the work to it while a required case is not done on the
+When the execution AI ends, the self-check returns the work to it while a case is not done (or skipped) on the
 current source. A return is no review and spends no review count; the card's ``restart`` bounds the returns. Once
-every required case is done, the scenario goes to the review AI. The review AI writes each case's result (pass / fail)
-or, on a case that is itself wrong, a remark and no result. Every case judged approves, fail results included (the
+every case is done or skipped, the scenario goes to the review AI. The review AI writes each case's result (pass /
+fail) or, on a case that is itself wrong, a remark and no result. Every case judged approves, fail results included (the
 code is fixed in a later card or a chat); an open remark sends the work back to the execution AI's rework, which fixes
 or removes the case. A spent review count approves as a work card does (``review.assigned``). No report (TSR) is
 written.
@@ -271,7 +271,7 @@ def _live_basis_id(doc: dict, record: Optional[dict]) -> Optional[str]:
 
 
 def open_cases(doc: dict) -> list[dict]:
-    """The self-check: the required cases not done (done or skipped) on the current source, in the
+    """The self-check: the cases not done (done or skipped) on the current source, all of them alike, in the
     scenario's order. A case done on another source counts as not done, and so does a done case whose source cannot
     be confirmed (``_live_basis_id`` None: ``basis_unconfirmed``) — it never goes to the review on an unknown source.
     A scenario with no active case returns one ``NO_CASES`` entry: the execution AI registers and runs cases first."""
@@ -291,8 +291,6 @@ def open_cases(doc: dict) -> list[dict]:
     live = _live_basis_id(doc, record)
     out = []
     for row in rows:
-        if not row.get("required"):
-            continue
         done = row.get("execution") in ("done", "skipped")
         if not done:
             out.append({"case_id": row["case_id"], "execution": "not_run", "stale": False})
@@ -325,8 +323,7 @@ def verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dic
         return None
     from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
     _record, rows = spec_results.current_case_rows(doc)
-    missing = [{"case_id": row["case_id"], "required": bool(row.get("required")),
-                "execution": row.get("execution") or "not_run"}
+    missing = [{"case_id": row["case_id"], "execution": row.get("execution") or "not_run"}
                for row in rows if row.get("review_result") not in _JUDGED]
     if missing:
         return {"code": CASE_REVIEWS_MISSING, "cases": missing}
@@ -353,7 +350,7 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
 
     def listed(keep) -> list[dict]:
         return [{"case_id": case["case_label"], "scenario_case_id": case["case_id"],
-                 "required": bool(case.get("required")), "execution": states[case["case_id"]]["run_state"]}
+                 "execution": states[case["case_id"]]["run_state"]}
                 for case in cases if keep(case, states[case["case_id"]])]
 
     found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED
