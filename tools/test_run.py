@@ -191,6 +191,15 @@ def pytest_command(files, limit: float, times_file: Path, workers, extra) -> lis
     return command + list(extra)
 
 
+def server_address(db: str) -> "str | None":
+    """The address of a database server; the name without ``FLOWGATE_`` counts too.
+
+    FlowGate withholds every ``FLOWGATE_*`` variable from the commands it starts.
+    """
+    name = DB_DSN_ENV[db]
+    return os.environ.get(name) or os.environ.get(name.removeprefix("FLOWGATE_"))
+
+
 def child_env(db: str, backend: "str | None" = None) -> dict:
     """The server root is the only import path added; ``testkit`` is loaded by location.
 
@@ -200,6 +209,9 @@ def child_env(db: str, backend: "str | None" = None) -> dict:
     paths = [str(SERVER)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
     env["PYTHONPATH"] = os.pathsep.join(paths)
     env[DB_KIND_ENV] = db
+    address = server_address(db) if db in DB_DSN_ENV else None
+    if address:
+        env[DB_DSN_ENV[db]] = address
     if backend is not None:
         env[DB_BACKEND_ENV] = backend
     return env
@@ -340,7 +352,7 @@ def main(argv=None) -> int:
     args = parser.parse_intermixed_args(argv)
     try:
         files = select(args)
-        if args.db != "sqlite" and not os.environ.get(DB_DSN_ENV[args.db]):
+        if args.db != "sqlite" and not server_address(args.db):
             raise ValueError(f"--db={args.db} needs {DB_DSN_ENV[args.db]}")
     except ValueError as exc:
         parser.error(str(exc))

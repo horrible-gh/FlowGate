@@ -157,7 +157,9 @@ def test_tool_runs_one_named_file():
     assert plan("server/tests/architecture/test_run_rules.py")["files"] == ["tests/architecture/test_run_rules.py"]
 
 
-@pytest.mark.parametrize("db, dsn_name", [("postgres", "FLOWGATE_PG_TEST_DSN"), ("mysql", "FLOWGATE_MYSQL_TEST_DSN")])
+@pytest.mark.parametrize("db, dsn_name", [
+    ("postgres", "FLOWGATE_PG_TEST_DSN"), ("mysql", "FLOWGATE_MYSQL_TEST_DSN"),
+    ("postgres", "PG_TEST_DSN"), ("mysql", "MYSQL_TEST_DSN")])
 def test_tool_runs_one_named_file_on_the_named_database(db, dsn_name):
     name = "server/tests/architecture/test_run_rules.py"
     planned = plan(name, f"--db={db}", **{dsn_name: f"{db}://fg@localhost/flowgate"})
@@ -194,6 +196,16 @@ def test_tool_starts_pytest_with_the_server_root_as_the_only_added_import_path(t
     assert str(TESTS) not in env["PYTHONPATH"].split(os.pathsep)
     assert env["FLOWGATE_TEST_DB"] == "postgres"
     assert command[1:3] == [str(TEST_RUN), "--pytest-child"] and "-p" not in command
+
+
+def test_address_named_without_the_prefix_reaches_the_tests_under_the_full_name(tool, monkeypatch):
+    monkeypatch.delenv("FLOWGATE_PG_TEST_DSN", raising=False)
+    monkeypatch.setenv("PG_TEST_DSN", "postgres://fg@localhost/short")
+    assert tool.child_env("postgres")["FLOWGATE_PG_TEST_DSN"] == "postgres://fg@localhost/short"
+    assert "FLOWGATE_PG_TEST_DSN" not in tool.child_env("sqlite")
+
+    monkeypatch.setenv("FLOWGATE_PG_TEST_DSN", "postgres://fg@localhost/full")
+    assert tool.child_env("postgres")["FLOWGATE_PG_TEST_DSN"] == "postgres://fg@localhost/full"
 
 
 def test_backend_option_sets_the_switch_and_its_absence_keeps_the_callers(tool, monkeypatch):

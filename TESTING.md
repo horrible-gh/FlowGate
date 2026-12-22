@@ -136,6 +136,7 @@ python tools/test_run.py server/tests/infra/db/test_connection.py --db=postgres 
 ```
 
 - `--db=postgres` needs `FLOWGATE_PG_TEST_DSN`; `--db=mysql` needs `FLOWGATE_MYSQL_TEST_DSN`.
+  In commands FlowGate starts, use `PG_TEST_DSN` and `MYSQL_TEST_DSN`: it withholds every `FLOWGATE_*` variable.
 - `FLOWGATE_TEST_DB_BACKEND` picks what runs the product's queries. Empty: the test's own SQLite backend, or
   `sqloader` on PostgreSQL and MySQL. `sqloader` / `sqlalchemy`: that backend of the product on every database.
   Any other value is an error. The migrations of a run always use `sqloader`. `--db-backend=<name>` sets it for
