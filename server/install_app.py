@@ -1,6 +1,6 @@
 """Install app: what ``stg.py`` and the container entrypoint start until setup is finished.
 
-Imports only the standard library and FastAPI (``db_bootstrap`` and ``install_admin`` are also
+Imports only the standard library and FastAPI (``db_bootstrap``, ``install_admin`` and ``tools_install`` are also
 allowed; passlib, python-dotenv, ``startup_env`` and ``check_agent_pepper`` only inside
 functions): ``config`` fails to import without the required values, so nothing from
 ``config``, ``routers.main`` or ``flowgate`` may be pulled in here.
@@ -28,6 +28,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import db_bootstrap
 import install_admin
+import tools_install
 
 BASE_DIR = Path(__file__).resolve().parent
 PREFIX = "/flowgate/install"
@@ -673,6 +674,57 @@ def keys(body: dict) -> JSONResponse:
     }, headers={"Cache-Control": "no-store"})
 
 
+# ── tools (tools_install does the work; its answers are passed on unchanged) ──
+
+@app.exception_handler(tools_install.ToolsError)
+async def _tools_error(_request: Request, exc: tools_install.ToolsError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"ok": False, "error": exc.code})
+
+
+def _tools_storage(text: str) -> str:
+    """The data folder a tools request works on. The wizard saves it only at the end, so every
+    request names it; a container's is fixed."""
+    return _writable_dir("storage_dir", _default_storage() if in_container() else text.strip())
+
+
+def _tool_names(body: dict, key: str) -> list:
+    names = body.get(key) or []
+    if not isinstance(names, list):
+        raise tools_install.ToolsError("unknown_tool", 422)
+    return names
+
+
+@app.get(PREFIX + "/api/tools", dependencies=API_DEPS)
+def tools(storage_dir: str = "") -> dict:
+    return {"ok": True, **tools_install.snapshot(_tools_storage(storage_dir))}
+
+
+@app.post(PREFIX + "/api/tools/installs", dependencies=API_DEPS)
+def start_tools_install(body: dict):
+    # The lock of install(): nothing may start while the wizard is being finished.
+    if not _install_lock.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"ok": False, "error": "install_busy"})
+    try:
+        if _installed or install_locked():
+            raise HTTPException(status_code=404)
+        job = tools_install.start_install(
+            _tools_storage(_text(body, "storage_dir")), _tool_names(body, "tools"), _tool_names(body, "skipped"),
+            reinstall=body.get("reinstall") is True)
+    finally:
+        _install_lock.release()
+    return {"ok": True, **job}
+
+
+@app.get(PREFIX + "/api/tools/installs/{install_id}", dependencies=API_DEPS)
+def tools_install_state(install_id: str, storage_dir: str = "") -> dict:
+    return {"ok": True, **tools_install.get_install(_tools_storage(storage_dir), install_id)}
+
+
+@app.delete(PREFIX + "/api/tools/installs/{install_id}", dependencies=API_DEPS)
+def cancel_tools_install(install_id: str) -> dict:
+    return {"ok": True, **tools_install.cancel_install(install_id)}
+
+
 @app.post(PREFIX + "/api/install", dependencies=API_DEPS)
 def install(body: dict):
     global _installed
@@ -681,6 +733,8 @@ def install(body: dict):
     try:
         if _installed or install_locked():
             raise HTTPException(status_code=404)
+        if tools_install.is_busy():              # the install app ends with this request, a running tool install too
+            return JSONResponse(status_code=409, content={"ok": False, "error": "tools_installing"})
         db = _db_values(body.get("db") or {})
         server = _server_values(body.get("server") or {})
         admin = _admin_values(body.get("admin") or {})
@@ -704,6 +758,8 @@ def install(body: dict):
     finally:
         _install_lock.release()
     remove_install_token()
+    # The main app inherits this PATH: tools of a data folder that was given up again must not stay in it.
+    tools_install.apply_process_path(startup.get("FLOWGATE_STORAGE_DIR") or _default_storage())
     info = _restart_info()
     # The install routes answer 404 from now on; stop so the main app takes the port.
     restart()
