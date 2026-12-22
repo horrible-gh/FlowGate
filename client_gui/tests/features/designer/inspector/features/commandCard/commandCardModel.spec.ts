@@ -3,15 +3,19 @@ import { inspectorCardWorkReadOnly } from '@/features/designer/inspector/inspect
 import {
   commandCardFailure,
   commandCardViewLocked,
+  commandClockSpan,
   commandDraftOf,
   commandDraftsUnchanged,
   commandFactsOf,
+  commandLastLines,
+  commandOneLine,
   commandOutputNote,
   commandProblem,
   commandResultView,
   commandRunBadge,
   commandRunLine,
   commandSeconds,
+  commandWords,
   commandsMoved,
   commandsSummary,
 } from '@/features/designer/inspector/features/commandCard/commandCardModel'
@@ -58,6 +62,22 @@ describe('command card model', () => {
     expect(commandProblem({ ...draft, cwd: 'a/../b' })).toBe('cwd_invalid')
     expect(commandProblem({ ...draft, timeout: '0' })).toBe('timeout_range')
     expect(commandProblem({ ...draft, timeout: '1.5' })).toBe('timeout_range')
+  })
+
+  it('keeps a typed command on one line, cuts it at its spaces and keeps the last lines of an output', () => {
+    expect(commandOneLine('cp a \\\r\n\tb')).toBe('cp a \\ b')
+    expect(commandWords('cp  a b')).toEqual(['cp', '  ', 'a', ' ', 'b'])
+    expect(commandWords('cp  a b').join('')).toBe('cp  a b')
+    expect(commandLastLines('1\n2\n3\n4\n\n')).toBe('2\n3\n4')
+    expect(commandLastLines('1')).toBe('1')
+    expect(commandLastLines('\n')).toBe('')
+  })
+
+  it('names when a command ran, only its start while it runs', () => {
+    const [from, to] = ['2026-01-02T03:04:05', '2026-01-02T03:04:07']
+    expect(commandClockSpan(from, to)).toBe('03:04:05 ~ 03:04:07')
+    expect(commandClockSpan(from, null)).toBe('03:04:05')
+    expect(commandClockSpan(null, null)).toBe('')
   })
 
   it('tells a changed form from the stored list and moves a line', () => {

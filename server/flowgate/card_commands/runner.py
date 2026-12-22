@@ -3,7 +3,8 @@
 Each command is one line a person registered. It is split into a program and its arguments like a shell would split
 it and started directly, with no shell: a pipe, ``&&`` or ``$(...)`` is passed to the program as plain text. The
 working directory is a folder inside the Flow's worktree, the environment is the scrubbed one the other server-run
-commands use, and the last part of the combined output is kept with secret-looking values masked.
+commands use, and the last part of the combined output is kept with secret-looking values masked
+(``output_truncated``: the output was longer than that part).
 
 A command that fails either stops the list (``on_failure`` ``stop``: the commands after it are not run) or lets the
 next one run (``continue``).
@@ -43,7 +44,8 @@ def redact(text: Optional[str]) -> str:
 def blank_results(commands: list) -> list[dict]:
     return [{"index": i + 1, "command": c["command"], "cwd": c["cwd"], "on_failure": c["on_failure"],
              "timeout_seconds": c["timeout_seconds"], "status": PENDING, "exit_code": None, "started_at": None,
-             "finished_at": None, "duration_ms": None, "output_tail": ""} for i, c in enumerate(commands)]
+             "finished_at": None, "duration_ms": None, "output_tail": "", "output_truncated": False}
+            for i, c in enumerate(commands)]
 
 
 def _folder(worktree: Path, cwd: str) -> Path:
@@ -56,7 +58,7 @@ def _folder(worktree: Path, cwd: str) -> Path:
 
 def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
              source: str) -> tuple[Optional[int], bool, str, Optional[str]]:
-    """``(exit code, timed out, output tail, error code)`` of one process.
+    """``(exit code, timed out, output, error code)`` of one process.
 
     the command is registered on the command queue (card command line) and waited for;
     the queue's controller starts it under the line's limits (``command_queue``). The error code
@@ -74,10 +76,10 @@ def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
         return None, False, "process owner unavailable", "command_process_owner_unavailable"
     text = result.stdout_tail + result.stderr_tail
     if result.memory_exceeded:          # the queue ends stderr with the note
-        return result.exit_code, False, text[-OUTPUT_TAIL_CHARS:], "command_" + command_limits.MEMORY_EXCEEDED
+        return result.exit_code, False, text, "command_" + command_limits.MEMORY_EXCEEDED
     if result.unfinished:
         return None, False, result.error_code or "command_failed", result.error_code or "command_failed"
-    return result.exit_code, result.timed_out, text[-OUTPUT_TAIL_CHARS:], None
+    return result.exit_code, result.timed_out, text, None
 
 
 WORKTREE_UNAVAILABLE = "worktree_unavailable"
@@ -134,7 +136,8 @@ def run(commands: list, results: list, worktree: Optional[Path],
             ok = code == 0 and not timed_out and error is None
             entry.update(status=SUCCEEDED if ok else (TIMED_OUT if timed_out else FAILED), exit_code=code,
                          finished_at=repository.now(), duration_ms=int((time.monotonic() - began) * 1000),
-                         output_tail=redact(output))
+                         output_tail=redact(output[-OUTPUT_TAIL_CHARS:]),
+                         output_truncated=len(output) > OUTPUT_TAIL_CHARS)
             if error is not None:
                 entry["error_code"] = error
             if ok:

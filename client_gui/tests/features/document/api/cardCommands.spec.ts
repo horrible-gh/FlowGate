@@ -22,12 +22,13 @@ describe('card commands mapping', () => {
       stopped_at: 1,
       trigger: 'flow',
       results: [
-        { index: 1, command: 'rsync', status: 'failed', exit_code: 255, duration_ms: 10000, output_tail: 'ssh: timed out' },
+        { index: 1, command: 'rsync', cwd: 'out', timeout_seconds: 60, on_failure: 'continue', status: 'failed', exit_code: 255, duration_ms: 10000, output_tail: 'ssh: timed out', output_truncated: true },
         { index: 2, command: 'cp', status: 'skipped' },
       ],
     })
     expect(mapped).toMatchObject({ runNo: 2, stoppedAt: 1, trigger: 'flow' })
     expect(mapped!.results.map((result) => [result.status, result.exitCode, result.outputTail])).toEqual([['failed', 255, 'ssh: timed out'], ['skipped', null, '']])
+    expect(mapped!.results.map((result) => [result.cwd, result.timeoutSeconds, result.onFailure, result.outputTruncated])).toEqual([['out', 60, 'continue', true], ['.', null, 'stop', false]])
     expect(toCardCommandRun({})).toBeNull()
   })
 })

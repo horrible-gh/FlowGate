@@ -8,6 +8,10 @@ export const COMMANDS_MAX = 50
 export const TIMEOUT_MIN = 1
 export const TIMEOUT_MAX = 3600
 export const TIMEOUT_DEFAULT = 300
+/** The server keeps this many characters from the end of a command's output. */
+export const OUTPUT_MAX_LENGTH = 4000
+/** The lines of a failed command's output the run list shows. */
+export const OUTPUT_LAST_LINES = 3
 
 export interface CommandFacts {
   readonly command: string
@@ -51,6 +55,11 @@ export function commandProblem(draft: CommandDraft): CommandProblem | null {
   const timeout = Number(draft.timeout)
   if (!/^\d+$/.test(draft.timeout.trim()) || timeout < TIMEOUT_MIN || timeout > TIMEOUT_MAX) return 'timeout_range'
   return null
+}
+
+/** Typed or pasted text as the one line a command is: each run of line breaks and tabs is a space. */
+export function commandOneLine(text: string): string {
+  return text.replace(/[\r\n\t]+/g, ' ')
 }
 
 export function commandFactsOf(draft: CommandDraft): CommandFacts {
@@ -149,6 +158,34 @@ export function commandResultView(status: string): { key: string; tone: CommandC
   return { key: `result.${known}`, tone: RESULT_TONES[known] }
 }
 
+/** One command of a run as the run list and the command window show it. */
+export interface ResultFacts {
+  readonly index: number
+  readonly command: string
+  readonly cwd: string
+  readonly timeoutSeconds: number | null
+  readonly onFailure: 'stop' | 'continue'
+  readonly status: string
+  readonly exitCode: number | null
+  readonly startedAt: string | null
+  readonly finishedAt: string | null
+  readonly durationMs: number | null
+  readonly outputTail: string
+  readonly outputTruncated: boolean
+}
+
+export const commandFailed = (status: string): boolean => commandResultView(status).tone === 'danger'
+
+/** The last lines of an output, without the blank ones at its end ('' for no output). */
+export function commandLastLines(output: string, count = OUTPUT_LAST_LINES): string {
+  return output.trimEnd().split('\n').slice(-count).join('\n')
+}
+
+/** A command line cut at its spaces (the spaces kept), so a screen can wrap it between arguments. */
+export function commandWords(command: string): string[] {
+  return command.split(/( +)/).filter(Boolean)
+}
+
 const two = (value: number) => String(value).padStart(2, '0')
 
 /** An ISO time as the local clock time `HH:MM:SS` ('' when it does not parse). */
@@ -163,6 +200,13 @@ export function commandClock(iso: string | null, seconds = true): string {
 export function commandSeconds(durationMs: number | null): number | null {
   if (durationMs === null || durationMs < 0) return null
   return Math.max(1, Math.round(durationMs / 1000))
+}
+
+/** `10:36:10 ~ 10:36:11`; only the start while the command runs; '' when it never started. */
+export function commandClockSpan(startedAt: string | null, finishedAt: string | null): string {
+  const from = commandClock(startedAt)
+  const to = commandClock(finishedAt)
+  return from && to ? `${from} ~ ${to}` : from
 }
 
 /** Whole seconds between two ISO times, or null. */
