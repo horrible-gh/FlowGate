@@ -9,7 +9,9 @@ from fastapi import Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.flow_uploads import of_flow
 from flowgate.workspace.document import attachments
+from flowgate.workspace.document.repository import documents as db_docs
 
 from flowgate.workspace.document.core.routes_common import router
 from flowgate.workspace.document.core.routes_document_support import _attachment_permission_refusal
@@ -31,7 +33,12 @@ from flowgate.workspace.document.core.routes_document_support import _attachment
 # what lets the compatibility RPC and the canonical REST route share one body instead of one
 # route function calling the other.
 
+def _flow_of_document(request: Request) -> Optional[dict]:
+    return db_docs.get_by_id(request.path_params["doc_id"])
+
+
 @router.post("/{doc_id}/attachments", status_code=201)
+@of_flow(_flow_of_document)
 async def upload_attachment(
     doc_id: str,
     request: Request,

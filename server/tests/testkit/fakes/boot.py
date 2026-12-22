@@ -9,6 +9,7 @@ Only this module swaps server attributes for these tests. The fixtures are impor
   an entry, lose it, or never finish writing it. It always leaves the queue empty at the end.
 - ``startup_env_file``: points ``startup_env`` at a file of this test (the module decides its path once per process).
 - ``held_scratch_sweep``: the start-up scratch sweep reports when it starts and then waits until the test releases it.
+- ``held_run_folder_cleanup``: the same for the start-up cleanup of left run folders, which then really deletes.
 """
 from __future__ import annotations
 
@@ -147,5 +148,21 @@ def held_scratch_sweep(monkeypatch) -> HeldSweep:
         return 0
 
     monkeypatch.setattr(ai_invoke_service, "startup_sweep_run_scratches", blocked)
+    yield held
+    held.release.set()
+
+
+@pytest.fixture
+def held_run_folder_cleanup(monkeypatch) -> HeldSweep:
+    from flowgate.delivery.gate import run_folders
+
+    held, remove_left = HeldSweep(), run_folders.remove_left
+
+    def blocked(folders):
+        held.entered.set()
+        held.release.wait(60)
+        return remove_left(folders)
+
+    monkeypatch.setattr(run_folders, "remove_left", blocked)
     yield held
     held.release.set()

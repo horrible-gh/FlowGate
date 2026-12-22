@@ -6,7 +6,8 @@ import pytest
 
 from testkit import seed
 from testkit.fakes.boot import (  # noqa: F401  (fixtures)
-    client_dist, empty_client_dist, held_scratch_sweep, missing_client_dist, report_queue, startup_env_file)
+    client_dist, empty_client_dist, held_run_folder_cleanup, held_scratch_sweep, missing_client_dist, report_queue,
+    startup_env_file)
 
 
 @pytest.fixture

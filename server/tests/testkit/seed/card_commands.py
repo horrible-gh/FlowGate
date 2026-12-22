@@ -30,6 +30,7 @@ SCRIPTS = {
     "hold.py": HOLD,
     "write.py": "from pathlib import Path\nPath('written.txt').write_text('hello\\n')\n",
     "secret.py": "print('deploy token=abc123secret done')\n",
+    "long.py": "print('first line')\nprint('x' * 5000)\nprint('last line')\n",
     "argv.py": "import sys\nprint(sys.argv[1:])\n",
 }
 

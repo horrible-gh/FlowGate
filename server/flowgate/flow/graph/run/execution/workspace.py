@@ -62,7 +62,6 @@ from flowgate.flow.graph.ports import card_document_ports as document_write_port
 import json
 import logging
 import os
-import tempfile
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
