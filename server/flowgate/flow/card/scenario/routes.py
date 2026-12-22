@@ -248,7 +248,7 @@ def get_case(case_id: str, request: Request):
     def call():
         case, scenario, doc = _of_case(case_id)
         _actor(_auth(request), doc, need=_VIEW, permission=_READ, card=_reader)
-        state = service.case_states(scenario, [case])[case_id] if case["state"] == "active" else None
+        state = service.window_states(scenario, [case])[case_id] if case["state"] == "active" else None
         return {"ok": True, "case": case, "current": state}
     return _answer(call)
 
