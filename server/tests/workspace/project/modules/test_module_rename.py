@@ -165,3 +165,13 @@ def test_rename_whose_git_worktree_move_fails_is_rolled_back_completely(client, 
     assert not storage_folder(storage_root, project, NEW).exists()
     assert (storage_folder(storage_root, project, OLD) / group_number(flow) / "0001-R_requirement.md").is_file()
     assert OLD in module_names(client, project) and NEW not in module_names(client, project)
+
+
+def test_rename_leaves_the_version_of_the_database_alone(client, admin_user, project, storage_root, store):
+    flow, _document = flow_with_a_document(project, admin_user, storage_root)
+    store._execute("DROP TABLE IF EXISTS alembic_version")
+    store._execute("CREATE TABLE alembic_version AS SELECT group_id AS version_num FROM groups")
+
+    assert rename(client, project).status_code == 200
+
+    assert store._fetch_all("SELECT version_num FROM alembic_version") == [{"version_num": flow["group_id"]}]

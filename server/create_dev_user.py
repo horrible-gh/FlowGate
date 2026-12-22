@@ -135,8 +135,8 @@ def user_exists_by_username(conn, username: str) -> bool:
 def missing_rbac_seed(conn) -> list[str]:
     """Names of RBAC rows user_project_roles' foreign keys need but that are absent.
 
-    004_rbac.sql seeds them, so an empty result here means the DB was opened
-    before the migrations finished. Reporting that beats letting the INSERT
+    A new database gets them when the server prepares it, so a missing one means
+    the DB was opened before that finished. Reporting that beats letting the INSERT
     below fail with a bare `FOREIGN KEY constraint failed`, which names neither
     the missing row nor the reason it is missing.
     """
@@ -152,7 +152,7 @@ def missing_rbac_seed(conn) -> list[str]:
             )) is None:
                 missing.append(f"roles.{role_id}")
     except Exception as exc:
-        # Table itself absent — migrations are even further behind. Each driver
+        # Table itself absent — the DB was not prepared at all. Each driver
         # raises its own error class here (sqlite3.OperationalError,
         # pymysql.err.ProgrammingError, psycopg2.errors.UndefinedTable), so this
         # catches broadly on purpose; the message is reported verbatim.
@@ -337,10 +337,8 @@ def main() -> None:
 
     missing = missing_rbac_seed(conn)
     if missing:
-        migrations_dir = f"sql/migrations/{dbb.migrations_dirname(DB_TYPE)}"
-        print(f"\n[!] DB is not fully migrated — missing: {', '.join(missing)}")
-        print(f"    These rows are seeded by {migrations_dir}/004_rbac.sql, which the")
-        print("    server applies on boot. Start the server, wait for migrations to finish")
+        print(f"\n[!] DB is not ready — missing: {', '.join(missing)}")
+        print("    Start the server and let it finish preparing the DB")
         print("    (python server/check_db_ready.py --wait 300), then re-run this command.")
         conn.close()
         sys.exit(1)
