@@ -7,6 +7,7 @@ import type {
   CommandDecision,
   CommandRejectedBy,
   CommandRequestActivity,
+  CommandRunActivity,
   CommandStatus,
   ConversationActivity,
   ConversationAttachmentConflict,
@@ -107,6 +108,27 @@ export function toCommand(raw: RawCommand): CommandRequestActivity {
     stderrTruncated: Boolean(raw.stderr_truncated),
     anchor: toAnchor(raw),
   }
+}
+
+/** `GET /chat-activity` `command_runs` -> one count per run (none when an older server sends no key). */
+export function toCommandRuns(value: unknown): CommandRunActivity[] {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const row = rec(raw)
+    const runId = txt(row.run_id)
+    const total = nonNegative(row.total)
+    if (!runId || !total) return []
+    const sent = rec(row.counts)
+    const counts: CommandRunActivity['counts'] = {}
+    for (const status of COMMAND_STATUSES) {
+      const count = nonNegative(sent[status])
+      if (count) counts[status] = count
+    }
+    return [{ kind: 'command_run' as const, id: `command_run:${runId}`, runId, createdAt: txt(row.created_at), total, counts, anchor: toAnchor(row as RawAnchor) }]
+  })
+}
+
+function toCommands(value: RawCommand[] | null | undefined): CommandRequestActivity[] {
+  return (value ?? []).filter((c) => c && typeof c.request_id === 'string').map(toCommand)
 }
 
 export function toRunChange(raw: RawRunChange): WorkChangeActivity {
@@ -304,20 +326,32 @@ export function toEvidenceDeleteActivity(group: ConversationEvidenceDeleteGroup)
   }
 }
 
-/** Commands, run changes, attachment requests and evidence delete requests of one CH, each with its server anchor (reconciled server-side). */
+/**
+ * Command counts per run, commands, run changes, attachment requests and evidence delete requests of one CH, each with its
+ * server anchor (reconciled server-side). The counts come first: they name every run, the oldest first.
+ */
 export async function fetchActivities(chatId: string): Promise<ConversationActivity[]> {
   const data = await call(
     () =>
-      getRequest<{ commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; evidence_deletes?: unknown; errors?: unknown }>(
+      getRequest<{ command_runs?: unknown; commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; evidence_deletes?: unknown; errors?: unknown }>(
         `${API}/chat-activity/${encodeURIComponent(chatId)}`,
       ),
   )
-  const commands = (data?.commands ?? []).filter((c) => c && typeof c.request_id === 'string').map(toCommand)
+  const commandRuns = toCommandRuns(data?.command_runs)
+  const commands = toCommands(data?.commands)
   const changes = (data?.changes ?? []).filter((c) => c && typeof c.run_id === 'string').map(toRunChange)
   const attachments = toAttachmentGroups(data?.attachments).map(toAttachmentActivity)
   const evidenceDeletes = toEvidenceDeleteGroups(data?.evidence_deletes).map(toEvidenceDeleteActivity)
   const errors = toChatErrorRecords(data?.errors).map((record) => chatErrorActivity(chatId, record))
-  return [...commands, ...changes, ...attachments, ...evidenceDeletes, ...errors]
+  return [...commandRuns, ...commands, ...changes, ...attachments, ...evidenceDeletes, ...errors]
+}
+
+/** The commands of one AI run of the chat, the oldest first, also the ones the activity read leaves out. */
+export async function fetchRunCommands(chatId: string, runId: string): Promise<CommandRequestActivity[]> {
+  const data = await call(
+    () => getRequest<{ commands?: RawCommand[] | null }>(`${API}/chat-activity/${encodeURIComponent(chatId)}`, { run_id: runId }),
+  )
+  return toCommands(data?.commands)
 }
 
 /** B: the user's recorded chat errors of the activity read (an older server sends none). */

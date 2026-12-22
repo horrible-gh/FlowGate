@@ -80,7 +80,7 @@ def write_instruction(flow: dict, node_key: str, body: str = "Build the report p
 
 def command_request(chat: dict, user: dict, *, status: str = "pending_approval", ai_run_id: str | None = None,
                     program: str = "python", args=("ok.py",), cwd: str = ".", timeout_seconds: int = 30,
-                    error_code: str | None = None) -> dict:
+                    error_code: str | None = None, run_start_seq: int | None = None) -> dict:
     """A stored chat command request of ``user`` in ``chat`` (no live run behind it), returned as stored."""
     from flowgate.interaction.chat.session import repository
 
@@ -90,7 +90,7 @@ def command_request(chat: dict, user: dict, *, status: str = "pending_approval",
         doc_id=chat["doc_id"], project_id=chat["project_id"], group_id=chat["group_id"], token_id=None,
         issued_to=user["user_id"], provider_name=None, program=program, args=list(args), cwd_relative=cwd,
         timeout_seconds=timeout_seconds, category="test_build", policy="user_approval", status=status,
-        decision_source=None, error_code=error_code)
+        decision_source=None, error_code=error_code, run_start_seq=run_start_seq)
 
 
 def run_change(chat: dict, *, run_id: str | None = None, files: list[dict] | None = None) -> dict:

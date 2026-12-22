@@ -47,8 +47,10 @@ export interface ConversationSource {
 
   /** True when this source can list activities and take command decisions. */
   readonly supportsActivities: boolean
-  /** Every command request and run change of the chat — the full server list, not a delta. */
+  /** The command requests, their counts per run and the run changes of the chat — the full server list, not a delta. */
   listActivities(chatId: string): Promise<ConversationActivity[]>
+  /** The commands of one AI run, oldest first, also the ones `listActivities` leaves out. Optional. */
+  listRunCommands?(chatId: string, runId: string): Promise<CommandRequestActivity[]>
   decideCommand(chatId: string, commandId: string, decision: CommandDecision): Promise<CommandRequestActivity>
   /** Stored run start / run end content of one path of a run change. */
   fetchRunFileDiff(chatId: string, runId: string, path: string): Promise<RunFileDiff>
@@ -102,6 +104,7 @@ export function createHttpConversationSource(): ConversationSource {
     markRead: api.markRead,
     supportsActivities: true,
     listActivities: api.fetchActivities,
+    listRunCommands: api.fetchRunCommands,
     decideCommand: api.decideCommand,
     fetchRunFileDiff: api.fetchRunFileDiff,
     listProviders: api.fetchProviders,

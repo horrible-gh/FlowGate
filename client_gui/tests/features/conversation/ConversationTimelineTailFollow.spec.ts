@@ -4,8 +4,8 @@ import { elementSize } from '@testkit/browser/elementSize'
 import { mountApp } from '@testkit/mount/mountApp'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
-import type { TimelineItem } from '@/features/conversation/timeline'
-import type { ConversationTurn } from '@/features/conversation/types'
+import { buildTimeline, type TimelineItem } from '@/features/conversation/timeline'
+import type { CommandRequestActivity, ConversationTurn } from '@/features/conversation/types'
 
 // The log keeps following the newest message while its body is updated in place, and leaves a reader in history alone.
 const turn = (seq: number, body: string): ConversationTurn => ({
@@ -30,6 +30,32 @@ async function mountTimeline() {
   expect(el.scrollTop).toBe(1000)
   return { wrapper, el, clock, grow: (height: number) => elementSize(el, { height: 200, scrollHeight: height }) }
 }
+
+const command = (id: string, state: CommandRequestActivity['state']): CommandRequestActivity => ({
+  kind: 'command', id, runId: 'run-1', createdAt: null, command: `npm ${id}`, state, anchor: { seq: 2, position: 'after', state: 'run_start' },
+})
+const withCommands = (...commands: CommandRequestActivity[]) => buildTimeline([turn(1, 'q'), turn(2, '| a |')], commands, [])
+
+describe('ConversationTimeline tail follow on a command line counting in place', () => {
+  // One more command, then a command waiting for approval: the line changes in place and its approval box opens.
+  const steps = [withCommands(command('k1', 'succeeded'), command('k2', 'running')), withCommands(command('k1', 'succeeded'), command('k2', 'failed'), command('k3', 'pending_approval'))]
+
+  it.each([[800, 1600], [100, 100]])('a reader at %i of 1000 is at %i after the changes', async (from, to) => {
+    const { wrapper, el, clock, grow } = await mountTimeline()
+    await wrapper.setProps({ items: withCommands(command('k1', 'running')) })
+    await clock.advance(32)
+    el.scrollTop = from
+    await wrapper.get('[data-test="conv-log"]').trigger('scroll')
+    grow(1600)
+    for (const items of steps) {
+      await wrapper.setProps({ items })
+      await settle()
+      await clock.advance(32)
+      expect(wrapper.findAll('[data-test="tl-commands"]')).toHaveLength(1)
+      expect(el.scrollTop).toBe(to)
+    }
+  })
+})
 
 describe('ConversationTimeline tail follow on an in-place body update', () => {
   it('keeps a reader at the bottom with the newest message as its body grows', async () => {
