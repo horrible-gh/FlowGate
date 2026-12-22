@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
@@ -62,14 +63,19 @@ def _check_commands(doc: dict, spec: dict) -> list[dict]:
         admission.classify_gate_commands(doc["project_id"], spec["gate"]["commands"]))
 
 
-def _queued_command(cmd: str, root: Path, timeout: int, attempt_id: str) -> tuple[bool, int | None, str]:
+def _queued_command(cmd: str, root: Path, timeout: int, attempt_id: str, doc: dict) -> tuple[bool, int | None, str]:
     """``(timed out, exit code, combined output)`` of one gate command, as ``run_command`` gave it.
-    registered on the command queue (Self-check line) and waited for."""
+    registered on the command queue (Self-check line) and waited for. Its temp folder is a run folder of
+    ``doc``'s Flow, removed when it ends."""
     from flowgate.infra.process import command_limits, command_queue, command_requests
     argv, cwd = command_requests.shell_request(cmd, root)
-    result = command_requests.outcome(command_queue.run(
-        command_limits.SELFCHECK, argv, cwd, env_ref="child", timeout_seconds=timeout,
-        source_ref=f"tr2:{attempt_id}"))
+    tmp = run_folders.make(doc["project_id"], doc["group_id"], "tr2", attempt_id)
+    try:
+        result = command_requests.outcome(command_queue.run(
+            command_limits.SELFCHECK, argv, cwd, env_ref=command_requests.env_ref("child", tmp=str(tmp)),
+            timeout_seconds=timeout, source_ref=f"tr2:{attempt_id}"))
+    finally:
+        run_folders.remove(tmp)
     output = result.stdout_tail + result.stderr_tail
     if result.refusal is not None:
         output = command_requests.refusal_text(result.refusal)
@@ -78,7 +84,7 @@ def _queued_command(cmd: str, root: Path, timeout: int, attempt_id: str) -> tupl
     return result.timed_out, None if result.timed_out or result.unfinished else result.exit_code, output
 
 
-def _run_validation(root: Path, commands: list[dict], attempt_id: str) -> dict:
+def _run_validation(root: Path, commands: list[dict], attempt_id: str, doc: dict) -> dict:
     if not commands:
         return {"status": "skipped_no_commands", "commands": []}
     deadline = time.monotonic() + GATE_TIMEOUT_SEC
@@ -99,7 +105,7 @@ def _run_validation(root: Path, commands: list[dict], attempt_id: str) -> dict:
         start = time.monotonic()
         try:
             timed_out, exit_code, output = _queued_command(
-                item["command"], root, max(1, min(COMMAND_TIMEOUT_SEC, int(remaining))), attempt_id)
+                item["command"], root, max(1, min(COMMAND_TIMEOUT_SEC, int(remaining))), attempt_id, doc)
         except Exception as exc:
             timed_out, exit_code, output = False, None, str(exc)
         finally:
@@ -424,7 +430,7 @@ def approve(*, doc_id: str, actor_user_id: str, user_permissions: set[str],
             mutated = True
             applied = adapter.apply_all(spec, locked.root, _backup_root(doc), bundle)
             db_attempts.update(attempt_id, phase="validation", apply_json=applied)
-            validation = _run_validation(locked.root, commands, attempt_id)
+            validation = _run_validation(locked.root, commands, attempt_id, doc)
             db_attempts.update(attempt_id, validation_json=validation)
             if validation["status"] == "failed":
                 _raise("tr2_validation_failed", "gate", reason=validation.get("reason"))

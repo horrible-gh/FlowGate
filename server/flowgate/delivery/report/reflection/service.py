@@ -15,11 +15,11 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import tempfile
 import zipfile
 from pathlib import Path
 from typing import Iterator, Optional
 
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.report.reflection import record, store
 
 _log = logging.getLogger(__name__)
@@ -303,12 +303,25 @@ def _zip_name(raw: bytes) -> str:
 def card_zip(group_id: str, node_key: str):
     """Every recorded file of the card: ``<n>_<commit>_<kind>/before|after/<path>`` + ``manifest.json``.
 
-    Returns a rewound binary file (spooled to disk past 16 MiB; contents copied in chunks). Each file's ZIP
+    Returns a rewound binary file (spooled to a run folder of the Flow past 16 MiB, removed when it is closed;
+    contents copied in chunks). Each file's ZIP
     entries are unique: a name already taken (two paths with the same display form) gets ``~<file_id>``; the
     manifest maps every ``file_id`` / ``path_b64`` to its entries."""
+    from flowgate.delivery.gate.merge import review as git_service
     state = _card_state(group_id, node_key)
+    root = run_folders.tmp_root(git_service._project_of_group(group_id), group_id)
+    spool = run_folders.Spool(root, "zip", _ZIP_SPOOL_BYTES)
+    try:
+        _write_zip(spool, group_id, node_key, state)
+        spool.seek(0)
+        return spool
+    except BaseException:
+        spool.close()
+        raise
+
+
+def _write_zip(spool, group_id: str, node_key: str, state: dict) -> None:
     commits = state["commits"]
-    spool = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_BYTES)
     manifest_commits = []
     used: set[str] = set()
     with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
@@ -339,8 +352,6 @@ def card_zip(group_id: str, node_key: str):
         archive.writestr("manifest.json", json.dumps(
             {"flow_id": group_id, "node_key": node_key, "summary": _summary(commits, state["available"]),
              "commits": manifest_commits}, ensure_ascii=False, indent=2))
-    spool.seek(0)
-    return spool
 
 
 def file_detail_name(row: dict) -> str:

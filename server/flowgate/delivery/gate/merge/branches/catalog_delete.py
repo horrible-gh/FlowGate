@@ -85,7 +85,7 @@ def _delete_guard(
         return "branch_is_default_merge_target", {}
     # a group's durable work base is re-read for the
     # whole group lifecycle (provisioning, retry, reprovision, reopen); deleting it
-    # would strand that group, so it is protected until the group is terminal.
+    # would strand that group, so it is protected until the group is discarded or deleted.
     from flowgate.infra.git.base.group_work import groups_pinning_work_base
     pinning = groups_pinning_work_base(project_id, name)
     if pinning:

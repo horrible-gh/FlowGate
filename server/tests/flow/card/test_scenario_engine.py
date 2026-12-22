@@ -144,6 +144,18 @@ def test_a_running_code_case_shows_its_engine_phase_and_a_lost_job_counts_as_a_c
     assert state["engine"] is None and _change_seq(scenario) == seq + 1
 
 
+def test_a_run_the_engine_could_not_prepare_keeps_the_cause(scenario, actor, scenario_engine):
+    ran = scenario_engine(refusal="basis_capture_failed:build_timeout")
+    code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")
+    runs = service.start_runs(scenario, [code["case_id"]], actor)
+
+    job = _run_job(runs)
+
+    run = scenario_store.get_run(runs[0]["exec_id"])
+    assert (run["state"], run["broken_reason"]) == ("broken", "basis_capture_failed: build_timeout")
+    assert (job["error"], ran) == ("basis_capture_failed", [])
+
+
 def test_a_result_after_a_definition_change_ends_the_run_and_counts_as_a_change(scenario, actor):
     manual, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
     run, = service.start_runs(scenario, [manual["case_id"]], actor)

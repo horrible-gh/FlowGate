@@ -32,9 +32,10 @@ from flowgate.workspace.document.core.v1_routes_reads import (  # noqa: F401
     get_document_relations, get_document_section,
 )
 from flowgate.workspace.document.core.v1_routes_reads import router as _reads_router
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 import LogAssist.log as logger
 
-router = APIRouter(prefix="/api/v1", tags=["OutboundDocument"])
+router = APIRouter(prefix="/api/v1", tags=["OutboundDocument"], route_class=FlowUploadRoute)
 
 
 # Branch-segment drift is handled by storage.paths.resolve_storage_path().
@@ -226,7 +227,20 @@ def post_document_attachment_copy(
     return JSONResponse(status_code=201, content={"ok": True, "doc_id": doc_id, **data})
 
 
+def _flow_of_run_token(request: Request) -> Optional[dict]:
+    from flowgate.workspace.document.attachments.requests import service as attachment_requests
+    from flowgate.workspace.project.repository import groups
+
+    raw = request.headers.get("Authorization", "")
+    try:
+        requester = attachment_requests.requester_from_raw_token(raw[7:].strip() if raw.startswith("Bearer ") else "")
+    except attachment_requests.RequestError:
+        return None
+    return groups.get_by_id(requester.flow_id)
+
+
 @router.post("/attachment-requests", status_code=201)
+@of_flow(_flow_of_run_token)
 async def post_attachment_upload_request(request: Request):
     """AI attachment upload request -- the HTTP transport for CLI
     providers and remote Agents. multipart/form-data: ``file`` (the bytes the AI produced in

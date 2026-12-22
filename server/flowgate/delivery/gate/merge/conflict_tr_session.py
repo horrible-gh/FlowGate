@@ -33,7 +33,7 @@ from flowgate.delivery.gate.merge.conflict_state import (
 _log = logging.getLogger("flowgate.delivery.gate.merge.conflict")
 
 
-def separate_eol_conflicts(root: Path, paths: list[str]) -> dict:
+def separate_eol_conflicts(root: Path, paths: list[str], session: Optional[dict]) -> dict:
     """Take line-ending noise out of an in-flight merge's conflicts.
 
     For each unmerged path whose stages differ in CRLF/LF, merge again on LF-normalised
@@ -54,7 +54,7 @@ def separate_eol_conflicts(root: Path, paths: list[str]) -> dict:
             target = resolve_in_root(root, path)
             if target is None:
                 continue
-            result = _eol_normalized_merge(root, path)
+            result = _eol_normalized_merge(root, path, session)
             if result is None:
                 continue
             conflicts, merged = result
@@ -88,7 +88,7 @@ def apply_eol_separation(merge_id: int, root: Path) -> dict:
         paths = [row["path"] for row in _gs.db_git.session_files(merge_id)]
         # read before separation stages the EOL-only files.
         kinds = _conflict_kinds(root, paths)
-        outcome = separate_eol_conflicts(root, paths)
+        outcome = separate_eol_conflicts(root, paths, _gs.db_git.get_session(merge_id))
         for path in outcome["eol_only"]:
             _gs.db_git.mark_file_resolved(merge_id, path)
         session = _gs.db_git.get_session(merge_id)

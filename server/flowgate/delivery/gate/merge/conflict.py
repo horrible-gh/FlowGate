@@ -24,6 +24,7 @@ from flowgate.delivery.gate.repository.git_integration import (
     session_project_id as _session_project_id,
 )
 
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.gate.merge import conflict_companions
 from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.merge.finalize import target as merge_target
@@ -124,7 +125,16 @@ def _write_resolved_file(root: Path, path: str, target: Path, content: str) -> N
     document_write_ports.write_gate("paths", [target], lambda: target.write_bytes(_encode_eol(content, _path_eol(root, path))))
 
 
-def _eol_normalized_merge(root: Path, path: str) -> Optional[tuple[int, bytes]]:
+def _merge_folder(session: Optional[dict]):
+    """A folder for one merge's input files, removed after the block: the Flow's (``run_folders``), or the host's
+    temp folder for a session of no Flow (a branch merge of the project)."""
+    group_id = (session or {}).get("group_id")
+    if group_id:
+        return run_folders.temporary(_session_project_id(session), group_id, "merge")
+    return tempfile.TemporaryDirectory(prefix="fg-merge-")
+
+
+def _eol_normalized_merge(root: Path, path: str, session: Optional[dict]) -> Optional[tuple[int, bytes]]:
     """Re-run the 3-way merge of an unmerged ``path`` with every stage's CRLF folded to LF.
 
     Returns ``(conflict_count, merged_bytes)`` — ``merged_bytes`` already in the path's
@@ -142,7 +152,7 @@ def _eol_normalized_merge(root: Path, path: str) -> Optional[tuple[int, bytes]]:
     except OSError:
         current = ""
     ours_label, base_label, theirs_label = _marker_labels(current)
-    with tempfile.TemporaryDirectory(prefix="fg-eol-merge-") as tmp:
+    with _merge_folder(session) as tmp:
         names = []
         for name, stage in zip(("ours", "base", "theirs"), stages):
             p = Path(tmp) / name
@@ -181,7 +191,7 @@ def _conflict_text(root: Path, path: str, session: Optional[dict]) -> str:
     stages = [_git_bytes(["cat-file", "blob", f":{n}:{path}"], root) for n in (2, 1, 3)]
     if any(stage is None or b"\x00" in stage for stage in stages):
         return current                      # added / deleted / binary: the file as it is, decided as a whole
-    with tempfile.TemporaryDirectory(prefix="fg-tm-view-") as tmp:
+    with _merge_folder(session) as tmp:
         names = []
         for name, stage in zip(("ours", "base", "theirs"), stages):
             p = Path(tmp) / name

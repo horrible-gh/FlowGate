@@ -311,7 +311,8 @@ def _done(case_id, basis_id="B1", required=True, execution="done"):
 
 
 ROWS = [_done("TC-001"), _done("TC-002", execution="skipped"), _done("TC-003", required=False), _done("TC-004", None, execution="not_run")]
-UNCONFIRMED = [("TC-001", test_cycle.BASIS_UNCONFIRMED), ("TC-002", test_cycle.BASIS_UNCONFIRMED), ("TC-004", None)]
+UNCONFIRMED = [("TC-001", test_cycle.BASIS_UNCONFIRMED), ("TC-002", test_cycle.BASIS_UNCONFIRMED),
+               ("TC-003", test_cycle.BASIS_UNCONFIRMED), ("TC-004", None)]     # the stored flag leaves no case out
 
 
 @pytest.mark.parametrize("meta, judged, raised", [

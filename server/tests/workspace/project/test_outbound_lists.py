@@ -2,10 +2,23 @@
 import pytest
 
 from testkit import seed
+from testkit.seed import delivery_gate, flow_workflow, workspace_document_requests
 
 
 def project_ids(response):
     return [item["project_id"] for item in response.json()["items"]]
+
+
+def listed_state(client, flow):
+    """``(archived, final_approved, discarded)`` of ``flow``, the same in the offset and in the cursor listing."""
+    states = []
+    for params in ({"offset": 0}, {"before": flow["group_id"]}):
+        response = client.get(f"/api/v1/list/projects/{flow['project_id']}/groups", params=params)
+        item = next(item for item in response.json()["items"] if item["group_id"] == flow["group_id"])
+        assert "status" not in item
+        states.append((item["archived"], item["final_approved"], item["discarded"]))
+    assert states[0] == states[1]
+    return states[0]
 
 
 def test_every_list_route_refuses_a_caller_without_credentials(api_client, flow):
@@ -106,6 +119,81 @@ def test_list_groups_of_a_project_pages_by_cursor_newest_first(client, project):
     assert response.status_code == 200
     assert [item["group_id"] for item in response.json()["items"]] == [newer["group_id"], older["group_id"]]
     assert response.json()["count"] == 2 and response.json()["before"] == newer["group_id"]
+
+
+def test_list_groups_shows_a_flow_as_archived_until_it_is_restored(client, flow):
+    from flowgate.workspace.project.repository import groups
+
+    before = listed_state(client, flow)
+    groups.set_archive(flow["group_id"], True, "seed")
+    archived = listed_state(client, flow)
+    groups.set_archive(flow["group_id"], False, "seed")
+
+    assert [before, archived, listed_state(client, flow)] == [
+        (False, False, False), (True, False, False), (False, False, False)]
+
+
+@pytest.mark.parametrize("stored_module, archived_module", [("core", "core"), ("", "none")])
+def test_list_groups_shows_the_flows_of_an_archived_module_as_archived(client, project, stored_module, archived_module):
+    from flowgate.workspace.project.repository import groups, module_archive
+    flow = seed.flows.create_flow(project, module=archived_module)
+    seed.flows.create_flow(project, module=archived_module)
+    other = seed.flows.create_flow(project, module="other")
+    groups.update(flow["group_id"], {"module": stored_module})
+
+    assert module_archive.set_archive(project["project_id"], archived_module, True, "seed") is None
+    archived = [listed_state(client, flow), listed_state(client, other)]
+    assert module_archive.set_archive(project["project_id"], archived_module, False, "seed") is None
+
+    assert archived == [(True, False, False), (False, False, False)]
+    assert listed_state(client, flow) == (False, False, False)
+
+
+def test_list_groups_shows_final_approval_and_discard_independently(client, admin_user, project):
+    from flowgate.workspace.project.repository import groups
+    approved, discarded, everything = [seed.flows.create_flow(project) for _ in range(3)]
+    for flow in (approved, everything):
+        delivery_gate.root_document(flow, admin_user, review_status="wf_done")
+    for flow in (discarded, everything):
+        flow_workflow.dispose(flow)
+    groups.set_archive(everything["group_id"], True, "seed")
+
+    assert listed_state(client, approved) == (False, True, False)
+    assert listed_state(client, discarded) == (False, False, True)
+    assert listed_state(client, everything) == (True, True, True)
+
+
+def test_list_groups_ignores_the_approval_of_a_root_that_is_no_longer_live(client, admin_user, project):
+    succeeded, cancelled = seed.flows.create_flow(project), seed.flows.create_flow(project)
+    old_root = delivery_gate.root_document(succeeded, admin_user, review_status="wf_done")
+    flow_workflow.succeed_root(old_root, delivery_gate.root_document(succeeded, admin_user))
+    cancelled_root = delivery_gate.root_document(cancelled, admin_user, review_status="wf_done")
+    flow_workflow.set_document_status(cancelled_root, "cancelled")
+
+    assert listed_state(client, succeeded) == (False, False, False)
+    assert listed_state(client, cancelled) == (False, False, False)
+
+
+@pytest.mark.parametrize("status", ["OPEN", "draft", ""])
+def test_list_groups_with_a_status_is_refused(client, flow, status):
+    url = f"/api/v1/list/projects/{flow['project_id']}/groups"
+
+    by_offset = client.get(url, params={"status": status})
+    by_cursor = client.get(url, params={"status": status, "before": flow["group_id"]})
+
+    assert [by_offset.status_code, by_cursor.status_code] == [400, 400]
+
+
+def test_list_groups_leaves_out_deleted_flows(client, project):
+    kept, deleted = seed.flows.create_flow(project), seed.flows.create_flow(project)
+    workspace_document_requests.close_flow(deleted, "deleted")
+    url = f"/api/v1/list/projects/{project['project_id']}/groups"
+
+    by_offset = client.get(url).json()
+    by_cursor = client.get(url, params={"before": deleted["group_id"]}).json()
+
+    assert [item["group_id"] for item in by_offset["items"]] == [kept["group_id"]] and by_offset["total"] == 1
+    assert [item["group_id"] for item in by_cursor["items"]] == [kept["group_id"]] and by_cursor["count"] == 1
 
 
 def test_list_groups_with_an_unknown_cursor_is_not_found(client, project):

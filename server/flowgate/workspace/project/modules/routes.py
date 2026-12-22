@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from flowgate.workspace.conversation.repository import conversation_turns as conversation_turn_store
 from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.workspace.project.listing.flow_state import flow_states
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.ai.source.auth_outbound import (
@@ -178,7 +179,7 @@ def list_groups_for_module(
 
     Query params:
       project_id  (optional) project ID filter
-      status   (optional) group status filter (e.g. OPEN)
+      status   not supported (400)
       limit, offset
     """
     auth = verify_bearer(request)
@@ -187,6 +188,8 @@ def list_groups_for_module(
 
     if limit < 1 or limit > 200:
         return _fail(400, "limit must be between 1 and 200")
+    if status is not None:
+        return _fail(400, "status is not supported")
 
     try:
         validate_module_name(module)
@@ -206,8 +209,8 @@ def list_groups_for_module(
 
     # The outer groups row is aliased ``g`` so the visibility condition is tied to
     # the listed group's own project, in both the data and the count query.
-    base_sql = "SELECT g.* FROM groups g WHERE g.module = ?"
-    count_sql = "SELECT COUNT(*) as cnt FROM groups g WHERE g.module = ?"
+    base_sql = "SELECT g.* FROM groups g WHERE g.module = ? AND g.deleted_at IS NULL"
+    count_sql = "SELECT COUNT(*) as cnt FROM groups g WHERE g.module = ? AND g.deleted_at IS NULL"
     params: list = [module]
 
     if project_id:
@@ -223,16 +226,13 @@ def list_groups_for_module(
         base_sql += " AND g.group_id = ?"
         count_sql += " AND g.group_id = ?"
         params.append(auth.get("group_id"))
-    if status:
-        base_sql += " AND g.status = ?"
-        count_sql += " AND g.status = ?"
-        params.append(status.upper())
 
     count_row = store._fetch_one(count_sql, params)
     total = count_row["cnt"] if count_row else 0
 
     data_sql = base_sql + " ORDER BY g.group_id LIMIT ? OFFSET ?"
     rows = store._fetch_all(data_sql, params + [limit, offset])
+    states = flow_states(rows)
 
     items = [
         {
@@ -242,7 +242,7 @@ def list_groups_for_module(
             "module": r.get("module"),
             "module_title": module_title,   # new field
             "project": r.get("project_id"),
-            "status": r.get("status"),
+            **states[r["group_id"]],
             "created_at": r.get("created_at"),
         }
         for r in rows

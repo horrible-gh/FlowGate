@@ -69,7 +69,7 @@ from flowgate.delivery.verify.runs.run_steps import (  # noqa: F401
     _execute_step_command, _execute_teardown, _execute_wait_step, _execution_env, _finalize_cancelled,
     _finalize_services, _mark_step_timeout, _mark_unknown_variable, _popen_kwargs, _read_tail, _record_source_root,
     _remove_scratch, _replace_placeholders, _resolve_test_command, _run_case_command, _run_shell_command,
-    _scratch_dir, _start_service_step, _test_request,
+    _flowless_scratch_dir, _scratch_dir, _start_service_step, _test_request,
 )
 from flowgate.delivery.verify.runs.failure_origin import (  # noqa: F401
     _auto_reopen_failed_scenario, _handle_setup_stage_failure, _handle_terminal_case_failure,
@@ -555,21 +555,21 @@ def _execute_run_inner(run: dict) -> None:
 
         port = _allocate_port()
         scratch = _scratch_dir(doc, run_id)
-        scratch.mkdir(parents=True, exist_ok=True)
-        db_test_runs.set_run_port(run_id, port)
-        run = db_test_runs.get_run(run_id) or {**run, "port": port}
-
-        all_items = db_test_runs.list_cases(run_id)
-        setup_steps = [item for item in all_items if (item.get("kind") or "case") in {"setup", "service", "wait"}]
-        cases = [item for item in all_items if (item.get("kind") or "case") == "case"]
-        teardown_steps = [item for item in all_items if (item.get("kind") or "case") == "teardown"]
-        run_started = time.monotonic()
         services: list[dict] = []
-        env = _execution_env(port, scratch)
         setup_failed = False
         setup_error = None
 
         try:
+            scratch.mkdir(parents=True, exist_ok=True)
+            env = _execution_env(port, scratch)
+            db_test_runs.set_run_port(run_id, port)
+            run = db_test_runs.get_run(run_id) or {**run, "port": port}
+
+            all_items = db_test_runs.list_cases(run_id)
+            setup_steps = [item for item in all_items if (item.get("kind") or "case") in {"setup", "service", "wait"}]
+            cases = [item for item in all_items if (item.get("kind") or "case") == "case"]
+            teardown_steps = [item for item in all_items if (item.get("kind") or "case") == "teardown"]
+            run_started = time.monotonic()
             setup_failed, setup_error = _execute_setup(
                 doc, run, setup_steps, root, port, scratch, env, services, run_started, active
             )
@@ -758,7 +758,7 @@ def startup() -> None:
             if run is not None and doc is not None:
                 _settle_execution_tsr(doc, run)
                 # the disposable run copy a restart left behind.
-                _remove_scratch(_scratch_dir(doc, run["run_id"]))
+                _remove_scratch(_flowless_scratch_dir(doc, run["run_id"]))
         _resume_failure_origin_after_restart()
     except Exception:
         logger.warning("failed to recover test runs", exc_info=True)

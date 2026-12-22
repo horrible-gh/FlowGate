@@ -464,7 +464,15 @@ def case_live(doc: dict, cases: list[dict], *, memo: bool = False, source: Path 
 
 
 def case_live_states(doc: dict | None, cases: list[dict], *, memo: bool = False) -> dict:
-    """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge``."""
+    """``live_state`` of several scenario cases at once: ``{case_id: state}`` for ``judge`` and ``case_verdict``.
+    Each state holds the same ``together`` (the cases and the trees measured for them so far), so ``case_verdict``
+    measures a card attempt's tree once for all of them and not once per case."""
+    together = {"cases": cases, "lives": {}}
+    return {key: {**state, "together": together} for key, state in _group_states(doc, cases, memo=memo).items()}
+
+
+def _group_states(doc: dict | None, cases: list[dict], *, memo: bool) -> dict:
+    """``case_live_states`` on the Group worktree."""
     def every(state: dict) -> dict:
         return {case["definition"]["case_id"]: state for case in cases}
     if not doc:
@@ -515,6 +523,21 @@ def _definition_verdict(stored: dict, case: dict) -> dict:
     return _judged(VALID, [], stored)
 
 
+def _tree_live(doc: dict, case: dict, together: dict, root: Path, *, memo: bool) -> dict:
+    """The live Basis of ``case`` on ``root``, measured once for the cases of ``together``. A measurement that failed
+    is not tried again for the next of them: it raises the same."""
+    lives = together["lives"].get(str(root))
+    if lives is None:
+        try:
+            lives = case_live(doc, together["cases"], memo=memo, source=root)
+        except Exception as exc:  # noqa: BLE001 -- raised below, for this case and the next ones
+            lives = exc
+        together["lives"][str(root)] = lives
+    if isinstance(lives, Exception):
+        raise lives
+    return lives[case["definition"]["case_id"]]
+
+
 def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict, *, memo: bool = False,
                  source_root=None, ended: bool = False) -> dict:
     """``judge`` of one case run's Basis: a source change is a rerun only while the card runs and only for the
@@ -531,7 +554,7 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     own tree makes the run stale (``source_changed``) and a change of the Group alone never does. An attempt the hook
     finds ended meanwhile (it gives the commit it left) is judged as ended. A lost attempt binding or a tree that
     cannot be measured fails closed (unverifiable). A run made in no card attempt is judged against the Group worktree
-    (``state``)."""
+    (``state``, of ``case_live_states``: the cases judged together share one measurement of a tree)."""
     binding = (stored or {}).get("binding") or {}
     if stored and ended:
         return _definition_verdict(stored, case)
@@ -546,7 +569,7 @@ def case_verdict(doc: dict | None, stored: dict | None, case: dict, state: dict,
     if isinstance(root, source_fingerprint.CommitTree):   # the attempt ended since the caller read its record
         return _definition_verdict(stored, case)
     try:
-        live = case_live(doc, [case], memo=memo, source=root)[case["definition"]["case_id"]]
+        live = _tree_live(doc, case, state.get("together") or {"cases": [case], "lives": {}}, root, memo=memo)
         return judge(stored, {"live": live, "state": None, "reasons": [], "no_worktree": False})
     except SourceNotMeasured:
         return judge(stored, {"live": None, "state": UNCHECKED, "reasons": [REASON_NOT_MEASURED],

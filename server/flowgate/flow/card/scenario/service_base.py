@@ -35,7 +35,7 @@ BASIS_UNAVAILABLE = "basis_unavailable"
 # a code case run that ended without its output file, and the run of an engine job that ended without it
 OUTPUT_EVIDENCE_MISSING, ENGINE_JOB_LOST, DEFINITION_CHANGED = (
     "output_evidence_missing", "engine_job_lost", "definition_changed")
-DISPLAY_FIELDS = ("title", "category", "order_no", "required")
+DISPLAY_FIELDS = ("title", "category", "order_no")
 EXEC_KIND = "scenario_execution"          # ``test_runs.result_meta.run_kind`` of a code case engine job
 GUIDE = "케이스·실행·검수는 시나리오 API로 관리합니다 (scenario_id: {scenario_id}).\n"
 
@@ -369,8 +369,8 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
         reviews = store.list_reviews(case["case_id"])
         review = current_review(case, run, reviews)
         state = {"case_id": case["case_id"], "definition_version": case["definition_version"],
-                 "required": bool(case.get("required")), "run_state": None, "rerun_reason": None,
-                 "outcome": None, "basis_state": None, "exec_id": run["exec_id"] if run else None,
+                 "run_state": None, "rerun_reason": None, "outcome": None, "basis_state": None,
+                 "exec_id": run["exec_id"] if run else None,
                  "review_result": None, "review": review, "previous_review": None, "engine": None}
         if run is None:
             older = [row for row in store.list_runs(case["case_id"]) if row["state"] != "cancelled"]
@@ -442,9 +442,9 @@ def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, mea
 
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
-    """The required active cases a self-check sends back: not done / skipped under the current definition and
-    the current source (3.2)."""
-    cases = [case for case in store.list_cases(scenario["scenario_id"]) if case.get("required")]
+    """The active cases a self-check sends back: not done / skipped under the current definition and the current
+    source (3.2). Every case counts the same: the stored ``required`` flag of an older case is never read here."""
+    cases = store.list_cases(scenario["scenario_id"])
     states = case_states(scenario, cases, measure=measure)
     return [{"case_id": case["case_id"], "case_label": case["case_label"], **{
         key: states[case["case_id"]][key] for key in ("run_state", "rerun_reason", "exec_id")}}
