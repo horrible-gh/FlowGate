@@ -257,7 +257,7 @@ import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRe
 import { useI18n } from 'vue-i18n'
 import DesignerTaskbar from './DesignerTaskbar.vue'
 import type { TaskbarPin } from './taskbarIcons'
-import { useProjectStore } from '@/features/project'
+import { useProjectStore, useProjectTreeCommands } from '@/features/project'
 import ToastHost from '../../../components/ui/ToastHost.vue'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.vue'
 import { copyToClipboard } from '@/core/interaction/clipboard'
@@ -268,7 +268,7 @@ import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue
 import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
 import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import DesignerContextMenu from '../contextMenu/DesignerContextMenu.vue'
-import { useDesignerContextMenu, type DesignerMenuServerDeps, type MenuActionResult } from '../contextMenu/attach/designerMenuConnector'
+import { useDesignerContextMenu, type DesignerMenuServerDeps } from '../contextMenu/attach/designerMenuConnector'
 import type { ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
 import {
   DESIGNER_ARRANGE_GROUPS,
@@ -527,7 +527,7 @@ const {
   recent, explorerRequest, explorerRootRefresh, refreshExplorerRoot, refreshExplorerFor, requestExplorer, explorerProject,
   flowCreateGroupId, flowCreateGroup, dialogProject, openFileDialog, onDialogProject,
   onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
-  explorerGroup, groupModuleName, followRenamedFlowTabs, renameFlowTab,
+  followRenamedFlowTabs, renameFlowTab,
 } = useDesignerFileMenu({ center, layout, projectId, activeFlowRef, explorerSelection, dialog, explorerRefreshToken })
 // a row a request selects with its Project (created a moment ago, not in a tree yet) keeps that Project.
 watch(explorerRequest, (request) => {
@@ -747,93 +747,21 @@ const {
 // the Designer context menu and what its commands run through (see the head comment).
 // its alignment · layout / alignment are this Edit menu's alignment / layout — the same commands, rule and path.
 // the 2-B server paths (see the head comment). Each answers a result; a refusal is the store's.
-async function attempt<T>(work: () => Promise<T>): Promise<MenuActionResult<T>> {
-  try {
-    return { ok: true, value: await work() }
-  } catch (error) {
-    return { ok: false, refusal: projectStore.sourceRefusal(error) }
-  }
-}
-
-/**
- * a Group's display-only archive / restore through the store (which drops the Project's cached trees); the
- * Explorer re-reads at once, other screens follow the server's group_view_refresh.
- */
-async function changeGroupArchive(pid: string, groupId: string, archived: boolean): Promise<MenuActionResult> {
-  const moduleName = groupModuleName(pid, groupId)
-  if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
-  const result = await attempt(() => projectStore.setGroupArchived(pid, moduleName, archived))
-  if (!result.ok) return result
-  refreshExplorerFor(pid)
-  return { ok: true, value: undefined }
-}
+const treeCommands = useProjectTreeCommands({
+  changed: refreshExplorerFor,
+  groupRekeyed: ({ projectId: pid, flowIds }) => followRenamedFlowTabs(pid, flowIds),
+  flowRenamed: renameFlowTab,
+  // The disposed Flow's open tab and Canvas close through the Center's own close (its pending saves included).
+  flowDisposed: (_pid, flowId) => center.closeFlow(flowId),
+})
+const { attempt } = treeCommands
 
 const menuServer: DesignerMenuServerDeps = {
-  group: (pid, groupId) => {
-    const group = explorerGroup(pid, groupId)
-    // its archive state and the server's count of all its Flows (the Delete Group window reads both).
-    return group ? {
-      name: group.name, moduleName: group.moduleName, archived: !!group.archived,
-      ...(typeof group.flowTotal === 'number' ? { flowTotal: group.flowTotal } : {}),
-    } : null
-  },
-  flow: (pid, flowId) => explorerProject(pid)?.groups.flatMap((group) => group.flows).find((flow) => flow.id === flowId)?.name ?? null,
-  renameGroup: async (pid, groupId, title, identifier) => {
-    // the cached tree, else the row id's key — a change in another Project may have dropped its cached tree.
-    const moduleName = groupModuleName(pid, groupId)
-    if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
-    const result = await attempt(() => projectStore.renameGroup(pid, moduleName, title, identifier))
-    if (result.ok) {
-      projectStore.renameRecent('group', groupId, title)
-      // an identifier change renamed the module key on the server — the Group node id
-      // (`module:{project}:{identifier}`) and each Flow id. Recent lists and open tabs follow the new ids.
-      const renamed = result.value.renamedGroups
-      if (result.value.name !== result.value.previousName) {
-        const newGroupId = groupId.endsWith(`:${result.value.previousName}`)
-          ? `${groupId.slice(0, groupId.length - result.value.previousName.length)}${result.value.name}`
-          : groupId
-        projectStore.rekeyRecents(newGroupId !== groupId ? { [groupId]: newGroupId } : {}, renamed)
-        followRenamedFlowTabs(pid, renamed)
-      }
-      refreshExplorerFor(pid)
-    }
-    return result.ok ? { ok: true, value: undefined } : result
-  },
-  archiveGroup: (pid, groupId) => changeGroupArchive(pid, groupId, true),
+  ...treeCommands,
   // Restore Group has no window: a refusal is said in a note.
   restoreGroup: async (pid, groupId) => {
-    const result = await changeGroupArchive(pid, groupId, false)
+    const result = await treeCommands.restoreGroup(pid, groupId)
     if (!result.ok) menuToast(() => t('gui.designer.archive.group_restore_failed'), 'warning')
-    return result
-  },
-  // an empty Group's delete. The Explorer re-reads at once and the Group leaves the recent list;
-  // other screens follow the server's group_view_refresh (module_deleted). A refusal stays in the window.
-  deleteGroup: async (pid, groupId) => {
-    const moduleName = groupModuleName(pid, groupId)
-    if (!moduleName) return { ok: false, refusal: { reason: 'not_found', status: null, code: null } }
-    const result = await attempt(() => projectStore.deleteGroup(pid, moduleName))
-    if (!result.ok) return result
-    projectStore.forgetRecentGroup(groupId)
-    refreshExplorerFor(pid)
-    return { ok: true, value: undefined }
-  },
-  renameFlow: async (pid, _groupId, flowId, title) => {
-    const result = await attempt(() => projectStore.renameFlow(pid, flowId, title))
-    if (result.ok) {
-      projectStore.renameRecent('flow', flowId, title)
-      renameFlowTab(pid, flowId, title)
-      refreshExplorerFor(pid)
-    }
-    return result
-  },
-  disposeFlow: async (pid, _groupId, flowId, reason) => {
-    const result = await attempt(() => projectStore.disposeFlow(pid, flowId, reason))
-    if (result.ok) {
-      projectStore.forgetRecentFlow(flowId)
-      // The disposed Flow's open tab and Canvas close through the Center's own close (its pending saves included).
-      center.closeFlow(flowId)
-      refreshExplorerFor(pid)
-    }
     return result
   },
   createEntry: async (pid, flowId, kind, parentPath, name) => {

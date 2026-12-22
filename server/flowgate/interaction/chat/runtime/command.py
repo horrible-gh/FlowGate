@@ -28,15 +28,14 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
+from flowgate.delivery.gate import run_folders
 from flowgate.infra.db import request_cache
-from flowgate.infra.storage import filesystem as storage_fs
 
 from flowgate.interaction.chat.repository import chat_command_requests as db
 from flowgate.account.identity.repository import tokens as db_tokens
@@ -555,7 +554,7 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         command = policy.ChatCommand(row["program"], tuple(row["args"]), row["cwd_relative"],
                                      int(row["timeout_seconds"]), row["category"], False)
         resolved, cwd, path_value = policy.resolve(command, root)
-        runtime = Path(tempfile.mkdtemp(prefix=f"flowgate-{request_id}-"))
+        runtime = run_folders.make(row["project_id"], row["group_id"], "chat", request_id)
         # policy.environment: the scrubbed env plus prompt-free git, built where the command starts
         env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False)
         # Last gate before the request exists: the run may have been stopped, cancelled or
@@ -643,14 +642,7 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         with _lock:
             _controls.pop(request_id, None)
         if runtime is not None:
-            try:
-                storage_fs.remove_managed_tree(runtime, Path(tempfile.gettempdir()), missing_ok=True)
-            except Exception as exc:
-                logger.warning(
-                    "scratch cleanup failed: owner=chat-command id=%s stage=runtime code=%s errno=%s winerror=%s path=%s",
-                    request_id, getattr(exc, "code", "cleanup_failed"),
-                    getattr(exc, "errno", None), getattr(exc, "winerror", None), runtime.name,
-                )
+            run_folders.remove(runtime)
         _note_progress(_live_run((final or row)["ai_run_id"]))
         _notify(final or db.get(request_id))
 

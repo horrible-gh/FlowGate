@@ -20,6 +20,7 @@ from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import service as runs_service
 from flowgate.delivery.verify.runs import spec as test_spec
 from flowgate.flow.card.scenario import service
+from flowgate.workspace.document.attachments.errors import AttachmentError
 from flowgate.workspace.document.repository import documents as db_docs
 
 PHASE_QUEUED, PHASE_PREPARING, PHASE_EXECUTING, PHASE_FINISHED = "queued", "preparing", "executing", "finished"
@@ -126,16 +127,18 @@ def _prepare(doc: dict, job: dict, cases: list[dict]) -> tuple[dict, Path, Path,
     return run_basis, root, scratch, group_ids
 
 
-def _file(run: dict, case: dict, name: str, data, kind: str, user: dict) -> Optional[dict]:
-    """One server evidence file of a run; a failed upload is no evidence (the pass rule then breaks the run)."""
+def _file(run: dict, case: dict, name: str, data, kind: str, user: dict) -> Optional[str]:
+    """One server evidence file of a run; a failed upload is no evidence (the pass rule then breaks the run). Returns
+    why the attachment store refused the file (``evidence_limit``), None when it is kept or failed otherwise."""
     try:
-        return service.store_evidence(run, filename=f"{case['case_label']}-{run['exec_id'][-8:]}-{name}",
-                                      data=data if isinstance(data, bytes) else str(data).encode("utf-8"),
-                                      kind=kind, created_by_kind="server", user=user)
-    except Exception:  # noqa: BLE001 -- the run still ends; a missing output keeps it from passing
+        service.store_evidence(run, filename=f"{case['case_label']}-{run['exec_id'][-8:]}-{name}",
+                               data=data if isinstance(data, bytes) else str(data).encode("utf-8"),
+                               kind=kind, created_by_kind="server", user=user)
+        return None
+    except Exception as exc:  # noqa: BLE001 -- the run still ends; a missing output keeps it from passing
         from flowgate.delivery.verify.runs import service as runner
         runner.logger.warning("scenario evidence upload failed for %s", run["exec_id"], exc_info=True)
-        return None
+        return (exc.details.get("reason") or exc.code) if isinstance(exc, AttachmentError) else None
 
 
 def _finish(job: dict, run: dict, case: dict, *, status: str, exit_code, duration_ms, output: str,
@@ -158,10 +161,12 @@ def _finish(job: dict, run: dict, case: dict, *, status: str, exit_code, duratio
         kept = (text + "\n").encode("utf-8") if text else b""
     # The output first, whatever the exit: it is the run's evidence (exit 0 its pass, else the failure it shows) and
     # takes the scenario's last free evidence place before the logs.
-    _file(run, case, "output.txt", kept or f"exit code: {exit_code}\n".encode("utf-8"), "output", user)
+    refused = _file(run, case, "output.txt", kept or f"exit code: {exit_code}\n".encode("utf-8"), "output", user)
     _file(run, case, "exit.txt", f"exit code: {exit_code} · duration: {duration_ms} ms\n", "log", user)
     state, outcome, reason = service.judge_code_run(run["exec_id"], exit_code=exit_code,
                                                     failed_tests=status == "FAIL")
+    if refused and reason == service.OUTPUT_EVIDENCE_MISSING:
+        reason = f"{reason}: {refused}"
     store.finish_run(run["exec_id"], state=state, outcome=outcome, broken_reason=reason, actual=actual,
                      exit_code=exit_code, duration_ms=duration_ms, output_tail=tail, **fields)
 
@@ -266,8 +271,8 @@ def execute(job: dict) -> None:
             code, _, reasons = str(exc).partition(":")
             if code.strip() not in _PREPARE_REFUSALS:
                 raise
-            # Not run at all: every run of the job is broken with the refusal, none of its cases ran.
-            _close_left(job_id, "broken", code.strip())
+            # Not run at all: every run of the job is broken with the refusal and its cause, none of its cases ran.
+            _close_left(job_id, "broken", ": ".join(part for part in (code.strip(), reasons.strip()) if part))
             with runner._get_run_lock(job_id):
                 _set_phase(job_id, PHASE_FINISHED, prepare_refused={"error": code.strip(), "reasons": reasons.strip()})
                 db_test_runs.finish_run(run_id=job_id, status="failed", error=code.strip())

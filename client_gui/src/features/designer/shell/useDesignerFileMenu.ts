@@ -18,18 +18,16 @@
 // Project / Group / Flow entries are recorded in the store when a Project is opened and when
 // this Shell opens a Group or Flow; the Group / Flow lists show the current Project's entries.
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/project'
+import { useCachedProjectTree, useProjectStore, type CreatedGroup, type FlowRef } from '@/features/project'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
 import type { DesignerCreatedFlow } from '../fileMenu/DesignerFlowCreateDialog.vue'
-import {
-  buildExplorerProject,
-  projectNodeId,
-  type ExplorerFlow,
-  type ExplorerGroup,
-  type ExplorerRootRefresh,
-  type ExplorerSelection,
-  type ExplorerStateRequest,
-  type ProjectExplorerFlowEvent,
+import type {
+  ExplorerFlow,
+  ExplorerGroup,
+  ExplorerRootRefresh,
+  ExplorerSelection,
+  ExplorerStateRequest,
+  ProjectExplorerFlowEvent,
 } from '@/features/project/explorer/projectExplorerTree'
 import type { DesignerRecentLists, DesignerRecentRequest } from '../top/designerTop'
 import type { DesignerLayoutState } from './designerLayout'
@@ -89,10 +87,7 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   // The display tree of the current Project as the Explorer derives it, from the store's cache
   // (the Explorer has read it by the time a Group / Flow can be opened). Null before that.
-  function explorerProject(pid: string) {
-    const nodes = projectStore.getCachedGroupTree(pid)
-    return nodes ? buildExplorerProject(nodes, projectNodeId(pid)) : null
-  }
+  const { explorerProject, explorerGroup } = useCachedProjectTree()
 
   // The Group's display name for the recent list. `known` is the name the caller already holds
   // (the create dialog's Group select); otherwise the cached tree, and when that cache is empty
@@ -215,14 +210,6 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     if (entry) openFlow({ projectId: pid, groupId: entry.groupId, flowId: entry.id, flowName: entry.name }, true)
   }
 
-  function explorerGroup(pid: string, groupId: string) {
-    const shown = explorerProject(pid)?.groups.find((group) => group.id === groupId)
-    if (shown) return shown
-    // an archived Group is only in the "아카이브 포함" tree the Explorer may be showing.
-    const withArchived = projectStore.getCachedGroupTree(pid, false, true)
-    return (withArchived ? buildExplorerProject(withArchived, projectNodeId(pid))?.groups.find((group) => group.id === groupId) : null) ?? null
-  }
-
   /**
    * Flows whose id changed with a Group identifier change. Each open tab closes under its old id (that id
    * no longer exists on the server) and opens under the new one with the same name, in the same order; the tab that
@@ -252,14 +239,6 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     center.renameFlow(flowId, name)
   }
 
-  /** the Group's module key — the Explorer's, else from its tree node id (`module:{project}:{key}`). */
-  function groupModuleName(pid: string, groupId: string): string | null {
-    const known = explorerGroup(pid, groupId)?.moduleName
-    if (known) return known
-    const prefix = `module:${pid}:`
-    return groupId.startsWith(prefix) && groupId.length > prefix.length ? groupId.slice(prefix.length) : null
-  }
-
   return {
     recent,
     explorerRequest,
@@ -279,8 +258,6 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     onGroupCreated,
     onFlowCreated,
     onOpenRecent,
-    explorerGroup,
-    groupModuleName,
     followRenamedFlowTabs,
     renameFlowTab,
   }

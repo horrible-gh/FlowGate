@@ -3,9 +3,11 @@ import json
 
 import pytest
 
+from flowgate.delivery.gate import run_folders
 from testkit import seed
 from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture
 from testkit.fakes.interaction_chat import live_chat  # noqa: F401 -- fixture
+from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
 from testkit.seed import delivery_gate
 from testkit.seed import workspace_document_requests as requests_seed
 
@@ -28,6 +30,17 @@ def test_a_live_chat_run_stores_a_request_and_is_not_kept_waiting(api_client, cl
     assert "Do not wait" in body["message"]
     stored = client.get(f"/api/v1/attachment-requests/{body['request_id']}").json()["request"]
     assert stored["origin"] == "chat" and stored["ai_run_id"] == chat_run.run_id and stored["note"] == "build log"
+
+
+def test_a_large_file_is_kept_in_the_work_folder_of_the_runs_flow(api_client, chat_flow, chat_run, no_default_temp,
+                                                                  made_run_folders):
+    root = run_folders.tmp_root(chat_flow["project_id"], chat_flow["group_id"])
+
+    response = send(api_client, chat_run, data=b"x" * (1024 * 1024 + 1))
+
+    assert response.status_code == 201, response.json()
+    assert [(folder.parent, folder.name.split("-")[0]) for folder in made_run_folders] == [(root, "upload")]
+    assert not made_run_folders[0].exists()
 
 
 def test_a_chat_run_may_aim_at_a_card_of_its_flow(api_client, admin_user, chat_flow, start_run):

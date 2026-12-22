@@ -57,11 +57,12 @@
               ref="moreButton"
               type="button"
               class="mconv-icon"
-              :class="{ 'is-on': menuOpen }"
+              :class="{ 'is-on': treeMenu.open.value }"
               :aria-label="t('more')"
               :title="t('more')"
               aria-haspopup="menu"
-              :aria-expanded="menuOpen"
+              :aria-expanded="treeMenu.open.value"
+              :disabled="flowGone"
               data-test="mobile-conv-more"
               @click="toggleMenu"
             >
@@ -98,13 +99,14 @@
         </ConversationPanel>
       </div>
       <MobileActionSheet
-        v-model:open="menuOpen"
-        :items="menuItems"
+        v-model:open="treeMenu.open.value"
+        :items="treeMenu.items.value"
         :anchor="moreButton"
         :title="flow.flowName"
         :meta="t('current_flow')"
-        @select="onSelect"
+        @select="treeMenu.select"
       />
+      <MobileTreeMenuHost :menu="treeMenu" />
       <MobileArchiveHost :archive="archive" />
     </template>
     <template v-else>
@@ -147,7 +149,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ToastHostAction } from '@/components/ui/ToastHost.vue'
 import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
@@ -159,12 +161,14 @@ import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vu
 import { focusAttachment } from '@/features/flowAttachments/focus'
 import { useFlowAttachmentPending } from '@/features/flowAttachments/pendingCount'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
-import { useProjectStore, type ProjectEventSubscription } from '@/features/project'
-import MobileActionSheet, { type MobileActionItem } from '../MobileActionSheet.vue'
+import { useProjectStore, type GroupTreeNode, type ProjectEventSubscription } from '@/features/project'
+import MobileActionSheet from '../MobileActionSheet.vue'
 import MobileArchiveHost from '../MobileArchiveHost.vue'
+import MobileTreeMenuHost from '../MobileTreeMenuHost.vue'
 import { MOBILE_TABLET_CHROME, useMobileContext } from '../mobileContext'
 import { useMobileArchive } from '../useMobileArchive'
 import { useMobileFlowLocks } from '../useMobileFlowLocks'
+import { useMobileTreeMenu } from '../useMobileTreeMenu'
 import { useMobileMessages } from '../mobileMessages'
 
 const props = defineProps<{ active: boolean }>()
@@ -180,7 +184,6 @@ const t = useMobileMessages('chat', {
     tools_hide: 'Git·소스 닫기',
     more: '더보기',
     current_flow: '지금 보고 있는 플로우',
-    archive_this: '이 플로우 아카이브',
     archived_bar: '아카이브된 플로우 · 보기 전용',
   },
   en: {
@@ -193,7 +196,6 @@ const t = useMobileMessages('chat', {
     tools_hide: 'Close Git · Source',
     more: 'More',
     current_flow: 'The flow you are viewing',
-    archive_this: 'Archive this flow',
     archived_bar: 'Archived flow · View only',
   },
   ja: {
@@ -206,7 +208,6 @@ const t = useMobileMessages('chat', {
     tools_hide: 'Git・ソースを閉じる',
     more: 'その他',
     current_flow: '表示中のフロー',
-    archive_this: 'このフローをアーカイブ',
     archived_bar: 'アーカイブ済みのフロー・閲覧のみ',
   },
 })
@@ -236,42 +237,55 @@ const archive = useMobileArchive({
   },
 })
 
+// The open Flow's ⋯: the same menu as its row in the tree.
 const moreButton = ref<HTMLButtonElement | null>(null)
-const menuOpen = ref(false)
+const treeMenu = useMobileTreeMenu({ archive, toastActions })
 
-const menuItems = computed<MobileActionItem[]>(() => {
-  const current = flow.value
-  if (!current) return []
-  const item = archive.flowItem(current.flowId, locks.runStatus, archivedNow.value)
-  return [item.key === 'flow.archive' ? { ...item, label: t('archive_this') } : item]
-})
+// The last full tree of each Project (the store drops its cache on every change) and each Flow such a tree has listed.
+const fullTrees = shallowReactive(new Map<string, readonly GroupTreeNode[]>())
+const listedFlows = new Set<string>()
+watch(() => (flow.value ? projectStore.getCachedGroupTree(flow.value.projectId, true, true) : undefined), (nodes) => {
+  if (!nodes || !flow.value) return
+  for (const node of nodes) if (node.kind !== 'document' && !node.discarded) listedFlows.add(node.id)
+  fullTrees.set(flow.value.projectId, nodes)
+}, { immediate: true, flush: 'sync' })
+
+/**
+ * The Flow is known to be deleted: the full tree marks it so, or listed it once and does not any more. A Flow made a
+ * moment ago, which no tree has listed yet, is not gone.
+ */
+function isGone(projectId: string, flowId: string): boolean {
+  const tree = fullTrees.get(projectId)
+  if (!tree) return false
+  const node = tree.find((entry) => entry.id === flowId)
+  return node ? !!node.discarded : listedFlows.has(flowId)
+}
+const flowGone = computed(() => !!flow.value && isGone(flow.value.projectId, flow.value.flowId))
 
 function toggleMenu(): void {
   const current = flow.value
   if (!current) return
-  if (!menuOpen.value) void archive.readFlow(current.flowId)
-  menuOpen.value = !menuOpen.value
+  if (treeMenu.open.value) {
+    treeMenu.open.value = false
+    return
+  }
+  const { projectId, moduleId, flowId, flowName } = current
+  treeMenu.show({
+    kind: 'flow',
+    projectId,
+    groupId: moduleId,
+    flowId,
+    name: flowName,
+    archived: () => archivedNow.value,
+    runStatus: () => locks.runStatus.value,
+    alive: () => flow.value?.flowId === flowId && !isGone(projectId, flowId),
+  })
 }
-
-watch(
-  () => flow.value?.flowId,
-  () => {
-    menuOpen.value = false
-  },
-)
 
 function toastActions(): ToastHostAction[] {
   if (!chrome?.visible) return [{ label: archive.text('to_project'), run: () => ctx.showHome('flows') }]
   if (chrome.listShown) return []
   return [{ label: archive.text('open_list'), run: () => { if (!chrome.listShown) chrome.toggleList() } }]
-}
-
-function onSelect(key: string): void {
-  const current = flow.value
-  if (!current) return
-  const target = { projectId: current.projectId, flowId: current.flowId, name: current.flowName }
-  if (key === 'flow.archive') void archive.archiveFlow(target, { runStatus: locks.runStatus, actions: toastActions() })
-  else if (key === 'flow.restore') void archive.restoreFlow(target)
 }
 
 function restore(): void {
@@ -381,6 +395,11 @@ const attachmentsPending = useFlowAttachmentPending(() =>
 .mconv-icon.is-on {
   background: var(--fg2-status-info-bg);
   color: var(--fg2-status-info-fg);
+}
+
+.mconv-icon:disabled {
+  cursor: default;
+  opacity: var(--fg2-control-disabled-opacity-strong);
 }
 
 .mconv-crumb-project {

@@ -35,7 +35,7 @@ BASIS_UNAVAILABLE = "basis_unavailable"
 # a code case run that ended without its output file, and the run of an engine job that ended without it
 OUTPUT_EVIDENCE_MISSING, ENGINE_JOB_LOST, DEFINITION_CHANGED = (
     "output_evidence_missing", "engine_job_lost", "definition_changed")
-DISPLAY_FIELDS = ("title", "category", "order_no", "required")
+DISPLAY_FIELDS = ("title", "category", "order_no")
 EXEC_KIND = "scenario_execution"          # ``test_runs.result_meta.run_kind`` of a code case engine job
 GUIDE = "케이스·실행·검수는 시나리오 API로 관리합니다 (scenario_id: {scenario_id}).\n"
 
@@ -349,11 +349,12 @@ def engine_progress(run: dict) -> Optional[dict]:
     return {"engine_job_id": job["run_id"], "phase": meta.get("phase"), "status": job.get("status")}
 
 
-def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> dict:
+def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, refresh: bool = False) -> dict:
     """``{case_id: state}`` of active cases (3.1). Display (``measure`` False) reuses the last source
-    measurement and says ``unchecked`` when none fits; decisions (self-check) measure the source. A run of a card
-    that ended is the exception (``run_basis_verdict``): it shows what was recorded for it, and only a change of its
-    case definition makes it a rerun -- never a source change."""
+    measurement and says ``unchecked`` when none fits, or with ``refresh`` (``window_states``) measures a source that
+    changed since once; decisions (self-check) measure the source. A run of a card that ended is the exception
+    (``run_basis_verdict``): it shows what was recorded for it, and only a change of its case definition makes it a
+    rerun -- never a source change."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
     ended = card_ended(scenario)
     for case in cases:
@@ -361,7 +362,11 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
     latest = {case["case_id"]: latest_run(case) for case in cases}
     judged_cases = [case for case in cases
                     if latest[case["case_id"]] and latest[case["case_id"]]["state"] != "running"]
-    lives = test_basis.case_live_states(doc, [spec_case(case) for case in judged_cases], memo=not measure) \
+    memo = False if measure else test_basis.MEMO_REFRESH if refresh else True
+    # The Group worktree is measured for the window only when a run is judged on it.
+    group_memo = memo if not refresh or any(
+        _judged_on_group(latest[case["case_id"]], ended) for case in judged_cases) else True
+    lives = test_basis.case_live_states(doc, [spec_case(case) for case in judged_cases], memo=group_memo) \
         if judged_cases else {}
     out = {}
     for case in cases:
@@ -369,8 +374,8 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
         reviews = store.list_reviews(case["case_id"])
         review = current_review(case, run, reviews)
         state = {"case_id": case["case_id"], "definition_version": case["definition_version"],
-                 "required": bool(case.get("required")), "run_state": None, "rerun_reason": None,
-                 "outcome": None, "basis_state": None, "exec_id": run["exec_id"] if run else None,
+                 "run_state": None, "rerun_reason": None, "outcome": None, "basis_state": None,
+                 "exec_id": run["exec_id"] if run else None,
                  "review_result": None, "review": review, "previous_review": None, "engine": None}
         if run is None:
             older = [row for row in store.list_runs(case["case_id"]) if row["state"] != "cancelled"]
@@ -385,7 +390,7 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
             state["engine"] = engine_progress(run)
             state["review_result"] = REVIEW_WAITING
         else:
-            judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], measure=measure, card_ended=ended)
+            judged = run_basis_verdict(doc, run, case, lives[case["case_id"]], memo=memo, card_ended=ended)
             state["basis_state"] = judged["state"]
             state["basis_reasons"] = judged["reasons"]
             state["outcome"] = run.get("outcome")
@@ -405,6 +410,16 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False) -> 
                 state["review_result"] = review["verdict"] if review else REVIEW_WAITING
         out[case["case_id"]] = state
     return out
+
+
+def window_states(scenario: dict, cases: list[dict]) -> dict:
+    """``case_states`` as the scenario window shows them: a source changed since its last measurement is measured
+    once, so runs made on another source show as reruns at once and come back when the source does. While a case of
+    the scenario runs the window reads every few seconds: the last measurement is reused until the run is over."""
+    every = store.list_cases(scenario["scenario_id"])
+    for case in every:
+        _reconcile(case)
+    return case_states(scenario, cases, refresh=not any(_running(case) for case in every))
 
 
 def card_ended(scenario: dict) -> bool:
@@ -427,7 +442,14 @@ def _run_ended(run: dict, card_ended: bool) -> bool:
     return card_ended
 
 
-def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, measure: bool,
+def _judged_on_group(run: dict, card_ended: bool) -> bool:
+    """Whether ``run_basis_verdict`` compares the run with the Group worktree: made in no card attempt, and its card
+    has not ended."""
+    binding = (run.get("basis_detail") or {}).get("binding") or {}
+    return not binding.get("execution_token_id") and not _run_ended(run, card_ended)
+
+
+def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, memo: bool | str,
                       card_ended: bool = False) -> dict:
     """The Basis verdict of a finished run (``basis.case_verdict``). Once the card the run belongs to ended
     (``_run_ended``: its card attempt, or the scenario's card for a run made in no attempt), the run is not compared
@@ -437,14 +459,14 @@ def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, mea
     (``graph_source_hooks.judged_source``) whatever the Group worktree holds, so only a change of the card's own
     source makes the case wait for a new run. A run made in no card attempt of a card that has not ended is judged
     against the Group worktree (``live_state``)."""
-    return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=not measure,
+    return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=memo,
                                    source_root=graph_source_hooks.judged_source, ended=_run_ended(run, card_ended))
 
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
-    """The required active cases a self-check sends back: not done / skipped under the current definition and
-    the current source (3.2)."""
-    cases = [case for case in store.list_cases(scenario["scenario_id"]) if case.get("required")]
+    """The active cases a self-check sends back: not done / skipped under the current definition and the current
+    source (3.2). Every case counts the same: the stored ``required`` flag of an older case is never read here."""
+    cases = store.list_cases(scenario["scenario_id"])
     states = case_states(scenario, cases, measure=measure)
     return [{"case_id": case["case_id"], "case_label": case["case_label"], **{
         key: states[case["case_id"]][key] for key in ("run_state", "rerun_reason", "exec_id")}}
@@ -453,7 +475,7 @@ def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
 
 def scenario_view(scenario: dict) -> dict:
     cases = store.list_cases(scenario["scenario_id"])
-    states = case_states(scenario, cases)
+    states = window_states(scenario, cases)
     approval = store.get_approval(scenario["approved_snapshot_id"]) if scenario.get("approved_snapshot_id") else None
     return {"scenario": scenario, "change_seq": scenario["change_seq"],
             "cases": [{**case, "current": states[case["case_id"]]} for case in cases],

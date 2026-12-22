@@ -2,8 +2,11 @@
 its attempt tree made without an execution (``workspace.prepare_attempt``), on a real repository and database."""
 import pytest
 
+from flowgate.ai.source import source_fingerprint
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.flow.graph.run.execution import workspace
+from testkit import git
+from testkit.seed import delivery_gate
 from testkit.seed.graph_test_cards import graph_cards  # noqa: F401 (fixture)
 
 
@@ -63,8 +66,6 @@ def test_an_attempt_that_ended_is_not_prepared_for_a_code_run(graph_cards):  # n
 
 
 def test_an_ended_attempt_is_judged_on_the_commit_it_left_and_still_never_written(graph_cards, git_remote):  # noqa: F811
-    from flowgate.ai.source import source_fingerprint
-
     base = git_project(graph_cards, git_remote)
     ts = graph_cards.attempt("ts", status="ended", input_commit=base, prepared=False)
 
@@ -74,7 +75,9 @@ def test_an_ended_attempt_is_judged_on_the_commit_it_left_and_still_never_writte
 
     judged = workspace.judged_source(ts)          # no result commit: the input it started from
     assert isinstance(judged, source_fingerprint.CommitTree) and judged.commit == base
+    assert judged.tmp_root == delivery_gate.work_folder(graph_cards.flow) / "tmp"
     assert source_fingerprint.measure_commit(judged)["source_revision"] == base   # its repository holds it
+    assert list(judged.tmp_root.iterdir()) == []  # its tree was unpacked there and is gone
 
     graph_cards.set_result(ts, "none", result_commit="feedc0de")
     assert workspace.judged_source(ts).commit == "feedc0de"
@@ -86,6 +89,46 @@ def test_only_an_ended_attempt_has_a_source_to_judge_when_asked_for_ended_ones(g
     for status in ("active", "invalidated"):
         graph_cards.attempt("ts", status=status, input_commit=None, prepared=False, attempt_id=ts)
         assert workspace.judged_source(ts, ended_only=True) is None     # its tree is neither resolved nor refused
+
+
+def test_a_token_of_a_stopped_attempt_reads_the_tree_of_the_attempt_that_carries_the_card_on(graph_cards,  # noqa: F811
+                                                                                            git_remote):
+    git_project(graph_cards, git_remote)
+    where = {"project_id": graph_cards.project_id, "group_id": graph_cards.flow_id}
+    old = graph_cards.attempt("ts", input_commit=None, prepared=False)
+    graph_cards.run_status("running")
+    workspace.prepare_attempt(old, **where)
+    token = graph_cards.attempt_token("ts", old)
+    tree = graph_source_hooks.judged_source(token)
+    assert tree == workspace.source_root(old)
+
+    graph_cards.store._execute("UPDATE graph_node_attempts SET status = 'invalidated', active_node_key = NULL "
+                               "WHERE attempt_id = ?", [old])
+    group = source_fingerprint.resolve_worktree(graph_cards.project_id, graph_cards.flow_id)
+    assert graph_source_hooks.judged_source(token) == group                       # stopped, not started again
+    assert graph_source_hooks.judged_source(token, ended_only=True) is None
+
+    heir = graph_cards.attempt("ts", input_commit=None, prepared=False, attempt_id="att_again")
+    assert graph_source_hooks.judged_source(token) == group                       # started again, no tree yet
+    workspace.prepare_attempt(heir, **where)
+
+    assert graph_source_hooks.judged_source(token) == workspace.source_root(heir) != tree
+
+
+def test_a_token_of_a_stopped_attempt_on_a_line_reads_the_worktree_of_its_line(graph_cards, git_remote):  # noqa: F811
+    from flowgate.flow.graph.run.execution import lines
+
+    base = git_project(graph_cards, git_remote)
+    group = source_fingerprint.resolve_worktree(graph_cards.project_id, graph_cards.flow_id)
+    branch = lines.branch_of(lines.flow_branch(graph_cards.flow_id), 2)
+    old = graph_cards.attempt("ts", status="invalidated", input_commit=base, line={"line_no": 2, "line_branch": branch})
+    token = graph_cards.attempt_token("ts", old)
+    assert graph_source_hooks.judged_source(token) == group                       # no worktree of the line stands
+
+    git.run(["branch", branch, base], group)
+    root = lines.attach(group, lines.line_root(graph_cards.project_id, branch), branch)
+
+    assert graph_source_hooks.judged_source(token) == root.resolve() != group
 
 
 def test_an_ended_attempt_with_no_commit_has_no_source_to_judge(graph_cards):  # noqa: F811

@@ -1,11 +1,12 @@
 // The command card's detail windows: `commands` (the list is added to and edited here, never in the Inspector line)
-// and `runs` (the run records). One window of each kind per card; drawn by CommandCardWindows, the Frame's windows
-// host, so a selection change never closes them.
+// `runs` (the run records) and `result` (one command of a run: the whole command line and its output). One window of each
+// kind per card, so another command replaces what the `result` window shows; drawn by CommandCardWindows, the Frame's
+// windows host, so a selection change never closes them.
 import { reactive } from 'vue'
 import { commandDraftOf, type CommandCardFailure, type CommandDraft, type CommandFacts } from './commandCardModel'
 import { sameCommandCard, type CommandCardRef } from './useCommandCard'
 
-export type CommandCardWindowKind = 'commands' | 'runs'
+export type CommandCardWindowKind = 'commands' | 'runs' | 'result'
 
 export interface CommandCardWindow {
   readonly id: string
@@ -20,9 +21,11 @@ export interface CommandCardWindow {
   failure: CommandCardFailure | null
   /** commands: [저장] was pressed, so a line's problem is named. */
   checked: boolean
-  /** runs: the run shown (null: the newest) and the results whose output is unfolded. */
+  /** runs: the run shown (null: the newest); result: the run its command belongs to. */
   runId: string | null
-  unfolded: number[]
+  /** result: the 1-based command shown. */
+  resultIndex: number | null
+  minimized: boolean
   readonly x: number
   readonly y: number
 }
@@ -51,10 +54,20 @@ export function openCommandCardWindow(card: CommandCardRef, kind: CommandCardWin
     failure: null,
     checked: false,
     runId: null,
-    unfolded: [],
+    resultIndex: null,
+    minimized: false,
     ...placed(),
   })
   return commandCardWindows[commandCardWindows.length - 1]
+}
+
+/** Shows one command of a run in the card's `result` window (opened, or restored when it is minimized). */
+export function openCommandResultWindow(card: CommandCardRef, runId: string, index: number): CommandCardWindow {
+  const win = openCommandCardWindow(card, 'result')
+  win.runId = runId
+  win.resultIndex = index
+  win.minimized = false
+  return win
 }
 
 /** The form starts again from the stored list. */

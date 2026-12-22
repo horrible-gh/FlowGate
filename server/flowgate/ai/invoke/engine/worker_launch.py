@@ -94,7 +94,7 @@ def _prepare_chat_start_tree(run: dict) -> None:
             chat_run_hooks.chat_run_prepare(run)
         else:
             run["source_start_tree"] = admission._chat_start_tree(
-                run.get("action_scope"), run.get("source_root"))
+                run.get("action_scope"), run.get("source_root"), run.get("project_id"), run.get("group_id"))
     except Exception:
         logger.warning("ai-invoke %s: chat start-tree snapshot failed (run continues)",
                        run.get("run_id"), exc_info=True)

@@ -60,6 +60,39 @@ def worktree_path(flow: dict, state: dict):
     return git_service.src_root(project["project_name"], state["branch"])
 
 
+def work_folder(flow: dict):
+    """The work folder of a Flow whose branch exists (``open_worktree``)."""
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.storage import paths
+    from flowgate.workspace.project.repository import projects
+
+    project = projects.get_by_id(flow["project_id"])
+    return paths.flow_work_dir(project["project_name"], git_service.db_git.get_state(flow["group_id"])["branch"])
+
+
+TEMP_REPORT = "temp-dirs.json"
+TEMP_SCRIPT = (
+    "import json, os, sys, tempfile\n"
+    "from pathlib import Path\n"
+    "found = [tempfile.gettempdir(), *(os.environ[name] for name in ('TMPDIR', 'TMP', 'TEMP'))]\n"
+    f"Path('{TEMP_REPORT}').write_text(json.dumps(found))\n"
+    "sys.exit(int(sys.argv[1]))\n"
+)
+
+
+def write_temp_script(folder) -> str:
+    """Write a script into ``folder`` that stores the temp folders it sees and ends with its argument as exit code."""
+    (folder / "temp_dirs.py").write_text(TEMP_SCRIPT, encoding="utf-8")
+    return "temp_dirs.py"
+
+
+def reported_temp_dirs(folder) -> set[str]:
+    """The temp folders the script of ``write_temp_script`` saw when it ran in ``folder``."""
+    import json
+
+    return set(json.loads((folder / TEMP_REPORT).read_text(encoding="utf-8")))
+
+
 def root_document(flow: dict, owner: dict, *, review_status: str | None = None) -> dict:
     """The Flow's requirement root (an ``R`` document); ``review_status="wf_done"`` is its final approval."""
     from flowgate.workspace.document.repository import documents as stored

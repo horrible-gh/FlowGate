@@ -2,13 +2,16 @@
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.workspace.document.attachments.naming import rfc5987_disposition
 from flowgate.workspace.conversation.media import image as service
+from flowgate.workspace.project.repository import groups
 
-router = APIRouter(prefix="/flows/{flow_id}/message-images", tags=["MessageImages"])
+router = APIRouter(prefix="/flows/{flow_id}/message-images", tags=["MessageImages"], route_class=FlowUploadRoute)
 
 
 @router.post("")
+@of_flow(lambda request: groups.get_by_id(request.path_params["flow_id"]))
 def upload(flow_id: str, file: UploadFile = File(...), user: dict = Depends(get_current_user)):
     try:
         return service.upload(flow_id, file, user)

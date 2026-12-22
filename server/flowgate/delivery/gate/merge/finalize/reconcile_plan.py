@@ -86,7 +86,7 @@ PUSH_PERMISSION = "permission"
 PUSH_LEASE_REJECTED = "lease_rejected"
 PUSH_UNKNOWN = "unknown"
 
-_PERMISSION_PHRASES = ("403", "protected branch", "pre-receive hook declined", "not allowed to push")
+_PERMISSION_PHRASES = ("returned error: 403", "protected branch", "pre-receive hook declined", "not allowed to push")
 _LEASE_PHRASES = ("stale info", "fetch first", "non-fast-forward", "rejected")
 
 

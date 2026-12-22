@@ -164,7 +164,7 @@ def for_flow(flow_id: Optional[str]) -> dict:
 
 def system_review_count(user_id: Optional[str]) -> int:
     """The review count with no own value: the common row of the creator's role group (``card_init.copy_review_count``
-    reads the same group), else 0 (no group, or it cannot be read)."""
+    reads the same group), else 0 (no group, it cannot be read, or a count outside the user's repeat choices)."""
     from flowgate.ai.groups.repository import ai_group_role_profiles as profiles  # noqa: PLC0415
     from flowgate.ai.roles import role_reads  # noqa: PLC0415
 
@@ -173,7 +173,7 @@ def system_review_count(user_id: Optional[str]) -> int:
         if not group:
             return 0
         rows = profiles.list_profiles(group["ai_group_id"])
-        choices = role_reads.card_review_count_choices()
+        choices = role_reads.card_review_count_choices(user_id)
     except Exception:  # noqa: BLE001 - shown as no group
         return 0
     common = next((row for row in rows if row["type_key"] == profiles.COMMON), None)
@@ -185,7 +185,7 @@ def payload(user_id: Optional[str]) -> dict:
     mine, restarts = own(user_id), restart_choices(user_id)
     system = {**SYSTEM, REVIEW: system_review_count(user_id), REVIEW_TEST: fields.DEFAULT_TEST_REVIEW_COUNT,
               **EXHAUSTED_SYSTEM}
-    reviews = {name: system[name] if mine[name] is None else nearest(mine[name], restarts) for name in REVIEWS}
+    reviews = {name: nearest(system[name] if mine[name] is None else mine[name], restarts) for name in REVIEWS}
     return {"values": mine, "system": system, "effective": {**merged(mine, restarts), **reviews},
             "ranges": {name: list(RANGES[name]) for name in RANGES},
             "choices": {**{name: list(fields.VERIFY_RUN_CHOICES) for name in RUN_COUNTS}, RESTART: list(restarts),

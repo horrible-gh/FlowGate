@@ -17,13 +17,15 @@ from fastapi import APIRouter, Body, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from flowgate.ai.source.auth_outbound import is_chat_token, verify_bearer
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import routes as run_routes
 from flowgate.flow.card.scenario import executor  # noqa: F401 -- registers the code case engine job
 from flowgate.flow.card.scenario import service
 from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.workspace.document.attachments.errors import AttachmentError
 
-router = APIRouter(prefix="/api/v1", tags=["TestScenario"])
+router = APIRouter(prefix="/api/v1", tags=["TestScenario"], route_class=FlowUploadRoute)
 
 _READ, _UPDATE, _RUN = run_routes._READ, run_routes._UPDATE, run_routes._RUN
 _VIEW, _WRITE = run_routes._VIEW, run_routes._WRITE
@@ -47,7 +49,8 @@ class _Stop(Exception):
 
 
 def _answer(call: Callable[[], object], status: int = 200):
-    """Run one request: refusals of the service (HTTPException) and of the gates (``_Stop``) become responses."""
+    """Run one request: refusals of the service (HTTPException), of the attachment store (``AttachmentError``: the
+    evidence limit, a file that is gone) and of the gates (``_Stop``) become responses."""
     from fastapi import HTTPException
     try:
         result = call()
@@ -56,6 +59,9 @@ def _answer(call: Callable[[], object], status: int = 200):
     except HTTPException as exc:
         detail = exc.detail if isinstance(exc.detail, dict) else {"error": str(exc.detail)}
         return JSONResponse(status_code=exc.status_code, content=detail)
+    except AttachmentError as exc:
+        return JSONResponse(status_code=exc.status_code,
+                            content={**exc.details, "error": exc.code, "message": exc.message})
     if isinstance(result, (JSONResponse, FileResponse)):
         return result
     return JSONResponse(status_code=status, content=result)
@@ -247,7 +253,7 @@ def get_case(case_id: str, request: Request):
     def call():
         case, scenario, doc = _of_case(case_id)
         _actor(_auth(request), doc, need=_VIEW, permission=_READ, card=_reader)
-        state = service.case_states(scenario, [case])[case_id] if case["state"] == "active" else None
+        state = service.window_states(scenario, [case])[case_id] if case["state"] == "active" else None
         return {"ok": True, "case": case, "current": state}
     return _answer(call)
 
@@ -390,7 +396,13 @@ def post_run_cancel(exec_id: str, request: Request):
 
 # ── evidence ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def _flow_of_run(request: Request) -> Optional[dict]:
+    run = store.get_run(request.path_params["exec_id"])
+    return service.anchor_of(service.scenario_or_404(run["scenario_id"])) if run else None
+
+
 @router.post("/test-case-runs/{exec_id}/evidence")
+@of_flow(_flow_of_run)
 def post_run_evidence(exec_id: str, request: Request, file: UploadFile = File(...), kind: str = Form(...),
                       external: bool = Form(False), idempotency_key: Optional[str] = Form(None)):
     def call():
@@ -450,7 +462,7 @@ def preview_evidence(evidence_id: str, request: Request):
 @router.post("/test-case-evidence/{evidence_id}/delete-request")
 def post_evidence_delete_request(evidence_id: str, request: Request):
     """A person asks to delete an evidence file (AI and chat tokens may not): an evidence delete request a person
-    decides (``POST /evidence-delete-requests/{request_id}/decide``)."""
+    decides in the Flow's chat (``POST /evidence-delete-requests/{request_id}/decision``)."""
     def call():
         auth = _auth(request)
         if not auth.get("_is_user_jwt"):

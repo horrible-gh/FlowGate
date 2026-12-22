@@ -124,6 +124,22 @@ describe('context menu judgments on small trees', () => {
     ])
   })
 
+  it('lets the one reader file import exactly its listed modules, and still names every other file and any other module', () => {
+    const READER = 'app/mobile/useMobileTreeMenu.ts'
+    const reader = { path: READER, imports: [`@/${MENU}/projectTreeMenu`, `@/${MENU}/attach/Windows.vue`] }
+    const shell = "import M from '../contextMenu/DesignerContextMenu.vue'\nimport C from '../contextMenu/attach/designerMenuConnector'\n<DesignerContextMenu />\n"
+    const listed = `import { a } from '@/${MENU}/projectTreeMenu'\nconst w = () => import('@/${MENU}/attach/Windows.vue')\n`
+    const violations = (files: Record<string, string>) => menuInstallViolations(treeOf({ [SHELL]: shell, ...files }), MENU, SHELL, SHELL_IMPORTS, [], reader)
+    expect(violations({ [READER]: listed })).toEqual([])
+    expect(violations({ [READER]: `${listed}const c = () => import('@/${MENU}/attach/designerMenuConnector')\nconst v = '<DesignerContextMenu />'\n` })).toEqual([
+      `${READER}: import unexpected: @/${MENU}/attach/designerMenuConnector`,
+      `${READER}: mounts the menu view`,
+    ])
+    expect(violations({ [READER]: listed, 'app/mobile/screens/Other.vue': `const w = () => import('@/${MENU}/attach/Windows.vue')\n` })).toEqual([
+      `app/mobile/screens/Other.vue: imports '@/${MENU}/attach/Windows.vue'`,
+    ])
+  })
+
   it('names a connector file beyond the list, an import beyond the allowed ones and a request or project path, and passes a clean folder', () => {
     const bad = [file("import x from '@/features/project/cardIds'\nvoid fetch('x')\n", 'a.ts'), file('', 'extra.ts')]
     expect(menuConnectorViolations(bad, ['a.ts'])).toEqual([

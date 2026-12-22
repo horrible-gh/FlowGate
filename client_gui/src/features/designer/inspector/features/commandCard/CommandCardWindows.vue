@@ -5,18 +5,21 @@
        On failure, ↑ ↓ Delete), [Rewind] · [Save] · [Close] below. Nothing is saved until [Save]. No guidance text: field
        names and buttons only, an error in one line, the work folder's placeholder; why a control is locked is its hover.
        `runs`: the run records — the run is picked at the top (the newest first), [다시 실행] starts a new run that is
-       added as a new record; each command shows its result, exit code and time, and a click unfolds the end of its
-       output. Esc does not close a window. -->
+       added as a new record; each command is one line with its result, exit code and time, and a failed one shows the
+       last lines of its output below. A line (or its document icon) opens the `result` window: the whole command and
+       its output (CommandResultView), replaced when another line is opened. Esc does not close a window. -->
   <ModelessShell
     v-for="win in commandCardWindows"
     :key="win.id"
+    :ref="(shell) => holdShell(win.id, shell)"
+    v-model:minimized="win.minimized"
     kind-color="#15c9d4"
     kind="window"
     :open="true"
     :initial-x="win.x"
     :initial-y="win.y"
-    :initial-width="win.kind === 'commands' ? 760 : 680"
-    :initial-height="win.kind === 'commands' ? 520 : 460"
+    :initial-width="win.kind === 'runs' ? 680 : 760"
+    :initial-height="win.kind === 'runs' ? 460 : 560"
     :min-width="480"
     :min-height="320"
     :close-on-escape="false"
@@ -24,7 +27,7 @@
   >
     <template #header>
       <span class="command-window-heading" data-test="command-window-title">
-        <span class="command-window-title">{{ t(k(win.kind === 'commands' ? 'window.commands_title' : 'window.runs_title'), { card: win.card.short || win.card.title }) }}</span>
+        <span class="command-window-title">{{ titleOf(win) }}</span>
         <span v-if="win.card.short && win.card.title" class="command-window-sub">{{ win.card.title }}</span>
       </span>
     </template>
@@ -66,13 +69,20 @@
               <Button size="sm" variant="secondary" class="command-window-remove" :disabled="locked(win) || win.busy" data-test="command-window-remove" @click="remove(win)">{{ t(k('window.remove')) }}</Button>
             </div>
             <label class="command-window-field">
-              <span class="command-window-label">{{ t(k('window.field_command')) }}</span>
-              <Input
-                v-model="picked(win)!.command"
-                class="command-window-mono"
+              <span class="command-window-label command-window-label--count">
+                <span>{{ t(k('window.field_command')) }}</span>
+                <span :class="{ 'is-danger': picked(win)!.command.length > COMMAND_MAX_LENGTH }" data-test="command-window-count">{{ picked(win)!.command.length.toLocaleString() }} / {{ COMMAND_MAX_LENGTH.toLocaleString() }}</span>
+              </span>
+              <Textarea
+                class="command-window-command"
+                :model-value="picked(win)!.command"
+                :rows="9"
+                spellcheck="false"
                 :invalid="shownProblem(win)?.startsWith('command_') === true"
                 :disabled="locked(win) || win.busy"
                 data-test="command-window-command"
+                @keydown.enter="keepOneLine"
+                @update:model-value="(value: string) => (picked(win)!.command = commandOneLine(value))"
               />
             </label>
             <label class="command-window-field">
@@ -120,6 +130,18 @@
       </div>
     </div>
 
+    <!-- result -->
+    <CommandResultView
+      v-else-if="win.kind === 'result' && openedResult(win)"
+      :run-id="win.runId ?? ''"
+      :result="openedResult(win)!"
+      :total="openedRun(win)!.results.length"
+      :data-node="win.card.nodeKey"
+      @show="(index: number) => (win.resultIndex = index)"
+      @close="closeCommandCardWindow(win)"
+    />
+    <p v-else-if="win.kind === 'result'" class="command-window-note">{{ t(k(stateOf(win).runsStatus === 'loading' ? 'window.loading' : 'window.runs_none')) }}</p>
+
     <!-- runs -->
     <div v-else class="command-window" data-test="command-window-runs" :data-node="win.card.nodeKey">
       <div class="command-window-run-bar">
@@ -160,16 +182,20 @@
             <span role="columnheader">{{ t(k('window.col_result')) }}</span>
             <span role="columnheader">{{ t(k('window.col_code')) }}</span>
             <span role="columnheader">{{ t(k('window.col_time')) }}</span>
+            <span role="columnheader" />
           </div>
           <template v-for="result in shownRun(win)!.results" :key="result.index">
-            <button type="button" class="command-window-row" role="row" :aria-expanded="unfolded(win, result)" data-test="command-window-result" :data-status="result.status" @click="toggle(win, result.index)">
+            <div class="command-window-row" :class="{ 'is-open': isOpened(win, result.index) }" role="row" data-test="command-window-result" :data-status="result.status" @click="showResult(win, result.index)">
               <span role="cell">{{ result.index }}</span>
               <span role="cell" class="command-window-mono command-window-cut" :title="result.command">{{ result.command }}</span>
               <span role="cell" class="command-window-state" :data-tone="commandResultView(result.status).tone">{{ t(k(commandResultView(result.status).key)) }}</span>
               <span role="cell">{{ result.exitCode ?? '—' }}</span>
               <span role="cell">{{ commandSeconds(result.durationMs) === null ? '—' : t(k('window.seconds'), { n: commandSeconds(result.durationMs)! }) }}</span>
-            </button>
-            <pre v-if="unfolded(win, result)" class="command-window-output" data-test="command-window-output">{{ outputText(result.outputTail) }}</pre>
+              <span role="cell">
+                <InspectorOpenButton :aria-label="t(k('window.result_open'), { n: result.index })" data-test="command-window-result-open" />
+              </span>
+            </div>
+            <pre v-if="failedLines(result)" class="command-window-tail" data-test="command-window-tail">{{ failedLines(result) }}</pre>
           </template>
         </div>
       </template>
@@ -183,20 +209,27 @@
 
 <script setup lang="ts">
 // `target` is the selected card (null: none): a window of that card follows its read-only view.
-import { computed, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '../../../../../components/ui/Button.vue'
 import Input from '../../../../../components/ui/Input.vue'
 import ModelessShell from '../../../../../components/ui/ModelessShell.vue'
 import Select from '../../../../../components/ui/Select.vue'
+import Textarea from '../../../../../components/ui/Textarea.vue'
+import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
+import CommandResultView from './CommandResultView.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import {
+  COMMAND_MAX_LENGTH,
   COMMANDS_MAX,
   commandCardViewLocked,
   commandClock,
   commandDraftOf,
   commandDraftsUnchanged,
   commandFactsOf,
+  commandFailed,
+  commandLastLines,
+  commandOneLine,
   commandOutputNote,
   commandProblem,
   commandResultView,
@@ -207,6 +240,7 @@ import {
   type CommandCardFailure,
   type CommandDraft,
   type CommandProblem,
+  type ResultFacts,
   type RunFacts,
 } from './commandCardModel'
 import {
@@ -219,7 +253,7 @@ import {
   sameCommandCard,
   type CommandCardState,
 } from './useCommandCard'
-import { closeCommandCardWindow, commandCardWindows, resetCommandCardWindow, type CommandCardWindow } from './useCommandCardWindows'
+import { closeCommandCardWindow, commandCardWindows, openCommandResultWindow, resetCommandCardWindow, type CommandCardWindow } from './useCommandCardWindows'
 import { injectFlowWritable } from '../../inspectorHost'
 
 const props = defineProps<{
@@ -265,7 +299,7 @@ watch(
     for (const win of commandCardWindows) {
       const state = stateOf(win)
       if (state.status === 'idle') void commandCardLoad(win.card)
-      if (win.kind === 'runs' && state.runsStatus === 'idle') void commandCardLoadRuns(win.card)
+      if (win.kind !== 'commands' && state.runsStatus === 'idle') void commandCardLoadRuns(win.card)
       if (win.kind === 'commands' && win.baseVersion === null && state.data) resetCommandCardWindow(win, state.data.commands, state.data.version)
     }
   },
@@ -286,10 +320,16 @@ function unchanged(win: CommandCardWindow): boolean {
   return win.drafts.length === stored.length && commandDraftsUnchanged(win.drafts, stored)
 }
 
-function outputText(output: string): string {
-  const note = commandOutputNote(output)
-  if (note) return t(k(note.key), note.params)
-  return output || t(k('window.output_none'))
+/** The lines shown below a failed command: the end of its output ('' for any other command). */
+function failedLines(result: ResultFacts): string {
+  if (!commandFailed(result.status)) return ''
+  const note = commandOutputNote(result.outputTail)
+  return note ? t(k(note.key), note.params) : commandLastLines(result.outputTail)
+}
+
+/** The command is stored as one line: Enter adds none (it still ends an input method's composition). */
+function keepOneLine(event: KeyboardEvent): void {
+  if (!event.isComposing) event.preventDefault()
 }
 
 function failureText(failure: CommandCardFailure): string {
@@ -352,13 +392,44 @@ const runsOf = (win: CommandCardWindow) => stateOf(win).runs ?? []
 const shownRun = (win: CommandCardWindow) => runsOf(win).find((run) => run.commandRunId === win.runId) ?? runsOf(win)[0] ?? null
 const runLine = (run: RunFacts) => commandRunLine(run)
 
+// The `result` window: the run and the command it was opened on.
+const openedRun = (win: CommandCardWindow) => runsOf(win).find((run) => run.commandRunId === win.runId) ?? null
+const openedResult = (win: CommandCardWindow): ResultFacts | null => openedRun(win)?.results.find((result) => result.index === win.resultIndex) ?? null
+
+function titleOf(win: CommandCardWindow): string {
+  const card = win.card.short || win.card.title
+  if (win.kind === 'commands') return t(k('window.commands_title'), { card })
+  const run = win.kind === 'result' ? openedRun(win) : null
+  return run ? t(k('window.result_title'), { card, no: run.runNo, n: win.resultIndex ?? '' }) : t(k('window.runs_title'), { card })
+}
+
+/** The card's `result` window shows this command of the run listed here. */
+function isOpened(win: CommandCardWindow, index: number): boolean {
+  const runId = shownRun(win)?.commandRunId
+  return commandCardWindows.some((other) => other.kind === 'result' && sameCommandCard(other.card, win.card) && other.runId === runId && other.resultIndex === index)
+}
+
+const shells = new Map<string, { bringToFront: () => void }>()
+
+function holdShell(id: string, shell: unknown): void {
+  if (shell) shells.set(id, shell as { bringToFront: () => void })
+  else shells.delete(id)
+}
+
+async function showResult(win: CommandCardWindow, index: number): Promise<void> {
+  const run = shownRun(win)
+  if (!run) return
+  const opened = openCommandResultWindow(win.card, run.commandRunId, index)
+  await nextTick()
+  shells.get(opened.id)?.bringToFront()
+}
+
 function runOptions(win: CommandCardWindow) {
   return runsOf(win).map((run) => ({ value: run.commandRunId, label: t(k('window.run_pick'), { no: run.runNo, time: commandClock(run.startedAt, false) }) }))
 }
 
 function pickRun(win: CommandCardWindow, runId: string): void {
   win.runId = runId
-  win.unfolded = []
 }
 
 function runSpan(run: { startedAt: string | null; finishedAt: string | null }): string {
@@ -368,24 +439,12 @@ function runSpan(run: { startedAt: string | null; finishedAt: string | null }): 
     : t(k('window.run_span'), { from: commandClock(run.startedAt), to: commandClock(run.finishedAt), seconds })
 }
 
-/** A failed command's output is shown at once; any other is unfolded by a click. */
-function unfolded(win: CommandCardWindow, result: { index: number; status: string }): boolean {
-  const failed = result.status === 'failed' || result.status === 'timed_out'
-  return win.unfolded.includes(result.index) !== failed
-}
-
-function toggle(win: CommandCardWindow, index: number): void {
-  win.unfolded = win.unfolded.includes(index) ? win.unfolded.filter((item) => item !== index) : [...win.unfolded, index]
-}
-
 async function rerun(win: CommandCardWindow): Promise<void> {
   if (isRunning(win)) return
   win.failure = null
   const answer = await commandCardStart(win.card, writable)
-  if (answer.ok) {
-    win.runId = null
-    win.unfolded = []
-  } else win.failure = answer.failure
+  if (answer.ok) win.runId = null
+  else win.failure = answer.failure
 }
 </script>
 
@@ -538,6 +597,22 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   font-weight: 650;
 }
 
+.command-window-label--count {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.command-window-label .is-danger { color: var(--fg2-status-danger-fg); }
+
+.command-window-field .command-window-command {
+  padding: 8px 10px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
 .command-window-note {
   margin: 0;
   color: var(--fg2-muted);
@@ -599,20 +674,19 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 
 .command-window-row {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 84px 52px 64px;
+  grid-template-columns: 24px minmax(0, 1fr) 72px 40px 52px 28px;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 0;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--fg2-line);
-  background: transparent;
   color: var(--fg2-text);
-  font: inherit;
   font-size: 12px;
-  text-align: left;
   cursor: pointer;
 }
+
+.command-window-row:not(.is-head):hover { background: color-mix(in srgb, var(--fg2-text) 5%, transparent); }
+.command-window-row.is-open,
+.command-window-row.is-open:hover { background: color-mix(in srgb, #15c9d4 10%, transparent); }
 
 .command-window-row.is-head {
   color: var(--fg2-muted);
@@ -621,16 +695,24 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   cursor: default;
 }
 
-.command-window-output {
+.command-window-tail {
+  flex: none;
   margin: 0;
-  padding: 8px 10px;
+  padding: 6px 10px 8px 42px;
   border-bottom: 1px solid var(--fg2-line);
-  background: color-mix(in srgb, var(--fg2-text) 5%, transparent);
-  color: var(--fg2-text);
+  background: var(--fg2-status-danger-bg);
+  color: var(--fg2-status-danger-fg);
   font-family: ui-monospace, Consolas, monospace;
   font-size: 11.5px;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .command-window-row { grid-template-columns: 18px minmax(0, 1fr) auto 28px; }
+  .command-window-row > :nth-child(4),
+  .command-window-row > :nth-child(5) { display: none; }
+  .command-window-tail { padding-left: 10px; }
 }
 </style>

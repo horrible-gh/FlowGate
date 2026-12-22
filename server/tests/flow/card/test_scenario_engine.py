@@ -115,6 +115,20 @@ def test_the_last_evidence_slot_keeps_the_output_that_passes(scenario, actor, sc
     assert _evidence_of(run) == [("output", "server")]
 
 
+def test_an_output_the_evidence_limit_refused_is_named_in_the_broken_reason(scenario, actor, scenario_engine,
+                                                                            scenario_evidence_limit):
+    scenario_engine(exit_code=0)
+    code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")
+    runs = service.start_runs(scenario, [code["case_id"]], actor)
+    service.upload_evidence(runs[0], filename="note.txt", data=b"note\n", kind="file", actor=actor)
+    scenario_evidence_limit(1)
+
+    _run_job(runs)
+
+    run = scenario_store.get_run(runs[0]["exec_id"])
+    assert (run["state"], run["broken_reason"]) == ("broken", service.OUTPUT_EVIDENCE_MISSING + ": evidence_limit")
+
+
 def test_the_same_bytes_as_another_authors_file_are_the_servers_own_output(scenario, actor, scenario_engine):
     scenario_engine(exit_code=0)
     code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")
@@ -142,6 +156,18 @@ def test_a_running_code_case_shows_its_engine_phase_and_a_lost_job_counts_as_a_c
     lost = scenario_store.get_run(run["exec_id"])
     assert (lost["state"], lost["broken_reason"]) == ("broken", service.ENGINE_JOB_LOST)
     assert state["engine"] is None and _change_seq(scenario) == seq + 1
+
+
+def test_a_run_the_engine_could_not_prepare_keeps_the_cause(scenario, actor, scenario_engine):
+    ran = scenario_engine(refusal="basis_capture_failed:build_timeout")
+    code, = service.register_cases(scenario, [_case("TC-001", CODE)], by="ai")
+    runs = service.start_runs(scenario, [code["case_id"]], actor)
+
+    job = _run_job(runs)
+
+    run = scenario_store.get_run(runs[0]["exec_id"])
+    assert (run["state"], run["broken_reason"]) == ("broken", "basis_capture_failed: build_timeout")
+    assert (job["error"], ran) == ("basis_capture_failed", [])
 
 
 def test_a_result_after_a_definition_change_ends_the_run_and_counts_as_a_change(scenario, actor):
