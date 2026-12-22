@@ -215,7 +215,7 @@ def test_pool_check_logs_info_when_the_budget_fits():
 
 
 @pytest.mark.parametrize("fields, backend", [
-    ({}, "sqloader"), ({"DB_BACKEND": DBBackend.SQLOADER}, "sqloader"), ({"DB_BACKEND": DBBackend.SQLALCHEMY}, "sqlalchemy")])
+    ({}, "sqlalchemy"), ({"DB_BACKEND": DBBackend.SQLOADER}, "sqloader"), ({"DB_BACKEND": DBBackend.SQLALCHEMY}, "sqlalchemy")])
 def test_pool_line_names_the_backend_and_the_version_of_its_package(fields, backend):
     log = Log()
 
