@@ -269,9 +269,10 @@ html[data-device]:not([data-device='desktop']) .clw-btn::after {
   inset: -11px -2px; /* 1px border: at least 44×44 */
 }
 
-/* Rows of 45px and buttons 16px apart keep the 44px areas from overlapping. */
+/* Rows of 45px and buttons 16px apart keep the 44px areas from overlapping; 8px on the right keeps the list from cutting them. */
 html[data-device]:not([data-device='desktop']) .clw-row {
   min-height: 45px;
+  padding-right: 8px;
   grid-template-columns: minmax(20px, max-content) 54px minmax(0, 1fr) max-content 72px;
 }
 
