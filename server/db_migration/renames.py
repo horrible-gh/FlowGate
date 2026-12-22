@@ -65,8 +65,10 @@ for the one `new` name, the same convergence shape as 078b/079b above.
 from __future__ import annotations
 
 import os
+from typing import Collection
 
 import db_bootstrap as dbb
+from migration_rename_repair import find_renamed_migrations
 
 # (old file name, new file name). The three dialect directories use identical
 # file names, so one table covers sqlite, mysql and postgres alike.
@@ -226,6 +228,39 @@ RENAMES: tuple[tuple[str, str], ...] = (
 )
 
 
+def planned_renames(applied: Collection[str],
+                    renames: tuple[tuple[str, str], ...] = RENAMES) -> list[tuple[str, str, bool]]:
+    """What carrying ``applied`` over takes, in order: (old name, new name, whether the new one is recorded by then).
+
+    The flag counts the steps before: two old names may converge on one new name.
+    """
+    names, steps = set(applied), []
+    for old, new in renames:
+        if old in names:
+            steps.append((old, new, new in names))
+            names.discard(old)
+            names.add(new)
+    return steps
+
+
+def match_names(applied: Collection[str], shipped: Collection[str]) -> tuple[set[str], set[str]]:
+    """The files of ``shipped`` that ``applied`` stands for, and the names in it that stand for none.
+
+    The answer a start of the previous method comes to when it rewrites the ledger and then repairs it; nothing is
+    written here.
+    """
+    names = set(applied)
+    for old, new, _recorded in planned_renames(names):
+        names.discard(old)
+        names.add(new)
+    names.update(new for _old, new in find_renamed_migrations(names, shipped))
+    present = names & set(shipped)
+    # The repair adds the name of the file and leaves the older one, which is then no unknown file.
+    unknown = {name for name in names - present
+               if present.isdisjoint(new for _old, new in find_renamed_migrations({name}, shipped))}
+    return present, unknown
+
+
 def _connect(db_type: str, *, sqlite_path, host, port, user, password, database, schema):
     """Open a throwaway DB-API connection, or return None when there is nothing to read.
 
@@ -319,11 +354,9 @@ def apply_migration_renames(
         if not applied:
             return 0
 
-        changed = 0
-        for old, new in renames:
-            if old not in applied:
-                continue
-            if new in applied:
+        steps = planned_renames(applied, renames)
+        for old, new, recorded in steps:
+            if recorded:
                 # Both rows present: the new file was applied by hand (or a
                 # previous boot was interrupted between the two statements), OR —
                 # an earlier entry in THIS pass already carried a
@@ -340,18 +373,9 @@ def apply_migration_renames(
                     "UPDATE migrations SET filename = ? WHERE filename = ?",
                     (new, old),
                 )
-            # `applied` must reflect this write immediately, not just the
-            # snapshot taken before the loop started: a convergent second entry
-            # (different `old`, same `new`) checks `new in applied` right above,
-            # and must see the row the first entry just created — otherwise it
-            # would try to UPDATE into a filename that already exists and hit a
-            # UNIQUE-constraint error instead of taking the "both present" branch.
-            applied.discard(old)
-            applied.add(new)
-            changed += 1
-        if changed:
+        if steps:
             conn.commit()
-        return changed
+        return len(steps)
     finally:
         try:
             conn.close()

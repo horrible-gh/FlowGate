@@ -293,7 +293,7 @@ class Scratch:
 
     def carry_over_renames(self) -> int:
         """``apply_migration_renames`` against this database, as the server does before its migrator."""
-        from flowgate.infra.db.migration_renames import apply_migration_renames
+        from db_migration.renames import apply_migration_renames
 
         self._drop_connection()
         if self.kind == "sqlite":

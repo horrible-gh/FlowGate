@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from flowgate.infra.db.migration_renames import RENAMES
+from db_migration.renames import RENAMES
 from testkit import db
 from testkit.seed import migrations as migration_seed
 
