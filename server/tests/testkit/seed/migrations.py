@@ -169,8 +169,8 @@ def directory_before(dialect: str, workdir: Path, first_file: str) -> Path:
 class Scratch:
     """One scratch database: the product's migration steps plus plain DB-API access.
 
-    The migration steps use the product's own objects (``sqloader`` wrapper and migrator, the
-    rename repair); ``query`` / ``execute`` use a separate DB-API connection with ``?`` placeholders
+    The migration steps are those of the previous method (``sqloader`` wrapper and migrator, the
+    names of renamed files); ``query`` / ``execute`` use a separate DB-API connection with ``?`` placeholders
     on every engine, autocommitting, so a statement the database refuses leaves nothing open.
     """
 
@@ -274,35 +274,30 @@ class Scratch:
         finally:
             cursor.close()
 
-    # the product's migration steps ---------------------------------------------------------------
+    # the migration steps of the previous method --------------------------------------------------
     def migrate(self, directory: "Path | None" = None, *, repair: bool = True) -> list[tuple[str, str]]:
-        """What ``DatabaseSetting.run_migrations`` does: migrator, rename repair, apply what is pending.
+        """What a start of the previous method did: migrator, names of renamed files, apply what is pending.
 
-        Returns the ``(applied_as, shipped_as)`` pairs the repair recorded.
+        Returns the ``(applied_as, shipped_as)`` pairs that were recorded.
         """
-        from migration_rename_repair import reconcile_renamed_migrations
         from sqloader.migrator import DatabaseMigrator
 
         folder = str(directory or MIGRATIONS_ROOT / self.kind)
         backend = self._backend()
         migrator = DatabaseMigrator(backend, folder, False)
-        pairs = reconcile_renamed_migrations(backend, folder) if repair else []
+        pairs = self._record_renamed_files(backend, folder) if repair else []
         migrator.apply_migrations()
         self._drop_connection()
         return pairs
 
-    def carry_over_renames(self) -> int:
-        """``apply_migration_renames`` against this database, as the server does before its migrator."""
-        from db_migration.renames import apply_migration_renames
+    def _record_renamed_files(self, backend, folder: str) -> list[tuple[str, str]]:
+        from db_migration.renames import find_renamed_migrations
 
-        self._drop_connection()
-        if self.kind == "sqlite":
-            return apply_migration_renames("sqlite3", sqlite_path=str(self.path))
-        target = self._server.target
-        return apply_migration_renames(
-            self.kind, host=target["host"], port=target["port"], user=target["user"],
-            password=target["password"], database=self.database,
-            schema="public" if self.kind == "postgres" else None)
+        applied = {row["filename"] for row in backend.fetch_all("SELECT filename FROM migrations")}
+        pairs = find_renamed_migrations(applied, {path.name for path in Path(folder).glob("*.sql")})
+        for _applied_as, name in pairs:
+            backend.execute(self._native("INSERT INTO migrations (filename) VALUES (?)"), (name,), commit=True)
+        return pairs
 
     # ledger ------------------------------------------------------------------------------------
     def applied_files(self) -> set[str]:

@@ -28,7 +28,7 @@ store = get_store()
 with store.transaction():
     inside = store.table_exists("users")
 print("STATE", type(config.db.db_instance).__name__, inside and store.table_exists("totp_auth"),
-      config.get_sqloader_instance(), store._sql("questions.get_container_by_doc").startswith("SELECT"))
+      store._sql("questions.get_container_by_doc").startswith("SELECT"))
 """
 SCRIPT = "import runpy, sys; sys.argv[1:] = []; runpy.run_path({script!r}, run_name='__main__')"
 READY = SCRIPT.format(script="check_db_ready.py")
@@ -110,6 +110,10 @@ def test_engine_of_a_start_is_returned_once_it_answers_and_else_stops_the_start(
         sqlalchemy_db.open_database("sqlite3", path=str(tmp_path / "absent" / "x.db"))
     assert str(stopped.value) == "The database engine could not start: the database did not answer (OperationalError)."
 
+    with pytest.raises(SystemExit) as stopped:
+        sqlalchemy_db.open_database("no-such-kind")
+    assert str(stopped.value) == "The database engine could not start: the engine could not be prepared (ValueError)."
+
 
 def test_empty_database_is_installed_without_sqloader_and_a_restart_applies_nothing(installation):
     first, ready, second = (installation.run(code, DB_PATH="new.db") for code in (STATE, READY, STATE))
@@ -117,7 +121,7 @@ def test_empty_database_is_installed_without_sqloader_and_a_restart_applies_noth
     for finished in (first, ready, second):
         assert_started(finished)
     for started in (first, second):
-        assert "STATE SQLAlchemyDatabase True None True" in started.stdout.splitlines()
+        assert "STATE SQLAlchemyDatabase True True" in started.stdout.splitlines()
     assert f"applied {NEWEST} in " in first.stdout
     assert f"DB ready — version {NEWEST}." in ready.stdout
     assert "applied " not in second.stdout
@@ -238,5 +242,5 @@ def test_two_processes_started_together_apply_once_and_both_finish(installation,
 
     assert codes == [0, 0], printed
     assert shown[0].partition("DB target: ")[2] == shown[1].partition("DB target: ")[2]
-    assert all("STATE SQLAlchemyDatabase True None True" in text.splitlines() for text in printed), printed
+    assert all("STATE SQLAlchemyDatabase True True" in text.splitlines() for text in printed), printed
     assert sorted(text.count(f"applied {NEWEST} in ") for text in printed) == [0, 1]

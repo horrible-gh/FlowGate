@@ -1,74 +1,28 @@
-"""Carry sqloader's applied-migration bookkeeping across a file rename.
+"""Which shipped migration file a recorded file name stands for.
 
+The previous method recorded an applied migration in the ``migrations`` table by its file name alone, and some files got
+another name after databases had applied them. A database is taken over by comparing these names; this module only
+compares them and never opens a database.
 
-
-`sql/migrations/<dialect>/` had ten numbers carrying more than one file — two
-parallel groups each picked the same next number, and the loser was only ever
-distinguished by the rest of its name. the earlier implementation gives each file a unique ordinal by
-appending a letter to the later arrivals (`076_ai_invoke_runs.sql` ->
-`076b_ai_invoke_runs.sql`), which keeps every file in the exact position it
-already occupied in sort order.
-
-The catch is how sqloader decides what still needs applying. `DatabaseMigrator`
-records **the file name** in the `migrations` table and skips a file when that
-exact string is already there (sqloader/migrator.py: `get_applied_migrations`).
-A rename therefore reads as ten brand-new migrations on every database that has
-already applied them — and re-running e.g. `ALTER TABLE tokens ADD COLUMN
-merge_id` raises, so the server would fail to boot rather than fail quietly.
-
-So the bookkeeping has to move with the file. `apply_migration_renames()` does
-exactly that, and nothing else: it rewrites rows in the `migrations` table and
-never touches a schema object. It has to run *before* `database_init()` builds
-the migrator, which is why it opens its own short-lived connection instead of
-borrowing the pooled instance (config.py `instance_init`).
-
-Three cases, all of which have to be safe because this runs on every boot:
-
-  fresh database   the `migrations` table does not exist yet -> 0 rows, and the
-                   renamed files apply normally under their new names.
-  already migrated the old name is present -> renamed in place; the file is
-                   correctly skipped.
-  already renamed  neither name matches, or both do (an operator applied the new
-                   file by hand) -> 0 rows, or the stale old row is dropped.
-
-Adding to RENAMES is safe for the same reason; entries never expire, and an old
-name that no database has is simply not found.
-
-adds a second failure mode: this file only ever
-described *one* rename per collision, but 078/079 turned out to have **two
-independent already-applied histories** for the same content. The later branch's
-checkout carried 078_continuation_auto_approve.sql / 078_seed_work_plan_doctype.sql
-/ 079_ai_invoke_step_timeout.sql / 079_workflow_sequence_note_source.sql under
-their original bare numbers, while a sibling group's checkout (surfaced through
-the shared dev preview, `FlowGate-dev/server/storage/flowgate.db`) had already
-renamed the same four files to 078a_continuation_auto_approve.sql /
-078b_seed_work_plan_doctype.sql / 079a_ai_invoke_step_timeout.sql /
-079a_workflow_sequence_note_source.sql — a *different* letter assignment, chosen
-independently before this file's RENAMES entry existed for that ordinal. Any
-single database only ever has ONE of the two histories (never both at once), so
-RENAMES may now list more than one `old` name converging on the same final
-`new` name — one entry per distinct already-observed history. `old` values must
-still be pairwise distinct (that is what makes each entry unambiguous); only the
-one-`new`-per-`old` constraint is dropped. See `apply_migration_renames`'s "both
-rows present" branch: it already deletes the disqualified duplicate instead of
-raising, which is exactly what makes convergence safe.
-
-080 collided the same way (ai_invoke_prompt_audit.sql against
-workflow_sequence_provider.sql), split
-into 080a/080b in sort order. The shared dev preview's database (the earlier implementation's boot
-failure) turned out to hold a THIRD name for the provider file —
-081_workflow_sequence_provider.sql, from before 081/082 were claimed elsewhere and
-it was renumbered down to 080 — so that ordinal has three convergent `old` names
-for the one `new` name, the same convergence shape as 078b/079b above.
+``RENAMES`` lists the renames that are known. More than one old name may lead to the same new name: parallel branches
+gave one file different names, and a database holds only one of these histories. An entry never expires; an old name
+that no database has is simply not found. ``find_renamed_migrations`` finds further renames from the names themselves.
 """
 
 from __future__ import annotations
 
-import os
+import re
 from typing import Collection
 
-import db_bootstrap as dbb
-from migration_rename_repair import find_renamed_migrations
+# "042a_tokens_review_scope.sql" and "042_tokens_review_scope.sql" are the same
+# migration; "042_project_messages.sql" is a different one that merely shares the
+# number. The key keeps the number AND the slug and drops only the disambiguating
+# letters between them, so a match means "same number, same name".
+_LETTER_SUFFIX = re.compile(r"^(\d+)[A-Za-z]*_")
+
+# The whole ordinal, letters included. Only the second pass of the finder uses this,
+# and only because there the number itself is what the rename changed.
+_ORDINAL = re.compile(r"^\d+[A-Za-z]*_")
 
 # (old file name, new file name). The three dialect directories use identical
 # file names, so one table covers sqlite, mysql and postgres alike.
@@ -126,8 +80,8 @@ RENAMES: tuple[tuple[str, str], ...] = (
     #           deployment's PostgreSQL ledger holds.
     #
     # The prompt-audit side of the same collision is a pure letter-suffix rename on an unchanged
-    # ordinal, so `reconcile_renamed_migrations` carries it dynamically; the entry is kept
-    # anyway because that dynamic pass runs after this one and nothing else pins the pair.
+    # ordinal, so `find_renamed_migrations` finds it as well; the entry is kept
+    # anyway because the finder runs after this table and nothing else pins the pair.
     ("080_ai_invoke_prompt_audit.sql", "080a_ai_invoke_prompt_audit.sql"),
     ("080_workflow_sequence_provider.sql", "081a_workflow_sequence_provider.sql"),
     ("080b_workflow_sequence_provider.sql", "081a_workflow_sequence_provider.sql"),
@@ -162,7 +116,7 @@ RENAMES: tuple[tuple[str, str], ...] = (
     # 095_ai_invoke_api_diagnostics.sql and was renamed to its current slug,
     # 095_ai_invoke_run_transport_diagnostics.sql, with no numbering collision --
     # the ordinal 095 never moved, only the name after it did, so neither pass
-    # of `reconcile_renamed_migrations` catches it (pass 1 needs the same slug
+    # of `find_renamed_migrations` catches it (pass 1 needs the same slug
     # with only a letter suffix differing; pass 2 needs the same slug at a
     # different number). Confirmed against the shared dev preview's live
     # database (FlowGate/storage/flowgate.db): its `migrations` table holds
@@ -243,6 +197,67 @@ def planned_renames(applied: Collection[str],
     return steps
 
 
+def migration_key(filename: str) -> str:
+    """Collapse a migration filename to number + slug, ignoring the letter suffix."""
+    return _LETTER_SUFFIX.sub(r"\1_", filename.strip()).lower()
+
+
+def migration_slug(filename: str) -> str:
+    """Drop the ordinal entirely, leaving the slug that says what the file does."""
+    return _ORDINAL.sub("", filename.strip()).lower()
+
+
+def find_renamed_migrations(applied: Collection[str], on_disk: Collection[str]) -> list[tuple[str, str]]:
+    """Pair each file that is not recorded with the older name it was already applied under.
+
+    Returns [(applied_as, on_disk_name), …] sorted by the on-disk name. A file that is already recorded, or that has
+    no already-applied sibling, is absent.
+
+    Two passes, in this order.
+
+    1. **Same number, same slug**: `042a_…` beside `042_…`, a collision fixed by appending or dropping a letter.
+    2. **Same slug, any number**: the file moved to a different ordinal, so pass 1 is blind to it.
+
+    Pass 2 is deliberately narrow. Three conditions, all required:
+
+      * the already-applied name is **gone from disk**. A move is not a copy; if both names are still shipped they
+        are two different migrations.
+      * exactly **one** applied name carries that slug, and
+      * exactly **one** file that is not recorded carries it.
+
+    Ambiguity therefore leaves the file unpaired. That is the safe direction: a file reported as missing stops the
+    start and names it, while a wrong pair would count a migration that never ran as applied.
+    """
+    applied = set(applied)
+    on_disk = set(on_disk)
+
+    by_key: dict[str, list[str]] = {}
+    for name in applied:
+        by_key.setdefault(migration_key(name), []).append(name)
+
+    # Only a row whose file has disappeared can be the left-hand side of a move,
+    # and only a file with no row can be its right-hand side.
+    moved_from: dict[str, list[str]] = {}
+    for name in applied - on_disk:
+        moved_from.setdefault(migration_slug(name), []).append(name)
+    moved_to: dict[str, list[str]] = {}
+    for name in on_disk - applied:
+        moved_to.setdefault(migration_slug(name), []).append(name)
+
+    pairs = []
+    for name in sorted(on_disk):
+        if name in applied:
+            continue
+        siblings = sorted(by_key.get(migration_key(name), []))
+        if siblings:
+            pairs.append((siblings[0], name))
+            continue
+        candidates = moved_from.get(migration_slug(name), [])
+        if len(candidates) == 1 and len(moved_to.get(migration_slug(name), [])) == 1:
+            pairs.append((candidates[0], name))
+    return pairs
+
+
 def match_names(applied: Collection[str], shipped: Collection[str]) -> tuple[set[str], set[str]]:
     """The files of ``shipped`` that ``applied`` stands for, and the names in it that stand for none.
 
@@ -259,126 +274,3 @@ def match_names(applied: Collection[str], shipped: Collection[str]) -> tuple[set
     unknown = {name for name in names - present
                if present.isdisjoint(new for _old, new in find_renamed_migrations({name}, shipped))}
     return present, unknown
-
-
-def _connect(db_type: str, *, sqlite_path, host, port, user, password, database, schema):
-    """Open a throwaway DB-API connection, or return None when there is nothing to read.
-
-    Deliberately does NOT go through `db_bootstrap.connect()`: that reads
-    DB_HOST/DB_USER/... from os.environ, while the running server takes them from
-    `settings` (pydantic, .env). Those two agree on a normal install and diverge
-    on any install that does not export .env into the process environment — and
-    connecting to the wrong database here would rename nothing while reporting
-    success. The caller passes the values the server itself is about to use.
-    """
-    if db_type == dbb.SQLITE:
-        import sqlite3
-
-        path = (sqlite_path or "").strip()
-        if not path or not os.path.exists(path):
-            # No file means no prior migration run. `sqlite3.connect` would
-            # CREATE the file, so check first (same reason as db_bootstrap's
-            # readonly branch).
-            return None
-        return sqlite3.connect(path, timeout=15)
-
-    if db_type == dbb.MYSQL:
-        import pymysql
-
-        return pymysql.connect(
-            host=host or "127.0.0.1",
-            port=int(port or 3306),
-            user=user or "",
-            password=password or "",
-            database=database or "",
-            charset="utf8mb4",
-            autocommit=False,
-        )
-
-    import psycopg2
-
-    return psycopg2.connect(
-        host=host or "127.0.0.1",
-        port=int(port or 5432),
-        user=user or "",
-        password=password or "",
-        dbname=database or "",
-        options=f"-c search_path={(schema or 'public').strip()}",
-    )
-
-
-def _applied_names(conn, db_type: str) -> set[str] | None:
-    """Names in the `migrations` table, or None when the table is not there yet."""
-    try:
-        cursor = dbb.execute(conn, db_type, "SELECT filename FROM migrations")
-        return {row["filename"] for row in dbb.rows(cursor)}
-    except Exception:
-        # PostgreSQL aborts the whole transaction on a failed statement, so the
-        # rollback is what lets the caller close cleanly.
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        return None
-
-
-def apply_migration_renames(
-    db_type: str,
-    *,
-    sqlite_path: str | None = None,
-    host: str | None = None,
-    port: int | None = None,
-    user: str | None = None,
-    password: str | None = None,
-    database: str | None = None,
-    schema: str | None = None,
-    renames: tuple[tuple[str, str], ...] = RENAMES,
-) -> int:
-    """Point the `migrations` bookkeeping at the renamed files. Returns rows changed."""
-    resolved = dbb.resolve_db_type(db_type)
-    conn = _connect(
-        resolved,
-        sqlite_path=sqlite_path,
-        host=host,
-        port=port,
-        user=user,
-        password=password,
-        database=database,
-        schema=schema,
-    )
-    if conn is None:
-        return 0
-
-    try:
-        applied = _applied_names(conn, resolved)
-        if not applied:
-            return 0
-
-        steps = planned_renames(applied, renames)
-        for old, new, recorded in steps:
-            if recorded:
-                # Both rows present: the new file was applied by hand (or a
-                # previous boot was interrupted between the two statements), OR —
-                # an earlier entry in THIS pass already carried a
-                # convergent old name over to `new` (module docstring: two
-                # histories, one final name). Either way, drop the orphan so the
-                # table keeps one row per file.
-                dbb.execute(
-                    conn, resolved, "DELETE FROM migrations WHERE filename = ?", (old,)
-                )
-            else:
-                dbb.execute(
-                    conn,
-                    resolved,
-                    "UPDATE migrations SET filename = ? WHERE filename = ?",
-                    (new, old),
-                )
-        if steps:
-            conn.commit()
-        return len(steps)
-    finally:
-        try:
-            conn.close()
-        except Exception:
-            pass
-
