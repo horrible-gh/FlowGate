@@ -14,6 +14,27 @@ def test_env_reference_carries_a_sorted_json_argument():
     assert command_requests.env_ref("x", label="한글") == 'x:{"label": "한글"}'
 
 
+def test_child_env_keeps_the_temp_folder_of_the_server_unless_one_is_given(tmp_path):
+    names = ("TMPDIR", "TMP", "TEMP")
+    plain = command_queue._resolve_env(command_requests.env_ref("child"))
+    given = command_queue._resolve_env(command_requests.env_ref("child", tmp=str(tmp_path / "run")))
+
+    assert {name: plain.get(name) for name in names} == {name: os.environ.get(name) for name in names}
+    assert {given[name] for name in names} == {str(tmp_path / "run")} and (tmp_path / "run").is_dir()
+    assert {key: value for key, value in given.items() if key not in names} == {
+        key: value for key, value in plain.items() if key not in names}
+
+
+@pytest.mark.parametrize("name, argument", [("scrubbed", "runtime"), ("child", "tmp"), ("testrun", "scratch")])
+def test_the_requests_of_a_run_folder_are_cancelled_and_the_others_stay(store, tmp_path, name, argument):
+    refs = [command_requests.env_ref(name, **{argument: str(tmp_path / folder)}) for folder in ("left", "other")]
+    rows = [command_queue.enqueue("ai", ["x"], tmp_path, env_ref=ref) for ref in (*refs, "child", None)]
+
+    assert command_requests.cancel_in([tmp_path / "left", tmp_path / "unused"]) == set()
+
+    assert [command_queue.db.get(row["run_id"])["status"] for row in rows] == ["cancelled", *["queued"] * 3]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell")
 def test_shell_command_is_run_by_the_posix_shell():
     assert command_requests.shell_argv("echo hi") == ["/bin/sh", "-c", "echo hi"]

@@ -14,7 +14,6 @@ import os
 import re
 import shlex
 import shutil
-import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -92,18 +91,20 @@ def source_ref(command_run_id: str) -> str:
 
 def run(commands: list, results: list, worktree: Optional[Path],
         progress: Callable[[list, int], None], missing: str = "",
-        source: Optional[str] = None) -> tuple[str, int, Optional[int]]:
+        source: Optional[str] = None, *, project_id: Optional[str], group_id: str,
+        run_id: str) -> tuple[str, int, Optional[int]]:
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
     command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
     Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it).
-    ``source``: the queue requests' ``source_ref`` (``source_ref``)."""
+    ``source``: the queue requests' ``source_ref`` (``source_ref``). The commands share one run folder of the Flow
+    ``group_id`` (``run_folders``), named by ``run_id`` and removed when the list ends."""
+    from flowgate.delivery.gate import run_folders
     from flowgate.delivery.report.self_check import policy
-    from flowgate.infra.storage import filesystem as storage_fs
 
     from flowgate.infra.process import command_requests
 
     succeeded, stopped_at = 0, None
-    runtime = Path(tempfile.mkdtemp(prefix="flowgate-cmdcard-"))
+    runtime = run_folders.make(project_id, group_id, "card", run_id) if worktree is not None else None
     source = source or f"card:{uuid.uuid4().hex[:12]}"
     try:
         path_value = policy.controlled_path(worktree)[0] if worktree is not None else ""
@@ -142,10 +143,8 @@ def run(commands: list, results: list, worktree: Optional[Path],
                 stopped_at = i + 1
             progress(results, succeeded)
     finally:
-        try:
-            storage_fs.remove_managed_tree(runtime, Path(tempfile.gettempdir()), missing_ok=True)
-        except Exception:  # noqa: BLE001 - a left-over runtime folder never changes the run's result
-            shutil.rmtree(runtime, ignore_errors=True)
+        if runtime is not None:
+            run_folders.remove(runtime)
     if stopped_at is not None:
         return repository.FAILED, succeeded, stopped_at
     return (repository.SUCCEEDED if succeeded == len(commands) else repository.PARTIAL), succeeded, None

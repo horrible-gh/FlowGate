@@ -7,8 +7,11 @@ import pytest
 import startup
 from flowgate.app import lifecycle
 from flowgate.ai.evaluation.repository.ai_evaluations import AlreadyRunning
+from flowgate.delivery.gate import run_folders
+from flowgate.infra.process import command_queue, command_requests
 from testkit import seed
 from testkit.seed import ai_evaluation as evaluation_seed
+from testkit.seed import infra_process
 
 
 def test_startup_entry_point_is_the_lifecycle_sequence():
@@ -154,6 +157,79 @@ def test_scratch_sweeps_run_on_their_own_daemon_thread_and_finish(store, storage
     assert thread is not None and thread.daemon and thread.name == "startup-scratch-sweep"
     thread.join(60)
     assert not thread.is_alive()
+
+
+def test_left_run_folders_are_listed_before_any_run_and_deleted_off_the_lifespan(project, storage_root,
+                                                                                 held_run_folder_cleanup):
+    flow = seed.flows.create_flow(project)
+    left = run_folders.make(flow["project_id"], flow["group_id"], "chat", "ccr_1")
+
+    listed = lifecycle.list_left_run_folders()
+    new = run_folders.make(flow["project_id"], flow["group_id"], "chat", "ccr_2")
+    thread = lifecycle.start_left_run_folder_cleanup(listed)
+
+    assert held_run_folder_cleanup.entered.wait(30)
+    assert listed == [left] and thread.daemon and thread.is_alive() and left.is_dir()
+    held_run_folder_cleanup.release.set()
+    thread.join(60)
+    assert not left.exists() and new.is_dir()
+
+
+def test_no_cleanup_thread_starts_when_nothing_was_left(store, storage_root):
+    assert lifecycle.start_left_run_folder_cleanup(lifecycle.list_left_run_folders()) is None
+
+
+@pytest.fixture
+def left_command(project, storage_root):
+    """``(folder, env reference)``: a chat command's run folder and its queue request's reference to that folder."""
+    flow = seed.flows.create_flow(project)
+    folder = run_folders.make(flow["project_id"], flow["group_id"], "chat", "ccr_1")
+    return folder, command_requests.env_ref("scrubbed", worktree=str(folder.parent), runtime=str(folder),
+                                            git_prompt=False)
+
+
+@pytest.mark.parametrize("claimed", [
+    pytest.param(False, id="waiting"),
+    pytest.param(True, id="claimed-before-its-start", marks=pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="a dead server is proved from /proc"))])
+def test_a_request_of_the_earlier_server_never_starts_again_in_the_folder_the_cleanup_deletes(left_command, tmp_path,
+                                                                                              claimed):
+    folder, env_ref = left_command
+    started = tmp_path / "started.flag"
+    argv = infra_process.python_argv("import pathlib, sys; pathlib.Path(sys.argv[1]).touch()", str(started))
+    left = (infra_process.claimed_run("ai", infra_process.owner("dead"), tmp_path, argv=argv, env_ref=env_ref)
+            if claimed else command_queue.enqueue("ai", argv, tmp_path, env_ref=env_ref))
+
+    free = lifecycle.end_left_run_requests(lifecycle.list_left_run_folders())
+    command_queue.maintain()             # what puts a claimed request that never started back in the queue
+    command_queue.start()
+    try:
+        # queued after the left one on the same line: the queue would have started that one first
+        later = command_queue.run("ai", infra_process.python_argv("print('new')"), tmp_path, timeout_seconds=30)
+        lifecycle.start_left_run_folder_cleanup(free).join(60)
+    finally:
+        command_queue.shutdown()
+
+    assert free == [folder] and later["status"] == "completed"
+    assert command_queue.db.get(left["run_id"])["status"] == "cancelled"
+    assert not started.exists() and not folder.exists()
+
+
+def test_the_folder_of_a_command_that_is_not_proved_ended_stays(left_command, tmp_path):
+    folder, env_ref = left_command
+    left = infra_process.claimed_run("ai", infra_process.owner("live"), tmp_path, env_ref=env_ref, lease_offset=600)
+
+    assert lifecycle.end_left_run_requests(lifecycle.list_left_run_folders()) == []
+
+    row = command_queue.db.get(left["run_id"])
+    assert folder.is_dir() and (row["status"], row["cancel_requested"]) == ("running", True)
+
+
+def test_start_ends_the_left_requests_after_the_listing_and_before_the_command_queue_starts():
+    steps = ["list_left_run_folders", "preload_singletons", "register_server_instance", "end_left_run_requests",
+             "recover_git_sessions", "start_left_run_folder_cleanup"]
+
+    assert [name for name in lifecycle.run_all.__code__.co_names if name in steps] == steps
 
 
 def test_start_returns_while_a_sweep_is_still_deleting(store, storage_root, held_scratch_sweep):
