@@ -25,7 +25,7 @@ pytest-asyncio==0.25.2
 pytest-xdist==3.6.1
 httpx==0.28.1
 requests==2.32.3
-auth2fa==0.1.4
+auth2fa==0.2.0
 pyotp==2.9.0
 python-jose==3.0.0
 python-dotenv==0.21.0

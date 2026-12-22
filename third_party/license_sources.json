@@ -74,6 +74,14 @@
       "version": "1.4.3"
     },
     {
+      "path": "third_party/licenses/filelock-4.7.0-LICENSE.txt",
+      "sha256": "608c89d5060ae9921adccf3236695bc654a9946e12323ef6c021dfa04e294d48",
+      "source_url": "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl",
+      "artifact_sha256": "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b",
+      "archive_member": "filelock-4.7.0.dist-info/licenses/LICENSE",
+      "version": "4.7.0"
+    },
+    {
       "path": "third_party/licenses/marked-18.0.5-LICENSE.txt",
       "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c",
       "source_url": "https://registry.npmjs.org/marked/-/marked-18.0.5.tgz",
