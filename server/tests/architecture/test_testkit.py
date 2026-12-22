@@ -1,6 +1,7 @@
 """The testkit works: database, service call, HTTP route, builders and boundary stand-ins."""
 import os
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -113,6 +114,24 @@ def test_clock_drives_row_timestamps(store, clock, admin_user):
 
     assert first["created_at"] == "2026-01-05T09:00:00+09:00"
     assert second["created_at"] == "2026-01-05T10:00:00+09:00"
+
+
+@pytest.mark.parametrize("failing, sent", [("CREATE", ["CREATE"]), ("test body", ["CREATE", "DROP"])])
+def test_mysql_table_is_dropped_only_after_it_was_created(failing, sent):
+    from testkit.seed import infra_db_mysql
+
+    seen = []
+
+    def execute(sql, params=None):
+        seen.append(sql.split()[0])
+        if seen[-1] == failing:
+            raise RuntimeError("the name is taken")
+
+    with pytest.raises(RuntimeError):
+        with infra_db_mysql.own_table(SimpleNamespace(execute=execute)):
+            raise RuntimeError("the test failed")
+
+    assert seen == sent
 
 
 def test_storage_root_is_a_folder_of_this_test(storage_root, tmp_path):

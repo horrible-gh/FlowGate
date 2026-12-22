@@ -18,6 +18,18 @@ from pathlib import Path
 _numbers = itertools.count(1)
 SCOPE = "selected_files"
 OWNER = "flowgate.source-snapshot"
+# Request bodies of ``POST /remote/<operation>`` for the source root of the remote tool tests.
+READ_BODY = {"path": "app/main.py"}
+OPERATION_BODIES = {
+    "read": {"path": "app/main.py"},
+    "stat": {"path": "app/main.py"},
+    "grep": {"pattern": "TODO"},
+    "glob": {"pattern": "**/*.py"},
+    "write": {"path": "docs/new.md", "content": "x", "mode": "create"},
+    "patch": {"path": "app/main.py", "old_string": "hi", "new_string": "yo"},
+    "move": {"source_path": "docs/readme.md", "target_path": "docs/moved.md"},
+    "remove": {"path": "docs/readme.md"},
+}
 
 
 def create_cli_run(flow: dict, owner: dict, *, doc_type: str = "TR", action_scope: str = "edit") -> dict:

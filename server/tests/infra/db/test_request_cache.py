@@ -1,5 +1,6 @@
 import pytest
 
+from flowgate.flow.graph.canvas.flow_guard import with_read_snapshot
 from flowgate.infra.db import request_cache
 
 CACHE_ENV = "FLOWGATE_REQUEST_CACHE"
@@ -47,6 +48,38 @@ def test_write_in_a_scope_empties_the_cache(cache_on):
         cache_on.update_cas("users", "no-such-user", "user_id", "username", "nobody", {"email": "x@example.test"})
         cache_on.table_exists("users")
     assert (scope.queries, scope.hits, scope.writes) == (2, 0, 1)
+
+
+def test_repeated_list_read_is_served_from_the_cache_as_equal_rows(cache_on, items):
+    items.add(1, "one")
+    with request_cache.request_scope("t") as scope:
+        assert items.rows("SELECT id, name FROM fgt_items") == [{"id": 1, "name": "one"}]
+        assert items.rows("SELECT id, name FROM fgt_items") == [{"id": 1, "name": "one"}]
+    assert (scope.queries, scope.hits, scope.writes) == (1, 1, 0)
+
+
+def test_counted_write_empties_the_cache_and_is_one_write(cache_on, items):
+    with request_cache.request_scope("t") as scope:
+        assert items.names() == []
+        assert items.add_counted((1, "one")) == 1
+        assert items.names() == ["one"]
+    assert (scope.queries, scope.hits, scope.writes) == (2, 0, 1)
+
+
+def test_opening_a_transaction_is_not_counted_and_each_savepoint_statement_is(cache_on, items):
+    with request_cache.request_scope("t") as scope:
+        with cache_on.transaction():
+            pass
+        assert (scope.queries, scope.writes) == (0, 0)
+        with cache_on.transaction():
+            assert items.add_isolated(1, "one") is True
+    assert (scope.queries, scope.writes) == (0, 3)
+
+
+def test_first_statement_of_a_read_snapshot_counts_as_a_write(cache_on, items):
+    with request_cache.request_scope("t") as scope:
+        assert with_read_snapshot(items.names) == []
+    assert (scope.queries, scope.hits, scope.writes) == (1, 0, 1)
 
 
 def test_refresh_reads_again_without_counting_a_write(cache_on):

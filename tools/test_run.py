@@ -3,7 +3,9 @@
     python tools/test_run.py <test file or folder>...       only what is named (default while developing)
     python tools/test_run.py --changed=<server path>[,...]  the test folders that cover those paths
     python tools/test_run.py --all                          everything, split by file across workers
-    python tools/test_run.py --all --db=postgres|mysql      everything on that database
+    python tools/test_run.py --all --shard=k/n              the k-th of n parts of --all
+    python tools/test_run.py <any of these> --db=postgres|mysql  the same files on that database
+    python tools/test_run.py <any of these> --db-backend=sqloader  the product's queries on that backend
 
 The result lists the time of each file and the files over the limit. The once-per-session
 database and git originals are not counted. A file that reaches the limit is stopped and reported
@@ -16,6 +18,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -29,6 +32,7 @@ TESTS = SERVER / "tests"
 FILE_LIMIT_SECONDS = 120.0
 KILLED_EXIT = 70          # testkit.plugin.limits ends pytest with this status at a limit
 DB_KIND_ENV = "FLOWGATE_TEST_DB"
+DB_BACKEND_ENV = "FLOWGATE_TEST_DB_BACKEND"
 DB_DSN_ENV = {"postgres": "FLOWGATE_PG_TEST_DSN", "mysql": "FLOWGATE_MYSQL_TEST_DSN"}
 CHILD_FLAG = "--pytest-child"
 # Sub-commands of the earlier runner. Accepted so that existing invocations keep working.
@@ -115,6 +119,18 @@ def file_key(path: Path) -> str:
         return resolved.as_posix()
 
 
+def shard_files(files, shard: str) -> list[Path]:
+    """Every n-th file by name for ``shard`` ``k/n``; the n shards hold each file exactly once."""
+    match = re.fullmatch(r"([0-9]+)/([0-9]+)", shard)
+    k, n = (int(match[1]), int(match[2])) if match else (0, 0)
+    if not 1 <= k <= n:
+        raise ValueError("--shard needs k/n with 1 <= k <= n")
+    chosen = sorted(files, key=file_key)[k - 1::n]
+    if not chosen:
+        raise ValueError(f"no test files in shard {shard}")
+    return chosen
+
+
 def legacy_area_folders(name: str) -> tuple[str, ...]:
     """Test folders (relative to tests/) that replace one area name of the earlier runner."""
     parts = name.strip().lower().split(".")
@@ -156,7 +172,10 @@ def select(args) -> list[Path]:
     if run_all:
         if targets or args.changed or args.area:
             raise ValueError("--all runs everything; do not combine it with targets, --changed or --area")
-        return expand([TESTS])
+        files = expand([TESTS])
+        return files if args.shard is None else shard_files(files, args.shard)
+    if args.shard is not None:
+        raise ValueError("--shard is only for --all")
     paths = [locate(target) for target in targets]
     if args.area:
         print("note: --area names an area of the earlier runner; it is read as its test folders", file=sys.stderr)
@@ -189,12 +208,29 @@ def pytest_command(files, limit: float, times_file: Path, workers, extra) -> lis
     return command + list(extra)
 
 
-def child_env(db: str) -> dict:
-    """The server root is the only import path added; ``testkit`` is loaded by location."""
+def server_address(db: str) -> "str | None":
+    """The address of a database server; the name without ``FLOWGATE_`` counts too.
+
+    FlowGate withholds every ``FLOWGATE_*`` variable from the commands it starts.
+    """
+    name = DB_DSN_ENV[db]
+    return os.environ.get(name) or os.environ.get(name.removeprefix("FLOWGATE_"))
+
+
+def child_env(db: str, backend: "str | None" = None) -> dict:
+    """The server root is the only import path added; ``testkit`` is loaded by location.
+
+    Without ``backend`` the caller's ``FLOWGATE_TEST_DB_BACKEND`` stays; ``testkit.db`` checks the value.
+    """
     env = dict(os.environ)
     paths = [str(SERVER)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
     env["PYTHONPATH"] = os.pathsep.join(paths)
     env[DB_KIND_ENV] = db
+    address = server_address(db) if db in DB_DSN_ENV else None
+    if address:
+        env[DB_DSN_ENV[db]] = address
+    if backend is not None:
+        env[DB_BACKEND_ENV] = backend
     return env
 
 
@@ -250,14 +286,14 @@ def read_records(path: Path) -> list[dict]:
     return records
 
 
-def run_files(files, limit: float, db: str, workers, extra) -> tuple[int, dict]:
+def run_files(files, limit: float, db: str, workers, extra, backend: "str | None" = None) -> tuple[int, dict]:
     """Run the files; after a file is stopped at its limit, go on with the files that have not run.
 
     Returns the exit code (0 only when every pytest run passed and no file went over) and the
     per-file results ``{file: {"seconds", "over_limit", "stopped"}}``. ``seconds`` is the file time
     up to the stop for a stopped file, and None only when its process ended without a record.
     """
-    env = child_env(db)
+    env = child_env(db, backend)
     results: dict[str, dict] = {}
     remaining = list(files)
     exit_code = 0
@@ -323,7 +359,9 @@ def main(argv=None) -> int:
     parser.add_argument("targets", nargs="*", help="test files or folders")
     parser.add_argument("--changed", help="comma-separated changed paths relative to server/")
     parser.add_argument("--all", action="store_true", dest="run_all", help="run every test file")
+    parser.add_argument("--shard", metavar="k/n", help="run the k-th of n parts of --all")
     parser.add_argument("--db", choices=("sqlite", "postgres", "mysql"), default="sqlite")
+    parser.add_argument("--db-backend", default=None, help=f"sets {DB_BACKEND_ENV} for the run")
     parser.add_argument("--workers", default=None, help="xdist workers for --all (default: auto)")
     parser.add_argument("--plan", action="store_true", help="print the selection without running it")
     parser.add_argument("--file-limit", type=float, default=FILE_LIMIT_SECONDS, help=argparse.SUPPRESS)
@@ -332,11 +370,8 @@ def main(argv=None) -> int:
     args = parser.parse_intermixed_args(argv)
     try:
         files = select(args)
-        if args.db != "sqlite":
-            if not args.run_all:
-                raise ValueError("--db is only for --all")
-            if not os.environ.get(DB_DSN_ENV[args.db]):
-                raise ValueError(f"--db={args.db} needs {DB_DSN_ENV[args.db]}")
+        if args.db != "sqlite" and not server_address(args.db):
+            raise ValueError(f"--db={args.db} needs {DB_DSN_ENV[args.db]}")
     except ValueError as exc:
         parser.error(str(exc))
     workers = None
@@ -349,12 +384,13 @@ def main(argv=None) -> int:
         parser.error("--workers needs test files under server/tests")
     if args.plan:
         print(json.dumps({"files": [file_key(path) for path in files], "db": args.db, "workers": workers,
+                          "shard": args.shard,
                           "limit_seconds": args.file_limit,
                           "command": pytest_command(files, args.file_limit, Path("<times>"), workers, extra)},
                          ensure_ascii=True))
         return 0
     started = time.monotonic()
-    exit_code, results = run_files(files, args.file_limit, args.db, workers, extra)
+    exit_code, results = run_files(files, args.file_limit, args.db, workers, extra, args.db_backend)
     report(results, args.file_limit, exit_code)
     print(f"{len(files)} file(s) in {time.monotonic() - started:.1f}s; exit {exit_code}", flush=True)
     return exit_code
