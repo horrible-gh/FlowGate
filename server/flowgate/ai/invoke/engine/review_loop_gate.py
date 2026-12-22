@@ -26,6 +26,7 @@ from flowgate.ai.invoke.engine.review_loop_view import (
     AUTHOR_REVISION_STOP_REASON,
     _document_loop_review_view,
     _document_loop_counted_rounds,
+    ask_graph,
 )
 from flowgate.ai.invoke.engine.review_providers import (
     resolve_round_limit,
@@ -46,9 +47,7 @@ def _answer_rework_only(run: dict) -> bool:
     if not exec_id:
         return False
     try:
-        from flowgate.flow.graph.ports import graph_execution_hooks  # noqa: PLC0415
-
-        return bool(graph_execution_hooks.call("answer_rework_only", exec_id))
+        return bool(ask_graph("answer_rework_only", exec_id))
     except Exception:  # noqa: BLE001
         logger.warning("answer rework flag read failed run=%s", run.get("run_id"), exc_info=True)
         return False

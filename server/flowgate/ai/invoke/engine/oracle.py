@@ -185,11 +185,16 @@ def _probe(probe: Callable[[str], int], doc_id: str) -> Optional[int]:
         return None
 
 
-def _scope_oracle(action_scope: str, token_id: Optional[str], doc_ref: str) -> Optional[Callable[[], bool]]:
+def _scope_oracle(action_scope: str, token_id: Optional[str], doc_ref: str, *,
+                  loop_stage: Optional[str] = None) -> Optional[Callable[[], bool]]:
     """The scope's default "did the work land?" predicate, or None to keep the document oracle.
 
     Returning None here means `new` (and any future document-producing scope): those are
     judged by documents, which is what the document oracle is for.
+
+    `loop_stage`: the review-loop stage of the hop. A rework hop of a test card's scenario may only
+    have remarks left to resolve (the cases were changed before it started), which moves no change
+    number: it landed too once the scenario is reworked since its rejection.
     """
     probe = _SCOPE_PROBES.get(action_scope)
     if probe is None:
@@ -237,7 +242,12 @@ def _scope_oracle(action_scope: str, token_id: Optional[str], doc_ref: str) -> O
         # An unresolvable baseline/probe cannot confirm the work landed. This is not the
         # old unreachable case — a missing target means the worker had nothing it could
         # write, and the inbox would have refused it too.
-        return baseline is not None and current is not None and current > baseline
+        if baseline is None or current is None:
+            return False
+        if current > baseline or loop_stage != REWORK_HOP_KIND:
+            return current > baseline
+        from flowgate.ai.invoke.engine.review_loop_view import reworked_since_rejection
+        return reworked_since_rejection(doc_id)
 
     return _oracle
 
@@ -278,7 +288,7 @@ def refresh_hop_oracle(run: dict, stage: Optional[str], token_id: Optional[str])
     if scope not in _SCOPE_PROBES:
         return False
     try:
-        judge = _scope_oracle(scope, token_id, run["doc_ref"])
+        judge = _scope_oracle(scope, token_id, run["doc_ref"], loop_stage=stage)
     except Exception:
         logger.warning("ai-invoke %s: hop oracle refresh failed", run.get("run_id"), exc_info=True)
         judge = None

@@ -13,6 +13,7 @@ JSON columns (``migrated_from``, ``source_revision``, ``basis_detail``, ``legacy
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 import uuid
@@ -386,6 +387,18 @@ def list_scenario_runs(scenario_id: str, *, state: Optional[str] = None) -> list
         sql += " AND state = ?"
         params.append(state)
     return _all(sql + " ORDER BY started_at ASC, exec_id ASC", params)
+
+
+def work_digest(scenario_id: str) -> str:
+    """What the scenario's active cases are now: their definitions, titles and runs (cancelled ones left out).
+    A case added, changed, removed or run again moves it; evidence, reviews, remarks and the case order do not."""
+    runs: dict[str, list] = {}
+    for run in get_store()._fetch_all("SELECT case_id, exec_id, state FROM test_case_runs WHERE scenario_id = ? "
+                                      "AND state <> 'cancelled' ORDER BY exec_id ASC", [scenario_id]) or []:
+        runs.setdefault(run["case_id"], []).append([run["exec_id"], run["state"]])
+    cases = sorted([case["case_id"], int(case["definition_version"]), case["title"] or "", case["category"] or "",
+                    runs.get(case["case_id"], [])] for case in list_cases(scenario_id))
+    return hashlib.sha256(json.dumps(cases).encode("utf-8")).hexdigest()
 
 
 def list_engine_job_runs(engine_job_id: str) -> list[dict]:

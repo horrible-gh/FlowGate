@@ -253,25 +253,47 @@ def _loop_count_exclusions(doc_ref: Optional[str]) -> set[int]:
         return set()
 
 
-def scenario_reworked(doc: Optional[dict]) -> Optional[bool]:
-    """A test card's scenario anchor is reworked through the scenario API, never in a new revision: its rework is
-    done once the scenario's change number moved past the one its latest rejection recorded
-    (``scenario_change_seq``). None: not an anchor (the revision rule)."""
+def last_scenario_rejection(doc: Optional[dict]) -> Optional[dict]:
+    """The latest rejection of a scenario anchor that recorded its scenario (``scenario_change_seq``), else None."""
     import json
 
-    from flowgate.delivery.verify.repository import scenario_store
-
-    scenario = scenario_store.scenario_of_anchor(doc)
-    if scenario is None:
-        return None
     raw = (doc or {}).get("rejection_history")
     try:
         history = json.loads(raw) if isinstance(raw, str) else list(raw or [])
     except (TypeError, ValueError):
         history = []
-    marks = [item["scenario_change_seq"] for item in history
-             if isinstance(item, dict) and item.get("scenario_change_seq") is not None]
-    return bool(marks) and int(scenario["change_seq"]) > int(marks[-1])
+    return next((item for item in reversed(history)
+                 if isinstance(item, dict) and item.get("scenario_change_seq") is not None), None)
+
+
+def scenario_reworked(doc: Optional[dict]) -> Optional[bool]:
+    """A test card's scenario anchor is reworked through the scenario API, never in a new revision: its rework is
+    done once the scenario's change number moved past the one its latest rejection recorded
+    (``scenario_change_seq``). None: not an anchor (the revision rule)."""
+    from flowgate.delivery.verify.repository import scenario_store
+
+    scenario = scenario_store.scenario_of_anchor(doc)
+    if scenario is None:
+        return None
+    rejection = last_scenario_rejection(doc)
+    return rejection is not None and int(scenario["change_seq"]) > int(rejection["scenario_change_seq"])
+
+
+def ask_graph(action: str, *args):
+    """One question to the Graph's execution port (None when no Graph is wired)."""
+    from flowgate.flow.graph.ports import graph_execution_hooks
+
+    return graph_execution_hooks.call(action, *args)
+
+
+def reworked_since_rejection(doc_id: str) -> bool:
+    """``doc_id`` is a rejected scenario anchor whose rework is already done, whoever did it (the test card's own
+    judgement, ``test_cycle.reworked_since_rejection``). A failed read answers False: it is reworked first."""
+    try:
+        return bool(ask_graph("reworked_since_rejection", doc_id))
+    except Exception:  # noqa: BLE001
+        logger.warning("rework since the rejection not judged for %s", doc_id, exc_info=True)
+        return False
 
 
 def scenario_anchor(doc: Optional[dict]) -> bool:
