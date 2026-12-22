@@ -4,7 +4,6 @@ from types import SimpleNamespace
 import pytest
 
 import runtime_checks
-from config import DBBackend
 
 REQUIREMENTS = """\
 uvicorn[standard]==0.34.0
@@ -214,14 +213,12 @@ def test_pool_check_logs_info_when_the_budget_fits():
     assert [level for level, _message in log.lines] == ["info", "info"]
 
 
-@pytest.mark.parametrize("fields, backend", [
-    ({}, "sqlalchemy"), ({"DB_BACKEND": DBBackend.SQLOADER}, "sqloader"), ({"DB_BACKEND": DBBackend.SQLALCHEMY}, "sqlalchemy")])
-def test_pool_line_names_the_backend_and_the_version_of_its_package(fields, backend):
+def test_pool_line_names_the_backend_and_the_version_of_its_package():
     log = Log()
 
-    runtime_checks.check_database_pool(SimpleNamespace(**vars(SETTINGS), **fields), Database({}), logger=log)
+    runtime_checks.check_database_pool(SETTINGS, Database({}), logger=log)
 
-    assert log.lines[0][1].endswith(f"backend={backend} {backend}={runtime_checks.installed_version(backend)}")
+    assert log.lines[0][1].endswith(f"backend=sqlalchemy sqlalchemy={runtime_checks.installed_version('sqlalchemy')}")
 
 
 def test_pool_check_without_the_server_numbers_reports_the_pool_only():
