@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from alembic.script import ScriptDirectory
 
-from db_migration.compare import compare_database, read_structure, structure_differences
+from db_migration.compare import compare_database
 from db_migration.engine import create_migration_engine
 from db_migration.errors import MigrationError, RevisionFailed
 from db_migration.revisions import SCRIPT_LOCATION, alembic_config, read_revisions
@@ -71,19 +71,17 @@ def engine_kind():
 
 @pytest.fixture(scope="module")
 def databases(engine_kind, tmp_path_factory):
-    """The files applied by ``sqloader`` and by the tool, and the baseline; no test changes them."""
+    """The files applied by the tool, and the baseline; no test changes them."""
     folder = tmp_path_factory.mktemp("databases")
-    with (migration_seed.open_scratch(engine_kind, folder) as by_sqloader,
-          migration_seed.open_scratch(engine_kind, folder) as by_tool,
+    with (migration_seed.open_scratch(engine_kind, folder) as by_tool,
           migration_seed.open_scratch(engine_kind, folder) as by_baseline):
         with limits.session_prep():
-            by_sqloader.migrate()
             if engine_kind == "sqlite":
                 legacy_sql.apply_to_sqlite(by_tool.path)
             else:
                 legacy_sql.apply_to_postgres(by_tool.connection)
             install(by_baseline)
-        yield {"sqloader": by_sqloader, "tool": by_tool, "baseline": by_baseline}
+        yield {"tool": by_tool, "baseline": by_baseline}
 
 
 @pytest.fixture
@@ -145,23 +143,15 @@ def next_numbers(scratch) -> dict:
     return numbers
 
 
-def test_tool_makes_the_structure_sqloader_makes(databases):
-    made, expected = (read_structure(target_of(databases[name])) for name in ("tool", "sqloader"))
-
-    assert len(expected.definitions) > 1000
-    assert structure_differences(expected, made) == []
-
-
-@pytest.mark.parametrize("other", ["sqloader", "baseline"])
 @pytest.mark.parametrize("read", [rows_of, columns_of, next_numbers])
-def test_rows_column_order_and_next_numbers_are_the_same(databases, other, read):
-    expected, actual = read(databases["tool"]), read(databases[other])
+def test_rows_column_order_and_next_numbers_are_the_same(databases, read):
+    expected, actual = read(databases["tool"]), read(databases["baseline"])
 
     assert {name for name in expected.keys() | actual.keys() if expected.get(name) != actual.get(name)} == set()
     assert any(expected.values())
 
 
-@pytest.mark.parametrize("name", ["sqloader", "tool", "baseline"])
+@pytest.mark.parametrize("name", ["tool", "baseline"])
 def test_the_listed_columns_and_no_other_hold_the_time_of_the_installation(databases, name):
     found = {}
     for table in tables_of(databases[name]):
@@ -197,7 +187,7 @@ def test_comparison_of_rows_leaves_out_only_the_moment_of_the_installation(
     assert (compared(table, first) == compared(table, second)) is same
 
 
-@pytest.mark.parametrize("name", ["sqloader", "tool", "baseline"])
+@pytest.mark.parametrize("name", ["tool", "baseline"])
 def test_comparison_of_a_handover_finds_no_difference(databases, name):
     comparison = compare_database(target_of(databases[name]), baseline().statements(KIND))
 

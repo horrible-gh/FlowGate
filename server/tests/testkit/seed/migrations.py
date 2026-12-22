@@ -8,8 +8,9 @@ rules allow it (``testkit`` is exempt), and the test files stay free of SQL writ
 - :func:`migration_files`, :func:`index_clashes`, :func:`declared_tables`: static reading of
   ``sql/migrations/<engine>/*.sql``.
 - :class:`Scratch` / :func:`open_scratch`: one empty scratch database of the engine under test
-  (SQLite file, or a scratch database on the ``--db`` PostgreSQL / MySQL server), the product's
-  boot-time migration steps, and plain DB-API access to read and seed it.
+  (SQLite file, or a scratch database on the ``--db`` PostgreSQL / MySQL server) and plain DB-API
+  access to read and seed it. ``install`` makes it a new installation; ``apply_old_files`` makes it a
+  database of the previous method, up to any file.
 - ``seed_*`` functions: representative rows the upgrade and backfill tests start from.
 
 The previous release is pinned by :data:`PREVIOUS_RELEASE_LAST`: the migration files up to and
@@ -23,12 +24,13 @@ import re
 import shutil
 import sqlite3
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
 
 from testkit import db as testdb
+from tools import legacy_sql
 
 MIGRATIONS_ROOT = testdb.MIGRATIONS_ROOT
 DIALECTS = ("sqlite", "postgres", "mysql")
@@ -167,11 +169,10 @@ def directory_before(dialect: str, workdir: Path, first_file: str) -> Path:
 # ── scratch databases ───────────────────────────────────────────────────────────────────────────
 
 class Scratch:
-    """One scratch database: the product's migration steps plus plain DB-API access.
+    """One scratch database: the two ways to make its structure plus plain DB-API access.
 
-    The migration steps are those of the previous method (``sqloader`` wrapper and migrator, the
-    names of renamed files); ``query`` / ``execute`` use a separate DB-API connection with ``?`` placeholders
-    on every engine, autocommitting, so a statement the database refuses leaves nothing open.
+    ``query`` / ``execute`` use a DB-API connection of their own with ``?`` placeholders on every engine,
+    autocommitting, so a statement the database refuses leaves nothing open.
     """
 
     def __init__(self, kind: str, *, path: "Path | None" = None, server=None, database: "str | None" = None):
@@ -179,19 +180,16 @@ class Scratch:
         self.path = path
         self.database = database
         self._server = server
-        self._wrapper = None
+        self._product_backend = None
         self._conn = None
 
     # connections -------------------------------------------------------------------------------
-    def _backend(self):
-        if self._wrapper is None:
-            if self.kind == "sqlite":
-                from sqloader import SQLiteWrapper
-
-                self._wrapper = SQLiteWrapper(db_name=str(self.path))
-            else:
-                self._wrapper = self._server.open_backend(self.database)
-        return self._wrapper
+    def product_backend(self):
+        """The default backend of a run for the product's queries, on this database."""
+        if self._product_backend is None:
+            self._product_backend = (testdb.open_sqlite_backend(self.path, "") if self.kind == "sqlite"
+                                     else self._server.open_product_backend(self.database, ""))
+        return self._product_backend
 
     @property
     def connection(self):
@@ -225,9 +223,9 @@ class Scratch:
 
     def close(self) -> None:
         self._drop_connection()
-        if self._wrapper is not None:
-            testdb._close_backend(self._wrapper)
-            self._wrapper = None
+        if self._product_backend is not None:
+            testdb._close_backend(self._product_backend)
+            self._product_backend = None
 
     @property
     def rejection(self) -> tuple:
@@ -274,30 +272,71 @@ class Scratch:
         finally:
             cursor.close()
 
-    # the migration steps of the previous method --------------------------------------------------
-    def migrate(self, directory: "Path | None" = None, *, repair: bool = True) -> list[tuple[str, str]]:
-        """What a start of the previous method did: migrator, names of renamed files, apply what is pending.
-
-        Returns the ``(applied_as, shipped_as)`` pairs that were recorded.
-        """
-        from sqloader.migrator import DatabaseMigrator
-
-        folder = str(directory or MIGRATIONS_ROOT / self.kind)
-        backend = self._backend()
-        migrator = DatabaseMigrator(backend, folder, False)
-        pairs = self._record_renamed_files(backend, folder) if repair else []
-        migrator.apply_migrations()
+    # the structure -----------------------------------------------------------------------------
+    def install(self) -> list[str]:
+        """What a start does on this database: run the revisions it lacks; returns their names."""
         self._drop_connection()
-        return pairs
+        if self.kind == "sqlite":
+            return testdb.install("sqlite", path=str(self.path))
+        return self._server.install(self.database)
 
-    def _record_renamed_files(self, backend, folder: str) -> list[tuple[str, str]]:
+    def apply_old_files(self, directory: "Path | None" = None, *, repair: bool = True) -> list[tuple[str, str]]:
+        """What a start of the previous method did: record the names of renamed files, apply what is pending.
+
+        ``legacy_sql`` fills an empty database with the shipped files. A folder of other files, and a database that
+        already has some, are handled here. Returns the ``(applied_as, shipped_as)`` pairs recorded.
+        """
+        if self.kind == "mysql":
+            pytest.skip("the files of the previous method do not install on MariaDB")
+        self._drop_connection()
+        try:
+            recorded = self._has_ledger()
+            if not recorded and directory is None:
+                if self.kind == "sqlite":
+                    legacy_sql.apply_to_sqlite(self.path)
+                else:
+                    legacy_sql.apply_to_postgres(self.connection)
+                return []
+            if not recorded:
+                types = ("TEXT", "DATETIME") if self.kind == "sqlite" else ("VARCHAR(255)", "TIMESTAMP")
+                self.execute(legacy_sql._LEDGER.format(*types))
+            files = sorted(Path(directory or MIGRATIONS_ROOT / self.kind).glob("*.sql"), key=lambda path: path.name)
+            pairs = self._record_renamed_files({path.name for path in files}) if repair else []
+            applied = self.applied_files()
+            for path in files:
+                if path.name not in applied:
+                    self._apply_old_file(path)
+            return pairs
+        finally:
+            self._drop_connection()   # a file can leave a setting changed or, when it fails, a transaction open
+
+    def _has_ledger(self) -> bool:
+        if self.kind == "sqlite":
+            return bool(self.query("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'migrations'"))
+        return self.query("SELECT to_regclass('migrations') IS NOT NULL AS found")[0]["found"]
+
+    def _record_renamed_files(self, shipped: set[str]) -> list[tuple[str, str]]:
         from db_migration.renames import find_renamed_migrations
 
-        applied = {row["filename"] for row in backend.fetch_all("SELECT filename FROM migrations")}
-        pairs = find_renamed_migrations(applied, {path.name for path in Path(folder).glob("*.sql")})
+        pairs = find_renamed_migrations(self.applied_files(), shipped)
         for _applied_as, name in pairs:
-            backend.execute(self._native("INSERT INTO migrations (filename) VALUES (?)"), (name,), commit=True)
+            self.execute("INSERT INTO migrations (filename) VALUES (?)", [name])
         return pairs
+
+    def _apply_old_file(self, path: Path) -> None:
+        """One file and its ledger row, sent the way ``legacy_sql`` sends them."""
+        text = path.read_text(encoding="utf-8")
+        if self.kind == "sqlite":
+            with closing(sqlite3.connect(self.path)) as connection:
+                connection.execute("PRAGMA synchronous = OFF")
+                connection.executescript(text)
+                connection.execute("INSERT INTO migrations (filename) VALUES (?)", (path.name,))
+                connection.commit()
+            return
+        if without_comments(text).strip():   # the driver refuses a text without a statement
+            with self.connection.cursor() as cursor:
+                cursor.execute(text)   # no parameters: the text holds % and $ signs of its own
+        self.execute("INSERT INTO migrations (filename) VALUES (?)", [path.name])
 
     # ledger ------------------------------------------------------------------------------------
     def applied_files(self) -> set[str]:
@@ -308,7 +347,7 @@ class Scratch:
         return self.execute("UPDATE migrations SET filename = ? WHERE filename = ?", [new_name, current])
 
     def create_ledger(self, names) -> None:
-        """A ``migrations`` table holding exactly ``names`` (what the migrator itself would have made)."""
+        """A ``migrations`` table holding exactly ``names``."""
         self.execute("CREATE TABLE migrations (filename VARCHAR(255) NOT NULL PRIMARY KEY)")
         for name in names:
             self.execute("INSERT INTO migrations (filename) VALUES (?)", [name])
@@ -425,18 +464,20 @@ class Scratch:
              _STAMP, finished_at, _STAMP, _STAMP])
 
     def add_workflow_sequence(self, sequence_id: int, doc_id: str) -> None:
-        self.execute("INSERT INTO workflow_sequences (id, doc_id) VALUES (?, ?)", [sequence_id, doc_id])
+        self.execute("INSERT INTO workflow_sequences (id, doc_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                     [sequence_id, doc_id, _STAMP, _STAMP])
 
     def add_workflow_item(self, item_id: int, sequence_id: int, item_seq: int) -> None:
         self.execute(
-            "INSERT INTO workflow_sequence_items (id, sequence_id, item_seq, type, label, doc_class, sort_order) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)", [item_id, sequence_id, item_seq, "T", "Task", "R", item_seq - 1])
+            "INSERT INTO workflow_sequence_items (id, sequence_id, item_seq, type, label, doc_class, sort_order, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [item_id, sequence_id, item_seq, "T", "Task", "R", item_seq - 1, _STAMP, _STAMP])
 
     def add_item_result(self, result_id: int, item_id: int, registered_doc_id: str, registered_at: str) -> None:
         self.execute(
-            "INSERT INTO workflow_item_results (id, item_id, registered_path, registered_doc_id, registered_at) "
-            "VALUES (?, ?, ?, ?, ?)", [result_id, item_id, f"docs/{registered_doc_id}.md", registered_doc_id,
-                                       registered_at])
+            "INSERT INTO workflow_item_results (id, item_id, registered_path, registered_doc_id, registered_at, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [result_id, item_id, f"docs/{registered_doc_id}.md", registered_doc_id, registered_at, _STAMP, _STAMP])
 
     # rows and probes of the engine-specific repair files --------------------------------------------
     def add_chat_source_access(self, user_id: str, mode: str) -> None:
@@ -511,16 +552,6 @@ def open_scratch(kind: str, workdir: Path, template: "Path | None" = None, keep:
     finally:
         scratch.close()
         server.cleanup()
-
-
-def build_latest_sqlite(path: Path) -> Path:
-    """Apply every SQLite migration with the product's migrator to a new file."""
-    scratch = Scratch("sqlite", path=Path(path))
-    try:
-        scratch.migrate()
-    finally:
-        scratch.close()
-    return Path(path)
 
 
 # ── upgrade data: the previous release's workspaces and teams ─────────────────────────────────────
@@ -646,17 +677,17 @@ def seed_result_doc_rows(scratch: Scratch) -> None:
 def migrated_before(kind: str, workdir: Path, first_file: str):
     """A scratch database with exactly the files that sort before ``first_file`` applied."""
     with open_scratch(kind, workdir) as scratch:
-        scratch.migrate(directory_before(kind, workdir, first_file))
+        scratch.apply_old_files(directory_before(kind, workdir, first_file))
         yield scratch
 
 
 @contextmanager
 def upgraded_with_rows(kind: str, workdir: Path, first_file: str, seed):
-    """A scratch database migrated up to ``first_file``, seeded by ``seed(scratch)``, then fully migrated."""
+    """A scratch database with the files before ``first_file``, seeded by ``seed(scratch)``, then with every file."""
     with open_scratch(kind, workdir) as scratch:
-        scratch.migrate(directory_before(kind, workdir, first_file))
+        scratch.apply_old_files(directory_before(kind, workdir, first_file))
         seed(scratch)
-        scratch.migrate()
+        scratch.apply_old_files()
         yield scratch
 
 
