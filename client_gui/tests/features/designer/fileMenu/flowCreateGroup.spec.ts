@@ -106,6 +106,18 @@ describe('context-menu group selection', () => {
     expect(createRequests()).toEqual([])
   })
 
+  it.each([true, false])('an archived calling group is kept, alone among the archived ones, only when asked (%s)', async (keepArchivedGroup) => {
+    const archived = (id: string) => ({ id, parent_id: 'project:p', node_type: 'module', label: id, title: id, archived_at: '2026-01-01T00:00:00Z' })
+    apiFake.on(TREE_ROUTE, (request) => apiFake.ok({ data: { nodes: [
+      ...groupTree().data.nodes, ...(request.query.include_archived === 'true' ? [archived('G_OLD'), archived('G_OLDER')] : []),
+    ] } }))
+    await openDialog({ groupId: 'G_OLD', keepArchivedGroup })
+    await settle(3)
+    expect(selected()).toBe(keepArchivedGroup ? 'G_OLD' : '')
+    const listed = Array.from(el<HTMLSelectElement>('group').options).map((option) => option.value).filter((value) => value.startsWith('G_'))
+    expect(listed).toEqual(['G_FALLBACK', 'G_MENU', 'G_PICKED', ...(keepArchivedGroup ? ['G_OLD'] : [])])
+  })
+
   it.each([null, undefined])('keeps the first-group default when no calling group is supplied (%s)', async (groupId) => {
     await openDialog({ groupId })
     await settle()

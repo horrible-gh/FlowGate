@@ -12,6 +12,9 @@
 import { action as a, makeMenu, separator as s } from './model'
 import type { PartInput, ProjectTarget } from './types'
 export interface ProjectAvailability { readonly currentProject: boolean; readonly newGroupElsewhere?: boolean; readonly disposed?: boolean; readonly gitEnabled?: boolean; readonly archived?: boolean; readonly archiveEligible?: boolean; readonly archiveBusy?: boolean; readonly archiveReason?: string; readonly groupArchived?: boolean; readonly groupArchivable?: boolean; readonly groupArchiveBusy?: boolean }
+/** The "All" bucket of Flows without a Group (server tree node `module:{project}:none`): not a Group of its own. */
+export const isUngroupedBucket = (target: { readonly projectId: string; readonly groupId: string }) =>
+  target.groupId === `module:${target.projectId}:none`
 // Project Information / Group Information are gone — no screen stood behind them, so they were always off (Not implemented).
 // `currentProject` gates only the Project root's New group; Group / Flow rows act on their own Project.
 export function projectTreeMenu({ target, available: v, connected }: PartInput<ProjectTarget, ProjectAvailability>) {

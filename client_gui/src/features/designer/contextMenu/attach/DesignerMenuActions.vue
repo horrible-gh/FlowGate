@@ -264,11 +264,12 @@ import {
   baseName,
   entryNameProblem,
   groupIdentifierProblem,
-  type DesignerMenuServerDeps,
+  NOT_LENT,
   type MenuActionDiff,
   type MenuActionRefusal,
   type MenuActionTarget,
   type MenuActionUpload,
+  type MenuWindowServerDeps,
   type PendingMenuAction,
 } from './menuActions'
 import { useMenuActionDiffView } from './useMenuActionDiffView'
@@ -276,7 +277,7 @@ import { useMenuActionDiffView } from './useMenuActionDiffView'
 /** The pending window of the connector and the server paths the Shell lent it. */
 export interface DesignerMenuActionsHandle {
   readonly pending: { readonly value: PendingMenuAction | null }
-  readonly server: DesignerMenuServerDeps
+  readonly server: MenuWindowServerDeps
   close(seq: number): void
 }
 
@@ -635,7 +636,7 @@ async function readDiff() {
   const mine = ++diffSeq
   refusal.value = null
   diffLoading.value = true
-  const answer = await props.actions.server.fileDiff(target.projectId, target.flowId, target.path)
+  const answer = (await props.actions.server.fileDiff?.(target.projectId, target.flowId, target.path)) ?? NOT_LENT
   if (win !== windowSeq || mine !== diffSeq) return
   diffLoading.value = false
   rowLimit.value = DIFF_PAGE_ROWS
@@ -650,7 +651,7 @@ async function downloadFileNow(seq: number, target: { projectId: string; flowId:
   const server = props.actions.server
   props.actions.close(seq)
   if (!valid) return
-  const answer = await server.download(target.projectId, target.flowId, 'file', target.path, baseName(target.path) || 'download')
+  const answer = (await server.download?.(target.projectId, target.flowId, 'file', target.path, baseName(target.path) || 'download')) ?? NOT_LENT
   if (answer.ok) {
     save(answer.value)
     const filename = answer.value.filename
@@ -690,7 +691,7 @@ async function onFiles(event: Event) {
   checking.value = false
   if (!picked.length) return
   checking.value = true
-  const answer = await props.actions.server.fileNames(target.projectId, target.flowId, target.path)
+  const answer = (await props.actions.server.fileNames?.(target.projectId, target.flowId, target.path)) ?? NOT_LENT
   if (win !== windowSeq || mine !== checkSeq) return
   checking.value = false
   if (answer.ok) existing.value = answer.value
@@ -707,7 +708,7 @@ async function submit() {
   busy.value = true
   refusal.value = null
   const name = text.value.trim()
-  let answer: { ok: boolean; refusal?: MenuActionRefusal; value?: unknown }
+  let answer: { ok: boolean; refusal?: MenuActionRefusal; value?: unknown } | undefined
   switch (target.kind) {
     case 'group.rename': {
       // Only a changed identifier is sent; an unchanged one leaves the server's identifier alone.
@@ -716,26 +717,22 @@ async function submit() {
       break
     }
     case 'group.archive':
-      answer = server.archiveGroup
-        ? await server.archiveGroup(target.projectId, target.groupId)
-        : { ok: false, refusal: { reason: 'failed', status: null, code: null } }
+      answer = await server.archiveGroup?.(target.projectId, target.groupId)
       break
     case 'group.delete':
-      answer = server.deleteGroup
-        ? await server.deleteGroup(target.projectId, target.groupId)
-        : { ok: false, refusal: { reason: 'failed', status: null, code: null } }
+      answer = await server.deleteGroup?.(target.projectId, target.groupId)
       break
     case 'flow.rename': answer = await server.renameFlow(target.projectId, target.groupId, target.flowId, name); break
     case 'flow.delete': answer = await server.disposeFlow(target.projectId, target.groupId, target.flowId, name); break
     case 'folder.newFolder': case 'folder.newFile':
-      answer = await server.createEntry(target.projectId, target.flowId, target.kind === 'folder.newFolder' ? 'folder' : 'file', target.path, name)
+      answer = await server.createEntry?.(target.projectId, target.flowId, target.kind === 'folder.newFolder' ? 'folder' : 'file', target.path, name)
       break
-    case 'folder.upload': answer = await server.upload(target.projectId, target.flowId, target.path, files.value); break
+    case 'folder.upload': answer = await server.upload?.(target.projectId, target.flowId, target.path, files.value); break
     case 'folder.download':
-      answer = await server.download(target.projectId, target.flowId, 'folder', target.path || '.', `${baseName(target.path) || 'root'}.zip`)
+      answer = await server.download?.(target.projectId, target.flowId, 'folder', target.path || '.', `${baseName(target.path) || 'root'}.zip`)
       break
     case 'folder.delete': case 'file.delete':
-      answer = await server.remove(target.projectId, target.flowId, target.kind === 'folder.delete' ? 'folder' : 'file', target.path)
+      answer = await server.remove?.(target.projectId, target.flowId, target.kind === 'folder.delete' ? 'folder' : 'file', target.path)
       break
     default:
       busy.value = false
@@ -744,8 +741,8 @@ async function submit() {
   // Closed (or another window) meanwhile: reset() has already cleared busy; this answer is not shown.
   if (win !== windowSeq) return
   busy.value = false
-  if (!answer.ok) {
-    const refused = answer.refusal ?? { reason: 'failed', status: null, code: null }
+  if (!answer?.ok) {
+    const refused: MenuActionRefusal = answer?.refusal ?? NOT_LENT.refusal
     // the Group still has Flows — the window turns into the refusal with Archive instead (nothing deleted).
     if (target.kind === 'group.delete' && refused.code === 'module_not_empty') {
       serverFlowCount.value = Math.max(1, refused.count ?? groupNow.value?.flowTotal ?? 1)
