@@ -12,96 +12,71 @@ from __future__ import annotations
 import os
 import re
 from typing import Any, Iterable
+from urllib.parse import quote
 
-SQLITE = "sqlite"
-MYSQL = "mysql"
-POSTGRES = "postgres"
+from db_migration import target as db_target
+from db_migration.target import MYSQL, POSTGRES, SQLITE, BootstrapDBError, Target
 
-# DB_TYPE accepts several spellings for the file-backed engine (see the DBType
-# enum in config.py); collapse them so callers only ever branch on three values.
-_SQLITE_ALIASES = {"sqlite", "sqlite3", "local", ""}
-
-
-class BootstrapDBError(RuntimeError):
-    """Raised for a misconfigured or unreachable bootstrap connection."""
+# create_dev_user.py starts without stg.py or config.py, which apply the saved start settings.
+# Applying them on import, not in connect(), keeps the values the install wizard sets later.
+db_target.apply_start_settings(os.path.dirname(os.path.abspath(__file__)))
 
 
 def resolve_db_type(raw: str | None = None) -> str:
-    """Normalize $DB_TYPE to one of sqlite / mysql / postgres."""
-    value = (raw if raw is not None else os.environ.get("DB_TYPE", "")).strip().lower()
-    if value in _SQLITE_ALIASES:
-        return SQLITE
-    if value in (MYSQL, "mariadb"):
-        return MYSQL
-    if value in (POSTGRES, "postgresql"):
-        return POSTGRES
-    raise BootstrapDBError(
-        f"Unsupported DB_TYPE={value!r} (expected sqlite3, mysql, or postgres)."
-    )
+    """Normalize `raw`, or the DB_TYPE of the environment, to one of sqlite / mysql / postgres."""
+    return db_target.resolve_kind(raw if raw is not None else db_target.database_values(os.environ).get("DB_TYPE", ""))
 
 
 def sqlite_db_path(base_dir: str) -> str:
-    """Resolve DB_PATH the way create_dev_user.py always has."""
-    db_path = os.environ.get("DB_PATH", "flowgate.db")
-    return db_path if os.path.isabs(db_path) else os.path.join(base_dir, db_path)
-
-
-def _int_env(name: str, default: int) -> int:
-    raw = (os.environ.get(name) or "").strip()
-    if not raw:
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        raise BootstrapDBError(f"{name}={raw!r} is not an integer.")
+    """The SQLite file the environment names."""
+    return db_target.resolve(os.environ, base_dir, db_type=SQLITE).path
 
 
 def connect(db_type: str, base_dir: str, readonly: bool = False):
-    """Open a DB-API connection for `db_type`.
+    """Open a DB-API connection for `db_type` with the DB_* values of the environment."""
+    target = db_target.resolve(os.environ, base_dir, db_type=db_type)
+    if target.kind != SQLITE and not target.database:
+        raise BootstrapDBError("DB_DATABASE is required for mysql/postgres.")
+    return open_target(target, readonly)[0]
+
+
+def open_target(target: Target, readonly: bool = False) -> tuple[Any, Target]:
+    """Open a DB-API connection; returns it with the target as the connection sees it.
 
     `readonly` is honoured for SQLite only, where it matters: opening a missing
     file read-write CREATES it, which would make check_db_ready.py manufacture
     the very empty-DB state it exists to detect. The networked engines cannot
     be brought into existence by connecting, so the flag is a no-op there.
     """
-    if db_type == SQLITE:
+    if target.kind == SQLITE:
         import sqlite3
 
-        path = sqlite_db_path(base_dir)
+        path = target.path
         if not os.path.exists(path):
             raise BootstrapDBError(f"DB file not found: {path}")
         if readonly:
-            uri = "file:{}?mode=ro".format(
-                path.replace("?", "%3f").replace("#", "%23")
-            )
-            conn = sqlite3.connect(uri, uri=True, timeout=5)
+            # Every reserved character is encoded, "/" too: "file://" would start a host name.
+            conn = sqlite3.connect(f"file:{quote(os.fsencode(path), safe='')}?mode=ro", uri=True, timeout=5)
         else:
             conn = sqlite3.connect(path)
             conn.execute("PRAGMA foreign_keys = ON")
-        return conn
+        return conn, target
 
-    host = (os.environ.get("DB_HOST") or "127.0.0.1").strip()
-    user = (os.environ.get("DB_USER") or "").strip()
-    password = os.environ.get("DB_PASSWORD") or ""
-    database = (os.environ.get("DB_DATABASE") or "").strip()
-    if not database:
-        raise BootstrapDBError("DB_DATABASE is required for mysql/postgres.")
-
-    if db_type == MYSQL:
+    if target.kind == MYSQL:
         try:
             import pymysql
         except ImportError as exc:  # pragma: no cover - driver is pinned
             raise BootstrapDBError(f"PyMySQL is not installed: {exc}") from exc
         try:
             return pymysql.connect(
-                host=host,
-                port=_int_env("DB_PORT", 3306),
-                user=user,
-                password=password,
-                database=database,
+                host=target.host,
+                port=target.port,
+                user=target.user,
+                password=target.password,
+                database=target.database,
                 charset="utf8mb4",
                 autocommit=False,
-            )
+            ), target
         except Exception as exc:
             raise BootstrapDBError(f"MySQL connection failed: {exc}") from exc
 
@@ -109,21 +84,24 @@ def connect(db_type: str, base_dir: str, readonly: bool = False):
         import psycopg2
     except ImportError as exc:  # pragma: no cover - driver is pinned
         raise BootstrapDBError(f"psycopg2 is not installed: {exc}") from exc
-    # DB_SCHEMA defaults to 'public' the same way setup.sh / the entrypoint do;
-    # pinning search_path keeps unqualified table names resolving to the schema
-    # the migrator actually wrote to.
-    schema = (os.environ.get("DB_SCHEMA") or "public").strip()
     try:
-        return psycopg2.connect(
-            host=host,
-            port=_int_env("DB_PORT", 5432),
-            user=user,
-            password=password,
-            dbname=database,
-            options=f"-c search_path={schema}",
+        conn = psycopg2.connect(
+            host=target.host,
+            port=target.port,
+            user=target.user,
+            password=target.password,
+            dbname=target.database,
         )
     except Exception as exc:
         raise BootstrapDBError(f"PostgreSQL connection failed: {exc}") from exc
+    try:
+        return conn, db_target.check_schema(conn, target)
+    except BootstrapDBError:
+        conn.close()
+        raise
+    except Exception as exc:
+        conn.close()
+        raise BootstrapDBError(f"PostgreSQL schema check failed: {exc}") from exc
 
 
 def q(sql: str, db_type: str) -> str:
@@ -197,11 +175,10 @@ def role_aggregate(db_type: str) -> str:
 
 def describe_target(db_type: str, base_dir: str) -> str:
     """Human-readable connection target, for progress output."""
-    if db_type == SQLITE:
-        return f"sqlite:{sqlite_db_path(base_dir)}"
-    host = os.environ.get("DB_HOST") or "127.0.0.1"
-    port = os.environ.get("DB_PORT") or ("5432" if db_type == POSTGRES else "3306")
-    return f"{db_type}:{host}:{port}/{os.environ.get('DB_DATABASE') or ''}"
+    try:
+        return db_target.resolve(os.environ, base_dir, db_type=db_type).describe()
+    except BootstrapDBError as exc:
+        return f"{db_type} ({exc})"
 
 
 def migrations_dirname(db_type: str) -> str:

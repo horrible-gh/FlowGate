@@ -102,6 +102,7 @@ def test_values_from_the_environment_are_typed(env):
     ("DB_MAX_PARALLEL_QUERIES", 20), ("DB_POOL_MIN", 20), ("DB_POOL_MAX", 24), ("DB_SERVER_PROCESSES", 3),
     ("DB_RESERVED_CONNECTIONS", 20), ("DB_ACQUIRE_TIMEOUT", 30.0), ("DB_POOL_MAX_LIFETIME", 1800.0),
     ("DB_POOL_MAX_IDLE", 300.0), ("FLOWGATE_INBOX_CONTENT_MAX", 10485760), ("DB_BACKEND", DBBackend.SQLALCHEMY),
+    ("DB_PORT", 0),
 ])
 def test_blank_value_falls_back_to_the_default(env, name, default):
     env(**{name: "  "})
