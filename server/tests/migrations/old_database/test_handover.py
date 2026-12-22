@@ -97,7 +97,7 @@ def test_file_recorded_under_another_letter_is_no_missing_and_no_unknown_file(ol
     shipped, recorded = LETTERED
     old.scratch.rename_ledger_row(shipped, recorded)
     if repaired:   # the previous method adds the shipped name and leaves the other one
-        assert old.scratch.migrate() == [(recorded, shipped)]
+        assert old.scratch.apply_old_files() == [(recorded, shipped)]
     assert recorded in old.scratch.applied_files()
 
     take_over(old)

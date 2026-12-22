@@ -18,10 +18,10 @@ def upgraded(tmp_path_factory):
     kind = testdb.db_kind()
     workdir = tmp_path_factory.mktemp("provider-tombstones")
     with migration_seed.open_scratch(kind, workdir) as scratch:
-        scratch.migrate(migration_seed.directory_before(kind, workdir, TOMBSTONE_FILE))
+        scratch.apply_old_files(migration_seed.directory_before(kind, workdir, TOMBSTONE_FILE))
         providers.seed_providers(scratch)
         before = providers.snapshot(scratch)
-        scratch.migrate()
+        scratch.apply_old_files()
         yield scratch, before, providers.snapshot(scratch), providers.deleted_marks(scratch)
 
 
@@ -61,6 +61,6 @@ def test_second_boot_leaves_the_provider_rows_and_tombstones_as_they_are(upgrade
     scratch = upgraded[0]
     rows, marks = providers.snapshot(scratch), providers.deleted_marks(scratch)
 
-    assert scratch.migrate() == []
+    assert scratch.apply_old_files() == []
 
     assert (providers.snapshot(scratch), providers.deleted_marks(scratch)) == (rows, marks)

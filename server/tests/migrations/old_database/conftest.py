@@ -1,4 +1,4 @@
-"""Fixtures of the handover tests: databases that the product's migrator made, with rows in them.
+"""Fixtures of the handover tests: databases that the files of the previous method made, with rows in them.
 
 One original per session; every test works on a copy of its own.
 """
@@ -125,7 +125,7 @@ def original(tmp_path_factory):
         pytest.skip("this version takes over no MariaDB database")
     with migration_seed.open_scratch(KIND, tmp_path_factory.mktemp("original")) as scratch:
         with limits.session_prep():
-            scratch.migrate()
+            scratch.apply_old_files()
             scratch.add_user("u_old")
             scratch.add_project("p_old")
             for doc_id in ("d_first", "d_second"):

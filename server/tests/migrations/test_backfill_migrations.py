@@ -2,7 +2,7 @@
 
 A backfill starts from rows that exist *before* its file runs, so each fixture migrates a scratch
 database up to the file before the backfill, seeds representative rows (``testkit.seed.migrations``),
-and lets the product's migrator apply everything after. The 034, 082 and 032 databases are built once
+and applies every file after it. The 034, 082 and 032 databases are built once
 per file and their tests only read them; the SQLite 114 and PostgreSQL 046a/189 tests each build
 their own database. They run on the engine selected with ``--db`` (SQLite by default).
 """
