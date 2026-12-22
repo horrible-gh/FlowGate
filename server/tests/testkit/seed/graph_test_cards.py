@@ -29,7 +29,7 @@ class GraphCards:
         self.store._execute("UPDATE graph_runs SET status = ? WHERE run_id = ?", [status, self.run_id])
 
     def attempt(self, alias, *, status="active", integration=None, reason=None,
-                input_commit="c0ffee", result_commit=None, approved=False, attempt_id=None, prepared=True):
+                input_commit="c0ffee", result_commit=None, approved=False, attempt_id=None, prepared=True, line=None):
         from flowgate.flow.card.completion import completion
         from flowgate.flow.graph.run.execution import workspace
         from flowgate.flow.graph.store import run_store
@@ -51,7 +51,8 @@ class GraphCards:
             run = run_store.run_by_id(self.run_id)
             seq = run["last_event_seq"] + 1
             run_store.append_event(self.run_id, seq, "graph_run_status_changed",
-                                   {"attempt_id": attempt_id, "mode": "worktree", "input_commit": input_commit},
+                                   {"attempt_id": attempt_id, "mode": "worktree", "input_commit": input_commit,
+                                    **(line or {})},
                                    node_key=None, from_status=run["status"], to_status=run["status"],
                                    cause=workspace.CAUSE, result_doc_id=None, canvas_state=None,
                                    actor_user_id=None, reason="worktree")
@@ -71,6 +72,15 @@ class GraphCards:
                               actor_id=completion.SYSTEM_ACTOR_ID, requested_by=self.user["user_id"],
                               revision_no=doc.get("revision_no"))
         return attempt_id
+
+    def attempt_token(self, alias, attempt_id):
+        """A card token mapped to the attempt, as its source hooks read it."""
+        token_id = "tok_" + attempt_id
+        self.store._execute(
+            "INSERT INTO graph_run_token_map (token_id, run_id, node_key, attempt_id, map_kind, mapped_at) "
+            "VALUES (?, ?, ?, ?, 'attempt', ?)",
+            [token_id, self.run_id, self.keys[alias], attempt_id, "2026-01-01T00:00:00Z"])
+        return {"token_id": token_id, "project": self.project_id, "group_id": self.flow_id}
 
     def set_result(self, attempt_id, integration, reason=None, result_commit=None):
         self.store._execute(
