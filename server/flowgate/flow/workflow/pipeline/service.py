@@ -464,6 +464,9 @@ def transition_document_review(
             # a test card's scenario is reworked through its API, never a new revision: the rework is told by the
             # scenario's change number moving past this one (``review_loop_view.scenario_reworked``)
             item["scenario_change_seq"] = int(scenario["change_seq"])
+            # the change number also moves with evidence: what the cases were tells a rework made outside a rework hop
+            # (``test_cycle.reworked_since_rejection``)
+            item["scenario_work"] = scenario_store.work_digest(scenario["scenario_id"])
         existing_history.append(item)
         update_fields["rejection_history"] = json.dumps(existing_history, ensure_ascii=False)
 

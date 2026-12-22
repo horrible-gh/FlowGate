@@ -698,6 +698,12 @@ def execution_wire(run_id, flow_id, attempt_id=None):
     return out
 
 
+def reworked_since_rejection(doc_id):
+    from flowgate.flow.card.settings import test_cycle
+    from flowgate.workspace.document.repository import documents
+    return test_cycle.reworked_since_rejection(documents.get_by_id(doc_id))
+
+
 def _start_node_commands(job):
     from flowgate.card_commands import engine as command_cards
     return command_cards.start_from_run(job)
@@ -721,6 +727,8 @@ _ACTIONS = {
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
     # a no-review card's answer rework loop (its gate stops it passed after the rework)
     "answer_rework_only": answer_rework_only,
+    # a rejected test card whose scenario is already reworked: its loop starts with the review
+    "reworked_since_rejection": reworked_since_rejection,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,

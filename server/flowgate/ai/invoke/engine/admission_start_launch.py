@@ -364,7 +364,9 @@ def _start_prepare_run(
         # loop the UI starts today; the worker re-makes the judge at each later hop.
         if document_review_loop is not None:
             oracle_scope = oracle.loop_stage_oracle_scope(initial_stage, action_scope)
-        completion_oracle = oracle._scope_oracle(oracle_scope, issue.get("token_id"), doc_ref)
+        completion_oracle = oracle._scope_oracle(
+            oracle_scope, issue.get("token_id"), doc_ref,
+            loop_stage=initial_stage if document_review_loop is not None else None)
 
     # the retained-scratch sweep runs on its own thread; a
     # request -- or the bootstrap's Graph recovery replay -- never waits for a backlog.
