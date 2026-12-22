@@ -17,13 +17,14 @@ from fastapi import APIRouter, Body, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from flowgate.ai.source.auth_outbound import is_chat_token, verify_bearer
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import routes as run_routes
 from flowgate.flow.card.scenario import executor  # noqa: F401 -- registers the code case engine job
 from flowgate.flow.card.scenario import service
 from flowgate.flow.graph.ports import graph_source_hooks
 
-router = APIRouter(prefix="/api/v1", tags=["TestScenario"])
+router = APIRouter(prefix="/api/v1", tags=["TestScenario"], route_class=FlowUploadRoute)
 
 _READ, _UPDATE, _RUN = run_routes._READ, run_routes._UPDATE, run_routes._RUN
 _VIEW, _WRITE = run_routes._VIEW, run_routes._WRITE
@@ -390,7 +391,13 @@ def post_run_cancel(exec_id: str, request: Request):
 
 # ── evidence ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def _flow_of_run(request: Request) -> Optional[dict]:
+    run = store.get_run(request.path_params["exec_id"])
+    return service.anchor_of(service.scenario_or_404(run["scenario_id"])) if run else None
+
+
 @router.post("/test-case-runs/{exec_id}/evidence")
+@of_flow(_flow_of_run)
 def post_run_evidence(exec_id: str, request: Request, file: UploadFile = File(...), kind: str = Form(...),
                       external: bool = Form(False), idempotency_key: Optional[str] = Form(None)):
     def call():

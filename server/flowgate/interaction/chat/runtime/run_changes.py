@@ -20,13 +20,12 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
-import tempfile
 from pathlib import Path
 from typing import Optional
 
 from flowgate.ai.invoke.repository import ai_run_source_changes as db
 from flowgate.infra.db.connection import now_iso
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.gate.merge import review as git_service
 
 logger = logging.getLogger(__name__)
@@ -39,7 +38,7 @@ def _git(root: Path, args: list[str], index_file: Optional[str] = None, timeout:
     return git_service._run_git(args, cwd=root, timeout=timeout, extra_env=extra)
 
 
-def capture_tree(root: Optional[Path | str]) -> Optional[str]:
+def capture_tree(root: Optional[Path | str], project_id: str, group_id: str) -> Optional[str]:
     """Tree oid of the worktree's current content (tracked + untracked, not ignored).
 
     Never raises: a run must not fail because its change summary could not be prepared.
@@ -49,37 +48,33 @@ def capture_tree(root: Optional[Path | str]) -> Optional[str]:
     root = Path(root)
     if not root.is_dir():
         return None
-    tmpdir = None
     try:
         probe = _git(root, ["rev-parse", "--is-inside-work-tree"], timeout=git_service.GIT_READ_TIMEOUT_SEC)
         if probe.returncode != 0 or (probe.stdout or "").strip() != "true":
             return None
-        tmpdir = tempfile.mkdtemp(prefix="flowgate-run-tree-")
-        index_file = os.path.join(tmpdir, "index")
-        # Seeded from HEAD's tree, NOT from a copy of the real index: read-tree entries
-        # carry no stat data, so `git add` hashes every file's content. Reusing the real
-        # index's stat cache would let a same-size edit made within the same timestamp
-        # tick look unchanged ("racy git") and silently drop it from the summary.
-        head = _git(root, ["rev-parse", "--verify", "--quiet", "HEAD"], timeout=git_service.GIT_READ_TIMEOUT_SEC)
-        if head.returncode == 0:
-            seed = _git(root, ["read-tree", "HEAD"], index_file=index_file)
-            if seed.returncode != 0:
+        with run_folders.temporary(project_id, group_id, "changes") as tmpdir:
+            index_file = os.path.join(tmpdir, "index")
+            # Seeded from HEAD's tree, NOT from a copy of the real index: read-tree entries
+            # carry no stat data, so `git add` hashes every file's content. Reusing the real
+            # index's stat cache would let a same-size edit made within the same timestamp
+            # tick look unchanged ("racy git") and silently drop it from the summary.
+            head = _git(root, ["rev-parse", "--verify", "--quiet", "HEAD"], timeout=git_service.GIT_READ_TIMEOUT_SEC)
+            if head.returncode == 0:
+                seed = _git(root, ["read-tree", "HEAD"], index_file=index_file)
+                if seed.returncode != 0:
+                    return None
+            add = _git(root, ["add", "-A", "--", "."], index_file=index_file)
+            if add.returncode != 0:
+                logger.warning("run tree snapshot add failed in %s: %s", root, (add.stderr or "")[:200])
                 return None
-        add = _git(root, ["add", "-A", "--", "."], index_file=index_file)
-        if add.returncode != 0:
-            logger.warning("run tree snapshot add failed in %s: %s", root, (add.stderr or "")[:200])
-            return None
-        tree = _git(root, ["write-tree"], index_file=index_file)
-        if tree.returncode != 0:
-            return None
-        oid = (tree.stdout or "").strip()
-        return oid or None
+            tree = _git(root, ["write-tree"], index_file=index_file)
+            if tree.returncode != 0:
+                return None
+            oid = (tree.stdout or "").strip()
+            return oid or None
     except Exception:
         logger.warning("run tree snapshot failed in %s", root, exc_info=True)
         return None
-    finally:
-        if tmpdir:
-            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def diff_trees(root: Path, start_tree: str, end_tree: str) -> list[dict]:
@@ -119,11 +114,11 @@ def _totals(files: list[dict]) -> tuple[Optional[int], Optional[int]]:
     return sum(f["insertions"] for f in known), sum(f["deletions"] for f in known)
 
 
-def start_snapshot(action_scope: Optional[str], source_root) -> Optional[str]:
+def start_snapshot(action_scope: Optional[str], source_root, project_id: str, group_id: str) -> Optional[str]:
     """Admission hook: only chat runs get a start tree."""
     if action_scope != "chat":
         return None
-    return capture_tree(source_root)
+    return capture_tree(source_root, project_id, group_id)
 
 
 def finalize_run(run: dict) -> Optional[dict]:
@@ -134,7 +129,7 @@ def finalize_run(run: dict) -> Optional[dict]:
     root = run.get("source_root")
     if not start_tree or not root or not run.get("doc_ref"):
         return None
-    end_tree = capture_tree(root)
+    end_tree = capture_tree(root, run["project_id"], run["group_id"])
     run["source_end_tree"] = end_tree
     if not end_tree or end_tree == start_tree:
         return None

@@ -1,7 +1,9 @@
 """Message audio of a Flow: POST /flows/{flow_id}/message-audio."""
 import pytest
 
-from testkit.fakes.workspace_voice import WAV
+from flowgate.delivery.gate import run_folders
+from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
+from testkit.fakes.workspace_voice import WAV, wav_bytes
 from testkit.seed import workspace_conversation as chats
 
 FILE = {"file": ("voice.wav", WAV, "audio/wav")}
@@ -28,6 +30,19 @@ def test_upload_answers_the_transcript_and_the_playback_url(client, flow, voice)
     assert audio["audio_id"].startswith("aud_") and len(audio["audio_id"]) == 36
     assert (audio["media_type"], audio["size"], audio["text"]) == ("audio/mp4", 3, voice.transcript)
     assert audio["url"].endswith(f"/api/v1/flows/{flow['group_id']}/message-audio/{audio['audio_id']}/content")
+
+
+def test_upload_keeps_every_temp_file_in_the_work_folder_of_the_flow(client, flow, voice, no_default_temp, made_run_folders):
+    voice.ready("fake-whisper", "base")
+    root = run_folders.tmp_root(flow["project_id"], flow["group_id"])
+
+    response = client.post(f"/api/v1/flows/{flow['group_id']}/message-audio",
+                           files={"file": ("voice.wav", wav_bytes(40), "audio/wav")})
+
+    assert response.status_code == 200, response.json()
+    assert [(folder.parent, folder.name.split("-")[0]) for folder in made_run_folders] == [
+        (root, "upload"), (root, "voice"), (root, "voice")]
+    assert list(root.iterdir()) == []
 
 
 def test_upload_uses_the_model_named_in_the_form(client, flow, voice):

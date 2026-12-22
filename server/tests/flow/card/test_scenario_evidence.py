@@ -2,10 +2,12 @@
 request flow or the Flow's attachment delete."""
 import pytest
 
+from flowgate.delivery.gate import run_folders
 from flowgate.delivery.verify.repository import scenario_store
 from flowgate.delivery.verify.runs import delete_requests
 from flowgate.flow.card.scenario import service
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
+from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
 from testkit.seed import flow_card
 
 MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
@@ -72,6 +74,20 @@ def _evidence(scenario, actor, data=b"two rows\n"):
     run, = service.start_runs(scenario, [manual["case_id"]], actor)
     row = service.upload_evidence(run, filename="page.txt", data=data, kind="screenshot", actor=actor)
     return scenario_store.get_evidence(row["evidence_id"])
+
+
+def test_a_large_evidence_file_is_kept_in_the_work_folder_of_the_flow(client, flow, scenario, actor, no_default_temp,
+                                                                      made_run_folders):
+    manual, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    run, = service.start_runs(scenario, [manual["case_id"]], actor)
+    root = run_folders.tmp_root(flow["project_id"], flow["group_id"])
+
+    response = client.post(f"/api/v1/test-case-runs/{run['exec_id']}/evidence", data={"kind": "screenshot"},
+                           files={"file": ("page.bin", b"x" * (1024 * 1024 + 1))})
+
+    assert response.status_code == 201, response.text
+    assert [(folder.parent, folder.name.split("-")[0]) for folder in made_run_folders] == [(root, "upload")]
+    assert list(root.iterdir()) == []
 
 
 def test_an_evidence_delete_request_is_decided_in_the_delete_request_flow(scenario, actor, admin_user):

@@ -62,7 +62,6 @@ from flowgate.flow.graph.ports import card_document_ports as document_write_port
 import json
 import logging
 import os
-import tempfile
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -1097,6 +1096,8 @@ def _snapshot_stopped(row, root, repo, tips):
     overwrite an earlier backup. Unmerged indexes and submodules fail closed (their files need more than
     a superproject commit). A failed check leaves the original workspace for a later cleanup.
     """
+    from flowgate.delivery.gate import run_folders
+
     def checked(args, *, env=None):
         result = git._run_git(args, cwd=root, extra_env=env)
         if result.returncode:
@@ -1113,8 +1114,8 @@ def _snapshot_stopped(row, root, repo, tips):
     own_head = checked(["rev-parse", "HEAD^{commit}"])
     index_tree = checked(["write-tree"])
     indexed = commit(index_tree, [own_head, *tips], "Preserve stopped attempt index " + row["attempt_id"])
-    with tempfile.TemporaryDirectory(prefix="flowgate-stop-") as scratch:
-        env = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+    with run_folders.temporary(_project(row), row["group_id"], "stopped") as scratch:
+        env = {"GIT_INDEX_FILE": str(scratch / "index")}
         checked(["read-tree", index_tree], env=env)
         checked(["add", "--all", "--", "."], env=env)
         if any(line.startswith("160000 ") for line in checked(["ls-files", "--stage"], env=env).splitlines()):

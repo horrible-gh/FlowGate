@@ -1,6 +1,9 @@
 """Evidence files of a scenario's cases: list, upload, preview and download."""
 import pytest
 
+from flowgate.delivery.gate import run_folders
+from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
+
 
 def upload(client, doc, case_id="TC-001", kind="output", attempt="1", name="out.txt", data=b"hello\n"):
     return client.post(f"/api/v1/documents/{doc['doc_id']}/test-spec/cases/{case_id}/evidence",
@@ -42,6 +45,16 @@ def test_an_uploaded_file_is_listed_under_its_case_and_kind(client, spec_ts, evi
     assert item["key"] == evidence and item["filename"] == "out.txt" and item["size"] == 6
     assert item["test_evidence"]["case_id"] == "TC-001" and item["test_evidence"]["kind"] == "output"
     assert item["test_evidence"]["attempt"] == 1
+
+
+def test_a_large_file_is_kept_in_the_work_folder_of_the_flow(client, flow, spec_ts, no_default_temp, made_run_folders):
+    root = run_folders.tmp_root(flow["project_id"], flow["group_id"])
+
+    response = upload(client, spec_ts, data=b"x" * (1024 * 1024 + 1))
+
+    assert response.status_code == 201, response.text
+    assert [(folder.parent, folder.name.split("-")[0]) for folder in made_run_folders] == [(root, "upload")]
+    assert list(root.iterdir()) == []
 
 
 def test_the_list_can_be_narrowed_by_kind(client, spec_ts, evidence):

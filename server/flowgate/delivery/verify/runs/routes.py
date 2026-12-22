@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.account.identity.tokens import service as token_service
@@ -16,7 +17,7 @@ from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.shared import ai_run_ports
 
-router = APIRouter(prefix="/api/v1", tags=["TestRun"])
+router = APIRouter(prefix="/api/v1", tags=["TestRun"], route_class=FlowUploadRoute)
 
 
 class TestRunBody(BaseModel):
@@ -752,6 +753,7 @@ from fastapi import File, Form, UploadFile
 
 
 @router.post("/documents/{ts_id}/test-spec/cases/{case_id}/evidence", status_code=201)
+@of_flow(lambda request: db_docs.get_by_id(request.path_params["ts_id"]))
 def post_test_evidence(ts_id: str, case_id: str, request: Request,
                        file: UploadFile = File(...), kind: str = Form(...), attempt: int = Form(...)):
     from flowgate.delivery.verify.runs import evidence as evidence

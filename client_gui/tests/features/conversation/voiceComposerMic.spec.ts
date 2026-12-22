@@ -5,7 +5,7 @@ import { httpError } from '@testkit/network/httpErrors'
 import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 import { installMicrophone, type MicrophoneFake } from '@testkit/browser/microphoneFake'
-import { input, mic, mountVoiceComposer, prepareVoice } from '@testkit/seed/features/conversation/voiceComposerFixture'
+import { FLOW, input, mic, mountVoiceComposer, prepareVoice } from '@testkit/seed/features/conversation/voiceComposerFixture'
 
 let fake: MicrophoneFake
 
@@ -54,6 +54,7 @@ describe('the transcript goes into the input', () => {
     const transcriptions = apiFake.requests.filter((request) => request.path === '/api/v1/voice/transcriptions')
     expect(transcriptions).toHaveLength(1)
     expect((transcriptions[0].body as Record<string, File>).file.name).toBe('recording.webm')
+    expect(transcriptions[0].query).toEqual({ flow_id: FLOW })
     expect(input(w).value).toBe('오늘 회의 정리해 줘')
     expect(w.find('[data-test="conv-voice-pill"]').exists()).toBe(false)
   })

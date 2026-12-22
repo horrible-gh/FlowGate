@@ -23,6 +23,7 @@ describe('transcription and voice messages', () => {
     const form = formOf(posts()[0].body)
     expect((form.file as File).name).toBe('recording.webm')
     expect('service' in form).toBe(false)
+    expect(posts()[0].query).toEqual({})
     expect(result).toEqual({ text: '안녕하세요', elapsedMs: 1234, service: 'whisper.cpp', model: 'small' })
   })
 
@@ -31,6 +32,13 @@ describe('transcription and voice messages', () => {
     await transcribeAudio(new Blob(['x']), 'recording.m4a', { service: 'sherpa-onnx', model: 'zipformer-en-20m' })
     const form = formOf(posts()[0].body)
     expect([form.service, form.model]).toEqual(['sherpa-onnx', 'zipformer-en-20m'])
+  })
+
+  it('sends the Flow the text goes to as the query `flow_id`', async () => {
+    apiFake.on('POST /api/v1/voice/transcriptions', apiFake.ok({ text: 'x' }))
+    await transcribeAudio(new Blob(['x']), 'recording.webm', null, 'p.m.0001')
+    expect(posts()[0].path).toBe('/api/v1/voice/transcriptions')
+    expect(posts()[0].query).toEqual({ flow_id: 'p.m.0001' })
   })
 
   it('uploads a voice message to the Flow and returns the audio with its transcript', async () => {

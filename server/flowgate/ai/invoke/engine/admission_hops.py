@@ -661,7 +661,7 @@ def _chat_start_seq(action_scope: Optional[str], doc_ref: Optional[str]) -> Opti
     return chat_activity_anchor_service.run_start_seq(doc_ref)
 
 
-def _chat_start_tree(action_scope: Optional[str], source_root) -> Optional[str]:
+def _chat_start_tree(action_scope: Optional[str], source_root, project_id: str, group_id: str) -> Optional[str]:
     """start-tree snapshot for chat runs only; never raises.
 
     called from the worker (worker._prepare_chat_start_tree) when no
@@ -671,7 +671,7 @@ def _chat_start_tree(action_scope: Optional[str], source_root) -> Optional[str]:
     try:
         from flowgate.interaction.chat.runtime import run_changes as chat_run_changes_service
 
-        return chat_run_changes_service.start_snapshot(action_scope, source_root)
+        return chat_run_changes_service.start_snapshot(action_scope, source_root, project_id, group_id)
     except Exception:
         logger.warning("chat run start-tree snapshot failed", exc_info=True)
         return None

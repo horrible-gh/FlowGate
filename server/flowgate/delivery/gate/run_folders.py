@@ -11,15 +11,18 @@ from __future__ import annotations
 import logging
 import os
 import re
+import tempfile
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable, Iterator, Optional
 
 from flowgate.infra.storage import filesystem as storage_fs
 from flowgate.infra.storage import paths as storage_paths
 
 _log = logging.getLogger(__name__)
 
-KINDS = ("card", "chat", "commit", "tr2")
+KINDS = ("card", "chat", "changes", "commit", "merge", "stopped", "tr2", "upload", "voice", "zip")
 _RUN_ID = re.compile(r"[A-Za-z0-9_]+")
 _CARD_RUN_NAME = re.compile(r"trun_\d{8}_\d+")
 _KIND_RUN_NAME = re.compile("(?:" + "|".join(KINDS) + ")-" + _RUN_ID.pattern)
@@ -106,6 +109,41 @@ def remove(folder: Path) -> bool:
                      getattr(exc, "winerror", None), folder)
         return False
     return True
+
+
+@contextmanager
+def temporary(project_id: str, group_id: str, kind: str) -> Iterator[Path]:
+    """The Flow's empty run folder for one short run of ``kind``, removed when the block ends."""
+    folder = make(project_id, group_id, kind, uuid.uuid4().hex)
+    try:
+        yield folder
+    finally:
+        remove(folder)
+
+
+class Spool(tempfile.SpooledTemporaryFile):
+    """A file kept in memory up to ``max_size``, then in a run folder of its own in ``root`` (``tmp_root``).
+
+    The folder is made when the file outgrows the memory and removed when it is closed.
+    """
+
+    def __init__(self, root: Path, kind: str, max_size: int):
+        self._run, self._folder = (Path(root), kind, uuid.uuid4().hex), None
+        super().__init__(max_size=max_size, dir=str(self._run[0] / f"{kind}-{self._run[2]}"))
+
+    def rollover(self) -> None:
+        if not self._rolled and not self.closed and self._folder is None:
+            self._folder = make_in(*self._run)
+        super().rollover()
+
+    def close(self) -> None:
+        super().close()
+        folder, self._folder = self._folder, None
+        if folder is not None:
+            remove(folder)
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
 
 
 def _named(root: Path, name: re.Pattern) -> list[Path]:

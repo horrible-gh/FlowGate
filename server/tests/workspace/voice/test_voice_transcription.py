@@ -4,7 +4,10 @@ import pytest
 from flowgate.workspace.voice import preferences
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES, convert
-from testkit.fakes.workspace_voice import WAV
+from flowgate.delivery.gate import run_folders
+from testkit import seed
+from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
+from testkit.fakes.workspace_voice import WAV, wav_bytes
 
 FILE = {"file": ("voice.wav", WAV, "audio/wav")}
 TINY = {"voice_service": "fake-whisper", "voice_model": "tiny"}
@@ -148,6 +151,42 @@ def test_transcription_reports_an_engine_that_fails(client, voice):
     response = client.post("/api/v1/voice/transcriptions", files=FILE)
 
     assert response.status_code == 503 and code(response) == "voice_module_unavailable"
+
+
+@pytest.fixture
+def flow(admin_user, storage_root):
+    return seed.flows.create_flow(seed.projects.create_project(admin_user))
+
+
+def test_transcription_for_a_flow_keeps_the_audio_in_its_work_folder(client, voice, flow, no_default_temp, made_run_folders):
+    voice.ready("fake-whisper", "base")
+    root = run_folders.tmp_root(flow["project_id"], flow["group_id"])
+
+    response = client.post("/api/v1/voice/transcriptions", params={"flow_id": flow["group_id"]},
+                           files={"file": ("voice.wav", wav_bytes(40), "audio/wav")})
+
+    assert response.status_code == 200 and response.json()["text"] == voice.transcript
+    assert [(folder.parent, folder.name.split("-")[0]) for folder in made_run_folders] == [(root, "upload"), (root, "voice")]
+    assert voice.commands[0][-1] == str(made_run_folders[1] / "decoded.wav") and list(root.iterdir()) == []
+
+
+def test_transcription_without_a_flow_makes_no_run_folder(client, voice, made_run_folders):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", files={"file": ("voice.wav", wav_bytes(40), "audio/wav")})
+
+    assert response.status_code == 200 and made_run_folders == []
+
+
+def test_transcription_for_a_flow_is_refused_as_its_audio_upload_is(client, api_client, voice, flow):
+    voice.ready("fake-whisper", "base")
+    viewer = seed.users.create_user(project_roles=[{"project_id": flow["project_id"], "role_id": "role_viewer"}])
+
+    refused = api_client(viewer).post("/api/v1/voice/transcriptions", params={"flow_id": flow["group_id"]}, files=FILE)
+    unknown = client.post("/api/v1/voice/transcriptions", params={"flow_id": flow["group_id"] + "9"}, files=FILE)
+
+    assert refused.status_code == 403 and code(refused) == "message_audio_forbidden"
+    assert unknown.status_code == 404 and voice.transcriptions == []
 
 
 # ── POST /voice/test ────────────────────────────────────────────────────────
