@@ -391,7 +391,7 @@ export function scenarioListRow(item: TestScenarioCase, runs: readonly TestScena
     result: execution === 'skipped' ? 'skip' : execution === 'done' && run?.outcome ? run.outcome : 'not_run',
     resultBy: finished && run ? { kind: run.actorKind === 'human' ? 'human' : 'ai', name: run.actorName ?? '' } : null,
     resultAt: finished ? run?.finishedAt ?? null : null, skipReason: execution === 'skipped' ? run?.skipReason ?? null : null,
-    execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item),
+    execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item), passedAfterFix: !!item.current?.passedAfterFix,
     reviewNote: review?.note ?? null, reviewedBy: review?.reviewerName ?? null, reviewedAt: review?.createdAt ?? null,
     openRemarks: remarks.filter(remark => remark.state === 'open').length, resolvedRemarks: remarks.filter(remark => remark.state === 'resolved').length,
     evidence: { input: count('input'), log: count('log'), output: count('output'), total: files.length }, stale: false,

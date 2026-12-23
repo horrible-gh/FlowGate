@@ -53,6 +53,8 @@ export interface TestScenarioCurrent {
   runState: TestScenarioRunState; rerunReason: TestScenarioRerunReason | null; outcome: 'pass' | 'fail' | null
   execId: string | null; reviewResult: TestScenarioReviewResult; review: TestScenarioReview | null
   previousReview: TestScenarioReview | null; previousRun: TestScenarioRun | null; basisState: string | null
+  /** The case passes now after an earlier fail and a change of the source besides its tests (`reviewResult` stays `pass`). */
+  passedAfterFix: boolean
 }
 /** A case's definition (what a change raises the definition version for) and its display fields. */
 export interface TestScenarioCaseFields {
@@ -122,7 +124,8 @@ function toCurrent(raw: unknown): TestScenarioCurrent | null {
     outcome: row.outcome === 'pass' || row.outcome === 'fail' ? row.outcome : null, execId: text(row.exec_id),
     reviewResult: (text(row.review_result) ?? 'unreviewed') as TestScenarioReviewResult, review,
     previousReview: row.previous_review ? toTestScenarioReview(row.previous_review) : null,
-    previousRun: row.previous_run ? toTestScenarioRun(row.previous_run) : null, basisState: text(row.basis_state) }
+    previousRun: row.previous_run ? toTestScenarioRun(row.previous_run) : null, basisState: text(row.basis_state),
+    passedAfterFix: row.passed_after_fix === true }
 }
 function toTestScenarioCase(raw: unknown, current?: unknown): TestScenarioCase {
   const row = record(raw), checkMethod = row.check_method === 'code' ? 'code' : 'manual'

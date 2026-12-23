@@ -254,6 +254,7 @@ export default {
         empty: 'ケースがありません',
         result_not_run: '未実施',
         result_pass: '合格',
+        result_fixed: '修正後合格',
         result_fail: '不合格',
         result_skip: 'スキップ',
         result_running: '実行中',

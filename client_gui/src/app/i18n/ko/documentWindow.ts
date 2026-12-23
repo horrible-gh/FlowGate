@@ -255,6 +255,7 @@ export default {
         empty: '케이스가 없습니다',
         result_not_run: '미실시',
         result_pass: '합격',
+        result_fixed: '수정 후 합격',
         result_fail: '불합격',
         result_skip: '스킵',
         result_running: '실행 중',
