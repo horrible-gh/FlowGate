@@ -18,12 +18,16 @@ export interface DocumentHistoryReviewEntry {
   readonly key: string
   readonly at: string
   readonly review: DocumentHistoryReview
+  /** The rejections this review led to, oldest first; empty when it was not rejected. */
+  readonly rejections: readonly DocumentHistoryRejection[]
 }
 
 export type DocumentHistoryEntry = DocumentHistoryRejectEntry | DocumentHistoryReviewEntry
 
 /**
  * Rejections and AI reviews as one list, newest first; entries without a time go last.
+ * A rejection that came from a review in the history is part of that review's entry (its place and time are the
+ * review's); a rejection without such a review is an entry of its own.
  * the order no longer leans on what the read happens to send: the server sends the AI
  * reviews newest first and the rejections oldest first (O3 0009-TR §4-4; F1 took both as "oldest first").
  * Times are compared as instants (a `Z` and a `+09:00` time of the same moment are the same time). Entries of the
@@ -32,9 +36,17 @@ export type DocumentHistoryEntry = DocumentHistoryRejectEntry | DocumentHistoryR
  */
 export function documentHistoryTimeline(history: Pick<DocumentHistory, 'reviews' | 'rejections'> | null): DocumentHistoryEntry[] {
   if (!history) return []
+  const reviewIds = new Set(history.reviews.map((review) => review.id))
   const entries: DocumentHistoryEntry[] = [
-    ...history.reviews.map((review): DocumentHistoryReviewEntry => ({ kind: 'ai_review', key: `ai_review:${review.id}`, at: review.at ?? '', review })),
-    ...[...history.rejections]
+    ...history.reviews.map((review): DocumentHistoryReviewEntry => ({
+      kind: 'ai_review',
+      key: `ai_review:${review.id}`,
+      at: review.at ?? '',
+      review,
+      rejections: history.rejections.filter((rejection) => rejection.reviewId === review.id),
+    })),
+    ...history.rejections
+      .filter((rejection) => rejection.reviewId === null || !reviewIds.has(rejection.reviewId))
       .reverse()
       .map((rejection): DocumentHistoryRejectEntry => ({ kind: 'reject', key: `reject:${rejection.id}`, at: rejection.rejectedAt ?? '', rejection })),
   ]
@@ -53,18 +65,25 @@ export function documentHistoryTimeline(history: Pick<DocumentHistory, 'reviews'
     .map(({ entry }) => entry)
 }
 
+/** The rejections an entry stands for: its own, or those its review led to. */
+export function documentHistoryRejections(entry: DocumentHistoryEntry): readonly DocumentHistoryRejection[] {
+  return entry.kind === 'reject' ? [entry.rejection] : entry.rejections
+}
+
 export type DocumentHistoryCounts = Readonly<Record<DocumentHistoryFilter, number>>
 
+/** A rejected review counts under both 'reject' and 'ai_review', and once under 'all'. */
 export function documentHistoryCounts(entries: readonly DocumentHistoryEntry[]): DocumentHistoryCounts {
   return {
     all: entries.length,
-    reject: entries.filter((entry) => entry.kind === 'reject').length,
-    ai_review: entries.filter((entry) => entry.kind === 'ai_review').length,
+    reject: documentHistoryFiltered(entries, 'reject').length,
+    ai_review: documentHistoryFiltered(entries, 'ai_review').length,
   }
 }
 
 export function documentHistoryFiltered(entries: readonly DocumentHistoryEntry[], filter: DocumentHistoryFilter): DocumentHistoryEntry[] {
   if (filter === 'all') return [...entries]
+  if (filter === 'reject') return entries.filter((entry) => documentHistoryRejections(entry).length > 0)
   return entries.filter((entry) => entry.kind === filter)
 }
 

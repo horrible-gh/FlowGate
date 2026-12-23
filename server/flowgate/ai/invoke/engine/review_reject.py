@@ -1,5 +1,5 @@
-"""Automatic rejection of a document from a review verdict: the rejection text built
-from the findings, the already-rejected check and the rejection write.
+"""Automatic rejection of a document from a review verdict: the rejection text of a review
+without a row id, the already-rejected check and the rejection write.
 """
 
 from __future__ import annotations
@@ -28,8 +28,19 @@ REVIEW_REJECT_HEADING = "## Automated review rejection"
 REVIEW_LOCUS_UNSPECIFIED = "(locus unspecified)"
 
 
+def finding_line(finding) -> str:
+    """One finding as a list line: its place and its note."""
+    if isinstance(finding, dict):
+        locus = _normalize_ws(finding.get("locus")) or REVIEW_LOCUS_UNSPECIFIED
+        note = str(finding.get("note") or "").strip()
+    else:
+        locus, note = REVIEW_LOCUS_UNSPECIFIED, str(finding).strip()
+    return f"- {locus}: {note}"
+
+
 def build_auto_reject_reason(review: Optional[dict], slot: dict, api_base_url: Optional[str]) -> str:
-    """The rejection text, which IS the rework instruction.
+    """The rejection text of a review that has no row id to name, and the text that items
+    without a `review_id` key are matched by (_review_already_rejected).
 
     transition_document_review refuses an empty reason, and an `issues` verdict is allowed to
     carry neither a comment nor findings — so the heading is unconditional and the reason can
@@ -44,13 +55,7 @@ def build_auto_reject_reason(review: Optional[dict], slot: dict, api_base_url: O
     shown = findings[:REVIEW_REASON_MAX_FINDINGS]
     if shown:
         lines.append("")
-        for finding in shown:
-            if isinstance(finding, dict):
-                locus = _normalize_ws(finding.get("locus")) or REVIEW_LOCUS_UNSPECIFIED
-                note = str(finding.get("note") or "").strip()
-            else:
-                locus, note = REVIEW_LOCUS_UNSPECIFIED, str(finding).strip()
-            lines.append(f"- {locus}: {note}")
+        lines += [finding_line(finding) for finding in shown]
     if len(findings) > REVIEW_REASON_MAX_FINDINGS:
         lines.append(
             f"({len(findings) - REVIEW_REASON_MAX_FINDINGS} further finding(s) omitted here.)"
@@ -122,7 +127,9 @@ def _auto_reject(slot: dict, review: Optional[dict], bundle: dict) -> dict:
         _svc()._log_review_annotation_failure("write", slot, bundle, detail)
         return {"ok": False, "stop_code": REVIEW_REJECT_DENIED_STOP_CODE,
                 "detail": detail}
-    reason = build_auto_reject_reason(review, slot, bundle.get("api_base_url"))
+    # The review row holds the text; only a review without a row id has it copied into the rejection.
+    reason = (None if _review_key((review or {}).get("id"))
+              else build_auto_reject_reason(review, slot, bundle.get("api_base_url")))
     try:
         from flowgate.flow.workflow.pipeline.service import transition_document_review
 

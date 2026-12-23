@@ -26,7 +26,11 @@ export interface DocumentsRecordInput {
 
 export interface DocumentsRejectionInput {
   readonly rejectionId: string | null
+  /** The AI review the rejection came from, if any. */
+  readonly reviewId?: string | null
   readonly reason: string
+  /** What that review says, shown when the rejection has no reason of its own. */
+  readonly reviewText?: string | null
   readonly rejectedAt: string | null
   readonly aiResponse: string | null
 }
@@ -164,15 +168,18 @@ export function documentsRun(run: InspectorTarget['nodeRun'], docId: string | nu
   return { rows, resultDocId: resultDocId !== null && resultDocId !== docId ? resultDocId : null }
 }
 
-/** Rejections newest first; an item without a reason is dropped. */
+/** The text a rejection is shown with: its own reason, else what its review says. */
+const rejectionText = (item: DocumentsRejectionInput): string | null => filled(item.reason) ?? filled(item.reviewText)
+
+/** Rejections newest first; an item with neither a text nor a review it came from is dropped. */
 export function documentsRejections(history: readonly DocumentsRejectionInput[] | null | undefined): DocumentsRejectionView[] {
   return (history ?? [])
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => filled(item.reason) !== null)
+    .filter(({ item }) => rejectionText(item) !== null || !!item.reviewId)
     .reverse()
     .map(({ item, index }) => ({
       key: item.rejectionId ?? `#${index}`,
-      reason: item.reason.trim(),
+      reason: rejectionText(item) ?? '',
       rejectedAt: documentsTime(item.rejectedAt),
       aiResponse: filled(item.aiResponse),
     }))
@@ -215,7 +222,7 @@ export function documentsView(
   const own = detail && detail.docId === target.docId ? detail : null
   const reviewStatus = own ? own.docReviewStatus : target.docReviewStatus
   const history = own?.rejectionHistory ?? []
-  const lastReason = history.length ? filled(history[history.length - 1].reason) : null
+  const lastReason = history.length ? rejectionText(history[history.length - 1]) : null
   return {
     current: {
       docId: target.docId,

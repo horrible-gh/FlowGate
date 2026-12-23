@@ -62,14 +62,14 @@ def default_reviewer(project_id: Optional[str]) -> Optional[str]:
 
 
 def last_rejection(doc_id: str) -> Optional[str]:
-    """The reason of the document's last rejection (its rejection history, else the latest reason
-    column), or None when it was never rejected."""
+    """The reason of the document's last rejection (its rejection history, a review's rejection read from
+    the review, else the latest reason column), or None when it was never rejected."""
     from flowgate.workspace.document.repository import documents as db_documents  # noqa: PLC0415
-    from flowgate.flow.workflow.pipeline.service import parse_rejection_history  # noqa: PLC0415
+    from flowgate.flow.workflow.pipeline.service import parse_rejection_history, rejection_reason  # noqa: PLC0415
 
     doc = db_documents.get_by_id(doc_id) or {}
     history = parse_rejection_history(doc.get("rejection_history"))
-    reason = (history[-1].get("reason") if history else None) or doc.get("rejection_reason")
+    reason = (rejection_reason(history[-1]) if history else None) or doc.get("rejection_reason")
     return reason.strip() if isinstance(reason, str) and reason.strip() else None
 
 
