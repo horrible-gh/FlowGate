@@ -50,10 +50,7 @@ def close_group(group_id: str, reason_option: str = "", reason_detail: str = "")
 # that discard use the code "DC" rather than the invented "GD". This is safe in the
 # live registry — "DC" is NOT a seeded/registered document type there (GET
 # /help/doc_type lists no DC), so the action-series Discard label below is the only DC
-# the live system knows. The dormant design-completion ("Design Completed") DC paths in
-# process_service fire only for last-doc/stage computation; the discard DC doc is added
-# to GROUP_HISTORY_EXCLUDED_TYPES (like AC) so it is never the last doc and those paths
-# never mislabel a discarded group.
+# the live system knows.
 _GROUP_DISCARD_TYPE = "DC"  # action-series code for Discard (review r2 #1)
 
 

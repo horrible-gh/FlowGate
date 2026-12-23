@@ -47,7 +47,6 @@ from flowgate.delivery.report.tr2.errors import TR2_ERRORS, error_payload
 from flowgate.account.identity.rbac.decorators import _has_permission, require_permission
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.delivery.gate.merge import review as git_service
-from flowgate.ai.source.snapshot import access as snapshot_access_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.source.tools import registry as tool_registry
 from flowgate.delivery.report.commit import commit as tr_commit_service
@@ -871,13 +870,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
         body_for_guards, normalizations = _normalize_submission_body(
             _probed_submission_text, where="new"
         )
-    # stage 3: TR runs no longer reach Source Bundle (live source + Self-check),
-    # so a TR body is never stamped with Bundle provenance; legacy Snapshot provenance stays.
-    snapshot_provenance: list[dict] = []
-    if doc_type.upper() == "TR" and body_for_guards is not None:
-        body_for_guards, snapshot_provenance = snapshot_access_service.inject_tr_provenance(
-            body_for_guards, str(token_rec.get("ai_run_id") or "")
-        )
     _new_locale_for_guard = template_provision.normalize_locale(
         token_rec.get("continuation_locale") or request.headers.get("x-locale") or "ko"
     )
@@ -1268,8 +1260,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
         meta_payload["tr_scope"] = _tr_scope_meta(tr_scope_result)
     # A TS/TSR registered now cannot change source: mark it so its detail draws no scope card.
     meta_payload.update(tr_scope_service.read_only_source_marker(doc_type))
-    if snapshot_provenance:
-        meta_payload["scratch_snapshot_provenance"] = snapshot_provenance
     # record the corruption/fingerprint bypass reason for audit purposes
     # (no new column/migration).
     _force_encoding_reason = str(body.get("force_encoding_reason") or "").strip()
@@ -1341,14 +1331,6 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
                 detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
                 return _fail(exc.status_code, detail)
             return _fail(500, f"DB registration error: {exc}")
-
-        if snapshot_provenance:
-            try:
-                snapshot_access_service.attach_tr(
-                    str(token_rec.get("ai_run_id") or ""), canonical_doc_id
-                )
-            except Exception:
-                pass
 
         db_events.create({
             "event_type": "action_taken",

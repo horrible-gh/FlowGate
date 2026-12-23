@@ -10,7 +10,7 @@ import pytest
 from testkit import seed
 
 DEFAULTS = {"port": "8089", "bind_host": "0.0.0.0", "node_id": "", "storage_dir": None, "voice_dir": "",
-            "design_reopen_dir": "", "cli_env_passthrough": "", "dependency_pin_policy": "warn", "db_log": "false"}
+            "cli_env_passthrough": "", "dependency_pin_policy": "warn", "db_log": "false"}
 SECRET_KEYS = ["agent_pepper", "token_pepper", "ai_encrypt_key", "git_encrypt_key", "totp_encrypt_key",
                "ai_evaluation_hmac_key"]
 

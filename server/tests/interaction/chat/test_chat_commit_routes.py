@@ -2,6 +2,7 @@
 import re
 
 from testkit import git, wait
+from testkit.seed import delivery_gate
 
 
 def head(worktree_flow) -> str:
@@ -37,6 +38,18 @@ def test_a_reading_chat_that_ends_commits_nothing(live_chat, worktree_flow, work
     run.finish()
 
     wait.never(lambda: head(worktree_flow) != before, duration=1.0, message="a reading chat left a commit")
+
+
+def test_an_edit_chat_that_resolved_a_card_merge_ends_its_conflict(live_chat, worktree_flow, worktree_chat):
+    run = live_chat(worktree_flow, worktree_chat, mode="edit")      # a Flow's first run resets its new worktree
+    conflicted = delivery_gate.card_merge_conflict(worktree_flow)
+    (worktree_flow["path"] / conflicted["name"]).write_text("card and flow\n", encoding="utf-8")
+
+    run.finish()
+
+    wait.until(lambda: delivery_gate.merge_session_status(conflicted["merge_id"]) == "done", timeout=30,
+               message="the chat's commit left the card merge in conflict")
+    assert git.run(["rev-parse", "HEAD^2"], worktree_flow["path"]) == conflicted["result"]
 
 
 def test_the_commit_of_a_chat_is_told_in_its_conversation(client, live_chat, worktree_flow, worktree_chat, run_command, script):

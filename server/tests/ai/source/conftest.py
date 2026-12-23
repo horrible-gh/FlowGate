@@ -8,7 +8,7 @@ import pytest
 
 from testkit import git, seed
 from testkit.seed import ai_source as source_seed
-from testkit.fakes.ai_source import locked_folders, tree_removal  # noqa: F401  (fixtures)
+from testkit.fakes.ai_source import locked_folders  # noqa: F401  (fixture)
 
 BASE_FILES = {
     "app/main.py": "import sys\n# TODO: validate\nprint('hi')\n",

@@ -171,6 +171,15 @@ def test_jail_accepts_storage_and_refuses_outside(storage_root, tmp_path_factory
     assert paths.within_allowed_roots(tmp_path_factory.mktemp("o") / "y.md") is False
 
 
+def test_jail_accepts_the_default_folders_of_test_report_originals_only(storage_root):
+    base = Path(paths.__file__).resolve().parents[4] / "_documents" / "FlowGate"
+
+    assert paths.within_allowed_roots(base / "90_test_reports" / "a.md") is True
+    assert paths.within_allowed_roots(base / "98_archive" / "90_test_reports" / "a.md") is True
+    assert paths.within_allowed_roots(base / "98_archive" / "a.md") is False
+    assert paths.within_allowed_roots(base / "a.md") is False
+
+
 def test_storage_directory_resolves_without_existing(storage_root):
     assert paths.resolve_storage_dir("scratch/t1") == (storage_root / "scratch" / "t1").resolve()
     assert paths.resolve_storage_dir("") is None

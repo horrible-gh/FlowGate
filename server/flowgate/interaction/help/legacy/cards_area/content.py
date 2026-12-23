@@ -48,9 +48,9 @@ def _content_notices(ctx: dict) -> dict:
     lines = [_copy(NOTICE_LINES, ctx["locale"], key) for key in ordered]
     if ctx.get("doc_type") == "TR":
         lines.append({
-            "ko": "TR에서는 test code/fixture/mock을 작성하고 접근 가능한 환경에서 self-check할 수 있습니다. 공식 시험 PASS와 gate는 TS/TSR 단계가 담당하며 공식 시험을 위해 승인형 Snapshot을 요청하지 않습니다.",
-            "en": "TR may create test code, fixtures, and mocks and run available self-checks. Formal PASS and the test gate belong to TS/TSR; do not request an approval-based Snapshot for formal testing.",
-            "ja": "TRではテストコード・fixture・mockを作成し、利用可能な環境でself-checkできます。正式なPASSとgateはTS/TSRが担当し、正式試験のために承認型Snapshotを要求しません。",
+            "ko": "TR에서는 test code/fixture/mock을 작성하고 접근 가능한 환경에서 self-check할 수 있습니다. 공식 시험 PASS와 gate는 TS/TSR 단계가 담당합니다.",
+            "en": "TR may create test code, fixtures, and mocks and run available self-checks. Formal PASS and the test gate belong to TS/TSR.",
+            "ja": "TRではテストコード・fixture・mockを作成し、利用可能な環境でself-checkできます。正式なPASSとgateはTS/TSRが担当します。",
         }.get(ctx["locale"], ""))
     from flowgate.workspace.question import policy as question_policy
     token = ctx.get("token_rec") or {}

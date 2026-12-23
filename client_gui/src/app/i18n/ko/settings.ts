@@ -225,7 +225,6 @@ export default {
       node_id: '서버 ID',
       storage_dir: '저장소 폴더',
       voice_dir: '음성 모델 폴더',
-      design_reopen_dir: '설계 재열기 폴더',
       cli_env_passthrough: 'AI CLI에 넘길 환경변수',
       dependency_pin_policy: 'DB 드라이버 버전 검사',
       db_log: 'SQL 로그',

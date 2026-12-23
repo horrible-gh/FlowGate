@@ -54,7 +54,7 @@ PREVIOUS_RELEASE_LAST = "216_os_users.sql"
 
 CORE_TABLES = (
     "users", "roles", "permissions", "role_permissions", "projects", "project_settings", "groups",
-    "sub_groups", "user_project_roles", "documents", "events", "tv_scenarios", "document_types",
+    "sub_groups", "user_project_roles", "documents", "events", "document_types",
     "document_type_templates", "id_counter", "token_blacklist", "refresh_tokens", "workflow_events",
     "numbering_jobs", "system_settings", "migrations",
 )
@@ -279,6 +279,14 @@ class Scratch:
         if self.kind == "sqlite":
             return testdb.install("sqlite", path=str(self.path))
         return self._server.install(self.database)
+
+    def take_over(self) -> None:
+        """What the first start with revisions does after ``apply_old_files``: hand over, then every later revision."""
+        self._drop_connection()
+        if self.kind == "sqlite":
+            testdb.take_over("sqlite", path=str(self.path))
+        else:
+            self._server.take_over(self.database)
 
     def apply_old_files(self, directory: "Path | None" = None, *, repair: bool = True) -> list[tuple[str, str]]:
         """What a start of the previous method did: record the names of renamed files, apply what is pending.
@@ -724,65 +732,3 @@ def add_finished_run(flow: dict, document: dict, register_errors) -> str:
 def stored_register_errors(store, run_id: str):
     row = store._fetch_one("SELECT register_errors FROM ai_invoke_runs WHERE run_id = ?", [run_id])
     return json.loads(row["register_errors"])
-
-
-# ── legacy database for the one-time migration script ─────────────────────────────────────────
-
-@contextmanager
-def sqlite_connection(path: Path):
-    """A plain connection to a SQLite file (for functions that take one); closed on exit."""
-    conn = sqlite3.connect(str(path))
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
-def sqlite_rows(path: Path, sql: str, params=()) -> list[dict]:
-    """Rows of a SQLite file as dicts."""
-    conn = sqlite3.connect(str(path))
-    conn.row_factory = sqlite3.Row
-    try:
-        return [dict(row) for row in conn.execute(sql, tuple(params)).fetchall()]
-    finally:
-        conn.close()
-
-
-def carry_over_legacy_rows(legacy: Path, target: Path) -> None:
-    """Runs ``migrate_legacy_data`` from a legacy file into a target file, as ``run`` hands it two connections."""
-    from flowgate.infra.db.migrations import migrate
-
-    with sqlite_connection(legacy) as old, sqlite_connection(target) as new:
-        new.execute("PRAGMA foreign_keys = ON")
-        migrate.migrate_legacy_data(old, new)
-        new.commit()
-
-
-def legacy_database(path: Path, *, documents=(), groups=(), events=()) -> Path:
-    """A database file in the shape the one-time migration reads: three loose tables, no constraints."""
-    conn = sqlite3.connect(str(path))
-    try:
-        conn.executescript(
-            "CREATE TABLE documents (doc_id TEXT, project TEXT, module TEXT, type TEXT, seq_num INTEGER, "
-            "title TEXT, status TEXT, created_at TEXT, updated_at TEXT);"
-            "CREATE TABLE groups (group_id TEXT, project TEXT, module TEXT, title TEXT, priority TEXT, "
-            "status TEXT, created_at TEXT, updated_at TEXT, closed_at TEXT);"
-            "CREATE TABLE events (doc_id TEXT, event_type TEXT, note TEXT, created_at TEXT);")
-        conn.executemany(
-            "INSERT INTO documents (doc_id, project, module, type, seq_num, title, status, created_at, updated_at) "
-            "VALUES (:doc_id, :project, :module, :type, :seq_num, :title, :status, :created_at, :updated_at)",
-            [{"module": None, "type": None, "seq_num": None, "title": None, "status": None, "created_at": None,
-              "updated_at": None, **row} for row in documents])
-        conn.executemany(
-            "INSERT INTO groups (group_id, project, module, title, priority, status, created_at, updated_at, closed_at) "
-            "VALUES (:group_id, :project, :module, :title, :priority, :status, :created_at, :updated_at, :closed_at)",
-            [{"module": None, "title": None, "priority": None, "status": None, "created_at": None,
-              "updated_at": None, "closed_at": None, **row} for row in groups])
-        conn.executemany(
-            "INSERT INTO events (doc_id, event_type, note, created_at) "
-            "VALUES (:doc_id, :event_type, :note, :created_at)",
-            [{"event_type": None, "note": None, "created_at": None, **row} for row in events])
-        conn.commit()
-    finally:
-        conn.close()
-    return Path(path)

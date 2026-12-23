@@ -218,7 +218,7 @@ _LAZY_EXPORTS = {
     "conflict_tr_session": (
         "separate_eol_conflicts", "apply_eol_separation", "open_tr_conflict_session",
         "settle_time_machine_conflict", "abort_tr_conflict", "_abort_time_machine_conflict",
-        "_abort_graph_attempt_merge", "tr_conflict_review",
+        "_abort_graph_attempt_merge", "tr_conflict_review", "settle_committed_graph_merge",
     ),
     "conflict_update": (
         "_session_context", "update_conflict_commits", "settle_new_update_session", "note_resolver_finished",
