@@ -22,6 +22,8 @@ export interface CanvasAvailability {
   readonly definitionExists?: boolean
   /** the card is an orphan empty document card whose Delete is on (the server's document delete). */
   readonly orphanDeletable?: boolean
+  /** a discarded card's Delete as its card menu judged it; `linksFirst`: several cards on both sides, its arrows come first. */
+  readonly discardedDelete?: { readonly disabled: boolean; readonly linksFirst: boolean }
   readonly progressed?: boolean
   /**
    * the card has an id to copy — its card number (the full display id), else a
@@ -91,7 +93,8 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
     items = [a('node.detail', 'detail', 'ⓘ'), s('node-copy'), a('node.copy', 'copy', '▣'), a('node.copyId', 'copyId', '#', !v.hasCardId), ...(runItems.length ? [s('node-run'), ...runItems.map((item) => ({
         ...a(item.command, '', RUN_ICONS[item.command], item.disabled, item.danger), label: item.label,
       }))] : []), s('node-delete'),
-      a('node.delete', 'delete', '×', !v.orphanDeletable && (!v.editable || !v.structureEditable || !v.definitionExists), true)]
+      { ...a('node.delete', 'delete', '×', !v.orphanDeletable && (v.discardedDelete?.disabled ?? (!v.editable || !v.structureEditable || !v.definitionExists)), true),
+        ...(v.discardedDelete?.linksFirst ? { hint: { key: 'linksFirst' } } : {}) }]
   } else if (target.kind === 'multi') {
     // Hold Settings / Hold Release / Discard… on every card of the selection (each card's own rule decides).
     items = [a('multi.editSettings', 'editSettings', '⚙', !v.writable), s('multi-copy'), a('multi.copy', 'copy', '▣'),

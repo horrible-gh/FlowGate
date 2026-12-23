@@ -89,6 +89,7 @@ export default {
       running: '폐기하는 중…',
       failed: '폐기하지 못했습니다.',
       cancel_failed: '폐기를 취소하지 못했습니다.',
+      link_blocked: '폐기된 카드에는 선을 이을 수 없습니다',
       refusals: {
         graph_discard_done_node: '완료된 카드는 폐기할 수 없습니다. 「여기부터 되돌리기」를 쓰세요.',
         graph_run_locked: '실행을 멈추는 중이라 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도하세요.',
@@ -110,6 +111,7 @@ export default {
         done_node: '완료된 카드',
         run_not_idle: '실행이 멈춰 있을 때만 가능',
         busy: '다른 요청 처리 중',
+        links_first: '앞뒤 선을 먼저 정리하세요',
       },
       hold_failed: 'Hold를 바꾸지 못했습니다',
       // a multi-card command that left cards out.
@@ -118,6 +120,7 @@ export default {
         apply: '적용 {done} · 제외 {skipped}',
         hold: 'Hold {done} · 제외 {skipped}',
         discard: '폐기 {done} · 제외 {skipped}',
+        links_first: '앞뒤 선을 먼저 정리하세요',
       },
       multi_settings: {
         title: '공통설정 편집',

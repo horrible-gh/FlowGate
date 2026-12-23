@@ -17,14 +17,15 @@
 //   Rewind takes a done card back) and while another action is answered; it opens the confirmation (once, reason
 //   optional). A discarded card offers only Undo discard and Delete (no Hold: it is never opened anyway). Delete is the
 //   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). a
-//   running / paused run does not lock Delete (`deleteLock`).
+//   running / paused run does not lock Delete (`deleteLock`). Delete joins the cards around it, so it waits
+//   (`links_first`) while several cards are on both sides (`linksAmbiguous`).
 import type { FlowRunInfo } from '../graph/flowGraphSource'
 import type { FlowEditLock } from './flowRunLock'
 
 export type FlowCardMenuKey = 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel' | 'delete'
 
 /** Why an item waits: the run locks it, its status is not confirmed, the card is done, the run is not idle, busy. */
-export type FlowCardMenuReason = 'run_locked' | 'run_unknown' | 'done_node' | 'run_not_idle' | 'busy'
+export type FlowCardMenuReason = 'run_locked' | 'run_unknown' | 'done_node' | 'run_not_idle' | 'busy' | 'links_first'
 
 export interface FlowCardMenuItem {
   readonly key: FlowCardMenuKey
@@ -64,6 +65,8 @@ export interface FlowCardMenuInput {
   readonly deletable?: boolean
   /** the lock Delete waits on (flowRunLock `discardDeleteLock`); absent: `lock`. */
   readonly deleteLock?: FlowEditLock
+  /** several cards before and after the discarded card (edit/cardRemoval.ts `joinAmbiguous`): its arrows come first. */
+  readonly linksAmbiguous?: boolean
 }
 
 export const DONE_NODE_STATUS = 'done'
@@ -89,7 +92,9 @@ export function flowCardMenu(input: FlowCardMenuInput): FlowCardMenuItem[] {
   if (input.discarded === true) {
     if (!input.canDiscard || !graphCard) return []
     const lock = input.deleteLock !== undefined ? input.deleteLock : input.lock
-    return [item('discard_cancel', busy), { key: 'delete', disabled: lock !== null || input.deletable !== true, reason: null, danger: true }]
+    const locked = lock !== null || input.deletable !== true
+    const reason = !locked && input.linksAmbiguous === true ? 'links_first' : null
+    return [item('discard_cancel', busy), { key: 'delete', disabled: locked || reason !== null, reason, danger: true }]
   }
   if (input.canHold && input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict') {
     const locked = holdLockReason(input) ?? busy

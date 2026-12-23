@@ -89,6 +89,7 @@ export default {
       running: '破棄しています…',
       failed: '破棄できませんでした。',
       cancel_failed: '破棄を取り消せませんでした。',
+      link_blocked: '破棄されたカードには線をつなげません',
       refusals: {
         graph_discard_done_node: '完了したカードは破棄できません。「ここから戻す」を使ってください。',
         graph_run_locked: '実行を停止中のため今は変更できません。少し後で再試行してください。',
@@ -110,6 +111,7 @@ export default {
         done_node: '完了したカード',
         run_not_idle: '実行が止まっているときのみ',
         busy: '別の要求を処理中',
+        links_first: '先に前後の線を整理してください',
       },
       hold_failed: 'Hold を変更できませんでした',
       // a multi-card command that left cards out.
@@ -118,6 +120,7 @@ export default {
         apply: '適用 {done} · 除外 {skipped}',
         hold: 'Hold {done} · 除外 {skipped}',
         discard: '破棄 {done} · 除外 {skipped}',
+        links_first: '先に前後の線を整理してください',
       },
       multi_settings: {
         title: '共通設定を編集',
