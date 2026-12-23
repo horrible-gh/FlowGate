@@ -1,13 +1,14 @@
 """Taking over a database that the migration files of the previous method made.
 
-A database with every file applied and the structure of the baseline gets the version ``baseline``. The version table is
-all that is written; the ledger ``migrations`` stays as it is, so that the earlier version can still use the database.
+A database with every file applied and the structure of the baseline gets the version ``baseline``. Besides the version
+table, only PostgreSQL foreign keys that the rename of a module left DEFERRABLE are changed: they become NOT DEFERRABLE
+again. The ledger ``migrations`` stays as it is, so that the earlier version can still use the database.
 """
 from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Collection
 
@@ -17,13 +18,14 @@ from alembic.util import CommandError
 from sqlalchemy.exc import SQLAlchemyError
 
 from db_migration.backup import back_up, prune_backups
-from db_migration.compare import (COLUMN, INDEX, PRIMARY_KEY, TRIGGER, AllowedDifferencesError, Comparison, Difference,
-                                  Problem, _connected, compare_database, read_allowed_differences)
+from db_migration.compare import (COLUMN, FOREIGN_KEY, INDEX, PRIMARY_KEY, TRIGGER, AllowedDifferencesError, Comparison,
+                                  Difference, Problem, _connected, _quoted, compare_database, read_allowed_differences)
 from db_migration.engine import create_migration_engine
 from db_migration.errors import MigrationError, RevisionFolderError, driver_message
 from db_migration.renames import match_names
 from db_migration.revisions import SCRIPT_LOCATION, alembic_config, read_revisions
 from db_migration.state import TABLE, VERSION_TABLE, Judgement, State, judge_database
+from db_migration.statements import run_statements
 from db_migration.target import POSTGRES, SQLITE, Target
 
 log = logging.getLogger(__name__)
@@ -90,6 +92,7 @@ def examine(target: Target, *, allowed_newer: str = "",
     """Judge ``target`` with all that is known about the previous method. Nothing is written."""
     revisions, baseline = read_revisions(location), _baseline(location)
     compared: list[Comparison] = []
+    deferrable: list[tuple[str, str]] = []
 
     def missing_files(recorded: Collection[str]) -> list[str]:
         shipped = shipped_files(target.kind)
@@ -105,12 +108,25 @@ def examine(target: Target, *, allowed_newer: str = "",
                 raise
             comparison = error.comparison   # with every difference, also the one the list may not name
         compared.append(comparison)
-        return [str(difference) for difference in (*comparison.differences, *_version_table_differences(target))]
+        found = [*comparison.differences, *_version_table_differences(target)]
+        if target.kind == POSTGRES and all(_is_only_deferrable(difference) for difference in found):
+            for difference in found:
+                table, _dot, name = difference.name.partition(".")
+                deferrable.append((table, name))
+            return []
+        return [str(difference) for difference in found]
 
     judgement = judge_database(target, revisions, baseline_rows=baseline.created_objects(target.kind),
                                missing_files=missing_files, differences=differences, allowed_newer=allowed_newer)
+    judgement = replace(judgement, deferrable_keys=tuple(deferrable))
     return Examination(judgement, tuple(warning for found in compared for warning in found.warnings),
                        tuple(f"{entry.kind} {entry.name}" for found in compared for entry in found.allowed))
+
+
+def _is_only_deferrable(difference: Difference) -> bool:
+    """Whether this is a foreign key as earlier versions left it when they renamed a module."""
+    return (difference.problem is Problem.DIFFERENT and difference.kind == FOREIGN_KEY
+            and difference.found == f"{difference.expected} DEFERRABLE")
 
 
 def _version_table_differences(target: Target) -> list[Difference]:
@@ -126,9 +142,10 @@ def _version_table_differences(target: Target) -> list[Difference]:
 
 
 def hand_over(judgement: Judgement, location: "str | os.PathLike[str]" = SCRIPT_LOCATION) -> "Path | None":
-    """Record the baseline as the version of an ``OLD_COMPLETE`` database. The caller holds the lock.
+    """Record the baseline as the version of an ``OLD_COMPLETE`` database and reset its ``deferrable_keys``.
 
-    A SQLite database is backed up first; returns that backup. Its old backups go when nothing is left to apply.
+    The caller holds the lock. A SQLite database is backed up first; returns that backup. Its old backups go when
+    nothing is left to apply.
     """
     if judgement.state is not State.OLD_COMPLETE:
         raise ValueError(f"a database that is {judgement.state.name} cannot be handed over")
@@ -139,6 +156,8 @@ def hand_over(judgement: Judgement, location: "str | os.PathLike[str]" = SCRIPT_
         script = ScriptDirectory.from_config(alembic_config(location))
         # Not alembic.command.stamp: that commits the new table before the version is in it.
         with engine.begin() as connection:
+            run_statements(connection, [f"ALTER TABLE {_quoted(table)} ALTER CONSTRAINT {_quoted(name)} NOT DEFERRABLE"
+                                        for table, name in judgement.deferrable_keys])
             MigrationContext.configure(connection).stamp(script, BASELINE)
     except (SQLAlchemyError, engine.dialect.loaded_dbapi.Error, CommandError) as error:
         raise MigrationError(f"{target.describe()} was not handed over ({driver_message(error)})") from error

@@ -64,6 +64,7 @@ class Judgement:
     accepted: bool = False   # NEWER: the settings name exactly this version
     missing: tuple[str, ...] = ()
     differences: tuple[str, ...] = ()
+    deferrable_keys: tuple[tuple[str, str], ...] = ()   # OLD_COMPLETE: table and foreign key that the handover resets
     detail: str = ""
     exit_code: int = EXIT_NEEDS_PERSON   # for the caller that stops here
 

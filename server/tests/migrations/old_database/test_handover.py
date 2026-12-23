@@ -38,6 +38,30 @@ ADDED = {
 }
 
 
+FOREIGN_KEYS = """
+SELECT t.relname AS tbl, c.conname AS name, c.condeferrable, c.condeferred, pg_get_constraintdef(c.oid) AS definition
+FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid WHERE c.contype = 'f' ORDER BY 1, 2
+"""
+
+
+def deferral(database) -> dict:
+    """Whether and when PostgreSQL may defer each foreign key, by table and name."""
+    return {(row["tbl"], row["name"]): (row["condeferrable"], row["condeferred"])
+            for row in database.scratch.query(FOREIGN_KEYS)}
+
+
+@pytest.fixture
+def deferrable(old):
+    """``old`` as earlier versions left it after the rename of a module: every foreign key is DEFERRABLE."""
+    if old.kind != "postgres":
+        pytest.skip("only PostgreSQL keeps this setting in the foreign key")
+    for table, name in deferral(old):
+        old.scratch.execute(f'ALTER TABLE "{table}" ALTER CONSTRAINT "{name}" DEFERRABLE INITIALLY IMMEDIATE')
+    assert set(deferral(old).values()) == {(True, False)}
+    old.remember()
+    return old
+
+
 def state_of(database) -> State:
     return examine(database.target).judgement.state
 
@@ -231,6 +255,70 @@ def test_revisions_after_the_baseline_are_applied_after_the_handover(old, tmp_pa
     assert [revision.revision for revision in applied.revisions] == ["later"]
     assert old.versions() == ["later"]
     assert "later" in old.scratch.schema()["tables"]
+
+
+# ── foreign keys that a module rename left DEFERRABLE ───────────────────────
+
+def test_deferrable_foreign_keys_are_put_back_by_the_handover_and_not_before(deferrable):
+    judgement = examine(deferrable.target).judgement
+    assert judgement.state is State.OLD_COMPLETE, explain(judgement)
+    assert set(deferral(deferrable).values()) == {(True, False)}
+
+    hand_over(judgement)
+
+    assert set(deferral(deferrable).values()) == {(False, False)}
+    assert deferrable.changes() == VERSION_ONLY
+    assert state_of(deferrable) is State.CURRENT
+
+
+def test_another_difference_beside_deferrable_foreign_keys_stops_the_handover(deferrable):
+    deferrable.scratch.execute("ALTER TABLE projects ADD COLUMN surprise INTEGER")
+    before = deferral(deferrable)
+
+    judgement = examine(deferrable.target).judgement
+    with pytest.raises(ValueError):
+        hand_over(judgement)
+
+    assert judgement.state is State.OLD_MISMATCH
+    assert sorted(difference.partition(": [")[0] for difference in judgement.differences) == sorted([
+        "only in the database: column projects.surprise",
+        *(f"different: foreign key {table}.{name}" for table, name in before)])
+    assert (deferral(deferrable), deferrable.versions()) == (before, None)
+
+
+@pytest.mark.parametrize("ending", ["DEFERRABLE INITIALLY DEFERRED", "DEFERRABLE NOT VALID"])
+def test_foreign_key_that_differs_in_more_than_deferrable_stops_the_handover(old, ending):
+    if old.kind != "postgres":
+        pytest.skip("only PostgreSQL keeps this setting in the foreign key")
+    key = old.scratch.query(FOREIGN_KEYS)[0]
+    old.scratch.execute(f'ALTER TABLE "{key["tbl"]}" DROP CONSTRAINT "{key["name"]}"')
+    old.scratch.execute(f'ALTER TABLE "{key["tbl"]}" ADD CONSTRAINT "{key["name"]}" {key["definition"]} {ending}')
+    before = deferral(old)
+
+    judgement = examine(old.target).judgement
+
+    assert judgement.state is State.OLD_MISMATCH
+    assert judgement.differences == (f"different: foreign key {key['tbl']}.{key['name']}: [{key['definition']}] in the "
+                                     f"baseline, [{key['definition']} {ending}] in the database",)
+    assert (deferral(old), old.versions()) == (before, None)
+
+
+@pytest.mark.parametrize("failing", ["foreign key", "version"])
+def test_failed_handover_leaves_the_foreign_keys_deferrable(deferrable, tmp_path, failing):
+    judgement = examine(deferrable.target).judgement
+    folder = SCRIPT_LOCATION
+    if failing == "version":
+        folder = revisions_in(tmp_path / "without-baseline", baseline=False)
+    else:
+        table, name = max(deferral(deferrable))
+        deferrable.scratch.execute(f'ALTER TABLE "{table}" DROP CONSTRAINT "{name}"')
+    before = deferral(deferrable)
+
+    with pytest.raises(MigrationError, match="was not handed over"):
+        hand_over(judgement, folder)
+
+    assert deferrable.versions() is None
+    assert deferral(deferrable) == before
 
 
 # ── names alone ─────────────────────────────────────────────────────────────

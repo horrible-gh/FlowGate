@@ -10,10 +10,10 @@ Run it in ``server/``::
     python db_migrate.py handover --verified-backup flowgate.verified.json
     python db_migrate.py upgrade
 
-``status`` and ``check`` change nothing. ``handover`` only records the version, and on PostgreSQL it needs the receipt
-of ``tools/db_data_check.py``. ``upgrade`` does what a start with ``AUTO_MIGRATION=true`` does to the structure,
-whatever that setting says. The database is the one of the server's settings unless ``--database`` or ``--db`` names
-another.
+``status`` and ``check`` change nothing. ``handover`` records the version. On PostgreSQL it also resets the foreign keys
+that the rename of a module left DEFERRABLE, and it needs the receipt of ``tools/db_data_check.py``. ``upgrade`` does
+what a start with ``AUTO_MIGRATION=true`` does to the structure, whatever that setting says. The database is the one of
+the server's settings unless ``--database`` or ``--db`` names another.
 
 Exit codes: 0 = done, or nothing to do; 1 = no connection or no lock, worth another try; 78 = a person has to look at
 it.
