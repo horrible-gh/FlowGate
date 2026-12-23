@@ -71,8 +71,14 @@
           @retry="item.localId && emit('retry', item.localId)"
           @checkpoint="(seq, kind) => (seq == null ? emit('checkpoint', null) : emit('checkpoint', seq, kind))"
         />
-        <TimelineAttachments v-else-if="item.kind === 'attachments'" :activity="item.activity" />
-        <TimelineEvidenceDeletes v-else-if="item.kind === 'evidence_deletes'" :activity="item.activity" />
+        <template v-else-if="item.kind === 'attachments' || item.kind === 'evidence_deletes'">
+          <TimelineFileRequests
+            v-for="group in fileRequestGroups(item.activity)"
+            :key="group.id"
+            :group="group"
+            @open-list="fileRequests.openList(group)"
+          />
+        </template>
         <TimelineCommands
           v-else-if="item.kind === 'commands'"
           :group="item.activity"
@@ -109,17 +115,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TimelineActivity from './TimelineActivity.vue'
-import TimelineAttachments from './TimelineAttachments.vue'
 import TimelineCommands from './TimelineCommands.vue'
-import TimelineEvidenceDeletes from './TimelineEvidenceDeletes.vue'
+import TimelineFileRequests from './TimelineFileRequests.vue'
 import TimelineMessage from './TimelineMessage.vue'
 import { commandGroupView, type CommandGroup } from './commandGroup'
+import type { FileRequestGroup } from './fileRequestGroup'
 import { kindChoiceCandidate, kindChoiceSuperseded } from './kindChoice'
 import type { TimelineItem } from './timeline'
-import type { CheckpointKind, CommandDecision, WorkChangeActivity } from './types'
+import type { CheckpointKind, CommandDecision, FileRequestActivity, WorkChangeActivity } from './types'
+import { FILE_REQUESTS, useFileRequests } from './useFileRequests'
 
 const props = defineProps<{
   items: TimelineItem[]
@@ -347,6 +354,19 @@ watch(
   },
 )
 
+// The panel's file requests; a timeline on its own shows the lines without decisions.
+const fileRequests = inject(FILE_REQUESTS, () => useFileRequests({
+  timeline: () => props.items,
+  epoch: () => 0,
+  services: () => ({}),
+  refresh: () => undefined,
+  reread: () => undefined,
+}), true)
+function fileRequestGroups(activity: FileRequestActivity): FileRequestGroup[] {
+  const group = fileRequests.groupOf(activity)
+  return group ? [group] : []
+}
+
 // A (v0.1 activitySignature): a card or status line can also change in place — the commands of
 // a run counting up, one of them waiting for approval, the run line naming its AI, a result line replacing it. That
 // follows the tail under the same rule: only for a reader already at the bottom, never while older turns load.
@@ -362,8 +382,7 @@ function activitySignature(): string {
         return `${item.key}|${a.code ?? ''}|${a.text ?? ''}|${a.run?.providerName ?? ''}|${a.run?.access ?? ''}`
       }
       if (item.kind === 'change') return `${item.key}|${item.activity.files.length}`
-      if (item.kind === 'attachments') return `${item.key}|${item.activity.requests.length}|${item.activity.pending}`
-      if (item.kind === 'evidence_deletes') return `${item.key}|${item.activity.requests.length}|${item.activity.pending}`
+      if (item.kind === 'attachments' || item.kind === 'evidence_deletes') return `${item.key}|${fileRequests.groupOf(item.activity)?.signature ?? ''}`
       return ''
     })
     .join('\n')

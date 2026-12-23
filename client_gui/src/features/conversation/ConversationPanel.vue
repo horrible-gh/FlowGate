@@ -100,6 +100,21 @@
       @open-detail="openDetail"
       @close="closeList"
     />
+    <FileRequestListWindow
+      v-if="requestList"
+      :group="requestList.group"
+      :request-version="requestList.requestVersion"
+      :selected-id="requestDetail?.group === requestList.group ? requestDetail.requestId : null"
+      @open-detail="fileRequests.openDetail(requestList.group.id, $event)"
+      @close="fileRequests.closeList"
+    />
+    <FileRequestDetailWindow
+      v-if="requestDetail"
+      :group="requestDetail.group"
+      :request="requestDetail.request"
+      :request-version="requestDetail.requestVersion"
+      @close="fileRequests.closeDetail"
+    />
     <CommandDetailWindow
       v-if="commandDetail"
       :command="commandDetail.command"
@@ -166,7 +181,7 @@ import { connectionLost } from '@shared/connectionStatus'
 // optional `open-change` event remains a notification. File contents stay outside the log.
 // with no chat open the composer starts one — [+] only leaves
 // the open chat, and the chat is created by its first send (chatStart.ts).
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Alert from '../../components/ui/Alert.vue'
 import PermissionNote from '../../components/ui/PermissionNote.vue'
@@ -184,7 +199,10 @@ import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversatio
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
 import { useCommandWindows } from './useCommandWindows'
-import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, EVIDENCE_DELETE_REQUEST_BULK, EVIDENCE_DELETE_REQUEST_REFRESH, EVIDENCE_DELETE_REQUEST_ROW, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
+import { FILE_REQUESTS, useFileRequests } from './useFileRequests'
+import FileRequestDetailWindow from './FileRequestDetailWindow.vue'
+import FileRequestListWindow from './FileRequestListWindow.vue'
+import { ATTACHMENT_LINK_CONTEXT, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type FileRequestServices, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -199,13 +217,8 @@ const props = withDefaults(
     flowRunning?: boolean
     /** the project event stream; without it the chat hears no server event. */
     subscribeEvents?: SubscribeChatEvents
-    /** the AI attachment request row the container draws requests with. */
-    attachmentRequestRow?: Component
-    /** the approve all / reject all bar of a request block. */
-    attachmentRequestBulk?: Component
-    /** the chat AI's evidence delete request row and the delete all / reject all bar of its block. */
-    evidenceDeleteRequestRow?: Component
-    evidenceDeleteRequestBulk?: Component
+    /** the server calls of the AI's evidence delete and upload requests. Without a kind's calls its requests are only shown. */
+    fileRequestServices?: FileRequestServices
     /** the container shows this part (false while another Dock tab is shown). */
     active?: boolean
     /** the Flow's attachment window is open (the 📎 button of the input shows it pressed). */
@@ -225,7 +238,7 @@ const props = withDefaults(
      */
     kindChoice?: KindChoiceHost
   }>(),
-  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, evidenceDeleteRequestRow: undefined, evidenceDeleteRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined, kindChoice: undefined },
+  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, fileRequestServices: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined, kindChoice: undefined },
 )
 
 // The server's "no" for changing this project's documents (a chat is one): the input, send and the message menus go off
@@ -240,11 +253,6 @@ const emit = defineEmits<{
   'toggle-attachments': []
 }>()
 
-// the attachment request blocks of the timeline draw their rows with the container's component.
-provide(ATTACHMENT_REQUEST_ROW, computed(() => props.attachmentRequestRow ?? null))
-provide(ATTACHMENT_REQUEST_BULK, computed(() => props.attachmentRequestBulk ?? null))
-provide(EVIDENCE_DELETE_REQUEST_ROW, computed(() => props.evidenceDeleteRequestRow ?? null))
-provide(EVIDENCE_DELETE_REQUEST_BULK, computed(() => props.evidenceDeleteRequestBulk ?? null))
 // a message's file chips download from this chat's Flow and go to the attachment window through the container.
 provide<AttachmentLinkContext>(ATTACHMENT_LINK_CONTEXT, {
   flowId: () => props.groupId,
@@ -265,9 +273,6 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
   host: () => props.kindChoice ?? null,
   failed: (code) => session.notify('danger', 'kind_choice_failed', code),
 })
-// a request block reads the activities again after a bulk call (a failed one too).
-provide(ATTACHMENT_REQUEST_REFRESH, () => session.recover({ activities: true }))
-provide(EVIDENCE_DELETE_REQUEST_REFRESH, () => session.recover({ activities: true }))
 const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
 
@@ -319,6 +324,16 @@ const { commandList, commandDetail, openList, retryList, closeList, openDetail, 
   timeline: session.timeline,
   loadCommands: source.listRunCommands,
 })
+
+const fileRequests = useFileRequests({
+  timeline: () => session.timeline.value,
+  epoch: () => state.changeWindowEpoch,
+  services: () => props.fileRequestServices ?? {},
+  refresh: () => session.recover({ activities: true }),
+  reread: () => session.rereadActivities(),
+})
+provide(FILE_REQUESTS, fileRequests)
+const { list: requestList, detail: requestDetail } = fileRequests
 
 const headerTitle = computed(() => {
   if (activeChat.value) return activeChat.value.title

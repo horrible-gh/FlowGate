@@ -298,6 +298,8 @@ export interface ConversationSession {
    * back without a page reload.
    */
   recover(parts?: ChatRefresh): Promise<void>
+  /** After a decision on the open chat that another part sent: activity reads that began before now are dropped, and a new one is made. */
+  rereadActivities(): Promise<void>
   /**
    * the AI of the message is pinned when it is sent: `target.providerId` when given (the first
    * message of a new chat, whose AI was chosen before the chat was created), else the current selection.

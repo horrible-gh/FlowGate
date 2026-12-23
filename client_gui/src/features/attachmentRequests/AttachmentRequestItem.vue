@@ -1,6 +1,5 @@
 <template>
-  <!-- one AI attachment upload request, the same row in the chat timeline and in the flow
-       attachment window. A person checks the real content first (preview / download), then approves (keep both by
+  <!-- one AI attachment upload request, a row of the flow attachment window. A person checks the real content first (preview / download), then approves (keep both by
        default, overwrite only when chosen) or rejects. Available in reading and editing screens alike; the server
        decides who may (perm_document_update). A changed target is never followed silently: the person confirms it.
        Two lines per request: the name with its state, then size · AI · target with the actions; the AI's note under them.
@@ -21,7 +20,7 @@
       />
       <!-- data-attachment-key: the file key of the approved attachment in the Flow attachment window. An approved request's
            name is a button: it opens that window on the file's row and lights it (focusAttachment),
-           in the chat card and in the window's own waiting band alike. Any other state has no file: a plain name. -->
+           also in the window's own waiting band. Any other state has no file: a plain name. -->
       <button
         v-if="fileKey"
         type="button"
@@ -140,7 +139,7 @@ const props = defineProps<{
   expectedDocId?: string | null
   /** A same-name attachment the screen already knows of on that document (the flow attachment window list). */
   existing?: AttachmentRequestConflict | null
-  /** Show "target: <card>" in the chat and flow attachment window. */
+  /** Show "target: <card>" in the flow attachment window. */
   showTarget?: boolean
   /** A tick box for the list's bulk approve / reject (shown while the request waits). */
   selectable?: boolean
