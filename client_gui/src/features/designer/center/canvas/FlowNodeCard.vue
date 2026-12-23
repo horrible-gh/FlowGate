@@ -34,7 +34,6 @@
        also on a card with nothing to press: head 32 + title 47 + footer 26 + border 3 = 108. The title stays where it
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
-    ref="cardEl"
     class="flow-node-card"
     :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
     :data-discarded="data.discarded ? 'true' : undefined"
@@ -219,22 +218,12 @@
       class="flow-node-handle"
       :class="{ 'is-connectable': data.connectable, 'flow-node-link': data.connectable, [`flow-node-link-${side.id}`]: data.connectable }"
     />
-    <!-- a discarded card takes no new arrow: its sides start none and, while one is dragged, the whole card refuses it
-         (FlowCanvas `is-connecting`); a tooltip below the card says why. -->
-    <template v-if="data.linkBlocked">
-      <span v-for="side in LINK_SIDES" :key="`blocked-${side.id}`" class="flow-node-blocked nodrag nopan" :class="`flow-node-link-${side.id}`"
-        aria-hidden="true" data-test="designer-canvas-node-link-blocked" @mouseenter="linkTipOpen = true" @mouseleave="linkTipOpen = false" />
-      <span class="flow-node-blocked-drop" aria-hidden="true" data-test="designer-canvas-node-drop-blocked"
-        @mouseenter="linkTipOpen = true" @mouseleave="linkTipOpen = false" />
-      <FloatingTip :open="linkTipOpen" :anchor="cardEl" data-test="designer-canvas-node-link-tip">{{ t('gui.designer.center.discard.link_blocked') }}</FloatingTip>
-    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import FloatingTip from '@/components/ui/FloatingTip.vue'
 import { useI18n } from 'vue-i18n'
 import { isDefaultCardTitle } from '../../cardDefaultTitle'
 import { Handle, Position } from '@vue-flow/core'
@@ -270,11 +259,6 @@ function confirmCancel() {
   cancelAttempt.value = null
   if (attempt && attempt === props.data.gateAttemptId && props.data.cancelable && !props.data.approving) emit('cancel', props.id, attempt)
 }
-
-/** The pointer is where a discarded card refuses an arrow. */
-const cardEl = ref<HTMLElement | null>(null)
-const linkTipOpen = ref(false)
-watch(() => props.data.linkBlocked, () => { linkTipOpen.value = false })
 
 /** The four start strips of a connectable card, one source handle per side. */
 const LINK_SIDES = [

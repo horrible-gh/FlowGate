@@ -89,7 +89,6 @@ export default {
       running: '폐기하는 중…',
       failed: '폐기하지 못했습니다.',
       cancel_failed: '폐기를 취소하지 못했습니다.',
-      link_blocked: '폐기된 카드에는 선을 이을 수 없습니다',
       refusals: {
         graph_discard_done_node: '완료된 카드는 폐기할 수 없습니다. 「여기부터 되돌리기」를 쓰세요.',
         graph_run_locked: '실행을 멈추는 중이라 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도하세요.',
