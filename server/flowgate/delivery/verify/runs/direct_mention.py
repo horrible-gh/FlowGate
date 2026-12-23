@@ -205,7 +205,8 @@ _CHANGED_TEXT = {
            "intro": ("- 합격한 뒤 소스가 바뀐 케이스가 있다. 합격은 그대로이고 남은 케이스에도 들어가지 않는다. 아래는 케이스를 "
                      "실행한 뒤로 바뀐 파일이다(지금 작업 트리의 미커밋 변경과 Git이 무시하는 파일 포함). 이 합격 케이스 중 "
                      "바뀐 파일과 관련된 것만 골라 POST {api}/test-scenarios/{sid}/runs {{\"case_ids\": [...]}}로 다시 "
-                     "실행하고, 관련 없는 합격 케이스는 실행하지 않는다.\n"),
+                     "실행하고, 관련 없는 합격 케이스는 실행하지 않는다. 다시 실행하면 합격이 지워지고 검수를 새로 받아야 하므로 "
+                     "확인 삼아 함께 실행하지도 않는다.\n"),
            "group": "  - {cases} · 실행 당시 커밋 {commit}\n",
            "unknown": "    - 바뀐 파일 목록을 만들 수 없다. 소스를 보고 관련된 케이스를 고른다.\n",
            "partial": ("    - 실행 당시 소스에 이 커밋에 없는 내용(커밋하지 않은 변경이나 Git이 무시하는 파일)이 있어 목록에서 "
@@ -222,7 +223,7 @@ _CHANGED_TEXT = {
                      "left. These are the files changed since those cases ran (uncommitted changes of the tree now and "
                      "files Git ignores included). Of these passed cases, pick only the ones the files concern and run "
                      "them again with POST {api}/test-scenarios/{sid}/runs {{\"case_ids\": [...]}}; do not run the other "
-                     "passed cases.\n"),
+                     "passed cases, not even as an extra check: a new run drops the pass and needs a new review.\n"),
            "group": "  - {cases} · run on commit {commit}\n",
            "unknown": "    - The changed files cannot be listed. Read the source and pick the cases it concerns.\n",
            "partial": ("    - The run was made on content this commit does not hold (uncommitted changes or files Git "
@@ -442,7 +443,9 @@ def case_review_body(api_base_url: str, doc_id: str) -> str:
             "\"run_command\"}]}) and leave a remark on it saying why it is needed (no verdict: it has no run yet). "
             "Never remove a case (only a person or a chat removes one).\n"
             "2. Skip a case that already has a valid verdict (its current review_result is pass, fail or fail_no_run): "
-            "do not judge it again.\n"
+            "do not judge it again. A pass stands when the source changed after its run (basis_state stale, "
+            "basis_reasons source_changed): the execution AI already picked the cases the change concerns. Never ask "
+            "for a new run of such a case, by a remark or a finding.\n"
             f"3. Judge only the cases left: POST {api_base_url}/test-scenarios/{sid}/reviews (same Bearer) "
             "{\"results\": [{\"case_id\": \"<case_id>\", \"exec_id\": \"<current exec_id>\" | null, "
             "\"verdict\": \"pass\" | \"fail\"}]}.\n"
@@ -460,7 +463,8 @@ def case_review_body(api_base_url: str, doc_id: str) -> str:
             "execution AI fixes that case, or leaves it skipped with its reason (skip_reason).\n"
             "- Every case judged: submit pass, fail verdicts and their remarks included. A fail is the code's, fixed "
             "in a later card or a chat, never by this card.\n"
-            "- A remark open on a case with no verdict: submit issues. The scenario goes back to the execution AI; "
+            "- A remark open on a case with no verdict: submit issues, and for no other reason. The body of the target "
+            "document is one line the server wrote: never report what it lacks. The scenario goes back to the execution AI; "
             "when it returns, "
             f"read the remarks (GET {api_base_url}/test-cases/<case_id>/remarks), resolve the ones answered (PATCH "
             f"{api_base_url}/test-case-remarks/<remark_id> {{\"state\": \"resolved\"}}) and judge the cases left.\n"

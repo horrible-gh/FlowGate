@@ -268,8 +268,8 @@ def test_a_run_made_with_an_ignored_file_says_that_a_file_may_be_missing(ignorin
 
 @pytest.mark.parametrize("locale, always, passed_only", [
     ("en", "always run it again, with no review remark and whether or not the change seems to concern it",
-     "do not run the other passed cases"),
-    ("ko", "검수 지적이 없거나 바뀐 파일과 관련이 없어 보여도 반드시 다시 실행한다", "관련 없는 합격 케이스는 실행하지 않는다")])
+     "do not run the other passed cases, not even as an extra check"),
+    ("ko", "검수 지적이 없거나 바뀐 파일과 관련이 없어 보여도 반드시 다시 실행한다", "확인 삼아 함께 실행하지도 않는다")])
 def test_a_mixed_scenario_tells_the_cases_to_run_again_from_the_passed_ones_to_pick(repo, locale, always, passed_only):
     passed = repo.card.case("TC-001", PASS, "pass")
     due = [repo.card.case("TC-002", PASS, "fail"), repo.card.case("TC-003", SKIPPED, "fail"),

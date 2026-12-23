@@ -327,6 +327,9 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     steps = [review.index(step) for step in (f"{api}/test-scenarios/{sid}/cases", "already has a valid verdict",
                                              "Judge only the cases left", "Submit your verdict on the scenario")]
     assert steps == sorted(steps)
+    # a pass kept on a changed source and the anchor's one-line body are no reason to send the scenario back
+    assert "A pass stands when the source changed after its run" in review and "submit issues, and for no other reason" in review
+    assert "never report what it lacks" in review
     assert f"{api}/test-case-remarks/<remark_id>" in rework and "change_note" in rework
     # the review registers a case the scenario lacks and remarks on it; no AI is told to remove a case
     assert f"{api}/test-scenarios/{sid}/cases" in review and f"{api}/test-cases/<case_id>/remove" not in review
