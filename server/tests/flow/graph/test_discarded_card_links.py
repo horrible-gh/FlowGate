@@ -91,6 +91,7 @@ def test_deleting_a_discarded_card_joins_its_neighbours_whatever_the_next_card_d
     if run_status != "idle":
         states.held(run_id, run_status)
     discarded(k["b"])
+    before = flow_graph.node_states(run_id)[k["c"]]
 
     saved = save(client, flow, without=[k["b"]], arrows=[(k["a"], k["c"])])
 
@@ -98,8 +99,7 @@ def test_deleting_a_discarded_card_joins_its_neighbours_whatever_the_next_card_d
     assert pairs(latest(flow)) == {(k["r"], k["a"]), (k["a"], k["c"])}
     run = run_store.current_run(flow["group_id"])
     assert int(run["revision_no"]) == definition_store.latest_revision_no(flow["group_id"])
-    if status != "pending":
-        assert flow_graph.node_states(run_id)[k["c"]] == status
+    assert flow_graph.node_states(run_id)[k["c"]] == before == status
 
 
 def test_an_arrow_that_replaces_no_deleted_card_into_a_started_card_is_refused(client, flow, drawn, discarded):
@@ -129,12 +129,17 @@ def test_two_discarded_cards_in_a_row_are_deleted_one_after_the_other(client, fl
 def test_lines_that_met_at_a_deleted_discarded_card_meet_at_the_card_after_it(client, flow, admin_user, discarded):
     nodes = [flow_graph.root("r"), flow_graph.card("a"), flow_graph.card("b"), flow_graph.join("j"), flow_graph.card("c")]
     k = flow_graph.confirm(flow, admin_user, nodes, [("r", "a"), ("r", "b"), ("a", "j"), ("b", "j"), ("j", "c")])["keys"]
+    flow_id = flow["group_id"]
+    before = line_service.lines_of(flow_id, latest(flow)).line_of
     discarded(k["j"])
 
     saved = save(client, flow, without=[k["j"]], arrows=[(k["a"], k["c"]), (k["b"], k["c"])])
 
     assert saved.status_code == 200, saved.text
-    assert {(k["a"], k["c"]), (k["b"], k["c"])} < pairs(definition_store.draft(flow["group_id"]))
+    draft = definition_store.draft(flow_id)
+    assert {(k["a"], k["c"]), (k["b"], k["c"])} < pairs(draft)
+    after = line_service.lines_of(flow_id, draft).line_of
+    assert [after[k[alias]] for alias in "abc"] == [before[k[alias]] for alias in "abc"]
 
 
 @pytest.mark.parametrize("chosen", [None, "d"])
