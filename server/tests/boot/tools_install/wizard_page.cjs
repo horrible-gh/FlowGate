@@ -195,10 +195,10 @@ const SCENARIOS = {
     await toTools();
     assert.equal(tool('git').textContent, 'Git✔ 2.40.1');
     assert.equal(tool('claude').textContent, 'Claude✔ 설치함 2.0.1');
-    assert.equal(tool('gemini').textContent, '잼있음');
+    assert.equal(tool('gemini').textContent, 'Gemini있음');
     assert.deepEqual(['git', 'node', 'claude', 'gemini'].flatMap(texts), []);
     await click($('tools-next'));
-    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · 잼 ✔');
+    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · Gemini ✔');
   },
 
   async install_and_failure() {
@@ -237,7 +237,7 @@ const SCENARIOS = {
     await click(button('codex', '자세히'));
     says('codex', 'first line\nlast line');
     await click($('tools-next'));
-    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · 잼 건너뜀');
+    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · Gemini 건너뜀');
     await click($('step-7').all().find((node) => node.textContent === '이전'));
     app.start = job('running', [step('codex', 'running')]);
     await click(button('codex', '다시 시도'));
@@ -267,7 +267,7 @@ const SCENARIOS = {
     await click($('tools-next'));
     assert.deepEqual(lastPost(), { storage_dir: '/data', tools: [], skipped: ['git', 'node', 'claude', 'codex'], reinstall: false });
     assert.deepEqual(shown(), [7]);
-    assert.equal(summary(), 'Git 건너뜀 · Node 건너뜀 · Claude 건너뜀 · Codex 건너뜀 · 잼 건너뜀');
+    assert.equal(summary(), 'Git 건너뜀 · Node 건너뜀 · Claude 건너뜀 · Codex 건너뜀 · Gemini 건너뜀');
   },
 
   async manual_git() {
@@ -323,7 +323,7 @@ const SCENARIOS = {
     assert.equal($('tools-install').textContent, '선택한 항목 설치 (3)');
     await click($('tools-next'));
     assert.equal(lastPost(), undefined, 'a skip of the other folder was recorded');
-    assert.equal(summary(), 'Git 건너뜀 · Node ✖ · Claude ✖ · Codex ✖ · 잼 건너뜀');
+    assert.equal(summary(), 'Git 건너뜀 · Node ✖ · Claude ✖ · Codex ✖ · Gemini 건너뜀');
   },
 
   async state_unavailable() {

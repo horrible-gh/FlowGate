@@ -34,7 +34,7 @@
               <p class="fgs-hintline" data-testid="tools-permission-note">{{ t(k('permission_note')) }}</p>
               <p v-if="view.in_container" class="fgs-hintline" data-testid="tools-container-note">{{ t(k('container_note')) }}</p>
             </div>
-            <div class="fgs-table-wrap">
+            <div class="fgs-table-wrap tx-wrap">
               <table class="fgs-t tx-table">
                 <thead>
                   <tr>
@@ -515,5 +515,58 @@ onBeforeUnmount(() => {
 
 .tx-menu-item.danger {
   color: #ffb4b9;
+}
+
+/* Too narrow for five columns: a tool becomes a small block. Name, state, version and buttons share the first line,
+   the path and the login command get lines of their own, so nothing has to be scrolled sideways. */
+.tx-wrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .tx-table,
+  .tx-table tbody {
+    display: block;
+  }
+
+  .tx-table thead,
+  .tx-table td:empty {
+    display: none;
+  }
+
+  .tx-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 14px;
+  }
+
+  .tx-table tr + tr {
+    padding-top: 0;
+  }
+
+  .tx-table td {
+    min-width: 0;
+    padding: 0;
+  }
+
+  .tx-table td:nth-child(4),
+  .tx-table td[colspan] {
+    order: 1;
+    flex: 0 0 100%;
+  }
+
+  .tx-table td.r {
+    margin-left: auto;
+  }
+
+  .tx-table tbody + tbody {
+    border-top: 1px solid #22384f;
+  }
+
+  .tx-table tbody + tbody > tr:first-child > td {
+    border-top: 0;
+  }
 }
 </style>

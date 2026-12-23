@@ -39,6 +39,15 @@
   .tools button { margin: 0 0 0 4px; padding: 4px 10px; font-size: 13px; }
   .tools button.link { margin: 0; padding: 0; background: none; color: #1f6feb; }
   .tools button[aria-pressed="true"] { background: #1f6feb; color: #fff; }
+  /* Too narrow for the buttons beside the text: they get a line of their own. */
+  @media (max-width: 640px) {
+    .tools tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid #eaeef2; }
+    .tools td { border-bottom: 0; }
+    .tools td:nth-child(2) { flex: 1; min-width: 0; }
+    .tools td:last-child { flex: 0 0 100%; box-sizing: border-box; width: auto; white-space: normal; }
+    .tools td:last-child:empty { display: none; }
+    .tools td:last-child button { margin-bottom: 4px; }
+  }
   .bar { height: 6px; margin: 6px 0; background: #eaeef2; border-radius: 3px; overflow: hidden; }
   .bar div { height: 100%; background: #1f6feb; }
   [hidden] { display: none !important; }
@@ -434,7 +443,7 @@
   });
 
   // ── 6. tools ──
-  const TOOL_NAMES = { git: 'Git', node: 'Node.js', claude: 'Claude', codex: 'Codex', gemini: '잼' };
+  const TOOL_NAMES = { git: 'Git', node: 'Node.js', claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
   const TOOL_USES = { git: '카드 실행(워크트리·브랜치·머지)에 필요합니다', node: '아래 AI 도구를 설치·실행하는 데 필요합니다' };
   const ARCHIVE_STAGES = [['waiting', '대기'], ['download', '내려받기'], ['verify', '확인'], ['extract', '풀기'], ['test', '시험']];
   const PACKAGE_STAGES = [['waiting', '대기'], ['install', '설치'], ['test', '시험']];
