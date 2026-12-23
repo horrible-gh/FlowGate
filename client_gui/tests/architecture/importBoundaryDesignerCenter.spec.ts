@@ -30,6 +30,7 @@ const CENTER_FILES = [
   'graph/flowGraphSource.ts',
   'graph/serverFlowGraphSource.ts',
   'layoutSaveQueue.ts',
+  'edit/cardRemoval.ts',
   'edit/connectionRules.ts',
   'edit/draftController.ts',
   'edit/draftEditor.ts',
@@ -111,7 +112,7 @@ const IMPORT_BEYOND_LIST_BUG = importBugLines({
   'DesignerCenter.vue': ['@/features/conversation/flowChatActivity', '@/core/display/fontScale'],
   'canvas/AiUnavailableTip.vue': ['@/components/ui/FloatingTip.vue'],
   'canvas/FlowNodeCard.vue': [
-    '@/components/ui/ConfirmDialog.vue', '../../cardDefaultTitle', '../../inspector/features/commandCard/useCommandCardWindows', '@/features/documentWindow/documentWindowModel',
+    '@/components/ui/ConfirmDialog.vue', '@/components/ui/FloatingTip.vue', '../../cardDefaultTitle', '../../inspector/features/commandCard/useCommandCardWindows', '@/features/documentWindow/documentWindowModel',
   ],
   'canvas/vueFlowMapping.ts': ['../../inspector/features/gateCard/useGateApproval', '../../inspector/features/commandCard/useCommandCard'],
   'centerCardEdit.ts': ['@/features/document'],

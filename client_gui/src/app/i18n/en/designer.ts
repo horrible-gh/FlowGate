@@ -89,6 +89,7 @@ export default {
       running: 'Discarding…',
       failed: 'Could not discard the card.',
       cancel_failed: 'Could not undo the discard.',
+      link_blocked: 'An arrow cannot be drawn to or from a discarded card',
       refusals: {
         graph_discard_done_node: 'A done card cannot be discarded. Use "Rewind from here".',
         graph_run_locked: 'The run is stopping; try again in a moment.',
@@ -110,6 +111,7 @@ export default {
         done_node: 'done card',
         run_not_idle: 'only while the run is idle',
         busy: 'another request is being answered',
+        links_first: 'Tidy the arrows around it first',
       },
       hold_failed: 'Could not change the Hold',
       // a multi-card command that left cards out.
@@ -118,6 +120,7 @@ export default {
         apply: 'Applied {done} · Skipped {skipped}',
         hold: 'Hold {done} · Skipped {skipped}',
         discard: 'Discarded {done} · Skipped {skipped}',
+        links_first: 'Tidy the arrows around it first',
       },
       multi_settings: {
         title: 'Edit shared settings',

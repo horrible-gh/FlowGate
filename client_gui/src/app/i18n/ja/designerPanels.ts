@@ -379,6 +379,7 @@ export default {
       graph_node_key_reused: '使用済みのカードキーが再び含まれているため構成を採用できません。',
       graph_anchor_closed: '次のカードがすでに実行されたカードの後ろには新しいカードを付けられないため、構成を確定できません。',
       graph_join_card_required: '複数のラインからの矢印は合流カードだけが受けられます。合流カードを入れてください。',
+      graph_discarded_card_link: '破棄されたカードには線をつなげません。新しい線を消すか、破棄を取り消してください。',
       blocked_reason_active_attempts: '開いているカード、検証中のカード、または進行中のカード実行があります。',
       blocked_reason_gate_rejected: '拒否された確認カードがあります。',
       blocked_reason_gate_recovery_reset_required: '復旧後のラウンド分割が残っている確認カードがあります。',

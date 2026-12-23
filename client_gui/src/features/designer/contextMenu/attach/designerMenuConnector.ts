@@ -470,6 +470,8 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       const node = entry.nodeId ? graph.nodes.find((candidate) => candidate.id === entry.nodeId) : undefined
       if (!node) return null
       target = canvasNodeTarget(entry.flowId, node.id, view.selectedNodeIds)
+      const discardedDelete = center.cardDiscarded(entry.flowId, node.id)
+        ? center.cardMenu(entry.flowId, node.id).find((item: FlowCardMenuItem) => item.key === 'delete') : undefined
       // A card of a multi-selection takes no single card command, its run menu included (§3.6); its menu is the
       // multi-selection's (alignment runs on the selection, the rest unimplemented).
       return canvasMenu({
@@ -479,6 +481,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
           structureEditable: node.structureEditable === true && !marks.protectedNodeIds.has(node.id),
           definitionExists: !!node.definition,
           orphanDeletable: center.orphanDeletable(entry.flowId, node.id),
+          discardedDelete: discardedDelete && { disabled: discardedDelete.disabled, linksFirst: discardedDelete.reason === 'links_first' },
           hasCardId: cardCopyId(node.cardRef, node.document?.docId) !== null,
           writable: !center.isFlowReadOnly(entry.flowId),
         },

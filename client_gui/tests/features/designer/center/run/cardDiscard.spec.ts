@@ -38,6 +38,12 @@ describe('the card menu: discard and discard cancel', () => {
     expect(find('delete', { discarded: true, deletable: false, deleteLock: null })?.disabled).toBe(true)
   })
 
+  it('deletion waits for the arrows while several cards are on both sides; a lock is not worded as that', () => {
+    const several = { discarded: true, deletable: true, linksAmbiguous: true }
+    expect(find('delete', { ...several, deleteLock: null })).toEqual({ key: 'delete', disabled: true, reason: 'links_first', danger: true })
+    expect(find('delete', { ...several, deleteLock: 'run' })).toMatchObject({ disabled: true, reason: null })
+  })
+
   it('is not offered without the source, on an unsaved card or a v0.1 / conflicting Flow', () => {
     expect(keys({ canDiscard: false })).toEqual(['hold_set'])
     expect(keys({ canDiscard: undefined, discarded: undefined })).toEqual(['hold_set'])

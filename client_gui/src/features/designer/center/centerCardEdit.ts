@@ -24,6 +24,8 @@ export interface CenterCardEditDeps {
   isFlowReadOnly(flowId: string): boolean
   refreshFlow(flowId: string): void
   tellTally(kind: CardEditTally['kind'], done: number, skipped: number): void
+  /** A discarded card's delete joins its neighbours (edit/cardRemoval.ts). */
+  cardDiscarded(flowId: string, nodeId: string): boolean
 }
 
 interface SettingWrite {
@@ -71,7 +73,7 @@ function copiedSettings(node: SettingsNode): SettingWrite[] {
 }
 
 export function createCenterCardEdit(deps: CenterCardEditDeps) {
-  const { state, source, drafts, readyGraph, runMarks, isFlowReadOnly, refreshFlow, tellTally } = deps
+  const { state, source, drafts, readyGraph, runMarks, isFlowReadOnly, refreshFlow, tellTally, cardDiscarded } = deps
   const clipboard = shallowRef<CardClipboard | null>(null)
   let pasted = 0
   // `${flowId}\n${tmp key}` -> the settings its copied card had, written once the save answers the key.
@@ -161,7 +163,7 @@ export function createCenterCardEdit(deps: CenterCardEditDeps) {
       return !!node?.definition && node.structureEditable === true && !marks.protectedNodeIds.has(id)
         && marks.nodeRuns.get(id)?.status !== 'running'
     })
-    const done = deletable.length ? drafts.removeNodes(flowId, deletable).length : 0
+    const done = deletable.length ? drafts.removeNodes(flowId, deletable, (id) => cardDiscarded(flowId, id)).length : 0
     tellTally('delete', done, ids.length - done)
     return { done, skipped: ids.length - done }
   }

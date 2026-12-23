@@ -33,5 +33,6 @@ describe('a placement rule refusing a draft save', () => {
     expect(editor.errorMessage?.()).toBe(words)
     expect(saves).toHaveLength(1) // never sent again by itself
     expect(PLACEMENT_REFUSALS.has('graph_join_card_required')).toBe(true)
+    expect(PLACEMENT_REFUSALS.has('graph_discarded_card_link')).toBe(true)
   })
 })

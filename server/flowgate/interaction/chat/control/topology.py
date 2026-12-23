@@ -47,12 +47,12 @@ def parse(body, count):
     return links
 
 
-def choose(record, protected, after, want_gate, join, root):
+def choose(record, protected, after, want_gate, join, root, discarded=()):
     # An explicit end bypasses automatic confirm selection, but still resolves
     # the anchor with the existing ambiguity and root rules.
     chosen = placement.plan(record.get("nodes", []), record.get("edges", []), protected,
                             after, want_gate, root_type=root["doc_type"] if root else None,
-                            root_keys=[doc_key(root["doc_id"])] if root else ())
+                            root_keys=[doc_key(root["doc_id"])] if root else (), discarded=discarded)
     if join is None:
         return chosen
     if join not in {n["node_key"] for n in record.get("nodes", [])}:

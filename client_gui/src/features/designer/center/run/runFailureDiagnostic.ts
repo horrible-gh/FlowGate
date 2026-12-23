@@ -16,7 +16,7 @@ export interface RunBlockage {
 
 // a draft that breaks the card attach rule (requirement 3.5) or feeds a plain card from two lines (3.4) is refused
 // at confirmation / adoption as it is at save; the run toast names the blocked cards and where a card may go instead.
-const PLACEMENT_CODES = ['graph_anchor_closed', 'graph_join_card_required']
+const PLACEMENT_CODES = ['graph_anchor_closed', 'graph_join_card_required', 'graph_discarded_card_link']
 
 const shortIdentifier = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)
 

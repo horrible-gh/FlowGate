@@ -87,24 +87,35 @@ def edge_order(flow_id: str) -> dict[str, int]:
     return {r["edge_id"]: int(r["seq"]) for r in rows or []}
 
 
-def record_edges(flow_id: str, known_ids: list, new_ids: list) -> None:
+def record_edges(flow_id: str, known_ids: list, new_ids: list, places: Optional[dict] = None) -> None:
     """Inside the draft save's Flow guard. ``known_ids``: the arrows of the definition the save replaces, in its stored
     order (recorded once, the first time: a Flow saved before the migration); ``new_ids``: the arrows this save
     connects, in request order (each takes the next sequence, also when its id had one: a moved or re-added arrow is
-    connected now). An arrow already recorded keeps its sequence whatever order a later request lists it in."""
+    connected now). An arrow already recorded keeps its sequence whatever order a later request lists it in.
+    ``places``: new arrow -> the arrow whose sequence it takes over (it stands in for a deleted card's arrow)."""
     if not order_available():
         return
     store = get_store()
     current = edge_order(flow_id)
     seq = max(current.values(), default=0)
+    for edge_id in known_ids:
+        if edge_id not in current:
+            seq += 1
+            store._execute("INSERT INTO graph_line_edge_order (group_id, edge_id, seq) VALUES (?, ?, ?)",
+                           [flow_id, edge_id, seq])
+            current[edge_id] = seq
+    taken_over = {new: current[old] for new, old in (places or {}).items() if old in current}
     for edge_id in new_ids:
         if edge_id in current:
             store._execute("DELETE FROM graph_line_edge_order WHERE group_id = ? AND edge_id = ?", [flow_id, edge_id])
             del current[edge_id]
-    for edge_id in list(known_ids) + list(new_ids):
+    for edge_id in new_ids:
         if edge_id in current:
             continue
-        seq += 1
+        place = taken_over.get(edge_id)
+        if place is None:
+            seq += 1
+            place = seq
         store._execute("INSERT INTO graph_line_edge_order (group_id, edge_id, seq) VALUES (?, ?, ?)",
-                       [flow_id, edge_id, seq])
-        current[edge_id] = seq
+                       [flow_id, edge_id, place])
+        current[edge_id] = place

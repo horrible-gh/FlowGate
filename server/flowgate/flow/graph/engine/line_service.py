@@ -7,6 +7,11 @@ line pin.
   chat's card placement). A new arrow that makes a plain card take arrows from two or more lines is refused (422
   ``graph_join_card_required``, "use a join card"). A violation the definition already had before this save, with no
   new arrow into it, stays allowed: a Flow drawn before the rule opens, saves and runs as it was (requirement 3.4).
+  So does one made only by the arrows that stand in for a deleted discarded card.
+- ``require_live_ends``: every draft save. A new arrow into or out of a discarded card is refused (409
+  ``graph_discarded_card_link``); the arrows it had before stay.
+- ``record_arrows``: an arrow that stands in for a deleted discarded card takes over the place and the "continue the
+  line" choice of the arrow it replaces, so the cards after the deleted card stay on their line.
 - ``set_mainline``: ``PUT /flows/{flow_id}/graph/lines/mainline`` — which arrow of a branch card continues its line
   (``target`` null: back to the arrow connected first). Lines not pinned are renumbered at once; pinned ones keep theirs.
   A change that would move a card that has started (it ran on its line's branch) to another line is refused (409
@@ -20,7 +25,7 @@ from __future__ import annotations
 from typing import Any, Iterable, Optional
 
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.model import line_model
+from flowgate.flow.graph.model import bypass, line_model
 from flowgate.flow.graph.store import definition_store, line_store
 
 JOIN_HINT = "Put a join card where the lines meet."
@@ -41,16 +46,88 @@ def new_arrows(edges: list, before: Iterable[Optional[dict]]) -> tuple[list, lis
     return known, [e["edge_id"] for e in edges if (e["edge_id"], e["source"], e["target"]) not in old]
 
 
-def record_arrows(flow_id: str, edges: list, before: Iterable[Optional[dict]]) -> None:
+def _stand_ins(nodes: list, edges: list, before: Iterable[Optional[dict]], among=None) -> dict:
+    """``{edge_id: bypass.Path}`` of the new arrows that stand in for cards this save deletes from the definition it
+    replaces (``among``: only these cards count, e.g. the discarded ones)."""
+    records = [r for r in before if r]
+    if not records:
+        return {}
+    gone = {n["node_key"] for n in records[0].get("nodes") or []} - {n["node_key"] for n in nodes}
+    gone = gone if among is None else gone & set(among)
+    new = set(new_arrows(edges, records)[1]) if gone else set()
+    out = {}
+    for e in edges:
+        if e["edge_id"] in new:
+            replaced = bypass.paths(records[0].get("edges") or [], gone, e["source"], e["target"])
+            if replaced:
+                out[e["edge_id"]] = replaced[0]
+    return out
+
+
+def _choices_after(mainlines: dict, stand_ins: dict, edges: list) -> dict:
+    """``mainlines`` once the stand-in arrows are in: a card whose line went on to a deleted card (its choice, or its
+    only next card) goes on to the card the deleted one had chosen, else to the first of its stand-in arrows."""
+    out = dict(mainlines)
+    nexts: dict = {}
+    for e in edges:
+        nexts.setdefault(e["source"], []).append(e)
+    for source, arrows in nexts.items():
+        chosen = mainlines.get(source)
+        via_of = {e["target"]: stand_ins[e["edge_id"]].via if e["edge_id"] in stand_ins else None for e in arrows}
+        vias = set(via_of.values())
+        via = chosen if chosen in vias else next(iter(vias)) if chosen is None and len(vias) == 1 else None
+        if via is None:
+            continue
+        targets = [target for target, passed in via_of.items() if passed == via]
+        goes_on = mainlines.get(via) if mainlines.get(via) in targets else targets[0]
+        if chosen is not None or goes_on != targets[0]:
+            out[source] = goes_on
+    return out
+
+
+def record_arrows(flow_id: str, nodes: list, edges: list, before: Iterable[Optional[dict]], discarded=frozenset(),
+                  user_id: Optional[str] = None) -> None:
     """Inside the draft save's Flow guard, after the draft is written: record the connection order of the arrows new
-    to the Flow (``line_store.record_edges``), so "the arrow connected first" never follows a request's list order."""
+    to the Flow (``line_store.record_edges``), so "the arrow connected first" never follows a request's list order.
+    An arrow that stands in for a deleted discarded card keeps the place of the arrow it replaces."""
+    before = list(before)
     known, new = new_arrows(edges, before)
-    line_store.record_edges(flow_id, known, new)
+    stand_ins = _stand_ins(nodes, edges, before, discarded)
+    line_store.record_edges(flow_id, known, new, {e: path.first_edge_id for e, path in stand_ins.items()})
+    if stand_ins and line_store.available():
+        mainlines = line_store.mainlines(flow_id)
+        for source, target in _choices_after(mainlines, stand_ins, edges).items():
+            if mainlines.get(source) != target:
+                line_store.set_mainline(flow_id, source, target, user_id)
 
 
-def require_join_rule(flow_id: str, nodes: list, edges: list, before: Iterable[Optional[dict]] = ()) -> None:
+def require_live_ends(flow_id: str, nodes: list, edges: list, before: Iterable[Optional[dict]], discarded) -> None:
+    """Inside the draft save's Flow guard, before any write: a new arrow into or out of a discarded card is refused.
+    An arrow of the definitions the save replaces (``before``) is not new, so a card connected first and discarded later
+    keeps its arrows; an arrow that stands in for a card this save deletes only keeps a connection that was there."""
+    if not discarded:
+        return
+    records = [r for r in before if r]
+    old_pairs = {(e["source"], e["target"]) for r in records for e in r.get("edges") or []}
+    refused = [e for e in edges if (e["source"], e["target"]) not in old_pairs
+               and (e["source"] in discarded or e["target"] in discarded)]
+    if refused:
+        stand_ins = _stand_ins(nodes, edges, records)
+        refused = [e for e in refused if e["edge_id"] not in stand_ins]
+    if not refused:
+        return
+    raise GraphApiError(409, "graph_discarded_card_link", {
+        "flow_id": flow_id, "node_keys": sorted({k for e in refused for k in (e["source"], e["target"]) if k in discarded}),
+        "arrows": [{"source": e["source"], "target": e["target"]} for e in refused],
+        "hint": "Connect a card that is not discarded, or cancel the discard first."},
+        message="A discarded card cannot take a new arrow. Connect a card that is not discarded.")
+
+
+def require_join_rule(flow_id: str, nodes: list, edges: list, before: Iterable[Optional[dict]] = (),
+                      discarded=frozenset()) -> None:
     """Inside the draft save's Flow guard, before any write. ``before``: the definitions the save replaces (the stored
-    draft and the latest revision): an arrow in either is not new."""
+    draft and the latest revision): an arrow in either is not new. ``discarded``: the Flow's discarded cards; a card fed
+    from two lines only by arrows that stand in for deleted ones is not refused."""
     records = [r for r in before if r]
     old_pairs = {(e["source"], e["target"]) for r in records for e in r.get("edges") or []}
     mainlines, pins = line_store.mainlines(flow_id), line_store.pins(flow_id)
@@ -59,13 +136,18 @@ def require_join_rule(flow_id: str, nodes: list, edges: list, before: Iterable[O
     # the arrows this save connects take their sequence after every recorded one, in request order (as recorded)
     moved_ids = set(moved)
     order = {k: v for k, v in stored_order.items() if k not in moved_ids}
-    after = line_model.compute(nodes, edges, mainlines, pins, order)
+    stand_ins = _stand_ins(nodes, edges, records, discarded)
+    order.update({e: stored_order[path.first_edge_id] for e, path in stand_ins.items()
+                  if path.first_edge_id in stored_order})
+    after = line_model.compute(nodes, edges, _choices_after(mainlines, stand_ins, edges), pins, order)
     if not after.violations:
         return
     baseline = line_model.compute(records[0].get("nodes") or [], records[0].get("edges") or [], mainlines, pins,
                                   stored_order) if records else None
     new_pairs = {(e["source"], e["target"]) for e in edges} - old_pairs
-    refused = line_model.new_violations(after, baseline, new_pairs)
+    joined = {(e["source"], e["target"]) for e in edges if e["edge_id"] in stand_ins}
+    spared = {t for _s, t in joined & new_pairs} - {t for _s, t in new_pairs - joined}
+    refused = [v for v in line_model.new_violations(after, baseline, new_pairs) if v["node_key"] not in spared]
     if not refused:
         return
     out = []

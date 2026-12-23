@@ -27,10 +27,10 @@ import { applyCommand, applyCommandsWithUndo, reviveCommands, type EditCommand }
 
 /**
  * the placement rules' refusals of a save (a card attached after a card whose next card started, an arrow
- * feeding a plain card from two lines). Sending the same draft again is refused the same way, so the editor keeps the edit
+ * feeding a plain card from two lines, a new arrow at a discarded card). Sending the same draft again is refused the same way, so the editor keeps the edit
  * on screen without retrying it; the next edit (an undo included) is saved as usual. The Canvas tells the server's words.
  */
-export const PLACEMENT_REFUSALS: ReadonlySet<string> = new Set(['graph_anchor_closed', 'graph_join_card_required'])
+export const PLACEMENT_REFUSALS: ReadonlySet<string> = new Set(['graph_anchor_closed', 'graph_join_card_required', 'graph_discarded_card_link'])
 
 export const DRAFT_SAVE_DELAY_MS = 400
 const UNDO_LIMIT = 100
