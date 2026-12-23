@@ -78,12 +78,22 @@
               </span>
               <span class="frl-case" data-test="frl-case">{{ request.caseId }}</span>
               <span class="frl-size" data-test="frl-size">{{ formatFileSize(request.size) }}</span>
-              <CommandIconButton
-                icon="document"
-                :label="t(`${group.texts}.list.open_one`, { name: request.filename })"
-                data-test="frl-detail"
-                @click="emit('open-detail', request.id)"
-              />
+              <span class="frl-buttons">
+                <CommandIconButton
+                  v-if="group.canDownload(request)"
+                  icon="download"
+                  :label="t(`${group.texts}.list.download_one`, { name: request.filename })"
+                  :disabled="group.downloading.includes(request.id)"
+                  data-test="frl-download"
+                  @click="group.download(request)"
+                />
+                <CommandIconButton
+                  icon="document"
+                  :label="t(`${group.texts}.list.open_one`, { name: request.filename })"
+                  data-test="frl-detail"
+                  @click="emit('open-detail', request.id)"
+                />
+              </span>
               <span v-if="group.decidable && isWaiting(request)" class="frl-actions">
                 <Button class="frl-btn" size="sm" variant="secondary" data-test="frl-reject" :disabled="group.locked" @click="group.decide('row', 'reject', [request])">
                   {{ t(`${group.texts}.actions.reject`) }}
@@ -231,7 +241,7 @@ watch(() => props.group.id, () => { if (listEl.value) listEl.value.scrollTop = 0
   min-height: 36px;
   padding: 3px 4px;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) max-content 56px 28px minmax(106px, max-content);
+  grid-template-columns: 16px minmax(0, 1fr) max-content 56px 61px minmax(106px, max-content);
   align-items: center;
   gap: 8px;
   border-bottom: 1px solid var(--fg2-line);
@@ -286,6 +296,14 @@ watch(() => props.group.id, () => { if (listEl.value) listEl.value.scrollTop = 0
   text-align: right;
 }
 
+/* Two buttons wide in every row, so the document buttons stay in one column. */
+.frl-buttons {
+  min-width: 61px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
 .frl-tag {
   flex: none;
   padding: 0 6px;
@@ -322,7 +340,7 @@ watch(() => props.group.id, () => { if (listEl.value) listEl.value.scrollTop = 0
 /* A narrow window leaves out the case and the size. */
 @container (max-width: 479.98px) {
   .frl-row {
-    grid-template-columns: 16px minmax(0, 1fr) 28px minmax(100px, max-content);
+    grid-template-columns: 16px minmax(0, 1fr) max-content minmax(100px, max-content);
   }
 
   .frl-file {
@@ -356,6 +374,11 @@ html[data-device]:not([data-device='desktop']) .frl-row {
   min-height: 45px;
   padding-left: 14px;
   gap: 14px;
+}
+
+html[data-device]:not([data-device='desktop']) .frl-buttons {
+  min-width: 72px;
+  gap: 16px;
 }
 
 html[data-device]:not([data-device='desktop']) .frl-actions {

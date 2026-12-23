@@ -1,7 +1,8 @@
 // The state of one AI run's file requests of one kind. The chat line, the list window and the detail window share it, so a
 // decision on its way or a question open in one of them locks the others.
 import { computed, reactive, ref, shallowRef } from 'vue'
-import { canAccept, canAcceptInBulk, FILE_REQUEST_TEXTS, fileRequestKind, isAccepted, isCarriedOut, isWaiting } from './fileRequests'
+import { saveBlob } from './attachmentLinks'
+import { canAccept, canAcceptInBulk, FILE_REQUEST_TEXTS, fileRequestKind, hasFile, isAccepted, isCarriedOut, isWaiting } from './fileRequests'
 import type {
   ConversationEvidenceDeleteBulk,
   FileRequest,
@@ -74,6 +75,9 @@ export function createFileRequestGroup(first: FileRequestActivity, chat: {
   const questionLocked = ref(false)
   let lockTimer: ReturnType<typeof setTimeout> | null = null
   const problem = shallowRef<FileRequestProblem | null>(null)
+  /** The requests whose file is being fetched. */
+  const downloading = shallowRef<readonly string[]>([])
+  const downloadProblem = shallowRef<FileRequestProblem | null>(null)
   /** What the last bulk call left undone. */
   const left = shallowRef<{ skipped: number; failed: number } | null>(null)
 
@@ -111,10 +115,11 @@ export function createFileRequestGroup(first: FileRequestActivity, chat: {
    * delete counted as failed can still be `deleting` while the server recovers it.
    */
   const messages = computed<FileRequestText[]>(() => {
-    if (problem.value) return [problem.value.text]
+    const said = [problem.value, downloadProblem.value].flatMap((one) => (one ? [one.text] : []))
+    if (problem.value) return said
     const counted = processing.value || phase.value === 'done' ? null : left.value ?? bulk.value
-    return (['skipped', 'failed'] as const).flatMap((outcome) =>
-      (counted?.[outcome] ? [{ key: `${texts}.bulk.result_${outcome}`, params: { n: counted[outcome] } }] : []))
+    return [...said, ...(['skipped', 'failed'] as const).flatMap((outcome) =>
+      (counted?.[outcome] ? [{ key: `${texts}.bulk.result_${outcome}`, params: { n: counted[outcome] } }] : []))]
   })
   /** Changes with everything that changes the height or the words of the line. */
   const signature = computed(() => JSON.stringify([
@@ -148,6 +153,24 @@ export function createFileRequestGroup(first: FileRequestActivity, chat: {
     if (problem.value?.requestId === null) problem.value = null
   }
 
+  const canDownload = (request: FileRequest): boolean => decidable.value && hasFile(kind, request)
+
+  /** Hands the file of one request to the browser. It locks no decision. */
+  async function download(request: FileRequest): Promise<void> {
+    const service = chat.service()
+    if (!service || !canDownload(request) || downloading.value.includes(request.id)) return
+    downloading.value = [...downloading.value, request.id]
+    downloadProblem.value = null
+    try {
+      const file = await service.download(request)
+      saveBlob(file.blob, file.name)
+    } catch (error) {
+      downloadProblem.value = { text: { key: `${texts}.errors.${service.refusalOf(error).code}` }, requestId: request.id, unknown: false }
+    } finally {
+      downloading.value = downloading.value.filter((id) => id !== request.id)
+    }
+  }
+
   function trimSelection(): void {
     selected.value = pending.value.length < 2 ? [] : selectedPending.value.map((request) => request.id)
   }
@@ -162,6 +185,8 @@ export function createFileRequestGroup(first: FileRequestActivity, chat: {
     if ((bulkOf(next)?.id ?? null) !== before) settleBulk()
     const waits = (id: string) => pending.value.some((request) => request.id === id)
     if (problem.value?.unknown && problem.value.requestId && !waits(problem.value.requestId)) problem.value = null
+    const failed = downloadProblem.value?.requestId
+    if (failed && !requests.value.some((request) => request.id === failed && canDownload(request))) downloadProblem.value = null
     if (question.value && (processing.value || !question.value.requests.some((request) => waits(request.id)))) closeQuestion()
   }
 
@@ -204,6 +229,7 @@ export function createFileRequestGroup(first: FileRequestActivity, chat: {
     if (!service || processing.value) return
     closeQuestion()
     problem.value = null
+    downloadProblem.value = null
     left.value = null
     sending.value = decision
     const moved = inBulk ? null : await sendOne(service, decision, targets[0]!, approval)
@@ -255,8 +281,8 @@ export function createFileRequestGroup(first: FileRequestActivity, chat: {
 
   return reactive({
     id: first.id, kind, texts, requests, pending, selected, selectedPending, scope, question, questionLocked, problem, running,
-    processing, decidable, locked, phase, counts, messages, signature,
-    service: chat.service, follow, decide, confirm, closeQuestion, leave, select, selectAll,
+    processing, decidable, locked, phase, counts, messages, signature, downloading, downloadProblem,
+    service: chat.service, canDownload, download, follow, decide, confirm, closeQuestion, leave, select, selectAll,
   })
 }
 

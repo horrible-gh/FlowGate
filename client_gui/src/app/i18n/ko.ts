@@ -67,7 +67,7 @@ export default {
   attachment_request: {
     line: { waiting: '첨부 승인 대기 · {n}건', running: '첨부 처리 중', done: '파일 {n}건 첨부' },
     tag: { rejected: '반려 {n}', skipped: '건너뜀 {n}', expired: '보관 기간 만료 {n}', failed: '실패 {n}' },
-    list: { title: '첨부 승인 목록 · {n}건', open: '첨부 승인 목록 열기', open_one: '{name} 내역 열기' },
+    list: { title: '첨부 승인 목록 · {n}건', open: '첨부 승인 목록 열기', open_one: '{name} 내역 열기', download_one: '{name} 다운로드' },
     note: 'AI 메모: {note}',
     same_name: '같은 이름 있음',
     target: '대상: {title}',
@@ -189,7 +189,7 @@ export default {
       done: '증빙 {n}건 삭제',
     },
     tag: { rejected: '거절 {n}', skipped: '건너뜀 {n}', expired: '보관 기간 만료 {n}', failed: '실패 {n}' },
-    list: { title: '증빙 삭제 목록 · {n}건', open: '증빙 삭제 목록 열기', open_one: '{name} 내역 열기' },
+    list: { title: '증빙 삭제 목록 · {n}건', open: '증빙 삭제 목록 열기', open_one: '{name} 내역 열기', download_one: '{name} 다운로드' },
     card: '카드: {name}',
     case: '케이스: {id}',
     case_attempt: '케이스: {id} · {n}회차',
@@ -214,7 +214,6 @@ export default {
     },
     actions: {
       preview: '미리보기',
-      download: '다운로드',
       reject: '거절',
       delete: '삭제',
       cancel: '취소',
