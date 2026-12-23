@@ -1,6 +1,7 @@
 """Entry points of the review stages of an assigned attempt that ``assigned`` itself never calls: the run end of a
-review loop (``after_loop_end``), the person's command review (``command_review``) and the re-request of a review
-(``rerequest_review_locked``).
+review loop (``after_loop_end``), the person's command review (``command_review``), the re-request of a review
+(``rerequest_review_locked``) and a test card's review execution that ended after every case was judged
+(``cases_judged_by``, ``approve_judged``).
 
 This module imports ``assigned``; ``assigned`` exports these names again on first use (its module ``__getattr__``),
 so the two modules never import each other at import time.
@@ -8,11 +9,12 @@ so the two modules never import each other at import time.
 from __future__ import annotations
 
 from flowgate.flow.card.settings import repository
+from flowgate.flow.card.settings.review import judged as review_judged
 from flowgate.flow.card.settings.review.assigned import (
     _log, _record_unreadable, consume_loop_verdict, drive_review_assignment, ensure_intent_locked)
 from flowgate.flow.card.settings.review.assigned_base import (
-    _assigned_in_command, _context, _passed_completion_due, _repair_passed_completion, _run_jobs, AUTO, COMMAND_REVIEW,
-    HELD, hold_of, REREQUEST_SAVEPOINT, rerequest_due, review_target, STOPPED, store)
+    _assigned_in_command, _context, _doc, _passed_completion_due, _repair_passed_completion, _run_jobs, AUTO,
+    COMMAND_REVIEW, HELD, hold_of, REREQUEST_SAVEPOINT, rerequest_due, review_target, STOPPED, store)
 from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps
 from flowgate.flow.card.settings.stages import assignment as sa
 
@@ -21,6 +23,42 @@ def _drive_command_assignment(flow_id: str, assignment: dict) -> None:
     jobs: list = []
     drive_review_assignment(flow_id, assignment, HELD, jobs)
     _run_jobs(jobs)
+
+
+def _assignment_of(exec_id: str):
+    """(the assignment the execution ``exec_id`` was requested for, its loop), or None: another stage's, one already
+    decided or one a newer request replaced."""
+    ref = run_steps.assignment_of_exec(exec_id)
+    if ref is None or ref[1] != sa.RESULT_REVIEW:
+        return None
+    a, latest = store.read(*ref), sa.current_review_assignment(ref[0], ref[1])
+    if a is None or a.get("verdict") or latest is None or int(latest["seq"]) != int(a["seq"]):
+        return None
+    loop = run_steps.loop_of_assignment(*ref)
+    return (a, loop) if loop else None
+
+
+def cases_judged_by(flow_id: str, exec_id: str, *, stopped: bool = False) -> bool:
+    """The review execution ``exec_id`` of a test card ended without a verdict and every case is judged
+    (``review_judged.judged_round``): no review AI is called again, the server approves the card at the loop's end.
+    ``stopped``: the loop is closed already (a restart). An open question of the loop is answered first."""
+    from flowgate.flow.card.settings.wait import question as question_wait  # noqa: PLC0415
+
+    found = _assignment_of(exec_id)
+    if found is None or (stopped and found[1].get("current_stage") != STOPPED):
+        return False
+    a, loop = found
+    doc = _doc(review_target(a, run_reads.node_run(a["run_id"], a["node_key"])))
+    if not doc or question_wait.open_questions(flow_id, loop["run_id"]) != []:
+        return False
+    return review_judged.judged_round(a, loop, doc) is not None
+
+
+def approve_judged(flow_id: str, exec_id: str) -> None:
+    """The closed loop of ``exec_id`` consumed without its run end (the server restarted meanwhile)."""
+    found = _assignment_of(exec_id)
+    if found is not None:
+        _drive_command_assignment(flow_id, found[0])
 
 
 def rerequest_review_locked(ctx, row: dict) -> bool:

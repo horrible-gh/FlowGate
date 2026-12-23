@@ -28,6 +28,7 @@ from flowgate.ai.invoke.engine.review_loop_view import (
     _document_loop_review_view,
     loop_question_wait_sec,
     _loop_count_exclusions,
+    cases_judged,
     check_expected_progress,
     scenario_anchor,
     scenario_reworked,
@@ -135,12 +136,43 @@ def recheck_review_hop_before_retry(run: dict) -> dict | None:
     whatever stage the gate resolved from it (rework, or a terminal stop) -- and None
     when there is still nothing, which means the retry it was about to run is genuine
     and proceeds untouched. Nothing is written in the None case.
+
+    A test card's reviewer that left the verdict out after judging every case is not retried either: the
+    loop stops here and the card is approved at the run's end (``_stop_with_every_case_judged``).
     """
     with _svc().get_store().transaction():
         loop = _checkpoint_document_review_loop_tx(run, late_recheck=True)
     if loop is not None:
         _classify_question_caused_review(run, loop)
-    return loop
+        return loop
+    return _stop_with_every_case_judged(run)
+
+
+EVERY_CASE_JUDGED_STOP_DETAIL = "every case was judged, no review verdict was submitted"
+
+
+def _stop_with_every_case_judged(run: dict) -> dict | None:
+    """Stop the loop instead of the reserved review retry when that retry has nothing to judge, under the existing
+    ``retry_exhausted`` reason (no new stop_reason, no CHECK migration). The approval is not made here: the loop's
+    consumer judges the cases again. None: the retry stands (a cancelled run's too). Outside the checkpoint's
+    transaction, the cases' source is measured."""
+    cancel = run.get("cancel_event")
+    if (cancel is not None and cancel.is_set()) or not cases_judged(run.get("graph_exec_id")):
+        return None
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+
+    row = db_loops.get(run["run_id"])
+    if row is None or row.get("current_stage") != REVIEW_HOP_KIND:
+        return None
+    stopped, latest = db_loops.checkpoint(
+        run["run_id"], expected_round_no=int(row["round_no"]), expected_stage=REVIEW_HOP_KIND,
+        expected_updated_at=row["updated_at"], current_stage="stopped", stop_reason="retry_exhausted",
+        stop_detail=EVERY_CASE_JUDGED_STOP_DETAIL)
+    if not stopped:
+        return None
+    logger.info("document review-loop stopped with every case judged for %s", run["run_id"])
+    run["document_review_loop"] = latest
+    return latest
 
 
 CHECKPOINT_FAILURE_STOP_DETAIL = "loop checkpoint could not be written"

@@ -199,18 +199,22 @@ def approval_kind(cause: str, *, run_id: Optional[str], node_key: Optional[str],
                   doc_id: str, revision_no: Optional[int]) -> str:
     """``review_pass`` for a passed review. An AI result approved without a pass (``no_review_submitted``) is
     ``review_exhausted_continue`` only when the review count's exhaustion decision (``review.exhaustion``) names this
-    result and revision in the attempt, else ``no_review`` (the card has no review). ``human`` otherwise."""
+    result and revision in the attempt, ``all_judged`` when the server's own decision does (``review.judged``: every
+    case judged, the verdict missing; a withdrawn decision names nothing), the later assignment's when both do, else
+    ``no_review`` (the card has no review). ``human`` otherwise."""
     if cause == "ai_review_passed":
         return "review_pass"
     if cause != "no_review_submitted":
         return "human"
     if not run_id or not node_key:
         return "no_review"
-    from flowgate.flow.card.settings.review import exhaustion  # noqa: PLC0415
-    decided = exhaustion.records(run_id, node_key, attempt_id, exhaustion.DECIDED)
-    return "review_exhausted_continue" if any(
-        row.get("doc_id") == doc_id and (revision_no is None or int(row.get("revision_no") or 0) == int(revision_no))
-        for row in decided) else "no_review"
+    from flowgate.flow.card.settings.review import exhaustion, judged  # noqa: PLC0415
+    decided = ((exhaustion.records(run_id, node_key, attempt_id, exhaustion.DECIDED), "review_exhausted_continue"),
+               (judged.decisions(run_id, node_key, attempt_id), judged.KIND))
+    found = [(int(row.get("seq") or 0), kind) for rows, kind in decided for row in rows
+             if row.get("doc_id") == doc_id
+             and (revision_no is None or int(row.get("revision_no") or 0) == int(revision_no))]
+    return max(found, key=lambda item: item[0])[1] if found else "no_review"
 
 
 def scenario_only(doc: Optional[dict]) -> bool:
@@ -339,10 +343,34 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
     refused (``CASE_REMARKS_OPEN``: issues sends it back). Once every case has a verdict the pass stands, fail verdicts
     and their remarks included: a fail is the code's, fixed in a later card or a chat. ``reviews`` names the route the
     reviews are written through."""
+    return _refusal_of(scenario, *_measured_cases(scenario), verdict)
+
+
+def _measured_cases(scenario: dict) -> tuple[list[dict], dict]:
+    """The scenario's active cases and their states, the source measured."""
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
     from flowgate.flow.card.scenario import service  # noqa: PLC0415
     cases = scenario_store.list_cases(scenario["scenario_id"])
-    states = service.case_states(scenario, cases, measure=True)
+    return cases, service.case_states(scenario, cases, measure=True)
+
+
+def every_case_judged(doc: Optional[dict]) -> bool:
+    """A pass on the scenario ``doc`` anchors would be taken now, by the pass's own judgement (``_refusal_of``: at least
+    one case, each with a verdict on the current source), and no case is broken: the server approves in place of a
+    review AI that ended without its verdict (``review.judged``). False for any other document. Raises on a source or
+    a row that cannot be read."""
+    scenario = scenario_of(doc)
+    if scenario is None:
+        return False
+    cases, states = _measured_cases(scenario)
+    if any(states[case["case_id"]]["run_state"] == "broken" for case in cases):
+        return False
+    return _refusal_of(scenario, cases, states, "pass") is None
+
+
+def _refusal_of(scenario: dict, cases: list[dict], states: dict, verdict: str) -> Optional[dict]:
+    """``_scenario_refusal`` over the ``cases`` in their measured ``states``."""
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
     path = f"/flowgate/api/v1/test-scenarios/{scenario['scenario_id']}/reviews"
     if not cases:
         return {"code": NO_CASES, "cases": [], "reviews": path} if verdict == "pass" else None
