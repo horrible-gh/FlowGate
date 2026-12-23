@@ -26,7 +26,9 @@ from flowgate.ai.prompt.mention.submit_copy import (
     _authoring_guide_pointer_section,
 )
 from flowgate.ai.prompt.mention.authoring_guides import _NT_AUTHORING_TYPES, _TS_AUTHORING_TYPES
-from flowgate.ai.prompt.mention.review_rows import resolve_current_review_and_row_id
+from flowgate.ai.prompt.mention.review_rows import (
+    rejection_rules, resolve_current_review_and_row_id, review_printed,
+)
 from flowgate.ai.prompt.mention.build_context import (
     _card_mention_input, _legacy_card_labels, _point_at_inline_policy, _reference_doc_lines, _user_policy,
 )
@@ -196,12 +198,15 @@ def build_mention(
     # below — the display here and the answered target can never name different
     # rejections. Malformed/absent history already surfaces as an empty
     # rejection_target (build_mention_from_token_rec), so no reason means no section,
-    # never a failed mention.
+    # never a failed mention. A rejection made from the review printed below adds no
+    # section; one whose review is not printed gives that review's text here.
     human_rejection_section = ""
+    rejection_text = ""
     if is_edit and edit_reason == "rejected" and rejection_target:
-        human_reason = rejection_target.get("reason")
-        if isinstance(human_reason, str) and human_reason.strip():
-            human_rejection_lines = [human_reason]
+        if not review_printed(rejection_target, review_row_id):
+            rejection_text = rejection_rules().rejection_reason(rejection_target)
+        if rejection_text.strip():
+            human_rejection_lines = [rejection_text]
             human_rejection_id = rejection_target.get("rejection_id")
             if isinstance(human_rejection_id, str) and human_rejection_id.strip():
                 human_rejection_lines.extend(["", f"rejection_id: {human_rejection_id.strip()}"])
@@ -658,9 +663,12 @@ def build_mention(
                 "group": group, "target_id": parent_doc_id,
             },
             bool(template_section), bool(nt_authoring_section), card_node,
-            rejection_target, current_review, qa_lines,
+            rejection_text, current_review, qa_lines,
         )
     legacy = compose(sections, kind=task_kind, locale=locale)
+    if review_row_id is not None:
+        from flowgate.ai.prompt import terminal_prompt
+        legacy = terminal_prompt.with_printed_review(legacy, review_row_id)
     if mention is None:
         return legacy
     from flowgate.ai.prompt.blocks.mention import render_mention

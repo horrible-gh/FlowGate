@@ -202,6 +202,13 @@ def _with_spec(body, spec):
     return body + '\n' + _MARKER + json.dumps(spec, ensure_ascii=True, separators=(',', ':')) + _END
 
 
+def with_printed_review(prompt, review_id):
+    """Record the row id of the review the prompt prints, for the builder that later adds the rejection."""
+    body, spec = _records(prompt)
+    spec['printed_review_id'] = review_id
+    return _with_spec(body, spec)
+
+
 def with_answered_questions(prompt, *, review):
     """Called only when the engine actually delivers answer records to this hop."""
     body, spec = split(prompt)

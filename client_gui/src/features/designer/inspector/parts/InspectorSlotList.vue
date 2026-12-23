@@ -299,7 +299,9 @@ function actionLabel(action: SlotAction): string {
 /** The history button's hover text: the common wording, with the AI review / rejection split when known. */
 function historyTitle(line: InspectorSlotView): string | null {
   const detail = line.historyDetail
-  return detail ? t('gui.designer.inspector.slot.history_detail', { n: detail.reviews + detail.rejections, reviews: detail.reviews, rejections: detail.rejections }) : null
+  // The entry count is the server's: a rejection merged into its review is one entry, so the two numbers do not add up to it.
+  const count = line.historyCount ?? null
+  return detail && count !== null ? t('gui.designer.inspector.slot.history_detail', { n: count, reviews: detail.reviews, rejections: detail.rejections }) : null
 }
 </script>
 
