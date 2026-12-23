@@ -41,9 +41,9 @@ removed only through the existing v0.1 services (``document_access``).
   targets before) and the card document read all ask it.
 - every line read (draft save, Canvas) carries whether its document is written
   (``has_body``, that same judgement) and the count of its document's review history as the v0.1 document read
-  shows it — its AI reviews (``review_count``), its rejections (``rejection_count``) and both
-  (``history_count``). ``node_keys_showing`` names the cards whose lines show a document (the card memos an AI
-  working on that document reads). A person writes a line that has no document (``compose``; a node's result
+  shows it — its AI reviews (``review_count``), its rejections (``rejection_count``) and its entries, a review and
+  its rejection as one (``history_count``). ``node_keys_showing`` names the cards whose lines show a document (the
+  card memos an AI working on that document reads). A person writes a line that has no document (``compose``; a node's result
   is registered through its dispatch token, so the result binder takes it).
 """
 from __future__ import annotations
@@ -455,7 +455,7 @@ def lines_by_node(flow_id: str, docs_by_id: dict, node_keys: Optional[Iterable[s
             "has_body": written, "body_state": body_state,
             "instruction_omitted": omitted(row["node_key"], test_card=_test_card_row(row)),
             "review_count": review_count, "rejection_count": rejection_count,
-            "history_count": review_count + rejection_count,
+            "history_count": legacy.history_count(shown, review_count),
             **decision,
         })
     return out

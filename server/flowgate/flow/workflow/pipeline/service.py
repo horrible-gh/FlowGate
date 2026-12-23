@@ -52,7 +52,8 @@ from flowgate.flow.workflow.pipeline.approval_checks import (
 from flowgate.flow.workflow.pipeline.rejection_history import (
     AI_RESPONSE_MAX_LEN, _UnidentifiableReviewId, UNIDENTIFIABLE_REVIEW_ID, is_review_row_id, rejection_review_key,
     parse_rejection_history, rejection_provenance_view, enrich_rejection_history_provenance,
-    resolve_rejection_target, record_rejection_response,
+    resolve_rejection_target, record_rejection_response, rejection_reason, rejection_count, history_count,
+    names_review_of,
 )
 from flowgate.flow.workflow.pipeline.result_registration import (
     _log_workflow_slot_conflict, register_workflow_result,
@@ -382,8 +383,9 @@ def transition_document_review(
     if not check_permission(user_permissions, required):
         raise PermissionError(f"Insufficient permissions: one of {required} is required")
 
-    # comment is required for reject
-    if action == "reject" and not comment:
+    # comment is required for reject, except when a review of this document holds the reason
+    from_review = action == "reject" and names_review_of(doc["doc_id"], review_id)
+    if action == "reject" and not comment and not from_review:
         raise ValueError("Comment required when rejecting (reason for rejection).")
 
     spec_approval = None
@@ -435,8 +437,8 @@ def transition_document_review(
                 existing_meta = {}
         existing_meta["review_comment"] = comment
         update_fields["meta"] = json.dumps(existing_meta, ensure_ascii=False)
-    if action == "reject" and comment:
-        update_fields["rejection_reason"] = comment  # Compatibility: keep the latest reason
+    if action == "reject":
+        update_fields["rejection_reason"] = comment or None  # Compatibility: keep the latest reason
         existing_history: list = parse_rejection_history(doc.get("rejection_history"))
         # assign a time-sortable rejection_id at creation so the AI
         # response can later be attached to this exact item (index/time alone is
@@ -445,7 +447,7 @@ def transition_document_review(
         # (see record_rejection_response below), not via any manual-input UI.
         item: dict[str, Any] = {
             "rejection_id": new_rejection_id(),
-            "reason": comment,
+            "reason": comment or "",
             "rejected_at": now_iso(),
             "rejected_by": actor_user_id,
             "ai_response": None,
@@ -453,8 +455,8 @@ def transition_document_review(
             "response_recorded_by": None,
             "response_revision_no": None,
         }
-        if is_review_row_id(review_id):
-            # 2.1.5: only a valid row id earns the key. A human rejection never
+        if from_review:
+            # 2.1.5: only a review of this document earns the key. A human rejection never
             # passes review_id, so it never grows a key it did not have; readers that do
             # not know it (the client, older rejection_history items) simply ignore it.
             item["review_id"] = review_id

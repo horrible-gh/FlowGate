@@ -48,7 +48,7 @@ _log = logging.getLogger(__name__)
 TITLE_MAX_LEN = 100            # v0.1 related-document title limit
 
 __all__ = ["CANCELLED_STATUS", "is_alive", "live_end", "flow_documents", "document", "supersede", "invalidated_documents",
-           "create_document", "delete_document", "approvable_body", "review_counts", "rejection_count",
+           "create_document", "delete_document", "approvable_body", "review_counts", "rejection_count", "history_count",
            "GraphApiError", "with_flow_guard", "registered_doc_types", "authenticate", "authorize", "invalid", "run",
            "locale_of",
            "load_flow", "require_writable", "running_node", "node_result", "register_result", "discard_file",
@@ -239,11 +239,17 @@ def review_counts(doc_ids: list[str]) -> dict[str, int]:
 
 
 def rejection_count(doc: Optional[dict]) -> int:
-    """The rejections of ``doc`` the v0.1 document read shows (its ``rejection_history`` items with a reason)."""
-    from flowgate.flow.workflow.pipeline.service import parse_rejection_history   # noqa: PLC0415
+    """The rejections of ``doc`` (its ``rejection_history`` items that name a review or carry a reason)."""
+    from flowgate.flow.workflow.pipeline import service as pipeline_service   # noqa: PLC0415
 
-    history = parse_rejection_history((doc or {}).get("rejection_history"))
-    return sum(1 for item in history if isinstance(item.get("reason"), str) and item["reason"].strip())
+    return pipeline_service.rejection_count(doc)
+
+
+def history_count(doc: Optional[dict], review_count: int) -> int:
+    """The review history entries of ``doc``: its reviews and the rejections no review stands for."""
+    from flowgate.flow.workflow.pipeline import service as pipeline_service   # noqa: PLC0415
+
+    return pipeline_service.history_count(doc, review_count)
 
 
 # ── a person's line write ────────────────────────────

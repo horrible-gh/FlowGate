@@ -199,7 +199,7 @@ def _card_reference_lines(flow_id, references, languages):
 def _card_mention_input(token_rec, raw_token, base, locale, task_kind, scope_type,
                         doc_id, display_type, doc_title, action, references, revision,
                         edit_reason, rejection_ref, next_header, design_template,
-                        authoring_guide, card_node, rejection_target, current_review, qa_lines):
+                        authoring_guide, card_node, rejection_text, current_review, qa_lines):
     from flowgate.interaction.help import loader
     from flowgate.interaction.help.visibility import decide_visibility, resolve_context
     from flowgate.ai.prompt.blocks.matrix import MentionFacts
@@ -230,9 +230,7 @@ def _card_mention_input(token_rec, raw_token, base, locale, task_kind, scope_typ
         if card_node:
             card_no = card_numbers.numbers(flow_id).get(card_node.get("node_key"))
             card_display = display_names.card_name(card_ids.card_ref(flow_id, card_no), card_node.get("title"))
-        reason, review_body, qa_body = _card_review_materials(
-            rejection_target, current_review, qa_lines, edit_reason,
-        )
+        reason, review_body, qa_body = _card_review_materials(rejection_text, current_review, qa_lines)
         reference_lines = _card_reference_lines(flow_id, references, tuple(_CARD_MATERIAL_HEADERS))
         localized = {}
         for language, headings in _CARD_MATERIAL_HEADERS.items():
