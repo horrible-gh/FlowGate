@@ -281,6 +281,54 @@ def record_result(run: dict, body: dict, actor: dict, *, idempotency_key: Option
     return finished
 
 
+def _refuse_unrecordable(case: dict) -> None:
+    if case["state"] != "active":
+        raise refuse(409, "case_removed", case_id=case["case_id"])
+    _reconcile(case)
+    running = _running(case)
+    if running:
+        raise refuse(409, RUN_IN_PROGRESS, case_id=case["case_id"], exec_id=running["exec_id"])
+
+
+def record_code_broken(scenario: dict, case_id: str, body: dict, actor: dict, *,
+                       idempotency_key: Optional[str] = None) -> dict:
+    """A person's own judgement that a code case is broken, with its reason: one ended run of the case that no engine
+    job ran, kept with the source measured now (``_measure_case``) so it stands like any other run. Only a person
+    records it and only as broken; every other caller and result is the server's (``code_case_server_only``). A case
+    that is running is refused (``run_in_progress``); a manual case is recorded on its own run (``record_result``)."""
+    case = case_or_404(case_id)
+    if case["check_method"] != "code":
+        raise refuse(409, "code_case_only", case_id=case_id)
+    if actor["kind"] != "human" or body.get("state") != "broken":
+        raise refuse(409, CODE_CASE_SERVER_ONLY, case_id=case_id)
+    reason = body.get("broken_reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason:
+        raise refuse(422, "broken_reason_required")
+    sha = request_sha({"case_id": case_id, "state": "broken", "broken_reason": reason})
+    kept = _kept(scenario["scenario_id"], "result", idempotency_key, sha)
+    if kept is not None:
+        return {**store.get_run(kept["exec_id"]), "replayed": True}
+    _refuse_unrecordable(case)
+    measured = _measure_case(anchor_of(scenario), case, {"actor_kind": "human"})
+    from flowgate.delivery.verify.runs.run_state import _admission_lock
+    with _admission_lock:
+        now = case_or_404(case_id)
+        _refuse_unrecordable(now)
+        if int(now["definition_version"]) != int(case["definition_version"]):
+            raise refuse(409, DEFINITION_CHANGED, case_id=case_id)
+        try:
+            with get_store().transaction():
+                run, _ = store.insert_run(case_id, definition_version=case["definition_version"], actor_kind="human",
+                                          actor_name=actor.get("name"), actor_ref=actor.get("ref"), state="broken",
+                                          broken_reason=reason, finished_at=now_iso(), **measured)
+                store.bump_change_seq(scenario["scenario_id"])
+                _keep(scenario["scenario_id"], "result", idempotency_key, sha, {"exec_id": run["exec_id"]})
+        except _Replay as replay:
+            return {**store.get_run(replay.result["exec_id"]), "replayed": True}
+    return run
+
+
 def _unavailable(state: Optional[str], reasons: list) -> HTTPException:
     return refuse(409, BASIS_UNAVAILABLE, basis_state=state or test_basis.UNVERIFIABLE, reasons=list(reasons or []))
 

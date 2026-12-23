@@ -96,44 +96,56 @@ describe('verification modes and the case save contract', () => {
     expect(save().attributes('title')).toBeFalsy()
     await save().trigger('click'); await settle(3)
     expect(server.saved('spec')).toHaveLength(0)
-    // a change turns it on; changing it back (human verification → AI verification → human verification) turns it off again.
-    await pick(w, 'case-mode', 'AI 확인'); await settle(2)
+    // a change turns it on; changing it back (direct check → run code → direct check) turns it off again: the checker stays.
+    await pick(w, 'case-mode', '코드 실행'); await settle(2)
     expect(save().attributes('disabled')).toBeUndefined()
-    await pick(w, 'case-mode', '사람 확인'); await settle(2)
+    await pick(w, 'case-mode', '직접 확인'); await settle(2)
     expect(save().attributes('disabled')).toBeDefined()
     await save().trigger('click'); await settle(3)
     expect(server.saved('spec')).toHaveLength(0)
   })
 
-  it.each([['코드 실행', 'code', null], ['AI 확인', 'manual', 'ai']] as const)('selects, saves and reopens %s', async (label, mode, checker) => {
+  it('selects, saves and reopens run code', async () => {
     const w = await ui.render(['case'], 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('사람 확인')
-    if (checker === 'human') await pick(w, 'case-mode', 'AI 확인')
-    await pick(w, 'case-mode', label); await settle(2)
-    expect(segmentOn(w, 'case-mode')).toBe(label)
-    expect(w.find('[data-test="case-edit-command"]').exists()).toBe(mode === 'code')
-    expect(w.find('[data-test="case-ai-hint"]').exists()).toBe(false)
-    if (mode === 'code') await fillText(w, 'command', 'node --test tests/manual.test.mjs')
+    expect(segmentOn(w, 'case-mode')).toBe('직접 확인')
+    await pick(w, 'case-mode', '코드 실행'); await settle(2)
+    expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
+    expect(w.find('[data-test="case-edit-command"]').exists()).toBe(true)
+    await fillText(w, 'command', 'node --test tests/manual.test.mjs')
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
     const body = server.saved('spec')[0]
     expect(body.cases[0]).toEqual(fullCasePayloads()[0])
-    expect(body.cases[1]).toMatchObject({ case_id: 'TC-2', check: mode, checker, required: false,
-      automation_ref: mode === 'code' ? null : 'keep/old.py', ...(mode === 'code' ? { run_command: 'node --test tests/manual.test.mjs' } : {}) })
+    expect(body.cases[1]).toMatchObject({ case_id: 'TC-2', check: 'code', checker: null, required: false, automation_ref: null,
+      run_command: 'node --test tests/manual.test.mjs' })
     expect(ui.session().windows.case.open).toBe(false)
     ui.session().openWindow('case', 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe(label)
+    expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
   })
 
-  it('retains a saved AI checker when a manual case is edited', async () => {
-    setView(server, { cases: [fullCases()[0], { ...fullCases()[1], execution_mode: 'ai', check: 'manual', checker: 'ai' }] })
-    const w = await ui.render(['case'], 'TC-2')
-    expect(segmentOn(w, 'case-mode')).toBe('AI 확인')
-    await w.get('[data-test="case-title"]').setValue('AI checked')
+  it('selects, saves and reopens direct check on a code case: its checker becomes ai', async () => {
+    const w = await ui.render(['case'], 'TC-1'); await settle(3)
+    expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
+    await pick(w, 'case-mode', '직접 확인'); await settle(2)
+    expect(w.find('[data-test="case-edit-command"]').exists()).toBe(false)
+    expect(w.find('[data-test="case-ai-hint"]').exists()).toBe(false)
     await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
-    expect(server.saved('spec')[0].cases[1]).toMatchObject({ case_id: 'TC-2', title: 'AI checked', check: 'manual', checker: 'ai', required: false })
+    const body = server.saved('spec')[0]
+    expect(body.cases[0]).toMatchObject({ case_id: 'TC-1', check: 'manual', checker: 'ai' })
+    expect(body.cases[1]).toEqual(fullCasePayloads()[1])
+    ui.session().openWindow('case', 'TC-1'); await settle(3)
+    expect(segmentOn(w, 'case-mode')).toBe('직접 확인')
+  })
+
+  it.each(['ai', 'human'] as const)('retains the saved %s checker when a direct-check case is edited', async (checker) => {
+    setView(server, { cases: [fullCases()[0], { ...fullCases()[1], execution_mode: checker === 'ai' ? 'ai' : 'manual', check: 'manual', checker }] })
+    const w = await ui.render(['case'], 'TC-2')
+    expect(segmentOn(w, 'case-mode')).toBe('직접 확인')
+    await w.get('[data-test="case-title"]').setValue('Checked')
+    await w.get('[data-test="case-save"]').trigger('click'); await settle(3)
+    expect(server.saved('spec')[0].cases[1]).toMatchObject({ case_id: 'TC-2', title: 'Checked', check: 'manual', checker, required: false })
     expect(server.saved('spec')[0].cases[0]).toEqual(fullCasePayloads()[0])
     ui.session().openWindow('case', 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('AI 확인')
+    expect(segmentOn(w, 'case-mode')).toBe('직접 확인')
   })
 
   it('starts a new code case and saves the new schema defaults', async () => {
@@ -153,7 +165,7 @@ describe('verification modes and the case save contract', () => {
     const w = await ui.render(['case'])
     expect(segmentOn(w, 'case-mode')).toBe('코드 실행')
     ui.session().openWindow('case', 'TC-2'); await settle(3)
-    expect(segmentOn(w, 'case-mode')).toBe('사람 확인')
+    expect(segmentOn(w, 'case-mode')).toBe('직접 확인')
     expect(w.find('[data-test="case-edit-command"]').exists()).toBe(false)
     expect(w.find('[data-test="case-required"]').exists()).toBe(false)
   })

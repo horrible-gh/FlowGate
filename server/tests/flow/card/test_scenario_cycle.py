@@ -326,6 +326,10 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     # the review registers a case the scenario lacks and remarks on it; no AI is told to remove a case
     assert f"{api}/test-scenarios/{sid}/cases" in review and f"{api}/test-cases/<case_id>/remove" not in review
     assert f"{api}/test-cases/<case_id>/remove" not in run
+    # ai and human cases are both the execution AI's to check; only an external case waits for a person
+    assert "manual 케이스(ai · human): 실행을 연 뒤 직접 확인" in run and "external 케이스는 사람이 기록한다" in run
+    assert "human·external" not in run
+    assert "A manual case (ai or human)" in empty and "A person records external cases" in empty
     for locale in ("ko", "en"):
         rework = direct_mention.scenario_rework_mention(anchor, api, "tok", "TC-001 wrong", locale)
         assert f"{api}/test-cases/<case_id>/remarks" in rework and "skip_reason" in rework

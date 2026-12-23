@@ -18,7 +18,8 @@
       {"action": "ケースの修正・削除", "route": ["{{route:scenario.case.update}}", "{{route:scenario.case.remove}}"], "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)"},
       {"action": "ケース一つを実行", "route": "{{route:scenario.case.run}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "空の本文"},
       {"action": "複数ケースを実行", "route": "{{route:scenario.runs}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "`{case_ids: [...]}` または `{open_cases: true}`"},
-      {"action": "manualケースの結果記録", "route": "{{route:scenario.run.result}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分が開いた実行)", "body": "`{state: \"done\", outcome: \"pass\" | \"fail\", actual}` または `{state: \"skipped\", skip_reason}`。codeケースは拒否(`code_case_server_only`)"},
+      {"action": "manualケースの結果記録", "route": "{{route:scenario.run.result}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分が開いた実行)", "body": "`{state: \"done\", outcome: \"pass\" | \"fail\", actual}` または `{state: \"skipped\", skip_reason}`。codeケースの実行結果は誰が送ってもこの経路では拒否(`code_case_server_only`)"},
+      {"action": "codeケースを不良として記録", "route": "{{route:scenario.case.result}}", "permission": "project.run", "chat": "不可 (人のみ)", "card_ai": "不可", "body": "`{state: \"broken\", broken_reason}`。実行せずに不良の記録だけを残します。AI・外部ツールの要求と不良以外の結果は拒否(`code_case_server_only`)"},
       {"action": "実行の取消", "route": "{{route:scenario.run.cancel}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ"},
       {"action": "終了前に残るケース", "route": "{{route:scenario.open_cases}}", "permission": "project.document.read", "chat": "全モード", "card_ai": "可", "body": "セルフチェックと同じ判定です。"},
       {"action": "証跡のアップロード", "route": "{{route:scenario.run.evidence}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AIのみ", "body": "multipart `file`、`kind`(input · log · output · screenshot · file · url · manual_note)"},
@@ -39,7 +40,7 @@
       "fields": {
         "case_label": "必須。シナリオ内で一つだけの名前(例: TC-001)。削除したケースの名前も再利用しません",
         "check_method": "必須。`code` = サーバーが run_command を実行し終了コード0なら合格 / `manual` = 直接確認",
-        "checker": "manualのとき誰が確認するか: `ai`(省略時) · `human` · `external`。human・externalケースは人が記録します",
+        "checker": "manualのとき誰が確認するか: `ai`(省略時) · `human` · `external`。ai・humanケースは実行AIが直接確認し、externalケースは人が記録します",
         "run_command": "codeなら必須。実行ファイル一つと引数、リポジトリのルート(または run_cwd)。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
         "timeout_sec": "codeケース自身の制限時間。60〜1800秒。なければカードの verify_run_sec"
       }
@@ -53,12 +54,13 @@
   },
   "response": {
     "recording": [
-      {"case": "code", "by": "サーバー", "how": "実行AI(または人)が実行を開くとサーバーが実行し、結果・output証跡を記録します。結果を直接送ると拒否されます。"},
-      {"case": "manual · ai", "by": "実行AI (または実行・編集モードのチャット)", "how": "実行を開く → 直接確認 → 証跡アップロード → 結果記録"},
-      {"case": "manual · human / external", "by": "人", "how": "同じ順序で人が記録します。"}
+      {"case": "code", "by": "サーバー", "how": "実行AI(または人)が実行を開くとサーバーが実行し、結果・output証跡を記録します。この実行の結果を {{route:scenario.run.result}} へ直接送ると拒否されます。"},
+      {"case": "code · 不良の直接判定", "by": "人のみ", "how": "実行を開かずに {{route:scenario.case.result}} で不良とその理由を記録します。実施・実施せず・合格は記録できません。"},
+      {"case": "manual · ai / human", "by": "実行AI (または実行・編集モードのチャット)", "how": "実行を開く → 直接確認 → 証跡アップロード → 結果記録"},
+      {"case": "manual · external", "by": "人", "how": "同じ順序で人が記録します。"}
     ],
     "status": "ケースごとに二つの欄で読みます。実施 `run_state`: `not_run` 未実施 · `running` 実行中 · `done` 実施 · `broken` 不良 · `skipped` 実施せず · `rerun_needed` 再実行が必要(定義かソースが変わった)。結果 `review_result`: `pass` 合格 · `fail` 不合格 · `fail_no_run` 実施なしで不合格 · `waiting` 検収待ち · `unreviewed` 未検収(検収AIが記入)。",
     "verdict": "[合格]ボタンはありません。実行AIが終わるとセルフチェックがすべてのケースが現在の定義・現在のソースで実施済みまたは実施しないになっているかを見て、そうでなければ実行AIに差し戻します(検収回数を使わない)。残りがなければシナリオが検収に進みます。検収AIはケースごとに判定だけをします: コードが誤っていれば不合格(理由はそのケースに指摘)、ケース自体が誤っていれば判定せず指摘を付けます。すべてのケースが判定されれば、不合格とその指摘があっても承認(pass)します。不合格はコードの問題として後続カードかチャットで直します。判定のないケースに未解決の指摘があれば差し戻し(issues)、実行AIがそのケースを直すか外してから再び検収します(判定のないケースに未解決の指摘がある pass はサーバーが409 `case_remarks_open`で拒否)。成績書(TSR)は作りません。"
   },
-  "errors": "権限は人を基準に判定します。チャットは呼び出した人で判定するため、その人に権限がなければチャットも403 `permission_denied` です。読取モードのチャットが書き込みアクションを呼ぶと403 `chat_read_mode_forbidden` です。カードAIのトークンがシナリオを確保しようとすると403 `scenario_ensure_forbidden` です。テストカードのTS文書本文の書き込みと `/documents/{ts_id}/test-spec/...` の実行・結果・検収・証跡・備考の書き込みは、カードシナリオの有無にかかわらず409 `scenario_is_api_only` で拒否されます(呼び出し側の権限・トークン判定が先で、権限がなければこれまでどおり403です)。応答の `next_action` がすることです: `use_scenario_api` なら `scenario`・`cases`・`runs`・`reviews` を使い、`secure_scenario` なら `secure` で先にシナリオを確保し、`migrate_scenario`(`question_required: true`)ならシナリオ行に文書時代のTSがあり確保が拒否されるため、`migration` に示されたTSを人が移行してからシナリオAPIを使います。codeケースの結果を直接送ると409 `code_case_server_only` です。"
+  "errors": "権限は人を基準に判定します。チャットは呼び出した人で判定するため、その人に権限がなければチャットも403 `permission_denied` です。読取モードのチャットが書き込みアクションを呼ぶと403 `chat_read_mode_forbidden` です。カードAIのトークンがシナリオを確保しようとすると403 `scenario_ensure_forbidden` です。テストカードのTS文書本文の書き込みと `/documents/{ts_id}/test-spec/...` の実行・結果・検収・証跡・備考の書き込みは、カードシナリオの有無にかかわらず409 `scenario_is_api_only` で拒否されます(呼び出し側の権限・トークン判定が先で、権限がなければこれまでどおり403です)。応答の `next_action` がすることです: `use_scenario_api` なら `scenario`・`cases`・`runs`・`reviews` を使い、`secure_scenario` なら `secure` で先にシナリオを確保し、`migrate_scenario`(`question_required: true`)ならシナリオ行に文書時代のTSがあり確保が拒否されるため、`migration` に示されたTSを人が移行してからシナリオAPIを使います。codeケースの実行結果を {{route:scenario.run.result}} へ送ると、人が送っても409 `code_case_server_only` です。人がcodeケースを不良として記録するときは {{route:scenario.case.result}} を使い、この経路でもAI・外部ツールの要求や不良以外の結果は409 `code_case_server_only`、理由がなければ422 `broken_reason_required`、実行中なら409 `run_in_progress` です。"
 }
