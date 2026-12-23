@@ -559,6 +559,19 @@ def changed_paths(repo: Path, before: str, after: str) -> list[str]:
     return [path for path in done.stdout.split("\0") if path]
 
 
+def changed_since(root: Path, before: dict) -> list[str]:
+    """The source paths whose bytes or execute bit differ between the measurement ``before`` and the worktree ``root``
+    now, both names of a renamed file. The files are the ones the fingerprint is made of, not the ones Git reports: an
+    uncommitted, an untracked and an ignored file are listed alike. The last measurement of ``root`` is recalled while
+    it still fits. Raises as ``measure``."""
+    now = memo_lookup(root) or measure(root)
+
+    def held(measured: dict) -> set[tuple]:
+        return {(path, sha, path in measured["executables"]) for path, sha in measured["hashes"].items()}
+
+    return sorted({path for path, _sha, _executable in held(before) ^ held(now)})
+
+
 def measured_commit(source: CommitTree) -> dict:
     """``source``'s commit as measured once (display paths). A commit never changes, so the first request that finds
     no memo measures it (``measure_commit``) -- also the first one after a restart -- and every later one reuses that.

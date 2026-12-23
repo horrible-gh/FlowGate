@@ -96,7 +96,7 @@ def test_only_a_pass_that_counts_now_is_after_a_fix(client, scenario, case, pers
     _run(scenario, case, person, FAIL, "fail")
     assert _look(scenario) == ("fail", False)
     _change(root, CODE)
-    assert _look(scenario) == ("waiting", False)
+    assert _look(scenario) == ("fail", False)             # shown as recorded until the case runs again
     _run(scenario, case, person, PASS)
     assert _look(scenario) == ("waiting", False)
     _review(scenario, case, service.latest_run(case), "pass")

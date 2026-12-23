@@ -71,7 +71,7 @@ def test_a_card_attempt_that_ended_keeps_its_runs_when_its_group_repository_cann
 @pytest.mark.parametrize("checker", ["person", "external"])
 def test_a_run_made_in_no_card_attempt_is_kept_once_the_card_ended(scenario, admin_user, scenario_sources, checker):
     """A person's or an external checker's run has no card attempt: whether its card ended is the scenario card's
-    record. Before the card ended a Group change is a rerun; once it ended the run and its review are kept whatever
+    record. Before the card ended a Group change makes it stale; once it ended the run and its review are kept whatever
     the Group worktree holds or whether it can be measured; only a changed case definition asks for a new run."""
     sources = scenario_sources()
     actor = {"kind": "human", "user_id": admin_user["user_id"], "name": "tester", "is_admin": True}
@@ -85,8 +85,8 @@ def test_a_run_made_in_no_card_attempt_is_kept_once_the_card_ended(scenario, adm
     assert "execution_token_id" not in done["basis_detail"]["binding"] and not done.get("attempt_id")
     _review(scenario, case, run)
 
-    sources.fingerprints["group"] = "f2"                  # before the card ended: the Group's change is a rerun
-    assert _state(scenario, case, measure=True)[:3] == (service.RERUN, service.RERUN_SOURCE, service.REVIEW_WAITING)
+    sources.fingerprints["group"] = "f2"                  # before the card ended: the Group's change is seen
+    assert _state(scenario, case, measure=True) == ("done", None, "pass", "stale")
 
     sources.card["status"] = "ended"                      # the card ended
     for group in ("f2", "f3", None):

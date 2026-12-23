@@ -61,6 +61,16 @@ def test_a_code_cases_run_result_and_a_persons_broken_record_are_two_routes(toke
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_a_changed_source_is_told_for_a_passed_and_a_failed_case(locale):
+    item, _resolved, _missing = loader.load_item("cards/test", locale)
+
+    status, verdict = item["response"]["status"], item["response"]["verdict"]
+
+    assert "`rerun_reason`" in status and "`source_changed`" in status
+    assert "`case_ids`" in verdict and "`case_already_judged`" in verdict
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_a_cases_run_history_and_review_history_are_two_routes(token_client, locale):
     response = token_client("TS", scope="test_run").get(f"{ITEM}?locale={locale}")
     assert response.status_code == 200, response.text

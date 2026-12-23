@@ -354,7 +354,10 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
     measurement and says ``unchecked`` when none fits, or with ``refresh`` (``window_states``) measures a source that
     changed since once; decisions (self-check) measure the source. A run of a card that ended is the exception
     (``run_basis_verdict``): it shows what was recorded for it, and only a change of its case definition makes it a
-    rerun -- never a source change."""
+    rerun -- never a source change.
+
+    A run made on another source than the one now (``_changed_source_state``): a pass stands (``pass_kept``); a fail or
+    a broken run is shown as recorded and has to run again (``rerun_due``); a run with no verdict is a rerun."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
     ended = card_ended(scenario)
     for case in cases:
@@ -394,9 +397,10 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
             state["basis_state"] = judged["state"]
             state["basis_reasons"] = judged["reasons"]
             state["outcome"] = run.get("outcome")
-            if judged["state"] == test_basis.STALE:
-                state["run_state"], state["rerun_reason"] = RERUN, (
-                    RERUN_DEFINITION if test_basis.REASON_DEFINITION in judged["reasons"] else RERUN_SOURCE)
+            if judged["state"] == test_basis.STALE and test_basis.REASON_DEFINITION in judged["reasons"]:
+                state["run_state"], state["rerun_reason"] = RERUN, RERUN_DEFINITION
+            elif judged["state"] == test_basis.STALE:
+                state["run_state"], state["rerun_reason"] = _changed_source_state(run, review)
             elif judged["state"] == test_basis.UNVERIFIABLE:
                 state["run_state"], state["rerun_reason"] = RERUN, RERUN_UNVERIFIABLE
             else:
@@ -412,10 +416,33 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
     return out
 
 
+def _changed_source_state(run: dict, review: Optional[dict]) -> tuple[str, Optional[str]]:
+    """``(run_state, rerun_reason)`` of an ended run whose source changed since. A broken run is never a pass."""
+    verdict = review["verdict"] if review else None
+    if run["state"] == "broken" or verdict == REVIEW_FAIL:
+        return run["state"], RERUN_SOURCE
+    if verdict == REVIEW_PASS:
+        return run["state"], None
+    return RERUN, RERUN_SOURCE
+
+
+def rerun_due(state: dict) -> bool:
+    """The case has to run again because its source changed, also while its recorded fail or broken run is shown: it is
+    left for the self-check, and its verdict decides nothing until then."""
+    return state["rerun_reason"] == RERUN_SOURCE
+
+
+def pass_kept(state: dict) -> bool:
+    """The case's pass stands although its source changed since the run. Whether the change concerns the case is the
+    execution AI's to tell: it may run the case again."""
+    return state["review_result"] == REVIEW_PASS and state["basis_state"] == test_basis.STALE
+
+
 def window_states(scenario: dict, cases: list[dict]) -> dict:
     """``case_states`` as the scenario window shows them: a source changed since its last measurement is measured
-    once, so runs made on another source show as reruns at once and come back when the source does. While a case of
-    the scenario runs the window reads every few seconds: the last measurement is reused until the run is over.
+    once, so a run with no verdict made on another source shows as a rerun at once and comes back when the source
+    does. While a case of the scenario runs the window reads every few seconds: the last measurement is reused until
+    the run is over.
     Each state also says ``passed_after_fix`` (``_passed_after_fix``), which only the window shows."""
     every = store.list_cases(scenario["scenario_id"])
     for case in every:
@@ -485,7 +512,7 @@ def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, mem
     also when neither can be reached; only a changed case definition makes the case wait for a new run. While the
     card runs, a run made in its attempt is judged against the attempt's own tree
     (``graph_source_hooks.judged_source``) whatever the Group worktree holds, so only a change of the card's own
-    source makes the case wait for a new run. A run made in no card attempt of a card that has not ended is judged
+    source makes the run stale. A run made in no card attempt of a card that has not ended is judged
     against the Group worktree (``live_state``)."""
     return test_basis.case_verdict(doc, run.get("basis_detail"), spec_case(case), live_state, memo=memo,
                                    source_root=graph_source_hooks.judged_source, ended=_run_ended(run, card_ended))
@@ -493,12 +520,14 @@ def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, mem
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
     """The active cases a self-check sends back: not done / skipped under the current definition and the current
-    source (3.2). Every case counts the same: the stored ``required`` flag of an older case is never read here."""
+    source (3.2), a fail on a changed source included (``rerun_due``), a pass kept on one not. Every case counts the
+    same: the stored ``required`` flag of an older case is never read here."""
     cases = store.list_cases(scenario["scenario_id"])
     states = case_states(scenario, cases, measure=measure)
     return [{"case_id": case["case_id"], "case_label": case["case_label"], **{
         key: states[case["case_id"]][key] for key in ("run_state", "rerun_reason", "exec_id")}}
-        for case in cases if states[case["case_id"]]["run_state"] not in ("done", "skipped")]
+        for case in cases if states[case["case_id"]]["run_state"] not in ("done", "skipped")
+        or rerun_due(states[case["case_id"]])]
 
 
 def scenario_view(scenario: dict) -> dict:

@@ -23,11 +23,12 @@ from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-expor
     card_ended, card_node, case_history, case_or_404, CASE_RUN_STALE, case_states, CODE_CASE_SERVER_ONLY,
     current_review, DEFINITION_CHANGED, DISPLAY_FIELDS, ENGINE_JOB_LOST, engine_progress, ensure_scenario,
     ensure_scenario_held, evidence_file, EXEC_KIND, EXEC_REQUIRED, GUIDE, KEY_CONFLICT, latest_run, list_remarks,
-    NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, preview_evidence, record_approval,
-    refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, RERUN_SOURCE, RERUN_UNVERIFIABLE,
-    RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS, REVIEW_WAITING, run_basis_verdict,
-    RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable, scenario_document_written, scenario_or_404, scenario_view,
-    spec_case, STALE_RUN, summary, unresolved_legacy, window_states)
+    NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, pass_kept, preview_evidence,
+    record_approval, refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, rerun_due,
+    RERUN_SOURCE, RERUN_UNVERIFIABLE, RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS,
+    REVIEW_WAITING, run_basis_verdict, RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable,
+    scenario_document_written, scenario_or_404, scenario_view, spec_case, STALE_RUN, summary, unresolved_legacy,
+    window_states)
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store, now_iso
 
@@ -140,13 +141,15 @@ def reorder(scenario: dict, case_ids: list, *, by: Optional[str]) -> list[dict]:
 
 def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
     """A card AI starts no new run of a case whose pass / fail stands on the current definition and source: the new
-    run would take the verdict off the case. A person or a chat still may."""
+    run would take the verdict off the case. Once the source changed since the judged run it may run the case again.
+    A person or a chat always may."""
     reviewed = [case for case in cases if store.list_reviews(case["case_id"])]
     if not reviewed:
         return
     states = case_states(scenario, reviewed, measure=True)
     judged = [case["case_id"] for case in reviewed if states[case["case_id"]]["run_state"] in ("done", "skipped")
-              and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)]
+              and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)
+              and states[case["case_id"]]["basis_state"] != test_basis.STALE]
     if judged:
         raise refuse(409, CASE_ALREADY_JUDGED, case_ids=judged)
 

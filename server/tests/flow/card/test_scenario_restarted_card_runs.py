@@ -1,6 +1,6 @@
-"""Test card scenario service: a card stopped and started again keeps the case runs of its invalidated attempt while
-its source is the same. They are judged as runs of the attempt that carries the card on; only a changed source or case
-definition sends a case back."""
+"""Test card scenario service: a card stopped and started again keeps the case runs of its invalidated attempt. They are
+judged as runs of the attempt that carries the card on. A passed case keeps its pass on a changed source, and only then
+may the card AI run it again; a changed case definition sends it back."""
 import pytest
 from fastapi import HTTPException
 
@@ -12,7 +12,7 @@ from testkit.seed import flow_card, tokens
 
 MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
 KEPT = ("done", None, "pass", "valid")
-CHANGED = (service.RERUN, service.RERUN_SOURCE, service.REVIEW_WAITING, "stale")
+CHANGED = ("done", None, "pass", "stale")                 # the pass stands on a changed source
 
 
 @pytest.fixture
@@ -61,14 +61,17 @@ def test_a_card_started_again_on_the_same_source_runs_no_passed_case_again(stopp
     assert _states(scenario, case) == [KEPT, KEPT]
 
 
-def test_a_card_started_again_on_another_source_runs_its_case_again(stopped):
-    sources, scenario, case, _run = stopped
+def test_a_card_started_again_on_another_source_keeps_its_pass(stopped):
+    sources, scenario, case, run = stopped
     sources.stop("att-1", "att-2")
     sources.bind("tok-2", "att-2")
     sources.fingerprints["attempt"] = "f2"
 
     assert _states(scenario, case) == [CHANGED, CHANGED]
-    assert [row["case_id"] for row in service.open_cases(scenario)] == [case["case_id"]]
+    assert service.open_cases(scenario) == []
+    with pytest.raises(HTTPException) as refused:         # the old run takes no new verdict
+        _review(scenario, case, run)
+    assert (refused.value.status_code, refused.value.detail["error"]) == (409, service.CASE_RUN_STALE)
 
 
 @pytest.mark.parametrize("heir", [None, "att-2"])
@@ -92,17 +95,19 @@ def test_a_changed_case_definition_is_run_again_after_the_card_started_again(sto
     assert [state[:2] for state in _states(scenario, changed)] == [(service.RERUN, service.RERUN_DEFINITION)] * 2
 
 
-def _restarted(sources, admin_user):
+def _restarted(sources, scenario, admin_user):
     """The card AI of the started-again card: ``(actor, token)``."""
+    token = tokens.issue_worker_token(documents.get_by_id(scenario["anchor_doc_id"]), admin_user,
+                                      action_scope="test_run")["token_id"]
     sources.stop("att-1", "att-2")
-    sources.bind("tok-2", "att-2")
+    sources.bind(token, "att-2")
     return ({"kind": "ai", "user_id": admin_user["user_id"], "is_admin": True, "name": "AI", "card": True,
-             "ref": "tok-2"}, {"token_id": "tok-2"})
+             "ref": token}, {"token_id": token})
 
 
 def test_the_card_ai_cannot_run_a_judged_case_again_on_the_same_source(stopped, admin_user):
     sources, scenario, case, run = stopped
-    actor, token = _restarted(sources, admin_user)
+    actor, token = _restarted(sources, scenario, admin_user)
 
     with pytest.raises(HTTPException) as refused:
         service.start_runs(scenario, [case["case_id"]], actor, token=token)
@@ -115,7 +120,7 @@ def test_the_card_ai_cannot_run_a_judged_case_again_on_the_same_source(stopped, 
 
 def test_a_person_can_still_run_a_judged_case_again(stopped, admin_user):
     sources, scenario, case, run = stopped
-    _restarted(sources, admin_user)
+    _restarted(sources, scenario, admin_user)
     person = {"kind": "human", "user_id": admin_user["user_id"], "is_admin": True, "name": "person", "card": False,
               "ref": admin_user["user_id"]}
 
@@ -126,9 +131,15 @@ def test_a_person_can_still_run_a_judged_case_again(stopped, admin_user):
 
 def test_the_card_ai_runs_a_judged_case_again_once_its_source_changed(stopped, admin_user):
     sources, scenario, case, run = stopped
-    actor, token = _restarted(sources, admin_user)
+    actor, token = _restarted(sources, scenario, admin_user)
     sources.fingerprints["attempt"] = "f2"
 
     again, = service.start_runs(scenario, [case["case_id"]], actor, token=token)
+    service.record_result(again, {"state": "done", "outcome": "pass"}, actor, token=token)
 
     assert again["exec_id"] != run["exec_id"]
+    assert _states(scenario, case) == [("done", None, service.REVIEW_WAITING, "valid")] * 2
+    _review(scenario, case, again)
+    with pytest.raises(HTTPException) as refused:         # judged on this source: not run once more
+        service.start_runs(scenario, [case["case_id"]], actor, token=token)
+    assert refused.value.detail["error"] == service.CASE_ALREADY_JUDGED
