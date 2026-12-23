@@ -39,8 +39,8 @@ def actor(admin_user):
 
 
 @pytest.fixture
-def second_admin():
-    return {"user_id": "second-admin", "is_admin": True}
+def second_admin(project):
+    return {"user_id": seed.users.create_admin()["user_id"], "is_admin": True}
 
 
 @pytest.fixture
@@ -72,12 +72,14 @@ def anonymous_client(api_client):
 
 @pytest.fixture
 def open_session(client, flow, base_checkout):
-    """Create a terminal session through the route; ``open_session(flow_id=..., cols=..., rows=...)``."""
+    """Ask for a terminal through the route: ``open_session(flow_id=..., cols=..., rows=..., client_id=...)``.
+    ``status`` is 201 for a new shell and 200 for the one that lives."""
 
-    def create(*, flow_id=None, who=None, cols=100, rows=30):
+    def create(*, flow_id=None, who=None, cols=100, rows=30, status=201, **fields):
         response = (who or client).post("/api/v1/terminal/sessions",
-                                        json={"flow_id": flow_id or flow["group_id"], "cols": cols, "rows": rows})
-        assert response.status_code == 201, response.text
+                                        json={"flow_id": flow_id or flow["group_id"], "cols": cols, "rows": rows,
+                                              **fields})
+        assert response.status_code == status, response.text
         return response.json()
 
     return create
