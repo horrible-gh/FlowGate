@@ -137,6 +137,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...(requested !== null ? { requestedExecutionCount: requested } : {}),
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
+    ...('judged_approval' in raw ? { judgedApproval: raw.judged_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
     // the report section's policy rejections and "방침 미충족" mark, kept only when sent.
     ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),

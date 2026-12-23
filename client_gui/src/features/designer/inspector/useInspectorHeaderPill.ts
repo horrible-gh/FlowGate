@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { flowNodeStateDisplay } from '../../palette/flowNodeKinds'
-import { cardStateReasonText, inspectorCardState, type InspectorTarget } from './inspectorTarget'
+import { cardStateReasonText, cardStateTitle, inspectorCardState, type InspectorTarget } from './inspectorTarget'
 
 export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -136,7 +136,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
     // a failed AI call's short cause worded as the Canvas card words it (cardStateReasonText);
     // any other reason as sent.
     const reason = cardStateReasonText(card, t)
-    const title = reason ? `${tip}\n${label} (${reason})` : tip
+    const title = reason ? `${tip}\n${cardStateTitle(label, card, t)}` : tip
     return { label, tone, sub: sub || null, title }
   })
 

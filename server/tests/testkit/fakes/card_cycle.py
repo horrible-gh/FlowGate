@@ -3,7 +3,7 @@ stored rows of a consumed review loop, the execution stage's finish, the scenari
 submission route, each with the server parts the cycle reads replaced. Every helper takes pytest's ``monkeypatch``."""
 import json
 import os
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 
 from flowgate.delivery.verify.repository import scenario_store
@@ -145,7 +145,7 @@ class CardWorld:
         return True
 
     def _approve(self, flow_id, doc_id, actor, authority=None, *, node_key=None, attempt_id=None, mark=None,
-                 expected_revision=None, author=None, expected_round=None):
+                 expected_revision=None, author=None, expected_round=None, cause=None):
         self.docs[doc_id]["doc_review_status"] = "approved"
         self.approved.append((doc_id, expected_revision, authority, node_key))
         self.rounds.append(expected_round)
@@ -173,16 +173,55 @@ def finish_direct(monkeypatch, left=None, *, may_return=True, ts=None):
     return outcome, calls
 
 
-def exhaustion_decisions(monkeypatch, rows):
-    """The run's review count exhaustion decisions (``exhaustion.DECIDED``) are ``rows``; returns the reads made
-    ``(run_id, node_key, attempt_id, cause)``."""
+def exhaustion_decisions(monkeypatch, rows, decided=exhaustion.DECIDED):
+    """The run's server decisions of the cause ``decided`` (the spent review count's by default) are ``rows``; returns
+    the reads made ``(run_id, node_key, attempt_id, cause)``."""
     asked = []
 
     def records(run_id, node_key, attempt_id, cause):
         asked.append((run_id, node_key, attempt_id, cause))
-        return list(rows) if cause == exhaustion.DECIDED else []
+        return list(rows) if cause == decided else []
     monkeypatch.setattr(exhaustion, "records", records)
     return asked
+
+
+@contextmanager
+def refused_approvals(monkeypatch):
+    """``with refused_approvals(monkeypatch):`` the gates of the automatic approval refuse every document, as for one
+    whose body cannot be read for a moment (``approval_refused``)."""
+    def refuse(doc):
+        raise RuntimeError("the document body could not be read")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(assigned.auto_approval, "completion_gates", refuse)
+        yield
+
+
+class ServerStopped(BaseException):
+    """The server process ended here: no handler of the code under test answers it."""
+
+
+@contextmanager
+def server_stops_at_the_completion(monkeypatch, *, applied):
+    """``with server_stops_at_the_completion(monkeypatch, applied=True):`` the server ends once the completion an
+    approval recorded is committed and applied (the card done), or, ``applied`` False, committed and not applied yet.
+    Nothing after that point runs. An error when no completion was recorded."""
+    from flowgate.flow.card.completion import completion
+
+    apply = completion.apply
+
+    def stop(flow_id, completion_id):
+        if applied:
+            apply(flow_id, completion_id)
+        raise ServerStopped(completion_id)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(completion, "apply", stop)
+        try:
+            yield
+        except ServerStopped:
+            return
+    raise AssertionError("no completion was recorded")
 
 
 def stored_requests(monkeypatch, rows):

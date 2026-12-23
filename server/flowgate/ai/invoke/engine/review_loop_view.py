@@ -296,6 +296,16 @@ def reworked_since_rejection(doc_id: str) -> bool:
         return False
 
 
+def cases_judged(exec_id: Optional[str]) -> bool:
+    """The review hop of the Graph execution ``exec_id`` left no case of its test card to judge, only its verdict (the
+    Graph's ``cases_judged``). False without a Graph execution or on a failed read: the review is retried as before."""
+    try:
+        return bool(exec_id and ask_graph("cases_judged", exec_id))
+    except Exception:  # noqa: BLE001
+        logger.warning("judged cases not read for %s", exec_id, exc_info=True)
+        return False
+
+
 def scenario_anchor(doc: Optional[dict]) -> bool:
     """``doc`` is a test card's scenario anchor: its loop runs the test card cycle (``review_loop_gate``,
     ``test_card_cycle``: every succeeded rework is reviewed)."""
