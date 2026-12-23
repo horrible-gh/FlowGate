@@ -7,6 +7,8 @@
   ``db_bootstrap``, never with a driver of one engine, so every engine gets the readiness gate and the first admin.
 * ``routers/main.py`` checks the worker count before its other imports, and the service file does not restart a
   refused start.
+* The terminal holder has a unit of its own, and nothing ties it to the server's unit: a restart of the server
+  leaves the shells alone.
 """
 import ast
 from pathlib import Path
@@ -70,6 +72,25 @@ def test_service_file_does_not_restart_a_refused_start():
     lines = read("deploy/flowgate.service").splitlines()
 
     assert f"RestartPreventExitStatus={worker_guard.EXIT_CODE}" in lines
+
+
+def unit_directives(relative: str) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for line in read(relative).splitlines():
+        name, equals, value = line.partition("=")
+        if equals and not line.startswith("#"):
+            found.setdefault(name.strip(), []).extend(value.split())
+    return found
+
+
+def test_terminal_unit_is_started_with_the_server_but_not_tied_to_it():
+    server, terminal = unit_directives("deploy/flowgate.service"), unit_directives("deploy/flowgate-terminal.service")
+
+    assert "flowgate.workspace.terminal.holder'" in terminal["ExecStart"]
+    assert terminal["Restart"] == ["always"] and terminal["Type"] == ["notify"]
+    assert "flowgate-terminal.service" in server["Wants"] and "flowgate-terminal.service" in server["After"]
+    for directives in (server, terminal):
+        assert {"Requires", "PartOf", "BindsTo"} & set(directives) == set()
 
 
 def imported_modules(source: str) -> set[str]:

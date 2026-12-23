@@ -14,7 +14,8 @@ import sqlalchemy as sa
 
 from db_migration.data_check import compare, save_summary
 from db_migration.engine import create_migration_engine
-from db_migration.legacy import examine, hand_over
+from db_migration.legacy import BASELINE, examine, hand_over
+from db_migration.revisions import SCRIPT_LOCATION
 from db_migration.target import Target
 from testkit import db as testdb
 from testkit.plugin import limits
@@ -86,15 +87,16 @@ class OldDatabase:
 
 
 class Installation:
-    """A copy of the command with revisions and settings files of its own; its environment names ``old``."""
+    """A copy of the command with ``revisions`` and settings files of its own; its environment names ``old``."""
 
-    def __init__(self, folder, old):
+    def __init__(self, folder, old, revisions):
         self.folder, target = folder, old.target
         folder.mkdir()
         for name in ("db_migrate.py", "startup_env.py"):
             shutil.copy(SERVER / name, folder / name)
-        for name in ("db_migration", "sql/migrations/alembic", f"sql/migrations/{old.kind}"):
+        for name in ("db_migration", f"sql/migrations/{old.kind}"):
             shutil.copytree(SERVER / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(revisions, folder / "sql" / "migrations" / "alembic")
         self._environment = {name: value for name, value in os.environ.items()
                              if name not in ("AUTO_MIGRATION", "DB_ALLOWED_NEWER_REVISION", "PYTHONPATH")}
         self._environment.update({
@@ -117,6 +119,16 @@ class Installation:
         lines = done.stdout.splitlines()
         assert lines and lines[0].startswith("DB target: "), done.stderr
         return done.returncode, lines[1:], done.stderr
+
+
+@pytest.fixture(scope="session")
+def baseline_only(tmp_path_factory):
+    """A copy of the revisions that ends with the baseline."""
+    folder = tmp_path_factory.mktemp("revisions") / "alembic"
+    shutil.copytree(SCRIPT_LOCATION, folder, ignore=shutil.ignore_patterns("__pycache__", "versions"))
+    (folder / "versions").mkdir()
+    shutil.copy(SCRIPT_LOCATION / "versions" / f"{BASELINE}.py", folder / "versions")
+    return folder
 
 
 @pytest.fixture(scope="session")
@@ -171,5 +183,6 @@ def without_version(old):
 
 
 @pytest.fixture
-def installation(old, tmp_path):
-    return Installation(tmp_path / "installation", old)
+def installation(old, baseline_only, tmp_path):
+    """An installation whose newest revision is the baseline."""
+    return Installation(tmp_path / "installation", old, baseline_only)

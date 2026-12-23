@@ -1,0 +1,21 @@
+[Unit]
+Description=FlowGate terminal holder (keeps the terminal shells while flowgate restarts)
+
+[Service]
+# Started once the holder answers. flowgate.service starts after that and finds it.
+Type=notify
+# The placeholders are filled in by setup.sh, as in flowgate.service.
+User=__USER__
+Group=__GROUP__
+Environment=FLOWGATE_STORAGE_DIR=__STORAGE__
+WorkingDirectory=__ROOT__/server
+# The same login shell as flowgate.service, so the shells see the PATH of the user's profile.
+ExecStart=/bin/bash -lc 'exec __ROOT__/.venv/bin/python -m flowgate.workspace.terminal.holder'
+# Only the holder gets the stop signal; it ends its shells itself and leaves them in its state
+# file, from which the next start tells a reboot from an error.
+KillMode=mixed
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

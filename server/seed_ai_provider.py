@@ -92,18 +92,11 @@ except ImportError:
                     k, _, v = line.partition("=")
                     os.environ.setdefault(k.strip(), v.strip())
 
-PROBE_PROMPT = "Reply with the single word OK."
+from flowgate.workspace.tools.providers import (  # noqa: E402  (needs the import path set above; opens no database)
+    KIND_LABELS as _KIND_LABELS, default_cli_command, register,
+)
 
-# Friendly labels for the numbered menu. Keys not listed fall back to the kind itself,
-# so adding a kind to KINDS_CLI never leaves a blank row here.
-_KIND_LABELS = {
-    "claude": "Claude Code",
-    "codex":  "Codex",
-    "copilot": "GitHub Copilot",
-    "gemini": "Gemini",
-    "openai": "OpenAI",
-    "custom": "Custom",
-}
+PROBE_PROMPT = "Reply with the single word OK."
 
 
 def _import_services():
@@ -137,12 +130,6 @@ def discover_cli_kinds(svc) -> list[tuple[str, str]]:
     return found
 
 
-def default_cli_command(svc, kind: str) -> str:
-    """The catalog example for this kind on THIS host OS ("nt" / "posix")."""
-    from flowgate.delivery.verify.runs import command as tcs
-    return svc._CLI_COMMAND_EXAMPLES.get(kind, {}).get(tcs.current_os(), "")
-
-
 def skip_permissions_requested(args) -> bool:
     """Did someone explicitly ask to switch permission confirmation off?
 
@@ -166,34 +153,6 @@ def announce_permission_mode(svc, kind: str, command: str) -> None:
     else:
         print("   Permission confirmation is ON (the default). If a run stops waiting for")
         print("       an approval nobody can give, re-run with --skip-permissions.")
-
-
-def default_name(svc, exec_type: str, kind: str, taken: set[str]) -> str:
-    """A unique display name — names are unique per scope (L0004 §2.1 duplicate_name)."""
-    base = f"{_KIND_LABELS.get(kind, kind)} ({exec_type.upper()})"
-    name, n = base, 2
-    while name.lower() in taken:
-        name, n = f"{base} {n}", n + 1
-    return name[:svc.NAME_MAX]
-
-
-def find_duplicate(existing: list[dict], row: dict) -> "dict | None":
-    """An already-registered provider that would make this one a no-op.
-
-    Same exec_type + kind, and the same command (CLI) or the same model (API). Name is
-    deliberately not part of the match: renaming a provider must not make the installer
-    seed a second copy of it.
-    """
-    for p in existing:
-        if p.get("exec_type") != row["exec_type"] or p.get("kind") != row["kind"]:
-            continue
-        if row["exec_type"] == "cli":
-            if (p.get("cli_command") or "").strip() == row["cli_command"].strip():
-                return p
-        else:
-            if (p.get("api_model") or "").strip() == (row.get("api_model") or "").strip():
-                return p
-    return None
 
 
 # ──────────────────────────────────────────────
@@ -343,42 +302,17 @@ def provider_from_options(svc, args) -> "dict | None":
 # ──────────────────────────────────────────────
 # Persist + probe
 # ──────────────────────────────────────────────
-def register(svc, row: dict) -> "dict | None":
-    """Append `row` to the GLOBAL provider chain. Returns the saved view, or None if skipped.
-
-    The whole list is re-submitted because save_system_settings() is a full replace
-    (L0004 §2.2). Existing rows go back verbatim; their api_key is preserved because an
-    absent `api_key` key means "keep" in the merge rules (L0004 §2.3), and the views we
-    read back never carry the raw secret.
-    """
-    current = svc.get_system_settings(include_catalog=False)
-    existing = current["providers"]
-
-    dup = find_duplicate(existing, row)
-    if dup is not None:
+def register_and_report(svc, row: dict) -> "dict | None":
+    """Register `row` and say why when it was not. Returns the saved view, or None."""
+    result = register(svc, row)
+    if result.duplicate is not None:
+        dup = result.duplicate
         print(f"  [skip] already registered: {dup['name']} ({dup['exec_type']}/{dup['kind']})")
-        return None
-
-    row = dict(row)
-    row["name"] = row.get("name") or default_name(
-        svc, row["exec_type"], row["kind"], {p["name"].lower() for p in existing},
-    )
-
-    try:
-        saved = svc.save_system_settings(
-            providers=existing + [row],
-            default_provider_id=current.get("default_provider_id"),
-            default_provider_index=None,
-            updated_by="seed_ai_provider",
-        )
-    except svc.AiSettingsValidationError as exc:
+    elif result.errors:
         print("[!] The provider was rejected by validation:")
-        for err in exc.errors:
+        for err in result.errors:
             print(f"    - {err}")
-        return None
-
-    # save_system_settings returns the whole chain; ours is the one we appended.
-    return saved["providers"][-1]
+    return result.saved
 
 
 def run_probe(probe, row: dict) -> None:
@@ -471,7 +405,7 @@ def main() -> None:
     if args.name or os.environ.get("FLOWGATE_AI_NAME"):
         row["name"] = args.name or os.environ["FLOWGATE_AI_NAME"]
 
-    saved = register(svc, row)
+    saved = register_and_report(svc, row)
     if saved is None:
         return
 

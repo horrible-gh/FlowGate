@@ -54,7 +54,7 @@ describe('decideSettingsAccess', () => {
     const readOnly = person(['system.settings.read'], false)
     const manager = person(['system.settings.read', 'system.settings.manage'], false)
     expect(decideSettingsAccess(target('/settings/system/general', true, true), readOnly)).toEqual({ kind: 'allow' })
-    for (const screen of ['connection', 'keys', 'logs', 'work', 'commands', 'voice', 'agents', 'env', 'run', 'startup']) {
+    for (const screen of ['connection', 'keys', 'logs', 'work', 'commands', 'voice', 'tools', 'agents', 'env', 'run', 'startup']) {
       expect(decideSettingsAccess(target(`/settings/system/${screen}`, true, true), readOnly), screen).toEqual({ kind: 'home', notice: 'no_permission' })
       expect(decideSettingsAccess(target(`/settings/system/${screen}`, true, true), manager), screen).toEqual({ kind: 'allow' })
     }

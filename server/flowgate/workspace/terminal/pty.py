@@ -8,6 +8,9 @@ and ``terminate()`` ends the shell and EVERY process below it.
   shell, started as a login shell (``-l``) in a new session so it owns the terminal.
 * Windows: ConPTY through ``pywinpty`` (``winpty`` module), running PowerShell.
 
+``spawn_detached()`` starts the terminal holder (``holder.py``), the program that keeps shells while the server
+restarts.
+
 No command filtering happens here or anywhere else (by design): the shell runs as the
 server's own OS account and may ``cd`` anywhere.
 """
@@ -253,7 +256,7 @@ class PosixPty:
         self.pid = self._proc.pid
 
     def read(self) -> Optional[str]:
-        while True:
+        while not self._closed:  # the number of a closed descriptor may belong to another shell by now
             try:
                 data = os.read(self._master, _READ_CHUNK)
             except InterruptedError:
@@ -265,6 +268,7 @@ class PosixPty:
             text = self._decoder.decode(data)
             if text:
                 return text
+        return None
 
     def write(self, text: str) -> None:
         data = text.encode("utf-8", "replace")
@@ -290,7 +294,8 @@ class PosixPty:
     def exit_code(self) -> Optional[int]:
         return self._proc.poll()
 
-    def wait(self, timeout: float) -> Optional[int]:
+    def wait(self, timeout: Optional[float]) -> Optional[int]:
+        """The exit code of the shell itself; None when ``timeout`` passes first. ``timeout=None``: until it ends."""
         try:
             return self._proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -403,14 +408,21 @@ class WindowsPty:
         except Exception:  # noqa: BLE001
             return None
 
-    def wait(self, timeout: float) -> Optional[int]:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+    def wait(self, timeout: Optional[float]) -> Optional[int]:
+        """As ``PosixPty.wait``. Without a timeout it also returns when the shell is closed or cannot be asked."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while deadline is None or time.monotonic() < deadline:
             code = self.exit_code()
-            if code is not None:
+            if code is not None or (deadline is None and not self._running()):
                 return code
             time.sleep(0.05)
         return self.exit_code()
+
+    def _running(self) -> bool:
+        try:
+            return not self._closed and bool(self._proc.isalive())
+        except Exception:  # noqa: BLE001 -- closed handle
+            return False
 
     def terminate(self, grace: float = TERMINATE_GRACE_SECONDS) -> None:
         try:
@@ -446,3 +458,73 @@ def open_pty(argv: list[str], cwd: str, env: dict, cols: int, rows: int):
     """Start ``argv`` in ``cwd`` on a new pseudo-terminal of ``cols`` x ``rows``."""
     backend = WindowsPty if IS_WINDOWS else PosixPty
     return backend(argv, cwd, env, cols, rows)
+
+
+# -- the terminal holder's process ----------------------------------------------------
+
+# Run by the process between the server and the program on Windows: start it and end, which breaks the
+# parent-child chain that NSSM and ``taskkill /T`` follow.
+_WINDOWS_STARTER = (
+    "import subprocess,sys;"
+    "subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),close_fds=True,stdin=subprocess.DEVNULL,"
+    "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)"
+)
+_STARTER_TIMEOUT_SECONDS = 10
+_SAME_BOOT_SECONDS = 5
+
+
+def spawn_detached(argv: list[str], cwd: str, env: dict, timeout: float = _STARTER_TIMEOUT_SECONDS) -> None:
+    """Start a program that outlives this process: a session of its own, no console, no standard streams.
+
+    It does not leave the container or the systemd service of this process and ends when that is stopped.
+    ``timeout``: how long the process between the two may take on Windows.
+    """
+    options = {"cwd": cwd, "env": env, "close_fds": True, "stdin": subprocess.DEVNULL,
+               "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if not IS_WINDOWS:
+        proc = subprocess.Popen(argv, start_new_session=True, **options)
+        # Collects the exit status, so that a program that ends first does not stay as a zombie.
+        threading.Thread(target=proc.wait, name="terminal-detached", daemon=True).start()
+        return
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    starter = [sys.executable, "-I", "-c", _WINDOWS_STARTER, str(flags), *argv]
+    try:
+        proc = subprocess.Popen(starter, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
+    except OSError:                         # the job of the server does not let its processes leave
+        proc = subprocess.Popen(starter, creationflags=flags, **options)
+    try:
+        proc.wait(timeout=min(timeout, _STARTER_TIMEOUT_SECONDS))
+    except subprocess.TimeoutExpired:       # the caller finds out whether the program runs
+        pass
+
+
+def boot_marker() -> Optional[str]:
+    """Tells one run of the computer from the next: ``id:<boot id>`` or ``time:<boot time>``; None when unknown."""
+    if IS_WINDOWS:
+        try:
+            import psutil
+
+            return f"time:{int(psutil.boot_time())}"
+        except Exception:  # noqa: BLE001 -- psutil missing or refused
+            return None
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5,
+                                 check=False).stdout          # { sec = 1700000000, usec = 0 } Tue Nov 14 ...
+            return f"time:{int(out.split('sec =', 1)[1].split(',', 1)[0])}"
+        except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+            return None
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as handle:
+            return f"id:{handle.read().strip()}"
+    except OSError:
+        return None
+
+
+def same_boot(earlier: Optional[str], current: Optional[str]) -> bool:
+    """Whether two ``boot_marker()`` values are of one run. An unknown one is no evidence of a restart."""
+    if not earlier or not current:
+        return True
+    if earlier.startswith("time:") and current.startswith("time:"):
+        return abs(int(earlier[5:]) - int(current[5:])) <= _SAME_BOOT_SECONDS
+    return earlier == current
