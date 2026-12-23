@@ -108,6 +108,8 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   /** the card's document holds a question still unanswered. */
   readonly question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** the questions the card's own AI asked on any document of the Flow, answered ones too; absent when not sent. */
+  readonly raisedQuestions?: readonly import('@/features/project/types').FlowRaisedQuestion[]
   /** the card is running now (the server's card running lock, `node_running`). */
   readonly nodeRunning?: boolean
   readonly runningExecutionCount?: number

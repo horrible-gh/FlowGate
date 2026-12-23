@@ -26,6 +26,17 @@ const messages = {
     wait_user_decision: '사용자 판단 대기',
 
     question: 'Q{seq}',
+    doc_name: {
+      requirement: '요구사항',
+      delegation: 'AI 위임',
+      plan: '작업계획',
+      deploy: '전개',
+      instruction: '지시서',
+      scenario: '시나리오',
+      design: '설계',
+      report: '레포트',
+      other: '문서',
+    },
     ask: '질문 등록',
     ask_placeholder: '질문 입력',
     state: {
@@ -139,6 +150,17 @@ const messages = {
     wait_user_decision: 'Awaiting your decision',
 
     question: 'Q{seq}',
+    doc_name: {
+      requirement: 'Requirement',
+      delegation: 'AI delegation',
+      plan: 'Work plan',
+      deploy: 'Deploy',
+      instruction: 'Instruction',
+      scenario: 'Scenario',
+      design: 'Design',
+      report: 'Report',
+      other: 'Document',
+    },
     ask: 'Ask',
     ask_placeholder: 'Ask a question',
     state: {
@@ -252,6 +274,17 @@ const messages = {
     wait_user_decision: 'ユーザーの判断待ち',
 
     question: 'Q{seq}',
+    doc_name: {
+      requirement: '要件',
+      delegation: 'AI委任',
+      plan: '作業計画',
+      deploy: '展開',
+      instruction: '指示書',
+      scenario: 'シナリオ',
+      design: '設計',
+      report: 'レポート',
+      other: '文書',
+    },
     ask: '質問を登録',
     ask_placeholder: '質問を入力',
     state: {

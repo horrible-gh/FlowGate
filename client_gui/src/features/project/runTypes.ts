@@ -34,6 +34,8 @@ export interface FlowRunNode extends RoleRunFields {
    */
   questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** the questions the card's own AI asked on any document of the Flow, answered ones too; absent when not sent. */
+  raisedQuestions?: readonly FlowRaisedQuestion[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
    * (`node_running`; actually running — an AI execution of it requested / running, or its AI
@@ -191,6 +193,13 @@ export interface RoleRunFields {
 
 /** whose turn a card's unanswered question is (`node_runs[].question_state`). */
 export type FlowQuestionState = 'ai_answering' | 'awaiting_human'
+
+/** One question a card's own AI asked: its id and the document it hangs on. */
+export interface FlowRaisedQuestion {
+  readonly itemId: number
+  readonly docId: string
+  readonly docType: string | null
+}
 
 /**
  * one Q-answer AI of a run read (`qa_responders[]`): the server's label

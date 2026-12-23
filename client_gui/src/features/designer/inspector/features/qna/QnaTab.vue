@@ -1,6 +1,7 @@
 <template>
-  <!-- Q&A tab (row): the questions of the selected Node's
-       document — waiting for the user first — with who asked and who answered, and an answer form
+  <!-- Q&A tab (row): the questions of the selected card —
+       those on each of its documents and those its AI asked on another document, each line with its
+       document's name — waiting for the user first — with who asked and who answered, and an answer form
        on each question without an answer: prose, one of the question's options, or both. A thin
        container: useQna reads and answers, qnaModel decides the order, the sides and availability.
        drawn in the v7 shape (0035 insp.js qaRow / qaPane / openQA):
@@ -93,6 +94,8 @@
               <InspectorStatusChip class="inspector-qna-chip" :label="t(k(stateKey(item.state)))" :tone="toneOf(item.state)" data-test="qna-item-state" />
               <div class="inspector-qna-main">
                 <span class="inspector-qna-q" :title="item.body">
+                  <!-- each document numbers its questions from Q1, so a card's line names the document too. -->
+                  <span v-if="docNameKey(item)" class="inspector-qna-doc" :title="item.docId ?? undefined" data-test="qna-item-doc">{{ t(k(docNameKey(item)!)) }}</span>
                   <span v-if="item.seq !== null" class="inspector-qna-seq">{{ t(k('question'), { seq: item.seq }) }}</span>
                   <span class="inspector-qna-title" data-test="qna-item-title">{{ item.title ?? firstLine(item.body) }}</span>
                 </span>
@@ -105,7 +108,7 @@
                 class="inspector-qna-open"
                 :title="t(k('open'))"
                 data-test="qna-open"
-                @click="openWindow(item.id)"
+                @click="openWindow(item)"
               />
             </div>
           </li>
@@ -132,8 +135,8 @@ import InspectorStatusChip, { type InspectorChipTone } from '../../../../../comp
 import { injectFlowWritable } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import QnaWindows from '@/features/qna/QnaWindows.vue'
-import { qnaAskReady, type QnaAvailability, type QnaItemState, type QnaSide } from '@/features/qna/qnaModel'
-import { useQna } from '@/features/qna/useQna'
+import { qnaAskReady, type QnaAvailability, type QnaItemState, type QnaItemView, type QnaSide } from '@/features/qna/qnaModel'
+import { useCardQna } from '@/features/qna/useQna'
 import { nextQnaWindowPlace, openQnaWindow, qnaWindowKey, type QnaWindow } from '@/features/qna/useQnaWindows'
 
 const props = defineProps<{
@@ -146,8 +149,12 @@ const { t } = useI18n()
 
 const k = (key: string) => `gui.inspector.qna.${key}`
 
+const writable = injectFlowWritable()
+
 const {
   items,
+  documents,
+  windowTarget,
   availability: liveAvailability,
   status,
   errorKey,
@@ -156,7 +163,7 @@ const {
   ask,
   awaiting,
   reload,
-} = useQna(() => props.target, { history: () => props.history === true, writable: injectFlowWritable() })
+} = useCardQna(() => props.target, { history: () => props.history === true, writable })
 
 /**
  * History: only reading is offered. Answering and the AI line close in the model (body context `history`);
@@ -218,10 +225,11 @@ watch(doneOpen, () => {
 const historyWindows = ref<QnaWindow[]>([])
 const historyKey = computed(() => qnaWindowKey(props.target) ?? '')
 
-/** Opens the question's window; a window already open stays where it is. */
-function openWindow(itemId: number) {
+/** Opens the question's window on the question's own document; a window already open stays where it is. */
+async function openWindow({ id: itemId, docId }: QnaItemView) {
   if (!props.history) {
-    openQnaWindow(props.target, itemId)
+    const target = await windowTarget(docId ?? props.target.docId ?? '')
+    if (target) openQnaWindow(target, itemId, writable)
     return
   }
   if (historyWindows.value.some((win) => win.itemId === itemId)) return
@@ -245,6 +253,11 @@ watch(
 
 function sideText(side: QnaSide): string {
   return t(k(side.key), side.params)
+}
+
+/** The message key of the name of the question's document, or null (history shows one document only). */
+function docNameKey(item: QnaItemView): string | null {
+  return documents.value.find((document) => document.docId === item.docId)?.nameKey ?? null
 }
 
 /** The first line of a question without a title. */
@@ -337,6 +350,19 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   overflow: hidden;
   color: #c9d7e5;
   white-space: nowrap;
+}
+
+.inspector-qna-doc {
+  flex: 0 0 auto;
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid #315271;
+  border-radius: 4px;
+  background: #172b42;
+  color: #9fc4e8;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
 }
 
 .inspector-qna-seq {
