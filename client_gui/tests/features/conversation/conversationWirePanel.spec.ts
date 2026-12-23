@@ -98,7 +98,7 @@ describe('isolated server wire through the panel', () => {
     expect(statuses().some((text) => text.includes('/isolated/job') && text.includes('isolated path missing'))).toBe(true)
     expect(statuses().filter((text) => text.includes(String(i18n.global.t('gui.conversation.status.run_no_reply'))))).toHaveLength(1)
     expect(wrapper!.text()).not.toContain('gui.conversation.status.')
-    expect(wrapper!.findAll('[data-test="tl-command"]')).toHaveLength(1)
+    expect(wrapper!.findAll('[data-test="tl-commands"]')).toHaveLength(1)
     expect(wrapper!.find('[data-test="conv-stop"]').exists()).toBe(false)
     const first = statuses()
     wrapper!.unmount()

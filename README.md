@@ -65,7 +65,7 @@ Sign in at `http://localhost:3001/app/login.html`. Vite proxies backend requests
 
 Run `./setup.sh` on Linux for a virtual environment, configuration, client build, systemd service, and admin setup. On Windows, `.\setup.ps1` creates the environment, builds the client, and generates `run.bat`. Both default to SQLite; Linux accepts `DB_TYPE=postgres DB_HOST=... ./setup.sh`, and Windows accepts `.\setup.ps1 -DbType postgres -DbHost ...` with the remaining database credentials.
 
-To update the service file of an existing Linux installation, run `./setup.sh` again, or add `RestartPreventExitStatus=78` under `[Service]` and run `systemctl daemon-reload`.
+To update the service file of an existing Linux installation, run `./setup.sh` again, or add `RestartPreventExitStatus=78` under `[Service]` and run `systemctl daemon-reload`. Running `./setup.sh` again also installs the terminal unit (`flowgate-terminal.service`).
 
 Docker keeps SQLite, document storage, and generated secrets in the `flowgate-data` volume. For a bundled network database:
 
@@ -97,7 +97,7 @@ The two graph endpoints only read stored state within the bound flow. Card worke
 | Area | Implementation |
 | --- | --- |
 | Backend | Python and FastAPI; graph workflow, card lifecycle, conversations, Q&A, and scoped worker APIs |
-| Database | SQLite, MySQL/MariaDB, and PostgreSQL; 190+ ordered migrations per backend |
+| Database | SQLite, MySQL/MariaDB, and PostgreSQL; Alembic revisions on one baseline, applied at server start |
 | Frontend | Vue 3, Pinia, Vue Router, Vue Flow, Vite, and ko/ja/en localization |
 | AI and Git | Configurable CLI/API providers; per-flow source workspaces, diffs, reviews, and conflict resolution |
 | Validation | Backend and frontend regression suites; see [TESTING.md](TESTING.md) |
@@ -111,7 +111,9 @@ FlowGate/
 │   ├── routers/                 # FastAPI wiring and client routes
 │   ├── flowgate/                # all server code by domain: account, ai, app, delivery, flow,
 │   │                            # infra, interaction, shared, workspace
-│   ├── sql/migrations/          # sqlite, mysql, postgres
+│   ├── db_migration/            # prepares the database at server start
+│   ├── sql/migrations/          # alembic: baseline and revisions; sqlite, mysql, postgres: files of
+│   │                            # the previous method
 │   └── tests/
 ├── client_gui/
 │   ├── index.html, login.html  # workspace and sign-in entries

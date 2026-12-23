@@ -8,6 +8,8 @@ BAD_QUERIES = [
     pytest.param({"from_seq": -1}, id="from-seq-negative"),
     pytest.param({"to_seq": "x"}, id="to-seq-text"),
     pytest.param({"unplaced": "maybe"}, id="unplaced-not-bool"),
+    pytest.param({"run_id": ""}, id="run-id-empty"),
+    pytest.param({"run_id": "x" * 192}, id="run-id-too-long"),
 ]
 BAD_ERRORS = [
     pytest.param({"id": "short"}, id="id-short"),
@@ -50,6 +52,74 @@ def test_activity_lists_commands_and_run_changes_and_windows_rows_without_an_anc
     assert body["changes"][0]["files"][0]["path"] == "app.py" and body["changes"][0]["files_changed"] == 1
     assert len(window.json()["commands"]) == 1 and window.json()["from_seq"] == 1 and window.json()["to_seq"] == 5
     assert placed_only.status_code == 200 and placed_only.json()["commands"] == []
+
+
+def test_command_runs_count_every_command_of_a_chat_past_the_row_limit(client, flow, chat, admin_user):
+    other = seed.conversations.create_conversation(flow, admin_user)
+    interaction_chat.command_request(other, admin_user, ai_run_id="aiv2_other", status="succeeded")
+    for status in ("succeeded", "failed", "timed_out", "rejected"):
+        interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_a", status=status)
+    for _ in range(203):
+        interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_b", status="succeeded")
+
+    body = client.get(f"/api/v1/chat-activity/{chat['doc_id']}").json()
+
+    assert len(body["commands"]) == 200 and {row["ai_run_id"] for row in body["commands"]} == {"aiv2_b"}
+    first, second = body["command_runs"]
+    assert (first["run_id"], first["total"]) == ("aiv2_a", 4)
+    assert first["counts"] == {"succeeded": 1, "failed": 1, "timed_out": 1, "rejected": 1}
+    assert (second["run_id"], second["total"], second["counts"]) == ("aiv2_b", 203, {"succeeded": 203})
+    assert first["created_at"] and first["anchor_seq"] is None and first["anchor_state"] == "unresolved"
+
+
+def test_activity_lists_every_open_command_past_the_row_limit_the_oldest_first(client, flow, chat, admin_user):
+    other = seed.conversations.create_conversation(flow, admin_user)
+    interaction_chat.command_request(other, admin_user, ai_run_id="aiv2_other")
+    interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_a", status="failed")
+    waiting = interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_a", args=("first.py",))
+    running = interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_a", status="running")
+    newest = [interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_a", status=status)["request_id"]
+              for status in ["succeeded"] * 199 + ["pending_approval"]]
+    path = f"/api/v1/chat-activity/{chat['doc_id']}"
+
+    body = client.get(path).json()
+    placed_only = client.get(path, params={"from_seq": 1, "unplaced": "false"}).json()
+
+    assert [row["request_id"] for row in body["commands"]] == [waiting["request_id"], running["request_id"], *newest]
+    assert (body["commands"][0]["status"], body["commands"][0]["command"]) == ("pending_approval", "python first.py")
+    assert body["command_runs"][0]["counts"] == {"failed": 1, "pending_approval": 2, "running": 1, "succeeded": 199}
+    assert placed_only["commands"] == []
+
+
+def test_command_runs_carry_the_anchor_and_follow_the_same_window_as_commands(client, chat, admin_user):
+    interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_placed", status="succeeded", run_start_seq=0)
+    interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_unplaced", status="succeeded")
+    path = f"/api/v1/chat-activity/{chat['doc_id']}"
+
+    placed = client.get(path, params={"from_seq": 0, "unplaced": "false"}).json()["command_runs"]
+    later = client.get(path, params={"from_seq": 1, "unplaced": "false"}).json()["command_runs"]
+    both = client.get(path, params={"from_seq": 0}).json()["command_runs"]
+
+    assert [(row["run_id"], row["anchor_seq"], row["anchor_position"], row["anchor_state"]) for row in placed] == [
+        ("aiv2_placed", 0, "after", "run_start")]
+    assert later == []
+    assert {row["run_id"] for row in both} == {"aiv2_placed", "aiv2_unplaced"}
+
+
+def test_activity_of_one_run_lists_only_its_commands_and_none_of_another_chat(client, flow, chat, admin_user):
+    other = seed.conversations.create_conversation(flow, admin_user)
+    interaction_chat.command_request(other, admin_user, ai_run_id="aiv2_other", status="succeeded")
+    mine = [interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_a", status="succeeded")["request_id"]
+            for _ in range(203)]
+    interaction_chat.command_request(chat, admin_user, ai_run_id="aiv2_b", status="succeeded")
+    path = f"/api/v1/chat-activity/{chat['doc_id']}"
+
+    listed = client.get(path, params={"run_id": "aiv2_a"})
+    foreign = client.get(path, params={"run_id": "aiv2_other"})
+
+    assert listed.status_code == 200, listed.text
+    assert [row["request_id"] for row in listed.json()["commands"]] == mine
+    assert foreign.status_code == 200 and foreign.json()["commands"] == []
 
 
 @pytest.mark.parametrize("params", BAD_QUERIES)

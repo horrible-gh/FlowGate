@@ -40,6 +40,7 @@ import type {
   FlowCardCommandsSummary,
   FlowGraphAssignee,
   FlowQuestionState,
+  FlowRaisedQuestion,
 } from './types'
 
 export type Raw = Record<string, any>
@@ -132,11 +133,14 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
     // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
     ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
+    // the questions the card's own AI asked, answered ones too, kept only when sent.
+    ...('raised_questions' in raw ? { raisedQuestions: toRaisedQuestions(raw.raised_questions) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
     ...(requested !== null ? { requestedExecutionCount: requested } : {}),
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
+    ...('judged_approval' in raw ? { judgedApproval: raw.judged_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
     // the report section's policy rejections and "방침 미충족" mark, kept only when sent.
     ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
@@ -638,6 +642,14 @@ export function toReportPolicy(value: unknown): ReportPolicyRecord | null {
   const limit = typeof raw.limit === 'number' && Number.isInteger(raw.limit) ? raw.limit : null
   if (!rejections && !unmet) return null
   return { rejections, reasons, unmet, limit }
+}
+
+/** a node run's `raised_questions` — the questions the card's own AI asked on any document of the Flow; a malformed row is skipped. */
+export function toRaisedQuestions(value: unknown): FlowRaisedQuestion[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is Raw => !!item && typeof item === 'object' && typeof item.item_id === 'number' && typeof item.doc_id === 'string')
+    .map((item) => ({ itemId: item.item_id as number, docId: item.doc_id as string, docType: str(item.doc_type) }))
 }
 
 export function toQuestionState(value: unknown): FlowQuestionState | null {

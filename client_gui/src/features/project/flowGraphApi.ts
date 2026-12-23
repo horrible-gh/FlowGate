@@ -150,6 +150,7 @@ export async function saveFlowGraphDraft(flowId: string, input: FlowGraphDraftIn
         palette_item_id: n.paletteItemId,
         label: n.label,
         assignee: n.assignee ? { kind: n.assignee.kind, user_id: n.assignee.userId, provider_id: n.assignee.providerId } : null,
+        ...(n.discardedFrom ? { discarded_from: n.discardedFrom } : {}),
       })),
       edges: input.edges.map((e) => ({
         edge_id: e.edgeId, client_key: e.clientKey, source: e.source, target: e.target, condition: null,

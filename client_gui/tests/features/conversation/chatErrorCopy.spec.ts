@@ -1,4 +1,6 @@
+import { DOMWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import CommandDetailWindow from '@/features/conversation/CommandDetailWindow.vue'
 import ConversationTimeline from '@/features/conversation/ConversationTimeline.vue'
 import TimelineActivity from '@/features/conversation/TimelineActivity.vue'
 import { buildTimeline, type TimelineItem } from '@/features/conversation/timeline'
@@ -6,6 +8,14 @@ import type { CommandRequestActivity, TimelineActivityEntry } from '@/features/c
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
+
+const COPY = '[data-test="tl-command-copy"]'
+
+async function mountDetail(command: CommandRequestActivity) {
+  await mountApp(CommandDetailWindow, { props: { command, number: 1, errorFirst: true, requestVersion: 1 } })
+  await settle()
+  return new DOMWrapper(document.body)
+}
 
 async function mountActivity(activity: TimelineActivityEntry) {
   const { wrapper } = await mountApp(TimelineActivity, { props: { activity } })
@@ -43,21 +53,26 @@ describe('copy of error lines and failed commands', () => {
     expect(w.get('[data-test="tl-status-copy"]').attributes('data-state')).toBe('failed')
   })
 
-  it('a failed command copies the command, its path, the reason and its output; a succeeded one has no copy', async () => {
+  it('the detail window of a failed command copies the command, its path, the reason and its output', async () => {
     const clipboard = clipboardFake()
     const failed: CommandRequestActivity = { kind: 'command', id: 'c1', createdAt: null, command: 'pytest -q server/tests', cwd: 'server',
       state: 'failed', exitCode: 2, errorCode: null, startedAt: '2026-10-06T08:04:00Z', stderr: 'E   AssertionError: boom', stdout: '1 failed' }
-    const w = await mountActivity(failed)
-    await w.get('[data-test="tl-command-copy"]').trigger('click')
+    const body = await mountDetail(failed)
+    await body.get(COPY).trigger('click')
     await settle()
+    expect(body.get(COPY).attributes('data-state')).toBe('done')
     const text = clipboard.writes[0]
     expect(text).toContain('pytest -q server/tests')
     expect(text).toContain('server')
     expect(text).toContain('2')
     expect(text).toContain('E   AssertionError: boom')
     expect(text).toContain('1 failed')
-    const ok = await mountActivity({ ...failed, id: 'c2', state: 'succeeded', exitCode: 0, stderr: '' })
-    expect(ok.find('[data-test="tl-command-copy"]').exists()).toBe(false)
+  })
+
+  it('the detail window of a succeeded command has no copy', async () => {
+    const body = await mountDetail({ kind: 'command', id: 'c2', createdAt: null, command: 'ls', state: 'succeeded', exitCode: 0, startedAt: '2026-10-06T08:04:00Z' })
+    expect(body.find('[data-test="tl-command-detail"]').exists()).toBe(true)
+    expect(body.find(COPY).exists()).toBe(false)
   })
 
   it('every error line has its own copy', async () => {

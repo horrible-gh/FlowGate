@@ -1,5 +1,5 @@
 // Flow Canvas read / layout save and Flow graph draft / definition types, re-exported by types.ts.
-import type { FlowQuestionState, RoleRunFields } from './runTypes'
+import type { FlowQuestionState, FlowRaisedQuestion, RoleRunFields } from './runTypes'
 
 // ── Flow Canvas ────────────────────────────────────────────
 // The Canvas read / layout save contract of P0008 §2·§3·§4, camelCase. kind / state /
@@ -220,6 +220,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   instructionDocId?: string | null
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
+  /** the server approved the test card itself: every case was judged, only the review verdict was missing. */
+  judgedApproval?: { doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
   /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   reportPolicy?: ReportPolicyRecord | null
@@ -243,6 +245,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
    */
   questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** the questions the card's own AI asked on any document of the Flow, answered ones too; absent when not sent. */
+  raisedQuestions?: readonly FlowRaisedQuestion[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
    * (`node_running`; actually running — an AI execution of it requested / running, or its AI
@@ -426,6 +430,8 @@ export interface FlowGraphDraftNodeInput {
   paletteItemId: string | null
   label: string
   assignee: FlowGraphAssignee | null
+  /** A new card that takes over the discard of the deleted card this key was. */
+  discardedFrom?: string
 }
 
 /** P0008 §5.1 edge; source / target are node keys or client keys of the same request. */

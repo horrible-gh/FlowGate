@@ -67,7 +67,7 @@ describe('timeline', () => {
     expect(session.timeline.value.map((i) => i.key)).toEqual(['turn:1', 'command:k1', 'turn:2', 'change:c1'])
     await session.send('next')
     // The new message goes after the work change: the change flows up, it is not pinned.
-    expect(session.timeline.value.map((i) => i.kind)).toEqual(['message', 'command', 'message', 'change', 'message'])
+    expect(session.timeline.value.map((i) => i.kind)).toEqual(['message', 'commands', 'message', 'change', 'message'])
   })
 
   it('shows an activity pushed into the session as the last timeline entry', async () => {

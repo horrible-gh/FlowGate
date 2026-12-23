@@ -44,7 +44,6 @@ services:
       # DB selection — default sqlite3 (no external server). For a bundled DB,
       # set DB_TYPE=postgres or mysql and start with the matching --profile.
       DB_TYPE: ${DB_TYPE:-sqlite3}
-      DB_BACKEND: ${DB_BACKEND:-}
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-}
       DB_USER: ${DB_USER:-flowgate}

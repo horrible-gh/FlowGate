@@ -1,23 +1,23 @@
-import startup_env as _startup_env
+import os as _os
+from db_migration import target as db_target
 
+_SERVER_DIR = _os.path.dirname(_os.path.abspath(__file__))
 # Before Settings() below reads the environment: a launcher that does not go through stg.py
 # (the container's uvicorn command, dev scripts) still gets the values saved on the
 # System > Server start settings screen. No-op when stg.py already applied them.
-_startup_env.apply()
+db_target.apply_start_settings(_SERVER_DIR)
 
+import logging
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator, model_validator
 from typing import Optional
 from enum import Enum
-from sqloader.init import database_init
-from sqloader.migrator import DatabaseMigrator
-from migration_rename_repair import reconcile_renamed_migrations
-from auth2fa import TwoFactorAuth, Auth2FAAdapter
+from auth2fa import TwoFactorAuth
 import os
 import re
 import LogAssist.log as logger
+import db_bootstrap
 from util import jsonutil as json
-import os as _os
 # Load logger.json relative to this file so tests running from other CWDs succeed
 _LOGGER_JSON_PATH = _os.path.join(_os.path.dirname(__file__), "logger.json")
 logger_config = json.json_read(_LOGGER_JSON_PATH)
@@ -27,8 +27,7 @@ if _log_dir:
     _os.makedirs(_log_dir, exist_ok=True)
 logger.logger_init(logger_config)
 
-SERVICE_SQLOADER = "sql/queries"
-MIGRATION_PATHS = "sql/migrations"
+_migration_log = logging.getLogger("db_migration")
 
 class DBType(str, Enum):
     MYSQL = "mysql"
@@ -37,17 +36,12 @@ class DBType(str, Enum):
     POSTGRES = "postgres"
     LOCAL = "local"
 
-class DBBackend(str, Enum):
-    SQLOADER = "sqloader"
-    SQLALCHEMY = "sqlalchemy"
-
 class Settings(BaseSettings):
     ALLOWED_ORIGIN: str
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     CONTEXT: str
     DB_TYPE: DBType
-    DB_BACKEND: DBBackend = DBBackend.SQLOADER
     DB_HOST: str = ""
     DB_PORT: int = 0
     DB_USER: str = ""
@@ -131,10 +125,11 @@ class Settings(BaseSettings):
     # Plain str: the app does not use it, so no value may block boot.
     INSTALL_LOCK: str = ""
 
-    # run schema migrations + backfill scan at every
-    # boot. Set false on remote-DB deployments where boot latency matters and
-    # migrations are applied at deploy time instead.
+    # At every boot: apply the revisions the database lacks. When false, nothing is applied
+    # and the boot stops unless the database is up to date.
     AUTO_MIGRATION: bool = True
+    # The one version unknown to this code that the server may start with, without applying anything.
+    DB_ALLOWED_NEWER_REVISION: str = ""
 
     # Canonical origin for EXTERNAL CLI providers, not the browser/operator URL.
     # Origin only (scheme://host[:port]); conversation/help/document/inbox paths
@@ -164,7 +159,7 @@ class Settings(BaseSettings):
         return v
 
     @field_validator(
-        "DB_BACKEND",
+        "DB_PORT",
         "DB_MAX_PARALLEL_QUERIES",
         "DB_POOL_MIN",
         "DB_POOL_MAX",
@@ -188,10 +183,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_pool_sizing(self):
-        # sqloader raises ValueError for pool_max < max_parallel_queries, but only
-        # at DatabaseSetting._init_db() time and only for postgres. Reject it here
-        # instead: the message names the two .env keys the operator actually set,
-        # and the check applies whatever the backend is.
+        # Rejected here whatever the engine is: the message names the two .env keys
+        # the operator actually set.
         if self.DB_POOL_MAX < self.DB_MAX_PARALLEL_QUERIES:
             raise ValueError(
                 f"DB_POOL_MAX ({self.DB_POOL_MAX}) must be >= "
@@ -209,12 +202,15 @@ class Settings(BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def _ignore_retired_terminal_env(cls, values):
-        # A leftover TERMINAL_ENABLED in .env must not block boot.
+        # A leftover TERMINAL_ENABLED or DB_BACKEND in .env must not block boot.
         if isinstance(values, dict):
-            values = {k: v for k, v in values.items() if k.lower() != "terminal_enabled"}
+            retired = {k.lower(): v for k, v in values.items() if k.lower() in ("terminal_enabled", "db_backend")}
+            values = {k: v for k, v in values.items() if k.lower() not in retired}
+            if str(retired.get("db_backend") or "").strip().lower() == "sqloader":
+                logger.warning("DB_BACKEND=sqloader is ignored: the setting is gone and every query runs on SQLAlchemy")
         return values
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=_os.path.join(_SERVER_DIR, ".env"), env_file_encoding="utf-8")
 
 settings = Settings()
 
@@ -238,32 +234,6 @@ for _env_key in (
         os.environ[_env_key] = _env_val
 
 
-def _pool_settings(pooled: bool) -> dict:
-    """Connection-pool keys handed to sqloader's database_init (0288 recommendation  2).
-
-    ``pooled=False`` (MySQL) emits only the two keys sqloader reads for that
-    backend; sending the postgres-only keys there would be dead config.
-
-    Keys unknown to an older installed sqloader are simply ignored by
-    database_init (it reads the dict with .get), so this stays safe to run
-    against a version predating the configurable pool — it just has no effect
-    until sqloader>=0.2.16 is installed.
-    """
-    common = {
-        "max_parallel_queries": settings.DB_MAX_PARALLEL_QUERIES,
-        "acquire_timeout": settings.DB_ACQUIRE_TIMEOUT,
-    }
-    if not pooled:
-        return common
-    return {
-        **common,
-        "pool_min": settings.DB_POOL_MIN,
-        "pool_max": settings.DB_POOL_MAX,
-        "max_lifetime": settings.DB_POOL_MAX_LIFETIME,
-        "max_idle": settings.DB_POOL_MAX_IDLE,
-    }
-
-
 # 🔹 DB settings class (singleton pattern)
 class DatabaseSetting:
     _instance = None
@@ -277,10 +247,12 @@ class DatabaseSetting:
     def _init_db(self):
         """Initialize DB."""
         self.db_instance = None
-        self.sqloader = None
-        self.migrator = None
         self.tfa = None
-        self.config = {}
+        # db_migration logs under its own name, and LogAssist gives its handlers to its own logger only.
+        for handler in logger.logger.handlers:
+            _migration_log.addHandler(handler)
+        _migration_log.setLevel(logging.INFO)
+        self.target = self._confirm_target()
 
         # this used to dump the whole Settings
         # object (str(settings)), which put SECRET_KEY, DB_PASSWORD and the
@@ -291,7 +263,6 @@ class DatabaseSetting:
             "settings",
             {
                 "DB_TYPE": settings.DB_TYPE.value,
-                "DB_BACKEND": settings.DB_BACKEND.value,
                 "DB_HOST": settings.DB_HOST,
                 "DB_PORT": settings.DB_PORT,
                 "DB_DATABASE": settings.DB_DATABASE,
@@ -301,155 +272,99 @@ class DatabaseSetting:
                 "DB_POOL_MAX": settings.DB_POOL_MAX,
                 "DB_MAX_PARALLEL_QUERIES": settings.DB_MAX_PARALLEL_QUERIES,
                 "AUTO_MIGRATION": settings.AUTO_MIGRATION,
+                "DB_ALLOWED_NEWER_REVISION": settings.DB_ALLOWED_NEWER_REVISION,
             },
         )
 
+        try:
+            from db_migration.errors import MigrationError
+            from db_migration.lock import migration_lock
 
-        if settings.DB_TYPE.value == DBType.MYSQL:
-            self.config = {
-                "type": settings.DB_TYPE.value,
-                # Shared query files (sql/queries) are authored with SQLite-style
-                # "?" placeholders. Declaring "?" here lets SQLoader translate them
-                # to the DB-native placeholder (%s for MySQL/PostgreSQL) at load
-                # time. No-op for SQLite (native placeholder is also "?").
-                "placeholder": "?",
-                f"{settings.DB_TYPE.value}": {
-                    "host": settings.DB_HOST,
-                    "port": settings.DB_PORT,
-                    "user": settings.DB_USER,
-                    "password": settings.DB_PASSWORD,
-                    "database": settings.DB_DATABASE,
-                    "schema": settings.DB_SCHEMA,
-                    "log": settings.DB_LOG,
-                    # MySqlWrapper opens a connection per
-                    # transaction rather than pooling, so only the two
-                    # concurrency knobs sqloader accepts here apply.
-                    **_pool_settings(pooled=False),
-                },
-                "service": {
-                    "sqloder": SERVICE_SQLOADER
-                },
-                "migration": {
-                    "auto_migration": settings.AUTO_MIGRATION,
-                    "migration_path": MIGRATION_PATHS + "/mysql"
-                },
-            }
-        elif settings.DB_TYPE.value in (DBType.SQLITE, DBType.SQLITE3, DBType.LOCAL):
-            self.config = {
-                "type": settings.DB_TYPE.value,
-                # No-op for SQLite (native placeholder is "?"); declared for
-                # parity with the MySQL/PostgreSQL branches. See note above.
-                "placeholder": "?",
-                f"{settings.DB_TYPE.value}": {
-                    "db_name": settings.DB_PATH,
-                    # this was hardcoded True, so DB_LOG had no
-                    # effect on the DEFAULT engine — full SQL logging could not be
-                    # turned off without editing the source. The mysql/postgres
-                    # branches already honour settings.DB_LOG; match them.
-                    "log": settings.DB_LOG,
-                },
-                "service": {
-                    "sqloder": SERVICE_SQLOADER
-                },
-                "migration": {
-                    "auto_migration": settings.AUTO_MIGRATION,
-                    "migration_path": MIGRATION_PATHS + "/sqlite"
-                },
-            }
-        elif settings.DB_TYPE.value in (DBType.POSTGRES,):
-            if settings.DB_PORT == 0:
-                settings.DB_PORT = None
-            self.config = {
-                "type": settings.DB_TYPE.value,
-                # Translate SQLite-style "?" placeholders in shared query files
-                # to the DB-native "%s" at load time. See note in the MySQL branch.
-                "placeholder": "?",
-                f"{settings.DB_TYPE.value}": {
-                    "host": settings.DB_HOST,
-                    "port": settings.DB_PORT,
-                    "user": settings.DB_USER,
-                    "password": settings.DB_PASSWORD,
-                    "database": settings.DB_DATABASE,
-                    "schema": settings.DB_SCHEMA,
-                    "log": settings.DB_LOG,
-                    # without these the pool stayed
-                    # at sqloader's 5/1/5 defaults regardless of .env — the
-                    # 40-thread-vs-5-slot mismatch behind the regression's exhaustion.
-                    **_pool_settings(pooled=True),
-                },
-                "service": {
-                    "sqloder": SERVICE_SQLOADER
-                },
-                "migration": {
-                    "auto_migration": settings.AUTO_MIGRATION,
-                    "migration_path": MIGRATION_PATHS + "/postgres"
-                },
-            }
-        else:
-            # falling through left self.config == {} and handed
-            # database_init({}) an empty dict, whose failure names neither the
-            # setting nor the value that caused it. The DBType enum already
-            # rejects unknown values at Settings() time, so this fires only when
-            # a member is added to the enum without a branch here — say so.
-            raise ValueError(
-                f"DB_TYPE='{settings.DB_TYPE.value}' has no configuration branch "
-                f"in DatabaseSetting._init_db (supported: "
-                f"{', '.join(t.value for t in DBType)})."
-            )
+            with migration_lock(self.target):
+                self._prepare_structure()
+                self.instance_init()
+        except ImportError as error:
+            # Left as an ImportError, a caller that guards its import of this module would go on without a database.
+            _stop([f"The database cannot be prepared: {error}", _INSTALL_PACKAGES], db_target.EXIT_WRONG_TARGET)
+        except (MigrationError, db_target.BootstrapDBError, OSError) as error:
+            exit_code = getattr(error, "exit_code", db_target.EXIT_WRONG_TARGET)
+            _stop([str(error), _next_try(exit_code)], exit_code)
 
-        self.instance_init()
+    def _confirm_target(self):
+        """The database this start uses, checked before anything is written to it.
 
+        Every later step reads the DB_* settings, so they take the resolved values here.
+        """
+        try:
+            values = db_target.read_settings(_SERVER_DIR)
+            target = seen = db_target.resolve(values, _SERVER_DIR)
+            db_target.check_start_folder(values, target)
+            if target.kind == db_target.POSTGRES:
+                conn, seen = db_bootstrap.open_target(target)
+                conn.close()
+        except db_target.WrongTargetError as error:   # its message says what to change
+            _stop([str(error)], db_target.EXIT_WRONG_TARGET)
+        except db_target.BootstrapDBError as error:
+            if isinstance(error.__cause__, ImportError):
+                _stop([str(error), _INSTALL_PACKAGES], db_target.EXIT_WRONG_TARGET)
+            _stop([str(error), _CHECK_SETTINGS, _next_try(1)], 1)
+        if db_target.resolve_kind(settings.DB_TYPE.value) != target.kind:
+            settings.DB_TYPE = DBType(target.kind)
+        for name in ("path", "host", "port", "user", "password", "database", "schema"):
+            setattr(settings, f"DB_{name.upper()}", getattr(target, name))
+        logger.info(f"DB target: {seen.describe()}")
+        return seen
+
+    def _prepare_structure(self):
+        """Bring the database to the version of the code, or stop the start. The caller holds the migration lock."""
+        from db_migration.legacy import examine, hand_over
+        from db_migration.runner import apply_revisions
+        from db_migration.state import State, Step
+
+        while True:
+            found = examine(self.target, allowed_newer=settings.DB_ALLOWED_NEWER_REVISION)
+            judgement = found.judgement
+            _migration_log.info("database state: %s (version %s, newest %s)", judgement.state.value,
+                                judgement.version or "none", judgement.head)
+            for warning in found.warnings:
+                _migration_log.warning(warning)
+            step = judgement.next_step(settings.AUTO_MIGRATION)
+            if step is Step.HAND_OVER:
+                hand_over(judgement)
+            elif step is Step.APPLY:
+                apply_revisions(judgement)
+            elif step is Step.START:
+                if judgement.state is State.NEWER:
+                    _migration_log.warning("DB_ALLOWED_NEWER_REVISION names version %s: starting without applying "
+                                           "anything", judgement.version)
+                return
+            else:
+                _stop(_why_stopped(judgement), judgement.exit_code)
 
     def instance_init(self):
-        """Initialize DB instance."""
-        logger.debug("config", self.config)
+        """Open the engine, repair the data and set up 2FA on it. The caller holds the migration lock."""
+        from flowgate.infra.db import sqlalchemy_db
+        from flowgate.infra.db.auth2fa_adapter import Auth2faAdapter
 
-        # sqloader's migrator keys the `migrations` table on the FILE
-        # NAME, so the duplicate-number cleanup (031a / 042a / ... / 076b) looks
-        # like fourteen brand-new migrations to any DB that already applied them under
-        # the old names — and re-running an ALTER TABLE ADD COLUMN aborts the boot.
-        # Carry the bookkeeping rows over first. No-op on a fresh DB, and on a DB
-        # that has already been carried over. Must precede database_init(), which
-        # is what constructs (and runs) the migrator.
         try:
-            from flowgate.infra.db.migration_renames import apply_migration_renames
-
-            carried = apply_migration_renames(
+            self.db_instance = sqlalchemy_db.open_database(
                 settings.DB_TYPE.value,
-                sqlite_path=settings.DB_PATH,
+                path=settings.DB_PATH,
                 host=settings.DB_HOST,
                 port=settings.DB_PORT,
                 user=settings.DB_USER,
                 password=settings.DB_PASSWORD,
                 database=settings.DB_DATABASE,
-                schema=settings.DB_SCHEMA,
+                log_statements=settings.DB_LOG,
+                max_parallel_queries=settings.DB_MAX_PARALLEL_QUERIES,
+                acquire_timeout=settings.DB_ACQUIRE_TIMEOUT,
+                pool_min=settings.DB_POOL_MIN,
+                pool_max=settings.DB_POOL_MAX,
+                max_lifetime=settings.DB_POOL_MAX_LIFETIME,
+                max_idle=settings.DB_POOL_MAX_IDLE,
             )
-            if carried:
-                logger.debug(f"✅ migration bookkeeping: {carried} renamed file(s) carried over")
-        except Exception as e:
-            # Never block the boot here: the migrator that follows reports the
-            # real consequence (a failed re-apply) with the file name attached.
-            import traceback
-            logger.error(f"⚠️ migration filename carry-over skipped: {e}")
-            logger.error(traceback.format_exc())
-
-        try:
-            # sqloader applies pending migrations inside
-            # database_init(), which leaves no seam to fix the migrations table
-            # before files run. Take the connection config without the migration
-            # block, then drive the migrator here — repair renamed filenames
-            # first, apply only what is genuinely pending second.
-            boot_config = {k: v for k, v in self.config.items() if k != "migration"}
-            self.db_instance, self.sqloader, _ = database_init(boot_config)
-            from flowgate.infra.db.resilience import install_checkout_validation
-            install_checkout_validation(self.db_instance)
-            self.run_migrations(self.config.get("migration") or {})
-            logger.debug(f"✅ DB initialized - type: {type(self.db_instance).__name__}, db_type: {getattr(self.db_instance, 'db_type', 'N/A')}")
-        except Exception as e:
-            import traceback
-            logger.error(f"❌ database_init failed: {e}")
-            logger.error(traceback.format_exc())
-            raise
+        except SystemExit as stopped:
+            _stop([str(stopped), _CHECK_SETTINGS, _next_try(1)], 1)
 
         # dialect-agnostic data backfills that replace SQLite-only JSON DML
         # migrations (see db/backfills/). Idempotent — safe to run on every boot —
@@ -495,95 +410,57 @@ class DatabaseSetting:
             logger.error(f"⚠️ card run time backfill skipped: {e}")
             logger.error(traceback.format_exc())
 
-        # Initialize 2FA (using SQLStorage + Auth2FAAdapter)
+        # Initialize 2FA (using SQLStorage + Auth2faAdapter)
         try:
-            adapter = Auth2FAAdapter(self.db_instance)
-            self.tfa = TwoFactorAuth(issuer="ChipSama", sq=adapter)
-            logger.debug("✅ 2FA initialized with SQLStorage via Auth2FAAdapter")
+            self.tfa = TwoFactorAuth(issuer="ChipSama", sq=Auth2faAdapter(self.db_instance))
+            logger.debug("✅ 2FA initialized with SQLStorage via Auth2faAdapter")
         except Exception as e:
             import traceback
-            logger.error(f"❌ 2FA initialization failed: {e}")
             logger.error(traceback.format_exc())
-            raise
-
-        if settings.DB_BACKEND is DBBackend.SQLALCHEMY:
-            self._switch_to_sqlalchemy()
-
-    def _switch_to_sqlalchemy(self):
-        """Run every query from here on through SQLAlchemy. Never falls back to sqloader."""
-        try:
-            from flowgate.infra.db import resilience, sqlalchemy_db
-        except ImportError as error:
-            # Left as an ImportError, a caller that guards its import of this module would go on without a database.
-            message = (f"DB_BACKEND=sqlalchemy could not start: {error}. "
-                       "Remove the DB_BACKEND line to start with sqloader again.")
-            logger.error(message)
-            raise SystemExit(message) from None
-
-        def prepare():
-            return sqlalchemy_db.create_database(
-                settings.DB_TYPE.value,
-                path=settings.DB_PATH,
-                host=settings.DB_HOST,
-                port=settings.DB_PORT,
-                user=settings.DB_USER,
-                password=settings.DB_PASSWORD,
-                database=settings.DB_DATABASE,
-                log_statements=settings.DB_LOG,
-                **_pool_settings(pooled=True),
-            )
-
-        try:
-            self.db_instance = sqlalchemy_db.switch_database(self.db_instance, resilience.close_confirmed, prepare)
-        except SystemExit as stopped:
-            logger.error(str(stopped))
-            raise
-        # Without a loader the store reads the query files itself.
-        self.sqloader = None
-        # The connections of the auth2fa object (self.tfa) and of the migrator are closed from here on.
-        logger.debug("✅ DB queries run on SQLAlchemy")
-
-    def run_migrations(self, migration_config):
-        """Apply pending migrations, after repairing renamed-file bookkeeping.
-
-        Mirrors the migration block sqloader.init.database_init would have run —
-        same console lines, same exit status on failure — with one step inserted
-        ahead of it: sqloader recognises an applied migration only by its exact
-        filename, so a file that was applied under an older name looks pending
-        and gets executed a second time. See migration_rename_repair for what
-        that did to the dev deployment.
-        """
-        migration_path = (migration_config or {}).get("migration_path")
-        if not migration_path:
-            return
-
-        print(migration_config)
-        print("Starting Database Migrator")
-        try:
-            # auto_run=False: this creates the migrations table (and nothing
-            # else), which the repair below needs to read and write.
-            self.migrator = DatabaseMigrator(self.db_instance, migration_path, False)
-            for applied_as, filename in reconcile_renamed_migrations(
-                self.db_instance, migration_path
-            ):
-                message = (
-                    f"Migration {filename} already applied as {applied_as}; "
-                    f"recorded under its current name instead of re-applying it."
-                )
-                print(message)
-                logger.warning(message)
-            if migration_config.get("auto_migration", False):
-                self.migrator.apply_migrations()
-            print("Database Migration Successfully")
-        except Exception as e:
-            print(f"Database Migration Failed.{e}")
-            raise SystemExit(1)
+            _stop([f"2FA initialization failed: {e}", _FIX_AND_RESTART], 1)
 
     def get_db_instance(self):
         return self.db_instance
 
-    def get_sqloader_instance(self):
-        return self.sqloader
+
+# The full list is one command away.
+_SHOWN_DIFFERENCES = 50
+_INSTALL_PACKAGES = "Run: pip install -r server/requirements.txt"
+_CHECK_SETTINGS = "Check the DB_* settings."
+_FIX_AND_RESTART = "Fix the cause, then start the server again."
+
+
+def _stop(lines, exit_code: int):
+    _migration_log.error("\n".join(["The server does not start.", *lines]))
+    raise SystemExit(exit_code)
+
+
+def _next_try(exit_code: int) -> str:
+    return _FIX_AND_RESTART if exit_code == db_target.EXIT_WRONG_TARGET \
+        else "Start the server again when the database can be used."
+
+
+def _why_stopped(judgement) -> list:
+    """Why this database stops the start, and what a person can do about it."""
+    from db_migration.legacy import explain
+    from db_migration.state import State, Step
+
+    lines = explain(judgement)
+    hidden = len(judgement.differences) - _SHOWN_DIFFERENCES
+    if hidden > 0:   # the first line is their count
+        lines[1 + _SHOWN_DIFFERENCES:1 + len(judgement.differences)] = [
+            f"  ... and {hidden} more. All of them: python db_migrate.py check"]
+    if judgement.next_step(True) is not Step.STOP:
+        lines.append("AUTO_MIGRATION=false applies nothing. Run: python db_migrate.py upgrade")
+    elif judgement.state is State.NEWER:
+        lines.append(f"Start the code that has version {judgement.version}, or set DB_ALLOWED_NEWER_REVISION="
+                     f"{judgement.version} when the release notes allow it.")
+    elif judgement.state in (State.SEVERAL_VERSIONS, State.UNKNOWN):
+        lines.append("Check the DB_* settings, or restore a backup. The database was not changed.")
+    elif judgement.state is State.UNREADABLE:
+        lines.append(_next_try(judgement.exit_code))
+    return [f"{judgement.target.describe()}: {judgement.state.value}", *lines]
+
 
 # 🔹 Create singleton instance
 import os
@@ -628,20 +505,15 @@ if os.getenv("TESTING", "0") != "1":
     db = DatabaseSetting()
     # Maintain backward import compatibility
     tfa = db.tfa
-    # After the migrator has created/updated the DB file.
+    # After the start has created/updated the DB file.
     _enable_sqlite_wal()
 else:
     class _DummyDB:
         def __init__(self):
             self.db_instance = None
-            self.sqloader = None
-            self.migrator = None
             self.tfa = None
 
         def get_db_instance(self):
-            return None
-
-        def get_sqloader_instance(self):
             return None
 
     db = _DummyDB()
@@ -650,6 +522,3 @@ else:
 # 🔹 Functions used as dependency injections in FastAPI
 def get_db_instance():
     return db.get_db_instance()
-
-def get_sqloader_instance():
-    return db.get_sqloader_instance()

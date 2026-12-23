@@ -11,7 +11,7 @@ test file. `tests/conftest.py` registers `testkit` by its location; no test fold
     python tools/test_run.py --all --shard=1/4                  # the first of four parts of --all
     python tools/test_run.py <any of these> --db=postgres|mysql  # the same files on that database
 
-`FLOWGATE_TEST_DB_BACKEND=sqloader|sqlalchemy` (or `--db-backend=...`) runs the `store` queries on that backend of the product (empty: `testkit.db.SqliteBackend` on SQLite, `sqloader` on a server database). With no choice made, the `infra/db` tests of a SQLite run take each of them in turn.
+`FLOWGATE_TEST_DB_BACKEND=sqlalchemy` (or `--db-backend=sqlalchemy`) runs the `store` queries on the product's backend (empty: `testkit.db.SqliteBackend` on SQLite, the product's on a server database). With no choice made, the `infra/db` tests of a SQLite run take both in turn.
 
 Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files). Run tests through this tool: it puts the server root on the import path (plain `pytest` does not).
 
@@ -19,10 +19,10 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 
 | Fixture | Scope | What it gives |
 | --- | --- | --- |
-| `store` | test | Real `FlowGateStore` on this test's copy of the migrated database; `get_store()` returns it |
+| `store` | test | Real `FlowGateStore` on this test's copy of the installed database; `get_store()` returns it |
 | `db_path` | test | Path of that copy (SQLite runs only; the test is skipped under `--db=postgres\|mysql`) |
 | `store_on` | test | Factory for tests that compare backends: `with store_on("sqlalchemy") as store` is a new copy on that backend with its own storage folder |
-| `sqlite_template` / `server_database` | session | The migrated original: SQLite file / scratch database on the `--db` server |
+| `sqlite_template` / `server_database` | session | The installed original: SQLite file / scratch database on the `--db` server |
 | `app` | session | The assembled app (`routers.main.app`) |
 | `api_client` | test | Factory: `api_client()` anonymous, `api_client(user)` signed in, `api_client(token=raw)` worker token |
 | `admin_user` / `client` | test | A system admin / an `ApiClient` signed in as that admin |
@@ -66,7 +66,8 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 - `testkit.fakes.ai_provider_probe`: `unreadable_own_rows` fixture, reading a user's own AI row raises (`.reads` lists the asked ids); `testkit.seed.ai_provider_probe.clear_own_target_agent(user, provider_id)` drops the target Agent of a user's saved remote row.
 - `testkit.fakes.account_settings`: `unreadable_designer_view` fixture, reading a user's Designer view row raises; `testkit.seed.account_settings.store_right_tabs(user, order=, floating=)` writes the right-hand tab values of that row as given, valid or not.
 - `testkit.seed.flow_workflow_ownership`: `own_branch(flow, branch)` records a ledger branch for a Flow, `set_project_base_branch(project, branch)` / `disable_git(project)` change the stored Git config (work base ownership tests).
-- `testkit.seed.infra_db_items`: a small table and plain statements on it for the `infra/db` tests (`add`, `add_isolated`, `add_counted`, `names`, `plain_savepoint`, `elsewhere(call)` on another connection); the `items` fixture of that folder creates it. `testkit.fakes.infra_db`: `record_transactions(store)` lists the statements each transaction sends, `affected_with(result, cursor_rowcount)` is the store's row count for a scripted driver answer, `overtake(store, table, rival)` lets another connection write first, `refuse_in_driver(store, statement, *args)` raises the driver's own error, `no_free_slot(store)` takes every query slot of the SQLAlchemy backend, `OldDatabase` / `NewDatabase` script the close and the connection of a backend change. `testkit.seed.infra_db_mysql.scratch_rows()` is one table of its own on a MySQL server.
+- `testkit.seed.infra_db_items`: a small table and plain statements on it for the `infra/db` tests (`add`, `add_isolated`, `add_counted`, `names`, `plain_savepoint`, `elsewhere(call)` on another connection); the `items` fixture of that folder creates it. `testkit.fakes.infra_db`: `record_transactions(store)` lists the statements each transaction sends, `affected_with(result, cursor_rowcount)` is the store's row count for a scripted driver answer, `overtake(store, table, rival)` lets another connection write first, `refuse_in_driver(store, statement, *args)` raises the driver's own error, `no_free_slot(store)` takes every query slot of the SQLAlchemy backend. `testkit.seed.infra_db_mysql.scratch_rows()` is one table of its own on a MySQL server.
+- `testkit.seed.migrations`: `open_scratch(kind, folder)` gives an empty database of its own; `.install()` makes it a new installation, `.apply_old_files(folder=None)` a database of the previous method (SQLite and PostgreSQL), also one that has only the files of a folder and takes the rest later; `.take_over()` then brings that database to the newest version, as the first start with revisions does.
 - `testkit.wait.until(predicate, timeout=5)` / `wait.never(predicate, duration=0.2)` instead of sleeping;
   `testkit.git.run(args, cwd)` runs git, returns stdout and fails on a non-zero exit.
 - `testkit.plugin.limits.session_prep()` keeps once-per-session preparation out of the file time; `testkit.ports.connect()`

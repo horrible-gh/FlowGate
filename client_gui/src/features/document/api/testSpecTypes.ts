@@ -79,10 +79,14 @@ export interface TestScenarioRow {
   readonly resultBy: TestCaseResultBy | null
   readonly resultAt: string | null
   readonly skipReason: string | null
+  /** Why a person or an AI recorded it as broken; null for a server's reason code. */
+  readonly brokenReason?: string | null
   /** 실시: read from the recorded result and its skip reason (the server's rule) unless the case reviews say it. */
   readonly execution?: TestCaseExecution
   /** 결과: the review's judgement (case reviews); not run without one. */
   readonly reviewResult?: TestCaseReviewResult
+  /** A pass reached by fixing the source after a fail: counted apart from the other passes, `reviewResult` is still `pass`. */
+  readonly passedAfterFix?: boolean
   readonly reviewNote?: string | null
   readonly reviewedBy?: string | null
   readonly reviewedAt?: string | null

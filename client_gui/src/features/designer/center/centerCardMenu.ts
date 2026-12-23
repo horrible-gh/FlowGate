@@ -28,6 +28,7 @@ import type { FlowGraphSource } from './graph/flowGraphSource'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
 import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
+import { joinAmbiguous, shownLinks } from './edit/cardRemoval'
 import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
 //
@@ -309,6 +310,7 @@ export function createCenterCards(deps: CenterCardDeps) {
       deletable: graph.draft?.editable === true && node.structureEditable === true && !!node.definition
         && !runMarks(flowId).protectedNodeIds.has(nodeId),
       deleteLock: discardDeleteLock(runMarks(flowId).lock, graph, run, gateSource),
+      linksAmbiguous: joinAmbiguous(shownLinks(graph), nodeId),
     })
   }
 

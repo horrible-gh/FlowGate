@@ -74,6 +74,7 @@ from flowgate.interaction.chat.runtime.evidence_delete_routes import router as _
 from flowgate.account.settings.ui.routes import router as _ui_settings_router
 # the signed-in account's chat quick messages (/me/quick-messages), shared by every project.
 from flowgate.account.settings.quick_messages.routes import router as _quick_messages_router
+from flowgate.workspace.tools.routes import router as _tools_router
 from flowgate.workspace.voice.routes import router as _voice_router
 from flowgate.workspace.voice.stream_routes import router as _voice_stream_router
 # the Designer terminal: admin-only shell on the server PC.
@@ -156,6 +157,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_chat_command_router, prefix=f"{CONTEXT}/api/v1", tags=["ChatCommands"])
     app.include_router(_ui_settings_router, prefix=f"{CONTEXT}/api/v1", tags=["UiSettings"])
     app.include_router(_quick_messages_router, prefix=f"{CONTEXT}/api/v1", tags=["QuickMessages"])
+    app.include_router(_tools_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_voice_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_voice_stream_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_terminal_router, prefix=f"{CONTEXT}", tags=["Terminal"])

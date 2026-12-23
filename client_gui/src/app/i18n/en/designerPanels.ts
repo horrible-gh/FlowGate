@@ -380,6 +380,7 @@ export default {
       graph_node_key_reused: 'Reused card keys prevent adoption.',
       graph_anchor_closed: 'A new card cannot follow a card whose next card has already started, so the definition cannot be confirmed.',
       graph_join_card_required: 'Arrows from several lines can only go into a join card. Add a join card.',
+      graph_discarded_card_link: 'An arrow cannot be drawn to or from a discarded card. Remove the new arrow or undo the discard.',
       blocked_reason_active_attempts: 'There are open cards, cards in review, or active card attempts.',
       blocked_reason_gate_rejected: 'A confirmation card is rejected.',
       blocked_reason_gate_recovery_reset_required: 'A confirmation card has a pending round split after recovery.',

@@ -36,12 +36,12 @@ def test_database_that_stopped_at_113_recovers_through_046a_and_189(postgres_onl
     everything_but_046a = pg_seed.folder_without(tmp_path, "without-046a", before="999",
                                                  skip=pg_seed.REALIGN_FILE)
     with migration_seed.open_scratch("postgres", tmp_path) as scratch:
-        scratch.migrate(before_113)
+        scratch.apply_old_files(before_113)
         assert not ({"CH", "WP"} & pg_seed.system_type_codes(scratch))
         with pytest.raises(Exception, match="duplicate key"):
-            scratch.migrate(everything_but_046a)
+            scratch.apply_old_files(everything_but_046a)
 
-        scratch.migrate()
+        scratch.apply_old_files()
 
         assert LATER_SEEDS <= pg_seed.system_type_codes(scratch)
         assert scratch.document_types_next_id() > pg_seed.max_type_id(scratch)

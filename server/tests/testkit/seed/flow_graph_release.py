@@ -55,6 +55,11 @@ def started(run_id: str, node_key: str, status: str = "open") -> str:
     return attempt_id
 
 
+def held(run_id: str, status: str) -> None:
+    """The run in ``status`` (running / paused) with nothing else changed."""
+    _store()._execute("UPDATE graph_runs SET status = ?, idle_reason = NULL WHERE run_id = ?", [status, run_id])
+
+
 def merging(attempt_id: str) -> None:
     """The attempt's result is being merged (``integration_status`` integrating)."""
     _store()._execute("UPDATE graph_node_attempts SET integration_status = 'integrating' WHERE attempt_id = ?",

@@ -12,6 +12,21 @@ from typing import Optional
 logger = logging.getLogger("flowgate.ai.prompt.mention.service")
 
 
+def rejection_rules():
+    """The pipeline's rejection history rules: the one place the mention modules take them from."""
+    from flowgate.flow.workflow.pipeline import rejection_history
+
+    return rejection_history
+
+
+def review_printed(item: dict, printed_review_id) -> bool:
+    """Whether the review a mention prints (``printed_review_id``) already says what ``item`` was rejected for.
+    A reason a person corrected is their own text, so no review stands for it."""
+    rules = rejection_rules()
+    key = rules.rejection_review_key(item.get("review_id"))
+    return bool(key) and key == rules.rejection_review_key(printed_review_id) and not item.get("corrections")
+
+
 # ── Review prompt builder ───────────────────────────────────────────────────────
 
 def identifiable_review_row_id(value) -> Optional[object]:
@@ -25,9 +40,7 @@ def identifiable_review_row_id(value) -> Optional[object]:
     caller. The value itself is returned unchanged — an int stays an int in the JSON
     example the worker copies back.
     """
-    from flowgate.flow.workflow.pipeline.service import is_review_row_id
-
-    if not is_review_row_id(value):
+    if not rejection_rules().is_review_row_id(value):
         return None
     return value
 

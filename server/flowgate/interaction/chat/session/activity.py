@@ -164,6 +164,35 @@ def readable_chat_document(doc_id: str, user: dict) -> dict:
     return doc
 
 
+def command_runs(doc_id: str, **window) -> list[dict]:
+    """The commands of one CH counted per run over every stored row, the oldest run first."""
+    runs: dict[str, dict] = {}
+    for row in repo.command_counts_for_doc(doc_id, **window):
+        anchor = {key: row[key] for key in ("anchor_seq", "anchor_position", "anchor_state")}
+        run = runs.setdefault(row["ai_run_id"], {
+            "run_id": row["ai_run_id"], "total": 0, "counts": {}, "created_at": row["first_created_at"], **anchor})
+        count = int(row["total"])
+        run["total"] += count
+        run["counts"][row["status"]] = run["counts"].get(row["status"], 0) + count
+        if run["anchor_seq"] is None and anchor["anchor_seq"] is not None:
+            run.update(anchor)
+    return list(runs.values())
+
+
+def list_for_run(doc_id: str, run_id: str, *, from_seq: Optional[int] = None, to_seq: Optional[int] = None,
+                 include_unplaced: bool = True) -> dict:
+    """The commands one run asked for in one CH; none when the run belongs to another CH."""
+    from flowgate.interaction.chat.session import commands
+
+    reconcile(doc_id)
+    rows = repo.list_commands_for_run(doc_id, run_id, from_seq=from_seq, to_seq=to_seq,
+                                      include_unplaced=include_unplaced)
+    return {
+        "ok": True, "doc_id": doc_id, "run_id": run_id, "from_seq": from_seq, "to_seq": to_seq,
+        "commands": [commands.public(row) for row in rows],
+    }
+
+
 def list_for_doc(doc_id: str, *, from_seq: Optional[int] = None, to_seq: Optional[int] = None,
                  include_unplaced: bool = True) -> dict:
     """Commands and run changes of one CH, each with its anchor (reconciled first)."""
@@ -174,6 +203,7 @@ def list_for_doc(doc_id: str, *, from_seq: Optional[int] = None, to_seq: Optiona
     return {
         "ok": True, "doc_id": doc_id, "from_seq": from_seq, "to_seq": to_seq,
         "commands": [commands.public(row) for row in repo.list_commands_for_doc(doc_id, **window)],
+        "command_runs": command_runs(doc_id, **window),
         "changes": [run_changes.public(row) for row in repo.list_run_changes_for_doc(doc_id, **window)],
         "attachments": attachment_request_groups(doc_id),
         "evidence_deletes": evidence_delete_groups(doc_id),

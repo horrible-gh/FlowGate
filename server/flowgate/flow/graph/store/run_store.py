@@ -542,6 +542,39 @@ def ai_runs_of_node(run_id: str, node_key: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def questions_of_card_ais(run_id: str, group_id: str) -> dict[str, list[dict]]:
+    """``{node_key: [{"item_id", "doc_id", "doc_type"}]}`` - every question, answered or not, that an AI run of the
+    node's live attempt (the runs ``ai_runs_of_node`` tells) asked on any document of the Flow, oldest first. A node
+    whose AI asked nothing is absent. Three statements at most, whatever the number of cards."""
+    if not available():
+        return {}
+    asked = _all("SELECT qi.id, qi.asker_ai_run_id, q.doc_id, d.type_code FROM documents d "
+                 "JOIN questions q ON q.doc_id = d.doc_id JOIN question_items qi ON qi.question_id = q.id "
+                 "WHERE d.group_id = ? AND qi.asker_kind = 'ai' AND qi.asker_ai_run_id IS NOT NULL ORDER BY qi.id",
+                 [group_id])
+    if not asked:
+        return {}
+    askers = sorted({r["asker_ai_run_id"] for r in asked})
+    marks = ", ".join("?" for _ in askers)
+    rows = _all("SELECT DISTINCT m.node_key, t.ai_run_id FROM graph_run_token_map m JOIN tokens t "
+                f"ON t.token_id = m.token_id WHERE m.run_id = ? AND t.ai_run_id IN ({marks}) AND (m.attempt_id IS NULL "
+                "OR m.attempt_id NOT IN (SELECT attempt_id FROM graph_node_attempts WHERE status = 'invalidated'))",
+                [run_id, *askers])
+    if get_store().table_exists("graph_attempt_runs"):
+        rows += _all("SELECT DISTINCT a.node_key, r.ai_run_id FROM graph_node_attempts a JOIN graph_attempt_runs r "
+                     "ON r.attempt_id = a.attempt_id WHERE a.run_id = ? AND a.status = 'active' "
+                     f"AND r.ai_run_id IN ({marks})", [run_id, *askers])
+    nodes_of: dict[str, set[str]] = {}
+    for r in rows:
+        nodes_of.setdefault(r["ai_run_id"], set()).add(r["node_key"])
+    out: dict[str, list[dict]] = {}
+    for item in asked:
+        for node_key in nodes_of.get(item["asker_ai_run_id"], ()):
+            out.setdefault(node_key, []).append(
+                {"item_id": item["id"], "doc_id": item["doc_id"], "doc_type": item["type_code"]})
+    return out
+
+
 # B-6: the invalidation reason of an attempt replaced because its waiting stage's role
 # changed. Its tokens are revoked, but what it registered (an instruction written and approved before the wait) is no
 # stale document: the new attempt and the card approval take it as the card's.

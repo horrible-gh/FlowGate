@@ -103,6 +103,8 @@ export interface FlowGateNodeData {
   hold?: boolean
   /** the card is discarded (greyed, "⊘ 폐기됨"). */
   discarded?: boolean
+  /** a discarded card of an editable draft: it would take arrows but for its discard (not-allowed sides and a tooltip). */
+  linkBlocked?: boolean
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
@@ -200,7 +202,13 @@ export function toVueFlowNodes(
   const marks = options.marks ?? NO_RUN_MARKS
   const locked = marks.lock !== null
   return graph.nodes.map((node) => {
-    const connectable = node.structureEditable === true && !!node.definition && !locked
+    const runNode = marks.nodeRuns.get(node.id)
+    const discarded = (options.discards
+      ? options.discards.get(node.id)
+      : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded) === true
+    // a discarded card takes no new arrow, in or out; the ones it has stay.
+    const editable = node.structureEditable === true && !!node.definition && !locked
+    const connectable = editable && !discarded
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
     data.documents = cardDocumentButtons(node, graph.flowId)
@@ -211,6 +219,7 @@ export function toVueFlowNodes(
       data.cardShort = node.cardRef.short
     }
     if (connectable) data.connectable = true
+    if (editable && discarded) data.linkBlocked = true
     if (issues.has(node.id)) {
       data.issue = true
       data.issueText = issues.get(node.id)
@@ -241,7 +250,6 @@ export function toVueFlowNodes(
     if (cardState) {
       data.cardState = cardState
     }
-    const runNode = marks.nodeRuns.get(node.id)
     const integration = (runNode && 'integrationStatus' in runNode ? runNode.integrationStatus : node.nodeRun?.integrationStatus) ?? null
     if (integration && SHOWN_INTEGRATIONS.includes(integration)) data.integration = integration
     const integrationReason = (runNode && 'integrationReason' in runNode ? runNode.integrationReason : node.nodeRun?.integrationReason) ?? null
@@ -259,10 +267,7 @@ export function toVueFlowNodes(
       : runNode && typeof runNode.hold === 'boolean' ? runNode.hold : node.nodeRun?.hold
     if (hold === true) data.hold = true
     // a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
-    const discarded = options.discards
-      ? options.discards.get(node.id)
-      : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded
-    if (discarded === true) {
+    if (discarded) {
       data.discarded = true
       delete data.hold
     }

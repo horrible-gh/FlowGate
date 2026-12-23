@@ -17,9 +17,10 @@ CASE_VERDICT_REFUSAL = "case_verdict_refusal"
 ON_TEST_CARD = "on_test_card"
 API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
+SOURCE_CHANGES = "source_changes"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_VERDICT_REFUSAL,
-              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL)
+              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES)
 
 # the error code of an ``api_only_refusal`` / ``new_scenario_refusal`` answer: a test card's TS goes through the
 # scenario API only
@@ -121,3 +122,10 @@ def api_only_refusal(doc: Optional[dict]) -> Optional[dict]:
 def new_scenario_refusal(token_rec: Optional[dict]) -> Optional[dict]:
     """Why a new TS document of the test card behind ``token_rec`` is refused (``SCENARIO_API_ONLY``), or None."""
     return _call(NEW_SCENARIO_REFUSAL, token_rec)
+
+
+def source_changes(scenario: dict) -> dict:
+    """What a changed source means for the test card's scenario: ``due``, the cases that have to run again, and ``kept``,
+    the cases whose pass stands with the files changed since their runs, by the commit the runs were made on:
+    ``{"cases", "source_commit", "paths" (None: not told), "partial"}``."""
+    return _call(SOURCE_CHANGES, scenario)

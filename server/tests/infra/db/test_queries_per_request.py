@@ -1,4 +1,4 @@
-"""One request sends no more queries on SQLAlchemy than on sqloader.
+"""One request sends no more queries than when they were last counted.
 
 The numbers are the server's own ``[query-scope]`` lines, read with the request cache on as in the product.
 """
@@ -8,12 +8,19 @@ from typing import NamedTuple
 
 import pytest
 
-from testkit import seed
+from testkit import db, seed
 from testkit.app import ApiClient
 
 LOGGER = "flowgate.app.http.request_scope_middleware"
 LINE = re.compile(r"\[query-scope\] .* db=(\d+) cached=(\d+) .*writes=(\d+)$")
 SAVES = ("save on the screen", "submit")
+# (queries, writes) of each request. Lower a number when a change sends fewer.
+COUNTED = {
+    "sqlite": {"save on the screen": (105, 9), "read the document": (6, 0), "read the body": (1, 0),
+               "list documents": (1, 0), "submit": (62, 11)},
+    "postgres": {"save on the screen": (109, 5), "read the document": (6, 0), "read the body": (1, 0),
+                 "list documents": (1, 0), "submit": (63, 10)},
+}
 
 
 class Counts(NamedTuple):
@@ -24,7 +31,7 @@ class Counts(NamedTuple):
 
 @pytest.fixture
 def measure(app, store_on, monkeypatch, caplog):
-    """``measure(backend)``: the counts of each request, sent in the same order to a new database copy."""
+    """``measure()``: the counts of each request, sent in the same order to a new database copy."""
     from config import settings
 
     monkeypatch.setenv("FLOWGATE_REQUEST_CACHE", "1")
@@ -39,8 +46,8 @@ def measure(app, store_on, monkeypatch, caplog):
         assert len(lines) == 1 and lines[0], lines
         return Counts(*map(int, lines[0].groups()))
 
-    def run(backend: str) -> dict[str, Counts]:
-        with store_on(backend):
+    def run() -> dict[str, Counts]:
+        with store_on("sqlalchemy"):
             admin = seed.users.create_admin()
             project = seed.projects.create_project(admin)
             flow = seed.flows.create_flow(project)
@@ -62,22 +69,21 @@ def measure(app, store_on, monkeypatch, caplog):
                 "submit": counted(lambda: worker.post("/api/v1/inbox", json=submission)),
             }
 
-    run("sqloader")   # what a process looks up only once is not counted against the backend that runs first
+    run()   # what a process looks up only once is not counted
     return run
 
 
-def test_counts_of_one_backend_repeat(measure):
-    first, second = measure("sqloader"), measure("sqloader")
+def test_counts_repeat(measure):
+    first, second = measure(), measure()
 
     assert first == second
     assert all(counts.db > 0 for counts in first.values())
     assert all(first[name].writes > 0 for name in SAVES)
 
 
-def test_sqlalchemy_sends_no_more_queries_than_sqloader(measure):
-    old, new = measure("sqloader"), measure("sqlalchemy")
+def test_no_request_sends_more_queries_than_counted(measure):
+    counted, now = COUNTED[db.db_kind()], measure()
 
-    for name in old:
-        print(f"{name}: sqloader {tuple(old[name])}, sqlalchemy {tuple(new[name])} (db, cached, writes)")
-    assert {name: (old[name], new[name]) for name in old
-            if new[name].db > old[name].db or new[name].writes > old[name].writes} == {}
+    assert set(now) == set(counted)
+    assert {name: (counted[name], counts) for name, counts in now.items()
+            if counts.db > counted[name][0] or counts.writes > counted[name][1]} == {}

@@ -144,3 +144,12 @@ it('preserves the Q wait reason from the run response and clears it after answer
   ])
   expect(toFlowRun({ ...raw, node_runs: [{ ...raw.node_runs[0], question: false, question_wait: [] }] })!.nodeRuns![0].questionWait).toEqual([])
 })
+
+it('reads the questions a card AI asked from the run response, and leaves them out when not sent', () => {
+  const node = { node_key: 'gn_b', status: 'open' }
+  const raised = [{ item_id: 7, doc_id: 'p.m.1.0001-R', doc_type: 'R' }, { item_id: 'x', doc_id: 'p.m.1.0001-R' }, null]
+  expect(toFlowRun({ ...RUN, node_runs: [{ ...node, raised_questions: raised }] })!.nodeRuns![0].raisedQuestions).toEqual([
+    { itemId: 7, docId: 'p.m.1.0001-R', docType: 'R' },
+  ])
+  expect('raisedQuestions' in toFlowRun({ ...RUN, node_runs: [node] })!.nodeRuns![0]!).toBe(false)
+})

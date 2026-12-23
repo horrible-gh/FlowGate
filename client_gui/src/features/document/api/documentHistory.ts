@@ -54,7 +54,12 @@ export interface DocumentHistoryReview {
 /** One rejection of the document with the AI response recorded against it. */
 export interface DocumentHistoryRejection {
   readonly id: string
+  /** The AI review it came from (DocumentHistoryReview.id); null for a person's or an old rejection. */
+  readonly reviewId: string | null
+  /** '' for an automatic rejection stored without a text of its own. */
   readonly reason: string
+  /** A person rewrote the reason (`corrections` present). */
+  readonly corrected: boolean
   readonly rejectedAt: string | null
   /** The user id that rejected (a person's rejection), as sent. */
   readonly rejectedBy: string | null
@@ -116,15 +121,18 @@ export function toDocumentHistoryReview(raw: unknown): DocumentHistoryReview | n
   }
 }
 
-/** One `rejection_history` item; null without a reason. */
+/** One `rejection_history` item; null when it has neither a reason nor a review it came from. */
 export function toDocumentHistoryRejection(raw: unknown): DocumentHistoryRejection | null {
   const row = record(raw)
   const reason = text(row.reason)
-  if (reason === null) return null
+  const reviewId = idText(row.review_id)?.trim() || null
+  if (reason === null && reviewId === null) return null
   const rejectedAt = text(row.rejected_at)
   return {
-    id: text(row.rejection_id) ?? (rejectedAt ? `at:${rejectedAt}` : `reason:${reason}`),
-    reason,
+    id: text(row.rejection_id) ?? (rejectedAt ? `at:${rejectedAt}` : reason === null ? `review:${reviewId}` : `reason:${reason}`),
+    reviewId,
+    reason: reason ?? '',
+    corrected: list(row.corrections).length > 0,
     rejectedAt,
     rejectedBy: text(row.rejected_by),
     byAi: row.review_id !== null && row.review_id !== undefined,

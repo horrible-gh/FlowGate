@@ -123,7 +123,7 @@ export type CommandStatus =
   | 'rejected'
 
 /**
- * What a command card shows: the server status, or one of the two optimistic client-only
+ * What a command shows: the server status, or one of the two optimistic client-only
  * states while this client's own decision is in flight. The optimistic states
  * never come from the server and always fall back to a server status.
  */
@@ -178,8 +178,24 @@ export interface CommandRequestActivity {
   /** Extra text a source supplies (not used by the HTTP source). */
   detail?: string | null
   anchor?: ActivityAnchor | null
-  /** The server refused this user's decision (403): the card keeps its state, without buttons. */
+  /** The server refused this user's decision (403): the command keeps its state, without buttons. */
   decisionForbidden?: boolean
+}
+
+/**
+ * The server's count of the commands one AI run asked for (`GET /chat-activity` `command_runs`). It covers every stored
+ * command, while the activity read lists only the newest ones and the ones that have not ended.
+ */
+export interface CommandRunActivity {
+  kind: 'command_run'
+  /** `command_run:<run id>` */
+  id: string
+  runId: string
+  /** When the first command of the run was asked for. */
+  createdAt: string | null
+  total: number
+  counts: Partial<Record<CommandStatus, number>>
+  anchor?: ActivityAnchor | null
 }
 
 /** One changed file of a run change; numbers are null when git has none (binary). */
@@ -330,25 +346,6 @@ export interface AttachmentRequestActivity {
 }
 
 /**
- * Provide/inject key of the request row the container hands in (ConversationPanel `attachmentRequestRow`): a component
- * taking `request` and emitting `decided`. The part itself draws only a plain line without one.
- */
-export const ATTACHMENT_REQUEST_ROW = 'fg.conversation.attachmentRequestRow'
-
-/**
- * Provide/inject key of the bulk bar the container hands in (ConversationPanel `attachmentRequestBulk`): a component
- * taking `requests` and `selected` (v-model) and emitting `decided` with `{ results: [{ id, request }] } | null`.
- * Without one a block offers no approve all / reject all (its rows still decide one by one).
- */
-export const ATTACHMENT_REQUEST_BULK = 'fg.conversation.attachmentRequestBulk'
-
-/**
- * Provide/inject key of the panel's "read the activities again" (ConversationPanel provides it): a request block calls
- * it after a bulk call — also a failed one, which may have been processed in part — so the rows show the server state.
- */
-export const ATTACHMENT_REQUEST_REFRESH = 'fg.conversation.attachmentRequestRefresh'
-
-/**
  * one chat AI request to delete a test evidence file as the chat reads it (`GET /chat-activity` `evidence_deletes`).
  * The same shape the container's evidence delete row takes.
  */
@@ -413,10 +410,60 @@ export interface EvidenceDeleteRequestActivity {
   anchor?: ActivityAnchor | null
 }
 
-/** Provide/inject keys of the evidence delete row, its bulk bar and "read the activities again" (as for upload requests). */
-export const EVIDENCE_DELETE_REQUEST_ROW = 'fg.conversation.evidenceDeleteRequestRow'
-export const EVIDENCE_DELETE_REQUEST_BULK = 'fg.conversation.evidenceDeleteRequestBulk'
-export const EVIDENCE_DELETE_REQUEST_REFRESH = 'fg.conversation.evidenceDeleteRequestRefresh'
+/** The two kinds of file request an AI run makes: a test evidence file to delete, a file to attach to a card. */
+export type FileRequestKind = 'evidence' | 'attachment'
+/** `accept` deletes the evidence or attaches the file. */
+export type FileRequestDecision = 'accept' | 'reject'
+export type FileRequestActivity = AttachmentRequestActivity | EvidenceDeleteRequestActivity
+
+/** A request of either kind: what both have, and the fields of one kind when it has them. */
+export type FileRequest =
+  & Pick<ConversationEvidenceDeleteRequest, keyof ConversationEvidenceDeleteRequest & keyof ConversationAttachmentRequest>
+  & Partial<ConversationEvidenceDeleteRequest>
+  & Partial<ConversationAttachmentRequest>
+
+export interface FileRequestTarget {
+  docId: string
+  title: string | null
+}
+
+/** How one upload is attached: the target the user saw, and what happens to a file of the same name there. */
+export interface FileRequestApproval {
+  expectedDocId: string
+  conflict: 'keep_both' | 'overwrite'
+  existingSha256: string | null
+}
+
+/** A refused call: the name of its text, and the document the card has now when that is what changed. */
+export interface FileRequestRefusal {
+  code: string
+  target: FileRequestTarget | null
+}
+
+export type FileRequestPreview =
+  | { kind: 'text'; text: string; truncated: boolean }
+  /** A URL to show, or the bytes. */
+  | { kind: 'image'; image: string | Blob }
+  | { kind: 'binary' }
+
+/** A bulk call is carried out by the server afterwards (`bulk`), or is done when it answers. */
+export interface FileRequestBulkAnswer {
+  bulk?: ConversationEvidenceDeleteBulk | null
+  left?: { skipped: number; failed: number } | null
+  decided?: readonly FileRequest[]
+}
+
+/** The server calls of one kind. The container hands them in (ConversationPanel `fileRequestServices`). */
+export interface FileRequestService {
+  decide(request: FileRequest, decision: FileRequestDecision, approval: FileRequestApproval | null): Promise<FileRequest>
+  decideMany(decision: FileRequestDecision, requests: readonly FileRequest[]): Promise<FileRequestBulkAnswer>
+  preview(request: FileRequest): Promise<FileRequestPreview>
+  download(request: FileRequest): Promise<{ blob: Blob; name: string }>
+  refusalOf(error: unknown): FileRequestRefusal
+  /** Shows the file an approved request became. */
+  showFile?(request: FileRequest): void
+}
+export type FileRequestServices = Partial<Record<FileRequestKind, FileRequestService>>
 
 /**
  * what a message's file chips need from the panel (ConversationPanel provides it): the Flow the chat
@@ -464,13 +511,14 @@ export const KIND_CHOICE_CONTEXT = 'fg.conversation.kindChoiceContext'
 
 export type ConversationActivity =
   | CommandRequestActivity
+  | CommandRunActivity
   | WorkChangeActivity
   | StatusActivity
   | AttachmentRequestActivity
   | EvidenceDeleteRequestActivity
 
-/** The activities TimelineActivity draws (attachment and evidence delete request blocks have their own components). */
-export type TimelineActivityEntry = CommandRequestActivity | WorkChangeActivity | StatusActivity
+/** The activities TimelineActivity draws (commands and the request blocks have their own components). */
+export type TimelineActivityEntry = WorkChangeActivity | StatusActivity
 
 /** The decisions the card offers (the wire also has `cancel`, not offered here — the design). */
 export type CommandDecision = 'approve' | 'reject'

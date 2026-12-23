@@ -1,12 +1,18 @@
-"""An empty database reaches the latest schema through the product's migrator, on every engine."""
+"""An empty database reaches the latest schema through the product's revisions, on every engine."""
 import pytest
 
+from db_migration.revisions import read_revisions
 from testkit.seed import migrations as migration_seed
 from testkit.seed.migrations import CORE_TABLES
+from testkit.seed.migrations_core_schema import RETIRED_ROWS
 
 
-def test_empty_database_migrates_to_latest_and_records_every_file(empty_database, database_kind):
-    assert empty_database.migrate() == []
+def test_empty_database_is_installed_to_the_newest_version_and_records_every_old_file(empty_database, database_kind):
+    applied = empty_database.install()
+
+    assert set(applied) == read_revisions().known
+    versions = empty_database.query("SELECT version_num FROM alembic_version")
+    assert tuple(row["version_num"] for row in versions) == read_revisions().heads
     assert empty_database.applied_files() == migration_seed.migration_names(database_kind)
 
 
@@ -14,7 +20,7 @@ def test_second_boot_applies_nothing_and_leaves_the_schema_alone(latest_database
     schema = latest_database.schema()
     applied = latest_database.applied_files()
 
-    assert latest_database.migrate() == []
+    assert latest_database.install() == []
 
     assert latest_database.applied_files() == applied
     assert latest_database.schema() == schema
@@ -26,10 +32,11 @@ def test_latest_schema_holds_the_core_tables(latest_database):
     assert sorted(set(CORE_TABLES) - tables) == []
 
 
-def test_latest_schema_matches_the_tables_the_files_declare(latest_database):
+def test_latest_schema_matches_the_tables_the_files_declare_without_the_retired_ones(latest_database):
     declared = migration_seed.declared_tables(latest_database.kind)
 
-    assert set(latest_database.schema()["tables"]) - {"migrations"} == declared
+    assert set(RETIRED_ROWS) <= declared
+    assert set(latest_database.schema()["tables"]) - {"migrations", "alembic_version"} == declared - set(RETIRED_ROWS)
 
 
 def test_latest_schema_has_no_row_that_breaks_a_foreign_key(latest_database):

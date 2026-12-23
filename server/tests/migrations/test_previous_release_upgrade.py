@@ -16,7 +16,7 @@ def previous_release_sqlite_file(tmp_path_factory):
     workdir = tmp_path_factory.mktemp("previous-release")
     folder = migration_seed.previous_release_directory("sqlite", workdir)
     with migration_seed.open_scratch("sqlite", workdir, keep=True) as scratch:
-        scratch.migrate(folder)
+        scratch.apply_old_files(folder)
         migration_seed.seed_workspace_teams(scratch)
     yield scratch.path
     scratch.path.unlink(missing_ok=True)
@@ -31,15 +31,15 @@ def previous_release(database_kind, request, tmp_path):
             yield scratch
         return
     with migration_seed.open_scratch(database_kind, tmp_path) as scratch:
-        scratch.migrate(migration_seed.previous_release_directory(database_kind, tmp_path))
+        scratch.apply_old_files(migration_seed.previous_release_directory(database_kind, tmp_path))
         migration_seed.seed_workspace_teams(scratch)
         yield scratch
 
 
 @pytest.fixture
 def upgraded(previous_release):
-    """The previous release's database after the real migrator applied every later file."""
-    previous_release.migrate()
+    """The previous release's database after every later file was applied."""
+    previous_release.apply_old_files()
     return previous_release
 
 
@@ -58,7 +58,7 @@ def test_previous_release_database_holds_exactly_the_files_up_to_the_marker(prev
 
 
 def test_upgrade_applies_every_later_file_and_records_it(previous_release, database_kind):
-    assert previous_release.migrate() == []
+    assert previous_release.apply_old_files() == []
 
     assert previous_release.applied_files() == migration_seed.migration_names(database_kind)
 
@@ -69,19 +69,20 @@ def test_upgrade_preserves_the_already_shipped_auth_header_migration(previous_re
     folder.mkdir()
     source = migration_seed.MIGRATIONS_ROOT / database_kind / name
     (folder / name).write_bytes(source.read_bytes())
-    previous_release.migrate(folder, repair=False)
+    previous_release.apply_old_files(folder, repair=False)
     assert name in previous_release.applied_files()
 
-    assert previous_release.migrate() == []
+    assert previous_release.apply_old_files() == []
 
     assert previous_release.applied_files() == migration_seed.migration_names(database_kind)
     assert "auth_header" in previous_release.schema()["tables"]["agent_jobs"]
 
 
-def test_upgrade_leaves_the_schema_a_fresh_install_has(upgraded, latest_database):
+def test_upgrade_and_takeover_leave_the_schema_a_fresh_install_has(upgraded, latest_database):
+    upgraded.take_over()
+
     fresh = latest_database.schema()
     result = upgraded.schema()
-
     assert result["tables"] == fresh["tables"]
     assert result["indexes"] == fresh["indexes"]
 

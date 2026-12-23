@@ -23,11 +23,12 @@ from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-expor
     card_ended, card_node, case_history, case_or_404, CASE_RUN_STALE, case_states, CODE_CASE_SERVER_ONLY,
     current_review, DEFINITION_CHANGED, DISPLAY_FIELDS, ENGINE_JOB_LOST, engine_progress, ensure_scenario,
     ensure_scenario_held, evidence_file, EXEC_KIND, EXEC_REQUIRED, GUIDE, KEY_CONFLICT, latest_run, list_remarks,
-    NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, preview_evidence, record_approval,
-    refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, RERUN_SOURCE, RERUN_UNVERIFIABLE,
-    RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS, REVIEW_WAITING, run_basis_verdict,
-    RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable, scenario_document_written, scenario_or_404, scenario_view,
-    spec_case, STALE_RUN, summary, unresolved_legacy, window_states)
+    NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, pass_kept, preview_evidence,
+    record_approval, refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, rerun_due,
+    RERUN_SOURCE, RERUN_UNVERIFIABLE, RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS,
+    REVIEW_WAITING, run_basis_verdict, RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable,
+    scenario_document_written, scenario_or_404, scenario_view, spec_case, STALE_RUN, summary, unresolved_legacy,
+    window_states)
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store, now_iso
 
@@ -140,13 +141,15 @@ def reorder(scenario: dict, case_ids: list, *, by: Optional[str]) -> list[dict]:
 
 def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
     """A card AI starts no new run of a case whose pass / fail stands on the current definition and source: the new
-    run would take the verdict off the case. A person or a chat still may."""
+    run would take the verdict off the case. Once the source changed since the judged run it may run the case again.
+    A person or a chat always may."""
     reviewed = [case for case in cases if store.list_reviews(case["case_id"])]
     if not reviewed:
         return
     states = case_states(scenario, reviewed, measure=True)
     judged = [case["case_id"] for case in reviewed if states[case["case_id"]]["run_state"] in ("done", "skipped")
-              and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)]
+              and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)
+              and states[case["case_id"]]["basis_state"] != test_basis.STALE]
     if judged:
         raise refuse(409, CASE_ALREADY_JUDGED, case_ids=judged)
 
@@ -281,6 +284,54 @@ def record_result(run: dict, body: dict, actor: dict, *, idempotency_key: Option
     return finished
 
 
+def _refuse_unrecordable(case: dict) -> None:
+    if case["state"] != "active":
+        raise refuse(409, "case_removed", case_id=case["case_id"])
+    _reconcile(case)
+    running = _running(case)
+    if running:
+        raise refuse(409, RUN_IN_PROGRESS, case_id=case["case_id"], exec_id=running["exec_id"])
+
+
+def record_code_broken(scenario: dict, case_id: str, body: dict, actor: dict, *,
+                       idempotency_key: Optional[str] = None) -> dict:
+    """A person's own judgement that a code case is broken, with its reason: one ended run of the case that no engine
+    job ran, kept with the source measured now (``_measure_case``) so it stands like any other run. Only a person
+    records it and only as broken; every other caller and result is the server's (``code_case_server_only``). A case
+    that is running is refused (``run_in_progress``); a manual case is recorded on its own run (``record_result``)."""
+    case = case_or_404(case_id)
+    if case["check_method"] != "code":
+        raise refuse(409, "code_case_only", case_id=case_id)
+    if actor["kind"] != "human" or body.get("state") != "broken":
+        raise refuse(409, CODE_CASE_SERVER_ONLY, case_id=case_id)
+    reason = body.get("broken_reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason:
+        raise refuse(422, "broken_reason_required")
+    sha = request_sha({"case_id": case_id, "state": "broken", "broken_reason": reason})
+    kept = _kept(scenario["scenario_id"], "result", idempotency_key, sha)
+    if kept is not None:
+        return {**store.get_run(kept["exec_id"]), "replayed": True}
+    _refuse_unrecordable(case)
+    measured = _measure_case(anchor_of(scenario), case, {"actor_kind": "human"})
+    from flowgate.delivery.verify.runs.run_state import _admission_lock
+    with _admission_lock:
+        now = case_or_404(case_id)
+        _refuse_unrecordable(now)
+        if int(now["definition_version"]) != int(case["definition_version"]):
+            raise refuse(409, DEFINITION_CHANGED, case_id=case_id)
+        try:
+            with get_store().transaction():
+                run, _ = store.insert_run(case_id, definition_version=case["definition_version"], actor_kind="human",
+                                          actor_name=actor.get("name"), actor_ref=actor.get("ref"), state="broken",
+                                          broken_reason=reason, finished_at=now_iso(), **measured)
+                store.bump_change_seq(scenario["scenario_id"])
+                _keep(scenario["scenario_id"], "result", idempotency_key, sha, {"exec_id": run["exec_id"]})
+        except _Replay as replay:
+            return {**store.get_run(replay.result["exec_id"]), "replayed": True}
+    return run
+
+
 def _unavailable(state: Optional[str], reasons: list) -> HTTPException:
     return refuse(409, BASIS_UNAVAILABLE, basis_state=state or test_basis.UNVERIFIABLE, reasons=list(reasons or []))
 
@@ -330,7 +381,7 @@ def _measure_case(doc: dict, case: dict, run: dict) -> dict:
     detail = {key: value for key, value in live.items() if key != "probe"}
     detail["binding"] = {"git_revision": probe.get("source_revision"), "source_dirty": probe.get("source_dirty"),
                          "measured_at": now_iso(), "submission": "manual", "project_id": doc.get("project_id"),
-                         "group_id": doc.get("group_id"), **extra}
+                         "group_id": doc.get("group_id"), "product_source": probe.get("product_source"), **extra}
     return {"basis_id": live["basis_id"], "basis_detail": detail, "source_commit": probe.get("source_revision"),
             "source_dirty": probe.get("source_dirty")}
 

@@ -80,7 +80,7 @@ describe('system agents list', () => {
     expect(rows[0].get('[data-edit-agent]').attributes('title')).toBe('수정')
     expect(rows[0].get('[data-edit-agent]').attributes('aria-label')).toBe('build-online 수정')
     expect(rows[0].findAll('button')).toHaveLength(2)
-    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
+    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'tools', 'work', 'commands', 'env', 'agents'])
   })
 
   it('disabled takes priority; incompatible and revoked are never presented as online; edit has read-only status and OS', async () => {

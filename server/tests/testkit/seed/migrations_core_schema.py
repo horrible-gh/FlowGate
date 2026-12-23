@@ -33,7 +33,7 @@ def trigger_names(scratch: Scratch) -> set[str]:
     return {row["name"] for row in scratch.query("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
 
 
-# What migration 247 drops, with one row per table as an installation may still hold it.
+# What the revision "drop retired tables" drops, with one row per table as an installation may still hold it.
 RETIRED_VIEWS = {"v_tv_progress", "v_tv_open"}
 RETIRED_ROWS = {
     "snapshot_requests": {

@@ -15,7 +15,8 @@ import type { DraftModel } from './draftModel'
 
 // (the Center session's, not this pre-check's): `locked` — the Flow's run is running, paused or
 // stopping; `protected` — the target is a done / open / review node, whose incoming lines never change.
-export type ConnectionRefusal = 'not_editable' | 'duplicate' | 'self_edge' | 'locked' | 'protected'
+// `discarded` — an end is a discarded card, which takes no new arrow in or out (the server refuses it too).
+export type ConnectionRefusal = 'not_editable' | 'duplicate' | 'self_edge' | 'locked' | 'protected' | 'discarded'
 export type ConnectionWarning = 'branch' | 'join' | 'cycle'
 
 export type ConnectionCheck =

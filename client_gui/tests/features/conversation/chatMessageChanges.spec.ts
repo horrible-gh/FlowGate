@@ -4,8 +4,9 @@ import { DEFAULT_CHAT_SETTINGS } from '@/features/conversation/api'
 import { chatEventRefresh } from '@/features/conversation/conversationEvents'
 import { FULL_CHAT_REFRESH } from '@/features/conversation/conversationSession'
 import ComposerSettings from '@/features/conversation/ComposerSettings.vue'
-import TimelineActivity from '@/features/conversation/TimelineActivity.vue'
+import TimelineCommands from '@/features/conversation/TimelineCommands.vue'
 import TimelineMessage from '@/features/conversation/TimelineMessage.vue'
+import { groupCommands, type CommandGroup } from '@/features/conversation/commandGroup'
 import { mergeTurns } from '@/features/conversation/timeline'
 import type { CommandRequestActivity } from '@/features/conversation/types'
 import FileExplorerToolbar from '@/features/files/FileExplorerToolbar.vue'
@@ -143,12 +144,13 @@ describe('message changes', () => {
     }
   })
 
-  it('keeps the Esc of another message being edited, closes on expanded command details, and leaves the File search Esc while the chat is hidden', async () => {
+  it('keeps the Esc of another message being edited, closes on the button of a command line, and leaves the File search Esc while the chat is hidden', async () => {
     const turnB = { ...turn, seq: 2, body: 'second' }
     const command: CommandRequestActivity = {
       kind: 'command', id: 'req-esc', runId: 'run-1', createdAt: null, command: 'npm test', cwd: 'client_gui', state: 'succeeded',
       startedAt: '2026-11-07T11:00:00Z', exitCode: 0, durationMs: 10, stdout: 'ok', stderr: '', stdoutTruncated: false, stderrTruncated: false,
     }
+    const [group] = groupCommands([command]) as CommandGroup[]
     const mutated: number[] = []
     const search: boolean[] = []
     // The right Dock as it is built: the chat pane is only hidden (v-show) when another tab is shown, the File tool is beside it.
@@ -159,7 +161,7 @@ describe('message changes', () => {
           h('section', { class: 'conv-panel' }, [
             h(TimelineMessage, { 'data-msg': 'a', turn, pending: false, failed: false, myParticipantKey: 'user:me', onMutate: (seq: number) => mutated.push(seq) }),
             h(TimelineMessage, { 'data-msg': 'b', turn: turnB, pending: false, failed: false, myParticipantKey: 'user:me', onMutate: (seq: number) => mutated.push(seq) }),
-            h(TimelineActivity, { activity: command }),
+            h(TimelineCommands, { group: group!, activeRunId: null, deciding: [] }),
           ]),
         ]), [[vShow, props.chatShown]]),
         h(FileExplorerToolbar, { query: 'abc', searchOpen: true, refreshing: false, 'onUpdate:searchOpen': (open: boolean) => search.push(open) }),
@@ -195,17 +197,14 @@ describe('message changes', () => {
       expect(msg('a').find('[data-test="tl-edit-box"]').exists()).toBe(true)
       expect(reached).toEqual([])
 
-      // A command's details unfolded in place, its button focused (aria-expanded="true", no popup): Esc closes A's deletion,
-      // nothing is deleted, the details stay open and no other Esc gets the press.
-      const toggle = w.get('[data-test="tl-command-detail-toggle"]')
-      await toggle.trigger('click')
-      ;(toggle.element as HTMLElement).focus()
-      expect(toggle.attributes('aria-expanded')).toBe('true')
-      const onDetail = pressEsc(toggle.element)
+      // The list button of a command line focused (it opens a window beside the chat, no popup): Esc closes A's deletion,
+      // nothing is deleted and no other Esc gets the press.
+      const listButton = w.get('[data-test="tl-commands-open"]')
+      ;(listButton.element as HTMLElement).focus()
+      const onLine = pressEsc(listButton.element)
       await settle()
-      expect(onDetail.defaultPrevented).toBe(true)
+      expect(onLine.defaultPrevented).toBe(true)
       expect(msg('a').find('[data-test="tl-edit-box"]').exists()).toBe(false)
-      expect(w.find('[data-test="tl-command-detail"]').exists()).toBe(true)
       expect(reached).toEqual([])
       expect(mutated).toEqual([])
 

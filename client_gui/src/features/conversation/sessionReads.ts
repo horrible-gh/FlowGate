@@ -232,6 +232,11 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     return entry.done
   }
 
+  function rereadActivities(): Promise<void> {
+    ctx.activityStaleUpTo = ctx.activityReads
+    return recover({ activities: true })
+  }
+
   async function recoverOnce(chatId: string, gen: number, wanted: ChatRefresh): Promise<void> {
     const current = () => ctx.isCurrentChat(chatId, gen)
     // A run started elsewhere (another window, a resend that was answered late) or missed when the chat opened.
@@ -293,7 +298,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     }
     // Include referenced runs outside the list window, without guessing an id from a badge / time.
     for (const turn of state.turns) if (turn.sourceRunId) candidates.add(turn.sourceRunId)
-    for (const activity of state.activities) if (activity.runId) candidates.add(activity.runId)
+    for (const activity of state.activities) if (activity.kind !== 'command_run' && activity.runId) candidates.add(activity.runId)
     for (const runId of terminalRuns.keys()) candidates.add(runId)
     const confirmed: AiRunState[] = []
     for (const runId of candidates) {
@@ -348,6 +353,6 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
 
   return {
     loadActivities, loadFinalActivities, loadOlder, stopRevealWatch, readTurnPages, finalTurnRead, catchUp,
-    currentPoll, flushDeferredRefresh, recover, restoreRuns,
+    currentPoll, flushDeferredRefresh, recover, rereadActivities, restoreRuns,
   }
 }

@@ -17,7 +17,7 @@ import type {
 } from '../center/graph/flowGraph'
 
 export type { CardApprovalFailureView, CardStateView }
-export { cardStateReasonText, codeRunReasonText } from '../center/graph/cardStateView'
+export { cardStateReasonText, cardStateTitle, codeRunReasonText } from '../center/graph/cardStateView'
 export { NODE_TITLE_MAX_CHARS, checkNodeTitle, type NodeTitleSaveOutcome } from '../center/graph/nodeTitle'
 
 /** Inspector card kinds (D#1 §4.3) — the one value set registrations may name. */

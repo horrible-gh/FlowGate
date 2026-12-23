@@ -1,4 +1,4 @@
-"""The test database: one fully migrated original per session, a fresh copy of it for every test.
+"""The test database: one installed original per session, a fresh copy of it for every test.
 
 ``get_store()`` has no path setting: under ``TESTING=1`` the server builds a store without a
 backend. So this module is the single place that points the store at a database: the ``store``
@@ -8,24 +8,23 @@ Every server module then reads and writes the same real database.
 ``FLOWGATE_TEST_DB`` (set by ``tools/test_run.py --db=...``) picks the database:
 
 - ``sqlite`` (default): the original is a file; each test gets a file copy.
-- ``postgres`` (``FLOWGATE_PG_TEST_DSN``): the original is a scratch database migrated by the
-  product's migrator; each test gets ``CREATE DATABASE ... TEMPLATE <original>`` and drops it.
+- ``postgres`` (``FLOWGATE_PG_TEST_DSN``): the original is a scratch database; each test gets
+  ``CREATE DATABASE ... TEMPLATE <original>`` and drops it.
 - ``mysql`` (``FLOWGATE_MYSQL_TEST_DSN``): MySQL has no template copy, so two scratch databases
-  are migrated (original and work) and the work tables are refilled from the original per test.
+  are installed (original and work) and the work tables are refilled from the original per test.
+
+An original is what the server makes of an empty database: ``install`` runs the same revisions.
 
 A DSN is ``<scheme>://user:password@host:port/database``; the named database is only the place to
 connect for creating and dropping the scratch databases, and the user must be allowed to do that.
-On the server databases the backend is the product's own (``sqloader``), built from the same
-configuration shape as ``config.DatabaseSetting``.
 
 ``FLOWGATE_TEST_DB_BACKEND`` (or ``--db-backend=...``) picks what runs the product's queries on that database:
 
-- empty (default): ``SqliteBackend`` of this module on SQLite, ``sqloader`` on the server databases.
-- ``sqloader``: the product's ``sqloader`` backend on every database, SQLite included.
+- empty (default): ``SqliteBackend`` of this module on SQLite, the product's SQLAlchemy backend on the
+  server databases.
 - ``sqlalchemy``: the product's SQLAlchemy backend on every database.
 
-Only ``ServerDatabase.open_product_backend`` and ``open_sqlite_backend`` read it. The migrations
-always run on ``sqloader`` (``ServerDatabase.open_backend``).
+Only ``ServerDatabase.open_product_backend`` and ``open_sqlite_backend`` read it.
 """
 from __future__ import annotations
 
@@ -46,13 +45,12 @@ from testkit.plugin import limits
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
 MIGRATIONS_ROOT = SERVER_DIR / "sql" / "migrations"
-MIGRATIONS_DIR = MIGRATIONS_ROOT / "sqlite"
 QUERIES_DIR = SERVER_DIR / "sql" / "queries"
 DB_KIND_ENV = "FLOWGATE_TEST_DB"
 DB_DSN_ENV = {"postgres": "FLOWGATE_PG_TEST_DSN", "mysql": "FLOWGATE_MYSQL_TEST_DSN"}
 DB_KINDS = ("sqlite", "postgres", "mysql")
 DB_BACKEND_ENV = "FLOWGATE_TEST_DB_BACKEND"
-DB_BACKENDS = ("sqloader", "sqlalchemy")
+DB_BACKENDS = ("sqlalchemy",)
 _DEFAULT_PORTS = {"postgres": 5432, "mysql": 3306}
 _BUSY_TIMEOUT_SECONDS = 15.0
 
@@ -73,21 +71,27 @@ def product_backend(name: "str | None" = None) -> str:
     return chosen
 
 
-def migration_files() -> list[Path]:
-    return sorted(MIGRATIONS_DIR.glob("*.sql"))
+def install(kind: str, **address) -> list[str]:
+    """Run the revisions the database lacks, as a start of the server does; returns their names.
+
+    ``address`` is ``path`` for SQLite, else the fields of :func:`parse_dsn`.
+    """
+    from db_migration.engine import create_migration_engine
+    from db_migration.runner import run_revisions
+    from db_migration.target import Target
+
+    applied = run_revisions(create_migration_engine(Target(kind, **address)), "head")
+    return [step.revision for step in applied]
 
 
-def build_template(path: Path) -> Path:
-    """Apply every migration in order to a new file; any migration error propagates."""
-    conn = sqlite3.connect(str(path))
-    try:
-        conn.execute("PRAGMA foreign_keys = ON")
-        for migration in migration_files():
-            conn.executescript(migration.read_text(encoding="utf-8"))
-        conn.commit()
-    finally:
-        conn.close()
-    return path
+def take_over(kind: str, **address) -> None:
+    """What the first start with revisions does to a complete database of the previous method: record the baseline as
+    its version, then run every later revision. ``address`` is as for :func:`install`."""
+    from db_migration.legacy import examine, hand_over
+    from db_migration.target import Target
+
+    hand_over(examine(Target(kind, **address)).judgement)
+    install(kind, **address)
 
 
 class _Transaction:
@@ -165,25 +169,17 @@ class SqliteBackend:
 
 def open_sqlite_backend(path, name: "str | None" = None):
     """The backend for the product's queries on one SQLite file (``name`` as for :func:`product_backend`)."""
-    chosen = product_backend(name)
-    if not chosen:
+    if not product_backend(name):
         return SqliteBackend(path)
-    if chosen == "sqlalchemy":
-        from flowgate.infra.db.sqlalchemy_db import create_database
+    from flowgate.infra.db.sqlalchemy_db import create_database
 
-        return create_database("sqlite3", path=str(path))
-    from sqloader.init import database_init
-
-    backend, _queries, _migrator = database_init({
-        "type": "sqlite3", "placeholder": "?", "sqlite3": {"db_name": str(path), "log": False},
-        "service": {"sqloder": str(QUERIES_DIR)}})
-    return backend
+    return create_database("sqlite3", path=str(path))
 
 
 # ── PostgreSQL / MySQL ───────────────────────────────────────────────────────
 
 def parse_dsn(kind: str, raw: str) -> dict:
-    """``scheme://user:password@host:port/database`` as the fields the drivers and sqloader take."""
+    """``scheme://user:password@host:port/database`` as the fields the drivers take."""
     parts = urlsplit((raw or "").strip())
     database = unquote(parts.path.lstrip("/"))
     try:
@@ -194,23 +190,6 @@ def parse_dsn(kind: str, raw: str) -> dict:
         raise ValueError(f"{DB_DSN_ENV[kind]} must look like {kind}://user:password@host:port/database")
     return {"host": parts.hostname, "port": port or _DEFAULT_PORTS[kind], "user": unquote(parts.username or ""),
             "password": unquote(parts.password or ""), "database": database}
-
-
-def backend_config(kind: str, target: dict, database: str, migrate: bool = False) -> dict:
-    """The ``sqloader`` configuration ``config.DatabaseSetting`` builds, for one scratch database."""
-    connection = {"host": target["host"], "port": target["port"], "user": target["user"],
-                  "password": target["password"], "database": database, "log": False,
-                  "max_parallel_queries": 5, "acquire_timeout": 30.0}
-    if kind == "postgres":
-        # A small pool: every test opens its own backend and the server allows a fixed number.
-        connection.update({"schema": "public", "pool_min": 1, "pool_max": 5,
-                           "max_lifetime": None, "max_idle": None})
-    else:
-        connection["schema"] = ""
-    config = {"type": kind, "placeholder": "?", kind: connection, "service": {"sqloder": str(QUERIES_DIR)}}
-    if migrate:
-        config["migration"] = {"auto_migration": True, "migration_path": str(MIGRATIONS_ROOT / kind)}
-    return config
 
 
 def _close_backend(backend) -> None:
@@ -226,7 +205,7 @@ def _close_backend(backend) -> None:
 
 
 class ServerDatabase:
-    """Scratch databases on a PostgreSQL or MySQL server: one migrated original, a copy per test."""
+    """Scratch databases on a PostgreSQL or MySQL server: one installed original, a copy per test."""
 
     def __init__(self, kind: str, dsn: str):
         self.kind = kind
@@ -295,40 +274,30 @@ class ServerDatabase:
         if database in self._created:
             self._created.remove(database)
 
-    def open_backend(self, database: str):
-        """The product's backend for one scratch database."""
-        from sqloader.init import database_init
-
-        backend, _queries, _migrator = database_init(backend_config(self.kind, self.target, database))
-        return backend
-
     def open_product_backend(self, database: str, name: "str | None" = None):
         """The backend for the product's queries on one scratch database (``name`` as for :func:`product_backend`)."""
-        if product_backend(name) != "sqlalchemy":
-            return self.open_backend(database)
+        product_backend(name)   # both choices are the same backend here; an unknown one is refused
         from flowgate.infra.db.sqlalchemy_db import create_database
 
-        connection = backend_config(self.kind, self.target, database)[self.kind]
-        del connection["schema"], connection["log"]
-        return create_database(self.kind, **connection)
+        # A small pool: every test opens its own backend and the server allows a fixed number.
+        return create_database(self.kind, **{**self.target, "database": database}, max_parallel_queries=5,
+                               acquire_timeout=30.0, pool_min=1, pool_max=5)
 
-    def _migrate(self, database: str) -> None:
-        """Apply every migration with the product's migrator, as ``config.DatabaseSetting`` does."""
-        from sqloader.migrator import DatabaseMigrator
+    def install(self, database: str) -> list[str]:
+        """:func:`install` on one scratch database."""
+        return install(self.kind, **{**self.target, "database": database})
 
-        backend = self.open_backend(database)
-        try:
-            DatabaseMigrator(backend, str(MIGRATIONS_ROOT / self.kind), False).apply_migrations()
-        finally:
-            _close_backend(backend)
+    def take_over(self, database: str) -> None:
+        """:func:`take_over` on one scratch database."""
+        take_over(self.kind, **{**self.target, "database": database})
 
     # session and test life cycle ---------------------------------------------
     def prepare(self) -> None:
         self._create(self.original)
-        self._migrate(self.original)
+        self.install(self.original)
         if self.kind == "mysql":
             self._create(self.work)
-            self._migrate(self.work)
+            self.install(self.work)
             with self._admin() as cursor:
                 cursor.execute("SELECT table_name FROM information_schema.tables "
                                "WHERE table_schema = %s AND table_type = 'BASE TABLE'", (self.original,))
@@ -336,7 +305,7 @@ class ServerDatabase:
             self._work_backend = self.open_product_backend(self.work)
 
     def checkout(self, name: "str | None" = None):
-        """``(backend, database)`` holding exactly the migrated original's rows.
+        """``(backend, database)`` holding exactly the original's rows.
 
         ``name`` is as for :func:`product_backend`; the one MySQL work backend is opened before and ignores it.
         """
@@ -386,14 +355,16 @@ def _reset_process_state() -> None:
 
 @pytest.fixture(scope="session")
 def sqlite_template(tmp_path_factory) -> Path:
-    """The migrated original. Built once per session (per xdist worker) and never opened by a test."""
+    """The installed original. Built once per session (per xdist worker) and never opened by a test."""
+    path = tmp_path_factory.mktemp("sqlite-template") / "template.db"
     with limits.session_prep():
-        return build_template(tmp_path_factory.mktemp("sqlite-template") / "template.db")
+        install("sqlite", path=str(path))
+    return path
 
 
 @pytest.fixture(scope="session")
 def server_database():
-    """The migrated original on the PostgreSQL / MySQL server of this run (``FLOWGATE_TEST_DB``)."""
+    """The installed original on the PostgreSQL / MySQL server of this run (``FLOWGATE_TEST_DB``)."""
     kind = db_kind()
     if kind == "sqlite":
         pytest.fail("server_database is only for FLOWGATE_TEST_DB=postgres|mysql", pytrace=False)
@@ -411,7 +382,7 @@ def server_database():
 
 @pytest.fixture
 def db_path(request, tmp_path) -> Path:
-    """This test's own copy of the migrated SQLite database (SQLite runs only)."""
+    """This test's own copy of the installed SQLite database (SQLite runs only)."""
     if db_kind() != "sqlite":
         pytest.skip(f"db_path is a SQLite file; this run uses {db_kind()}")
     path = tmp_path / "flowgate.db"
@@ -439,7 +410,7 @@ def _bound(backend, patch):
 
 @pytest.fixture
 def store_on(request, tmp_path):
-    """``with store_on("sqlalchemy") as store``: a new copy of the migrated original on that backend.
+    """``with store_on("sqlalchemy") as store``: a new copy of the installed original on that backend.
 
     For a test that compares backends: each block has its own database and storage folder. One block at a time.
     """

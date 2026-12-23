@@ -95,6 +95,67 @@ def parse_rejection_history(raw: Any) -> list:
     return []
 
 
+def _review_row(review_id: Any) -> dict | None:
+    """The review row a rejection names, or None when it names none or the row cannot be read."""
+    key = rejection_review_key(review_id)
+    if not key:
+        return None
+    try:
+        from flowgate.workspace.document.repository import document_reviews as db_reviews
+        return db_reviews.get_by_id(int(key))
+    except Exception:
+        return None
+
+
+def names_review_of(doc_id: str, review_id: Any) -> bool:
+    """Whether ``review_id`` names a stored review of ``doc_id``: only such a review can stand for a reason."""
+    row = _review_row(review_id)
+    return row is not None and row.get("doc_id") == doc_id
+
+
+def _review_text(row: dict | None) -> str:
+    """The comment and the findings (place and note) of a review row."""
+    from flowgate.ai.invoke.engine.oracle import review_findings
+    from flowgate.ai.invoke.engine.review_reject import finding_line
+
+    comment = str((row or {}).get("comment") or "").strip()
+    findings = "\n".join(finding_line(finding) for finding in review_findings(row))
+    return "\n\n".join(part for part in (comment, findings) if part)
+
+
+def rejection_reason(item: dict) -> str:
+    """What one rejection_history item was rejected for.
+
+    A reason a person corrected stands as stored. A review's rejection is read from its review row, else from the
+    stored text; it is never blank, because a blank reason reads as "never rejected".
+    """
+    stored = item.get("reason")
+    stored = stored if isinstance(stored, str) else ""
+    key = rejection_review_key(item.get("review_id"))
+    if not key or item.get("corrections"):
+        return stored
+    row = _review_row(key)
+    return (_review_text(row) if row else "") or stored or f"Automated review rejection (review_id: {key})"
+
+
+def _counted_rejections(doc: dict | None) -> list:
+    """The items that are rejections: they name a review row or carry a reason."""
+    return [item for item in parse_rejection_history((doc or {}).get("rejection_history"))
+            if rejection_review_key(item.get("review_id"))
+            or (isinstance(item.get("reason"), str) and item["reason"].strip())]
+
+
+def rejection_count(doc: dict | None) -> int:
+    """The number of rejections of ``doc``."""
+    return len(_counted_rejections(doc))
+
+
+def history_count(doc: dict | None, review_count: int) -> int:
+    """The entries of the review history: a rejection made from a review is part of that review's entry."""
+    return review_count + sum(1 for item in _counted_rejections(doc)
+                              if not rejection_review_key(item.get("review_id")))
+
+
 def rejection_provenance_view(item: dict) -> dict:
     """Shape one rejection_history item's AI-provider evidence for API/UI.
 
@@ -115,19 +176,13 @@ def rejection_provenance_view(item: dict) -> dict:
 
     out = dict(item)
     rejection_provider = None
-    review_id = item.get("review_id")
-    if is_review_row_id(review_id):
-        try:
-            from flowgate.workspace.document.repository import document_reviews as db_reviews
-            row = db_reviews.get_by_id(int(str(review_id).strip()))
-        except Exception:
-            row = None
-        if row is not None:
-            rejection_provider = to_api_payload({
-                "ai_run_id": row.get("review_run_id"),
-                "actual_provider_id": row.get("actual_provider_id"),
-                "actual_provider_name": row.get("actual_provider_name"),
-            })
+    row = _review_row(item.get("review_id"))
+    if row is not None:
+        rejection_provider = to_api_payload({
+            "ai_run_id": row.get("review_run_id"),
+            "actual_provider_id": row.get("actual_provider_id"),
+            "actual_provider_name": row.get("actual_provider_name"),
+        })
     out["rejection_provider"] = rejection_provider
     out["response_provider"] = to_api_payload({
         "ai_run_id": item.get("response_ai_run_id"),
