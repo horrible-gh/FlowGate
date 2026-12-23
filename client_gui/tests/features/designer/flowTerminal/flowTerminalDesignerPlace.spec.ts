@@ -142,7 +142,7 @@ describe('terminal Host — modeless and Designer', () => {
     expect(standinOf(w, 'p.m.0001').attributes('data-designer')).toBe('false')
   })
 
-  it('a closed Flow tab closes its filling terminal and forgets the place', async () => {
+  it('a closed Flow tab takes its filling terminal away and forgets the place', async () => {
     apiFake.on(SESSIONS_ROUTE, apiFake.ok(session('s1')), apiFake.ok(session('s2')))
     const w = await mountHost()
     await openTerminal(w)
