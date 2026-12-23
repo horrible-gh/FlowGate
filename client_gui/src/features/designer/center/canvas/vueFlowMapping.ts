@@ -103,8 +103,6 @@ export interface FlowGateNodeData {
   hold?: boolean
   /** the card is discarded (greyed, "⊘ 폐기됨"). */
   discarded?: boolean
-  /** a discarded card of an editable draft: it would take arrows but for its discard (not-allowed sides and a tooltip). */
-  linkBlocked?: boolean
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
@@ -206,9 +204,8 @@ export function toVueFlowNodes(
     const discarded = (options.discards
       ? options.discards.get(node.id)
       : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded) === true
-    // a discarded card takes no new arrow, in or out; the ones it has stay.
-    const editable = node.structureEditable === true && !!node.definition && !locked
-    const connectable = editable && !discarded
+    // a discarded card takes no new arrow, in or out; the ones it has stay. It only moves, by its sides too.
+    const connectable = node.structureEditable === true && !!node.definition && !locked && !discarded
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
     data.documents = cardDocumentButtons(node, graph.flowId)
@@ -219,7 +216,6 @@ export function toVueFlowNodes(
       data.cardShort = node.cardRef.short
     }
     if (connectable) data.connectable = true
-    if (editable && discarded) data.linkBlocked = true
     if (issues.has(node.id)) {
       data.issue = true
       data.issueText = issues.get(node.id)

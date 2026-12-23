@@ -465,22 +465,6 @@
   pointer-events: none;
 }
 
-/* a discarded card's sides, where a connectable card starts an arrow: no strip, no arrow. While an arrow is dragged the
-   whole card refuses it, over its buttons too (flowCanvas.css). */
-.flow-node-blocked {
-  position: absolute;
-  z-index: 2;
-  cursor: not-allowed;
-}
-
-.flow-node-blocked-drop {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  cursor: not-allowed;
-}
-
 .flow-node-card.has-issue {
   outline: 2px solid #ff9d51;
   outline-offset: 2px;

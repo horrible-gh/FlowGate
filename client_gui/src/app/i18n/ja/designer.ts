@@ -89,7 +89,6 @@ export default {
       running: '破棄しています…',
       failed: '破棄できませんでした。',
       cancel_failed: '破棄を取り消せませんでした。',
-      link_blocked: '破棄されたカードには線をつなげません',
       refusals: {
         graph_discard_done_node: '完了したカードは破棄できません。「ここから戻す」を使ってください。',
         graph_run_locked: '実行を停止中のため今は変更できません。少し後で再試行してください。',
