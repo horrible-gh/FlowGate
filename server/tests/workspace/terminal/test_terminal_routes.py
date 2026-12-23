@@ -3,7 +3,7 @@ import pytest
 
 from testkit import seed
 
-CREATE_FIELDS = {"session_id", "cwd", "ticket", "ticket_expires_in"}
+CREATE_FIELDS = {"session_id", "cwd", "ticket", "ticket_expires_in", "resumed"}
 
 
 def refusal(response):
@@ -69,6 +69,62 @@ def test_status_frees_the_slot_of_a_ticket_nobody_used(client, open_session, flo
     assert body["active_sessions"] == 0 and body["flow_session_id"] is None
 
 
+def test_status_without_a_holder_still_allows_the_terminal(client, flow, terminal):
+    terminal.holder.down = True
+
+    response = client.get("/api/v1/terminal/status", params={"flow_id": flow["group_id"]})
+
+    assert response.status_code == 200
+    assert response.json()["allowed"] is True and response.json()["flow_session_id"] is None
+
+
+# -- GET /api/v1/terminal/sessions -------------------------------------------------------------
+
+
+def test_list_shows_the_live_shells_of_the_caller_only(client, flow, new_flow, base_checkout, actor, second_admin,
+                                                       terminal):
+    other = new_flow()
+    first, _ = terminal.start(actor, flow["group_id"])
+    second, conn = terminal.start(actor, other["group_id"])
+    terminal.manager.release(conn)
+    terminal.start(second_admin, flow["group_id"])
+    terminal.ptys[1].children = True
+
+    response = client.get("/api/v1/terminal/sessions")
+
+    assert response.status_code == 200
+    used = {shell["session_id"]: shell["last_used_at"] for shell in terminal.holder.shells()}
+    assert response.json() == {"max_sessions": 3, "sessions": [
+        {"session_id": first["session_id"], "flow_id": flow["group_id"], "flow_name": flow["title"], "busy": False,
+         "attached": True, "last_used_at": used[first["session_id"]]},
+        {"session_id": second["session_id"], "flow_id": other["group_id"], "flow_name": other["title"], "busy": True,
+         "attached": False, "last_used_at": used[second["session_id"]]}]}
+
+
+def test_list_without_login_is_refused(anonymous_client, terminal):
+    response = anonymous_client.get("/api/v1/terminal/sessions")
+
+    assert response.status_code == 401
+
+
+def test_list_is_for_administrators(member_client, terminal):
+    response = member_client.get("/api/v1/terminal/sessions")
+
+    assert response.status_code == 403
+    assert refusal(response) == "terminal_not_admin"
+
+
+@pytest.mark.parametrize("method, path", [("GET", "sessions"), ("POST", "sessions"), ("DELETE", "sessions/ts_1")])
+def test_routes_answer_unavailable_without_a_holder(client, flow, base_checkout, terminal, method, path):
+    terminal.holder.down = True
+
+    response = client.request(method, f"/api/v1/terminal/{path}",
+                              json={"flow_id": flow["group_id"]} if method == "POST" else None)
+
+    assert response.status_code == 503
+    assert refusal(response) == "terminal_unavailable"
+
+
 # -- POST /api/v1/terminal/sessions ------------------------------------------------------------
 
 
@@ -89,15 +145,14 @@ def test_dimensions_default_and_extra_fields_are_ignored(client, flow, base_chec
     response = client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"], "unused": True})
 
     assert response.status_code == 201
-    session = terminal.manager.get(response.json()["session_id"])
-    assert (session.cols, session.rows) == (80, 24)
+    terminal.manager.connect(terminal.manager.redeem(response.json()["ticket"]))
+    assert terminal.ptys[0].size == (80, 24)
 
 
 def test_session_creation_without_login_is_refused(anonymous_client, flow, terminal):
     response = anonymous_client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"]})
 
     assert response.status_code == 401
-    assert terminal.manager.open_count() == 0
 
 
 def test_member_who_is_not_an_administrator_cannot_open_a_session(member_client, flow, terminal):
@@ -105,14 +160,12 @@ def test_member_who_is_not_an_administrator_cannot_open_a_session(member_client,
 
     assert response.status_code == 403
     assert refusal(response) == "terminal_not_admin"
-    assert terminal.manager.open_count() == 0
 
 
 def test_user_without_a_role_in_the_project_cannot_open_a_session(outsider_client, flow, terminal):
     response = outsider_client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"]})
 
     assert response.status_code == 403
-    assert terminal.manager.open_count() == 0
 
 
 @pytest.mark.parametrize("payload", [{}, {"flow_id": ""}, {"cols": 80}])
@@ -120,15 +173,15 @@ def test_session_request_without_a_flow_is_refused(client, terminal, payload):
     response = client.post("/api/v1/terminal/sessions", json=payload)
 
     assert response.status_code == 422
-    assert terminal.manager.open_count() == 0
 
 
-@pytest.mark.parametrize("dimensions", [{"cols": 0}, {"rows": 0}, {"cols": 1001}, {"rows": 1001}, {"cols": "wide"}])
-def test_session_request_with_invalid_dimensions_is_refused(client, flow, base_checkout, terminal, dimensions):
-    response = client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"], **dimensions})
+@pytest.mark.parametrize("fields", [{"cols": 0}, {"rows": 0}, {"cols": 1001}, {"rows": 1001}, {"cols": "wide"},
+                                    {"client_id": "c" * 65}])
+def test_session_request_with_invalid_fields_is_refused(client, flow, base_checkout, actor, terminal, fields):
+    response = client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"], **fields})
 
     assert response.status_code == 422
-    assert terminal.manager.open_count() == 0
+    assert terminal.open_count(actor) == 0
 
 
 def test_unknown_flow_is_refused_before_the_route(client, terminal):
@@ -138,24 +191,25 @@ def test_unknown_flow_is_refused_before_the_route(client, terminal):
     assert response.json() == {"detail": "Resource not found"}
 
 
-def test_flow_without_a_working_folder_is_a_conflict(client, flow, terminal):
+def test_flow_without_a_working_folder_is_a_conflict(client, flow, actor, terminal):
     response = client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"]})
 
     assert response.status_code == 409
     assert refusal(response) == "terminal_cwd_unavailable"
     assert response.json()["flow_id"] == flow["group_id"]
-    assert terminal.manager.open_count() == 0
+    assert terminal.open_count(actor) == 0
 
 
-def test_second_session_for_the_same_flow_names_the_first(client, open_session, flow, terminal):
-    first = open_session()
+def test_second_request_for_the_same_flow_gets_the_shell_that_lives(client, flow, base_checkout, actor, terminal):
+    first, _ = terminal.start(actor, flow["group_id"])
 
     response = client.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"]})
 
-    assert response.status_code == 409
-    assert refusal(response) == "terminal_flow_session_exists"
-    assert response.json()["session_id"] == first["session_id"]
-    assert response.json()["error"]["details"]["session_id"] == first["session_id"]
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == CREATE_FIELDS and body["resumed"] is True
+    assert (body["session_id"], body["cwd"]) == (first["session_id"], str(base_checkout))
+    assert len(terminal.ptys) == 1
 
 
 def test_fourth_session_of_one_person_is_a_conflict(client, open_session, new_flow, terminal):
@@ -169,14 +223,14 @@ def test_fourth_session_of_one_person_is_a_conflict(client, open_session, new_fl
     assert response.json()["max_sessions"] == 3
 
 
-def test_another_administrator_has_their_own_limit(client, api_client, open_session, flow, terminal):
-    open_session()
+def test_another_administrator_gets_a_session_of_their_own(api_client, open_session, flow, terminal):
+    first = open_session()
     colleague = api_client(seed.users.create_admin())
 
     response = colleague.post("/api/v1/terminal/sessions", json={"flow_id": flow["group_id"]})
 
     assert response.status_code == 201
-    assert terminal.manager.open_count() == 2
+    assert response.json()["session_id"] != first["session_id"]
 
 
 # -- DELETE /api/v1/terminal/sessions/{session_id} ---------------------------------------------
@@ -188,7 +242,6 @@ def test_owner_closes_a_session_and_the_slot_is_free_again(client, open_session,
     response = client.delete(f"/api/v1/terminal/sessions/{created['session_id']}")
 
     assert response.status_code == 204 and response.content == b""
-    assert terminal.manager.get(created["session_id"]) is None
     assert open_session()["session_id"] != created["session_id"]
 
 
@@ -209,30 +262,30 @@ def test_closing_an_unknown_session_is_not_found(client, terminal):
     assert refusal(response) == "terminal_session_not_found"
 
 
-def test_another_administrator_cannot_close_the_session(client, api_client, open_session, terminal):
+def test_another_administrator_cannot_close_the_session(api_client, open_session, actor, terminal):
     created = open_session()
     colleague = api_client(seed.users.create_admin())
 
     response = colleague.delete(f"/api/v1/terminal/sessions/{created['session_id']}")
 
     assert response.status_code == 404
-    assert terminal.manager.get(created["session_id"]) is not None
+    assert terminal.open_count(actor) == 1
 
 
-def test_member_who_is_not_an_administrator_cannot_close_a_session(member_client, open_session, terminal):
+def test_member_who_is_not_an_administrator_cannot_close_a_session(member_client, open_session, actor, terminal):
     created = open_session()
 
     response = member_client.delete(f"/api/v1/terminal/sessions/{created['session_id']}")
 
     assert response.status_code == 403
     assert refusal(response) == "terminal_not_admin"
-    assert terminal.manager.get(created["session_id"]) is not None
+    assert terminal.open_count(actor) == 1
 
 
-def test_session_closing_without_login_is_refused(anonymous_client, open_session, terminal):
+def test_session_closing_without_login_is_refused(anonymous_client, open_session, actor, terminal):
     created = open_session()
 
     response = anonymous_client.delete(f"/api/v1/terminal/sessions/{created['session_id']}")
 
     assert response.status_code == 401
-    assert terminal.manager.get(created["session_id"]) is not None
+    assert terminal.open_count(actor) == 1

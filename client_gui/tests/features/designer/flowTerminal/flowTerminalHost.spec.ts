@@ -8,7 +8,7 @@ import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { FlowTerminalWindowStandIn } from '@testkit/seed/features/designer/flowTerminal/terminalWindowStandIn'
 import {
-  CLOSE_ROUTE, SESSIONS_ROUTE, STATUS_ROUTE, refusal, session, signInAs, standinOf, standinsOf, status,
+  CLOSE_ROUTE, LIST_ROUTE, SESSIONS_ROUTE, STATUS_ROUTE, liveShell, refusal, session, signInAs, standinOf, standinsOf, status,
 } from '@testkit/seed/features/designer/flowTerminal/terminalFixtures'
 
 const TABS = [{ flowId: 'p.m.0001', name: '플로우 1' }, { flowId: 'p.m.0002', name: '플로우 2' }]
@@ -80,6 +80,7 @@ describe('terminal Host', () => {
 
   it('closing the window removes the tab mark; closing the Flow tab removes its window', async () => {
     apiFake.on(SESSIONS_ROUTE, apiFake.ok(session()))
+    const closed = apiFake.on(CLOSE_ROUTE, apiFake.ok(undefined, 204))
     const w = await mountHost()
     flowTerminalUi.open!()
     await waitUntil(() => expect(standinsOf(w)).toHaveLength(1))
@@ -93,16 +94,23 @@ describe('terminal Host', () => {
     await settle(3)
     expect(standinsOf(w)).toHaveLength(0)
     expect(flowTerminalUi.openFlows).toEqual({})
+    expect(closed.requests).toHaveLength(0) // the shell goes on
   })
 
-  it('shows the three-session notice when the server refuses a fourth session', async () => {
+  it('lists the live shells when the server refuses a fourth one', async () => {
     apiFake.on(STATUS_ROUTE, apiFake.ok(status({ active_sessions: 3 })))
     apiFake.on(SESSIONS_ROUTE, refusal('terminal_session_limit'))
+    apiFake.on(LIST_ROUTE, apiFake.ok({ max_sessions: 3, sessions: [liveShell('a', '플로우 A'), liveShell('b', '플로우 B'), liveShell('c', '플로우 C')] }))
     const w = await mountHost()
     flowTerminalUi.open!()
-    await waitUntil(() => expect(document.body.textContent).toContain('터미널은 3개까지 열 수 있습니다 — 다른 탭의 터미널을 닫아 주세요'))
+    await waitUntil(() => expect(document.body.textContent).toContain('터미널은 3개까지 열 수 있습니다'))
+    expect(document.body.querySelectorAll('[data-test="flow-terminal-limit-row"]')).toHaveLength(3)
+    expect(document.body.textContent).not.toContain('다른 탭의 터미널을 닫아 주세요')
     expect(standinsOf(w)).toHaveLength(0)
     expect(flowTerminalUi.openFlows).toEqual({})
+    document.body.querySelector<HTMLButtonElement>('[data-test="flow-terminal-limit-cancel"]')!.click()
+    await settle(3)
+    expect(document.body.querySelector('[data-test="flow-terminal-limit"]')).toBeNull()
   })
 
   it('says the working folder is missing (not a generic retry) when the server answers terminal_cwd_unavailable', async () => {
