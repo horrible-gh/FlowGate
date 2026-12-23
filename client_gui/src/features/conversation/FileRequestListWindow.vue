@@ -389,6 +389,7 @@ html[data-device]:not([data-device='desktop']) .frl-all::after {
 }
 
 html[data-device]:not([data-device='desktop']) .frl-all {
+  min-height: 20px; /* the title bar cuts the area 12px above the label: 12 + 20 + 14 = 46px */
   margin-left: 14px;
 }
 </style>
