@@ -32,7 +32,7 @@ export interface FileRequestText {
   params?: Record<string, unknown>
 }
 
-interface FileRequestProblem {
+export interface FileRequestProblem {
   text: FileRequestText
   /** The one request the call decided; null for a bulk call. */
   requestId: string | null
