@@ -129,12 +129,12 @@ describe('case window presentation', () => {
     expect(server.requests('POST', '/case-reviews').map(r => r.body)).toEqual([{ results: [{ case_id: 'TC-1', result: 'pass' }] }])
   })
 
-  it.each([['automated', '코드 실행'], ['ai', 'AI 확인'], ['manual', '사람 확인']] as const)(
-    'shows the stored check as it is: %s', async (mode, label) => {
+  it.each([['automated', '코드 실행'], ['ai', '직접 확인'], ['manual', '직접 확인']] as const)(
+    'shows the stored check as run code or direct check: %s', async (mode, label) => {
       setView(server, { cases: [{ ...fullCases()[0], execution_mode: mode }, fullCases()[1]] })
       const w = await ui.render(['case'])
       const buttons = w.get('[data-test="case-mode"]').findAll('button')
-      expect(buttons.map(b => b.text())).toEqual(['코드 실행', 'AI 확인', '사람 확인'])
+      expect(buttons.map(b => b.text())).toEqual(['코드 실행', '직접 확인'])
       expect(buttons.find(b => b.attributes('aria-checked') === 'true')!.text()).toBe(label)
     },
   )

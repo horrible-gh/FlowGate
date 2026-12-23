@@ -1,5 +1,9 @@
 # CPython 3.12 / linux x86_64; generated with uv 0.9.11.
 # Install only on this target: python -m pip install --require-hashes -r <this file>
+alembic==1.20.1 \
+    --hash=sha256:83490def1f723413db5096591f7609ac52544805be93849170088ed04f5a2e0b \
+    --hash=sha256:9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598
+    # via -r server/requirements.txt
 annotated-types==0.8.0 \
     --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
@@ -15,9 +19,9 @@ anyio==4.16.0 \
     #   httpx
     #   starlette
     #   watchfiles
-auth2fa==0.1.4 \
-    --hash=sha256:114b67e8001e55f597934f7e66d873b5ed4392296257e1c624a3b8fbcfe6bf66 \
-    --hash=sha256:df740bf713ec564b4afc6d989c087839db60bf69a7155a6b4df4df1f3b2c2883
+auth2fa==0.2.0 \
+    --hash=sha256:0334154db61f6499de041f8e3065d78217295e7f8693fe19740838afc6e41e12 \
+    --hash=sha256:dcdb66ae680a5c9a97cd6904bfa251e187882b16304d89814eb9ab56ea3d1810
     # via -r server/requirements.txt
 bcrypt==4.3.0 \
     --hash=sha256:0042b2e342e9ae3d2ed22727c1262f76cc4f345683b5c1715f0250cf4277294f \
@@ -281,6 +285,10 @@ fastapi==0.115.8 \
     --hash=sha256:0ce9111231720190473e222cdf0f07f7206ad7e53ea02beb1d2dc36e2f0741e9 \
     --hash=sha256:753a96dd7e036b34eeef8babdfcfe3f28ff79648f86551eb36bfc1b0bf4a8cbf
     # via -r server/requirements.txt
+filelock==4.7.0 \
+    --hash=sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b \
+    --hash=sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076
+    # via auth2fa
 future==0.18.3 \
     --hash=sha256:34a17436ed1e96697a86f9de3d15a3b0be01d8bc8de9c1dffd59fb8234ed5307
     # via python-jose
@@ -441,9 +449,11 @@ limits==5.8.0 \
 logassist==1.1.4 \
     --hash=sha256:64b2e2ed94da2451e2aa4030f071369e56e21e9e9c7f16c6ae49e01c762429e4 \
     --hash=sha256:866ba6778668e2c401925285c932941785e5bf64251b591c943915301723d01c
-    # via
-    #   -r requirements.in
-    #   sqloader
+    # via -r requirements.in
+mako==1.4.3 \
+    --hash=sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f \
+    --hash=sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a
+    # via alembic
 markupsafe==3.0.4 \
     --hash=sha256:007e1ffd9bf65bb6ee96df7b258fc632a4868dd5566037986c64781f35a36e98 \
     --hash=sha256:02fa4acbc6a3fc5c693c34d4dd8c1130b7fe99cc915181b0ddd6f72aeb296002 \
@@ -596,7 +606,9 @@ markupsafe==3.0.4 \
     --hash=sha256:fa95848c929b6a75f6848d3c9793e59db365ee436776e57db835cdbfa79ba977 \
     --hash=sha256:fd9f8797427910198f95bced71ddfed61130d7e349213bfb8466c9c99e2c46a8 \
     --hash=sha256:fdb4ca07ab75ffadab4a8b135ad59cdbb3156b99310f3d565370da74a15d6bd3
-    # via jinja2
+    # via
+    #   jinja2
+    #   mako
 packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
     --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
@@ -971,9 +983,7 @@ pyjwt==2.10.1 \
 pymysql==1.1.1 \
     --hash=sha256:4de15da4c61dc132f4fb9ab763063e693d521a80fd0e87943b9a453dd4c19d6c \
     --hash=sha256:e127611aaf2b417403c60bf4dc570124aeb4a57f5f37b8e95ae399a42f904cd0
-    # via
-    #   -r requirements.in
-    #   sqloader
+    # via -r requirements.in
 pyotp==2.9.0 \
     --hash=sha256:346b6642e0dbdde3b4ff5a930b664ca82abfa116356ed48cc42c7d6590d36f63 \
     --hash=sha256:81c2e5865b8ac55e825b0358e496e1d9387c811e85bb40e71a3b29b288963612
@@ -1190,15 +1200,9 @@ sqlalchemy==2.1.10 \
     --hash=sha256:eff05b72c21dbf54598249e30f92d1bd9918294eacdade473bdb0cb51a58c73e \
     --hash=sha256:fea5643722303be9cd9a9bb18924fb451046522d3a83d9b1dea118411575b182 \
     --hash=sha256:ffdb4b99a3fb20215cd6fb2dd7ebbd1f6e82c949d641ed5831c8098cd32e8e7c
-    # via -r server/requirements.txt
-sqloader==0.2.17 \
-    --hash=sha256:2d5dd914cb40f6981e42036065e4620f7e8a9d16e8bb699962c8446aacadedf0 \
-    --hash=sha256:b5301bfa135c5c7a5fef3b218d06a8314e6c0a804a4f6afac2d88d03838cf819
-    # via -r server/requirements.txt
-sqlparse==0.6.1 \
-    --hash=sha256:3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f \
-    --hash=sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7
-    # via sqloader
+    # via
+    #   -r server/requirements.txt
+    #   alembic
 starlette==0.45.3 \
     --hash=sha256:2cbcba2a75806f8a41c722141486f37c28e30a0921c5f6fe4346cb0dcee1302f \
     --hash=sha256:dfb6d332576f136ec740296c7e8bb8c8a7125044e7c6da30744718880cdd059d
@@ -1207,6 +1211,7 @@ typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
     # via
+    #   alembic
     #   anyio
     #   fastapi
     #   limits

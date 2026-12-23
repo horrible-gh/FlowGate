@@ -231,7 +231,7 @@ import { FLOW_NODE_HOLD_ICON, HEADER_GLYPHS, flowNodeKindView, flowNodeStateDisp
 import { openCommandCardWindow } from '../../inspector/features/commandCard/useCommandCardWindows'
 import type { FlowGateNodeData } from './vueFlowMapping'
 import { cardDocumentButtonKey, type CardDocumentButton, type CardDocumentOpen } from './cardDocumentButtons'
-import { aiUnavailableTipReason, cardStateReasonText } from '../graph/cardStateView'
+import { aiUnavailableTipReason, cardStateTitle } from '../graph/cardStateView'
 import AiUnavailableTip from './AiUnavailableTip.vue'
 import { documentTitleShown } from '@/features/documentWindow/documentWindowModel'
 
@@ -352,11 +352,9 @@ const headerIcon = computed(() => headerGlyph.value?.path)
 const headerTitle = computed(() => {
   const shown = headerState.value
   if (!shown) return undefined
-  const label = t(shown.labelKey)
   // a failed AI call's short cause is a sentence of its own, worded as the Inspector words it
   // (cardStateReasonText); any other reason as sent.
-  const reason = cardStateReasonText(shown, t)
-  return reason ? `${label} (${reason})` : label
+  return cardStateTitle(t(shown.labelKey), shown, t)
 })
 // the AI Unavailable card state's bubble — "AI Unavailable · <cause>" and where the cause is seen
 const aiTip = computed(() => !props.data.gateState && props.data.cardState?.key === 'ai_unavailable')

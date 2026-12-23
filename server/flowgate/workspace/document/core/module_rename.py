@@ -52,7 +52,7 @@ from typing import Optional
 from flowgate.infra.db import connection
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.project.repository.module_rename import (
-    KeyRewriter, ModuleRenameRefused, defer_foreign_keys, module_in_use, restore_foreign_keys,
+    KeyRewriter, ModuleRenameRefused, defer_foreign_keys, module_in_use, reset_foreign_keys, restore_foreign_keys,
     rewrite_database,
 )
 from flowgate.infra.process.route_logging import forward_to_file_log
@@ -598,11 +598,12 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
         markers: list[tuple[Path, str]] = []
         connection.after_rollback(lambda: _restore_texts(markers))
         _rewrite_attempt_markers(project_id, rw, group_ids, markers)
-        defer_foreign_keys(store)
+        changed_keys = defer_foreign_keys(store)
         try:
             result = rewrite_database(store, rw)
         finally:
             restore_foreign_keys(store)
+        reset_foreign_keys(store, changed_keys)
         connection.after_rollback(lambda: _revert_git(base, branch_plans))
         _apply_git(base, branch_plans)
         connection.after_commit(lambda: [_remove_tree(m.old) for m in moves])

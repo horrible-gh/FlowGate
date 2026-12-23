@@ -43,6 +43,34 @@ def test_test_card_token_and_chat_token_read_the_same_item(token_client, chat_cl
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_a_code_cases_run_result_and_a_persons_broken_record_are_two_routes(token_client, locale):
+    response = token_client("TS", scope="test_run").get(f"{ITEM}?locale={locale}")
+    assert response.status_code == 200, response.text
+    content = response.json()["content"]
+    run_result, broken = "/test-case-runs/{exec_id}/result", "/test-cases/{case_id}/result"
+
+    of_run, = [a for a in content["request"]["actions"] if run_result in json.dumps(a["route"])]
+    of_case, = [a for a in content["request"]["actions"] if broken in json.dumps(a["route"])]
+    assert "code_case_server_only" in of_run["body"]
+    assert "broken_reason" in of_case["body"] and "code_case_server_only" in of_case["body"]
+    # the server records what it ran, a person only that the case is broken
+    server, person = [row["how"] for row in content["response"]["recording"] if row["case"].startswith("code")]
+    assert run_result in server and broken not in server
+    assert broken in person and run_result not in person
+    assert run_result in content["errors"] and broken in content["errors"]
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_a_changed_source_is_told_for_a_passed_and_a_failed_case(locale):
+    item, _resolved, _missing = loader.load_item("cards/test", locale)
+
+    status, verdict = item["response"]["status"], item["response"]["verdict"]
+
+    assert "`rerun_reason`" in status and "`source_changed`" in status
+    assert "`case_ids`" in verdict and "`case_already_judged`" in verdict
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_a_cases_run_history_and_review_history_are_two_routes(token_client, locale):
     response = token_client("TS", scope="test_run").get(f"{ITEM}?locale={locale}")
     assert response.status_code == 200, response.text

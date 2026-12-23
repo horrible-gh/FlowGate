@@ -241,10 +241,9 @@ def _has_rows(table: str, doc_id: str) -> bool:
 
 
 def _rejections(doc: dict) -> int:
-    from flowgate.flow.workflow.pipeline.service import parse_rejection_history
+    from flowgate.flow.workflow.pipeline.service import rejection_count
 
-    history = parse_rejection_history(doc.get("rejection_history"))
-    return sum(1 for item in history if isinstance(item.get("reason"), str) and item["reason"].strip())
+    return rejection_count(doc)
 
 
 def body_written(doc_id: str) -> bool:

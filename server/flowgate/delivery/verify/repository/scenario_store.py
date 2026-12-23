@@ -36,7 +36,7 @@ EVIDENCE_CREATORS = ("server", "ai", "human", "external")
 EVIDENCE_STATES = ("active", "delete_requested", "deleted")
 VERDICTS = ("pass", "fail")
 REVIEWER_KINDS = ("ai", "human")
-APPROVAL_KINDS = ("review_pass", "review_exhausted_continue", "no_review", "human", "migrated")
+APPROVAL_KINDS = ("review_pass", "review_exhausted_continue", "no_review", "all_judged", "human", "migrated")
 
 # A change to any of these raises the case's definition version.
 DEFINITION_FIELDS = (

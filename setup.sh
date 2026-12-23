@@ -30,8 +30,8 @@
 #   FLOWGATE_AI_KIND       first AI provider    (claude|copilot|codex — setting any
 #                          FLOWGATE_AI_* seeds it; the full list is in ./setup-ai.sh --help)
 #
-# Migrations auto-apply on first boot from the matching sql/migrations/<db>/
-# set (sqlite | mysql | postgres), so no manual schema step is needed.
+# The server prepares the database on first boot (sqlite | mysql | postgres),
+# so no manual schema step is needed.
 #
 set -euo pipefail
 
@@ -459,10 +459,10 @@ echo "==> Admin account"
 # in — the install finished, and the product was unusable. Both that script and
 # check_db_ready.py are engine-neutral now (server/db_bootstrap.py).
 #
-# Wait for the migrations to finish, not merely for the DB to answer: SQLite
-# creates flowgate.db as soon as sqloader connects, and the networked engines
-# accept connections long before 004_rbac.sql has seeded the __SYSTEM__ project
-# and role rows that create_dev_user.py needs (missing them => FK violation).
+# Wait for the server to finish preparing the DB, not merely for the DB to answer:
+# flowgate.db exists as soon as the server connects, and the networked engines
+# accept connections long before the DB holds the __SYSTEM__ project and role
+# rows that create_dev_user.py needs (missing them => FK violation).
 READY_ARGS=(--wait 300)
 if [[ "$DB_TYPE" == sqlite || "$DB_TYPE" == sqlite3 || "$DB_TYPE" == local ]]; then
     READY_ARGS+=(--db "$STORAGE_DIR/flowgate.db")
@@ -548,7 +548,7 @@ Done. FlowGate should be running on port $FLOWGATE_PORT (service: $SERVICE_KIND)
             ./client_gui/build.sh    (then hard-refresh the browser; no restart needed)
 
 Notes:
-  - DB: $DB_TYPE (schema auto-migrates on first boot from sql/migrations/).
+  - DB: $DB_TYPE (the server prepares the schema on first boot).
   - Server runs as user '$RUN_USER', listening on $FLOWGATE_BIND_HOST:$FLOWGATE_PORT.
   - CORS origin: $(grep '^ALLOWED_ORIGIN=' "$ENV_FILE" | cut -d= -f2-)
   - For outbound/external token links, rebuild with an absolute URL:

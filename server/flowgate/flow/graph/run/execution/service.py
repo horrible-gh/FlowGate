@@ -579,6 +579,8 @@ def recover_execution(exec_id):
 def _recover_snapshot(snapshot, ai_invoke_service, run_apply):
     jobs = []
     invalidated = []
+    judged = []
+    all_judged = _lost_after_judging(snapshot)      # measures the source: outside the fence and the Flow guard
     def body():
         row = ledger.get(snapshot["exec_id"])
         if not row or row["status"] not in ("requested", "running"):
@@ -621,6 +623,9 @@ def _recover_snapshot(snapshot, ai_invoke_service, run_apply):
             log.warning("Graph recovery waits for the remote Job of %s", row["exec_id"])
             return
         ledger.mark_lost(row["exec_id"], row["lease_token"])
+        if all_judged and not row.get("cancel_requested_at"):
+            judged.append(row["exec_id"])           # the attempt stays: its review has nothing left to do
+            return
         attempt = run_store._one("SELECT * FROM graph_node_attempts WHERE attempt_id = ?", [row["attempt_id"]])
         if not stop.invalidate_attempt(row["attempt_id"], "lease_expired"):
             return
@@ -640,6 +645,13 @@ def _recover_snapshot(snapshot, ai_invoke_service, run_apply):
     except Exception:
         log.exception("Graph execution recovery failed for %s", snapshot["exec_id"])
         return  # A failed transaction never dispatches its jobs.
+    for exec_id in judged:
+        try:
+            from flowgate.flow.card.settings.review import assigned_entries
+            assigned_entries.approve_judged(snapshot["group_id"], exec_id)
+            settle(snapshot["group_id"])
+        except Exception:  # noqa: BLE001 — the next run read takes the closed loop again
+            log.exception("Graph judged review not approved for %s", exec_id)
     # Outside the exclusive fence and Flow transaction, before replaying deferred jobs.
     # Keep this even when the invalidated attempt has no node (or the node is done).
     for attempt_id in invalidated:
@@ -698,10 +710,32 @@ def execution_wire(run_id, flow_id, attempt_id=None):
     return out
 
 
-def reworked_since_rejection(doc_id):
+def reworked_since_rejection(doc_id, after_rework=False):
     from flowgate.flow.card.settings import test_cycle
     from flowgate.workspace.document.repository import documents
-    return test_cycle.reworked_since_rejection(documents.get_by_id(doc_id))
+    return test_cycle.reworked_since_rejection(documents.get_by_id(doc_id), after_rework)
+
+
+def cases_judged(exec_id):
+    """The test card's review execution ``exec_id`` ended without a verdict and left no case to judge."""
+    from flowgate.flow.card.settings.review import assigned_entries
+    row = ledger.get(exec_id)
+    run = run_store.run_by_id(row["run_id"]) if row else None
+    return bool(run) and assigned_entries.cases_judged_by(run["group_id"], exec_id)
+
+
+def _lost_after_judging(snapshot):
+    """A lost review execution whose test card has every case judged: its card is approved, never started again. A Stop
+    asked for it, or anything that cannot be read, answers False (the card is reset as before)."""
+    if snapshot["status"] != "running" or snapshot["kind"] != "review" or snapshot.get("cancel_requested_at") \
+            or not snapshot.get("lease_expires_at") or snapshot["lease_expires_at"] > ledger.now():
+        return False
+    from flowgate.flow.card.settings.review import assigned_entries
+    try:
+        return assigned_entries.cases_judged_by(snapshot["group_id"], snapshot["exec_id"], stopped=True)
+    except Exception:  # noqa: BLE001
+        log.warning("Graph lost review not judged for %s", snapshot["exec_id"], exc_info=True)
+        return False
 
 
 def _start_node_commands(job):
@@ -729,6 +763,8 @@ _ACTIONS = {
     "answer_rework_only": answer_rework_only,
     # a rejected test card whose scenario is already reworked: its loop starts with the review
     "reworked_since_rejection": reworked_since_rejection,
+    # a test card's review that ended without a verdict and left no case to judge: no review AI is called again
+    "cases_judged": cases_judged,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,

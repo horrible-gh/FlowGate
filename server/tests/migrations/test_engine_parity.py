@@ -1,6 +1,6 @@
 """PostgreSQL and MySQL end up with the schema SQLite ends up with: tables, columns and indexes.
 
-SQLite is the reference: its database is built from the same files by the same migrator. Engines
+SQLite is the reference: its database is made by the same revisions. Engines
 add constraint-backed indexes of their own, so every index SQLite names must exist on the other
 engine, not the reverse. These tests run only when ``--db=postgres|mysql`` selects the engine.
 """

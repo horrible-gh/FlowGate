@@ -18,7 +18,8 @@
       {"action": "케이스 고치기·빼기", "route": ["{{route:scenario.case.update}}", "{{route:scenario.case.remove}}"], "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기 카드)"},
       {"action": "케이스 하나 실행", "route": "{{route:scenario.case.run}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기 카드)", "body": "빈 본문"},
       {"action": "여러 케이스 실행", "route": "{{route:scenario.runs}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기 카드)", "body": "`{case_ids: [...]}` 또는 `{open_cases: true}`"},
-      {"action": "manual 케이스 결과 기록", "route": "{{route:scenario.run.result}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기가 연 실행)", "body": "`{state: \"done\", outcome: \"pass\" | \"fail\", actual}` 또는 `{state: \"skipped\", skip_reason}`. code 케이스는 거절(`code_case_server_only`)"},
+      {"action": "manual 케이스 결과 기록", "route": "{{route:scenario.run.result}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기가 연 실행)", "body": "`{state: \"done\", outcome: \"pass\" | \"fail\", actual}` 또는 `{state: \"skipped\", skip_reason}`. code 케이스의 실행 결과는 누가 보내도 이 경로에서 거절(`code_case_server_only`)"},
+      {"action": "code 케이스를 불량으로 기록", "route": "{{route:scenario.case.result}}", "permission": "project.run", "chat": "안 됨 (사람만)", "card_ai": "안 됨", "body": "`{state: \"broken\", broken_reason}`. 실행하지 않고 불량 기록만 남깁니다. AI·외부 도구의 요청과 불량이 아닌 결과는 거절(`code_case_server_only`)"},
       {"action": "실행 취소", "route": "{{route:scenario.run.cancel}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만"},
       {"action": "끝내기 전 남은 케이스", "route": "{{route:scenario.open_cases}}", "permission": "project.document.read", "chat": "모든 모드", "card_ai": "됨", "body": "셀프 체크와 같은 판정입니다."},
       {"action": "증빙 올리기", "route": "{{route:scenario.run.evidence}}", "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "실행 AI만", "body": "multipart `file`, `kind`(input · log · output · screenshot · file · url · manual_note)"},
@@ -39,7 +40,7 @@
       "fields": {
         "case_label": "필수. 시나리오 안에서 하나뿐인 이름(예: TC-001). 뺀 케이스의 이름도 다시 쓰지 않습니다",
         "check_method": "필수. `code` = 서버가 run_command를 실행, 종료 코드 0이면 통과 / `manual` = 직접 확인",
-        "checker": "manual일 때 누가 확인하나: `ai`(생략 시) · `human` · `external`. human·external 케이스는 사람이 기록합니다",
+        "checker": "manual일 때 누가 확인하나: `ai`(생략 시) · `human` · `external`. ai·human 케이스는 실행 AI가 직접 확인하고, external 케이스는 사람이 기록합니다",
         "run_command": "code면 필수. 실행 파일 하나 + 인수, 저장소 루트(또는 run_cwd). 셸·파이프·git·네트워크·삭제 도구 거부",
         "timeout_sec": "code 케이스 자기 시간 제한. 60~1800초. 있으면 이 값, 없으면 카드의 verify_run_sec"
       }
@@ -53,12 +54,13 @@
   },
   "response": {
     "recording": [
-      {"case": "code", "by": "서버", "how": "실행 AI(또는 사람)가 실행을 열면 서버가 실행하고 결과·output 증빙을 기록합니다. 결과를 직접 보내면 거절됩니다."},
-      {"case": "manual · ai", "by": "실행 AI (또는 실행·편집 모드 채팅)", "how": "실행 열기 → 직접 확인 → 증빙 올리기 → 결과 기록"},
-      {"case": "manual · human / external", "by": "사람", "how": "같은 순서로 사람이 기록합니다."}
+      {"case": "code", "by": "서버", "how": "실행 AI(또는 사람)가 실행을 열면 서버가 실행하고 결과·output 증빙을 기록합니다. 이 실행의 결과를 {{route:scenario.run.result}}로 직접 보내면 거절됩니다."},
+      {"case": "code · 불량 직접 판정", "by": "사람만", "how": "실행을 열지 않고 {{route:scenario.case.result}}로 불량과 그 사유를 기록합니다. 실시·안함·합격은 기록할 수 없습니다."},
+      {"case": "manual · ai / human", "by": "실행 AI (또는 실행·편집 모드 채팅)", "how": "실행 열기 → 직접 확인 → 증빙 올리기 → 결과 기록"},
+      {"case": "manual · external", "by": "사람", "how": "같은 순서로 사람이 기록합니다."}
     ],
-    "status": "케이스마다 두 칸으로 읽습니다. 실시 `run_state`: `not_run` 미실시 · `running` 실행 중 · `done` 실시 · `broken` 불량 · `skipped` 안함 · `rerun_needed` 다시 실행 필요(정의나 소스가 바뀜). 결과 `review_result`: `pass` 합격 · `fail` 불합격 · `fail_no_run` 실시 없이 불합격 · `waiting` 검수 대기 · `unreviewed` 미검수(검수 AI가 씀).",
-    "verdict": "[합격] 버튼은 없습니다. 실행 AI가 끝나면 셀프 체크가 모든 케이스가 지금 정의·지금 소스에서 실시 또는 안함인지 보고, 아니면 실행 AI에게 되돌립니다(검수 횟수를 쓰지 않음). 남은 케이스가 없으면 시나리오가 검수로 갑니다. 검수 AI는 케이스마다 판정만 합니다: 코드가 틀렸으면 불합격(사유는 그 케이스에 지적), 케이스 자체가 틀렸으면 판정 없이 지적을 답니다. 모든 케이스가 판정되면 불합격과 그 지적이 있어도 승인(pass)합니다. 불합격은 코드 문제라서 후속 카드나 채팅에서 고칩니다. 판정 없는 케이스에 열린 지적이 있으면 반려(issues)하고, 실행 AI가 그 케이스를 고치거나 뺀 뒤 다시 검수합니다(서버는 판정 없는 케이스에 열린 지적이 있는 pass를 409 `case_remarks_open`으로 거절). 성적서(TSR)는 만들지 않습니다."
+    "status": "케이스마다 두 칸으로 읽습니다. 실시 `run_state`: `not_run` 미실시 · `running` 실행 중 · `done` 실시 · `broken` 불량 · `skipped` 안함 · `rerun_needed` 다시 실행 필요(정의가 바뀌었거나, 판정이 없는 케이스의 소스가 바뀌었거나 소스를 확인할 수 없음). 결과 `review_result`: `pass` 합격 · `fail` 불합격 · `fail_no_run` 실시 없이 불합격 · `waiting` 검수 대기 · `unreviewed` 미검수(검수 AI가 씀). 소스가 바뀌어도 합격은 그대로입니다. 불합격과 불량은 그대로 보이지만 `rerun_reason`이 `source_changed`이면 다시 실행해야 합니다.",
+    "verdict": "[합격] 버튼은 없습니다. 실행 AI가 끝나면 셀프 체크가 모든 케이스가 지금 정의·지금 소스에서 실시 또는 안함인지 보고, 아니면 실행 AI에게 되돌립니다(검수 횟수를 쓰지 않음). 합격한 뒤 소스가 바뀐 케이스는 되돌리지 않습니다. 실행 AI가 요청문의 바뀐 파일을 보고 관련된 케이스만 `case_ids`로 다시 실행하며, 다시 실행한 케이스는 새 판정을 받습니다. 소스가 그대로면 카드 AI가 판정된 케이스를 다시 실행하는 것은 409 `case_already_judged`로 거절됩니다. 불합격·불량 케이스는 소스가 바뀌면 다시 실행할 때까지 남은 케이스이고, 그 판정으로는 승인되지 않습니다. 남은 케이스가 없으면 시나리오가 검수로 갑니다. 검수 AI는 케이스마다 판정만 합니다: 코드가 틀렸으면 불합격(사유는 그 케이스에 지적), 케이스 자체가 틀렸으면 판정 없이 지적을 답니다. 모든 케이스가 판정되면 불합격과 그 지적이 있어도 승인(pass)합니다. 불합격은 코드 문제라서 후속 카드나 채팅에서 고칩니다. 판정 없는 케이스에 열린 지적이 있으면 반려(issues)하고, 실행 AI가 그 케이스를 고치거나 뺀 뒤 다시 검수합니다(서버는 판정 없는 케이스에 열린 지적이 있는 pass를 409 `case_remarks_open`으로 거절). 성적서(TSR)는 만들지 않습니다."
   },
-  "errors": "권한은 사람 기준으로 판정합니다. 채팅은 부른 사람으로 판정하므로 사람이 권한이 없으면 채팅도 403 `permission_denied`입니다. 읽기 모드 채팅이 쓰기 액션을 부르면 403 `chat_read_mode_forbidden`입니다. 카드 AI 토큰이 시나리오를 확보하려 하면 403 `scenario_ensure_forbidden`입니다. 테스트 카드의 TS 문서 본문 쓰기와 `/documents/{ts_id}/test-spec/...` 실행·결과·검수·증빙·비고 쓰기는 카드 시나리오가 있든 없든 409 `scenario_is_api_only`로 거절됩니다(호출자의 권한·토큰 판정이 먼저이며, 권한이 없으면 지금처럼 403입니다). 응답의 `next_action`이 할 일입니다: `use_scenario_api`면 `scenario`·`cases`·`runs`·`reviews`를 쓰고, `secure_scenario`면 `secure`로 먼저 시나리오를 확보하고, `migrate_scenario`(`question_required: true`)면 시나리오 줄에 문서 시대의 TS가 있어 확보가 거절되므로 `migration`에 적힌 TS를 사람이 이전한 뒤 시나리오 API를 씁니다. code 케이스 결과를 직접 보내면 409 `code_case_server_only`입니다."
+  "errors": "권한은 사람 기준으로 판정합니다. 채팅은 부른 사람으로 판정하므로 사람이 권한이 없으면 채팅도 403 `permission_denied`입니다. 읽기 모드 채팅이 쓰기 액션을 부르면 403 `chat_read_mode_forbidden`입니다. 카드 AI 토큰이 시나리오를 확보하려 하면 403 `scenario_ensure_forbidden`입니다. 테스트 카드의 TS 문서 본문 쓰기와 `/documents/{ts_id}/test-spec/...` 실행·결과·검수·증빙·비고 쓰기는 카드 시나리오가 있든 없든 409 `scenario_is_api_only`로 거절됩니다(호출자의 권한·토큰 판정이 먼저이며, 권한이 없으면 지금처럼 403입니다). 응답의 `next_action`이 할 일입니다: `use_scenario_api`면 `scenario`·`cases`·`runs`·`reviews`를 쓰고, `secure_scenario`면 `secure`로 먼저 시나리오를 확보하고, `migrate_scenario`(`question_required: true`)면 시나리오 줄에 문서 시대의 TS가 있어 확보가 거절되므로 `migration`에 적힌 TS를 사람이 이전한 뒤 시나리오 API를 씁니다. code 케이스의 실행 결과를 {{route:scenario.run.result}}로 보내면 사람이 보내도 409 `code_case_server_only`입니다. 사람이 code 케이스를 불량으로 기록할 때는 {{route:scenario.case.result}}를 쓰며, 이 경로도 AI·외부 도구의 요청이나 불량이 아닌 결과는 409 `code_case_server_only`, 사유가 없으면 422 `broken_reason_required`, 실행 중이면 409 `run_in_progress`입니다."
 }

@@ -130,10 +130,23 @@ export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writ
   })
   apiFake.on('POST /api/v1/test-cases/:case/remove', (request) => { const row = caseOf(id(request, 4))!; row.state = 'removed'; bump(); return apiFake.ok({ ok: true, case: row }) })
   apiFake.on('POST /api/v1/test-cases/:case/runs', (request) => { bump(); return apiFake.ok({ ok: true, runs: start([id(request, 4)]) }, 202) })
+  // A person records a code case as broken: one ended run of its own; every other result is the server's.
+  apiFake.on('POST /api/v1/test-cases/:case/result', (request) => {
+    const caseId = id(request, 4), body = bodyOf(request), row = caseOf(caseId)!, current = row.current as Raw
+    if (row.check_method !== 'code' || body.state !== 'broken') return httpError(409, { error: row.check_method === 'code' ? 'code_case_server_only' : 'code_case_only' })
+    if (!String(body.broken_reason ?? '').trim()) return httpError(422, { error: 'broken_reason_required' })
+    if (current.run_state === 'running') return httpError(409, { error: 'run_in_progress' })
+    const made = run(`tcx_person${fake.runs[caseId]!.length}`, caseId, { actor_kind: 'human', actor_name: 'Me', state: 'broken', outcome: null, broken_reason: body.broken_reason })
+    fake.runs[caseId] = [...fake.runs[caseId]!, made]
+    row.current = { ...current, run_state: 'broken', outcome: null, exec_id: made.exec_id, review_result: 'waiting', review: null, previous_review: current.review }
+    bump()
+    return apiFake.ok({ ok: true, run: made })
+  })
   apiFake.on('POST /api/v1/test-case-runs/:exec/result', (request) => {
     const execId = id(request, 4), body = bodyOf(request)
     const caseId = Object.keys(fake.runs).find(key => fake.runs[key]!.some(row => row.exec_id === execId))!
-    const done = { ...fake.runs[caseId]!.find(row => row.exec_id === execId), state: body.state, outcome: body.outcome ?? null }
+    const done = { ...fake.runs[caseId]!.find(row => row.exec_id === execId), state: body.state, outcome: body.outcome ?? null,
+      broken_reason: body.broken_reason ?? null, skip_reason: body.skip_reason ?? null }
     fake.runs[caseId] = fake.runs[caseId]!.map(row => (row.exec_id === execId ? done : row))
     const row = caseOf(caseId)!
     row.current = { ...(row.current as Raw), run_state: body.state, outcome: body.outcome ?? null }

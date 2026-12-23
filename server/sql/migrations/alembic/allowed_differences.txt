@@ -1,0 +1,21 @@
+# What a database of the previous method may have besides the baseline when it is handed over.
+# One a line: kind | exact name | reason. Only what is in the database alone; no wildcards.
+# A foreign key without a name of its own is table.constraint in PostgreSQL and table(columns) in SQLite.
+
+table | migrations | the previous method's own list of applied files
+table | totp_auth | created by auth2fa at the start, not by a migration
+index | idx_totp_auth_enabled | belongs to totp_auth
+table | workflow_completion_basis | left by release v0.1.1; no code uses it
+table | workflow_completion_decisions | left by release v0.1.1; no code uses it
+table | workflow_completion_dispatches | left by release v0.1.1; no code uses it
+table | workflow_completion_requests | left by release v0.1.1; no code uses it
+index | idx_completion_decision_doc | belongs to the workflow_completion tables
+index | idx_completion_dispatch_state | belongs to the workflow_completion tables
+foreign key | workflow_completion_dispatches.workflow_completion_dispatches_decision_id_fkey | belongs to the workflow_completion tables
+foreign key | workflow_completion_requests.workflow_completion_requests_decision_id_fkey | belongs to the workflow_completion tables
+foreign key | workflow_completion_dispatches(decision_id) | the same key in SQLite
+foreign key | workflow_completion_requests(decision_id) | the same key in SQLite
+column | workflow_sequence_items.slot_decision_id | left by release v0.1.1; no code uses it
+column | workflow_sequence_items.slot_generation | left by release v0.1.1; no code uses it
+record | 143_workflow_completion_decisions.sql | applied by release v0.1.1; the file is gone
+record | 144_workflow_completion_basis.sql | applied by release v0.1.1; the file is gone

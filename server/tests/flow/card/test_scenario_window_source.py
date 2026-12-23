@@ -1,5 +1,6 @@
-"""Test card scenario window: a source changed since the case was run shows the case as not run at the next look, and its
-result and review come back with the source. The source is measured once per change, never while a case runs."""
+"""Test card scenario window: a source changed since the case was run is seen at the next look. A pass, a fail and a
+broken run stay as recorded, a run with no verdict shows as a rerun and comes back with the source. The source is
+measured once per change, never while a case runs."""
 import pytest
 
 from flowgate.ai.source import source_fingerprint
@@ -13,7 +14,7 @@ from testkit.seed import flow_card, tokens
 MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
 PASS = {"state": "done", "outcome": "pass"}
 KEPT = ("done", None, "pass", "valid")
-CHANGED = (service.RERUN, service.RERUN_SOURCE, service.REVIEW_WAITING, "stale")
+CHANGED = ("done", None, "pass", "stale")
 
 
 @pytest.fixture
@@ -28,13 +29,14 @@ def person(admin_user):
     return {"kind": "human", "user_id": admin_user["user_id"], "name": "tester", "is_admin": True}
 
 
-def _passed(scenario, actor, *, label="TC-001", token=None):
-    """A case run and passed by ``actor``."""
-    case, = service.register_cases(scenario, [{"case_label": label, "title": label, **MANUAL}], by="ai")
+def _passed(scenario, actor, *, token=None, result=None, verdict="pass"):
+    """A case run by ``actor`` and passed (or with another ``result`` and ``verdict``, None: not judged)."""
+    case, = service.register_cases(scenario, [{"case_label": "TC-001", "title": "TC-001", **MANUAL}], by="ai")
     run, = service.start_runs(scenario, [case["case_id"]], actor, token=token)
-    service.record_result(run, PASS, actor, token=token)
-    service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": run["exec_id"], "verdict": "pass"}],
-                           reviewer_kind="ai", reviewer_name="reviewer")
+    service.record_result(run, result or PASS, actor, token=token)
+    if verdict:
+        service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": run["exec_id"],
+                                           "verdict": verdict}], reviewer_kind="ai", reviewer_name="reviewer")
     return case
 
 
@@ -51,21 +53,31 @@ def _write(root, text):
     (root / "server" / "app" / "main.py").write_text(text, encoding="utf-8")
 
 
-def test_the_window_shows_a_changed_source_at_once_and_the_result_again_once_it_is_back(
-        client, scenario, person, scenario_repo_sources):  # noqa: F811
+BROKEN = {"state": "broken", "broken_reason": "the page did not open"}
+
+
+@pytest.mark.parametrize("result, verdict, kept, changed", [
+    (PASS, "pass", KEPT, CHANGED),
+    (PASS, "fail", ("done", None, "fail", "valid"), ("done", service.RERUN_SOURCE, "fail", "stale")),
+    (BROKEN, "fail", ("broken", None, "fail", "valid"), ("broken", service.RERUN_SOURCE, "fail", "stale")),
+    (BROKEN, None, ("broken", None, "waiting", "valid"), ("broken", service.RERUN_SOURCE, "waiting", "stale")),
+    (PASS, None, ("done", None, "waiting", "valid"), (service.RERUN, service.RERUN_SOURCE, "waiting", "stale"))],
+    ids=["pass", "fail", "broken and judged", "broken", "no verdict"])
+def test_the_window_shows_a_changed_source_at_once_and_the_first_state_once_it_is_back(
+        client, scenario, person, scenario_repo_sources, result, verdict, kept, changed):  # noqa: F811
     root = scenario_repo_sources().group
-    case = _passed(scenario, person)
+    case = _passed(scenario, person, result=result, verdict=verdict)
 
     def read():
         view = client.get(f"/api/v1/test-scenarios/{scenario['scenario_id']}").json()
         one = client.get(f"/api/v1/test-cases/{case['case_id']}").json()
         return _shown(view["cases"][0]["current"]), _shown(one["current"])
 
-    assert read() == (KEPT, KEPT)
+    assert read() == (kept, kept)
     _write(root, "print('changed')\n")
-    assert read() == (CHANGED, CHANGED)
+    assert read() == (changed, changed)
     _write(root, "print('a')\n")
-    assert read() == (KEPT, KEPT)
+    assert read() == (kept, kept)
 
 
 def test_a_restarted_server_measures_the_source_at_the_first_look(scenario, person, scenario_repo_sources):  # noqa: F811

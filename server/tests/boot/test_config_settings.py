@@ -2,7 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
-from config import DBBackend, DBType, Settings
+from config import DBType, Settings
 
 REQUIRED = {"ALLOWED_ORIGIN": "http://localhost", "SECRET_KEY": "settings-test-secret-key-32-chars", "CONTEXT": "/flowgate",
             "DB_TYPE": "sqlite3"}
@@ -10,7 +10,7 @@ TUNED = ("ACCESS_TOKEN_EXPIRE_MINUTES", "DB_MAX_PARALLEL_QUERIES", "DB_POOL_MIN"
          "DB_RESERVED_CONNECTIONS", "DB_ACQUIRE_TIMEOUT", "DB_POOL_MAX_LIFETIME", "DB_POOL_MAX_IDLE", "RATE_LIMIT_DEFAULT",
          "RATE_LIMIT_LOGIN", "MAINTENANCE_MODE", "AUTO_MIGRATION", "FLOWGATE_PORT", "FLOWGATE_BIND_HOST",
          "FLOWGATE_WORKERS", "FLOWGATE_RELOAD", "FLOWGATE_INBOX_CONTENT_MAX", "FLOWGATE_AGENT_PEPPER_ID", "DB_LOG",
-         "DB_BACKEND")
+         "DB_ALLOWED_NEWER_REVISION")
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_defaults_apply_when_only_the_required_values_are_set(env):
     assert (settings.RATE_LIMIT_DEFAULT, settings.RATE_LIMIT_LOGIN) == ("100/hour", "5/minute")
     assert settings.AUTO_MIGRATION is True
     assert settings.MAINTENANCE_MODE is False and settings.DB_LOG is False
-    assert settings.DB_BACKEND is DBBackend.SQLOADER
+    assert settings.DB_ALLOWED_NEWER_REVISION == ""
     assert settings.FLOWGATE_AGENT_PEPPER_ID == "primary"
     assert settings.FLOWGATE_INBOX_CONTENT_MAX == 10485760
 
@@ -70,23 +70,16 @@ def test_unknown_database_type_is_refused(env):
         read()
 
 
-@pytest.mark.parametrize("raw,backend", [("sqloader", DBBackend.SQLOADER), ("sqlalchemy", DBBackend.SQLALCHEMY)])
-def test_database_backend_is_read_as_its_enum(env, raw, backend):
-    env(DB_BACKEND=raw)
+@pytest.mark.parametrize("raw,warned", [("sqloader", True), ("SQLoader", True), ("sqlalchemy", False), ("", False),
+                                        ("sqlite", False)])
+def test_leftover_backend_in_the_env_file_is_ignored_and_only_sqloader_gets_a_warning(env, tmp_path, caplog, raw, warned):
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"DB_BACKEND={raw}\nDB_POOL_MAX=40\n", encoding="utf-8")
 
-    assert read().DB_BACKEND is backend
+    settings = Settings(_env_file=str(env_file))
 
-
-@pytest.mark.parametrize("raw", ["SQLAlchemy", "SQLOADER", " sqlalchemy", "sqlite"])
-def test_unknown_database_backend_is_refused_naming_the_key_and_the_values(env, raw):
-    env(DB_BACKEND=raw)
-
-    with pytest.raises(ValidationError) as caught:
-        read()
-
-    assert "DB_BACKEND" in str(caught.value)
-    assert "'sqloader' or 'sqlalchemy'" in str(caught.value)
-
+    assert settings.DB_POOL_MAX == 40 and not hasattr(settings, "DB_BACKEND")
+    assert any("DB_BACKEND" in message for message in caplog.messages) is warned
 
 
 def test_values_from_the_environment_are_typed(env):
@@ -101,7 +94,7 @@ def test_values_from_the_environment_are_typed(env):
 @pytest.mark.parametrize("name,default", [
     ("DB_MAX_PARALLEL_QUERIES", 20), ("DB_POOL_MIN", 20), ("DB_POOL_MAX", 24), ("DB_SERVER_PROCESSES", 3),
     ("DB_RESERVED_CONNECTIONS", 20), ("DB_ACQUIRE_TIMEOUT", 30.0), ("DB_POOL_MAX_LIFETIME", 1800.0),
-    ("DB_POOL_MAX_IDLE", 300.0), ("FLOWGATE_INBOX_CONTENT_MAX", 10485760), ("DB_BACKEND", DBBackend.SQLOADER),
+    ("DB_POOL_MAX_IDLE", 300.0), ("FLOWGATE_INBOX_CONTENT_MAX", 10485760), ("DB_PORT", 0),
 ])
 def test_blank_value_falls_back_to_the_default(env, name, default):
     env(**{name: "  "})

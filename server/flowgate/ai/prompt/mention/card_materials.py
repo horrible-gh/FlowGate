@@ -16,8 +16,8 @@ _CARD_MATERIAL_HEADERS = {
 }
 
 
-def _card_review_materials(rejection_target, review, qa_lines, edit_reason):
-    reason = (rejection_target or {}).get("reason") if edit_reason == "rejected" else None
+def _card_review_materials(rejection_text, review, qa_lines):
+    """``rejection_text``: the last rejection's reason, blank when ``review`` already says it."""
     review_lines = []
     if review:
         if review.get("comment"):
@@ -26,7 +26,7 @@ def _card_review_materials(rejection_target, review, qa_lines, edit_reason):
         for finding in findings if isinstance(findings, list) else ():
             if isinstance(finding, dict):
                 review_lines.append(f"- {finding.get('locus') or ''} {finding.get('note') or ''}".strip())
-    return reason, "\n".join(review_lines), "\n".join(qa_lines).strip()
+    return rejection_text, "\n".join(review_lines), "\n".join(qa_lines).strip()
 
 
 def _first_card_names(flow_id, locale, action):

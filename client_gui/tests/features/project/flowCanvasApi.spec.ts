@@ -76,6 +76,16 @@ describe('fetchFlowCanvas', () => {
     expect(canvas.collapsed).toEqual({ applied: ['memo'], ignoredKeys: ['archive'], hiddenCounts: { memo: 1 } })
   })
 
+  it('keeps the approval the server made itself on the node run, only when sent', async () => {
+    const nodeRun = { status: 'done', opened_at: null, finished_at: null, result_doc_id: null }
+    const judged = { doc_id: 'flowgate.v02.0048.0003-TS', revision_no: 0 }
+    apiFake.on(CANVAS_ROUTE, apiFake.ok({ ...RAW, nodes: [
+      { ...RAW.nodes[0], node_run: { ...nodeRun, judged_approval: judged } }, { ...RAW.nodes[1], node_run: nodeRun }] }))
+    const canvas = await fetchFlowCanvas('f')
+    expect(canvas.nodes[0].nodeRun).toMatchObject({ judgedApproval: judged })
+    expect(canvas.nodes[1].nodeRun).not.toHaveProperty('judgedApproval')
+  })
+
   it('treats a broken viewport as none and keeps open keys untouched', async () => {
     apiFake.on(CANVAS_ROUTE, apiFake.ok({ ...RAW, viewport: { x: 0, y: 0, zoom: 0 }, nodes: [{ ...RAW.nodes[0], kind: 'future_kind', state: 'future_state' }] }))
     const canvas = await fetchFlowCanvas('f')

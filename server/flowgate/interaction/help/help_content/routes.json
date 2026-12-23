@@ -494,6 +494,11 @@
     "path": "/test-scenarios/{scenario_id}/runs",
     "api": "v1"
   },
+  "scenario.case.result": {
+    "method": "POST",
+    "path": "/test-cases/{case_id}/result",
+    "api": "v1"
+  },
   "scenario.run.result": {
     "method": "POST",
     "path": "/test-case-runs/{exec_id}/result",
