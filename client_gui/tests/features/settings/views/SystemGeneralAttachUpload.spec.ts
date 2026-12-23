@@ -243,10 +243,10 @@ describe('removed cards stay removed', () => {
     expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
   })
 
-  it('no title AI card, heading, select or save button; the cards are Root, work folder, Scratch, upload limit, approval request limit in that order', async () => {
+  it('no title AI card, heading, select or save button; the cards are Root, work folder, Scratch, upload limit, test images, approval request limit in that order', async () => {
     const w = await open(GENERAL)
     const cards = w.findAll('[data-card]').map((c) => c.attributes('data-card'))
-    expect(cards.slice(0, 5)).toEqual(['storage-root', 'flow-work', 'scratch', 'attach-upload', 'attachment-requests'])
+    expect(cards.slice(0, 6)).toEqual(['storage-root', 'flow-work', 'scratch', 'attach-upload', 'test-image', 'attachment-requests'])
     expect(cards).not.toContain('title-ai')
     expect(w.find('[data-card="title-ai"]').exists()).toBe(false)
     expect(w.find('[data-testid^="title-ai-"]').exists()).toBe(false)

@@ -22,6 +22,7 @@ def test_the_list_includes_the_settings_that_always_have_a_value_and_their_defau
         assert key in rows and rows[key]["setting_value"] != ""
     assert (rows["ai_repeat_count_max"]["setting_value"], rows["ai_repeat_count_max"]["value_type"]) == ("3", "integer")
     assert (rows["attach_upload_max_mb"]["setting_value"], rows["attach_upload_max_mb"]["value_type"]) == ("20", "integer")
+    assert (rows["test_image_format"]["setting_value"], rows["test_image_format"]["value_type"]) == ("png256_webp", "string")
     assert "attach_read_max_mb" not in rows
     assert (rows["scratch_ttl_value"]["setting_value"], rows["scratch_ttl_unit"]["setting_value"]) == ("7", "day")
 
@@ -149,6 +150,37 @@ def test_a_bad_stored_attachment_upload_limit_reads_as_the_default(client, raw):
 
     assert by_key(client.get("/api/v1/system/settings"))["attach_upload_max_mb"]["setting_value"] == "20"
     assert upload_limit.get_max_mb() == 20
+
+
+@pytest.mark.parametrize("value", ["png256_webp", "webp", "png256", "original"])
+def test_every_test_image_format_is_saved_and_applies_at_once(client, value):
+    from flowgate.account.settings.system import evidence_image_format
+
+    response = client.patch("/api/v1/system/settings", json={"updates": {"test_image_format": value}})
+
+    assert response.status_code == 200 and response.json()["updated"][0]["setting_value"] == value
+    assert by_key(client.get("/api/v1/system/settings"))["test_image_format"]["setting_value"] == value
+    assert evidence_image_format.get_format() == value
+
+
+@pytest.mark.parametrize("value", ["jpeg", "WEBP", "", None])
+def test_an_unknown_test_image_format_is_refused_and_keeps_the_saved_one(client, value):
+    client.patch("/api/v1/system/settings", json={"updates": {"test_image_format": "webp"}})
+
+    response = client.patch("/api/v1/system/settings", json={"updates": {"test_image_format": value}})
+
+    assert response.status_code == 422 and "test_image_format" in response.json()["detail"]
+    assert by_key(client.get("/api/v1/system/settings"))["test_image_format"]["setting_value"] == "webp"
+
+
+def test_a_bad_stored_test_image_format_reads_as_the_default(client):
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.account.settings.system import evidence_image_format
+
+    system_settings.set_value("test_image_format", "jpeg", "string")
+
+    assert by_key(client.get("/api/v1/system/settings"))["test_image_format"]["setting_value"] == "png256_webp"
+    assert evidence_image_format.get_format() == "png256_webp"
 
 
 def test_the_retired_attachment_read_limit_is_not_a_setting_any_more(client):

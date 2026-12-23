@@ -8,9 +8,9 @@ from flowgate.delivery.verify.runs import delete_requests
 from flowgate.flow.card.scenario import service
 from testkit import seed
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
-from testkit.fakes.flow_card_scenario import scenario_evidence_limit  # noqa: F401 -- fixture
+from testkit.fakes.flow_card_scenario import failing_attachment_rows, scenario_evidence_limit  # noqa: F401 -- fixtures
 from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
-from testkit.seed import flow_card
+from testkit.seed import flow_card, images
 
 MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
 
@@ -176,6 +176,124 @@ def test_an_upload_past_the_evidence_limit_says_so_and_how_many_files_are_of_ear
     assert "1 of them from earlier runs" in body.pop("message")
     assert body == {"error": "ATTACHMENT_LIMIT_REACHED", "reason": "evidence_limit", "limit": 2, "removable": 1,
                     "scenario_id": scenario["scenario_id"]}
+
+
+# ── an image of a new run replaces those of the case's earlier runs ─────────────────────────────────────────────────
+
+@pytest.fixture
+def new_run(scenario, actor, clock):
+    """``new_run(case)``: the case's next run, started a minute after the one before."""
+    def start(case):
+        clock.advance(minutes=1)
+        run, = service.start_runs(scenario, [case["case_id"]], actor)
+        return run
+
+    return start
+
+
+def _add(run, actor, filename, data):
+    row = service.upload_evidence(run, filename=filename, data=data, kind="screenshot", actor=actor)
+    return row["evidence_id"]
+
+
+def _end(run, actor):
+    service.record_result(run, {"state": "done", "outcome": "pass"}, actor)
+
+
+def _state(evidence_id):
+    return scenario_store.get_evidence(evidence_id)["state"]
+
+
+def _path(evidence_id):
+    return service.evidence_file(scenario_store.get_evidence(evidence_id))[0]
+
+
+def _history(path):
+    folder = path.parent / ".history"
+    return list(folder.iterdir()) if folder.exists() else []
+
+
+def test_an_image_of_a_new_run_deletes_only_the_images_of_the_cases_earlier_runs(scenario, actor, new_run):
+    case, other = service.register_cases(scenario, [_case("TC-001", MANUAL), _case("TC-002", MANUAL)], by="ai")
+    first = new_run(case)
+    old = [_add(first, actor, "page.png", images.flat("red")), _add(first, actor, "list.png", images.flat("blue"))]
+    log = _add(first, actor, "page.txt", b"two rows\n")
+    paths = [_path(evidence) for evidence in old]
+    _end(first, actor)
+    elsewhere = _add(new_run(other), actor, "page.png", images.flat("red"))
+    seq = _change_seq(scenario)
+    second = new_run(case)
+
+    text = _add(second, actor, "again.txt", b"three rows\n")
+    assert [_state(evidence) for evidence in old] == ["active", "active"]
+    new = [_add(second, actor, "page.png", images.flat("green")), _add(second, actor, "detail.png", images.flat("white"))]
+
+    assert [_state(evidence) for evidence in old] == ["deleted", "deleted"]
+    assert [path.exists() for path in paths] == [False, False] and _history(paths[0]) == []
+    assert [_state(evidence) for evidence in (log, elsewhere, text, *new)] == ["active"] * 5
+    assert all(_path(evidence).is_file() for evidence in (log, elsewhere, text, *new))
+    assert scenario_store.get_run(first["exec_id"])["outcome"] == "pass"
+    assert _change_seq(scenario) > seq
+
+
+def test_an_image_that_cannot_be_stored_leaves_the_earlier_image(scenario, actor, new_run, failing_attachment_rows):
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    first = new_run(case)
+    old = _add(first, actor, "page.png", images.flat("red"))
+    _end(first, actor)
+    second = new_run(case)
+
+    with failing_attachment_rows(), pytest.raises(RuntimeError):
+        _add(second, actor, "page.png", images.flat("green"))
+
+    assert _state(old) == "active" and _path(old).is_file()
+
+
+def test_an_image_added_to_an_earlier_run_leaves_the_newer_runs_images(scenario, actor, new_run):
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    first = new_run(case)
+    _end(first, actor)
+    newer = _add(new_run(case), actor, "page.png", images.flat("green"))
+
+    service.store_evidence(first, filename="late.png", data=images.flat("red"), kind="screenshot",
+                           created_by_kind="human", user={"user_id": actor["user_id"], "is_admin": True})
+
+    assert _state(newer) == "active" and _path(newer).is_file()
+
+
+def test_the_images_a_new_one_replaces_take_no_place_under_the_evidence_limit(scenario, actor, new_run,
+                                                                              scenario_evidence_limit):
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    first = new_run(case)
+    old = _add(first, actor, "page.png", images.flat("red"))
+    _end(first, actor)
+    second = new_run(case)
+    scenario_evidence_limit(1)
+
+    new = _add(second, actor, "page.png", images.flat("green"))
+
+    assert (_state(old), _state(new)) == ("deleted", "active")
+
+
+def test_the_same_image_sent_again_in_a_run_is_the_evidence_already_there(scenario, actor, new_run):
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    run, sent = new_run(case), images.flat("red")
+
+    first = _add(run, actor, "page.png", sent)
+
+    assert _path(first).stat().st_size < len(sent)
+    assert _add(run, actor, "page.png", sent) == first
+
+
+def test_a_test_image_deleted_in_the_flow_leaves_no_copy(scenario, actor, admin_user, new_run):
+    from flowgate.workspace.document.attachments import flow
+    case, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
+    evidence = _add(new_run(case), actor, "page.png", images.flat("red"))
+    path, attachment = _path(evidence), service._attachment(scenario_store.get_evidence(evidence))
+
+    flow.remove(scenario["flow_id"], flow.key(attachment), admin_user, attachment["content_sha256"])
+
+    assert not path.exists() and _history(path) == []
 
 
 def test_an_evidence_file_deleted_in_the_flow_is_deleted_evidence(scenario, actor, admin_user):
