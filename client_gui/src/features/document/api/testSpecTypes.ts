@@ -83,6 +83,8 @@ export interface TestScenarioRow {
   readonly execution?: TestCaseExecution
   /** 결과: the review's judgement (case reviews); not run without one. */
   readonly reviewResult?: TestCaseReviewResult
+  /** A pass reached by fixing the source after a fail: counted apart from the other passes, `reviewResult` is still `pass`. */
+  readonly passedAfterFix?: boolean
   readonly reviewNote?: string | null
   readonly reviewedBy?: string | null
   readonly reviewedAt?: string | null

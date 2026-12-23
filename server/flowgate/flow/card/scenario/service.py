@@ -330,7 +330,7 @@ def _measure_case(doc: dict, case: dict, run: dict) -> dict:
     detail = {key: value for key, value in live.items() if key != "probe"}
     detail["binding"] = {"git_revision": probe.get("source_revision"), "source_dirty": probe.get("source_dirty"),
                          "measured_at": now_iso(), "submission": "manual", "project_id": doc.get("project_id"),
-                         "group_id": doc.get("group_id"), **extra}
+                         "group_id": doc.get("group_id"), "product_source": probe.get("product_source"), **extra}
     return {"basis_id": live["basis_id"], "basis_detail": detail, "source_commit": probe.get("source_revision"),
             "source_dirty": probe.get("source_dirty")}
 

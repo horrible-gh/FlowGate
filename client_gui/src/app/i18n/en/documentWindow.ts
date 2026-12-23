@@ -253,6 +253,7 @@ export default {
         empty: 'No cases',
         result_not_run: 'Not run',
         result_pass: 'Pass',
+        result_fixed: 'Passed after fix',
         result_fail: 'Fail',
         result_skip: 'Skipped',
         result_running: 'Running',

@@ -97,6 +97,14 @@ describe('the scenario window', () => {
     expect(w.get('[data-test="test-scenario-tally-skipped"]').text()).toBe('안함 1')
   })
 
+  it('counts a pass the server says came after a fix apart, and lists it as a pass', async () => {
+    const w = await open(withCurrent({ tc_1: { passed_after_fix: true }, tc_2: { run_state: 'done', rerun_reason: null, review_result: 'pass', passed_after_fix: false } }))
+    expect(w.findAll('[data-test^="test-scenario-tally-"]').map(item => item.text())).toEqual(['합격 1', '수정 후 합격 1', '불합격 1', '미실시 0'])
+    expect([cell(w, 'TC-001', 'result').text(), cell(w, 'TC-002', 'result').text()]).toEqual(['합격', '합격'])
+    expect(cell(w, 'TC-001', 'result').classes()).toContain('tsl-result--fixed')
+    expect(cell(w, 'TC-002', 'result').classes()).toContain('tsl-result--pass')
+  })
+
   it('a card without a scenario has no create button: an empty list, a zero tally, and the add-case button', async () => {
     const w = await open({ scenario: null })
     expect(w.find('[data-test="cw-create"]').exists()).toBe(false)

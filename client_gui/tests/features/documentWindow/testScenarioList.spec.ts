@@ -44,6 +44,42 @@ describe('scenario and report list columns', () => {
   })
 })
 
+describe('a pass after a fix', () => {
+  const rows = [
+    row('TC-1', { reviewResult: 'pass' }), row('TC-2', { reviewResult: 'pass', passedAfterFix: true }), row('TC-3', { reviewResult: 'fail' }),
+    row('TC-4'), row('TC-5', { reviewResult: 'pass', passedAfterFix: true }), row('TC-6', { reviewResult: 'pass', passedAfterFix: false }),
+  ]
+  const words = (wrapper: { findAll: (selector: string) => { text: () => string }[] }) => wrapper.findAll('[data-test^="test-scenario-tally-"]').map((item) => item.text())
+
+  it('is counted apart from the other passes, between pass and fail, and the numbers add up to the cases', async () => {
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows } })
+    expect(words(wrapper)).toEqual(['합격 2', '수정 후 합격 2', '불합격 1', '미실시 1'])
+    expect(words(wrapper).reduce((sum, word) => sum + Number(word.split(' ').at(-1)), 0)).toBe(rows.length)
+    expect(wrapper.get('.tsl-count').text()).toBe('6 케이스')
+  })
+
+  it('has no place on the summary line when there is none, or while the results are not known', async () => {
+    const none = await mountApp(TestScenarioList, { props: { rows: rows.filter((item) => !item.passedAfterFix) } })
+    expect(words(none.wrapper)).toEqual(['합격 2', '불합격 1', '미실시 1'])
+    const unknown = await mountApp(TestScenarioList, { props: { rows, reviews: 'loading' } })
+    expect(words(unknown.wrapper)).toEqual(['합격 –', '불합격 –', '미실시 –'])
+  })
+
+  it('reads as a pass in the list and differs in its color only', async () => {
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows } })
+    const cell = (id: string) => wrapper.get(`[data-case="${id}"] [data-test="test-scenario-result"]`)
+    expect([cell('TC-1').text(), cell('TC-2').text()]).toEqual(['합격', '합격'])
+    expect([cell('TC-1').classes(), cell('TC-2').classes()]).toEqual([['tsl-result', 'tsl-result--pass'], ['tsl-result', 'tsl-result--fixed']])
+    expect(wrapper.get('[data-test="test-scenario-tally-fixed"]').classes()).toEqual(['tsl-result', 'tsl-result--fixed'])
+  })
+
+  it.each([['ko', '수정 후 합격 2', '합격'], ['en', 'Passed after fix 2', 'Pass'], ['ja', '修正後合格 2', '合格']] as const)('is named in %s', async (locale, tally, result) => {
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows }, locale })
+    expect(wrapper.get('[data-test="test-scenario-tally-fixed"]').text()).toBe(tally)
+    expect(wrapper.get('[data-case="TC-2"] [data-test="test-scenario-result"]').text()).toBe(result)
+  })
+})
+
 describe('scenario and report list order', () => {
   const ids = (wrapper: { findAll: (selector: string) => { attributes: (name: string) => string | undefined }[] }) =>
     wrapper.findAll('[data-test="test-scenario-row"]').map((tr) => tr.attributes('data-case'))

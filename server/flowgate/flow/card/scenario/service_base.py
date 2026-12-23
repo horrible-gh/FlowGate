@@ -415,11 +415,39 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
 def window_states(scenario: dict, cases: list[dict]) -> dict:
     """``case_states`` as the scenario window shows them: a source changed since its last measurement is measured
     once, so runs made on another source show as reruns at once and come back when the source does. While a case of
-    the scenario runs the window reads every few seconds: the last measurement is reused until the run is over."""
+    the scenario runs the window reads every few seconds: the last measurement is reused until the run is over.
+    Each state also says ``passed_after_fix`` (``_passed_after_fix``), which only the window shows."""
     every = store.list_cases(scenario["scenario_id"])
     for case in every:
         _reconcile(case)
-    return case_states(scenario, cases, refresh=not any(_running(case) for case in every))
+    states = case_states(scenario, cases, refresh=not any(_running(case) for case in every))
+    doc = db_docs.get_by_id(scenario["anchor_doc_id"])
+    untold: set = set()
+    for state in states.values():
+        state["passed_after_fix"] = _passed_after_fix(doc, state, untold)
+    return states
+
+
+def _run_failed(run: dict, reviews: list[dict]) -> bool:
+    """The run's result was a fail: its newest review says so, or with no review its own outcome."""
+    on_run = [row for row in reviews if row.get("exec_id") == run["exec_id"]]
+    return (on_run[-1]["verdict"] if on_run else run.get("outcome")) == "fail"
+
+
+def _passed_after_fix(doc: Optional[dict], state: dict, untold: set) -> bool:
+    """A case that passes now, failed in an earlier run (of any definition version, cancelled ones left out) and whose
+    source besides its tests differs between that run and the passing one (``basis.product_changed``). A pass whose
+    sources cannot be compared is a plain pass, and so is one after a fail given without a run. Sources are compared
+    only for a case with such an earlier run. ``untold``: the commits this reading already failed to compare."""
+    if not doc or state["review_result"] != REVIEW_PASS or not state["exec_id"]:
+        return False
+    runs = [run for run in store.list_runs(state["case_id"]) if run["state"] != "cancelled"]
+    at = next((index for index, run in enumerate(runs) if run["exec_id"] == state["exec_id"]), 0)
+    if not at:
+        return False
+    reviews = store.list_reviews(state["case_id"])
+    return any(_run_failed(run, reviews) and bool(test_basis.product_changed(doc, run, runs[at], untold=untold))
+               for run in runs[:at])
 
 
 def card_ended(scenario: dict) -> bool:
