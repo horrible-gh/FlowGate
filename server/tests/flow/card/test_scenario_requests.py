@@ -192,7 +192,7 @@ def test_a_manual_result_whose_source_cannot_be_measured_is_refused(scenario, ac
     assert scenario_store.get_run(second["exec_id"])["state"] == "running"
 
 
-def test_a_run_made_on_another_source_waits_for_a_new_run_and_takes_no_verdict(scenario, actor, scenario_sources):
+def test_a_pass_stands_on_another_source_and_its_run_takes_no_new_verdict(scenario, actor, scenario_sources):
     """A person's run of a card that has not ended (never opened here) is judged against the Group worktree."""
     sources = scenario_sources()
     manual, = service.register_cases(scenario, [_case("TC-001", MANUAL)], by="ai")
@@ -204,10 +204,9 @@ def test_a_run_made_on_another_source_waits_for_a_new_run_and_takes_no_verdict(s
     sources.fingerprints["group"] = "f2"
 
     state = service.case_states(scenario, [manual], measure=True)[manual["case_id"]]
-    assert (state["run_state"], state["rerun_reason"], state["review_result"]) == (
-        service.RERUN, service.RERUN_SOURCE, service.REVIEW_WAITING)
-    assert state["review"] is None and state["previous_review"]["verdict"] == "pass"
-    assert state["previous_run"]["exec_id"] == run["exec_id"]
+    assert (state["run_state"], state["rerun_reason"], state["review_result"]) == ("done", None, "pass")
+    assert state["review"]["verdict"] == "pass" and state["exec_id"] == run["exec_id"]
+    assert (state["basis_state"], state["previous_run"], state["previous_review"]) == ("stale", None, None)
     with pytest.raises(service.HTTPException) as refused:
         service.record_reviews(scenario, [{"case_id": manual["case_id"], "exec_id": run["exec_id"],
                                            "verdict": "fail"}], reviewer_kind="ai", reviewer_name="r")
@@ -252,11 +251,10 @@ def test_a_card_that_ended_keeps_its_runs_whatever_its_source_holds_now(scenario
 
 
 @pytest.mark.parametrize("group", ["g1", "f1"])
-def test_a_running_card_waits_for_a_new_run_only_when_its_own_source_changed(scenario, admin_user, scenario_sources,
-                                                                             group):
+def test_a_running_cards_run_is_stale_only_when_its_own_source_changed(scenario, admin_user, scenario_sources, group):
     """While the card runs, a run made in its attempt's tree is judged on that tree whatever the Group worktree holds:
-    the Group changing alone keeps the run, a change of the card's own tree is a rerun -- whether the Group held
-    other bytes (``g1``) or the very bytes of the attempt's tree (``f1``) when the run was made."""
+    the Group changing alone keeps the run valid, a change of the card's own tree makes it stale -- whether the Group
+    held other bytes (``g1``) or the very bytes of the attempt's tree (``f1``) when the run was made."""
     sources = scenario_sources()
     sources.fingerprints.update(group=group, attempt="f1")  # the card works in its own tree
     sources.card["status"] = "active"
@@ -279,7 +277,7 @@ def test_a_running_card_waits_for_a_new_run_only_when_its_own_source_changed(sce
     sources.fingerprints.update(group=group, attempt="f2")   # the card changed its own source after the run
     state = service.case_states(scenario, [manual], measure=True)[manual["case_id"]]
     assert (state["run_state"], state["rerun_reason"], state["basis_state"], state["review_result"]) == (
-        service.RERUN, service.RERUN_SOURCE, "stale", service.REVIEW_WAITING)
+        "done", None, "stale", "pass")
 
 
 @pytest.mark.parametrize("left", ["the same source", "another source"])

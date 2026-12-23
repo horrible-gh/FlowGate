@@ -674,6 +674,7 @@
   "POST /api/v1/test-case-runs/{exec_id}/result": "authenticated",
   "POST /api/v1/test-cases/{case_id}/remarks": "authenticated",
   "POST /api/v1/test-cases/{case_id}/remove": "authenticated",
+  "POST /api/v1/test-cases/{case_id}/result": "authenticated",
   "POST /api/v1/test-cases/{case_id}/runs": "authenticated",
   "POST /api/v1/test-scenarios/{scenario_id}/cases": "authenticated",
   "POST /api/v1/test-scenarios/{scenario_id}/order": "authenticated",

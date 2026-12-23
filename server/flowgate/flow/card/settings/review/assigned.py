@@ -26,6 +26,7 @@ from typing import Optional
 
 from flowgate.flow.card.settings import fields, repository
 from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
+from flowgate.flow.card.settings.review import judged as review_judged
 from flowgate.flow.card.settings.review.assigned_base import (  # noqa: F401 -- re-exported
     _ai_author, _assigned_in_command, _attempt_executing, _auto_approval_matches, _b1_stage,
     _chain_limited_after_pass, _claim, _context, _cycle_waits, _doc, _passed_completion_due,
@@ -417,6 +418,8 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
             take_over_submission(flow_id, a, mode, jobs)
     elif stop == EXHAUSTED and doc and _approve_exhausted(flow_id, a, loop, doc, mode, jobs):
         return
+    elif stop in review_judged.INTERRUPTED and doc and _approve_judged(flow_id, a, loop, doc, mode, jobs):
+        return
     elif a.get("author") != sa.AI and AUTHOR_REVISION in (stop, loop.get("stop_detail")):
         # the engine's no-rework issues end (0083 WP-4: stop_reason review_count_exhausted, detail awaiting_author_revision)
         if _claim(flow_id, a, sa.ISSUES):                  # rejected by the engine; no B-1 (L-2 §2.8.4)
@@ -439,6 +442,29 @@ def _approve_exhausted(flow_id, a, loop, doc, mode, jobs):
         def remember():
             review_exhaustion.remember(a["run_id"], a["node_key"], a["attempt_id"], a["stage"], loop, doc, a["seq"])
         if _claim(flow_id, a, sa.AUTO_APPROVED, remember):
+            after_verdict(flow_id, {**a, "verdict": sa.AUTO_APPROVED}, mode, jobs)
+    return True
+
+
+def _approve_judged(flow_id: str, a: dict, loop: dict, doc: dict, mode: str, jobs: list) -> bool:
+    """A test card whose review AI ended without a verdict after every case was judged (``review_judged``): approved as
+    its pass would have been. False when the loop's end is a person's to look at, as before. A stopped or rewound card
+    refuses the hold: nothing is approved nor recorded on it."""
+    try:
+        judged = review_judged.judged_round(a, loop, doc)
+    except Exception:  # noqa: BLE001 — a source or a case that cannot be read is not judged
+        _log.warning("card cases not judged flow=%s node=%s", flow_id, a["node_key"], exc_info=True)
+        return False
+    if judged is None:
+        return False
+    with hold_of(mode, flow_id, a["run_id"], a["node_key"], a["attempt_id"], "judged_approval") as owned:
+        if not owned:
+            return True
+        try:
+            claimed = _claim(flow_id, a, sa.AUTO_APPROVED, lambda: review_judged.remember(a, loop, doc, judged))
+        except review_judged.Moved:
+            return False
+        if claimed:
             after_verdict(flow_id, {**a, "verdict": sa.AUTO_APPROVED}, mode, jobs)
     return True
 
