@@ -58,6 +58,7 @@ import type { QnaTarget } from './qnaTarget'
 import type { QnaFlowWritable } from './useQnaWindows'
 import {
   captureInspectorResourceContext,
+  inspectorEventMatches,
   useInspectorResource,
   type InspectorEventMatch,
   type InspectorResource,
@@ -93,6 +94,13 @@ export const QNA_GUARD_EVENTS = ['ai_invoke_started', 'ai_invoke_finished', 'doc
 
 /** A guard event of any document of the target Flow, or of the target document itself. */
 export const qnaGuardMatches: InspectorEventMatch = (frame, scope) => frame.groupId === scope.flowId || (scope.docId !== null && frame.docId === scope.docId)
+
+/**
+ * A Q&A event of any document of the target's card, or a Flow-level one. The list and the tab number are read apart, so
+ * each of them reads all of its documents again on the same events: neither keeps a question the other no longer has.
+ */
+const qnaCardMatches = (target: () => QnaTarget | null): InspectorEventMatch => (frame, scope) =>
+  inspectorEventMatches(frame, scope) || qnaCardDocuments(target()).some((document) => document.docId === frame.docId)
 
 interface QnaActivityGuard {
   readonly aiRunning: boolean
@@ -161,7 +169,12 @@ export interface QnaState {
 
 function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, writable: () => QnaFlowWritable | null = () => options.writable ?? null): QnaState {
   const qnaWritable = (flowId: string) => writable()?.(flowId) ?? true
-  const thread = useInspectorResource<QaThread>({ target, read: qaRead, events: QNA_EVENTS })
+  const thread = useInspectorResource<QaThread>({
+    target,
+    read: qaRead,
+    events: QNA_EVENTS,
+    matches: options.history?.() === true ? undefined : qnaCardMatches(target),
+  })
   const activityGuard = useInspectorResource<QnaActivityGuard>({
     target,
     read: async () => {
@@ -489,12 +502,8 @@ interface QnaThreads {
   readonly error: unknown
 }
 
-/** A frame of one of the documents a threads key names, or a Flow-level frame of the target Flow. */
-const threadsMatch: InspectorEventMatch = (frame, scope) =>
-  frame.docId === null ? frame.groupId === scope.flowId : (scope.docId ?? '').split('\n').slice(1).includes(frame.docId)
-
 /**
- * The questions of several documents of the target's card, read together and again on the Q&A events of any of them.
+ * The questions of several documents of the target's card, read together and again on the Q&A events of the card.
  * The key names the target's document first, so a document joining or leaving the card keeps what is shown.
  */
 function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly string[]): InspectorResource<QnaThreads> {
@@ -523,7 +532,7 @@ function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly st
       return { threads, error }
     },
     events: QNA_EVENTS,
-    matches: threadsMatch,
+    matches: qnaCardMatches(target),
     identity: (key) => key.split('\n', 1)[0] ?? '',
   })
   return resource

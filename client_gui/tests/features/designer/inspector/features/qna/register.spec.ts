@@ -65,6 +65,23 @@ describe('the Q&A tab in the Frame', () => {
     expect(qnaOrder(wrapper)).toEqual([[40, 'waiting'], [41, 'answered']])
   })
 
+  it('keeps the number equal to the unanswered lines when only one of the card’s documents announces a change', async () => {
+    const clock = fakeClock()
+    const report = qnaPlacedDoc.replace('0009-T', '0010-TR')
+    server.threads.set(qnaPlacedDoc, [qnaQuestion({ id: 40, seq: 1 })])
+    server.threads.set(report, [qnaQuestion({ id: 41, seq: 1 })])
+    const { wrapper, frames } = await qnaMountFrame(qnaPlacedSelection())
+    await qnaOpenTab(wrapper)
+    const unanswered = () => qnaOrder(wrapper).filter(([, state]) => state !== 'answered').length
+    expect([unanswered(), qnaTabLabels(wrapper).includes('Q&A (2)')]).toEqual([2, true])
+    server.thread(report).push(qnaQuestion({ id: 42, seq: 2, asker_kind: 'human' }))
+    await qnaReceive(frames, clock, 'qna_q_registered', { docId: qnaPlacedDoc, payload: { doc_id: qnaPlacedDoc } })
+    expect([unanswered(), qnaTabLabels(wrapper).includes('Q&A (3)')]).toEqual([3, true])
+    server.item(qnaPlacedDoc, 40).answers.push(qnaAnswer())
+    await qnaReceive(frames, clock, 'qna_answer_registered', { docId: report, payload: { doc_id: report } })
+    expect([unanswered(), qnaTabLabels(wrapper).includes('Q&A (2)')]).toEqual([2, true])
+  })
+
   // An instruction and its report are separate Nodes, each with its own document.
   it('follows the selected Node’s document for the number', async () => {
     const { wrapper } = await qnaMountFrame(qnaSelection())

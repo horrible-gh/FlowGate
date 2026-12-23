@@ -325,7 +325,7 @@ def _add_questions_response(
             # For human queries the user is the container owner; for AI queries the service uses 'u-system'
             created_by=user_id if body.asker_kind == "human" else None,
             project_id=project_id or None,
-            notify_audience=user_id if body.asker_kind == "ai" else None,
+            notify_audience=user_id,
             asker_provenance=_resolve_ai_provenance(ai_run_id) if body.asker_kind == "ai" else None,
             policy_answers=policy_answers if body.asker_kind == "ai" else None,
         )
