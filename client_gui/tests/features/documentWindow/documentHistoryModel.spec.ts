@@ -28,7 +28,9 @@ const review = (id: string, at: string | null, fields: Partial<DocumentHistoryRe
 
 const rejection = (id: string, rejectedAt: string | null, fields: Partial<DocumentHistoryRejection> = {}): DocumentHistoryRejection => ({
   id,
+  reviewId: null,
   reason: '사유',
+  corrected: false,
   rejectedAt,
   rejectedBy: null,
   byAi: false,
@@ -67,13 +69,32 @@ describe('documentHistoryTimeline', () => {
   it('gives an entry its kind, its time and its item', () => {
     const entries = documentHistoryTimeline(HISTORY)
     expect(entries[0]).toEqual({ kind: 'reject', key: 'reject:r2', at: '2026-10-09T18:00:00+09:00', rejection: HISTORY.rejections[1] })
-    expect(entries[1]).toEqual({ kind: 'ai_review', key: 'ai_review:b', at: '2026-10-09T17:00:00+09:00', review: HISTORY.reviews[1] })
+    expect(entries[1]).toEqual({ kind: 'ai_review', key: 'ai_review:b', at: '2026-10-09T17:00:00+09:00', review: HISTORY.reviews[1], rejections: [] })
     expect(entries[entries.length - 1]).toMatchObject({ kind: 'reject', at: '', rejection: HISTORY.rejections[2] })
   })
 
   it('gives no entries when there is no history', () => {
     expect(documentHistoryTimeline(null)).toEqual([])
     expect(documentHistoryTimeline({ reviews: [], rejections: [] })).toEqual([])
+  })
+
+  it('merges a rejection into the review it came from, at the place and time of the review', () => {
+    const merged = rejection('r1', '2026-10-09T19:00:00+09:00', { reviewId: 'a', reason: '', byAi: true })
+    const entries = documentHistoryTimeline({
+      reviews: [review('b', '2026-10-09T17:00:00+09:00'), review('a', '2026-10-09T15:00:00+09:00')],
+      rejections: [merged],
+    })
+    expect(keys(entries)).toEqual(['ai_review:b', 'ai_review:a'])
+    expect(entries[0]).toMatchObject({ rejections: [] })
+    expect(entries[1]).toMatchObject({ at: '2026-10-09T15:00:00+09:00', rejections: [merged] })
+  })
+
+  it('keeps a rejection of its own when it has no review id or the history has no such review', () => {
+    const entries = documentHistoryTimeline({
+      reviews: [review('a', '2026-10-09T15:00:00+09:00')],
+      rejections: [rejection('person', '2026-10-09T16:00:00+09:00'), rejection('lost', '2026-10-09T17:00:00+09:00', { reviewId: 'z', byAi: true })],
+    })
+    expect(keys(entries)).toEqual(['reject:lost', 'reject:person', 'ai_review:a'])
   })
 })
 
@@ -95,6 +116,16 @@ describe('history filter and counts', () => {
     const all = documentHistoryFiltered(entries, 'all')
     expect(all).toEqual(entries)
     expect(all).not.toBe(entries)
+  })
+
+  it('a rejected review is under both reject and ai review, and counts once in all', () => {
+    const mixed = documentHistoryTimeline({
+      reviews: [review('b', '2026-10-09T17:00:00+09:00'), review('a', '2026-10-09T15:00:00+09:00')],
+      rejections: [rejection('r1', '2026-10-09T15:05:00+09:00', { reviewId: 'a', reason: '' }), rejection('r2', '2026-10-09T18:00:00+09:00')],
+    })
+    expect(documentHistoryCounts(mixed)).toEqual({ all: 3, reject: 2, ai_review: 2 })
+    expect(keys(documentHistoryFiltered(mixed, 'reject'))).toEqual(['reject:r2', 'ai_review:a'])
+    expect(keys(documentHistoryFiltered(mixed, 'ai_review'))).toEqual(['ai_review:b', 'ai_review:a'])
   })
 })
 
