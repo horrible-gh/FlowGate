@@ -48,11 +48,11 @@ def is_refused(scratch, table: str, row: dict, keys) -> bool:
 
 @contextmanager
 def latest_scratch(kind: str, workdir, template):
-    """A scratch database of ``kind`` with every migration applied (SQLite: a copy of the ``template`` file)."""
+    """A scratch database of ``kind`` as a new installation has it (SQLite: a copy of the ``template`` file)."""
     if kind == "sqlite":
         with open_scratch("sqlite", workdir, template=template) as scratch:
             yield scratch
         return
     with open_scratch(kind, workdir) as scratch:
-        scratch.migrate()
+        scratch.install()
         yield scratch

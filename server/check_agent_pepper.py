@@ -41,9 +41,6 @@ import os
 import sys
 from datetime import datetime, timezone
 
-import db_bootstrap as dbb
-from db_bootstrap import BootstrapDBError
-
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
@@ -51,12 +48,16 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Same rule as check_db_ready.py: the installers record DB_* only in .env, and
-# an explicit OS environment (the container entrypoint) still wins.
+# an explicit OS environment (the container entrypoint) still wins. Before
+# db_bootstrap, which puts the saved start settings over both.
 try:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(BASE_DIR, ".env"))
 except ImportError:  # pragma: no cover - python-dotenv is pinned
     pass
+
+import db_bootstrap as dbb
+from db_bootstrap import BootstrapDBError
 
 SAFE, UNKNOWN, BLOCKED = 0, 2, 3
 
@@ -95,11 +96,9 @@ def existing_agent_tables(conn, db_type: str) -> set:
                f"WHERE table_schema = DATABASE() AND table_name IN ({marks})")
         params = AGENT_TABLES
     else:
-        # Same schema db_bootstrap pins as search_path (and the migrator writes to).
-        schema = (os.environ.get("DB_SCHEMA") or "public").strip()
         sql = ("SELECT table_name AS name FROM information_schema.tables "
-               f"WHERE table_schema = ? AND table_name IN ({marks})")
-        params = (schema,) + AGENT_TABLES
+               f"WHERE table_schema = current_schema() AND table_name IN ({marks})")
+        params = AGENT_TABLES
     return {str(r["name"]).lower() for r in dbb.rows(dbb.execute(conn, db_type, sql, params))}
 
 

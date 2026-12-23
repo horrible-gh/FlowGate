@@ -35,12 +35,22 @@ def test_database_type_defaults_to_the_environment_and_then_to_sqlite(env):
     assert db_bootstrap.resolve_db_type() == "postgres"
 
 
+def test_database_type_is_read_in_any_letter_case(env, monkeypatch):
+    monkeypatch.setenv("db_type", "mysql")
+    assert db_bootstrap.resolve_db_type() == "mysql"
+    env(DB_TYPE="postgres")
+    assert db_bootstrap.resolve_db_type() == "postgres"
+    assert db_bootstrap.resolve_db_type("sqlite3") == "sqlite"
+
+
 def test_unsupported_database_type_is_refused():
     with pytest.raises(db_bootstrap.BootstrapDBError, match="Unsupported DB_TYPE='oracle'"):
         db_bootstrap.resolve_db_type("oracle")
 
 
 def test_sqlite_path_is_relative_to_the_base_folder_unless_absolute(env, tmp_path):
+    assert db_bootstrap.sqlite_db_path(str(tmp_path)) == os.path.join(str(tmp_path), "flowgate.db")
+    env(DB_PATH="")
     assert db_bootstrap.sqlite_db_path(str(tmp_path)) == os.path.join(str(tmp_path), "flowgate.db")
     env(DB_PATH="data/other.db")
     assert db_bootstrap.sqlite_db_path(str(tmp_path)) == os.path.join(str(tmp_path), "data/other.db")
@@ -78,9 +88,15 @@ def test_target_description_names_the_database(env, tmp_path):
     assert db_bootstrap.describe_target("mysql", "") == "mysql:db.example:6543/flow"
 
 
-def test_target_description_uses_the_engine_default_port(env):
-    assert db_bootstrap.describe_target("postgres", "") == "postgres:127.0.0.1:5432/"
-    assert db_bootstrap.describe_target("mysql", "") == "mysql:127.0.0.1:3306/"
+def test_target_description_uses_the_defaults_the_driver_connects_with(env):
+    assert db_bootstrap.describe_target("postgres", "") == "postgres:(driver default):5432/"
+    assert db_bootstrap.describe_target("mysql", "") == "mysql:localhost:3306/"
+
+
+def test_target_description_of_unusable_settings_says_why(env):
+    env(DB_PORT="not-a-port")
+
+    assert db_bootstrap.describe_target("postgres", "") == "postgres (DB_PORT='not-a-port' is not an integer.)"
 
 
 # ââ connections âââââââââââââââââââââââââââââââââââââââââââââââââââââ
@@ -107,6 +123,25 @@ def test_read_only_connection_reads_the_migrated_database_and_cannot_write(store
         connection.close()
 
     assert found == {"username": user["username"]}
+
+
+@pytest.mark.parametrize("name", ["a%20b.db", "a b%.db", "a#b.db", pytest.param(
+    "a?mode=memory.db", marks=pytest.mark.skipif(os.name == "nt", reason="not a file name on Windows"))])
+def test_read_only_connection_opens_the_file_of_exactly_that_name(env, tmp_path, name):
+    env(DB_PATH=name)
+    (tmp_path / name).touch()
+    written = db_bootstrap.connect("sqlite", str(tmp_path))
+    db_bootstrap.execute(written, "sqlite", "CREATE TABLE marker (x INTEGER)")
+    written.commit()
+    written.close()
+
+    connection = db_bootstrap.connect("sqlite", str(tmp_path), readonly=True)
+    try:
+        found = db_bootstrap.rows(db_bootstrap.execute(connection, "sqlite", "SELECT name FROM sqlite_master"))
+    finally:
+        connection.close()
+
+    assert found == [{"name": "marker"}]
 
 
 def test_rows_are_plain_dicts_and_a_statement_without_rows_gives_none(store, env, db_path):

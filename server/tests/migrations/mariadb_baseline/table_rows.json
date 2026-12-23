@@ -1,0 +1,185 @@
+{
+  "rows": {
+    "users": [
+      {"user_id": "user-a", "username": "user-a", "email": "a@example.test", "password": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"user_id": "USER-A", "username": "USER-A", "email": "A@example.test", "password": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "projects": [
+      {"project_id": "project-a", "project_name": "project-a", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"project_id": "PROJECT-A", "project_name": "PROJECT-A", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "ai_providers": [
+      {"provider_id": "provider-a", "name": "provider-a", "exec_type": "cli", "kind": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"provider_id": "PROVIDER-A", "name": "PROVIDER-A", "exec_type": "cli", "kind": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "server_instance": [
+      {"instance_id": "instance-a", "node_key": "x", "pid": 1, "started_at": "2026-01-01T00:00:00Z", "heartbeat_at": "2026-01-01T00:00:00Z"},
+      {"instance_id": "INSTANCE-A", "node_key": "x", "pid": 1, "started_at": "2026-01-01T00:00:00Z", "heartbeat_at": "2026-01-01T00:00:00Z"}
+    ],
+    "groups": [
+      {"group_id": "group-a", "project_id": "project-a", "title": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"group_id": "GROUP-A", "project_id": "project-a", "title": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "documents": [
+      {"doc_id": "doc-a", "project_id": "project-a", "type_code": "R", "seq": 1, "title": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"doc_id": "DOC-A", "project_id": "project-a", "type_code": "R", "seq": 2, "title": "x", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "test_scenarios": [
+      {"scenario_id": "scenario-a", "flow_id": "x", "node_key": "node-a", "anchor_doc_id": "doc-a", "created_via": "human", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"scenario_id": "SCENARIO-A", "flow_id": "x", "node_key": "NODE-A", "anchor_doc_id": "DOC-A", "created_via": "human", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "graph_drafts": [
+      {"group_id": "group-a", "draft_version": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"group_id": "GROUP-A", "draft_version": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "graph_revisions": [
+      {"group_id": "group-a", "revision_no": 1, "source_draft_version": 1, "confirmed_at": "2026-01-01T00:00:00Z"},
+      {"group_id": "GROUP-A", "revision_no": 2, "source_draft_version": 1, "confirmed_at": "2026-01-01T00:00:00Z"}
+    ],
+    "tokens": [
+      {"token_id": "token-a", "hash": "hash-a", "pepper_id": "x", "project": "project-a", "action_scope": "new", "issued_to": "user-a", "created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-01T00:00:00Z"},
+      {"token_id": "TOKEN-A", "hash": "HASH-A", "pepper_id": "x", "project": "project-a", "action_scope": "new", "issued_to": "user-a", "created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-01T00:00:00Z"}
+    ],
+    "operation_job": [
+      {"job_id": "job-a", "kind": "base_publish", "project_id": "project-a", "request_key": "x", "request_key_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "request_fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "status": "pending", "available_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"job_id": "JOB-A", "kind": "base_publish", "project_id": "project-a", "request_key": "x", "request_key_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", "request_fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "status": "pending", "available_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "resource_lock": [
+      {"lock_key": "lock-a", "domain": "P", "project_id": "project-a", "holder_ctx_id": "x", "holder_kind": "publish", "instance_id": "instance-a", "lock_epoch": "x", "hold_class": "short", "acquired_at": "2026-01-01T00:00:00Z"},
+      {"lock_key": "LOCK-A", "domain": "P", "project_id": "project-a", "holder_ctx_id": "x", "holder_kind": "publish", "instance_id": "instance-a", "lock_epoch": "x", "hold_class": "short", "acquired_at": "2026-01-01T00:00:00Z"}
+    ],
+    "graph_node_role_slots": [
+      {"group_id": "group-a", "node_key": "node-a", "role": "review", "kind": "not_used", "source": "wp_plan", "set_by": "x", "set_at": "2026-01-01T00:00:00Z"},
+      {"group_id": "group-a", "node_key": "NODE-A", "role": "review", "kind": "not_used", "source": "wp_plan", "set_by": "x", "set_at": "2026-01-01T00:00:00Z"}
+    ],
+    "user_chat_source_access": [
+      {"user_id": "user-a", "project_id": "project-a", "group_id": "group-a", "source_access_mode": "edit_once", "one_shot_token_id": "token-a", "one_shot_claimed_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"user_id": "user-a", "project_id": "PROJECT-A", "group_id": "group-a", "source_access_mode": "edit_once", "one_shot_token_id": "TOKEN-A", "one_shot_claimed_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "user_chat_settings": [
+      {"user_id": "user-a", "send_action": "none", "context_mode": "all", "context_turns": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"user_id": "USER-A", "send_action": "none", "context_mode": "all", "context_turns": 1, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "chat_card_setting_audit": [
+      {"audit_id": "audit-a", "group_id": "group-a", "node_key": "x", "field": "restart", "changed": 1, "chat_doc_id": "x", "actor_user_id": "x", "created_at": "2026-01-01T00:00:00Z"},
+      {"audit_id": "AUDIT-A", "group_id": "group-a", "node_key": "x", "field": "restart", "changed": 1, "chat_doc_id": "x", "actor_user_id": "x", "created_at": "2026-01-01T00:00:00Z"}
+    ],
+    "tr_self_check_runs": [
+      {"self_check_run_id": "run-a", "project_id": "project-a", "group_id": "group-a", "owner_token_id": "x", "draft_doc_ref": "x", "active_key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "policy_version": "x", "program": "x", "args_json": "[]", "resolved_executable_path": "x", "resolved_executable_name": "x", "executable_origin": "x", "cwd_relative": ".", "timeout_seconds": 1, "env_keys_json": "[]", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"self_check_run_id": "RUN-A", "project_id": "project-a", "group_id": "group-a", "owner_token_id": "x", "draft_doc_ref": "x", "active_key": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", "policy_version": "x", "program": "x", "args_json": "[]", "resolved_executable_path": "x", "resolved_executable_name": "x", "executable_origin": "x", "cwd_relative": ".", "timeout_seconds": 1, "env_keys_json": "[]", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "chat_command_requests": [
+      {"request_id": "request-a", "ai_run_id": "x", "doc_id": "x", "project_id": "x", "group_id": "x", "program": "x", "args_json": "[]", "cwd_relative": ".", "timeout_seconds": 1, "category": "x", "policy": "reject", "status": "pending_approval", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"request_id": "REQUEST-A", "ai_run_id": "x", "doc_id": "x", "project_id": "x", "group_id": "x", "program": "x", "args_json": "[]", "cwd_relative": ".", "timeout_seconds": 1, "category": "x", "policy": "reject", "status": "pending_approval", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    ],
+    "graph_draft_nodes": [
+      {"group_id": "group-a", "node_key": "node-a", "ordinal": 0, "node_type": "gate", "label": "x"},
+      {"group_id": "group-a", "node_key": "NODE-A", "ordinal": 1, "node_type": "gate", "label": "x"}
+    ],
+    "graph_revision_nodes": [
+      {"group_id": "group-a", "revision_no": 1, "node_key": "node-a", "ordinal": 0, "node_type": "gate", "label": "x"},
+      {"group_id": "group-a", "revision_no": 1, "node_key": "NODE-A", "ordinal": 1, "node_type": "gate", "label": "x"}
+    ],
+    "graph_node_documents": [
+      {"group_id": "group-a", "node_key": "node-a", "slot": "plan", "doc_type": "R", "doc_id": "x", "created_at": "2026-01-01T00:00:00Z"},
+      {"group_id": "group-a", "node_key": "NODE-A", "slot": "plan", "doc_type": "R", "doc_id": "x", "created_at": "2026-01-01T00:00:00Z"}
+    ],
+    "test_scenario_approvals": [
+      {"snapshot_id": "snapshot-a", "scenario_id": "scenario-a", "change_seq": 0, "approval_kind": "human", "cases": "[]", "approved_at": "2026-01-01T00:00:00Z"},
+      {"snapshot_id": "SNAPSHOT-A", "scenario_id": "scenario-a", "change_seq": 0, "approval_kind": "human", "cases": "[]", "approved_at": "2026-01-01T00:00:00Z"}
+    ]
+  },
+  "changed": {
+    "tokens": {
+      "check": "tokens_action_scope_check",
+      "not_null": ["token_id", "hash", "pepper_id", "project", "action_scope", "issued_to", "created_at", "expires_at", "dry_run_count", "continuation_review_mode"],
+      "defaults": {"dry_run_count": 0, "continuation_review_mode": 0},
+      "unique": [["token_id"], ["hash"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "groups", "parent_columns": ["group_id"], "on_delete": "NO ACTION"}, {"columns": ["issued_to"], "parent": "users", "parent_columns": ["user_id"], "on_delete": "NO ACTION"}, {"columns": ["project"], "parent": "projects", "parent_columns": ["project_id"], "on_delete": "NO ACTION"}, {"columns": ["provider_id"], "parent": "ai_providers", "parent_columns": ["provider_id"], "on_delete": "SET NULL"}]
+    },
+    "operation_job": {
+      "check": "operation_job_kind_check",
+      "not_null": ["job_id", "kind", "project_id", "request_key", "request_key_hash", "request_fingerprint", "has_freeze_phase", "status", "freeze_completed", "attempt_count", "available_at", "cancel_requested", "reconcile_claimed", "created_at", "updated_at", "touch_seq"],
+      "defaults": {"has_freeze_phase": 0, "freeze_completed": 0, "attempt_count": 0, "cancel_requested": 0, "reconcile_claimed": 0, "touch_seq": 0},
+      "unique": [["job_id"], ["project_id", "kind", "request_key_hash"]],
+      "foreign_keys": [{"columns": ["lease_owner"], "parent": "server_instance", "parent_columns": ["instance_id"], "on_delete": "RESTRICT"}, {"columns": ["project_id"], "parent": "projects", "parent_columns": ["project_id"], "on_delete": "CASCADE"}]
+    },
+    "resource_lock": {
+      "check": "resource_lock_holder_kind_check",
+      "not_null": ["lock_key", "domain", "project_id", "holder_ctx_id", "holder_kind", "instance_id", "lock_epoch", "hold_class", "acquired_at", "protected", "exec_seq"],
+      "defaults": {"protected": 0, "exec_seq": 0},
+      "unique": [["lock_key"]],
+      "foreign_keys": [{"columns": ["instance_id"], "parent": "server_instance", "parent_columns": ["instance_id"], "on_delete": "RESTRICT"}, {"columns": ["job_id"], "parent": "operation_job", "parent_columns": ["job_id"], "on_delete": "RESTRICT"}, {"columns": ["project_id"], "parent": "projects", "parent_columns": ["project_id"], "on_delete": "CASCADE"}]
+    },
+    "graph_node_role_slots": {
+      "check": "graph_node_role_slots_source_check",
+      "not_null": ["group_id", "node_key", "role", "kind", "source", "set_at"],
+      "defaults": {},
+      "unique": [["group_id", "node_key", "role"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "groups", "parent_columns": ["group_id"], "on_delete": "CASCADE"}]
+    },
+    "user_chat_source_access": {
+      "check": "ck_ucsa_group_mode",
+      "not_null": ["user_id", "project_id", "group_id", "source_access_mode", "created_at", "updated_at"],
+      "defaults": {},
+      "unique": [["user_id", "project_id", "group_id"], ["one_shot_token_id"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "groups", "parent_columns": ["group_id"], "on_delete": "CASCADE"}, {"columns": ["one_shot_token_id"], "parent": "tokens", "parent_columns": ["token_id"], "on_delete": "RESTRICT"}, {"columns": ["user_id"], "parent": "users", "parent_columns": ["user_id"], "on_delete": "CASCADE"}]
+    },
+    "user_chat_settings": {
+      "check": "user_chat_settings_context_mode_check",
+      "not_null": ["user_id", "send_action", "context_mode", "context_turns", "created_at", "updated_at", "checkpoint_max_turns"],
+      "defaults": {"checkpoint_max_turns": 10},
+      "unique": [["user_id"]],
+      "foreign_keys": [{"columns": ["user_id"], "parent": "users", "parent_columns": ["user_id"], "on_delete": "CASCADE"}]
+    },
+    "chat_card_setting_audit": {
+      "check": "chat_card_setting_audit_field_check",
+      "not_null": ["audit_id", "group_id", "node_key", "field", "changed", "chat_doc_id", "actor_user_id", "created_at"],
+      "defaults": {},
+      "unique": [["audit_id"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "groups", "parent_columns": ["group_id"], "on_delete": "CASCADE"}]
+    },
+    "tr_self_check_runs": {
+      "check": "tr_self_check_runs_status_check",
+      "not_null": ["self_check_run_id", "project_id", "group_id", "policy_version", "program", "args_json", "resolved_executable_path", "resolved_executable_name", "executable_origin", "cwd_relative", "timeout_seconds", "env_keys_json", "status", "timed_out", "cancel_requested", "source_changed_during_run", "worktree_state_changed", "recovery_state", "cleanup_pending", "created_at", "updated_at", "queue_requeue_count", "verify_started_count"],
+      "defaults": {"timed_out": 0, "cancel_requested": 0, "source_changed_during_run": 0, "worktree_state_changed": 0, "recovery_state": "none", "cleanup_pending": 0, "queue_requeue_count": 0, "verify_started_count": 0},
+      "unique": [["self_check_run_id"], ["active_key"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "groups", "parent_columns": ["group_id"], "on_delete": "CASCADE"}, {"columns": ["project_id"], "parent": "projects", "parent_columns": ["project_id"], "on_delete": "CASCADE"}, {"columns": ["requested_by"], "parent": "users", "parent_columns": ["user_id"], "on_delete": "SET NULL"}, {"columns": ["tr_doc_id"], "parent": "documents", "parent_columns": ["doc_id"], "on_delete": "CASCADE"}]
+    },
+    "chat_command_requests": {
+      "check": "chat_command_requests_timeout_seconds_check",
+      "not_null": ["request_id", "ai_run_id", "doc_id", "project_id", "group_id", "program", "args_json", "cwd_relative", "timeout_seconds", "category", "policy", "status", "timed_out", "created_at", "updated_at", "stdout_truncated", "stderr_truncated"],
+      "defaults": {"timed_out": 0, "stdout_truncated": 0, "stderr_truncated": 0},
+      "unique": [["request_id"]],
+      "foreign_keys": []
+    },
+    "graph_draft_nodes": {
+      "check": "graph_draft_nodes_node_type_check",
+      "not_null": ["group_id", "node_key", "ordinal", "node_type", "label"],
+      "defaults": {},
+      "unique": [["group_id", "node_key"], ["group_id", "ordinal"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "graph_drafts", "parent_columns": ["group_id"], "on_delete": "CASCADE"}]
+    },
+    "graph_revision_nodes": {
+      "check": "graph_revision_nodes_node_type_check",
+      "not_null": ["group_id", "revision_no", "node_key", "ordinal", "node_type", "label"],
+      "defaults": {},
+      "unique": [["group_id", "revision_no", "node_key"], ["group_id", "revision_no", "ordinal"]],
+      "foreign_keys": [{"columns": ["group_id", "revision_no"], "parent": "graph_revisions", "parent_columns": ["group_id", "revision_no"], "on_delete": "CASCADE"}]
+    },
+    "graph_node_documents": {
+      "check": "graph_node_documents_slot_check",
+      "not_null": ["group_id", "node_key", "slot", "doc_type", "doc_id", "owned", "ordinal", "created_at"],
+      "defaults": {"owned": 1, "ordinal": 0},
+      "unique": [["group_id", "node_key", "slot", "doc_type"]],
+      "foreign_keys": [{"columns": ["group_id"], "parent": "groups", "parent_columns": ["group_id"], "on_delete": "CASCADE"}]
+    },
+    "test_scenario_approvals": {
+      "check": "test_scenario_approvals_approval_kind_check",
+      "not_null": ["snapshot_id", "scenario_id", "change_seq", "approval_kind", "cases", "approved_at"],
+      "defaults": {},
+      "unique": [["snapshot_id"]],
+      "foreign_keys": [{"columns": ["scenario_id"], "parent": "test_scenarios", "parent_columns": ["scenario_id"], "on_delete": "NO ACTION"}]
+    }
+  }
+}

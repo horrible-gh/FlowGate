@@ -9,8 +9,8 @@ LogAssist==1.1.4
 redis==5.2.1
 PyMySQL==1.1.1
 pycryptodome==3.23.0
-sqloader==0.2.17
 SQLAlchemy==2.1.10
+alembic==1.20.1
 slowapi==0.1.9
 email-validator==2.3.0
 psycopg2-binary==2.9.12
@@ -24,7 +24,7 @@ pytest-asyncio==0.25.2
 pytest-xdist==3.6.1
 httpx==0.28.1
 requests==2.32.3
-auth2fa==0.1.4
+auth2fa==0.2.0
 pyotp==2.9.0
 python-jose==3.0.0
 python-dotenv==0.21.0
