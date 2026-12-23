@@ -18,7 +18,7 @@ describe('sending a message', () => {
     expect(callsOf(calls, 'postTurn')).toContainEqual([A, expect.objectContaining({ body: '그대로 두고 다음 수정만 진행해.' })])
     expect((input.element as HTMLTextAreaElement).value).toBe('')
     expect(localStorage.getItem(draftKey)).toBeNull()
-    const order = find('conv-log').findAll('[data-test="tl-message"], [data-test="tl-change"], [data-test="tl-command"]').map((node) => node.attributes('data-test'))
+    const order = find('conv-log').findAll('[data-test="tl-message"], [data-test="tl-change"], [data-test="tl-commands"]').map((node) => node.attributes('data-test'))
     expect(order.at(-1)).toBe('tl-message')
     expect(order.indexOf('tl-change')).toBeLessThan(order.length - 1)
   })

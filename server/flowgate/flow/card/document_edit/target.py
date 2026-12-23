@@ -49,7 +49,8 @@ def resolve_current(flow_id, node, slot):
                       "title": (doc or {}).get("title"), "status": (doc or {}).get("status"),
                       "doc_review_status": (doc or {}).get("doc_review_status"),
                       "has_body": False, "body_state": None,
-                      "review_count": count, "rejection_count": rejected, "history_count": count + rejected})
+                      "review_count": count, "rejection_count": rejected,
+                      "history_count": legacy.history_count(doc, count)})
     key = slot.slot if hasattr(slot, "slot") else slot
     line = next((l for l in slots.lines_of(node.get("node_type"), node.get("doc_type"), shown)
                  if l["slot"] == key), None)

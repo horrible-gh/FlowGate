@@ -9,6 +9,7 @@ User side (session)::
 
     POST /chat-commands/{request_id}/decision          {"decision": "approve"|"reject"|"cancel"}
     GET  /chat-activity/{doc_id}?from_seq=&to_seq=&unplaced=   (+ ``errors``: this user's chat errors)
+    GET  /chat-activity/{doc_id}?run_id=               only the commands of that run
     POST /chat-activity/{doc_id}/errors                {"id", "code", "message", "occurred_at"}
     GET  /chat-activity/{doc_id}/runs/{run_id}/diff?path=
     POST /conversations                                standalone CH, 201
@@ -100,10 +101,14 @@ def decide_chat_command(request_id: str, body: Optional[dict[str, Any]] = Body(d
 def chat_activity(doc_id: str, user=Depends(get_current_user),
                   from_seq: Optional[int] = Query(default=None, ge=0),
                   to_seq: Optional[int] = Query(default=None, ge=0),
-                  unplaced: bool = Query(default=True)):
+                  unplaced: bool = Query(default=True),
+                  run_id: Optional[str] = Query(default=None, min_length=1, max_length=191)):
+    window = {"from_seq": from_seq, "to_seq": to_seq, "include_unplaced": unplaced}
     try:
         doc = activity.readable_chat_document(doc_id, user)
-        body = activity.list_for_doc(doc_id, from_seq=from_seq, to_seq=to_seq, include_unplaced=unplaced)
+        if run_id is not None:
+            return activity.list_for_run(doc_id, run_id, **window)
+        body = activity.list_for_doc(doc_id, **window)
     except c.ConversationError as exc:
         return _error(exc)
     # B: the user's own recorded chat errors ride the same read; a

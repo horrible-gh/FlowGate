@@ -41,6 +41,9 @@ describe('InspectorSlotList history button', () => {
     const history = counted.get('[data-test="inspector-slot-history"]')
     expect(history.get('[data-test="inspector-history-count"]').text()).toBe('3')
     expect(history.attributes('title')).toBe('검수·반려 이력 3건')
+    // A rejection merged into its review is one entry: the count is the server's, not the sum of the two numbers.
+    const merged = await mountList([{ name: '레포트', id: 'doc-tr', open: 'enabled', historyCount: 1, historyDetail: { reviews: 1, rejections: 1 } }])
+    expect(merged.get('[data-test="inspector-slot-history"]').attributes('title')).toBe('검수·반려 이력 1건 (AI 검수 1 · 반려 1)')
     for (const line of [
       { name: '레포트', id: 'doc-tr', open: 'enabled', history: false },
       { name: '레포트', id: null, open: 'enabled' },

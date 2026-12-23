@@ -158,8 +158,9 @@ _API_TEXT = {
                           "{cases}. 이 케이스를 실시하고 끝낸다.\n"),
            "no_cases": ("- 셀프 체크로 돌아온 요청이다. 시나리오에 케이스가 하나도 없다. 케이스를 등록하고 실행한 뒤 "
                         "끝낸다.\n"),
-           "rework": ("- 검수가 케이스에 지적을 달아 돌려보냈다. 반려 사유와 케이스별 지적(GET "
-                      "{api}/test-cases/<case_id>/remarks)을 읽고, 지적 받은 케이스(검수가 새로 등록한 케이스 "
+           "rework": ("- 검수가 케이스에 지적을 달아 돌려보냈다. 검수 의견(GET {api}/document/{doc_id}/reviews)과 "
+                      "케이스별 지적(GET {api}/test-cases/<case_id>/remarks)을 읽는다. GET {api}/document/{doc_id} 의 "
+                      "rejection_reason은 사람이 반려했을 때만 있다. 지적 받은 케이스(검수가 새로 등록한 케이스 "
                       "포함)를 고치거나(PATCH {api}/test-cases/<case_id>, 고친 이유는 change_note), 필요 없다고 보면 "
                       "이유를 적어 안함으로 둔다(manual 케이스의 실행 결과 {{\"state\": \"skipped\", \"skip_reason\"}}). "
                       "안함은 manual 케이스만 된다: code 케이스는 PATCH로 고친다. 케이스는 지우지 않는다(지우기는 "
@@ -178,8 +179,10 @@ _API_TEXT = {
                           "current definition and the current source: {cases}. Run them, then end.\n"),
            "no_cases": ("- This request was returned by the self-check. The scenario has no case. Register the cases "
                         "and run them, then end.\n"),
-           "rework": ("- The review sent the scenario back with remarks on cases. Read the rejection and each case's "
-                      "remarks (GET {api}/test-cases/<case_id>/remarks). Fix each remarked case, a case the review "
+           "rework": ("- The review sent the scenario back with remarks on cases. Read the review's comment and findings "
+                      "(GET {api}/document/{doc_id}/reviews) and each case's remarks (GET "
+                      "{api}/test-cases/<case_id>/remarks). rejection_reason of GET {api}/document/{doc_id} is set only "
+                      "when a person rejected it. Fix each remarked case, a case the review "
                       "registered included (PATCH {api}/test-cases/<case_id>, the reason in change_note), or, for a "
                       "case you find unneeded, leave it skipped with its reason (a manual case's run result "
                       "{{\"state\": \"skipped\", \"skip_reason\"}}). Only a manual case can be skipped: fix a code "

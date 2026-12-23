@@ -1,6 +1,6 @@
 // A document's review and rejection history window, mounted by DocumentWindows beside the document windows. One
-// timeline of rejections (the AI response under each) and AI reviews, newest first; the All / Rejection / AI review filter with
-// its counts; every entry folds to a short preview; a failed read shows its reason with a retry; a second open request
+// timeline of AI reviews (a rejected one tagged, with the AI response under it) and rejections of their own, newest first; the
+// All / Rejection / AI review filter with its counts; every entry folds to a short preview; a failed read shows its reason with a retry; a second open request
 // is the same window, read again; the window closes on its own × and with the document windows.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
@@ -20,6 +20,8 @@ import { waitUntil } from '@testkit/time/waitUntil'
 
 const DOC = 'flowgate.v02.0056.0007-TR'
 const BARE = 'flowgate.v02.0056.0008-TR'
+const FIXED = 'flowgate.v02.0056.0009-TR'
+const OLD = 'flowgate.v02.0056.0010-TR'
 const GONE = 'flowgate.v02.0056.0099-TR'
 const READ = 'GET /api/v1/documents/:doc'
 
@@ -74,7 +76,7 @@ const RESPONSES: Record<string, Record<string, unknown>> = {
     rejection_history: [
       {
         rejection_id: 'r1',
-        reason: '구조 검사 누락',
+        reason: '보완 필요\n- §2: 테스트 누락\n- 오타',
         rejected_at: AT.reject1,
         review_id: 1,
         rejection_provider: { ai_provider_name: 'Codex1' },
@@ -86,6 +88,18 @@ const RESPONSES: Record<string, Record<string, unknown>> = {
     ],
   },
   [BARE]: { ...base(BARE), title: '레포트', ai_review_history: [], rejection_history: [] },
+  // A person rewrote the reason of an automatic rejection.
+  [FIXED]: {
+    ...base(FIXED),
+    ai_review_history: [{ id: 5, verdict: 'issues', findings: [], comment: '검수 의견', reviewed_at: AT.review1 }],
+    rejection_history: [{ rejection_id: 'r5', review_id: '5', reason: '사람이 고친 사유', corrections: [{ previous_reason: '' }], rejected_at: AT.reject1 }],
+  },
+  // An old rejection without a review id, answered by an AI.
+  [OLD]: {
+    ...base(OLD),
+    ai_review_history: [],
+    rejection_history: [{ rejection_id: 'r9', reason: '옛 사유', rejected_at: AT.reject1, ai_response: '옛 대응', responded_at: AT.response1 }],
+  },
 }
 
 // How many of the next document reads answer 500 before the stored body is answered again.
@@ -151,30 +165,51 @@ describe('the review history window shows the timeline', () => {
     expect(entries(panel)).toEqual([
       ['reject', 'reject:r2'],
       ['ai_review', 'ai_review:2'],
-      ['reject', 'reject:r1'],
       ['ai_review', 'ai_review:1'],
     ])
     expect(qa(panel, 'history-filter').map((node) => node.getAttribute('data-filter'))).toEqual(['all', 'reject', 'ai_review'])
-    expect(counts(panel)).toEqual(['4', '2', '2'])
+    expect(counts(panel)).toEqual(['3', '2', '2'])
     expect(documentHistoryWindowList().map((win) => win.docId)).toEqual([DOC])
     expect(documentWindowList()).toEqual([])
   })
 
-  it("a rejection: who, when and the reason, the AI response under it; a person's rejection says User and has no response", async () => {
+  it('a rejected review: the rejected tag, the AI response under the card, and the review text only once', async () => {
     const panel = await open(DOC)
-    const byAi = entry(panel, 'reject:r1')
-    expect(text(q(byAi, 'history-who'))).toBe('AI · Codex1')
-    expect(text(q(byAi, 'history-when'))).toBe(documentHistoryWhen(AT.reject1))
-    expect(text(q(byAi, 'history-reason'))).toBe('구조 검사 누락')
-    const response = q(byAi, 'history-response')!
+    const rejected = entry(panel, 'ai_review:1')
+    expect(text(q(rejected, 'history-rejected'))).toBe('반려')
+    expect(q(rejected, 'history-rejected')!.getAttribute('title')).toBe(`${documentHistoryWhen(AT.reject1)} 반려`)
+    expect(q(rejected, 'history-reason')).toBeNull()
+    expect(text(panel)!.split('보완 필요')).toHaveLength(2)
+    expect(text(panel)!.split('테스트 누락')).toHaveLength(2)
+    const response = q(rejected, 'history-response')!
+    expect(response.previousElementSibling!.classList.contains('history-card')).toBe(true)
     expect(text(response)).toContain('AI 대응 AI · p-opus')
     expect(text(response)).toContain(documentHistoryWhen(AT.response1))
     expect(text(q(response, 'history-response-text'))).toBe('검사를 추가했습니다.')
 
-    const byUser = entry(panel, 'reject:r2')
+    const passed = entry(panel, 'ai_review:2')
+    expect(q(passed, 'history-rejected')).toBeNull()
+    expect(q(passed, 'history-response')).toBeNull()
+  })
+
+  it('a rejected review whose reason a person rewrote shows that reason in the review', async () => {
+    const panel = await open(FIXED)
+    expect(entries(panel)).toEqual([['ai_review', 'ai_review:5']])
+    const rejected = entry(panel, 'ai_review:5')
+    expect(text(q(rejected, 'history-comment'))).toBe('검수 의견')
+    expect(text(q(rejected, 'history-reason'))).toBe('사람이 고친 사유')
+  })
+
+  it("a rejection of its own: who, when and the reason; a person's has no response, an old one keeps its response under it", async () => {
+    const byUser = entry(await open(DOC), 'reject:r2')
     expect(text(q(byUser, 'history-who'))).toBe('사용자')
+    expect(text(q(byUser, 'history-when'))).toBe(documentHistoryWhen(AT.reject2))
     expect(text(q(byUser, 'history-reason'))).toBe('사용자 반려')
     expect(q(byUser, 'history-response')).toBeNull()
+
+    const old = entry(await open(OLD), 'reject:r9')
+    expect(text(q(old, 'history-reason'))).toBe('옛 사유')
+    expect(text(q(old, 'history-response-text'))).toBe('옛 대응')
   })
 
   it('an AI review: verdict, intent, rev and when, the reviewer, the comment and the findings; a rerun names what it replaced and a provider mismatch', async () => {
@@ -202,37 +237,37 @@ describe('the review history window shows the timeline', () => {
 })
 
 describe('the history window filters, folds and reports its state', () => {
-  it('the filter: Reject shows the rejections, AI Review the reviews, All everything; the counts stay', async () => {
+  it('the filter: Reject shows the rejected reviews and the rejections, AI Review the reviews, All everything; the counts stay', async () => {
     const panel = await open(DOC)
     const filter = (name: string) => panel.querySelector<HTMLElement>(`[data-test="history-filter"][data-filter="${name}"]`)
     await click(filter('reject'))
     expect(q(panel, 'history-window')!.getAttribute('data-filter')).toBe('reject')
     expect(filter('reject')!.getAttribute('aria-pressed')).toBe('true')
-    expect(entries(panel).map(([kind]) => kind)).toEqual(['reject', 'reject'])
+    expect(entries(panel).map(([, key]) => key)).toEqual(['reject:r2', 'ai_review:1'])
     await click(filter('ai_review'))
     expect(entries(panel).map(([kind]) => kind)).toEqual(['ai_review', 'ai_review'])
-    expect(counts(panel)).toEqual(['4', '2', '2'])
+    expect(counts(panel)).toEqual(['3', '2', '2'])
     await click(filter('all'))
-    expect(entries(panel)).toHaveLength(4)
+    expect(entries(panel)).toHaveLength(3)
   })
 
   it('an entry folds to a short preview and unfolds; the AI response folds on its own', async () => {
     const panel = await open(DOC)
-    const rejection = entry(panel, 'reject:r1')
-    const fold = q(rejection, 'history-fold')!
+    const review = entry(panel, 'ai_review:1')
+    const fold = q(review, 'history-fold')!
     expect([fold.getAttribute('aria-expanded'), fold.getAttribute('title')]).toEqual(['true', '접기'])
     await click(fold)
     expect([fold.getAttribute('aria-expanded'), fold.getAttribute('title')]).toEqual(['false', '펼치기'])
-    expect(q(rejection, 'history-reason')!.classList.contains('is-folded')).toBe(true)
-    expect(q(rejection, 'history-response-text')!.classList.contains('is-folded')).toBe(false)
-    await click(q(rejection, 'history-fold-response'))
-    expect(q(rejection, 'history-response-text')!.classList.contains('is-folded')).toBe(true)
-    await click(fold)
-    expect(q(rejection, 'history-reason')!.classList.contains('is-folded')).toBe(false)
-
-    const review = entry(panel, 'ai_review:1')
-    await click(q(review, 'history-fold'))
     expect(q(review, 'history-comment')!.classList.contains('is-folded')).toBe(true)
+    expect(q(review, 'history-response-text')!.classList.contains('is-folded')).toBe(false)
+    await click(q(review, 'history-fold-response'))
+    expect(q(review, 'history-response-text')!.classList.contains('is-folded')).toBe(true)
+    await click(fold)
+    expect(q(review, 'history-comment')!.classList.contains('is-folded')).toBe(false)
+
+    const rejection = entry(panel, 'reject:r2')
+    await click(q(rejection, 'history-fold'))
+    expect(q(rejection, 'history-reason')!.classList.contains('is-folded')).toBe(true)
     // A review without a comment has nothing to fold.
     expect(q(entry(panel, 'ai_review:2'), 'history-fold')).toBeNull()
   })
@@ -254,7 +289,7 @@ describe('the history window filters, folds and reports its state', () => {
     await click(q(panel, 'history-retry'))
     await waitUntil(() => expect(q(panel, 'history-window')!.getAttribute('data-state')).toBe('ready'))
     expect(readsOf(DOC)).toBe(2)
-    expect(entries(panel)).toHaveLength(4)
+    expect(entries(panel)).toHaveLength(3)
   })
 
   it('a document that no longer exists: the not-found reason', async () => {
@@ -277,7 +312,7 @@ describe('the history window is one window per document and closes with its own 
     expect(documentHistoryWindowList()[0]!.minimized).toBe(false)
     expect(readsOf(DOC)).toBe(2)
     expect(q(panelOf(DOC), 'history-window')!.getAttribute('data-state')).toBe('ready')
-    expect(entries(panelOf(DOC))).toHaveLength(4)
+    expect(entries(panelOf(DOC))).toHaveLength(3)
   })
 
   it('× closes the window; several documents are several windows; closeAllDocumentWindows closes them all', async () => {
@@ -296,7 +331,7 @@ describe('the history window is one window per document and closes with its own 
     i18n.global.locale.value = 'en'
     const panel = await open(DOC)
     expect(text(panel.querySelector('.history-window-kind'))).toBe('Review history')
-    expect(qa(panel, 'history-filter').map((node) => text(node))).toEqual(['All 4', 'Rejections 2', 'AI reviews 2'])
+    expect(qa(panel, 'history-filter').map((node) => text(node))).toEqual(['All 3', 'Rejections 2', 'AI reviews 2'])
     expect(text(q(entry(panel, 'ai_review:2'), 'history-verdict'))).toBe('Pass')
     expect(text(q(entry(panel, 'ai_review:1'), 'history-verdict'))).toBe('2 finding(s)')
     expect(text(q(entry(panel, 'reject:r2'), 'history-who'))).toBe('User')

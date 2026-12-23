@@ -150,24 +150,25 @@ def _check_db() -> bool | None:
 
 
 def _check_migrations() -> bool | None:
-    """Every ``*.sql`` file of the DB type's migrations folder has a row in ``migrations``.
-    None (unknown) when that folder or its file list cannot be had."""
+    """As ``check_db_ready.py`` judges it, on the server's own connection: the one recorded version is the
+    newest revision of the code, and the connection is in the configured schema. None (unknown) when the
+    version or the revisions cannot be read."""
     try:
+        from config import settings as _cfg
+        from db_migration.revisions import read_revisions
+        from db_migration.target import POSTGRES, Target, WrongTargetError, check_schema
         from flowgate.infra.db.connection import get_store
-        rows = get_store()._fetch_all("SELECT filename FROM migrations", [])
-        applied = {str(r.get("filename") or "") for r in rows} - {""}
-        try:
-            import db_bootstrap
-            from config import settings as _cfg
-            folder = SERVER_DIR / "sql" / "migrations" / db_bootstrap.migrations_dirname(_cfg.DB_TYPE.value)
-        except Exception:  # noqa: BLE001
-            return None
-        if not folder.is_dir():
-            return None
-        expected = {p.name for p in folder.glob("*.sql")}
-        if not expected:
-            return None
-        return expected <= applied
+        from flowgate.infra.db.dialect import POSTGRESQL
+        store = get_store()
+        if store.dialect == POSTGRESQL:   # the only one with schemas
+            with store._db.begin_transaction() as txn:
+                try:
+                    check_schema(txn.conn, Target(POSTGRES, schema=_cfg.DB_SCHEMA))
+                except WrongTargetError:
+                    return False
+        rows = store._fetch_all("SELECT version_num FROM alembic_version", [])
+        heads = read_revisions().heads
+        return len(heads) == 1 and tuple(row["version_num"] for row in rows) == heads
     except Exception:  # noqa: BLE001
         return None
 
