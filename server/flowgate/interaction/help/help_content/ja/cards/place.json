@@ -12,7 +12,7 @@
     "details": "POSTでcards配列を送ります。各カードはlabel、doc_type（カードの種類: T=作業、N=調査、TS=テスト、D=基本設計、P=プロトコル、L=ロジック、DB=DB設計、R=要件、B=バグ（空のFlowの開始カード、単独で配置））。ユーザーが指定したカードの種類のdoc_typeを必ず指定します。省略すると作業（T）になり、labelに種類を書いてもdoc_typeは変わりません、roles、settingsを指定できます。instruction/execution/reviewはkind=assignedとprovider_id、またはkind=not_usedを使います。settingsはreview_count（0、-1または許容回数）、restart、time_limit_sec（1800..14400秒）、verify_max_runs、verify_run_sec（60..1800秒）です。範囲外の時間は境界値に丸めて保存されます。TSカードはreview_count、restart、time_limit_sec、verify_run_sec（ケース1つの実行）を受け付けます（cards/testを参照）。afterには基準node_keyを指定します。gate=falseで確認カードの作成を省略できます。並列配置はcards/topologyを参照します。"
   },
   "response": "linksを省略すると最大5枚を直列に配置します。rootは空のFlowに作った開始カードです。defaults_usedは既定値を使った役割です。返されたnode_keyとslot=instructionで{{route:chat.slot_document.revise}}に指示を書きます。ヘッダーを省略すると既存のものを保持します。TSカードは配置と同時にカードシナリオが確保され、`cards[].scenario_id` と `cards[].scenario_api`(確保・照会・ケース登録・実行の場所)で返ります。TSカードには指示を書かず、ケースもTS文書に書きません。cards/testの順序どおり シナリオの確保 → ケース登録 → [シナリオ]ウィンドウで確認 → 実行 を行います。",
-  "errors": "409 chat_cards_anchor_ambiguousでは対象node_keyをafterに指定します。422 ai_not_selectableではcards/ai_optionsを再取得します。設定値が拒否されたら応答のchoicesを確認します。409 layout_preference_requiredではユーザーに配置方法（横・縦・おまかせ）を一度だけ尋ね、答えをlayout.preferenceに入れて配置し直します（応答のchoices・next）。404 layout_undo_unknown・409 layout_undo_usedは元に戻す整理がないか、すでに戻したものです。"
+  "errors": "409 chat_cards_anchor_ambiguousでは対象node_keyをafterに指定します。422 ai_not_selectableではcards/ai_optionsを再取得します。設定値が拒否されたら応答のchoicesを確認します。409 layout_preference_requiredではユーザーに配置方法（横・縦・おまかせ）を一度だけ尋ね、答えをlayout.preferenceに入れて配置し直します（応答のchoices・next）。409 graph_discarded_card_linkでは破棄されたカードに新しい線をつなごうとしています。params.node_keys以外のカードをafterに指定します。404 layout_undo_unknown・409 layout_undo_usedは元に戻す整理がないか、すでに戻したものです。"
 }
 
 

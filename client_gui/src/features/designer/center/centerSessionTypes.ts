@@ -73,7 +73,8 @@ export interface FlowCardDiscardDialog {
 /** what a command on several cards did (`done`) and the cards it left out (`skipped`); shown once. */
 export interface CardEditTally {
   readonly seq: number
-  readonly kind: 'delete' | 'apply' | 'hold' | 'discard'
+  /** `links_first`: a discarded card was not deleted, several cards on both sides of it (no count shown). */
+  readonly kind: 'delete' | 'apply' | 'hold' | 'discard' | 'links_first'
   readonly done: number
   readonly skipped: number
 }

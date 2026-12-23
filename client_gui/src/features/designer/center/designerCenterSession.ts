@@ -105,6 +105,7 @@ import type {
   FlowRunStatus,
 } from './centerSessionTypes'
 import { continueLineChoice, withLines } from './canvas/lineBands'
+import { joinAmbiguous, shownLinks } from './edit/cardRemoval'
 import { KNOWN_NO_RUN, resolveRunStatus } from './centerRunStatus'
 import { createCenterArchive } from './centerArchive'
 import { createPairedSignals } from './centerPairedSignals'
@@ -415,6 +416,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       else graphViews.set(flowId, view)
     },
     readDrop: options.readDrop,
+    cardDiscarded: (flowId, nodeId) => cards.cardDiscarded(flowId, nodeId),
     delayMs: options.draftSaveDelayMs,
   }, state.edits)
 
@@ -476,16 +478,22 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     const { run, gateSource } = runStatus(flowId)
     // a discarded card is deleted while the run is running / paused too
     const lock = cards.cardDiscarded(flowId, nodeId) ? discardDeleteLock(marks.lock, readyGraph(flowId), run, gateSource) : marks.lock
-    return lock === null && !marks.protectedNodeIds.has(nodeId) && drafts.removeNode(flowId, nodeId)
+    if (lock !== null || marks.protectedNodeIds.has(nodeId)) return false
+    if (!cards.cardDiscarded(flowId, nodeId)) return drafts.removeNode(flowId, nodeId)
+    // its neighbours are joined in its place; several on both sides: the person tidies the arrows first
+    if (drafts.removeNodes(flowId, [nodeId], (id) => cards.cardDiscarded(flowId, id)).length === 1) return true
+    if (joinAmbiguous(shownLinks(readyGraph(flowId)), nodeId)) cards.tellTally('links_first', 0, 1)
+    return false
   }
 
   const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow, removeNode })
   const { canApproveFlow } = cards
-  const cardEdit = createCenterCardEdit({ state, source, drafts, readyGraph, runMarks, isFlowReadOnly, refreshFlow, tellTally: cards.tellTally })
+  const cardEdit = createCenterCardEdit({ state, source, drafts, readyGraph, runMarks, isFlowReadOnly, refreshFlow, tellTally: cards.tellTally, cardDiscarded: cards.cardDiscarded })
 
   function checkConnection(flowId: string, source: string, target: string): ConnectionCheck {
     const marks = runMarks(flowId)
     if (marks.lock !== null) return { ok: false, reason: 'locked' }
+    if (cards.cardDiscarded(flowId, source) || cards.cardDiscarded(flowId, target)) return { ok: false, reason: 'discarded' }
     if (marks.protectedNodeIds.has(target)) return { ok: false, reason: 'protected' }
     return drafts.check(flowId, source, target)
   }

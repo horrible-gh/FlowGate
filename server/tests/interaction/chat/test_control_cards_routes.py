@@ -62,6 +62,27 @@ def test_without_an_anchor_a_chat_with_two_places_to_insert_must_name_one(worker
     assert named.json()["cards"][0]["node_key"] in {node["node_key"] for node in draft_of()["nodes"]}
 
 
+def test_a_discarded_confirm_card_is_passed_over_and_cannot_be_named_as_anchor(worker_client, flow_id, placed, draft_of,
+                                                                              admin_user):
+    from flowgate.flow.card.settings import repository as card_settings
+    from flowgate.flow.graph.run import discard
+    work, gate = placed["cards"][0]["node_key"], placed["gate"]["node_key"]
+    card_settings.put(flow_id, gate, discard.FIELD, True, admin_user["user_id"])
+
+    named = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards",
+                               json={"cards": [{"label": "Next", "doc_type": "T"}], "after": gate})
+    unnamed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "Next", "doc_type": "T"}]})
+
+    assert named.status_code == 409, named.text
+    error = named.json()["error"]
+    assert (error["code"], error["params"]["node_keys"]) == ("graph_discarded_card_link", [gate])
+    assert unnamed.status_code == 201, unnamed.text
+    key = unnamed.json()["cards"][0]["node_key"]
+    arrows = {(edge["source"], edge["target"]) for edge in draft_of()["edges"]}
+    assert {(work, gate), (work, key)} <= arrows
+    assert not {arrow for arrow in arrows if gate in arrow} - {(work, gate)}
+
+
 def test_a_flow_without_a_root_or_a_card_can_neither_take_cards_nor_start(worker_client, flow_id):
     placed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards",
                                 json={"cards": [{"label": "x"}], "layout": {"direction": "horizontal"}})

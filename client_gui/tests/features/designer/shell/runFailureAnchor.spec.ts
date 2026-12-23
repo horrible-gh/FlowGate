@@ -57,6 +57,17 @@ describe('a refused confirmation names the rule, the blocked card and where a ca
     i18n.global.locale.value = 'ja'
     expect(words(e)).toContain('付けられるカード: #3。')
   })
+  it('graph_discarded_card_link names the discarded card and what to do (ko / en / ja)', async () => {
+    const e = await refuse('graph_discarded_card_link', { node_keys: ['gn_a'] })
+    const ko = words(e)
+    expect(ko).toContain('폐기된 카드에는 선을 이을 수 없습니다.')
+    expect(ko).toContain('대상 카드: A 둘째 카드.')
+    expect(ko).not.toContain('SERVER_MESSAGE')
+    i18n.global.locale.value = 'en'
+    expect(words(e)).toContain('An arrow cannot be drawn to or from a discarded card.')
+    i18n.global.locale.value = 'ja'
+    expect(words(e)).toContain('破棄されたカードには線をつなげません。')
+  })
   it('graph_join_card_required asks for a join card', async () => {
     const e = await refuse('graph_join_card_required', { refusals: [{ node_key: 'gn_x', lines: [1, 2] }] })
     expect(words(e)).toContain('합류 카드를 넣으세요.')

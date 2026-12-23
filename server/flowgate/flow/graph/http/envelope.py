@@ -154,6 +154,11 @@ _MESSAGES = {
         "en": "A card cannot be attached here because the next card has already started. Cards you can attach to: {cards}",
         "ja": "次のカードがすでに実行されたため、このカードには追加できません。追加できるカード: {cards}",
     },
+    "graph_discarded_card_link": {
+        "ko": "폐기된 카드에는 선을 이을 수 없습니다.",
+        "en": "A discarded card cannot be connected.",
+        "ja": "破棄されたカードには線をつなげません。",
+    },
     "graph_join_card_required": {
         "ko": "여러 라인의 화살표는 합류 카드만 받을 수 있습니다. 합류 카드를 넣으세요.",
         "en": "Only a join card can take arrows from two or more lines. Put a join card in.",
@@ -272,7 +277,8 @@ def run(request: Request, handler: Callable[[], dict], status: int = 200) -> JSO
         elif exc.code == "graph_line_mainline_started":
             refs = ", ".join(c.get("ref") or "" for c in params.get("cards") or []) or "-"
             text = message(exc.code, request).format(cards=refs)
-        elif exc.code in ("graph_join_card_required", "graph_line_mainline_invalid", "graph_lines_unavailable"):
+        elif exc.code in ("graph_discarded_card_link", "graph_join_card_required", "graph_line_mainline_invalid",
+                          "graph_lines_unavailable"):
             text = message(exc.code, request)
         if exc.code == "graph_validation_failed":
             params = {**params, "issues": fill_issue_messages(params.get("issues") or [], locale_of(request))}
