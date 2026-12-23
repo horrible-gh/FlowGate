@@ -45,14 +45,17 @@ def wire(node):
     return dict(node, client_key=None, assignee=person)
 
 
-def save(client, flow, *, without=(), arrows=(), cards=()):
-    """A person's Canvas save on the latest definition: ``without`` cards and their arrows, ``arrows`` and ``cards`` new."""
+def save(client, flow, *, without=(), arrows=(), cards=(), cut=(), was=None):
+    """A person's Canvas save on the latest definition: ``without`` cards and their arrows and the ``cut`` arrows,
+    ``arrows`` and ``cards`` new (``was``: the key a new card had before an undo brought it back)."""
     draft = definition_store.draft(flow["group_id"])
     record = draft or latest(flow)
     nodes = [wire(n) for n in record["nodes"] if n["node_key"] not in without]
-    edges = [dict(e, client_key=None) for e in record["edges"] if not {e["source"], e["target"]} & set(without)]
+    edges = [dict(e, client_key=None) for e in record["edges"]
+             if not {e["source"], e["target"]} & set(without) and (e["source"], e["target"]) not in cut]
     body = {"draft_version": draft["draft_version"] if draft else 0,
-            "nodes": nodes + [{"client_key": c, "node_type": "document", "doc_type": "T", "label": "T"} for c in cards],
+            "nodes": nodes + [{"client_key": c, "node_type": "document", "doc_type": "T", "label": "T",
+                               "discarded_from": (was or {}).get(c)} for c in cards],
             "edges": edges + [{"client_key": f"tmp_e{i}", "source": s, "target": t} for i, (s, t) in enumerate(arrows)]}
     return client.put(f"/api/v1/flows/{flow['group_id']}/graph/draft", json=body)
 
@@ -100,6 +103,36 @@ def test_deleting_a_discarded_card_joins_its_neighbours_whatever_the_next_card_d
     run = run_store.current_run(flow["group_id"])
     assert int(run["revision_no"]) == definition_store.latest_revision_no(flow["group_id"])
     assert flow_graph.node_states(run_id)[k["c"]] == before == status
+
+
+@pytest.mark.parametrize("was_discarded", [True, False])
+def test_a_deleted_card_an_undo_brings_back_is_discarded_as_it_was(client, flow, drawn, discarded, was_discarded):
+    _run_id, k = drawn([("r", "a"), ("a", "b"), ("b", "c")])
+    flow_id = flow["group_id"]
+    if was_discarded:
+        discarded(k["b"])
+        card_settings.put(flow_id, k["b"], discard.REASON_FIELD, "Not needed", None)
+    deleted = save(client, flow, without=[k["b"]], arrows=[(k["a"], k["c"])] if was_discarded else [])
+
+    undone = save(client, flow, cards=["tmp_b"], was={"tmp_b": k["b"]}, cut=[(k["a"], k["c"])],
+                  arrows=[(k["a"], "tmp_b"), ("tmp_b", k["c"])])
+
+    assert (deleted.status_code, undone.status_code) == (200, 200), deleted.text + undone.text
+    back = undone.json()["key_map"]["tmp_b"]
+    assert discard.state_of(flow_id, back) == {"discarded": was_discarded,
+                                               "discard_reason": "Not needed" if was_discarded else None}
+    assert pairs(latest(flow)) == {(k["r"], k["a"]), (k["a"], back), (back, k["c"])}
+
+
+def test_a_card_that_kept_its_key_cannot_take_over_a_discard(client, flow, drawn):
+    _run_id, k = drawn([("r", "a")])
+    body = {"draft_version": 0, "nodes": [dict(wire(n), discarded_from=k["a"]) for n in latest(flow)["nodes"]], "edges": []}
+
+    refused = client.put(f"/api/v1/flows/{flow['group_id']}/graph/draft", json=body)
+
+    assert refused.status_code == 422, refused.text
+    assert {"field": "nodes[0].discarded_from", "reason": "must_be_null_with_existing_key"} in (
+        refused.json()["error"]["params"]["errors"])
 
 
 def test_an_arrow_that_replaces_no_deleted_card_into_a_started_card_is_refused(client, flow, drawn, discarded):

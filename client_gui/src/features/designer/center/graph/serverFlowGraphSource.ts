@@ -254,6 +254,7 @@ export function toDraftInput(version: number, content: FlowDraftContent): FlowGr
       paletteItemId: n.paletteItemId,
       label: n.label,
       assignee: n.assignee ? { ...n.assignee } : null,
+      ...(n.discardedFrom ? { discardedFrom: n.discardedFrom } : {}),
     })),
     edges: content.edges.map((e) => ({
       edgeId: e.isNew ? null : e.key,

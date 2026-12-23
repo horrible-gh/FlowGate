@@ -33,6 +33,8 @@ class NodeInput:
     assignee_kind: Optional[str] = None
     assignee_user_id: Optional[str] = None
     assignee_provider_id: Optional[str] = None
+    # A new card an undo brings back: the key it had before, whose discard it takes over (``discard.carry``).
+    discarded_from: Optional[str] = None
 
     @property
     def ref(self) -> str:
@@ -143,13 +145,16 @@ def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
     if not isinstance(label, str) or not label.strip() or len(label) > LABEL_MAX_LEN:
         _err(errors, f"{f}.label", "label_length")
     kind, user, provider = _assignee(errors, raw.get("assignee"), f"{f}.assignee")
+    discarded_from = _key(errors, raw, f, "discarded_from")
+    if discarded_from is not None and client is None:
+        _err(errors, f"{f}.discarded_from", "must_be_null_with_existing_key")
     if len(errors) != before:
         return None
     return NodeInput(
         index=i, node_key=key, client_key=client, node_type=node_type,
         doc_type=doc_type.strip().upper() if node_type == "document" else None,
         palette_item_id=palette, label=label, assignee_kind=kind,
-        assignee_user_id=user, assignee_provider_id=provider,
+        assignee_user_id=user, assignee_provider_id=provider, discarded_from=discarded_from,
     )
 
 

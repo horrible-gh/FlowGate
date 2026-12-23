@@ -28,11 +28,17 @@ describe('discarded cards of an open Flow', () => {
     clock = fakeClock()
   })
 
-  async function open(pairs: Pair[], discarded: string[]) {
-    const fake = openCenter(flow(pairs, discarded), false)
+  async function open(pairs: Pair[], discarded: string[], issueKeys = false) {
+    const fake = openCenter(flow(pairs, discarded), issueKeys)
     fake.source.discardCard = vi.fn(async () => true)
     await flushSaves(clock)
-    return { ...fake, arrows: () => fake.shown().edges.map((edge) => `${edge.source}>${edge.target}`) }
+    return {
+      ...fake,
+      arrows: () => fake.shown().edges.map((edge) => `${edge.source}>${edge.target}`),
+      lastSaved: () => vi.mocked(fake.source.saveDraft!).mock.calls.at(-1)![3] as FlowDraftContent,
+      /** The card shown besides the ones the Flow was opened with and still has. */
+      broughtBack: () => fake.shown().nodes.map((node) => node.id).find((id) => id !== 'a' && id !== 'c')!,
+    }
   }
 
   it('take no new arrow, in or out, and keep the ones they have', async () => {
@@ -57,6 +63,47 @@ describe('discarded cards of an open Flow', () => {
     const saved = vi.mocked(source.saveDraft!).mock.calls.at(-1)![3] as FlowDraftContent
     expect(saved.nodes.map((node) => node.key)).toEqual(['a', 'c'])
     expect(saved.edges.map((edge) => [edge.source, edge.target, edge.isNew])).toEqual([['a', 'c', true]])
+  })
+
+  it('come back discarded when their stored delete is undone, so deleting them again joins their neighbours', async () => {
+    const { center, arrows, lastSaved, broughtBack } = await open(CHAIN, ['b'], true)
+    let was = 'b'
+    for (let round = 0; round < 2; round += 1) {
+      expect(center.removeNode('f1', was)).toBe(true)
+      expect(arrows()).toEqual(['a>c'])
+      await flushSaves(clock)
+      center.undoEdit('f1')
+      expect(center.cardDiscarded('f1', broughtBack())).toBe(true)
+      expect(center.checkConnection('f1', 'c', broughtBack())).toEqual({ ok: false, reason: 'discarded' })
+      await flushSaves(clock)
+      expect(lastSaved().nodes.map((node) => node.discardedFrom)).toEqual([undefined, undefined, was])
+      was = broughtBack()
+      expect(center.cardDiscarded('f1', was)).toBe(true)
+      expect(arrows()).toEqual([`a>${was}`, `${was}>c`])
+    }
+  })
+
+  it('come back discarded too when the delete is redone and undone again', async () => {
+    const { center, arrows, broughtBack } = await open(CHAIN, ['b'], true)
+    center.removeNode('f1', 'b')
+    for (const step of [center.undoEdit, center.redoEdit, center.undoEdit]) {
+      await flushSaves(clock)
+      step('f1')
+    }
+    await flushSaves(clock)
+    expect(center.cardDiscarded('f1', broughtBack())).toBe(true)
+    expect(center.removeNode('f1', broughtBack())).toBe(true)
+    expect(arrows()).toEqual(['a>c'])
+  })
+
+  it('leave a plain card plain when its stored delete is undone', async () => {
+    const { center, lastSaved, broughtBack } = await open(CHAIN, [], true)
+    center.removeNode('f1', 'b')
+    await flushSaves(clock)
+    center.undoEdit('f1')
+    await flushSaves(clock)
+    expect(center.cardDiscarded('f1', broughtBack())).toBe(false)
+    expect(lastSaved().nodes.some((node) => node.discardedFrom)).toBe(false)
   })
 
   it('leave a plain card delete as it was: its arrows go, nothing is joined', async () => {

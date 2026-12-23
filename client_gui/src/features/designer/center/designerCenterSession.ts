@@ -416,6 +416,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       else graphViews.set(flowId, view)
     },
     readDrop: options.readDrop,
+    cardDiscarded: (flowId, nodeId) => cards.cardDiscarded(flowId, nodeId),
     delayMs: options.draftSaveDelayMs,
   }, state.edits)
 

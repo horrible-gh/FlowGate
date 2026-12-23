@@ -79,6 +79,8 @@ export interface DraftHost {
   /** The definition a Graph Flow shows from now on: 'draft' | 'revision' | null (server default). */
   setView(flowId: string, view: string | null): void
   readDrop?(transfer: Pick<DataTransfer, 'getData'>): CanvasNodeSpec | null
+  /** Whether a shown card is discarded. */
+  cardDiscarded?(flowId: string, nodeId: string): boolean
   delayMs?: number
 }
 
@@ -203,6 +205,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
           host.refreshLines?.(flowId)
         }
       },
+      discarded: (key) => host.cardDiscarded?.(flowId, key) === true,
       onMove: (placements) => editors.get(flowId) === editor && host.placeNodes(flowId, placements),
       onChange: () => {
         if (editors.get(flowId) === editor) mirror(flowId)

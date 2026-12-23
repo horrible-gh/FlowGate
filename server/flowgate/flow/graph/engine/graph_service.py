@@ -339,6 +339,10 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             for client_key, mode in initial_instruction_modes.items():
                 if client_key in key_map and mode in ("use", "omit"):
                     card_settings.put(flow_id, key_map[client_key], "instruction", mode, user_id)
+        for n in req.nodes:
+            if n.discarded_from is not None:
+                from flowgate.flow.graph.run import discard
+                discard.carry(flow_id, n.discarded_from, key_map[n.client_key], user_id)
         try:
             card_documents = card_document_ports.draft_saved(group, user_id, nodes, removed_nodes, registered,
                                                              ((current or latest) or {}).get("nodes", []),

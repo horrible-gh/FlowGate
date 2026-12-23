@@ -49,6 +49,8 @@ export interface FlowDraftContent {
     readonly paletteItemId: string | null
     readonly label: string
     readonly assignee: FlowGraphNodeDefinition['assignee']
+    /** A new card that takes over the discard of the card stored under this key. */
+    readonly discardedFrom?: string
   }>
   readonly edges: ReadonlyArray<{ readonly key: string; readonly isNew: boolean; readonly source: string; readonly target: string }>
 }
