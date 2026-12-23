@@ -326,6 +326,7 @@
   "GET /api/v1/system/users/{user_id}": "authenticated",
   "GET /api/v1/teams": "authenticated",
   "GET /api/v1/teams/{team_id}": "authenticated",
+  "GET /api/v1/terminal/sessions": "authenticated",
   "GET /api/v1/terminal/status": "authenticated",
   "GET /api/v1/test-commands/help": "authenticated",
   "GET /api/v1/users": "authenticated",

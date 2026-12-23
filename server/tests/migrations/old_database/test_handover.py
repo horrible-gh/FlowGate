@@ -62,14 +62,14 @@ def deferrable(old):
     return old
 
 
-def state_of(database) -> State:
-    return examine(database.target).judgement.state
+def state_of(database, location) -> State:
+    return examine(database.target, location=location).judgement.state
 
 
-def revisions_in(folder, *, baseline=True):
-    """A copy of the revisions with ``later`` after them; without the baseline nothing can be handed over."""
+def revisions_in(folder, source, *, baseline=True):
+    """A copy of ``source``, which ends with the baseline, with ``later`` after it; without the baseline nothing can be handed over."""
     left_out = ("__pycache__",) if baseline else ("__pycache__", "baseline.py")
-    shutil.copytree(SCRIPT_LOCATION, folder, ignore=shutil.ignore_patterns(*left_out))
+    shutil.copytree(source, folder, ignore=shutil.ignore_patterns(*left_out))
     source = LATER if baseline else LATER.replace('"baseline"', "None")
     (folder / "versions" / "later.py").write_text(source, encoding="utf-8")
     return folder
@@ -83,48 +83,48 @@ def fail_to_hand_over(judgement, folder, times) -> list:
     return [backup.path for backup in list_backups(judgement.target.path)]
 
 
-def take_over(database):
-    judgement = examine(database.target).judgement
+def take_over(database, location):
+    judgement = examine(database.target, location=location).judgement
     assert judgement.state is State.OLD_COMPLETE, explain(judgement)
-    return hand_over(judgement)
+    return hand_over(judgement, location)
 
 
-def test_complete_database_gets_the_version_and_keeps_every_row(old):
+def test_complete_database_gets_the_version_and_keeps_every_row(old, baseline_only):
     old.remember()
 
-    backup = take_over(old)
+    backup = take_over(old, baseline_only)
 
     assert old.changes() == VERSION_ONLY
     assert old.versions() == ["baseline"]
-    assert state_of(old) is State.CURRENT
+    assert state_of(old, baseline_only) is State.CURRENT
     if old.kind == "sqlite":
         assert old.changes(Target("sqlite", path=str(backup))) == ((), ())
     else:
         assert backup is None
 
 
-def test_database_recorded_under_the_old_names_is_taken_over_and_its_ledger_stays(old):
+def test_database_recorded_under_the_old_names_is_taken_over_and_its_ledger_stays(old, baseline_only):
     for name, new in RENAMES:
         old.scratch.rename_ledger_row(new, name)
     recorded = old.scratch.applied_files()
     assert recorded.isdisjoint(new for _name, new in RENAMES)
     old.remember()
 
-    take_over(old)
+    take_over(old, baseline_only)
 
     assert old.changes() == VERSION_ONLY
     assert old.scratch.applied_files() == recorded
 
 
 @pytest.mark.parametrize("repaired", [False, True])
-def test_file_recorded_under_another_letter_is_no_missing_and_no_unknown_file(old, repaired):
+def test_file_recorded_under_another_letter_is_no_missing_and_no_unknown_file(old, baseline_only, repaired):
     shipped, recorded = LETTERED
     old.scratch.rename_ledger_row(shipped, recorded)
     if repaired:   # the previous method adds the shipped name and leaves the other one
         assert old.scratch.apply_old_files() == [(recorded, shipped)]
     assert recorded in old.scratch.applied_files()
 
-    take_over(old)
+    take_over(old, baseline_only)
 
     assert old.versions() == ["baseline"]
 
@@ -173,13 +173,13 @@ def test_recorded_file_that_nobody_knows_stops_the_handover_and_a_listed_one_doe
     assert unknown.differences == ("only in the database: record 999_nobody_knows.sql",)
 
 
-def test_empty_version_table_as_alembic_made_it_is_used(without_version):
+def test_empty_version_table_as_alembic_made_it_is_used(without_version, baseline_only):
     assert without_version.versions() == []
 
-    take_over(without_version)
+    take_over(without_version, baseline_only)
 
     assert without_version.versions() == ["baseline"]
-    assert state_of(without_version) is State.CURRENT
+    assert state_of(without_version, baseline_only) is State.CURRENT
 
 
 @pytest.mark.parametrize("kind", ADDED)
@@ -205,8 +205,8 @@ def test_empty_version_table_with_anything_added_stops_the_handover(without_vers
         assert any("projects" in difference for difference in old.changes()[0])
 
 
-def test_failed_handover_leaves_no_version_table(old, tmp_path):
-    folder = revisions_in(tmp_path / "without-baseline", baseline=False)
+def test_failed_handover_leaves_no_version_table(old, baseline_only, tmp_path):
+    folder = revisions_in(tmp_path / "without-baseline", baseline_only, baseline=False)
     judgement = examine(old.target).judgement
     old.remember()
 
@@ -218,24 +218,24 @@ def test_failed_handover_leaves_no_version_table(old, tmp_path):
     assert old.changes() == ((), ())
 
 
-def test_backups_of_failed_handovers_stay_until_one_succeeds(old, tmp_path):
+def test_backups_of_failed_handovers_stay_until_one_succeeds(old, baseline_only, tmp_path):
     if old.kind != "sqlite":
         pytest.skip("only SQLite databases are backed up")
-    judgement = examine(old.target).judgement
-    made = fail_to_hand_over(judgement, revisions_in(tmp_path / "without-baseline", baseline=False), 5)
+    judgement = examine(old.target, location=baseline_only).judgement
+    made = fail_to_hand_over(judgement, revisions_in(tmp_path / "without-baseline", baseline_only, baseline=False), 5)
     assert len(made) == 5
 
-    saved = hand_over(judgement)
+    saved = hand_over(judgement, baseline_only)
 
     assert [backup.path for backup in list_backups(old.target.path)] == [made[0], *made[3:], saved]
 
 
-def test_backups_stay_after_a_handover_until_the_newest_revision_is_reached(old, tmp_path):
+def test_backups_stay_after_a_handover_until_the_newest_revision_is_reached(old, baseline_only, tmp_path):
     if old.kind != "sqlite":
         pytest.skip("only SQLite databases are backed up")
-    folder = revisions_in(tmp_path / "revisions")
+    folder = revisions_in(tmp_path / "revisions", baseline_only)
     judgement = examine(old.target, location=folder).judgement
-    made = fail_to_hand_over(judgement, revisions_in(tmp_path / "without-baseline", baseline=False), 5)
+    made = fail_to_hand_over(judgement, revisions_in(tmp_path / "without-baseline", baseline_only, baseline=False), 5)
 
     made.append(hand_over(judgement, folder))
     assert [backup.path for backup in list_backups(old.target.path)] == made
@@ -244,8 +244,8 @@ def test_backups_stay_after_a_handover_until_the_newest_revision_is_reached(old,
     assert [backup.path for backup in list_backups(old.target.path)] == [made[0], *made[4:], applied.backup]
 
 
-def test_revisions_after_the_baseline_are_applied_after_the_handover(old, tmp_path):
-    folder = revisions_in(tmp_path / "revisions")
+def test_revisions_after_the_baseline_are_applied_after_the_handover(old, baseline_only, tmp_path):
+    folder = revisions_in(tmp_path / "revisions", baseline_only)
 
     hand_over(examine(old.target, location=folder).judgement, folder)
     behind = examine(old.target, location=folder).judgement
@@ -259,16 +259,16 @@ def test_revisions_after_the_baseline_are_applied_after_the_handover(old, tmp_pa
 
 # ── foreign keys that a module rename left DEFERRABLE ───────────────────────
 
-def test_deferrable_foreign_keys_are_put_back_by_the_handover_and_not_before(deferrable):
-    judgement = examine(deferrable.target).judgement
+def test_deferrable_foreign_keys_are_put_back_by_the_handover_and_not_before(deferrable, baseline_only):
+    judgement = examine(deferrable.target, location=baseline_only).judgement
     assert judgement.state is State.OLD_COMPLETE, explain(judgement)
     assert set(deferral(deferrable).values()) == {(True, False)}
 
-    hand_over(judgement)
+    hand_over(judgement, baseline_only)
 
     assert set(deferral(deferrable).values()) == {(False, False)}
     assert deferrable.changes() == VERSION_ONLY
-    assert state_of(deferrable) is State.CURRENT
+    assert state_of(deferrable, baseline_only) is State.CURRENT
 
 
 def test_another_difference_beside_deferrable_foreign_keys_stops_the_handover(deferrable):
@@ -304,11 +304,11 @@ def test_foreign_key_that_differs_in_more_than_deferrable_stops_the_handover(old
 
 
 @pytest.mark.parametrize("failing", ["foreign key", "version"])
-def test_failed_handover_leaves_the_foreign_keys_deferrable(deferrable, tmp_path, failing):
+def test_failed_handover_leaves_the_foreign_keys_deferrable(deferrable, baseline_only, tmp_path, failing):
     judgement = examine(deferrable.target).judgement
     folder = SCRIPT_LOCATION
     if failing == "version":
-        folder = revisions_in(tmp_path / "without-baseline", baseline=False)
+        folder = revisions_in(tmp_path / "without-baseline", baseline_only, baseline=False)
     else:
         table, name = max(deferral(deferrable))
         deferrable.scratch.execute(f'ALTER TABLE "{table}" DROP CONSTRAINT "{name}"')

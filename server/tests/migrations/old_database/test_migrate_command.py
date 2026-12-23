@@ -1,17 +1,16 @@
 """``db_migrate.py`` as a person runs it."""
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 import db_migrate as tool
 from db_migration.data_check import back_up, compare
 from db_migration.legacy import BRIDGE_VERSION, shipped_files
+from db_migration.revisions import read_revisions
 from testkit import db as testdb
 from testkit.seed import migrations as migration_seed
 
-SERVER = Path(__file__).resolve().parents[3]
 KIND = testdb.db_kind()
 VERSION_ONLY = ((), ("alembic_version",))
 IMPORTED = """
@@ -53,13 +52,13 @@ def postgres(old):
     return old
 
 
-def test_script_shows_a_sqlite_file_and_takes_it_over_without_the_server(old, monkeypatch):
+def test_script_shows_a_sqlite_file_and_takes_it_over_without_the_server(old, installation, monkeypatch):
     if old.kind != "sqlite":
         pytest.skip("--db names a SQLite file")
     monkeypatch.setenv("AUTO_MIGRATION", "true")
 
     def start(*command):
-        return subprocess.run([sys.executable, *command, "--db", str(old.target.path)], cwd=SERVER,
+        return subprocess.run([sys.executable, *command, "--db", str(old.target.path)], cwd=installation.folder,
                               capture_output=True, text=True, encoding="utf-8")
 
     before = start("-c", IMPORTED, "status")
@@ -133,10 +132,10 @@ def test_added_trigger_on_the_version_table_stops_check_handover_and_upgrade(wit
     assert (old.changes(), old.versions()) == (((), ()), [])
 
 
-def test_upgrade_takes_the_database_over_once(old, run):
+def test_upgrade_takes_the_database_over_once(old, installation):
     old.remember()
 
-    first, second = run("upgrade"), run("upgrade")
+    first, second = installation.run("upgrade"), installation.run("upgrade")
 
     assert (first[0], second[0]) == (0, 0), first[2] + second[2]
     assert "Handed over: version baseline" in first[1] and "Handed over: version baseline" not in second[1]
@@ -204,7 +203,7 @@ def test_receipt_that_does_not_fit_is_refused_after_the_handover_too(old, run, t
 
     assert code == 78
     assert "State: managed, up to date" in lines and "is not a receipt of this tool" in errors
-    assert (old.changes(), old.versions()) == (((), ()), ["baseline"])
+    assert (old.changes(), old.versions()) == (((), ()), list(read_revisions().heads))
 
 
 def test_rehearsal_is_only_for_another_database_than_the_configured_one(postgres, copy_of, run):
