@@ -44,8 +44,11 @@ limiter = Limiter(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan handler executed on server startup/shutdown."""
+    from flowgate.workspace.tools import service as installed_tools
+    installed_tools.apply_path_at_start()  # first: the recovery in the bootstrap calls git
     _bootstrap()          # console encoding + pre-build PercentileTable
     install_server_logs()  # idempotent; see its definition below
+    installed_tools.register_installed()  # needs the database
     _create_install_admin()  # F143 FR-5; after the migrations (config import) and bootstrap
     _recover_command_cards()  # see its definition below
     # Cooperative-shutdown signal for long-lived SSE streams. Without this, an
