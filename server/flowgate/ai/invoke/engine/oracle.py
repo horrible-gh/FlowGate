@@ -247,7 +247,7 @@ def _scope_oracle(action_scope: str, token_id: Optional[str], doc_ref: str, *,
         if current > baseline or loop_stage != REWORK_HOP_KIND:
             return current > baseline
         from flowgate.ai.invoke.engine.review_loop_view import reworked_since_rejection
-        return reworked_since_rejection(doc_id)
+        return reworked_since_rejection(doc_id, after_rework=True)
 
     return _oracle
 

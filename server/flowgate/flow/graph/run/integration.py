@@ -51,6 +51,7 @@ def register_ai_run_ports() -> None:
     ai_run_ports.register(ai_run_ports.ON_TEST_CARD, _on_test_card)
     ai_run_ports.register(ai_run_ports.API_ONLY_REFUSAL, _api_only_refusal)
     ai_run_ports.register(ai_run_ports.NEW_SCENARIO_REFUSAL, _new_scenario_refusal)
+    ai_run_ports.register(ai_run_ports.SOURCE_CHANGES, _source_changes)
 
 
 def _run_record(run_id):
@@ -121,6 +122,11 @@ def _api_only_refusal(doc):
 def _new_scenario_refusal(token_rec):
     from flowgate.flow.card.settings import test_cycle
     return test_cycle.new_scenario_refusal(token_rec)
+
+
+def _source_changes(scenario):
+    from flowgate.flow.card.scenario import changed_source
+    return changed_source.source_changes(scenario)
 
 
 def unregister() -> None:

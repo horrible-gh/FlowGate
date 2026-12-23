@@ -710,10 +710,10 @@ def execution_wire(run_id, flow_id, attempt_id=None):
     return out
 
 
-def reworked_since_rejection(doc_id):
+def reworked_since_rejection(doc_id, after_rework=False):
     from flowgate.flow.card.settings import test_cycle
     from flowgate.workspace.document.repository import documents
-    return test_cycle.reworked_since_rejection(documents.get_by_id(doc_id))
+    return test_cycle.reworked_since_rejection(documents.get_by_id(doc_id), after_rework)
 
 
 def cases_judged(exec_id):

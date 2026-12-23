@@ -5,7 +5,12 @@ rejection goes to the execution AI's rework. No report (TSR) is made.
 """
 from __future__ import annotations
 
+import logging
 from typing import Optional
+
+from flowgate.shared import ai_run_ports
+
+_log = logging.getLogger(__name__)
 
 _SCENARIO_TEXT = {
     "ko": {
@@ -101,16 +106,19 @@ _STEPS = {
            "이유를 적고 안함(결과 {{\"state\": \"skipped\", \"skip_reason\"}})으로 두고, code 케이스는 PATCH로 고친다.\n"
            "- 실행: POST {api}/test-cases/<case_id>/runs, 여러 개는 POST {api}/test-scenarios/{sid}/runs "
            "{{\"case_ids\"}} 또는 {{\"open_cases\": true}}. code 케이스는 서버가 실행하고 결과와 output 증빙을 기록한다. "
-           "한 시나리오의 code 실행은 한 번에 하나다. 이미 실시했거나 안함인 케이스는 검수 지적을 처리할 때만 다시 실행한다: "
-           "{{\"open_cases\": true}}로 남은 케이스만 실행한다. 합격·불합격이 있는 케이스의 재실행은 거절된다"
-           "(409 case_already_judged).\n"
+           "한 시나리오의 code 실행은 한 번에 하나다. {{\"open_cases\": true}}는 남은 케이스만 실행한다. 불합격·불량 "
+           "케이스는 소스가 바뀌면(rerun_reason이 source_changed) 실시·안함으로 보여도 남은 케이스다: 검수 지적이 없거나 "
+           "바뀐 파일과 관련이 없어 보여도 반드시 다시 실행한다. 그 밖에 이미 실시했거나 안함인 케이스는 검수 지적을 "
+           "처리할 때, 또는 합격한 뒤에 바뀐 소스와 관련 있을 때만 {{\"case_ids\"}}로 다시 실행한다. 실행한 뒤로 소스가 "
+           "그대로면 합격·불합격이 있는 케이스의 재실행은 거절된다(409 case_already_judged).\n"
            "- manual 케이스(ai · human): 실행을 연 뒤 직접 확인하고 증빙 POST {api}/test-case-runs/<exec_id>/evidence "
            "(multipart file, kind), 결과 POST {api}/test-case-runs/<exec_id>/result {{\"state\": \"done\", \"outcome\": "
            "\"pass\"|\"fail\", \"actual\"}} 또는 {{\"state\": \"skipped\", \"skip_reason\"}}. 확인할 수 없으면 "
            "사유를 적고 안함으로 둔다. external 케이스는 사람이 기록한다.\n"
            "- 케이스 정의를 고치면 그 케이스만 다시 실행이 필요하다. 합격·불합격은 검수 AI가 케이스마다 쓴다.\n"
            "- 끝내기 전 확인: GET {api}/test-scenarios/{sid}/open-cases. 끝내면 셀프 체크가 같은 판정으로 모든 케이스를 "
-           "본다. 실시도 안함도 아닌 케이스가 남으면 그 케이스를 들고 이 요청이 다시 온다(검수 횟수를 쓰지 않음). "
+           "본다. 실시도 안함도 아닌 케이스나, 소스가 바뀐 뒤 다시 실행하지 않은 불합격·불량 케이스가 남으면 그 케이스를 "
+           "들고 이 요청이 다시 온다(검수 횟수를 쓰지 않음). "
            "사람이 아직 기록하지 않은 external 케이스도 남은 케이스다: 이유를 적고 안함으로 둔다.\n"
            "- 케이스 하나의 제한 시간은 timeout_sec, 없으면 카드의 verify_run_sec({verify_run_sec}초). 전체 제한 시간은 "
            "time_limit_sec({time_limit_sec}초).\n"),
@@ -124,17 +132,21 @@ _STEPS = {
            "with PATCH.\n"
            "- Run: POST {api}/test-cases/<case_id>/runs, several with POST {api}/test-scenarios/{sid}/runs "
            "{{\"case_ids\"}} or {{\"open_cases\": true}}. The server runs a code case and records its result and output "
-           "evidence. One code run per scenario at a time. Run a case already done or skipped again only to handle a "
-           "review remark: {{\"open_cases\": true}} runs only the cases left. A new run of a case with a pass or fail "
-           "verdict is refused (409 case_already_judged).\n"
+           "evidence. One code run per scenario at a time. {{\"open_cases\": true}} runs only the cases left. A failed "
+           "or broken case whose source changed (rerun_reason source_changed) is one of them, also while it shows as "
+           "done or skipped: always run it again, with no review remark and whether or not the change seems to concern "
+           "it. Run any other case already done or skipped again (with {{\"case_ids\"}}) only to handle a review "
+           "remark, or when the source changed since its pass and the change concerns it. While the source is the same "
+           "as in its run, a new run of a case with a pass or fail verdict is refused (409 case_already_judged).\n"
            "- A manual case (ai or human): open its run, check it yourself, add evidence POST {api}/test-case-runs/<exec_id>/evidence "
            "(multipart file, kind) and the result POST {api}/test-case-runs/<exec_id>/result {{\"state\": \"done\", "
            "\"outcome\": \"pass\"|\"fail\", \"actual\"}} or {{\"state\": \"skipped\", \"skip_reason\"}}. Leave a "
            "case you cannot check skipped with its reason. A person records external cases.\n"
            "- Changing a case's definition needs a new run of that case only. The review AI writes each case's verdict.\n"
            "- Before you end: GET {api}/test-scenarios/{sid}/open-cases. When you end, the self-check judges every case "
-           "the same way; a case neither done nor skipped brings this request back (no review count used). An "
-           "external case no one has recorded yet is left too: leave it skipped with its reason.\n"
+           "the same way; a case neither done nor skipped, or a failed or broken one not run again since its source "
+           "changed, brings this request back (no review count used). An external case no one has recorded yet is left "
+           "too: leave it skipped with its reason.\n"
            "- One case runs within its timeout_sec, else the card's verify_run_sec ({verify_run_sec} seconds); the whole "
            "request within time_limit_sec ({time_limit_sec} seconds).\n"),
 }
@@ -155,7 +167,8 @@ _API_TEXT = {
                       "다시 실행한다. 처리한 지적은 해결로 바꾼다(PATCH {api}/test-case-remarks/<remark_id> "
                       "{{\"state\": \"resolved\"}}). 소스(코드)는 고치지 않는다: 불합격은 코드 "
                       "문제로 후속 카드나 채팅에서 고친다. 불합격 판정이 있는 케이스의 지적은 불합격 사유(코드 문제)다: "
-                      "그 케이스는 고치지 않고 그 지적도 해결로 바꾸지 않는다. "
+                      "그 케이스는 고치지 않고 그 지적도 해결로 바꾸지 않는다. 실행한 뒤로 소스가 바뀌었으면"
+                      "(rerun_reason이 source_changed) 고치지 않은 채로 다시 실행한다. "
                       "문서 수정(edit)은 제출하지 않는다: 시나리오가 바뀌면"
                       "(change_seq) 다시 검수로 간다.\n")},
     "en": {"heading": "## Scenario and case runs (scenario API)\n---\n",
@@ -176,10 +189,50 @@ _API_TEXT = {
                       "{api}/test-case-remarks/<remark_id> {{\"state\": \"resolved\"}}). Do not change the source "
                       "(code): a fail is the code's, fixed in a later card or a chat. A remark on a case with a fail "
                       "verdict is the fail's reason (the code's): leave that case unchanged and that remark "
-                      "unresolved. "
+                      "unresolved. When its source changed since the run (rerun_reason source_changed), run the "
+                      "unchanged case again. "
                       "Submit no document edit: a "
                       "scenario change (change_seq) goes back to review.\n")},
 }
+
+
+# What a changed source means for the cases already run (``_source_changes``): the ones that have to run again, and the
+# ones whose pass is kept with the files changed since their runs.
+_CHANGED_TEXT = {
+    "ko": {"due": ("- 소스가 바뀌어 반드시 다시 실행할 케이스: {cases}. 불합격·불량이거나 판정이 없는 케이스다. 실시·안함으로 "
+                   "보여도, 검수 지적이 없어도, 바뀐 파일과 관련이 없어 보여도 모두 다시 실행한다(POST "
+                   "{api}/test-scenarios/{sid}/runs {{\"open_cases\": true}} 또는 {{\"case_ids\": [...]}}).\n"),
+           "intro": ("- 합격한 뒤 소스가 바뀐 케이스가 있다. 합격은 그대로이고 남은 케이스에도 들어가지 않는다. 아래는 케이스를 "
+                     "실행한 뒤로 바뀐 파일이다(지금 작업 트리의 미커밋 변경과 Git이 무시하는 파일 포함). 이 합격 케이스 중 "
+                     "바뀐 파일과 관련된 것만 골라 POST {api}/test-scenarios/{sid}/runs {{\"case_ids\": [...]}}로 다시 "
+                     "실행하고, 관련 없는 합격 케이스는 실행하지 않는다.\n"),
+           "group": "  - {cases} · 실행 당시 커밋 {commit}\n",
+           "unknown": "    - 바뀐 파일 목록을 만들 수 없다. 소스를 보고 관련된 케이스를 고른다.\n",
+           "partial": ("    - 실행 당시 소스에 이 커밋에 없는 내용(커밋하지 않은 변경이나 Git이 무시하는 파일)이 있어 목록에서 "
+                       "빠진 파일이 있을 수 있다. 소스도 보고 관련된 케이스를 고른다.\n"),
+           "more": "    - 이 밖에 {n}개가 더 있다. 소스도 보고 관련된 케이스를 고른다.\n",
+           "unread": ("- 합격한 케이스를 실행한 뒤로 소스가 바뀌었는지 확인하지 못했다. 소스를 보고, 바뀐 부분과 관련된 합격 "
+                      "케이스가 있으면 그 케이스만 POST {api}/test-scenarios/{sid}/runs {{\"case_ids\": [...]}}로 다시 "
+                      "실행한다.\n")},
+    "en": {"due": ("- The source changed, so these cases have to run again: {cases}. They failed, are broken or have no "
+                   "verdict. Run every one of them, also one shown as done or skipped, one with no review remark and one "
+                   "the change does not seem to concern (POST {api}/test-scenarios/{sid}/runs {{\"open_cases\": true}} "
+                   "or {{\"case_ids\": [...]}}).\n"),
+           "intro": ("- The source changed after some cases passed. Their pass stands and they are not among the cases "
+                     "left. These are the files changed since those cases ran (uncommitted changes of the tree now and "
+                     "files Git ignores included). Of these passed cases, pick only the ones the files concern and run "
+                     "them again with POST {api}/test-scenarios/{sid}/runs {{\"case_ids\": [...]}}; do not run the other "
+                     "passed cases.\n"),
+           "group": "  - {cases} · run on commit {commit}\n",
+           "unknown": "    - The changed files cannot be listed. Read the source and pick the cases it concerns.\n",
+           "partial": ("    - The run was made on content this commit does not hold (uncommitted changes or files Git "
+                       "ignores), so a changed file may be missing here. Read the source too when you pick the cases.\n"),
+           "more": "    - {n} more files changed. Read the source too when you pick the cases.\n",
+           "unread": ("- Whether the source changed after the passed cases ran could not be checked. Read the source, and "
+                      "if a change concerns a passed case, run only that case again with POST "
+                      "{api}/test-scenarios/{sid}/runs {{\"case_ids\": [...]}}.\n")},
+}
+_PATHS_SHOWN = 200    # the changed files listed for the cases of one commit
 
 
 _NO_CASES = "scenario_no_cases"    # the self-check's entry for a scenario with no case (``test_cycle.NO_CASES``)
@@ -192,6 +245,37 @@ def _scenario_cases(scenario: dict) -> list[str]:
         who = "code" if case["check_method"] == "code" else f"manual/{case.get('checker') or 'ai'}"
         lines.append(f"- {case['case_label']} [{case['case_id']}] ({who}): {case.get('title') or ''}")
     return lines
+
+
+def _case_names(cases: list[dict]) -> str:
+    return ", ".join(f"{case['case_label']} [{case['case_id']}]" for case in cases)
+
+
+def _source_changes(scenario: dict, lang: str, api_base_url: str) -> str:
+    """The cases the execution AI has to run again because their source changed, then the files changed since the runs
+    of the cases whose pass is kept, for it to pick the ones to run again; "" when no source changed. A list that
+    cannot be made, or may lack a file, says so."""
+    words, where = _CHANGED_TEXT[lang], {"api": api_base_url, "sid": scenario["scenario_id"]}
+    try:
+        changes = ai_run_ports.source_changes(scenario)
+    except Exception:  # noqa: BLE001 -- the request goes out and says that it could not be checked
+        _log.warning("changes since the passed runs not read for %s", scenario["scenario_id"], exc_info=True)
+        return words["unread"].format(**where)
+    lines = [words["due"].format(cases=_case_names(changes["due"]), **where)] if changes["due"] else []
+    lines += [words["intro"].format(**where)] if changes["kept"] else []
+    for group in changes["kept"]:
+        paths = group["paths"]
+        lines.append(words["group"].format(cases=_case_names(group["cases"]),
+                                           commit=(group["source_commit"] or "-")[:12]))
+        if paths is None:
+            lines.append(words["unknown"])
+            continue
+        lines += [f"    - {path if path.isprintable() else ascii(path)}\n" for path in paths[:_PATHS_SHOWN]]
+        if len(paths) > _PATHS_SHOWN:
+            lines.append(words["more"].format(n=len(paths) - _PATHS_SHOWN))
+        if group["partial"]:
+            lines.append(words["partial"])
+    return "".join(lines)
 
 
 def build_scenario_mention(*, doc: dict, scenario: dict, api_base_url: str, raw_token: str,
@@ -214,7 +298,7 @@ def build_scenario_mention(*, doc: dict, scenario: dict, api_base_url: str, raw_
     block = words["heading"] + (words["intro"] + body).format(
         api=api_base_url, sid=scenario["scenario_id"], doc_id=doc["doc_id"],
         cases=", ".join(self_check_case_ids or ()), verify_run_sec=times.get("verify_run_sec", "-"),
-        time_limit_sec=times.get("time_limit_sec", "-")) + "\n"
+        time_limit_sec=times.get("time_limit_sec", "-")) + _source_changes(scenario, lang, api_base_url) + "\n"
     start = (f"Requirement document (the start card's requirement or bug): GET {api_base_url}/document/{start_doc_id}\n\n"
              if start_doc_id and start_doc_id != doc["doc_id"] else "")
     rejection = f"## Rejection\n---\n{reject_reason}\n\n" if reject_reason else ""

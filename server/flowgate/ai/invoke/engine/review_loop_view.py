@@ -286,11 +286,12 @@ def ask_graph(action: str, *args):
     return graph_execution_hooks.call(action, *args)
 
 
-def reworked_since_rejection(doc_id: str) -> bool:
+def reworked_since_rejection(doc_id: str, *, after_rework: bool = False) -> bool:
     """``doc_id`` is a rejected scenario anchor whose rework is already done, whoever did it (the test card's own
-    judgement, ``test_cycle.reworked_since_rejection``). A failed read answers False: it is reworked first."""
+    judgement, ``test_cycle.reworked_since_rejection``; ``after_rework``: asked of a rework hop that just ended). A
+    failed read answers False: it is reworked first."""
     try:
-        return bool(ask_graph("reworked_since_rejection", doc_id))
+        return bool(ask_graph("reworked_since_rejection", doc_id, after_rework))
     except Exception:  # noqa: BLE001
         logger.warning("rework since the rejection not judged for %s", doc_id, exc_info=True)
         return False

@@ -5,12 +5,12 @@ anchor TS is the stage's document and its cases, runs and reviews live in the sc
 registers and runs the cases through the scenario API; the anchor's body is never written (``scenario_is_api_only``).
 
 When the execution AI ends, the self-check returns the work to it while a case is not done (or skipped) on the
-current source. A return is no review and spends no review count; the card's ``restart`` bounds the returns. Once
-every case is done or skipped, the scenario goes to the review AI. The review AI writes each case's result (pass /
-fail) or, on a case that is itself wrong, a remark and no result. Every case judged approves, fail results included (the
-code is fixed in a later card or a chat); an open remark sends the work back to the execution AI's rework, which fixes
-or removes the case. A spent review count approves as a work card does (``review.assigned``). No report (TSR) is
-written.
+current source; a pass given on another source stands and is not returned. A return is no review and spends no review
+count; the card's ``restart`` bounds the returns. Once every case is done or skipped, the scenario goes to the review
+AI. The review AI writes each case's result (pass / fail) or, on a case that is itself wrong, a remark and no result.
+Every case judged approves, fail results included (the code is fixed in a later card or a chat); an open remark sends
+the work back to the execution AI's rework, which fixes or removes the case. A spent review count approves as a work
+card does (``review.assigned``). No report (TSR) is written.
 
 An attempt opened before this cycle (its plan's result is a TSR) keeps its old path.
 """
@@ -276,8 +276,9 @@ def _live_basis_id(doc: dict, record: Optional[dict]) -> Optional[str]:
 
 def open_cases(doc: dict) -> list[dict]:
     """The self-check: the cases not done (done or skipped) on the current source, all of them alike, in the
-    scenario's order. A case done on another source counts as not done, and so does a done case whose source cannot
-    be confirmed (``_live_basis_id`` None: ``basis_unconfirmed``) — it never goes to the review on an unknown source.
+    scenario's order. A case done on another source counts as not done (in a card's scenario one that passed there
+    stands, ``service.open_cases``), and so does a done case whose source cannot be confirmed (``_live_basis_id``
+    None: ``basis_unconfirmed``) — it never goes to the review on an unknown source.
     A scenario with no active case returns one ``NO_CASES`` entry: the execution AI registers and runs cases first."""
     scenario = scenario_of(doc)
     if scenario is not None:
@@ -287,7 +288,7 @@ def open_cases(doc: dict) -> list[dict]:
             return [{"case_id": NO_CASES, "scenario_case_id": None, "execution": "not_run", "stale": False,
                      "reason": NO_CASES}]
         return [{"case_id": row["case_label"], "scenario_case_id": row["case_id"], "execution": row["run_state"],
-                 "stale": row["run_state"] == service.RERUN, "reason": row["rerun_reason"]}
+                 "stale": row["rerun_reason"] is not None, "reason": row["rerun_reason"]}
                 for row in service.open_cases(scenario)]
     from flowgate.delivery.verify.runs import spec as test_spec  # noqa: PLC0415
     from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
@@ -340,9 +341,10 @@ def _scenario_refusal(scenario: dict, verdict: str) -> Optional[dict]:
     case itself is wrong, an open remark and no verdict: the execution AI fixes or removes a remarked case. A pass over
     no active case is refused (``NO_CASES``; issues sends it back); a case with neither a verdict nor an open remark
     refuses both verdicts (``CASE_REVIEWS_MISSING``); a pass while a case without a verdict has an open remark is
-    refused (``CASE_REMARKS_OPEN``: issues sends it back). Once every case has a verdict the pass stands, fail verdicts
-    and their remarks included: a fail is the code's, fixed in a later card or a chat. ``reviews`` names the route the
-    reviews are written through."""
+    refused (``CASE_REMARKS_OPEN``: issues sends it back). A pass given on another source counts, a fail does not until
+    the case runs again (``service.rerun_due``). Once every case has a verdict the pass stands, fail verdicts and their
+    remarks included: a fail is the code's, fixed in a later card or a chat. ``reviews`` names the route the reviews
+    are written through."""
     return _refusal_of(scenario, *_measured_cases(scenario), verdict)
 
 
@@ -356,7 +358,7 @@ def _measured_cases(scenario: dict) -> tuple[list[dict], dict]:
 
 def every_case_judged(doc: Optional[dict]) -> bool:
     """A pass on the scenario ``doc`` anchors would be taken now, by the pass's own judgement (``_refusal_of``: at least
-    one case, each with a verdict on the current source), and no case is broken: the server approves in place of a
+    one case, each with a verdict that counts now), and no case is broken: the server approves in place of a
     review AI that ended without its verdict (``review.judged``). False for any other document. Raises on a source or
     a row that cannot be read."""
     scenario = scenario_of(doc)
@@ -366,6 +368,12 @@ def every_case_judged(doc: Optional[dict]) -> bool:
     if any(states[case["case_id"]]["run_state"] == "broken" for case in cases):
         return False
     return _refusal_of(scenario, cases, states, "pass") is None
+
+
+def _judged(state: dict) -> bool:
+    """The case's verdict counts now: a fail given on another source waits for the new run."""
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    return state["review_result"] in _SCENARIO_JUDGED and not service.rerun_due(state)
 
 
 def _refusal_of(scenario: dict, cases: list[dict], states: dict, verdict: str) -> Optional[dict]:
@@ -378,28 +386,29 @@ def _refusal_of(scenario: dict, cases: list[dict], states: dict, verdict: str) -
 
     def listed(keep) -> list[dict]:
         return [{"case_id": case["case_label"], "scenario_case_id": case["case_id"],
-                 "execution": states[case["case_id"]]["run_state"]}
+                 "execution": service.RERUN if service.rerun_due(states[case["case_id"]])
+                 else states[case["case_id"]]["run_state"]}
                 for case in cases if keep(case, states[case["case_id"]])]
 
-    found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED
-                   and case["case_id"] not in remarked)
+    found = listed(lambda case, state: not _judged(state) and case["case_id"] not in remarked)
     if found:
         return {"code": CASE_REVIEWS_MISSING, "cases": found, "reviews": path}
     if verdict != "pass":
         return None
-    found = listed(lambda case, state: state["review_result"] not in _SCENARIO_JUDGED
-                   and case["case_id"] in remarked)
+    found = listed(lambda case, state: not _judged(state) and case["case_id"] in remarked)
     if found:
         return {"code": CASE_REMARKS_OPEN, "cases": found, "reviews": path}
     return None
 
 
-def reworked_since_rejection(doc: Optional[dict]) -> bool:
+def reworked_since_rejection(doc: Optional[dict], after_rework: bool = False) -> bool:
     """``doc`` is a rejected scenario whose rework is already done, whoever did it (the execution AI of the card run
     again, a person, a chat): its next loop starts with the review, the document ``revised``. The cases moved since the
     rejection (an evidence file moves the change number, not the cases; a rejection stored without its cases is judged
     by the change number alone), every case is done or skipped on the current source and no case without a verdict has
-    an open remark. A judged case's remark is the code's, as in ``_scenario_refusal``. False for any other document."""
+    an open remark. A judged case's remark is the code's, as in ``_scenario_refusal``. A pass kept on a changed source
+    (``service.pass_kept``) is the execution AI's to look at first, so the loop starts with it; ``after_rework``: it has
+    just ended and ran no such case again, which is its answer. False for any other document."""
     if (doc or {}).get("doc_review_status") != "rejected":
         return False
     scenario = scenario_of(doc)
@@ -419,7 +428,9 @@ def reworked_since_rejection(doc: Optional[dict]) -> bool:
     states = service.case_states(scenario, cases, measure=True)
     remarked = service.open_remark_case_ids(scenario)
     return all(states[case["case_id"]]["run_state"] in ("done", "skipped")
-               and (case["case_id"] not in remarked or states[case["case_id"]]["review_result"] in _SCENARIO_JUDGED)
+               and not service.rerun_due(states[case["case_id"]])
+               and (after_rework or not service.pass_kept(states[case["case_id"]]))
+               and (case["case_id"] not in remarked or _judged(states[case["case_id"]]))
                for case in cases)
 
 

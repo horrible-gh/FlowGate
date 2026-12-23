@@ -59,7 +59,21 @@ def test_a_card_with_work_left_is_not_approved(card, left):
     assert card.verdict == "not_passed:retry_exhausted"
 
 
-def test_a_source_changed_after_the_verdicts_leaves_the_cases_to_judge(card, scenario_sources):  # noqa: F811
+def test_passes_given_on_another_source_are_approved(card, scenario_sources):  # noqa: F811
+    sources = scenario_sources()
+    for case in card.register("TC-001", "TC-002"):
+        card.done(case)
+        card.judge(case)
+    card.in_review()
+    sources.fingerprints.update(group="f2", attempt="f2")
+    judged_review.loop_closed("retry_exhausted")
+
+    card.run_ends()
+
+    assert_approved(card)
+
+
+def test_a_fail_given_on_another_source_is_not_approved(card, scenario_sources):  # noqa: F811
     sources = scenario_sources()
     every_case_judged(card)
     card.in_review()

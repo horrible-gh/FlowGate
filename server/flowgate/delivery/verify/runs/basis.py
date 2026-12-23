@@ -600,6 +600,18 @@ def _attempt_source(doc: dict, binding: dict, source_root, *, project: bool = Fa
     return root
 
 
+def run_tree(doc: dict, stored: dict | None, source_root) -> Path:
+    """The tree a case run is compared with now, as ``case_verdict`` picks it: its card attempt's (``source_root``), or
+    the Group worktree for a run made in no card attempt. Raises when there is none, an ended attempt included."""
+    binding = (stored or {}).get("binding") or {}
+    if not binding.get("execution_token_id"):
+        return worktree(doc)
+    root = _attempt_source(doc, binding, source_root)
+    if isinstance(root, source_fingerprint.CommitTree):
+        raise ValueError("execution_attempt_ended")
+    return root
+
+
 def _definition_verdict(stored: dict, case: dict) -> dict:
     """The verdict of a run of a card that ended: only the case definition is judged. The run keeps the result and
     the review recorded for it however the Group worktree or the commit the card attempt left changes, and whether or
