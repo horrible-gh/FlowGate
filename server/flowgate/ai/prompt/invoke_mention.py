@@ -20,7 +20,6 @@ the standard tokened mention for the underlying action scope.
 from __future__ import annotations
 from flowgate.ai.prompt import terminal_prompt
 
-import json
 from typing import Optional
 
 # The chat mention moved to the module below; every name stays importable from this module.
@@ -186,38 +185,35 @@ def build_previous_run_section(handoff: Optional[dict], locale: Optional[str]) -
 def build_rejection_section(history: list[dict], last: Optional[str]) -> str:
     """Port of buildRejectionSection (useFlowGateToken.ts).
 
-    history items: {rejected_at, reason}. The final history entry duplicates
-    `last`, so only the PRIOR entries are listed as context.
+    history items: rejection_history entries. The final entry is the one `last` gives
+    (blank when the mention gives it elsewhere), so only the PRIOR entries are listed.
     """
-    if not last and not history:
+    from flowgate.ai.prompt.mention.review_rows import rejection_rules
+
+    prior = history[:-1]
+    if not last and not prior:
         return ""
     parts: list[str] = [
         "## Revision Request",
         "---",
         "Requesting document revisions for the reason(s) below. Apply the latest rejection first; prior history (if any) is listed for context.",
-        "",
-        "### Last rejection reason (apply first on rework)",
-        last or "",
     ]
-    prior = history[:-1]
+    if last:
+        parts += ["", "### Last rejection reason (apply first on rework)", last]
     if prior:
         parts.append("")
         unit = "item" if len(prior) == 1 else "items"
         parts.append(f"### Prior rejection history ({len(prior)} {unit}, chronological)")
         for i, item in enumerate(prior):
-            parts.append(f"{i + 1}. [{item.get('rejected_at', '')}] {item.get('reason', '')}")
+            parts.append(f"{i + 1}. [{item.get('rejected_at', '')}] {rejection_rules().rejection_reason(item)}")
     parts.append("")
     return "\n".join(parts)
 
 
 def _rejection_history(doc: dict) -> list:
-    history = doc.get("rejection_history") or []
-    if isinstance(history, str):
-        try:
-            history = json.loads(history) or []
-        except Exception:  # noqa: BLE001 — a malformed column must not block the rework
-            history = []
-    return history
+    from flowgate.ai.prompt.mention.review_rows import rejection_rules
+
+    return rejection_rules().parse_rejection_history(doc.get("rejection_history"))
 
 
 def compose_rework_mention(base: str, doc: dict, reject_reason: Optional[str], *, handoff: str = "") -> str:
@@ -228,31 +224,47 @@ def compose_rework_mention(base: str, doc: dict, reject_reason: Optional[str], *
     call this. Empty leading chunks are dropped, and when both are empty ``base`` comes back as is.
     Both chunks already end in a blank line, so joining on "\n" leaves exactly one blank line
     between every pair.
+
+    A rejection made from a review gives that review's text once: none here when ``base`` already prints
+    that review, by the row id ``build_mention`` recorded for it. A person's reason and an unsaved
+    ``reject_reason`` are given as they are.
     """
     from flowgate.ai.prompt import terminal_prompt
+    from flowgate.ai.prompt.mention import review_rows
     from flowgate.ai.prompt.mention import service as mention_service
     _, task = terminal_prompt.split(base)
-    if task and "mention" in task:
+    compact = bool(task and "mention" in task)
+    history = _rejection_history(doc)
+    last = history[-1] if history else {}
+    saved = doc.get("rejection_reason") or ""
+    printed = (task or {}).get("printed_review_id")
+    from_review = review_rows.identifiable_review_row_id(last.get("review_id")) is not None
+    stored = review_rows.rejection_rules().rejection_reason(last) if from_review else saved
+    unsaved = reject_reason if reject_reason and reject_reason.strip() not in (saved.strip(), stored.strip()) else ""
+    reason = unsaved or ("" if review_rows.review_printed(last, printed) else stored)
+    prior = [item for item in history[:-1] if not review_rows.review_printed(item, printed)]
+    if compact:
         loc = task["locale"]
-        reason = reject_reason or doc.get("rejection_reason") or ""
-        prior = _rejection_history(doc)[:-1]
         heading = {"ko": "반려 사유", "en": "Rejection reason", "ja": "差し戻し理由"}[loc]
         history_heading = {"ko": "이전 반려 이력", "en": "Prior rejection history", "ja": "以前の差し戻し履歴"}[loc]
         values = task["mention"]["values"]
-        old_reason = doc.get("rejection_reason") or ""
-        old_section = f"## {heading}\n---\n{old_reason}"
+        old_section = f"## {heading}\n---\n{stored}"
         materials = values.get("materials") or ""
-        if old_reason and materials.startswith(old_section):
+        # An unsaved reason replaces a person's stored one, but never a review's findings.
+        if stored and not (unsaved and from_review) and materials.startswith(old_section):
             materials = materials[len(old_section):].lstrip("\n")
         values["materials"] = materials
         chunks = [f"## {heading}\n---\n{reason}"] if reason else []
         if prior:
             chunks.append(f"## {history_heading}\n---\n" + "\n".join(
-                f"- [{item.get('rejected_at', '')}] {item.get('reason', '')}" for item in prior))
+                f"- [{item.get('rejected_at', '')}] {review_rows.rejection_rules().rejection_reason(item)}"
+                for item in prior))
         if handoff:
             chunks.append(handoff)
         return mention_service.add_card_materials(task, "\n\n".join(chunks))
-    section = build_rejection_section(_rejection_history(doc), reject_reason or doc.get("rejection_reason"))
+    if from_review and not unsaved and reason and f"## Human rejection (latest)\n---\n{reason}\n\n" in base:
+        reason = ""
+    section = build_rejection_section([*prior, *history[-1:]], reason)
     leading = [chunk for chunk in (section, handoff) if chunk]
     return "\n".join(leading) + "\n" + base if leading else base
 
@@ -283,8 +295,8 @@ def build_rework_mention(
     right after an automatic rejection the revision has not moved, so it is always there.
 
     ``reject_reason`` is the live, possibly-unsaved reason from the human reject dialog; the
-    engine passes none and the stored ``rejection_reason`` (which the auto-rejection just
-    wrote) is used instead.
+    engine passes none and the stored rejection is used instead: a person's reason, or the review
+    the automatic rejection was made from.
     """
     from flowgate.account.identity.tokens import routes as _token_routes
     from flowgate.workspace.document.repository import documents as db_documents

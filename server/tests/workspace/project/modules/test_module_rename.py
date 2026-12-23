@@ -1,10 +1,14 @@
 """Changing the identifier of a module that has Flows and documents: ids, stored paths, files and refusals."""
 from pathlib import Path
 
-from testkit import git, seed
+import pytest
+
+from testkit import db, git, seed
 from testkit.seed import workspace_project as workflows
 
 OLD, NEW = "old", "fresh"
+FOREIGN_KEYS = ("SELECT t.relname AS tbl, c.conname AS name, c.condeferrable, c.condeferred FROM pg_constraint c "
+                "JOIN pg_class t ON t.oid = c.conrelid WHERE c.contype = 'f' ORDER BY 1, 2")
 
 
 def rename(client, project, new=NEW, module=OLD):
@@ -142,18 +146,22 @@ def test_rename_onto_an_existing_local_branch_is_refused_and_names_the_branch(cl
     assert OLD in module_names(client, project)
 
 
+def worktree_git_cannot_move(project, flow, storage_root):
+    workflows.enable_git(project)
+    (storage_root / "src" / project["project_name"] / "branches" / "main").mkdir(parents=True)
+    worktree = storage_root / "src" / project["project_name"] / "flows" / OLD / group_number(flow) / "flow"
+    worktree.mkdir(parents=True)
+    (worktree / ".git").write_text("gitdir: /nowhere\n", encoding="utf-8")
+
+
 def test_rename_whose_git_worktree_move_fails_is_rolled_back_completely(client, admin_user, project, storage_root):
     from flowgate.infra.git.worktree.service import worktree_branch_name
     from flowgate.workspace.document.repository import documents
     from flowgate.workspace.project.repository import groups
 
     flow, document = flow_with_a_document(project, admin_user, storage_root)
-    workflows.enable_git(project)
-    (storage_root / "src" / project["project_name"] / "branches" / "main").mkdir(parents=True)
+    worktree_git_cannot_move(project, flow, storage_root)
     old_branch = worktree_branch_name(project["project_id"], OLD, flow["group_id"])
-    worktree = storage_root / "src" / project["project_name"] / "flows" / OLD / group_number(flow) / "flow"
-    worktree.mkdir(parents=True)
-    (worktree / ".git").write_text("gitdir: /nowhere\n", encoding="utf-8")
 
     response = rename(client, project)
 
@@ -165,3 +173,71 @@ def test_rename_whose_git_worktree_move_fails_is_rolled_back_completely(client, 
     assert not storage_folder(storage_root, project, NEW).exists()
     assert (storage_folder(storage_root, project, OLD) / group_number(flow) / "0001-R_requirement.md").is_file()
     assert OLD in module_names(client, project) and NEW not in module_names(client, project)
+
+
+def test_rename_leaves_the_version_of_the_database_alone(client, admin_user, project, storage_root, store):
+    flow, _document = flow_with_a_document(project, admin_user, storage_root)
+    store._execute("DROP TABLE IF EXISTS alembic_version")
+    store._execute("CREATE TABLE alembic_version AS SELECT group_id AS version_num FROM groups")
+
+    assert rename(client, project).status_code == 200
+
+    assert store._fetch_all("SELECT version_num FROM alembic_version") == [{"version_num": flow["group_id"]}]
+
+
+@pytest.fixture
+def deferral(store):
+    """``deferral()``: whether and when PostgreSQL may defer each foreign key, by table and name."""
+    if db.db_kind() != "postgres":
+        pytest.skip("only PostgreSQL keeps this setting in the foreign key")
+    return lambda: {(row["tbl"], row["name"]): (row["condeferrable"], row["condeferred"])
+                    for row in store._fetch_all(FOREIGN_KEYS)}
+
+
+def test_rename_leaves_every_foreign_key_as_deferrable_as_it_was(client, admin_user, project, storage_root, store,
+                                                                 deferral):
+    flow_with_a_document(project, admin_user, storage_root)
+    table, name = next(key for key in deferral() if key[0] == "documents")
+    store._execute(f'ALTER TABLE "{table}" ALTER CONSTRAINT "{name}" DEFERRABLE')
+    before = deferral()
+    assert [key for key, setting in before.items() if setting != (False, False)] == [(table, name)]
+
+    assert rename(client, project).status_code == 200
+
+    assert deferral() == before
+
+
+def test_rename_checks_the_foreign_keys_before_git_even_when_all_were_deferrable(client, admin_user, project,
+                                                                                 storage_root, store, deferral):
+    from flowgate.workspace.document.core.module_rename import rename_module
+    from flowgate.workspace.project.repository import groups
+
+    flow, _document = flow_with_a_document(project, admin_user, storage_root)
+    worktree_git_cannot_move(project, flow, storage_root)
+    workflows.add_row_of_a_missing_group(f"{project['project_id']}.{OLD}.9999", "needs_its_group")
+    for table, name in deferral():
+        store._execute(f'ALTER TABLE "{table}" ALTER CONSTRAINT "{name}" DEFERRABLE')
+    before = deferral()
+    assert set(before.values()) == {(True, False)}
+
+    with pytest.raises(Exception, match="needs_its_group"):
+        rename_module(project["project_id"], OLD, NEW)
+
+    assert deferral() == before
+    assert groups.get_by_id(flow["group_id"])["module"] == OLD
+
+
+def test_rename_that_fails_in_the_database_raises_that_error_and_leaves_the_foreign_keys(client, admin_user, project,
+                                                                                         storage_root, store, deferral):
+    from flowgate.workspace.document.core.module_rename import rename_module
+    from flowgate.workspace.project.repository import groups
+
+    flow, _document = flow_with_a_document(project, admin_user, storage_root)
+    store._execute(f"ALTER TABLE groups ADD CONSTRAINT refuses_the_name CHECK (module <> '{NEW}')")
+    before = deferral()
+
+    with pytest.raises(Exception, match="refuses_the_name"):
+        rename_module(project["project_id"], OLD, NEW)
+
+    assert deferral() == before
+    assert groups.get_by_id(flow["group_id"])["module"] == OLD

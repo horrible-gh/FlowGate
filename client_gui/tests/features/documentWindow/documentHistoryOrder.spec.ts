@@ -48,6 +48,26 @@ describe('review history order', () => {
     expect(keys(history)).toEqual(['reject:r3', 'ai_review:2', 'ai_review:1', 'reject:r2', 'reject:r1'])
   })
 
+  it.each([
+    ['a new item without a text', { review_id: 1, reason: '' }],
+    ['a new item with a null text', { review_id: 1, reason: null }],
+    ['an old item with a copied text', { review_id: 1, reason: '검수 본문 복사' }],
+    ['an item whose review id is a string', { review_id: '1', reason: '' }],
+  ])('a rejection read with a review id is part of that review: %s', (_label, fields) => {
+    const history = read(
+      [review(2, '2026-10-09T16:00:00+09:00'), review(1, '2026-10-09T14:00:00+09:00')],
+      [{ rejection_id: 'r1', rejected_at: '2026-10-09T17:00:00+09:00', ...fields }],
+    )
+    expect(history.rejections).toMatchObject([{ id: 'r1', reviewId: '1', reason: fields.reason ?? '', byAi: true, corrected: false }])
+    expect(keys(history)).toEqual(['ai_review:2', 'ai_review:1'])
+  })
+
+  it('an item with neither a text nor a review id is dropped; a rewritten reason is marked', () => {
+    const history = read([], [{ rejection_id: 'r1', reason: '' }, { rejection_id: 'r2', review_id: 9, reason: '고친 사유', corrections: [{ previous_reason: '' }] }])
+    expect(history.rejections).toMatchObject([{ id: 'r2', corrected: true }])
+    expect(keys(history)).toEqual(['reject:r2'])
+  })
+
   it('the same history in any order gives the same timeline when every entry has its own time', () => {
     const reviews = [review(3, '2026-10-09T18:00:00+09:00'), review(2, '2026-10-09T16:00:00+09:00'), review(1, '2026-10-09T14:00:00+09:00')]
     const rejections = [rejection('r1', '2026-10-09T15:00:00+09:00'), rejection('r2', '2026-10-09T17:00:00+09:00')]

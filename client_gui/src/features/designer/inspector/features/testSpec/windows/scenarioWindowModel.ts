@@ -1,7 +1,7 @@
 import { computed, getCurrentScope, h, nextTick, onBeforeUnmount, onScopeDispose, reactive, ref, render, shallowRef, watch } from 'vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import {
-  testScenarioCaseAdd, testScenarioCaseChange, testScenarioCaseRemarks, testScenarioCaseRemove, testScenarioCaseReviews, testScenarioCaseRuns, testScenarioEnsure,
+  testScenarioCaseAdd, testScenarioCaseBroken, testScenarioCaseChange, testScenarioCaseRemarks, testScenarioCaseRemove, testScenarioCaseReviews, testScenarioCaseRuns, testScenarioEnsure,
   testScenarioErrorOf, testScenarioEvidenceDeleteRequest, testScenarioEvidenceDownload, testScenarioEvidencePreview, testScenarioEvidenceUpload,
   testScenarioKey, testScenarioOfCard, testScenarioRead, testScenarioRemarkAdd, testScenarioRemarkState, testScenarioRemovedCases, testScenarioReviewAdd,
   testScenarioRunCancel, testScenarioRunCase, testScenarioRunResult, type TestScenarioCase, type TestScenarioCaseFields, type TestScenarioRemark,
@@ -317,7 +317,7 @@ function sentFields(fields: TestScenarioCaseFields): Record<EditedField, unknown
   const code = fields.checkMethod === 'code'
   const out = {} as Record<EditedField, unknown>
   for (const name of Object.keys(EDITED_FIELDS) as (EditedField)[]) {
-    const value = name === 'checker' ? (code ? null : fields.checker ?? 'human') : name === 'timeoutSec' ? (code ? fields.timeoutSec : null) : fields[name]
+    const value = name === 'checker' ? (code ? null : fields.checker ?? 'ai') : name === 'timeoutSec' ? (code ? fields.timeoutSec : null) : fields[name]
     out[name] = value === '' || value === undefined ? null : value
   }
   return out
@@ -375,6 +375,22 @@ export function scenarioShownRun(item: TestScenarioCase, runs: readonly TestScen
   const id = item.current?.execId
   return (id ? runs.find(run => run.execId === id) : null) ?? scenarioRunsInOrder(runs).at(-1) ?? null
 }
+/** The word the broken button once recorded by itself on a direct check, before it asked for a reason. */
+const BUTTON_BROKEN_WORDS: ReadonlySet<string> = new Set(['불량', 'Broken', '不良'])
+/**
+ * Why a person or an AI recorded the case's run as broken, in their own words, else null. Told by who made the record, not
+ * by the text: a code case the server ran is the server's record and an external tool's is its own, so neither says a reason
+ * here, while a person may write any text, a server code's name too. On a person's or an AI's run the server itself writes
+ * only `definition_changed` (it closes a run opened on an older definition) and `blocked` (a moved record without words).
+ */
+export function scenarioBrokenReason(item: TestScenarioCase, run: TestScenarioRun | null): string | null {
+  if (run?.state !== 'broken' || (run.actorKind !== 'human' && run.actorKind !== 'ai')) return null
+  const reason = run.brokenReason?.trim()
+  const servers = (reason === 'definition_changed' && run.definitionVersion !== item.definitionVersion)
+    || (reason === 'blocked' && run.legacy && !run.actual)
+  const buttons = !!reason && run.actorKind === 'human' && item.checkMethod === 'manual' && BUTTON_BROKEN_WORDS.has(reason)
+  return reason && !servers && !buttons ? reason : null
+}
 const liveEvidence = (run: TestScenarioRun | null) => (run?.evidence ?? []).filter(row => row.state !== 'deleted')
 /**
  * One line of the list (the TestScenarioList row the document era drew): the case number as its id, 실시 · 결과 from the
@@ -391,7 +407,8 @@ export function scenarioListRow(item: TestScenarioCase, runs: readonly TestScena
     result: execution === 'skipped' ? 'skip' : execution === 'done' && run?.outcome ? run.outcome : 'not_run',
     resultBy: finished && run ? { kind: run.actorKind === 'human' ? 'human' : 'ai', name: run.actorName ?? '' } : null,
     resultAt: finished ? run?.finishedAt ?? null : null, skipReason: execution === 'skipped' ? run?.skipReason ?? null : null,
-    execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item),
+    brokenReason: execution === 'broken' ? scenarioBrokenReason(item, run) : null,
+    execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item), passedAfterFix: !!item.current?.passedAfterFix,
     reviewNote: review?.note ?? null, reviewedBy: review?.reviewerName ?? null, reviewedAt: review?.createdAt ?? null,
     openRemarks: remarks.filter(remark => remark.state === 'open').length, resolvedRemarks: remarks.filter(remark => remark.state === 'resolved').length,
     evidence: { input: count('input'), log: count('log'), output: count('output'), total: files.length }, stale: false,
@@ -495,10 +512,18 @@ function scenarioCasesStore(first: () => InspectorTarget) {
     removeCase: (caseId: string) => write('remove', 'guard.save_failed', () => testScenarioCaseRemove(caseId)),
     runCase: (caseId: string) => { const key = testScenarioKey(); return write('run', 'window.case.run_failed', () => testScenarioRunCase(caseId, key)) },
     cancelRun: (execId: string) => write('cancel', 'window.case.result_failed', () => testScenarioRunCancel(execId)),
-    /** A manual case's 실시: on its run in flight, else on a run started for it (one press, one key each). */
+    /**
+     * A manual case's execution: on its run in flight, else on a run started for it (one press, one key each). A code case is
+     * only recorded as broken, on the case itself: starting its run would execute it.
+     */
     recordExecution: (item: TestScenarioCase, entry: TestScenarioResultEntry) => {
       const runKey = testScenarioKey(), resultKey = testScenarioKey()
       return write('result', 'window.case.result_failed', async () => {
+        if (item.checkMethod === 'code') {
+          if (entry.state !== 'broken') throw new Error('code_case_server_only')
+          await testScenarioCaseBroken(item.caseId, entry.reason ?? '', resultKey)
+          return
+        }
         let execId = item.current?.runState === 'running' ? item.current.execId : null
         if (!execId) execId = (await testScenarioRunCase(item.caseId, runKey))?.execId ?? null
         if (!execId) throw new Error('run_not_started')

@@ -14,8 +14,8 @@ _ONE_STAGE_SCENARIO_TEXT = {
         "start_doc": "- 요구사항 문서(시작 카드의 요구사항 또는 버그)는 여기서 읽는다: GET {api}/document/{start_doc_id}\n",
         "rejected": (
             "- 지난 레포트({report_id})가 검수에서 반려되어 이 시도가 열렸다. 실행 전에 검수 지적을 읽는다: "
-            "GET {api}/document/{report_id} 의 ai_review·ai_review_history(검수 AI 지적)와 "
-            "rejection_reason·rejection_history(반려 사유).\n"
+            "GET {api}/document/{report_id} 의 ai_review·ai_review_history(검수 AI 지적). "
+            "rejection_reason은 사람이 반려했을 때만 있다.\n"
             "- 지적이 시나리오를 가리키면 케이스를 고쳐 저장한다. 고친 케이스마다 이 절의 비고 규칙"
             "(`scenario_fix:` / `expected_change:`)을 그대로 따른다. 레포트(TSR)는 서버가 실행 결과로 다시 만든다. "
             "레포트를 직접 고치지 않는다.\n"),
@@ -50,8 +50,8 @@ _ONE_STAGE_SCENARIO_TEXT = {
         "start_doc": "- The requirement document (the start card's requirement or bug) is read here: GET {api}/document/{start_doc_id}\n",
         "rejected": (
             "- This attempt was opened because the previous report ({report_id}) was rejected in its review. Read the "
-            "review findings before running: ai_review / ai_review_history (the review AI's findings) and "
-            "rejection_reason / rejection_history (the rejection) of GET {api}/document/{report_id}.\n"
+            "review findings before running: ai_review / ai_review_history (the review AI's findings) of "
+            "GET {api}/document/{report_id}. rejection_reason is set only when a person rejected it.\n"
             "- Where a finding points at the scenario, correct the cases and save them. Each case you change "
             "follows this section's remark rule (`scenario_fix:` / `expected_change:`) as it is. The server builds the "
             "report (TSR) again from the run's results; never edit the report yourself.\n"),
@@ -94,8 +94,8 @@ _ONE_STAGE_SCENARIO_TEXT = {
         "start_doc": "- 要件文書(開始カードの要件またはバグ)はここで読む: GET {api}/document/{start_doc_id}\n",
         "rejected": (
             "- 前回のレポート({report_id})がレビューで差し戻されたため、この試行が開かれた。実行前にレビュー指摘を読む: "
-            "GET {api}/document/{report_id} の ai_review・ai_review_history(レビューAIの指摘)と"
-            "rejection_reason・rejection_history(差し戻し理由)。\n"
+            "GET {api}/document/{report_id} の ai_review・ai_review_history(レビューAIの指摘)。"
+            "rejection_reason は人が差し戻した場合だけある。\n"
             "- 指摘がシナリオを指していればケースを修正して保存する。修正したケースごとにこの節の備考規則"
             "(`scenario_fix:` / `expected_change:`)をそのまま守る。レポート(TSR)は実行結果からサーバーが作り直す。"
             "レポートを自分で修正しない。\n"),

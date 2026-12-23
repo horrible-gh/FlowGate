@@ -85,8 +85,8 @@ describe('toDocumentDetail', () => {
       supersededBy: null,
       updatedAt: '2026-10-09T15:00:00+09:00',
       rejectionHistory: [
-        { rejectionId: 'rj_01', reason: '테스트 결과 누락', rejectedAt: '2026-10-09T14:10:00+09:00', rejectedBy: 'u1', aiResponse: '테스트 결과를 추가했습니다.' },
-        { rejectionId: 'rj_02', reason: '구조 검사 누락', rejectedAt: '2026-10-09T15:00:00+09:00', rejectedBy: 'u1', aiResponse: null },
+        { rejectionId: 'rj_01', reviewId: null, reason: '테스트 결과 누락', reviewText: null, rejectedAt: '2026-10-09T14:10:00+09:00', rejectedBy: 'u1', aiResponse: '테스트 결과를 추가했습니다.' },
+        { rejectionId: 'rj_02', reviewId: '77', reason: '구조 검사 누락', reviewText: null, rejectedAt: '2026-10-09T15:00:00+09:00', rejectedBy: 'u1', aiResponse: null },
       ],
       hasAiReview: true,
     })
@@ -107,7 +107,18 @@ describe('toDocumentDetail', () => {
     expect(toDocumentDetail({ doc_id: 'd', rejection_history: '[{"reason":"x"}]' }).rejectionHistory).toEqual([])
     expect(
       toDocumentDetail({ doc_id: 'd', rejection_history: [null, 'x', { reason: '' }, { reason: 3 }, { reason: '사유', rejected_at: 5 }] }).rejectionHistory,
-    ).toEqual([{ rejectionId: null, reason: '사유', rejectedAt: null, rejectedBy: null, aiResponse: null }])
+    ).toEqual([{ rejectionId: null, reviewId: null, reason: '사유', reviewText: null, rejectedAt: null, rejectedBy: null, aiResponse: null }])
+  })
+
+  const FINDINGS = [{ locus: '§2', note: '테스트 누락' }, { note: '오타' }]
+  it.each([
+    ['the comment', 7, { id: 7, comment: '보완 필요', findings: FINDINGS }, '보완 필요'],
+    ['the comment when the ids differ in type', '7', { id: 7, comment: '보완 필요', findings: [] }, '보완 필요'],
+    ['the findings when there is no comment', 7, { id: 7, comment: null, findings: FINDINGS }, '§2 — 테스트 누락\n오타'],
+    ['nothing when the read has no such review', 7, { id: 8, comment: '다른 검수' }, null],
+  ])('a rejection without a reason is kept and carries what its review says: %s', (_label, reviewId, review, expected) => {
+    const detail = toDocumentDetail({ doc_id: 'd', ai_review_history: [null, review], rejection_history: [{ rejection_id: 'r1', review_id: reviewId, reason: '' }] })
+    expect(detail.rejectionHistory).toMatchObject([{ rejectionId: 'r1', reviewId: '7', reason: '', reviewText: expected }])
   })
 
   it('a response without doc_id is refused', () => {

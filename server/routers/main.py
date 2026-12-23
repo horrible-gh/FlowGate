@@ -67,7 +67,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(voice_streams.shutdown)
     await asyncio.to_thread(voice_manager.shutdown)
     try:
-        # no terminal shell (or anything it started) may outlive the server.
+        # the terminal shells stay with their holder; only the connections to it end.
         from flowgate.workspace.terminal import sessions as terminal_sessions
         await asyncio.to_thread(terminal_sessions.manager.shutdown)
     except Exception:

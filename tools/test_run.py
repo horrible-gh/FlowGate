@@ -5,7 +5,7 @@
     python tools/test_run.py --all                          everything, split by file across workers
     python tools/test_run.py --all --shard=k/n              the k-th of n parts of --all
     python tools/test_run.py <any of these> --db=postgres|mysql  the same files on that database
-    python tools/test_run.py <any of these> --db-backend=sqloader  the product's queries on that backend
+    python tools/test_run.py <any of these> --db-backend=sqlalchemy  the product's queries on that backend
 
 The result lists the time of each file and the files over the limit. The once-per-session
 database and git originals are not counted. A file that reaches the limit is stopped and reported

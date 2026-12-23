@@ -19,6 +19,7 @@ from flowgate.workspace.document.repository import document_reviews, documents
 from testkit import seed, wait
 from testkit.fakes.ai_invoke import provider_process  # noqa: F401 -- fixture
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
+from testkit.fakes.flow_card_scenario import scenario_sources  # noqa: F401 -- fixture
 from testkit.seed import flow_card, flow_card_review, flow_graph
 
 MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page", "expected": "a list"}
@@ -277,6 +278,25 @@ def test_a_rework_that_only_had_the_remarks_left_to_resolve_goes_to_the_review(c
     seen = []
 
     loop = play(card, rework(card, Card.resolve, seen), verdict(card, "pass", seen))
+
+    assert seen == [("rework", "rejected"), ("review", "revised")]
+    assert loop["stop_reason"] == "review_passed"
+
+
+def test_a_reworked_card_on_a_changed_source_asks_the_execution_ai_first(scenario_sources, card, play):  # noqa: F811
+    """Every case passed, then the source changed: the execution AI looks whether the change concerns one. Running none
+    again is its answer, and the review comes next."""
+    card.fix()
+    run = card.done(card.second)
+    service.record_reviews(card.scenario, [{"case_id": card.second["case_id"], "exec_id": run["exec_id"],
+                                            "verdict": "pass"}], reviewer_kind="ai", reviewer_name="reviewer")
+    card.resolve()
+    assert test_cycle.reworked_since_rejection(card.doc) is True
+    scenario_sources().fingerprints.update(group="f2", attempt="f2")
+    assert test_cycle.reworked_since_rejection(card.doc) is False
+    seen = []
+
+    loop = play(card, rework(card, untouched, seen), verdict(card, "pass", seen))
 
     assert seen == [("rework", "rejected"), ("review", "revised")]
     assert loop["stop_reason"] == "review_passed"

@@ -18,6 +18,8 @@ export interface ConversationFakeData {
   chats: ChatSummary[]
   turns: Record<string, ConversationTurn[]>
   activities: Record<string, ConversationActivity[]>
+  /** Run id to every stored command of the run, for a chat whose `activities` hold only its newest ones. */
+  runCommands: Record<string, CommandRequestActivity[]>
   participants: ConversationParticipant[]
   settings: ChatSettings
   /** Run id to the statuses that successive `fetchRun` calls return (the last one repeats). */
@@ -64,6 +66,7 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
     chats: init.chats ?? [],
     turns: init.turns ?? {},
     activities: init.activities ?? {},
+    runCommands: init.runCommands ?? {},
     participants: init.participants ?? [],
     settings: init.settings ?? { ...DEFAULT_CHAT_SETTINGS },
     runs: init.runs ?? {},
@@ -134,6 +137,9 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
       ...(data.activities[chatId] ?? []).map((a) => ({ ...a })),
       ...(data.chatErrors[chatId] ?? []).map((record) => chatErrorActivity(chatId, record)),
     ],
+    listRunCommands: async (chatId, runId) =>
+      (data.runCommands[runId] ?? (data.activities[chatId] ?? []).filter((a): a is CommandRequestActivity => a.kind === 'command' && a.runId === runId))
+        .map((a) => ({ ...a })),
     decideCommand: async (chatId, commandId, decision) => {
       const list = data.activities[chatId] ?? []
       const at = list.findIndex((a) => a.id === commandId)

@@ -58,20 +58,22 @@ describe('the conversation panel over its own HTTP source', () => {
       created_at: '2026-10-06T08:02:00Z',
     })
     await tick(clock)
-    expect(part(wrapper, 'tl-command').exists()).toBe(true)
-    expect(part(wrapper, 'tl-command').attributes('data-state')).toBe('pending_approval')
+    expect(part(wrapper, 'tl-commands').attributes('data-state')).toBe('waiting')
+    expect(part(wrapper, 'tl-command-text').text()).toBe('npm run build')
 
+    await clock.advance(400)
     await part(wrapper, 'tl-command-approve').trigger('click')
     await settle(2)
     const [decision] = requests('POST', /\/decision$/)
     expect(decision!.path).toBe('/api/v1/chat-commands/req-1/decision')
     expect(decision!.body).toEqual({ decision: 'approve' })
-    expect(part(wrapper, 'tl-command').attributes('data-state')).toBe('approved')
+    expect(part(wrapper, 'tl-commands').attributes('data-state')).toBe('running')
+    expect(part(wrapper, 'tl-command-approval').exists()).toBe(false)
 
     // The same live run runs the command and keeps going; no new run is started.
     server.commands[0]!.status = 'running'
     await tick(clock)
-    expect(part(wrapper, 'tl-command').attributes('data-state')).toBe('running')
+    expect(part(wrapper, 'tl-commands').attributes('data-state')).toBe('running')
     expect(requests('POST', /^\/api\/v1\/ai-invoke\/start$/)).toHaveLength(1)
 
     // The run answers and ends; its change lands after the reply.
@@ -93,10 +95,10 @@ describe('the conversation panel over its own HTTP source', () => {
     await tick(clock)
     await tick(clock)
     const order = part(wrapper, 'conv-log')
-      .findAll('[data-test="tl-message"], [data-test="tl-command"], [data-test="tl-change"]')
+      .findAll('[data-test="tl-message"], [data-test="tl-commands"], [data-test="tl-change"]')
       .map((node) => node.attributes('data-test'))
-    expect(order).toEqual(['tl-message', 'tl-command', 'tl-message', 'tl-change'])
-    expect(part(wrapper, 'tl-command').attributes('data-state')).toBe('succeeded')
+    expect(order).toEqual(['tl-message', 'tl-commands', 'tl-message', 'tl-change'])
+    expect(part(wrapper, 'tl-commands').attributes('data-state')).toBe('done')
     expect(part(wrapper, 'conv-send').classes()).not.toContain('is-stop')
 
     await part(wrapper, 'tl-change-file').trigger('click')
@@ -123,14 +125,20 @@ describe('the conversation panel over its own HTTP source', () => {
       anchor_state: 'run_start',
     })
     const first = await mountPanel()
-    expect(part(first, 'tl-command').attributes('data-state')).toBe('pending_approval')
+    expect(part(first, 'tl-commands').attributes('data-state')).toBe('waiting')
     first.unmount()
     server.commands[0]!.status = 'cancelled'
     server.commands[0]!.error_code = 'chat_command_approval_wait_expired'
     const second = await mountPanel()
-    expect(part(second, 'tl-command').attributes('data-state')).toBe('cancelled')
-    expect(part(second, 'tl-command-reason').text()).toContain('승인 대기 시간이 지나')
-    expect(part(second, 'tl-command-approve').exists()).toBe(false)
+    expect(part(second, 'tl-commands').attributes('data-state')).toBe('done')
+    expect(part(second, 'tl-command-approval').exists()).toBe(false)
+    await part(second, 'tl-commands-open').trigger('click')
+    await settle()
+    const body = new DOMWrapper(document.body)
+    expect(body.get('[data-test="clw-row"]').attributes('data-state')).toBe('cancelled')
+    await body.get('[data-test="clw-error"]').trigger('click')
+    await settle()
+    expect(body.get('[data-test="tl-command-detail-error"]').text()).toContain('승인 대기 시간이 지나')
   })
 
   it('makes a standalone chat through POST /conversations on the first send during an AI run, never next-empty', async () => {

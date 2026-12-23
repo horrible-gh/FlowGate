@@ -107,7 +107,7 @@ describe('buildTimeline', () => {
   const runStatus = (id: string, runId: string, createdAt: string | null): ConversationActivity =>
     ({ kind: 'status', id, runId, createdAt, tone: 'info', code: 'run_cancelled', text: null })
 
-  it('puts a stopped run\'s line right after that run\'s last command, above the next call\'s commands', () => {
+  it('puts a stopped run\'s line right after that run\'s commands, above the next call\'s commands', () => {
     const runStart: ActivityAnchor = { seq: 1, position: 'after', state: 'run_start' }
     const items = buildTimeline(
       [turn(1, '2026-10-06T08:00:00Z')],
@@ -122,7 +122,23 @@ describe('buildTimeline', () => {
       ],
       [],
     )
-    expect(items.map((i) => i.key)).toEqual(['turn:1', 'command:a1', 'command:a2', 'status:stop-a', 'command:b1', 'command:b2', 'status:running'])
+    expect(items.map((i) => i.key)).toEqual(['turn:1', 'commands:run-a', 'status:stop-a', 'commands:run-b', 'status:running'])
+  })
+
+  it('makes one entry of a run\'s commands at its first anchor and leaves a command without a run alone', () => {
+    const items = buildTimeline(
+      [turn(1, null), turn(2, null, 'ai')],
+      [runCommand('a1', 'run-a', at(2, 'before')), command('k', at(2, 'before')), runCommand('a2', 'run-a', UNPLACED)],
+      [],
+    )
+    expect(items.map((i) => i.key)).toEqual(['turn:1', 'commands:run-a', 'command:k', 'turn:2'])
+    expect(items[1].kind === 'commands' && items[1].activity.commands.map((c) => c.id)).toEqual(['a1', 'a2'])
+  })
+
+  it('shows a run known only by its count, once the messages at its place are loaded', () => {
+    const counted: ConversationActivity = { kind: 'command_run', id: 'command_run:old', runId: 'old', createdAt: null, total: 7, counts: { succeeded: 7 }, anchor: at(2, 'before') }
+    expect(buildTimeline([turn(5, null)], [counted], []).map((i) => i.key)).toEqual(['turn:5'])
+    expect(buildTimeline([turn(1, null), turn(2, null, 'ai')], [counted], []).map((i) => i.key)).toEqual(['turn:1', 'commands:old', 'turn:2'])
   })
 
   it('puts a run\'s line after its reply and change, whatever its time says', () => {
@@ -142,12 +158,12 @@ describe('buildTimeline', () => {
       [runCommand('b1', 'run-b', runStart, '2026-10-06T08:01:10Z'), runStatus('stop-a', 'run-a', '2026-10-06T08:00:30Z')],
       [],
     )
-    expect(items.map((i) => i.key)).toEqual(['turn:1', 'status:stop-a', 'command:b1'])
+    expect(items.map((i) => i.key)).toEqual(['turn:1', 'status:stop-a', 'commands:run-b'])
     // A line later than the command, or a command without a time, keeps the old order.
     const late = buildTimeline([turn(1, '2026-10-06T08:00:00Z')], [runCommand('b1', 'run-b', runStart, '2026-10-06T08:01:10Z'), runStatus('stop-a', 'run-a', '2026-10-06T08:02:00Z')], [])
-    expect(late.map((i) => i.key)).toEqual(['turn:1', 'command:b1', 'status:stop-a'])
+    expect(late.map((i) => i.key)).toEqual(['turn:1', 'commands:run-b', 'status:stop-a'])
     const untimed = buildTimeline([turn(1, '2026-10-06T08:00:00Z')], [runCommand('b1', 'run-b', runStart), runStatus('stop-a', 'run-a', '2026-10-06T08:00:30Z')], [])
-    expect(untimed.map((i) => i.key)).toEqual(['turn:1', 'command:b1', 'status:stop-a'])
+    expect(untimed.map((i) => i.key)).toEqual(['turn:1', 'commands:run-b', 'status:stop-a'])
   })
 
   it('appends unsent messages last, pending or failed', () => {

@@ -18,7 +18,7 @@
                   -DbDatabase flowgate -AllowedOrigin https://flowgate.example.com `
                   -AdminUsername admin -AdminPassword secret
 
-    Migrations auto-apply on first boot from sql\migrations\<db>\. Re-runs are
+    The server prepares the database on first boot. Re-runs are
     safe: keys are only generated when empty, and an existing admin is skipped.
 
 .EXAMPLE
@@ -416,9 +416,9 @@ $isSqlite = $DbType -in 'sqlite3', 'sqlite', 'local'
 # needs it too, whether or not we boot the server here.
 $env:FLOWGATE_STORAGE_DIR = $StorageDir
 $readyCheck = Join-Path $Root 'server\check_db_ready.py'
-# Readiness is "every migration committed", NOT "the DB answers": SQLite creates
-# flowgate.db the instant sqloader connects, and a networked engine accepts
-# connections long before 004_rbac.sql has seeded the __SYSTEM__ project and the
+# Readiness is "the DB has the version of the code", NOT "the DB answers":
+# flowgate.db exists the instant the server connects, and a networked engine
+# accepts connections long before the DB holds the __SYSTEM__ project and the
 # role rows — create_dev_user.py then died on a FOREIGN KEY violation.
 # --db is SQLite-only; the networked engines are located via the DB_* keys the
 # script reads from server\.env.
@@ -527,7 +527,7 @@ Done. Start FlowGate with:
 
   Open:     http://localhost:$Port
   Listen:   ${BindHost}:$Port
-  DB:       $DbType (schema auto-migrates on first boot from sql\migrations\)
+  DB:       $DbType (the server prepares the schema on first boot)
   CORS:     $(if ($AllowedOrigin) { $AllowedOrigin } else { '(blocked; same-origin only)' })
   Storage:  $StorageDir
 

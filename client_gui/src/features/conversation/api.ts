@@ -8,7 +8,8 @@
 //   rename         PATCH /api/v1/documents/{doc_id}                 { title }
 //   new chat       POST  /api/v1/conversations                      { project_id, group_id, title }
 //   AI title       POST  /api/v1/conversations/{doc_id}/auto-title  { provider_id }
-//   activity       GET   /api/v1/chat-activity/{doc_id}             commands + run changes, anchored
+//   activity       GET   /api/v1/chat-activity/{doc_id}             commands + counts per run + run changes, anchored
+//   run commands   GET   /api/v1/chat-activity/{doc_id}?run_id=     every command of one run
 //   run file diff  GET   /api/v1/chat-activity/{doc_id}/runs/{run_id}/diff?path=
 //   decision       POST  /api/v1/chat-commands/{request_id}/decision  { decision }
 //   turns          GET   /api/v1/documents/{doc_id}/conversation/turns
@@ -27,6 +28,7 @@ export type { CreateChatOptions } from './chatsApi'
 export {
   decideCommand,
   fetchActivities,
+  fetchRunCommands,
   fetchRunFileDiff,
   recordChatError,
   toAttachmentActivity,
@@ -34,6 +36,7 @@ export {
   toAttachmentRequest,
   toChatErrorRecords,
   toCommand,
+  toCommandRuns,
   toRunChange,
 } from './chatActivityApi'
 export type { RawCommand, RawRunChange } from './chatActivityApi'

@@ -148,6 +148,17 @@ describe('documentsView', () => {
     expect(documentsView(targetOf(SELECTIONS.sequence), read, [])?.current.rejectionReason).toBe(expected)
   })
 
+  it('shows what the review says as the reason of a rejection without one', () => {
+    const read = {
+      ...SEQUENCE_DETAIL,
+      rejectionReason: null,
+      rejectionHistory: [{ rejectionId: 'rj_03', reviewId: '7', reason: '', reviewText: '보완 필요', rejectedAt: null, aiResponse: null }],
+    }
+    const view = documentsView(targetOf(SELECTIONS.sequence), read, [])
+    expect(view?.current.rejectionReason).toBe('보완 필요')
+    expect(view?.rejections).toEqual([{ key: 'rj_03', reason: '보완 필요', rejectedAt: null, aiResponse: null }])
+  })
+
   it('falls back to the node title when the read title is empty', () => {
     expect(documentsView(targetOf(SELECTIONS.sequence), { ...SEQUENCE_DETAIL, title: ' ' }, [])?.current.title).toBe('T#1 결과 레포트')
   })
@@ -189,6 +200,18 @@ describe('slot, run, rejection and previous rows', () => {
       { key: '#0', reason: '첫 사유', rejectedAt: 'yesterday', aiResponse: null },
     ])
     expect(documentsRejections(null)).toEqual([])
+  })
+
+  it('keeps a rejection that came from a review even when neither has a text, and its own reason wins over the review', () => {
+    expect(
+      documentsRejections([
+        { rejectionId: 'r1', reviewId: '7', reason: '', reviewText: null, rejectedAt: null, aiResponse: '응답' },
+        { rejectionId: 'r2', reviewId: '8', reason: '고친 사유', reviewText: '검수 의견', rejectedAt: null, aiResponse: null },
+      ]).map((item) => [item.key, item.reason]),
+    ).toEqual([
+      ['r2', '고친 사유'],
+      ['r1', ''],
+    ])
   })
 
   it('lists previous documents newest first: pending before the read, ready or missing after it', () => {

@@ -134,10 +134,26 @@ export default {
         chat_command_internal_error: 'A server error occurred while running it.',
       },
       exit_code: 'Exit code {code}',
-      // the in-card detail of a command request.
+      failed: 'Failed {n}',
+      rejected: 'Rejected {n}',
+      // the one line of an AI run's commands.
+      line: {
+        running: 'Commands running · {n}',
+        waiting: 'Command awaiting approval · {n} finished',
+        done: 'Commands run: {n}',
+      },
+      // the command list window.
+      list: {
+        open: 'Open the command list',
+        title: 'Commands · {n}',
+        filter: 'Filter the list',
+        all: 'All {n}',
+        open_detail: 'Details of command {n}',
+        open_error: 'Error of command {n}',
+      },
+      // the command detail window.
       detail: {
-        show: 'Details',
-        hide: 'Hide details',
+        title: 'Command {n} · {state}',
         command: 'Command',
         cwd: 'Directory',
         state: 'State',

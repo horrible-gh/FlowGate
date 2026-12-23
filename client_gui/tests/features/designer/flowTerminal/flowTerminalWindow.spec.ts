@@ -6,6 +6,7 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { terminals } from '@testkit/modules/xterm'
+import { httpError, notFound, serverError } from '@testkit/network/httpErrors'
 import { CLOSE_ROUTE, framesOf, signInAs } from '@testkit/seed/features/designer/flowTerminal/terminalFixtures'
 
 const HANGUL = '한글'
@@ -98,7 +99,8 @@ describe('FlowTerminalWindow — close', () => {
     await settle()
     q('flow-terminal-close')!.click()
     await settle()
-    expect(q('flow-terminal-confirm')!.textContent).toContain('실행 중인 명령이 있습니다')
+    // One line and two buttons, nothing else.
+    expect(q('flow-terminal-confirm')!.textContent!.replace(/\s+/g, '')).toBe('실행중인명령이있습니다취소닫기')
     q('flow-terminal-confirm-cancel')!.click()
     await settle()
     expect(q('flow-terminal-confirm')).toBeNull()
@@ -126,32 +128,56 @@ describe('FlowTerminalWindow — close', () => {
   })
 })
 
-describe('FlowTerminalWindow — ended session', () => {
-  it('shows "Session ended" with the reason after an idle timeout, and [Open new session] asks for a new session', async () => {
+describe('FlowTerminalWindow — a failing [✕]', () => {
+  it('keeps the window and the connection when the DELETE fails', async () => {
+    closeRoute = apiFake.on(CLOSE_ROUTE, serverError())
+    const { wrapper, socket, term } = await mountWindow()
+    socket.open()
+    q('flow-terminal-close')!.click()
+    await waitUntil(() => expect(closeRoute.requests).toHaveLength(1))
+    await settle(3)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    expect(socket.closedBy).toBeNull()
+    expect(term.disposed).toBe(false)
+  })
+
+  it('takes a 404 as ended', async () => {
+    closeRoute = apiFake.on(CLOSE_ROUTE, notFound())
+    const { wrapper } = await mountWindow()
+    q('flow-terminal-close')!.click()
+    await waitUntil(() => expect(wrapper.emitted('close')).toHaveLength(1))
+  })
+
+  it('does not flash the ended screen for the exit frame its own DELETE causes', async () => {
+    const held = apiFake.hold()
+    closeRoute = apiFake.on(CLOSE_ROUTE, held.reply)
     const { wrapper, socket } = await mountWindow()
     socket.open()
-    socket.receive(JSON.stringify({ type: 'exit', reason: 'idle_timeout', code: null }))
+    q('flow-terminal-close')!.click()
+    await settle(2)
+    socket.receive(JSON.stringify({ type: 'exit', reason: 'closed', code: null }))
+    await settle()
+    expect(q('flow-terminal-ended')).toBeNull()
+    held.release(httpError(204))
+    await settle(3)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+})
+
+describe('FlowTerminalWindow — ended session', () => {
+  it('shows one line and [Open new session], which asks for a new session; closing then sends no DELETE', async () => {
+    const { wrapper, socket } = await mountWindow()
+    socket.open()
+    socket.receive(JSON.stringify({ type: 'exit', reason: 'closed', code: null }))
     await settle()
     const ended = q('flow-terminal-ended')!
-    expect(ended.dataset.reason).toBe('idle_timeout')
-    expect(ended.textContent).toContain('세션이 끝났습니다')
-    expect(ended.textContent).toContain('30분 동안 쓰지 않아 끝났습니다')
+    expect(ended.dataset.reason).toBe('closed')
+    expect(ended.textContent!.replace(/\s+/g, '')).toBe('세션이끝났습니다새로열기')
     expect(socket.closedBy).not.toBeNull()
     q('flow-terminal-reopen')!.click()
     expect(wrapper.emitted('reopen')).toHaveLength(1)
-  })
-
-  it('a dropped connection ends the window too (no reattach), and closing it then sends no DELETE', async () => {
-    const { wrapper, socket } = await mountWindow()
-    socket.open()
-    socket.receive(JSON.stringify({ type: 'busy', value: true }))
-    socket.serverClose()
-    await settle()
-    expect(q('flow-terminal-ended')!.dataset.reason).toBe('closed')
-    expect(q('flow-terminal-reopen')).not.toBeNull()
-    q('flow-terminal-close')!.click()          // busy was cleared by the end: no confirmation
+    q('flow-terminal-close')!.click()
     await settle(3)
-    expect(q('flow-terminal-confirm')).toBeNull()
     expect(closeRoute.requests).toHaveLength(0)
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
@@ -165,25 +191,7 @@ describe('FlowTerminalWindow — ended session', () => {
   })
 })
 
-describe('FlowTerminalWindow — a close and a start failure', () => {
-  it('a close with the old 4403 / terminal_disabled is just "Session ended" now (no hidden path)', async () => {
-    const { socket } = await mountWindow()
-    socket.open()
-    socket.serverClose(4403, 'terminal_disabled')
-    await settle()
-    expect(q('flow-terminal-ended')!.dataset.reason).toBe('closed')
-    expect(q('flow-terminal-reopen')).not.toBeNull()
-  })
-
-  it('any other close is still "Session ended"', async () => {
-    const { socket } = await mountWindow()
-    socket.open()
-    socket.serverClose(1006, '')
-    await settle()
-    expect(q('flow-terminal-ended')!.dataset.reason).toBe('closed')
-    expect(q('flow-terminal-ended-message')).toBeNull()
-  })
-
+describe('FlowTerminalWindow — a start failure', () => {
   it('a shell that could not start shows the server message (pywinpty missing → pip install hint)', async () => {
     const { socket } = await mountWindow()
     socket.open()
