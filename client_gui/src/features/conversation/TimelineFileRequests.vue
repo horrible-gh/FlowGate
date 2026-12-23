@@ -7,14 +7,25 @@
       <span v-for="tag in tags" :key="tag.name" class="tfr-tag" :class="{ 'tfr-tag--failed': tag.name === 'failed' }" data-test="tl-file-requests-tag">
         {{ t(`${group.texts}.tag.${tag.name}`, { n: tag.n }) }}
       </span>
-      <CommandIconButton
-        class="tfr-open"
-        icon="document"
-        :label="t(`${group.texts}.list.open`)"
-        aria-haspopup="dialog"
-        data-test="tl-file-requests-open"
-        @click="emit('open-list')"
-      />
+      <span class="tfr-buttons">
+        <CommandIconButton
+          v-if="only && group.canDownload(only)"
+          class="tfr-button"
+          icon="download"
+          :label="t(`${group.texts}.list.download_one`, { name: only.filename })"
+          :disabled="group.downloading.includes(only.id)"
+          data-test="tl-file-requests-download"
+          @click="group.download(only)"
+        />
+        <CommandIconButton
+          class="tfr-button"
+          icon="document"
+          :label="t(`${group.texts}.list.open`)"
+          aria-haspopup="dialog"
+          data-test="tl-file-requests-open"
+          @click="emit('open-list')"
+        />
+      </span>
     </div>
     <div v-if="group.phase === 'waiting'" class="tfr-approval" data-test="tl-file-requests-approval">
       <span v-if="single" class="tfr-name" data-test="tl-file-requests-name">{{ single.filename }}</span>
@@ -57,6 +68,8 @@ const tags = computed(() => {
     .filter(({ n }) => n > 0)
 })
 
+/** The request of a run that made no other: its file is downloaded from the line. */
+const only = computed(() => (props.group.requests.length === 1 ? props.group.requests[0]! : null))
 const single = computed(() => (props.group.pending.length === 1 ? props.group.pending[0]! : null))
 const note = computed(() => sharedNote(props.group.pending))
 const warning = computed(() => {
@@ -144,8 +157,11 @@ const message = computed(() => props.group.messages.map(({ key, params }) => t(k
   color: var(--fg2-status-warning-fg);
 }
 
-.tfr-open {
+.tfr-buttons {
+  flex: none;
   margin-left: auto;
+  display: flex;
+  gap: 5px;
 }
 
 .tfr--running .tfr-icon {
@@ -194,7 +210,7 @@ const message = computed(() => props.group.messages.map(({ key, params }) => t(k
   color: var(--tfr-head-icon);
 }
 
-.tfr--waiting .tfr-open {
+.tfr--waiting .tfr-button {
   background: var(--fg2-bg);
 }
 
@@ -223,6 +239,11 @@ const message = computed(() => props.group.messages.map(({ key, params }) => t(k
   margin: 0;
   padding: 0 10px 8px;
   color: var(--fg2-status-warning-fg);
+}
+
+/* Keeps the 44px areas of the two buttons apart. */
+html[data-device]:not([data-device='desktop']) .tfr-buttons {
+  gap: 16px;
 }
 
 html[data-device]:not([data-device='desktop']) .tfr-approval {

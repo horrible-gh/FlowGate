@@ -64,7 +64,7 @@ export default {
   attachment_request: {
     line: { waiting: '添付の承認待ち · {n}件', running: '添付を処理中', done: 'ファイル {n}件添付' },
     tag: { rejected: '却下 {n}', skipped: 'スキップ {n}', expired: '保管期限切れ {n}', failed: '失敗 {n}' },
-    list: { title: '添付承認の一覧 · {n}件', open: '添付承認の一覧を開く', open_one: '{name} の詳細を開く' },
+    list: { title: '添付承認の一覧 · {n}件', open: '添付承認の一覧を開く', open_one: '{name} の詳細を開く', download_one: '{name} をダウンロード' },
     note: 'AIメモ: {note}',
     same_name: '同じ名前あり',
     target: '対象: {title}',
@@ -186,7 +186,7 @@ export default {
       done: '証跡 {n}件削除',
     },
     tag: { rejected: '拒否 {n}', skipped: 'スキップ {n}', expired: '保管期間切れ {n}', failed: '失敗 {n}' },
-    list: { title: '証跡削除の一覧 · {n}件', open: '証跡削除の一覧を開く', open_one: '{name} の詳細を開く' },
+    list: { title: '証跡削除の一覧 · {n}件', open: '証跡削除の一覧を開く', open_one: '{name} の詳細を開く', download_one: '{name} をダウンロード' },
     card: 'カード: {name}',
     case: 'ケース: {id}',
     case_attempt: 'ケース: {id} · {n}回目',
@@ -211,7 +211,6 @@ export default {
     },
     actions: {
       preview: 'プレビュー',
-      download: 'ダウンロード',
       reject: '拒否',
       delete: '削除',
       cancel: 'キャンセル',
