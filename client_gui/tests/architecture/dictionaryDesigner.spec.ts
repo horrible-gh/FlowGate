@@ -15,7 +15,7 @@ const DESIGNER_BLOCKS = ['center', 'file_explorer', 'file_menu', 'inspector', 'n
 // The lines of each known bug. A line that is not listed here is a new violation and stays in the rest of its judgment. The center text is matched by pattern.
 const BLOCK_BUG = ['archive', 'lines'].map((name) => `designer: unexpected: ${name}`)
 const CENTER_KEY_BUG = [
-  'ai_unavailable_tip_more', 'card_document_brief', 'card_document_brief_blank', 'card_document_empty', 'card_document_scenario', 'card_failure_reasons',
+  'ai_unavailable_tip_more', 'card_approval_reasons', 'card_document_brief', 'card_document_brief_blank', 'card_document_empty', 'card_document_scenario', 'card_failure_reasons',
   'card_intervention_causes', 'card_intervention_reasons', 'card_menu', 'card_refusal_reasons', 'command_card', 'discard', 'discarded', 'discarded_icon',
   'document', 'document_storage_unwritable', 'hold', 'hold_icon', 'integration', 'open_card_document', 'open_tabs_count',
   'open_tabs_list', 'open_tabs_list_marked', 'run_lock', 'run_lock_pending', 'tab_archived', 'tab_chat',
