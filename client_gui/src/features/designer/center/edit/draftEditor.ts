@@ -27,10 +27,10 @@ import { applyCommand, applyCommandsWithUndo, reviveCommands, type EditCommand }
 
 /**
  * the placement rules' refusals of a save (a card attached after a card whose next card started, an arrow
- * feeding a plain card from two lines). Sending the same draft again is refused the same way, so the editor keeps the edit
+ * feeding a plain card from two lines, a new arrow at a discarded card). Sending the same draft again is refused the same way, so the editor keeps the edit
  * on screen without retrying it; the next edit (an undo included) is saved as usual. The Canvas tells the server's words.
  */
-export const PLACEMENT_REFUSALS: ReadonlySet<string> = new Set(['graph_anchor_closed', 'graph_join_card_required'])
+export const PLACEMENT_REFUSALS: ReadonlySet<string> = new Set(['graph_anchor_closed', 'graph_join_card_required', 'graph_discarded_card_link'])
 
 export const DRAFT_SAVE_DELAY_MS = 400
 const UNDO_LIMIT = 100
@@ -48,6 +48,8 @@ export interface DraftEditorOptions {
   onKeys(keyMap: Readonly<Record<string, string>>): void
   /** a save was stored (after `onKeys`); its answer carries the card lines. */
   onSaved?(result: FlowDraftSaveResult): void
+  /** Whether the card is discarded now: a removed one stays discarded when an undo brings it back under a new key. */
+  discarded?(key: string): boolean
   /** Status / model / undo availability changed. */
   onChange(): void
   /** puts the cards of a stepped move entry there; whether any card went. */
@@ -232,10 +234,18 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
     send()
   }
 
+  /** A card an entry adds back remembers the stored key it is discarded under now, or that it is not discarded. */
+  function keepDiscard(command: EditCommand): EditCommand {
+    if (command.type !== 'add_node' || !options.discarded) return command
+    const { discardedFrom, ...node } = command.node
+    if (!options.discarded(node.key)) return { ...command, node }
+    return { ...command, node: { ...node, discardedFrom: (node.isNew && discardedFrom) || node.key } }
+  }
+
   /** `made: 'new'` an edit of the user (redo is dropped), 'undo' / 'redo' a step through the history. */
   function edit(next: DraftModel, made: 'new' | 'undo' | 'redo', entry: EditCommand[] | null = null) {
     current = next
-    const item = entry ? editEntry(entry) : null
+    const item = entry ? editEntry(entry.map(keepDiscard)) : null
     if (made === 'new') history.push(item)
     else if (item) history.keep(made === 'undo' ? 'redo' : 'undo', item)
     editSeq += 1

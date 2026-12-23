@@ -44,15 +44,17 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai") -> dict
     from flowgate.infra.db.connection import now_iso
     from flowgate.workspace.document.repository import documents
     from testkit.seed.flow_card_review import judged_by_node
+    from testkit.seed.providers import register_provider
 
-    rounds, reworker = (3, "prov_rework") if author == "ai" else (1, None)
+    reviewer = register_provider(name="Review AI")["id"]
+    rounds, reworker = (3, register_provider(name="Rework AI")["id"]) if author == "ai" else (1, None)
     documents.update(doc_id, {"doc_review_status": "pending_review"})
     judged_by_node(run, STAGE, doc_id)
     ref, stamp = (run["attempt_id"], STAGE, 1), now_iso()
     with_flow_guard(flow["group_id"], lambda: assignment_store.insert_if_absent({
         "attempt_id": run["attempt_id"], "stage": STAGE, "seq": 1, "run_id": run["run_id"],
         "group_id": flow["group_id"], "node_key": run["node_key"], "role": "review", "actor": "ai",
-        "provider_id": "prov_review", "provider_name": "Review AI", "source": "account_default",
+        "provider_id": reviewer, "provider_name": "Review AI", "source": "account_default",
         "review_rounds": rounds, "rework_provider_id": reworker, "author": author, "basis_doc_id": doc_id,
         "basis_revision_no": int(documents.get_by_id(doc_id)["revision_no"] or 0), "basis_rejection_count": 0,
         "decided_at": STAMP, "stage_state": "active"}))
@@ -62,9 +64,9 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai") -> dict
     token = ledger.acquire(exec_id, AI_RUN)
     loops.insert({
         "run_id": AI_RUN, "group_id": flow["group_id"], "doc_ref": doc_id, "review_count": rounds,
-        "reviewer_provider_id": "prov_review", "review_criteria": "document_type_default",
-        "rework_provider_id": reworker or "prov_review", "rework_timeout_sec": 1800, "failure_restart_max_attempts": 2,
-        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": 0,
+        "reviewer_provider_id": reviewer, "review_criteria": "document_type_default",
+        "rework_provider_id": reworker or reviewer, "rework_timeout_sec": 1800, "failure_restart_max_attempts": 2,
+        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": False,
         "started_at": stamp, "deadline_at": "2099-01-01T00:00:00+00:00", "current_stage": "review"})
     ai_invoke_runs.upsert({
         "run_id": AI_RUN, "group_id": flow["group_id"], "project_id": flow["project_id"], "doc_ref": doc_id,

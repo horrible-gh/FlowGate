@@ -51,10 +51,13 @@ def is_gate(node: Optional[dict]) -> bool:
 
 def plan(nodes: Iterable[dict], edges: Iterable[dict], protected: Iterable[str] = (),
          after: Optional[str] = None, want_gate: bool = True, root_type: Optional[str] = None,
-         root_keys: Iterable[str] = ()) -> Plan:
+         root_keys: Iterable[str] = (), discarded: Iterable[str] = ()) -> Plan:
+    """``discarded``: cards that take no new arrow. No chain is put after or before one on the server's own choice: a
+    card followed only by discarded cards is a tail."""
     by_key = {n["node_key"]: n for n in nodes}
     edges = list(edges)
-    protected = set(protected)
+    discarded = set(discarded) & set(by_key)
+    protected = set(protected) | discarded      # a discarded confirm card is never inserted before
     if not by_key:
         if root_type is None:
             raise PlacementError("chat_cards_flow_empty", {})
@@ -79,13 +82,27 @@ def plan(nodes: Iterable[dict], edges: Iterable[dict], protected: Iterable[str] 
             return Plan(after, edge["target"], edge["edge_id"], False)
         return Plan(after, None, None, want_gate)
     candidates = [e for e in edges
-                  if e["source"] in by_key and not is_gate(by_key[e["source"]]) and insertion(e["source"]) is e]
+                  if e["source"] in by_key and e["source"] not in discarded and not is_gate(by_key[e["source"]])
+                  and insertion(e["source"]) is e]
     if len(candidates) == 1:
         e = candidates[0]
         return Plan(e["source"], e["target"], e["edge_id"], False)
     if candidates:
         raise PlacementError("chat_cards_anchor_ambiguous", {"candidates": sorted({e["source"] for e in candidates})})
-    tails = sorted(k for k in by_key if not outs.get(k))
+
+    def goes_on(key: str) -> bool:
+        """A card that is not discarded follows ``key``, directly or past discarded cards."""
+        seen, stack = {key}, [key]
+        while stack:
+            for e in outs.get(stack.pop(), []):
+                if e["target"] not in discarded:
+                    return True
+                if e["target"] not in seen:
+                    seen.add(e["target"])
+                    stack.append(e["target"])
+        return False
+
+    tails = sorted(k for k in by_key if k not in discarded and not goes_on(k))
     if len(tails) == 1:
         return Plan(tails[0], None, None, want_gate)
     raise PlacementError("chat_cards_anchor_ambiguous", {"candidates": tails})

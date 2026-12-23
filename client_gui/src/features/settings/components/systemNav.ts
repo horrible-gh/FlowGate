@@ -4,7 +4,7 @@ import { useSettingsMenu } from '../settingsMenu'
 import type { SubnavItem } from './SettingsSubnav.vue'
 import { useSystemStartup } from './systemStartup'
 
-/** System sub-navigation: Server › General · Connection · Security keys · Log · Diagnostics · Voice input and
+/** System sub-navigation: Server › General · Connection · Security keys · Log · Diagnostics · Voice input · Tool installation and
  *  AI · Command execution › AI work · Command execution · Environment variables · PATH · System agents, each listed once its screen
  *  is registered (../settingsMenu) and headed by its group. The menu is split by what a setting is
  *  about, never by whether it needs a restart: a screen's start-time values waiting for a restart are

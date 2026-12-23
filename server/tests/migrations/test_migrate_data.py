@@ -9,7 +9,8 @@ import sqlalchemy as sa
 
 from db_migration.engine import create_migration_engine
 from db_migration.legacy import BASELINE, examine
-from db_migration.runner import apply_revisions
+from db_migration.revisions import read_revisions
+from db_migration.runner import apply_revisions, run_revisions
 from db_migration.target import Target
 from testkit import db as testdb
 from testkit.seed import migrations as migration_seed
@@ -140,7 +141,7 @@ def test_rows_arrive_in_an_empty_database_and_its_own_version_stays(source, empt
     tables = set(source.schema()["tables"]) - NOT_COPIED
     assert tables == set(empty.schema()["tables"]) - NOT_COPIED
     assert {table for table in tables if rows_of(source, table) != rows_of(empty, table)} == set()
-    assert names_in(empty, "alembic_version", "version_num") == [BASELINE]
+    assert names_in(empty, "alembic_version", "version_num") == list(read_revisions().heads)
     assert empty.query("SELECT agent_id, enabled FROM agents ORDER BY agent_id") == [
         {"agent_id": "agent_off", "enabled": False}, {"agent_id": "agent_on", "enabled": True}]
 
@@ -279,13 +280,15 @@ def test_database_of_another_program_is_left_alone(empty, move, capsys):
     assert set(empty.schema()["tables"]) == {"unrelated"}
 
 
-def test_target_of_the_previous_method_gets_a_version_and_the_rows(source, installed, move):
-    installed.execute("DROP TABLE alembic_version")
+def test_target_of_the_previous_method_gets_a_version_and_the_rows(source, empty, move):
+    run_revisions(create_migration_engine(target_of(empty)), BASELINE)
+    empty.add_project("p_there")
+    empty.execute("DROP TABLE alembic_version")
 
-    move(installed)
+    move(empty)
 
-    assert names_in(installed, "alembic_version", "version_num") == [BASELINE]
-    assert rows_of(installed, "projects") == rows_of(source, "projects")
+    assert names_in(empty, "alembic_version", "version_num") == list(read_revisions().heads)
+    assert rows_of(empty, "projects") == rows_of(source, "projects")
 
 
 def test_dry_run_counts_the_rows_without_a_connection(source, capsys):

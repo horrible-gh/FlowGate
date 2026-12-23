@@ -9,7 +9,10 @@ import pytest
 import sqlalchemy as sa
 
 from db_migration.engine import create_migration_engine
-from db_migration.legacy import BASELINE, BRIDGE_VERSION
+from db_migration.legacy import BRIDGE_VERSION, examine, hand_over
+from db_migration.revisions import read_revisions
+from db_migration.runner import apply_revisions
+from db_migration.state import State
 from flowgate.flow.card.settings import fields, run_defaults
 from flowgate.infra.db.backfills.card_run_time_backfill import run_card_run_time_backfill
 from flowgate.infra.db.backfills.register_context_failure_backfill import run_register_context_failure_backfill
@@ -115,7 +118,19 @@ def repaired_rows(database) -> dict:
     return {name: database.scratch.query(sql) for name, sql in REPAIRED.items()}
 
 
-def test_complete_database_is_taken_over_by_a_start_and_a_restart_applies_nothing(old, start):
+def changes_of_the_revisions(database) -> tuple:
+    """What the handover and every revision after it change, without a server."""
+    database.remember()
+    hand_over(examine(database.target).judgement)
+    behind = examine(database.target).judgement
+    if behind.state is State.BEHIND:
+        apply_revisions(behind)
+    return database.changes()
+
+
+def test_one_start_takes_a_complete_database_to_the_newest_version_and_a_restart_applies_nothing(
+        original, copy_of, old, start):
+    differences, allowed = changes_of_the_revisions(copy_of(original))
     old.remember()
 
     first = start()
@@ -124,8 +139,9 @@ def test_complete_database_is_taken_over_by_a_start_and_a_restart_applies_nothin
 
     for finished in (first, second, ready):
         assert_started(finished)
-    assert changes == (("table totp_auth: only in the database",), ("alembic_version",))
-    assert versions == [BASELINE]
+    assert sorted(changes[0]) == sorted([*differences, "table totp_auth: only in the database"])
+    assert changes[1] == allowed == ("alembic_version",)
+    assert versions == list(read_revisions().heads)
     assert "previous method, every file applied" in first.stdout and "previous method" not in second.stdout
     assert (old.changes(), old.versions(), old.files()) == (changes, versions, files)
 

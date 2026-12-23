@@ -1,8 +1,10 @@
-"""TerminalManager: limits, one-time tickets and the pending -> attached -> running -> ended life of a session."""
+"""TerminalManager: limits, one-time tickets, and starting and ending a shell in the holder."""
 import pytest
 
 from flowgate.workspace.terminal import pty as terminal_pty
-from flowgate.workspace.terminal.sessions import TerminalError
+from flowgate.workspace.terminal.holder_client import HolderError
+from flowgate.workspace.terminal.sessions import ShellEnded, TerminalError
+from testkit import wait
 
 STARTED, ENDED = "terminal_session_started", "terminal_session_ended"
 
@@ -14,14 +16,12 @@ def refusal(excinfo):
 # -- creating a session ------------------------------------------------------------------------
 
 
-def test_create_makes_a_pending_session_with_a_ticket_and_no_shell(terminal, actor, flow, base_checkout):
+def test_create_gives_a_ticket_and_starts_no_shell(terminal, actor, flow, base_checkout):
     created = terminal.manager.create(actor, flow["group_id"], 120, 40)
 
-    session = terminal.manager.get(created["session_id"])
-    assert (session.state, session.pty, session.cwd) == ("pending", None, str(base_checkout))
-    assert (session.cols, session.rows, session.flow_id) == (120, 40, flow["group_id"])
     assert created["ticket"] and created["ticket_expires_in"] == 30 and created["cwd"] == str(base_checkout)
-    assert terminal.ptys == [] and terminal.records == []
+    assert created["resumed"] is False
+    assert terminal.ptys == [] and terminal.records == [] and terminal.open_count(actor) == 1
 
 
 @pytest.mark.parametrize("asked, kept", [
@@ -30,19 +30,17 @@ def test_create_makes_a_pending_session_with_a_ticket_and_no_shell(terminal, act
     (("wide", None), (80, 24)),
 ])
 def test_create_keeps_the_dimensions_inside_the_allowed_range(terminal, actor, flow, base_checkout, asked, kept):
-    created = terminal.manager.create(actor, flow["group_id"], *asked)
+    terminal.start(actor, flow["group_id"], *asked)
 
-    session = terminal.manager.get(created["session_id"])
-    assert (session.cols, session.rows) == kept
+    assert terminal.ptys[0].size == kept
 
 
 @pytest.mark.parametrize("user", [{"user_id": "u1", "is_admin": False}, {"user_id": "", "is_admin": True}, {}])
-def test_create_needs_an_administrator_with_an_identity(terminal, flow, base_checkout, user):
+def test_create_needs_an_administrator_with_an_identity(terminal, actor, flow, base_checkout, user):
     with pytest.raises(TerminalError) as refused:
         terminal.manager.create(user, flow["group_id"], 80, 24)
 
     assert refusal(refused) == (403, "terminal_not_admin")
-    assert terminal.manager.open_count() == 0
 
 
 def test_create_without_a_flow_id_is_invalid(terminal, actor):
@@ -65,22 +63,25 @@ def test_create_for_a_flow_without_a_working_folder_is_a_conflict(terminal, acto
         terminal.manager.create(actor, flow["group_id"], 80, 24)
 
     assert refusal(refused) == (409, "terminal_cwd_unavailable")
-    assert terminal.manager.open_count() == 0
+    assert terminal.open_count(actor) == 0
 
 
-def test_create_refuses_a_second_session_for_the_flow_and_names_the_first(terminal, actor, flow, base_checkout):
+def test_second_request_before_the_shell_starts_shares_its_place(terminal, actor, flow, base_checkout):
     first = terminal.manager.create(actor, flow["group_id"], 80, 24)
 
-    with pytest.raises(TerminalError) as refused:
-        terminal.manager.create(actor, flow["group_id"], 80, 24)
+    second = terminal.manager.create(actor, flow["group_id"], 80, 24)
 
-    assert refusal(refused) == (409, "terminal_flow_session_exists")
-    assert refused.value.body()["session_id"] == first["session_id"]
+    assert second["session_id"] == first["session_id"] and second["ticket"] != first["ticket"]
+    assert second["resumed"] is False and terminal.open_count(actor) == 1
+    for created in (first, second):
+        assert terminal.manager.connect(terminal.manager.redeem(created["ticket"]))
+    assert len(terminal.ptys) == 1
 
 
 def test_create_refuses_a_fourth_session_of_one_person_but_not_of_another(terminal, actor, second_admin, flow,
                                                                           new_flow, base_checkout):
-    for _ in range(3):
+    terminal.start(actor, new_flow()["group_id"])
+    for _ in range(2):
         terminal.manager.create(actor, new_flow()["group_id"], 80, 24)
 
     with pytest.raises(TerminalError) as refused:
@@ -92,12 +93,12 @@ def test_create_refuses_a_fourth_session_of_one_person_but_not_of_another(termin
 
 
 def test_an_ended_session_frees_its_slot(terminal, actor, flow, base_checkout):
-    first = terminal.manager.create(actor, flow["group_id"], 80, 24)
-    terminal.manager.end(terminal.manager.get(first["session_id"]), "closed")
+    first, _ = terminal.start(actor, flow["group_id"])
+    terminal.manager.close(actor, first["session_id"])
 
     second = terminal.manager.create(actor, flow["group_id"], 80, 24)
 
-    assert second["session_id"] != first["session_id"]
+    assert second["session_id"] != first["session_id"] and second["resumed"] is False
 
 
 def test_error_body_repeats_the_details_at_the_top_level():
@@ -111,14 +112,13 @@ def test_error_body_repeats_the_details_at_the_top_level():
 # -- tickets -----------------------------------------------------------------------------------
 
 
-def test_redeeming_a_ticket_attaches_the_session_once(terminal, actor, flow, base_checkout):
+def test_ticket_is_redeemed_once(terminal, actor, flow, base_checkout):
     created = terminal.manager.create(actor, flow["group_id"], 80, 24)
 
-    session = terminal.manager.redeem(created["ticket"])
+    conn = terminal.manager.redeem(created["ticket"])
 
-    assert session.state == "attached" and session.session_id == created["session_id"]
+    assert conn.session_id == created["session_id"]
     assert terminal.manager.redeem(created["ticket"]) is None
-    assert terminal.manager.get(created["session_id"]).state == "attached"
 
 
 @pytest.mark.parametrize("ticket", ["", "made-up"])
@@ -131,112 +131,141 @@ def test_ticket_is_valid_for_thirty_seconds(terminal, actor, flow, base_checkout
     created = terminal.manager.create(actor, flow["group_id"], 80, 24)
     terminal.clock.advance(waited)
 
-    session = terminal.manager.redeem(created["ticket"])
+    conn = terminal.manager.redeem(created["ticket"])
 
-    assert (session is not None) is opens
-    assert (terminal.manager.get(created["session_id"]) is not None) is opens
-
-
-def test_expired_ticket_frees_the_slot_of_its_flow(terminal, actor, flow, base_checkout):
-    created = terminal.manager.create(actor, flow["group_id"], 80, 24)
-    terminal.clock.advance(31)
-
-    terminal.manager.reap_expired()
-
-    assert terminal.manager.get(created["session_id"]) is None
-    assert terminal.manager.create(actor, flow["group_id"], 80, 24)["session_id"]
+    assert (conn is not None) is opens
+    assert terminal.open_count(actor) == (1 if opens else 0)
 
 
-def test_reaping_leaves_sessions_that_were_attached_in_time(terminal, actor, flow, new_flow, base_checkout):
+def test_expired_tickets_free_only_the_places_of_shells_that_did_not_start(terminal, actor, flow, new_flow,
+                                                                           base_checkout):
     unused = terminal.manager.create(actor, flow["group_id"], 80, 24)
-    _, attached = terminal.attach(actor, new_flow()["group_id"])
+    started, _ = terminal.start(actor, new_flow()["group_id"])
     terminal.clock.advance(31)
 
     terminal.manager.reap_expired()
 
-    assert terminal.manager.get(unused["session_id"]) is None
-    assert terminal.manager.get(attached.session_id) is attached and attached.state == "attached"
+    assert [shell["session_id"] for shell in terminal.holder.shells()] == [started["session_id"]]
+    assert terminal.open_count(actor) == 1
+    assert terminal.manager.create(actor, flow["group_id"], 80, 24)["session_id"] != unused["session_id"]
+
+
+def test_slow_start_outlives_the_thirty_seconds_of_its_ticket(terminal, actor, flow, base_checkout):
+    created = terminal.manager.create(actor, flow["group_id"], 80, 24)
+    conn = terminal.manager.redeem(created["ticket"])
+
+    def another_request_a_minute_later():
+        terminal.clock.advance(60)
+        assert terminal.open_count(actor) == 1
+
+    terminal.before_open = another_request_a_minute_later
+
+    assert terminal.manager.connect(conn)
+    assert not terminal.ptys[0].terminated.is_set() and terminal.open_count(actor) == 1
+
+
+@pytest.mark.parametrize("waited, kept", [(30, 1), (31, 0)])
+def test_place_of_a_start_that_failed_is_kept_for_thirty_seconds(terminal, actor, flow, base_checkout, waited, kept):
+    conn = terminal.manager.redeem(terminal.manager.create(actor, flow["group_id"], 80, 24)["ticket"])
+    terminal.clock.advance(60)
+    terminal.holder.down = True
+    with pytest.raises(HolderError):
+        terminal.manager.connect(conn)
+    terminal.manager.release(conn)
+
+    terminal.clock.advance(waited)
+
+    assert terminal.open_count(actor) == kept
 
 
 # -- starting and ending the shell -------------------------------------------------------------
 
 
-def test_spawn_starts_the_shell_in_the_folder_and_records_the_start(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"], 132, 43)
+def test_connect_starts_the_shell_in_the_folder_and_records_the_start(terminal, actor, flow, base_checkout):
+    created, conn = terminal.start(actor, flow["group_id"], 132, 43)
 
     pty = terminal.ptys[0]
-    assert session.state == "running" and session.pty is pty and session.started_at
+    assert conn.attachment.read() == {"type": "replay", "data": ""}
     assert (pty.argv, pty.cwd, pty.size) == (["fake-shell"], str(base_checkout), (132, 43))
     assert "PATH" in pty.env and "SECRET_KEY" not in pty.env
-    assert terminal.records == [(STARTED, session.session_id, None)]
+    assert terminal.records == [(STARTED, created["session_id"], None)]
 
 
 def test_a_session_closed_while_its_shell_starts_does_not_leak_the_shell(terminal, actor, flow, base_checkout):
-    _, session = terminal.attach(actor, flow["group_id"])
-    terminal.before_open = lambda: terminal.manager.end(session, "closed")
+    created = terminal.manager.create(actor, flow["group_id"], 80, 24)
+    conn = terminal.manager.redeem(created["ticket"])
+    terminal.before_open = lambda: terminal.manager.close(actor, created["session_id"])
 
-    terminal.manager.spawn(session)
+    with pytest.raises(ShellEnded) as ended:
+        terminal.manager.connect(conn)
 
-    assert session.state == "ended" and session.pty is None
-    assert terminal.ptys[0].terminated.is_set()
-    assert terminal.records == []
-
-
-def test_end_kills_the_shell_records_it_and_frees_the_slot(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
-    terminal.ptys[0].code = 3
-
-    assert terminal.manager.end(session, "closed") is True
-
-    assert terminal.ptys[0].terminated.is_set()
-    assert (session.state, session.end_reason, session.exit_code) == ("ended", "closed", 3)
-    assert terminal.records[-1] == (ENDED, session.session_id, "closed")
-    assert terminal.manager.get(session.session_id) is None and terminal.manager.open_count() == 0
+    assert ended.value.reason == "closed"
+    assert terminal.ptys[0].terminated.is_set() and terminal.holder.shells() == []
+    assert terminal.records == [(STARTED, created["session_id"], None), (ENDED, created["session_id"], "closed")]
 
 
-def test_end_prefers_the_exit_code_it_is_given(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
-    terminal.ptys[0].code = 3
+def test_place_is_kept_for_the_next_try_when_the_holder_does_not_answer(terminal, actor, flow, base_checkout):
+    created = terminal.manager.create(actor, flow["group_id"], 80, 24)
+    conn = terminal.manager.redeem(created["ticket"])
+    terminal.holder.down = True
+    with pytest.raises(HolderError):
+        terminal.manager.connect(conn)
+    terminal.manager.release(conn)
+    terminal.holder.down = False
 
-    terminal.manager.end(session, "shell_exit", 7)
+    again, _ = terminal.start(actor, flow["group_id"], session_id=created["session_id"])
 
-    assert session.exit_code == 7
-
-
-def test_ending_twice_records_once(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
-    terminal.manager.end(session, "closed")
-
-    assert terminal.manager.end(session, "idle_timeout") is False
-
-    assert session.end_reason == "closed"
-    assert [record[0] for record in terminal.records] == [STARTED, ENDED]
+    assert again["session_id"] == created["session_id"] and len(terminal.ptys) == 1
 
 
-def test_ending_a_session_that_never_started_records_nothing(terminal, actor, flow, base_checkout):
-    _, session = terminal.attach(actor, flow["group_id"])
+@pytest.fixture
+def unanswered(terminal, actor, flow, base_checkout):
+    """The session id of a shell that started although the server never got the answer."""
+    created = terminal.manager.create(actor, flow["group_id"], 80, 24)
+    conn = terminal.manager.redeem(created["ticket"])
+    terminal.holder.lose_open_answer = True
+    with pytest.raises(HolderError):
+        terminal.manager.connect(conn)
+    terminal.manager.release(conn)
+    return created["session_id"]
 
-    assert terminal.manager.end(session, "closed") is True
 
-    assert session.state == "ended" and session.pty is None
-    assert terminal.records == [] and terminal.manager.open_count() == 0
+def test_shell_that_started_although_the_answer_was_lost_is_used_and_recorded_once(terminal, actor, flow, unanswered):
+    assert terminal.stored_events(flow["project_id"]) == []
+
+    again, _ = terminal.start(actor, flow["group_id"], session_id=unanswered)
+    terminal.restart_server()
+
+    assert again["resumed"] is True and len(terminal.ptys) == 1 and terminal.open_count(actor) == 1
+    stored = terminal.stored_events(flow["project_id"])
+    assert [(row["event_type"], row["metadata"]["session_id"]) for row in stored] == [(STARTED, unanswered)]
 
 
-def test_end_completes_when_the_shell_cannot_be_terminated(terminal, actor, flow, base_checkout):
-    terminal.terminate_error = RuntimeError("stuck process")
-    _, session = terminal.start(actor, flow["group_id"])
+def test_shell_that_ended_before_its_start_was_known_gets_both_records(terminal, actor, flow, unanswered):
+    terminal.holder.end(unanswered, "shell_exit")
 
-    assert terminal.manager.end(session, "error") is True
+    fresh = terminal.manager.create(actor, flow["group_id"], 80, 24)
 
-    assert session.state == "ended" and terminal.records[-1] == (ENDED, session.session_id, "error")
+    assert fresh["session_id"] != unanswered and terminal.open_count(actor) == 1
+    assert terminal.records == [(STARTED, unanswered, None), (ENDED, unanswered, "shell_exit")]
 
 
 def test_owner_closes_a_running_session(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
+    created, _ = terminal.start(actor, flow["group_id"])
 
-    terminal.manager.close(actor, session.session_id)
+    terminal.manager.close(actor, created["session_id"])
 
-    assert (session.state, session.end_reason) == ("ended", "closed")
+    assert terminal.ptys[0].terminated.is_set() and terminal.open_count(actor) == 0
+    assert terminal.records[-1] == (ENDED, created["session_id"], "closed")
+
+
+def test_closing_a_session_that_never_started_records_nothing(terminal, actor, flow, base_checkout):
+    created = terminal.manager.create(actor, flow["group_id"], 80, 24)
+
+    terminal.manager.close(actor, created["session_id"])
+
+    assert terminal.manager.redeem(created["ticket"]) is None
+    assert terminal.records == [] and terminal.open_count(actor) == 0
 
 
 @pytest.mark.parametrize("who, status, code", [
@@ -244,54 +273,46 @@ def test_owner_closes_a_running_session(terminal, actor, flow, base_checkout):
     ({"user_id": "second-admin", "is_admin": True}, 404, "terminal_session_not_found"),
 ])
 def test_only_the_owner_administrator_can_close_a_session(terminal, actor, flow, base_checkout, who, status, code):
-    _, session = terminal.start(actor, flow["group_id"])
+    created, _ = terminal.start(actor, flow["group_id"])
 
     with pytest.raises(TerminalError) as refused:
-        terminal.manager.close(who, session.session_id)
+        terminal.manager.close(who, created["session_id"])
 
     assert refusal(refused) == (status, code)
-    assert session.state == "running"
+    assert not terminal.ptys[0].terminated.is_set()
 
 
 def test_closing_an_ended_or_unknown_session_is_not_found(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
-    terminal.manager.end(session, "closed")
+    created, _ = terminal.start(actor, flow["group_id"])
+    terminal.manager.close(actor, created["session_id"])
 
-    for session_id in (session.session_id, "ts_unknown"):
+    for session_id in (created["session_id"], "ts_unknown"):
         with pytest.raises(TerminalError) as refused:
             terminal.manager.close(actor, session_id)
         assert refusal(refused) == (404, "terminal_session_not_found")
+    assert [record[0] for record in terminal.records] == [STARTED, ENDED]
 
 
-def test_idle_time_counts_from_the_last_touch(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
-
-    terminal.clock.advance(100)
-    waited = terminal.manager.idle_for(session)
-    terminal.manager.touch(session)
-
-    assert waited == 100 and terminal.manager.idle_for(session) == 0
-
-
-def test_shutdown_ends_every_session(terminal, actor, flow, new_flow, base_checkout):
-    _, first = terminal.start(actor, flow["group_id"])
-    _, second = terminal.start(actor, new_flow()["group_id"])
-    terminal.attach({"user_id": "second-admin", "is_admin": True}, flow["group_id"])
-    assert terminal.manager.open_count() == 3
+def test_shutdown_lets_go_of_every_shell_and_ends_none(terminal, actor, second_admin, flow, new_flow, base_checkout):
+    terminal.start(actor, flow["group_id"])
+    terminal.start(actor, new_flow()["group_id"])
+    terminal.start(second_admin, flow["group_id"])
 
     terminal.manager.shutdown()
 
-    assert terminal.manager.open_count() == 0
-    assert all(pty.terminated.is_set() for pty in terminal.ptys)
-    assert [record[2] for record in terminal.records if record[0] == ENDED] == ["closed", "closed"]
+    assert [shell["attached"] for shell in terminal.holder.shells()] == [False] * 3
+    assert not any(pty.terminated.is_set() for pty in terminal.ptys)
+    assert [record[0] for record in terminal.records] == [STARTED] * 3
 
 
 # -- the start/end record and the shell environment --------------------------------------------
 
 
 def test_start_and_end_records_reach_the_event_log_without_keystrokes(terminal, actor, flow, base_checkout):
-    _, session = terminal.start(actor, flow["group_id"])
-    terminal.manager.end(session, "shell_exit", 0)
+    terminal.start(actor, flow["group_id"])
+    terminal.ptys[0].exit(0)
+    wait.until(lambda: not terminal.holder.live)
+    terminal.manager.record_ends()
 
     started, ended = terminal.stored_events(flow["project_id"])
 

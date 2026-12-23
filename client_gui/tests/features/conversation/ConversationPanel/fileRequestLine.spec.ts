@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationActivity } from '@/features/conversation/types'
+import { downloadCapture } from '@testkit/browser/downloadCapture'
 import { apiFake } from '@testkit/network/apiFake'
 import { networkError, serverError } from '@testkit/network/httpErrors'
 import { callsOf, type MountedPanel } from '@testkit/seed/features/conversation/panelMount'
@@ -34,6 +35,43 @@ describe('the line of the file requests of one AI run', () => {
     expect(texts(panel, 'tl-file-requests-name')).toEqual(['file-1.md', 'shot-1.png'])
     expect(texts(panel, 'fr-reject')).toEqual(['반려', '거절'])
     expect(texts(panel, 'fr-accept')).toEqual(['승인', '삭제'])
+  })
+
+  it('downloads the file of a single request while it waits and once it is attached', async () => {
+    fakeClock()
+    const { downloads } = downloadCapture()
+    apiFake.on('GET /api/v1/attachment-requests/:id/content', apiFake.ok('bytes'))
+    apiFake.on('GET /api/v1/documents/:id/attachments/:name', apiFake.ok('bytes'))
+    const panel = await mountRequests([uploads([upload(1)])])
+    expect(panel.find('tl-file-requests-download').attributes()).toMatchObject({ 'aria-label': 'file-1.md 다운로드', title: 'file-1.md 다운로드' })
+    await press(panel.find('tl-file-requests-download'))
+    await serverHas(panel, uploads([upload(1, { status: 'approved', final_doc_id: 'doc-1', final_filename: 'file-1 (2).md' })]))
+    await press(panel.find('tl-file-requests-download'))
+    expect(downloads.map(({ filename }) => filename)).toEqual(['file-1.md', 'file-1 (2).md'])
+  })
+
+  it('offers no download for several requests, nor for a file that is gone', async () => {
+    const panel = await mountRequests([evidences([evidence(1, { status: 'deleted' })]), uploads(times(2, upload))])
+    expect(panel.findAll('tl-file-requests-open')).toHaveLength(2)
+    expect(panel.findAll('tl-file-requests-download')).toHaveLength(0)
+  })
+
+  it('fetches a file once at a time and says when it could not, until the next try', async () => {
+    fakeClock()
+    const { downloads } = downloadCapture()
+    const held = apiFake.hold()
+    const contents = apiFake.on('GET /api/v1/evidence-delete-requests/:id/content', held.reply, apiFake.ok('bytes'))
+    const panel = await mountRequests([evidences([evidence(1)])])
+    await press(panel.find('tl-file-requests-download'))
+    expect(isLocked(panel.find('tl-file-requests-download'))).toBe(true)
+    expect(isLocked(panel.find('fr-accept'))).toBe(false)
+    held.release(serverError())
+    await settle(2)
+    expect(texts(panel, 'tl-file-requests-message')).toEqual(['서버에서 처리하지 못했습니다.'])
+    await press(panel.find('tl-file-requests-download'))
+    expect(texts(panel, 'tl-file-requests-message')).toEqual([])
+    expect(contents.requests).toHaveLength(2)
+    expect(downloads.map(({ filename }) => filename)).toEqual(['shot-1.png'])
   })
 
   it('leaves notes that differ to the list', async () => {

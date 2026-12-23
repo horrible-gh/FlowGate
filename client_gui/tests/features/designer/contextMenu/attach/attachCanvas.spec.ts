@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import {
-  card, connector, graphOf, invariants, line, mountHarness, pane,
+  card, connector, draftGraph, graphOf, invariants, line, mountHarness, pane,
 } from '@testkit/seed/features/designer/contextMenu/attach/attachHarness'
 import {
   closeWithEscape, disabledKeys, hover, item, itemTexts, menuEl, press, rightClick, states,
@@ -92,6 +92,32 @@ describe('Designer context menu: Canvas', () => {
     expect(graphOf(center).edges.map((edge) => edge.id)).toEqual(['ge_ab'])
     expect(center.undoEdit('f1')).toBe(true)
     expect(graphOf(center).nodes.map((node) => node.title).sort()).toEqual(['A', 'B', 'C', 'L'])
+  })
+
+  it('a discarded card: delete joins its neighbours; with several cards on both sides it is disabled with the reason under it', async () => {
+    const { w, center, source } = await mountHarness()
+    const show = async (extra: Array<[string, string]>) => {
+      const base = draftGraph('f1')
+      const nodes = base.nodes.map((node) => ({ ...node, structureEditable: true }))
+      const added = extra.map(([from, to]) => ({ id: `${from}>${to}`, source: from, target: to, edgeClass: 'execution', editable: true }))
+      source.loadGraph = async () => ({ ...base, ownership: 'graph', discards: { gn_b: true }, nodes: [...nodes, { ...nodes[2], id: 'gn_d', y: 220 }],
+        edges: [...base.edges, ...added] }) as typeof base
+      center.refreshFlow('f1')
+      await settle(4)
+      rightClick(card(w, 'gn_b'))
+      await settle(2)
+    }
+    source.discardCard = async () => true
+    await show([['gn_lock', 'gn_b'], ['gn_b', 'gn_d']])
+    expect(item('node.delete').getAttribute('aria-disabled')).toBe('true')
+    expect(item('node.delete').querySelector('[data-test="designer-context-hint"]')?.textContent).toBe('앞뒤 선을 먼저 정리하세요')
+    await closeWithEscape()
+    await show([])
+    expect(item('node.delete').getAttribute('aria-disabled')).toBe('false')
+    expect(item('node.delete').querySelector('[data-test="designer-context-hint"]')).toBeNull()
+    item('node.delete').click()
+    await settle(2)
+    expect(graphOf(center).edges.map((edge) => [edge.source, edge.target])).toEqual([['gn_a', 'gn_c']])
   })
 
   it('copy ID copies the card\'s full display id (not its document id), also on a card without a document; a card with neither keeps it disabled', async () => {

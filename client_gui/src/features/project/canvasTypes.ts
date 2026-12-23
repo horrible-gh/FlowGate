@@ -430,6 +430,8 @@ export interface FlowGraphDraftNodeInput {
   paletteItemId: string | null
   label: string
   assignee: FlowGraphAssignee | null
+  /** A new card that takes over the discard of the deleted card this key was. */
+  discardedFrom?: string
 }
 
 /** P0008 §5.1 edge; source / target are node keys or client keys of the same request. */

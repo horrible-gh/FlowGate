@@ -1,6 +1,7 @@
 [Unit]
 Description=FlowGate staging (FastAPI API + built client)
-After=network.target
+After=network.target flowgate-terminal.service
+Wants=flowgate-terminal.service
 
 [Service]
 Type=simple

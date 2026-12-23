@@ -26,6 +26,7 @@
   <DocumentWindows />
   <QnaWindowHost fallback />
   <LicenseInfoWindow />
+  <ToolLoginWindows v-if="toolsOpened" />
   <ConnectionBanner />
   <ForbiddenNotice />
 </template>
@@ -57,6 +58,9 @@
 //
 // the single mount of the open-source license window (features/licenses); every opener calls
 // `openLicenseWindow` from that feature's public surface.
+//
+// the single mount of the Claude and Codex login windows (features/settings), so a login goes on when the person leaves
+// the Tool installation screen that started it.
 //
 // 0060: one connection banner for the whole app (ConnectionBanner) while the server cannot be reached.
 //
@@ -94,7 +98,13 @@ const projectStore = useProjectStore()
 const MergeWindows = defineAsyncComponent(() => import('@/features/designer').then((m) => m.MergeWindows))
 const SettingsWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.SettingsWindows))
 const designerOpened = ref(false)
-watch(() => route.name, (name) => { if (name === 'designer') designerOpened.value = true }, { immediate: true })
+// A login starts only on the Tool installation screen, so its windows load with that screen and stay from then on.
+const ToolLoginWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.ToolLoginWindows))
+const toolsOpened = ref(false)
+watch(() => route.name, (name) => {
+  if (name === 'designer') designerOpened.value = true
+  if (name === 'settings-system-tools') toolsOpened.value = true
+}, { immediate: true })
 
 // A blocked, aborted or redirected move (anything that does not end on the Designer) counts
 // as "did not happen".
