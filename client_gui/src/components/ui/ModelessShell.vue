@@ -77,6 +77,9 @@ const props = withDefaults(
     draggable?: boolean
     resizable?: boolean
     closeOnEscape?: boolean
+    // Takes the whole screen as on a phone, also where the screen counts as a desktop (the PC view of a phone, a
+    // narrow window).
+    fillScreen?: boolean
     // Optional `v-model:minimized`: a caller that owns the minimized
     // state (e.g. a window list shown elsewhere) passes it in and hears every toggle. Left
     // unset, the shell keeps minimized state to itself exactly as before.
@@ -115,8 +118,9 @@ const props = withDefaults(
 
 const emit = defineEmits<{ close: []; 'update:minimized': [value: boolean] }>()
 
-// On a phone every window takes the whole screen; nothing is dragged or resized there.
-const fullscreen = useDevice().isPhone
+// On a phone every window takes the whole screen, elsewhere only one that asks for it; nothing is dragged or resized there.
+const { isPhone } = useDevice()
+const fullscreen = computed(() => isPhone.value || props.fillScreen)
 
 // the default accessible names read the shared i18n instance directly
 // (this shell is domain-free and is mounted with or without the app's i18n plugin), so they

@@ -4,6 +4,9 @@
 //   start an install      POST   /system/tools/installs   {tools, reinstall}
 //   follow / cancel it    GET | DELETE /system/tools/installs/{id}
 //   delete a tool         DELETE /system/tools/{tool}
+//   log Claude or Codex in  POST /system/tools/logins   {tool}
+//   follow / cancel it    GET | DELETE /system/tools/logins/{id}
+//   the code Claude asks for  POST /system/tools/logins/{id}/code   {code}
 //
 // A refusal answers {"ok": false, "error": "<code>"}; the screen words the code (gui.settings.tools.errors).
 
@@ -16,8 +19,12 @@ const API = '/api/v1/system/tools'
 export const TOOLS_POLL_MS = 1000
 
 export type ToolName = 'git' | 'node' | 'claude' | 'codex' | 'gemini'
+/** The tools FlowGate can log in. */
+export type LoginTool = Extract<ToolName, 'claude' | 'codex'>
 export type ToolState = 'missing' | 'failed' | 'installed' | 'system' | 'manual'
 export type ToolStage = 'waiting' | 'download' | 'verify' | 'extract' | 'install' | 'test' | 'done'
+
+export type ToolProvider = Pick<ProviderItem, 'id' | 'name' | 'kind' | 'exec_type' | 'cli_command'>
 
 export interface ToolRow {
   tool: ToolName
@@ -33,9 +40,8 @@ export interface ToolRow {
   /** Code of the last failure; an installed tool keeps it after a failed reinstall. */
   error: string | null
   manual_command: string | null
-  login_command: string | null
   /** Claude and Codex only: the AI provider that runs the tool. */
-  provider?: Pick<ProviderItem, 'id' | 'name' | 'kind' | 'exec_type' | 'cli_command'> | null
+  provider?: ToolProvider | null
 }
 
 export interface ToolInstallItem {
@@ -63,6 +69,20 @@ export interface ToolsView {
   startup_errors: string[]
 }
 
+export interface ToolLoginView {
+  id: string
+  tool: LoginTool
+  /** `waiting` = for the person, `checking` = a code was sent. */
+  state: 'starting' | 'waiting' | 'checking' | 'done' | 'failed' | 'cancelled'
+  url: string | null
+  /** Codex only: the code to enter on the page. */
+  user_code: string | null
+  /** Why it failed, or `code_incomplete` while it waits for the code again. */
+  error: string | null
+  /** The last output of a login that failed. */
+  detail: string | null
+}
+
 export const fetchTools = async (): Promise<ToolsView> => (await getRequest<ToolsView>(API)).data
 
 export const startToolInstall = async (tool: ToolName, reinstall = false): Promise<ToolInstall> =>
@@ -77,6 +97,19 @@ export const cancelToolInstall = async (id: string): Promise<ToolInstall> =>
 export async function removeTool(tool: ToolName): Promise<void> {
   await deleteRequest(`${API}/${tool}`)
 }
+
+export const postToolLogin = async (tool: LoginTool): Promise<ToolLoginView> =>
+  (await postRequest<ToolLoginView>(`${API}/logins`, { tool })).data
+
+export const fetchToolLogin = async (id: string): Promise<ToolLoginView> =>
+  (await getRequest<ToolLoginView>(`${API}/logins/${encodeURIComponent(id)}`)).data
+
+export const postToolLoginCode = async (id: string, code: string): Promise<ToolLoginView> =>
+  (await postRequest<ToolLoginView>(`${API}/logins/${encodeURIComponent(id)}/code`, { code })).data
+
+/** The login can have ended before: the answer says how it stands. */
+export const cancelToolLogin = async (id: string): Promise<ToolLoginView> =>
+  (await deleteRequest<ToolLoginView>(`${API}/logins/${encodeURIComponent(id)}`)).data
 
 /** The code of a failed request: the server's own, `network` without an answer, else `failed`. */
 export function toolsErrorCode(error: unknown): string {

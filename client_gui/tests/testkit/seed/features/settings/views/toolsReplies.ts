@@ -1,4 +1,4 @@
-// Tool installation replies: the rows the server sends for every tool, install jobs, and the routes that serve them.
+// Tool installation replies: the rows the server sends for every tool, install jobs, logins, and the routes that serve them.
 import { apiFake } from '@testkit/network/apiFake'
 
 export const TOOLS_READ = 'GET /api/v1/system/tools'
@@ -6,6 +6,10 @@ export const TOOLS_INSTALL = 'POST /api/v1/system/tools/installs'
 export const TOOLS_JOB = 'GET /api/v1/system/tools/installs/:id'
 export const TOOLS_CANCEL = 'DELETE /api/v1/system/tools/installs/:id'
 export const TOOLS_REMOVE = 'DELETE /api/v1/system/tools/:tool'
+export const LOGIN_START = 'POST /api/v1/system/tools/logins'
+export const LOGIN_READ = 'GET /api/v1/system/tools/logins/:id'
+export const LOGIN_CODE = 'POST /api/v1/system/tools/logins/:id/code'
+export const LOGIN_CANCEL = 'DELETE /api/v1/system/tools/logins/:id'
 export const PROVIDER_TEST = 'POST /api/v1/system/ai-settings/test-provider'
 
 type Fields = Record<string, unknown>
@@ -20,14 +24,14 @@ export const onSystem = (tool: string, extra: Fields = {}): Fields => ({ state: 
 
 const provider = (kind: string) => ({ id: `aip_${kind}`, name: kind, kind, exec_type: 'cli', cli_command: `${kind} -p` })
 
-/** An installed AI CLI with its provider and login command. */
+/** An installed AI CLI with its provider. */
 export const installedCli = (tool: string, extra: Fields = {}): Fields =>
-  installed(tool, { provider: provider(tool), login_command: `/data/tools/${tool}/bin/${tool} login`, ...extra })
+  installed(tool, { provider: provider(tool), ...extra })
 
 function rowWire(tool: string, extra: Fields = {}): Fields {
   return {
     tool, state: tool === 'gemini' ? 'manual' : 'missing', version: null, path: null, managed: false, can_install: tool !== 'gemini',
-    can_remove: false, update_version: null, skipped: false, error: null, manual_command: null, login_command: null,
+    can_remove: false, update_version: null, skipped: false, error: null, manual_command: null,
     ...(tool === 'claude' || tool === 'codex' ? { provider: null } : {}), ...extra,
   }
 }
@@ -46,6 +50,13 @@ export function itemWire(tool: string, extra: Fields = {}): Fields {
 
 export function jobWire(items: Fields[], extra: Fields = {}): Fields {
   return { ok: true, id: 'job-one', state: 'running', cancellable: true, items, ...extra }
+}
+
+/** One login as the server answers it; its id tells the logins of a test apart. */
+export function loginWire(tool: 'claude' | 'codex', state: string, extra: Fields = {}): Fields {
+  const shown = state === 'starting' ? { url: null, user_code: null }
+    : { url: `https://login.example/${tool}`, user_code: tool === 'codex' ? 'ABCD-12345' : null }
+  return { ok: true, id: `${tool}-login`, tool, state, error: null, detail: null, ...shown, ...extra }
 }
 
 export const serveTools = (...answers: Fields[]) => apiFake.on(TOOLS_READ, ...answers.map((answer) => apiFake.ok(answer)))
