@@ -10,7 +10,7 @@ import {
   qnaOrder,
   qnaTabLabels,
 } from '@testkit/seed/features/designer/inspector/features/qna/qnaTabScreen'
-import { qnaDoc, qnaOtherDoc, qnaQuestion, qnaServer } from '@testkit/seed/features/qna/qnaServer'
+import { qnaAnswer, qnaDoc, qnaOtherDoc, qnaQuestion, qnaServer } from '@testkit/seed/features/qna/qnaServer'
 import { qnaOtherSelection, qnaPlacedDoc, qnaPlacedSelection, qnaSelection } from '@testkit/seed/features/qna/qnaTargets'
 import { qnaAiAnswerArrives, qnaInWindow, qnaReceive, qnaRequestAi, qnaSend, qnaWindowText, qnaAiWaiting, qnaWrite } from '@testkit/seed/features/qna/qnaWindowScreen'
 import { serverError } from '@testkit/network/httpErrors'
@@ -24,16 +24,16 @@ beforeEach(() => {
 })
 
 describe('the Q&A tab in the Frame', () => {
-  it('carries the number of questions waiting for the user (asked by an AI, unanswered)', async () => {
+  it('carries the number of questions without an answer, whoever asked them', async () => {
     const { wrapper } = await qnaMountFrame(SELECTIONS.sequence)
-    expect(qnaTabLabels(wrapper)).toContain('Q&A (2)')
+    expect(qnaTabLabels(wrapper)).toContain('Q&A (3)')
     await qnaOpenTab(wrapper)
     expect(wrapper.find('[data-test="inspector-qna"]').exists()).toBe(true)
     expect(qnaOrder(wrapper).map(([id]) => id)).toEqual([10, 13, 12, 11])
   })
 
-  it('shows no number when no question waits for the user', async () => {
-    server.threads.set(qnaDoc, [qnaQuestion({ id: 12, seq: 1, title: 'h', body: '?', asker_kind: 'human' })])
+  it('shows no number when every question is answered', async () => {
+    server.threads.set(qnaDoc, [server.item(qnaDoc, 11)])
     const { wrapper } = await qnaMountFrame(SELECTIONS.sequence)
     expect(qnaTabLabels(wrapper)).toContain('Q&A')
     expect(qnaTabLabels(wrapper).some((label) => /^Q&A \(/.test(label))).toBe(false)
@@ -49,16 +49,26 @@ describe('the Q&A tab in the Frame', () => {
     await qnaSend(13)
     // The answer posts qna_answer_registered to the user's tabs; the number reads again on it.
     await qnaReceive(frames, clock, 'qna_answer_registered', { docId: qnaDoc, payload: { doc_id: qnaDoc, item_id: 13, unanswered_count: 2 } })
-    expect(qnaTabLabels(wrapper)).toContain('Q&A (1)')
+    expect(qnaTabLabels(wrapper)).toContain('Q&A (2)')
     server.thread().push(qnaQuestion({ id: 15, seq: 6, title: 'n', body: 'n' }))
     await qnaReceive(frames, clock, 'qna_q_registered', { docId: qnaDoc, payload: { doc_id: qnaDoc } })
-    expect(qnaTabLabels(wrapper)).toContain('Q&A (2)')
+    expect(qnaTabLabels(wrapper)).toContain('Q&A (3)')
+  })
+
+  // The card stands on its instruction, which has no question; the question is on its report.
+  it('counts and lists the question on the report of a card whose instruction has none', async () => {
+    const report = qnaPlacedDoc.replace('0009-T', '0010-TR')
+    server.threads.set(report, [qnaQuestion({ id: 40, seq: 1 }), qnaQuestion({ id: 41, seq: 2, answers: [qnaAnswer()] })])
+    const { wrapper } = await qnaMountFrame(qnaPlacedSelection())
+    expect(qnaTabLabels(wrapper)).toContain('Q&A (1)')
+    await qnaOpenTab(wrapper)
+    expect(qnaOrder(wrapper)).toEqual([[40, 'waiting'], [41, 'answered']])
   })
 
   // An instruction and its report are separate Nodes, each with its own document.
   it('follows the selected Node’s document for the number', async () => {
     const { wrapper } = await qnaMountFrame(qnaSelection())
-    expect(qnaTabLabels(wrapper)).toContain('Q&A (2)')
+    expect(qnaTabLabels(wrapper)).toContain('Q&A (3)')
     await wrapper.setProps({ selection: qnaOtherSelection() })
     await settle(3)
     expect(server.reads(qnaOtherDoc)[0]!.path).toBe(`/api/v1/q/${qnaOtherDoc}`)

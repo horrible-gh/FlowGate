@@ -235,6 +235,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   /** whose turn the card's question is (`question_state`: `ai_answering` / `awaiting_human`). Absent = not sent. */
   readonly questionState?: string | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** the questions the card's own AI asked on any document of the Flow, answered ones too; absent when not sent. */
+  readonly raisedQuestions?: readonly import('@/features/project/types').FlowRaisedQuestion[]
   /** the card is running now (the server's card running lock, `node_running`). Absent = not sent. */
   readonly nodeRunning?: boolean
   /** the node attempt's running / requested AI executions. Absent = 0. */

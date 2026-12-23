@@ -145,14 +145,14 @@ describe('asking: register the question only', () => {
 // Asking is not changed by the rules of the body: the line stays while answering and the AI line are closed.
 describe('asking while the body of the document cannot be checked', () => {
   it.each([
-    ['an unreadable body', [qnaCardLine(qnaDoc, { bodyState: 'file_not_found' })]],
-    ['a blank body', [qnaCardLine(qnaDoc, { hasBody: false })]],
-    ['a body not sent', [qnaCardLine(qnaDoc, { hasBody: undefined })]],
-    ['only another document’s card line', [qnaCardLine(OTHER_LINE_DOC)]],
-    ['no card line', []],
-  ])('keeps the question line open for %s', async (_label, lines) => {
+    ['an unreadable body', [qnaCardLine(qnaDoc, { bodyState: 'file_not_found' })], [10, 13, 12, 11]],
+    ['a blank body', [qnaCardLine(qnaDoc, { hasBody: false })], [10, 13, 12, 11]],
+    ['a body not sent', [qnaCardLine(qnaDoc, { hasBody: undefined })], [10, 13, 12, 11]],
+    ['only another document’s card line', [qnaCardLine(OTHER_LINE_DOC)], [20, 10, 13, 12, 11]],
+    ['no card line', [], [10, 13, 12, 11]],
+  ])('keeps the question line open for %s', async (_label, lines, ids) => {
     const { wrapper } = await qnaMountTab(qnaTarget({ cardDocuments: lines }))
-    expect(qnaIds(wrapper)).toEqual([10, 13, 12, 11])
+    expect(qnaIds(wrapper)).toEqual(ids)
     expect(wrapper.find('[data-test="qna-ask"]').exists()).toBe(true)
     expect(qnaIsDisabled(qnaAskInput(wrapper))).toBe(false)
   })

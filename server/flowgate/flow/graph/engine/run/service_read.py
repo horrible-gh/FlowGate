@@ -72,9 +72,10 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
         held = frozenset(graph_execution_hooks.call("held_nodes", run["group_id"]) or ())          #
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", run["group_id"]) or ())
         asked = question_nodes(run_id, run["group_id"])                                           # 0063
+        raised = raised_questions(run_id, run["group_id"])
         gates = gate_wire(run, rows)                                                              #
         out["node_runs"] = [{**node_run_wire(r, run["group_id"], attempts.get(r["node_key"]), held, asked,
-                                             discarded),
+                                             discarded, raised),
                              **({"gate": gates[r["node_key"]]} if r["node_key"] in gates else {})} for r in rows]
     return out
 
@@ -162,6 +163,17 @@ def question_wait_details(flow_id: str, row: dict) -> list[dict]:
     except Exception:
         _log.warning("question wait detail read failed flow=%s node=%s", flow_id, row.get("node_key"), exc_info=True)
         return []
+
+
+def raised_questions(run_id: str, flow_id: str) -> dict[str, list[dict]]:
+    """The questions each card's own AI asked on any document of the Flow, answered ones too
+    (``run_store.questions_of_card_ais``): the card's Q&A tab lists those that hang on another card's document. A failed
+    read tells none; the run read goes on."""
+    try:
+        return run_store.questions_of_card_ais(run_id, flow_id)
+    except Exception:  # noqa: BLE001 — the run read goes on
+        _log.warning("graph raised questions read failed run=%s", run_id, exc_info=True)
+        return {}
 
 
 def node_asks(flow_id: str, row: dict) -> bool:
@@ -292,14 +304,16 @@ def _instant(value) -> Optional[datetime]:
 
 
 def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, held: Optional[frozenset] = None,
-                  asked: Optional[frozenset] = None, discarded: Optional[frozenset] = None) -> dict:
+                  asked: Optional[frozenset] = None, discarded: Optional[frozenset] = None,
+                  raised: Optional[dict[str, list[dict]]] = None) -> dict:
     """``stage`` (``instruction`` / ``result``, null for a node no AI starts) and the
     card run's ``instruction_doc_id`` (null until known). the node's current ``attempt_id`` (its active
     attempt, else its last ended one; null for a node not opened since migration 151). That attempt's
     result integration (``integration_status``, ``integration_reason``; null when it has none). Whether its
     card is held (``hold``; ``held``: the Flow's held node keys when the caller read them already). 0063: whether its
     document holds a question still unanswered (``question``; ``asked``: ``question_nodes`` when the caller read them already).
-    whether its card is running now (``node_running``, ``running_lock``)."""
+    whether its card is running now (``node_running``, ``running_lock``). The questions its own AI asked on any
+    document of the Flow (``raised_questions``; ``raised``: the run's when the caller read them already)."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     if held is None:
         held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
@@ -307,6 +321,8 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     if asked is None:
         asked = question_nodes(row["run_id"], flow_id)
+    if raised is None:
+        raised = raised_questions(row["run_id"], flow_id)
     dispatch = dispatch_block(row)
     failure = graph_execution_hooks.call("write_failure", row)
     if failure and failure != "question_pending" and dispatch is not None:   # T-A1: a question wait, no error
@@ -342,6 +358,7 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
             "attempt_id": attempt_id, "hold": row["node_key"] in held and row["node_key"] not in discarded,
             "discarded": row["node_key"] in discarded, "question": row["node_key"] in asked,
             "question_wait": waits, "question_state": question_state,
+            "raised_questions": raised.get(row["node_key"], []),
             "node_running": running, "node_running_cause": running_cause(flow_id, row, running), **stage_view(flow_id, row, attempt_id, reason),
             **uncarried_changes(row, attempt_id)}
 

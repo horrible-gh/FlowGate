@@ -96,7 +96,8 @@ from flowgate.flow.graph.engine.run.apply import read_run_state, settle_run
 from flowgate.flow.graph.engine.run.service_read import (
     LEGACY_WAITING_APPROVAL, QA_PENDING_GRACE_SEC, QA_RESPONDING_CODE, _instant, _qa_held, approval_wait_reason,
     gate_wire, idle_reason_read, intervention, node_asks, node_run_wire, qa_responders, qa_responding_nodes,
-    question_nodes, question_wait_details, run_payload, running_cause, running_lock, stage_view, uncarried_changes,
+    question_nodes, question_wait_details, raised_questions, run_payload, running_cause, running_lock, stage_view,
+    uncarried_changes,
 )
 
 _log = logging.getLogger(__name__)
