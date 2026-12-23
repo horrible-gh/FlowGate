@@ -21,10 +21,7 @@
           :source-locked="locks.sourceLocked.value"
           :flow-running="locks.flowRunning.value"
           :subscribe-events="subscribeChatEvents"
-          :attachment-request-row="AttachmentRequestItem"
-          :attachment-request-bulk="AttachmentRequestBulkBar"
-          :evidence-delete-request-row="EvidenceDeleteRequestItem"
-          :evidence-delete-request-bulk="EvidenceDeleteRequestBulkBar"
+          :file-request-services="fileRequestServices"
           :attachments-open="flowAttachmentUi.currentOpen"
           :attachments-pending="attachmentsPending"
           :focus-attachment="focusAttachment"
@@ -152,10 +149,8 @@
 import { computed, inject, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ToastHostAction } from '@/components/ui/ToastHost.vue'
-import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
-import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
-import EvidenceDeleteRequestBulkBar from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue'
-import EvidenceDeleteRequestItem from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue'
+import { attachmentFileRequests } from '@/features/attachmentRequests/fileRequests'
+import { evidenceFileRequests } from '@/features/evidenceDeleteRequests/fileRequests'
 import { ConversationPanel } from '@/features/conversation'
 import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import { focusAttachment } from '@/features/flowAttachments/focus'
@@ -172,6 +167,8 @@ import { useMobileTreeMenu } from '../useMobileTreeMenu'
 import { useMobileMessages } from '../mobileMessages'
 
 const props = defineProps<{ active: boolean }>()
+
+const fileRequestServices = { evidence: evidenceFileRequests, attachment: attachmentFileRequests }
 
 const t = useMobileMessages('chat', {
   ko: {

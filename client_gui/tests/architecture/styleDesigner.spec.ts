@@ -30,6 +30,15 @@ describe('designer at narrow widths', () => {
   })
 })
 
+describe('scenario list', () => {
+  it('draws a pass after a fix in purple', () => {
+    const style = styleAfter(readSource(srcRoot, 'features/documentWindow/TestScenarioList.vue'), '<style scoped>')
+    expect(ruleViolations('TestScenarioList.vue', style, ruleFromSelector, [
+      { selector: '.tsl-result--fixed', has: ['border-color: var(--fg2-purple, #9b72ff);', ' color: var(--fg2-purple, #9b72ff);'] },
+    ])).toEqual([])
+  })
+})
+
 describe('designer tab strips at narrow widths', () => {
   it('keeps every inspector tab on screen: tabs shrink to the minimum and the strip never wraps', () => {
     const style = styleAfter(readSource(srcRoot, INSPECTOR), '<style scoped>')

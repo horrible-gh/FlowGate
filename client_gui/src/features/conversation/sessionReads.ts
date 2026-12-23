@@ -232,6 +232,11 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     return entry.done
   }
 
+  function rereadActivities(): Promise<void> {
+    ctx.activityStaleUpTo = ctx.activityReads
+    return recover({ activities: true })
+  }
+
   async function recoverOnce(chatId: string, gen: number, wanted: ChatRefresh): Promise<void> {
     const current = () => ctx.isCurrentChat(chatId, gen)
     // A run started elsewhere (another window, a resend that was answered late) or missed when the chat opened.
@@ -348,6 +353,6 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
 
   return {
     loadActivities, loadFinalActivities, loadOlder, stopRevealWatch, readTurnPages, finalTurnRead, catchUp,
-    currentPoll, flushDeferredRefresh, recover, restoreRuns,
+    currentPoll, flushDeferredRefresh, recover, rereadActivities, restoreRuns,
   }
 }

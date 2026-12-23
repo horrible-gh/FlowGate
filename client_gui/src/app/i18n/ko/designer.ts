@@ -270,6 +270,10 @@ export default {
       pending: '준비',
       closed: '닫힘',
     },
+    // how an approved card came to be approved, after its state in the hover title (cardStateTitle).
+    card_approval_reasons: {
+      judged_by_server: '판정이 모두 끝나 서버가 승인함',
+    },
     // a card's [승인] and why it was refused, by the server's code.
     approval: {
       approve: '승인',

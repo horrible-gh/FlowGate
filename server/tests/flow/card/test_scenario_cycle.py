@@ -15,7 +15,7 @@ from flowgate.flow.card.document_edit.errors import GraphApiError
 from flowgate.flow.card.document_edit.rules import type_rules
 from flowgate.flow.card.scenario import service
 from flowgate.flow.card.settings import test_cycle, ts_execution
-from flowgate.flow.card.settings.review import exhaustion
+from flowgate.flow.card.settings.review import exhaustion, judged
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.card.settings.runtime import auto_approval, run_reads
 from flowgate.flow.workflow.pipeline import service as pipeline_service
@@ -153,16 +153,17 @@ def test_a_remark_on_a_wrong_case_sends_it_back_in_place_of_a_verdict(scenario, 
     assert test_cycle.verdict_refusal(anchor, "pass") is None
 
 
-@pytest.mark.parametrize("cause, decided, kind", [("ai_review_passed", False, "review_pass"),
-                                                  ("no_review_submitted", False, "no_review"),
-                                                  ("no_review_submitted", True, "review_exhausted_continue"),
-                                                  ("human_approved", False, "human")])
+@pytest.mark.parametrize("cause, decided, kind", [
+    ("ai_review_passed", None, "review_pass"), ("no_review_submitted", None, "no_review"),
+    ("no_review_submitted", exhaustion.DECIDED, "review_exhausted_continue"),
+    ("no_review_submitted", judged.DECIDED, "all_judged"), ("human_approved", None, "human"),
+    ("human_approved", judged.DECIDED, "human")])
 def test_the_cards_approval_leaves_the_scenarios_snapshot(monkeypatch, scenario, anchor, actor, cause, decided, kind):
     first, _ = _cases(scenario)
     run = _done(scenario, first, actor)
     revision = int(anchor.get("revision_no") or 0)
     decisions = [{"doc_id": anchor["doc_id"], "revision_no": revision}] if decided else []
-    card_cycle.exhaustion_decisions(monkeypatch, decisions)
+    card_cycle.exhaustion_decisions(monkeypatch, decisions, decided)
 
     snapshot = test_cycle.record_approval(anchor["doc_id"], cause, "approver", run_id="run-1",
                                           node_key=scenario["node_key"], attempt_id="att-1", revision_no=revision)
@@ -172,7 +173,7 @@ def test_the_cards_approval_leaves_the_scenarios_snapshot(monkeypatch, scenario,
     assert {c["case_id"]: c["exec_id"] for c in snapshot["cases"]}[first["case_id"]] == run["exec_id"]
 
 
-def test_only_an_exhaustion_decision_of_this_result_makes_an_exhausted_approval(monkeypatch, scenario, anchor):
+def test_only_a_server_decision_of_this_result_names_its_approval(monkeypatch, scenario, anchor):
     revision = int(anchor.get("revision_no") or 0)
     kind = dict(run_id="run-1", node_key=scenario["node_key"], attempt_id="att-1", doc_id=anchor["doc_id"],
                 revision_no=revision)
@@ -180,7 +181,7 @@ def test_only_an_exhaustion_decision_of_this_result_makes_an_exhausted_approval(
                                                           {"doc_id": anchor["doc_id"], "revision_no": revision + 1}])
 
     assert test_cycle.approval_kind("no_review_submitted", **kind) == "no_review"
-    assert asked == [("run-1", scenario["node_key"], "att-1", exhaustion.DECIDED)]
+    assert asked == [("run-1", scenario["node_key"], "att-1", cause) for cause in (exhaustion.DECIDED, judged.DECIDED)]
     assert test_cycle.approval_kind("no_review_submitted", **{**kind, "run_id": None}) == "no_review"
 
 
@@ -322,10 +323,21 @@ def test_the_ais_are_told_the_scenario_api(scenario, anchor):
     assert f"{api}/test-scenarios/{sid}/reviews" in review and f"{api}/test-cases/<case_id>/remarks" in review
     assert "case_remarks_open" in review and "case_review_failed" not in review
     assert "\"note\"" not in review and "why it fails" in review
+    # the missing cases first, a valid verdict kept, only the cases left judged, the verdict last
+    steps = [review.index(step) for step in (f"{api}/test-scenarios/{sid}/cases", "already has a valid verdict",
+                                             "Judge only the cases left", "Submit your verdict on the scenario")]
+    assert steps == sorted(steps)
+    # a pass kept on a changed source and the anchor's one-line body are no reason to send the scenario back
+    assert "A pass stands when the source changed after its run" in review and "submit issues, and for no other reason" in review
+    assert "never report what it lacks" in review
     assert f"{api}/test-case-remarks/<remark_id>" in rework and "change_note" in rework
     # the review registers a case the scenario lacks and remarks on it; no AI is told to remove a case
     assert f"{api}/test-scenarios/{sid}/cases" in review and f"{api}/test-cases/<case_id>/remove" not in review
     assert f"{api}/test-cases/<case_id>/remove" not in run
+    # ai and human cases are both the execution AI's to check; only an external case waits for a person
+    assert "manual 케이스(ai · human): 실행을 연 뒤 직접 확인" in run and "external 케이스는 사람이 기록한다" in run
+    assert "human·external" not in run
+    assert "A manual case (ai or human)" in empty and "A person records external cases" in empty
     for locale in ("ko", "en"):
         rework = direct_mention.scenario_rework_mention(anchor, api, "tok", "TC-001 wrong", locale)
         assert f"{api}/test-cases/<case_id>/remarks" in rework and "skip_reason" in rework

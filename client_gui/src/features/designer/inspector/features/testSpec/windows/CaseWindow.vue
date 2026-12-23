@@ -137,10 +137,10 @@
         <div v-if="sc.draft.checkMethod === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" :title="t(k('timeout_hint'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
           <InspectorDurationInput :model-value="sc.shownTimeout" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="sc.locked" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="sc.setTimeoutSec" />
         </div></div>
-        <!-- 실시: four buttons, and who recorded it. 불량 is recorded at once; 안함 with its one-line reason, on the 사유 line under it. -->
+        <!-- The execution: four buttons, and who recorded it. Broken and skipped are recorded with their one-line reason, on its own line under it. -->
         <div class="field" role="group" :aria-label="t(k('execution'))"><span>{{ t(k('execution')) }}</span><div class="control">
-          <!-- The pressed button shows its request in flight on itself (a spinner in its place); 안함, on its [기록]. -->
-          <InspectorSegment :model-value="sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" :title="sc.resultReason || undefined" data-test="case-execution" @update:model-value="sc.pickExecution" />
+          <!-- The pressed button shows its request in flight on itself (a spinner in its place); broken and skipped, on their record button. -->
+          <InspectorSegment :model-value="sc.breaking ? 'broken' : sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' || sc.recordingExecution === 'broken' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" :title="sc.resultReason || undefined" data-test="case-execution" @update:model-value="sc.pickExecution" />
           <span v-if="!sc.adding && sc.resultLine" class="reason-slot" data-test="case-result-line"><span class="hint slot-text result-line" :title="sc.resultLine">
             <span v-if="sc.runningWords" data-test="case-result-running">{{ sc.runningWords }}</span>
             <span v-if="sc.resultBy" data-test="case-result-by">{{ sc.resultBy }}</span></span></span>
@@ -152,6 +152,12 @@
             <Button size="sm" variant="primary" class="steady" :disabled="!sc.skipReason.trim() || !sc.resultEnabled" :loading="sc.recordingExecution === 'skipped'" data-test="case-skip-submit" @click="sc.recordSkip">{{ t(k('record')) }}</Button>
             <Button size="sm" variant="secondary" data-test="case-skip-cancel" @click="sc.skipping = false">{{ t(k('cancel')) }}</Button></span>
           <p v-else class="skip-text" data-test="case-skip-shown">{{ sc.skipShown }}</p>
+        </div></div>
+        <div v-if="sc.breaking || sc.brokenShown" class="field" role="group" :aria-label="t(k('broken_reason'))" data-test="case-broken-field"><span>{{ t(k('broken_reason')) }}</span><div class="control">
+          <span v-if="sc.breaking" class="skip"><Input v-model="sc.brokenReason" class="skip-input" :aria-label="t(k('broken_reason'))" data-test="case-broken-reason" @keydown.enter.prevent="sc.recordBroken" />
+            <Button size="sm" variant="primary" class="steady" :disabled="!sc.brokenReason.trim() || !sc.resultEnabled" :loading="sc.recordingExecution === 'broken'" data-test="case-broken-submit" @click="sc.recordBroken">{{ t(k('record')) }}</Button>
+            <Button size="sm" variant="secondary" data-test="case-broken-cancel" @click="sc.breaking = false">{{ t(k('cancel')) }}</Button></span>
+          <p v-else class="skip-text" data-test="case-broken-shown">{{ sc.brokenShown }}</p>
         </div></div>
         <div v-if="sc.evidenceSource" class="field" role="group" :aria-label="t(k('evidence'))"><span>{{ t(k('evidence')) }}</span>
           <EvidenceRows :evidence="sc.evidence" :open="sc.openKinds" @toggle="sc.toggleKind" /></div>
@@ -221,7 +227,7 @@ import { testSpecLiveRun, type TestSpecRunFacts } from '../testSpecModel'
 import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseChanged, caseDraft, evidenceToOpen, executionEntry, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, syncNewCaseTimeout, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 import {
-  isScenarioCaseId, nextScenarioCaseLabel, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioReviewResult, scenarioRunChanged, scenarioShownRun,
+  isScenarioCaseId, nextScenarioCaseLabel, scenarioBrokenReason, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioReviewResult, scenarioRunChanged, scenarioShownRun,
   useScenarioCases, useScenarioEvidence, NEW_SCENARIO_CASE, type ScenarioCaseDraft,
 } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -325,18 +331,20 @@ function commandProblem(d: CaseDraft): string | null {
   return d.run_command.trim() ? null : 'command_missing'
 }
 // The two checks. An earlier case's mode is already read as one of them (automated -> code, the rest -> manual).
-// shown as stored — Run code / AI check / Human confirmation (an external check keeps its own word). The stored `check` + `checker` pair is what is set.
-type CaseMode = 'code' | 'ai' | 'human' | 'external'
-const shownMode = computed<CaseMode>(() => draft.value?.check === 'code' ? 'code' : draft.value?.checker === 'ai' ? 'ai' : draft.value?.checker === 'external' ? 'external' : 'human')
+// Run code / Direct check (an external check keeps its own word). A direct check keeps the checker (ai or human) the case is
+// stored with; one that had none is stored as `ai`.
+type CaseMode = 'code' | 'direct' | 'external'
+const directChecker = (stored: string | null, wasDirect: boolean) => (wasDirect && stored !== 'external' ? stored : 'ai') as 'ai' | 'human' | null
+const shownMode = computed<CaseMode>(() => draft.value?.check === 'code' ? 'code' : draft.value?.checker === 'external' ? 'external' : 'direct')
 const checkOptions = computed(() => [
-  { value: 'code', label: t(k('code')) }, { value: 'ai', label: t(k('ai')) }, { value: 'human', label: t(k('human')) },
+  { value: 'code', label: t(k('code')) }, { value: 'direct', label: t(k('direct')) },
   ...(shownMode.value === 'external' ? [{ value: 'external', label: t(k('external')) }] : []),
 ])
 function pickMode(value: string) {
   const d = draft.value
   if (!d || locked.value) return
   if (value === 'code') { d.check = 'code'; return }
-  if (value === 'ai' || value === 'human' || value === 'external') { d.check = 'manual'; d.checker = value }
+  if (value === 'direct' && shownMode.value !== 'direct') { d.check = 'manual'; d.checker = directChecker(d.original.checker, d.original.check === 'manual') }
 }
 
 // ── 실시: not run / done / broken / skipped ─────────────────────────────────────────────────────────────
@@ -646,30 +654,33 @@ function scenarioCaseWindow() {
   const commandCode = ref<string | null>(null)
   const commandText = computed(() => t(`gui.inspector.testSpec.reason.${commandCode.value ?? 'command_missing'}`))
   watch(() => [draft.value?.runCommand, draft.value?.checkMethod, state.value?.caseId], () => { commandCode.value = null })
-  // The checks: Run code / AI check / Human confirmation (an external check keeps its own word).
-  type CaseMode = 'code' | 'ai' | 'human' | 'external'
-  const shownMode = computed<CaseMode>(() => draft.value?.checkMethod === 'code' ? 'code' : draft.value?.checker === 'ai' ? 'ai' : draft.value?.checker === 'external' ? 'external' : 'human')
+  // The checks: Run code / Direct check (an external check keeps its own word).
+  const shownMode = computed<CaseMode>(() => draft.value?.checkMethod === 'code' ? 'code' : draft.value?.checker === 'external' ? 'external' : 'direct')
   const checkOptions = computed(() => [
-    { value: 'code', label: t(k('code')) }, { value: 'ai', label: t(k('ai')) }, { value: 'human', label: t(k('human')) },
+    { value: 'code', label: t(k('code')) }, { value: 'direct', label: t(k('direct')) },
     ...(shownMode.value === 'external' ? [{ value: 'external', label: t(k('external')) }] : []),
   ])
   function pickMode(value: string) {
     const d = draft.value
     if (!d || locked.value) return
     if (value === 'code') { d.checkMethod = 'code'; return }
-    if (value === 'ai' || value === 'human' || value === 'external') { d.checkMethod = 'manual'; d.checker = value }
+    if (value === 'direct' && shownMode.value !== 'direct') { d.checkMethod = 'manual'; d.checker = directChecker(d.base.checker, d.base.checkMethod === 'manual') }
   }
 
   // ── 실시: not run / done / broken / skipped ─────────────────────────────────────────────────────────────
   const execution = computed(() => scenarioExecution(item.value))
   /** 실시 of the case as the scenario says it: 완료 → 실시, 깨짐 → 불량, 건너뜀 → 안함, 미실행 → 미실시; a running one selects none. */
   const shownExecution = computed<TestCaseExecution | ''>(() => execution.value === 'running' ? '' : execution.value)
+  /** A code case's execution is its run's, which only the server ends: a person records it only as broken, while it is not running. */
+  const codeCase = computed(() => item.value?.checkMethod === 'code')
   /** 미실시 cannot be recorded: it is what a case shows before its run, and what cancelling a run in flight returns it to. */
-  const executionOptions = computed(() => (['not_run', 'done', 'broken', 'skipped'] as const).map(value => ({ value, label: t(k(`execution_${value}`)),
-    disabled: value === 'not_run' && execution.value !== 'running' })))
-  /** A code case's 실시 is its run's, which only the server ends; a manual case's is recorded here. */
-  const resultKey = computed(() => adding.value || !item.value ? 'guard.save_first' : item.value.checkMethod === 'code' ? 'guard.server_result' : null)
-  const resultEnabled = computed(() => !resultKey.value && !locked.value && writable.value && !recording.value)
+  const executionOptions = computed(() => (['not_run', 'done', 'broken', 'skipped'] as const).map(value => {
+    const servers = codeCase.value && value !== 'broken'
+    return { value, label: t(k(`execution_${value}`)), disabled: servers || (value === 'not_run' && execution.value !== 'running'),
+      title: servers && !lockNote.value ? t('gui.inspector.testSpec.guard.server_result') : null }
+  }))
+  const resultKey = computed(() => adding.value || !item.value ? 'guard.save_first' : null)
+  const resultEnabled = computed(() => !resultKey.value && !locked.value && writable.value && !recording.value && !(codeCase.value && execution.value === 'running'))
   const resultReason = computed(() => (resultKey.value && !lockNote.value ? t(`gui.inspector.testSpec.${resultKey.value}`) : ''))
   const shownRun = computed(() => (item.value ? scenarioShownRun(item.value, runs.value) : null))
   /** Who recorded the 실시: "사람 · Name · Timestamp"; a server run (▶) is its starter's name and time only, never "AI". */
@@ -683,31 +694,36 @@ function scenarioCaseWindow() {
   const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
   /** A recorded 안함's reason, whole: the 사유 line under 실시 shows it (not the 실시 line). */
   const skipShown = computed(() => !skipping.value && execution.value === 'skipped' && shownRun.value?.skipReason ? shownRun.value.skipReason : '')
+  const breaking = ref(false), brokenReason = ref('')
+  /** The reason of a case recorded as broken, whole, as skipShown; none but a person's or an AI's (scenarioBrokenReason). */
+  const brokenShown = computed(() => (!breaking.value && item.value && execution.value === 'broken' ? scenarioBrokenReason(item.value, shownRun.value) : null) ?? '')
+  /** Closes the reason line being written, if any, and drops what was written. */
+  function dropReasons() { skipping.value = false; skipReason.value = ''; breaking.value = false; brokenReason.value = '' }
   const resultLine = computed(() => [runningWords.value, resultBy.value].filter(Boolean).join(' · '))
-  /** The 실시 whose request is in flight (its button shows it; 안함 on its [기록]), or null; one request at a time. */
+  /** The execution whose request is in flight (its button shows it; broken and skipped on their record button), or null; one request at a time. */
   const recordingExecution = ref<TestCaseExecution | null>(null)
   const recording = computed(() => recordingExecution.value !== null)
-  watch(() => state.value?.caseId, () => { confirming.value = false; skipping.value = false; skipReason.value = ''; resultFailure.value = ''; saveFailure.value = '' })
+  watch(() => state.value?.caseId, () => { confirming.value = false; dropReasons(); resultFailure.value = ''; saveFailure.value = '' })
   async function record(value: TestCaseExecution, reasonText = '') {
     const found = item.value
     if (!current() || !found || recording.value || !resultEnabled.value) return
-    // 미실시: the run in flight is cancelled. 불량 is recorded at once (its reason is its own word); 안함 with its reason.
+    // Not run: the run in flight is cancelled. Broken and skipped are recorded with their reason.
     const entry: TestScenarioResultEntry | null = value === 'done' ? { state: 'done', outcome: 'pass' }
-      : value === 'broken' ? { state: 'broken', reason: t(k('execution_broken')) } : value === 'skipped' ? { state: 'skipped', reason: reasonText } : null
+      : value === 'broken' || value === 'skipped' ? { state: value, reason: reasonText } : null
     const execId = found.current?.runState === 'running' ? found.current.execId : null
     if (!entry && !execId) return
     recordingExecution.value = value; resultFailure.value = ''
     try {
       const ok = entry ? await cases.recordExecution(found, entry) : await cases.cancelRun(execId!)
       if (!current()) return
-      if (ok) { skipping.value = false; skipReason.value = '' } else resultFailure.value = failureWords() || t(k('result_failed'))
+      if (ok) dropReasons(); else resultFailure.value = failureWords() || t(k('result_failed'))
     } finally { if (current()) recordingExecution.value = null }
   }
   function pickExecution(value: string) {
-    if (value === 'skipped') { skipping.value = true; return }
-    skipping.value = false
-    if (value === 'not_run' || value === 'done' || value === 'broken') void record(value)
+    skipping.value = value === 'skipped'; breaking.value = value === 'broken'
+    if (value === 'not_run' || value === 'done') void record(value)
   }
+  function recordBroken() { if (brokenReason.value.trim()) void record('broken', brokenReason.value.trim()) }
   function recordSkip() { if (skipReason.value.trim()) void record('skipped', skipReason.value.trim()) }
 
   // ── 결과 (the review's judgement): not run / pass / fail ──────────────────────────────────────────────────────
@@ -715,8 +731,8 @@ function scenarioCaseWindow() {
   const TABS = ['work', 'review'] as const
   const tab = ref<typeof TABS[number]>('work')
   watch(() => state.value?.caseId, () => { tab.value = 'work'; reviewFailure.value = '' })
-  // [삭제] and its confirmation are the [작업] tab's: leaving the tab drops an open confirmation (and a 안함 being written).
-  watch(tab, (now) => { if (now !== 'work') { confirming.value = false; skipping.value = false } })
+  // Delete and its confirmation are the work tab's: leaving the tab drops an open confirmation (and a reason being written).
+  watch(tab, (now) => { if (now !== 'work') { confirming.value = false; skipping.value = false; breaking.value = false } })
   const shownReview = computed(() => scenarioReviewResult(item.value))
   const reviewFailure = ref(''), reviewing = ref<'pass' | 'fail' | null>(null)
   const reviewEnabled = computed(() => !adding.value && !!item.value && !locked.value && writable.value && reviewing.value === null && execution.value !== 'running')
@@ -857,7 +873,7 @@ function scenarioCaseWindow() {
   }
   /** Adopts the case as it is now: a new draft is made from it (the old one is dropped). */
   function resetDraft() { const id = state.value?.caseId; if (card.value && id) { delete card.value.drafts[`t2:case:${id}`]; confirming.value = false } }
-  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
+  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, breaking, brokenReason, brokenShown, recordBroken, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
 }
 /** The scenario case's bindings; the evidence and the shared scenario are kept raw (their refs are read as refs). */
 const sc = reactive(scenarioCaseWindow())

@@ -2917,6 +2917,7 @@
         "scenario.case.remove",
         "scenario.case.run",
         "scenario.runs",
+        "scenario.case.result",
         "scenario.run.result",
         "scenario.run.cancel",
         "scenario.run.evidence",

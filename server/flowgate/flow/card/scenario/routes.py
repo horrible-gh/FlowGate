@@ -7,7 +7,8 @@ records reviews and writes or
 resolves case remarks (a remark marks a case that is itself wrong, or one the review registered because the scenario
 lacked it: the execution AI fixes it or leaves it skipped with its reason). No card AI token removes a case (a person
 or a chat does). No token
-writes a code case result, no AI token writes another card's scenario and no AI token secures a scenario.
+writes a code case result (a person may record one as broken), no AI token writes another card's scenario and no AI
+token secures a scenario.
 """
 from __future__ import annotations
 
@@ -350,6 +351,24 @@ def post_case_run(case_id: str, request: Request, body: dict = Body(default={}))
     def call():
         case, scenario, doc = _of_case(case_id)
         return _start(scenario, doc, [case["case_id"]], request, body)
+    return _answer(call)
+
+
+@router.post("/test-cases/{case_id}/result")
+def post_case_result(case_id: str, request: Request, body: dict = Body(...)):
+    """A person records a code case as broken (``state: "broken"``, ``broken_reason``) without running it. An AI, a chat
+    or an external submission, and any other result, are refused (``code_case_server_only``)."""
+    def call():
+        case, scenario, doc = _of_case(case_id)
+        auth = _auth(request)
+        actor = _actor(auth, doc, need=_WRITE, permission=_RUN, card=_execution,
+                       external=bool((body or {}).get("external")))
+        _text_gate(request, auth, body)
+        with graph_source_hooks.write_session():
+            _writable(auth)
+            run = service.record_code_broken(scenario, case["case_id"], body or {}, actor,
+                                             idempotency_key=_key(request, body))
+        return {"ok": True, "run": run}
     return _answer(call)
 
 

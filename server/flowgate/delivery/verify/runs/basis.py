@@ -38,6 +38,7 @@ import os
 import posixpath
 import re
 import stat
+import threading
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -358,6 +359,81 @@ def worktree(doc: dict) -> Path:
     return source_fingerprint.resolve_worktree(*_group_of(doc))
 
 
+# ── the product source of a run: the measured source without its tests ─────────────────────────────────────────────
+# Both memos hold facts that never change: the product fingerprint of a measured source (by that source's own
+# fingerprint) and whether the product differs between two commits of a project. That two commits could not be compared
+# is no such fact -- a fetch may bring the missing one -- and is never kept here.
+_PRODUCT_MEMO: dict[tuple[str, str], str] = {}
+_COMMITS_MEMO: dict[tuple[str, str, str], bool] = {}
+_PRODUCT_GUARD = threading.Lock()
+_PRODUCT_LIMIT = 512
+_COMMIT_ID = re.compile(r"[0-9a-f]{7,64}")
+
+
+def _keep_fact(memo: dict, key, value):
+    with _PRODUCT_GUARD:
+        if key not in memo and len(memo) >= _PRODUCT_LIMIT:
+            memo.pop(next(iter(memo)))
+        memo[key] = value
+    return value
+
+
+def product_source(measured: dict) -> dict:
+    """What a measured source holds besides its tests (Test Asset Policy), as one fingerprint with the policies it was
+    made under: each file's bytes and whether it is executable, as a commit holds them. It only tells whether the
+    product changed between two runs (``product_changed``): it is kept in a run's binding, never in the identity, so
+    no ``basis_id`` and no verdict depends on it."""
+    policy = measured["exclusion_policy_version"]
+    key = (policy, measured["content_fingerprint"])
+    fingerprint = _PRODUCT_MEMO.get(key)
+    if fingerprint is None:
+        fingerprint = _keep_fact(_PRODUCT_MEMO, key, canonical_hash(
+            {path: [sha, path in measured["executables"]] for path, sha in measured["hashes"].items()
+             if asset_kind(path) is None}))
+    return {"exclusion_policy_version": policy, "asset_policy_version": ASSET_POLICY_VERSION,
+            "fingerprint": fingerprint}
+
+
+def _binding_of(run: dict) -> dict:
+    return (run.get("basis_detail") or {}).get("binding") or {}
+
+
+def _clean_commit(run: dict) -> str | None:
+    """The commit whose very tree a run was made on; None without one, or when uncommitted work was (or may have been)
+    part of its source."""
+    commit, dirty = str(run.get("source_commit") or "").strip().lower(), run.get("source_dirty")
+    return commit if dirty is not None and not dirty and _COMMIT_ID.fullmatch(commit) else None
+
+
+def product_changed(doc: dict, before: dict, after: dict, *, untold: set | None = None) -> bool | None:
+    """Whether the source besides its tests differs between two case runs: by the product fingerprints kept with them,
+    or for a run made before those were kept by the commits both were made on (compared once per pair of commits).
+    None when it cannot be told: the commits are asked for again next time. ``untold`` collects such pairs, so that
+    one reading of many cases that shares it asks for each pair once."""
+    first, second = (_binding_of(run).get("product_source") for run in (before, after))
+    if first and second and all(first.get(key) == second.get(key)
+                                for key in ("exclusion_policy_version", "asset_policy_version")):
+        return first.get("fingerprint") != second.get("fingerprint")
+    pair = (_clean_commit(before), _clean_commit(after))
+    if None in pair:
+        return None
+    if pair[0] == pair[1]:
+        return False
+    key = (str(doc.get("project_id")), *pair)
+    if key in _COMMITS_MEMO:
+        return _COMMITS_MEMO[key]
+    if untold is not None and key in untold:
+        return None
+    try:
+        paths = source_fingerprint.changed_paths(worktree(doc), *pair)
+    except Exception:  # noqa: BLE001 -- a missing commit or Git that cannot run leaves it untold, never a broken window
+        if untold is not None:
+            untold.add(key)
+        return None
+    return _keep_fact(_COMMITS_MEMO, key, any(
+        not source_fingerprint.excluded(path) and asset_kind(path) is None for path in paths))
+
+
 def measure_run(doc: dict, cases: list[dict], target: Path, *, run_id: str | None = None,
                 source: Path | None = None) -> dict:
     """Run Basis (preparing): copy the worktree to ``target`` and fingerprint it.
@@ -379,7 +455,7 @@ def measure_run(doc: dict, cases: list[dict], target: Path, *, run_id: str | Non
                "source_dirty": bool(measured["source_dirty"]),
                "measured_at": datetime.now(timezone.utc).isoformat(),
                "project_id": project_id, "group_id": group_id, "run_id": run_id,
-               "metrics": measured.get("metrics")}
+               "metrics": measured.get("metrics"), "product_source": product_source(measured)}
     return {"basis_id": canonical_hash(identity), **identity, "binding": binding,
             "manifest": manifest}
 
@@ -468,7 +544,8 @@ def case_live(doc: dict, cases: list[dict], *, memo: bool | str = False, source:
                              manifest=manifest)
         out[case["definition"]["case_id"]] = {
             "basis_id": canonical_hash(identity), **identity, "manifest": manifest,
-            "probe": {"source_revision": live["source_revision"], "source_dirty": live["source_dirty"]}}
+            "probe": {"source_revision": live["source_revision"], "source_dirty": live["source_dirty"],
+                      "product_source": product_source(live)}}
     return out
 
 
@@ -520,6 +597,18 @@ def _attempt_source(doc: dict, binding: dict, source_root, *, project: bool = Fa
     root = source_root(token) if source_root else None
     if root is None:
         raise ValueError("execution_source_missing")
+    return root
+
+
+def run_tree(doc: dict, stored: dict | None, source_root) -> Path:
+    """The tree a case run is compared with now, as ``case_verdict`` picks it: its card attempt's (``source_root``), or
+    the Group worktree for a run made in no card attempt. Raises when there is none, an ended attempt included."""
+    binding = (stored or {}).get("binding") or {}
+    if not binding.get("execution_token_id"):
+        return worktree(doc)
+    root = _attempt_source(doc, binding, source_root)
+    if isinstance(root, source_fingerprint.CommitTree):
+        raise ValueError("execution_attempt_ended")
     return root
 
 

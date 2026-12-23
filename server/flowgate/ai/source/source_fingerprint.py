@@ -390,6 +390,9 @@ def _measured(inspected: dict) -> dict:
     return {"exclusion_policy_version": POLICY_VERSION,
             "content_fingerprint": inspected["content_fingerprint"],
             "hashes": {entry["path"]: entry["sha256"] for entry in inspected["entries"]},
+            # What Git records as executable (100755): the owner's bit. The other bits follow the umask.
+            "executables": {entry["path"] for entry in inspected["entries"]
+                            if int(entry.get("exec") or "0", 8) & stat.S_IXUSR},
             "source_revision": inspected["source_revision"],
             "source_dirty": inspected["source_dirty"]}
 
@@ -541,6 +544,32 @@ def commit_memo(source: CommitTree) -> dict | None:
     """The measurement of ``source``'s commit if one was made (``measure_commit``); never checks anything out."""
     with _MEMO_GUARD:
         return _COMMIT_MEMO.get(_commit_key(source))
+
+
+def changed_paths(repo: Path, before: str, after: str) -> list[str]:
+    """The paths that differ (bytes or execute bit) between two commits of the repository ``repo`` is a worktree of,
+    both names of a renamed file. Read only. ``revision_unavailable``: the repository cannot compare them (it does not hold one of them);
+    ``build_timeout``: Git did not finish."""
+    done = git_service._run_git(["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv",
+                                 before, after, "--"], cwd=repo, timeout=30)
+    if done.returncode < 0:
+        raise SourceFingerprintError("build_timeout", "commits could not be compared in time")
+    if done.returncode:
+        raise SourceFingerprintError("revision_unavailable", "commits could not be compared")
+    return [path for path in done.stdout.split("\0") if path]
+
+
+def changed_since(root: Path, before: dict) -> list[str]:
+    """The source paths whose bytes or execute bit differ between the measurement ``before`` and the worktree ``root``
+    now, both names of a renamed file. The files are the ones the fingerprint is made of, not the ones Git reports: an
+    uncommitted, an untracked and an ignored file are listed alike. The last measurement of ``root`` is recalled while
+    it still fits. Raises as ``measure``."""
+    now = memo_lookup(root) or measure(root)
+
+    def held(measured: dict) -> set[tuple]:
+        return {(path, sha, path in measured["executables"]) for path, sha in measured["hashes"].items()}
+
+    return sorted({path for path, _sha, _executable in held(before) ^ held(now)})
 
 
 def measured_commit(source: CommitTree) -> dict:

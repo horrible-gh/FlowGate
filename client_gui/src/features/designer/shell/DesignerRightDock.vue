@@ -133,10 +133,7 @@
               :source-locked="sourceLocked"
               :flow-running="flowRunning"
               :subscribe-events="subscribeChatEvents"
-              :attachment-request-row="AttachmentRequestItem"
-              :attachment-request-bulk="AttachmentRequestBulkBar"
-              :evidence-delete-request-row="EvidenceDeleteRequestItem"
-              :evidence-delete-request-bulk="EvidenceDeleteRequestBulkBar"
+              :file-request-services="fileRequestServices"
               :attachments-open="flowAttachmentUi.currentOpen"
               :attachments-pending="attachmentsPending"
               :focus-attachment="focusAttachment"
@@ -240,10 +237,8 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onUpdated, reactive, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AttachmentRequestBulkBar from '@/features/attachmentRequests/AttachmentRequestBulkBar.vue'
-import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
-import EvidenceDeleteRequestBulkBar from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestBulkBar.vue'
-import EvidenceDeleteRequestItem from '@/features/evidenceDeleteRequests/EvidenceDeleteRequestItem.vue'
+import { attachmentFileRequests } from '@/features/attachmentRequests/fileRequests'
+import { evidenceFileRequests } from '@/features/evidenceDeleteRequests/fileRequests'
 import { ConversationPanel, type KindChoiceHost } from '@/features/conversation'
 import { DesignerGitPanel } from '@/features/git'
 import { DesignerFileExplorer } from '@/features/files'
@@ -296,6 +291,8 @@ const props = withDefaults(
     gitStationRequest: 0, kindChoice: undefined, fileRefreshToken: 0,
   },
 )
+
+const fileRequestServices = { evidence: evidenceFileRequests, attachment: attachmentFileRequests }
 
 const emit = defineEmits<{
   'update:tool': [tool: DesignerRightDockTool]

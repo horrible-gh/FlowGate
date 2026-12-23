@@ -22,6 +22,8 @@ export interface CardRunFacts {
   readonly questionState?: string | null
   /** (B-2): why the result was not approved automatically, or null / absent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
+  /** the server approved the test card itself: every case was judged, only the review verdict was missing. */
+  readonly judgedApproval?: { doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
   /** the report section's policy record; `unmet` = passed with the "방침 미충족" mark after the rejection cap. */
   readonly reportPolicy?: { readonly rejections?: number; readonly unmet?: boolean } | null
@@ -181,6 +183,20 @@ export function cardStateReasonText(
   return reason ? `${reason} · ${cause}` : cause
 }
 
+/** the reason of a test card the server approved itself (`judgedApproval`): an ordinary approval, told in the title. */
+const JUDGED_BY_SERVER = 'judged_by_server'
+
+/** The hover title of a card state: its label, and its reason in brackets. The server's own approval is one line. */
+export function cardStateTitle(
+  label: string,
+  state: { readonly key: string; readonly reason?: string | null; readonly cause?: string | null } | null | undefined,
+  t: (key: string) => string,
+): string {
+  const reason = cardStateReasonText(state, t)
+  if (!reason) return label
+  return state?.reason === JUDGED_BY_SERVER ? `${label} · ${reason}` : `${label} (${reason})`
+}
+
 function reasonText(
   state: { readonly key: string; readonly reason?: string | null } | null | undefined,
   t: (key: string) => string,
@@ -190,6 +206,7 @@ function reasonText(
     const count = state.reason.split(':')[1]
     return t('gui.inspector.settings.after_review_exhausted.approved') + (count ? ` · ${count}` : '')
   }
+  if (state.reason === JUDGED_BY_SERVER) return t('gui.designer.center.card_approval_reasons.judged_by_server')
   if (state.reason.startsWith('report_policy_unmet:')) {
     const count = state.reason.split(':')[1]
     return t('gui.inspector.documents.policy.unmet') + (count ? ` · ${t('gui.inspector.documents.policy.title')} ${count}` : '')
@@ -260,7 +277,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
       // warning tone, the reason naming how many policy rejections came first.
       return run?.reportPolicy?.unmet
         ? view('approved', 'approved', 'warning', `report_policy_unmet:${run.reportPolicy.rejections ?? ''}`)
-        : view('approved', 'approved', 'success')
+        : view('approved', 'approved', 'success', run?.judgedApproval ? JUDGED_BY_SERVER : null)
     case 'review': {
       // a review card whose rework AI asked a question tells whose turn it is, once the server says so.
       const turn = run && run.awaitingApproval !== true && run.nodeRunning === false ? questionTurnView(run) : null
