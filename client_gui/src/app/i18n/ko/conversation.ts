@@ -134,10 +134,26 @@ export default {
         chat_command_internal_error: '실행 중 서버 오류가 발생했습니다.',
       },
       exit_code: '종료 코드 {code}',
-      // the in-card detail of a command request.
+      failed: '실패 {n}',
+      rejected: '거절 {n}',
+      // the one line of an AI run's commands.
+      line: {
+        running: '명령 실행 중 · {n}개',
+        waiting: '명령 승인 대기 · 끝난 명령 {n}개',
+        done: '명령 {n}개 실행',
+      },
+      // the command list window.
+      list: {
+        open: '명령 목록 열기',
+        title: '명령 목록 · {n}개',
+        filter: '목록 거르기',
+        all: '전체 {n}',
+        open_detail: '{n}번 상세 보기',
+        open_error: '{n}번 오류 보기',
+      },
+      // the command detail window.
       detail: {
-        show: '상세 보기',
-        hide: '상세 닫기',
+        title: '명령 내역 · {n}번 · {state}',
         command: '명령문',
         cwd: '작업 위치',
         state: '상태',

@@ -1,115 +1,8 @@
 <template>
-  <!-- a non-message entry of the timeline: a command request,
-       a work change (§6) or a status event (§3). It is recorded where it happened and scrolls
-       up with the messages after it; nothing here is pinned above the composer.
-       the command card shows the server state and its reason code
-       and the run change card lists its files, each opening the stored diff. -->
-  <div
-    v-if="activity.kind === 'command'"
-    ref="rootEl"
-    class="tl-act tl-act--command"
-    data-test="tl-command"
-    :data-state="activity.state"
-  >
-    <div class="tl-act-head">
-      <span aria-hidden="true">⌘</span>
-      <span>{{ t('gui.conversation.command.title') }}</span>
-      <span class="tl-act-state" data-test="tl-command-state">{{ commandStateText }}</span>
-      <!-- C: a failed / refused command copies its whole failure (command, path, reason, output). -->
-      <button
-        v-if="copyText"
-        type="button"
-        class="tl-copy"
-        :class="copyState === 'idle' ? null : `is-${copyState}`"
-        data-test="tl-command-copy"
-        :data-state="copyState"
-        :aria-label="copyLabel"
-        :title="copyLabel"
-        @click="copyError"
-      >{{ copyState === 'done' ? '✓' : copyState === 'failed' ? '✕' : '⧉' }}</button>
-      <span v-if="copyState !== 'idle'" class="tl-sr" role="status">{{ copyLabel }}</span>
-    </div>
-    <div class="tl-act-body">
-      <div class="tl-command-line" :title="commandTitle">{{ activity.command }}</div>
-      <p v-if="commandReason" class="tl-act-detail" data-test="tl-command-reason">{{ commandReason }}</p>
-      <p v-if="activity.detail" class="tl-act-detail">{{ activity.detail }}</p>
-      <div class="tl-act-actions">
-        <!-- every command card opens its detail in place (one column),
-             whatever its state and also read-only: the full command, its output and exit. -->
-        <button
-          type="button"
-          class="tl-act-btn tl-act-btn--detail"
-          data-test="tl-command-detail-toggle"
-          :aria-expanded="detailOpen"
-          :aria-controls="detailId"
-          @click="detailOpen = !detailOpen"
-        >
-          {{ detailOpen ? t('gui.conversation.command.detail.hide') : t('gui.conversation.command.detail.show') }}
-        </button>
-        <template v-if="decidable || busy">
-          <button
-            type="button"
-            class="tl-act-btn tl-act-btn--reject"
-            data-test="tl-command-reject"
-            :disabled="busy || readOnly"
-            @click="emit('decide', 'reject')"
-          >
-            {{ t('gui.conversation.command.reject') }}
-          </button>
-          <button
-            type="button"
-            class="tl-act-btn tl-act-btn--ok"
-            data-test="tl-command-approve"
-            :disabled="busy || readOnly"
-            @click="emit('decide', 'approve')"
-          >
-            {{ t('gui.conversation.command.approve') }}
-          </button>
-        </template>
-      </div>
-      <div v-if="detailOpen" :id="detailId" class="tl-cmd-detail" data-test="tl-command-detail">
-        <dl class="tl-cmd-meta">
-          <dt>{{ t('gui.conversation.command.detail.command') }}</dt>
-          <dd><pre class="tl-cmd-pre" data-test="tl-command-detail-command">{{ activity.command }}</pre></dd>
-          <template v-if="activity.cwd">
-            <dt>{{ t('gui.conversation.command.detail.cwd') }}</dt>
-            <dd class="tl-cmd-mono" data-test="tl-command-detail-cwd">{{ activity.cwd }}</dd>
-          </template>
-          <dt>{{ t('gui.conversation.command.detail.state') }}</dt>
-          <dd data-test="tl-command-detail-state">{{ commandStateText }}</dd>
-          <dt>{{ t('gui.conversation.command.detail.exit_code') }}</dt>
-          <dd class="tl-cmd-mono" data-test="tl-command-detail-exit">
-            {{ activity.exitCode != null ? activity.exitCode : t('gui.conversation.command.detail.none') }}
-          </dd>
-          <template v-if="activity.durationMs != null">
-            <dt>{{ t('gui.conversation.command.detail.duration') }}</dt>
-            <dd data-test="tl-command-detail-duration">{{ formatDuration(activity.durationMs) }}</dd>
-          </template>
-          <template v-if="errorLines.length">
-            <dt>{{ t('gui.conversation.command.detail.error') }}</dt>
-            <dd class="tl-cmd-error" data-test="tl-command-detail-error">
-              <div v-for="line in errorLines" :key="line">{{ line }}</div>
-            </dd>
-          </template>
-        </dl>
-        <p v-if="outputNotice" class="tl-cmd-notice" data-test="tl-command-detail-no-output">{{ outputNotice }}</p>
-        <template v-else>
-          <section v-for="stream in streams" :key="stream.name" class="tl-cmd-stream" :data-test="`tl-command-detail-${stream.name}`">
-            <div class="tl-cmd-stream-head">
-              <span>{{ stream.name }}</span>
-              <span v-if="stream.truncated" class="tl-cmd-cut" :data-test="`tl-command-detail-${stream.name}-truncated`">
-                {{ t('gui.conversation.command.detail.truncated') }}
-              </span>
-            </div>
-            <pre v-if="stream.text" class="tl-cmd-pre tl-cmd-out">{{ stream.text }}</pre>
-            <p v-else class="tl-cmd-empty">{{ t('gui.conversation.command.detail.empty') }}</p>
-          </section>
-        </template>
-      </div>
-    </div>
-  </div>
-
-  <div v-else-if="activity.kind === 'change'" class="tl-act tl-act--change" data-test="tl-change">
+  <!-- a non-message entry of the timeline: a work change (§6) or a status event (§3). It is recorded where it
+       happened and scrolls up with the messages after it; nothing here is pinned above the composer.
+       The run change card lists its files, each opening the stored diff. -->
+  <div v-if="activity.kind === 'change'" class="tl-act tl-act--change" data-test="tl-change">
     <!-- with more than 5 files the whole header is the fold button
          (keyboard, aria-expanded / aria-controls); up to 5 files it stays the plain header it always was. -->
     <component
@@ -232,8 +125,8 @@
       :data-state="copyState"
       :aria-label="copyLabel"
       :title="copyLabel"
-      @click="copyError"
-    >{{ copyState === 'done' ? '✓' : copyState === 'failed' ? '✕' : '⧉' }}</button>
+      @click="copy"
+    >{{ copyIcon }}</button>
     <span v-if="copyState !== 'idle'" class="tl-sr" role="status">{{ copyLabel }}</span>
   </div>
   <!-- a remote CLI run that ended without a reply turn left its last message on the run record only.
@@ -260,17 +153,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { copyToClipboard } from '../../core/interaction/clipboard'
 import { formatTimelineTime, summarizeChange } from './timeline'
 import { isChangeFoldable, isChangeOpen, toggleChangeOpen } from './changeFold'
 import { dyingMessagePreview, hiddenDyingLines } from './dyingMessage'
 import { openAiNotificationDetail } from '@/features/notifications/aiNotificationDetailWindow'
-import type { CommandDecision, TimelineActivityEntry } from './types'
+import type { TimelineActivityEntry } from './types'
+import { useCopyFeedback } from './useCopyFeedback'
 
 const props = defineProps<{
   activity: TimelineActivityEntry
-  /** A decision for this command is in flight. */
-  busy?: boolean
   readOnly?: boolean
   /**
    * the [Stop now and answer again] of the follow-up line (code `follow_up_waiting`). Given only
@@ -283,7 +174,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'reply-now': []
   'cancel-wait': []
-  decide: [decision: CommandDecision]
   'open-change': []
   'open-file': [runId: string, path: string]
 }>()
@@ -293,24 +183,6 @@ const { t, te } = useI18n()
 const summary = computed(() =>
   summarizeChange(props.activity.kind === 'change' ? props.activity : { files: [], filesChanged: 0, insertions: null, deletions: null }),
 )
-
-/** [Approve]/[Reject] only for a pending request this user was not refused on. */
-const decidable = computed(
-  () => props.activity.kind === 'command' && props.activity.state === 'pending_approval' && !props.activity.decisionForbidden,
-)
-
-const commandTitle = computed(() => {
-  const a = props.activity
-  if (a.kind !== 'command') return ''
-  return a.cwd ? `${a.command}\n(${a.cwd})` : a.command
-})
-
-const commandStateText = computed(() => {
-  const a = props.activity
-  if (a.kind !== 'command') return ''
-  const key = `gui.conversation.command.state.${a.state}`
-  return te(key) ? t(key) : a.state
-})
 
 // the fold state of a change card lives outside this component (per run id).
 const foldable = computed(() => props.activity.kind === 'change' && isChangeFoldable(props.activity.files.length))
@@ -356,63 +228,7 @@ watch(
 )
 onBeforeUnmount(() => { changeResize?.disconnect(); changeResize = null })
 
-const detailOpen = ref(false)
-const detailId = computed(() => `tl-command-detail-${props.activity.id}`)
 const replyNowWarnId = computed(() => `tl-reply-now-warning-${props.activity.id}`)
-
-/** Every reason the server gave for the outcome, the raw code next to its wording. */
-const errorLines = computed(() => {
-  const a = props.activity
-  if (a.kind !== 'command') return []
-  const lines: string[] = []
-  if (a.state === 'rejected' && a.rejectedBy) lines.push(t(`gui.conversation.command.rejected_by.${a.rejectedBy}`))
-  if (a.timedOut) lines.push(t('gui.conversation.command.detail.timed_out'))
-  if (a.errorCode) {
-    const key = `gui.conversation.command.reason.${a.errorCode}`
-    lines.push(te(key) ? `${t(key)} (${a.errorCode})` : a.errorCode)
-  }
-  return lines
-})
-
-/** A command that never started has no output, which is not the same as an empty output. */
-const outputNotice = computed(() => {
-  const a = props.activity
-  if (a.kind !== 'command') return ''
-  if (a.state === 'running') return t('gui.conversation.command.detail.running')
-  if (a.startedAt) return ''
-  if (a.state === 'pending_approval' || a.state === 'approving' || a.state === 'rejecting' || a.state === 'approved') {
-    return t('gui.conversation.command.detail.not_started')
-  }
-  // A failure before the start can still have stored its message on stderr.
-  if (a.stdout || a.stderr) return ''
-  return t('gui.conversation.command.detail.not_run')
-})
-
-const streams = computed(() => {
-  const a = props.activity
-  if (a.kind !== 'command') return []
-  return [
-    { name: 'stdout', text: a.stdout ?? '', truncated: !!a.stdoutTruncated },
-    { name: 'stderr', text: a.stderr ?? '', truncated: !!a.stderrTruncated },
-  ]
-})
-
-function formatDuration(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`
-}
-
-/** The card's wording comes from the server's state and reason code, never from a guess. */
-const commandReason = computed(() => {
-  const a = props.activity
-  if (a.kind !== 'command') return ''
-  if (a.state === 'rejected' && a.rejectedBy) return t(`gui.conversation.command.rejected_by.${a.rejectedBy}`)
-  if (a.errorCode) {
-    const key = `gui.conversation.command.reason.${a.errorCode}`
-    return te(key) ? t(key) : a.errorCode
-  }
-  if ((a.state === 'failed' || a.state === 'succeeded') && a.exitCode != null) return t('gui.conversation.command.exit_code', { code: a.exitCode })
-  return ''
-})
 
 const running = computed(() => props.activity.kind === 'status' && props.activity.code === 'run_running')
 const statusText = computed(() => {
@@ -530,61 +346,14 @@ function openDying(): void {
 }
 
 // ── the earlier change C: copy of a failure (same icon, feedback and wording as a message's copy) ──
-const FAILED_COMMANDS = new Set(['failed', 'timed_out', 'cancelled', 'rejected'])
 
 /** The whole failure text, or '' when this entry is no failure. */
 const copyText = computed(() => {
   const a = props.activity
-  if (a.kind === 'status') return a.tone === 'warning' || a.tone === 'danger' ? statusText.value : ''
-  if (a.kind !== 'command') return ''
-  const failed = FAILED_COMMANDS.has(a.state) || !!a.errorCode || !!a.timedOut || (a.exitCode != null && a.exitCode !== 0)
-  if (!failed) return ''
-  const lines = [`${t('gui.conversation.command.title')}: ${commandStateText.value}`]
-  if (commandReason.value) lines.push(commandReason.value)
-  lines.push(`${t('gui.conversation.command.detail.command')}: ${a.command}`)
-  if (a.cwd) lines.push(`${t('gui.conversation.command.detail.cwd')}: ${a.cwd}`)
-  if (a.exitCode != null) lines.push(`${t('gui.conversation.command.detail.exit_code')}: ${a.exitCode}`)
-  for (const line of errorLines.value) if (line !== commandReason.value) lines.push(line)
-  if (a.detail) lines.push(a.detail)
-  if (a.stderr) lines.push(`stderr:\n${a.stderr}`)
-  if (a.stdout) lines.push(`stdout:\n${a.stdout}`)
-  return lines.join('\n')
+  return a.kind === 'status' && (a.tone === 'warning' || a.tone === 'danger') ? statusText.value : ''
 })
-
-type CopyState = 'idle' | 'done' | 'failed'
 const rootEl = ref<HTMLElement | null>(null)
-const copyState = ref<CopyState>('idle')
-const copyLabel = computed(() =>
-  copyState.value === 'done'
-    ? t('gui.conversation.message.copied')
-    : copyState.value === 'failed'
-      ? t('gui.conversation.message.copy_failed')
-      : t('gui.conversation.message.copy'),
-)
-let copyTimer: ReturnType<typeof setTimeout> | null = null
-let copyAttempt = 0
-
-function resetCopyFeedback(): void {
-  copyAttempt += 1
-  if (copyTimer !== null) clearTimeout(copyTimer)
-  copyTimer = null
-  copyState.value = 'idle'
-}
-
-watch(copyText, resetCopyFeedback)
-onBeforeUnmount(resetCopyFeedback)
-
-async function copyError(): Promise<void> {
-  const attempt = ++copyAttempt
-  const copied = await copyToClipboard(copyText.value, rootEl.value)
-  if (attempt !== copyAttempt) return
-  copyState.value = copied ? 'done' : 'failed'
-  if (copyTimer !== null) clearTimeout(copyTimer)
-  copyTimer = setTimeout(() => {
-    copyTimer = null
-    copyState.value = 'idle'
-  }, 1500)
-}
+const { copyState, copyLabel, copyIcon, copy } = useCopyFeedback(() => copyText.value, () => rootEl.value)
 </script>
 
 <style scoped src="./timelineActivity.css"></style>
@@ -631,11 +400,6 @@ html[data-device]:not([data-device='desktop']) .tl-copy::after {
   content: '';
   position: absolute;
   inset: -14px; /* 1px border + 13px = 44×44 */
-}
-
-/* In the card head the area is moved down so it reaches only 4px above the card. */
-html[data-device]:not([data-device='desktop']) .tl-act-head .tl-copy::after {
-  inset: -11px -14px -17px;
 }
 
 /* A status line with ⧉ is 36px, so the areas reach 4px past it (half the 8px gap to the next item). */

@@ -29,8 +29,8 @@ describe('the panel layout', () => {
   it('shows the header, one ordered timeline, the participants and the composer without tool panel chrome', async () => {
     const { wrapper, find, findAll } = await mountPanel(panelChats())
     expect((find('conv-title-input').element as HTMLInputElement).value).toBe('인증 오류 조사 · 작업 대화')
-    const kinds = find('conv-log').findAll('[data-test="tl-message"], [data-test="tl-command"], [data-test="tl-change"]').map((node) => node.attributes('data-test'))
-    expect(kinds).toEqual(['tl-message', 'tl-command', 'tl-message', 'tl-change'])
+    const kinds = find('conv-log').findAll('[data-test="tl-message"], [data-test="tl-commands"], [data-test="tl-change"]').map((node) => node.attributes('data-test'))
+    expect(kinds).toEqual(['tl-message', 'tl-commands', 'tl-message', 'tl-change'])
     const ai = findAll('tl-message')[1]
     expect(ai.attributes('data-speaker')).toBe('ai')
     expect(ai.find('[data-test="tl-provider"]').text()).toBe('Claude Opus 5')

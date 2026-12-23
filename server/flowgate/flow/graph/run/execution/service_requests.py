@@ -88,8 +88,10 @@ def _attempt_for_document(flow_id, doc_id):
         [flow_id, doc_id, doc_id])
 
 
-def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, operation, statuses, assignment=None):
-    """The guarded body of a document's hop / loop request (``_request_document``), inside the caller's Flow guard."""
+def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, operation, statuses, assignment=None,
+                     reworked=False):
+    """The guarded body of a document's hop / loop request (``_request_document``), inside the caller's Flow guard.
+    ``reworked`` (``_loop_start``): the document leaves ``rejected`` with the request, in the same transaction."""
     attempt = _attempt_for_document(flow_id, doc_id)
     if not attempt:
         raise ledger.LeaseLost("document has no Graph attempt")
@@ -135,6 +137,9 @@ def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, opera
             "target": {"flow_id": flow_id, "graph_run_id": attempt["run_id"], "node_key": attempt["node_key"],
                        "attempt_id": attempt["attempt_id"], "stage": base + "_review", "seq": None,
                        "doc_id": doc_id, "doc_revision_no": int(doc.get("revision_no") or 0)}}
+    if reworked:
+        from flowgate.ai.invoke.engine import review
+        review.leave_rejected(doc_id)
     result = ledger.request(attempt["attempt_id"], attempt["run_id"], kind, payload, assignment=assignment)
     if recovery is not None:
         from flowgate.flow.card.settings.stages import assignment as sa
@@ -149,7 +154,7 @@ def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, opera
     return result
 
 
-def _request_document(flow_id, doc_id, kind, payload, existing=None, attempt_id=None):
+def _request_document(flow_id, doc_id, kind, payload, existing=None, attempt_id=None, reworked=False):
     attempt = _attempt_for_document(flow_id, doc_id)
     if not attempt:
         if existing:
@@ -166,7 +171,7 @@ def _request_document(flow_id, doc_id, kind, payload, existing=None, attempt_id=
         raise fencing.refuse(attempt_id, operation, "attempt_superseded", active_attempt_id=attempt["attempt_id"])
     fencing.require(attempt["attempt_id"], operation, statuses=statuses)
     return fencing.guarded(flow_id, lambda: _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id,
-                                                             operation, statuses))
+                                                             operation, statuses, reworked=reworked))
 
 
 def request_hop(flow_id, bundle, gate, kind):
@@ -210,14 +215,26 @@ def _loop_baseline(baseline: dict, loop: dict) -> dict:
     return baseline
 
 
-def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, existing=None, attempt_id=None):
+def _loop_start(doc_id, loop):
+    """``(baseline, kind, reworked)`` of a loop about to be requested. ``reworked``: a rejected test card whose scenario
+    is already reworked starts with its review; its request takes the document out of ``rejected``."""
     from flowgate.ai.invoke.engine import review
-    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
-    kind = "rework" if baseline.get("starts_with_rework") else "review"
+    baseline = review.compute_review_baseline(doc_id)
+    answers_first = bool(loop.get("answer_rework") and loop.get("rework_provider_id"))
+    reworked = bool(baseline.get("starts_with_rework") and not answers_first
+                    and review.reworked_since_rejection(doc_id))
+    if reworked:
+        baseline = {**baseline, "starts_with_rework": False}
+    baseline = _loop_baseline(baseline, loop)
+    return baseline, "rework" if baseline.get("starts_with_rework") else "review", reworked
+
+
+def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, existing=None, attempt_id=None):
+    baseline, kind, reworked = _loop_start(doc_id, loop)
     return _request_document(flow_id, doc_id, kind, {
         "type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
         "issued_to": issued_to, "loop": {**loop, **baseline, "current_stage": kind},
-        "basis": basis, "node_key": node_key}, existing, attempt_id)
+        "basis": basis, "node_key": node_key}, existing, attempt_id, reworked=reworked)
 
 
 def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, *, assignment_ref,
@@ -231,9 +248,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
     from flowgate.flow.graph.canvas.flow_guard import held_guard
     if held_guard() != ("flow", flow_id):
         raise RuntimeError("request_loop_locked runs inside its Flow guard")
-    from flowgate.ai.invoke.engine import review
-    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
-    kind = "rework" if baseline.get("starts_with_rework") else "review"
+    baseline, kind, reworked = _loop_start(doc_id, loop)
     payload = {"type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
                "issued_to": issued_to, "loop": {**loop, **baseline, "current_stage": kind},
                "basis": basis, "node_key": node_key, "assignment_ref": dict(assignment_ref)}
@@ -241,7 +256,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
         payload["invocation_origin"] = dict(origin)
     chosen = fencing.IDLE_EXCEPTED if statuses == "idle_excepted" else fencing.WRITABLE
     return _guarded_request(flow_id, doc_id, kind, payload, None, attempt_id, "hop_" + kind, chosen,
-                            assignment=(assignment_ref["stage"], assignment_ref["seq"]))
+                            assignment=(assignment_ref["stage"], assignment_ref["seq"]), reworked=reworked)
 
 
 def request_origin(exec_id):

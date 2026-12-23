@@ -1,7 +1,8 @@
 // pure timeline rules. Messages, command requests, work changes and status
 // events are ONE flow: nothing is pinned under the log, and a new message after
 // an activity pushes that activity up like any other entry. Command requests
-// and run changes are placed by their server anchor, not by their time.
+// (one entry per AI run) and run changes are placed by their server anchor, not by their time.
+import { type CommandGroup, groupCommands, type GroupedActivity } from './commandGroup'
 import type {
   AttachmentRequestActivity,
   CommandRequestActivity,
@@ -82,7 +83,7 @@ export type TimelineItem =
       waiting?: boolean
     }
   | { kind: 'boundary'; key: string }
-  | { kind: 'command'; key: string; activity: CommandRequestActivity }
+  | { kind: 'commands'; key: string; activity: CommandGroup }
   | { kind: 'change'; key: string; activity: WorkChangeActivity }
   | { kind: 'status'; key: string; activity: StatusActivity }
   | { kind: 'attachments'; key: string; activity: AttachmentRequestActivity }
@@ -114,7 +115,7 @@ export function upsertActivity(current: readonly ConversationActivity[], activit
 /**
  * The activity list after a full server read: this client's status events stay,
  * every command request / run change is the server's, and one the server no longer lists is
- * dropped. A command in `held` keeps the card on screen as it is — an in-flight decision's
+ * dropped. A command in `held` stays on screen as it is — an in-flight decision's
  * optimistic state stands until that decision answers. A 403 the user already got for a
  * command (decisionForbidden) carries over, so its buttons stay hidden.
  */
@@ -137,9 +138,9 @@ export function replaceServerActivities(
   return [...current.filter((a) => a.kind === 'status' && !serverIds.has(a.id)), ...fromServer]
 }
 
-function activityItem(activity: ConversationActivity): TimelineItem {
+function activityItem(activity: GroupedActivity): TimelineItem {
+  if (activity.kind === 'commands') return { kind: 'commands', key: activity.id, activity }
   const key = `${activity.kind}:${activity.id}`
-  if (activity.kind === 'command') return { kind: 'command', key, activity }
   if (activity.kind === 'change') return { kind: 'change', key, activity }
   if (activity.kind === 'attachments') return { kind: 'attachments', key, activity }
   if (activity.kind === 'evidence_deletes') return { kind: 'evidence_deletes', key, activity }
@@ -147,7 +148,17 @@ function activityItem(activity: ConversationActivity): TimelineItem {
 }
 
 /**
- * One list. Turns keep their server order (seq). A command request or run change goes where
+ * A run known only by its count, asked for before the oldest loaded turn, waits for its own messages: it is shown once
+ * scrolling up has loaded them, so the runs of a long chat do not pile up above the newest page.
+ */
+function isAboveLoadedTurns(activity: GroupedActivity, turns: readonly ConversationTurn[]): boolean {
+  if (activity.kind !== 'commands' || activity.commands.length > 0) return false
+  const oldest = turns[0]?.seq ?? 0
+  return oldest > 1 && activity.anchor?.seq != null && activity.anchor.seq < oldest
+}
+
+/**
+ * One list. Turns keep their server order (seq). The commands of a run (one entry) or a run change go where
  * the server anchored it — before or after turn `anchor.seq` — and never by its
  * `createdAt`: an anchor older than the loaded turns lands before them, one past the loaded
  * turns after them, and an activity the server could not place yet stays after every turn
@@ -167,10 +178,11 @@ function activityItem(activity: ConversationActivity): TimelineItem {
  */
 export function buildTimeline(
   turns: readonly ConversationTurn[],
-  activities: readonly ConversationActivity[],
+  listed: readonly ConversationActivity[],
   pending: readonly PendingTurn[],
   readSeq = 0,
 ): TimelineItem[] {
+  const activities = groupCommands(listed).filter((activity) => !isAboveLoadedTurns(activity, turns))
   // Runs that have an entry of their own on screen: their result lines follow that entry (placed after the pass).
   const shownRuns = new Set<string>()
   for (const turn of turns) if (turn.sourceRunId) shownRuns.add(turn.sourceRunId)
@@ -182,15 +194,15 @@ export function buildTimeline(
       if (a.at == null || b.at == null) return a.at == null && b.at == null ? a.index - b.index : a.at == null ? 1 : -1
       return a.at - b.at || a.index - b.index
     })
-  const runOf = (activity: ConversationActivity): string | null => (activity.kind === 'status' ? activity.runId ?? null : null)
+  const runOf = (activity: GroupedActivity): string | null => (activity.kind === 'status' ? activity.runId ?? null : null)
   const statuses = sortedStatuses.filter((s) => !shownRuns.has(runOf(s.activity) ?? ''))
-  const runLines = new Map<string, ConversationActivity[]>()
+  const runLines = new Map<string, GroupedActivity[]>()
   for (const s of sortedStatuses) {
     const runId = runOf(s.activity)
     if (runId && shownRuns.has(runId)) runLines.set(runId, [...(runLines.get(runId) ?? []), s.activity])
   }
-  const anchored: Array<{ activity: ConversationActivity; index: number; seq: number; after: boolean }> = []
-  const unplaced: ConversationActivity[] = []
+  const anchored: Array<{ activity: GroupedActivity; index: number; seq: number; after: boolean }> = []
+  const unplaced: GroupedActivity[] = []
   activities.forEach((activity, index) => {
     if (activity.kind === 'status') return
     const anchor = activity.anchor
@@ -214,7 +226,7 @@ export function buildTimeline(
   let nextStatus = 0
   let nextFailed = 0
   // A command / change keeps its server place; a timed status line older than it goes above it.
-  const pushActivity = (activity: ConversationActivity): void => {
+  const pushActivity = (activity: GroupedActivity): void => {
     const madeAt = timeOf(activity.createdAt)
     while (nextStatus < statuses.length && madeAt != null && statuses[nextStatus].at != null && statuses[nextStatus].at! < madeAt) {
       out.push(activityItem(statuses[nextStatus].activity))
@@ -260,13 +272,13 @@ export function buildTimeline(
 }
 
 /** Each run's result lines right after the last entry of that run in `items`. */
-function withRunLines(items: readonly TimelineItem[], runLines: ReadonlyMap<string, readonly ConversationActivity[]>): TimelineItem[] {
+function withRunLines(items: readonly TimelineItem[], runLines: ReadonlyMap<string, readonly GroupedActivity[]>): TimelineItem[] {
   const lastOf = new Map<string, number>()
   items.forEach((item, index) => {
     const runId = item.kind === 'message' ? item.turn.sourceRunId : item.kind === 'boundary' || item.kind === 'status' ? null : item.activity.runId
     if (runId && runLines.has(runId)) lastOf.set(runId, index)
   })
-  const after = new Map<number, ConversationActivity[]>()
+  const after = new Map<number, GroupedActivity[]>()
   for (const [runId, index] of lastOf) after.set(index, [...(after.get(index) ?? []), ...(runLines.get(runId) ?? [])])
   const out: TimelineItem[] = []
   items.forEach((item, index) => {
@@ -288,9 +300,9 @@ function pendingItem(p: PendingTurn): TimelineItem {
   }
 }
 
-function kindRank(activity: ConversationActivity): number {
+function kindRank(activity: GroupedActivity): number {
   // At the same place: a run's commands, then its change, then its attachment requests, then its evidence delete requests.
-  return activity.kind === 'command' ? 0 : activity.kind === 'attachments' ? 2 : activity.kind === 'evidence_deletes' ? 3 : 1
+  return activity.kind === 'commands' ? 0 : activity.kind === 'attachments' ? 2 : activity.kind === 'evidence_deletes' ? 3 : 1
 }
 
 /** Seq of the first unread turn when some turn above it was read, else 0. */

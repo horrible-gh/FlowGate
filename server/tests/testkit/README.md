@@ -8,6 +8,7 @@ test file. `tests/conftest.py` registers `testkit` by its location; no test fold
     python tools/test_run.py server/tests/flow/graph            # named files or folders
     python tools/test_run.py --changed=flowgate/flow/graph/x.py  # the folder covering a server path
     python tools/test_run.py --all                              # everything, split by file
+    python tools/test_run.py --all --shard=1/4                  # the first of four parts of --all
     python tools/test_run.py <any of these> --db=postgres|mysql  # the same files on that database
 
 `FLOWGATE_TEST_DB_BACKEND=sqlalchemy` (or `--db-backend=sqlalchemy`) runs the `store` queries on the product's backend (empty: `testkit.db.SqliteBackend` on SQLite, the product's on a server database). With no choice made, the `infra/db` tests of a SQLite run take both in turn.
