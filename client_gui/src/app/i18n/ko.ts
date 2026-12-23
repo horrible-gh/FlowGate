@@ -65,8 +65,11 @@ export default {
   notification_ai: {"detail": "상세보기", "provider": "제공자", "finished": "종료 시간", "reason": "종료 사유", "success": "성공", "failure": "실패", "stopped": "중단", "unknown": "상태 확인 필요"},
   // flowgate.chat.0017 CH0002 — AI 첨부 승인 요청 (채팅 메시지 하단 · 플로우 첨부파일 창 · 실행 결과 · 설정).
   attachment_request: {
-    title: 'AI 첨부 승인 요청',
-    pending_n: '승인 대기 {n}건',
+    line: { waiting: '첨부 승인 대기 · {n}건', running: '첨부 처리 중', done: '파일 {n}건 첨부' },
+    tag: { rejected: '반려 {n}', skipped: '건너뜀 {n}', expired: '보관 기간 만료 {n}', failed: '실패 {n}' },
+    list: { title: '첨부 승인 목록 · {n}건', open: '첨부 승인 목록 열기', open_one: '{name} 내역 열기' },
+    note: 'AI 메모: {note}',
+    same_name: '같은 이름 있음',
     target: '대상: {title}',
     by_ai: '{name} 요청',
     // the name of an approved request goes to its file in the attachment window.
@@ -108,8 +111,6 @@ export default {
       reject_selected: '선택 반려 ({n})',
       excluded: '같은 이름 {n}건 제외',
       reject_confirm: '{n}건을 반려할까요? 되돌릴 수 없습니다.',
-      result_approved: '{n}건 승인',
-      result_rejected: '{n}건 반려',
       result_skipped: '{n}건은 개별 확인 필요',
       result_failed: '{n}건 실패',
       unconfirmed: '처리 결과를 확인하지 못했습니다. 목록을 다시 확인해 주세요.',
@@ -179,8 +180,16 @@ export default {
     },
   },
   evidence_delete: {
-    title: 'AI 증빙 삭제 승인 요청',
-    pending_n: '삭제 대기 {n}건',
+    line: {
+      waiting: '증빙 삭제 대기 · {n}건',
+      running_delete: '증빙 삭제 중',
+      running_reject: '거절 중',
+      progress_delete: '증빙 삭제 중 · {n}/{total}',
+      progress_reject: '거절 중 · {n}/{total}',
+      done: '증빙 {n}건 삭제',
+    },
+    tag: { rejected: '거절 {n}', skipped: '건너뜀 {n}', expired: '보관 기간 만료 {n}', failed: '실패 {n}' },
+    list: { title: '증빙 삭제 목록 · {n}건', open: '증빙 삭제 목록 열기', open_one: '{name} 내역 열기' },
     card: '카드: {name}',
     case: '케이스: {id}',
     case_attempt: '케이스: {id} · {n}회차',
@@ -205,7 +214,6 @@ export default {
     },
     actions: {
       preview: '미리보기',
-      hide_preview: '미리보기 닫기',
       download: '다운로드',
       reject: '거절',
       delete: '삭제',
@@ -220,8 +228,6 @@ export default {
       delete_selected: '선택 삭제 ({n})',
       excluded: '레포트에 쓰인 {n}건 제외',
       delete_confirm: '{n}건을 지울까요? 지운 증빙은 되돌릴 수 없습니다. 테스트 레포트는 자동으로 다시 만들어집니다.',
-      result_deleted: '{n}건 삭제',
-      result_rejected: '{n}건 거절',
       result_skipped: '{n}건 건너뜀',
       result_failed: '{n}건 실패',
       progress_delete: '삭제 중 {n}/{total}',
