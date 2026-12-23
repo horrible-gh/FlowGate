@@ -56,7 +56,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
   const { activeChat, cancelFlowWait, catchUp, createChat, decideCommand, dismissNotice, dispose, flowRunning,
     followUp, hasProviders, heldDraftIntent, holdFirstSend, invokeAi, issueMention, loadOlder, loadSettings,
     mutateTurn, notify, providersLoaded, pushActivity, recover, recoverChatList, reloadChats, renameActiveChat,
-    replayStartStops, replyNow, reportRead, resendInterrupted, retry, retryChatProvider, running, saveSettings,
+    replayStartStops, replyNow, reportRead, rereadActivities, resendInterrupted, retry, retryChatProvider, running, saveSettings,
     selectChat, selectProvider, send, setChatTitle, setCheckpoint, setManualCopyText, setScope, setSourceMode,
     showDraft, source, startDraft, startStop, state, stopRun, submission, timeline, titleGuard, titleRevision,
     wakeFlowWait } = ctx
@@ -94,6 +94,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
     loadOlder,
     catchUp,
     recover,
+    rereadActivities,
     send,
     retry,
     reportRead,

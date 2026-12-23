@@ -6,6 +6,7 @@ import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { buildTimeline, type TimelineItem } from '@/features/conversation/timeline'
 import type { CommandRequestActivity, ConversationTurn } from '@/features/conversation/types'
+import { bulkOf, evidence, evidences, times } from '@testkit/seed/features/conversation/fileRequests'
 
 // The log keeps following the newest message while its body is updated in place, and leaves a reader in history alone.
 const turn = (seq: number, body: string): ConversationTurn => ({
@@ -53,6 +54,31 @@ describe('ConversationTimeline tail follow on a command line counting in place',
       await clock.advance(32)
       expect(wrapper.findAll('[data-test="tl-commands"]')).toHaveLength(1)
       expect(el.scrollTop).toBe(to)
+    }
+  })
+})
+
+describe('ConversationTimeline tail follow on a file request line changing in place', () => {
+  const withRequests = (activity: ReturnType<typeof evidences>) => buildTimeline([turn(1, 'q'), turn(2, '| a |')], [activity], [])
+  const waiting = times(3, evidence)
+  const steps = [evidences(waiting, bulkOf({ processed: 1 })), evidences(waiting, bulkOf({ processed: 2 })), evidences(waiting, bulkOf({ state: 'finished', skipped: 1 }))]
+
+  it.each([[800, 1600], [100, 100]])('keeps a reader at %i of 1000 at %i through waiting, progress and result', async (from, to) => {
+    const { wrapper, el, clock, grow } = await mountTimeline()
+    await wrapper.setProps({ items: withRequests(evidences(waiting)) })
+    await clock.advance(32)
+    const reader = wrapper.get('[data-test="conv-log"]')
+    let height = 1600
+    el.scrollTop = from
+    await reader.trigger('scroll')
+    for (const step of steps) {
+      grow(height)
+      await wrapper.setProps({ items: withRequests(step) })
+      await settle()
+      await clock.advance(32)
+      expect(wrapper.findAll('[data-test="tl-file-requests"]')).toHaveLength(1)
+      expect(el.scrollTop).toBe(from === 100 ? to : height)
+      height += 100
     }
   })
 })
