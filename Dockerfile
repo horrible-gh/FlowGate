@@ -33,10 +33,13 @@ RUN printf 'VITE_API_BASE_URL=/flowgate\n' > .env.production.local \
 FROM python:3.12-slim AS runtime
 
 # Keep Python lean and unbuffered (logs flush immediately to `docker logs`).
+# The logins of Claude and Codex live on the data volume, so they outlast the container.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
-    FLOWGATE_STORAGE_DIR=/data
+    FLOWGATE_STORAGE_DIR=/data \
+    CLAUDE_CONFIG_DIR=/data/ai-login/claude \
+    CODEX_HOME=/data/ai-login/codex
 
 WORKDIR /app
 

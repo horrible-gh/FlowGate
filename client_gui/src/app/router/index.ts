@@ -163,6 +163,12 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/SystemVoiceSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
+    {
+      path: 'system/tools',
+      name: 'settings-system-tools',
+      component: () => import('@/features/settings/views/SystemToolsSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
     // Former addresses: Users moved to Manage and the all-projects table to the project selection.
     // The redirect keeps the query and hash (?create=1, #2fa=none), and the access guard judges the
     // new address.
