@@ -47,18 +47,16 @@
         </header>
         <p v-if="cardRunning && !ended" class="ft-band" :style="chromeZoom" role="status" data-test="flow-terminal-card-running">{{ w.cardRunning }}</p>
         <div class="ft-screen-wrap">
-          <div ref="screen" class="ft-screen" data-test="flow-terminal-screen" />
-          <p v-if="!connected && !ended" class="ft-connecting" :style="chromeZoom" data-test="flow-terminal-connecting">{{ w.connecting }}</p>
-          <div v-if="ended" class="ft-ended" :style="chromeZoom" role="status" data-test="flow-terminal-ended" :data-reason="ended.reason">
-            <strong>{{ w.ended }}</strong>
-            <small>{{ endedDetail }}</small>
+          <div ref="screen" class="ft-screen" :class="{ 'is-lost': lost && !ended }" data-test="flow-terminal-screen" />
+          <p v-if="!connected && !lost && !ended" class="ft-connecting" :style="chromeZoom" data-test="flow-terminal-connecting">{{ w.connecting }}</p>
+          <div v-if="ended && !closing" class="ft-ended" :style="chromeZoom" role="status" data-test="flow-terminal-ended" :data-reason="ended.reason">
+            <strong>{{ endedLine }}</strong>
             <small v-if="ended.message" class="ft-ended-message" data-test="flow-terminal-ended-message">{{ ended.message }}</small>
             <Button variant="primary" size="sm" data-test="flow-terminal-reopen" @click="emit('reopen')">{{ w.reopen }}</Button>
           </div>
           <div v-if="confirming" class="ft-confirm" :style="chromeZoom" role="alertdialog" :aria-label="w.confirmTitle" data-test="flow-terminal-confirm">
             <div class="ft-confirm-card">
               <h3>{{ w.confirmTitle }}</h3>
-              <p>{{ w.confirmBody }}</p>
               <div class="ft-confirm-actions">
                 <Button variant="secondary" size="sm" data-test="flow-terminal-confirm-cancel" @click="confirming = false">{{ w.cancel }}</Button>
                 <Button variant="danger" size="sm" data-test="flow-terminal-confirm-close" @click="closeNow">{{ w.confirmClose }}</Button>
@@ -76,18 +74,23 @@
 <script setup lang="ts">
 // One floating terminal window = one server session. The window connects
 // to WS /terminal/ws with the one-time ticket at once (it is valid for 30 s), draws the shell with xterm.js (loaded
-// only when a terminal opens) and sends its rows / columns whenever its size changes. Closing the window ends the
-// session (DELETE /sessions/{id}); a running command (busy) asks once first. A connection that drops shows
-// "세션이 끝났습니다" with [새로 열기] — no reattach in this stage. Hidden (another Flow tab) the session goes on.
+// only when a terminal opens) and sends its rows / columns whenever its size changes. Only [✕] ends the session
+// (DELETE /sessions/{id}); a running command (busy) asks once first, and a DELETE that fails keeps the window.
+// Unmounting (a closed Flow tab, a reload, leaving the Designer, sign-out) only closes the socket. Hidden (another
+// Flow tab) the session goes on.
+// A socket that closes without an `exit` or `detached` frame is a lost connection, not an end: the screen is dimmed,
+// typed keys are dropped, and the window asks POST /sessions for the same shell (at once, after 1 · 2 · 4 s, then
+// every 5 s; at once when the browser goes online or the page is shown again) until it is back. Each connection
+// starts with a `replay` frame that redraws the screen. A shell that moved to another screen closes this window.
 // Copy: Ctrl+Shift+C, or Ctrl+C while text is selected (Ctrl+C without a selection is the shell's interrupt).
 // Paste: Ctrl+V / Ctrl+Shift+V go to the browser's paste, which xterm.js sends as input. Korean input uses the IME.
 // `designer` draws the screen filling the Designer area under the Flow tabs (`fillTarget`) instead of the
 // window — [⇲ To Designer] / [⇱ To modeless window] ask the Host (`designer` event). The window keeps its place and size meanwhile,
 // so [⇱ To modeless window] brings it back where it was. After each move the screen is fitted again and its rows / columns are
 // sent to the shell (the same resize frame); the area's size is followed by the same ResizeObserver as the window's.
-// there is no on/off setting any more, so no "turned off" close. When the shell could not start, the exit frame's
-// `message` (e.g. `pip install -r server/requirements.txt` for a Windows server without pywinpty) is shown under
-// "세션이 끝났습니다".
+// there is no on/off setting any more, so no "turned off" close. A shell that is over shows one line and [Open again];
+// when it could not start, the exit frame's `message` (e.g. `pip install -r server/requirements.txt` for a Windows
+// server without pywinpty) is shown under that line.
 // the floating window is one of the Designer taskbar's windows (the same list ModelessShell windows are in).
 // Minimized, it leaves the screen and stays as a taskbar item; pressing that item, the pinned [터미널] button or the
 // toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
@@ -104,8 +107,9 @@ import type { Terminal } from '@xterm/xterm'
 import type { FitAddon } from '@xterm/addon-fit'
 import Button from '@/components/ui/Button.vue'
 import { modelessTaskbarHeight, registerModeless, unregisterModeless } from '@/core/overlay/modelessRegistry'
-import { closeTerminalSession, terminalSocketUrl, type TerminalSession } from './api'
-import { inputFrame, parseServerMessage, resizeFrame, type ExitReason, type ServerMessage } from './protocol'
+import { closeTerminalSession, endedShellOf, openFailureOf, openTerminalSession, terminalSocketUrl, type TerminalSession } from './api'
+import { terminalClientId } from './clientId'
+import { inputFrame, parseServerMessage, resizeFrame, type EndReason, type ServerMessage } from './protocol'
 import { initialTerminalRect } from './placement'
 import { TERMINAL_FONT, TERMINAL_THEME } from './theme'
 import { wordsFor } from './words'
@@ -118,6 +122,8 @@ const props = defineProps<{
   designer?: boolean
   /** That area; null = nothing to fill ([⇲ To Designer] is unavailable). */
   fillTarget?: HTMLElement | null
+  /** The window came back by itself: it does not take the keyboard when its screen is ready. */
+  quiet?: boolean
 }>()
 const emit = defineEmits<{ close: []; focus: []; reopen: []; designer: [on: boolean] }>()
 const { locale } = useI18n()
@@ -168,6 +174,7 @@ function toggleMinimize() {
 }
 /** Brings the window back (from minimized too) and puts the keyboard in the shell. */
 function reveal() {
+  takeKeyboard = true
   if (minimized.value && !props.designer) toggleMinimize()
   if (term && !ended.value) term.focus()
   else root.value?.focus({ preventScroll: true })
@@ -180,30 +187,37 @@ watchEffect(() => {
 })
 
 /* ── the session ── */
-const connected = ref(false)
+const connected = ref(false) // a socket has opened at least once ("Connecting…" is for the first opening only)
+const lost = ref(false) // the connection dropped and the next `replay` has not arrived yet
 const busy = ref(false)
 const cardRunning = ref(false)
 const confirming = ref(false)
-const ended = ref<{ reason: ExitReason; code: number | null; message?: string } | null>(null)
-const endedDetail = computed(() => {
+const closing = ref(false) // [✕] is waiting for its DELETE
+const ended = ref<{ reason: EndReason; code: number | null; message?: string } | null>(null)
+const endedLine = computed(() => {
   const end = ended.value
   if (!end) return ''
-  return end.code === null ? w.value.exit[end.reason] : `${w.value.exit[end.reason]} · ${w.value.exitCode(end.code)}`
+  const line = w.value.exit[end.reason]
+  return end.reason === 'shell_exit' && end.code !== null ? `${line} · ${w.value.exitCode(end.code)}` : line
 })
 let socket: WebSocket | null = null
 let term: Terminal | null = null
 let fit: FitAddon | null = null
 let observer: ResizeObserver | null = null
 let disposed = false
-const early: string[] = [] // output that came before the screen was ready
+let takeKeyboard = !props.quiet
+/** What came before the screen was ready. */
+const early: { data: string; replay: boolean }[] = []
+/** `replay` frames that xterm.js has not finished writing. */
+let replaying = 0
 
 function send(frame: string) {
   if (socket && socket.readyState === WebSocket.OPEN) socket.send(frame)
 }
-function connect() {
+function connect(ticket: string) {
   let ws: WebSocket
   try {
-    ws = new WebSocket(terminalSocketUrl(props.session.ticket))
+    ws = new WebSocket(terminalSocketUrl(ticket))
   } catch {
     finish('error', null)
     return
@@ -213,28 +227,119 @@ function connect() {
     connected.value = true
     if (term) send(resizeFrame(term.cols, term.rows))
   }
-  ws.onmessage = event => handle(parseServerMessage(event.data))
+  ws.onmessage = event => { if (socket === ws) handle(parseServerMessage(event.data)) }
   ws.onclose = () => {
-    if (socket === ws) socket = null
-    if (disposed) return
-    finish('closed', null)
+    // A socket this window closed itself is no longer `socket`.
+    if (socket !== ws) return
+    socket = null
+    if (disposed || ended.value) return
+    lost.value = true
+    scheduleReconnect()
   }
 }
 function handle(message: ServerMessage | null) {
   if (!message || ended.value) return
-  if (message.type === 'output') { if (term) term.write(message.data); else early.push(message.data) }
+  if (message.type === 'output') { if (term) term.write(message.data); else early.push({ data: message.data, replay: false }) }
+  else if (message.type === 'replay') restore(message.data)
   else if (message.type === 'busy') busy.value = message.value
   else if (message.type === 'card_running') cardRunning.value = message.value
+  else if (message.type === 'detached') leave()
   else finish(message.reason, message.code, message.message)
 }
-function finish(reason: ExitReason, code: number | null, message?: string) {
+function finish(reason: EndReason, code: number | null, message?: string) {
   if (ended.value) return
   ended.value = message ? { reason, code, message } : { reason, code }
   busy.value = false
   confirming.value = false
+  stopRetrying()
   const ws = socket
   socket = null
   ws?.close()
+}
+/** The shell is on another screen now: this window goes away without ending it. */
+function leave() {
+  shutdown()
+  emit('close')
+}
+
+/* ── replay ── */
+/** The start of a connection: the server says again what is running, and the screen is redrawn from its output. */
+function restore(data: string) {
+  lost.value = false
+  retries = 0
+  busy.value = false
+  cardRunning.value = false
+  if (term) writeReplay(term, data)
+  else early.splice(0, early.length, { data, replay: true })
+}
+/** While the old output is written, what xterm.js "types" is its answer to terminal queries found in that output; the
+ *  shell must not get it (onData is held until the write has finished). The reset is part of the same write, so output
+ *  still queued from before cannot land after it. */
+function writeReplay(target: Terminal, data: string) {
+  replaying += 1
+  target.write(`\x1bc${data}`, () => {
+    replaying -= 1
+    if (!disposed) send(resizeFrame(target.cols, target.rows))
+  })
+}
+
+/* ── reconnect ── */
+const RETRY_DELAYS_MS = [0, 1000, 2000, 4000]
+const RETRY_EVERY_MS = 5000
+let retries = 0 // attempts since the last `replay`
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let asking = false // POST /sessions is out
+let askAgain = false // the browser came back while it was out
+
+function stopRetrying() {
+  if (retryTimer !== null) clearTimeout(retryTimer)
+  retryTimer = null
+}
+function scheduleReconnect() {
+  if (disposed || ended.value || closing.value || asking || retryTimer !== null) return
+  const delay = RETRY_DELAYS_MS[retries] ?? RETRY_EVERY_MS
+  retries += 1
+  if (delay === 0) void reconnect()
+  else retryTimer = setTimeout(() => { void reconnect() }, delay)
+}
+async function reconnect() {
+  stopRetrying()
+  if (disposed || ended.value || closing.value || asking || socket) return
+  asking = true
+  let next: TerminalSession | null = null
+  let failure: unknown
+  try {
+    next = await openTerminalSession(props.flowId, term?.cols ?? 80, term?.rows ?? 24,
+      { clientId: terminalClientId(), takeOver: false, sessionId: props.session.session_id })
+  } catch (error) {
+    failure = error
+  }
+  asking = false
+  const again = askAgain
+  askAgain = false
+  if (disposed || ended.value) return
+  if (next) {
+    if (!closing.value) connect(next.ticket)
+    return
+  }
+  const refusal = openFailureOf(failure)
+  if (refusal === 'in_use') { leave(); return }
+  if (refusal === 'ended') {
+    const end = endedShellOf(failure)
+    finish(end.reason, end.code)
+    return
+  }
+  if (again) void reconnect()
+  else scheduleReconnect()
+}
+/** The browser is online again or the page is shown again: no need to wait. */
+function retryNow() {
+  if (!lost.value || disposed || ended.value || socket) return
+  if (asking) askAgain = true
+  else void reconnect()
+}
+function onVisibility() {
+  if (document.visibilityState === 'visible') retryNow()
 }
 
 async function loadScreen() {
@@ -252,16 +357,19 @@ async function loadScreen() {
   term = created
   measureGlyphsFinely()
   created.attachCustomKeyEventHandler(keyEvent)
-  created.onData(data => send(inputFrame(data)))
+  created.onData(data => { if (!lost.value && !replaying) send(inputFrame(data)) })
   created.onResize(({ cols, rows }) => send(resizeFrame(cols, rows)))
   fitNow()
-  for (const chunk of early.splice(0)) created.write(chunk)
+  for (const chunk of early.splice(0)) {
+    if (chunk.replay) writeReplay(created, chunk.data)
+    else created.write(chunk.data)
+  }
   send(resizeFrame(created.cols, created.rows))
   if (typeof ResizeObserver === 'function') {
     observer = new ResizeObserver(() => fitNow())
     observer.observe(screen.value)
   }
-  if (props.visible && props.focused) created.focus()
+  if (takeKeyboard && props.visible && props.focused) created.focus()
   // A font that loads after the first measure changes the cell size: measure and fit once more.
   void document.fonts?.ready?.then(() => { if (!disposed && term === created) { xtermCore()?._charSizeService?.measure?.(); measureGlyphsFinely(); fitNow(true) } })
     .catch(() => {})
@@ -339,21 +447,38 @@ function keyEvent(event: KeyboardEvent): boolean {
 
 /* ── close ── */
 function requestClose() {
+  if (closing.value) return
   if (busy.value && !ended.value) { confirming.value = true; return }
-  closeNow()
+  void closeNow()
 }
-function closeNow() {
-  shutdown()
-  emit('close')
+/** [✕]: ends the shell, then the window. A DELETE that fails leaves both as they are. */
+async function closeNow() {
+  if (closing.value || disposed) return
+  confirming.value = false
+  if (!ended.value) {
+    closing.value = true
+    stopRetrying()
+    try {
+      await closeTerminalSession(props.session.session_id)
+    } catch {
+      closing.value = false
+      if (lost.value && !socket) scheduleReconnect()
+      return
+    }
+    if (disposed) return
+  }
+  leave()
 }
+/** Lets go of the socket and the screen; the shell is not touched. */
 function shutdown() {
   if (disposed) return
   disposed = true
-  const live = !ended.value
+  stopRetrying()
+  removeEventListener('online', retryNow)
+  document.removeEventListener('visibilitychange', onVisibility)
   const ws = socket
   socket = null
   ws?.close()
-  if (live) void closeTerminalSession(props.session.session_id).catch(() => {})
   observer?.disconnect()
   observer = null
   term?.dispose()
@@ -383,7 +508,9 @@ watch(() => props.designer && !!props.fillTarget, async () => {
 onMounted(() => {
   const el = root.value
   if (el) { el.style.width = `${first.width}px`; el.style.height = `${first.height}px` }
-  connect()
+  addEventListener('online', retryNow)
+  document.addEventListener('visibilitychange', onVisibility)
+  connect(props.session.ticket)
   void loadScreen().catch(() => finish('error', null))
   addEventListener('resize', keepInView)
 })
@@ -441,7 +568,8 @@ defineExpose({ reveal, requestClose })
 .ft-screen-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
 /* the app's body letter-spacing (-0.02em) must not reach xterm.js. It measures glyph widths with the inherited
    spacing and then sets its own spacing on the rows, so every cell drew ~0.3px too wide and line ends were cut. */
-.ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; }
+.ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; transition: opacity .2s; }
+.ft-screen.is-lost { opacity: .4; }
 .ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: #7f9db6; font-size: 12px; pointer-events: none; }
 .ft-ended, .ft-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(5, 14, 25, .78); }
 .ft-ended { align-content: center; gap: 8px; text-align: center; }
@@ -450,7 +578,6 @@ defineExpose({ reveal, requestClose })
 .ft-ended .ft-ended-message { max-width: 52ch; color: #ffd28a; white-space: pre-wrap; word-break: break-word; }
 .ft-confirm-card { width: min(360px, calc(100% - 40px)); padding: 18px 20px; border: 1px solid #5a7fa3; border-radius: 10px; background: #10253b;
   box-shadow: 0 14px 40px #0009; }
-.ft-confirm-card h3 { margin: 0 0 6px; font-size: 14px; color: #f0f7ff; }
-.ft-confirm-card p { margin: 0 0 14px; color: #b8cde0; line-height: 1.5; }
+.ft-confirm-card h3 { margin: 0 0 14px; font-size: 14px; color: #f0f7ff; }
 .ft-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>
