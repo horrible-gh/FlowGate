@@ -1,4 +1,4 @@
-"""What the tool installer remembers and reports: ``installed.json``, interrupted jobs, removal, PATH and login commands."""
+"""What the tool installer remembers and reports: ``installed.json``, interrupted jobs, removal and PATH."""
 import ast
 import json
 import os
@@ -60,7 +60,7 @@ def test_snapshot_of_a_new_computer_has_the_agreed_shape(installer):
         ("git", "missing"), ("node", "missing"), ("claude", "missing"), ("codex", "missing"), ("gemini", "manual")]
     assert set(shot["tools"][0]) == {
         "tool", "state", "version", "path", "managed", "can_install", "can_remove", "update_version", "skipped",
-        "error", "manual_command", "login_command"}
+        "error", "manual_command"}
     assert [row["can_install"] for row in shot["tools"][1:]] == [True, True, True, False]
     assert not installer.tools_dir.exists()
 
@@ -211,42 +211,6 @@ def test_own_node_comes_before_an_old_node_of_the_computer(installer):
 
     assert path_entries()[:2] == [str(installer.tools_dir / "node" / "bin"), str(installer.bin)]
     assert installer.view("node")["state"] == "installed"
-
-
-def test_login_command_works_in_a_terminal_without_the_tools(installer):
-    installer.install("claude", "codex")
-
-    node = installer.tools_dir / "node" / "bin"
-    claude, codex = installer.view("claude"), installer.view("codex")
-    assert claude["login_command"] == f'PATH={node}:"$PATH" {claude["path"]} auth login'
-    assert codex["login_command"] == f'PATH={node}:"$PATH" {codex["path"]} login'
-
-
-def test_login_command_leaves_out_node_when_the_computer_has_one(installer):
-    installer.system("node", "v22.3.0")
-    installer.system_npm()
-    installer.install("codex")
-
-    assert installer.view("codex")["login_command"] == installer.view("codex")["path"] + " login"
-    assert installer.view("git")["login_command"] is None
-
-
-@pytest.mark.parametrize("tool, arguments", [("claude", "auth login"), ("codex", "login")])
-def test_login_command_names_the_own_node_when_the_node_of_the_computer_has_no_npm(installer, tool, arguments):
-    installer.system("node", "v22.3.0")
-    installer.install(tool)
-
-    view, node = installer.view(tool), installer.tools_dir / "node" / "bin"
-    assert view["login_command"] == f'PATH={node}:"$PATH" {view["path"]} {arguments}'
-
-
-def test_login_command_follows_the_minimum_of_each_tool(installer):
-    installer.system("node", "v16.20.0")
-    installer.system_npm()
-    installer.install("claude", "codex")
-
-    assert installer.view("claude")["login_command"].startswith("PATH=")
-    assert installer.view("codex")["login_command"] == installer.view("codex")["path"] + " login"
 
 
 def test_default_data_folder_is_the_one_of_the_install_app(monkeypatch, tmp_path):

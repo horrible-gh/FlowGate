@@ -107,8 +107,11 @@ class ToolsServer:
 
 @pytest.fixture
 def tools_server(installer, app, store, monkeypatch):
-    """A ``ToolsServer`` whose data folder is the one of ``installer``."""
+    """A ``ToolsServer`` whose data folder is the one of ``installer``, with a home folder of its own."""
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(installer.data_dir))
+    monkeypatch.setenv("HOME", str(installer.folder / "home"))
+    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        monkeypatch.delenv(name, raising=False)
     server = ToolsServer(installer, monkeypatch)
     try:
         yield server

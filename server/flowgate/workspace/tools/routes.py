@@ -1,10 +1,14 @@
-"""Tool installation API of the settings screen (administrators only).
+"""Tool installation and login API of the settings screen (administrators only).
 
 GET    /api/v1/system/tools                 state of every tool, its AI provider, failed start steps
 POST   /api/v1/system/tools/installs        start an install
 GET    /api/v1/system/tools/installs/{id}   state of an install
 DELETE /api/v1/system/tools/installs/{id}   cancel an install
 DELETE /api/v1/system/tools/{tool}          remove a tool FlowGate installed
+POST   /api/v1/system/tools/logins          sign Claude or Codex in
+GET    /api/v1/system/tools/logins/{id}     state of a login
+POST   /api/v1/system/tools/logins/{id}/code   the code Claude asks for
+DELETE /api/v1/system/tools/logins/{id}     cancel a login
 
 Answers have the shape of the install app: the installer's own fields plus ``ok: true``, or
 ``{"ok": false, "error": <code>}``. The data folder is always the server's own.
@@ -18,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.workspace.tools import service
 from tools_install import ToolsError
+from tools_login import LoginError
 
 router = APIRouter(prefix="/system/tools", tags=["SystemTools"])
 
@@ -27,7 +32,7 @@ def answer(handler):
     def wrapped(*args, **kwargs):
         try:
             return {"ok": True, **(handler(*args, **kwargs) or {})}
-        except ToolsError as exc:
+        except (ToolsError, LoginError) as exc:
             return JSONResponse(status_code=exc.status, content={"ok": False, "error": exc.code})
     return wrapped
 
@@ -37,6 +42,16 @@ class InstallRequest(BaseModel):
     tools: list[str] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)
     reinstall: StrictBool = False
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tool: str
+
+
+class LoginCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str
 
 
 @router.get("")
@@ -67,3 +82,28 @@ def cancel_install(install_id: str, user=Depends(require_permission("system.sett
 @answer
 def remove_tool(tool: str, user=Depends(require_permission("system.settings.manage"))):
     return service.remove_tool(tool)
+
+
+@router.post("/logins")
+@answer
+def start_login(body: LoginRequest, user=Depends(require_permission("system.settings.manage"))):
+    return service.start_login(body.tool)
+
+
+@router.get("/logins/{login_id}")
+@answer
+def get_login(login_id: str, user=Depends(require_permission("system.settings.manage"))):
+    return service.get_login(login_id)
+
+
+@router.post("/logins/{login_id}/code")
+@answer
+def send_login_code(login_id: str, body: LoginCodeRequest,
+                    user=Depends(require_permission("system.settings.manage"))):
+    return service.send_login_code(login_id, body.code)
+
+
+@router.delete("/logins/{login_id}")
+@answer
+def cancel_login(login_id: str, user=Depends(require_permission("system.settings.manage"))):
+    return service.cancel_login(login_id)

@@ -14,19 +14,25 @@ next install starts. A step that fails is logged and listed in ``startup_errors`
 server, and it is tried again when the tools are read and before the next install or removal. Every
 step compares with the tools that are there, so a repeat also finishes what a server exit cut off.
 Without an ``installed.json`` nothing is changed.
+
+``tools_login`` signs Claude and Codex in. This module gives it the executable and the environment of
+an AI run, and ends a login before its tool is replaced or removed.
 """
 from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 import uuid
 from pathlib import Path
 
 import tools_install
+import tools_login
 from flowgate.account.settings.ai import service as ai_settings
 from flowgate.infra.db.connection import after_rollback, get_store
+from flowgate.infra.process import process_runner
 from flowgate.workspace.project.repository import system_paths
 from flowgate.workspace.tools import providers
 
@@ -39,7 +45,7 @@ FOLLOW_INTERVAL = 0.5
 FOLLOW_THREAD = "tools-register"
 
 _log = logging.getLogger(__name__)
-_lock = threading.RLock()               # one registration, removal or start of an install at a time
+_lock = threading.RLock()               # one registration, removal or start of an install or login at a time
 _errors: set[str] = set()               # the steps whose last run failed
 _unregistered = threading.Event()       # an install was started here and its result is not registered yet
 
@@ -146,6 +152,13 @@ def register_installed() -> None:
         _step("ai_providers", _register_providers)
 
 
+def prepare_logins() -> None:
+    """Finish the save a killed server was in, delete what its logins left, and create the folders the AI
+    tools keep their login in where the environment names some."""
+    tools_login.clear_leftovers(_login_folder())
+    tools_login.make_config_folders(process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI))
+
+
 # ── the settings screen ──────────────────────────────────────────────────────
 
 def _register_finished() -> None:
@@ -188,6 +201,8 @@ def start_install(tools: list[str], skipped: list[str], reinstall: bool) -> dict
         if tools_install.is_busy():
             raise tools_install.ToolsError("install_busy", 409)
         _register_finished()            # whoever still reads the job before this one finds it registered
+        if reinstall:
+            _end_logins_of(tools)
         job = tools_install.start_install(tools_install.default_data_dir(), tools, skipped, reinstall)
         _unregistered.set()
         if job["state"] == "running":
@@ -212,5 +227,61 @@ def remove_tool(tool: str) -> None:
     """Remove the tool and FlowGate's row for its folder in ``system_paths``. Its AI provider stays."""
     with _lock:
         _register_finished()
+        if not tools_install.is_busy():
+            _end_logins_of([tool])
         tools_install.remove_tool(tools_install.default_data_dir(), tool)
         _step("system_paths", _sync_system_paths)
+
+
+# ── signing in ───────────────────────────────────────────────────────────────
+
+def _login_folder() -> Path:
+    return _installed_file().parent / ".login"
+
+
+def _end_logins_of(tools: list[str]) -> None:
+    """Before FlowGate replaces or removes these tools. A tool of the computer is not touched by that."""
+    for tool in AI_TOOLS:
+        if tool in tools and tools_install._managed_exe(_installed_file().parent, tool):
+            if not tools_login.cancel_tool(tool):
+                raise tools_install.ToolsError("in_use", 409)
+
+
+def _login_env(tool: str) -> dict[str, str]:
+    """The environment of an AI run, with the Node the installer uses for this tool first in PATH."""
+    env = process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)
+    runtime = tools_install._node_runtime(_installed_file().parent, tools_install.NODE_MINIMUM[tool])
+    if runtime:
+        key = "PATH" if "PATH" in env else next((name for name in env if name.upper() == "PATH"), "PATH")
+        env[key] = os.pathsep.join(filter(None, (str(Path(runtime[0]).parent), env.get(key))))
+    return env
+
+
+def start_login(tool: str) -> dict:
+    if tool not in AI_TOOLS:
+        raise tools_install.ToolsError("unknown_tool", 422)
+    with _lock:
+        if tools_install.is_busy():
+            raise tools_install.ToolsError("install_busy", 409)
+        rows = tools_install.snapshot(tools_install.default_data_dir())["tools"]
+        exe = next(row["path"] for row in rows if row["tool"] == tool)
+        if not exe:
+            raise tools_install.ToolsError("tool_missing", 409)
+        return tools_login.start(tool, exe, _login_env(tool), _login_folder(), process_runner.WindowsProcessOwner)
+
+
+def get_login(login_id: str) -> dict:
+    return tools_login.get(login_id)
+
+
+def send_login_code(login_id: str, code: str) -> dict:
+    return tools_login.send_code(login_id, code)
+
+
+def cancel_login(login_id: str) -> dict:
+    return tools_login.cancel(login_id)
+
+
+def end_logins() -> None:
+    """Runs when the server stops."""
+    tools_login.shutdown()

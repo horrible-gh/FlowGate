@@ -28,7 +28,6 @@ import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
-import shlex
 import shutil
 import signal
 import stat
@@ -51,7 +50,6 @@ INSTALLABLE = ("git", "node", "claude", "codex")        # also the order of inst
 COMMANDS = {"git": "git", "node": "node", "claude": "claude", "codex": "codex", "gemini": "agy"}
 NPM_PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
 NODE_MINIMUM = {"claude": 18, "codex": 16}              # major version each package asks for
-LOGIN_ARGS = {"claude": "auth login", "codex": "login"}
 
 LOG_LINES = 40
 CHUNK = 256 * 1024
@@ -420,20 +418,6 @@ def _manual_git_command() -> "str | None":
 
 # ── what the screens read ────────────────────────────────────────────────────
 
-def _login_command(root: Path, tool: str, exe: str) -> str:
-    node = _managed_exe(root, "node")
-    runtime = _node_runtime(root, NODE_MINIMUM[tool])
-    if runtime is None or runtime[0] != str(node):
-        node = None                     # the Node of the computer is used, as for the install
-    if os.name == "nt":                 # PowerShell
-        def quoted(text):
-            return "'" + str(text).replace("'", "''") + "'"
-        prefix = f"$env:Path = {quoted(str(node.parent) + ';')} + $env:Path; " if node else ""
-        return f"{prefix}& {quoted(exe)} {LOGIN_ARGS[tool]}"
-    prefix = f"PATH={shlex.quote(str(node.parent))}:\"$PATH\" " if node else ""
-    return f"{prefix}{shlex.quote(exe)} {LOGIN_ARGS[tool]}"
-
-
 def _can_install(root: Path, tool: str, managed: bool, system) -> bool:
     if tool == "git":
         return managed or system is None and (_build("git") is not None or _package_commands() is not None)
@@ -450,7 +434,7 @@ def _tool_view(root: Path, data: dict, tool: str) -> dict:
     entry = _record(data, tool)
     view = {"tool": tool, "state": "missing", "version": None, "path": None, "managed": False,
             "can_install": False, "can_remove": False, "update_version": None,
-            "skipped": entry.get("skipped") is True, "error": None, "manual_command": None, "login_command": None}
+            "skipped": entry.get("skipped") is True, "error": None, "manual_command": None}
     if tool == "gemini":
         exe = _system_exe(root, COMMANDS[tool])
         view["state"] = "system" if exe else "manual"
@@ -475,8 +459,6 @@ def _tool_view(root: Path, data: dict, tool: str) -> dict:
         view.update(state="failed", error=error)
     if tool == "git" and not managed and not system and not view["can_install"]:
         view["manual_command"] = _manual_git_command()
-    if tool in NPM_PACKAGES and view["path"]:
-        view["login_command"] = _login_command(root, tool, view["path"])
     return view
 
 
