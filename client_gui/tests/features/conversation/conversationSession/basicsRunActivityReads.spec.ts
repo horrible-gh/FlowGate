@@ -32,7 +32,7 @@ describe('activity re-read during an AI run', () => {
     expect(countOf('listActivities')).toBe(2)
     expect(commandOf(session.state.activities, 'k1')?.state).toBe('pending_approval')
     // Only the one run in progress line follows the command, until the run ends.
-    expect(session.timeline.value.map((i) => i.key)).toEqual(['turn:1', 'turn:2', 'command:k1', 'status:local-status-run-running'])
+    expect(session.timeline.value.map((i) => i.key)).toEqual(['turn:1', 'turn:2', 'commands:run-1', 'status:local-status-run-running'])
 
     // The user approves; the same live run keeps being polled and gets its reply.
     await session.decideCommand('k1', 'approve')
@@ -53,7 +53,7 @@ describe('activity re-read during an AI run', () => {
     expect(session.timeline.value.filter((i) => i.kind !== 'status').map((i) => i.key)).toEqual([
       'turn:1',
       'turn:2',
-      'command:k1',
+      'commands:run-1',
       'turn:3',
       'change:run-1',
     ])

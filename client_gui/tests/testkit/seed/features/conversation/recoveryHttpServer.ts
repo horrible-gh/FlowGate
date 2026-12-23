@@ -79,7 +79,7 @@ export function serveHttpPanel(): HttpServer {
     return apiFake.ok({
       ok: true,
       doc_id: doc,
-      commands: server.commands.filter((command) => command.doc_id === doc),
+      commands: server.commands.filter((command) => command.doc_id === doc && (!request.query.run_id || command.ai_run_id === request.query.run_id)),
       changes: server.changes.filter((change) => change.doc_id === doc),
     })
   })

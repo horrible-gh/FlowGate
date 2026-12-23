@@ -1,6 +1,6 @@
 <template>
   <!-- the one chronological conversation flow: messages,
-       command requests, work changes and status events in a single scrolling log. -->
+       commands per AI run, work changes and status events in a single scrolling log. -->
   <div ref="scrollEl" class="conv-log" data-test="conv-log" @scroll.passive="onScroll">
     <template v-if="status === 'loading' || status === 'error'">
       <p v-if="status === 'loading'" class="conv-log-state" data-test="conv-log-loading">{{ t('gui.conversation.timeline.loading') }}</p>
@@ -73,15 +73,22 @@
         />
         <TimelineAttachments v-else-if="item.kind === 'attachments'" :activity="item.activity" />
         <TimelineEvidenceDeletes v-else-if="item.kind === 'evidence_deletes'" :activity="item.activity" />
+        <TimelineCommands
+          v-else-if="item.kind === 'commands'"
+          :group="item.activity"
+          :active-run-id="activeRunId ?? null"
+          :deciding="deciding"
+          :read-only="readOnly"
+          @decide="(commandId, decision) => emit('decide', commandId, decision)"
+          @open-list="emit('open-commands', item.activity)"
+        />
         <TimelineActivity
           v-else
           :activity="item.activity"
-          :busy="item.kind === 'command' && deciding.includes(item.activity.id)"
           :read-only="readOnly"
           :reply-now="item.kind === 'status' && item.activity.code === 'follow_up_waiting' ? replyNow : undefined"
           @reply-now="emit('reply-now')"
           @cancel-wait="emit('cancel-wait')"
-          @decide="(decision) => emit('decide', item.activity.id, decision)"
           @open-change="item.kind === 'change' && emit('open-change', item.activity)"
           @open-file="(runId, path) => emit('open-file', runId, path)"
         />
@@ -106,8 +113,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TimelineActivity from './TimelineActivity.vue'
 import TimelineAttachments from './TimelineAttachments.vue'
+import TimelineCommands from './TimelineCommands.vue'
 import TimelineEvidenceDeletes from './TimelineEvidenceDeletes.vue'
 import TimelineMessage from './TimelineMessage.vue'
+import { commandGroupView, type CommandGroup } from './commandGroup'
 import { kindChoiceCandidate, kindChoiceSuperseded } from './kindChoice'
 import type { TimelineItem } from './timeline'
 import type { CheckpointKind, CommandDecision, WorkChangeActivity } from './types'
@@ -118,6 +127,8 @@ const props = defineProps<{
   hasMoreBefore: boolean
   loadingOlder: boolean
   deciding: readonly string[]
+  /** The run in progress in this chat: its commands stay "running" until it ends. */
+  activeRunId?: string | null
   emptyText: string
   /** Changes when another chat opens: the log jumps to its newest entry. */
   chatId: string | null
@@ -148,6 +159,7 @@ const emit = defineEmits<{
   'reply-now': []
   /** [Stop] of the «Answer continues after the card run» line (gives up the wait only). */
   'cancel-wait': []
+  'open-commands': [group: CommandGroup]
   'open-change': [activity: WorkChangeActivity]
   'open-file': [runId: string, path: string]
   read: [seq: number]
@@ -335,15 +347,15 @@ watch(
   },
 )
 
-// A (v0.1 activitySignature): a card or status line can also change in place — a command
-// request running and finishing, its output growing, the run line naming its AI, a result line replacing it. That
+// A (v0.1 activitySignature): a card or status line can also change in place — the commands of
+// a run counting up, one of them waiting for approval, the run line naming its AI, a result line replacing it. That
 // follows the tail under the same rule: only for a reader already at the bottom, never while older turns load.
 function activitySignature(): string {
   return props.items
     .map((item) => {
-      if (item.kind === 'command') {
-        const a = item.activity
-        return `${item.key}|${a.state}|${a.exitCode ?? ''}|${a.errorCode ?? ''}|${a.stdout?.length ?? 0}|${a.stderr?.length ?? 0}`
+      if (item.kind === 'commands') {
+        const v = commandGroupView(item.activity, props.activeRunId ?? null)
+        return `${item.key}|${v.phase}|${v.total}|${v.finished}|${v.failed}|${v.rejected}|${v.pending?.id ?? ''}`
       }
       if (item.kind === 'status') {
         const a = item.activity

@@ -52,6 +52,7 @@
       :has-more-before="state.hasMoreBefore"
       :loading-older="state.loadingOlder"
       :deciding="state.deciding"
+      :active-run-id="state.runId"
       :empty-text="emptyText"
       :chat-id="state.activeChatId"
       :read-only="inputReadOnly"
@@ -69,6 +70,7 @@
       @reload="reloadChat"
       @retry="start.retry"
       @decide="session.decideCommand"
+      @open-commands="openList"
       @open-change="openChange"
       @open-file="openChangeFile"
       @read="session.reportRead"
@@ -84,6 +86,27 @@
       :index="index"
       :load-diff="source.fetchRunFileDiff"
       @close="closeChange(view.key)"
+    />
+    <CommandListWindow
+      v-if="commandList"
+      :group-id="commandList.groupId"
+      :rows="commandList.rows"
+      :total="commandList.total"
+      :failed="commandList.failed"
+      :load-failed="commandList.loadFailed"
+      :request-version="commandList.requestVersion"
+      :selected-id="commandDetail?.command.id ?? null"
+      @retry="retryList"
+      @open-detail="openDetail"
+      @close="closeList"
+    />
+    <CommandDetailWindow
+      v-if="commandDetail"
+      :command="commandDetail.command"
+      :number="commandDetail.number"
+      :error-first="commandDetail.errorFirst"
+      :request-version="commandDetail.requestVersion"
+      @close="closeDetail"
     />
     <!-- Sending, editing and deleting a message are the server's project.document.update: when it says no, the input and the
          message menus are off and one line says why. -->
@@ -150,6 +173,8 @@ import PermissionNote from '../../components/ui/PermissionNote.vue'
 import { useCapabilities } from '@shared/permissions/capabilities'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createChatStart } from './chatStart'
+import CommandDetailWindow from './CommandDetailWindow.vue'
+import CommandListWindow from './CommandListWindow.vue'
 import ConversationComposer from './ConversationComposer.vue'
 import ConversationHeader from './ConversationHeader.vue'
 import ConversationParticipants from './ConversationParticipants.vue'
@@ -158,6 +183,7 @@ import RunChangeWindow from './RunChangeWindow.vue'
 import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversationSession'
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
+import { useCommandWindows } from './useCommandWindows'
 import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, EVIDENCE_DELETE_REQUEST_BULK, EVIDENCE_DELETE_REQUEST_REFRESH, EVIDENCE_DELETE_REQUEST_ROW, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
 
 const props = withDefaults(
@@ -286,6 +312,13 @@ function openChangeFile(runId: string, path: string): void {
 function closeChange(key: number): void {
   changeWindows.value = changeWindows.value.filter((view) => view.key !== key)
 }
+
+const { commandList, commandDetail, openList, retryList, closeList, openDetail, closeDetail } = useCommandWindows({
+  id: () => state.activeChatId,
+  epoch: () => state.changeWindowEpoch,
+  timeline: session.timeline,
+  loadCommands: source.listRunCommands,
+})
 
 const headerTitle = computed(() => {
   if (activeChat.value) return activeChat.value.title

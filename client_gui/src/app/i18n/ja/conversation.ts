@@ -134,10 +134,26 @@ export default {
         chat_command_internal_error: '実行中にサーバーエラーが発生しました。',
       },
       exit_code: '終了コード {code}',
-      // the in-card detail of a command request.
+      failed: '失敗 {n}',
+      rejected: '拒否 {n}',
+      // the one line of an AI run's commands.
+      line: {
+        running: 'コマンド実行中 · {n}件',
+        waiting: 'コマンド承認待ち · 完了 {n}件',
+        done: 'コマンド {n}件を実行',
+      },
+      // the command list window.
+      list: {
+        open: 'コマンド一覧を開く',
+        title: 'コマンド一覧 · {n}件',
+        filter: '一覧の絞り込み',
+        all: '全体 {n}',
+        open_detail: '{n}番の詳細を見る',
+        open_error: '{n}番のエラーを見る',
+      },
+      // the command detail window.
       detail: {
-        show: '詳細',
-        hide: '詳細を閉じる',
+        title: 'コマンド詳細 · {n}番 · {state}',
         command: 'コマンド',
         cwd: '作業場所',
         state: '状態',
