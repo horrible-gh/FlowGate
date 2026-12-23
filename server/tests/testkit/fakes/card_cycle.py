@@ -56,9 +56,10 @@ def no_stored_card_values(monkeypatch):
     monkeypatch.setattr(assigned.repository, "values", lambda flow_id, node_key: {})
 
 
-def stored_card_values(monkeypatch, stored):
-    """The card's stored settings are ``stored``."""
+def stored_card_values(monkeypatch, stored, next_card=True):
+    """The card's stored settings are ``stored``; ``next_card``: a card comes after it."""
     monkeypatch.setattr(exhaustion.repository, "values", lambda flow_id, node_key: dict(stored))
+    monkeypatch.setattr(exhaustion, "has_next_card", lambda flow_id, node_key: next_card)
 
 
 def recorded_card_puts(monkeypatch):
@@ -94,9 +95,10 @@ class CardWorld:
 
     The loop's verdict rows: ``verdict_round`` is the round its last verdict was registered in (the round the world
     starts in), ``passed`` the round of a pass that answers the current submission (None: no pass). ``between`` (when
-    set) runs right after the pass is read: a change made there lands between the pass and the approval."""
+    set) runs right after the pass is read: a change made there lands between the pass and the approval.
+    ``next_card``: a card comes after this one."""
 
-    def __init__(self, monkeypatch, a, doc, stored=None, change_seq=0):
+    def __init__(self, monkeypatch, a, doc, stored=None, change_seq=0, next_card=True):
         self.key = (a["attempt_id"], a["stage"], a["seq"])
         self.rows = {self.key: dict(a, stage_state=sa.ACTIVE, verdict=None)}
         self.docs = {doc["doc_id"]: dict(doc)}
@@ -126,6 +128,7 @@ class CardWorld:
         mp.setattr(exhaustion, "records", lambda run_id, key, attempt, cause: [
             e for c, e in self.events if c == cause and e.get("node_key") == key and e.get("attempt_id") == attempt])
         mp.setattr(assigned.repository, "values", lambda flow_id, node_key: dict(stored or {}))
+        mp.setattr(exhaustion, "has_next_card", lambda flow_id, node_key: next_card)
         mp.setattr(assigned, "approval_wait_reasons_for", lambda *args: [])
         mp.setattr(assigned.auto_approval, "approve", self._approve)
         for name in ("take_over_submission", "record_once", "open_review_stage_locked"):

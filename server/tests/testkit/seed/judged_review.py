@@ -11,9 +11,10 @@ AI_RUN = "aiv_judged_review"
 PAST = "2020-01-01T00:00:00.000Z"
 
 
-def card_run(flow: dict, user: dict) -> dict:
-    """A requirement -> test card -> work card line in its running run, the test card open on its own attempt. Returns
-    ``{"run_id", "node_key", "attempt_id", "next_key"}``."""
+def card_run(flow: dict, user: dict, after: int = 1) -> dict:
+    """A requirement -> test card -> ``after`` work cards line in its running run, the test card open on its own
+    attempt. Returns ``{"run_id", "node_key", "attempt_id", "next_key", "after_keys"}`` (``next_key`` None when the
+    test card is the last one)."""
     from flowgate.flow.graph.store import run_store
     from flowgate.infra.db.connection import get_store
     from testkit.seed import documents, flow_graph
@@ -21,12 +22,15 @@ def card_run(flow: dict, user: dict) -> dict:
     documents.create_document(flow, user, type_code="R", title="Requirement")
     person = flow_graph.human(user)
     card = {"alias": "ts", "node_type": "document", "doc_type": "TS", "label": "Test", "assignee": person}
-    after = {"alias": "t", "node_type": "document", "doc_type": "T", "label": "Work", "assignee": person}
-    keys = flow_graph.confirm(flow, user, [flow_graph.root("r"), card, after], [("r", "ts"), ("ts", "t")])["keys"]
+    line = ["r", "ts", *(f"t{number}" for number in range(after))]
+    works = [{"alias": alias, "node_type": "document", "doc_type": "T", "label": "Work", "assignee": person}
+             for alias in line[2:]]
+    keys = flow_graph.confirm(flow, user, [flow_graph.root("r"), card, *works], list(zip(line, line[1:])))["keys"]
+    after_keys = [keys[alias] for alias in line[2:]]
     run_id = flow_graph.start(flow, user)["run_id"]
     get_store()._execute("UPDATE graph_runs SET status = 'running' WHERE run_id = ?", [run_id])
     return {"run_id": run_id, "node_key": keys["ts"], "attempt_id": run_store.active_attempt_id(run_id, keys["ts"]),
-            "next_key": keys["t"]}
+            "next_key": after_keys[0] if after_keys else None, "after_keys": after_keys}
 
 
 

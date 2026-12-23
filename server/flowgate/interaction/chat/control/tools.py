@@ -149,7 +149,7 @@ _SETTINGS_OBJECT = {
                                                            "(presets 3, 5, 10); a new card has the user's own default (else 10) (not TS)."},
         "verify_run_sec": {**_SETTING_INT, "description": "Seconds per verification (TS: one case run without its own timeout_sec): 60..1800; a new card has the user's own default (else 300); clamped."},
         "review_basis": {**_SETTING_TEXT, "description": "The review AI's basis: type (the document type's requirements, default) or last (the last rejection only)."},
-        "after_review_exhausted": {**_SETTING_TEXT, "description": "When the review count runs out: continue (approve unreviewed and go on; a work / plan card's default) or stop (a TS card's default); a new card has the user's own default when set."},
+        "after_review_exhausted": {**_SETTING_TEXT, "description": "When the review count runs out: continue (approve unreviewed and go on; a work / plan card's default) or stop (a TS card's default; a TS card with no card after it stops either way); a new card has the user's own default when set."},
     },
     "description": "The card's run settings (null takes the default back; a time, restart or verify_max_runs "
                    "takes the user's own current default again); get_card_roles lists each one's choices. A time or count "
