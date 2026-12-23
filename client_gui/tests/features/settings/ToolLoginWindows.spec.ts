@@ -1,5 +1,6 @@
 import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { onRequestLeaving } from '@shared/permissions/requestSignal'
 import { TOOLS_POLL_MS } from '@/features/settings/systemToolsApi'
 import { LOGIN_TOOLS, forgetTool } from '@/features/settings/toolLogin'
 import ToolLoginWindows from '@/features/settings/ToolLoginWindows.vue'
@@ -103,6 +104,16 @@ describe('what a window shows', () => {
     expect(content('codex').text()).toContain('승인을 기다리는 중')
     await content('codex').get('.tl-do button').trigger('click')
     await waitUntil(() => expect(clipboard.writes).toEqual(['ABCD-12345']))
+  })
+
+  it('follows a login without asking for the permissions again', async () => {
+    const { w, read } = await screenWithWindows()
+    await logIn(w, 'codex')
+    const signals: string[] = []
+    onTestFinished(onRequestLeaving((path) => { signals.push(path) }))
+    for (let n = 0; n < 3; n += 1) await tick()
+    expect(read.requests).toHaveLength(3)
+    expect(signals).toEqual([])
   })
 
   it('takes the code of Claude, keeps it nowhere, and asks again for a code cut short', async () => {

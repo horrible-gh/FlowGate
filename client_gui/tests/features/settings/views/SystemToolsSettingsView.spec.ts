@@ -1,6 +1,7 @@
 import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import i18n from '@shared/i18n'
+import { onRequestLeaving } from '@shared/permissions/requestSignal'
 import { TOOLS_POLL_MS } from '@/features/settings/systemToolsApi'
 import { LOGIN_TOOLS, forgetTool } from '@/features/settings/toolLogin'
 import SystemToolsSettingsView from '@/features/settings/views/SystemToolsSettingsView.vue'
@@ -215,6 +216,22 @@ describe('installing', () => {
     await line(w, 'claude').get(id('tool-cancel')).trigger('click')
     await waitUntil(() => expect(isOff(w, 'claude', 'tool-cancel')).toBe(true))
     expect(cancel.requests.map((r) => r.path)).toEqual(['/api/v1/system/tools/installs/job-one'])
+  })
+
+  it('follows an install without asking for the permissions again', async () => {
+    const clock = fakeClock()
+    const running = jobWire([itemWire('claude', { state: 'running', stage: 'install' })])
+    serveTools(toolsWire({}, { install: running }))
+    const job = apiFake.on(TOOLS_JOB, apiFake.ok(running))
+    await open()
+    const signals: string[] = []
+    onTestFinished(onRequestLeaving((path) => { signals.push(path) }))
+    for (let n = 1; n <= 3; n += 1) {
+      await clock.advance(TOOLS_POLL_MS)
+      await waitUntil(() => expect(job.requests).toHaveLength(n))
+      await settle(2)
+    }
+    expect(signals).toEqual([])
   })
 
   it('reinstalls from the opened row and forgets the earlier connection test', async () => {

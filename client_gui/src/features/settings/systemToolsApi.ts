@@ -18,6 +18,9 @@ const API = '/api/v1/system/tools'
 
 export const TOOLS_POLL_MS = 1000
 
+// Both follow reads run on a timer: as background reads they do not make the app read the permissions again each time.
+const FOLLOW = { background: true }
+
 export type ToolName = 'git' | 'node' | 'claude' | 'codex' | 'gemini'
 /** The tools FlowGate can log in. */
 export type LoginTool = Extract<ToolName, 'claude' | 'codex'>
@@ -89,7 +92,7 @@ export const startToolInstall = async (tool: ToolName, reinstall = false): Promi
   (await postRequest<ToolInstall>(`${API}/installs`, { tools: [tool], reinstall })).data
 
 export const fetchToolInstall = async (id: string): Promise<ToolInstall> =>
-  (await getRequest<ToolInstall>(`${API}/installs/${encodeURIComponent(id)}`)).data
+  (await getRequest<ToolInstall>(`${API}/installs/${encodeURIComponent(id)}`, {}, FOLLOW)).data
 
 export const cancelToolInstall = async (id: string): Promise<ToolInstall> =>
   (await deleteRequest<ToolInstall>(`${API}/installs/${encodeURIComponent(id)}`)).data
@@ -102,7 +105,7 @@ export const postToolLogin = async (tool: LoginTool): Promise<ToolLoginView> =>
   (await postRequest<ToolLoginView>(`${API}/logins`, { tool })).data
 
 export const fetchToolLogin = async (id: string): Promise<ToolLoginView> =>
-  (await getRequest<ToolLoginView>(`${API}/logins/${encodeURIComponent(id)}`)).data
+  (await getRequest<ToolLoginView>(`${API}/logins/${encodeURIComponent(id)}`, {}, FOLLOW)).data
 
 export const postToolLoginCode = async (id: string, code: string): Promise<ToolLoginView> =>
   (await postRequest<ToolLoginView>(`${API}/logins/${encodeURIComponent(id)}/code`, { code })).data
