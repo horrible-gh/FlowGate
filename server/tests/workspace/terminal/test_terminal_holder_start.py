@@ -97,6 +97,17 @@ def test_server_waits_for_the_installed_service_and_starts_no_holder(server_side
     assert service.wait(WAIT) == 0
 
 
+def test_look_uses_the_holder_that_runs_and_starts_none(server_side):
+    look = HolderClient(server_side.files.folder.parent, may_start=False)
+    with pytest.raises(HolderError):
+        look.shells()
+    assert not server_side.files.folder.exists()
+
+    pid = server_side.connect()
+
+    assert look.connect() == pid and look.shells() == []
+
+
 def test_server_starts_a_holder_when_the_service_is_for_another_storage_folder(server_side, tmp_path):
     server_side.service_links = install_unit(tmp_path, tmp_path / "another")
 

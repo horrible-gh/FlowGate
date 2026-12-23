@@ -2,7 +2,7 @@
 
 ``HolderClient`` is safe to use from several threads: every request has a connection of its own. All calls block;
 never make one on the event loop. A call starts the holder when none runs and raises ``HolderError`` when that does
-not work within ``start_timeout`` seconds.
+not work within ``start_timeout`` seconds. With ``may_start=False`` it only uses a holder that runs.
 """
 from __future__ import annotations
 
@@ -94,10 +94,11 @@ class Attachment:
 
 class HolderClient:
     def __init__(self, storage_dir: "str | os.PathLike", *, idle_exit: float = IDLE_EXIT_SECONDS,
-                 start_timeout: float = START_TIMEOUT_SECONDS):
+                 start_timeout: float = START_TIMEOUT_SECONDS, may_start: bool = True):
         self.files = HolderFiles(storage_dir)
         self.idle_exit = idle_exit
         self.start_timeout = start_timeout
+        self.may_start = may_start
         self.service_links = SERVICE_LINKS if os.path.isdir(_SYSTEMD_RUNS) else ()
         self._start_lock = threading.Lock()
         self._start_after = 0.0
@@ -193,7 +194,12 @@ class HolderClient:
                     with self._start_lock:
                         self._start_after = 0.0
                     return channel, int(hello["pid"])
-                self._shut_down(channel, deadline)
+                if self.may_start:
+                    self._shut_down(channel, deadline)
+                else:
+                    channel.close()
+            if not self.may_start:
+                raise HolderError("No terminal holder of this version runs.")
             if time.monotonic() >= deadline:
                 raise HolderError("The terminal holder could not be started.")
             if found is None:
