@@ -202,8 +202,12 @@ def _schema(store) -> list[tuple[str, list[str], list[_Column]]]:
 
 # ── foreign keys: renamed keys are referenced (groups.group_id, documents.doc_id, ...) ──────────
 
-def defer_foreign_keys(store) -> None:
-    """Let parent and child keys change in any order inside this transaction; checked at commit."""
+def defer_foreign_keys(store) -> list[tuple[str, str]]:
+    """Let parent and child keys change in any order inside this transaction; checked at commit at the latest.
+
+    Returns the table and name of each foreign key that ``reset_foreign_keys`` has to change back (PostgreSQL only).
+    """
+    changed = []
     if store.dialect == _dialect.SQLITE:
         store._execute("PRAGMA defer_foreign_keys = ON")  # resets itself at COMMIT / ROLLBACK
     elif store.dialect == _dialect.MYSQL:
@@ -220,7 +224,23 @@ def defer_foreign_keys(store) -> None:
             store._execute(
                 f"ALTER TABLE {_quote(store, r['tbl'])} ALTER CONSTRAINT {_quote(store, r['name'])}"
                 " DEFERRABLE INITIALLY IMMEDIATE")
+            changed.append((r["tbl"], r["name"]))
         store._execute("SET CONSTRAINTS ALL DEFERRED")
+    return changed
+
+
+def reset_foreign_keys(store, changed: list[tuple[str, str]]) -> None:
+    """Run the checks PostgreSQL deferred, then make the foreign keys ``defer_foreign_keys`` changed NOT DEFERRABLE again.
+
+    Only after a rewrite that worked: a failed one has aborted the transaction, and its rollback resets them.
+    """
+    if store.dialect in (_dialect.SQLITE, _dialect.MYSQL):
+        return
+    # Even with nothing to change back: a broken key must fail here, not at the commit after the Git moves.
+    # And PostgreSQL refuses ALTER TABLE while a deferred check of the table is pending.
+    store._execute("SET CONSTRAINTS ALL IMMEDIATE")
+    for table, name in changed:
+        store._execute(f"ALTER TABLE {_quote(store, table)} ALTER CONSTRAINT {_quote(store, name)} NOT DEFERRABLE")
 
 
 def restore_foreign_keys(store) -> None:

@@ -79,6 +79,17 @@ def drop_settings_lock(lock_id: str) -> None:
     get_store()._execute("DELETE FROM system_settings_lock WHERE lock_id = ?", [lock_id])
 
 
+def add_row_of_a_missing_group(group_id: str, constraint: str) -> None:
+    """A table with one row naming the absent ``group_id``; its foreign key is only checked when the row changes."""
+    from flowgate.infra.db.connection import get_store
+
+    store = get_store()
+    store._execute("CREATE TABLE strays (group_id TEXT)")
+    store._execute("INSERT INTO strays (group_id) VALUES (?)", [group_id])
+    store._execute(f"ALTER TABLE strays ADD CONSTRAINT {constraint} FOREIGN KEY (group_id)"
+                   " REFERENCES groups (group_id) NOT VALID")
+
+
 def set_review_status(document: dict, status: str) -> None:
     """Set the review status the dashboard and the workflow head read (``approved``, ``wf_done``, ...)."""
     from flowgate.infra.db.connection import get_store
