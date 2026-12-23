@@ -1,12 +1,12 @@
-import type { VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { toCommand } from '@/features/conversation/api'
-import TimelineActivity from '@/features/conversation/TimelineActivity.vue'
+import CommandDetailWindow from '@/features/conversation/CommandDetailWindow.vue'
 import { mountApp } from '@testkit/mount/mountApp'
+import { settle } from '@testkit/time/settle'
 import type { CommandRequestActivity } from '@/features/conversation/types'
 
-// Every command card has a detail button that opens, inside the card (one column), the full command, stdout / stderr,
-// the exit code and the error, in any state.
+// The detail window shows the full command, stdout / stderr, the exit code and the error of one command, in any state.
 let wrapper: VueWrapper | null = null
 
 const LONG = `npm run test -- ${'--reporter=verbose '.repeat(12)}--grep "a b"`
@@ -29,54 +29,37 @@ const cmd = (extra: Partial<CommandRequestActivity> = {}): CommandRequestActivit
   ...extra,
 })
 
-async function mountCard(activity: CommandRequestActivity, props: Record<string, unknown> = {}) {
-  wrapper = (await mountApp(TimelineActivity, { props: { activity, ...props } })).wrapper
-  return wrapper
+async function mountDetail(command: CommandRequestActivity, errorFirst = false) {
+  wrapper = (await mountApp(CommandDetailWindow, { props: { command, number: 3, errorFirst, requestVersion: 1 } })).wrapper
+  await settle()
 }
 
-const find = (sel: string) => wrapper!.find(`[data-test="${sel}"]`)
+const find = (sel: string) => new DOMWrapper(document.body).find(`[data-test="${sel}"]`)
+const partOrder = () => new DOMWrapper(document.body).findAll('[data-test="tl-command-detail-meta"], [data-test="tl-command-detail-error"], [data-test="tl-command-detail-stdout"], [data-test="tl-command-detail-stderr"]')
+  .map((node) => node.attributes('data-test')!.replace('tl-command-detail-', ''))
 
-async function openDetail() {
-  await find('tl-command-detail-toggle').trigger('click')
-}
-
-describe('command card detail', () => {
-  it('shows a detail button on every state, also read-only, and toggles the detail in place', async () => {
-    const states: CommandRequestActivity['state'][] = [
-      'pending_approval', 'approving', 'rejecting', 'approved', 'running', 'succeeded', 'failed', 'timed_out', 'cancelled', 'rejected',
-    ]
-    for (const state of states) {
-      await mountCard(cmd({ state }), { readOnly: true })
-      const toggle = find('tl-command-detail-toggle')
-      expect(toggle.exists(), state).toBe(true)
-      expect(toggle.attributes('disabled'), state).toBeUndefined()
-      expect(toggle.attributes('aria-expanded')).toBe('false')
-      expect(find('tl-command-detail').exists()).toBe(false)
-      await openDetail()
-      expect(find('tl-command-detail').exists()).toBe(true)
-      expect(toggle.attributes('aria-expanded')).toBe('true')
-      expect(toggle.text()).toBe('상세 닫기')
-      await openDetail()
-      expect(find('tl-command-detail').exists()).toBe(false)
-      expect(toggle.text()).toBe('상세 보기')
+describe('command detail window', () => {
+  it('names the command number and its state in the title for every state', async () => {
+    for (const [state, name] of [['pending_approval', '승인 대기'], ['running', '실행 중'], ['succeeded', '완료'], ['failed', '실패'], ['cancelled', '취소됨'], ['rejected', '거절됨']] as const) {
+      await mountDetail(cmd({ state }))
+      expect(find('tl-command-detail').attributes('aria-label')).toBe(`명령 내역 · 3번 · ${name}`)
+      expect(find('tl-command-detail-state').text()).toBe(name)
       wrapper!.unmount()
-      wrapper = null
     }
   })
 
-  it('keeps approve / reject next to the detail button while pending', async () => {
-    await mountCard(cmd({ state: 'pending_approval', startedAt: null, exitCode: null, durationMs: null, stdout: '', stderr: '' }))
-    expect(find('tl-command-approve').exists()).toBe(true)
-    expect(find('tl-command-reject').exists()).toBe(true)
-    await openDetail()
-    await find('tl-command-approve').trigger('click')
-    expect(wrapper!.emitted('decide')).toEqual([['approve']])
-    expect(find('tl-command-detail-no-output').text()).toBe('아직 실행 전이라 결과가 없습니다.')
+  it('puts the error and stderr first only when opened from the error button', async () => {
+    const failed = cmd({ state: 'failed', exitCode: 2, stderr: 'boom' })
+    await mountDetail(failed)
+    expect(partOrder()).toEqual(['meta', 'error', 'stdout', 'stderr'])
+    expect(find('tl-command-detail-error').text()).toBe('종료 코드 2')
+    wrapper!.unmount()
+    await mountDetail(failed, true)
+    expect(partOrder()).toEqual(['error', 'stderr', 'meta', 'stdout'])
   })
 
   it('shows the full command, the directory, exit code 0, duration and both streams as text', async () => {
-    await mountCard(cmd())
-    await openDetail()
+    await mountDetail(cmd())
     expect(find('tl-command-detail-command').text()).toBe(LONG)
     expect(find('tl-command-detail-cwd').text()).toBe('client_gui')
     expect(find('tl-command-detail-exit').text()).toBe('0')
@@ -89,11 +72,10 @@ describe('command card detail', () => {
   })
 
   it('shows a failure with its exit code, stderr, the error wording with its code and the cut marks', async () => {
-    await mountCard(cmd({
+    await mountDetail(cmd({
       state: 'failed', exitCode: 2, stdout: 'partial', stderr: 'boom\nstack',
       stdoutTruncated: true, stderrTruncated: true, errorCode: 'chat_command_internal_error',
     }))
-    await openDetail()
     expect(find('tl-command-detail-exit').text()).toBe('2')
     expect(find('tl-command-detail-stderr').find('pre').element.textContent).toBe('boom\nstack')
     expect(find('tl-command-detail-error').text()).toBe('실행 중 서버 오류가 발생했습니다. (chat_command_internal_error)')
@@ -102,30 +84,26 @@ describe('command card detail', () => {
   })
 
   it('names a timeout, a rejection and an unknown code; a command that never ran has no output', async () => {
-    await mountCard(cmd({ state: 'timed_out', timedOut: true, exitCode: null }))
-    await openDetail()
+    await mountDetail(cmd({ state: 'timed_out', timedOut: true, exitCode: null }))
     expect(find('tl-command-detail-exit').text()).toBe('없음')
     expect(find('tl-command-detail-error').text()).toContain('제한 시간을 넘어')
     wrapper!.unmount()
 
-    await mountCard(cmd({ state: 'rejected', rejectedBy: 'policy', startedAt: null, exitCode: null, durationMs: null, stdout: '', stderr: '' }))
-    await openDetail()
+    await mountDetail(cmd({ state: 'rejected', rejectedBy: 'policy', startedAt: null, exitCode: null, durationMs: null, stdout: '', stderr: '' }))
     expect(find('tl-command-detail-error').text()).toContain('명령 정책이 거절')
     expect(find('tl-command-detail-no-output').text()).toBe('실행되지 않아 결과가 없습니다.')
     expect(find('tl-command-detail-stdout').exists()).toBe(false)
     wrapper!.unmount()
 
-    await mountCard(cmd({ state: 'failed', errorCode: 'chat_command_something_new', startedAt: null, stdout: '', stderr: 'refused by policy' }))
-    await openDetail()
+    await mountDetail(cmd({ state: 'failed', errorCode: 'chat_command_something_new', startedAt: null, stdout: '', stderr: 'refused by policy' }))
     expect(find('tl-command-detail-error').text()).toBe('chat_command_something_new')
     expect(find('tl-command-detail-stderr').text()).toContain('refused by policy')
   })
 
   it('tells a running command apart from an empty output and follows the server update', async () => {
-    await mountCard(cmd({ state: 'running', exitCode: null, durationMs: null, stdout: '', stderr: '' }))
-    await openDetail()
+    await mountDetail(cmd({ state: 'running', exitCode: null, durationMs: null, stdout: '', stderr: '' }))
     expect(find('tl-command-detail-no-output').text()).toBe('실행 중입니다. 끝나면 결과가 표시됩니다.')
-    await wrapper!.setProps({ activity: cmd({ state: 'succeeded', stdout: 'done' }) })
+    await wrapper!.setProps({ command: cmd({ state: 'succeeded', stdout: 'done' }) })
     expect(find('tl-command-detail').exists()).toBe(true)
     expect(find('tl-command-detail-stdout').text()).toContain('done')
     expect(find('tl-command-detail-exit').text()).toBe('0')
