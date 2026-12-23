@@ -218,13 +218,13 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-001', 'title').text()).toBe('Sort by date')
   })
 
-  it('the check is chosen among run code, AI check and human check and saved as the case\'s check', async () => {
+  it('the check is run code or direct check; a code case made a direct one is saved as the AI\'s to check', async () => {
     const w = await open()
-    await openCase(w, 'TC-003')
-    expect(w.get('[data-test="case-mode"]').findAll('button').map(button => button.text())).toEqual(['코드 실행', 'AI 확인', '사람 확인'])
-    await pick(w, 'case-mode', '사람 확인')
+    await openCase(w, 'TC-001')
+    expect(w.get('[data-test="case-mode"]').findAll('button').map(button => button.text())).toEqual(['코드 실행', '직접 확인'])
+    await pick(w, 'case-mode', '직접 확인')
     await click(w, '[data-test="case-save"]')
-    expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-cases/tc_3', body: { checker: 'human', expected_definition_version: 1 } }])
+    expect(fake.writes()).toEqual([{ route: 'PATCH /api/v1/test-cases/tc_1', body: { check_method: 'manual', checker: 'ai', expected_definition_version: 1 } }])
   })
 
   it('the run button runs a saved code case through the case run', async () => {
@@ -235,11 +235,15 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-001', 'execution').text()).toBe('실행 중')
   })
 
-  it('a code case\'s execution is its run\'s: the four buttons are off, why is their tooltip only', async () => {
+  it('a code case\'s execution is its run\'s: every button but failed is off, why is their tooltip only', async () => {
     const w = await open()
     await openCase(w, 'TC-001')
-    expect(option(w, 'case-execution', '실시').attributes('disabled')).toBeDefined()
-    expect(w.get('[data-test="case-execution"]').attributes('title')).toBe('서버가 실행한 케이스의 결과는 직접 입력할 수 없습니다')
+    for (const name of ['미실시', '실시', '안함']) {
+      expect(option(w, 'case-execution', name).attributes('disabled')).toBeDefined()
+      expect(option(w, 'case-execution', name).attributes('title')).toBe('서버가 실행한 케이스의 결과는 직접 입력할 수 없습니다')
+    }
+    expect(option(w, 'case-execution', '불량').attributes('disabled')).toBeUndefined()
+    expect(option(w, 'case-execution', '불량').attributes('title')).toBeUndefined()
     expect(w.find('[data-test="case-result-reason"]').exists()).toBe(false)
     // a server run (▶) reads as its starter and time, never as 「AI」.
     expect(w.get('[data-test="case-result-by"]').text()).toMatch(/^Runner( · |$)/)
@@ -255,7 +259,7 @@ describe('the case window beside the list', () => {
     expect(cell(w, 'TC-003', 'execution').text()).toBe('실시')
   })
 
-  it('failed is recorded at once; not done asks its one-line reason first', async () => {
+  it('failed and not done ask their one-line reason first', async () => {
     const w = await open()
     await openCase(w, 'TC-002')
     await pick(w, 'case-execution', '안함')
@@ -265,7 +269,10 @@ describe('the case window beside the list', () => {
     expect(fake.writes()[1]!.body).toMatchObject({ state: 'skipped', skip_reason: 'Not on this device' })
     await openCase(w, 'TC-003')
     await pick(w, 'case-execution', '불량')
-    expect(fake.writes().at(-1)!.body).toMatchObject({ state: 'broken', broken_reason: '불량' })
+    expect(fake.writes()).toHaveLength(2)
+    await w.get('[data-test="case-broken-reason"]').setValue('Wrong order')
+    await click(w, '[data-test="case-broken-submit"]')
+    expect(fake.writes().at(-1)!.body).toMatchObject({ state: 'broken', broken_reason: 'Wrong order' })
   })
 
   it('delete asks first, then removes the case and closes its window', async () => {
@@ -341,9 +348,9 @@ describe('the case window beside the list', () => {
     // meanwhile someone else makes TC-001 optional: a display field, so its definition version stays 1 (no conflict)…
     const sorted = fake.cases.find(item => item.case_id === 'tc_1')!
     sorted.required = 0
-    // …and the list is read again (another case's 불량 here) while TC-001's draft stays open.
+    // …and the list is read again (another case recorded as done here) while TC-001's draft stays open.
     await openCase(w, 'TC-003')
-    await pick(w, 'case-execution', '불량')
+    await pick(w, 'case-execution', '실시')
     await openCase(w, 'TC-001')
     expect((w.get('[data-test="case-title"]').element as HTMLInputElement).value).toBe('Sort by date')
     expect(w.find('[data-test="case-conflict"]').exists()).toBe(false)

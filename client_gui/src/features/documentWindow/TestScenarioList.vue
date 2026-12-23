@@ -24,7 +24,7 @@
           <!-- one click on the title (or anywhere on the row) opens the case window; ✎ stays as it was. -->
           <tr v-for="row in sortedRows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :data-execution="executionOf(row)" :data-review="reviewsKnown ? reviewOf(row) : 'unknown'" :class="{ 'tsl-row--open': interactive }" @click="interactive && emit('open', row.caseId)">
             <td class="tsl-id">{{ row.caseId }}</td>
-            <td class="tsl-title"><button v-if="interactive" type="button" class="tsl-title-open" data-test="test-scenario-title" @click.stop="emit('open', row.caseId)">{{ row.title }}</button><template v-else>{{ row.title }}</template><span v-if="timeoutLabels?.[row.caseId]" class="tsl-timeout" :title="timeoutLabels[row.caseId]" data-test="test-scenario-timeout">⏱ {{ timeoutLabels[row.caseId] }}</span></td>
+            <td class="tsl-title"><button v-if="interactive" type="button" class="tsl-title-open" data-test="test-scenario-title" @click.stop="emit('open', row.caseId)">{{ row.title }}</button><template v-else>{{ row.title }}</template><span v-if="timeoutLabels?.[row.caseId]" class="tsl-timeout" :title="timeoutLabels[row.caseId]" data-test="test-scenario-timeout">⏱ {{ timeoutLabels[row.caseId] }}</span><div v-if="executionOf(row) === 'broken' && row.brokenReason" class="tsl-reason" data-test="test-scenario-broken-reason">{{ t(k('broken_reason'), { reason: row.brokenReason }) }}</div></td>
             <td class="tsl-c"><span class="tsl-result" :class="`tsl-result--${pending.has(row.caseId) ? 'running' : executionOf(row)}`" :title="executionTip(row) || undefined" data-test="test-scenario-execution">{{ pending.has(row.caseId) ? t(k('result_running')) : t(k(`execution_${executionOf(row)}`)) }}</span></td>
             <td class="tsl-c"><span v-if="reviewsKnown" class="tsl-result" :class="`tsl-result--${tallyOf(row)}`" data-test="test-scenario-result">{{ t(k(`result_${reviewOf(row)}`)) }}</span><span v-else class="tsl-result tsl-result--unknown" :title="reviewsTip" data-test="test-scenario-result">–</span></td>
             <!-- 첨부 = the case's evidence files; in a window that opens cases, 📎 is a button that opens its evidence windows. -->
@@ -115,6 +115,7 @@ th.tsl-c, td.tsl-c { text-align: center; white-space: nowrap; }
 .tsl-id { color: var(--fg2-muted); white-space: nowrap; }
 .tsl-title { min-width: 180px; width: 100%; }
 .tsl-timeout { margin-left: 8px; color: var(--fg2-muted); font-size: 11px; white-space: nowrap; }
+.tsl-reason { margin-top: 2px; color: var(--fg2-muted); font-size: 11px; overflow-wrap: anywhere; }
 .tsl-row--open { cursor: pointer; }
 .tsl-row--open:hover td { background: rgba(91, 156, 245, 0.08); }
 .tsl-title-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

@@ -31,6 +31,7 @@ GUARDED = {
     "flowgate/flow/card/scenario/routes.py::post_cases": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::patch_case": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_run_result": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_case_result": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_run_evidence": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_reviews": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_case_remark": "_text_gate(",

@@ -80,6 +80,20 @@ describe('a pass after a fix', () => {
   })
 })
 
+describe('the reason of a broken case', () => {
+  it.each([['ko', '사유: Wrong order'], ['en', 'Reason: Wrong order'], ['ja', '理由: Wrong order']] as const)('is under its title in %s', async (locale, line) => {
+    const rows = [row('TC-1', { result: 'not_run', execution: 'broken', brokenReason: 'Wrong order' })]
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows, interactive: true }, locale })
+    expect(wrapper.get('.tsl-title [data-test="test-scenario-broken-reason"]').text()).toBe(line)
+  })
+
+  it('has no line without a reason, or on a case that is not broken', async () => {
+    const rows = [row('TC-1', { result: 'not_run', execution: 'broken', brokenReason: null }), row('TC-2', { execution: 'done', brokenReason: 'Wrong order' })]
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows } })
+    expect(wrapper.find('[data-test="test-scenario-broken-reason"]').exists()).toBe(false)
+  })
+})
+
 describe('scenario and report list order', () => {
   const ids = (wrapper: { findAll: (selector: string) => { attributes: (name: string) => string | undefined }[] }) =>
     wrapper.findAll('[data-test="test-scenario-row"]').map((tr) => tr.attributes('data-case'))

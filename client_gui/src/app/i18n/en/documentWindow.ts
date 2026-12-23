@@ -249,6 +249,7 @@ export default {
         execution_not_run: 'Not run',
         execution_done: 'Run',
         execution_broken: 'Broken',
+        broken_reason: 'Reason: {reason}',
         execution_skipped: 'Skipped',
         empty: 'No cases',
         result_not_run: 'Not run',

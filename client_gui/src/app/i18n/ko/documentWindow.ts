@@ -251,6 +251,7 @@ export default {
         execution_not_run: '미실시',
         execution_done: '실시',
         execution_broken: '불량',
+        broken_reason: '사유: {reason}',
         execution_skipped: '안함',
         empty: '케이스가 없습니다',
         result_not_run: '미실시',

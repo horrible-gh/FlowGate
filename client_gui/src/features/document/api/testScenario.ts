@@ -11,6 +11,7 @@
 //               POST /api/v1/test-cases/{case_id}/remove · …/remarks
 //   runs        POST /api/v1/test-scenarios/{id}/runs        { case_ids | open_cases: true, idempotency_key }
 //               POST /api/v1/test-cases/{case_id}/runs       { idempotency_key }
+//               POST /api/v1/test-cases/{case_id}/result     { state: broken, broken_reason, idempotency_key } (a code case, by a person)
 //               POST /api/v1/test-case-runs/{exec_id}/result { state, outcome, skip_reason, broken_reason, actual, idempotency_key }
 //               POST /api/v1/test-case-runs/{exec_id}/cancel
 //   evidence    GET  /api/v1/test-case-evidence/{id}/download · …/preview · POST …/delete-request (a person decides it)
@@ -41,6 +42,8 @@ export interface TestScenarioRun {
   state: TestScenarioRunState; outcome: 'pass' | 'fail' | null; brokenReason: string | null; skipReason: string | null
   actual: string | null; exitCode: number | null; sourceCommit: string | null; sourceDirty: boolean
   startedAt: string | null; finishedAt: string | null; evidence: TestScenarioEvidence[]
+  /** Moved over from a record of the document era. */
+  legacy: boolean
 }
 export interface TestScenarioReview {
   reviewId: string; caseId: string; execId: string | null; definitionVersion: number; verdict: 'pass' | 'fail'
@@ -107,7 +110,8 @@ function toTestScenarioRun(raw: unknown): TestScenarioRun {
     actorKind: text(row.actor_kind) ?? '', actorName: text(row.actor_name), state: (text(row.state) ?? 'running') as TestScenarioRunState,
     outcome, brokenReason: text(row.broken_reason), skipReason: text(row.skip_reason), actual: text(row.actual),
     exitCode: count(row.exit_code), sourceCommit: text(row.source_commit), sourceDirty: !!row.source_dirty,
-    startedAt: text(row.started_at), finishedAt: text(row.finished_at), evidence: list(row.evidence).map(toTestScenarioEvidence) }
+    startedAt: text(row.started_at), finishedAt: text(row.finished_at), evidence: list(row.evidence).map(toTestScenarioEvidence),
+    legacy: !!row.legacy_record }
 }
 function toTestScenarioReview(raw: unknown): TestScenarioReview {
   const row = record(raw)
@@ -226,7 +230,7 @@ export async function testScenarioCaseHistory(caseId: string): Promise<TestScena
 export function testScenarioCaseBody(fields: TestScenarioCaseFields): Raw {
   const code = fields.checkMethod === 'code'
   return { title: fields.title, content: fields.content, procedure: fields.procedure, expected: fields.expected,
-    check_method: fields.checkMethod, checker: code ? null : fields.checker ?? 'human', run_command: fields.runCommand || null,
+    check_method: fields.checkMethod, checker: code ? null : fields.checker ?? 'ai', run_command: fields.runCommand || null,
     run_cwd: fields.runCwd || null, automation_ref: fields.automationRef || null, timeout_sec: code ? fields.timeoutSec : null,
     required: fields.required }
 }
@@ -259,6 +263,11 @@ export async function testScenarioRunResult(execId: string, entry: TestScenarioR
   if (entry.state === 'skipped') body.skip_reason = entry.reason
   if (entry.state === 'broken') body.broken_reason = entry.reason
   const response = await postRequest<unknown>(`${API}/test-case-runs/${enc(execId)}/result`, body)
+  return toTestScenarioRun(record(response.data).run)
+}
+/** A person records a code case as broken with its reason: one ended run of its own, nothing is run for it. */
+export async function testScenarioCaseBroken(caseId: string, reason: string, key: string): Promise<TestScenarioRun> {
+  const response = await postRequest<unknown>(`${API}/test-cases/${enc(caseId)}/result`, { state: 'broken', broken_reason: reason, idempotency_key: key })
   return toTestScenarioRun(record(response.data).run)
 }
 export async function testScenarioRunCancel(execId: string): Promise<void> {
