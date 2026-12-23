@@ -73,7 +73,7 @@ describe('former addresses on the app router', () => {
     setCurrentUser({ username: 'viewer', email: null, isAdmin: false })
     grantSystem(['system.settings.read'])
     expect((await go('/settings/system/general')).name).toBe('settings-system-general')
-    for (const url of ['connection', 'keys', 'logs', 'work', 'commands', 'voice', 'agents', 'env', 'run', 'startup?x=1#y'].map((s) => `/settings/system/${s}`)) {
+    for (const url of ['connection', 'keys', 'logs', 'work', 'commands', 'voice', 'tools', 'agents', 'env', 'run', 'startup?x=1#y'].map((s) => `/settings/system/${s}`)) {
       await go('/')
       expect((await go(url)).fullPath, url).toBe('/settings')
     }
@@ -85,6 +85,7 @@ describe('former addresses on the app router', () => {
     for (const [url, name] of [
       ['/settings/system/keys', 'settings-system-keys'],
       ['/settings/system/logs', 'settings-system-logs'],
+      ['/settings/system/tools', 'settings-system-tools'],
       ['/settings/system/commands', 'settings-system-commands'],
       ['/settings/system/env', 'settings-system-env'],
       ['/settings/system/run', 'settings-system-work'],

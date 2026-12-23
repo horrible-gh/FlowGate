@@ -26,7 +26,7 @@ describe('settings menu by permission', () => {
     expect(hub.get('[data-scope-card="me"] a').attributes('href')).toBe('/app/settings/me/account')
     expect(hub.get('[data-scope-card="me"]').findAll('.tag').map((t) => t.text())).toEqual(['계정 · 화면', '테마', '에이전트', '카드 실행 시간', '보안 · 세션'])
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '접속', '보안 키', '로그 · 진단', '음성 입력', 'AI 작업', '명령 실행', '환경변수 · PATH', '시스템 에이전트'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '접속', '보안 키', '로그 · 진단', '음성 입력', '도구 설치', 'AI 작업', '명령 실행', '환경변수 · PATH', '시스템 에이전트'])
     expectNoRetiredOrInertEntries(hub)
     // The permission probes plus the administrator's needs-attention read.
     expect(settingsRequests()).toEqual([...PERMISSION_LIST_READS, ...HUB_ADMIN_READ])
@@ -43,7 +43,7 @@ describe('settings menu by permission', () => {
 
     const system = await enterDirectly('/settings/system/general')
     await waitUntil(() => system.find('.subnav [data-subnav]').exists())
-    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
+    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'tools', 'work', 'commands', 'env', 'agents'])
     // the pages under their group headings; the accounts heading went with Users and All projects
     expect(system.findAll('.subnav-group').map((g) => g.text())).toEqual(['서버', 'AI · 명령 실행'])
     for (const href of hrefs(system)) expect(href).not.toMatch(/\/settings\/(workspaces|system\/security)/)
