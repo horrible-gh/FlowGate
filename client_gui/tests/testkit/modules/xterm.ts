@@ -15,6 +15,9 @@ export class Terminal {
   written: string[] = []
   focusCount = 0
   disposed = false
+  /** true: a `write` stays unfinished (its callback waits) until `finishWrites`. */
+  holdWrites = false
+  private unfinished: (() => void)[] = []
   addons: unknown[] = []
   private dataListeners: Listener<string>[] = []
   private resizeListeners: Listener<{ cols: number; rows: number }>[] = []
@@ -45,8 +48,16 @@ export class Terminal {
     return { dispose: () => { this.resizeListeners = this.resizeListeners.filter((item) => item !== listener) } }
   }
 
-  write(data: string | Uint8Array): void {
+  write(data: string | Uint8Array, callback?: () => void): void {
     this.written.push(typeof data === 'string' ? data : new TextDecoder().decode(data))
+    if (!callback) return
+    if (this.holdWrites) this.unfinished.push(callback)
+    else callback()
+  }
+
+  /** xterm.js has parsed everything held back: the write callbacks run. */
+  finishWrites(): void {
+    this.unfinished.splice(0).forEach((callback) => callback())
   }
 
   resize(cols: number, rows: number): void {
