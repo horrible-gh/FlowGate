@@ -104,6 +104,17 @@ describe('ModelessShell', () => {
     expect(panelEl().style.height).toBe('160px')
   })
 
+  it('takes the whole screen of a desktop only while asked to, and then goes back to its place', async () => {
+    const { wrapper } = await mountPanel({ fillScreen: true })
+    expect(panelEl().classList.contains('is-fullscreen')).toBe(true)
+    expect([panelEl().style.left, panelEl().style.width]).toEqual(['', ''])
+    expect(document.querySelector('.ui-modeless-resize-handle')).toBeNull()
+
+    await wrapper.setProps({ fillScreen: false })
+    expect(panelEl().classList.contains('is-fullscreen')).toBe(false)
+    expect([panelEl().style.left, panelEl().style.width]).toEqual(['100px', '400px'])
+  })
+
   it('minimizes and restores, hiding the body while minimized', async () => {
     await mountPanel()
 
