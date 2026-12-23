@@ -10,7 +10,6 @@ removed by migration on 2026-06-09.
 from __future__ import annotations
 
 import os
-import re
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -22,7 +21,6 @@ from flowgate.flow.workflow.repository import events as _db_events
 from flowgate.workspace.project.repository import group_events as _db_group_events
 from flowgate.workspace.document.repository import documents as _db_documents
 from flowgate.workspace.project.repository import groups as _db_groups
-from flowgate.delivery.verify.repository import tv_scenarios as _db_tv
 from flowgate.infra.db.connection import FlowGateStore, get_store, now_iso  # noqa: F401
 from flowgate.infra.storage.paths import get_storage_root
 
@@ -129,12 +127,6 @@ ACCEPT_DIR: str = os.path.join(STORAGE_DIR, "accept")
 REJECT_DIR: str = os.path.join(STORAGE_DIR, "reject")
 CANCELLED_DIR: str = os.path.join(STORAGE_DIR, "cancelled")
 
-TEST_REPORTS_DIR: str = os.environ.get("FLOWGATE_TEST_REPORTS_DIR") or os.path.join(
-    _BASE_DIR, "_documents", "FlowGate", "90_test_reports"
-)
-TEST_REPORTS_ARCHIVE_DIR: str = os.environ.get("FLOWGATE_TEST_REPORTS_ARCHIVE_DIR") or os.path.join(
-    _BASE_DIR, "_documents", "FlowGate", "98_archive", "90_test_reports"
-)
 DESIGN_REOPEN_DIR: str = os.environ.get("FLOWGATE_DESIGN_REOPEN_DIR") or os.path.join(
     _BASE_DIR, "_documents", "FlowGate", "10_requirements"
 )
@@ -246,10 +238,6 @@ def init_db() -> None:
 
 # ── Numbering ─────────────────────────────────────────────────────────────────
 
-def get_next_number(project: str, module: str, doc_type: str) -> int:
-    return _db_documents.get_next_number(project, module, doc_type)
-
-
 def get_next_doc_id(project: str, module: str, doc_type: str) -> str:
     return _db_documents.get_next_doc_id(project, module, doc_type)
 
@@ -329,10 +317,6 @@ def get_document_by_pk(pk: int):
     return _db_documents.get_document_by_pk(pk)
 
 
-def update_document_status_by_pk(pk: int, new_status: str) -> None:
-    _db_documents.update_document_status_by_pk(pk, new_status)
-
-
 def get_documents_by_group_id(group_id, exclude_types=None, exclude_statuses=None):
     return _db_documents.get_documents_by_group_id(group_id, exclude_types, exclude_statuses)
 
@@ -393,32 +377,12 @@ def get_next_outbox_seq(group_id, doc_type):
     return _db_documents.get_next_outbox_seq(group_id, doc_type)
 
 
-def update_document_fields(doc_id, **fields):
-    return _db_documents.update_document_fields(doc_id, **fields)
-
-
-def set_review_required(doc_id, flag):
-    return _db_documents.set_review_required(doc_id, flag)
-
-
-def set_superseded_by(doc_id, superseded_by):
-    return _db_documents.set_superseded_by(doc_id, superseded_by)
-
-
 def set_triggered_by(doc_id, triggered_by):
     return _db_documents.set_triggered_by(doc_id, triggered_by)
 
 
 def get_latest_t_number_in_group(group_id):
     return _db_documents.get_latest_t_number_in_group(group_id)
-
-
-def get_latest_ds_in_group(group_id):
-    return _db_documents.get_latest_ds_in_group(group_id)
-
-
-def get_latest_d_in_group(group_id):
-    return _db_documents.get_latest_d_in_group(group_id)
 
 
 def get_linked_result_documents(target_id):
@@ -468,76 +432,6 @@ def update_document_metadata(
     return True, f"{doc_id}: metadata updated"
 
 
-# ── TV scenarios / status / clear-scope / chain ────────────────────────────────
-
-def get_tv_scenarios(tv_doc_id):
-    return _db_tv.get_tv_scenarios(tv_doc_id)
-
-
-def insert_tv_scenarios_bulk(tv_doc_id, titles, source="worker"):
-    return _db_tv.insert_tv_scenarios_bulk(tv_doc_id, titles, source)
-
-
-def append_tv_scenario(tv_doc_id, title, source="user"):
-    return _db_tv.append_tv_scenario(tv_doc_id, title, source)
-
-
-def update_tv_scenario_result(tv_doc_id, scenario_idx, result, note=None):
-    return _db_tv.update_tv_scenario_result(tv_doc_id, scenario_idx, result, note)
-
-
-def update_tv_scenario_hold_to_skip(tv_doc_id, scenario_idx, reason):
-    return _db_tv.update_tv_scenario_hold_to_skip(tv_doc_id, scenario_idx, reason)
-
-
-def disable_tv_scenario(tv_doc_id, scenario_idx, reason):
-    return _db_tv.disable_tv_scenario(tv_doc_id, scenario_idx, reason)
-
-
-def insert_tv_status(tv_doc_id, tv_status="Open", progress_done=0, progress_total=0):
-    return _db_tv.insert_tv_status(tv_doc_id, tv_status, progress_done, progress_total)
-
-
-def get_tv_status(tv_doc_id):
-    return _db_tv.get_tv_status(tv_doc_id)
-
-
-def update_tv_status(tv_doc_id, tv_status, progress_done=None, progress_total=None):
-    return _db_tv.update_tv_status(tv_doc_id, tv_status, progress_done, progress_total)
-
-
-def insert_tv_clear_scope(tv_doc_id, clear_db=1, clear_fs=1, clear_cache=0, clear_logs=0):
-    return _db_tv.insert_tv_clear_scope(tv_doc_id, clear_db, clear_fs, clear_cache, clear_logs)
-
-
-def get_tv_clear_scope(tv_doc_id):
-    return _db_tv.get_tv_clear_scope(tv_doc_id)
-
-
-def update_tv_clear_scope(tv_doc_id, clear_db=None, clear_fs=None, clear_cache=None, clear_logs=None):
-    return _db_tv.update_tv_clear_scope(tv_doc_id, clear_db, clear_fs, clear_cache, clear_logs)
-
-
-def get_active_tv_for_t(t_doc_id):
-    return _db_tv.get_active_tv_for_t(t_doc_id)
-
-
-def get_active_tvs_by_statuses(statuses):
-    return _db_tv.get_active_tvs_by_statuses(statuses)
-
-
-def get_tv_tvr_chain(t_doc_id):
-    return _db_tv.get_tv_tvr_chain(t_doc_id)
-
-
-def get_running_tv_in_env(project, module=None, env=None):
-    return _db_tv.get_running_tv_in_env(project, module, env)
-
-
-def get_previous_active_tv(target_id, exclude_tv_doc_id):
-    return _db_tv.get_previous_active_tv(target_id, exclude_tv_doc_id)
-
-
 # ── Event lookup ──────────────────────────────────────────────────────────────
 
 def get_events_by_doc_id(doc_id):
@@ -550,19 +444,7 @@ def insert_group_event(group_id, event_type, reason=None, note=None):
     return _db_group_events.insert_group_event(group_id, event_type, reason=reason, note=note)
 
 
-def get_group_events(group_id):
-    return _db_group_events.get_group_events(group_id)
-
-
 # ── Project Settings ─────────────────────────────────────────────────────
-
-def get_project_settings():
-    return _db_projects.get_project_settings()
-
-
-def get_project_settings_by_project(project):
-    return _db_projects.get_project_settings_by_project(project)
-
 
 def upsert_project_settings(project, docs_root, project_root) -> None:
     _db_projects.upsert_project_settings(project, docs_root, project_root)
@@ -584,10 +466,6 @@ def insert_group(
 
 def get_group(group_id):
     return _db_groups.get_group(group_id)
-
-
-def get_all_groups(status=None):
-    return _db_groups.get_all_groups(status)
 
 
 def get_groups_by_projects(project_ids):
@@ -615,19 +493,7 @@ def close_group(group_id):
     return update_group_status(group_id, "CLOSED")
 
 
-def update_group_updated_at(group_id: str) -> None:
-    _db_groups.update_group_updated_at(group_id)
-
-
-# ── OutBox/InBox lookup ───────────────────────────────────────────────────────
-
-def get_outbox_documents(group_id=None):
-    return _db_documents.get_outbox_documents(group_id)
-
-
-def get_inbox_process_documents(group_id=None, doc_type=None):
-    return _db_documents.get_inbox_process_documents(group_id, doc_type)
-
+# ── Document tree lookup ───────────────────────────────────────────────────────
 
 def get_docs_for_tree_by_group(group_id: str) -> list:
     """List documents by group_id (for get_group_tree only)."""
@@ -648,42 +514,6 @@ def get_tree_summary_rows(project_id: str) -> list:
     return _db_documents.get_tree_summary_rows(project_id)
 
 
-# ── TV doc_id helpers (pure logic) ────────────────────────────────────────────
-
-def derive_tv_doc_id(t_doc_id: str) -> str | None:
-    """Generate the corresponding TV document ID from a T document ID."""
-    m = re.match(r"^(.+\.)(\d+)-T$", t_doc_id)
-    if m is None:
-        return None
-    prefix, num_str = m.group(1), m.group(2)
-    num = int(num_str)
-    fmt = f"{num:03d}" if num <= 999 else str(num)
-    return f"{prefix}{fmt}-TV"
-
-
-def derive_tvr_doc_id(tv_doc_id: str) -> str | None:
-    """Generate the corresponding TVR document ID from a TV document ID."""
-    m = re.match(r"^(.+\.)(\d+)-TV$", tv_doc_id)
-    if m is None:
-        return None
-    prefix, num_str = m.group(1), m.group(2)
-    num = int(num_str)
-    fmt = f"{num:03d}" if num <= 999 else str(num)
-    return f"{prefix}{fmt}-TVR"
-
-
-def get_doc_seq_num(doc_id: str, type_prefix: str) -> int | None:
-    """Return the seq numeric part of doc_id."""
-    pattern = re.compile(rf"^.+\.(\d+)-{re.escape(type_prefix)}$")
-    m = pattern.match(doc_id)
-    if m is None:
-        return None
-    try:
-        return int(m.group(1))
-    except ValueError:
-        return None
-
-
 # ── Sealed fallback ────────────────────────────────────────────────────────────
 # With store.py retired, delegation to legacy _store is no longer allowed.
 # Access to attributes absent from explicit wrappers/db submodules now raises
@@ -698,7 +528,7 @@ __all__ = [
     # Path constants
     "STORAGE_DIR", "DB_PATH", "INBOX_DIR", "PROCESSED_DIR", "ERROR_DIR",
     "CONFLICT_DIR", "OUTBOX_DIR", "ACCEPT_DIR", "REJECT_DIR", "CANCELLED_DIR",
-    "TEST_REPORTS_DIR", "TEST_REPORTS_ARCHIVE_DIR", "DESIGN_REOPEN_DIR",
+    "DESIGN_REOPEN_DIR",
     # Non-path constants
     "VALID_STATUS_TRANSITIONS", "VALID_GROUP_STATUSES",
     "OUTBOX_TYPES", "INBOX_PROCESS_TYPES",
@@ -709,22 +539,20 @@ __all__ = [
     "get_connection", "init_db",
     "add_allowed_project", "remove_allowed_project",
     "insert_document", "insert_event", "insert_group",
-    "get_document_by_pk", "update_document_status_by_pk",
-    "get_documents_by_group_id", "get_next_number", "get_next_doc_id",
-    "issue_group_id", "get_project_settings", "upsert_project_settings",
+    "get_document_by_pk",
+    "get_documents_by_group_id", "get_next_doc_id",
+    "issue_group_id", "upsert_project_settings",
     "remove_project_settings", "get_created_memo_file",
     "get_created_memo_files_map_by_project", "get_created_memo_files_map_by_doc_ids",
     "get_allowed_projects", "get_allowed_project_names",
-    "update_group_updated_at", "get_document_by_id",
+    "get_document_by_id",
     "get_documents_by_target_id", "get_documents_by_ids",
     "get_linked_result_documents_map", "get_followup_type_map",
     "get_events_by_doc_id",
     "update_document_status", "update_document_metadata",
     "get_all_documents", "get_documents_filtered",
-    "get_documents_by_status", "get_all_groups", "get_group",
+    "get_documents_by_status", "get_group",
     "update_group_status", "close_group",
-    "get_outbox_documents", "get_inbox_process_documents",
     "get_docs_for_tree_by_group", "get_docs_for_tree_by_project",
     "get_docs_for_hidden_tree", "get_terminal_group_ids", "get_tree_summary_rows",
-    "derive_tv_doc_id", "derive_tvr_doc_id", "get_doc_seq_num",
 ]

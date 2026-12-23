@@ -2,8 +2,8 @@
 
 server_instance / resource_lock CRUD and CAS writes. Every query
 is the one 0010-DB §4 fixes, letter for letter where it has one — (a)~(f), (m)~(p).
-operation_job / resource_reservation exist in the schema (resource_lock.job_id FK) but
-does not run jobs, so nothing here reads or writes them.
+operation_job exists in the schema (resource_lock.job_id FK), but this module does not
+run jobs, so nothing here reads or writes it.
 
 Contract shared by every CAS write below (DB §2.0, invariant 5): the WHERE carries the
 previous value (epoch / status / holder) and success is the affected-row count from
@@ -112,10 +112,6 @@ def list_alive_instances(node_key: Optional[str] = None) -> list[dict]:
     return get_store()._fetch_all(
         "SELECT * FROM server_instance WHERE status = 'alive' AND node_key = ?", [node_key]
     )
-
-
-# ── legacy_admission_gate: unused since 0669 unit 9c (L 2.6 step 9 removed the gate).
-# The table is left in the schema.
 
 
 # ── resource_lock (DB §2.1, L 2.5) ───────────────────────────────────────────

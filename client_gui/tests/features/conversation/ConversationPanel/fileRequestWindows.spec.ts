@@ -39,6 +39,22 @@ describe('the list window of the file requests', () => {
     expect(listRow('e3').find('button[data-test="frl-reject"]').exists()).toBe(false)
   })
 
+  it('downloads each file that is still there from its row', async () => {
+    fakeClock()
+    const { downloads } = downloadCapture()
+    const contents = apiFake.on('GET /api/v1/evidence-delete-requests/:id/content', apiFake.ok('bytes'))
+    const panel = await mountRequests([evidences([evidence(1), evidence(2, { status: 'deleted' }), evidence(3, { status: 'rejected' })])])
+    await openList(panel)
+    const button = (id: string) => listRow(id).find('[data-test="frl-download"]')
+    expect(['e1', 'e2', 'e3'].map((id) => button(id).exists())).toEqual([true, false, true])
+    expect(button('e3').attributes()).toMatchObject({ 'aria-label': 'shot-3.png 다운로드', title: 'shot-3.png 다운로드' })
+    await press(button('e3'))
+    await press(button('e1'))
+    expect(downloads.map(({ filename }) => filename)).toEqual(['shot-3.png', 'shot-1.png'])
+    expect(contents.requests).toHaveLength(2)
+    expect(inPage('frw')).toHaveLength(0)
+  })
+
   it('decides the ticked files only, after asking in the list', async () => {
     const clock = fakeClock()
     const panel = await mountRequests([evidences(times(3, evidence))])
@@ -138,7 +154,7 @@ describe('one state for the line and both windows', () => {
     expect(at(list(), 'frl-progress').text()).toBe('증빙 삭제 중')
     expect(everyDecision().length).toBeGreaterThan(6)
     expect(everyDecision().every(isLocked)).toBe(true)
-    expect(isLocked(at(detail(), 'frw-download'))).toBe(false)
+    expect([...inPage('frw-download'), ...inPage('frl-download')].map(isLocked)).toEqual([false, false, false, false])
     expect(at(detail(), 'frw-preview-text').text()).toBe('log line')
     held.release(apiFake.ok({ ok: true, bulk: bulkOf({ total: 3, processed: 1 }) }, 202))
     await settle(2)
@@ -193,7 +209,7 @@ describe('the detail window of a file request', () => {
     await serverHas(panel, evidences([evidence(1, { status: 'skipped', result_code: 'evidence_not_found' }), evidence(2)]))
     expect(detail().attributes('aria-label')).toBe('shot-1.png · 건너뜀')
     expect(at(detail(), 'frw-result').text()).toBe('그 사이에 이미 지워진 파일입니다.')
-    expect(inPage('frw-preview').length + inPage('frw-download').length).toBe(0)
+    expect(inPage('frw-preview').length + inPage('frw-download').length + inPage('frw-foot').length).toBe(0)
   })
 
   it('drops a preview that comes after another file was opened, and frees the image of the file before', async () => {
@@ -283,15 +299,21 @@ describe('the detail window of a file request', () => {
     expect(panel.find('tl-file-requests-text').text()).toBe('파일 1건 첨부')
   })
 
-  it('downloads the file under its own name', async () => {
+  it('downloads the file under its own name from the title bar, also after the decision', async () => {
+    fakeClock()
     servePreviews()
     const { downloads } = downloadCapture()
     apiFake.on('GET /api/v1/evidence-delete-requests/:id/content', apiFake.ok('bytes'))
     const panel = await mountRequests([evidences([evidence(1)])])
     await openList(panel)
     await openDetail('e1')
-    await press(at(detail(), 'frw-download'))
-    expect(downloads.map(({ filename }) => filename)).toEqual(['shot-1.png'])
+    expect(detail().find('[data-test="frw-download"]').exists()).toBe(false)
+    expect(inPage('frw-download')[0]!.attributes()).toMatchObject({ 'aria-label': 'shot-1.png 다운로드', title: 'shot-1.png 다운로드' })
+    await press(inPage('frw-download')[0]!)
+    await serverHas(panel, evidences([evidence(1, { status: 'rejected' })]))
+    expect(inPage('frw-foot')).toHaveLength(0)
+    await press(inPage('frw-download')[0]!)
+    expect(downloads.map(({ filename }) => filename)).toEqual(['shot-1.png', 'shot-1.png'])
   })
 
   it('cannot delete evidence of the report and says what to do', async () => {

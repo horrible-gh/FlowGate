@@ -1,4 +1,4 @@
-"""Rows for the core schema checks: views, token scopes, conversation tables and the group archive columns."""
+"""Rows for the core schema checks: retired tables, token scopes, conversation tables and the group archive columns."""
 from __future__ import annotations
 
 from testkit.seed import migrations_probe as probe
@@ -33,12 +33,31 @@ def trigger_names(scratch: Scratch) -> set[str]:
     return {row["name"] for row in scratch.query("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
 
 
-def add_tv_document(scratch: Scratch, project_id: str, doc_id: str) -> None:
-    """A test-verification document, the only kind the progress view lists."""
-    scratch.execute(
-        "INSERT INTO documents (doc_id, project_id, module, type_code, seq, title, status, tv_type, created_at, "
-        "updated_at) VALUES (?, ?, 'none', 'TS', 1, 'View probe', 'open', 'TV', ?, ?)",
-        [doc_id, project_id, STAMP, STAMP])
+# What the revision "drop retired tables" drops, with one row per table as an installation may still hold it.
+RETIRED_VIEWS = {"v_tv_progress", "v_tv_open"}
+RETIRED_ROWS = {
+    "snapshot_requests": {
+        "snapshot_id": "snap_1", "project_id": "p_retired", "group_id": "g_retired", "run_id": "run_1",
+        "token_id": "tok_1", "provider_id": "prov_1", "reason": "r", "scope": "single_file", "requested_paths": "[]",
+        "purpose": "p", "status": "deleted", "requested_at": STAMP},
+    "snapshot_usages": {
+        "usage_id": "use_1", "snapshot_id": "snap_1", "run_id": "run_1", "token_id": "tok_1",
+        "access_kind": "access", "operation": "read", "used_at": STAMP},
+    "tv_scenarios": {
+        "tv_doc_id": "tv_retired", "scenario_idx": 1, "title": "Old scenario", "updated_at": STAMP},
+    "user_chat_source_access_legacy_177": {
+        "user_id": "u_retired", "source_access_mode": "read_only", "created_at": STAMP, "updated_at": STAMP},
+    "legacy_admission_gate": {"project_id": "p_retired", "updated_at": "2026-01-01T00:00:00+09:00"},
+    "resource_reservation": {"lock_key": "P:p_retired"},
+}
+
+
+def seed_retired_tables(scratch: Scratch) -> None:
+    scratch.add_project("p_retired")
+    scratch.add_user("u_retired")
+    scratch.add_document("p_retired", "tv_retired", "draft")
+    for table, row in RETIRED_ROWS.items():
+        probe.insert_row(scratch, table, row)
 
 
 def token_row(token_id: str, project_id: str, user_id: str, action_scope: str, **over) -> dict:

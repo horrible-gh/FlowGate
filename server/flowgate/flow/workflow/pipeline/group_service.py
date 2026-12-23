@@ -124,20 +124,6 @@ def transition_group(
             group_id=group_id,
         )
 
-    if str(next_status).lower() == "closed":
-        try:
-            from flowgate.ai.source.snapshot import (
-                materialization as snapshot_materialization_service,
-            )
-            # actor_user_id is a real users.user_id FK; the group-close meaning lives in
-            # cleanup_for_group's own trigger="group_finished" metadata, not in the actor.
-            snapshot_materialization_service.cleanup_for_group(
-                group_id, actor=actor_user_id
-            )
-        except Exception:
-            # Group closure is already durable. Snapshot cleanup stays retryable via TTL.
-            _log.warning("snapshot group-close cleanup failed for %s", group_id, exc_info=True)
-
     result = dict(updated or {})
     if warnings:
         result["__warnings"] = warnings

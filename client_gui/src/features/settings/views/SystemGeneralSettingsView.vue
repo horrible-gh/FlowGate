@@ -183,7 +183,7 @@
 // Not saved.
 // There is no unsaved-changes question on this screen any more: nothing is left unsaved once a field is left.
 // the Storage location card also carries the start-time storage folder (one place now, it used to be on
-// Server startup settings too) and the Design reopening folder, both saved to the system environment and tagged Restart required
+// Server startup settings too), saved to the system environment and tagged Restart required
 // (StartupSettingRows; drawn only for someone who may change System settings).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -218,8 +218,8 @@ const ATTACH_UPLOAD_KEY = 'attach_upload_max_mb'
 const FLOW_WORK_DIR_KEY = 'flow_work_dir'
 /** The server's DEFAULT_FLOW_WORK_DIR (infra/storage/paths.py): what a blank or missing stored value means. */
 const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
-/** Start-time folders shown in the Storage location card, tagged Restart required. */
-const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
+/** The start-time folder shown in the Storage location card, tagged Restart required. */
+const FOLDERS = ['storage_dir'] as const
 
 const { t } = useI18n()
 const systemNav = useSystemNav()

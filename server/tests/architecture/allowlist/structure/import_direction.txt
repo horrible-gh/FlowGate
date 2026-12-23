@@ -1,5 +1,5 @@
 # Imports from a lower to a higher layer (layers: see test_import_direction.py): <importing package> -> <imported package><TAB><number of imports>. Entries are only removed.
-# ceiling: 135
+# ceiling: 134
 account/identity -> ai/agents	2
 account/identity -> ai/invoke	6
 account/identity -> ai/prompt	3
@@ -41,7 +41,7 @@ ai/providers -> flow/workflow	2
 ai/roles -> flow/card	17
 ai/roles -> flow/graph	4
 ai/source -> flow/graph	6
-ai/source -> flow/workflow	4
+ai/source -> flow/workflow	1
 ai/source -> interaction/help	3
 delivery/gate -> ai/invoke	15
 delivery/gate -> ai/prompt	1
@@ -69,14 +69,13 @@ delivery/verify -> ai/source	2
 delivery/verify -> flow/card	8
 delivery/verify -> flow/graph	8
 delivery/verify -> flow/workflow	15
-delivery/verify -> workspace/document	14
+delivery/verify -> workspace/document	13
 delivery/verify -> workspace/project	4
 flow/card -> interaction/chat	2
 flow/graph -> card_commands	3
 flow/workflow -> interaction/chat	1
 infra/db -> account/settings	1
 infra/db -> delivery/gate	1
-infra/db -> delivery/verify	1
 infra/db -> flow/workflow	2
 infra/db -> workspace/document	2
 infra/db -> workspace/project	3
@@ -106,9 +105,9 @@ workspace/conversation -> interaction/chat	4
 workspace/conversation -> interaction/help	1
 workspace/document -> ai/invoke	25
 workspace/document -> ai/prompt	2
-workspace/document -> ai/source	12
+workspace/document -> ai/source	11
 workspace/document -> flow/card	13
-workspace/document -> flow/graph	69
+workspace/document -> flow/graph	68
 workspace/document -> flow/workflow	46
 workspace/document -> flow/workplan	9
 workspace/document -> interaction/chat	2

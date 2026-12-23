@@ -6,7 +6,11 @@
 // Waiting for the user (D#1 §10.4, fixed here from the response fields): a question an AI asked
 // (`asker_kind = 'ai'`) that has no answer yet (`answer_count = 0` and no `answers`). A question a
 // person asked waits for the AI or the team, not for the user, and an answered question waits for
-// nobody. The tab number is that count, shown only when it is at least one.
+// nobody. The tab number counts every question without an answer, whoever asked it — the lines the list
+// shows as Unanswered — and is shown only when it is at least one.
+//
+// A card's Q&A covers every document of the card and the questions its own AI asked on other documents
+// (`qnaCardDocuments`): the same questions the card's "waiting for an answer" state is decided on.
 //
 // Operations (D#1 §8.3 rule 0): reading the questions is a query; answering is a change, so it is
 // disabled with one reason — ownership conflict, disposed group, AI running (the
@@ -32,7 +36,7 @@
 // its body is there and reads, and the document is not history (an earlier document opened exactly, a superseded one).
 // Otherwise they are not offered — the window says why in one line (history: its Read-only badge) — and the questions
 // and their answers stay readable. Asking a question is not changed.
-import type { QnaReadOnly } from './qnaTarget'
+import type { QnaReadOnly, QnaTarget } from './qnaTarget'
 
 /** The parts of a question the rules read (the `@/features/document` QaItem). */
 export interface QnaItemFacts {
@@ -87,14 +91,14 @@ export function qnaWaitingForUser(item: Pick<QnaItemFacts, 'askerKind' | 'answer
   return item.askerKind === 'ai' && !qnaAnswered(item)
 }
 
-/** How many questions wait for the user; null before the questions are read. */
-export function qnaWaitingCount(items: readonly Pick<QnaItemFacts, 'askerKind' | 'answerCount' | 'answers'>[] | null): number | null {
-  return items === null ? null : items.filter(qnaWaitingForUser).length
+/** How many questions have no answer, whoever asked them; null before the questions are read. */
+export function qnaUnansweredCount(items: readonly Pick<QnaItemFacts, 'answerCount' | 'answers'>[] | null): number | null {
+  return items === null ? null : items.filter((item) => !qnaAnswered(item)).length
 }
 
-/** The Q&A tab number: the waiting count when it is at least one; none otherwise (or not read). */
-export function qnaTabCount(items: readonly Pick<QnaItemFacts, 'askerKind' | 'answerCount' | 'answers'>[] | null): number | null {
-  const count = qnaWaitingCount(items)
+/** The Q&A tab number: the unanswered count when it is at least one; none otherwise (or not read). */
+export function qnaTabCount(items: readonly Pick<QnaItemFacts, 'answerCount' | 'answers'>[] | null): number | null {
+  const count = qnaUnansweredCount(items)
   return count !== null && count > 0 ? count : null
 }
 
@@ -224,6 +228,80 @@ export function qnaItemView(item: QnaItemFacts, docId: string | null = null): Qn
 /** The tab's list: every question of the document `docId` in display order. */
 export function qnaView(items: readonly QnaItemFacts[], docId: string | null = null): QnaItemView[] {
   return qnaSorted(items).map((item) => qnaItemView(item, docId))
+}
+
+/** One document whose questions a card's Q&A shows. */
+export interface QnaCardDocument {
+  readonly docId: string
+  readonly docType: string | null
+  /** Message key (under `gui.inspector.qna.`) of the document's short name on a question. */
+  readonly nameKey: string
+  /** The questions shown; null: every question of the document. */
+  readonly itemIds: ReadonlySet<number> | null
+}
+
+const SLOT_NAMES: ReadonlySet<string> = new Set(['requirement', 'delegation', 'plan', 'deploy', 'instruction', 'scenario', 'report'])
+
+const TYPE_NAMES: Readonly<Record<string, string>> = {
+  R: 'requirement', B: 'requirement',
+  N: 'instruction', T: 'instruction', T2: 'instruction', DS: 'instruction',
+  NR: 'report', TR: 'report', TR2: 'report', TSR: 'report',
+  D: 'design', P: 'design', L: 'design', DB: 'design',
+  TS: 'scenario', WP: 'plan',
+}
+
+/** The document's short name: by its place on the card, else by its type. */
+export function qnaDocumentNameKey(slot: string | null | undefined, docType: string | null | undefined): string {
+  if (slot === 'brief') return 'doc_name.instruction'
+  if (slot && SLOT_NAMES.has(slot)) return `doc_name.${slot}`
+  return `doc_name.${TYPE_NAMES[docType?.trim().toUpperCase() ?? ''] ?? 'other'}`
+}
+
+/**
+ * The documents a card's Q&A reads: the card's own (its lines in their order, the target's and the run's when no line
+ * holds them) with every question, then the other documents its AI asked on with only the questions it asked. None for
+ * a target without a document.
+ */
+export function qnaCardDocuments(target: QnaTarget | null): QnaCardDocument[] {
+  if (!target?.docId) return []
+  const own = new Map<string, QnaCardDocument>()
+  const add = (docId: string | null | undefined, docType: string | null, slot: string | null) => {
+    if (docId && !own.has(docId)) own.set(docId, { docId, docType, nameKey: qnaDocumentNameKey(slot, docType), itemIds: null })
+  }
+  for (const line of target.cardDocuments) add(line.docId, line.docType, line.slot ?? null)
+  add(target.docId, target.docType ?? null, null)
+  add(target.nodeRun?.instructionDocId, null, 'instruction')
+  add(target.nodeRun?.resultDocId, null, 'report')
+  const others = new Map<string, { docType: string | null; itemIds: Set<number> }>()
+  for (const { docId, docType, itemId } of target.nodeRun?.raisedQuestions ?? []) {
+    if (own.has(docId)) continue
+    const other = others.get(docId) ?? { docType, itemIds: new Set<number>() }
+    other.itemIds.add(itemId)
+    others.set(docId, other)
+  }
+  return [
+    ...own.values(),
+    ...[...others].map(([docId, { docType, itemIds }]) => ({ docId, docType, nameKey: qnaDocumentNameKey(null, docType), itemIds })),
+  ]
+}
+
+/** The questions of `items` the card's Q&A shows for the document. */
+export function qnaCardItems<T extends Pick<QnaItemFacts, 'id'>>(document: QnaCardDocument, items: readonly T[]): readonly T[] {
+  const { itemIds } = document
+  return itemIds === null ? items : items.filter((item) => itemIds.has(item.id))
+}
+
+/** The card's list: by state as `qnaSorted`, then by document in the card's order, then by seq (then id). */
+export function qnaCardSorted(items: readonly QnaItemView[], documents: readonly QnaCardDocument[]): QnaItemView[] {
+  const place = new Map(documents.map((document, index) => [document.docId, index]))
+  const placeOf = (item: QnaItemView) => place.get(item.docId ?? '') ?? documents.length
+  return [...items].sort(
+    (a, b) =>
+      STATE_RANK[a.state] - STATE_RANK[b.state] ||
+      placeOf(a) - placeOf(b) ||
+      (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) ||
+      a.id - b.id,
+  )
 }
 
 /**

@@ -16,11 +16,6 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.interaction.help import help_catalog
 from flowgate.infra.process import process_runner
 from flowgate.ai.source.tools import remote_tool as remote_tool_service, registry as tool_registry
-from flowgate.ai.source.snapshot import (
-    access as snapshot_access_service,
-    request as snapshot_request_service,
-)
-from flowgate.ai.source import source_common
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.delivery.report.self_check import service as tr_self_check_service
 from flowgate.interaction.help.url import help_url
@@ -31,7 +26,6 @@ CONFLICT_SCOPE = "resolve_conflict"
 # which validates every chunk. Whatever the registry grows into, these never reach it.
 _CONFLICT_NEVER_OPS = frozenset({"write", "patch", "remove", "move"})
 BASE_NAMES = ("read_document", "read_help", "create_question", "register_document")
-SNAPSHOT_NAMES = ("request_source_snapshot", "access_source_snapshot", "run_source_snapshot")
 SELF_CHECK_NAMES = ("run_self_check", "read_self_check", "cancel_self_check")
 # a card worker hands a file of its worktree to a person for approval
 # as an attachment of its own card's document. Answers at once; the decision never blocks the run.
@@ -132,27 +126,6 @@ SCHEMAS = {
     "read_document": READ_DOCUMENT_SCHEMA,
     "read_help": READ_HELP_SCHEMA,
     "create_question": _obj({"questions": {"type": "array", "minItems": 1, "items": _obj({"title": {"type": "string"}, "body": {"type": "string", "minLength": 1}, "options": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "maxItems": 10}}, ["body"])}}, ["questions"]),
-    "request_source_snapshot": _obj({"reason":{"type":"string","minLength":1},"scope":{"type":"string","enum":["single_file","selected_files","directory","whole_source"]},"requested_paths":{"type":"array","items":{"type":"string","minLength":1}},"purpose":{"type":"string","minLength":1},"source_kind":{"type":"string","enum":["current_worktree"]}},["reason","scope","requested_paths","purpose"]),
-    "access_source_snapshot": _obj({
-        "snapshot_id":{"type":"string","minLength":1},
-        "operation":{"type":"string","enum":["status","read","search","glob","stat"]},
-        "path":{"type":"string","minLength":1},
-        "pattern":{"type":"string","minLength":1},
-        "glob":{"type":"string","minLength":1},
-        "ignore_case":{"type":"boolean"},
-        "max_results":{"type":"integer","minimum":1},
-        "max_bytes":{"type":"integer","minimum":0},
-        "offset":{"type":"integer","minimum":0},
-        "length":{"type":"integer","minimum":0},
-        "encoding":{"type":"string","minLength":1},
-    },["snapshot_id","operation"]),
-    "run_source_snapshot": _obj({
-        "snapshot_id":{"type":"string","minLength":1},
-        "task_kind":{"type":"string","enum":["build","test","lint","typecheck","dependency_analysis","static_analysis","temporary_experiment"]},
-        "command":{"type":"string","minLength":1},
-        "timeout_seconds":{"type":"integer","minimum":1},
-        "claim_current_worktree":{"type":"boolean"},
-    },["snapshot_id","task_kind","command"]),
 }
 
 # T-B4d: the card title candidate of a new / edit registration. The model sees a string; validate
@@ -167,7 +140,7 @@ REGISTER_SCHEMAS = {
     "test_run": _obj({}),
 }
 
-DESCRIPTIONS = {name: name.replace("_", " ") for name in (*BASE_NAMES, *SNAPSHOT_NAMES, *SOURCE_NAMES, *SELF_CHECK_NAMES)}
+DESCRIPTIONS = {name: name.replace("_", " ") for name in (*BASE_NAMES, *SOURCE_NAMES, *SELF_CHECK_NAMES)}
 _WRITE_GUARD_NOTE = (
     " Optional base_sha256 (read's source_sha256 or the previous write/patch response's sha256) "
     "refuses the edit with 409 base_changed if the file changed since. A change that replaces original "
@@ -218,13 +191,6 @@ DESCRIPTIONS["register_document"] = (
     "a 20-30 character card title that tells at a glance what this work is; do not simply repeat the card kind name "
     "(for example \"Research\" or \"Requirement\"). Only offered when your prompt asks for it. It never affects "
     "whether the document registers."
-)
-DESCRIPTIONS["request_source_snapshot"] = "Retired (410). Use the live source tools."
-DESCRIPTIONS["access_source_snapshot"] = (
-    "Read a legacy created Snapshot for historical compatibility only. New work uses the live source tools."
-)
-DESCRIPTIONS["run_source_snapshot"] = (
-    "Retired (410). Execution is not offered through Snapshot."
 )
 DESCRIPTIONS["read_help"] = (
     "Read personalized help without HTTP. Empty input returns the help index; "
@@ -497,74 +463,7 @@ def read_help(run: dict, raw_token: str, tool_input: dict) -> tuple[int, dict]:
     return 200, {**envelope, **body}
 
 
-def _snapshot_token(run: dict, raw_token: str) -> dict:
-    try:
-        token = token_service.verify(raw_token)
-        snapshot_request_service.validate_request_authority(token, run)
-        return token
-    except snapshot_request_service.SnapshotRequestError as exc:
-        raise ToolError(exc.status, exc.code, exc.message) from exc
-    except Exception as exc:
-        raise ToolError(403, "snapshot_request_forbidden", "a live AI run/token is required") from exc
-
-
-def request_source_snapshot(run: dict, raw_token: str, tool_input: dict, remaining_sec: float = 0) -> tuple[int, dict]:
-    raise ToolError(410, "snapshot_feature_retired", "Legacy Snapshot requests are retired; use the live source tools")
-    token = _snapshot_token(run, raw_token)
-    data = snapshot_request_service.request_data_for_run(run, token, tool_input)
-    try:
-        row = snapshot_request_service.create_request(data, str(token.get("issued_to") or "ai-worker"))
-    except snapshot_request_service.SnapshotRequestError as exc:
-        raise ToolError(exc.status, exc.code, exc.message) from exc
-    reused = bool(row.get("reused_pending"))
-    row = snapshot_request_service.wait_for_decision(row, remaining_sec)
-    public = {key: row.get(key) for key in (
-        "snapshot_id", "status", "scope", "requested_paths", "source_kind",
-        "project_id", "group_id", "run_id", "chain_id", "token_id", "provider_id",
-        "requested_provider_id", "actual_provider_name", "provider_source", "attempt_no",
-        "fallback_used", "requested_at", "rejection_reason", "failure_code", "failure_reason",
-    )}
-    return (201 if not reused and row.get("status")=="requested" else 200), {
-        "ok":True, "request_id":row.get("snapshot_id"), "status":row.get("status"),
-        "request":public, "materialized":row.get("status")=="created",
-        "requires_human_decision":row.get("status")=="requested",
-        "reused_pending":reused, "wait_timed_out":row.get("wait_timed_out",False),
-    }
-
-
-def access_source_snapshot(run: dict, raw_token: str, tool_input: dict) -> tuple[int, dict]:
-    _snapshot_token(run, raw_token)
-    try:
-        status, payload = snapshot_access_service.access(run, tool_input)
-        if 200 <= status < 300:
-            run["snapshot_reads"] = int(run.get("snapshot_reads") or 0) + 1
-        return status, payload
-    except snapshot_access_service.SnapshotAccessError as exc:
-        return exc.status, exc.payload(str(tool_input.get("operation") or "access"))
-
-
-def run_source_snapshot(
-    run: dict, raw_token: str, tool_input: dict, remaining_sec: float,
-) -> tuple[int, dict]:
-    raise ToolError(410, "snapshot_feature_retired", "Legacy Snapshot execution is retired")
-    _snapshot_token(run, raw_token)
-    try:
-        return snapshot_access_service.execute(
-            run, tool_input, remaining_sec=remaining_sec,
-            source_tool_calls=int(run.get("source_tool_calls") or 0),
-            snapshot_reads=int(run.get("snapshot_reads") or 0),
-        )
-    except snapshot_access_service.SnapshotAccessError as exc:
-        return exc.status, exc.payload("execute")
-
-
 def source_call(run: dict, raw_token: str, name: str, tool_input: dict) -> tuple[int, dict]:
-    # stage 3: a path-only guard from the shared source module; live source calls
-    # never reach into the legacy Snapshot service.
-    try:
-        source_common.guard_artifact_promotion(name, tool_input)
-    except source_common.PromotionBlocked as exc:
-        return exc.status, exc.payload(name)
     # remote_tool_service is the sole live-token/root authority.  In particular, it
     # preserves worktree fail-closed mutation gates while allowing approved base-root
     # fallback projects; the API adapter must not second-guess that selection.

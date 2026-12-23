@@ -27,7 +27,7 @@ import { toRunGateState } from '@/features/document/api/run'
 // The run events (P0008 §8.2 `graph_run_status_changed` / `graph_node_state_changed`) are refresh
 // signals of the Canvas (flowCanvasEvents.ts), never state.
 import { getRequest, postRequest } from '@shared/api'
-import { canvasHeaders, num, str, toQuestionState, toQuestionWait, toReportPolicy, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
+import { canvasHeaders, num, str, toQuestionState, toQuestionWait, toRaisedQuestions, toReportPolicy, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
 import { FlowGraphApiError, toGraphError, serverRequestIdOf } from './flowGraphApi'
 import type { FlowQaResponder, FlowRun, FlowRunNode, FlowRunTimeMachine, FlowRunTimeMachineRefusal } from './types'
 
@@ -54,6 +54,8 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
     // whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
     ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
+    // the questions the card's own AI asked, answered ones too, kept only when sent.
+    ...('raised_questions' in raw ? { raisedQuestions: toRaisedQuestions(raw.raised_questions) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
     ...(requested !== null ? { requestedExecutionCount: requested } : {}),

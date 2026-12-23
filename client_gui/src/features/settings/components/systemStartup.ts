@@ -14,7 +14,6 @@ export const STARTUP_SCREEN: Readonly<Record<string, string>> = {
   bind_host: 'connection',
   node_id: 'connection',
   storage_dir: 'general',
-  design_reopen_dir: 'general',
   voice_dir: 'voice',
   db_log: 'logs',
   dependency_pin_policy: 'logs',
