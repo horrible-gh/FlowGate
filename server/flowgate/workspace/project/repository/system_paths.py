@@ -53,9 +53,10 @@ def list_dirs() -> list[str]:
     return [row["dir"] for row in list_paths()]
 
 
-def add(dir_: str) -> dict:
+def add(dir_: str, path_id: Optional[str] = None) -> dict:
     """Append ``dir_`` after the last registered directory (DirTakenError if registered).
 
+    ``path_id`` lets a caller recognise its own rows later; without it the row gets a random id.
     The duplicate check, MAX(position) and the INSERT run as one locked unit.
     """
     store = get_store()
@@ -63,7 +64,7 @@ def add(dir_: str) -> dict:
         if get_by_dir(dir_) is not None:
             raise DirTakenError(dir_)
         now = now_iso()
-        path_id = _new_id()
+        path_id = path_id or _new_id()
         last = store._fetch_one("SELECT MAX(position) AS max_pos FROM system_paths")
         max_pos = last["max_pos"] if last and last.get("max_pos") is not None else -1
         store._execute(

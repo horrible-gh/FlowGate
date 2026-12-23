@@ -14,7 +14,7 @@ describe('settings menu definition', () => {
 
   it('System no longer lists Users or All projects, and its pages need no "accounts" group', () => {
     const system = SETTINGS_PAGES.filter((page) => page.scope === 'system')
-    expect(system.map((page) => page.key)).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
+    expect(system.map((page) => page.key)).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'tools', 'work', 'commands', 'env', 'agents'])
     expect(SETTINGS_PAGES.some((page) => /^\/settings\/system\/(users|projects)/.test(page.path))).toBe(false)
     expect(system.map((page) => page.groupKey)).not.toContain('gui.settings.system_groups.accounts')
   })
