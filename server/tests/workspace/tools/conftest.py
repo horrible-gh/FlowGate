@@ -3,6 +3,7 @@ import pytest
 
 from testkit import seed
 from testkit.fakes.tools_install import installer  # noqa: F401  (fixture)
+from testkit.fakes.tools_login import server_logins  # noqa: F401  (fixture)
 from testkit.fakes.workspace_tools import tools_server  # noqa: F401  (fixture)
 
 
