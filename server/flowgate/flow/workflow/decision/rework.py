@@ -14,10 +14,13 @@ import json
 import logging
 from typing import Any, Callable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.core.constants import (
     AUTO_COMPLETE_TYPES,
@@ -634,10 +637,11 @@ def _skip(ts_doc_id: str, target_seq: Optional[int], run_id: str, reason: str) -
 
 
 def _already_reopened_for_run(run_id: str) -> bool:
+    events = tables.workflow_events.c
     row = get_store()._fetch_one(
-        "SELECT id FROM workflow_events WHERE event_type = ? AND metadata LIKE ? "
-        "ORDER BY id DESC LIMIT 1",
-        ["workflow_reopen", f'%"run_id": "{run_id}"%'],
+        sa.select(events.id)
+        .where(events.event_type == "workflow_reopen", events.metadata.like(f'%"run_id": "{run_id}"%'))
+        .order_by(events.id.desc()).limit(1)
     )
     return row is not None
 

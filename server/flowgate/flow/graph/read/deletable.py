@@ -24,8 +24,11 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.store import run_store
+from flowgate.infra.db import tables
 
 REFUSAL_CODE = "chat_card_started"          # the HTTP code the delete answers (409) for every refusal below
 AMBIGUOUS_CODE = "chat_card_delete_ambiguous"   # the delete's 409 when the arrows around the card cannot be joined
@@ -38,17 +41,33 @@ REASON_REQUIREMENT = "requirement_card"
 REASON_HELD = "held"
 REASON_DISCARDED_STARTED = "discarded_after_start"
 
-_HISTORY = (
-    ("earlier_node_status", "SELECT n.node_key AS node_key, MIN(n.status) AS status FROM graph_node_runs n "
-                            "JOIN graph_runs r ON r.run_id = n.run_id "
-                            "WHERE r.group_id = ? AND n.status <> 'pending'{only} GROUP BY n.node_key", "n"),
-    ("attempt_history", "SELECT a.node_key AS node_key, MIN(a.status) AS status FROM graph_node_attempts a "
-                        "JOIN graph_runs r ON r.run_id = a.run_id WHERE r.group_id = ?{only} GROUP BY a.node_key", "a"),
-    ("event_history", "SELECT e.node_key AS node_key, MIN(e.to_status) AS status FROM graph_run_events e "
-                      "JOIN graph_runs r ON r.run_id = e.run_id WHERE r.group_id = ? AND e.node_key IS NOT NULL "
-                      "AND (e.to_status <> 'pending' OR COALESCE(e.from_status, 'pending') <> 'pending'){only} "
-                      "GROUP BY e.node_key", "e"),
-)
+_r = tables.graph_runs.c
+_n = tables.graph_node_runs.c
+_a = tables.graph_node_attempts.c
+_e = tables.graph_run_events.c
+
+
+def _history(flow_id: str, node_key: Optional[str]) -> tuple:
+    """``(reason, statement)`` of the three reads of ``progress_history``: one row per card."""
+    node_runs = (
+        sa.select(_n.node_key, sa.func.min(_n.status).label("status"))
+        .select_from(tables.graph_node_runs).join(tables.graph_runs, _r.run_id == _n.run_id)
+        .where(_r.group_id == flow_id, _n.status != "pending").group_by(_n.node_key))
+    attempts = (
+        sa.select(_a.node_key, sa.func.min(_a.status).label("status"))
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id).group_by(_a.node_key))
+    events = (
+        sa.select(_e.node_key, sa.func.min(_e.to_status).label("status"))
+        .select_from(tables.graph_run_events).join(tables.graph_runs, _r.run_id == _e.run_id)
+        .where(_r.group_id == flow_id, _e.node_key.is_not(None),
+               sa.or_(_e.to_status != "pending", sa.func.coalesce(_e.from_status, "pending") != "pending"))
+        .group_by(_e.node_key))
+    if node_key is not None:
+        node_runs = node_runs.where(_n.node_key == node_key)
+        attempts = attempts.where(_a.node_key == node_key)
+        events = events.where(_e.node_key == node_key)
+    return ("earlier_node_status", node_runs), ("attempt_history", attempts), ("event_history", events)
 
 
 def progress_history(flow_id: str, node_key: Optional[str] = None) -> dict[str, list[str]]:
@@ -60,10 +79,8 @@ def progress_history(flow_id: str, node_key: Optional[str] = None) -> dict[str, 
     if not run_store.available():
         return {}
     out: dict[str, list[str]] = {}
-    for reason, sql, alias in _HISTORY:
-        only = f" AND {alias}.node_key = ?" if node_key is not None else ""
-        params = [flow_id] + ([node_key] if node_key is not None else [])
-        for row in run_store._all(sql.format(only=only), params):
+    for reason, statement in _history(flow_id, node_key):
+        for row in run_store._all(statement):
             out.setdefault(row["node_key"], []).append(f"{reason}:{row.get('status')}")
     return out
 
