@@ -14,8 +14,11 @@ import uuid
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
+import sqlalchemy as sa
+
 from flowgate.delivery.gate import run_folders
 from flowgate.workspace.project.repository import groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.canvas.flow_guard import run_in_document_guard
 from flowgate.workspace.document.attachments import service
@@ -30,6 +33,16 @@ from flowgate.workspace.document.attachments.requests import settings as request
 
 EVIDENCE_LIMIT_KEY = "max_test_evidence_per_card"
 
+_a = tables.attachments.c
+_d = tables.documents.c
+_g = tables.groups.c
+_q = tables.attachment_upload_requests.c
+
+
+def _in_flow(flow_id):
+    # ``documents.group_id`` is nullable: a missing Flow matches no row, not the documents without a group.
+    return sa.null() if flow_id is None else _d.group_id == flow_id
+
 
 def context(flow_id, user, write=False):
     group = groups.get_by_id(flow_id)
@@ -37,8 +50,8 @@ def context(flow_id, user, write=False):
         raise AttachmentError(404, "FLOW_NOT_FOUND", "Flow not found.")
     requests.require_permission(user, "project.document.update" if write else "project.document.read", group["project_id"])
     docs = get_store()._fetch_all(
-        "SELECT * FROM documents WHERE group_id = ? AND project_id = ? ORDER BY seq, doc_id",
-        [flow_id, group["project_id"]])
+        sa.select(tables.documents).where(_in_flow(flow_id), _d.project_id == group["project_id"])
+        .order_by(_d.seq, _d.doc_id))
     if not docs:
         raise AttachmentError(409, "FLOW_DOCUMENT_MISSING", "The Flow has no document yet.")
     owner = next((d for d in docs if d.get("type_code") in ("B", "R")), docs[0])
@@ -54,10 +67,11 @@ def key(row):
 
 def rows(flow_id):
     data = get_store()._fetch_all(
-        "SELECT a.*, d.type_code AS source_type, d.title AS source_title FROM attachments a "
-        "JOIN documents d ON d.doc_id = a.doc_id JOIN groups g ON g.group_id = d.group_id "
-        "WHERE d.group_id = ? AND d.project_id = g.project_id ORDER BY a.uploaded_at, a.doc_id, a.filename",
-        [flow_id])
+        sa.select(tables.attachments, _d.type_code.label("source_type"), _d.title.label("source_title"))
+        .select_from(tables.attachments)
+        .join(tables.documents, _d.doc_id == _a.doc_id).join(tables.groups, _g.group_id == _d.group_id)
+        .where(_in_flow(flow_id), _d.project_id == _g.project_id)
+        .order_by(_a.uploaded_at, _a.doc_id, _a.filename))
     data = [r for r in data if not r["filename"].startswith("__wp_pre_instruction__")]
     # Reserve real names first: a legacy duplicate must not steal an existing 'name (2)'.
     used = {r["filename"].casefold() for r in data}
@@ -92,8 +106,8 @@ def find(flow_id, attachment_key):
 def pending_requests(flow_id, user):
     context(flow_id, user)
     data = get_store()._fetch_all(
-        "SELECT * FROM attachment_upload_requests WHERE target_flow_id = ? AND status IN ('pending', 'approving') ORDER BY created_at",
-        [flow_id])
+        sa.select(tables.attachment_upload_requests)
+        .where(_q.target_flow_id == flow_id, _q.status.in_(["pending", "approving"])).order_by(_q.created_at))
     return {"requests": [requests.public(r) for r in data]}
 
 
@@ -103,9 +117,9 @@ _ORIGIN_BY_TYPE = {"B": "bug", "R": "requirement", "CH": "chat"}
 def approved_names(flow_id):
     """(doc_id, filename) of every file an AI request put into this Flow after a person approved it."""
     data = get_store()._fetch_all(
-        "SELECT final_doc_id, final_filename FROM attachment_upload_requests "
-        "WHERE (target_flow_id = ? OR group_id = ?) AND status = 'approved' AND final_filename IS NOT NULL",
-        [flow_id, flow_id])
+        sa.select(_q.final_doc_id, _q.final_filename)
+        .where(sa.or_(_q.target_flow_id == flow_id, _q.group_id == flow_id),
+               _q.status == "approved", _q.final_filename.is_not(None)))
     return {(r["final_doc_id"], r["final_filename"]) for r in data}
 
 
