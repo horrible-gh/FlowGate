@@ -143,7 +143,7 @@
       </span>
       <span class="inspector-header-gap" />
       <span v-if="$slots.meta" class="inspector-header-meta" data-test="designer-inspector-meta"><slot name="meta" /></span>
-      <slot name="memo">
+      <slot v-if="!isJoin" name="memo">
         <button
           type="button"
           class="inspector-header-memo"
@@ -255,9 +255,9 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '../../../components/ui/Dropdown.vue'
 import IconButton from '../../../components/ui/IconButton.vue'
-import { flowNodeKindView } from '../../palette/flowNodeKinds'
+import { JOIN_KIND_VIEW, flowNodeKindView } from '../../palette/flowNodeKinds'
 import { cardCopyId } from '@/features/project/cardIds'
-import type { InspectorTarget } from './inspectorTarget'
+import { isJoinTarget, type InspectorTarget } from './inspectorTarget'
 import { useInspectorHeaderPill } from './useInspectorHeaderPill'
 import { aiUnavailableTipReason } from '../center/graph/cardStateView'
 import AiUnavailableTip from '../center/canvas/AiUnavailableTip.vue'
@@ -280,8 +280,9 @@ function actionLabel(action: { readonly key: string; readonly reason: string | n
   return reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label
 }
 
-/** the Canvas card's kind display (a bug (B) root: the bug glyph, red accent and name). */
-const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
+const isJoin = computed(() => isJoinTarget(props.target))
+/** the Canvas card's kind display (a bug (B) root: the bug glyph, red accent and name; a join card: its own). */
+const kind = computed(() => (isJoin.value ? JOIN_KIND_VIEW : flowNodeKindView(props.target.nodeKind, props.target.docType)))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const { state, cardState, reviewStatusText, runStatusText, stateText, pill } = useInspectorHeaderPill(() => props.target)
 // an AI Unavailable card's pill shows the same bubble as its Canvas card icon, never a title tooltip

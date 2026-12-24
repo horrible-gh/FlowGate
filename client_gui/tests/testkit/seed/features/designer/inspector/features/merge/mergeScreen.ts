@@ -49,6 +49,19 @@ export function mergeSelection(card: MergeCard, run: Partial<FlowGraphNodeRun> |
   return { projectId: 'flowgate', graph, node: graphNode }
 }
 
+/** The Graph selection of a join card of `card`'s flow, titled by its default name (null: no run yet). */
+export function joinSelection(card: MergeCard, run: Partial<FlowGraphNodeRun> | null): FlowGraphSelection {
+  const { projectId, graph, node } = mergeSelection(card, run ? { status: 'open', ...run } : null, card.node, '합류')
+  const joinNode: FlowGraphNode = {
+    ...node,
+    kind: 'join',
+    state: run ? 'in_progress' : 'draft',
+    docType: null,
+    definition: { nodeType: 'join', docType: null, paletteItemId: 'join', label: '합류', assignee: null, rootBound: false },
+  }
+  return { projectId, graph: { ...graph, nodes: [joinNode] }, node: joinNode }
+}
+
 export function mergeTarget(card: MergeCard, run: Partial<FlowGraphNodeRun> | null): InspectorTarget {
   const target = toInspectorTarget(mergeSelection(card, run))
   if (!target) throw new Error('no merge target')

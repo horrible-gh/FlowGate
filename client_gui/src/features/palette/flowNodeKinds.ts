@@ -157,6 +157,17 @@ export function flowNodeKindView(kind: string, docType?: string | null): FlowNod
   return { ...flowNodeKindDisplay(kind, docType), labelKey: flowNodeKindLabelKey(kind, docType) }
 }
 
+/**
+ * The join card (node type `join`): two lines meeting into one, with its own color and name. It is no work card kind,
+ * so it stays out of FLOW_NODE_KINDS. The Canvas card and the Inspector header both take this one display.
+ */
+export const JOIN_KIND_VIEW = {
+  key: 'join',
+  icon: 'M4 5c5 0 6 7 11 7h5 M4 19c5 0 6-7 11-7 M17 9l3 3-3 3',
+  accent: '#2dd4bf',
+  labelKey: 'gui.designer.lines.join_card',
+} as const
+
 /** null when the Node has no state or an unknown state key (the state is then omitted). */
 export function flowNodeStateDisplay(state: string | null | undefined): FlowNodeStateDisplay | null {
   if (!state || !isKnown(FLOW_NODE_STATES, state)) return null

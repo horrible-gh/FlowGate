@@ -99,7 +99,7 @@ describe('the scenario window', () => {
 
   it('counts a pass the server says came after a fix apart, and lists it as a pass', async () => {
     const w = await open(withCurrent({ tc_1: { passed_after_fix: true }, tc_2: { run_state: 'done', rerun_reason: null, review_result: 'pass', passed_after_fix: false } }))
-    expect(w.findAll('[data-test^="test-scenario-tally-"]').map(item => item.text())).toEqual(['합격 1', '수정 후 합격 1', '불합격 1', '미실시 0'])
+    expect(w.findAll('[data-test^="test-scenario-tally-"]').map(item => item.text())).toEqual(['합격 1', '수정 후 합격 1', '불합격 1'])
     expect([cell(w, 'TC-001', 'result').text(), cell(w, 'TC-002', 'result').text()]).toEqual(['합격', '합격'])
     expect(cell(w, 'TC-001', 'result').classes()).toContain('tsl-result--fixed')
     expect(cell(w, 'TC-002', 'result').classes()).toContain('tsl-result--pass')

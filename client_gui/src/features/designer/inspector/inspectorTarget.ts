@@ -5,6 +5,7 @@
 // decided once and never again per feature.
 // (B1): the card's own title state and whether it may be edited now (the session's titleEdit) —
 // the Inspector header edits the title; the title text rules it checks before sending are the Canvas's (nodeTitle.ts).
+import { JOIN_NODE_TYPE } from '../center/canvas/lineBands'
 import { cardApprovalFailureView, cardStateView, type CardApprovalFailureView, type CardStateView } from '../center/graph/cardStateView'
 import type { FlowCardRef } from '@/features/project'
 import type {
@@ -202,6 +203,11 @@ export function inspectorSettingsKind(
   if (!target.slot) return null
   if (target.cardKind === 'test') return 'test'
   return target.cardKind === 'research' || target.cardKind === 'task' || target.cardKind === 'design' ? 'run' : null
+}
+
+/** A join card: it only merges lines, so it has no document, settings, AI, Q&A or memo (the Canvas's isJoinNode). */
+export function isJoinTarget(target: Pick<InspectorTarget, 'nodeType' | 'nodeKind'> | null): boolean {
+  return target?.nodeType === JOIN_NODE_TYPE || target?.nodeKind === JOIN_NODE_TYPE
 }
 
 export function hasAiTab(target: InspectorTarget | null): boolean {
