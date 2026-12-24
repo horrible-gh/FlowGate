@@ -2,7 +2,7 @@
 line pin.
 
 - ``lines_of(flow_id, record)``: the lines of a stored draft / revision (``line_model.compute`` with the Flow's stored
-  choices, pins and arrow connection order). The Canvas and the auto layout read them; workspace preparation reads the pinned line information.
+  choices, pins and arrow connection order; its subflows expanded, ``subflow_lines.compute``). The Canvas and the auto layout read them; workspace preparation reads the pinned line information.
 - ``require_join_rule``: called by ``graph_service.write_draft`` for the placement paths (a person's Canvas save, a
   chat's card placement). A new arrow that makes a plain card take arrows from two or more lines is refused (422
   ``graph_join_card_required``, "use a join card"). A violation the definition already had before this save, with no
@@ -25,7 +25,7 @@ from __future__ import annotations
 from typing import Any, Iterable, Optional
 
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.model import bypass, line_model
+from flowgate.flow.graph.model import bypass, line_model, subflow_lines
 from flowgate.flow.graph.store import definition_store, line_store
 
 JOIN_HINT = "Put a join card where the lines meet."
@@ -33,8 +33,8 @@ JOIN_HINT = "Put a join card where the lines meet."
 
 def lines_of(flow_id: str, record: Optional[dict]) -> line_model.Lines:
     record = record or {}
-    return line_model.compute(record.get("nodes") or [], record.get("edges") or [],
-                              line_store.mainlines(flow_id), line_store.pins(flow_id), line_store.edge_order(flow_id))
+    return subflow_lines.compute(record.get("nodes") or [], record.get("edges") or [], line_store.mainlines(flow_id),
+                                 line_store.pins(flow_id), line_store.edge_order(flow_id))
 
 
 def new_arrows(edges: list, before: Iterable[Optional[dict]]) -> tuple[list, list]:
@@ -139,11 +139,12 @@ def require_join_rule(flow_id: str, nodes: list, edges: list, before: Iterable[O
     stand_ins = _stand_ins(nodes, edges, records, discarded)
     order.update({e: stored_order[path.first_edge_id] for e, path in stand_ins.items()
                   if path.first_edge_id in stored_order})
-    after = line_model.compute(nodes, edges, _choices_after(mainlines, stand_ins, edges), pins, order)
+    after = subflow_lines.compute(nodes, edges, _choices_after(mainlines, stand_ins, edges), pins, order,
+                                  keep_unconnected=True)
     if not after.violations:
         return
-    baseline = line_model.compute(records[0].get("nodes") or [], records[0].get("edges") or [], mainlines, pins,
-                                  stored_order) if records else None
+    baseline = subflow_lines.compute(records[0].get("nodes") or [], records[0].get("edges") or [], mainlines, pins,
+                                     stored_order, keep_unconnected=True) if records else None
     new_pairs = {(e["source"], e["target"]) for e in edges} - old_pairs
     joined = {(e["source"], e["target"]) for e in edges if e["edge_id"] in stand_ins}
     spared = {t for _s, t in joined & new_pairs} - {t for _s, t in new_pairs - joined}
@@ -242,8 +243,8 @@ def _require_started_cards_stay(flow_id: str, record: Optional[dict], source: st
     else:
         chosen[source] = target
     pins, order = line_store.pins(flow_id), line_store.edge_order(flow_id)
-    before = line_model.compute(nodes, edges, current, pins, order)
-    after = line_model.compute(nodes, edges, chosen, pins, order)
+    before = subflow_lines.compute(nodes, edges, current, pins, order)
+    after = subflow_lines.compute(nodes, edges, chosen, pins, order)
     moved = [k for k in started if before.line_of.get(k) is not None and before.line_of.get(k) != after.line_of.get(k)]
     if not moved:
         return

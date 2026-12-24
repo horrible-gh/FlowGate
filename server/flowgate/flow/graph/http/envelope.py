@@ -148,6 +148,30 @@ _MESSAGES = {
         "ko": "실행 중인 카드의 제목은 바꿀 수 없습니다.", "en": "The title of a running card cannot be changed.",
         "ja": "実行中のカードのタイトルは変更できません。",
     },
+    # Subflow cards.
+    "subflow_not_found": {
+        "ko": "서브플로우를 찾을 수 없습니다.", "en": "The subflow could not be found.",
+        "ja": "サブフローが見つかりません。",
+    },
+    "subflow_nested": {
+        "ko": "서브플로우 안에는 서브플로우를 놓을 수 없습니다.", "en": "A subflow cannot be placed inside a subflow.",
+        "ja": "サブフローの中にサブフローは置けません。",
+    },
+    "subflow_link_crosses": {
+        "ko": "메인의 카드와 서브플로우 안의 카드는 직접 이을 수 없습니다. 서브플로우 카드에 이으세요.",
+        "en": "A card on the main canvas cannot be connected to a card inside a subflow. Connect it to the subflow card.",
+        "ja": "メインのカードとサブフロー内のカードは直接つなげません。サブフローカードにつないでください。",
+    },
+    "subflow_incomplete": {
+        "ko": "서브플로우 카드와 그 시작 카드, 종료 카드는 따로 뺄 수 없습니다.",
+        "en": "A subflow card and its start and end cards cannot be removed separately.",
+        "ja": "サブフローカードとその開始カード、終了カードは個別に外せません。",
+    },
+    "subflow_canvas_required": {
+        "ko": "서브플로우 안의 카드가 빠져 있어 저장하지 않았습니다. 화면을 새로 고친 뒤 다시 저장하세요.",
+        "en": "Not saved: the cards inside a subflow are missing. Refresh the page and save again.",
+        "ja": "サブフロー内のカードが抜けているため保存しませんでした。画面を更新してからもう一度保存してください。",
+    },
     # Lines and placement rules.
     "graph_anchor_closed": {
         "ko": "이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: {cards}",

@@ -15,7 +15,8 @@ answer what a node's AI start takes from its card.
   result; 409 ``node_settings_locked``). Waiting (ready, a person's writing, AI setup needed / unavailable, a question,
   an approval), done and error cards take their settings whatever the run's status — all three roles ``not_used``
   too. An unfinished Time Machine operation still refuses (``editing.require_settings_editable``).
-- Hold (``hold``: true / false or null) is written through the same PATCH for every card, with the Graph
+- Hold (``hold``: true / false or null) is written through the same PATCH for every card but a subflow card and its
+  start and end card (they have no settings: 422 ``not_a_setting_of_this_card``), with the Graph
   run's rules instead of the lock above (``flowgate.flow.graph.run.hold``): refused while a run is stopping or a gate's
   Git work is live (409 ``graph_run_locked``), setting refused on a node done in the Flow's run (409 ``graph_hold_done_node``),
   allowed on an open / in-review node (it bounds the opening only). a release with a run settles it in the same
@@ -138,7 +139,8 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
                "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer),
                                      run_defaults.shown(viewer),
                                      {name: row["source"] for name, row in
-                                      repository.sources(flow_id, node["node_key"]).items()})}
+                                      repository.sources(flow_id, node["node_key"]).items()},
+                                     with_hold=fields.takes_hold(node.get("node_type")))}
     if kind == fields.CHECK:
         payload["lock_reason"] = reason
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
@@ -231,9 +233,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         applicable = (card_roles.ROLE_FIELDS.get(name) in applicable_roles(kind)
                       if name in card_roles.NEW_FIELDS else field is not None)
         if not applicable:
-            raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
-                {"field": "field", "reason": "not_a_setting_of_this_card", "card_kind": kind}]},
-                message="This card has no such setting.")
+            raise _not_a_setting(kind)
         if kind != fields.CHECK and (run_reads.node_running(flow_id, node_key) or (
                 test_time and kind == fields.TEST and run_reads.test_run_active(flow_id, node_key))):
             raise flow_access.GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
@@ -300,6 +300,12 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
     return _with_merge_targets(group, answer, keep=keep_merge_targets and name != fields.MERGE_TARGET_BRANCH.name)
 
 
+def _not_a_setting(kind: Optional[str]) -> flow_access.GraphApiError:
+    return flow_access.GraphApiError(422, "invalid_request", {"errors": [
+        {"field": "field", "reason": "not_a_setting_of_this_card", "card_kind": kind}]},
+        message="This card has no such setting.")
+
+
 def _check_merge_target(group: dict, node_key: str, branch: str) -> None:
     """The repository check of a new ``merge_target_branch``: the authenticated group's own project,
     judged now (never the candidate cache). A refusal is raised as its own API error, nothing written."""
@@ -352,7 +358,8 @@ def _push_on(flow_id: str, node_key: str, user_id: Optional[str]) -> bool:
 
 def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str], jobs: list) -> dict:
     """inside the Flow guard: Hold on (true) / off (false or null: the default, no row). Not the card
-    settings lock — the Graph run's rules (``hold.require_settable``): any card, also one open / in review.
+    settings lock — the Graph run's rules (``hold.require_settable``): any card that takes settings
+    (``fields.takes_hold``), also one open / in review.
     ``jobs``: the release's post-commit jobs, run by the caller after the guard."""
     flow_id = group["group_id"]
     if value is not None and not isinstance(value, bool):
@@ -361,6 +368,8 @@ def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str], 
     on = value is True
     hold.require_settable(flow_id, node_key, on)
     node = _card(flow_id, node_key)
+    if not fields.takes_hold(node.get("node_type")):
+        raise _not_a_setting(fields.card_kind(node.get("node_type"), node.get("doc_type")))
     before = repository.values(flow_id, node_key).get(fields.HOLD.name) is True
     if on:
         repository.put(flow_id, node_key, fields.HOLD.name, True, user_id)
