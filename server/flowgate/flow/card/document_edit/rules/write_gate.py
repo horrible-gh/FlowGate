@@ -8,8 +8,9 @@ import os
 import stat
 import time
 
+import sqlalchemy as sa
 from fastapi import HTTPException
-from flowgate.infra.db import connection
+from flowgate.infra.db import connection, tables
 from flowgate.workspace.document.repository import documents
 from flowgate.flow.graph.canvas import flow_guard
 from flowgate.infra.storage import paths as storage_paths
@@ -17,6 +18,7 @@ from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.rules.write_gate_names import (  # noqa: F401 -- re-exported
     _cannot_match, _identity_row, _links_in, _name_filter, _plain_name)
 
+_d = tables.documents.c
 BODY_COLUMNS = frozenset({'file_path', 'filename', 'revision_no', 'project_id', 'branch'})
 _grant = ContextVar('card_document_write_grant', default=None)
 _created = ContextVar('card_document_created_rows', default=())
@@ -134,11 +136,10 @@ def internal_only(paths=(), trees=()):
                 continue
             if stat.S_ISREG(st.st_mode) and st.st_nlink > 1:
                 return False  # a hard link may share a document's content
-        clauses = ' OR '.join(['LOWER(file_path) LIKE ?'] * len(_INTERNAL_HINTS))
         rows = connection.get_store()._fetch_all(
-            "SELECT doc_id, project_id, branch, file_path FROM documents "
-            f"WHERE file_path IS NOT NULL AND TRIM(file_path) <> '' AND ({clauses})",
-            [f'%{hint}%' for hint in _INTERNAL_HINTS])
+            sa.select(_d.doc_id, _d.project_id, _d.branch, _d.file_path)
+            .where(_d.file_path.is_not(None), sa.func.trim(_d.file_path) != '',
+                   sa.or_(*(sa.func.lower(_d.file_path).like(f'%{hint}%') for hint in _INTERNAL_HINTS))))
         project_roots = {}
         for doc in rows:
             for resolved in candidate_paths(doc, project_roots):
@@ -154,7 +155,11 @@ def internal_only(paths=(), trees=()):
 
 
 def transaction():
-    return getattr(connection._tx_local, 'txn', None)
+    local = connection._tx_local
+    try:
+        return local.txn
+    except AttributeError:  # this thread has opened no transaction yet
+        return None
 
 
 def same(a, b):
@@ -267,9 +272,9 @@ def references(paths=(), trees=()):
 # A filtered walk now reads only the four columns it decides on and the full rows of the rows it walks; the
 # directory listings are shared by every walk of one transaction; and paths_scope no longer repeats a walk that
 # already ran under the path namespace mutex. The rows found are the same.
-_ROWS_SQL = "SELECT * FROM documents WHERE file_path IS NOT NULL AND TRIM(file_path) <> ''"
-_WALK_SQL = ("SELECT doc_id, project_id, branch, file_path FROM documents "
-             "WHERE file_path IS NOT NULL AND TRIM(file_path) <> ''")
+_ROWS_SQL = sa.select(tables.documents).where(_d.file_path.is_not(None), sa.func.trim(_d.file_path) != '')
+_WALK_SQL = (sa.select(_d.doc_id, _d.project_id, _d.branch, _d.file_path)
+             .where(_d.file_path.is_not(None), sa.func.trim(_d.file_path) != ''))
 _FULL_ROWS_CHUNK = 200
 # A walk slower than this writes one timing line to logs/default.log (logger flowgate.write_gate.timing): the
 # breakdown (database read, directory listings, full rows, matching) that the earlier implementation A could only estimate from outside.
@@ -346,8 +351,7 @@ def _full_rows(store, light):
     full = {}
     for start in range(0, len(ids), _FULL_ROWS_CHUNK):
         chunk = ids[start:start + _FULL_ROWS_CHUNK]
-        for row in store._fetch_all(
-                "SELECT * FROM documents WHERE doc_id IN (" + ', '.join('?' * len(chunk)) + ")", chunk):
+        for row in store._fetch_all(sa.select(tables.documents).where(_d.doc_id.in_(chunk))):
             full.setdefault(row['doc_id'], row)
     return [full[i] for i in ids if i in full and (full[i].get('file_path') or '').strip()]
 
@@ -644,7 +648,7 @@ def stage(doc, call, *, relative=None):
 def project(project_id, call):
     root = storage_paths.project_root(project_id)
     references_before = [doc for doc, _ in references(trees=[root])]
-    docs = connection.get_store()._fetch_all('SELECT * FROM documents WHERE project_id = ?', [project_id])
+    docs = connection.get_store()._fetch_all(sa.select(tables.documents).where(_d.project_id == project_id))
     docs = list({d['doc_id']: d for d in [*docs, *references_before]}.values())
     for doc in docs:
         require_none(doc)
@@ -655,7 +659,8 @@ def project(project_id, call):
             refuse()
         for doc in fresh:
             require_none(doc)
-        for doc in connection.get_store()._fetch_all('SELECT * FROM documents WHERE project_id = ?', [project_id]):
+        for doc in connection.get_store()._fetch_all(
+                sa.select(tables.documents).where(_d.project_id == project_id)):
             require_none(doc)
         token = _project_rows.set((transaction(), frozenset(d['id'] for d in docs)))
         try:

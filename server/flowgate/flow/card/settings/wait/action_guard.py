@@ -9,9 +9,13 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.card.settings.runtime import run_reads, question_reads
+from flowgate.infra.db import tables
 
 _log = logging.getLogger(__name__)
+_a = tables.graph_node_attempts.c
 
 NEW_ATTEMPT = "new_attempt"
 REQUIREMENTS = (NEW_ATTEMPT,)
@@ -90,8 +94,8 @@ def _automatic_retry(flow_id, run, node_key, run_id, attempt_id):
         stored = repository.values(flow_id, node_key)
         budget = stored.get("restart", fields.DEFAULT_RESTART_COUNT)
         used = run_store._one(
-            "SELECT COUNT(*) AS n FROM graph_node_attempts WHERE run_id = ? AND node_key = ? "
-            "AND invalidated_reason = 'answer_new_attempt'", [run_id, node_key])["n"]
+            sa.select(sa.func.count().label("n")).select_from(tables.graph_node_attempts)
+            .where(_a.run_id == run_id, _a.node_key == node_key, _a.invalidated_reason == 'answer_new_attempt'))["n"]
         if budget != -1 and int(used) >= int(budget):
             return False
         row = next((r for r in run_store.node_runs(run_id) if r["node_key"] == node_key), None)

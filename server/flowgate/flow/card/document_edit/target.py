@@ -1,9 +1,13 @@
 """Card coordinates and fail-closed three-valued slot classification, L#1 §2.10."""
 import logging
+
+import sqlalchemy as sa
+
 from flowgate.flow.card.documents import lines, repository, slots
 from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.settings import repository as settings
 from flowgate.flow.card.document_edit.errors import GraphApiError, invalid
+from flowgate.infra.db import tables
 
 CARD, NON_CARD, UNAVAILABLE = "CARD", "NON_CARD", "UNAVAILABLE"
 _log = logging.getLogger(__name__)
@@ -107,7 +111,8 @@ def classify_card_slot(doc):
             raise RuntimeError("card_edit_unavailable")
         from flowgate.infra.db.connection import get_store
         references = get_store()._fetch_all(
-            "SELECT group_id FROM graph_node_documents WHERE doc_id = ?", [doc["doc_id"]])
+            sa.select(tables.graph_node_documents.c.group_id)
+            .where(tables.graph_node_documents.c.doc_id == doc["doc_id"]))
         if any(row["group_id"] != doc.get("group_id") for row in references):
             return UNAVAILABLE
         if not doc.get("group_id"):
