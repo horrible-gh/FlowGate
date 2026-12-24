@@ -6,6 +6,9 @@ called. Recovery dispatches this plan from the same startup journal, before exec
 """
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.document.repository import documents
 from flowgate.workspace.project.repository import groups
 from flowgate.delivery.report.repository import tr2_approval_attempts, tr_commit_ledger
@@ -20,17 +23,28 @@ from flowgate.flow.graph.time_machine import impact, repository, journal, operat
 
 KIND = 'document_rejection'
 
+_completions = tables.graph_card_completions.c
+_ledger = tables.tr_commit_ledger.c
+_tests = tables.test_runs.c
+_events = tables.graph_run_events.c
+_propagations = tables.graph_propagations.c
+_tokens = tables.graph_run_token_map.c
+_assignments = tables.graph_stage_assignments.c
+
 
 def _effects(flow_id, key, docs):
     store = get_store()
     return bool(store._fetch_one(
-        "SELECT 1 FROM graph_card_completions WHERE group_id=? AND node_key=? AND status IN ('recorded','applied') LIMIT 1",
-        [flow_id, key]) or store._fetch_one(
-        "SELECT 1 FROM tr_commit_ledger WHERE group_id=? AND node_key=? AND state='live' LIMIT 1", [flow_id, key])
+        sa.select(_completions.completion_id)
+        .where(_completions.group_id == flow_id, _completions.node_key == key,
+               _completions.status.in_(['recorded', 'applied'])).limit(1))
+        or store._fetch_one(
+            sa.select(_ledger.id).where(_ledger.group_id == flow_id, repository._equals(_ledger.node_key, key),
+                                        _ledger.state == 'live').limit(1))
         or any(d and (d.get('type_code') == 'TR2' and store._fetch_one(
-                          "SELECT 1 FROM tr_commit_ledger WHERE doc_id=? AND state='live' LIMIT 1", [d['doc_id']])
+                          sa.select(_ledger.id).where(_ledger.doc_id == d['doc_id'], _ledger.state == 'live').limit(1))
                       or d.get('type_code') == 'TS' and d.get('doc_review_status') in ('approved','wf_done')
-                      and store._fetch_one('SELECT 1 FROM test_runs WHERE doc_id=? LIMIT 1', [d['doc_id']]))
+                      and store._fetch_one(sa.select(_tests.doc_id).where(_tests.doc_id == d['doc_id']).limit(1)))
                for d in docs.values()))
 
 
@@ -41,7 +55,9 @@ def _own_effects(docs, preserve_instruction=False):
         if not doc:
             continue
         if doc.get('type_code') == 'TS':
-            busy = get_store()._fetch_one("SELECT run_id FROM test_runs WHERE doc_id=? AND status IN ('running','cancelling') LIMIT 1", [doc['doc_id']])
+            busy = get_store()._fetch_one(
+                sa.select(_tests.run_id)
+                .where(_tests.doc_id == doc['doc_id'], _tests.status.in_(['running', 'cancelling'])).limit(1))
             if busy:
                 context.refuse('document_rejection_scope_busy', doc_id=doc['doc_id'], test_run_id=busy['run_id'])
         if doc.get('type_code') != 'TR2' or preserve_instruction and slot == 'instruction':
@@ -82,7 +98,8 @@ def assess(flow_id, node_key, docs, *, recovery_operation=None):
               'gate_jobs_in_progress', 'node_not_done', 'previous_operation_incomplete'}
     reasons = [r for r in result['reasons'] if r['code'] not in scoped]
     completions = run_store._all(
-        "SELECT * FROM graph_card_completions WHERE group_id=? AND status IN ('recorded','applied')", [flow_id])
+        sa.select(tables.graph_card_completions)
+        .where(_completions.group_id == flow_id, _completions.status.in_(['recorded', 'applied'])))
     for node_row in snapshot.nodes:
         if node_row['node_key'] not in keys:
             continue
@@ -101,10 +118,13 @@ def assess(flow_id, node_key, docs, *, recovery_operation=None):
     for completion in completions:
         if completion['node_key'] not in keys or completion['status'] != 'applied':
             continue
-        event = run_store._one('SELECT payload_json FROM graph_run_events WHERE run_id=? AND event_seq=?',
-                               [completion['run_id'], completion.get('applied_event_seq')])
-        propagation = run_store._one('SELECT node_key FROM graph_propagations WHERE run_id=? AND source_event_seq=?',
-                                    [completion['run_id'], completion.get('applied_event_seq')])
+        event = run_store._one(
+            sa.select(_events.payload_json)
+            .where(_events.run_id == completion['run_id'], _events.event_seq == completion.get('applied_event_seq')))
+        propagation = run_store._one(
+            sa.select(_propagations.node_key)
+            .where(_propagations.run_id == completion['run_id'],
+                   _propagations.source_event_seq == completion.get('applied_event_seq')))
         try:
             linked = json.loads(event['payload_json']).get('completion_id') if event else None
         except (TypeError, ValueError):
@@ -118,7 +138,8 @@ def assess(flow_id, node_key, docs, *, recovery_operation=None):
     for a in snapshot.attempts:
         if a['attempt_id'] in ids and a.get('integration_status') not in (None,'','none') and not a.get('integrated_commit'):
             reasons.append({'code':'integration_evidence_missing','attempt_id':a['attempt_id']})
-    for ledger in run_store._all("SELECT * FROM tr_commit_ledger WHERE group_id=? AND state='live'", [flow_id]):
+    for ledger in run_store._all(
+            sa.select(tables.tr_commit_ledger).where(_ledger.group_id == flow_id, _ledger.state == 'live')):
         if ledger.get('node_key') in keys and ledger.get('attempt_id') not in ids:
             reasons.append({'code':'commit_attribution_missing','ledger_row_id':ledger['id']})
     if snapshot.run and snapshot.run['status'] not in ('idle', 'running', 'paused'):
@@ -221,7 +242,8 @@ def finish(ctx, plan, reverts):
     ids = plan['attempt_ids']
     for a in plan['impact']['attempts']:
         rejection_store.append(plan, a['node_key'], 'attempt', a['attempt_id'], 'invalidated', {'request_id': request_id})
-    for token in run_store._all('SELECT token_id, node_key, attempt_id FROM graph_run_token_map WHERE run_id=?', [ctx.run_id]):
+    for token in run_store._all(
+            sa.select(_tokens.token_id, _tokens.node_key, _tokens.attempt_id).where(_tokens.run_id == ctx.run_id)):
         if token['attempt_id'] in ids:
             rejection_store.append(plan, token['node_key'], 'token', token['token_id'], 'invalidated',
                                    {'attempt_id': token['attempt_id'], 'request_id': request_id})
@@ -229,11 +251,14 @@ def finish(ctx, plan, reverts):
         if row['node_key'] in plan['node_keys']:
             rejection_store.append(plan, row['node_key'], 'propagation', str(ctx.run_id)+':'+str(row['source_event_seq']),
                                    'invalidated', {**row, 'request_id': request_id})
-    for row in run_store._all("SELECT * FROM graph_card_completions WHERE run_id=? AND status IN ('recorded','applied')", [ctx.run_id]):
+    for row in run_store._all(
+            sa.select(tables.graph_card_completions)
+            .where(_completions.run_id == ctx.run_id, _completions.status.in_(['recorded', 'applied']))):
         if row['node_key'] in plan['node_keys']:
             rejection_store.append(plan, row['node_key'], 'completion', row['completion_id'], 'invalidated',
                                    {'request_id': request_id, 'applied_event_seq': row['applied_event_seq']})
-    for assignment in run_store._all('SELECT * FROM graph_stage_assignments WHERE run_id=?', [ctx.run_id]):
+    for assignment in run_store._all(
+            sa.select(tables.graph_stage_assignments).where(_assignments.run_id == ctx.run_id)):
         if assignment['attempt_id'] in ids:
             item_id = ':'.join(str(assignment[k]) for k in ('attempt_id','stage','seq'))
             rejection_store.append(plan, assignment['node_key'], 'assignment', item_id, 'invalidated',
