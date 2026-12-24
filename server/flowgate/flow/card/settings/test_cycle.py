@@ -20,6 +20,9 @@ import json
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.shared.ai_run_ports import CASE_REMARKS_OPEN, CASE_REVIEWS_MISSING, NO_CASES, SCENARIO_API_ONLY
 
 _log = logging.getLogger(__name__)
@@ -158,8 +161,8 @@ def new_scenario_refusal(token_rec: Optional[dict]) -> Optional[dict]:
     flow_id = token_rec.get("group_id")
     if not token_rec.get("token_id") or not flow_id:
         return None
-    rows = get_store()._fetch_all("SELECT node_key FROM graph_run_token_map WHERE token_id = ?",
-                                  [token_rec["token_id"]]) or []
+    rows = get_store()._fetch_all(sa.select(tables.graph_run_token_map.c.node_key)
+                                  .where(tables.graph_run_token_map.c.token_id == token_rec["token_id"])) or []
     held = None
     for row in rows:
         scenario = scenario_store.get_scenario_for_card(flow_id, row["node_key"])
@@ -437,9 +440,10 @@ def reworked_since_rejection(doc: Optional[dict], after_rework: bool = False) ->
 def returns_used(attempt_id: str) -> int:
     """The self-check returns the attempt already made (its result requests flagged ``SELF_CHECK``)."""
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415
+    runs = tables.graph_attempt_runs.c
     rows = get_store()._fetch_all(
-        "SELECT request_json FROM graph_attempt_runs WHERE attempt_id = ? AND kind = 'write' "
-        "AND assignment_stage = 'result'", [attempt_id]) or []
+        sa.select(runs.request_json)
+        .where(runs.attempt_id == attempt_id, runs.kind == 'write', runs.assignment_stage == 'result')) or []
     used = 0
     for row in rows:
         try:

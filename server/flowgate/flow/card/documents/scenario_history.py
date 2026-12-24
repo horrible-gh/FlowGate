@@ -6,9 +6,15 @@ import re
 from datetime import datetime, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.delivery.verify.runs.run_state import (
     _read_doc_content_or_empty, db_docs, logger, now_iso, storage_paths, test_spec_service,
 )
+from flowgate.infra.db import tables
+
+_a = tables.graph_node_attempts.c
+_e = tables.events.c
 
 
 # a one-stage test card (no ``scenario_pre_approval``) takes the scenario it finds at the start of its write-and-run
@@ -121,8 +127,7 @@ def _attempt_holds(attempt_id: Optional[str], at: Optional[datetime]) -> bool:
     if not attempt_id or at is None:
         return False
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415
-    row = get_store()._fetch_one("SELECT created_at, ended_at FROM graph_node_attempts WHERE attempt_id = ?",
-                                 [attempt_id])
+    row = get_store()._fetch_one(sa.select(_a.created_at, _a.ended_at).where(_a.attempt_id == attempt_id))
     if not row:
         return False
     opened, ended = _moment(row.get("created_at")), _moment(row.get("ended_at"))
@@ -140,8 +145,9 @@ def _scenario_stage_start(doc: dict, run: dict) -> Optional[dict]:
     later two-stage attempt on the same scenario, a run after the stage ended -- takes none and its report has no
     section: the start and the reasons of an earlier attempt never reach it."""
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415
-    rows = get_store()._fetch_all("SELECT note FROM events WHERE doc_id = ? AND event_type = ? ORDER BY event_id DESC",
-                                  [doc["doc_id"], SCENARIO_STAGE_EVENT])
+    rows = get_store()._fetch_all(
+        sa.select(_e.note).where(_e.doc_id == doc["doc_id"], _e.event_type == SCENARIO_STAGE_EVENT)
+        .order_by(_e.event_id.desc()))
     notes = []
     for row in rows or []:
         try:
@@ -177,7 +183,7 @@ def _attempt_end(attempt_id: Optional[str]) -> Optional[datetime]:
     if not attempt_id:
         return None
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415
-    row = get_store()._fetch_one("SELECT ended_at FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    row = get_store()._fetch_one(sa.select(_a.ended_at).where(_a.attempt_id == attempt_id))
     return _moment((row or {}).get("ended_at"))
 
 

@@ -226,7 +226,7 @@ def server_stops_at_the_completion(monkeypatch, *, applied):
 
 def stored_requests(monkeypatch, rows):
     """The attempt's stored requests are ``rows``."""
-    store = SimpleNamespace(_fetch_all=lambda sql, params: rows)
+    store = SimpleNamespace(_fetch_all=lambda statement: rows)
     monkeypatch.setattr("flowgate.infra.db.connection.get_store", lambda: store)
 
 

@@ -1,15 +1,22 @@
 """Append-only approval continuity for the TS/TSR edit matrix."""
 import json
 import uuid
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.flow.card.documents import decision_repository as repo
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
+
+_d = tables.graph_document_decisions.c
 
 
 def capture(doc):
     if doc.get("type_code") not in {"TS", "TSR"} or doc.get("doc_review_status") != "approved" or not repo.available():
         return []
-    rows = get_store()._fetch_all("SELECT * FROM graph_document_decisions WHERE doc_id = ? AND action = 'approve'", [doc["doc_id"]])
+    rows = get_store()._fetch_all(
+        sa.select(tables.graph_document_decisions).where(_d.doc_id == doc["doc_id"], _d.action == 'approve'))
     mark = fingerprint(doc)
     return [r for r in rows if repo.latest(r["group_id"], r["node_key"], r["slot"])["decision_id"] == r["decision_id"]
             and json.loads(r["document_mark_json"]) == mark]

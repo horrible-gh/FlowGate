@@ -33,13 +33,19 @@ import logging
 import uuid
 from typing import Any, Callable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.run.result import merge as rm
 from flowgate.flow.graph.run.execution import workspace
+from flowgate.infra.db import tables
 
 log = logging.getLogger(__name__)
+
+_a = tables.graph_node_attempts.c
+_g = tables.graph_runs.c
 
 HIDDEN, WAITING, CATCHING_UP, NEEDS_CHOICE, FAILED = "hidden", "waiting", "catching_up", "needs_choice", "failed"
 AI_RESOLVE, PICK, MERGE, DISCARD_RERUN, RETRY = "ai_resolve", "pick", "merge", "discard_rerun", "retry"
@@ -117,10 +123,11 @@ def _waiting_cards(flow_id: str, row: dict) -> list[dict]:
     """The other cards of the run whose merge waits behind this one (``blocked_by`` names it): the tab's
     "Waiting card". Never raises."""
     try:
+        other = sa.null() if row["node_key"] is None else _a.node_key != row["node_key"]    # ``!= None`` matches all
         rows = run_store._all(
-            "SELECT run_id, node_key, integration_status, integration_reason FROM graph_node_attempts "
-            "WHERE run_id = ? AND status = 'active' AND integration_status = 'pending' AND node_key <> ? "
-            "ORDER BY created_at, attempt_id", [row["run_id"], row["node_key"]])
+            sa.select(_a.run_id, _a.node_key, _a.integration_status, _a.integration_reason)
+            .where(_a.run_id == row["run_id"], _a.status == 'active', _a.integration_status == 'pending', other)
+            .order_by(_a.created_at, _a.attempt_id))
         keys = [r["node_key"] for r in rows if rm.blocked_by(r) == row["node_key"]]
     except Exception:  # noqa: BLE001 — a list for the screen only
         log.warning("card merge could not list the cards waiting on %s", row.get("node_key"), exc_info=True)
@@ -202,10 +209,11 @@ def merge_items(user_id: str, may_read: Callable[[str, str], bool]) -> list[dict
     """Every card waiting on its merge in a Flow the user may read (``may_read(user_id, project_id)``), for the
     notification window's runs tab. Hidden ones (merged meanwhile) are left out."""
     rows = run_store._all(
-        "SELECT g.group_id, a.node_key FROM graph_node_attempts a JOIN graph_runs g ON g.run_id = a.run_id "
-        "WHERE a.status = 'active' AND g.status IN ('running', 'paused', 'idle') "
-        "AND a.integration_status IN ('pending', 'integrating', 'conflict', 'failed') "
-        "ORDER BY g.group_id, a.created_at, a.attempt_id", [])
+        sa.select(_g.group_id, _a.node_key).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _g.run_id == _a.run_id)
+        .where(_a.status == 'active', _g.status.in_(('running', 'paused', 'idle')),
+               _a.integration_status.in_(('pending', 'integrating', 'conflict', 'failed')))
+        .order_by(_g.group_id, _a.created_at, _a.attempt_id))
     from flowgate.workspace.project.repository import groups as db_groups
     items: list[dict] = []
     groups: dict[str, Optional[dict]] = {}
@@ -237,8 +245,11 @@ def _changed(**params: Any) -> GraphApiError:
 
 
 def _git_error(exc) -> GraphApiError:
-    return GraphApiError(int(getattr(exc, "status", 409) or 409), str(getattr(exc, "code", "git_error")),
-                         dict(getattr(exc, "details", None) or {}), message=str(getattr(exc, "message", "") or exc))
+    status = exc.status if hasattr(exc, "status") else 409
+    code = exc.code if hasattr(exc, "code") else "git_error"
+    details = exc.details if hasattr(exc, "details") else None
+    message = exc.message if hasattr(exc, "message") else ""
+    return GraphApiError(int(status or 409), str(code), dict(details or {}), message=str(message or exc))
 
 
 def parse(body: Any) -> dict:

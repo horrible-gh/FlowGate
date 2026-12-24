@@ -6,9 +6,12 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.card.settings import fields, repository, run_defaults
 from flowgate.flow.card.settings.runtime import flow_access, run_reads
 from flowgate.flow.graph.run import editing
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 _log = logging.getLogger(__name__)
@@ -70,10 +73,12 @@ def _flows(user_id: str, names: list, flow_id: Optional[str]) -> list[str]:
     if not repository.source_available():
         return []
     card_fields = _card_fields(names)
-    found = get_store()._fetch_all(
-        "SELECT DISTINCT group_id FROM graph_node_settings WHERE value_source = ? AND updated_by = ? AND field IN ("
-        + ", ".join("?" for _ in card_fields) + ")" + (" AND group_id = ?" if flow_id else "") + " ORDER BY group_id",
-        [repository.DEFAULT, user_id, *card_fields, *([flow_id] if flow_id else [])])
+    s = tables.graph_node_settings.c
+    mine = sa.null() if user_id is None else s.updated_by == user_id    # ``== None`` would be IS NULL
+    query = sa.select(s.group_id).distinct().where(s.value_source == repository.DEFAULT, mine, s.field.in_(card_fields))
+    if flow_id:
+        query = query.where(s.group_id == flow_id)
+    found = get_store()._fetch_all(query.order_by(s.group_id))
     return [row["group_id"] for row in found or []]
 
 
@@ -272,10 +277,9 @@ def _recorded(table: str, user_id: str, request_id: str, flow_id: Optional[str] 
 
 def _record_flow(user_id: str, request_id: str, flow_id: str, result: dict) -> None:
     """Inside the Flow's guard: committed with its writes, or not at all (a second writer fails on the key)."""
-    get_store()._execute(
-        f"INSERT INTO {FLOW_TABLE} (user_id, request_id, flow_id, result_json, created_at) VALUES (?, ?, ?, ?, ?)",
-        [user_id, request_id, flow_id, json.dumps(result, ensure_ascii=False),
-         datetime.now(timezone.utc).isoformat(timespec="milliseconds")])
+    get_store()._execute(sa.insert(tables.card_run_default_apply_flows).values(
+        user_id=user_id, request_id=request_id, flow_id=flow_id, result_json=json.dumps(result, ensure_ascii=False),
+        created_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds")))
 
 
 def _apply_flow(flow_id: str, user_id: str, request: dict, mine: dict, cards: dict) -> tuple[dict, int]:
@@ -347,9 +351,9 @@ def apply(user_id: str, body: Any) -> dict:
     store = get_store()
     try:
         with store.transaction():
-            store._execute(f"INSERT INTO {REQUEST_TABLE} (user_id, request_id, result_json, created_at) "
-                           "VALUES (?, ?, ?, ?)", [user_id, request["request_id"], json.dumps(answer, ensure_ascii=False),
-                                                   datetime.now(timezone.utc).isoformat(timespec="milliseconds")])
+            store._execute(sa.insert(tables.card_run_default_apply_requests).values(
+                user_id=user_id, request_id=request["request_id"], result_json=json.dumps(answer, ensure_ascii=False),
+                created_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds")))
     except Exception:  # noqa: BLE001 - a concurrent same request recorded first; else its Flows are recorded already
         _log.warning("card run defaults apply not recorded user=%s", user_id, exc_info=True)
         first = _recorded(REQUEST_TABLE, user_id, request["request_id"])
