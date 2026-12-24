@@ -11,8 +11,8 @@ CONTEXT = settings.CONTEXT.rstrip("/")
 # Outermost first: the request id wraps everything, the request scope sits outside the rate limit.
 MIDDLEWARE_OUTSIDE_IN = ["RequestIdMiddleware", "CORSMiddleware", "AccessBoundaryMiddleware",
                          "GroupMutationPolicyMiddleware", "RequestScopeMiddleware", "SlowAPIMiddleware"]
-BOOT_ROUTES = {"POST /api/v1/client-reports/tree-read-failed", "POST /api/v1/storage/file",
-               "POST /api/v1/storage/folder"}
+BOOT_ROUTES = {"POST /api/v1/client-reports/tree-read-failed", "POST /api/v1/client-reports/run-start-trouble",
+               "POST /api/v1/storage/file", "POST /api/v1/storage/folder"}
 
 
 def route_keys(application: FastAPI) -> set[tuple[str, str]]:
@@ -30,6 +30,7 @@ def test_include_routers_mounts_the_boot_routes_below_the_context():
     keys = route_keys(fresh)
     assert {("POST", CONTEXT + "/api/v1/storage/file"), ("POST", CONTEXT + "/api/v1/storage/folder")} <= keys
     assert ("POST", CONTEXT + "/api/v1/client-reports/tree-read-failed") in keys
+    assert ("POST", CONTEXT + "/api/v1/client-reports/run-start-trouble") in keys
 
 
 def test_every_router_route_of_the_server_app_comes_from_include_routers(app):

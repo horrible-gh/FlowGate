@@ -54,12 +54,6 @@
       @update:zoom="onZoomSelect"
       @open-recent="onOpenRecent"
     />
-    <aside v-if="center.activeRun.value?.commandRecovery" class="run-command-recovery" role="status" data-test="run-command-recovery">
-      <span>{{ t(`gui.designer.top.run_command_recovery.${center.activeRun.value?.commandRecovery?.key}`) }}</span>
-      <button type="button" :disabled="!!center.activeRun.value?.action" @click="center.activeRun.value?.commandRecovery?.retry()">{{ t('gui.designer.top.run_command_recovery.retry') }}</button>
-      <button v-if="center.activeRun.value?.commandRecovery?.voidPrevious" type="button" :disabled="!!center.activeRun.value?.action" @click="center.activeRun.value?.commandRecovery?.voidPrevious?.()">{{ t('gui.designer.top.run_command_recovery.void') }}</button>
-      <button v-if="center.activeRun.value?.commandRecovery?.discardCorrupt" type="button" :disabled="!!center.activeRun.value?.action" @click="discardCorruptRunCommand">{{ t('gui.designer.top.run_command_recovery.discard') }}</button>
-    </aside>
     <!-- The Body stays mounted but unseen until the saved Dock sizes
          are read (or the read failed / took too long), so it is never drawn at the default sizes first. -->
     <!-- Explain work-action restrictions only with an open Flow; opening a project is a read operation. -->
@@ -173,10 +167,6 @@
       :message="t('gui.designer.archive.confirm_incomplete')" :confirm-label="t('gui.designer.archive.action')"
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
       @confirm="confirmArchive" @cancel="archiveConfirmFlowId = null" />
-    <ConfirmDialog :open="discardConfirmOpen" :title="t('gui.designer.top.run_command_recovery.discard')"
-      :message="t('gui.designer.top.run_command_recovery.discard_warning')" :confirm-label="t('gui.designer.top.run_command_recovery.discard')"
-      :cancel-label="t('gui.common.cancel')" danger
-      @confirm="confirmDiscardCorrupt" @cancel="cancelDiscardCorrupt" />
     <ToastHost :toasts="shownToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
   </div>
 </template>
@@ -426,7 +416,7 @@ watch(() => center.state.activeFlowId, setCardManageFlow, { immediate: true })
 onBeforeUnmount(closeSettingsWindows)
 
 const { toasts, shownToasts, dismissToast, tellRunWait, menuToast, pushToast } = useShellToasts(center, projectId)
-const { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt } = useRunResults({ center, projectId, toasts, tellRunWait })
+const { runResult, runResultFlowName } = useRunResults({ center, projectId, toasts, tellRunWait })
 watch([() => center.state.activeFlowId, projectId, () => projectStore.designerSessionOwner], () => aiSetup.cancel(), { flush: 'sync' })
 onBeforeUnmount(() => aiSetup.cancel())
 
@@ -869,16 +859,6 @@ const contextMenu = useDesignerContextMenu({
 /* Mounted and laid out, only not drawn, until the saved Dock sizes are read. */
 .designer-shell > .is-awaiting-sizes {
   visibility: hidden;
-}
-
-.run-command-recovery {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.75rem;
-  font-size: 0.8rem;
-  border-bottom: 1px solid var(--fg2-border);
 }
 
 /* No ≤1120px rule: App.vue keeps the full-screen Designer route pinned to the viewport at

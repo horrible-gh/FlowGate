@@ -31,7 +31,7 @@ const words = (e: any) => runErrorText(e, (k, v) => v ? i18n.global.t(k, v) : i1
 const SERVER_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const owner = { username: 'kim', projectId: 'p', flowId: 'f' }
 const RUNS = '/api/v1/flows/f/runs'
-const NEW_CODES = ['run_command_storage_unavailable', 'run_command_record_corrupt', 'run_command_mode_requires_void',
+const NEW_CODES = ['run_command_storage_unavailable', 'run_server_no_answer', 'run_command_mode_requires_void',
   'run_command_invalid_identity', 'run_command_busy', 'run_command_unresolved', 'internal_error', 'client_error', 'ai_setup_check_failed'] as const
 const rawRun = (status = 'idle', seq = 0) => ({ run_id: 'run_1', flow_id: 'f', status, last_event_seq: seq, idle_reason: status === 'idle' ? 'step_done' : null })
 const created = (body: { command_request_id: string }) => apiFake.ok({ run: rawRun('idle', 1),
@@ -41,13 +41,13 @@ let clock: FakeClock
 const STEP_MS = 50
 
 /** Runs the fake clock in small steps until the work settles, so the timers it waits for (retries, probes) fire. */
-async function drive<T>(work: Promise<T>): Promise<T> {
+async function drive<T>(work: Promise<T>, stepMs = STEP_MS): Promise<T> {
   const box: { result?: { ok: T } | { error: unknown } } = {}
   void work.then((ok) => { box.result = { ok } }, (error: unknown) => { box.result = { error } })
   for (let i = 0; i < 1000 && !box.result; i += 1) {
     await settle()
     if (box.result) break
-    await clock.advance(STEP_MS)
+    await clock.advance(stepMs)
   }
   if (!box.result) throw new Error('drive: the work did not finish')
   if ('error' in box.result) throw box.result.error
@@ -135,18 +135,42 @@ describe('run preparation refusals, codes and diagnostics', () => {
     expect(await startPosts()).toHaveLength(0)
   })
 
-  it.each([
-    ['corrupt', (s: Storage) => s.setItem(runCommandKey(owner), '{bad'), 'run_command_record_corrupt'],
-    ['mode', (s: Storage) => s.setItem(runCommandKey(owner), JSON.stringify({ v: 1, commandRequestId: '12345678-1234-4567-89ab-123456789abc', ...owner, mode: 'full', createdAt: Date.now(), attempts: 1, state: 'unconfirmed' })), null],
-  ] as const)('a %s record refuses the click with no start and keeps its bytes', async (_name, arrange, code) => {
-    arrange(localStorage)
-    const before = localStorage.getItem(runCommandKey(owner))
-    apiFake.on('GET /api/v1/flows/:flowId/runs/commands/:commandRequestId', httpError(503, {}))
+  it('a corrupt record does not stop the click', async () => {
+    localStorage.setItem(runCommandKey(owner), '{bad')
     const { ctl, states } = control({ commandStore: createRunCommandStore({ storage: () => localStorage }) })
-    expect(await drive(ctl.run('f', 'next'))).toBe(false)
+    expect(await drive(ctl.run('f', 'next'))).toBe(true)
+    expect(await startPosts()).toHaveLength(1)
+    expect(states.f.error).toBeNull()
+    expect(localStorage.getItem(runCommandKey(owner))).toBeNull()
+  })
+
+  it('a record of the other mode the server never settles ends the click at the limit, with no start and its bytes kept', async () => {
+    localStorage.setItem(runCommandKey(owner), JSON.stringify({ v: 1, commandRequestId: '12345678-1234-4567-89ab-123456789abc', ...owner, mode: 'full', createdAt: Date.now(), attempts: 1, state: 'unconfirmed' }))
+    const before = localStorage.getItem(runCommandKey(owner))
+    apiFake.on('POST /api/v1/flows/:flowId/runs/commands/:commandRequestId/void', httpError(503, {}))
+    const { ctl, states } = control({ commandStore: createRunCommandStore({ storage: () => localStorage }) })
+    expect(await drive(ctl.run('f', 'next'), 1_000)).toBe(false)
     expect(await startPosts()).toHaveLength(0)
     expect(localStorage.getItem(runCommandKey(owner))).toBe(before)
-    if (code) expect(states.f.error?.code).toBe(code)
+    expect(states.f.error).toMatchObject({ stage: 'command_lookup', code: 'run_server_no_answer', outcome: 'failed' })
+    expect(words(states.f.error)).toContain(ko.designer.top.run_errors.run_server_no_answer)
+    ctl.clear()
+    await recover()
+  })
+
+  it('a role check that fails while the server is away is asked again when the server is back', async () => {
+    let away = true
+    apiFake.on('GET /api/v1/flows/:flowId/runs/current', () => (away ? networkError() : apiFake.ok({ run: null })))
+    const beforePrepare = vi.fn(async () => { if (away) throw new AiRequestError('private message', null, []); return true })
+    const { ctl, states } = control({ beforePrepare, commandStore: createRunCommandStore({ storage: () => localStorage }) })
+    const clicked = drive(ctl.run('f', 'next'), 1_000)
+    await settle()
+    expect(states.f.action).toBe('next')
+    away = false
+    expect(await clicked).toBe(true)
+    expect(beforePrepare).toHaveBeenCalledTimes(2)
+    expect(states.f.error).toBeNull()
+    expect(await startPosts()).toHaveLength(1)
     await recover()
   })
 
@@ -165,8 +189,8 @@ describe('run preparation refusals, codes and diagnostics', () => {
   it('no answer at start stays unconfirmed, not client_error; the record is kept and looked up again', async () => {
     apiFake.on('POST /api/v1/flows/:flowId/runs', networkError())
     const { ctl, states } = control({ commandStore: createRunCommandStore({ storage: () => localStorage }) })
-    expect(await drive(ctl.run('f', 'next'))).toBe(false)
-    expect(states.f.error).toMatchObject({ stage: 'start', outcome: 'unconfirmed', code: null, transport: 'no_response' })
+    expect(await drive(ctl.run('f', 'next'), 1_000)).toBe(false)
+    expect(states.f.error).toMatchObject({ stage: 'start', outcome: 'unconfirmed', code: 'run_server_no_answer', transport: 'no_response' })
     expect(states.f.error?.errorName).toBeUndefined() // a transport error is not a client failure
     const record = JSON.parse(localStorage.getItem(runCommandKey(owner))!)
     expect(record.state).toBe('unconfirmed')
@@ -177,7 +201,9 @@ describe('run preparation refusals, codes and diagnostics', () => {
     const before = await lookups()
     await clock.advance(STALE_AFTER_MS)
     expect(await lookups()).toBeGreaterThan(before)
-    expect(await startPosts()).toHaveLength(1)
+    const ids = (await startPosts()).map(r => (r.body as { command_request_id: string }).command_request_id)
+    expect(ids.length).toBeGreaterThan(1)
+    expect(new Set(ids).size).toBe(1) // every further try is the same command
     ctl.clear()
     await recover()
   })
@@ -191,7 +217,7 @@ describe('run preparation refusals, codes and diagnostics', () => {
       expect(code.startsWith('blocked_')).toBe(false)
     }
     expect(Object.keys(tables[0]).filter(k => k.startsWith('blocked_') || ['graph_revision_migration_blocked', 'graph_node_protected', 'graph_node_key_reused'].includes(k))).toHaveLength(12)
-    for (const m of [ko, en, ja]) expect(Object.keys(m.designer.top.run_command_recovery)).toHaveLength(13)
+    for (const m of [ko, en, ja]) expect(Object.keys(m.designer.top.run_command_recovery)).toHaveLength(1)
     for (const locale of ['ko', 'en', 'ja'] as const) {
       i18n.global.locale.value = locale
       for (const code of NEW_CODES) {
@@ -206,7 +232,7 @@ describe('run preparation refusals, codes and diagnostics', () => {
   it.each([
     ['server code', new AiRequestError('private message', 'ai_roles_unavailable', []), 'ai_roles_unavailable', null],
     ['no code', new AiRequestError('private message', null, []), null, null],
-    ['status', Object.assign(new Error('private'), { code: 'internal_error', status: 503 }), 'internal_error', 503],
+    ['status', Object.assign(new Error('private'), { code: 'internal_error', status: 500 }), 'internal_error', 500],
     ['unsafe code', Object.assign(new Error('private'), { code: 'Bearer ***', status: 401 }), null, 401],
   ] as const)('%s: a thrown AI role check is ai_setup_check_failed at before_prepare with the safe cause shown', async (_n, thrown, cause, status) => {
     const { ctl, states, diagnose } = control({ beforePrepare: vi.fn(async () => { throw thrown }), commandStore: createRunCommandStore({ storage: () => localStorage }) })

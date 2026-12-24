@@ -122,10 +122,22 @@ export function createRunCommandStore(options: {
     try { keepOrphan(r) } catch (error) { throw refusal('run_command_storage_unavailable', error) }
     return r
   }
-  function retain(record: RunCommandRecord, legacy = false) {
+  /**
+   * One more try of an identity already sent. It never makes a new one: when another tab replaced the record meanwhile, the
+   * journal entry of this identity stands and that tab's record is left alone.
+   */
+  function resending(record: RunCommandRecord): RunCommandRecord {
+    const next: RunCommandRecord = { ...record, attempts: record.attempts + 1, state: 'sending' }
+    const current = read(record)
+    if (current.kind === 'empty' || (current.kind === 'pending' && current.record.commandRequestId === record.commandRequestId)) {
+      try { put(next) } catch (error) { throw refusal('run_command_storage_unavailable', error) }
+    }
+    return next
+  }
+  function retain(record: RunCommandRecord) {
     const current = read(record)
     if (current.kind === 'pending' && current.record.commandRequestId === record.commandRequestId)
-      put({ ...current.record, state: legacy ? 'legacy_unconfirmed' : 'unconfirmed' })
+      put({ ...current.record, state: 'unconfirmed' })
     // 0156 T1 R4: another tab replaced the record of this sent identity; its journal entry keeps it for lookup.
     else keepOrphan(record)
   }
@@ -136,8 +148,8 @@ export function createRunCommandStore(options: {
     if (globalThis.navigator?.locks) return navigator.locks.request(runCommandKey(scope), () => body(open))
     return body(open)
   }
-  return { read, put, clear, sending, retain, withLock, now, orphans, dropOrphan,
-    // Only the explicit UI acknowledgement may discard corrupt data.
+  return { read, put, clear, sending, resending, retain, withLock, now, orphans, dropOrphan,
+    // Every sent identity is journaled under its own key, so a record that cannot be read may go: none is lost with it.
     discardCorrupt(scope: RunCommandScope) { if (read(scope).kind === 'corrupt') storage().removeItem(runCommandKey(scope)) },
   }
 }
