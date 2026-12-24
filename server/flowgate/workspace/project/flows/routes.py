@@ -7,16 +7,21 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.ai.source.auth_outbound import verify_bearer
 from flowgate.interaction.help.url import help_url
 from flowgate.shared.id_validators import validate_group_id
 
 router = APIRouter(prefix="/api/v1", tags=["OutboundGroup"])
+
+_d = tables.documents.c
+_we = tables.workflow_events.c
 
 # Next-action candidates by workflow stage
 _TYPE_NEXT: dict[str, list[dict]] = {
@@ -61,10 +66,11 @@ _TYPE_NEXT: dict[str, list[dict]] = {
 def get_next_action_candidates(group_id: str) -> list[dict]:
     """Return next action candidates based on the group's last document type."""
     store = get_store()
+    # The column is nullable and ``== None`` would match documents without a group: a missing id matches no row.
+    in_group = sa.null() if group_id is None else _d.group_id == group_id
     last_doc = store._fetch_one(
-        "SELECT doc_id, type_code, title FROM documents WHERE group_id = ? "
-        "ORDER BY created_at DESC LIMIT 1",
-        [group_id],
+        sa.select(_d.doc_id, _d.type_code, _d.title).where(in_group)
+        .order_by(_d.created_at.desc()).limit(1)
     )
     if last_doc is None:
         return []
@@ -104,11 +110,11 @@ def get_group_next_action(request: Request, gid: str):
     store = get_store()
     # last workflow event for this group — exclude token lifecycle events
     # (token_issued/token_consumed/token_revoked are not workflow actions)
+    in_group = sa.null() if gid is None else _we.group_id == gid
     last_event_row = store._fetch_one(
-        "SELECT * FROM workflow_events WHERE group_id = ? "
-        "AND event_type NOT IN ('token_issued', 'token_consumed', 'token_revoked') "
-        "ORDER BY id DESC LIMIT 1",
-        [gid],
+        sa.select(tables.workflow_events)
+        .where(in_group, _we.event_type.not_in(["token_issued", "token_consumed", "token_revoked"]))
+        .order_by(_we.id.desc()).limit(1)
     )
 
     last_action = None
