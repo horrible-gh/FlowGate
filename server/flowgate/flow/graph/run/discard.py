@@ -192,6 +192,18 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
     return True, to_kill
 
 
+def carry(flow_id: str, source_key: str, node_key: str, actor: Optional[str]) -> None:
+    """Inside the draft save's Flow guard: ``node_key``, the new key an undo gave a deleted card, takes over the discard
+    and the reason of ``source_key``, the key the card had. Nothing when that card was not discarded."""
+    before = state_of(flow_id, source_key)
+    if not before["discarded"]:
+        return
+    repository.put(flow_id, node_key, FIELD, True, actor)
+    if before["discard_reason"]:
+        repository.put(flow_id, node_key, REASON_FIELD, before["discard_reason"], actor)
+    repository.bump_version(flow_id, node_key)
+
+
 def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[str]) -> dict:
     """``POST /flows/{flow_id}/nodes/{node_key}/discard`` (``on``) / ``DELETE`` (cancel). Answers the card's discard
     state and whether it changed."""

@@ -76,6 +76,8 @@ def statements_of(scratch) -> list:
 
 
 def test_full_structure_equals_itself_and_what_auth2fa_adds_is_allowed(sqlite_latest, filled, contents):
+    # A new installation has no view of its own.
+    sqlite_latest.execute("CREATE VIEW v_open_groups AS SELECT group_id FROM groups WHERE status = 'OPEN'")
     statements = statements_of(sqlite_latest)
     target = filled(sqlite_latest, ["CREATE TABLE totp_auth (user_id TEXT PRIMARY KEY, enabled INTEGER)",
                                     "CREATE INDEX idx_totp_auth_enabled ON totp_auth(enabled)"])

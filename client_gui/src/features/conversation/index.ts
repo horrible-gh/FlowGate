@@ -17,6 +17,10 @@ export type {
   CommandState,
   CommandStatus,
   ConversationActivity,
+  // the server calls of the file requests the container hands to the panel.
+  FileRequest,
+  FileRequestService,
+  FileRequestServices,
   // the card kind choice row's host the Designer hands to the panel.
   KindChoiceGate,
   KindChoiceHost,

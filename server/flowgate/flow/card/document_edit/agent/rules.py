@@ -29,9 +29,6 @@ class AgentRule:
         from flowgate.workspace.document.inbox import routes as inbox
         self.submitted = text          # as the AI wrote it: nothing the server adds below is its wording
         text, self.normalizations = inbox._normalize_submission_body(text, where="edit")
-        self.provenance = []
-        if doc["type_code"] == "TR":
-            text, self.provenance = inbox.snapshot_access_service.inject_tr_provenance(text, self.req.origin.run_id or "")
         return text
 
     def validate_and_build(self, text, doc, body):
@@ -196,8 +193,6 @@ class AgentRule:
         previous = document_revisions.get_single_by_doc_revision(doc["doc_id"], doc["revision_no"])
         result["previous_revision_path"] = str(paths.resolve_storage_dir(previous["backup_path"], doc["project_id"])) if previous else (
             str(Path(target_path).parent / "revisions" / f"{doc['doc_id']}.r{doc['revision_no']}{Path(target_path).suffix or '.md'}") if body.data is not None and built.snapshot_policy == "PREVIOUS" else None)
-        if self.provenance and req.origin.run_id:
-            built.type_tasks.append(lambda: inbox.snapshot_access_service.attach_tr(req.origin.run_id, doc["doc_id"]))
         built.result = result
         return built
 

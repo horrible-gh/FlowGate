@@ -110,6 +110,7 @@ export default {
         done_node: '완료된 카드',
         run_not_idle: '실행이 멈춰 있을 때만 가능',
         busy: '다른 요청 처리 중',
+        links_first: '앞뒤 선을 먼저 정리하세요',
       },
       hold_failed: 'Hold를 바꾸지 못했습니다',
       // a multi-card command that left cards out.
@@ -118,6 +119,7 @@ export default {
         apply: '적용 {done} · 제외 {skipped}',
         hold: 'Hold {done} · 제외 {skipped}',
         discard: '폐기 {done} · 제외 {skipped}',
+        links_first: '앞뒤 선을 먼저 정리하세요',
       },
       multi_settings: {
         title: '공통설정 편집',

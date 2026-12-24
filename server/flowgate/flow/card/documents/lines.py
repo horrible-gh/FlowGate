@@ -11,8 +11,8 @@ removed only through the existing v0.1 services (``document_access``).
   would block the root binding); with no root yet its draft becomes the root.
 - Removing a draft-only card deletes its own documents that are still drafts. A document that went
   further (submitted, reviewed, superseded) or that the card did not create is only unlinked: its line
-  is gone and v0.1 removes the document only by a person's delete / cancel decision (``documents`` DELETE
-  route, ``process_service.cancel_document``). The Canvas still never draws the card's own document as a free
+  is gone and v0.1 removes the document only by a person's delete decision (``documents`` DELETE
+  route). The Canvas still never draws the card's own document as a free
   document node: its card meta (``graph_card``) keeps the link the deleted line had. Lines are kept per
   card kind: a line a confirmed revision of the node shows stays, even when the draft removes or
   retypes the node — the revision view and its runs still show it; a retyped node gets the new

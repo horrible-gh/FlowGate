@@ -30,6 +30,7 @@ import { pendingKey } from './pendingDraft'
 import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftCheck, FlowDraftSaveResult, FlowGraphSource } from '../graph/flowGraphSource'
 import { checkConnection, type ConnectionCheck } from './connectionRules'
+import { planCardRemoval } from './cardRemoval'
 import { createDraftActions } from './draftActions'
 import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel, type DraftNode } from './draftModel'
 import { PLACEMENT_REFUSALS, createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
@@ -78,6 +79,8 @@ export interface DraftHost {
   /** The definition a Graph Flow shows from now on: 'draft' | 'revision' | null (server default). */
   setView(flowId: string, view: string | null): void
   readDrop?(transfer: Pick<DataTransfer, 'getData'>): CanvasNodeSpec | null
+  /** Whether a shown card is discarded. */
+  cardDiscarded?(flowId: string, nodeId: string): boolean
   delayMs?: number
 }
 
@@ -202,6 +205,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
           host.refreshLines?.(flowId)
         }
       },
+      discarded: (key) => host.cardDiscarded?.(flowId, key) === true,
       onMove: (placements) => editors.get(flowId) === editor && host.placeNodes(flowId, placements),
       onChange: () => {
         if (editors.get(flowId) === editor) mirror(flowId)
@@ -297,11 +301,12 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     return true
   }
 
-  /** removes the draft's cards among `nodeIds` (one undo entry); the keys removed. */
-  function removeNodes(flowId: string, nodeIds: readonly string[]): string[] {
-    const keys = new Set(editors.get(flowId)?.model().nodes.map((n) => n.key) ?? [])
-    const removed = [...new Set(nodeIds)].filter((id) => keys.has(id))
-    return removed.length && runAll(flowId, removed.map((key): EditCommand => ({ type: 'remove_node', key }))) ? removed : []
+  /** removes the draft's cards among `nodeIds`, a `discarded` one joined over (one undo entry); the keys removed. */
+  function removeNodes(flowId: string, nodeIds: readonly string[], discarded: (nodeId: string) => boolean = () => false): readonly string[] {
+    const editor = editors.get(flowId)
+    if (!editor) return []
+    const { commands, removed } = planCardRemoval(editor.model(), nodeIds, discarded, () => editor.newKey())
+    return removed.length && runAll(flowId, commands) ? removed : []
   }
 
   /**

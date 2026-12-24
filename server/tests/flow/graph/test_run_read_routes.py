@@ -4,6 +4,7 @@
 import pytest
 
 from flowgate.flow.graph.store import definition_store
+from testkit import questions
 from testkit.seed import flow_graph
 
 
@@ -67,6 +68,35 @@ def test_run_read_answers_the_run_with_its_cards(client, flow, admin_user, line)
     assert body["run_id"] == run["run_id"] and body["status"] == "running"
     assert {node["node_key"] for node in body["node_runs"]} == set(line["keys"].values())
     assert body["open_node_keys"] == [line["keys"]["a"]]
+
+
+def raised_questions(client, run_id):
+    """``{node_key: raised_questions}`` of the run read's cards."""
+    response = client.get(f"/api/v1/runs/{run_id}")
+    assert response.status_code == 200, response.json()
+    return {node["node_key"]: node["raised_questions"] for node in response.json()["run"]["node_runs"]}
+
+
+def test_run_read_tells_the_questions_a_card_ai_asked_on_another_document(client, card_ai, admin_user):
+    root = card_ai["root_doc_id"]
+    (item_id,) = flow_graph.ai_question(root, admin_user, card_ai["ai_run_id"])
+    asked = [{"item_id": item_id, "doc_id": root, "doc_type": "R"}]
+
+    before = raised_questions(client, card_ai["run_id"])
+    answered = client.post(f"/api/v1/q/{root}/items/{item_id}/answers", json={"body": "Port 9100."})
+    after = raised_questions(client, card_ai["run_id"])
+
+    assert answered.status_code == 200, answered.json()
+    assert before.pop(card_ai["key"]) == asked and set(map(tuple, before.values())) <= {()}
+    assert after[card_ai["key"]] == asked
+
+
+def test_run_read_leaves_out_the_questions_no_ai_of_the_card_asked(client, card_ai, admin_user):
+    root = card_ai["root_doc_id"]
+    questions.ask({"doc_id": root}, admin_user, "Is this in scope?")
+    flow_graph.ai_question(root, admin_user, "aiv_another_run")
+
+    assert raised_questions(client, card_ai["run_id"])[card_ai["key"]] == []
 
 
 def test_run_read_is_refused_without_credentials_permission_or_run(api_client, client, flow, outsider, admin_user,

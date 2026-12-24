@@ -44,8 +44,12 @@ limiter = Limiter(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan handler executed on server startup/shutdown."""
+    from flowgate.workspace.tools import service as installed_tools
+    installed_tools.apply_path_at_start()  # first: the recovery in the bootstrap calls git
     _bootstrap()          # console encoding + pre-build PercentileTable
     install_server_logs()  # idempotent; see its definition below
+    installed_tools.register_installed()  # needs the database
+    installed_tools.prepare_logins()
     _create_install_admin()  # F143 FR-5; after the migrations (config import) and bootstrap
     _recover_command_cards()  # see its definition below
     # Cooperative-shutdown signal for long-lived SSE streams. Without this, an
@@ -57,21 +61,17 @@ async def lifespan(app: FastAPI):
     app.state.shutdown_event = asyncio.Event()
     yield                  # ← server running
     app.state.shutdown_event.set()
+    await asyncio.to_thread(installed_tools.end_logins)  # no login command may outlive the server
     from flowgate.workspace.voice.service import manager as voice_manager
     from flowgate.workspace.voice import streams as voice_streams
     await asyncio.to_thread(voice_streams.shutdown)
     await asyncio.to_thread(voice_manager.shutdown)
     try:
-        # no terminal shell (or anything it started) may outlive the server.
+        # the terminal shells stay with their holder; only the connections to it end.
         from flowgate.workspace.terminal import sessions as terminal_sessions
         await asyncio.to_thread(terminal_sessions.manager.shutdown)
     except Exception:
         logger.warning("terminal session shutdown failed", exc_info=True)
-    try:
-        from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
-        snapshot_materialization_service.shutdown()
-    except Exception:
-        logger.warning("snapshot cleanup shutdown failed", exc_info=True)
     try:
         from flowgate.infra.git.locks import instance_registry
         instance_registry.shutdown()

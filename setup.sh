@@ -39,6 +39,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 STORAGE_DIR="$ROOT/storage"
 ENV_FILE="$ROOT/server/.env"
 SERVICE_FILE="$ROOT/deploy/flowgate.service"
+TERMINAL_SERVICE_FILE="$ROOT/deploy/flowgate-terminal.service"
 RENDERED_SERVICE="$ROOT/deploy/flowgate.rendered.service"
 MODE_FILE="$ROOT/server/.service_mode"
 RUN_USER="$(id -un)"
@@ -132,29 +133,48 @@ can_sudo() {
     [[ $SUDO_ASK -eq 1 ]] && sudo -v
 }
 
-render_unit() {
+render_unit() {  # <unit file>
     sed -e "s|__ROOT__|$ROOT|g" \
         -e "s|__USER__|$RUN_USER|g" \
         -e "s|__GROUP__|$RUN_GROUP|g" \
         -e "s|__STORAGE__|$STORAGE_DIR|g" \
-        "$SERVICE_FILE" > "$RENDERED_SERVICE"
+        "$1" > "$RENDERED_SERVICE"
 }
 
 # User unit = system unit without User=/Group=, wanted by default.target.
-render_user_unit() {
-    render_unit
+render_user_unit() {  # <unit file>
+    render_unit "$1"
     sed -i -e '/^User=/d' -e '/^Group=/d' \
         -e 's|^WantedBy=multi-user.target|WantedBy=default.target|' "$RENDERED_SERVICE"
 }
 
+# The unit of the terminal holder. `enable --now` starts it when it does not run and leaves a
+# running one alone: a restart would end the open shells. It is installed before the server's unit:
+# where it is missing, the server starts a holder of its own, which ends with the server's service.
+install_system_terminal() {
+    render_unit "$TERMINAL_SERVICE_FILE" \
+        && "${SUDO[@]}" cp "$RENDERED_SERVICE" /etc/systemd/system/flowgate-terminal.service \
+        && "${SUDO[@]}" systemctl daemon-reload \
+        && "${SUDO[@]}" systemctl enable --now flowgate-terminal
+}
+
+install_user_terminal() {
+    render_user_unit "$TERMINAL_SERVICE_FILE" \
+        && cp "$RENDERED_SERVICE" "$HOME/.config/systemd/user/flowgate-terminal.service" \
+        && systemctl --user daemon-reload \
+        && systemctl --user enable --now flowgate-terminal
+}
+
 install_system_service() {
-    render_unit
+    install_system_terminal || true
+    render_unit "$SERVICE_FILE"
     "${SUDO[@]}" cp "$RENDERED_SERVICE" /etc/systemd/system/flowgate.service || return 1
     if "${SUDO[@]}" systemctl daemon-reload && "${SUDO[@]}" systemctl enable flowgate \
         && "${SUDO[@]}" systemctl restart flowgate; then
         return 0
     fi
     "${SUDO[@]}" systemctl disable --now flowgate >/dev/null 2>&1 || true
+    "${SUDO[@]}" systemctl disable --now flowgate-terminal >/dev/null 2>&1 || true
     return 1
 }
 
@@ -166,12 +186,14 @@ install_user_service() {
         || loginctl --no-ask-password enable-linger "$RUN_USER" 2>/dev/null; then
         linger=yes
     fi
-    render_user_unit
     mkdir -p "$HOME/.config/systemd/user" || return 1
+    install_user_terminal || true
+    render_user_unit "$SERVICE_FILE"
     cp "$RENDERED_SERVICE" "$HOME/.config/systemd/user/flowgate.service" || return 1
     if ! { systemctl --user daemon-reload && systemctl --user enable flowgate \
         && systemctl --user restart flowgate; }; then
         systemctl --user disable --now flowgate >/dev/null 2>&1 || true
+        systemctl --user disable --now flowgate-terminal >/dev/null 2>&1 || true
         return 1
     fi
     LINGER=$linger

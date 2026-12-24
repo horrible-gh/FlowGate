@@ -33,6 +33,10 @@ TARGETS = {
 ROUTE_ANSWERS_MISSING_PROJECT = {"GET /api/v1/projects/{project_id}/ai-overview"}
 # The only routes a signed-in user still on an issued password may use, matched by exact method and path.
 PASSWORD_CHANGE_ROUTES = frozenset({"POST /auth/password/change", "GET /auth/me", "POST /auth/logout"})
+# Reads the settings screen repeats every second while a tool is installed or signed in (up to 15 minutes).
+# The default limit counts per address and URL: they used it up within two minutes, and the cancel with it.
+FOLLOW_ROUTES = frozenset({"GET /api/v1/system/tools/installs/{install_id}",
+                           "GET /api/v1/system/tools/logins/{login_id}"})
 
 
 def route_key(route, method, context):
@@ -248,6 +252,10 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                                            read_request=read_request)
                 )
             request.state.access_identity = identity
+            if key in FOLLOW_ROUTES:
+                # slowapi's own "already checked" mark. Its exempt() goes by handler, and for a GET it finds
+                # the client fallback, the last route that matches, instead of the route that answers.
+                request.state._rate_limiting_complete = True
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return await call_next(request)
@@ -258,7 +266,6 @@ INDIRECT = (
     ("/api/v1/chat-commands/", "request_id", "chat_command_requests", "request_id"),
     ("/api/v1/attachment-requests/", "request_id", "attachment_upload_requests", "request_id"),
     ("/api/v1/evidence-delete-requests/", "request_id", "evidence_delete_requests", "request_id"),
-    ("/api/v1/snapshots/", "snapshot_id", "snapshot_requests", "snapshot_id"),
     ("/api/v1/runs/", "run_id", "graph_runs", "run_id"),
     ("/api/v1/self-check/", "run_id", "tr_self_check_runs", "self_check_run_id"),
     ("/api/v1/documents/test-run/", "run_id", "test_runs", "run_id"),

@@ -2,7 +2,7 @@
 
 An instruction is a required output of its card's completion (``outputs.pending_outputs``), never a node's result: its
 approval records no completion row and binds no node event. It replaces the removed card approval's document approval
-(``card_approval``'s ``approve_document``, the v0.1 review transition under the run issuer's name, the TR approval
+(the v0.1 review transition under the run issuer's name, the TR approval
 hook and the Graph contact): the v0.2 writes the instruction's approved display itself, by the system
 (``run_records.write_instruction_approved``) —
 

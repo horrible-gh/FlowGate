@@ -30,6 +30,7 @@ const CENTER_FILES = [
   'graph/flowGraphSource.ts',
   'graph/serverFlowGraphSource.ts',
   'layoutSaveQueue.ts',
+  'edit/cardRemoval.ts',
   'edit/connectionRules.ts',
   'edit/draftController.ts',
   'edit/draftEditor.ts',

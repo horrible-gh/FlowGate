@@ -32,8 +32,10 @@ const PART_FILES = [
   'useCopyFeedback.ts',
   // The per-run fold state of a change card with more than five files.
   'changeFold.ts',
-  // The AI attachment request block and the evidence delete request block of a run.
-  'TimelineAttachments.vue', 'TimelineEvidenceDeletes.vue', 'TimelineImages.vue',
+  // The evidence delete and upload requests of an AI run: the line in the chat, its rules and state, and the list and detail windows.
+  'TimelineFileRequests.vue', 'fileRequests.ts', 'fileRequestGroup.ts', 'FileRequestDecision.vue', 'FileRequestListWindow.vue',
+  'FileRequestDetailWindow.vue', 'useFileRequests.ts', 'useShownWindow.ts',
+  'TimelineImages.vue',
   // The files an answer links (preview, download, ZIP) and the attachment chip module.
   'TimelineLinkedFiles.vue', 'attachmentLinks.ts',
   // The card kind choice marker and its button row under the latest AI answer.

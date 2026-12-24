@@ -36,6 +36,8 @@ export interface DraftNode {
   readonly kind: string
   readonly x: number
   readonly y: number
+  /** A new card an undo brings back: the stored key it had while discarded. Its save discards it again. */
+  readonly discardedFrom?: string
 }
 
 export interface DraftEdge {
@@ -87,8 +89,8 @@ export function draftFromGraph(graph: FlowGraph): DraftModel {
 
 export function draftContent(model: DraftModel): FlowDraftContent {
   return {
-    nodes: model.nodes.map(({ key, isNew, nodeType, docType, paletteItemId, label, assignee }) => ({
-      key, isNew, nodeType, docType, paletteItemId, label, assignee,
+    nodes: model.nodes.map(({ key, isNew, nodeType, docType, paletteItemId, label, assignee, discardedFrom }) => ({
+      key, isNew, nodeType, docType, paletteItemId, label, assignee, ...(isNew && discardedFrom ? { discardedFrom } : {}),
     })),
     edges: model.edges.map(({ key, isNew, source, target }) => ({ key, isNew, source, target })),
   }
@@ -176,7 +178,10 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       ...(same?.continuesLine !== undefined ? { continuesLine: same.continuesLine } : {}),
     }
   })
-  return { ...graph, nodes: [...kept, ...nodes], edges: [...keptEdges, ...edges] }
+  // a discarded card brought back under a new key shows discarded before its save is answered.
+  const back = model.nodes.filter((n) => n.isNew && n.discardedFrom).map((n) => [n.key, true] as const)
+  const discards = back.length ? { discards: { ...graph.discards, ...Object.fromEntries(back) } } : {}
+  return { ...graph, ...discards, nodes: [...kept, ...nodes], edges: [...keptEdges, ...edges] }
 }
 
 const sameKind = (before: FlowGraphNode | undefined, node: DraftNode) =>
@@ -225,6 +230,7 @@ function lineDocument(lines: readonly FlowGraphCardDocument[]): FlowGraphNodeDoc
 export function remapGraph(graph: FlowGraph, keyMap: Readonly<Record<string, string>>): FlowGraph {
   return {
     ...graph,
+    ...(graph.discards ? { discards: Object.fromEntries(Object.entries(graph.discards).map(([key, on]) => [mapKey(key, keyMap), on])) } : {}),
     // a renamed node names its `tmp_` key, so a card held in a drag stays the same card.
     nodes: graph.nodes.map((node) => (keyMap[node.id] ? { ...node, id: keyMap[node.id], renamedFrom: node.id } : node)),
     edges: graph.edges.map((edge) => ({

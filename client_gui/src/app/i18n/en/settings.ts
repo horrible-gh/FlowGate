@@ -225,7 +225,6 @@ export default {
       node_id: 'Server ID',
       storage_dir: 'Storage folder',
       voice_dir: 'Voice model folder',
-      design_reopen_dir: 'Design reopen folder',
       cli_env_passthrough: 'Environment variables passed to the AI CLI',
       dependency_pin_policy: 'DB driver version check',
       db_log: 'SQL log',

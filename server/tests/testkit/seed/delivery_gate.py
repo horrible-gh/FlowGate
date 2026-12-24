@@ -5,6 +5,7 @@
     delivery_gate.open_worktree(flow)                  # the Flow's branch and worktree
     delivery_gate.gate_flow(flow, user)                # a confirmed revision R (bound root) -> gate
     delivery_gate.job_worker(); delivery_gate.run_job(job_id)   # one Runner claim of a queued job
+    delivery_gate.card_merge_conflict(worktree_flow)   # a card's merge stopped on a conflict, its session open
 
 The builders call the gate's own service functions; they need ``store`` and ``storage_root``.
 """
@@ -151,6 +152,43 @@ def run_job(job_id: str) -> dict:
         raise AssertionError(f"job not claimable: {store.get_job(job_id)}")
     runner.execute(claim)
     return store.get_job(job_id)
+
+
+def card_merge_conflict(worktree_flow: dict, name: str = "shared.txt") -> dict:
+    """A card's result merged into the Flow's worktree that stopped on ``name``, kept as the Flow's open
+    ``graph_attempt_merge`` session. Returns ``{"merge_id", "name", "result"}`` (``result``: the merged commit)."""
+    import contextlib
+
+    from flowgate.delivery.gate.merge import conflict
+    from testkit import git
+
+    root, branch = worktree_flow["path"], worktree_flow["branch"]
+
+    def commit_text(text: str) -> str:
+        (root / name).write_text(text, encoding="utf-8")
+        git.run(["add", "-A"], root)
+        git.run(["commit", "-m", text.strip()], root)
+        return git.run(["rev-parse", "HEAD"], root)
+
+    git.run(["checkout", "-b", "card-result"], root)
+    result = commit_text("card\n")
+    git.run(["checkout", branch], root)
+    commit_text("flow\n")
+    with contextlib.suppress(AssertionError):       # git exits non-zero on the conflict
+        git.run(["merge", "--no-ff", "card-result"], root)
+    session = conflict.open_tr_conflict_session(
+        {"wt_path": root}, kind="graph_attempt_merge", group_id=worktree_flow["group_id"], ledger_row_id=0, doc_id="",
+        doc_code="", target_sha=result, original_sha=None, subject="Merge card result", body="")
+    if session is None:
+        raise AssertionError("the conflict was not kept as a session")
+    return {"merge_id": session["merge_id"], "name": name, "result": result}
+
+
+def merge_session_status(merge_id: int) -> str:
+    """``open``, ``done`` or ``aborted``."""
+    from flowgate.delivery.gate.repository import git_integration
+
+    return git_integration.get_session(merge_id)["status"]
 
 
 def remote_commit(remote, branch: str, name: str, text: str) -> str:

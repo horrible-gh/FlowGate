@@ -296,7 +296,8 @@ def add_questions(
                 db_questions.update_status(doc_id, "pending")
         for record in results:
             precheck.persist(record, doc_id, project, _provenance)
-    if asker_kind == "ai" and pending:
+    if pending:
+        # A person's question is announced as well: every open tab reads its questions again on this event.
         _notify_q_registered(
             audience=notify_audience or container.get("pm_id"), doc_id=doc_id,
             project_id=container.get("project_id"),

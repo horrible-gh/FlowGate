@@ -65,7 +65,7 @@ describe('the settings menu', () => {
     expect(pages(w)).toEqual([
       'me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security',
       'manage:users', 'manage:teams', 'manage:workspace', 'project:project',
-      'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:work', 'system:commands', 'system:env', 'system:agents',
+      'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:tools', 'system:work', 'system:commands', 'system:env', 'system:agents',
     ])
     expect(w.get('[data-page="manage:workspace"]').attributes('data-path')).toBe('/settings/workspaces') // two workspaces: the list
   })
@@ -138,7 +138,7 @@ describe('the settings menu', () => {
   it('an older server keeps the old menu and reads no lists', async () => {
     setCurrentUser({ username: 'admin', email: null, isAdmin: true })
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:work', 'system:commands', 'system:env', 'system:agents'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:card_run', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:tools', 'system:work', 'system:commands', 'system:env', 'system:agents'])
     expect(listReads()).toEqual([])
     resetSettingsAccess()
     setCurrentUser({ username: 'kim', email: null, isAdmin: false })

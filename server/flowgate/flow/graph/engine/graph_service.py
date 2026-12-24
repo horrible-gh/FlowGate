@@ -301,12 +301,15 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         if introduced_wp:
             raise GraphApiError(422, "work_plan_retired", {"node_keys": introduced_wp},
                                 message="New work plan cards are no longer supported. Place work cards through chat.")
+        from flowgate.flow.graph.engine import line_service
+        from flowgate.flow.graph.ports import graph_execution_hooks
+        discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
+        line_service.require_live_ends(flow_id, nodes, edges, (current, latest), discarded)
         run_state_ports.protect_definition(flow_id, nodes, edges, restore_missing=True)
         # card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
         run_state_ports.protect_placement(flow_id, nodes, edges)
         if join_rule:
-            from flowgate.flow.graph.engine import line_service
-            line_service.require_join_rule(flow_id, nodes, edges, (current, latest))
+            line_service.require_join_rule(flow_id, nodes, edges, (current, latest), discarded)
         if live_delete:
             issues, _ = check_draft(flow_id, own, {"nodes": nodes, "edges": edges})
             if issues:
@@ -321,8 +324,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise version_conflict(flow_id, req.draft_version, current)
         definition_store.replace_draft_content(flow_id, nodes, edges)
         # The arrows this save connects get their connection order ("the arrow connected first" of a branch).
-        from flowgate.flow.graph.engine import line_service
-        line_service.record_arrows(flow_id, edges, (current, latest))
+        line_service.record_arrows(flow_id, nodes, edges, (current, latest), discarded, user_id)
         # Card numbers: a new node key (a new or copied card) takes the Flow's next number in the same unit.
         card_numbers.assign(flow_id, [n["node_key"] for n in nodes])
         new_nodes, new_edges = {n["node_key"] for n in nodes}, {e["edge_id"] for e in edges}
@@ -337,6 +339,10 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             for client_key, mode in initial_instruction_modes.items():
                 if client_key in key_map and mode in ("use", "omit"):
                     card_settings.put(flow_id, key_map[client_key], "instruction", mode, user_id)
+        for n in req.nodes:
+            if n.discarded_from is not None:
+                from flowgate.flow.graph.run import discard
+                discard.carry(flow_id, n.discarded_from, key_map[n.client_key], user_id)
         try:
             card_documents = card_document_ports.draft_saved(group, user_id, nodes, removed_nodes, registered,
                                                              ((current or latest) or {}).get("nodes", []),

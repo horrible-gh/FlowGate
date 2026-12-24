@@ -9,6 +9,7 @@ import contextlib as _contextlib
 import contextvars as _contextvars
 
 from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.model import bypass
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
 LOCKED = frozenset({"running", "paused", "stopping"})
@@ -48,28 +49,6 @@ def require_editable(flow_id: str, node_key=None, *, definition=None, candidate=
         raise GraphApiError(409, "graph_node_protected", {**params, "node_key": node_key})
 
 
-def _bypass_conditions(edges: list, gone: set, source: str, target: str) -> list:
-    """The conditions an arrow ``source -> target`` may carry when it only replaces a path of the execution revision
-    that leaves ``source``, runs through at least one deleted card and nothing else, and ends at ``target`` (the first
-    condition on the path, None when it has none). Empty: no such path, so the arrow is not a bypass."""
-    nexts: dict = {}
-    for e in edges:
-        nexts.setdefault(e["source"], []).append(e)
-    found: list = []
-
-    def walk(key: str, condition, depth: int, seen: frozenset) -> None:
-        for e in nexts.get(key, ()):
-            step = condition if condition is not None else e.get("condition")
-            nxt = e["target"]
-            if nxt == target and depth:
-                found.append(step)
-            elif nxt in gone and nxt not in seen:
-                walk(nxt, step, depth + 1, seen | {nxt})
-
-    walk(source, None, 0, frozenset())
-    return found
-
-
 def _bypasses(before: dict, gone: set, kept: set, arrows) -> bool:
     """Every new arrow (``source``, ``target``, ``condition``) joins two kept cards along a path through deleted
     cards of the execution revision (A -> B -> C, B deleted: A -> C) and is not there already."""
@@ -77,7 +56,7 @@ def _bypasses(before: dict, gone: set, kept: set, arrows) -> bool:
     for source, target, condition in arrows:
         if source not in kept or target not in kept or (source, target) in pairs:
             return False
-        if condition not in _bypass_conditions(before["edges"], gone, source, target):
+        if not bypass.stands_in(before["edges"], gone, {"source": source, "target": target, "condition": condition}):
             return False
         pairs.add((source, target))
     return True
@@ -115,6 +94,14 @@ def discard_candidate(flow_id: str, run: dict, node_keys: set, edge_ids: set, ne
     return (bool(gone) and gone <= discard.discarded(flow_id) and node_keys <= keys
             and edge_ids <= {e["edge_id"] for e in before["edges"]}
             and _bypasses(before, gone, node_keys, new_arrows))
+
+
+def _bypass_edge_ids(before: dict, gone: set, edges: list) -> set:
+    """The arrows of ``edges`` new to the execution revision that only bypass its deleted discarded cards (``gone``)."""
+    if not gone:
+        return set()
+    known = {e["edge_id"] for e in before["edges"]}
+    return {e["edge_id"] for e in edges if e["edge_id"] not in known and bypass.stands_in(before["edges"], gone, e)}
 
 
 def _unresolved_gates(flow_id: str, old: dict, rows: list) -> set:
@@ -222,9 +209,13 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
         edges.extend(dict(e) for e in before["edges"]
                      if e["target"] in restored and e["edge_id"] not in existing_edges)
     changed = {k for k in protected if old.get(k) != new.get(k) or k not in new}
-    gone = discarded - set(new)     # A deleted discarded card takes its arrows into started cards with it
+    # A deleted discarded card takes its arrows into started cards with it, and the arrow that joins the card before it
+    # to the started card in its place is no change of that card's input.
+    gone = (discarded & set(old)) - set(new)
+    joined = _bypass_edge_ids(before, gone, edges)
     def incoming(items, key, skip=frozenset()):
-        return {e["edge_id"]: e for e in items if e["target"] == key and e["source"] not in skip}
+        return {e["edge_id"]: e for e in items
+                if e["target"] == key and e["source"] not in skip and e["edge_id"] not in joined}
     changed.update(k for k in protected if incoming(before["edges"], k, gone) != incoming(edges, k))
     if changed:
         raise GraphApiError(409, "graph_node_protected", {"flow_id": flow_id,
@@ -268,7 +259,8 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     Called next to ``protect_definition`` at the same three points: a draft save, a draft confirmation and the run's
     revision adoption. New arrows are found against the execution revision (never the mutable draft), by
     (source card, target card); an arrow whose end moved is new. Arrows already there are never judged, so a Flow that
-    breaks the rule opens and saves as before; a Flow without a run takes cards anywhere.
+    breaks the rule opens and saves as before; a Flow without a run takes cards anywhere. An arrow that only bypasses a
+    deleted discarded card is not judged either.
     """
     actor = actor or current_actor()
     if actor not in ANCHOR_RULE_ACTORS:
@@ -283,13 +275,15 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     # node run keeps its open / review state, but it is left out of the started next cards here.
     from flowgate.flow.graph.run import discard
     started = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in STARTED}
-    started -= discard.discarded(flow_id)
+    discarded = discard.discarded(flow_id)
+    started -= discarded
     # ``ignore``: started cards the caller puts back to pending first (``revision.protect_run_definition``).
     started -= set(ignore)
     if not started:
         return
     old_pairs = {(e["source"], e["target"]) for e in before["edges"]}
     present = {n["node_key"] for n in nodes}
+    joined = _bypass_edge_ids(before, (discarded & {n["node_key"] for n in before["nodes"]}) - present, edges)
     nexts: dict = {}
     for e in list(before["edges"]) + list(edges):
         nexts.setdefault(e["source"], set()).add(e["target"])
@@ -304,7 +298,7 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     blocked: dict = {}
     for e in edges:
         pair = (e["source"], e["target"])
-        if pair in old_pairs or e["source"] not in present or e["target"] in waiting:
+        if pair in old_pairs or e["source"] not in present or e["target"] in waiting or e["edge_id"] in joined:
             continue
         ran = sorted(nexts.get(e["source"], set()) & started)
         if ran:

@@ -200,7 +200,12 @@ export function toVueFlowNodes(
   const marks = options.marks ?? NO_RUN_MARKS
   const locked = marks.lock !== null
   return graph.nodes.map((node) => {
-    const connectable = node.structureEditable === true && !!node.definition && !locked
+    const runNode = marks.nodeRuns.get(node.id)
+    const discarded = (options.discards
+      ? options.discards.get(node.id)
+      : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded) === true
+    // a discarded card takes no new arrow, in or out; the ones it has stay. It only moves, by its sides too.
+    const connectable = node.structureEditable === true && !!node.definition && !locked && !discarded
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
     data.documents = cardDocumentButtons(node, graph.flowId)
@@ -241,7 +246,6 @@ export function toVueFlowNodes(
     if (cardState) {
       data.cardState = cardState
     }
-    const runNode = marks.nodeRuns.get(node.id)
     const integration = (runNode && 'integrationStatus' in runNode ? runNode.integrationStatus : node.nodeRun?.integrationStatus) ?? null
     if (integration && SHOWN_INTEGRATIONS.includes(integration)) data.integration = integration
     const integrationReason = (runNode && 'integrationReason' in runNode ? runNode.integrationReason : node.nodeRun?.integrationReason) ?? null
@@ -259,10 +263,7 @@ export function toVueFlowNodes(
       : runNode && typeof runNode.hold === 'boolean' ? runNode.hold : node.nodeRun?.hold
     if (hold === true) data.hold = true
     // a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
-    const discarded = options.discards
-      ? options.discards.get(node.id)
-      : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded
-    if (discarded === true) {
+    if (discarded) {
       data.discarded = true
       delete data.hold
     }

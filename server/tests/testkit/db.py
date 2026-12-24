@@ -84,6 +84,16 @@ def install(kind: str, **address) -> list[str]:
     return [step.revision for step in applied]
 
 
+def take_over(kind: str, **address) -> None:
+    """What the first start with revisions does to a complete database of the previous method: record the baseline as
+    its version, then run every later revision. ``address`` is as for :func:`install`."""
+    from db_migration.legacy import examine, hand_over
+    from db_migration.target import Target
+
+    hand_over(examine(Target(kind, **address)).judgement)
+    install(kind, **address)
+
+
 class _Transaction:
     """Transaction handle with the surface ``FlowGateStore`` uses (execute / fetchone / fetchall)."""
 
@@ -276,6 +286,10 @@ class ServerDatabase:
     def install(self, database: str) -> list[str]:
         """:func:`install` on one scratch database."""
         return install(self.kind, **{**self.target, "database": database})
+
+    def take_over(self, database: str) -> None:
+        """:func:`take_over` on one scratch database."""
+        take_over(self.kind, **{**self.target, "database": database})
 
     # session and test life cycle ---------------------------------------------
     def prepare(self) -> None:

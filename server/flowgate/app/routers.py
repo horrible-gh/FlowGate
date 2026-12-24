@@ -74,12 +74,12 @@ from flowgate.interaction.chat.runtime.evidence_delete_routes import router as _
 from flowgate.account.settings.ui.routes import router as _ui_settings_router
 # the signed-in account's chat quick messages (/me/quick-messages), shared by every project.
 from flowgate.account.settings.quick_messages.routes import router as _quick_messages_router
+from flowgate.workspace.tools.routes import router as _tools_router
 from flowgate.workspace.voice.routes import router as _voice_router
 from flowgate.workspace.voice.stream_routes import router as _voice_stream_router
 # the Designer terminal: admin-only shell on the server PC.
 from flowgate.workspace.terminal.routes import router as _terminal_router
 from flowgate.workspace.conversation.media.audio_routes import router as _message_audio_router
-from flowgate.ai.source.snapshot.routes import router as _snapshot_router
 from flowgate.delivery.report.self_check.routes import router as _self_check_router
 from flowgate.delivery.report.self_check.card_routes import router as _self_check_card_router
 from flowgate.delivery.report.self_check.routes import draft_router as _self_check_draft_router
@@ -157,13 +157,13 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_chat_command_router, prefix=f"{CONTEXT}/api/v1", tags=["ChatCommands"])
     app.include_router(_ui_settings_router, prefix=f"{CONTEXT}/api/v1", tags=["UiSettings"])
     app.include_router(_quick_messages_router, prefix=f"{CONTEXT}/api/v1", tags=["QuickMessages"])
+    app.include_router(_tools_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_voice_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_voice_stream_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_terminal_router, prefix=f"{CONTEXT}", tags=["Terminal"])
     app.include_router(_message_audio_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_attachment_request_router, prefix=f"{CONTEXT}/api/v1", tags=["AttachmentRequests"])
     app.include_router(_evidence_delete_request_router, prefix=f"{CONTEXT}/api/v1", tags=["EvidenceDeleteRequests"])
-    app.include_router(_snapshot_router, prefix=f"{CONTEXT}", tags=["Snapshots"])
     app.include_router(_agent_router, prefix=f"{CONTEXT}/api/v1", tags=["Agents"])
     app.include_router(_agent_job_router, prefix=f"{CONTEXT}/api/v1", tags=["AgentJobs"])
     app.include_router(_graph_canvas_router, prefix=f"{CONTEXT}", tags=["GraphCanvas"])

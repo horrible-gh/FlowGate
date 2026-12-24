@@ -205,6 +205,7 @@ export interface SessionReadsMembers {
   currentPoll: (chatId: string, gen: number) => LivePoll | null
   flushDeferredRefresh: () => void
   recover: (parts?: ChatRefresh) => Promise<void>
+  rereadActivities: () => Promise<void>
   restoreRuns: (chatId: string, gen: number) => Promise<void>
 }
 

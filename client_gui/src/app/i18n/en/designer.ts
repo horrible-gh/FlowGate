@@ -110,6 +110,7 @@ export default {
         done_node: 'done card',
         run_not_idle: 'only while the run is idle',
         busy: 'another request is being answered',
+        links_first: 'Tidy the arrows around it first',
       },
       hold_failed: 'Could not change the Hold',
       // a multi-card command that left cards out.
@@ -118,6 +119,7 @@ export default {
         apply: 'Applied {done} · Skipped {skipped}',
         hold: 'Hold {done} · Skipped {skipped}',
         discard: 'Discarded {done} · Skipped {skipped}',
+        links_first: 'Tidy the arrows around it first',
       },
       multi_settings: {
         title: 'Edit shared settings',
