@@ -16,10 +16,16 @@ import secrets
 from datetime import datetime, timezone
 from typing import Mapping, Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.graph.store.layout_store import utc_now_ms
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 _log = logging.getLogger(__name__)
+_u = tables.graph_layout_undo.c
+_m = tables.chat_card_layout_marks.c
+_w = tables.user_canvas_width.c
 UNDO_PREFIX = "lu_"
 
 
@@ -29,19 +35,17 @@ UNDO_PREFIX = "lu_"
 def save_undo(flow_id: str, user_id: Optional[str], before: Mapping[str, tuple[float, float]]) -> str:
     """A new undo id holding ``before`` (``{node_key: (x, y)}`` the tidied cards had)."""
     undo_id = UNDO_PREFIX + secrets.token_hex(8)
-    get_store()._execute(
-        "INSERT INTO graph_layout_undo (undo_id, group_id, user_id, positions, created_at, used_at) "
-        "VALUES (?, ?, ?, ?, ?, NULL)",
-        [undo_id, flow_id, user_id,
-         json.dumps({k: [float(x), float(y)] for k, (x, y) in before.items()}, sort_keys=True), utc_now_ms()],
-    )
+    get_store()._execute(sa.insert(tables.graph_layout_undo).values(
+        undo_id=undo_id, group_id=flow_id, user_id=user_id,
+        positions=json.dumps({k: [float(x), float(y)] for k, (x, y) in before.items()}, sort_keys=True),
+        created_at=utc_now_ms(), used_at=None))
     return undo_id
 
 
 def undo_row(flow_id: str, undo_id: str) -> Optional[dict]:
     """``{positions: {node_key: (x, y)}, used: bool}`` of this Flow's undo id; None: unknown here."""
     row = get_store()._fetch_one(
-        "SELECT positions, used_at FROM graph_layout_undo WHERE undo_id = ? AND group_id = ?", [undo_id, flow_id])
+        sa.select(_u.positions, _u.used_at).where(_u.undo_id == undo_id, _u.group_id == flow_id))
     if not row:
         return None
     try:
@@ -52,7 +56,7 @@ def undo_row(flow_id: str, undo_id: str) -> Optional[dict]:
 
 
 def mark_undo_used(undo_id: str) -> None:
-    get_store()._execute("UPDATE graph_layout_undo SET used_at = ? WHERE undo_id = ?", [utc_now_ms(), undo_id])
+    get_store()._execute(sa.update(tables.graph_layout_undo).where(_u.undo_id == undo_id).values(used_at=utc_now_ms()))
 
 
 # ── placed cards and the auto mode's learning ──────────────────────────────
@@ -92,8 +96,8 @@ def learn_moves(flow_id: str, user_id: Optional[str], moved: Mapping[str, tuple[
         return 0
     keys = sorted(moved)
     marks = get_store()._fetch_all(
-        "SELECT node_key, anchor_key, x, y, placed_at FROM chat_card_layout_marks WHERE group_id = ? AND user_id = ? "
-        "AND node_key IN (" + ", ".join("?" for _ in keys) + ")", [flow_id, user_id, *keys]) or []
+        sa.select(_m.node_key, _m.anchor_key, _m.x, _m.y, _m.placed_at)
+        .where(_m.group_id == flow_id, _m.user_id == user_id, _m.node_key.in_(keys))) or []
     now = datetime.now(timezone.utc)
     recorded = 0
     for mark in marks:
@@ -107,9 +111,9 @@ def learn_moves(flow_id: str, user_id: Optional[str], moved: Mapping[str, tuple[
         if sample is None:
             continue
         get_store()._execute(
-            "UPDATE chat_card_layout_marks SET sample_direction = ?, sample_gap = ?, moved_at = ? "
-            "WHERE group_id = ? AND node_key = ?",
-            [sample[0], float(sample[1]), utc_now_ms(), flow_id, mark["node_key"]])
+            sa.update(tables.chat_card_layout_marks)
+            .where(_m.group_id == flow_id, _m.node_key == mark["node_key"])
+            .values(sample_direction=sample[0], sample_gap=float(sample[1]), moved_at=utc_now_ms()))
         recorded += 1
     return recorded
 
@@ -120,9 +124,9 @@ def samples(user_id: Optional[str]) -> list[tuple[str, float]]:
         return []
     from flowgate.flow.graph.model import card_tidy
     rows = get_store()._fetch_all(
-        "SELECT sample_direction, sample_gap FROM chat_card_layout_marks WHERE user_id = ? "
-        "AND sample_direction IS NOT NULL ORDER BY moved_at DESC LIMIT " + str(int(card_tidy.LEARN_RECENT)),
-        [user_id]) or []
+        sa.select(_m.sample_direction, _m.sample_gap)
+        .where(_m.user_id == user_id, _m.sample_direction.is_not(None))
+        .order_by(_m.moved_at.desc()).limit(int(card_tidy.LEARN_RECENT))) or []
     return [(r["sample_direction"], float(r["sample_gap"] or 0)) for r in rows]
 
 
@@ -142,7 +146,7 @@ def save_width(user_id: Optional[str], width: float) -> None:
 def width(user_id: Optional[str]) -> Optional[float]:
     if not user_id:
         return None
-    row = get_store()._fetch_one("SELECT width FROM user_canvas_width WHERE user_id = ?", [user_id])
+    row = get_store()._fetch_one(sa.select(_w.width).where(_w.user_id == user_id))
     return float(row["width"]) if row and row.get("width") else None
 
 
