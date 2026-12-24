@@ -25,8 +25,6 @@ from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.project.templates import provision as template_provision
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.workspace.document.repository import documents as db_docs
-from flowgate.flow.workflow.repository import workflow_events as db_events
-from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.document.repository import document_revisions as db_revisions
@@ -48,10 +46,8 @@ from flowgate.account.identity.rbac.decorators import _has_permission, require_p
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.source.tools import registry as tool_registry
 from flowgate.delivery.report.commit import commit as tr_commit_service
 from flowgate.delivery.report.commit import scope as tr_scope_service
-from flowgate.ai.invoke import worker_step_type_hooks
 from flowgate.infra.storage.paths import (
     get_storage_root,
     group_path,
@@ -108,9 +104,16 @@ from flowgate.workspace.document.inbox.routes_checks import (  # noqa: F401 - re
     _attach_rejection_response, _build_change_summary, _check_context_binding, _conversation_full_body_edit_fail,
     _DESIGN_TEMPLATE_SUBMISSION_COPY, _design_template_submission_error, _disposed_group_fail, _permission_denied,
     _prior_tr_declared, _record_change_summary, _resolve_origin_provider_name, _SERVER_ASSEMBLED_NEW_COPY,
-    _submitted_rejection_id, _submitted_review_id, _TR_SCOPE_FALLBACK_COPY, _TR_SCOPE_FILE_MANIFEST_MAX,
-    _tr_scope_meta, _TR_SCOPE_META_MAX_PATHS, _WORKFLOW_HEAD_MISMATCH_COPY, register_binding,
+    _spec_ts_submission_failure, _submitted_rejection_id, _submitted_review_id, _TR_SCOPE_FALLBACK_COPY,
+    _TR_SCOPE_FILE_MANIFEST_MAX, _tr_scope_meta, _TR_SCOPE_META_MAX_PATHS, _WORKFLOW_HEAD_MISMATCH_COPY,
+    register_binding,
 )
+from flowgate.workspace.document.inbox.routes_new_checks import (  # noqa: F401 - re-exported
+    check_content, check_document, check_request, check_type, db_events, db_wfseq, dry_run_report, NewSubmission,
+    tool_registry, worker_step_type_hooks,
+)
+from flowgate.workspace.document.inbox.routes_new_finish import build_response, publish_events
+from flowgate.workspace.document.inbox.routes_new_store import register, store_file
 from flowgate.workspace.document.inbox.routes_handlers import (  # noqa: F401 - re-exported
     _handle_edit, _handle_failure_origin_review, _handle_spec_test_results, _handle_test_run,
     _park_chain_on_test_gate,
@@ -662,461 +665,30 @@ def _continuation_self_chain(
     return envelope
 
 
-def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = None, *,
-                                card_scenario: bool = False) -> Optional[JSONResponse]:
-    """400 for a TS body with no case a run can take, else None.
-
-    A specification TS (test_contract_version: 2) must validate. A TS without the marker (legacy
-    executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
-    pass here as "legacy" and leave a scenario of zero cases. The refusal names each problem (case and field)
-    and the TS authoring help, so the writer can fix it and send it again.
-
-    ``existing``: the body an edit replaces (None: a new document, or not read). The TS help keeps the legacy
-    grammar "only when revising an existing legacy executable TS"; a description or an empty body has no marker either,
-    so a writer took it for a legacy TS and wrote legacy cases a card's approval and test run never take. A legacy
-    body now replaces only a legacy body that holds cases; anything else is written as a specification.
-
-    ``card_scenario``: the document is a TEST card's scenario line. The card's approval and its test run take a
-    specification only, so a legacy body is refused there whatever it replaces -- a legacy scenario with cases was
-    saved again as legacy, passed its review and was then refused by the approval on every run."""
-    from flowgate.delivery.verify.runs import spec as test_spec_service
-
-    text = raw or ""
-    legacy_text = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
-    if legacy_text and (card_scenario or (existing is not None and not (
-            test_spec_service.detect_contract_version(existing) == test_spec_service.CONTRACT_LEGACY
-            and test_spec_service.has_cases(existing)))):
-        return _fail(
-            400,
-            ("A test card's scenario is saved as a specification only" if card_scenario else
-             "TS is not a legacy executable TS") + ", so it cannot be written in the legacy grammar: write it as a "
-            f"specification ({test_spec_service.CONTRACT_KEY}: {test_spec_service.CONTRACT_SPEC} in the frontmatter, "
-            f"a '## {test_spec_service.SPEC_SECTION_NAMES[0]}' section and one or more '### TC-001: <title>' cases).",
-            help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
-            error={
-                "code": "invalid_spec",
-                "details": {"reason": "invalid_spec", "errors": [
-                    {"code": "legacy_not_revisable",
-                     "message": ("A test card's scenario is a specification (test_contract_version: 2), never a "
-                                 "legacy executable TS." if card_scenario else
-                                 "Only a legacy executable TS with test cases is revised in the legacy grammar.")}]},
-            },
-        )
-    errors = test_spec_service.case_errors(text)
-    if not errors:
-        return None
-    legacy = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
-    head = ("TS has no test case" if legacy
-            else "Specification TS (test_contract_version: 2) is invalid")
-    return _fail(
-        400,
-        head + ": " + "; ".join(err["message"] for err in errors[:10]),
-        help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
-        error={
-            "code": "invalid_spec",
-            "details": {"reason": "invalid_spec", "errors": errors[:50]},
-        },
-    )
-
-
 def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
     """Processing flow for action: new."""
-
-    # ── Step 1: Field validation ────────────────────────────────────────────────────
-    project = body.get("project")
-    module = body.get("module")
-    group_raw = body.get("group_name") or body.get("group")
-    prev_doc_raw = body.get("prev_doc_id") or body.get("target_id")
-    doc_type = body.get("doc_type")
-
-    required_pairs = {
-        "project": project,
-        "module": module,
-        "group_name": group_raw,
-        "prev_doc_id": prev_doc_raw,
-        "doc_type": doc_type,
-    }
-    for field, value in required_pairs.items():
-        if not value:
-            return _fail(400, f"Required field missing: {field}")
-
-    has_path = body.get("doc_path") is not None
-    has_content = body.get("content") is not None
-    if has_path == has_content:
-        return _fail(400, "Exactly one of doc_path or content must be provided")
-
-    project = str(project)
-    module = str(module)
-    doc_type = str(doc_type)
-    if doc_type.upper() == WORK_PLAN_TYPE:
-        return _fail(410, "Work plan (WP) documents are retired and can no longer be created.",
-                     error={"code": "work_plan_retired"})
-    try:
-        group_name = _normalize_group_name(project, module, str(group_raw))
-        prev_doc_id = _normalize_doc_id(group_name, str(prev_doc_raw))
-    except ValueError as exc:
-        return _fail(422, str(exc))
-    doc_path: Optional[str] = body.get("doc_path")
-    content: Optional[str] = body.get("content")
-    related_doc_ids = body.get("related_doc_ids")
-    title_override: Optional[str] = body.get("title")
-    # Only TR uses this draft. Keep the raw text for validation before
-    # normalization can hide line breaks or non-ASCII whitespace.
-    commit_message_raw = ""
-    commit_message_draft: Optional[str] = None
-    if doc_type.upper() == "TR":
-        commit_message_raw = str(body.get("commit_message") or "")
-        commit_message_draft = re.sub(r"\s+", " ", commit_message_raw).strip() or None
-
-    # NOTE: the Q document path is retired. Q is an inactive doc type
-    # (migration 040) so _is_valid_doc_type blocks new Q docs at Step 5; AI queries are now
-    # registered as document-bound data (POST /q/{doc_id}/questions), not Q documents.
-
-    # ── Step 2: Authentication ─────────────────────────────────────────────────────────
-    try:
-        token_rec = token_service.verify(raw_token)
-    except HTTPException as exc:
-        return _fail(exc.status_code, exc.detail)
-
-    # ── Step 3: Context binding (action, project, group, doc — in that order) ──
-    # `group` is the already-normalized group_name, and the predecessor must belong to it:
-    # a prev_doc_id from another group is a group fault, not a numbering surprise later.
-    binding_failure = _check_context_binding(
-        action_handler="new", project=project, doc=prev_doc_id,
-        token_rec=token_rec, group=group_name, prev_doc_id=prev_doc_id,
-    )
-    if binding_failure is not None:
-        return binding_failure
-
-    if doc_type.upper() == "TS":
-        # a test card whose scenario lives in the scenario tables writes no TS document: its cases go through the API
-        from flowgate.shared import ai_run_ports  # the card owns the cycle
-        _api_only = ai_run_ports.new_scenario_refusal(token_rec)
-        if _api_only is not None:
-            _message = ("This test card's scenario is managed through the scenario API: "
-                        f"{_api_only.get('scenario') or _api_only['card_scenario']}")
-            if _api_only.get("migration"):
-                # the card's scenario line holds a TS of the document era: securing refuses it until it is migrated
-                _message += ". " + _api_only["migration"]["message"]
-            return _fail(409, _message, error={"code": ai_run_ports.SCENARIO_API_ONLY, "details": _api_only})
-
-    # old mapped new tokens must be reissued, never silently converted to edits.
-    from flowgate.flow.graph.engine.run import result_slot_binding
-    from flowgate.flow.card.document_edit.errors import GraphApiError
-    from flowgate.flow.card.document_edit.agent import errors as agent_errors
-    try:
-        result_slot_binding.reject_legacy_new(token_rec)
-    except GraphApiError as exc:
-        return agent_errors.response(exc)
-
-    actor_user_id: str = token_rec["issued_to"]
-
-    # ── Step 4: Permission check ────────────────────────────────────────────────────
-    required_perm = _permission_for_new(doc_type)
-    if not has_permission(actor_user_id, project, required_perm):
-        return _permission_denied("Insufficient permissions for this operation")
-
-    # ── Step 5: Referential integrity + body validation ──────────────────────────────────────
-    if not _is_valid_doc_type(doc_type, project):
-        return _fail(400, f"Invalid doc_type: {doc_type}")
-
-    if db_docs.get_by_id(prev_doc_id) is None:
-        return _fail(422, f"Referenced document {prev_doc_id} does not exist")
-
-    group = _resolve_group(project, group_name)
-    if group is None:
-        return _fail(422, f"Group not found: {group_name}")
-
-    # Disposed-group guard: no new documents in a discarded group.
-    disposed = _disposed_group_fail(group["group_id"], "Creation")
-    if disposed is not None:
-        return disposed
-
-    # From here on the module is the group row's module, not the
-    # request's value — numbering, the storage path and documents.module must never split one
-    # Flow across two module keys (a stale module from before a Group rename included).
-    from flowgate.workspace.project.repository import module_identifiers
-    module = module_identifiers.canonical_group_module(project, group, module) or module
-
-    if doc_path is not None:
-        scratch_dir = token_rec.get("scratch_dir") or _token_scratch_dir(
-            token_rec["project"], token_rec["token_id"]
-        )
-        if not validate_doc_path(doc_path, scratch_dir):
-            return _fail(422, f"doc_path is not accessible: {doc_path}")
-        if not os.path.isfile(doc_path):
-            return _fail(422, f"doc_path file does not exist: {doc_path}")
-
-    # ── Step 5.5: Header normalization + frontmatter identity guards ─────────────
-    # task 2.1/2.2: normalize the raw submission exactly once, right after
-    # it is read, and use ONLY this normalized string from here through storage —
-    # the identity/dup-body/TR-scope/title-extraction checks below, and the save
-    # itself, must never diverge from what change_summary later reports.
-    body_for_guards: Optional[str] = None
-    normalizations: list[dict] = []
-    _raw_submission_text: Optional[str] = None
-    try:
-        _raw_submission_text = _submission_text(doc_path, content)
-    except OSError as exc:
-        return _fail(422, f"doc_path file could not be read: {exc}")
-    # the body file may end with this token's encoding probe. It
-    # is split off here, once, so every guard below and the stored document see the
-    # body without it; _raw_submission_text (the file as sent) stays the fingerprint
-    # basis, and a broken probe is refused at Step 5.9.
-    _probed_submission_text, _probe_status, _probe_received = _document_probe(
-        token_rec, _raw_submission_text
-    )
-    if _probed_submission_text is not None:
-        body_for_guards, normalizations = _normalize_submission_body(
-            _probed_submission_text, where="new"
-        )
-    _new_locale_for_guard = template_provision.normalize_locale(
-        token_rec.get("continuation_locale") or request.headers.get("x-locale") or "ko"
-    )
-    try:
-        frontmatter_fail = _frontmatter_submission_guard(
-            body_for_guards,
-            expected_project=project,
-            expected_module=module,
-            expected_group_id=group["group_id"],
-            expected_doc_type=doc_type,
-            expected_target_id=prev_doc_id,
-            locale=_new_locale_for_guard,
-        )
-    except Exception as exc:  # noqa: BLE001 — reported, then rejected; never ignored
-        return _frontmatter_guard_internal_error("new", exc)
-    if frontmatter_fail is not None:
-        return frontmatter_fail
-
-    # Design documents must follow the active template now served by the help item.
-    # This is a Step 5 validation, so dry-run and real submission make the same
-    # decision before numbering, storage, token consumption, or any other side effect.
-    design_error = _design_template_submission_error(
-        project=project,
-        doc_type=doc_type.upper(),
-        locale=token_rec.get("continuation_locale") or request.headers.get("x-locale") or "ko",
-        content=body_for_guards or "",
-    )
-    if design_error is not None:
-        return design_error
-
-    # a specification TS (test_contract_version: 2) is validated at submission,
-    # before dry-run and numbering — a malformed spec never gets a
-    # document number. A TS without the marker is a legacy executable TS and is untouched.
-    if doc_type.upper() == "TS":
-        spec_failure = _spec_ts_submission_failure(
-            body_for_guards if body_for_guards is not None else _submission_text(doc_path, content)
-        )
-        if spec_failure is not None:
-            return spec_failure
-
-    tr2_body = None
-    if doc_type.upper() == "TR2":
-        try:
-            tr2_body = tr2_service.validate(
-                tr2_service.parse(body_for_guards or ""), doc={})
-            tr2_service.verify_pending_pair(
-                project, group["group_id"], tr2_body["source_t2_doc_id"])
-            tr2_root = tr2_service.resolve_source_root(project, group["group_id"])
-            tr2_service.target_fingerprint(
-                tr2_service.canonicalize(tr2_body)["edit_spec"], tr2_root)
-        except tr2_service.Tr2ValidationError as exc:
-            payload = error_payload(exc.code, details=exc.details)
-            payload["help_url"] = "/flowgate/api/v1/help/items/authoring_guide/TR2"
-            return JSONResponse(status_code=TR2_ERRORS[exc.code].http_status, content=payload)
-
-    # Refuse a substantial body that is byte-identical to an existing document in a
-    # *different* group — the submission-layer contamination signature (correct title,
-    # stale/reused body). Runs in Step 5 so a validation *failure* (the 409 below) is
-    # returned before the dry-run short-circuit, exactly like the other Step 5 checks
-    # (failures never reach the dry-run path). fingerprint is reused at Step 7
-    # to persist the body's hash into meta, making the guard effective going forward.
-    # Fail-open on any read/lookup error — the guard must never 500 a real submission.
-    fingerprints: dict = {}
-    try:
-        body_for_fp = body_for_guards if body_for_guards is not None else _submission_text(doc_path, content)
-        fingerprints = _content_fingerprints(body_for_fp)
-        twin = _find_body_twin(fingerprints, exclude_group_id=group["group_id"])
-        if twin is not None:
-            return _fail(
-                409,
-                "Duplicate body: this content matches "
-                f"{twin['doc_id']} in another group. The submitted body looks like "
-                "stale/reused content (correct title, wrong body). Re-send with this "
-                "document's own content.",
-            )
-    except Exception:  # noqa: BLE001 — guard is defense-in-depth; never 500 a real submission
-        fingerprints = {}  # unreadable doc_path / lookup error → skip; Step 6 still proceeds
-
-    # TR validation precedes dry-run and all registration side effects.
-    # Conventional-commit syntax is guidance, not a submission restriction.
-    if doc_type.upper() == "TR":
-        from flowgate.delivery.report.commit import commit_message as tr_commit_message
-        try:
-            commit_message_draft = tr_commit_message.validate(commit_message_raw)
-        except ValueError:
-            return _fail(422, tr_commit_message.ERROR_MESSAGE,
-                error={"code": tr_commit_message.ERROR_CODE, "details": tr_commit_message.ERROR_DETAILS})
-
-    # ── Step 5.7: TR scope validation ─────────────────────────────
-    # TR-only. Cross-checks the body's Changed Files reported-list
-    # against the changes the server actually observed in this group's worktree, so
-    # work done outside the assigned scope is caught at submission time.
-    #
-    # Placement matters. It runs after the whole body has been read (the same material
-    # as the Step 5.5 guards), and *before* the dry-run branch. Being before it means
-    # dry-run and real registration get the same verdict, and the worker can preview
-    # with dry_run before the real submission. A rejection happens before
-    # numbering/storage/DB, so neither the document number nor the token is consumed.
-    #
-    # If validation itself fails (an unexpected exception), let the submission through
-    # — a violation-detection feature dropping a normal submission with a 500 is worse
-    # than the original incident it guards against.
-    tr_scope_result: Optional[dict] = None
-    worktree_untracked: Optional[dict] = None
-    # Share the normalized locale through encoding validation. Priority: the token's
-    # continuation_locale (unmanned worker) > the request's x-locale header > ko.
-    _locale = template_provision.normalize_locale(
-        token_rec.get("continuation_locale") or request.headers.get("x-locale")
-    )
-    if doc_type.upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
-        try:
-            scope_body = body_for_guards
-            if scope_body is None:
-                scope_body = _submission_text(doc_path, content)
-            # a Graph attempt token is measured on its attempt tree (TRV-006 if
-            # unresolvable — never the group worktree); a v0.1 token keeps the group.
-            tr_scope_result = tr_scope_service.evaluate(
-                project_id=project, group_id=group["group_id"], body=scope_body or "",
-                locale=_locale,
-                prior_declared=_prior_tr_declared(group["group_id"]),
-                attempt_scope=tr_scope_service.resolve_attempt_scope(
-                    token_rec, project, group["group_id"]),
-            )
-        except Exception:  # noqa: BLE001 — a validation failure must not block TR intake
-            tr_scope_result = None
-        # A project not subject to validation (git integration off) is an absence, not
-        # a verdict. Carrying that into document meta and the dry-run response would
-        # stamp a "not validated" card onto every TR of every integration-less project
-        # — leave no indicator that nobody can ever clear.
-        if tr_scope_result and tr_scope_result.get("verdict") == tr_scope_service.VERDICT_SKIPPED:
-            tr_scope_result = None
-        if tr_scope_result and tr_scope_result.get("verdict") == tr_scope_service.VERDICT_REJECT:
-            # A rejected submission has no TR document ID (the number was never
-            # reserved). Record it as a group-timeline event for later lookup — see
-            # the tr_scope_service module docstring.
-            try:
-                db_events.create({
-                    "event_type": "action_taken",
-                    "project_id": project,
-                    "group_id": group["group_id"],
-                    "document_id": None,
-                    "actor_user_id": actor_user_id,
-                    "from_state": None,
-                    "to_state": None,
-                    "metadata": json.dumps({
-                        "action_code": "tr_scope_rejected",
-                        "prev_doc_id": prev_doc_id,
-                        "token_id": token_rec.get("token_id"),
-                        "dry_run": bool(_truthy(body.get("dry_run"))),
-                        "stage": tr_scope_result.get("stage"),
-                        "scope_source": tr_scope_result.get("scope_source"),
-                        "attempt_id": tr_scope_result.get("attempt_id"),
-                        "input_commit": tr_scope_result.get("input_commit"),
-                        "codes": tr_scope_result.get("codes"),
-                        "branch": tr_scope_result.get("branch"),
-                        "out_of_scope": tr_scope_result.get("out_of_scope"),
-                        "unconfirmed": tr_scope_result.get("unconfirmed"),
-                        "unreported": tr_scope_result.get("unreported"),
-                    }, ensure_ascii=False),
-                })
-            except Exception:  # noqa: BLE001 — a logging failure must not swallow the rejection itself
-                pass
-            return _fail(
-                422,
-                tr_scope_result.get("notice") or _TR_SCOPE_FALLBACK_COPY[_locale],
-            )
-
-        worktree_untracked = git_service.worktree_untracked_summary(
-            project, group["group_id"]
-        )
-
-    # ── Step 5.75: Server-assembled type guard ─────────
-    # A TSR is built by test_run_service.assemble_tsr() out of a finished run and is
-    # registered through document_service directly — it never arrives here. So an
-    # action:new submission naming one is, by construction, somebody writing it by hand.
-    # Step 5.8 below cannot catch it: it only compares head type against submitted type,
-    # and in the reported case both were TSR, so the manual document sailed through and
-    # took the slot the run was going to fill. Placed before Step 5.8 and
-    # before every side effect (numbering, storage, the document row), so a refusal —
-    # dry-run or real — leaves the group exactly as it was.
-    if is_server_assembled_type(doc_type):
-        return _fail(
-            409,
-            _SERVER_ASSEMBLED_NEW_COPY[_locale].format(doc_type=doc_type.upper()),
-        )
-
-    # ── Step 5.8: Workflow-head type guard ────────────────────
-    # Compare before the shared dry-run branch and before numbering/storage so a
-    # mismatched preview and real submission fail identically without an orphan doc.
-    # Standalone auto-complete types (M/CH) intentionally bypass this workflow-slot
-    # constraint, matching their existing Step 7.5 behavior.
-    # Work plans (WP) are also excluded from this check. A workflow head is a value
-    # that pins down "the step document that comes next," which fits a step document,
-    # but a work plan is advisory — it can be used at any point in the group and a
-    # group can hold several of them (decision 5). Tying it to the head type
-    # would make the AI-generation path the design chose 409 every time
-    # the group is in progress.
-    workflow_head: Optional[dict] = None
-    if doc_type.upper() not in HEAD_TYPE_GUARD_EXEMPT_TYPES:
-        try:
-            workflow_head = db_wfseq.get_pending_head_by_group(group["group_id"], project)
-        except Exception:
-            # Step 7.5 is best-effort too; stores without workflow support retain the
-            # legacy non-workflow creation path rather than failing unrelated submissions.
-            workflow_head = None
-        if workflow_head is not None:
-            expected_head_type = str(workflow_head.get("type") or "").upper()
-            submitted_type = doc_type.upper()
-            if expected_head_type and expected_head_type != submitted_type:
-                return _fail(
-                    409,
-                    _WORKFLOW_HEAD_MISMATCH_COPY[_locale].format(
-                        expected_head_type=expected_head_type,
-                        submitted_type=submitted_type,
-                    ),
-                )
-    # a Graph node's token (mapped to a node open in its Flow's active run) writes the
-    # type the server recorded for it (``worker_step_type_hooks.token_step_type``: the node's card, else the
-    # node's own type, as the result binder binds it). A Graph Flow has no v0.1 sequence, so the head check
-    # above never sees it; another type is refused the same way, before numbering / storage and for a
-    # dry-run too. Only M / CH pass; a WP is not exempt here — a WP card's token writes its WP.
-    # A local import as Step 7.5's below: this handler binds AUTO_COMPLETE_TYPES as a local name.
-    from flowgate.workspace.document.core.constants import AUTO_COMPLETE_TYPES
-    node_token_type: Optional[str] = None
-    if doc_type.upper() not in AUTO_COMPLETE_TYPES:
-        try:
-            node_token_type = str(worker_step_type_hooks.token_step_type(token_rec) or "").upper() or None
-        except Exception:
-            # Same as the head lookup above: a failed lookup keeps the submission's legacy path.
-            node_token_type = None
-        if node_token_type is not None and node_token_type != doc_type.upper():
-            return _fail(
-                409,
-                _WORKFLOW_HEAD_MISMATCH_COPY[_locale].format(
-                    expected_head_type=node_token_type,
-                    submitted_type=doc_type.upper(),
-                ),
-            )
+    new = NewSubmission()
+    refusal = check_request(new, raw_token, body)
+    if refusal is not None:
+        return refusal
+    refusal = check_document(new, request)
+    if refusal is not None:
+        return refusal
+    refusal = check_content(new, request, body)
+    if refusal is not None:
+        return refusal
+    refusal = check_type(new)
+    if refusal is not None:
+        return refusal
 
     # ── Step 5.9: block real registration of corrupted text + body-fingerprint match ──
     # Before the side effect (document-number reservation), and before the dry-run
     # branch, so a rejection leaves no trace.
-    _encoding_fields: dict[str, Optional[str]] = {"body": _probed_submission_text}
-    if title_override:
-        _encoding_fields["title"] = title_override
-    elif body_for_guards:
-        _title_line = _extract_title_from_content(body_for_guards)
+    _encoding_fields: dict[str, Optional[str]] = {"body": new.probed_submission_text}
+    if new.title_override:
+        _encoding_fields["title"] = new.title_override
+    elif new.body_for_guards:
+        _title_line = _extract_title_from_content(new.body_for_guards)
         if _title_line:
             _encoding_fields["title_line"] = _title_line
     for _qi, _q in enumerate(body.get("questions") or []):
@@ -1131,448 +703,64 @@ def _handle_new(request: Request, raw_token: str, body: dict) -> JSONResponse:
         body_sha256=body.get("body_sha256"),
         body_chars=body.get("body_chars"),
         force_encoding_reason=body.get("force_encoding_reason"),
-        locale=_locale,
-        probe_status=_probe_status,
-        probe_received=_probe_received,
-        fingerprint_texts=[_raw_submission_text or "", _probed_submission_text or ""],
+        locale=new.locale,
+        probe_status=new.probe_status,
+        probe_received=new.probe_received,
+        fingerprint_texts=[new.raw_submission_text or "", new.probed_submission_text or ""],
     )
     if _encoding_fail is not None:
         return _encoding_fail
 
     # ── Dry-run short-circuit ──
     # All validation has passed; bail out before the first side effect (reserve_document).
-    # new is not numbered yet, so doc_id is null and only group_name is echoed.
-    # content_size is NOT a check here: _handle_new has no body-size validation.
-    new_checks = ["auth", "context_binding", "permission", "doc_type", "referential_integrity"]
-    if workflow_head is not None:
-        new_checks.append("workflow_head")
-    if node_token_type is not None:
-        new_checks.append("node_token_type")
-    if doc_path is not None:
-        new_checks.append("doc_path")
-    if body_for_guards is not None:
-        new_checks.append("frontmatter_identity")
-    if fingerprints:
-        new_checks.append("dup_body")
-    if commit_message_draft is not None:
-        new_checks.append("commit_message")
-    if normalizations:
-        new_checks.append("header_normalized")
-    would_register: dict = {
-        "action": "new",
-        "doc_id": None,
-        "group_name": group["group_id"],
-        "doc_type": doc_type,
-        "checks_passed": new_checks,
-    }
-    # dry-run and real registration produce the same verdict. A
-    # rejection has already returned above, so what lands here is pass/warn/observe;
-    # when there is a warning reason, the verdict content is returned as-is so the
-    # worker can fix the list before the real submission.
-    if tr_scope_result is not None:
-        new_checks.append("tr_scope")
-        would_register["tr_scope"] = tr_scope_result
-    if worktree_untracked is not None:
-        would_register["worktree_untracked"] = worktree_untracked
-    if normalizations:
-        would_register["normalizations"] = normalizations
-    dry_resp = _maybe_dry_run(body, token_rec, would_register, _locale)
+    dry_resp = _maybe_dry_run(body, new.token_rec, dry_run_report(new), new.locale)
     if dry_resp is not None:
         return dry_resp
 
-    try:
-        doc_code = numbering_service.reserve_document(
-            group_id=group["group_id"],
-            doc_type=doc_type,
-            module=module,
-        )
-    except RuntimeError as exc:
-        return _fail(503, f"Numbering lock timeout. Please retry shortly.: {exc}")
-
-    canonical_doc_id = _build_doc_id(group["group_id"], doc_code)
-    try:
-        _, seq = parse_doc_code(doc_code)
-    except ValueError:
-        m = re.search(r"(\d+)$", doc_code)
-        seq = int(m.group(1)) if m else 0
-    project_settings = db_projects.get_settings(project)
-    branch = (project_settings.get("branch") or "main").strip() if project_settings else "main"
-    stored_path = _resolve_storage_path(
-        project, module, group, canonical_doc_id, branch=branch, doc_type=doc_type,
-    )
-
-    try:
-        stored_path.parent.mkdir(parents=True, exist_ok=True)
-        if tr2_body is not None:
-            pass  # tr2_service.save writes after workflow slot registration.
-        else:
-            # task 2.2: the canonical body is the single normalized string
-            # every guard above already checked — never the pre-normalization
-            # bytes, whether they arrived as `content` or as a `doc_path` file.
-            # Writing those directly (the previous shutil.move/write_text(content))
-            # let a collapsed header pass every check against the normalized text
-            # and then save the un-repaired original, silently diverging from what
-            # change_summary reports below.
-            # newline="" is not decoration: text mode translates every "\n" to
-            # os.linesep, so on Windows an LF body would land as CRLF and an
-            # already-CRLF body as CRCRLF. The stored bytes must be exactly the
-            # bytes that were normalized and checked.
-            _write_submission_body(
-                stored_path,
-                body_for_guards if body_for_guards is not None else (_probed_submission_text or ""),
-            )
-            # the `doc_path` source (always inside the token scratch,
-            # validate_doc_path) is no longer unlinked here. It used to go before the DB
-            # registration below, so a failed db_docs.create / add_questions rolled back the
-            # stored copy too and left neither file. The source now stays in the token
-            # scratch and is reclaimed by the system scratch retention sweep.
-    except OSError as exc:
-        return _fail(500, f"Storage error: {exc}")
-
-    try:
-        file_content_for_title = stored_path.read_text(encoding="utf-8")
-    except OSError:
-        file_content_for_title = content if isinstance(content, str) else ""
-    if title_override:
-        extracted_title = title_override
-    else:
-        extracted_title = _extract_title_from_content(file_content_for_title) or canonical_doc_id
-
-    # ── Step 7: DB registration ──────────────────────────────────────────────────────
-    now = now_iso()
-    # Persist related_doc_ids in meta JSON, along with the body fingerprint
-    # ("content_sha256") so a later cross-group duplicate submission can be detected by
-    # find_by_content_fingerprint. Insertion order keeps the value a stable substring
-    # ('"content_sha256": "<hash>"') regardless of related_doc_ids, which the LIKE match
-    # relies on (no schema migration; dialect-portable).
-    meta_payload: dict = {}
-    if related_doc_ids:
-        meta_payload["related_doc_ids"] = related_doc_ids
-    if fingerprints:
-        meta_payload.update(fingerprints)
-    # a pass/warn verdict is attached to the generated TR document and
-    # looked up from the document detail view (a rejection has no document, so it goes
-    # to events instead — see Step 5.7). Since this value is listed as-is on screen, the
-    # list length is bounded here: putting the full reported/detected lists into meta
-    # would balloon a single meta cell to tens of KB in a large group, and the screen
-    # collapses it anyway.
-    if tr_scope_result is not None:
-        meta_payload["tr_scope"] = _tr_scope_meta(tr_scope_result)
-    # A TS/TSR registered now cannot change source: mark it so its detail draws no scope card.
-    meta_payload.update(tr_scope_service.read_only_source_marker(doc_type))
-    # record the corruption/fingerprint bypass reason for audit purposes
-    # (no new column/migration).
-    _force_encoding_reason = str(body.get("force_encoding_reason") or "").strip()
-    if _force_encoding_reason:
-        meta_payload["force_encoding_reason"] = _force_encoding_reason
-    meta_value = json.dumps(meta_payload) if meta_payload else None
-    # 081: freeze who authored this document at creation time. token_rec.ai_run_id
-    # is only ever set on tokens issued to an AI run (0075) — an unmanned/manual token
-    # leaves it unset, so origin_ai_run_id/origin_provider_name stay null rather than
-    # guessing "human" or a provider.
-    _origin_run_id = token_rec.get("ai_run_id")
-    _origin_provider_name = _resolve_origin_provider_name(_origin_run_id)
-    from flowgate.infra.storage.files import file_identity, remove_owned_file
-    submission_file_identity = file_identity(stored_path) if stored_path.exists() else None
-
-    def register_new():
-        tr2_saved = None
-        try:
-            created_doc = db_docs.create({
-                "doc_id": canonical_doc_id,
-                "project_id": project,
-                "module": module,
-                "group_id": group["group_id"],
-                "type_code": doc_type,
-                "seq": seq,
-                "title": extracted_title,
-                "file_path": to_storage_relative(stored_path, project),
-                "status": "open",
-                "owner_id": actor_user_id,
-                "triggered_by": prev_doc_id,
-                "revision_no": 0,
-                "created_at": now,
-                "updated_at": now,
-                "meta": meta_value,
-                "commit_message": commit_message_draft,
-                "origin_provider_name": _origin_provider_name,
-                "origin_ai_run_id": _origin_run_id,
-                # The TR2 canonical path is derived from the row (tr2_service.canonical_path_for_doc),
-                # so the row must name the branch directory its file is stored under.
-                **({"branch": branch} if tr2_body is not None else {}),
-            })
-            # / the design type ①: create document + query together. The AI
-            # worker attaches low-confidence points as queries on that document
-            # (asker_kind='ai'). On failure, roll back the document and file.
-            new_questions = body.get("questions")
-            if new_questions:
-                from flowgate.workspace.question import q as q_service
-                created_doc["question_precheck"] = q_service.add_questions(
-                    doc_id=canonical_doc_id,
-                    questions=new_questions,
-                    asker_kind="ai",
-                    project_id=project,
-                    notify_audience=actor_user_id,
-                    asker_provenance={"ai_run_id": _origin_run_id, "actual_provider_name": _origin_provider_name},
-                    document_accompanied=True,
-                )
-        except Exception as exc:
-            # storage/DB rollback: q_service validation failures must not leave a half-created
-            # document, and their client-facing 4xx status must survive this route boundary.
-            try:
-                remove_owned_file(stored_path, submission_file_identity)
-            except OSError:
-                pass
-            try:
-                db_docs.delete(canonical_doc_id)
-            except Exception:
-                pass
-            if isinstance(exc, HTTPException):
-                detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
-                return _fail(exc.status_code, detail)
-            return _fail(500, f"DB registration error: {exc}")
-
-        db_events.create({
-            "event_type": "action_taken",
-            "project_id": project,
-            "group_id": group["group_id"],
-            "document_id": None,
-            "actor_user_id": actor_user_id,
-            "from_state": None,
-            "to_state": "open",
-            "metadata": json.dumps({"action_code": "doc_created", "doc_id": canonical_doc_id}),
-        })
-
-        # ── Step 7.5: Workflow head processing (M: auto-complete / others: pending-review transition) ──────
-        # T823: head-slot registration is best-effort (inside try/except);
-        #       doc_review_status transition is mandatory for non-M (outside try/except).
-        # /: auto-complete types (M memo, CH conversation) are the
-        # single source of truth in AUTO_COMPLETE_TYPES; the literal "M" branches below
-        # generalize to set membership so CH takes the same non-gate path as M.
-        from flowgate.workspace.document.core.routes import AUTO_COMPLETE_TYPES
-        try:
-            from flowgate.flow.workflow.repository import workflow_sequences as _db_wfseq
-            from flowgate.flow.workflow.pipeline.service import register_workflow_result
-            head_item = _db_wfseq.get_pending_head_by_group(group["group_id"], project)
-            if head_item is not None and head_item.get("type") == doc_type.upper():
-                if doc_type.upper() in AUTO_COMPLETE_TYPES:
-                    # M (memo) / CH (conversation): review step not needed — fill the
-                    # result slot. Approval is set unconditionally below.
-                    _db_wfseq.set_item_result_doc_id(head_item["id"], canonical_doc_id)
-                    # NOTE: do NOT silently finalize here even when this memo fills the
-                    # last pending slot. AC (final approval) is an explicit review step.
-                    # With no pending slots left, head resolution surfaces AC/pending so the final-approval
-                    # screen appears; wf_done is set only when AC is approved.
-                    # the inbox path previously called mark_sequence_done +
-                    # set the parent R to wf_done here, bypassing the AC gate and the
-                    # "all steps approved" guard (a memo as the final slot finalized the
-                    # whole workflow without review). Keep this aligned with the document approval path.
-                else:
-                    # Non-auto-complete with a matching head: register result slot.
-                    # Status transition is handled unconditionally below (T823).
-                    register_workflow_result(
-                        item_id=head_item["id"],
-                        registered_path=to_storage_relative(stored_path, project),
-                        registered_doc_id=canonical_doc_id,
-                        registered_at=now,
-                        actor_user_id=actor_user_id,
-                    )
-        except Exception:
-            pass
-
-        # (L-AUTO): auto-complete types are created already-approved
-        # regardless of whether a matching pending head slot existed above. A standalone-
-        # opened conversation (CH) has no pre-seeded head, so without this its
-        # doc_review_status would leak NULL — violating "approved on creation"
-        #. Idempotent for M (already approved above).
-        if doc_type.upper() in AUTO_COMPLETE_TYPES:
-            try:
-                from flowgate.workspace.document.repository import documents as _db_docs_ac
-                _db_docs_ac.update(canonical_doc_id, {"doc_review_status": "approved"})
-            except Exception:
-                pass
-
-        if tr2_body is not None:
-            try:
-                tr2_saved = tr2_service.create(
-                    canonical_doc_id, tr2_body, actor=actor_user_id,
-                    origin=tr2_service.ORIGIN_AI, token_id=token_rec.get("token_id"))
-            except tr2_service.Tr2ValidationError as exc:
-                db_docs.delete(canonical_doc_id)
-                payload = error_payload(exc.code, details=exc.details)
-                payload["help_url"] = "/flowgate/api/v1/help/items/authoring_guide/TR2"
-                return JSONResponse(status_code=TR2_ERRORS[exc.code].http_status, content=payload)
-
-        # T823: all non-auto-complete inbox docs must reach pending_review regardless of head.
-        if doc_type.upper() not in AUTO_COMPLETE_TYPES:
-            from flowgate.flow.workflow.pipeline.service import transition_document_review
-            transition_document_review(
-                doc_id=canonical_doc_id,
-                action="submit",
-                actor_user_id=actor_user_id,
-                user_permissions={"document.update"},
-            )
-
-        return created_doc, tr2_saved
-
-    if tr2_body is not None:
-        from flowgate.flow.graph.ports.card_document_ports import dedicated_write
-        try:
-            registration = dedicated_write("tr2_registration", group["group_id"], canonical_doc_id,
-                                           stored_path, register_new)
-        except Exception:
-            return _fail(500, "TR2 registration failed.")
-    else:
-        registration = register_new()
-    if isinstance(registration, JSONResponse):
-        return registration
-    created_doc, tr2_saved = registration
+    failure = store_file(new, body)
+    if failure is not None:
+        return failure
+    failure = register(new, body)
+    if failure is not None:
+        return failure
 
     # a Graph-owned Flow hands the document to the result binder.
     from flowgate.flow.graph.http import v01_contact as _graph_contact
-    _graph_contact.after_inbox_registered(group["group_id"], canonical_doc_id, doc_type, token_rec.get("token_id"))
+    _graph_contact.after_inbox_registered(new.group["group_id"], new.canonical_doc_id, new.doc_type,
+                                          new.token_rec.get("token_id"))
 
     # ── Step 8: Token consumption ────────────────────────────────────────────────────
     token_service.consume(
-        token_id=token_rec["token_id"],
-        project_id=project,
-        doc_id=canonical_doc_id,
+        token_id=new.token_rec["token_id"],
+        project_id=new.project,
+        doc_id=new.canonical_doc_id,
     )
 
     # T-B4d: the AI's card title candidate, read apart from the document, after the commit and
     # the consume. It never changes this response, the document, the token or a review (never raises).
     from flowgate.flow.card.identity import node_title_hooks
-    node_title_hooks.after_registration(group["group_id"], canonical_doc_id, token_rec.get("token_id"), body.get("node_title"),
-                                        "new")
+    node_title_hooks.after_registration(new.group["group_id"], new.canonical_doc_id, new.token_rec.get("token_id"),
+                                        body.get("node_title"), "new")
 
-    # ── Step 9: Screen push (Phase 2) ──────────────────────────────────────────
-    try:
-        from flowgate.infra.events.publisher import publish_event_threadsafe, FlowEvent
-        from flowgate.infra.events.event_types import EventType
-        from flowgate.workspace.project.flows.routes import get_next_action_candidates
-
-        def _push():
-            base = dict(project=project, group_id=group["group_id"],
-                        doc_id=canonical_doc_id, audience=actor_user_id)
-            publish_event_threadsafe(FlowEvent(
-                event_type=EventType.FILE_EXPLORER_REFRESH,
-                payload={"operation": "created", "stored_path": str(stored_path)},
-                **base,
-            ))
-            doc_rec = db_docs.get_by_id(canonical_doc_id)
-            publish_event_threadsafe(FlowEvent(
-                event_type=EventType.DOCUMENT_EXPLORER_REFRESH,
-                payload={"operation": "created", "doc_id": canonical_doc_id,
-                         "type": doc_type, "title": extracted_title,
-                         "status": "open", "revision_no": 0},
-                **base,
-            ))
-            publish_event_threadsafe(FlowEvent(
-                event_type=EventType.GROUP_VIEW_REFRESH,
-                payload={"group_id": group["group_id"], "reason": "document_added"},
-                **base,
-            ))
-            # M026 Fix-4: SSE broadcast on None → pending_review transition.
-            # : auto-complete types (M/CH) never reach pending_review,
-            # so generalize the literal "M" guard to set membership.
-            from flowgate.workspace.document.core.routes import AUTO_COMPLETE_TYPES
-            if (
-                doc_type.upper() not in AUTO_COMPLETE_TYPES
-                and doc_rec
-                and doc_rec.get("doc_review_status") == "pending_review"
-            ):
-                from flowgate.infra.events.publisher import broadcast_event_threadsafe
-                broadcast_event_threadsafe(FlowEvent(
-                    event_type=EventType.DOC_REVIEW_STATUS_CHANGED,
-                    payload={
-                        "doc_id": canonical_doc_id,
-                        "prev_status": None,
-                        "next_status": "pending_review",
-                        "rejection_reason": None,
-                    },
-                    audience="*",
-                    doc_id=canonical_doc_id,
-                    project=project,
-                    group_id=group["group_id"],
-                ))
-            candidates = get_next_action_candidates(group["group_id"])
-            if candidates:
-                publish_event_threadsafe(FlowEvent(
-                    event_type=EventType.NOTIFICATION_NEW_ACTION_CANDIDATE,
-                    payload={"doc_id": canonical_doc_id, "type": doc_type,
-                             "title": extracted_title, "candidates": candidates},
-                    **base,
-                ))
-            # Q-registration-only event (when doc_type='Q')
-            if doc_type.upper() == "Q":
-                publish_event_threadsafe(FlowEvent(
-                    event_type=EventType.QNA_Q_REGISTERED,
-                    payload={"q_doc_id": canonical_doc_id, "prev_doc_id": prev_doc_id,
-                             "title": extracted_title, "status": "open"},
-                    **base,
-                ))
-
-        # _push is now synchronous and the *_threadsafe publishers
-        # schedule onto the captured main loop themselves, so the old
-        # get_event_loop/ensure_future/asyncio.run dance is gone. That dance was
-        # also unsound from a worker thread: it would have built a NEW loop and
-        # published into queues owned by the main loop, delivering nothing —
-        # exactly the failure publish_event_threadsafe was written to fix.
-        _push()
-    except Exception as _push_exc:
-        import LogAssist.log as logger
-        logger.warning(f"[inbox new] Step 9 SSE publish failed (ignored): {_push_exc}")
-
-    # ── Step 10: Response ─────────────────────────────────────────────────────────
-    resp_content: dict = {
-        "ok": True,
-        "doc_id": canonical_doc_id,
-        "stored_path": str(stored_path),
-        "message": f"{canonical_doc_id} registered. You may end the session.",
-    }
-    if normalizations:
-        resp_content["normalizations"] = normalizations
-    # set 4 (scenario 15): counts the just-created file and attaches a change
-    # summary. There is no old version to compare against, so before is null and
-    # everything lands as an addition. The summary is not stored anywhere — it only
-    # goes out in the response — so no new table or column is needed. Line numbers are
-    # keyed to the **stored file**, so it re-reads stored_path rather than the sent
-    # body — that way the outline lookup and the save summary agree on line numbers.
-    if tr2_body is not None:
-        spec = tr2_saved["body"]["edit_spec"]
-        resp_content["change_summary"] = {
-            "changed": f"edit {sum(e['kind'] == 'edit' for e in spec['edits'])}, "
-                       f"create_file {sum(e['kind'] == 'create_file' for e in spec['edits'])}, "
-                       f"deferred {len(spec['deferred'])}; {spec['termination']}; "
-                       f"gate commands {len(spec['gate']['commands'])}"}
-        resp_content.update({"doc_type": "TR2", "revision_no": tr2_saved["new_revision"],
-                             "body": tr2_saved["body"]})
-    else:
-        resp_content["change_summary"] = _build_change_summary(
-            doc_id=canonical_doc_id,
-            after_path=stored_path,
-            after_revision_no=0,
-        )
-    if worktree_untracked is not None:
-        resp_content["worktree_untracked"] = worktree_untracked
-    _record_change_summary(canonical_doc_id, tr2_saved["new_revision"] if tr2_body is not None else 0, resp_content["change_summary"], token_rec.get("issued_to"))
+    publish_events(new)
+    resp_content = build_response(new)
     # Continuous work self-chain (the review option B): for a continuation token,
     # embed next_token/next_mention/continuation_remaining so the worker proceeds to the
     # next step without a human re-issuing a token. No-op for ordinary tokens. Never
     # fails the (already-saved) submission — degrades to a paused envelope on any error.
     try:
         chain = _continuation_self_chain(
-            request, token_rec, project, canonical_doc_id, doc_type
+            request, new.token_rec, new.project, new.canonical_doc_id, new.doc_type
         )
         if chain:
             resp_content.update(chain)
-            _chain_msg = _chain_message(chain, canonical_doc_id)
+            _chain_msg = _chain_message(chain, new.canonical_doc_id)
             if _chain_msg:
                 resp_content["message"] = _chain_msg
     except Exception as _chain_exc:  # noqa: BLE001
         import LogAssist.log as logger
         logger.warning(f"[inbox new] continuation self-chain failed (ignored): {_chain_exc}")
 
-    if created_doc.get("question_precheck") is not None:
-        resp_content["question_precheck"] = created_doc["question_precheck"]
+    if new.created_doc.get("question_precheck") is not None:
+        resp_content["question_precheck"] = new.created_doc["question_precheck"]
     return JSONResponse(content=resp_content, status_code=201)
