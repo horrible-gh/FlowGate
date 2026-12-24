@@ -1,8 +1,8 @@
 // The branch side of the Git station: the groups of the branch list, what may be done with a branch, how many commits a
-// merge would bring, and the small window's views. Pure functions over the server's answers.
+// merge would bring, the small window's views, and following the pointer for what is dragged.
 import type { GitIconName } from './GitIcon.vue'
-import { reached } from './stationGraph'
-import type { StationBase, StationBranch, StationFlow, StationFlowState, StationHistory, StationMerge } from './stationWire'
+import { reached, type StationPick } from './stationGraph'
+import type { StationBase, StationBranch, StationCommit, StationFlow, StationFlowState, StationHistory, StationMerge } from './stationWire'
 
 export type BranchGroup = 'base' | 'local' | 'remote' | 'managed'
 export const BRANCH_GROUPS: readonly BranchGroup[] = ['base', 'local', 'remote', 'managed']
@@ -27,17 +27,32 @@ export interface StationRights {
 
 export type BranchOp = 'merge' | 'create' | 'import' | 'delete' | 'fetch' | 'push'
 
-export const OP_ICONS: Record<BranchOp | 'abort', GitIconName> = { merge: 'merge', create: 'add', import: 'fetch', delete: 'trash', fetch: 'fetch', push: 'push', abort: 'x' }
+export const OP_ICONS: Record<StationOp | 'abort', GitIconName> = { merge: 'merging', create: 'add', import: 'fetch', delete: 'trash', fetch: 'fetch', push: 'push', abort: 'x', open_flow: 'designer', copy: 'copy' }
 
 /** The text key of a reason; the plain one for a reason this screen does not know. */
-export const blockedKey = (code: string, known: (key: string) => boolean): string =>
-  known(`gui.git.station.blocked.${code}`) ? `gui.git.station.blocked.${code}` : 'gui.git.station.blocked.unknown'
+export function blockedKey(code: string, known: (key: string) => boolean): string {
+  // These two stand beside the `blocked` texts; the bar says the first one too.
+  if (code === 'no_remote' || code === 'merge_running') return `gui.git.station.${code}`
+  return known(`gui.git.station.blocked.${code}`) ? `gui.git.station.blocked.${code}` : 'gui.git.station.blocked.unknown'
+}
 
 export interface BranchAction {
   op: BranchOp
   /** Why it is off (a key of the `blocked` texts), or null. */
   blocked: string | null
 }
+
+/** What the graph, the lists and the small window offer for a pick. */
+export type StationOp = BranchOp | 'open_flow' | 'copy'
+
+export interface PickAction {
+  op: StationOp
+  /** Why it is off (a key of the `blocked` texts), or null. */
+  blocked: string | null
+}
+
+/** Where a menu opens: the pressed element, or the pointer in viewport px. */
+export type MenuPlace = HTMLElement | { x: number; y: number }
 
 export type StationRequest =
   | { op: 'create'; name: string; source: string }
@@ -56,7 +71,7 @@ export interface MergeEnds {
 
 /** What the small window beside a pressed button shows. */
 export type StationPopup =
-  | { kind: 'menu'; branch: StationBranch }
+  | { kind: 'menu'; pick: StationPick }
   | { kind: 'create'; from: string }
   | ({ kind: 'merge' } & MergeEnds)
   | { kind: 'delete'; branch: StationBranch }
@@ -155,11 +170,14 @@ export function branchActions(branch: StationBranch, rights: StationRights): Bra
 
 /** How many commits `source` has that `target` lacks; null when the pages read so far cannot tell. */
 export function commitsBetween(history: StationHistory | null, source: string, target: string): number | null {
+  const tipOf = (name: string): string | null => history?.refs.find((ref) => ref.kind !== 'remote' && ref.name === name)?.tip ?? null
+  return commitsSince(history, tipOf(source), tipOf(target))
+}
+
+/** How many commits `from` reaches that `into` does not; null when the pages read so far cannot tell. */
+export function commitsSince(history: StationHistory | null, from: string | null, into: string | null): number | null {
   if (!history) return null
-  const tipOf = (name: string): string | null => history.refs.find((ref) => ref.kind !== 'remote' && ref.name === name)?.tip ?? null
   const byId = new Map(history.commits.map((commit) => [commit.sha, commit]))
-  const from = tipOf(source)
-  const into = tipOf(target)
   if (!from || !into || !byId.has(into)) return null
   const had = reached(byId, into)
   for (const sha of [...had]) for (const parent of byId.get(sha)!.parents) had.add(parent)
@@ -174,4 +192,73 @@ export function commitsBetween(history: StationHistory | null, source: string, t
     open.push(...commit.parents)
   }
   return seen.size
+}
+
+/** The commits of the base's own line that origin does not have, the newest first: what a push takes along. */
+export function unpushedCommits(history: StationHistory | null): StationCommit[] {
+  if (!history?.base.remoteTip) return []
+  const byId = new Map(history.commits.map((commit) => [commit.sha, commit]))
+  const sent = reached(byId, history.base.remoteTip)
+  const list: StationCommit[] = []
+  for (let commit = byId.get(history.base.tip ?? ''); commit && !sent.has(commit.sha); commit = byId.get(commit.parents[0] ?? '')) list.push(commit)
+  return list
+}
+
+/** What git does not take in a branch name (git check-ref-format). */
+const BAD_NAME = /^[-/]|\/$|\/\/|\.\.|\.$|(?:^|\/)\.|\.lock(?:\/|$)|@\{|^@$|[\u0000-\u0020\u007e\u007f^:?*[\\]/
+
+/** Why a new branch cannot have this name (a key of the `error` texts), or null. */
+export function nameError(name: string, branches: readonly StationBranch[]): string | null {
+  if (name.startsWith('fg/') || name === 'HEAD') return 'branch_name_reserved_namespace'
+  if (BAD_NAME.test(name)) return 'branch_ref_format_invalid'
+  return branches.some((branch) => branch.name === name) ? 'branch_name_exists' : null
+}
+
+/** The px of the screen that one px inside `element` takes: the whole app may be drawn larger. */
+export const zoomOf = (element: HTMLElement): number => element.getBoundingClientRect().width / element.offsetWidth || 1
+
+/** Follow the pointer from a press until it is let go. `move` gets the way it went; the answer stops it early. */
+export function followPointer(event: PointerEvent, zoom: number, move: (x: number, y: number) => void, end?: () => void): () => void {
+  const onMove = (next: PointerEvent): void => move((next.clientX - event.clientX) / zoom, (next.clientY - event.clientY) / zoom)
+  function stop(): void {
+    document.removeEventListener('pointermove', onMove)
+    document.removeEventListener('pointerup', onEnd)
+    document.removeEventListener('pointercancel', onEnd)
+  }
+  function onEnd(): void { stop(); end?.() }
+  document.addEventListener('pointermove', onMove)
+  document.addEventListener('pointerup', onEnd)
+  document.addEventListener('pointercancel', onEnd)
+  return stop
+}
+
+/** What the actions of a pick depend on. */
+export interface PickScope {
+  branches: readonly StationBranch[]
+  merges: readonly StationMerge[]
+  history: StationHistory | null
+  /** The project has an origin; null while that is not known. */
+  remote: boolean | null
+  rights: StationRights
+}
+
+/** What may be done with a pick, in the order of the menu, without what the person has no permission for. */
+export function pickActions(pick: StationPick, { branches, merges, history, remote, rights }: PickScope): PickAction[] {
+  if (pick.kind !== 'branch') {
+    const groupId = pick.kind === 'flow' ? pick.groupId : history?.commits.find((commit) => commit.sha === pick.sha)?.groupId
+    return [
+      ...(history?.flows.some((flow) => flow.groupId === groupId) ? [{ op: 'open_flow' as const, blocked: null }] : []),
+      ...(pick.sha ? [{ op: 'copy' as const, blocked: null }] : []),
+    ]
+  }
+  const branch = branches.find((row) => row.name === pick.name && (row.kind === 'remote_only') === pick.remote)
+  if (!branch) return []
+  const held = isMerging(merges, branch.name)
+  // The server's word for a branch in an open merge is `branch_in_use`; any other reason of it stays.
+  const own = branchActions(branch, rights).map(({ op, blocked }) => (
+    { op, blocked: held && (op === 'merge' || op === 'delete') && (!blocked || blocked === 'branch_in_use') ? 'merge_running' : blocked }))
+  if (branch.kind !== 'base') return own
+  const sync = syncActions(history?.base ?? null, remote !== null, rights).map(({ op, blocked }) => ({ op, blocked: remote ? blocked : 'no_remote' }))
+  // The base is never deleted from here.
+  return [...own.filter(({ op }) => op !== 'delete'), ...sync]
 }
