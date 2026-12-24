@@ -11,12 +11,14 @@
 // - refused, a card connected to itself (`self_edge`). Since the earlier change every cycle is a
 //   validation error (rule 4), and the Canvas never draws a self edge (vueFlowMapping), so one taken here could
 //   neither be seen nor removed while it kept the draft from being confirmed — no run of the Flow started.
+// - refused, what the start and end card of a subflow allow no arrow for (`frame`, innerConnections.ts).
 import type { DraftModel } from './draftModel'
+import { frameRefuses } from './innerConnections'
 
 // (the Center session's, not this pre-check's): `locked` — the Flow's run is running, paused or
 // stopping; `protected` — the target is a done / open / review node, whose incoming lines never change.
 // `discarded` — an end is a discarded card, which takes no new arrow in or out (the server refuses it too).
-export type ConnectionRefusal = 'not_editable' | 'duplicate' | 'self_edge' | 'locked' | 'protected' | 'discarded'
+export type ConnectionRefusal = 'not_editable' | 'duplicate' | 'self_edge' | 'locked' | 'protected' | 'discarded' | 'frame'
 export type ConnectionWarning = 'branch' | 'join' | 'cycle'
 
 export type ConnectionCheck =
@@ -44,6 +46,7 @@ export function checkConnection(model: DraftModel, source: string, target: strin
   if (!keys.has(source) || !keys.has(target)) return { ok: false, reason: 'not_editable' }
   if (source === target) return { ok: false, reason: 'self_edge' }
   if (model.edges.some((e) => e.source === source && e.target === target)) return { ok: false, reason: 'duplicate' }
+  if (frameRefuses(model, source, target)) return { ok: false, reason: 'frame' }
   const warnings: ConnectionWarning[] = []
   if (model.edges.some((e) => e.source === source)) warnings.push('branch')
   if (model.edges.some((e) => e.target === target)) warnings.push('join')

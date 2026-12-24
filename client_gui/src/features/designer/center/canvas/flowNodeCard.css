@@ -506,3 +506,72 @@
 .flow-node-card.is-join .flow-node-head {
   padding-left: 16px;
 }
+
+/* The three subflow kinds are light: their glyph is drawn dark. */
+.flow-node-card.is-subflow-kind .flow-node-icon {
+  color: #14200a;
+}
+
+/* A subflow card — two more cards stacked behind it. They are shadows, so the card's size, its handles and the places
+   its Edges meet stay those of every card. */
+.flow-node-card.is-subflow {
+  --flow-node-stack:
+    5px -5px 0 -1.5px #0f1e2c, 5px -5px 0 0 color-mix(in srgb, var(--flow-node-accent) 62%, #0b1625),
+    10px -10px 0 -1.5px #0f1e2c, 10px -10px 0 0 color-mix(in srgb, var(--flow-node-accent) 35%, #0b1625),
+    0 8px 22px rgba(0, 0, 0, 0.47);
+  box-shadow: var(--flow-node-stack);
+}
+
+.flow-node-card.is-subflow:hover:not(.is-selected) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow-node-accent) 25%, transparent), var(--flow-node-stack);
+}
+
+.flow-node-card.is-subflow.is-selected {
+  box-shadow: 0 0 0 2.5px var(--flow-node-accent), var(--flow-node-stack);
+}
+
+.flow-node-card.is-subflow.has-conflict {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg2-status-danger-fg) 35%, transparent), var(--flow-node-stack);
+}
+
+/* Cards dragged over it: it takes them, or it does not. */
+.flow-node-card.is-subflow[data-drop-state='ok'] {
+  box-shadow: 0 0 0 3px #b5d143, 0 0 30px color-mix(in srgb, #b5d143 45%, transparent), var(--flow-node-stack);
+}
+
+.flow-node-card.is-subflow[data-drop-state='no'] {
+  box-shadow: 0 0 0 3px #ff6478, var(--flow-node-stack);
+}
+
+/* Nothing is inside yet. */
+.flow-node-card.is-empty-subflow {
+  border-style: dashed;
+}
+
+.flow-node-mark--success { color: #22c98c; }
+
+.flow-node-progress {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  margin-top: 1px;
+  color: var(--fg2-muted, #9ab5d2);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.flow-node-progress-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(154, 181, 210, 0.16);
+}
+
+.flow-node-progress-track i {
+  display: block;
+  height: 100%;
+  background: var(--flow-node-accent);
+}

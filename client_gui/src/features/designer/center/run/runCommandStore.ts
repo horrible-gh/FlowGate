@@ -9,6 +9,8 @@ export interface RunCommandRecord extends RunCommandScope {
   v: 1
   commandRequestId: string
   mode: 'step' | 'full'
+  /** The subflow whose inside the command runs; absent = the whole Flow. */
+  subflow?: string
   createdAt: number
   attempts: number
   state: 'sending' | 'unconfirmed' | 'legacy_unconfirmed'
@@ -86,7 +88,8 @@ export function createRunCommandStore(options: {
     try {
       const r = JSON.parse(text) as RunCommandRecord
       if (!r || typeof r !== 'object' || Array.isArray(r)
-        || Object.keys(r).some(key => !['v', 'commandRequestId', 'username', 'projectId', 'flowId', 'mode', 'createdAt', 'attempts', 'state'].includes(key))
+        || Object.keys(r).some(key => !['v', 'commandRequestId', 'username', 'projectId', 'flowId', 'mode', 'subflow', 'createdAt', 'attempts', 'state'].includes(key))
+        || (r.subflow !== undefined && (typeof r.subflow !== 'string' || !r.subflow))
         || r.v !== 1 || !COMMAND_UUID.test(r.commandRequestId) || r.username !== scope.username
         || r.projectId !== scope.projectId || r.flowId !== scope.flowId || !['step', 'full'].includes(r.mode)
         || !Number.isFinite(r.createdAt) || r.createdAt < 0 || !Number.isSafeInteger(r.attempts) || r.attempts < 1
@@ -131,12 +134,15 @@ export function createRunCommandStore(options: {
     const current = read(scope)
     if (current.kind === 'pending' && current.record.commandRequestId === cid) storage().removeItem(runCommandKey(scope))
   }
-  function sending(scope: RunCommandScope, mode: 'step' | 'full'): RunCommandRecord {
+  /** The kept command is the one asked for now: its identity may be sent again. */
+  const isSameCommand = (record: RunCommandRecord, mode: 'step' | 'full', subflow?: string) =>
+    record.mode === mode && record.subflow === subflow
+  function sending(scope: RunCommandScope, mode: 'step' | 'full', subflow?: string): RunCommandRecord {
     const current = read(scope)
-    if (current.kind === 'pending' && current.record.mode !== mode) throw refusal('run_command_mode_requires_void')
+    if (current.kind === 'pending' && !isSameCommand(current.record, mode, subflow)) throw refusal('run_command_mode_requires_void')
     const r: RunCommandRecord = current.kind === 'pending'
       ? { ...current.record, attempts: current.record.attempts + 1, state: 'sending' }
-      : { ...scope, v: 1, commandRequestId: uuid().toLowerCase(), mode, createdAt: now(), attempts: 1, state: 'sending' }
+      : { ...scope, v: 1, commandRequestId: uuid().toLowerCase(), mode, ...(subflow ? { subflow } : {}), createdAt: now(), attempts: 1, state: 'sending' }
     if (!COMMAND_UUID.test(r.commandRequestId)) throw refusal('run_command_invalid_identity')
     // 0156 T1 R4: a new identity waits while too many earlier ones are unresolved; none of them is ever evicted for it.
     if (current.kind !== 'pending' && orphans(scope).length >= RUN_COMMAND_ORPHAN_LIMIT) throw refusal('run_command_unresolved')
@@ -174,7 +180,7 @@ export function createRunCommandStore(options: {
     if (globalThis.navigator?.locks) return navigator.locks.request(runCommandKey(scope), () => body(open))
     return body(open)
   }
-  return { read, put, clear, sending, resending, retain, withLock, now, orphans, dropOrphan,
+  return { read, put, clear, isSameCommand, sending, resending, retain, withLock, now, orphans, dropOrphan,
     // Every sent identity is journaled under its own key, so a record that cannot be read may go: none is lost with it.
     discardCorrupt(scope: RunCommandScope) { if (read(scope).kind === 'corrupt') storage().removeItem(runCommandKey(scope)) },
   }

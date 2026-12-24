@@ -64,7 +64,8 @@
         </ErrorState>
         <FlowCanvas
           v-else
-          :key="activeTab.flowId"
+          :key="shownCanvas"
+          :canvas-key="shownCanvas"
           :flow-id="activeTab.flowId"
           :flow-name="activeTab.name"
           :graph="load.graph"
@@ -82,6 +83,8 @@
           @canvas-resize="center.recordCanvasSize($event)"
           @node-sizes="center.recordNodeSizes(activeTab.flowId, $event)"
           @nodes-move="center.moveNodes(activeTab.flowId, $event)"
+          :can-drop="(nodeIds: string[], to: string | null) => center.canMoveCards(activeTab!.flowId, nodeIds, to)"
+          @nodes-drop="center.moveCards(activeTab.flowId, $event.nodeIds, $event.subflow)"
           :editable="load.graph.draft?.editable === true && marks.lock === null"
           :marks="marks"
           :can-connect="(source: string, target: string) => center.checkConnection(activeTab!.flowId, source, target).ok"
@@ -100,12 +103,18 @@
           @open-document="emit('open-document', activeTab.flowId, $event)"
           @node-approve="center.approveNode(activeTab.flowId, $event)"
           @node-cancel="(nodeId, attemptId) => activeTab && center.cancelGateNode(activeTab.flowId, nodeId, attemptId)"
-          @node-conflict="openCardMerge(activeTab.flowId, $event)"
+          @node-conflict="onNodeConflict(activeTab.flowId, $event)"
+          @open-subflow="center.openCanvas(activeTab.flowId, $event)"
           :card-menu="cardMenuOf"
           :holds="holds"
           :discards="discards"
           @node-menu="chooseCardMenu"
         />
+        <nav v-if="subflow" class="designer-center-crumb" data-test="designer-canvas-crumb">
+          <button type="button" data-test="designer-canvas-crumb-main" data-subflow-drop="" @click="center.openCanvas(activeTab.flowId, null)">{{ t('gui.designer.center.subflow.main') }}</button>
+          <span aria-hidden="true">›</span>
+          <b data-test="designer-canvas-crumb-name" :title="subflow.title">{{ subflow.title }}</b>
+        </nav>
       </template>
     </div>
     <GraphTimeMachineDialog
@@ -128,6 +137,11 @@
       @apply="(values) => center.applyMultiSettings(values)"
       @close="center.closeMultiSettings()"
     />
+    <SubflowCardDialog
+      :dialog="center.subflowDialog?.value ?? null"
+      @confirm="(name?: string) => center.confirmSubflowDialog(name)"
+      @close="center.closeSubflowDialog()"
+    />
   </div>
 </template>
 
@@ -147,11 +161,13 @@ import { useFlowTabConflicts } from './flowTabConflicts'
 import { useFlowTabMarks, type FlowTabChatEnd, type FlowTabRunEnd, type FlowTabRunFacts } from './flowTabMarks'
 import { gitTabActivity, observeGitTabActivity, pruneGitTabActivity, setActiveGitTab } from './gitTabActivity'
 import { cardNodeRun } from './graph/cardStateView'
-import type { FlowGraphNodeRun } from './graph/flowGraph'
+import type { FlowGraphNode, FlowGraphNodeRun } from './graph/flowGraph'
+import { canvasId, subflowRole } from './graph/subflow'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
+import SubflowCardDialog from './SubflowCardDialog.vue'
 import { areaZoomStyle, unzoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(defineProps<{
@@ -176,6 +192,10 @@ const load = props.center.activeGraphLoad
 const view = props.center.activeView
 const edit = props.center.activeEdit
 const marks = props.center.activeRunMarks
+/** the subflow whose inside the active Flow shows, or null (the main Canvas). */
+const subflow = computed(() => props.center.activeSubflow?.value ?? null)
+/** each Canvas of a Flow is its own instance, so none takes over another's place and zoom. */
+const shownCanvas = computed(() => canvasId(activeTab.value?.flowId ?? '', subflow.value?.key))
 /** the active Flow's card context menu (the session's rules) and the item chosen in it. */
 function cardMenuOf(nodeId: string) {
   return activeTab.value ? props.center.cardMenu(activeTab.value.flowId, nodeId) : []
@@ -187,6 +207,22 @@ function cardMenuOf(nodeId: string) {
  */
 function openCardMerge(flowId: string, nodeKey: string) {
   window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId, nodeKey } }))
+}
+
+/**
+ * a card's merge conflict was pressed. A subflow card stands for the cards inside: the one in conflict is opened (its
+ * Canvas with it), or the inside alone while no card there says so.
+ */
+async function onNodeConflict(flowId: string, nodeKey: string) {
+  const load = props.center.state.graphs[flowId]
+  const node = load?.status === 'ready' ? load.graph.nodes.find((candidate) => candidate.id === nodeKey) : undefined
+  if (subflowRole(node as FlowGraphNode | undefined) !== 'card') {
+    openCardMerge(flowId, nodeKey)
+    return
+  }
+  const inside = await props.center.subflowConflict(flowId, nodeKey)
+  if (inside) openCardMerge(flowId, inside)
+  else props.center.openCanvas(flowId, nodeKey)
 }
 
 /**
@@ -228,6 +264,7 @@ const tabConflicts = computed(() => {
     conflicts[tab.flowId] = graph.graph.nodes.some((node) => {
       const runNode = marks.nodeRuns.get(node.id)
       const current = cardNodeRun(node.nodeRun as FlowGraphNodeRun | null | undefined, runNode)
+      if (node.subflow?.state === 'conflict') return true
       if (node.definition?.nodeType === 'gate' && gateHeaderState(current?.gate, current).key === 'conflict_review') return true
       return (runNode && 'integrationStatus' in runNode ? runNode.integrationStatus : node.nodeRun?.integrationStatus) === 'conflict'
     })
@@ -358,6 +395,69 @@ const timeMachineNumbers = computed(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* where the shown Canvas is: the main one › the open subflow. */
+.designer-center-crumb {
+  position: absolute;
+  z-index: 20;
+  top: 10px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 24px);
+  padding: 3px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: 9px;
+  background: #0d1a28;
+  color: var(--fg2-muted);
+  font-size: 12px;
+}
+
+.designer-center-crumb button,
+.designer-center-crumb b {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg2-status-info-fg);
+  font: inherit;
+  font-weight: 600;
+  line-height: 26px;
+  white-space: nowrap;
+}
+
+.designer-center-crumb button {
+  flex: none;
+  cursor: pointer;
+}
+
+.designer-center-crumb button:hover {
+  background: rgba(75, 163, 255, 0.14);
+}
+
+.designer-center-crumb button[data-drop-state='ok'] {
+  outline: 2px solid #b5d143;
+  background: rgba(181, 209, 67, 0.14);
+}
+
+.designer-center-crumb button[data-drop-state='no'] {
+  outline: 2px solid #ff6478;
+}
+
+.designer-center-crumb button:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 1px;
+}
+
+.designer-center-crumb b {
+  min-width: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, #b5d143 16%, transparent);
+  color: #fff;
+  text-overflow: ellipsis;
 }
 
 /* the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the

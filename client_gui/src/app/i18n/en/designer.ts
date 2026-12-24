@@ -173,7 +173,28 @@ export default {
       exec: 'Run',
       design: 'Design',
       memo: 'Memo',
+      subflow: 'Subflow',
+      subflow_start: 'Start',
+      subflow_end: 'End',
       unknown: 'Node',
+    },
+    // a subflow card, its inner Canvas and its row in the project tree.
+    subflow: {
+      new_title: 'New subflow',
+      main: 'Main',
+      open: 'Open',
+      rename: 'Rename',
+      remove: 'Remove',
+      remove_cards: 'Also deletes the cards inside: {count}',
+      cancel: 'Cancel',
+      save: 'Save',
+      states: {
+        running: 'In progress',
+        merging: 'Merging',
+        conflict: 'Conflict',
+        intervention: 'Needs intervention',
+        done: 'Done',
+      },
     },
     node_states: {
       draft: 'Draft',

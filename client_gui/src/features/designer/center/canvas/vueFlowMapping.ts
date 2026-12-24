@@ -51,8 +51,9 @@ import { gateHeaderState, type GateHeaderState } from './gateHeaderState'
 import { cardNodeRun, cardStateView, type CardStateView } from '../graph/cardStateView'
 import { COMMAND_NODE_TYPE, commandCardView, type CommandCardView } from '../graph/commandCardView'
 import type { CommandCardRef } from '../../inspector/features/commandCard/useCommandCard'
-import { progressedEdgeIds } from '../graph/edgeProgress'
-import { lineWarns, type FlowGraph } from '../graph/flowGraph'
+import { arrowState, progressedEdgeIds } from '../graph/edgeProgress'
+import { lineWarns, type FlowGraph, type FlowGraphNode } from '../graph/flowGraph'
+import { subflowRole, type SubflowRole } from '../graph/subflow'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
 import { isJoinNode, lineBand, lineColor, type LineBandView, type LineFocus } from './lineBands'
 
@@ -129,10 +130,28 @@ export interface FlowGateNodeData {
   lineDimmed?: boolean
   /** a join card (its own shape). */
   join?: boolean
+  /** a subflow card with how far its inside is, or the start / end card of an inner Canvas; absent on every other card. */
+  subflow?: SubflowCardData
   /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
   commandCard?: CommandCardView
   /** The stored command card its ✎ opens the commands window of; absent until the card is stored (a `tmp_` card). */
   commandCardRef?: CommandCardRef
+}
+
+export interface SubflowCardData {
+  readonly role: SubflowRole
+  /** The inner cards (start, end and discarded ones left out) and those done; 0 on the start and the end. */
+  readonly cards: number
+  readonly done: number
+  /** `waiting` | `running` | `intervention` | `merging` | `conflict` | `done` (open key) of a subflow card. */
+  readonly state: string | null
+}
+
+function subflowData(node: FlowGraphNode, role: SubflowRole): SubflowCardData {
+  if (role !== 'card') return { role, cards: 0, done: 0, state: null }
+  // A card just placed has no answer of the server yet: nothing is inside.
+  const { cards, done, state } = node.subflow ?? { cards: 0, done: 0, state: 'waiting' }
+  return { role, cards, done, state }
 }
 
 /** integration states the card chip names (an integrated / absent one says nothing). */
@@ -208,10 +227,15 @@ export function toVueFlowNodes(
     const connectable = node.structureEditable === true && !!node.definition && !locked && !discarded
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
-    data.documents = cardDocumentButtons(node, graph.flowId)
+    const role = subflowRole(node)
+    if (role) data.subflow = subflowData(node, role)
+    // its arrows read it like a document card's state
+    if (role === 'card') data.state = arrowState(node)
+    if (!role) data.documents = cardDocumentButtons(node, graph.flowId)
     if (node.cardDocuments?.some(lineWarns)) data.bodyUnreadable = true
     if (node.docType) data.docType = node.docType
-    if (node.cardRef) {
+    // the start and the end have no number
+    if (node.cardRef && (role === null || role === 'card')) {
       data.cardLocal = node.cardRef.local
       data.cardShort = node.cardRef.short
     }
@@ -242,7 +266,7 @@ export function toVueFlowNodes(
       data.commandCard = pending && view.run?.glyph !== 'running' ? { ...view, run: null } : view
       if (!node.id.startsWith('tmp_')) data.commandCardRef = { flowId: graph.flowId, nodeKey: node.id, short: node.cardRef?.short ?? '', title: node.title }
     }
-    const cardState = node.definition?.nodeType !== 'gate' && !commandCard ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
+    const cardState = node.definition?.nodeType !== 'gate' && !commandCard && role !== 'card' ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
     if (cardState) {
       data.cardState = cardState
     }

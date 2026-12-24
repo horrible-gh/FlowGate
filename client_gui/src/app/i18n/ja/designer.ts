@@ -173,7 +173,28 @@ export default {
       exec: '実行',
       design: '設計',
       memo: 'メモ',
+      subflow: 'サブフロー',
+      subflow_start: '開始',
+      subflow_end: '終了',
       unknown: 'ノード',
+    },
+    // a subflow card, its inner Canvas and its row in the project tree.
+    subflow: {
+      new_title: '新しいサブフロー',
+      main: 'メイン',
+      open: '開く',
+      rename: '名前を変更',
+      remove: '取り除く',
+      remove_cards: 'カード{count}枚も一緒に削除',
+      cancel: 'キャンセル',
+      save: '保存',
+      states: {
+        running: '進行中',
+        merging: '合流中',
+        conflict: '競合',
+        intervention: '介入が必要',
+        done: '完了',
+      },
     },
     node_states: {
       draft: '作成中',

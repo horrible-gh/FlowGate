@@ -56,14 +56,26 @@
           :flow="flow"
           :label-width="group.flowLabelWidth"
           :selected="isSelected('flow', flow.id)"
-          :active="flow.id === activeFlowId"
+          :active="flow.id === activeFlowId && !activeSubflowKey"
+          :expanded="!foldedFlowIds?.has(flow.id)"
           :activity="activityOf?.(flow.id) ?? null"
 
           @select="emit('select-flow', $event)"
           @activate="emit('activate-flow', $event)"
+          @toggle="emit('toggle-flow', $event)"
           @contextmenu="emit('context', $event, { kind: 'flow', flow, group })"
           @menu="emit('context', $event, { kind: 'flow', flow, group })"
-        />
+        >
+          <SubflowRow
+            v-for="subflow in flow.subflows ?? []"
+            :key="subflow.nodeKey"
+            :subflow="subflow"
+            :flow-id="flow.id"
+            @context="emit('context', $event, { kind: 'subflow', flow, subflow })"
+            :active="flow.id === activeFlowId && subflow.nodeKey === activeSubflowKey"
+            @open="emit('open-subflow', flow, $event)"
+          />
+        </FlowRow>
       </GroupRow>
     </ProjectRow>
   </ul>
@@ -75,17 +87,23 @@ import { useI18n } from 'vue-i18n'
 import FlowRow from './FlowRow.vue'
 import GroupRow from './GroupRow.vue'
 import ProjectRow from './ProjectRow.vue'
+import SubflowRow from './SubflowRow.vue'
+import type { FlowSubflowSummary } from '@/features/project'
 import type { ExplorerFlow, ExplorerGroup, ExplorerProject, ExplorerSelection } from './projectExplorerTree'
 import type { FlowActivityMark } from './useProjectFlowActivity'
 
 /** the row a right click hit. */
-type ExplorerContextRow = { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup }
+type ExplorerContextRow = { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup } | { kind: 'subflow'; flow: ExplorerFlow; subflow: FlowSubflowSummary }
 
 const props = defineProps<{
   project: ExplorerProject
   expandedIds: Set<string>
   selection: ExplorerSelection
   activeFlowId: string | null
+  /** The subflow of the active Flow whose inside is shown; null / absent = its main Canvas. */
+  activeSubflowKey?: string | null
+  /** The Flows whose subflow rows are folded. */
+  foldedFlowIds?: ReadonlySet<string>
   label: string
   /** this root is the active tab's Project. */
   active?: boolean
@@ -101,6 +119,8 @@ const emit = defineEmits<{
   'select-group': [group: ExplorerGroup]
   'select-flow': [flow: ExplorerFlow]
   'activate-flow': [flow: ExplorerFlow]
+  'toggle-flow': [flowId: string]
+  'open-subflow': [flow: ExplorerFlow, subflow: FlowSubflowSummary]
   context: [event: MouseEvent, row: ExplorerContextRow]
 }>()
 

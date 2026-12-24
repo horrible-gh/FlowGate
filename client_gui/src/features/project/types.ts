@@ -2,6 +2,8 @@
 // from `/api/v1/projects*` never spreads past api.ts's normalizer — every component/store
 // in this feature (and any future consumer of the public surface) only ever sees this shape.
 
+import type { FlowSubflowProgress } from './canvasTypes'
+
 export interface ProjectModule {
   name: string
   title: string
@@ -61,6 +63,16 @@ export interface GroupTreeNode {
   flowLabel?: string | null
   /** a group (Flow) node deleted (DC record) but still in an `includeTerminal` read. Absent when not discarded. */
   discarded?: boolean
+  /** a group (Flow) node's subflows, in the server's order. Absent when it has none or the server sent none. */
+  subflows?: readonly FlowSubflowSummary[]
+}
+
+/** One subflow of a Flow as the project tree lists it. */
+export interface FlowSubflowSummary extends FlowSubflowProgress {
+  nodeKey: string
+  name: string
+  /** The card number (`#12`), when sent. */
+  ref: string | null
 }
 
 export interface FetchGroupTreeOptions {

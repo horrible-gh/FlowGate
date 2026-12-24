@@ -10,14 +10,22 @@
 // as its target has been reached. The Requirement is the workflow root: its document stays
 // `wf_in_progress` (Canvas `in_progress`) until the whole workflow ends, so "source done" never
 // held for it while the work had already gone past it.
-import type { FlowGraph, FlowGraphEdge } from './flowGraph'
+import type { FlowGraph, FlowGraphEdge, FlowGraphNode } from './flowGraph'
+import { subflowReach, subflowRole } from './subflow'
 
 /** Node states that mean "the work has arrived here" (P0008 §2.3 Canvas states, `draft` excluded). */
 const REACHED_STATES: ReadonlySet<string> = new Set(['in_progress', 'review', 'done', 'blocked'])
 
+/** The node's state as its arrows read it: a subflow card tells how far its inside is, in a document card's words. */
+export function arrowState(node: Pick<FlowGraphNode, 'kind' | 'definition' | 'state' | 'subflow'>): string | null {
+  if (subflowRole(node) !== 'card') return node.state ?? null
+  const reach = subflowReach(node.subflow?.state)
+  return reach === 'done' ? 'done' : reach === 'reached' ? 'in_progress' : null
+}
+
 /** Ids of the progressed Edges of `graph`. */
 export function progressedEdgeIds(graph: FlowGraph): Set<string> {
-  const states = new Map(graph.nodes.map((node) => [node.id, node.state ?? null] as const))
+  const states = new Map(graph.nodes.map((node) => [node.id, arrowState(node)] as const))
   const requirements = new Set(graph.nodes.filter((node) => node.kind === 'requirement').map((node) => node.id))
   const out = new Set<string>()
   for (const edge of graph.edges) {
