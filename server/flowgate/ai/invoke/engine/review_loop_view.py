@@ -12,13 +12,16 @@ from flowgate.workspace.document.repository import documents as db_docs
 
 from flowgate.ai.invoke.engine.runtime import (
     REVIEW_HOP_KIND,
+    REVIEW_ROUNDS_NO_LIMIT,
     REWORK_HOP_KIND,
     _http_error,
     _svc,
+    get_run_record,
     logger,
 )
 from flowgate.ai.invoke.engine.review_providers import (
     _provider_enabled,
+    resolve_round_limit,
 )
 
 
@@ -251,6 +254,40 @@ def _loop_count_exclusions(doc_ref: Optional[str]) -> set[int]:
     except Exception:  # noqa: BLE001
         logger.warning("review count exclusions unreadable for %s; every round counts", doc_ref, exc_info=True)
         return set()
+
+
+def loop_start(run_id: str, loop: dict, predecessor_run_ids=None) -> dict:
+    """What ``review_round`` needs of a loop whose row is not stored yet: the first hop's request is written before
+    the row. An issue builder carries it (``loop_start``) from the start on, valid for every hop of the run."""
+    return {"run_id": run_id, "review_count": loop.get("review_count"),
+            "review_baseline_id": loop.get("review_baseline_id"),
+            "graph_review_run_ids": list(predecessor_run_ids or [])}
+
+
+def review_round(run_id: Optional[str], doc_id: str, start: Optional[dict] = None) -> Optional[dict]:
+    """Where the review that ``run_id`` is at stands in its loop's review count, None when it runs no review loop.
+    Counted as the exhaustion counts (``_document_loop_counted_rounds``: question-caused rounds left out).
+
+    ``last``: the review now is the count's last one; ``next_last``: the one after it is (both False on an unlimited
+    count). ``key`` names the round: the same after a retry, a restart or a changed scenario, another one once this
+    review's verdict counts. Raises on rows that cannot be read."""
+    if not run_id:
+        return None
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+
+    live = get_run_record(run_id) or {}
+    loop = db_loops.get(run_id) or start
+    if loop is None or loop.get("review_count") is None:
+        return None
+    baseline = int(loop.get("review_baseline_id") or 0)
+    current, _latest = _document_loop_review_view({
+        "review_run_id": run_id, "review_baseline_id": baseline,
+        "graph_review_run_ids": live.get("graph_review_run_ids") or (start or {}).get("graph_review_run_ids")},
+        db_reviews.list_by_doc(doc_id))
+    counted = _document_loop_counted_rounds(current, _loop_count_exclusions(doc_id))
+    limit = resolve_round_limit(int(loop["review_count"]))
+    left = None if limit == REVIEW_ROUNDS_NO_LIMIT else limit - counted
+    return {"key": f"{baseline}:{counted}", "last": left is not None and left <= 1, "next_last": left == 2}
 
 
 def last_scenario_rejection(doc: Optional[dict]) -> Optional[dict]:
