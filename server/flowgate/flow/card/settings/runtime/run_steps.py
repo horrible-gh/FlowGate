@@ -9,6 +9,9 @@ import logging
 from datetime import datetime
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.http import v01_contact
 from flowgate.flow.graph.model.graph_model import run_doc_type
@@ -22,6 +25,19 @@ from flowgate.flow.card.settings.runtime.run_reads import (
 __all__ = ["held_nodes"]
 
 _log = logging.getLogger(__name__)
+_x = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_m = tables.graph_run_token_map.c
+_t = tables.tokens.c
+_ev = tables.graph_run_events.c
+_event = tables.events.c
+_we = tables.workflow_events.c
+
+
+def _is(column, value):
+    """``column = value`` as SQL compares it: a missing value matches no row, where ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
 
 # ── stage assignments ──────────────────────────────
 # The Graph parts the stage assignment modules (``stage_assignment``, ``manual_stage``, ``assigned_review``,
@@ -135,10 +151,12 @@ def live_dispatch_token(run_id: str, node_key: str) -> Optional[str]:
     nor revoked), or None."""
     attempt_id = run_store.active_attempt_id(run_id, node_key)
     row = get_store()._fetch_one(
-        "SELECT m.token_id FROM graph_run_token_map m JOIN tokens t ON t.token_id = m.token_id "
-        "WHERE m.run_id = ? AND m.node_key = ? AND m.stage IS NULL AND t.ai_run_id IS NULL "
-        "AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND (m.attempt_id IS NULL OR m.attempt_id = ?) "
-        "ORDER BY m.mapped_at, m.token_id LIMIT 1", [run_id, node_key, attempt_id])
+        sa.select(_m.token_id).select_from(tables.graph_run_token_map)
+        .join(tables.tokens, _t.token_id == _m.token_id)
+        .where(_m.run_id == run_id, _m.node_key == node_key, _m.stage.is_(None), _t.ai_run_id.is_(None),
+               _t.consumed_at.is_(None), _t.revoked_at.is_(None),
+               sa.or_(_m.attempt_id.is_(None), _is(_m.attempt_id, attempt_id)))
+        .order_by(_m.mapped_at, _m.token_id).limit(1))
     return row["token_id"] if row else None
 
 
@@ -211,8 +229,9 @@ def earlier_result(attempt_id: Optional[str], node_key: str, doc_id: str) -> boo
     if not attempt_id or not doc_id:
         return False
     row = get_store()._fetch_one(
-        "SELECT 1 AS present FROM graph_run_events e JOIN graph_node_attempts a ON a.run_id = e.run_id "
-        "WHERE a.attempt_id = ? AND e.node_key = ? AND e.result_doc_id = ? LIMIT 1", [attempt_id, node_key, doc_id])
+        sa.select(_ev.event_seq).select_from(tables.graph_run_events)
+        .join(tables.graph_node_attempts, _a.run_id == _ev.run_id)
+        .where(_a.attempt_id == attempt_id, _is(_ev.node_key, node_key), _ev.result_doc_id == doc_id).limit(1))
     return row is not None
 
 
@@ -248,8 +267,10 @@ def taken_judged(run_id: str, node_key: str, attempt_id: Optional[str], doc_id: 
 
     if not attempt_id or not doc_id:
         return False
-    for row in run_store._all("SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? "
-                              "AND cause = ? ORDER BY event_seq", [run_id, run_events.RUN_STATUS, TAKEN_JUDGED_CAUSE]):
+    for row in run_store._all(
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == run_id, _ev.event_type == run_events.RUN_STATUS, _ev.cause == TAKEN_JUDGED_CAUSE)
+            .order_by(_ev.event_seq)):
         try:
             data = json.loads(row["payload_json"])
         except (TypeError, ValueError):
@@ -288,8 +309,9 @@ def loop_of_assignment(attempt_id: str, stage: str, seq: int) -> Optional[dict]:
     if not store.column_exists("graph_attempt_runs", "assignment_stage"):
         return None
     rows = store._fetch_all(
-        "SELECT ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? AND assignment_stage = ? AND assignment_seq = ? "
-        "ORDER BY created_at DESC, exec_id DESC", [attempt_id, stage, seq]) or []
+        sa.select(_x.ai_run_id)
+        .where(_x.attempt_id == attempt_id, _is(_x.assignment_stage, stage), _is(_x.assignment_seq, seq))
+        .order_by(_x.created_at.desc(), _x.exec_id.desc())) or []
     for r in rows:
         loop = review_loop_row(r["ai_run_id"]) if r.get("ai_run_id") else None
         if loop:
@@ -302,8 +324,8 @@ def assignment_of_exec(exec_id: Optional[str]) -> Optional[tuple[str, str, int]]
     store = get_store()
     if not exec_id or not store.column_exists("graph_attempt_runs", "assignment_stage"):
         return None
-    row = store._fetch_one("SELECT attempt_id, assignment_stage, assignment_seq FROM graph_attempt_runs "
-                           "WHERE exec_id = ?", [exec_id])
+    row = store._fetch_one(
+        sa.select(_x.attempt_id, _x.assignment_stage, _x.assignment_seq).where(_x.exec_id == exec_id))
     if not row or not row.get("assignment_stage"):
         return None
     return row["attempt_id"], row["assignment_stage"], int(row["assignment_seq"])
@@ -342,7 +364,7 @@ def _revision_ai_run(doc_id: str) -> Optional[str]:
     if author.get("author") == "person":
         return None
     if author.get("author") == "ai" and token_id:
-        tok = get_store()._fetch_one("SELECT ai_run_id FROM tokens WHERE token_id = ?", [token_id])
+        tok = get_store()._fetch_one(sa.select(_t.ai_run_id).where(_t.token_id == token_id))
         if tok and tok.get("ai_run_id"):
             return str(tok["ai_run_id"])
     return _answered_by(document_row(doc_id))
@@ -378,8 +400,9 @@ def assignment_ai_runs(attempt_id: Optional[str], stage: str, seq: int) -> froze
     if not attempt_id or not store.column_exists("graph_attempt_runs", "assignment_stage"):
         return frozenset()
     rows = isolated(lambda: store._fetch_all(
-        "SELECT ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? AND assignment_stage = ? "
-        "AND assignment_seq = ? AND ai_run_id IS NOT NULL", [attempt_id, stage, int(seq)]),
+        sa.select(_x.ai_run_id)
+        .where(_x.attempt_id == attempt_id, _is(_x.assignment_stage, stage), _x.assignment_seq == int(seq),
+               _x.ai_run_id.is_not(None))),
         "fg_assignment_ai_runs") or []
     return frozenset(str(r["ai_run_id"]) for r in rows if r.get("ai_run_id"))
 
@@ -387,8 +410,9 @@ def assignment_ai_runs(attempt_id: Optional[str], stage: str, seq: int) -> froze
 def _token_author(token_id: Optional[str]) -> Optional[dict]:
     if not token_id:
         return None
-    tok = get_store()._fetch_one("SELECT token_id, action_scope, ai_run_id, provider_id, issued_to FROM tokens "
-                                 "WHERE token_id = ?", [token_id])
+    tok = get_store()._fetch_one(
+        sa.select(_t.token_id, _t.action_scope, _t.ai_run_id, _t.provider_id, _t.issued_to)
+        .where(_t.token_id == token_id))
     if not tok or tok.get("action_scope") not in ("new", "edit"):
         return None
     if tok.get("ai_run_id") and str(tok.get("provider_id") or "").strip():
@@ -413,12 +437,15 @@ def _writer(doc_id: str, token_id: Optional[str]) -> tuple[dict, Optional[str]]:
     revision = int(doc.get("revision_no") or 0)
     store = get_store()
     # A later console save of the current body is a person's write (it does not move revision_no).
-    saved = store._fetch_one("SELECT note, created_at FROM events WHERE doc_id = ? AND event_type = 'doc_body_saved' "
-                             "ORDER BY event_id DESC LIMIT 1", [doc_id]) if store.table_exists("events") else None
+    saved = store._fetch_one(
+        sa.select(_event.note, _event.created_at)
+        .where(_event.doc_id == doc_id, _event.event_type == "doc_body_saved")
+        .order_by(_event.event_id.desc()).limit(1)) if store.table_exists("events") else None
     rows = store._fetch_all(
-        "SELECT id, event_type, document_id, actor_user_id, metadata, created_at FROM workflow_events "
-        "WHERE group_id = ? AND event_type IN ('doc_created', 'action_taken', 'doc_edited', 'token_consumed') "
-        "ORDER BY id", [doc.get("group_id")]) or []
+        sa.select(_we.id, _we.event_type, _we.document_id, _we.actor_user_id, _we.metadata, _we.created_at)
+        .where(_is(_we.group_id, doc.get("group_id")),
+               _we.event_type.in_(("doc_created", "action_taken", "doc_edited", "token_consumed")))
+        .order_by(_we.id)) or []
     from flowgate.flow.graph.ports import card_document_ports
     asked: list = []
 
