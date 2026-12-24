@@ -1,8 +1,15 @@
 """Authentication session persistence and display metadata."""
 from __future__ import annotations
 import uuid
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.auth import cache as _auth_cache
+
+_s = tables.auth_sessions.c
+_rt = tables.refresh_tokens.c
 
 REVOKE_REASONS = {"logout", "remote", "revoke_others", "password_change", "reuse_detected", "admin"}
 
@@ -27,22 +34,21 @@ def resolve_ip_display(request) -> str | None:
         leftmost = forwarded.split(",", 1)[0].strip()
         if leftmost:
             return leftmost
-    client = getattr(request, "client", None)
-    return getattr(client, "host", None) if client else None
+    client = request.client
+    return client.host if client else None
 
 def create_session(user_id: str, device_label: str | None = None, ip_display: str | None = None) -> str:
     sid, now = str(uuid.uuid4()), now_iso()
-    get_store()._execute(
-        "INSERT INTO auth_sessions (session_id,user_id,created_at,last_used_at,device_label,ip_display) VALUES (?,?,?,?,?,?)",
-        [sid, user_id, now, now, device_label[:64] if device_label else None, ip_display],
-    )
+    get_store()._execute(sa.insert(tables.auth_sessions).values(
+        session_id=sid, user_id=user_id, created_at=now, last_used_at=now,
+        device_label=device_label[:64] if device_label else None, ip_display=ip_display))
     return sid
 
 def create_request_session(user_id: str, request) -> str:
     return create_session(user_id, parse_device_label(request.headers.get("User-Agent")), resolve_ip_display(request))
 
 def get_session(session_id: str) -> dict | None:
-    return get_store()._fetch_one("SELECT * FROM auth_sessions WHERE session_id = ?", [session_id])
+    return get_store()._fetch_one(sa.select(tables.auth_sessions).where(_s.session_id == session_id))
 
 def is_session_active(session_id: str) -> bool:
     # one of the five fixed per-request auth queries. Every
@@ -56,23 +62,31 @@ def is_session_active(session_id: str) -> bool:
 
 def list_active_sessions(user_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT session_id,device_label,ip_display,created_at,last_used_at FROM auth_sessions WHERE user_id=? AND revoked_at IS NULL ORDER BY last_used_at DESC",
-        [user_id],
-    )
+        sa.select(_s.session_id, _s.device_label, _s.ip_display, _s.created_at, _s.last_used_at)
+        .where(_s.user_id == user_id, _s.revoked_at.is_(None)).order_by(_s.last_used_at.desc()))
 
 def touch_session(session_id: str) -> None:
-    get_store()._execute("UPDATE auth_sessions SET last_used_at=? WHERE session_id=? AND revoked_at IS NULL", [now_iso(), session_id])
+    get_store()._execute(
+        sa.update(tables.auth_sessions).where(_s.session_id == session_id, _s.revoked_at.is_(None))
+        .values(last_used_at=now_iso()))
 
 def revoke_session(session_id: str, user_id: str, reason: str) -> bool:
     if reason not in REVOKE_REASONS:
         raise ValueError("invalid revoke reason")
     store, now = get_store(), now_iso()
     with store.transaction():
-        row = store._fetch_one("SELECT session_id FROM auth_sessions WHERE session_id=? AND user_id=? AND revoked_at IS NULL", [session_id, user_id])
+        row = store._fetch_one(
+            sa.select(_s.session_id)
+            .where(_s.session_id == session_id, _s.user_id == user_id, _s.revoked_at.is_(None)))
         if not row:
             return False
-        store._execute("UPDATE auth_sessions SET revoked_at=?,revoke_reason=? WHERE session_id=? AND user_id=? AND revoked_at IS NULL", [now, reason, session_id, user_id])
-        store._execute("UPDATE refresh_tokens SET revoked_at=? WHERE session_id=? AND revoked_at IS NULL", [now, session_id])
+        store._execute(
+            sa.update(tables.auth_sessions)
+            .where(_s.session_id == session_id, _s.user_id == user_id, _s.revoked_at.is_(None))
+            .values(revoked_at=now, revoke_reason=reason))
+        store._execute(
+            sa.update(tables.refresh_tokens).where(_rt.session_id == session_id, _rt.revoked_at.is_(None))
+            .values(revoked_at=now))
     _auth_cache.invalidate_session(session_id)
     return True
 
@@ -81,9 +95,18 @@ def revoke_other_sessions(user_id: str, current_sid: str, reason: str) -> int:
         raise ValueError("invalid revoke reason")
     store, now = get_store(), now_iso()
     with store.transaction():
-        rows = store._fetch_all("SELECT session_id FROM auth_sessions WHERE user_id=? AND session_id<>? AND revoked_at IS NULL", [user_id, current_sid])
-        store._execute("UPDATE refresh_tokens SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND (session_id IS NULL OR session_id<>?)", [now, user_id, current_sid])
-        store._execute("UPDATE auth_sessions SET revoked_at=?,revoke_reason=? WHERE user_id=? AND session_id<>? AND revoked_at IS NULL", [now, reason, user_id, current_sid])
+        rows = store._fetch_all(
+            sa.select(_s.session_id)
+            .where(_s.user_id == user_id, _s.session_id != current_sid, _s.revoked_at.is_(None)))
+        store._execute(
+            sa.update(tables.refresh_tokens)
+            .where(_rt.user_id == user_id, _rt.revoked_at.is_(None),
+                   sa.or_(_rt.session_id.is_(None), _rt.session_id != current_sid))
+            .values(revoked_at=now))
+        store._execute(
+            sa.update(tables.auth_sessions)
+            .where(_s.user_id == user_id, _s.session_id != current_sid, _s.revoked_at.is_(None))
+            .values(revoked_at=now, revoke_reason=reason))
     _auth_cache.invalidate_all_sessions()
     return len(rows)
 
@@ -92,6 +115,10 @@ def revoke_all_sessions(user_id: str, reason: str) -> None:
         raise ValueError("invalid revoke reason")
     store, now = get_store(), now_iso()
     with store.transaction():
-        store._execute("UPDATE refresh_tokens SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", [now, user_id])
-        store._execute("UPDATE auth_sessions SET revoked_at=?,revoke_reason=? WHERE user_id=? AND revoked_at IS NULL", [now, reason, user_id])
+        store._execute(
+            sa.update(tables.refresh_tokens).where(_rt.user_id == user_id, _rt.revoked_at.is_(None))
+            .values(revoked_at=now))
+        store._execute(
+            sa.update(tables.auth_sessions).where(_s.user_id == user_id, _s.revoked_at.is_(None))
+            .values(revoked_at=now, revoke_reason=reason))
     _auth_cache.invalidate_all_sessions()
