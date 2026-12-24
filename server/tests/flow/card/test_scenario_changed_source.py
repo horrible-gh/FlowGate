@@ -1,10 +1,12 @@
-"""A test card whose source changed after its cases were run and judged: what the self-check, the verdict and the card AI
-do with a passed, failed, broken and unjudged case, and the changed files the execution AI's request lists."""
+"""A test card whose source or case definition changed after its cases were run and judged: what the self-check, the end
+of the review and the card AI do with a passed, failed, broken and unjudged case, and the changed files the execution
+AI's request lists."""
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
+from flowgate.delivery.verify.repository import scenario_store
 from flowgate.delivery.verify.runs import direct_mention
 from flowgate.flow.card.scenario import service
 from flowgate.flow.card.settings import test_cycle
@@ -17,6 +19,7 @@ MANUAL = {"check_method": "manual", "checker": "ai", "procedure": "open the page
 PASS = {"state": "done", "outcome": "pass"}
 BROKEN = {"state": "broken", "broken_reason": "the page did not open"}
 SKIPPED = {"state": "skipped", "skip_reason": "no such page"}
+COMPLETE = ("pass", [])
 API = "https://fg.test/flowgate/api/v1"
 MAIN = "server/app/main.py"
 
@@ -43,17 +46,34 @@ class Card:
         run, = service.start_runs(self.scenario, [case["case_id"]], self.actor, token=self.token)
         service.record_result(run, result, self.actor, token=self.token)
         if verdict:
-            service.record_reviews(self.scenario, [{"case_id": case["case_id"], "exec_id": run["exec_id"],
-                                                    "verdict": verdict}], reviewer_kind="ai", reviewer_name="reviewer")
+            self.judge(case, run["exec_id"], verdict)
+        return run["exec_id"]
+
+    def judge(self, case, exec_id, verdict="fail"):
+        service.record_reviews(self.scenario, [{"case_id": case["case_id"], "exec_id": exec_id, "verdict": verdict}],
+                               reviewer_kind="ai", reviewer_name="reviewer")
+
+    def edit(self, case, expected):
+        """The case's expected result changes to ``expected``."""
+        version = scenario_store.get_case(case["case_id"])["definition_version"]
+        service.update_case(case, {"expected": expected, "expected_definition_version": version}, by="ai")
+
+    def shown(self, case):
+        """What the case shows: ``(run state, result of the review, reason to run again, the run)``."""
+        case = scenario_store.get_case(case["case_id"])
+        state = service.case_states(self.scenario, [case], measure=True)[case["case_id"]]
+        return state["run_state"], state["review_result"], state["rerun_reason"], state["exec_id"]
 
     def left(self):
         """``{label: (execution, reason)}`` of the cases the self-check returns."""
         return {row["case_id"]: (row["execution"], row["reason"]) for row in test_cycle.open_cases(self.anchor)}
 
-    def refusal(self, verdict="pass"):
-        """``(code, labels)`` of the refused verdict, None when it is taken."""
-        found = test_cycle.verdict_refusal(self.anchor, verdict)
-        return found and (found["code"], [case["case_id"] for case in found["cases"]])
+    def end(self):
+        """What the end of the review comes to: ``(verdict or code, the labels it names)``."""
+        found = test_cycle.review_end(self.anchor, None)
+        if "code" in found:
+            return found["code"], [case["case_id"] for case in found["cases"]]
+        return found["verdict"], [finding["locus"] for finding in found["findings"] or []]
 
     def request(self, locale="en", **more):
         return direct_mention.build_direct_run_mention(doc=self.anchor, api_base_url=API, raw_token="tok",
@@ -83,14 +103,14 @@ def repo(scenario, admin_user, scenario_repo_sources):  # noqa: F811
                            git=lambda *args: sources.git(tree, *args))
 
 
-# ── the self-check and the verdict ──
+# ── the self-check and the end of the review ──
 
 @pytest.mark.parametrize("result", [PASS, SKIPPED], ids=["done", "skipped"])
 def test_a_pass_stands_on_a_changed_source(card, result):
     card.case("TC-001", result, "pass")
     card.sources.fingerprints["attempt"] = "f2"
 
-    assert card.left() == {} and card.refusal() is None
+    assert card.left() == {} and card.end() == COMPLETE
     assert test_cycle.every_case_judged(card.anchor) is True
 
 
@@ -102,24 +122,22 @@ def test_a_fail_or_a_broken_run_is_left_until_it_runs_on_the_changed_source(card
     card.sources.fingerprints["attempt"] = "f2"
 
     assert card.left() == {"TC-001": (shown, service.RERUN_SOURCE)}
-    assert card.refusal() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
+    assert card.end() == ("issues", ["TC-001"])
     assert test_cycle.every_case_judged(card.anchor) is False
 
-    card.run(case)
-    assert card.left() == {}
-    service.record_reviews(card.scenario, [{"case_id": case["case_id"], "verdict": "fail",
-                                            "exec_id": service.latest_run(case)["exec_id"]}],
-                           reviewer_kind="ai", reviewer_name="reviewer")
-    assert card.left() == {} and card.refusal() is None      # failed again on this source: judged, not run once more
+    exec_id = card.run(case)
+    assert card.left() == {} and card.end() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
+    card.judge(case, exec_id)
+    assert card.left() == {} and card.end() == COMPLETE      # failed again on this source: judged, not run once more
 
 
-def test_a_failed_case_with_its_remark_open_is_not_passed_before_it_runs_again(card):
+def test_a_failed_case_with_its_remark_open_is_left_only_when_the_source_changes(card):
     case = card.case("TC-001", PASS, "fail")
     service.add_remark(card.scenario, case, {"text": "the total is off"}, author_kind="ai", author_name="reviewer")
-    assert card.refusal() is None
+    assert card.end() == COMPLETE
     card.sources.fingerprints["attempt"] = "f2"
 
-    assert card.refusal() == (test_cycle.CASE_REMARKS_OPEN, ["TC-001"])
+    assert card.end() == ("issues", ["TC-001"])
 
 
 def test_a_case_with_no_verdict_or_another_definition_is_a_rerun(card):
@@ -137,7 +155,47 @@ def test_a_source_that_cannot_be_measured_keeps_no_pass(card):
     card.sources.fingerprints["attempt"] = None
 
     assert card.left() == {"TC-001": (service.RERUN, service.RERUN_UNVERIFIABLE)}
-    assert card.refusal() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
+    assert card.end() == ("issues", ["TC-001"])
+
+
+# ── a case edited after it ran ──
+
+@pytest.mark.parametrize("result, state", [(PASS, "done"), (SKIPPED, "skipped")], ids=["done", "skipped"])
+def test_an_edited_failed_case_stays_shown_as_failed_until_it_runs_again(card, result, state):
+    case = card.case("TC-001")
+    old = card.run(case, result, "fail")
+    for expected in ("two rows", "three rows"):                # the same after a second edit
+        card.edit(case, expected)
+        assert card.shown(case) == (state, "fail", service.RERUN_DEFINITION, old)
+        assert card.left() == {"TC-001": (state, service.RERUN_DEFINITION)}      # shown only: it has to run again
+        assert card.end() == ("issues", ["TC-001"]) and test_cycle.every_case_judged(card.anchor) is False
+    with pytest.raises(HTTPException) as refused:
+        card.judge(case, old, "pass")
+    assert refused.value.status_code in (409, 422) and card.shown(case)[1] == "fail"
+
+    new = card.run(case)
+
+    assert card.shown(case) == ("done", "waiting", None, new) and card.left() == {}
+    assert card.end() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
+
+
+@pytest.mark.parametrize("result, verdict", [(PASS, "pass"), (BROKEN, "fail"), (BROKEN, None), (PASS, None)],
+                         ids=["passed", "broken and failed", "broken", "not judged"])
+def test_any_other_edited_case_is_shown_as_not_run(card, result, verdict):
+    case = card.case("TC-001", result, verdict)
+    card.edit(case, "two rows")
+
+    assert card.shown(case)[0] == service.RERUN and card.shown(case)[2] == service.RERUN_DEFINITION
+    assert card.end() == ("issues", ["TC-001"])
+
+
+def test_an_edited_failed_case_on_a_changed_source_is_still_shown_as_failed(card):
+    case = card.case("TC-001", PASS, "fail")
+    card.edit(case, "two rows")
+    card.sources.fingerprints["attempt"] = "f2"
+
+    assert card.shown(case)[:3] == ("done", "fail", service.RERUN_DEFINITION)
+    assert card.end() == ("issues", ["TC-001"])
 
 
 # ── the card AI runs the cases it picked ──
@@ -154,7 +212,7 @@ def test_only_the_picked_case_runs_again_and_waits_for_a_new_verdict(card):
 
     states = service.case_states(card.scenario, [picked, other], measure=True)
     assert [states[case["case_id"]]["review_result"] for case in (picked, other)] == ["waiting", "pass"]
-    assert card.left() == {} and card.refusal() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
+    assert card.left() == {} and card.end() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
 
 
 # ── the changed source in the execution AI's request ──

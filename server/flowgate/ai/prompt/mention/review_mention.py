@@ -145,6 +145,7 @@ def build_review_mention(
     group_recent_docs: Optional[list] = None,
     ref_doc_ids: Optional[list] = None,
     locale: str = "ko",
+    review_round: Optional[dict] = None,
 ) -> Optional[str]:
     """Build a "please review this document" mention.
 
@@ -153,6 +154,9 @@ def build_review_mention(
 
     The token must be bound to doc_ref=target_doc.doc_id so inbox _handle_review
     accepts the verdict submission.
+
+    review_round: where a test card's review stands in its review count (``review.review_round``); its request says
+    whether cases can still be registered.
     """
     project = token_rec.get("project", "")
     group_id_full = token_rec.get("group_id", "")
@@ -276,11 +280,21 @@ def build_review_mention(
         )
         if review_tools:
             sections.append(review_tools)
-    sections.append(_section("Review instructions", s2_body))
+    kind, s7_title = "review", "Verdict guide"
+    case_results = None
     if str(doc_type).upper() == "TS":
         # a test card's scenario: the reviewer writes each case's result before its verdict (``test_cycle``)
         from flowgate.delivery.verify.runs import direct_mention  # noqa: PLC0415
-        sections.append(_section("Case results", direct_mention.case_review_body(base, canonical_id)))
+        case_results = _section("Case results", direct_mention.case_review_body(base, canonical_id, review_round))
+        ends = direct_mention.scenario_review_text(canonical_id, review_round)
+        if ends is not None:
+            # kept by the scenario API: the reviewer tells the end and the server decides by the cases
+            kind, s7_title = "review_cases", "End of the review"
+            s2_body, s7_body = ends["instructions"], ends["end"]
+            s5_body = s5_body.replace(_REVIEW_FILE_SUBMIT_TEXT[loc], ends["submission"])
+    sections.append(_section("Review instructions", s2_body))
+    if case_results:
+        sections.append(case_results)
     scope_context_body = _scope_context_section(target_doc)
     if scope_context_body:
         sections.append(_section("Actual changed-files manifest (server-computed)", scope_context_body))
@@ -290,8 +304,8 @@ def build_review_mention(
     ])
     sections.append(_section("Review submission", s5_body))
     sections.append(_section("Scratch directory", s6_body))
-    sections.append(_section("Verdict guide", s7_body))
+    sections.append(_section(s7_title, s7_body))
     # recency: repeat the no-choices guard at the very bottom (see build_mention).
     sections.append(_section("Reminder", _no_choices_reminder(base, canonical_id, locale)))
 
-    return compose(sections, kind='review', locale=locale)
+    return compose(sections, kind=kind, locale=locale)

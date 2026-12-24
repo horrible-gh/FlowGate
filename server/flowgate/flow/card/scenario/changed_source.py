@@ -1,5 +1,5 @@
 """What a changed source means for the cases a test card already ran: the ones that have to run again
-(``service_base.rerun_due``), and what changed since the runs whose pass is kept (``service_base.pass_kept``).
+(``service_base.RERUN_SOURCE``), and what changed since the runs whose pass is kept (``service_base.pass_kept``).
 
 The execution AI's request tells both (``direct_mention``, through ``ai_run_ports.source_changes``): the AI runs every
 case of the first kind again, and of the second only those it finds the change concerns.
@@ -33,7 +33,7 @@ def source_changes(scenario: dict) -> dict:
     if not cases:
         return {"due": [], "kept": []}
     states = service_base.case_states(scenario, cases, measure=True)
-    due = [_named(case) for case in cases if service_base.rerun_due(states[case["case_id"]])]
+    due = [_named(case) for case in cases if states[case["case_id"]]["rerun_reason"] == service_base.RERUN_SOURCE]
     doc, trees, groups = service_base.anchor_of(scenario), {}, {}
     for case in cases:
         if not service_base.pass_kept(states[case["case_id"]]):

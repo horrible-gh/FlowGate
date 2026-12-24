@@ -357,7 +357,9 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
     rerun -- never a source change.
 
     A run made on another source than the one now (``_changed_source_state``): a pass stands (``pass_kept``); a fail or
-    a broken run is shown as recorded and has to run again (``rerun_due``); a run with no verdict is a rerun."""
+    a broken run is shown as recorded and has to run again (``rerun_due``); a run with no verdict is a rerun.
+    A run made on another definition than the one now: a fail is shown as recorded until the case runs again
+    (``_fail_shown``) and has to run again too; any other one is a rerun."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
     ended = card_ended(scenario)
     for case in cases:
@@ -380,8 +382,11 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
                  "run_state": None, "rerun_reason": None, "outcome": None, "basis_state": None,
                  "exec_id": run["exec_id"] if run else None,
                  "review_result": None, "review": review, "previous_review": None, "engine": None}
-        if run is None:
-            older = [row for row in store.list_runs(case["case_id"]) if row["state"] != "cancelled"]
+        older = [row for row in store.list_runs(case["case_id"]) if row["state"] != "cancelled"] if run is None else []
+        failed = _fail_shown(older[-1], current_review(case, older[-1], reviews)) if older else None
+        if failed is not None:
+            state.update(failed)
+        elif run is None:
             state["run_state"] = RERUN if older else NOT_RUN
             state["rerun_reason"] = RERUN_DEFINITION if older else None
             state["previous_run"] = older[-1] if older else None
@@ -399,6 +404,7 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
             state["outcome"] = run.get("outcome")
             if judged["state"] == test_basis.STALE and test_basis.REASON_DEFINITION in judged["reasons"]:
                 state["run_state"], state["rerun_reason"] = RERUN, RERUN_DEFINITION
+                state.update(_fail_shown(run, review) or {})
             elif judged["state"] == test_basis.STALE:
                 state["run_state"], state["rerun_reason"] = _changed_source_state(run, review)
             elif judged["state"] == test_basis.UNVERIFIABLE:
@@ -416,6 +422,16 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
     return out
 
 
+def _fail_shown(run: dict, review: Optional[dict]) -> Optional[dict]:
+    """The state of a case whose definition changed since ``run``, its last one, when that run was done or skipped and
+    judged a fail: the run and its fail stay shown until the case runs again, which it has to (``rerun_due``). None for
+    any other run (passed, broken, not judged)."""
+    if run["state"] not in ("done", "skipped") or (review or {}).get("verdict") != REVIEW_FAIL:
+        return None
+    return {"run_state": run["state"], "rerun_reason": RERUN_DEFINITION, "outcome": run.get("outcome"),
+            "exec_id": run["exec_id"], "previous_run": None, "review": review, "review_result": REVIEW_FAIL}
+
+
 def _changed_source_state(run: dict, review: Optional[dict]) -> tuple[str, Optional[str]]:
     """``(run_state, rerun_reason)`` of an ended run whose source changed since. A broken run is never a pass."""
     verdict = review["verdict"] if review else None
@@ -427,9 +443,9 @@ def _changed_source_state(run: dict, review: Optional[dict]) -> tuple[str, Optio
 
 
 def rerun_due(state: dict) -> bool:
-    """The case has to run again because its source changed, also while its recorded fail or broken run is shown: it is
-    left for the self-check, and its verdict decides nothing until then."""
-    return state["rerun_reason"] == RERUN_SOURCE
+    """The case has to run again because its source or its definition changed, also while its recorded fail or broken
+    run is shown: it is left for the self-check, and its verdict decides nothing until then."""
+    return state["rerun_reason"] is not None
 
 
 def pass_kept(state: dict) -> bool:
@@ -520,8 +536,8 @@ def run_basis_verdict(doc: dict, run: dict, case: dict, live_state: dict, *, mem
 
 def open_cases(scenario: dict, *, measure: bool = True) -> list[dict]:
     """The active cases a self-check sends back: not done / skipped under the current definition and the current
-    source (3.2), a fail on a changed source included (``rerun_due``), a pass kept on one not. Every case counts the
-    same: the stored ``required`` flag of an older case is never read here."""
+    source (3.2), a fail on a changed source or definition included (``rerun_due``), a pass kept on a changed source
+    not. Every case counts the same: the stored ``required`` flag of an older case is never read here."""
     cases = store.list_cases(scenario["scenario_id"])
     states = case_states(scenario, cases, measure=measure)
     return [{"case_id": case["case_id"], "case_label": case["case_label"], **{
