@@ -25,11 +25,19 @@ import re
 import uuid
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 ACTIVE = ("pending", "preparing", "running", "reviewing")
 TERMINAL = ("completed", "failed", "cancelled")
 LIFECYCLES = ACTIVE + TERMINAL
+
+_e = tables.ai_evaluations.c
+_sc = tables.ai_evaluation_scores.c
+_s = tables.ai_evaluation_sets.c
+
 _SECRET_PATTERN = re.compile(r"(?i)(authorization\s*[:=]\s*(?:bearer\s+)?|api[_ -]?key\s*[:=]\s*)[^\s,;]+")
 
 
@@ -77,11 +85,10 @@ def get(evaluation_id: str) -> Optional[dict]:
 def scores(evaluation_ids: list[str]) -> dict[str, list[dict]]:
     if not evaluation_ids:
         return {}
-    marks = ", ".join("?" for _ in evaluation_ids)
     rows = get_store()._fetch_all(
-        "SELECT evaluation_id, criterion_key, position, criterion_description, score, rationale "
-        f"FROM ai_evaluation_scores WHERE evaluation_id IN ({marks}) ORDER BY position",
-        list(evaluation_ids))
+        sa.select(_sc.evaluation_id, _sc.criterion_key, _sc.position, _sc.criterion_description, _sc.score,
+                  _sc.rationale)
+        .where(_sc.evaluation_id.in_(list(evaluation_ids))).order_by(_sc.position))
     grouped: dict[str, list[dict]] = {eid: [] for eid in evaluation_ids}
     for row in rows:
         grouped[row["evaluation_id"]].append(row)
@@ -103,25 +110,21 @@ def create_pending(*, target_id: str, target_name: Optional[str],
     now = now_iso()
     try:
         with store.transaction():
-            active = store._fetch_one(
-                "SELECT evaluation_id FROM ai_evaluations WHERE active_dedupe_key = ?", [key])
+            active = store._fetch_one(sa.select(_e.evaluation_id).where(_e.active_dedupe_key == key))
             if active:
                 raise AlreadyRunning(active["evaluation_id"])
-            store._execute("""INSERT INTO ai_evaluations
-                (evaluation_id, target_provider_id, target_provider_name,
-                 judge_provider_id, judge_provider_name, lifecycle, active_dedupe_key,
-                 evaluation_set_id, evaluation_set_name, evaluation_set_revision, target_limit_sec,
-                 created_by, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [evaluation_id, target_id, target_name, judge_id, judge_name, key,
-                 (evaluation_set or {}).get("set_id"), (evaluation_set or {}).get("name"),
-                 (evaluation_set or {}).get("revision"), target_limit_sec, created_by, now, now])
+            store._execute(sa.insert(tables.ai_evaluations).values(
+                evaluation_id=evaluation_id, target_provider_id=target_id, target_provider_name=target_name,
+                judge_provider_id=judge_id, judge_provider_name=judge_name, lifecycle='pending',
+                active_dedupe_key=key, evaluation_set_id=(evaluation_set or {}).get("set_id"),
+                evaluation_set_name=(evaluation_set or {}).get("name"),
+                evaluation_set_revision=(evaluation_set or {}).get("revision"),
+                target_limit_sec=target_limit_sec, created_by=created_by, created_at=now, updated_at=now))
     except AlreadyRunning:
         raise
     except Exception:
         # A competing insert may have won the active key; inspect from a new transaction.
-        active = store._fetch_one(
-            "SELECT evaluation_id FROM ai_evaluations WHERE active_dedupe_key = ?", [key])
+        active = store._fetch_one(sa.select(_e.evaluation_id).where(_e.active_dedupe_key == key))
         if active:
             raise AlreadyRunning(active["evaluation_id"])
         raise
@@ -138,16 +141,13 @@ def advance(evaluation_id: str, lifecycle: str, **fields) -> bool:
     if set(fields) - allowed:
         raise ValueError("unknown evaluation field")
     now = now_iso()
-    sets = ["lifecycle = ?", "updated_at = ?"] + [f"{name} = ?" for name in fields]
-    params = [lifecycle, now] + [
-        json.dumps(value, ensure_ascii=False)
-        if name in ("artifacts", "task_package", "check_run") and value is not None else value
-        for name, value in fields.items()]
-    marks = ", ".join("?" for _ in ACTIVE)
+    values = {"lifecycle": lifecycle, "updated_at": now}
+    for name, value in fields.items():
+        as_json = name in ("artifacts", "task_package", "check_run") and value is not None
+        values[name] = json.dumps(value, ensure_ascii=False) if as_json else value
     return get_store()._execute_affected(
-        f"UPDATE ai_evaluations SET {', '.join(sets)} "
-        f"WHERE evaluation_id = ? AND lifecycle IN ({marks})",
-        params + [evaluation_id, *ACTIVE]) == 1
+        sa.update(tables.ai_evaluations).where(_e.evaluation_id == evaluation_id, _e.lifecycle.in_(ACTIVE))
+        .values(values)) == 1
 
 
 def max_serial_for_date(date_str: str) -> int:
@@ -158,7 +158,7 @@ def max_serial_for_date(date_str: str) -> int:
     and the first evaluation after a restart reuses a folder that already exists.
     """
     rows = get_store()._fetch_all(
-        "SELECT scratch_ref FROM ai_evaluations WHERE scratch_ref LIKE ?", [f"aiv_{date_str}_%"])
+        sa.select(_e.scratch_ref).where(_e.scratch_ref.like(f"aiv_{date_str}_%")))
     highest = 0
     for row in rows:
         try:
@@ -171,12 +171,11 @@ def max_serial_for_date(date_str: str) -> int:
 def write_criteria(evaluation_id: str, criteria: list[dict]) -> None:
     store = get_store()
     with store.transaction():
-        store._execute("DELETE FROM ai_evaluation_scores WHERE evaluation_id = ?", [evaluation_id])
+        store._execute(sa.delete(tables.ai_evaluation_scores).where(_sc.evaluation_id == evaluation_id))
         for position, item in enumerate(criteria, start=1):
-            store._execute(
-                "INSERT INTO ai_evaluation_scores (evaluation_id, criterion_key, position, "
-                "criterion_description, score, rationale) VALUES (?, ?, ?, ?, NULL, NULL)",
-                [evaluation_id, item["key"], position, redact(item.get("description"), 2000)])
+            store._execute(sa.insert(tables.ai_evaluation_scores).values(
+                evaluation_id=evaluation_id, criterion_key=item["key"], position=position,
+                criterion_description=redact(item.get("description"), 2000), score=None, rationale=None))
 
 
 def complete(evaluation_id: str, *, total_score: int, review_summary: str,
@@ -187,17 +186,17 @@ def complete(evaluation_id: str, *, total_score: int, review_summary: str,
     now = now_iso()
     with store.transaction():
         won = store._execute_affected(
-            """UPDATE ai_evaluations SET lifecycle = 'completed', total_score = ?, review_summary = ?,
-                   active_dedupe_key = NULL, finished_at = ?, updated_at = ?
-               WHERE evaluation_id = ? AND lifecycle = 'reviewing'""",
-            [total_score, redact(review_summary, 8000), now, now, evaluation_id]) == 1
+            sa.update(tables.ai_evaluations)
+            .where(_e.evaluation_id == evaluation_id, _e.lifecycle == 'reviewing')
+            .values(lifecycle='completed', total_score=total_score, review_summary=redact(review_summary, 8000),
+                    active_dedupe_key=None, finished_at=now, updated_at=now)) == 1
         if not won:
             return False
         for item in item_scores:
             store._execute(
-                "UPDATE ai_evaluation_scores SET score = ?, rationale = ? "
-                "WHERE evaluation_id = ? AND criterion_key = ?",
-                [item["score"], redact(item.get("rationale"), 4000), evaluation_id, item["key"]])
+                sa.update(tables.ai_evaluation_scores)
+                .where(_sc.evaluation_id == evaluation_id, _sc.criterion_key == item["key"])
+                .values(score=item["score"], rationale=redact(item.get("rationale"), 4000)))
     return True
 
 
@@ -207,24 +206,21 @@ def finish(evaluation_id: str, *, lifecycle: str, reason_code: str,
     if lifecycle not in ("failed", "cancelled"):
         raise ValueError("finish() settles failed/cancelled only")
     now = now_iso()
-    marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
-        f"""UPDATE ai_evaluations SET lifecycle = ?, reason_code = ?, failure_stage = ?,
-               diagnostic_summary = ?, target_timing = ?, active_dedupe_key = NULL, finished_at = ?,
-               updated_at = ?
-           WHERE evaluation_id = ? AND lifecycle IN ({marks})""",
-        [lifecycle, reason_code, failure_stage, redact(diagnostic_summary, 2000),
-         json.dumps(target_timing) if target_timing is not None else None, now, now,
-         evaluation_id, *ACTIVE]) == 1
+        sa.update(tables.ai_evaluations).where(_e.evaluation_id == evaluation_id, _e.lifecycle.in_(ACTIVE))
+        .values(lifecycle=lifecycle, reason_code=reason_code, failure_stage=failure_stage,
+                diagnostic_summary=redact(diagnostic_summary, 2000),
+                target_timing=json.dumps(target_timing) if target_timing is not None else None,
+                active_dedupe_key=None, finished_at=now, updated_at=now)) == 1
 
 
 def save_target_rounds(evaluation_id: str, target_rounds: Optional[dict]) -> None:
     """Record the text-answer target's rounds so far (JSON like check_run). Written after every round
     and when the rounds end, whatever the lifecycle: a failed or cancelled run keeps its rounds."""
     get_store()._execute(
-        "UPDATE ai_evaluations SET target_rounds = ?, updated_at = ? WHERE evaluation_id = ?",
-        [json.dumps(target_rounds, ensure_ascii=False) if target_rounds is not None else None, now_iso(),
-         evaluation_id])
+        sa.update(tables.ai_evaluations).where(_e.evaluation_id == evaluation_id)
+        .values(target_rounds=json.dumps(target_rounds, ensure_ascii=False) if target_rounds is not None else None,
+                updated_at=now_iso()))
 
 
 def set_human_review(evaluation_id: str, *, score: Optional[int],
@@ -233,11 +229,11 @@ def set_human_review(evaluation_id: str, *, score: Optional[int],
     cleared = score is None and not comment
     now = now_iso()
     return get_store()._execute_affected(
-        """UPDATE ai_evaluations SET human_score = ?, human_comment = ?, human_reviewer_id = ?,
-               human_reviewed_at = ?, updated_at = ?
-           WHERE evaluation_id = ? AND lifecycle = 'completed'""",
-        [score, None if cleared else redact(comment, 8000), None if cleared else reviewer_id,
-         None if cleared else now, now, evaluation_id]) == 1
+        sa.update(tables.ai_evaluations)
+        .where(_e.evaluation_id == evaluation_id, _e.lifecycle == 'completed')
+        .values(human_score=score, human_comment=None if cleared else redact(comment, 8000),
+                human_reviewer_id=None if cleared else reviewer_id,
+                human_reviewed_at=None if cleared else now, updated_at=now)) == 1
 
 
 def history(*, target_id: Optional[str] = None, limit: int = 20,
@@ -349,12 +345,9 @@ def active_for_providers(ids: list[str], *, store=None) -> list[dict]:
     ids = sorted(set(ids))
     if not ids:
         return []
-    marks = ", ".join("?" for _ in ids)
-    states = ", ".join("?" for _ in ACTIVE)
     return (store or get_store())._fetch_all(
-        f"SELECT evaluation_id FROM ai_evaluations WHERE lifecycle IN ({states}) "
-        f"AND (target_provider_id IN ({marks}) OR judge_provider_id IN ({marks}))",
-        list(ACTIVE) + ids + ids)
+        sa.select(_e.evaluation_id)
+        .where(_e.lifecycle.in_(ACTIVE), sa.or_(_e.target_provider_id.in_(ids), _e.judge_provider_id.in_(ids))))
 
 
 def active_count(viewer_id: Optional[str] = None) -> int:
@@ -369,67 +362,61 @@ def active_count(viewer_id: Optional[str] = None) -> int:
 def recover_orphans() -> int:
     """At boot no worker from the previous process can still own an active evaluation."""
     now = now_iso()
-    marks = ", ".join("?" for _ in ACTIVE)
     return get_store()._execute_affected(
-        f"""UPDATE ai_evaluations SET lifecycle = 'failed', reason_code = 'internal_error',
-               diagnostic_summary = 'Evaluation interrupted by server restart.',
-               active_dedupe_key = NULL, finished_at = ?, updated_at = ?
-           WHERE lifecycle IN ({marks})""", [now, now, *ACTIVE])
+        sa.update(tables.ai_evaluations).where(_e.lifecycle.in_(ACTIVE))
+        .values(lifecycle='failed', reason_code='internal_error',
+                diagnostic_summary='Evaluation interrupted by server restart.',
+                active_dedupe_key=None, finished_at=now, updated_at=now))
 
 
 # ── Evaluation sets (reusable tasks) ─────────────────────────────────────────────
 
-_SET_COLUMNS = ("set_id, name, name_key, name_key_hash, instruction, constraints, "
-                "sample_files, criteria, checks, revision, created_by, created_at, updated_at")
-_SET_INSERT = ("INSERT INTO ai_evaluation_sets (set_id, name, name_key, name_key_hash, instruction, "
-               "constraints, sample_files, criteria, checks, revision, created_by, created_at, updated_at) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
+_SET_COLUMNS = (_s.set_id, _s.name, _s.name_key, _s.name_key_hash, _s.instruction, _s.constraints,
+                _s.sample_files, _s.criteria, _s.checks, _s.revision, _s.created_by, _s.created_at, _s.updated_at)
 
 
 def list_sets() -> list[dict]:
-    return get_store()._fetch_all(
-        f"SELECT {_SET_COLUMNS} FROM ai_evaluation_sets ORDER BY name_key, set_id", [])
+    return get_store()._fetch_all(sa.select(*_SET_COLUMNS).order_by(_s.name_key, _s.set_id))
 
 
 def get_set(set_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        f"SELECT {_SET_COLUMNS} FROM ai_evaluation_sets WHERE set_id = ?", [set_id])
+    return get_store()._fetch_one(sa.select(*_SET_COLUMNS).where(_s.set_id == set_id))
 
 
 def get_set_by_name_hash(name_key_hash: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        f"SELECT {_SET_COLUMNS} FROM ai_evaluation_sets WHERE name_key_hash = ?", [name_key_hash])
+    return get_store()._fetch_one(sa.select(*_SET_COLUMNS).where(_s.name_key_hash == name_key_hash))
 
 
-def _set_insert_params(row: dict, now: str) -> list:
-    return [row["set_id"], row["name"], row["name_key"], row["name_key_hash"], row["instruction"],
-            row["constraints"], row.get("sample_files"), row.get("criteria"), row.get("checks"),
-            row.get("created_by"), now, now]
+def _set_insert_params(row: dict, now: str) -> dict:
+    return {"set_id": row["set_id"], "name": row["name"], "name_key": row["name_key"],
+            "name_key_hash": row["name_key_hash"], "instruction": row["instruction"],
+            "constraints": row["constraints"], "sample_files": row.get("sample_files"),
+            "criteria": row.get("criteria"), "checks": row.get("checks"), "revision": 1,
+            "created_by": row.get("created_by"), "created_at": now, "updated_at": now}
 
 
 def create_set(row: dict) -> None:
-    get_store()._execute(_SET_INSERT, _set_insert_params(row, now_iso()))
+    get_store()._execute(sa.insert(tables.ai_evaluation_sets).values(_set_insert_params(row, now_iso())))
 
 
 def update_set(set_id: str, row: dict, *, bump: bool = False) -> None:
     """sample_files / criteria / checks are written only when present in `row` (None clears them)."""
     names = ["name", "name_key", "name_key_hash", "instruction", "constraints"]
     names += [name for name in ("sample_files", "criteria", "checks") if name in row]
-    sets = [f"{name} = ?" for name in names] + ["updated_at = ?"]
+    values = {name: row[name] for name in names}
+    values["updated_at"] = now_iso()
     if bump:
-        sets.append("revision = revision + 1")
-    get_store()._execute(
-        f"UPDATE ai_evaluation_sets SET {', '.join(sets)} WHERE set_id = ?",
-        [row[name] for name in names] + [now_iso(), set_id])
+        values["revision"] = _s.revision + 1
+    get_store()._execute(sa.update(tables.ai_evaluation_sets).where(_s.set_id == set_id).values(values))
 
 
 def fix_set_package(set_id: str, revision: int, *, sample_files: str, criteria: str,
                     checks: Optional[str] = None) -> bool:
     """Fix the files/criteria/checks of a set that is still unfixed at the revision the evaluation ran."""
     return get_store()._execute_affected(
-        "UPDATE ai_evaluation_sets SET sample_files = ?, criteria = ?, checks = ?, updated_at = ? "
-        "WHERE set_id = ? AND revision = ? AND sample_files IS NULL AND criteria IS NULL",
-        [sample_files, criteria, checks, now_iso(), set_id, revision]) == 1
+        sa.update(tables.ai_evaluation_sets)
+        .where(_s.set_id == set_id, _s.revision == revision, _s.sample_files.is_(None), _s.criteria.is_(None))
+        .values(sample_files=sample_files, criteria=criteria, checks=checks, updated_at=now_iso())) == 1
 
 
 class NotSaveable(Exception):
@@ -442,18 +429,18 @@ def create_set_from_evaluation(row: dict, evaluation_id: str, previous_set_id: O
     store = get_store()
     now = now_iso()
     with store.transaction():
-        store._execute(_SET_INSERT, _set_insert_params(row, now))
-        previous = "evaluation_set_id IS NULL" if previous_set_id is None else "evaluation_set_id = ?"
+        store._execute(sa.insert(tables.ai_evaluation_sets).values(_set_insert_params(row, now)))
+        previous = (_e.evaluation_set_id.is_(None) if previous_set_id is None
+                    else _e.evaluation_set_id == previous_set_id)
         linked = store._execute_affected(
-            "UPDATE ai_evaluations SET evaluation_set_id = ?, evaluation_set_name = ?, "
-            "evaluation_set_revision = 1, updated_at = ? "
-            f"WHERE evaluation_id = ? AND lifecycle = 'completed' AND {previous}",
-            [row["set_id"], row["name"], now, evaluation_id]
-            + ([] if previous_set_id is None else [previous_set_id]))
+            sa.update(tables.ai_evaluations)
+            .where(_e.evaluation_id == evaluation_id, _e.lifecycle == 'completed', previous)
+            .values(evaluation_set_id=row["set_id"], evaluation_set_name=row["name"], evaluation_set_revision=1,
+                    updated_at=now))
         if linked != 1:
             raise NotSaveable(evaluation_id)
 
 
 def delete_set(set_id: str) -> None:
     # Evaluations keep evaluation_set_id/name as a snapshot of what they ran.
-    get_store()._execute("DELETE FROM ai_evaluation_sets WHERE set_id = ?", [set_id])
+    get_store()._execute(sa.delete(tables.ai_evaluation_sets).where(_s.set_id == set_id))
