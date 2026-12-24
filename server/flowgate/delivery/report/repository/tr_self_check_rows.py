@@ -2,9 +2,9 @@
 the processor reservations, the value checks, the row normalization, the run lookup, the queue
 claim fence, the verify quota count and the progress time stamp.
 
-Split out of ``tr_self_check_runs.py``, which imports every name here back but ``_equals``,
-``_below`` and ``_driver_sqlstate``, so ``flowgate.delivery.report.repository.tr_self_check_runs``
-still exports them. This module must not import ``tr_self_check_runs``.
+Split out of ``tr_self_check_runs.py``, which imports every name here back but
+``_driver_sqlstate``, so ``flowgate.delivery.report.repository.tr_self_check_runs`` still exports
+them. This module must not import ``tr_self_check_runs``.
 """
 from __future__ import annotations
 
