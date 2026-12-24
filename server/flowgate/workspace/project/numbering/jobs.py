@@ -7,10 +7,15 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import numbering_jobs as db_jobs
 from flowgate.workspace.project.numbering.migration_service import process_job
 
 logger = logging.getLogger(__name__)
+
+_j = tables.numbering_jobs.c
 
 
 class NumberingWorker:
@@ -65,7 +70,7 @@ class NumberingWorker:
         # Process the oldest queued job across all projects
         from flowgate.infra.db.connection import get_store
         row = get_store()._fetch_one(
-            "SELECT id FROM numbering_jobs WHERE status='queued' ORDER BY created_at LIMIT 1"
+            sa.select(_j.id).where(_j.status == "queued").order_by(_j.created_at).limit(1)
         )
         if row is None:
             return
@@ -101,7 +106,7 @@ def fail_interrupted_jobs() -> int:
     """
     from flowgate.infra.db.connection import get_store, now_iso
 
-    rows = get_store()._fetch_all("SELECT id FROM numbering_jobs WHERE status='running'")
+    rows = get_store()._fetch_all(sa.select(_j.id).where(_j.status == "running"))
     for row in rows:
         db_jobs.update(row["id"], {
             "status": "failed",
