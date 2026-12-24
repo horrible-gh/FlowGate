@@ -21,6 +21,9 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.ai.agents.registry import AgentError, AgentService, held_job_predicate, held_job_cutoff
 from flowgate.ai.agents.registry import _row as _agent_row
@@ -75,13 +78,22 @@ CLAIM_POLL_STAMP_SECONDS = 10
 # an owner written by a previous process is recognisably orphaned.
 PROCESS_OWNER_PREFIX = "proc_" + uuid.uuid4().hex
 
-_AI_TERMINAL_SQL = "('DONE','FAILED','CANCELLED','TIMED_OUT','REJECTED')"
+_j = tables.agent_jobs.c
+_a = tables.agents.c
+_c = tables.agent_credentials.c
 
-# cancel_requested / stdout_truncated / stderr_truncated are BOOLEAN on
-# PostgreSQL (INTEGER on SQLite, TINYINT(1) on MySQL). The SQL below writes and compares them
-# only with the TRUE / FALSE literals, which all three engines accept. Comparing one with an
+_ACTIVE = ("NEW", "CLAIMED", "STARTED")
+_CLAIMED = ("CLAIMED", "STARTED")
+_AI_TERMINAL = ("DONE", "FAILED", "CANCELLED", "TIMED_OUT", "REJECTED")
+
+# cancel_requested / timeout_unlimited / stdout_truncated / stderr_truncated are BOOLEAN on
+# PostgreSQL (INTEGER on SQLite, TINYINT(1) on MySQL). They are written and compared only with
+# True / False (TRUE / FALSE in SQL text), which all three engines accept. Comparing one with an
 # integer literal (0 / 1) is a PostgreSQL parse error (boolean = integer) and failed every claim:
 # claim() -> _reclaim() -> _advance_ai() runs it even on an empty queue.
+_CANCEL_REQUESTED = _j.cancel_requested == True  # noqa: E712
+_NOT_CANCEL_REQUESTED = _j.cancel_requested == False  # noqa: E712
+_LIMITED_TIMEOUT = _j.timeout_unlimited == False  # noqa: E712
 
 
 def retrieval_owner_for(run_id):
@@ -156,9 +168,7 @@ class AgentJobService:
 
     def _get(self, job_id, attempt_id):
         row = self.s._fetch_one(
-            "SELECT * FROM agent_jobs WHERE job_id=? AND attempt_id=?",
-            [job_id, attempt_id],
-        )
+            sa.select(tables.agent_jobs).where(_j.job_id == job_id, _j.attempt_id == attempt_id))
         if not row:
             raise AgentError(404, "job_not_found", "Agent Job not found")
         return row
@@ -166,12 +176,11 @@ class AgentJobService:
     def _auth(self, credential, *, claim=False):
         identity = AgentService(self.s).authenticate(credential)
         row = self.s._fetch_one(
-            """SELECT a.enabled,a.location,a.connection_mode,a.protocol_version,
-                      a.protocol_compatibility,a.configured_ai_cli,a.reported_ai_cli
-               FROM agents a JOIN agent_credentials c ON c.agent_id=a.agent_id
-               WHERE c.credential_id=? AND c.revoked_at IS NULL AND a.agent_id=?""",
-            [identity["credential_id"], identity["agent_id"]],
-        )
+            sa.select(_a.enabled, _a.location, _a.connection_mode, _a.protocol_version,
+                      _a.protocol_compatibility, _a.configured_ai_cli, _a.reported_ai_cli)
+            .join(tables.agent_credentials, _c.agent_id == _a.agent_id)
+            .where(_c.credential_id == identity["credential_id"], _c.revoked_at.is_(None),
+                   _a.agent_id == identity["agent_id"]))
         if not row:
             raise AgentError(401, "unauthorized", "Invalid Agent credential")
         if not row["enabled"]:
@@ -288,19 +297,21 @@ class AgentJobService:
         return {"job_id": job_id, "attempt_id": attempt_id, "status": "NEW", "created": True}
 
     def _requester_allowed(self, user_id, project_id):
-        user = self.s._fetch_one("SELECT is_active,is_admin FROM users WHERE user_id=?", [user_id])
+        user = self.s._fetch_one(
+            sa.select(tables.users.c.is_active, tables.users.c.is_admin).where(tables.users.c.user_id == user_id))
         if not user or not user["is_active"]:
             return False
         if project_id is None:
             return True
-        project = self.s._fetch_one("SELECT is_active FROM projects WHERE project_id=?", [project_id])
+        project = self.s._fetch_one(
+            sa.select(tables.projects.c.is_active).where(tables.projects.c.project_id == project_id))
         if not project or not project["is_active"]:
             return False
         from flowgate.account.identity.rbac.permission import has_permission
         return bool(user["is_admin"]) or has_permission(user_id, project_id, "project.document.read")
 
     def _job_allowed(self, row, agent_id):
-        agent = self.s._fetch_one("SELECT owner_user_id FROM agents WHERE agent_id=?", [agent_id])
+        agent = self.s._fetch_one(sa.select(_a.owner_user_id).where(_a.agent_id == agent_id))
         if not agent or agent.get("owner_user_id") != row.get("requested_by_user_id"):
             return False
         owner = agent.get("owner_user_id")
@@ -311,23 +322,21 @@ class AgentJobService:
         # STARTED Jobs, and a terminal Job never becomes active again. With no active Job
         # the whole pass is a no-op, so an idle claim poll pays one indexed read for it.
         if not self.s._fetch_one(
-            "SELECT 1 AS present FROM agent_jobs WHERE status IN ('NEW','CLAIMED','STARTED') LIMIT 1", [],
+            sa.select(_j.status.label("present")).where(_j.status.in_(_ACTIVE)).limit(1),
         ):
             return
         # AI-run Jobs are settled first and never re-queued (one claim only).
         self._advance_ai(ts)
         self.s._execute_affected(
-            """UPDATE agent_jobs SET status='NEW',lease_owner_agent_id=NULL,lease_token=NULL,
-                   lease_expires_at=NULL,claimed_at=NULL,updated_at=?
-                   WHERE status='CLAIMED' AND lease_expires_at<=? AND ai_run_id IS NULL""",
-            [ts, ts],
-        )
+            sa.update(tables.agent_jobs)
+            .where(_j.status == "CLAIMED", _j.lease_expires_at <= ts, _j.ai_run_id.is_(None))
+            .values(status="NEW", lease_owner_agent_id=None, lease_token=None, lease_expires_at=None,
+                    claimed_at=None, updated_at=ts))
         self.s._execute_affected(
-            """UPDATE agent_jobs SET status='FAILED',end_reason='lease_expired',
-                   diagnostics='Started Agent Job lease expired',finished_at=?,updated_at=?
-                   WHERE status='STARTED' AND lease_expires_at<=? AND ai_run_id IS NULL""",
-            [ts, ts, ts],
-        )
+            sa.update(tables.agent_jobs)
+            .where(_j.status == "STARTED", _j.lease_expires_at <= ts, _j.ai_run_id.is_(None))
+            .values(status="FAILED", end_reason="lease_expired", diagnostics="Started Agent Job lease expired",
+                    finished_at=ts, updated_at=ts))
 
     # ── AI-run Job lifecycle ─────────────
 
@@ -346,9 +355,8 @@ class AgentJobService:
         # status='NEW' condition still lets exactly one of this, cancel and claim win.
         facts = {}
         for row in self.s._fetch_all(
-            """SELECT job_id,attempt_id,target_agent_id,created_at,capacity_wait_at FROM agent_jobs
-                   WHERE ai_run_id IS NOT NULL AND status='NEW'""",
-            [],
+            sa.select(_j.job_id, _j.attempt_id, _j.target_agent_id, _j.created_at, _j.capacity_wait_at)
+            .where(_j.ai_run_id.is_not(None), _j.status == "NEW"),
         ):
             aid = row.get("target_agent_id")
             agent = _agent_row(self.s, aid, at=now) if aid else None
@@ -357,29 +365,30 @@ class AgentJobService:
                 if info["online_status"] == "online" and info["running_jobs"] >= info["max_concurrent_jobs"]:
                     # Capacity is ordinary queueing, not a broken claim connection. Keep
                     # the creation order and grant a fresh claim window when slots free.
-                    self.s._execute_affected("UPDATE agent_jobs SET capacity_wait_at=? WHERE job_id=? AND attempt_id=? AND status='NEW'", [ts,row["job_id"],row["attempt_id"]])
+                    self.s._execute_affected(
+                        sa.update(tables.agent_jobs)
+                        .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"], _j.status == "NEW")
+                        .values(capacity_wait_at=ts))
                     continue
             if str(row.get("capacity_wait_at") or row["created_at"]) > claim_cut:
                 continue
             cause, note = self._claim_wait_cause(row, now, facts)
             self.s._execute_affected(
-                """UPDATE agent_jobs SET status='CANCELLED',end_reason='not_claimed',terminal_cause=?,
-                       claim_wait_cause=?,diagnostics=?,
-                       stdin_text='',auth_header=NULL,command_line='',retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
-                       WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL AND status='NEW'""",
-                [CAUSE_CLAIM_TIMEOUT, cause, note, RETRIEVAL_HANDED_OVER, ts, ts, ts,
-                 row["job_id"], row["attempt_id"]],
-            )
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"],
+                       _j.ai_run_id.is_not(None), _j.status == "NEW")
+                .values(status="CANCELLED", end_reason="not_claimed", terminal_cause=CAUSE_CLAIM_TIMEOUT,
+                        claim_wait_cause=cause, diagnostics=note, stdin_text="", auth_header=None,
+                        command_line="", retrieval_state=RETRIEVAL_HANDED_OVER, scrubbed_at=ts,
+                        finished_at=ts, updated_at=ts))
         self.s._execute_affected(
-            """UPDATE agent_jobs SET cancel_requested=TRUE,cancel_requested_at=?,updated_at=?
-                   WHERE ai_run_id IS NOT NULL AND status='CLAIMED' AND cancel_requested=FALSE
-                   AND claimed_at<=?""",
-            [ts, ts, start_cut],
-        )
+            sa.update(tables.agent_jobs)
+            .where(_j.ai_run_id.is_not(None), _j.status == "CLAIMED", _NOT_CANCEL_REQUESTED,
+                   _j.claimed_at <= start_cut)
+            .values(cancel_requested=True, cancel_requested_at=ts, updated_at=ts))
         for row in self.s._fetch_all(
-            """SELECT job_id,attempt_id,started_at,timeout_seconds FROM agent_jobs
-                   WHERE ai_run_id IS NOT NULL AND status='STARTED' AND cancel_requested=FALSE
-                   AND timeout_unlimited=FALSE""",
+            sa.select(_j.job_id, _j.attempt_id, _j.started_at, _j.timeout_seconds)
+            .where(_j.ai_run_id.is_not(None), _j.status == "STARTED", _NOT_CANCEL_REQUESTED, _LIMITED_TIMEOUT),
         ):
             try:
                 started = datetime.fromisoformat(str(row["started_at"]).replace("Z", "+00:00"))
@@ -388,20 +397,21 @@ class AgentJobService:
             limit = started + timedelta(seconds=int(row["timeout_seconds"]) + AI_RUN_GRACE_SECONDS)
             if limit <= now:
                 self.s._execute_affected(
-                    """UPDATE agent_jobs SET cancel_requested=TRUE,cancel_requested_at=?,updated_at=?
-                           WHERE job_id=? AND attempt_id=? AND status='STARTED' AND cancel_requested=FALSE""",
-                    [ts, ts, row["job_id"], row["attempt_id"]],
-                )
+                    sa.update(tables.agent_jobs)
+                    .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"],
+                           _j.status == "STARTED", _NOT_CANCEL_REQUESTED)
+                    .values(cancel_requested=True, cancel_requested_at=ts, updated_at=ts))
         self.s._execute_affected(
-            """UPDATE agent_jobs SET status='FAILED',end_reason='remote_termination_unconfirmed',
-                   terminal_cause=?,diagnostics='AI Job ended without a terminal Agent report',
-                   stdin_text='',auth_header=NULL,command_line='',stdout=NULL,stderr=NULL,retrieval_state=?,scrubbed_at=?,
-                   finished_at=?,updated_at=?
-                   WHERE ai_run_id IS NOT NULL AND status IN ('CLAIMED','STARTED')
-                   AND (lease_expires_at IS NULL OR lease_expires_at<=?
-                        OR (cancel_requested=TRUE AND cancel_requested_at IS NOT NULL AND cancel_requested_at<=?))""",
-            [CAUSE_SERVER_EXPIRED, RETRIEVAL_HANDED_OVER, ts, ts, ts, ts, cancel_cut],
-        )
+            sa.update(tables.agent_jobs)
+            .where(_j.ai_run_id.is_not(None), _j.status.in_(_CLAIMED),
+                   sa.or_(_j.lease_expires_at.is_(None), _j.lease_expires_at <= ts,
+                          sa.and_(_CANCEL_REQUESTED, _j.cancel_requested_at.is_not(None),
+                                  _j.cancel_requested_at <= cancel_cut)))
+            .values(status="FAILED", end_reason="remote_termination_unconfirmed",
+                    terminal_cause=CAUSE_SERVER_EXPIRED,
+                    diagnostics="AI Job ended without a terminal Agent report",
+                    stdin_text="", auth_header=None, command_line="", stdout=None, stderr=None,
+                    retrieval_state=RETRIEVAL_HANDED_OVER, scrubbed_at=ts, finished_at=ts, updated_at=ts))
 
     def _claim_facts(self, agent_id, now):
         """What the server saw of one Agent, for claim_wait_cause. None = no such Agent."""
@@ -459,13 +469,12 @@ class AgentJobService:
     def get_ai_job(self, job_id, attempt_id):
         """Metadata of one AI-run Job; never the input or output bodies."""
         row = self.s._fetch_one(
-            """SELECT job_id,attempt_id,status,target_agent_id,lease_owner_agent_id,cancel_requested,
-                      child_exit_code,end_reason,terminal_cause,retrieval_state,ai_run_id,graph_exec_id,
-                      cwd,created_at,claimed_at,started_at,finished_at,scrubbed_at,fenced_at,
-                      ai_token_id,ai_group_id,retrieval_deadline_at,claim_wait_cause
-               FROM agent_jobs WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL""",
-            [job_id, attempt_id],
-        )
+            sa.select(_j.job_id, _j.attempt_id, _j.status, _j.target_agent_id, _j.lease_owner_agent_id,
+                      _j.cancel_requested, _j.child_exit_code, _j.end_reason, _j.terminal_cause,
+                      _j.retrieval_state, _j.ai_run_id, _j.graph_exec_id, _j.cwd, _j.created_at, _j.claimed_at,
+                      _j.started_at, _j.finished_at, _j.scrubbed_at, _j.fenced_at, _j.ai_token_id,
+                      _j.ai_group_id, _j.retrieval_deadline_at, _j.claim_wait_cause)
+            .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.ai_run_id.is_not(None)))
         if not row:
             raise AgentError(404, "job_not_found", "Agent Job not found")
         return row
@@ -479,24 +488,23 @@ class AgentJobService:
         with self.s.transaction():
             ts = _stamp(_now())
             won = self.s._execute_affected(
-                """UPDATE agent_jobs SET status='CANCELLED',end_reason='cancelled_before_claim',
-                       terminal_cause=?,cancel_requested=TRUE,cancel_requested_at=?,stdin_text='',auth_header=NULL,command_line='',
-                       retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
-                       WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL AND status='NEW'""",
-                [CAUSE_SERVER_CANCELLED, ts, RETRIEVAL_HANDED_OVER, ts, ts, ts, job_id, attempt_id],
-            )
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.ai_run_id.is_not(None),
+                       _j.status == "NEW")
+                .values(status="CANCELLED", end_reason="cancelled_before_claim",
+                        terminal_cause=CAUSE_SERVER_CANCELLED, cancel_requested=True, cancel_requested_at=ts,
+                        stdin_text="", auth_header=None, command_line="",
+                        retrieval_state=RETRIEVAL_HANDED_OVER, scrubbed_at=ts, finished_at=ts, updated_at=ts))
             if won != 1:
                 self.s._execute_affected(
-                    """UPDATE agent_jobs SET cancel_requested=TRUE,
-                           cancel_requested_at=COALESCE(cancel_requested_at,?),updated_at=?
-                           WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL
-                           AND status IN ('CLAIMED','STARTED')""",
-                    [ts, ts, job_id, attempt_id],
-                )
+                    sa.update(tables.agent_jobs)
+                    .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.ai_run_id.is_not(None),
+                           _j.status.in_(_CLAIMED))
+                    .values(cancel_requested=True,
+                            cancel_requested_at=sa.func.coalesce(_j.cancel_requested_at, ts), updated_at=ts))
             row = self.s._fetch_one(
-                "SELECT status,cancel_requested FROM agent_jobs WHERE job_id=? AND attempt_id=?",
-                [job_id, attempt_id],
-            )
+                sa.select(_j.status, _j.cancel_requested)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id))
             return {"status": row["status"] if row else None,
                     "cancel_requested": bool(row and row["cancel_requested"]), "cancelled_unclaimed": won == 1}
 
@@ -513,13 +521,15 @@ class AgentJobService:
                 raise AgentError(409, "job_not_terminal", "AI Job is not terminal")
             ts = _stamp(_now())
             won = 0
-            if row.get("retrieval_state") == RETRIEVAL_PENDING and row.get("retrieval_owner") == owner:
+            # ``== None`` would render as IS NULL and match a row without an owner.
+            if (owner is not None and row.get("retrieval_state") == RETRIEVAL_PENDING
+                    and row.get("retrieval_owner") == owner):
                 won = self.s._execute_affected(
-                    """UPDATE agent_jobs SET retrieval_state=?,stdout=NULL,stderr=NULL,stdin_text='',auth_header=NULL,
-                           command_line='',scrubbed_at=?,updated_at=?
-                           WHERE job_id=? AND attempt_id=? AND retrieval_state=? AND retrieval_owner=?""",
-                    [RETRIEVAL_COLLECTED, ts, ts, job_id, attempt_id, RETRIEVAL_PENDING, owner],
-                )
+                    sa.update(tables.agent_jobs)
+                    .where(_j.job_id == job_id, _j.attempt_id == attempt_id,
+                           _j.retrieval_state == RETRIEVAL_PENDING, _j.retrieval_owner == owner)
+                    .values(retrieval_state=RETRIEVAL_COLLECTED, stdout=None, stderr=None, stdin_text="",
+                            auth_header=None, command_line="", scrubbed_at=ts, updated_at=ts))
             result = {key: row.get(key) for key in (
                 "job_id", "attempt_id", "status", "target_agent_id", "lease_owner_agent_id",
                 "child_exit_code", "end_reason", "terminal_cause", "duration_seconds",
@@ -535,27 +545,24 @@ class AgentJobService:
         """The executor's finally: give up retrieval (if still held) and scrub. Idempotent."""
         with self.s.transaction():
             ts = _stamp(_now())
-            self.s._execute_affected(
-                """UPDATE agent_jobs SET retrieval_state=?,updated_at=?
-                       WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL
-                       AND retrieval_state=? AND retrieval_owner=?""",
-                [RETRIEVAL_HANDED_OVER, ts, job_id, attempt_id, RETRIEVAL_PENDING, owner],
-            )
+            if owner is not None:  # as in collect_ai_result
+                self.s._execute_affected(
+                    sa.update(tables.agent_jobs)
+                    .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.ai_run_id.is_not(None),
+                           _j.retrieval_state == RETRIEVAL_PENDING, _j.retrieval_owner == owner)
+                    .values(retrieval_state=RETRIEVAL_HANDED_OVER, updated_at=ts))
             self._scrub(ts, job_id=job_id, attempt_id=attempt_id)
 
     def _scrub(self, ts, *, job_id=None, attempt_id=None):
         """Empty bodies of terminal AI-run Jobs whose retrieval is settled. Metadata stays."""
-        where = ["ai_run_id IS NOT NULL", "status IN " + _AI_TERMINAL_SQL,
-                 "retrieval_state IN (?,?)", "scrubbed_at IS NULL"]
-        params = [RETRIEVAL_COLLECTED, RETRIEVAL_HANDED_OVER]
+        where = [_j.ai_run_id.is_not(None), _j.status.in_(_AI_TERMINAL),
+                 _j.retrieval_state.in_((RETRIEVAL_COLLECTED, RETRIEVAL_HANDED_OVER)), _j.scrubbed_at.is_(None)]
         if job_id is not None:
-            where.append("job_id=? AND attempt_id=?")
-            params += [job_id, attempt_id]
+            where += [_j.job_id == job_id, _j.attempt_id == attempt_id]
         return self.s._execute_affected(
-            "UPDATE agent_jobs SET stdout=NULL,stderr=NULL,stdin_text='',auth_header=NULL,command_line='',scrubbed_at=?,updated_at=? "
-            "WHERE " + " AND ".join(where),
-            [ts, ts, *params],
-        )
+            sa.update(tables.agent_jobs).where(*where)
+            .values(stdout=None, stderr=None, stdin_text="", auth_header=None, command_line="",
+                    scrubbed_at=ts, updated_at=ts))
 
     def sweep_orphaned_ai_jobs(self, is_live_owner=None):
         """Settle AI-run Jobs whose retrieval owner is gone or out of time.
@@ -578,12 +585,10 @@ class AgentJobService:
             ts = _stamp(_now())
             self._advance_ai(ts)
             rows = self.s._fetch_all(
-                """SELECT job_id,attempt_id,status,retrieval_owner,retrieval_state,retrieval_deadline_at
-                       FROM agent_jobs
-                       WHERE ai_run_id IS NOT NULL AND (status IN ('NEW','CLAIMED','STARTED')
-                       OR retrieval_state=?)""",
-                [RETRIEVAL_PENDING],
-            )
+                sa.select(_j.job_id, _j.attempt_id, _j.status, _j.retrieval_owner, _j.retrieval_state,
+                          _j.retrieval_deadline_at)
+                .where(_j.ai_run_id.is_not(None),
+                       sa.or_(_j.status.in_(_ACTIVE), _j.retrieval_state == RETRIEVAL_PENDING)))
             for row in rows:
                 owner = row.get("retrieval_owner")
                 pending = row.get("retrieval_state") == RETRIEVAL_PENDING
@@ -594,13 +599,13 @@ class AgentJobService:
                 won = 0
                 if row["status"] == "NEW":
                     won = self.s._execute_affected(
-                        """UPDATE agent_jobs SET status='CANCELLED',end_reason='cancelled_before_claim',
-                               terminal_cause=?,cancel_requested=TRUE,cancel_requested_at=?,stdin_text='',auth_header=NULL,
-                               command_line='',retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
-                               WHERE job_id=? AND attempt_id=? AND status='NEW'""",
-                        [CAUSE_SERVER_CANCELLED, ts, RETRIEVAL_HANDED_OVER, ts, ts, ts,
-                         row["job_id"], row["attempt_id"]],
-                    )
+                        sa.update(tables.agent_jobs)
+                        .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"], _j.status == "NEW")
+                        .values(status="CANCELLED", end_reason="cancelled_before_claim",
+                                terminal_cause=CAUSE_SERVER_CANCELLED, cancel_requested=True,
+                                cancel_requested_at=ts, stdin_text="", auth_header=None, command_line="",
+                                retrieval_state=RETRIEVAL_HANDED_OVER, scrubbed_at=ts, finished_at=ts,
+                                updated_at=ts))
                     touched += won
                 if won:
                     continue
@@ -608,26 +613,27 @@ class AgentJobService:
                     # A claim that won against the NEW cancel above lands here: the claimed
                     # Job is asked to stop instead (one of the two always holds).
                     touched += self.s._execute_affected(
-                        """UPDATE agent_jobs SET cancel_requested=TRUE,
-                               cancel_requested_at=COALESCE(cancel_requested_at,?),retrieval_state=?,updated_at=?
-                               WHERE job_id=? AND attempt_id=? AND status IN ('CLAIMED','STARTED')
-                               AND COALESCE(retrieval_owner,'')=COALESCE(?,'')""",
-                        [ts, RETRIEVAL_HANDED_OVER, ts, row["job_id"], row["attempt_id"], owner],
-                    )
+                        sa.update(tables.agent_jobs)
+                        .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"],
+                               _j.status.in_(_CLAIMED),
+                               sa.func.coalesce(_j.retrieval_owner, "") == (owner or ""))
+                        .values(cancel_requested=True,
+                                cancel_requested_at=sa.func.coalesce(_j.cancel_requested_at, ts),
+                                retrieval_state=RETRIEVAL_HANDED_OVER, updated_at=ts))
                 elif pending:
                     touched += self.s._execute_affected(
-                        """UPDATE agent_jobs SET retrieval_state=?,updated_at=?
-                               WHERE job_id=? AND attempt_id=? AND retrieval_state=?
-                               AND COALESCE(retrieval_owner,'')=COALESCE(?,'')""",
-                        [RETRIEVAL_HANDED_OVER, ts, row["job_id"], row["attempt_id"], RETRIEVAL_PENDING, owner],
-                    )
+                        sa.update(tables.agent_jobs)
+                        .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"],
+                               _j.retrieval_state == RETRIEVAL_PENDING,
+                               sa.func.coalesce(_j.retrieval_owner, "") == (owner or ""))
+                        .values(retrieval_state=RETRIEVAL_HANDED_OVER, updated_at=ts))
             touched += self._scrub(ts)
         return touched
 
     # -- settlement ("settlement"): terminal AND, for an unconfirmed end, fenced --
 
-    _UNSETTLED_SQL = ("(status IN ('NEW','CLAIMED','STARTED') OR (terminal_cause='" + CAUSE_SERVER_EXPIRED
-                      + "' AND fenced_at IS NULL))")
+    _UNSETTLED = sa.or_(_j.status.in_(_ACTIVE),
+                        sa.and_(_j.terminal_cause == CAUSE_SERVER_EXPIRED, _j.fenced_at.is_(None)))
 
     def unsettled_ai_jobs(self, *, ai_run_id=None, graph_exec_ids=None, group_id=None):
         """AI-run Jobs not yet settled, for one run, a set of Graph executions or a group.
@@ -635,70 +641,58 @@ class AgentJobService:
         Settled means terminal and -- when the server expired it without an Agent report
         -- its run token fenced (``fenced_at``). Metadata only, never bodies.
         """
-        clauses, params = [], []
+        clauses = []
         if ai_run_id:
-            clauses.append("ai_run_id=?")
-            params.append(str(ai_run_id))
+            clauses.append(_j.ai_run_id == str(ai_run_id))
         execs = [str(e) for e in (graph_exec_ids or ()) if e]
         if execs:
-            clauses.append("graph_exec_id IN (" + ",".join("?" for _ in execs) + ")")
-            params += execs
+            clauses.append(_j.graph_exec_id.in_(execs))
         if group_id:
-            clauses.append("(ai_group_id=? AND graph_exec_id IS NULL)")
-            params.append(str(group_id))
+            clauses.append(sa.and_(_j.ai_group_id == str(group_id), _j.graph_exec_id.is_(None)))
         if not clauses:
             return []
         return self.s._fetch_all(
-            "SELECT job_id,attempt_id,status,terminal_cause,ai_run_id,graph_exec_id,ai_group_id,ai_token_id,"
-            "retrieval_owner,fenced_at FROM agent_jobs WHERE ai_run_id IS NOT NULL AND "
-            + self._UNSETTLED_SQL + " AND (" + " OR ".join(clauses) + ")",
-            params,
-        )
+            sa.select(_j.job_id, _j.attempt_id, _j.status, _j.terminal_cause, _j.ai_run_id, _j.graph_exec_id,
+                      _j.ai_group_id, _j.ai_token_id, _j.retrieval_owner, _j.fenced_at)
+            .where(_j.ai_run_id.is_not(None), self._UNSETTLED, sa.or_(*clauses)))
 
     def unsettled_ai_run_ids(self):
         """Every AI run that still has an unsettled remote Job (restart recovery input)."""
         return self.s._fetch_all(
-            "SELECT ai_run_id,MIN(ai_group_id) AS ai_group_id,MIN(graph_exec_id) AS graph_exec_id,"
-            "MIN(ai_token_id) AS ai_token_id FROM agent_jobs WHERE ai_run_id IS NOT NULL AND "
-            + self._UNSETTLED_SQL + " GROUP BY ai_run_id",
-        )
+            sa.select(_j.ai_run_id, sa.func.min(_j.ai_group_id).label("ai_group_id"),
+                      sa.func.min(_j.graph_exec_id).label("graph_exec_id"),
+                      sa.func.min(_j.ai_token_id).label("ai_token_id"))
+            .where(_j.ai_run_id.is_not(None), self._UNSETTLED).group_by(_j.ai_run_id))
 
     def unfenced_expired_ai_jobs(self):
         """Server-expired Jobs whose run token is not fenced yet (revocation retry input)."""
         return self.s._fetch_all(
-            """SELECT job_id,attempt_id,ai_run_id,ai_token_id FROM agent_jobs
-                   WHERE ai_run_id IS NOT NULL AND terminal_cause=? AND fenced_at IS NULL""",
-            [CAUSE_SERVER_EXPIRED],
-        )
+            sa.select(_j.job_id, _j.attempt_id, _j.ai_run_id, _j.ai_token_id)
+            .where(_j.ai_run_id.is_not(None), _j.terminal_cause == CAUSE_SERVER_EXPIRED, _j.fenced_at.is_(None)))
 
     def mark_fenced(self, *, ai_run_id=None, token_id=None, job_id=None, attempt_id=None):
         """Record that the run token of these Jobs is revoked (or never existed). Idempotent."""
         ts = _stamp(_now())
         if job_id is not None:
             return self.s._execute_affected(
-                "UPDATE agent_jobs SET fenced_at=COALESCE(fenced_at,?),updated_at=? "
-                "WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL",
-                [ts, ts, job_id, attempt_id],
-            )
-        clauses, params = [], []
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.ai_run_id.is_not(None))
+                .values(fenced_at=sa.func.coalesce(_j.fenced_at, ts), updated_at=ts))
+        clauses = []
         if ai_run_id:
-            clauses.append("ai_run_id=?")
-            params.append(str(ai_run_id))
+            clauses.append(_j.ai_run_id == str(ai_run_id))
         if token_id:
-            clauses.append("ai_token_id=?")
-            params.append(str(token_id))
+            clauses.append(_j.ai_token_id == str(token_id))
         if not clauses:
             return 0
         return self.s._execute_affected(
-            "UPDATE agent_jobs SET fenced_at=COALESCE(fenced_at,?),updated_at=? WHERE ai_run_id IS NOT NULL AND ("
-            + " OR ".join(clauses) + ")",
-            [ts, ts, *params],
-        )
+            sa.update(tables.agent_jobs).where(_j.ai_run_id.is_not(None), sa.or_(*clauses))
+            .values(fenced_at=sa.func.coalesce(_j.fenced_at, ts), updated_at=ts))
 
     def _note_claim_refusal(self, credential, exc):
         """Remember a refused claim on the Agent row. The claim's own transaction
         rolled back, so this is a separate one. Best effort: never masks the refusal."""
-        if not 400 <= int(getattr(exc, "status", 0) or 0) < 500:
+        if not 400 <= int(exc.status or 0) < 500:
             return
         if not isinstance(credential, str) or not credential.startswith("agc_"):
             return
@@ -707,13 +701,12 @@ class AgentJobService:
             with self.s.transaction():
                 ts = _stamp(_now())
                 self.s._execute_affected(
-                    """UPDATE agents SET last_claim_refusal_code=?,last_claim_refusal_at=?
-                           WHERE agent_id=(SELECT agent_id FROM agent_credentials
-                                           WHERE credential_digest=? AND revoked_at IS NULL)""",
-                    [str(exc.code)[:64], ts, key],
-                )
+                    sa.update(tables.agents)
+                    .where(_a.agent_id == sa.select(_c.agent_id)
+                           .where(_c.credential_digest == key, _c.revoked_at.is_(None)).scalar_subquery())
+                    .values(last_claim_refusal_code=str(exc.code)[:64], last_claim_refusal_at=ts))
         except Exception:
-            _log.warning("agent claim refusal %s could not be recorded", getattr(exc, "code", "?"), exc_info=True)
+            _log.warning("agent claim refusal %s could not be recorded", exc.code, exc_info=True)
 
     def claim(self, credential):
         try:
@@ -741,17 +734,17 @@ class AgentJobService:
         if refusal and str(refusal) >= poll:
             return True
         return bool(self.s._fetch_one(
-            """SELECT 1 AS present FROM agent_jobs WHERE status='NEW' AND target_agent_id=?
-                   AND ai_run_id IS NOT NULL AND created_at>? LIMIT 1""",
-            [agent_id, poll],
-        ))
+            sa.select(_j.status.label("present"))
+            .where(_j.status == "NEW", _j.target_agent_id == agent_id, _j.ai_run_id.is_not(None),
+                   _j.created_at > poll)
+            .limit(1)))
 
     def _claim(self, credential):
         with self.s.transaction():
             agent_id = self._auth(credential, claim=True)
             ts = _stamp(_now())
             from flowgate.infra.db import dialect
-            lock = " FOR UPDATE" if getattr(self.s, "dialect", dialect.SQLITE) != dialect.SQLITE else ""
+            lock = " FOR UPDATE" if self.s.dialect != dialect.SQLITE else ""
             # Lock this Agent first, whether or not the poll stamp is rewritten: claims of one
             # Agent stay serialized and every claim still takes the Agent row before any Job
             # row (_reclaim), as when the stamp was written on every poll.
@@ -842,11 +835,11 @@ class AgentJobService:
             self._active(row, ts)
             expiry = _stamp(_now() + timedelta(seconds=LEASE_TTL_SECONDS))
             won = self.s._execute_affected(
-                """UPDATE agent_jobs SET lease_expires_at=?,updated_at=?
-                   WHERE job_id=? AND attempt_id=? AND status IN ('CLAIMED','STARTED')
-                   AND lease_owner_agent_id=? AND lease_token=? AND lease_expires_at>?""",
-                [expiry, ts, job_id, attempt_id, agent_id, lease_token, ts],
-            )
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.status.in_(_CLAIMED),
+                       _j.lease_owner_agent_id == agent_id, _j.lease_token == lease_token,
+                       _j.lease_expires_at > ts)
+                .values(lease_expires_at=expiry, updated_at=ts))
             if won != 1:
                 _conflict("lease_inactive", "Job lease is inactive")
             return {"job_id": job_id, "attempt_id": attempt_id, "status": row["status"],
@@ -866,11 +859,11 @@ class AgentJobService:
                         "started_at": row["started_at"], "idempotent": True,
                         "cancel_requested": bool(row["cancel_requested"])}
             won = self.s._execute_affected(
-                """UPDATE agent_jobs SET status='STARTED',started_at=?,updated_at=?
-                   WHERE job_id=? AND attempt_id=? AND status='CLAIMED'
-                   AND lease_owner_agent_id=? AND lease_token=? AND lease_expires_at>?""",
-                [ts, ts, job_id, attempt_id, agent_id, lease_token, ts],
-            )
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.status == "CLAIMED",
+                       _j.lease_owner_agent_id == agent_id, _j.lease_token == lease_token,
+                       _j.lease_expires_at > ts)
+                .values(status="STARTED", started_at=ts, updated_at=ts))
             if won != 1:
                 _conflict("job_state_conflict", "Job is no longer CLAIMED")
             return {"job_id": job_id, "attempt_id": attempt_id, "status": "STARTED",
@@ -884,10 +877,10 @@ class AgentJobService:
                 return {"status": row["status"], "cancel_requested": bool(row["cancel_requested"])}
             ts = _stamp(_now())
             self.s._execute_affected(
-                """UPDATE agent_jobs SET cancel_requested=TRUE,cancel_requested_at=COALESCE(cancel_requested_at,?),
-                   updated_at=? WHERE job_id=? AND attempt_id=? AND status IN ('NEW','CLAIMED','STARTED')""",
-                [ts, ts, job_id, attempt_id],
-            )
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.status.in_(_ACTIVE))
+                .values(cancel_requested=True, cancel_requested_at=sa.func.coalesce(_j.cancel_requested_at, ts),
+                        updated_at=ts))
             row = self._get(job_id, attempt_id)
             return {"status": row["status"], "cancel_requested": bool(row["cancel_requested"])}
 
@@ -927,25 +920,22 @@ class AgentJobService:
             if row["status"] == "STARTED" and state == "REJECTED":
                 _conflict("job_state_conflict", "REJECTED requires pre-start validation")
             won = self.s._execute_affected(
-                """UPDATE agent_jobs SET status=?,child_exit_code=?,stdout=?,stderr=?,
-                   stdout_truncated=?,stderr_truncated=?,diagnostics=?,end_reason=?,
-                   duration_seconds=?,reported_at=?,result_digest=?,finished_at=?,updated_at=?,
-                   lease_expires_at=NULL
-                   WHERE job_id=? AND attempt_id=? AND status=? AND lease_owner_agent_id=?
-                   AND lease_token=? AND lease_expires_at>?""",
-                [state, exit_code, result["stdout"], result["stderr"],
-                 result["stdout_truncated"], result["stderr_truncated"], result["diagnostics"],
-                 result["end_reason"], result["duration_seconds"], result["reported_at"],
-                 fingerprint, ts, ts, job_id, attempt_id, row["status"], agent_id, lease_token, ts],
-            )
+                sa.update(tables.agent_jobs)
+                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.status == row["status"],
+                       _j.lease_owner_agent_id == agent_id, _j.lease_token == lease_token,
+                       _j.lease_expires_at > ts)
+                .values(status=state, child_exit_code=exit_code, stdout=result["stdout"], stderr=result["stderr"],
+                        stdout_truncated=result["stdout_truncated"], stderr_truncated=result["stderr_truncated"],
+                        diagnostics=result["diagnostics"], end_reason=result["end_reason"],
+                        duration_seconds=result["duration_seconds"], reported_at=result["reported_at"],
+                        result_digest=fingerprint, finished_at=ts, updated_at=ts, lease_expires_at=None))
             if won != 1:
                 _conflict("job_state_conflict", "Job state changed before terminal report")
             if row.get("ai_run_id"):
                 deadline = _stamp(_now() + timedelta(seconds=AI_RETRIEVAL_GRACE_SECONDS))
                 self.s._execute_affected(
-                    "UPDATE agent_jobs SET terminal_cause=?,retrieval_deadline_at=? WHERE job_id=? AND attempt_id=?",
-                    [CAUSE_AGENT_REPORT, deadline, job_id, attempt_id],
-                )
+                    sa.update(tables.agent_jobs).where(_j.job_id == job_id, _j.attempt_id == attempt_id)
+                    .values(terminal_cause=CAUSE_AGENT_REPORT, retrieval_deadline_at=deadline))
                 # Nobody collects a Job whose retrieval was already handed over (its
                 # executor is gone): that output is not kept past this report.
                 self._scrub(ts, job_id=job_id, attempt_id=attempt_id)
