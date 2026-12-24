@@ -76,8 +76,10 @@ def scenario_race(monkeypatch):
     @contextmanager
     def lost(table, winner):
         insert, plain_one = db._insert, db._one
-        stale = {"test_scenarios": "flow_id = ? AND node_key = ?",
-                 "test_case_runs": "case_id = ? AND idempotency_key = ?"}[table]
+        stale = {
+            "test_scenarios": "test_scenarios.flow_id = :flow_id_1 AND test_scenarios.node_key = :node_key_1",
+            "test_case_runs": "test_case_runs.case_id = :case_id_1 "
+                              "AND test_case_runs.idempotency_key = :idempotency_key_1"}[table]
 
         def insert_after_the_winner(name, row, savepoint):
             if name == table:
@@ -86,7 +88,7 @@ def scenario_race(monkeypatch):
 
         with monkeypatch.context() as patch:
             patch.setattr(db, "_insert", insert_after_the_winner)
-            patch.setattr(db, "_one", lambda sql, params: None if stale in sql else plain_one(sql, params))
+            patch.setattr(db, "_one", lambda statement: None if stale in str(statement) else plain_one(statement))
             yield
 
     return lost
