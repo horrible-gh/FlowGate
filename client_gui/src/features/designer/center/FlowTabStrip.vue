@@ -743,6 +743,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   max-width: 190px;
   height: 26px;
   border-radius: 6px;
+  color: var(--fg2-status-info-fg);
   line-height: 26px;
 }
 
