@@ -43,6 +43,16 @@ describe('draft save', () => {
     expect(result).toEqual({ draftVersion: 4, keyMap: { tmp_k1: 'gn_a3', tmp_e1: 'ge_a2' }, removedNodeKeys: [], removedEdgeIds: ['ge_x'] })
   })
 
+  it('names the discarded card a new card was before its delete', async () => {
+    const route = apiFake.on(`PUT /api/v1/flows/${F}/graph/draft`, apiFake.ok({ ok: true, flow_id: F, draft_version: 4, key_map: {} }))
+    await saveFlowGraphDraft(F, {
+      draftVersion: 3,
+      nodes: [{ nodeKey: null, clientKey: 'tmp_k1', nodeType: 'document', docType: 'T', paletteItemId: null, label: 'T', assignee: null, discardedFrom: 'gn_a1' }],
+      edges: [],
+    })
+    expect(route.requests[0]!.body).toMatchObject({ nodes: [{ client_key: 'tmp_k1', discarded_from: 'gn_a1' }] })
+  })
+
   it('a refusal keeps the server code, params and message', async () => {
     apiFake.on(`PUT /api/v1/flows/${F}/graph/draft`, httpError(409, {
       ok: false, error: { code: 'draft_version_conflict', message: '다른 사용자가 초안을 먼저 저장했습니다.', params: { current_draft_version: 5 } },

@@ -8,7 +8,7 @@ import { createRunResultWatch } from '@/features/ai/runResult/runResultWatch'
 import { ORPHAN_RECHECK_MAX_MS, ORPHAN_RECHECK_MS } from '@/features/designer/center/run/flowRunControl'
 import { runCommandKey, STALE_AFTER_MS } from '@/features/designer/center/run/runCommandStore'
 import {
-  createModel, createTab, expiredSession, getRetryWaitMs, owner, quotaStorage, seedRecord, X, Y, type Model,
+  createModel, createTab, expiredSession, owner, quotaStorage, seedRecord, X, Y, type Model,
 } from '@testkit/seed/features/project/runFixtures'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -45,22 +45,30 @@ describe('run command recovery across mode changes, elapsed time and deployments
     expect(m.accept(X)).toBe('void'); expect(m.events).toBe(events)
   })
 
-  it.each(['failed', 'legacy'] as const)('a mode change whose void fails (%s) blocks every start', async (failure) => {
+  it('a mode change whose void no server answers sends nothing and keeps the earlier identity', async () => {
     seedRecord(m); const t = createTab(m)
-    m.state.voidFailure = failure === 'failed'; m.state.legacy = failure === 'legacy'
+    m.state.voidFailure = true
     await t.click('all')
     expect(m.sent).toEqual([]); expect(m.generated).toEqual([]); expect(t.store.read(owner).kind).toBe('pending')
+    expect(t.states.f.error).toMatchObject({ stage: 'command_lookup' })
   })
 
-  it.each(ELAPSED)('an elapsed record (%s) is never cleared or given a new identity, and the found command consumes the click', async (_label, elapsed) => {
-    const t = createTab(m); m.state.response = 'timeout'; await t.click()
+  it('a mode change on a server that cannot void goes on, and the earlier identity stays journaled', async () => {
+    const t = createTab(m); m.state.delivery = false; await t.click()
+    m.state.delivery = true; m.state.legacy = true
+    expect(await t.click('all')).toBe(true)
+    expect(m.generated).toEqual([X, Y]); expect(m.arrived).toEqual([Y])
+    expect(t.store.orphans(owner).map((orphan) => orphan.commandRequestId)).toEqual([X])
+  })
+
+  it.each(ELAPSED)('an elapsed record (%s) of an accepted command consumes the click, and the next click is a new command', async (_label, elapsed) => {
+    seedRecord(m); m.accept(X)
     clock.setNow(clock.now() + elapsed)
-    expect(t.store.read(owner).kind).toBe('pending')
-    const posts = m.sent.length, events = m.events
+    const t = createTab(m)
     await t.click()
-    expect(m.sent.length).toBe(posts); expect(m.events).toBe(events); expect(m.generated).toEqual([X]); expect(t.prepare).toHaveBeenCalledTimes(1)
-    m.state.response = 'ok'; await t.click()
-    expect(m.generated).toEqual([X, Y]); expect(m.events).toBe(events + 1)
+    expect(m.sent).toEqual([]); expect(m.events).toBe(1); expect(t.armed).toHaveLength(1); expect(t.prepare).not.toHaveBeenCalled()
+    await t.click()
+    expect(m.generated).toEqual([Y]); expect(m.events).toBe(2)
   })
 
   it.each(ELAPSED)('an elapsed undelivered identity is reused exactly once (%s)', async (_label, elapsed) => {
@@ -69,11 +77,12 @@ describe('run command recovery across mode changes, elapsed time and deployments
     expect(m.generated).toEqual([X]); expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
   })
 
-  it('an elapsed record with a failed lookup blocks the start until the lookup succeeds', async () => {
+  it('an elapsed record whose lookup no server answers sends nothing until the lookup succeeds', async () => {
     const t = createTab(m); m.state.delivery = false; await t.click()
+    const undelivered = m.sent.length
     clock.setNow(clock.now() + 30 * DAY_MS); m.state.lookup = 'failed'
-    await t.click('next', getRetryWaitMs())
-    expect(m.sent).toEqual([X]); expect(m.generated).toEqual([X]); expect(t.states.f.commandRecovery?.key).toBe('stale')
+    await t.click()
+    expect(m.sent).toHaveLength(undelivered); expect(m.generated).toEqual([X]); expect(t.states.f.error).toMatchObject({ stage: 'command_lookup' })
     m.state.lookup = 'ok'; m.state.delivery = true; await t.click()
     expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
   })
@@ -87,27 +96,32 @@ describe('run command recovery across mode changes, elapsed time and deployments
     expect(t.store.read(owner).kind).toBe(found ? 'empty' : 'pending')
   })
 
-  it.each([false, true])('an explicit stale void returns voided or accepted (accepted=%s)', async (accepted) => {
-    seedRecord(m); clock.setNow(clock.now() + STALE_AFTER_MS + 1)
-    const t = createTab(m); m.state.lookup = 'failed'
-    await t.read(getRetryWaitMs())
-    if (accepted) m.accept(X)
-    m.state.lookup = 'ok'
-    await t.states.f.commandRecovery!.voidPrevious!()
-    await settle(2)
-    expect(t.store.read(owner).kind).toBe('empty'); expect(m.sent).toEqual([])
-    expect(t.armed).toHaveLength(accepted ? 1 : 0)
+  it.each([false, true])('one click of the other mode voids the earlier identity or connects to it (accepted=%s)', async (accepted) => {
+    seedRecord(m); if (accepted) m.accept(X)
+    const t = createTab(m)
+    expect(await t.click('all')).toBe(!accepted)
+    expect(m.sent).toEqual(accepted ? [] : [Y]); expect(m.events).toBe(1)
+    expect(t.armed).toHaveLength(1); expect(t.states.f.error).toBeNull()
+    expect(t.store.read(owner).kind).toBe('empty')
     expect(m.registry.get(X) === 'void').toBe(!accepted)
   })
 
-  it.each([401, 403, 404, 409, 422])('a retransmission refused with HTTP %i cannot resolve the earlier uncertainty', async (status) => {
-    if (status === 401) expiredSession()
+  it.each([403, 404, 409, 422])('a retransmission refused with HTTP %i is told, and the earlier tries are voided so they never run', async (status) => {
     const t = createTab(m); m.state.delivery = false; await t.click()
     clock.setNow(clock.now() + 30 * DAY_MS); m.state.delivery = true; m.state.response = status
     await t.click()
     expect(m.generated).toEqual([X]); expect(m.arrived).toEqual([X])
-    expect(t.store.read(owner)).toMatchObject({ kind: 'pending', record: { commandRequestId: X, attempts: 2 } })
+    expect(t.states.f.error).toMatchObject({ outcome: 'rejected', status })
+    expect(m.registry.get(X)).toBe('void'); expect(t.store.read(owner).kind).toBe('empty'); expect(t.store.orphans(owner)).toEqual([])
     expect(t.armed).toEqual([]); expect(m.events).toBe(0)
+  })
+
+  it('a refused retransmission whose void is not answered keeps the identity', async () => {
+    const t = createTab(m); m.state.delivery = false; await t.click()
+    m.state.delivery = true; m.state.response = 403; m.state.voidFailure = true
+    await t.click()
+    expect(t.states.f.error?.outcome).toBe('rejected')
+    expect(t.store.read(owner)).toMatchObject({ kind: 'pending', record: { commandRequestId: X, state: 'unconfirmed' } })
   })
 
   it.each([401, 403, 422])('a delayed first acceptance wins over a retry refused with HTTP %i', async (status) => {
@@ -124,7 +138,7 @@ describe('run command recovery across mode changes, elapsed time and deployments
     const t = createTab(m); m.state.legacy = true; m.state.response = 'timeout'
     await t.click(); await t.click()
     expect(m.generated).toEqual([X]); expect(m.arrived).toEqual([X, X]); expect(t.armed).toEqual([])
-    expect(t.store.read(owner)).toMatchObject({ kind: 'pending', record: { state: 'legacy_unconfirmed' } })
+    expect(t.store.read(owner)).toMatchObject({ kind: 'pending', record: { state: 'unconfirmed' } })
     m.state.legacy = false; m.accept(X) // A delayed transmission accepted by the upgraded server.
     await t.click()
     expect(m.sent).toEqual([X, X]); expect(t.armed).toHaveLength(1)
@@ -154,10 +168,9 @@ describe('run command recovery across mode changes, elapsed time and deployments
     expect(t.armed).toHaveLength(1)
   })
 
-  it('the stale backoff only looks up, exposes an explicit void, and stops on close', async () => {
+  it('the background only looks up, shows nothing, and stops on close', async () => {
     seedRecord(m); const t = createTab(m); await t.read()
-    await clock.advance(STALE_AFTER_MS); await settle(2)
-    expect(t.states.f.commandRecovery?.key).toBe('stale'); expect(t.states.f.commandRecovery?.voidPrevious).toBeTypeOf('function')
+    expect(t.states.f.error).toBeNull()
     const before = getCount()
     // The re-lookups double from the first interval: 15 s, 30 s and 60 s.
     await clock.advance(ORPHAN_RECHECK_MS * (1 + 2 + 4)); await settle(2)
@@ -168,20 +181,24 @@ describe('run command recovery across mode changes, elapsed time and deployments
     expect(getCount()).toBe(afterClose)
   })
 
-  it('a corrupt record blocks the identity and the start until an explicit discard', async () => {
-    const t = createTab(m); localStorage.setItem(runCommandKey(owner), '{broken')
-    await t.click()
-    expect(m.generated).toEqual([]); expect(m.sent).toEqual([])
-    expect(localStorage.getItem(runCommandKey(owner))).toBe('{broken')
-    await t.states.f.commandRecovery!.discardCorrupt!()
-    await t.click()
-    expect(m.events).toBe(1)
+  it('a corrupt record never stops the click, and the identity it hid is voided through the journal', async () => {
+    const t = createTab(m); m.state.delivery = false; await t.click(); m.state.delivery = true
+    localStorage.setItem(runCommandKey(owner), '{broken')
+    expect(await t.click()).toBe(true)
+    expect(m.registry.get(X)).toBe('void'); expect(m.arrived).toEqual([Y]); expect(m.events).toBe(1)
+    expect(t.states.f.error).toBeNull(); expect(localStorage.getItem(runCommandKey(owner))).toBeNull()
   })
 
-  it('a quota failure before the HTTP call never downgrades to an identity-free POST', async () => {
+  it('a full quota never stops the click: every try carries the one identity the tab remembers, and the server runs it once', async () => {
     const t = createTab(m, { store: m.store(quotaStorage()) })
-    await t.click()
-    expect(m.sent).toEqual([]); expect(t.states.f.error?.outcome).toBe('failed')
+    m.state.delivery = false; await t.click()
+    expect(m.sent.length).toBeGreaterThan(1); expect(new Set(m.sent)).toEqual(new Set([X]))
+    m.state.delivery = true
+    expect(await t.click()).toBe(true)
+    expect(m.arrived).toEqual([X]); expect(m.generated).toEqual([X]); expect(m.events).toBe(1)
+    expect(t.states.f.error).toBeNull(); expect(t.store.read(owner).kind).toBe('empty')
+    // The browser stored none of these; the check after each test is for a storage that works.
+    expect(m.durable.some(Boolean)).toBe(false); m.durable.length = 0
   })
 
   it('arming a command restores the exact run and sequence', async () => {

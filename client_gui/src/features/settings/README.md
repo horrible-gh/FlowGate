@@ -48,7 +48,9 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     pair it would not accept, e.g. unit week, stays editable with that rule shown until a valid pair or ↺ is saved),
     `attach_upload_max_mb` alone (MB per file, 1~100, default row 20; it replaced `attach_read_max_mb`,
     v02test.0162 F162-4). Its input is corrected when the field is left or on Enter, before it is saved (over
-    100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the field again. The screen shows no explanatory text, range or default; the Restart required tags and the
+    100 → 100, not a number or 0 and below → 1, no range message) and the server's answer fills the field again.
+    `test_image_format` alone (how a new test evidence image is stored: `png256_webp` by default, `webp`, `png256`,
+    `original`), saved at once when chosen. The screen shows no explanatory text, range or default; the Restart required tags and the
     environment variable notice stay. The AI repeat limit is not on this screen (v02test.0096 F96-11):
     the max repeat count is a personal setting only (⚙ AI tab, 1~30). The title AI is not on this screen either
     (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI management › Other settings). A save counts only when `updated` and a re-read GET both match;

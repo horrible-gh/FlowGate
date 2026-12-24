@@ -48,7 +48,8 @@ How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``
   the v0.1 document review loop (review count, review basis, rework by the run AI); every review hop
   is told the review basis (``review_basis_note``);
 - a passed review or no review approves the result. Review count exhaustion alone follows
-  ``after_review_exhausted`` (continue by default, stop optionally; a test card stops by default). Failures, holds and human
+  ``after_review_exhausted`` (continue by default, stop optionally; a test card stops by default, and with continue
+  too when no card that is not discarded comes after it). Failures, holds and human
   revision waits never qualify for exhaustion approval. A stored ``after_review`` value is not a field any more, so nothing reads it
   (migration 147 deletes the rows).
 

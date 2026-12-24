@@ -64,7 +64,7 @@ export default {
   attachment_request: {
     line: { waiting: 'Attachments waiting for approval · {n}', running: 'Processing attachments', done: '{n} attached' },
     tag: { rejected: 'Rejected {n}', skipped: 'Skipped {n}', expired: 'Expired {n}', failed: 'Failed {n}' },
-    list: { title: 'Attachment requests · {n}', open: 'Open the attachment request list', open_one: 'Open the details of {name}' },
+    list: { title: 'Attachment requests · {n}', open: 'Open the attachment request list', open_one: 'Open the details of {name}', download_one: 'Download {name}' },
     note: 'AI note: {note}',
     same_name: 'Same name exists',
     target: 'Target: {title}',
@@ -186,7 +186,7 @@ export default {
       done: '{n} evidence deleted',
     },
     tag: { rejected: 'Rejected {n}', skipped: 'Skipped {n}', expired: 'Retention expired {n}', failed: 'Failed {n}' },
-    list: { title: 'Evidence to delete · {n}', open: 'Open the evidence delete list', open_one: 'Open the details of {name}' },
+    list: { title: 'Evidence to delete · {n}', open: 'Open the evidence delete list', open_one: 'Open the details of {name}', download_one: 'Download {name}' },
     card: 'Card: {name}',
     case: 'Case: {id}',
     case_attempt: 'Case: {id} · attempt {n}',
@@ -211,7 +211,6 @@ export default {
     },
     actions: {
       preview: 'Preview',
-      download: 'Download',
       reject: 'Reject',
       delete: 'Delete',
       cancel: 'Cancel',

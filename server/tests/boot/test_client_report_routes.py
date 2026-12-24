@@ -1,8 +1,9 @@
-"""POST /api/v1/client-reports/tree-read-failed: a signed-in browser reports a failed tree read."""
+"""The client report routes: a signed-in browser reports a failed tree read or a run start that met trouble."""
 import json
 
 import pytest
 
+from testkit import seed
 from testkit.seed import boot as boot_seed
 
 REPORT = "/api/v1/client-reports/tree-read-failed"
@@ -128,3 +129,96 @@ def test_credential_like_text_in_the_request_id_is_never_stored(client, report_q
     row, = boot_seed.browser_report_rows()
     assert "supersecretvalue" not in row["request_id"]
     assert "supersecretvalue" not in row["extra_json"]
+
+
+@pytest.fixture
+def reported_flow(project):
+    """A Flow of ``project``: a report names an existing one."""
+    return seed.flows.create_flow(project)
+
+
+@pytest.fixture
+def run_start_body(project, reported_flow):
+    """``run_start_body(**fields)``: a valid report about a start of ``reported_flow``; ``fields`` replace the defaults."""
+    def make(**fields):
+        named = {"project_id": project["project_id"], "flow_id": reported_flow["group_id"]}
+        return boot_seed.run_start_trouble(**{**named, **fields})
+    return make
+
+
+def test_run_start_report_is_stored_with_the_user_and_acknowledged(client, admin_user, report_queue, reported_flow,
+                                                                   run_start_body):
+    response = client.post("/api/v1/client-reports/run-start-trouble", json=run_start_body())
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    row, = boot_seed.browser_report_rows()
+    assert row["logger_name"] == "browser.run_start"
+    assert row["request_id"] == "request-123"
+    extra = json.loads(row["extra_json"])
+    assert extra["user_id"] == admin_user["user_id"]
+    assert extra["flow_id"] == reported_flow["group_id"]
+    assert (extra["outcome"], extra["status"], extra["misses"]) == ("recovered", 503, 3)
+
+
+def test_run_start_report_without_an_answer_or_ids_is_accepted(client, report_queue, run_start_body):
+    body = run_start_body(status=None, code=None, request_id=None, command_request_id=None, outcome="unconfirmed")
+    response = client.post("/api/v1/client-reports/run-start-trouble", json=body)
+
+    assert response.status_code == 200
+    extra = json.loads(boot_seed.browser_report_rows()[0]["extra_json"])
+    assert extra["status"] is None
+    assert extra["outcome"] == "unconfirmed"
+
+
+def test_same_run_start_report_twice_is_one_row(client, report_queue, run_start_body):
+    first = client.post("/api/v1/client-reports/run-start-trouble", json=run_start_body())
+    again = client.post("/api/v1/client-reports/run-start-trouble", json=run_start_body())
+
+    assert first.status_code == again.status_code == 200
+    assert len(boot_seed.browser_report_rows()) == 1
+
+
+@pytest.mark.parametrize("fields", [{"project_id": "no-such-project"}, {"flow_id": "no-such-flow"}])
+def test_run_start_report_about_an_unknown_target_is_404(client, report_queue, run_start_body, fields):
+    response = client.post("/api/v1/client-reports/run-start-trouble", json=run_start_body(**fields))
+
+    assert response.status_code == 404
+    assert boot_seed.browser_report_rows() == []
+
+
+def test_anonymous_run_start_report_is_refused(api_client, report_queue, run_start_body):
+    response = api_client().post("/api/v1/client-reports/run-start-trouble", json=run_start_body())
+
+    assert response.status_code in (401, 403)
+    assert boot_seed.browser_report_rows() == []
+
+
+@pytest.mark.parametrize("fields", [
+    {"id": None},
+    {"mode": "all"},
+    {"stage": "Not a stage"},
+    {"outcome": "ok"},
+    {"status": 99},
+    {"status": "503"},
+    {"code": "a sentence with spaces"},
+    {"flow_id": None},
+    {"command_request_id": "not-an-id"},
+    {"misses": -1},
+    {"elapsed_ms": 86400001},
+    {"message": "free text"},                   # the report takes no message
+])
+def test_invalid_run_start_report_is_422_and_stores_nothing(client, report_queue, run_start_body, fields):
+    response = client.post("/api/v1/client-reports/run-start-trouble", json=run_start_body(**fields))
+
+    assert response.status_code == 422
+    assert boot_seed.browser_report_rows() == []
+
+
+def test_run_start_report_that_is_not_stored_is_503(client, report_queue, run_start_body):
+    report_queue.lose()
+
+    response = client.post("/api/v1/client-reports/run-start-trouble", json=run_start_body())
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "report persistence unavailable"

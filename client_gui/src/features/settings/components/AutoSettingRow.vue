@@ -312,7 +312,7 @@ function reset() {
 .asr-reset { min-width: 30px; padding: 5px 0; justify-content: center; font-size: 14px; }
 .fgs-row-ctrl .fgs-input.asr-num { width: 96px; text-align: right; }
 .fgs-row-ctrl .fgs-input.asr-unit { width: 84px; }
-.fgs-row-ctrl .fgs-input.asr-select { width: 110px; }
+.fgs-row-ctrl .fgs-input.asr-select { width: var(--asr-select, 110px); }
 .fgs-row-ctrl .fgs-input.asr-mid { width: 180px; }
 .asr-unit-text { width: 84px; color: #94a8c0; font-size: 12.5px; }
 .fgs-input.bad { border-color: #a94242; }

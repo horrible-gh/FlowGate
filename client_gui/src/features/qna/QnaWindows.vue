@@ -150,7 +150,7 @@ import type { QnaTarget } from './qnaTarget'
 import { qnaBodyLine, type QnaAvailability, type QnaItemState, type QnaItemView, type QnaSide } from './qnaModel'
 import { useQna } from './useQna'
 import { installQnaMessages } from './messages'
-import type { QnaWindow } from './useQnaWindows'
+import type { QnaFlowWritable, QnaWindow } from './useQnaWindows'
 
 const props = defineProps<{
   /** The target the windows were opened for (its document's questions). */
@@ -159,6 +159,8 @@ const props = defineProps<{
   windows: readonly QnaWindow[]
   /** read only history — the questions and answers are read, nothing is answered. */
   history?: boolean
+  /** The archive check an answer or an AI request waits for; absent: none, or the one the Q&A tab gave the document. */
+  writable?: QnaFlowWritable
 }>()
 
 const emit = defineEmits<{ close: [itemId: number] }>()
@@ -182,7 +184,7 @@ const {
   providers,
   defaultProviderId,
   providersStatus,
-} = useQna(() => props.target, { history: () => props.history === true })
+} = useQna(() => props.target, { history: () => props.history === true, writable: props.writable })
 
 /** History: only reading is offered (answering and the AI line close in the model, the earlier implementation body context `history`). */
 const HISTORY_CLOSED = { visible: false, enabled: false, reason: null } as const

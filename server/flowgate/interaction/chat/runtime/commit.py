@@ -27,6 +27,8 @@ anything -- the chat stays a chat:
    chat's end commits the leftover changes. New files the tool-debris rule keeps out of
    the commit are named in the same turn with their reason -- also when they were the
    only change, so a file is never left behind without a word.
+4. A commit that ended a card's conflicted merge closes that conflict at once
+   (:func:`_settle_card_merge`), so the card goes on without waiting for the periodic sweep.
 
 A read-mode chat cannot change source, so its end commits nothing and says nothing. A
 run that left nothing at all says nothing either. A group without Git (project Git off,
@@ -377,7 +379,22 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
         result = {"committed": False, "commit": None, "commit_sha": None, "subject": None,
                   "message_source": None, "skipped_reason": "commit_failed",
                   "file_count": 0, "files": []}
-    return _finish(run, group_id, result)
+    finished = _finish(run, group_id, result)
+    if result["committed"]:
+        _settle_card_merge(group_id)
+    return finished
+
+
+def _settle_card_merge(group_id: str) -> None:
+    """Rule 4: after the commit was said, since the card's next steps may start here. Never raises: a conflict
+    left open is still found by the periodic sweep."""
+    try:
+        from flowgate.delivery.gate.merge import conflict
+        merge_id = conflict.settle_committed_graph_merge(group_id)
+        if merge_id is not None:
+            logger.info("chat commit ended the card merge %s in %s", merge_id, group_id)
+    except Exception:
+        logger.warning("chat commit: card merge not settled for %s", group_id, exc_info=True)
 
 
 def _excluded_only(excluded: list[str]) -> Optional[dict]:

@@ -437,15 +437,16 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         drawn = _drawn(flow_id, record)
         rows = _run_rows(flow_id)
         protected = {k for k, r in rows.items() if r.get("status") in PROTECTED}
+        discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
         # A definition still without any card: no single live root to start from (none, or ambiguous: 409).
         root = _root(flow_id) if not record.get("nodes") else None
         try:
             if links is not None:
-                chosen = topology.choose(record, protected, after, want_gate, body.get("join"), root)
+                chosen = topology.choose(record, protected, after, want_gate, body.get("join"), root, discarded)
             else:
                 chosen = placement.plan(record.get("nodes", []), record.get("edges", []), protected, after, want_gate,
                                         root_type=root["doc_type"] if root else None,
-                                        root_keys=[doc_key(root["doc_id"])] if root else ())
+                                        root_keys=[doc_key(root["doc_id"])] if root else (), discarded=discarded)
         except placement.PlacementError as exc:
             status = 404 if exc.code == "chat_cards_anchor_unknown" else 409
             raise GraphApiError(status, exc.code, {"flow_id": flow_id, **exc.params}) from exc
@@ -542,7 +543,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             after_save(saved)
         return started, saved, record, root, chosen
 
-    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports, graph_execution_hooks
     from flowgate.flow.graph.run import editing
     graph_service.require_writable(flow_id)
     started, saved, record, root, chosen = with_flow_guard(flow_id, guarded)

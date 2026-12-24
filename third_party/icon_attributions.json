@@ -1,6 +1,7 @@
 {
   "Phosphor": {
     "files": [
+      "client_gui/src/features/conversation/CommandIconButton.vue",
       "client_gui/src/features/designer/inspector/parts/InspectorAiButton.vue",
       "client_gui/src/features/documentWindow/DocumentIoButtons.vue"
     ],

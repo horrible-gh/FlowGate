@@ -152,21 +152,6 @@ def test_source_call_write_is_granted_by_the_step_kind_of_the_token(source, doc_
         assert payload["error"]["code"] == "forbidden"
 
 
-@pytest.mark.parametrize("name, tool_input", [
-    ("write_source_file", {"path": "source-snapshots/snap_abc/a.txt", "content": "x"}),
-    ("patch_source_file", {"path": "x/source-snapshots/snap_abc/a.txt", "old_string": "a", "new_string": "b"}),
-    ("remove_source_file", {"path": "source-snapshots/snap_abc"}),
-    ("move_source_file", {"source_path": "docs/readme.md", "target_path": "source-snapshots/snap_abc/r.md"}),
-])
-def test_source_call_never_mutates_a_legacy_snapshot_copy(source, name, tool_input):
-    raw = source.worker_token("TR")["raw_token"]
-
-    status, payload = tools.source_call(run_for(source, "TR"), raw, name, tool_input)
-
-    assert status == 403 and payload["error"]["code"] == "snapshot_promotion_blocked"
-    assert source.get("docs/readme.md")
-
-
 @pytest.mark.parametrize("where", ["same_as_base", "other_folder", "missing_folder"])
 def test_project_without_git_integration_has_no_group_root(source, tmp_path, where):
     root = {"same_as_base": source.root, "other_folder": tmp_path, "missing_folder": tmp_path / "gone"}[where]

@@ -4,6 +4,7 @@ import pytest
 from db_migration.revisions import read_revisions
 from testkit.seed import migrations as migration_seed
 from testkit.seed.migrations import CORE_TABLES
+from testkit.seed.migrations_core_schema import RETIRED_ROWS
 
 
 def test_empty_database_is_installed_to_the_newest_version_and_records_every_old_file(empty_database, database_kind):
@@ -31,10 +32,11 @@ def test_latest_schema_holds_the_core_tables(latest_database):
     assert sorted(set(CORE_TABLES) - tables) == []
 
 
-def test_latest_schema_matches_the_tables_the_files_declare(latest_database):
+def test_latest_schema_matches_the_tables_the_files_declare_without_the_retired_ones(latest_database):
     declared = migration_seed.declared_tables(latest_database.kind)
 
-    assert set(latest_database.schema()["tables"]) - {"migrations", "alembic_version"} == declared
+    assert set(RETIRED_ROWS) <= declared
+    assert set(latest_database.schema()["tables"]) - {"migrations", "alembic_version"} == declared - set(RETIRED_ROWS)
 
 
 def test_latest_schema_has_no_row_that_breaks_a_foreign_key(latest_database):

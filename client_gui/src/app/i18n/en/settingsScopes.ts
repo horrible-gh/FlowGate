@@ -159,6 +159,16 @@ export default {
       title: 'Attachment upload limit',
       label: 'Max size per file (MB)',
     },
+    test_image: {
+      title: 'Test images',
+      label: 'Storage format',
+      formats: {
+        png256_webp: 'PNG 256 colors + WebP',
+        webp: 'Lossless WebP',
+        png256: 'PNG 256 colors',
+        original: 'Original as is',
+      },
+    },
     flow_work: {
       title: 'Work path',
       label: 'Work folder',

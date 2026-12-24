@@ -25,7 +25,7 @@
 // call the Shell hands in (`cardHold`, features/document); a done card's Graph Time Machine goes through the run transport.
 //
 // each node keeps its card title state; a card's title is saved through the store loader.
-import type { FlowRunAnswer, RunCommandLookup } from '@/features/project/flowRunApi'
+import type { FlowRunAnswer, RunCommandLookup, RunStartReport } from '@/features/project/flowRunApi'
 import type {
   FlowCanvas,
   FlowCanvasChangeHandlers,
@@ -71,6 +71,7 @@ export interface FlowCanvasLoaders {
   startFlowRun?(flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunAnswer>
   lookupFlowRunCommand?(flowId: string, cid: string): Promise<RunCommandLookup>
   voidFlowRunCommand?(flowId: string, cid: string): Promise<RunCommandLookup>
+  reportFlowRunStart?(report: RunStartReport): void
   stopFlowRun?(runId: string): Promise<FlowRun>
   resumeFlowRun?(runId: string): Promise<FlowRun>
   /** Pause; absent = the Designer cannot pause. */
@@ -254,6 +255,7 @@ export function toDraftInput(version: number, content: FlowDraftContent): FlowGr
       paletteItemId: n.paletteItemId,
       label: n.label,
       assignee: n.assignee ? { ...n.assignee } : null,
+      ...(n.discardedFrom ? { discardedFrom: n.discardedFrom } : {}),
     })),
     edges: content.edges.map((e) => ({
       edgeId: e.isNew ? null : e.key,
@@ -381,6 +383,7 @@ export function createServerFlowGraphSource(
     startRun: runLoaders ? async (_projectId, flowId, mode, commandRequestId) => toRunInfo(await (commandRequestId ? loaders.startFlowRun!(flowId, mode, commandRequestId) : loaders.startFlowRun!(flowId, mode))) : undefined,
     ...(loaders.lookupFlowRunCommand ? { lookupCommand: (_projectId: string, flowId: string, cid: string) => loaders.lookupFlowRunCommand!(flowId, cid) } : {}),
     ...(loaders.voidFlowRunCommand ? { voidCommand: (_projectId: string, flowId: string, cid: string) => loaders.voidFlowRunCommand!(flowId, cid) } : {}),
+    ...(loaders.reportFlowRunStart ? { reportRunStart: (report: RunStartReport) => loaders.reportFlowRunStart!(report) } : {}),
     stopRun: runLoaders ? async (_projectId, runId) => toRunInfo(await loaders.stopFlowRun!(runId)) : undefined,
     resumeRun: runLoaders ? async (_projectId, runId) => toRunInfo(await loaders.resumeFlowRun!(runId)) : undefined,
     pauseRun: runLoaders && loaders.pauseFlowRun ? async (_projectId, runId) => toRunInfo(await loaders.pauseFlowRun!(runId)) : undefined,

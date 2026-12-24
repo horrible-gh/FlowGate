@@ -491,7 +491,6 @@ _DOC_REFERENCE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("events", "doc_id"),
     ("events", "related_doc_id"),
     ("events", "related_target_id"),
-    ("tv_scenarios", "tv_doc_id"),
     ("document_reviews", "doc_id"),
     ("questions", "doc_id"),
     ("document_mention_copies", "doc_id"),

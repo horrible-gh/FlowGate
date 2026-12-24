@@ -4,7 +4,7 @@ import {
   qnaItemState,
   qnaSorted,
   qnaTabCount,
-  qnaWaitingCount,
+  qnaUnansweredCount,
   qnaWaitingForUser,
   type QnaItemFacts,
 } from '@/features/qna/qnaModel'
@@ -44,12 +44,12 @@ describe('tab number', () => {
     ['not read yet', null, null, null],
     ['no questions', [], 0, null],
     ['one AI question waiting', [waiting], 1, 1],
-    ['AI waiting plus answered AI plus human unanswered', [waiting, answeredAi, human], 1, 1],
-    ['only answered and human questions', [answeredAi, human], 0, null],
+    ['AI waiting plus answered AI plus human unanswered', [waiting, answeredAi, human], 2, 2],
+    ['only answered questions', [answeredAi], 0, null],
     ['three waiting', [waiting, item({ id: 4 }), item({ id: 5 })], 3, 3],
     ['answer count lags behind answers', [item({ id: 6, answers: [ANSWER] })], 0, null],
-  ] as const)('%s shows waiting %s and tab number %s', (_label, items, count, tab) => {
-    expect(qnaWaitingCount(items as readonly QnaItemFacts[] | null)).toBe(count)
+  ] as const)('%s', (_label, items, count, tab) => {
+    expect(qnaUnansweredCount(items as readonly QnaItemFacts[] | null)).toBe(count)
     expect(qnaTabCount(items as readonly QnaItemFacts[] | null)).toBe(tab)
   })
 })

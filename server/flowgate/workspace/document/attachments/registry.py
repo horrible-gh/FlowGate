@@ -30,15 +30,6 @@ def registry_has(doc_id: str, filename: str) -> bool:
     return row is not None
 
 
-def registry_has_same(doc_id: str, content_sha256: str) -> bool:
-    """Makes re-running the legacy migration idempotent."""
-    row = get_store()._fetch_one(
-        "SELECT 1 AS present FROM attachments WHERE doc_id = ? AND content_sha256 = ? LIMIT 1",
-        [doc_id, content_sha256],
-    )
-    return row is not None
-
-
 def registry_count(doc_id: str, *, without_evidence: bool = False) -> int:
     """Count attachments for the per-document ceiling. ``without_evidence`` leaves test evidence rows out."""
     sql = "SELECT COUNT(*) AS cnt FROM attachments WHERE doc_id = ?"

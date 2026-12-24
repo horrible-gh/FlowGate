@@ -9,6 +9,7 @@
       :key="entry.key"
       :target="entry.target"
       :windows="entry.windows"
+      :writable="entry.writable"
       @close="(itemId: number) => closeQnaWindow(entry.key, itemId)"
     />
   </template>

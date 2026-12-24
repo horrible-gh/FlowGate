@@ -2,7 +2,7 @@
 // protected; a line into a node the work is going through is running. A draft view keeps the cards' integration and
 // Hold from the run read; a run status not confirmed yet is not idle, and a Graph's load never lifts a lock.
 import { describe, expect, it } from 'vitest'
-import { flowRunMarks, isRunLocked } from '@/features/designer/center/run/flowRunLock'
+import { discardDeleteLock, flowRunMarks, isRunLocked } from '@/features/designer/center/run/flowRunLock'
 import { toVueFlowEdges, toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowRunInfo } from '@/features/designer/center/graph/flowGraphSource'
@@ -30,6 +30,15 @@ describe('flowRunLock lock, protected and running lines', () => {
     for (const status of ['running', 'paused', 'stopping']) expect(isRunLocked({ status })).toBe(true)
     expect(isRunLocked({ status: 'idle' })).toBe(false)
     expect(isRunLocked(null)).toBe(false)
+  })
+
+  it('deleting a discarded card waits for a stopping run and an unread status, not for a running or paused run', () => {
+    const lockIn = (status: string, known = true) => {
+      const run = { runId: 'r', status, openNodeKeys: [] } as FlowRunInfo
+      return discardDeleteLock(flowRunMarks(graph, run, known).lock, graph, run)
+    }
+    expect(['idle', 'running', 'paused', 'stopping'].map((status) => lockIn(status))).toEqual([null, null, null, 'run'])
+    expect(lockIn('idle', false)).toBe('unknown')
   })
 
   it('done / open / review nodes are protected; the run read adds what the Canvas read lacks', () => {

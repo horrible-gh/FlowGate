@@ -133,6 +133,28 @@
               />
             </div>
           </div>
+
+          <!-- Test images: test_image_format only (how a new test evidence image is stored, applies without a restart). -->
+          <div class="fgs-sec" data-card="test-image">
+            <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.test_image.title') }}</h3></div>
+            <div class="fgs-rows">
+              <div v-if="testImageStored === null" class="fgs-row sub">
+                <span class="fgs-error" data-testid="test-image-missing">{{ t('gui.settings.general.errors.bad_response') }}</span>
+              </div>
+              <AutoSettingRow
+                v-else
+                :name="TEST_IMAGE_KEY"
+                kind="select"
+                :label="t('gui.settings.general.test_image.label')"
+                :model-value="testImageStored"
+                :default-value="TEST_IMAGE_DEFAULT"
+                :options="testImageOptions"
+                :disabled="!!saving[TEST_IMAGE_KEY]"
+                :server-problem="lineError[TEST_IMAGE_KEY] ?? ''"
+                @commit="(value) => saveTestImage(value as TestImageFormat)"
+              />
+            </div>
+          </div>
         </template>
 
         <!-- System default limits for AI attachment approval requests (inherited unless the project overrides them). -->
@@ -164,6 +186,8 @@
 //     the AI attachment read limit (attach_read_max_mb, gone: an AI reads up to this limit). The input is turned
 //     into a whole number in range before it is saved (over 100 → 100, not a number or 0 and below → 1); no range
 //     message is shown. The server applies the same rule and its answer fills the field again.
+//   · Test images: test_image_format alone, one of TEST_IMAGE_FORMATS, saved at once when chosen. It applies to test
+//     evidence images stored from then on.
 //   · The AI iteration limit is no longer edited here: the max repeat count is a personal
 //     setting only (⚙ AI tab, /me/ai-preferences, 1~30).
 //   · The title AI is no longer edited here: it is a personal setting only (⚙ settings › AI tab,
@@ -183,7 +207,7 @@
 // Not saved.
 // There is no unsaved-changes question on this screen any more: nothing is left unsaved once a field is left.
 // the Storage location card also carries the start-time storage folder (one place now, it used to be on
-// Server startup settings too) and the Design reopening folder, both saved to the system environment and tagged Restart required
+// Server startup settings too), saved to the system environment and tagged Restart required
 // (StartupSettingRows; drawn only for someone who may change System settings).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -199,8 +223,8 @@ import StartupLoadState from '../components/StartupLoadState.vue'
 import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
 import { useAutoSettings } from '../components/useAutoSettings'
-import { getSystemSettings, getSystemStorageRoot, saveAttachUploadMaxMb, saveFlowWorkDir, saveScratchRetention } from '../api'
-import type { ScratchUnit, SystemSettingRow, SystemStorageRoot } from '../types'
+import { getSystemSettings, getSystemStorageRoot, saveAttachUploadMaxMb, saveFlowWorkDir, saveScratchRetention, saveTestImageFormat } from '../api'
+import type { ScratchUnit, SystemSettingRow, SystemStorageRoot, TestImageFormat } from '../types'
 
 const SCRATCH_UNITS: readonly ScratchUnit[] = ['minute', 'hour', 'day']
 const MINUTES_PER_UNIT: Record<ScratchUnit, number> = { minute: 1, hour: 60, day: 1440 }
@@ -215,11 +239,15 @@ const ATTACH_UPLOAD_MAX_MB = 100
 /** The server's DEFAULT_MB (attachments/upload_limit.py). */
 const ATTACH_UPLOAD_DEFAULT_MB = 20
 const ATTACH_UPLOAD_KEY = 'attach_upload_max_mb'
+const TEST_IMAGE_KEY = 'test_image_format'
+/** The server's FORMATS and DEFAULT_FORMAT (settings/system/evidence_image_format.py), in the order shown. */
+const TEST_IMAGE_FORMATS: readonly TestImageFormat[] = ['png256_webp', 'webp', 'png256', 'original']
+const TEST_IMAGE_DEFAULT: TestImageFormat = 'png256_webp'
 const FLOW_WORK_DIR_KEY = 'flow_work_dir'
 /** The server's DEFAULT_FLOW_WORK_DIR (infra/storage/paths.py): what a blank or missing stored value means. */
 const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
-/** Start-time folders shown in the Storage location card, tagged Restart required. */
-const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
+/** The start-time folder shown in the Storage location card, tagged Restart required. */
+const FOLDERS = ['storage_dir'] as const
 
 const { t } = useI18n()
 const systemNav = useSystemNav()
@@ -280,6 +308,7 @@ async function loadSettings() {
     scratchStored.value = scratch
     // Its own line: a server without this row only disables this card, not the others.
     attachStored.value = attachIn(rows)
+    testImageStored.value = testImageIn(rows)
     // Its own line too: a server without the row only disables this card.
     workStored.value = workIn(rows)
   } catch (err) {
@@ -420,6 +449,34 @@ async function rereadAttach(): Promise<number | null> {
   }
 }
 
+// ── Test images ──
+const testImageStored = ref<TestImageFormat | null>(null)
+const testImageOptions = computed(() => TEST_IMAGE_FORMATS.map((value) => (
+  { value, label: t(`gui.settings.general.test_image.formats.${value}`) })))
+
+function testImageIn(rows: SystemSettingRow[] | undefined): TestImageFormat | null {
+  const value = rowValue(rows, TEST_IMAGE_KEY)
+  return TEST_IMAGE_FORMATS.find((format) => format === value) ?? null
+}
+
+async function saveTestImage(format: TestImageFormat) {
+  await saveLine(TEST_IMAGE_KEY, async () => {
+    // The list always shows the stored value again, so an unconfirmed save has no input to keep.
+    const answered = testImageIn(await saveTestImageFormat(format))
+    if (await rereadTestImage() !== format || answered !== format) throw new Error(t('gui.settings.errors.save_failed'))
+  })
+}
+
+async function rereadTestImage(): Promise<TestImageFormat | null> {
+  try {
+    const value = testImageIn(await getSystemSettings())
+    if (value !== null) testImageStored.value = value
+    return value
+  } catch {
+    return null
+  }
+}
+
 // ── Flow work folder ──
 const workStored = ref<string | null>(null)
 
@@ -466,5 +523,5 @@ onMounted(() => {
 
 <style scoped>
 /* Every line keeps the same control column, as wide as the folder lines (wide), so the inputs line up. */
-.general-body { --asr-ctl: 360px; }
+.general-body { --asr-ctl: 360px; --asr-select: 200px; }
 </style>

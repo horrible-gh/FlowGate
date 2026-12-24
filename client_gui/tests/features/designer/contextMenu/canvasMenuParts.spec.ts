@@ -54,6 +54,23 @@ describe('card run items in the card menu', () => {
   })
 })
 
+describe('a discarded card in the card menu', () => {
+  const remove = (available: object) => actions(canvasMenu({ target: targets[7] as never, available: available as never, connected: firstConnected }).items)
+    .find((item) => item.command === 'node.delete')!
+  const locked = { editable: false, structureEditable: true, definitionExists: true }
+
+  it('follows the delete its card menu judged, also while the run locks the Canvas', () => {
+    expect(remove(locked).disabled).toBe(true)
+    expect(remove({ ...locked, discardedDelete: { disabled: false, linksFirst: false } })).toMatchObject({ disabled: false })
+    expect(remove({ ...locked, editable: true, discardedDelete: { disabled: true, linksFirst: false } })).toMatchObject({ disabled: true })
+  })
+
+  it('shows the line that its arrows come first only when that is why', () => {
+    expect(remove({ ...locked, discardedDelete: { disabled: true, linksFirst: true } })).toMatchObject({ disabled: true, hint: { key: 'linksFirst' } })
+    expect(remove({ ...locked, discardedDelete: { disabled: true, linksFirst: false } }).hint).toBeUndefined()
+  })
+})
+
 // Alignment · layout / alignment open the Edit menu's alignment / layout commands.
 describe('alignment menus follow the Edit menu alignment submenu', () => {
   const canvas = targets[6]

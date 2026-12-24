@@ -9,7 +9,7 @@ import json
 import logging
 
 from flowgate.flow.card.settings import fields, repository
-from flowgate.flow.card.settings.runtime import flow_access, run_steps
+from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps
 from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 _log = logging.getLogger(__name__)
@@ -17,6 +17,14 @@ _log = logging.getLogger(__name__)
 EXHAUSTED = "review_count_exhausted"
 DECIDED = "review_exhaustion_approval_requested"
 APPROVED = "approved_after_review_exhausted"
+
+
+def has_next_card(flow_id, node_key):
+    """A card that is not discarded comes after ``node_key`` in the definition the Flow's run follows."""
+    from flowgate.flow.graph.run import discard, release  # noqa: PLC0415
+
+    run = run_reads.active_run(flow_id)
+    return run is not None and bool(release.downstream(flow_id, run, node_key) - discard.discarded(flow_id))
 
 
 def eligible(flow_id, node, loop, *, author="ai"):
@@ -27,8 +35,11 @@ def eligible(flow_id, node, loop, *, author="ai"):
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
     # a test card's scenario is reworked by its execution AI as a work card's result is (``test_cycle``)
     # no stored value: the kind's own default (a test card stops, a work card goes on)
-    return kind in (fields.RUN, fields.TEST) and repository.values(
-        flow_id, node["node_key"]).get("after_review_exhausted", fields.after_exhausted_default(kind)) == "continue"
+    if kind not in (fields.RUN, fields.TEST) or repository.values(flow_id, node["node_key"]).get(
+            "after_review_exhausted", fields.after_exhausted_default(kind)) != "continue":
+        return False
+    # an unpassed test card is approved only to let the next card go on: the last one stops for a person
+    return kind != fields.TEST or has_next_card(flow_id, node["node_key"])
 
 
 def records(run_id, node_key, attempt_id, cause):

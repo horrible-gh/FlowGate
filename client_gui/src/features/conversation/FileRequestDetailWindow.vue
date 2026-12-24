@@ -14,6 +14,17 @@
     v-model:minimized="minimized"
     @close="emit('close')"
   >
+    <template v-if="downloadable" #actions>
+      <CommandIconButton
+        class="frw-download"
+        icon="download"
+        :label="t(`${group.texts}.list.download_one`, { name: request.filename })"
+        :disabled="group.downloading.includes(request.id)"
+        data-test="frw-download"
+        @mousedown.stop
+        @click="group.download(request)"
+      />
+    </template>
     <section class="frw" data-test="frw" :data-request="request.id" :data-status="request.status" role="dialog" :aria-label="title">
       <div ref="bodyEl" class="frw-body">
         <div v-if="request.conflict && isWaiting(request)" class="frw-conflict" data-test="frw-conflict">
@@ -54,11 +65,8 @@
           <p v-else class="frw-muted" data-test="frw-preview-binary">{{ t(`${group.texts}.preview.binary`) }}</p>
         </section>
       </div>
-      <div v-if="downloadable || decidable" class="frw-foot">
-        <Button v-if="downloadable" class="frw-download" size="sm" variant="ghost" data-test="frw-download" :disabled="downloading" @click="download">
-          {{ t(`${group.texts}.actions.download`) }}
-        </Button>
-        <FileRequestDecision v-if="decidable" class="frw-decision" :group="group" place="detail" :requests="[request]" :approval="approval" />
+      <div v-if="decidable" class="frw-foot" data-test="frw-foot">
+        <FileRequestDecision class="frw-decision" :group="group" place="detail" :requests="[request]" :approval="approval" />
       </div>
     </section>
   </ModelessShell>
@@ -68,11 +76,11 @@
 // One file request: what the server keeps about it, its preview, and the decision that needs a look at the file.
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Button from '../../components/ui/Button.vue'
 import ModelessShell from '../../components/ui/ModelessShell.vue'
+import CommandIconButton from './CommandIconButton.vue'
 import FileRequestDecision from './FileRequestDecision.vue'
 import type { FileRequestGroup } from './fileRequestGroup'
-import { FILE_REQUEST_COLORS, formatFileSize, hasFile, isRegistered, isWaiting, ownerName, statusKey } from './fileRequests'
+import { FILE_REQUEST_COLORS, formatFileSize, isRegistered, isWaiting, ownerName, statusKey } from './fileRequests'
 import type { FileRequest, FileRequestApproval } from './types'
 import { useShownWindow } from './useShownWindow'
 
@@ -115,10 +123,9 @@ const approval = computed<FileRequestApproval | null>(() => {
 // Another file, or another file under the taken name: overwriting is chosen again.
 watch([() => props.request.id, () => props.request.conflict?.sha256], () => { mode.value = 'keep_both' })
 
-const downloadError = ref('')
 const errorText = computed(() => {
-  const problem = props.group.problem
-  return problem?.requestId === props.request.id ? t(problem.text.key, problem.text.params ?? {}) : downloadError.value
+  const problem = [props.group.problem, props.group.downloadProblem].find((one) => one?.requestId === props.request.id)
+  return problem ? t(problem.text.key, problem.text.params ?? {}) : ''
 })
 
 type Preview =
@@ -126,7 +133,7 @@ type Preview =
   | { state: 'image'; src: string }
   | { state: 'text'; text: string; truncated: boolean }
 
-const downloadable = computed(() => props.group.decidable && hasFile(props.group.kind, props.request))
+const downloadable = computed(() => props.group.canDownload(props.request))
 /** Which file the request has now; null without one. An approved upload's is the attachment it became, no longer its staged copy. */
 const fileSource = computed(() => {
   if (!downloadable.value) return null
@@ -174,38 +181,11 @@ async function loadPreview(): Promise<void> {
 
 const bodyEl = ref<HTMLElement | null>(null)
 watch([() => props.group.id, () => props.request.id], () => {
-  downloadError.value = ''
   if (bodyEl.value) bodyEl.value.scrollTop = 0
 })
 watch([() => props.group.id, () => props.request.id, fileSource], () => void loadPreview(), { immediate: true })
 watch(() => props.requestVersion, () => { if (loaded.value?.state === 'failed') void loadPreview() })
 onBeforeUnmount(dropPreview)
-
-const downloading = ref(false)
-
-async function download(): Promise<void> {
-  const service = props.group.service()
-  if (!service || downloading.value) return
-  const id = props.request.id
-  downloading.value = true
-  downloadError.value = ''
-  try {
-    const file = await service.download(props.request)
-    const url = URL.createObjectURL(file.blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = file.name
-    anchor.rel = 'noopener'
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-  } catch (error) {
-    if (props.request.id === id) downloadError.value = t(`${props.group.texts}.errors.${service.refusalOf(error).code}`)
-  } finally {
-    downloading.value = false
-  }
-}
 </script>
 
 <style scoped>
@@ -321,6 +301,10 @@ async function download(): Promise<void> {
   flex: 1 1 auto;
 }
 
+.frw-download {
+  margin-right: 4px;
+}
+
 html[data-device]:not([data-device='desktop']) .frw-foot {
   min-height: 52px;
   gap: 16px 8px;
@@ -330,13 +314,8 @@ html[data-device]:not([data-device='desktop']) .frw-choice label {
   min-height: 44px;
 }
 
-html[data-device]:not([data-device='desktop']) .frw-download {
-  position: relative;
-}
-
-html[data-device]:not([data-device='desktop']) .frw-download::after {
-  content: '';
-  position: absolute;
-  inset: -9px -1px; /* 1px border: at least 44×44 */
+/* 44×44, on the left side so it stays clear of the window's own buttons. */
+html[data-device]:not([data-device='desktop']) .cib.frw-download::after {
+  inset: -9px -3px -9px -15px;
 }
 </style>

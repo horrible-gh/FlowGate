@@ -29,6 +29,8 @@ pyotp==2.9.0
 python-jose==3.0.0
 python-dotenv==0.21.0
 jinja2==3.1.6
+# Converts test evidence images on upload (workspace/document/attachments/evidence_image.py).
+pillow==13.0.0
 anyascii==0.3.3
 # 0481 D0006 §3.5 / L0007 §2.7: the merge-review approval gate's *.yaml/*.yml
 # syntax validator (git_service.py's _validate_review_changed_paths) needs a

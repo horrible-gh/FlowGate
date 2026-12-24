@@ -99,7 +99,7 @@ describe('/app/designer with a project of the workspace opened', () => {
     if (role === 'system_admin') {
       expect(cards).toContain('system')
       expect(cards).toContain('manage')
-      expect(systemTags).toEqual(['General', 'Access', 'Security keys', 'Logs · diagnostics', 'Voice input', 'AI work', 'Command runs', 'Environment variables · PATH', 'System agents'])
+      expect(systemTags).toEqual(['General', 'Access', 'Security keys', 'Logs · diagnostics', 'Voice input', 'Tool installation', 'AI work', 'Command runs', 'Environment variables · PATH', 'System agents'])
     } else {
       expect(cards).not.toContain('system')
     }

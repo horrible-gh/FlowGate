@@ -26,6 +26,7 @@ from flowgate.delivery.gate.merge.conflict_state import (
     TR_CONFLICT_REVIEW_OPEN,
     _abort_failed_error,
     _graph_merge_owned,
+    _merge_head_observed,
     _tr_review_context,
 )
 
@@ -201,6 +202,57 @@ def settle_time_machine_conflict(group_id: str, operation_id: str) -> Optional[d
         _release_group_lock(lock)
     _gs.db_git.close_session(merge_id, "done")
     return tm
+
+
+def _markers_left(merge_id: int, root: Path) -> list[str]:
+    """The session's files that still hold conflict markers in ``root`` (a deleted file holds none)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.infra.storage.safe_path import resolve_in_root
+    left = []
+    for row in _gs.db_git.session_files(merge_id):
+        target = resolve_in_root(root, row["path"])
+        if target is None or not target.is_file():
+            continue
+        if _gs.has_conflict_markers(target.read_bytes().decode("utf-8", errors="replace")):
+            left.append(row["path"])
+    return left
+
+
+def settle_committed_graph_merge(group_id: str) -> Optional[int]:
+    """Close the group's open ``graph_attempt_merge`` session when its merge was committed outside the conflict
+    screen (a chat resolved the files and its commit ended the merge), so the integration goes on at once instead of
+    at the next sweep. Under the group's G nothing may be left of the merge: no ``MERGE_HEAD``, no unmerged path, the
+    merged commit in ``HEAD`` and no conflict marker in the session's files. Anything else leaves the session as it
+    is; this never aborts and never touches the worktree. Returns the closed session's id, else None."""
+    from flowgate.delivery.gate.merge import review as _gs
+    session = _gs.db_git.get_open_session_by_group(group_id)
+    if not session or _gs.db_git.session_kind(session) != _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
+        return None
+    merge_id = int(session["merge_id"])
+    _session, _cfg, project_id, root = _gs._session_context(group_id, merge_id)
+    lock = _acquire_group_lock(project_id, group_id, "tr_conflict")
+    if lock is None:
+        return None
+    try:
+        fresh = _gs.db_git.get_session(merge_id)
+        if fresh is None or fresh.get("status") != "open":
+            return None
+        context = _gs.db_git.session_context(fresh)
+        merged = context.get("target_sha")
+        if _merge_head_observed(root) is not False or _gs._unmerged_paths(root):
+            return None
+        if not merged or not _gs._is_ancestor(root, merged, "HEAD"):
+            return None
+        left = _markers_left(merge_id, root)
+        if left:
+            _log.warning("merge %s was committed with conflict markers in %s; its session stays open", merge_id, left)
+            return None
+        # as ``commit_tr_conflict``: closed under the same G, the close notice goes on once G is released.
+        _gs.db_git.close_session(merge_id, "done")
+        _gs._set_status(group_id, context.get("prev_status") or "waiting")
+    finally:
+        _release_group_lock(lock)
+    return merge_id
 
 
 def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) -> dict:

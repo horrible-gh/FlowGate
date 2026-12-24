@@ -155,6 +155,14 @@ def test_worker_question_is_stored_as_the_ai_and_announced(api_client, document,
     assert EventType.QNA_Q_REGISTERED in event_sink.types()
 
 
+def test_human_question_is_announced_to_the_person_who_asked(client, document, admin_user, event_sink):
+    event_sink.subscribe(admin_user["user_id"])
+
+    ask(client, document["doc_id"], "Which release carries the fix?")
+
+    assert EventType.QNA_Q_REGISTERED in event_sink.types()
+
+
 def test_worker_token_for_another_document_is_refused(api_client, flow, document, admin_user):
     other = seed.documents.create_document(flow, admin_user, type_code="N")
     token = seed.tokens.issue_worker_token(other, admin_user)

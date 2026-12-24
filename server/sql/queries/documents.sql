@@ -174,21 +174,3 @@ WHERE group_id = ? AND type = ?;
 -- key: get_documents_grouped_by_status
 SELECT status, COUNT(*) as count FROM documents 
 GROUP BY status;
-
--- Get active TV for T document
--- key: get_active_tv_for_t
-SELECT d.* 
-FROM documents d
-JOIN tv_status ts ON ts.tv_doc_id = d.doc_id
-WHERE d.target_id = ? AND d.type = 'TV'
-ORDER BY d.id DESC
-LIMIT 1;
-
--- Get previous active TV
--- key: get_previous_active_tv
-SELECT d.* 
-FROM documents d
-WHERE d.type = 'TV' AND d.target_id = ? AND d.doc_id != ?
-  AND (d.superseded_by IS NULL OR d.superseded_by = '')
-ORDER BY d.id DESC
-LIMIT 1;

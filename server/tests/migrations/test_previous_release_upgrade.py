@@ -78,11 +78,11 @@ def test_upgrade_preserves_the_already_shipped_auth_header_migration(previous_re
     assert "auth_header" in previous_release.schema()["tables"]["agent_jobs"]
 
 
-def test_upgrade_leaves_the_schema_a_fresh_install_has(upgraded, latest_database):
+def test_upgrade_and_takeover_leave_the_schema_a_fresh_install_has(upgraded, latest_database):
+    upgraded.take_over()
+
     fresh = latest_database.schema()
     result = upgraded.schema()
-
-    del fresh["tables"]["alembic_version"]
     assert result["tables"] == fresh["tables"]
     assert result["indexes"] == fresh["indexes"]
 

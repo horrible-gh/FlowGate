@@ -30,6 +30,7 @@ import type {
   ResourceType,
   SecurityPolicy,
   ScratchUnit,
+  TestImageFormat,
   SecurityResponse,
   SystemAgent,
   SystemAgentChanges,
@@ -354,7 +355,7 @@ export const resetTfa = (id: string) =>
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
 // and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// attach_upload_max_mb alone, and flow_work_dir alone. Nothing else rides along;
+// attach_upload_max_mb alone, test_image_format alone, and flow_work_dir alone. Nothing else rides along;
 // storage_root is never in `updates`.
 // (ai_repeat_count_max is no longer edited from this screen.)
 
@@ -378,6 +379,13 @@ export const saveScratchRetention = async (value: string, unit: ScratchUnit) =>
 export const saveAttachUploadMaxMb = async (value: string) =>
   (await call(
     () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { attach_upload_max_mb: value } }),
+    'save_failed',
+  )).updated
+
+/** How a test evidence image is stored (test_image_format), alone. The server refuses a value it does not know. */
+export const saveTestImageFormat = async (value: TestImageFormat) =>
+  (await call(
+    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { test_image_format: value } }),
     'save_failed',
   )).updated
 
