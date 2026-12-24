@@ -14,7 +14,7 @@
     "actions": [
       {"action": "カードシナリオの確保・照会", "route": ["{{route:scenario.secure}}", "{{route:scenario.card}}"], "permission": "project.document.update (照会は project.document.read)", "chat": "確保: 実行・編集モード / 照会: 全モード", "card_ai": "照会のみ"},
       {"action": "シナリオとケースごとの現在状態", "route": "{{route:scenario.read}}", "permission": "project.document.read", "chat": "全モード", "card_ai": "可"},
-      {"action": "ケース登録", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AI、検収AI(最後の検収の前まで) (自分のカード)", "body": "`{cases: [{case_label, title, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec}]}`"},
+      {"action": "ケース登録", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AI、検収AI(最後の検収の前まで) (自分のカード)", "body": "`{cases: [{case_label, title, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec, retest_of}]}`"},
       {"action": "ケースの修正・削除", "route": ["{{route:scenario.case.update}}", "{{route:scenario.case.remove}}"], "permission": "project.document.update", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)"},
       {"action": "ケース一つを実行", "route": "{{route:scenario.case.run}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "空の本文"},
       {"action": "複数ケースを実行", "route": "{{route:scenario.runs}}", "permission": "project.run", "chat": "実行・編集モード", "card_ai": "実行AIのみ (自分のカード)", "body": "`{case_ids: [...]}` または `{open_cases: true}`"},
@@ -42,7 +42,8 @@
         "check_method": "必須。`code` = サーバーが run_command を実行し終了コード0なら合格 / `manual` = 直接確認",
         "checker": "manualのとき誰が確認するか: `ai`(省略時) · `human` · `external`。ai・humanケースは実行AIが直接確認し、externalケースは人が記録します",
         "run_command": "codeなら必須。実行ファイル一つと引数、リポジトリのルート(または run_cwd)。シェル・パイプ・git・ネットワーク・削除ツールは拒否",
-        "timeout_sec": "codeケース自身の制限時間。60〜1800秒。なければカードの verify_run_sec"
+        "timeout_sec": "codeケース自身の制限時間。60〜1800秒。なければカードの verify_run_sec",
+        "retest_of": "前のテストカードのケースを名前やタイトルを変えて再テストするとき、そのケースの case_id(同じFlowの別のテストカード)。名前とタイトルが同じなら不要です。前に不合格で、コードを直した後に合格すると「修正後合格」として数えます"
       }
     },
     "settings": {

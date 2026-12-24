@@ -50,7 +50,7 @@ def build_auto_reject_reason(review: Optional[dict], slot: dict, api_base_url: O
     """
     findings = _review_findings(review)
     # a test card's scenario with cases left: the server's return, not a reviewer's rejection
-    lines = [ai_run_ports.CASES_LEFT_HEADING if _cases_left(findings) else REVIEW_REJECT_HEADING]
+    lines = [ai_run_ports.CASES_LEFT_HEADING if cases_left(findings) else REVIEW_REJECT_HEADING]
     comment = (review or {}).get("comment")
     if comment and str(comment).strip():
         lines += ["", str(comment).strip()]
@@ -67,7 +67,7 @@ def build_auto_reject_reason(review: Optional[dict], slot: dict, api_base_url: O
     return text[:REVIEW_REASON_MAX_CHARS] if len(text) > REVIEW_REASON_MAX_CHARS else text
 
 
-def _cases_left(findings: list) -> bool:
+def cases_left(findings: list) -> bool:
     """The server's return of the cases left, which come first; the reviewer's questions may follow them."""
     first = findings[0] if findings else None
     return isinstance(first, dict) and first.get("cause") == ai_run_ports.CASES_LEFT

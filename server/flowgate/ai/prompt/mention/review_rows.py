@@ -8,6 +8,8 @@ import json
 import logging
 from typing import Optional
 
+from flowgate.shared import ai_run_ports
+
 # Log records keep the logger name they had in ``service``.
 logger = logging.getLogger("flowgate.ai.prompt.mention.service")
 
@@ -25,6 +27,20 @@ def review_printed(item: dict, printed_review_id) -> bool:
     rules = rejection_rules()
     key = rules.rejection_review_key(item.get("review_id"))
     return bool(key) and key == rules.rejection_review_key(printed_review_id) and not item.get("corrections")
+
+
+def scenario_return_reason(doc: dict) -> Optional[str]:
+    """The reason a rejected test card scenario was sent back with, for a rework asked without one: a person's as
+    stored, a review's read from its row, under the heading of the cases left when the server returned those."""
+    if doc.get("doc_review_status") != "rejected":
+        return None
+    rules = rejection_rules()
+    history = rules.parse_rejection_history(doc.get("rejection_history"))
+    last = history[-1] if history else {}
+    if not rules.is_review_row_id(last.get("review_id")):
+        return doc.get("rejection_reason")
+    reason = rules.rejection_reason(last)
+    return f"{ai_run_ports.CASES_LEFT_HEADING}\n{reason}" if rules.returned_cases_left(last) else reason
 
 
 # ── Review prompt builder ───────────────────────────────────────────────────────

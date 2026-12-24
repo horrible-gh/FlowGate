@@ -161,14 +161,14 @@ _API_TEXT = {
            "no_cases": ("- 셀프 체크로 돌아온 요청이다. 시나리오에 케이스가 하나도 없다. 케이스를 등록하고 실행한 뒤 "
                         "끝낸다.\n"),
            "rejected": ("- 위 반려 사유를 읽고 그에 따라 케이스를 고친다(PATCH {api}/test-cases/<case_id>, 고친 이유는 "
-                        "change_note). 고친 케이스는 다시 실행한다. 이 사유가 아래 내용보다 먼저다.\n"),
+                        "change_note). 고친 케이스는 다시 실행한다. 이 사유가 아래 내용보다 먼저다. GET "
+                        "{api}/document/{doc_id} 의 rejection_reason은 사람이 반려했을 때만 있다.\n"),
            "rework": ("- 남은 케이스를 실행하라(GET {api}/test-scenarios/{sid}/open-cases). 아직 실행하지 않은 케이스, 정의나 "
                       "소스가 바뀌어 다시 실행할 케이스, 불량 케이스다. 검수가 등록한 케이스도 빠짐없이 실행한다: 지우거나 "
                       "안함(skip_reason)으로 넘기지 않는다. 불량 케이스는 불량이 된 이유를 없앤 뒤(케이스가 틀렸으면 PATCH "
                       "{api}/test-cases/<case_id>, 고친 이유는 change_note) 다시 실행한다. 케이스는 지우지 않는다(지우기는 "
                       "사람·채팅만). 검수 의견(GET {api}/document/{doc_id}/reviews)과 케이스별 지적(GET "
-                      "{api}/test-cases/<case_id>/remarks)을 읽는다. GET {api}/document/{doc_id} 의 rejection_reason은 "
-                      "사람이 반려했을 때만 있다. 처리한 지적은 해결로 "
+                      "{api}/test-cases/<case_id>/remarks)을 읽는다. 처리한 지적은 해결로 "
                       "바꾼다(PATCH {api}/test-case-remarks/<remark_id> {{\"state\": \"resolved\"}}). 소스(코드)는 고치지 "
                       "않는다: 불합격은 후속 카드나 채팅에서 고친다. 불합격 판정이 있는 케이스의 지적은 불합격 사유다: 그 "
                       "케이스는 고치지 않고 그 지적도 해결로 바꾸지 않는다. 다만 정의나 소스가 바뀐(rerun_reason이 있는) "
@@ -182,15 +182,15 @@ _API_TEXT = {
            "no_cases": ("- This request was returned by the self-check. The scenario has no case. Register the cases "
                         "and run them, then end.\n"),
            "rejected": ("- Read the rejection above and fix the cases it is about (PATCH {api}/test-cases/<case_id>, the "
-                        "reason in change_note). Run a fixed case again. That reason comes before what follows.\n"),
+                        "reason in change_note). Run a fixed case again. That reason comes before what follows. "
+                        "rejection_reason of GET {api}/document/{doc_id} is set only when a person rejected it.\n"),
            "rework": ("- Run the cases left (GET {api}/test-scenarios/{sid}/open-cases): the ones not run yet, the ones "
                       "to run again because their definition or the source changed, and the broken ones. Run every case "
                       "the review registered too: never remove one and never pass it over as skipped (skip_reason). "
                       "Remove what broke a broken case (when the case is wrong: PATCH {api}/test-cases/<case_id>, the "
                       "reason in change_note), then run it again. Never remove a case (only a person or a chat removes "
                       "one). Read the review's comment and findings (GET {api}/document/{doc_id}/reviews) and each case's "
-                      "remarks (GET {api}/test-cases/<case_id>/remarks). rejection_reason of GET "
-                      "{api}/document/{doc_id} is set only when a person rejected it. Resolve each remark "
+                      "remarks (GET {api}/test-cases/<case_id>/remarks). Resolve each remark "
                       "you handled (PATCH {api}/test-case-remarks/<remark_id> {{\"state\": \"resolved\"}}). Do not "
                       "change the source (code): a fail is fixed in a later card or a chat. A remark on a case with a "
                       "fail verdict is the fail's reason: leave that case unchanged and that remark unresolved. A failed "
@@ -341,12 +341,7 @@ def scenario_rework_mention(doc: dict, api_base_url: str, raw_token: str, reject
     if scenario is None:
         return None
     return build_scenario_mention(doc=doc, scenario=scenario, api_base_url=api_base_url, raw_token=raw_token,
-                                  locale=locale, reject_reason=reject_reason or _stored_rejection(doc) or "-")
-
-
-def _stored_rejection(doc: dict) -> Optional[str]:
-    """The reason the rejected scenario was sent back with, for a rework asked without one."""
-    return doc.get("rejection_reason") if doc.get("doc_review_status") == "rejected" else None
+                                  locale=locale, reject_reason=reject_reason or "-")
 
 
 def _words(locale: Optional[str]) -> dict:

@@ -14,7 +14,7 @@
     "actions": [
       {"action": "Secure or read the card scenario", "route": ["{{route:scenario.secure}}", "{{route:scenario.card}}"], "permission": "project.document.update (read: project.document.read)", "chat": "secure: execute and edit modes / read: every mode", "card_ai": "read only"},
       {"action": "The scenario and each case's current state", "route": "{{route:scenario.read}}", "permission": "project.document.read", "chat": "every mode", "card_ai": "yes"},
-      {"action": "Register cases", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "execution AI, and review AI before the last review only (their own card)", "body": "`{cases: [{case_label, title, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec}]}`"},
+      {"action": "Register cases", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "execution AI, and review AI before the last review only (their own card)", "body": "`{cases: [{case_label, title, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec, retest_of}]}`"},
       {"action": "Change or remove a case", "route": ["{{route:scenario.case.update}}", "{{route:scenario.case.remove}}"], "permission": "project.document.update", "chat": "execute and edit modes", "card_ai": "execution AI only (its own card)"},
       {"action": "Run one case", "route": "{{route:scenario.case.run}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "execution AI only (its own card)", "body": "empty body"},
       {"action": "Run several cases", "route": "{{route:scenario.runs}}", "permission": "project.run", "chat": "execute and edit modes", "card_ai": "execution AI only (its own card)", "body": "`{case_ids: [...]}` or `{open_cases: true}`"},
@@ -42,7 +42,8 @@
         "check_method": "Required. `code` = the server runs run_command, exit code 0 passes / `manual` = checked directly",
         "checker": "Who checks a manual case: `ai` (default) · `human` · `external`. The execution AI checks ai and human cases itself; a person records external cases",
         "run_command": "Required for code. One executable plus arguments, at the repository root (or run_cwd). Shells, pipes, git, network and delete tools are refused",
-        "timeout_sec": "A code case's own time limit, 60 to 1800 seconds; without it the card's verify_run_sec"
+        "timeout_sec": "A code case's own time limit, 60 to 1800 seconds; without it the card's verify_run_sec",
+        "retest_of": "The case_id of the case it tests again, when an earlier test card's case is tested again under another name or title (another test card of the same Flow). With the same name and title it is not needed. A pass after an earlier fail and a code fix is counted as passed after fix"
       }
     },
     "settings": {
