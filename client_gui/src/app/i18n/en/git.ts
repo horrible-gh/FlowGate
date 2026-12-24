@@ -50,6 +50,9 @@ export default {
         branch_workspace_path_conflict: 'Another folder is in its place.',
         branch_workspace_cleanup_failed: 'Could not clean up the work folder.',
       },
+      against_base: 'Against base', against_remote: 'Against remote', on_remote: 'Remote', present: 'Yes', absent: 'No', last_commit: 'Last commit',
+      start_branch: 'Start branch', merged_into: 'Merged into', merged_at: 'Merged at', when: 'Time', open_named: 'Open {name}',
+      fetch_first: 'Fetch before you can push', commit_list: 'Commits',
     },
     header: {
       station: 'Git station',

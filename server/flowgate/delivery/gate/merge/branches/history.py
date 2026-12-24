@@ -62,7 +62,7 @@ def read_history(project_id: str, limit: int = DEFAULT_LIMIT, cursor: Optional[s
         "ok": True,
         "base": {**page["base"], "ahead": ahead, "behind": behind},
         "refs": page["refs"],
-        "flows": _flow_rows(rows, groups),
+        "flows": _flow_rows(rows, groups, base_branch),
         "commits": page["commits"],
         "next_cursor": page["next_cursor"],
     }
@@ -259,7 +259,7 @@ def _open_flow_commits(by_sha: dict[str, dict], in_base, base_branch: str, refs:
     return owners
 
 
-def _flow_rows(rows: list[dict], groups: dict[str, dict]) -> list[dict]:
+def _flow_rows(rows: list[dict], groups: dict[str, dict], base_branch: str) -> list[dict]:
     """The project's Flows with a stored Git row, in the state that row holds."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.status import update_conflict_sessions
@@ -281,6 +281,7 @@ def _flow_rows(rows: list[dict], groups: dict[str, dict]) -> list[dict]:
             "branch": row.get("branch") or "",
             "state": state,
             "archived": group.get("archived_at") is not None,
+            "work_base": group.get("work_base_ref") or base_branch,
         })
     return flows
 

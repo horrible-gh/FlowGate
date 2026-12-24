@@ -50,6 +50,9 @@ export default {
         branch_workspace_path_conflict: '同じ場所に別のフォルダーがあります。',
         branch_workspace_cleanup_failed: '作業フォルダーを整理できませんでした。',
       },
+      against_base: 'ベースとの差', against_remote: 'リモートとの差', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
+      start_branch: '開始ブランチ', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
+      fetch_first: '先に取得しないとプッシュできません', commit_list: 'コミット',
     },
     header: {
       station: 'Git ステーション',

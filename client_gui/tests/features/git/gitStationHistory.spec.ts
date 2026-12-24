@@ -94,8 +94,9 @@ describe('Git station graph', () => {
   it('folds a Flow into its merge row, opens it and shows every commit on request', async () => {
     const w = await open([page(MERGED)])
     expect(shown(w)).toEqual(['b2', 'b1'])
-    expect(w.find('.graph-row').text()).toContain('F9 Tools')
     expect(w.find('.graph-row .graph-commits').text()).toBe('커밋 1')
+    expect(w.find('.graph-row').text()).toContain('F9 Tools')
+    expect(w.find('.graph-row [role=img]').attributes('aria-label')).toBe('병합됨')
     expect(w.find('[data-test=base-ahead]').text()).toBe('↑13')
     expect(w.find('[data-test=base-behind]').text()).toBe('↓2')
     await w.find('[aria-expanded=false].graph-open').trigger('click')
@@ -105,23 +106,24 @@ describe('Git station graph', () => {
     expect(w.findAll('.graph-open')).toHaveLength(0)
   })
 
-  it('shows the picked branch, commit and Flow, copies the commit and opens the Flow in the Designer', async () => {
-    const clipboard = clipboardFake()
+  it('shows the picked branch, commit and Flow', async () => {
     const w = await open([page(MERGED)])
     const detail = () => w.find('[data-test=station-detail]')
     expect(detail().text()).toContain('main')
     expect(detail().text()).toContain('↑ 13')
     await w.find('[data-sha=b1]').trigger('click')
     expect(detail().text()).toContain('do b1')
-    await detail().find('button').trigger('click')
-    await settle()
-    expect(clipboard.writes).toEqual(['b1'])
     await w.find('[data-sha=b2]').trigger('click')
     expect(detail().text()).toContain('F9 Tools')
     expect(detail().text()).toContain('병합됨')
+  })
+
+  it('opens the picked Flow in the Designer', async () => {
+    const w = await open([page(MERGED)])
+    await w.find('[data-sha=b2]').trigger('click')
     const seen: unknown[] = []
     window.addEventListener('fg:open_flow', (event) => seen.push((event as CustomEvent).detail), { once: true })
-    await w.find('[data-test=open-flow]').trigger('click')
+    await w.find('[data-test=station-detail] [data-op=open_flow]').trigger('click')
     expect(seen).toEqual([{ flowId: 'g9', flowName: 'Tools' }])
   })
 

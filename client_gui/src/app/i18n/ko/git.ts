@@ -50,6 +50,9 @@ export default {
         branch_workspace_path_conflict: '같은 자리에 다른 폴더가 있습니다.',
         branch_workspace_cleanup_failed: '작업 폴더를 정리하지 못했습니다.',
       },
+      against_base: '베이스보다', against_remote: '원격보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
+      start_branch: '시작 브랜치', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
+      fetch_first: '먼저 받아와야 푸시할 수 있습니다', commit_list: '커밋',
     },
     header: {
       station: 'Git 스테이션',
