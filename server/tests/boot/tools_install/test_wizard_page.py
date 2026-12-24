@@ -13,8 +13,8 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="the page script needs Node
 
 
 @pytest.mark.parametrize("scenario", [
-    "steps", "choices", "present_tools", "install_and_failure", "cancel", "skip_everything", "manual_git",
-    "changed_folder", "choices_per_folder", "state_unavailable"])
+    "steps", "choices", "present_tools", "install_and_failure", "reloaded_page", "cancel", "skip_everything", "guides",
+    "guide_window", "recheck", "polling", "changed_folder", "choices_per_folder", "state_unavailable"])
 def test_tools_step_of_the_page(scenario):
     done = subprocess.run([NODE, str(DRIVER), str(PAGE), scenario], capture_output=True, text=True, encoding="utf-8",
                           timeout=30)

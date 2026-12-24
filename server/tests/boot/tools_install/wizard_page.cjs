@@ -4,78 +4,16 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-
-// ── DOM: only what the page uses ──
-class Element {
-  constructor(tag) {
-    Object.assign(this, { tag, id: '', className: '', type: '', value: '', hidden: false, disabled: false, checked: false });
-    Object.assign(this, { nodes: [], parent: null, attributes: {}, dataset: {}, style: {}, listeners: {} });
-    this.classList = {
-      toggle: (name, on) => {
-        const names = new Set(this.className.split(' ').filter(Boolean));
-        if (on) names.add(name); else names.delete(name);
-        this.className = [...names].join(' ');
-      },
-      add: (...names) => names.forEach((name) => this.classList.toggle(name, true)),
-      remove: (...names) => names.forEach((name) => this.classList.toggle(name, false)),
-    };
-  }
-  get children() { return this.nodes.filter((node) => node instanceof Element); }
-  get cells() { return this.children; }
-  get value() { return this.held; }
-  set value(value) { this.held = String(value); }
-  get textContent() { return this.nodes.map((node) => (node instanceof Element ? node.textContent : node)).join(''); }
-  set textContent(text) { this.nodes = text === '' ? [] : [String(text)]; }
-  set innerHTML(html) { assert.equal(html, ''); this.nodes = []; }
-  append(...nodes) { for (const node of nodes) { if (node instanceof Element) node.parent = this; this.nodes.push(node); } }
-  appendChild(node) { this.append(node); }
-  added(tag) { const node = new Element(tag); this.append(node); return node; }
-  insertRow() { return this.added('tr'); }
-  insertCell() { return this.added('td'); }
-  replaceWith(node) { this.parent.nodes[this.parent.nodes.indexOf(this)] = node; node.parent = this.parent; }
-  remove() { this.parent.nodes.splice(this.parent.nodes.indexOf(this), 1); }
-  setAttribute(name, value) { this.attributes[name] = value; }
-  outline() {
-    const { tag, id, className, hidden, disabled, attributes, dataset, style } = this;
-    return [tag, id, className, hidden, disabled, attributes, dataset, style,
-      this.nodes.map((node) => (node instanceof Element ? node.outline() : node))];
-  }
-  isEqualNode(other) { return JSON.stringify(this.outline()) === JSON.stringify(other.outline()); }
-  all() { return this.children.flatMap((node) => [node, ...node.all()]); }
-  addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
-  fire(type) { for (const listener of this.listeners[type] || []) listener({ target: this, preventDefault() {} }); }
-  click() { if (!this.disabled) this.fire('click'); }
-  focus() {}
-  select() {}
-}
-
-function parse(html) {
-  const root = new Element('root');
-  let at = root;
-  for (const [, close, tag, rest, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/g)) {
-    if (text !== undefined) { if (text.trim()) at.append(text); continue; }
-    if (close) { at = at.parent; continue; }
-    const node = at.added(tag);
-    for (const [, name, value = ''] of rest.matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) {
-      if (name === 'hidden' || name === 'disabled') node[name] = true;
-      else if (name === 'class') node.className = value;
-      else if (name === 'id' || name === 'type' || name === 'value') node[name] = value;
-      else node.attributes[name] = value;
-    }
-    if (tag === 'option' && !at.value) at.value = node.value;
-    if (!['input', 'meta'].includes(tag)) at = node;
-  }
-  assert.equal(at, root, 'unbalanced tags');
-  return root;
-}
+const { Element, parse, documentOf, notify } = require('./page_dom.cjs');
 
 // ── the install app ──
 const row = (tool, state, fields = {}) => ({
-  tool, state, version: null, managed: state === 'installed', can_install: state !== 'manual', skipped: false, error: null,
-  manual_command: null, ...fields,
+  tool, state, version: null, managed: state === 'installed', can_install: true, skipped: false, error: null, guide: null, ...fields,
 });
-const NOTHING = () => [...['git', 'node', 'claude', 'codex'].map((tool) => row(tool, 'missing')),
-  row('gemini', 'manual')];
+const blocked = (tool, reason, fields = {}) => row(tool, 'missing', {
+  can_install: false, guide: { reason, command: null, url: null, server: 'Alpine Linux', ...fields },
+});
+const NOTHING = () => ['git', 'node', 'claude', 'codex', 'gemini', 'excel', 'libreoffice', 'browser'].map((tool) => row(tool, 'missing'));
 const step = (tool, state, fields = {}) => ({
   tool, state, stage: state === 'running' ? 'install' : state, received: null, total: null, error: null, log_tail: [], ...fields,
 });
@@ -98,6 +36,7 @@ function answer(method, path, sent) {
     return { in_container: false, port: 8089, bind_host: '0.0.0.0', storage_dir: '/data', sqlite_path: '/data/flowgate.db' };
   }
   if (name === '/keys') return { ok: true, keys: [{ name: 'K', value: 'value', kept: false }], fingerprint: 'f' };
+  if (name === '/tools') app.recheck = url.searchParams.get('recheck');
   if (name === '/tools' && app.refused) return { status: 422, ok: false, error: 'dir_not_writable' };
   if (name === '/tools') return { ok: true, data_dir: folder, tools_dir: folder + '/tools', install: app.install, tools: app.tools };
   if (method === 'POST' && name === '/tools/installs') { app.install = app.start || job('done', []); return { ok: true, ...app.install }; }
@@ -107,13 +46,9 @@ function answer(method, path, sent) {
 }
 
 const $ = (id) => body.all().find((node) => node.id === id);
+const document = documentOf(body, $, (command) => app.sent.push([command, body.all().at(-1).value]));
 vm.runInNewContext(script, {
-  URLSearchParams, encodeURIComponent,
-  document: {
-    getElementById: (id) => $(id) || null, createElement: (tag) => new Element(tag), body, activeElement: null,
-    querySelectorAll: () => body.all().filter((node) => 'data-back' in node.attributes), querySelector: () => null,
-    execCommand: (command) => app.sent.push([command, body.all().at(-1).value]),
-  },
+  URLSearchParams, encodeURIComponent, document,
   location: { origin: 'http://host', search: '?token=t', pathname: '/flowgate/install' },
   history: { replaceState() {} },
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -128,16 +63,38 @@ vm.runInNewContext(script, {
 });
 
 // ── driving the page ──
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
-const click = async (node) => { assert.equal(node.disabled, false, 'button is disabled'); node.click(); await settle(); };
+const GONE = /건너뛰기|없음|필수|AI 도구|설치 위치|로그인|카드를 실행할 수 없습니다|설치함|직접 설치해야|배포판|다시 시도|선택한 항목/;
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  assert.doesNotMatch($('step-6').textContent, GONE);
+};
+const press = (node) => { notify('pointerdown', { target: node }); node.focus(); };
+const click = async (node) => { assert.equal(node.disabled, false, 'button is disabled'); press(node); node.click(); await settle(); };
 const tick = async () => { const due = timers; timers = []; due.forEach((action) => action()); await settle(); };
+const back = (n) => click($('step-' + n).all().find((node) => node.textContent === '이전'));
 const tool = (name) => $('tool-' + name);
 const button = (name, text) => tool(name).all().find((node) => node.tag === 'button' && node.textContent === text);
-const texts = (name) => tool(name).all().filter((node) => node.tag === 'button').map((node) => node.textContent);
-const chosen = (name) => tool(name).all().filter((node) => node.attributes['aria-pressed'] === 'true').map((node) => node.textContent);
+const buttons = (name) => tool(name).all().filter((node) => node.tag === 'button').map((node) => node.textContent);
+const opened = () => body.all().filter((node) => node.attributes.role === 'dialog');
+const checked = () => app.tools.map((t) => t.tool).filter((name) => $('pick-' + name)?.checked);
+// '<on|off> <name>|<text at the right>' of a row with a checkbox
+const line = (name) => {
+  const [box, label, right] = tool(name).children[0].children;
+  assert.equal(box.type, 'checkbox');
+  assert.equal(tool(name).children[0].className, box.disabled ? 'pick off' : 'pick');
+  return `${box.disabled ? 'off' : 'on'} ${label.textContent}|${right.textContent}`;
+};
+const toggle = async (name) => {
+  const box = $('pick-' + name);
+  assert.equal(box.disabled, false, 'checkbox is disabled');
+  press(box);
+  box.checked = !box.checked;
+  box.fire('change');
+  await settle();
+  assert.equal(document.activeElement, $('pick-' + name));
+};
 const shown = () => Array.from({ length: 9 }, (_, i) => i + 1).filter((n) => !$('step-' + n).hidden);
-const summary = () => $('summary').children.find((line) => line.cells[0].textContent === '도구')?.cells[1].textContent;
-const says = (name, part) => assert.ok(tool(name).textContent.includes(part), `${name}: ${tool(name).textContent} / ${part}`);
+const summary = () => $('summary').children.find((entry) => entry.cells[0].textContent === '도구')?.cells[1].textContent;
 const lastPost = () => app.sent.filter(([method, name]) => method === 'POST' && name === '/tools/installs').at(-1)?.[2];
 
 async function toTools() {
@@ -151,6 +108,10 @@ async function toTools() {
   await click($('key-next'));
   assert.deepEqual(shown(), [6]);
 }
+
+const DEFAULTS = ['git', 'node', 'claude', 'codex', 'excel'];
+const LATER = ['gemini', 'libreoffice', 'browser'];
+const PAGE_OF_NODE = 'https://nodejs.org/en/download';
 
 const SCENARIOS = {
   async steps() {
@@ -171,55 +132,52 @@ const SCENARIOS = {
 
   async choices() {
     await toTools();
-    for (const name of ['git', 'node', 'claude', 'codex']) assert.deepEqual(chosen(name), ['설치']);
-    assert.equal($('tools-install').textContent, '선택한 항목 설치 (4)');
-    says('gemini', '직접 설치해야 합니다');
-    assert.deepEqual(texts('gemini'), []);
-    assert.ok(!tool('git').textContent.includes('카드를 실행할 수 없습니다'));
-    await click(button('git', '건너뛰기'));
-    says('git', '카드를 실행할 수 없습니다');
-    await click(button('codex', '건너뛰기'));
-    await click(button('node', '건너뛰기'));
-    says('claude', 'Node가 필요합니다');
-    assert.equal(button('claude', '설치').disabled, true);
-    assert.equal($('tools-install').disabled, true);
-    await click(button('node', '설치'));
-    assert.deepEqual([chosen('claude'), chosen('codex')], [['설치'], ['건너뛰기']]);
+    assert.deepEqual($('tools-list').children.map((node) => node.textContent),
+      ['Git', 'Node.js', 'Claude', 'Codex', 'Gemini', '엑셀', 'LibreOffice', '브라우저약 700MB']);
+    assert.deepEqual([checked(), $('tools-install').textContent], [DEFAULTS, '설치 (5)']);
+    await toggle('git');
+    await toggle('codex');
+    await toggle('browser');
+    assert.equal($('tools-install').textContent, '설치 (4)');
+    await toggle('node');
+    assert.deepEqual([line('claude'), line('codex')], ['off Claude|Node.js 필요', 'off Codex|Node.js 필요']);
+    assert.deepEqual([checked(), $('tools-install').textContent], [['excel', 'browser'], '설치 (2)']);
+    await toggle('node');
+    assert.deepEqual([line('claude'), checked()], ['on Claude|', ['node', 'claude', 'excel', 'browser']]);
     await click($('tools-install'));
-    assert.deepEqual(lastPost(), { storage_dir: '/data', tools: ['node', 'claude'], skipped: ['git', 'codex'], reinstall: false });
+    assert.deepEqual(lastPost(), { storage_dir: '/data', tools: ['node', 'claude', 'excel', 'browser'],
+      skipped: ['git', 'codex', 'gemini', 'libreoffice'], reinstall: false });
   },
 
   async present_tools() {
-    app.tools = [row('git', 'system', { version: '2.40.1', can_install: false }), row('node', 'system', { version: '22.3.0', can_install: false }),
-      row('claude', 'installed', { version: '2.0.1' }), row('codex', 'missing'), row('gemini', 'system')];
+    const there = (name, state, version = null) => row(name, state, { version, can_install: false });
+    app.tools = [there('git', 'system', '2.40.1'), there('node', 'system', '22.3.0'), there('claude', 'installed', '2.0.1'),
+      row('codex', 'missing'), there('gemini', 'system', '1.6.3'), there('excel', 'installed'),
+      there('libreoffice', 'system', '25.2.3'), there('browser', 'installed')];
     await toTools();
-    assert.equal(tool('git').textContent, 'Git✔ 2.40.1');
-    assert.equal(tool('claude').textContent, 'Claude✔ 설치함 2.0.1');
-    assert.equal(tool('gemini').textContent, '잼있음');
-    assert.deepEqual(['git', 'node', 'claude', 'gemini'].flatMap(texts), []);
+    assert.deepEqual($('tools-list').children.map((node) => node.textContent), ['✔Git2.40.1', '✔Node.js22.3.0', '✔Claude2.0.1',
+      'Codex', '✔Gemini1.6.3', '✔엑셀', '✔LibreOffice25.2.3', '✔브라우저']);
+    assert.deepEqual([buttons('git'), checked()], [[], ['codex']]);
     await click($('tools-next'));
-    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · 잼 ✔');
+    assert.equal(lastPost(), undefined);
+    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · Gemini ✔ · 엑셀 ✔ · LibreOffice ✔ · 브라우저 ✔');
   },
 
   async install_and_failure() {
     await toTools();
-    app.start = job('running', [step('git', 'done'), step('node', 'running', { stage: 'download', received: 18.4e6, total: 29.6e6 }),
+    app.start = job('running', [step('git', 'done'), step('node', 'running', { stage: 'download', received: 42.9, total: 100 }),
       step('claude', 'waiting'), step('codex', 'waiting')]);
     app.tools[0] = row('git', 'system', { version: '2.40.1', can_install: false });
     await click($('tools-install'));
-    says('node', '설치 중 · 18.4 / 29.6 MB');
-    says('node', '✓ 대기 · 내려받기 · 확인 · 풀기 · 시험');
-    says('claude', '대기 중');
-    assert.deepEqual([$('tools-install').disabled, $('tools-back').disabled], [true, true]);
-    await click($('tools-next'));
-    assert.deepEqual(shown(), [6]);
-    assert.equal($('tools-msg').textContent, '설치가 끝나기를 기다리거나 취소하세요');
+    assert.deepEqual(['node', 'claude', 'excel', 'browser'].map(line),
+      ['off Node.js|내려받기 42%', 'off Claude|대기', 'off 엑셀|', 'off 브라우저|약 700MB']);
+    assert.deepEqual([buttons('node'), buttons('claude')], [['취소'], []]);
+    assert.deepEqual([checked(), $('tools-install').textContent], [['node', 'claude', 'codex', 'excel'], '설치 중']);
+    assert.deepEqual(['install', 'back', 'next'].map((name) => $('tools-' + name).disabled), [true, true, true]);
 
-    const cancel = button('node', '취소');
-    app.install.items[1] = { ...app.install.items[1], received: 20e6 };
+    app.install.items[1] = step('node', 'running', { stage: 'verify', received: 100, total: 100 });
     await tick();
-    says('node', '20.0 / 29.6 MB');
-    assert.equal(button('node', '취소'), cancel, 'the button was replaced while polling');
+    assert.equal(line('node'), 'off Node.js|설치 중');
     app.down = true;
     await tick();
     assert.equal($('tools-msg').textContent, '서버에 연결할 수 없습니다.');
@@ -227,22 +185,37 @@ const SCENARIOS = {
     await tick();
     assert.equal($('tools-msg').textContent, '');
 
-    app.install = job('failed', [step('git', 'done'), step('node', 'done'), step('claude', 'done'),
-      step('codex', 'failed', { error: 'npm_failed', log_tail: ['first line', 'last line'] })]);
-    app.tools = [app.tools[0], row('node', 'installed', { version: '26.15.1' }), row('claude', 'installed', { version: '2.0.1' }),
-      row('codex', 'failed', { error: 'npm_failed' }), row('gemini', 'manual')];
+    app.install = job('failed', [step('git', 'done'), step('node', 'done'), step('claude', 'failed', { error: 'node_failed' }),
+      step('codex', 'failed', { error: 'npm_failed', log_tail: ['first line', '<b>last line</b>'] })]);
+    app.tools[1] = row('node', 'installed', { version: '26.15.1' });
+    app.tools[2] = row('claude', 'failed', { error: 'node_failed' });
+    app.tools[3] = row('codex', 'failed', { error: 'npm_failed' });
+    app.tools[5] = row('excel', 'failed', { error: 'pip_failed' });
+    app.tools[7] = row('browser', 'failed', { error: 'system_packages_required' });
     await tick();
-    says('codex', 'npm 설치가 실패했습니다.');
-    assert.deepEqual(texts('codex'), ['자세히', '다시 시도']);
+    assert.equal(tool('claude').textContent, 'Claude설치 실패Node.js를 설치하지 못했습니다.');
+    assert.equal(tool('codex').textContent, 'Codex설치 실패npm 설치가 실패했습니다. 자세히');
+    assert.equal(tool('excel').textContent, '엑셀설치 실패파이썬 패키지를 설치하지 못했습니다.');
+    assert.equal(tool('browser').textContent, '브라우저설치 실패시스템 라이브러리가 필요합니다.');
+    assert.deepEqual([line('codex'), timers.length], ['on Codex|설치 실패', 0]);
     await click(button('codex', '자세히'));
-    says('codex', 'first line\nlast line');
-    await click($('tools-next'));
-    assert.equal(summary(), 'Git ✔ · Node ✔ · Claude ✔ · Codex ✖ · 잼 건너뜀');
-    await click($('step-7').all().find((node) => node.textContent === '이전'));
-    app.start = job('running', [step('codex', 'running')]);
-    await click(button('codex', '다시 시도'));
-    assert.deepEqual([lastPost().tools, lastPost().skipped], [['codex'], []]);
-    says('codex', '✓ 대기 · 설치 · 시험');
+    const log = () => tool('codex').all().find((node) => node.tag === 'pre')?.textContent;
+    assert.equal(log(), 'first line\n<b>last line</b>');
+    await click(button('codex', '자세히'));
+    assert.equal(log(), undefined);
+
+    await toggle('claude');
+    await toggle('excel');
+    await click($('tools-install'));
+    assert.deepEqual(lastPost().tools, ['codex']);
+  },
+
+  async reloaded_page() {
+    app.install = job('running', [step('gemini', 'running', { stage: 'download' }), step('browser', 'waiting')]);
+    await toTools();
+    assert.deepEqual([line('gemini'), line('browser')], ['off Gemini|설치 중', 'off 브라우저|대기']);
+    assert.ok($('pick-gemini').checked && $('pick-browser').checked);
+    assert.equal($('tools-next').disabled, true);
   },
 
   async cancel() {
@@ -257,73 +230,145 @@ const SCENARIOS = {
     assert.equal(button('git', '취소').disabled, true);
     app.install = job('cancelled', [step('git', 'cancelled')]);
     await tick();
-    assert.deepEqual([chosen('git'), $('tools-install').disabled, timers.length], [['설치'], false, 0]);
+    assert.deepEqual([line('git'), checked(), timers.length], ['on Git|', DEFAULTS, 0]);
+    assert.deepEqual([$('tools-install').disabled, $('tools-next').disabled], [false, false]);
   },
 
   async skip_everything() {
     await toTools();
-    for (const name of ['claude', 'codex', 'node', 'git']) await click(button(name, '건너뛰기'));
-    assert.equal($('tools-install').disabled, true);
+    for (const name of ['claude', 'codex', 'excel', 'node', 'git']) await toggle(name);
+    assert.deepEqual([$('tools-install').textContent, $('tools-install').disabled], ['설치 (0)', true]);
     await click($('tools-next'));
-    assert.deepEqual(lastPost(), { storage_dir: '/data', tools: [], skipped: ['git', 'node', 'claude', 'codex'], reinstall: false });
+    assert.deepEqual(lastPost(), { storage_dir: '/data', tools: [], reinstall: false,
+      skipped: ['git', 'node', 'claude', 'codex', 'gemini', 'excel', 'libreoffice', 'browser'] });
     assert.deepEqual(shown(), [7]);
-    assert.equal(summary(), 'Git 건너뜀 · Node 건너뜀 · Claude 건너뜀 · Codex 건너뜀 · 잼 건너뜀');
+    assert.equal(summary(), ['Git', 'Node', 'Claude', 'Codex', 'Gemini', '엑셀', 'LibreOffice', '브라우저']
+      .map((name) => name + ' 건너뜀').join(' · '));
   },
 
-  async manual_git() {
-    const command = 'sudo dnf install -y git';
-    app.tools[0] = row('git', 'missing', { can_install: false, manual_command: command });
+  async guides() {
+    const byHand = '이 서버에는 자동으로 설치할 수 없습니다. 직접 설치한 뒤 다시 확인하세요.';
+    const command = 'sudo apk add <git>';
+    app.tools = [blocked('git', 'needs_admin', { command }), blocked('node', 'by_hand', { url: PAGE_OF_NODE }),
+      blocked('claude', 'needs_node'), blocked('codex', 'needs_node'), blocked('gemini', 'unsupported'),
+      blocked('excel', 'unsupported'), blocked('libreoffice', 'by_hand', { command: 'sudo office' }), blocked('browser', 'unsupported')];
     await toTools();
-    says('git', command);
-    assert.equal(button('git', '설치').disabled, true);
+    assert.deepEqual([line('git'), line('node'), line('claude')], ['off Git|', 'off Node.js|', 'off Claude|Node.js 필요']);
+    assert.deepEqual(['git', 'claude', 'gemini', 'browser'].map(buttons), [['안내'], [], ['안내'], ['안내']]);
+    assert.deepEqual([checked(), $('tools-install').disabled], [[], true]);
+
+    const guide = async (name) => { await click(button(name, '안내')); return opened()[0].textContent; };
+    assert.equal(await guide('git'), '관리자 권한이 필요합니다. 서버에서 실행하세요.' + command + '복사다시 확인');
     await click(button('git', '복사'));
     assert.deepEqual(app.sent.at(-1), ['copy', command]);
-    app.tools[0] = row('git', 'missing', { can_install: false });
-    await click(button('git', '다시 확인'));
-    says('git', '배포판의 패키지 관리자로 git을 설치하세요');
-    assert.equal(button('git', '복사'), undefined);
-    app.tools[0] = row('git', 'system', { version: '2.40.1', can_install: false });
-    await click(button('git', '다시 확인'));
-    assert.equal(tool('git').textContent, 'Git✔ 2.40.1');
+    assert.equal(document.activeElement, button('git', '복사'));
+    assert.equal(await guide('node'), byHand + 'Node.js 내려받기다시 확인');
+    const link = tool('node').all().find((node) => node.tag === 'a');
+    assert.deepEqual([link.href, link.target, link.rel], [PAGE_OF_NODE, '_blank', 'noopener noreferrer']);
+    assert.equal(await guide('libreoffice'), byHand + 'sudo office복사다시 확인');
+    assert.equal(await guide('gemini'), 'Alpine Linux에서는 쓸 수 없습니다. Claude나 Codex를 쓰세요.');
+    assert.equal(await guide('browser'), 'Alpine Linux에서는 쓸 수 없습니다. Debian이나 Ubuntu 서버가 필요합니다.');
+    assert.equal(await guide('excel'), 'Alpine Linux에서는 쓸 수 없습니다.');
+    await click($('tools-next'));
+    assert.deepEqual(lastPost().skipped, ['claude', 'codex', ...LATER], 'a tool that cannot be chosen is not skipped');
+  },
+
+  async guide_window() {
+    app.tools[0] = blocked('git', 'needs_admin', { command: 'sudo git' });
+    app.tools[1] = blocked('node', 'by_hand', { url: PAGE_OF_NODE });
+    await toTools();
+    const open = () => opened().map((node) => node.attributes['aria-label']);
+    assert.deepEqual(open(), []);
+    await click(button('git', '안내'));
+    await click(button('node', '안내'));
+    assert.deepEqual(open(), ['Node.js 설치 안내'], 'one window at a time');
+    assert.deepEqual(['git', 'node'].map((name) => button(name, '안내').attributes['aria-expanded']), ['false', 'true']);
+    await click(opened()[0]);
+    assert.equal(open().length, 1, 'a click inside closed the window');
+    await click(button('node', '안내'));
+    assert.deepEqual(open(), []);
+    await click(button('node', '안내'));
+    await toggle('excel');
+    assert.deepEqual([open(), checked()], [[], []], 'a click outside closes the window and still counts');
+    await click(button('node', '안내'));
+    button('node', '다시 확인').focus();
+    notify('keydown', { key: 'Escape' });
+    assert.deepEqual([open(), document.activeElement], [[], button('node', '안내')]);
+  },
+
+  async recheck() {
+    app.tools[1] = blocked('node', 'by_hand', { url: PAGE_OF_NODE });
+    app.tools[2] = blocked('claude', 'needs_node');
+    await toTools();
+    assert.equal(app.recheck, null);
+    await click(button('node', '안내'));
+    await click(button('node', '다시 확인'));
+    assert.equal(app.recheck, 'true');
+    assert.deepEqual([opened().length, document.activeElement], [1, button('node', '다시 확인')]);
+    app.tools[1] = row('node', 'system', { version: '22.3.0', can_install: false });
+    app.tools[2] = row('claude', 'missing');
+    await click(button('node', '다시 확인'));
+    assert.deepEqual([tool('node').textContent, opened()], ['✔Node.js22.3.0', []]);
+    assert.equal(document.activeElement, tool('node'), 'the focus left the list');
+    assert.deepEqual(checked(), ['git', 'claude', 'codex', 'excel']);
+  },
+
+  async polling() {
+    app.tools[6] = blocked('libreoffice', 'needs_admin', { command: 'sudo office' });
+    await toTools();
+    app.start = job('running', [step('node', 'running', { stage: 'download', received: 10, total: 100 }), step('claude', 'waiting')]);
+    await click($('tools-install'));
+    const cancel = button('node', '취소');
+    cancel.focus();
+    app.install.items[0] = { ...app.install.items[0], received: 20 };
+    await tick();
+    assert.equal(line('node'), 'off Node.js|내려받기 20%');
+    assert.ok(button('node', '취소') === cancel && document.activeElement === cancel, 'the button was replaced');
+
+    await click(button('libreoffice', '안내'));
+    const [guide, copy] = [opened()[0], button('libreoffice', '복사')];
+    copy.focus();
+    app.install.items[0] = step('node', 'done');
+    app.install.items[1] = step('claude', 'running');
+    app.tools[1] = row('node', 'installed', { version: '26.15.1' });
+    await tick();
+    assert.deepEqual([tool('node').textContent, line('claude')], ['✔Node.js26.15.1', 'off Claude|설치 중']);
+    assert.ok(opened()[0] === guide && document.activeElement === copy, 'the window was replaced');
   },
 
   async changed_folder() {
     app.tools[1] = row('node', 'installed', { version: '26.15.1' });
     await toTools();
-    says('node', '26.15.1');
-    for (const n of [6, 5, 4]) await click($('step-' + n).all().find((node) => node.textContent === '이전'));
+    assert.equal(tool('node').textContent, '✔Node.js26.15.1');
+    for (const n of [6, 5, 4]) await back(n);
     assert.deepEqual(shown(), [3]);
     $('srv-storage').value = '/new folder';
     app.tools = NOTHING();
     await toToolsAgain();
     assert.deepEqual(app.sent.at(-1), ['GET', '/tools', '/new folder']);
-    assert.equal($('tools-place').textContent, '/new folder/tools');
-    says('node', '없음');
+    assert.equal(line('node'), 'on Node.js|');
   },
 
   async choices_per_folder() {
-    const back = (n) => click($('step-' + n).all().find((node) => node.textContent === '이전'));
     await toTools();
-    await click(button('codex', '건너뛰기'));
+    await toggle('codex');
+    await toggle('gemini');
     await back(6);
     await click($('key-next'));
-    assert.deepEqual([chosen('git'), chosen('codex')], [['설치'], ['건너뛰기']], 'the same folder keeps its choices');
+    assert.deepEqual(checked(), ['git', 'node', 'claude', 'gemini', 'excel'], 'the same folder keeps its choices');
     await click($('tools-next'));
-    assert.deepEqual([lastPost().storage_dir, lastPost().skipped], ['/data', ['codex']]);
-    app.tools[3] = row('codex', 'missing', { skipped: true });
+    assert.deepEqual([lastPost().storage_dir, lastPost().skipped], ['/data', ['codex', 'libreoffice', 'browser']]);
     for (const n of [7, 6, 5, 4]) await back(n);
     assert.deepEqual(shown(), [3]);
 
     $('srv-storage').value = '/new folder';
-    app.tools = NOTHING();
-    app.tools[0] = row('git', 'missing', { skipped: true });
+    app.tools = NOTHING().map((t) => ({ ...t, skipped: ['git', ...LATER].includes(t.tool) }));
     app.sent.length = 0;
     await toToolsAgain();
-    assert.deepEqual(['git', 'node', 'claude', 'codex'].map(chosen), [['건너뛰기'], ['설치'], ['설치'], ['설치']]);
-    assert.equal($('tools-install').textContent, '선택한 항목 설치 (3)');
+    assert.deepEqual([checked(), $('tools-install').textContent], [['node', 'claude', 'codex', 'excel'], '설치 (4)']);
     await click($('tools-next'));
     assert.equal(lastPost(), undefined, 'a skip of the other folder was recorded');
-    assert.equal(summary(), 'Git 건너뜀 · Node ✖ · Claude ✖ · Codex ✖ · 잼 건너뜀');
+    assert.equal(summary(), 'Git 건너뜀 · Node ✖ · Claude ✖ · Codex ✖ · Gemini 건너뜀 · 엑셀 ✖ · LibreOffice 건너뜀 · 브라우저 건너뜀');
   },
 
   async state_unavailable() {
