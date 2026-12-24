@@ -1,12 +1,13 @@
-// System › Tool installation: Git, Node.js and the AI CLIs FlowGate installs on its own server (administrators only).
+// System › Tool installation: Git, Node.js, the AI CLIs and what the AIs work with (Excel, LibreOffice, a browser), on
+// the server of FlowGate itself (administrators only).
 //
-//   state of every tool   GET    /system/tools
+//   state of every tool   GET    /system/tools   ?recheck=true looks at the server again
 //   start an install      POST   /system/tools/installs   {tools, reinstall}
 //   follow / cancel it    GET | DELETE /system/tools/installs/{id}
 //   delete a tool         DELETE /system/tools/{tool}
-//   log Claude or Codex in  POST /system/tools/logins   {tool}
+//   log an AI CLI in      POST /system/tools/logins   {tool}
 //   follow / cancel it    GET | DELETE /system/tools/logins/{id}
-//   the code Claude asks for  POST /system/tools/logins/{id}/code   {code}
+//   the code Claude or Gemini asks for  POST /system/tools/logins/{id}/code   {code}
 //
 // A refusal answers {"ok": false, "error": "<code>"}; the screen words the code (gui.settings.tools.errors).
 
@@ -18,17 +19,28 @@ const API = '/api/v1/system/tools'
 
 export const TOOLS_POLL_MS = 1000
 
-export type ToolName = 'git' | 'node' | 'claude' | 'codex' | 'gemini'
+export type ToolName = 'git' | 'node' | 'claude' | 'codex' | 'gemini' | 'excel' | 'libreoffice' | 'browser'
 /** The tools FlowGate can log in. */
-export type LoginTool = Extract<ToolName, 'claude' | 'codex'>
-export type ToolState = 'missing' | 'failed' | 'installed' | 'system' | 'manual'
+export type LoginTool = Extract<ToolName, 'claude' | 'codex' | 'gemini'>
+export type ToolState = 'missing' | 'failed' | 'installed' | 'system'
 export type ToolStage = 'waiting' | 'download' | 'verify' | 'extract' | 'install' | 'test' | 'done'
 
 export type ToolProvider = Pick<ProviderItem, 'id' | 'name' | 'kind' | 'exec_type' | 'cli_command'>
 
+/** Why a tool cannot be installed from here, and what a person can do. */
+export interface ToolGuide {
+  reason: 'needs_node' | 'needs_admin' | 'by_hand' | 'unsupported'
+  /** To run on the server. */
+  command: string | null
+  /** The official download page. */
+  url: string | null
+  /** The name of the server for a person, e.g. `Alpine Linux`. */
+  server: string
+}
+
 export interface ToolRow {
   tool: ToolName
-  /** `installed` = by FlowGate, `system` = already on the computer, `manual` = FlowGate cannot install it. */
+  /** `installed` = by FlowGate, `system` = already on the computer. */
   state: ToolState
   version: string | null
   path: string | null
@@ -39,8 +51,9 @@ export interface ToolRow {
   skipped: boolean
   /** Code of the last failure; an installed tool keeps it after a failed reinstall. */
   error: string | null
-  manual_command: string | null
-  /** Claude and Codex only: the AI provider that runs the tool. */
+  /** Set only while the tool is not there and cannot be installed from here. */
+  guide: ToolGuide | null
+  /** AI CLIs only: the AI provider that runs the tool. */
   provider?: ToolProvider | null
 }
 
@@ -83,7 +96,9 @@ export interface ToolLoginView {
   detail: string | null
 }
 
-export const fetchTools = async (): Promise<ToolsView> => (await getRequest<ToolsView>(API)).data
+/** `recheck` repeats the checks of the server whose results it otherwise remembers. */
+export const fetchTools = async (recheck = false): Promise<ToolsView> =>
+  (await getRequest<ToolsView>(API, recheck ? { recheck: true } : {})).data
 
 export const startToolInstall = async (tool: ToolName, reinstall = false): Promise<ToolInstall> =>
   (await postRequest<ToolInstall>(`${API}/installs`, { tools: [tool], reinstall })).data
