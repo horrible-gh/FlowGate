@@ -139,7 +139,7 @@ CARD_KIND_NOTES = {
     "B": "bug: the start card of an empty Flow, placed alone",
     "join": "join card: merges lines with no AI",
     "subflow": "subflow: a card that groups cards on its own canvas",
-    "gate": "confirm card: a person passes or rejects it; added by `gate`, not placed by name",
+    "gate": "confirm card: a person passes it, there is no rejection; added by `gate`, not placed by name",
     "exec": "command card: runs registered commands with no AI; it cannot be placed here, tell the user to drop it "
             "from the palette",
     "custom": "a card the user added to the palette; it cannot be placed here",
@@ -295,7 +295,8 @@ START_SCHEMA = {
         "expected_context": {"type": "object", "description": "Context from read_flow_recovery_basis; changed inputs refuse the start."},
         "subflow": {"type": "string", "minLength": 1,
                     "description": "node_key of a subflow card: run only that subflow; the next main card does not "
-                                   "start. 409 subflow_not_ready when a card before it has not finished."},
+                                   "start. 409 subflow_not_ready: reason cards_not_done (node_keys: cards before it "
+                                   "that have not finished) or not_connected (no arrow leads to it)."},
         "allow_instruction_ai": {"type": "boolean",
                                  "description": "Let the instruction AI write empty instructions (default false)."},
     },
@@ -469,7 +470,7 @@ def contract_run(api_base, raw_token):
         "that already wait and why (manual_write_wait = no AI on that card role); runs/current node_runs carry the",
         "same wait_reason / intervention later.",
         '{"subflow": "<subflow node_key>"} runs only that subflow and does not start the next main card (409',
-        "subflow_not_ready when a card before it has not finished).",
+        "subflow_not_ready: reason cards_not_done or not_connected).",
         ""
     ])
 

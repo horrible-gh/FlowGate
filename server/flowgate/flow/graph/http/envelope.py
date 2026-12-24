@@ -200,9 +200,9 @@ _MESSAGES = {
         "ja": "サブフローが破棄されているため、中のカードだけを変更できません。先にサブフローカードの破棄を取り消してください。",
     },
     "subflow_gate_git_not_allowed": {
-        "ko": "서브플로우 안의 확인 카드는 통과와 반려만 합니다. 병합·커밋·push 설정은 켤 수 없습니다.",
-        "en": "A confirm card inside a subflow only passes or rejects. Merge, commit and push cannot be turned on.",
-        "ja": "サブフロー内の確認カードは通過と差し戻しだけを行います。マージ・コミット・push の設定はオンにできません。",
+        "ko": "서브플로우 안의 확인 카드는 통과만 합니다. 병합·커밋·push 설정은 켤 수 없습니다.",
+        "en": "A confirm card inside a subflow can only be passed. Merge, commit and push cannot be turned on.",
+        "ja": "サブフロー内の確認カードは通過だけを行います。マージ・コミット・push の設定はオンにできません。",
     },
     "subflow_merging": {
         "ko": "서브플로우의 종료 카드가 결과를 합치는 중이라 지금은 폐기할 수 없습니다.",

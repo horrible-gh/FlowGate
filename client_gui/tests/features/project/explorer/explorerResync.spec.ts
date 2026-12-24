@@ -20,12 +20,12 @@ const live = (stream: ReturnType<typeof projectEventFrames>, projectId: string) 
   stream.connections().filter((connection) => connection.url.includes(`project=${projectId}`))
 
 describe('ProjectExplorer — own resync', () => {
-  it('subscribes to the current Project with a resync and no event names', async () => {
+  it('subscribes to the current Project with a resync and hears only the Canvas changes without a subflow', async () => {
     const stream = projectEventFrames()
     serveTree(NODES)
     await mountExplorer()
     expect(live(stream, 'p')).toHaveLength(1)
-    expect(listenedNames(live(stream, 'p')[0])).toEqual([])
+    expect(listenedNames(live(stream, 'p')[0])).toEqual(['graph_canvas_changed'])
   })
 
   it('(a) re-reads a failed first load on resync and the failure goes away', async () => {
