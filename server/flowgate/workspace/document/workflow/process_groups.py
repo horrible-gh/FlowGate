@@ -6,7 +6,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as sa
+
 from flowgate.infra import db
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.numbering import service as numbering_service
 from flowgate.workspace.document.core.roots.live import is_live_root as _is_live_root
@@ -187,8 +190,8 @@ def dispose_group(group_id: str, reason_option: str = "", reason_detail: str = "
         # (review r2 #3) and the review action bar stays empty (review r2 #4).
         try:
             _s._execute(
-                "UPDATE documents SET doc_review_status=NULL, review_required=0 WHERE doc_id=?",
-                [doc_id],
+                sa.update(tables.documents).where(tables.documents.c.doc_id == doc_id)
+                .values(doc_review_status=None, review_required=0)
             )
         except Exception:
             pass
