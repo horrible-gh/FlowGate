@@ -12,7 +12,7 @@
 // Nothing here is stored: ProjectExplorer recomputes it from the node list and the search
 // query, so there is no second tree store to keep in sync.
 
-import type { GroupTreeNode } from '@/features/project'
+import type { FlowSubflowSummary, GroupTreeNode } from '@/features/project'
 import { flowLabelOfNumber } from '../cardIds'
 import type { FlowActivityMark } from './useProjectFlowActivity'
 
@@ -30,6 +30,16 @@ export interface ExplorerFlow {
    * else made from `number` the same way (F + the number without leading zeros). Absent when neither is known.
    */
   label?: string | null
+  /** the Flow's subflows, one level under it. Absent when it has none. */
+  subflows?: readonly FlowSubflowSummary[]
+}
+
+/** The subflows of the Flow open in the Designer: all of them, or only the one whose inside is shown. */
+export interface ExplorerOpenSubflows {
+  flowId: string
+  rows: readonly FlowSubflowSummary[]
+  /** Every subflow of the Flow is in `rows`. */
+  complete: boolean
 }
 
 export interface ExplorerGroup {
@@ -74,6 +84,10 @@ export interface ProjectExplorerFlowEvent extends ProjectExplorerGroupEvent {
   /** v0.1 group id. */
   flowId: string
   flowName: string
+  /** The Canvas to show: a subflow's node key, or null for the main one. Absent = the one the Flow was left on. */
+  subflowKey?: string | null
+  /** The subflow's name, for the Canvas until its own read arrives. */
+  subflowName?: string
 }
 
 interface RowMenuEventBase {
@@ -199,7 +213,8 @@ export function buildExplorerProject(
       const label = child.flowLabel || flowLabelOf(child.number)
       group.flows.push({ id: child.id, groupId: moduleNode.id, name: child.label, number: child.number,
         ...(label ? { label } : {}),
-        ...(child.archivedAt ? { archived: true } : {}) })
+        ...(child.archivedAt ? { archived: true } : {}),
+        ...(child.subflows?.length ? { subflows: child.subflows } : {}) })
       const grandchildren = byParent.get(child.id)
       if (grandchildren) stack.push(...[...grandchildren].reverse())
     }

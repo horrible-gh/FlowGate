@@ -25,7 +25,7 @@ export function designerBlockViolations(srcRoot: string, locale: string, message
 
 export const CENTER_KEYS = [
   'tabs_label', 'close_tab', 'graph_loading', 'graph_load_failed', 'retry', 'canvas_label', 'node_kinds', 'node_states',
-  'edge', 'card_states', 'approval', 'card_approval_reasons',
+  'edge', 'card_states', 'approval', 'card_approval_reasons', 'subflow',
 ]
 
 /** The center's node kind and state names match the node kind model. */

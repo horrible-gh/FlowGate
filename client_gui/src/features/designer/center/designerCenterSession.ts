@@ -48,7 +48,11 @@
 // Select all (`selectAll`) takes every Node of the Flow and turns the mode on. Turning it off only drops
 // such multi-Node Selections; nothing else (Graph, draft, saved layout) changes. A Selection keeps its
 // Nodes across a `tmp_` key rename and loses the ones a re-read, an edit or its undo / redo took away.
+//
+// A Flow with subflow cards has more than one Canvas (centerCanvases.ts). The Graph, view, edits and moves kept here
+// are those of the one shown; every read and save names it.
 import { cardNodeRun } from './graph/cardStateView'
+import { canvasId, loadCanvasGraph, parseCanvasId, shownSubflows, subflowRole } from './graph/subflow'
 import { computed, markRaw, reactive, readonly, shallowRef } from 'vue'
 import type { FlowRef } from '@/features/project'
 import {
@@ -109,6 +113,7 @@ import { joinAmbiguous, shownLinks } from './edit/cardRemoval'
 import { KNOWN_NO_RUN, resolveRunStatus } from './centerRunStatus'
 import { createCenterArchive } from './centerArchive'
 import { createPairedSignals } from './centerPairedSignals'
+import { createCenterCanvases } from './centerCanvases'
 import { createCenterCards } from './centerCardMenu'
 import { createCenterCardEdit } from './centerCardEdit'
 import { createCenterLayout } from './centerLayout'
@@ -159,6 +164,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     activeFlowId: null,
     graphs: {},
     views: {},
+    canvases: {},
     edits: {},
     runs: {},
     holds: {},
@@ -200,37 +206,43 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
 
   // Bound to the project it was created for, so a save still waiting when the project changes
   // goes out (and re-reads) for that project, not the new one.
-  function sendLayout(projectId: string | null, flowId: string, change: FlowLayoutChange): Promise<unknown> | undefined {
+  function sendLayout(projectId: string | null, savedCanvas: string, change: FlowLayoutChange): Promise<unknown> | undefined {
+    const { flowId, subflowKey } = parseCanvasId(savedCanvas)
     if (projectId === null || !source.saveLayout || isFlowReadOnly(flowId)) return undefined
     // Not at once: a newer batch of the Flow may be waiting or about to go out. The queue's idle
     // report (createQueue) reads once nothing of the Flow is waiting or running.
     let request: Promise<{ ignoredNodeIds: readonly string[] }>
     try {
-      request = source.saveLayout(projectId, flowId, change)
+      request = subflowKey ? source.saveLayout(projectId, flowId, change, subflowKey) : source.saveLayout(projectId, flowId, change)
     } catch (error) {
       request = Promise.reject(error)
+    }
+    // A subflow removed meanwhile has no layout to keep.
+    const goneToo = (error: unknown) => {
+      if (subflowKey === null || (error as { status?: unknown } | null)?.status !== 404) throw error
     }
     return request.then(async (result) => {
       if (result.ignoredNodeIds.length === 0) return
       if (drafts.busy(flowId)) throw new Error('Layout not stored yet')
       // Removed cards have no position to save. Check the current draft before retiring their batch.
-      let latest = await source.loadGraph(projectId, flowId)
-      if (latest.draft && !latest.draft.editable) latest = await source.loadGraph(projectId, flowId, 'draft')
+      let latest = await loadCanvasGraph(source, projectId, flowId, undefined, subflowKey)
+      if (latest.draft && !latest.draft.editable) latest = await loadCanvasGraph(source, projectId, flowId, 'draft', subflowKey)
       if (latest.nodes.some(node => result.ignoredNodeIds.includes(node.id))) throw new Error('Layout not stored yet')
       staleFlows.add(flowId)
-    })
+    }).catch(goneToo)
   }
 
   function createQueue(projectId: string | null) {
     const storageKey = projectId ? pendingKey(projectId, '', 'layout') : undefined
     return createLayoutSaveQueue(
-      (flowId, change) => {
+      (savedCanvas, change) => {
         if (projectId && pendingKey(projectId, '', 'layout') !== storageKey) throw new Error('Session changed')
-        return sendLayout(projectId, flowId, change)
+        return sendLayout(projectId, savedCanvas, change)
       },
       options.layoutSaveDelayMs,
-      (flowId) => {
-        if (projectId !== null && !drafts.busy(flowId) && staleFlows.delete(flowId) && isOpen(projectId, flowId)) {
+      (savedCanvas) => {
+        const { flowId } = parseCanvasId(savedCanvas)
+        if (projectId !== null && !savesBusy(flowId) && staleFlows.delete(flowId) && isOpen(projectId, flowId)) {
           reads.readGraph(flowId, true)
         }
       },
@@ -250,21 +262,25 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     return queue
   }
 
+  // By Flow id: a change is queued for the Canvas the Flow shows; a flush and the busy check take all its Canvases.
+  const shownCanvas = (flowId: string) => canvasId(flowId, canvases.subflowOf(flowId))
+  const canvasesWaiting = (queue: LayoutSaveQueue, flowId: string) => queue.waiting().filter((id) => parseCanvasId(id).flowId === flowId)
   const layoutQueue: LayoutSaveQueue = {
     queuePosition: (flowId, nodeId, x, y) => {
       const projectId = projectOf(flowId)
-      if (projectId !== null) queueFor(projectId).queuePosition(flowId, nodeId, x, y)
+      if (projectId !== null) queueFor(projectId).queuePosition(shownCanvas(flowId), nodeId, x, y)
     },
     queueViewport: (flowId, viewport) => {
       const projectId = projectOf(flowId)
-      if (projectId !== null) queueFor(projectId).queueViewport(flowId, viewport)
+      if (projectId !== null) queueFor(projectId).queueViewport(shownCanvas(flowId), viewport)
     },
-    flush: (flowId) => { for (const queue of layoutQueues.values()) queue.flush(flowId) },
+    flush: (flowId) => { for (const queue of layoutQueues.values()) for (const id of canvasesWaiting(queue, flowId)) queue.flush(id) },
     flushAll: () => { for (const queue of layoutQueues.values()) queue.flushAll() },
-    busy: (flowId) => [...layoutQueues.values()].some((queue) => queue.busy(flowId)),
+    busy: (flowId) => [...layoutQueues.values()].some((queue) => canvasesWaiting(queue, flowId).length > 0),
+    waiting: () => [...layoutQueues.values()].flatMap((queue) => queue.waiting()),
     positions: (flowId) => {
       const projectId = projectOf(flowId)
-      return (projectId !== null ? layoutQueues.get(projectId)?.positions(flowId) : undefined) ?? new Map()
+      return (projectId !== null ? layoutQueues.get(projectId)?.positions(shownCanvas(flowId)) : undefined) ?? new Map()
     },
     dispose: () => {
       for (const queue of layoutQueues.values()) queue.dispose()
@@ -312,7 +328,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     const view = graphViews.get(flowId)
     let request: Promise<FlowGraph>
     try {
-      request = view ? source.loadGraph(projectId, flowId, view) : source.loadGraph(projectId, flowId)
+      request = loadCanvasGraph(source, projectId, flowId, view, canvases.subflowOf(flowId))
     } catch (error) {
       request = Promise.reject(error)
     }
@@ -378,7 +394,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (!state.graphs[flowId]) return
       state.graphs[flowId] = { status: 'ready', graph: markRaw(graph) }
       const projectId = projectOf(flowId)
-      if (projectId) writePending(pendingKey(projectId, flowId, 'canvas'), graph)
+      if (projectId) writePending(pendingKey(projectId, shownCanvas(flowId), 'canvas'), graph)
       // An edit, its undo or its redo may take selected Nodes away.
       keepShownSelection(flowId, graph)
     },
@@ -387,18 +403,26 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (view) setViewSelection(view, view.selectedNodeIds.map((id) => keyMap[id] ?? id))
       // pasted cards take their copied settings once stored.
       cardEdit.keysAnswered(flowId, keyMap)
+      canvases.keysAnswered(flowId, keyMap)
+    },
+    subflowOf: (flowId) => canvases.subflowOf(flowId),
+    stoppedKeys: (projectId, flowId, keyMap) => {
+      if (disposed || projectOf(flowId) !== projectId) return
+      cardEdit.keysAnswered(flowId, keyMap)
+      canvases.keysAnswered(flowId, keyMap)
     },
     queuePosition: (flowId, nodeId, x, y) => {
       if (source.saveLayout) layoutQueue.queuePosition(flowId, nodeId, x, y)
     },
     placeNodes: (flowId, placements) => layout.placeNodes(flowId, placements).length > 0,
-    keepPositions: (projectId, flowId, positions) => {
+    keepPositions: (projectId, flowId, positions, subflow) => {
       if (!source.saveLayout) return
+      const savedCanvas = canvasId(flowId, subflow)
       if (projectOf(flowId) !== projectId) {
-        sendLayout(projectId, flowId, { positions: [...positions], viewport: null })
+        sendLayout(projectId, savedCanvas, { positions: [...positions], viewport: null })
         return
       }
-      for (const p of positions) layoutQueue.queuePosition(flowId, p.nodeId, p.x, p.y)
+      for (const p of positions) queueFor(projectId).queuePosition(savedCanvas, p.nodeId, p.x, p.y)
       layoutQueue.flush(flowId)
       // The Flow opened again meanwhile may show the node without this position.
       if (!disposed && isOpen(projectId, flowId)) readWhenSaved(flowId)
@@ -474,6 +498,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   const editLock = (flowId: string): FlowEditLock => runMarks(flowId).lock
 
   const removeNode = (flowId: string, nodeId: string): boolean => {
+    // A subflow is taken away as a whole, never by the card's Delete; its start and end stay as long as it does.
+    if (subflowRole(readyGraph(flowId)?.nodes.find((node) => node.id === nodeId)) !== null) return false
     const marks = runMarks(flowId)
     const { run, gateSource } = runStatus(flowId)
     // a discarded card is deleted while the run is running / paused too
@@ -559,6 +585,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     readWhenSaved,
     readRun: (flowId) => runControl.read(flowId),
     keepShownSelection,
+    subflowOf: (flowId) => canvases.subflowOf(flowId),
+    canvasRead: (flowId, graph) => canvases.read(flowId, graph),
+    subflowGone: (flowId) => canvases.subflowGone(flowId),
     forgetSignals: paired.forget,
     markStale: (flowId) => { staleFlows.add(flowId) },
   })
@@ -573,7 +602,25 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     isOpen,
     isDisposed: () => disposed,
     graphView: (flowId) => graphViews.get(flowId),
+    subflowOf: (flowId) => canvases.subflowOf(flowId),
     shownRead: reads.shownRead,
+  })
+
+  const canvases = createCenterCanvases({
+    state,
+    source,
+    projectId: projectOf,
+    readyGraph,
+    isDisposed: () => disposed,
+    conflicts: (flowId) => (runStatus(flowId).run?.nodeRuns ?? [])
+      .filter((nodeRun) => nodeRun.integrationStatus === 'conflict').map((nodeRun) => nodeRun.nodeKey),
+    leave: (flowId) => {
+      layoutQueue.flush(flowId)
+      drafts.close(flowId)
+      layout.forget(flowId)
+    },
+    read: (flowId) => reads.readGraph(flowId),
+    refresh: (flowId) => readWhenSaved(flowId),
   })
 
   function setProject(projectId: string | null) {
@@ -616,6 +663,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     archive.forget(flowId)
     layout.forget(flowId)
     graphViews.delete(flowId)
+    canvases.forget(flowId)
     cards.forget(flowId)
     cardEdit.forget(flowId)
     titles.forget(flowId)
@@ -829,6 +877,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       const id = exposed.activeFlowId
       const load = id === null ? undefined : (exposed.graphs[id] as FlowGraphLoad | undefined)
       if (!node || id === null || exposed.projectId === null || load?.status !== 'ready') return null
+      // A subflow card, its start and its end leave the Inspector as it is with nothing selected.
+      if (subflowRole(node as FlowGraphNode) !== null) return null
       // the Inspector's card settings follow the run lock as the Canvas does.
       // so does the Inspector's title edit (closed when the source saves no titles).
       const marks = shownMarks(id)
@@ -848,6 +898,17 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     selectNode,
     selectNodes,
     selectAll,
+    activeSubflow: computed(() => {
+      const id = exposed.activeFlowId
+      return id === null ? null : exposed.canvases?.[id] ?? null
+    }),
+    shownSubflows: computed(() => {
+      const graph = exposed.activeFlowId === null ? null : readyGraph(exposed.activeFlowId)
+      return graph ? { flowId: exposed.activeFlowId!, ...shownSubflows(graph) } : null
+    }),
+    openCanvas: canvases.openCanvas,
+    showCard: canvases.showCard,
+    subflowConflict: canvases.subflowConflict,
     selectMode: computed(() => selectMode.value),
     setSelectMode,
     recordViewport,
@@ -950,6 +1011,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     approveNode: cards.approveNode,
     cancelGateNode: cards.cancelGateNode,
     cardMenu: cards.cardMenu,
+    isSubflowCard: (flowId, nodeId) => subflowRole(readyGraph(flowId)?.nodes.find((node) => node.id === nodeId)) !== null,
     orphanDeletable: cards.orphanDeletable,
     deleteOrphanDocument: cards.deleteOrphanDocument,
     chooseCardMenu: cards.chooseCardMenu,

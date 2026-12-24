@@ -152,8 +152,8 @@ export function loadMergeReviewFileDiff(groupId: string, mergeId: number, path: 
 
 // the Designer Canvas Graph loader / saver. Stateless like
 // the loaders above: per-Flow staleness and save batching belong to the Center session.
-export function loadFlowCanvas(flowId: string, view?: string, collapse?: readonly string[]): Promise<FlowCanvas> {
-  return fetchFlowCanvas(flowId, view, collapse)
+export function loadFlowCanvas(flowId: string, view?: string, collapse?: readonly string[], subflow?: string | null): Promise<FlowCanvas> {
+  return fetchFlowCanvas(flowId, view, collapse, subflow)
 }
 
 export function saveFlowCanvasLayout(flowId: string, input: FlowCanvasLayoutInput): Promise<FlowCanvasLayoutResult> {

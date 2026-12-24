@@ -11,6 +11,7 @@ import { getRequest, postRequest, putRequest } from '@shared/api'
 import {
   answeredCanvasDraft,
   canvasHeaders,
+  canvasName,
   markUnansweredCanvasWrite,
   num,
   str,
@@ -101,6 +102,8 @@ function toDefinitionNode(raw: Raw): FlowGraphDefinitionNode {
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
     // whether the card is discarded (absent = not told).
     ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),
+    // the subflow the card is inside of (absent = the main Canvas).
+    ...(str(raw.subflow_key) ? { subflowKey: str(raw.subflow_key)! } : {}),
   }
 }
 
@@ -155,6 +158,7 @@ export async function saveFlowGraphDraft(flowId: string, input: FlowGraphDraftIn
       edges: input.edges.map((e) => ({
         edge_id: e.edgeId, client_key: e.clientKey, source: e.source, target: e.target, condition: null,
       })),
+      ...canvasName(input.subflowKey),
     }, canvasHeaders())
     const data = response.data ?? {}
     const keyMap: Record<string, string> = {}

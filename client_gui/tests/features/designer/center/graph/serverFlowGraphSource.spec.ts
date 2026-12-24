@@ -37,8 +37,14 @@ describe('server Graph source', () => {
     expect(CANVAS_COLLAPSE).toEqual(['conversation'])
     expect(reads).toEqual([['f9', 'latest', ['conversation']], ['f9', 'draft', ['conversation']]])
     const result = await source.saveLayout!('p', 'f9', { positions: [{ nodeId: 'doc:a', x: 1, y: 2 }], viewport: { x: 0, y: 0, zoom: 1 } })
-    expect(saved).toEqual([['f9', { positions: [{ nodeKey: 'doc:a', x: 1, y: 2 }], viewport: { x: 0, y: 0, zoom: 1 } }]])
+    expect(saved).toEqual([['f9', { subflowKey: null, positions: [{ nodeKey: 'doc:a', x: 1, y: 2 }], viewport: { x: 0, y: 0, zoom: 1 } }]])
     expect(result).toEqual({ ignoredNodeIds: ['slot_old'] })
+
+    // The inside of a subflow is read and saved under that subflow's key.
+    await source.loadGraph('p', 'f9', undefined, 'gn_s')
+    expect(reads.at(-1)).toEqual(['f9', 'latest', ['conversation'], 'gn_s'])
+    await source.saveLayout!('p', 'f9', { positions: [], viewport: { x: 1, y: 1, zoom: 1 } }, 'gn_s')
+    expect(saved.at(-1)).toEqual(['f9', { subflowKey: 'gn_s', positions: [], viewport: { x: 1, y: 1, zoom: 1 } }])
   })
 
   it('Vue Flow input: only movable Nodes are draggable and Edges carry their class', () => {

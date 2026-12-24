@@ -7,6 +7,8 @@
 // slow earlier PUT landing after a later one would bring back the older positions / Viewport.
 // While a save of the Flow is running, newer changes keep collecting and go out (newest values)
 // right after it settles, success or failure.
+//
+// Each Canvas of a Flow (graph/subflow.ts) is saved under its own id, so `flowId` here is a canvasId.
 import { readPending, writePending } from './edit/pendingDraft'
 import type { FlowGraphViewport } from './graph/flowGraph'
 import type { FlowLayoutChange } from './graph/flowGraphSource'
@@ -21,6 +23,8 @@ export interface LayoutSaveQueue {
   flushAll(): void
   /** True while the Flow has a change waiting or a save running. */
   busy(flowId: string): boolean
+  /** The ids with a change waiting or a save running. */
+  waiting(): readonly string[]
   positions(flowId: string): ReadonlyMap<string, { x: number; y: number }>
   dispose(): void
 }
@@ -150,5 +154,6 @@ export function createLayoutSaveQueue(
       for (const flowId of [...pending.keys()]) flush(flowId)
     },
     busy: (flowId) => pending.has(flowId) || sending.has(flowId),
+    waiting: () => [...new Set([...pending.keys(), ...sending])],
   }
 }

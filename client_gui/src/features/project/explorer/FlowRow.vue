@@ -6,19 +6,22 @@
        ; ExplorerRowFrame draws it and exposes it as aria-current.
        the Flow's number (`F77`) stands ahead of its name, dimmer, in a column as wide as the
        Group's widest number, so every name starts at the same place; an archived Flow (only in an "아카이브 포함"
-       tree) says 「아카이브」 after its name on top of the dimming. Hiding the number later = dropping the one span. -->
+       tree) says 「아카이브」 after its name on top of the dimming. Hiding the number later = dropping the one span.
+       A Flow with subflows has a caret, which alone folds them; its click and double click stay as above. -->
   <ExplorerRowFrame
     :class="{ 'is-archived': flow.archived }"
     :row-id="flow.id"
     :level="3"
     :label="flow.label ? `${flow.label} ${flow.name}` : flow.name"
-    :expandable="false"
-    :expanded="false"
+    :expandable="!!flow.subflows?.length"
+    caret-only
+    :expanded="expanded === true"
     :selected="selected"
     :active="active"
     test-id="project-explorer-flow"
     @select="emit('select', flow)"
     @activate="emit('activate', flow)"
+    @toggle="emit('toggle', flow.id)"
   >
     <ExplorerIcon class="row-icon" :class="{ 'is-active': active }" name="flow" />
     <span
@@ -46,6 +49,9 @@
       @click.stop="emit('menu', $event)"
       @dblclick.stop
     >⋯</button>
+    <template v-if="flow.subflows?.length" #children>
+      <slot />
+    </template>
   </ExplorerRowFrame>
 </template>
 
@@ -62,6 +68,8 @@ defineProps<{
   flow: ExplorerFlow
   selected: boolean
   active: boolean
+  /** Its subflow rows are shown. */
+  expanded?: boolean
   /** The Group's widest Flow number in characters; 0 / absent = the number's own width. */
   labelWidth?: number
   /** the Flow's run / chat marks; null / absent = none. */
@@ -71,6 +79,7 @@ defineProps<{
 const emit = defineEmits<{
   select: [flow: ExplorerFlow]
   activate: [flow: ExplorerFlow]
+  toggle: [id: string]
   /** The ⋯ button was clicked (the click event, its target is the button). */
   menu: [event: MouseEvent]
 }>()
