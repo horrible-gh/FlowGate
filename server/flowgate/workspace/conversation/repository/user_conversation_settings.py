@@ -11,7 +11,12 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_s = tables.user_conversation_settings.c
 
 COLUMNS = ("context_checkpoint_seq", "context_checkpoint_kind")
 CHECKPOINT_KINDS = ("include", "exclude")
@@ -21,9 +26,8 @@ CHECKPOINT_KIND_DEFAULT = "include"
 def get(user_id: str, doc_id: str) -> Optional[dict]:
     """The stored row as {context_checkpoint_seq, context_checkpoint_kind, updated_at}, or None."""
     row = get_store()._fetch_one(
-        "SELECT context_checkpoint_seq, context_checkpoint_kind, updated_at "
-        "FROM user_conversation_settings WHERE user_id = ? AND doc_id = ?",
-        [user_id, doc_id],
+        sa.select(_s.context_checkpoint_seq, _s.context_checkpoint_kind, _s.updated_at)
+        .where(_s.user_id == user_id, _s.doc_id == doc_id)
     )
     if row is None:
         return None
