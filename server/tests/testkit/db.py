@@ -11,7 +11,8 @@ Every server module then reads and writes the same real database.
 - ``postgres`` (``FLOWGATE_PG_TEST_DSN``): the original is a scratch database; each test gets
   ``CREATE DATABASE ... TEMPLATE <original>`` and drops it.
 - ``mysql`` (``FLOWGATE_MYSQL_TEST_DSN``): MySQL has no template copy, so two scratch databases
-  are installed (original and work) and the work tables are refilled from the original per test.
+  are installed (original and work) and the work tables are refilled from the original per test. When a
+  test changed the tables themselves, they are made the original's again at its end.
 
 An original is what the server makes of an empty database: ``install`` runs the same revisions.
 
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -53,6 +55,9 @@ DB_BACKEND_ENV = "FLOWGATE_TEST_DB_BACKEND"
 DB_BACKENDS = ("sqlalchemy",)
 _DEFAULT_PORTS = {"postgres": 5432, "mysql": 3306}
 _BUSY_TIMEOUT_SECONDS = 15.0
+_DROP_ATTEMPTS = 3   # PostgreSQL itself waits about 5 seconds in each for the sessions to end
+_STRUCTURE_STATEMENT = re.compile(r"\s*(CREATE|ALTER|DROP|RENAME)\b", re.IGNORECASE)
+_ROW_COUNTER = re.compile(r" AUTO_INCREMENT=\d+")
 
 
 def db_kind() -> str:
@@ -204,6 +209,16 @@ def _close_backend(backend) -> None:
             return
 
 
+def _refuse_connections(backend) -> None:
+    """No new connection through ``backend`` from now on: a closed engine opens one again for a late caller."""
+    from sqlalchemy import event
+
+    def refuse(*_connection):
+        raise RuntimeError("the test that used this database has ended")
+
+    event.listen(backend._engine, "do_connect", refuse)
+
+
 class ServerDatabase:
     """Scratch databases on a PostgreSQL or MySQL server: one installed original, a copy per test."""
 
@@ -216,7 +231,8 @@ class ServerDatabase:
         self.work = f"{self.prefix}_work"
         self._created: list[str] = []
         self._work_backend = None
-        self._tables: list[str] = []
+        self._tables: dict[str, str] = {}      # the original's: name -> CREATE TABLE
+        self._structure_changed = False
 
     # administration ----------------------------------------------------------
     @contextmanager
@@ -264,11 +280,23 @@ class ServerDatabase:
                 cursor.execute(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
         self._created.append(database)
 
+    def _drop_unused(self, cursor, database: str) -> None:
+        """Cut the sessions off and drop; one that connected in between is cut off again. The last refusal is raised."""
+        from psycopg2 import errors
+
+        for attempts_left in reversed(range(_DROP_ATTEMPTS)):
+            self._disconnect_others(cursor, database)
+            try:
+                cursor.execute(f'DROP DATABASE IF EXISTS "{database}"')
+                return
+            except errors.ObjectInUse:
+                if not attempts_left:
+                    raise
+
     def _drop(self, database: str) -> None:
         with self._admin() as cursor:
             if self.kind == "postgres":
-                self._disconnect_others(cursor, database)
-                cursor.execute(f'DROP DATABASE IF EXISTS "{database}"')
+                self._drop_unused(cursor, database)
             else:
                 cursor.execute(f"DROP DATABASE IF EXISTS `{database}`")
         if database in self._created:
@@ -291,6 +319,40 @@ class ServerDatabase:
         """:func:`take_over` on one scratch database."""
         take_over(self.kind, **{**self.target, "database": database})
 
+    # table structure of the MySQL work database ------------------------------
+    def _structure(self, cursor, database: str) -> dict[str, str]:
+        """``CREATE TABLE`` per table, without the row counter a used table carries."""
+        cursor.execute("SELECT table_name FROM information_schema.tables "
+                       "WHERE table_schema = %s AND table_type = 'BASE TABLE'", (database,))
+        found = {}
+        for table in sorted(row[0] for row in cursor.fetchall()):
+            cursor.execute(f"SHOW CREATE TABLE `{database}`.`{table}`")
+            found[table] = _ROW_COUNTER.sub("", cursor.fetchone()[1])
+        return found
+
+    def _watch_structure(self, backend) -> None:
+        """Note every statement through ``backend`` that may change a table, so other tests cost no comparison."""
+        from sqlalchemy import event
+
+        def note(_connection, _cursor, statement, _parameters, _context, _many):
+            if _STRUCTURE_STATEMENT.match(statement):
+                self._structure_changed = True
+
+        event.listen(backend._engine, "before_cursor_execute", note)
+
+    def _restore_structure(self) -> None:
+        """Make the work tables the original's again; the next ``checkout`` fills the ones made anew."""
+        with self._admin(self.work) as cursor:
+            found = self._structure(cursor, self.work)
+            cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
+            for table, statement in found.items():
+                if self._tables.get(table) != statement:
+                    cursor.execute(f"DROP TABLE `{self.work}`.`{table}`")
+            for table, statement in self._tables.items():
+                if found.get(table) != statement:
+                    cursor.execute(statement)
+        self._structure_changed = False
+
     # session and test life cycle ---------------------------------------------
     def prepare(self) -> None:
         self._create(self.original)
@@ -299,10 +361,9 @@ class ServerDatabase:
             self._create(self.work)
             self.install(self.work)
             with self._admin() as cursor:
-                cursor.execute("SELECT table_name FROM information_schema.tables "
-                               "WHERE table_schema = %s AND table_type = 'BASE TABLE'", (self.original,))
-                self._tables = sorted(row[0] for row in cursor.fetchall())
+                self._tables = self._structure(cursor, self.original)
             self._work_backend = self.open_product_backend(self.work)
+            self._watch_structure(self._work_backend)
 
     def checkout(self, name: "str | None" = None):
         """``(backend, database)`` holding exactly the original's rows.
@@ -322,19 +383,28 @@ class ServerDatabase:
         return self._work_backend, self.work
 
     def release(self, backend, database: str) -> None:
+        """The test is over: drop its database, or give the MySQL work database its own tables back."""
         if self.kind == "postgres":
+            _refuse_connections(backend)
             _close_backend(backend)
             self._drop(database)
+        elif self._structure_changed:
+            self._restore_structure()
 
     def cleanup(self) -> None:
+        """Drop every scratch database that is left; the ones that stay are reported after all were tried."""
         if self._work_backend is not None:
             _close_backend(self._work_backend)
             self._work_backend = None
+        refused = {}
         for database in list(self._created):
             try:
                 self._drop(database)
-            except Exception:
-                pass   # a leftover scratch database must not hide the test results
+            except Exception as error:
+                refused[database] = error
+        if refused:
+            raise RuntimeError(f"scratch databases left on the {self.kind} server: "
+                               f"{', '.join(refused)}") from next(iter(refused.values()))
 
 
 def _reset_process_state() -> None:

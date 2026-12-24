@@ -170,7 +170,7 @@ def active_review_loop(run: dict, provider: dict, rework_provider: dict | None =
         "run_id": run["run_id"], "group_id": run["group_id"], "doc_ref": run["doc_ref"],
         "review_count": 1, "reviewer_provider_id": provider["id"], "review_criteria": "document_type_default",
         "rework_provider_id": reworker["id"], "rework_timeout_sec": 1800, "failure_restart_max_attempts": 0,
-        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": 0,
+        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": False,
         "started_at": stamp, "deadline_at": stamp, "current_stage": "review"})
 
 
