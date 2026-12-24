@@ -3,6 +3,7 @@ import { toVueFlowEdges, toVueFlowNodes } from '@/features/designer/center/canva
 import { isEdgeProgressed, progressedEdgeIds } from '@/features/designer/center/graph/edgeProgress'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import { mixedGraph, node } from '@testkit/seed/features/designer/center/canvasGraphs'
+import { SUBFLOW_KEY, mainGraph } from '@testkit/seed/features/designer/center/subflowFlow'
 
 describe('edge progress from the actual node states', () => {
   it('is progressed only when the source is done and the target has been reached', () => {
@@ -24,6 +25,18 @@ describe('edge progress from the actual node states', () => {
     expect(isEdgeProgressed(graph, 'a>b')).toBe(true)
     expect(isEdgeProgressed(graph, 'a>c')).toBe(false)
     expect(isEdgeProgressed(graph, 'nope')).toBe(false)
+  })
+
+  it.each([
+    ['running', 'in_progress'], ['merging', 'in_progress'], ['intervention', 'blocked'], ['conflict', 'blocked'],
+  ])('keeps the line into a %s subflow progressed, read by its arrow as %s', (state, read) => {
+    const graph: FlowGraph = {
+      ...mainGraph({ cards: 2, done: 1, state }),
+      edges: [{ id: 'a>s', source: 'gn_a', target: SUBFLOW_KEY, edgeClass: 'execution', editable: true }],
+    }
+    const source = { ...graph, nodes: graph.nodes.map((n) => (n.id === 'gn_a' ? { ...n, state: 'done' } : n)) }
+    expect(toVueFlowNodes(source, null).find((n) => n.id === SUBFLOW_KEY)!.data.state).toBe(read)
+    expect(toVueFlowEdges(source).map((e) => e.data)).toEqual([{ edgeClass: 'execution', progressed: true, deletable: false, editable: true }])
   })
 
   it('progresses a line out of a requirement once its target is reached, while the requirement still runs', () => {
