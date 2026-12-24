@@ -16,6 +16,7 @@ from typing import Any, Callable, Optional
 
 import sqlalchemy as sa
 
+from flowgate.account.identity.repository.users import known_user_id
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
@@ -63,8 +64,8 @@ _FINGERPRINT_IGNORED_FRONTMATTER = {
 
 def _actor_user_id(actor: str | dict | None) -> str:
     if isinstance(actor, dict):
-        return str(actor.get("user_id") or actor.get("id") or "system")
-    return str(actor or "system")
+        return known_user_id(actor.get("user_id"), actor.get("id"))
+    return known_user_id(actor)
 
 
 def _normalise_markdown_for_fingerprint(content: str) -> bytes:
@@ -666,7 +667,7 @@ def auto_reopen_failed_ts(
         return _skip(ts_doc_id, actual_seq or target_seq, run_id, "ts_context_missing")
 
     principal = mutation_context or system_principal(
-        user_id=actor_user_id or "system", group_id=group_id, run_id=run_id
+        user_id=_actor_user_id(actor_user_id), group_id=group_id, run_id=run_id
     )
 
     def validate_failed_run(current_doc: dict, resolved_target_seq: int) -> Optional[dict]:

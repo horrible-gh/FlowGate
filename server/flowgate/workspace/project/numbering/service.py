@@ -1,7 +1,8 @@
 """Numbering service — reserve and concurrency control.
 
 Uses the id_counter table to reserve group, subgroup, and document sequences atomically.
-In SQLite environments, process-local concurrency is controlled with threading.Lock.
+threading.Lock keeps the threads of one process apart; between processes the affected-row count of the
+UPDATE decides who got a number.
 """
 from __future__ import annotations
 
@@ -61,6 +62,19 @@ def _counter_is(key: tuple) -> list:
     return [column == value for column, value in zip(columns, key)]
 
 
+def _insert_counter(store, key: tuple, last_seq: int) -> bool:
+    """Create the counter row of ``key``. False when another connection created it first.
+
+    The INSERT has its own savepoint, so a caller's open transaction stays usable after that conflict.
+    """
+    project_id, module, group_seq, sub_group_seq, series, type_code = key
+    with store.transaction():
+        return store.insert_isolated(sa.insert(tables.id_counter).values(
+            project_id=project_id, module=module, group_seq=group_seq, sub_group_seq=sub_group_seq,
+            series=series, type_code=type_code, last_seq=last_seq, updated_at=now_iso(),
+        ), None, "id_counter_insert")
+
+
 def _reserve_seq(
     project_id: str,
     module: str,
@@ -74,45 +88,36 @@ def _reserve_seq(
     """Atomically reserve and return the next seq from the id_counter table.
 
     _seed: Initial last_seq value when the counter row does not exist (starts at 1 when 0).
+
+    A number belongs to the caller whose own write counted: its INSERT, or its UPDATE when that changed
+    exactly one row. ``_get_lock`` only covers this process; another server process may read the same value.
     """
     store = get_store()
     key = (project_id, module, group_seq, sub_group_seq, series, type_code)
 
     for attempt in range(max_retry):
-        row = store._fetch_one(sa.select(_c.last_seq).where(*_counter_is(key)))
+        current = sa.select(_c.last_seq).where(*_counter_is(key))
+        if attempt:
+            # Inside a MariaDB transaction a plain SELECT repeats the value of its first read; a locking read
+            # returns the latest committed one. SQLite has no row locks and leaves the clause out.
+            current = current.with_for_update()
+        row = store._fetch_one(current)
         if row is None:
             # Insert a new row (start from the seed value when _seed > 0)
-            init_seq = _seed + 1
-            try:
-                store._execute(sa.insert(tables.id_counter).values(
-                    project_id=project_id, module=module, group_seq=group_seq, sub_group_seq=sub_group_seq,
-                    series=series, type_code=type_code, last_seq=init_seq, updated_at=now_iso(),
-                ))
-                return init_seq
-            except Exception:
-                # UNIQUE conflict -> retry
-                if attempt == max_retry - 1:
-                    raise
-                continue
-        else:
-            next_seq = row["last_seq"] + 1
-            # CAS update
-            store._execute(
-                sa.update(tables.id_counter)
-                .where(*_counter_is(key), _c.last_seq == row["last_seq"])
-                .values(last_seq=next_seq, updated_at=now_iso())
-            )
-            # Verify that the update was applied
-            verify = store._fetch_one(sa.select(_c.last_seq).where(*_counter_is(key)))
-            if verify and verify["last_seq"] == next_seq:
-                return next_seq
-            # Another thread incremented first -> retry
-            if attempt == max_retry - 1:
-                raise RuntimeError(
-                    f"Numbering collision: {key} — failed after {max_retry} retries"
-                )
+            if _insert_counter(store, key, _seed + 1):
+                return _seed + 1
+            continue
+        next_seq = row["last_seq"] + 1
+        # last_seq always changes, so MariaDB (which counts changed rows only) reports 1 as well.
+        if store._execute_affected(
+            sa.update(tables.id_counter)
+            .where(*_counter_is(key), _c.last_seq == row["last_seq"])
+            .values(last_seq=next_seq, updated_at=now_iso())
+        ) == 1:
+            return next_seq
+        # Another connection took next_seq first -> read again
 
-    raise RuntimeError(f"Numbering failed: {key}")
+    raise RuntimeError(f"Numbering collision: {key} — failed after {max_retry} retries")
 
 
 # ── Internal: initialize the group-shared document counter ───────────────────
@@ -146,14 +151,8 @@ def _ensure_group_doc_counter(
     max_row = store._fetch_one(_max_seq_of(group_id))
     seed = max_row["max_seq"] if max_row else 0
 
-    try:
-        store._execute(sa.insert(tables.id_counter).values(
-            project_id=project_id, module=module, group_seq=group_id, sub_group_seq=sg_key,
-            series="", type_code=_DOC_COUNTER_TYPE, last_seq=seed, updated_at=now_iso(),
-        ))
-    except Exception:
-        # Ignore concurrent INSERTs — _reserve_seq handles them correctly
-        pass
+    # False (created by another connection meanwhile) is fine: _reserve_seq goes on from that row.
+    _insert_counter(store, shared_key, seed)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────

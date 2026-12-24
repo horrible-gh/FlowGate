@@ -133,6 +133,7 @@ def post_workflow_decide(doc_id: str, body: DecideRequest, request: Request):
             sequence=[item.model_dump() for item in body.sequence],
             force_encoding_reason=body.force_encoding_reason,
             locale=request.headers.get("x-locale") or "ko",
+            actor_user_id=auth.get("issued_to"),
         )), auth.get("issued_to"))
     except LookupError as exc:
         code, _, val = str(exc).partition(":")
