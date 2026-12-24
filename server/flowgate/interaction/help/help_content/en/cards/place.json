@@ -25,7 +25,7 @@
       "B": "Bug. The start card of an empty Flow, placed alone.",
       "join": "Join card. Merges lines without an AI.",
       "subflow": "Subflow. Groups cards and keeps them as one card (cards/subflow).",
-      "gate": "Confirm card. A person passes or rejects. It is not placed by name; the gate value adds it.",
+      "gate": "Confirm card. A person passes it; there is no rejection. It is not placed by name; the gate value adds it.",
       "exec": "Command card. Runs its registered commands without an AI. A chat cannot place it (cards/command).",
       "custom": "A card the user added to the palette. A chat cannot place it."
     }

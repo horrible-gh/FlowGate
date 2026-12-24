@@ -35,12 +35,12 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': showConflict, 'is-join': data.join === true, 'is-discarded': data.discarded === true, 'is-subflow-kind': !!data.subflow, 'is-subflow': data.subflow?.role === 'card', 'is-empty-subflow': data.subflow?.role === 'card' && data.subflow.cards === 0 }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
     :data-discarded="data.discarded ? 'true' : undefined"
     :style="{ '--flow-node-accent': kind.accent }"
+    v-bind="subflowRoot"
     data-test="designer-canvas-node"
     :data-node-id="id"
-    :data-subflow-drop="data.subflow?.role === 'card' ? id : undefined"
     :data-kind="data.join ? 'join' : kind.key"
     :data-line-no="data.line?.lineNo"
     :data-connectable="data.connectable ? 'true' : 'false'"
@@ -366,6 +366,19 @@ function openCommands() {
 }
 // A subflow card shows its own mark; its `state` is for its arrows only.
 const state = computed(() => (props.data.subflow ? null : flowNodeStateDisplay(props.data.state)))
+
+/** What a subflow card, its start and its end add to the card's root: their classes, and the card a drop goes into. */
+const subflowRoot = computed(() => {
+  const subflow = props.data.subflow
+  if (!subflow) return {}
+  const isCard = subflow.role === 'card'
+  return {
+    class: {
+      'has-conflict': subflow.state === 'conflict', 'is-subflow-kind': true, 'is-subflow': isCard, 'is-empty-subflow': isCard && subflow.cards === 0,
+    },
+    'data-subflow-drop': isCard ? props.id : undefined,
+  }
+})
 
 /** A subflow card's state mark: icon, tone and name (a waiting one has none). */
 const SUBFLOW_MARKS = {
