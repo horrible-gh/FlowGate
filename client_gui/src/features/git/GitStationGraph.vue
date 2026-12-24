@@ -1,0 +1,235 @@
+<template>
+  <section class="graph" :aria-label="word('graph')" data-test="station-graph">
+    <div class="graph-bar">
+      <slot name="start" />
+      <div class="graph-modes" role="group" :aria-label="word('graph')">
+        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item">{{ word(`mode_${item}`) }}</button>
+      </div>
+      <span v-if="history && history.base.ahead !== null" class="graph-count" data-test="base-ahead">↑{{ history.base.ahead }}</span>
+      <span v-if="history && history.base.behind !== null" class="graph-count" data-test="base-behind">↓{{ history.base.behind }}</span>
+      <span class="graph-space" />
+      <button type="button" class="graph-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-refresh" @click="emit('refresh')"><GitIcon name="refresh" /></button>
+      <slot name="end" />
+    </div>
+    <p v-if="error" class="graph-note is-error" role="alert">{{ error }} <button type="button" class="graph-icon" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-retry" @click="emit('retry')"><GitIcon name="refresh" /></button></p>
+    <p v-if="!history && !error" class="graph-note" role="status">{{ word('loading') }}</p>
+    <div v-if="history" ref="scroller" class="graph-scroll" data-test="graph-scroll" @scroll="measure">
+      <div class="graph-rows" role="list" :style="{ height: `${graph.rows.length * ROW}px` }">
+        <div
+          v-for="{ row, index } in visible"
+          :key="row.commit.sha"
+          class="graph-row"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child }"
+          role="listitem"
+          :data-sha="row.commit.sha"
+          :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
+          @click="pickRow(row)"
+        >
+          <svg class="graph-lines" :width="laneSpace(row)" :height="ROW" fill="none" stroke-width="2" aria-hidden="true">
+            <path v-for="(line, at) in row.lines" :key="at" :d="pathOf(line)" :stroke="colorOf(line.color)" />
+            <circle :cx="laneX(row.lane)" :cy="ROW / 2" :r="row.commit.kind === 'internal_merge' ? 3 : 4.5" :fill="row.commit.landedBy || row.lane === 0 ? colorOf(row.lane) : 'var(--fg2-panel)'" :stroke="colorOf(row.lane)" />
+          </svg>
+          <button
+            v-if="row.expandable"
+            type="button"
+            class="graph-open"
+            :aria-expanded="row.expanded"
+            :title="word(row.expanded ? 'collapse' : 'expand')"
+            :aria-label="word(row.expanded ? 'collapse' : 'expand')"
+            @click.stop="toggle(row)"
+          >{{ row.expanded ? '▾' : '▸' }}</button>
+          <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
+          <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" /></span>
+          <button v-for="label in row.labels.slice(0, MAX_LABELS)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="label.name" @click.stop="pickLabel(label)">
+            <span v-if="label.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[label.state] }" :title="word(`state.${label.state}`)" :aria-label="word(`state.${label.state}`)"><GitIcon :name="label.state" :size="13" /></span>
+            <span class="graph-label-text">{{ label.text }}</span>
+          </button>
+          <span v-if="row.labels.length > MAX_LABELS" class="graph-more" :title="row.labels.slice(MAX_LABELS).map((label) => label.name).join('\n')">+{{ row.labels.length - MAX_LABELS }}</span>
+          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)">{{ titleOf(row) }}</button>
+          <span v-if="row.unpushed" class="graph-up" role="img" :title="word('unpushed')" :aria-label="word('unpushed')">↑</span>
+          <span class="graph-author" :title="row.commit.author">{{ row.commit.author }}</span>
+          <time class="graph-time" :datetime="row.commit.committedAt ?? undefined">{{ timeOf(row.commit.committedAt) }}</time>
+        </div>
+      </div>
+      <p v-if="loadingMore" class="graph-note" role="status">{{ word('loading') }}</p>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+// The Git station's middle column: the project's commit history as a graph. The window reads the history and hands it
+// in; this part folds it, draws the rows near the visible ones and asks for the next page near the end.
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import GitIcon from './GitIcon.vue'
+import { buildGraph, flowTitle, pickedSha, STATE_COLORS, type GraphLabel, type GraphLine, type GraphMode, type GraphRow, type StationGraph, type StationPick } from './stationGraph'
+import type { StationHistory } from './stationWire'
+
+const props = defineProps<{
+  history: StationHistory | null
+  pick: StationPick | null
+  /** The first page is being read. */
+  refreshing: boolean
+  loadingMore: boolean
+  error: string
+}>()
+const emit = defineEmits<{
+  refresh: []
+  more: []
+  /** Read again what failed. */
+  retry: []
+  /** An opened merge holds a commit that has not been read yet. */
+  need: [sha: string]
+  pick: [pick: StationPick]
+}>()
+
+const MODES: readonly GraphMode[] = ['flow', 'all']
+const ROW = 34
+const LANE = 14
+/** Rows drawn beyond the visible ones, on each side. */
+const AROUND = 12
+/** The next page is asked for this many rows before the end. */
+const AHEAD = 20
+const MAX_LABELS = 3
+/** Rows share one line column up to this many lanes; a row with more takes its own width. */
+const SHARED_LANES = 6
+const COLORS = ['blue', 'cyan', 'orange', 'purple', 'yellow', 'violet', 'status-danger-fg']
+
+const { t, locale } = useI18n({ useScope: 'global' })
+const word = (key: string): string => t(`gui.git.station.${key}`)
+
+const mode = ref<GraphMode>('flow')
+const opened = ref<ReadonlySet<string>>(new Set())
+const scroller = ref<HTMLElement | null>(null)
+const top = ref(0)
+const height = ref(0)
+
+const graph = computed((): StationGraph => (props.history ? buildGraph(props.history, mode.value, opened.value) : { rows: [], lanes: 1, rowOf: () => -1 }))
+const pickedRow = computed(() => {
+  const sha = props.history && pickedSha(props.history, props.pick)
+  return sha ? graph.value.rowOf(sha) : -1
+})
+const range = computed(() => {
+  const first = Math.min(Math.floor(top.value / ROW), Math.max(0, graph.value.rows.length - 1))
+  return { from: Math.max(0, first - AROUND), to: first + Math.ceil(height.value / ROW) + AROUND }
+})
+const visible = computed(() => graph.value.rows.slice(range.value.from, range.value.to).map((row, at) => ({ row, index: range.value.from + at })))
+
+function measure(): void {
+  top.value = scroller.value?.scrollTop ?? 0
+  height.value = scroller.value?.clientHeight ?? 0
+}
+const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+watch(scroller, (element) => {
+  resized?.disconnect()
+  if (element) resized?.observe(element)
+  measure()
+}, { flush: 'post' })
+onBeforeUnmount(() => resized?.disconnect())
+
+const nearEnd = computed(() => (top.value + height.value) / ROW + AHEAD >= graph.value.rows.length)
+watch(() => nearEnd.value && !!props.history?.nextCursor && !props.loadingMore && !props.refreshing && !props.error, (wanted) => {
+  if (wanted) emit('more')
+}, { immediate: true, flush: 'post' })
+
+const laneX = (lane: number): number => 9 + lane * LANE
+const laneSpace = (row: GraphRow): number => laneX(Math.max(row.width, Math.min(graph.value.lanes, SHARED_LANES)) - 1) + 9
+const colorOf = (lane: number): string => `var(--fg2-${lane === 0 ? COLORS[0] : COLORS[1 + ((lane - 1) % (COLORS.length - 1))]})`
+function pathOf({ part, from, to }: GraphLine): string {
+  const [start, end] = part === 'in' ? [0, ROW / 2] : part === 'out' ? [ROW / 2, ROW] : [0, ROW]
+  const middle = (start + end) / 2
+  return from === to
+    ? `M${laneX(from)} ${start}V${end}`
+    : `M${laneX(from)} ${start}C${laneX(from)} ${middle} ${laneX(to)} ${middle} ${laneX(to)} ${end}`
+}
+
+const titleOf = (row: GraphRow): string => (row.flow ? flowTitle(row.flow) : row.commit.subject)
+const time = computed(() => new Intl.DateTimeFormat(locale.value, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }))
+function timeOf(value: string | null): string {
+  const date = new Date(value ?? '')
+  return Number.isNaN(date.getTime()) ? '' : time.value.format(date)
+}
+
+function toggle(row: GraphRow): void {
+  const next = new Set(opened.value)
+  if (!next.delete(row.commit.sha)) {
+    next.add(row.commit.sha)
+    if (row.unread) emit('need', row.unread)
+  }
+  opened.value = next
+}
+function pickRow(row: GraphRow): void {
+  const { sha } = row.commit
+  emit('pick', row.flow ? { kind: 'flow', groupId: row.flow.groupId, sha } : { kind: 'commit', sha })
+}
+function pickLabel(label: GraphLabel): void {
+  emit('pick', label.flow ? { kind: 'flow', groupId: label.flow.groupId } : { kind: 'branch', name: label.name, remote: label.kind === 'remote' })
+}
+
+/** Bring the row that shows a commit to the middle of the view. */
+async function goTo(sha: string): Promise<void> {
+  await nextTick()
+  const at = graph.value.rowOf(sha)
+  if (at < 0 || !scroller.value) return
+  scroller.value.scrollTop = Math.max(0, at * ROW - (scroller.value.clientHeight - ROW) / 2)
+  measure()
+}
+defineExpose({ goTo })
+</script>
+
+<style scoped>
+.graph { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.graph-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: 45px; padding: 0 10px; border-bottom: 1px solid var(--fg2-line); }
+.graph-space { flex: 1; }
+.graph-count { color: var(--fg2-text-2); font-weight: 600; white-space: nowrap; }
+.graph button { font: inherit; color: inherit; cursor: pointer; }
+.graph button:disabled { cursor: default; opacity: var(--fg2-control-disabled-opacity-strong); }
+.graph button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -1px; }
+.graph-modes { display: flex; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
+.graph-modes button { height: 28px; padding: 0 10px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
+.graph-modes button[aria-pressed='true'] { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
+.graph-icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); }
+.graph-note { margin: 0; padding: 10px 12px; color: var(--fg2-muted); }
+.graph-note.is-error { color: var(--fg2-status-danger-fg); }
+.graph-scroll { flex: 1; min-height: 0; overflow: auto; }
+.graph-rows { position: relative; }
+.graph-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 10px 0 4px; cursor: pointer; white-space: nowrap; }
+.graph-row:hover { background: var(--fg2-splitter-hover-bg); }
+.graph-row.is-picked { background: var(--fg2-splitter-active-bg); }
+.graph-lines { flex: none; }
+.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; background: none; color: var(--fg2-muted); }
+.graph-state { display: inline-flex; flex: none; }
+.graph-label { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 40px; max-width: 150px; height: 21px; padding: 0 6px; border: 1px solid var(--fg2-status-success-border); border-radius: 6px; background: var(--fg2-status-success-bg); }
+.graph .graph-label { color: var(--fg2-status-success-fg); font-size: var(--fg2-fs-xs); }
+.graph .graph-label.is-base { flex: none; max-width: 200px; border-color: var(--fg2-status-info-border); background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
+.graph .graph-label.is-flow { border-color: var(--fg2-purple); background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: var(--fg2-text-2); }
+.graph .graph-label.is-remote { border-color: var(--fg2-muted-2); border-style: dashed; background: none; color: var(--fg2-muted); }
+.graph-label-text { overflow: hidden; text-overflow: ellipsis; }
+.graph-more { flex: none; color: var(--fg2-muted); font-size: var(--fg2-fs-xs); }
+.graph-title { flex: 1 1 0; min-width: 80px; height: 100%; padding: 0; border: 0; background: none; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.graph .is-child .graph-title { color: var(--fg2-text-2); }
+.graph-up { flex: none; color: var(--fg2-blue); font-weight: 700; }
+.graph-author { flex: none; width: 84px; overflow: hidden; color: var(--fg2-muted); text-overflow: ellipsis; }
+.graph-time { flex: none; width: 88px; color: var(--fg2-muted); text-align: right; font-variant-numeric: tabular-nums; }
+@container (max-width: 760px) {
+  .graph-author { width: 56px; }
+}
+@container (max-width: 480px) {
+  .graph-author { display: none; }
+  .graph-label { max-width: 90px; }
+}
+/* A phone, or a middle column just wide enough to stand between the other two: the view switch takes a second line, so the
+   buttons at both ends stay in view. Two 44px lines and the border; the window opens its side columns below this height. */
+@container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px)) {
+  .graph-bar { flex-wrap: wrap; align-content: stretch; gap: 0 8px; height: 89px; }
+  .graph-modes { order: 1; flex: 1 0 100%; }
+  .graph-modes button { flex: 1 1 auto; }
+}
+/* 32px buttons with a 44px high area, like the other Git buttons. */
+html[data-device]:not([data-device='desktop']) .graph-icon { position: relative; width: 32px; height: 32px; }
+html[data-device]:not([data-device='desktop']) .graph-icon::after { content: ''; position: absolute; inset: -6px; }
+html[data-device]:not([data-device='desktop']) .graph-modes { overflow: visible; }
+html[data-device]:not([data-device='desktop']) .graph-modes button { position: relative; height: 32px; }
+html[data-device]:not([data-device='desktop']) .graph-modes button::after { content: ''; position: absolute; inset: -6px 0; }
+html[data-device]:not([data-device='desktop']) .graph-open { width: 32px; height: 34px; }
+</style>

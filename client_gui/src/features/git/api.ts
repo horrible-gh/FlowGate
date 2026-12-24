@@ -31,6 +31,7 @@
 import { getRequest, postRequest, putRequest } from '@shared/api'
 import { normalizeGitError } from '@shared/gitErrors'
 import type { GitExecution, GitExecutionRequest } from './gitExecution'
+import { toStationHistory, type StationHistory } from './stationWire'
 import {
   abortFailureOf,
   API,
@@ -128,6 +129,11 @@ export async function createStationBranch(projectId: string, name: string, sourc
 }
 export async function importStationBranch(projectId: string, name: string): Promise<void> {
   await call(() => postRequest<Envelope>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches/import`, { name }))
+}
+/** One page of the commit history; `cursor` is the `nextCursor` of the page before it. */
+export async function fetchStationHistory(projectId: string, cursor: string | null): Promise<StationHistory> {
+  const data = await call<Envelope & Record<string, unknown>>(() => getRequest(`${projectGit(projectId)}/history`, { limit: 500, ...(cursor ? { cursor } : {}) }))
+  return toStationHistory(data)
 }
 
 // ── Conflict session ───────────────────────────────────────────────────────────────────
