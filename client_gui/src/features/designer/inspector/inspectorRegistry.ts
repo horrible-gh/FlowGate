@@ -16,6 +16,7 @@ import {
   INSPECTOR_OWNERSHIPS,
   INSPECTOR_SETTINGS_KINDS,
   inspectorSettingsKind,
+  isJoinTarget,
   type InspectorCardKind,
   type InspectorSettingsKind,
   type InspectorTarget,
@@ -61,6 +62,8 @@ export interface InspectorTabContribution {
 
 export interface InspectorRegistration {
   readonly graphOnly?: boolean
+  /** The feature also applies to a join card; absent = no (a join card shows its merge only). */
+  readonly joinCard?: boolean
   /** Feature id = its folder name under features/. */
   readonly key: string
   /** Display order within a place (tab Content, header actions, header meta); unique overall. */
@@ -176,6 +179,7 @@ export function registrationViolations(modules: Readonly<Record<string, unknown>
     }
     if (typeof entry.requiresDocument !== 'boolean') out.push(`${label}: requiresDocument is not a boolean`)
     if (entry.requiresSlot !== undefined && typeof entry.requiresSlot !== 'boolean') out.push(`${label}: requiresSlot is not a boolean`)
+    if (entry.joinCard !== undefined && typeof entry.joinCard !== 'boolean') out.push(`${label}: joinCard is not a boolean`)
     const tab = entry.tab
     if (tab !== undefined) {
       if (!isObject(tab) || !INSPECTOR_TABS.includes(tab.key as InspectorTabKey)) {
@@ -216,6 +220,7 @@ export const inspectorRegistry: InspectorRegistry = createInspectorRegistry(
 
 /** Whether a registration's declared conditions all hold for the target (D#1 §5.3 rule 1). */
 export function registrationApplies(entry: InspectorRegistration, target: InspectorTarget): boolean {
+  if (!entry.joinCard && isJoinTarget(target)) return false
   if (entry.graphOnly && target.nodeType === null) return false
   if (entry.requiresDocument && !target.docId) return false
   if (entry.requiresSlot && !target.slot) return false
