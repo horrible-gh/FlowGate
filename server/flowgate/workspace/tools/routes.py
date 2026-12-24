@@ -1,13 +1,14 @@
 """Tool installation and login API of the settings screen (administrators only).
 
-GET    /api/v1/system/tools                 state of every tool, its AI provider, failed start steps
+GET    /api/v1/system/tools                 state of every tool, its AI provider, failed start steps;
+                                            ``recheck=true`` repeats the version and sudo checks
 POST   /api/v1/system/tools/installs        start an install
 GET    /api/v1/system/tools/installs/{id}   state of an install
 DELETE /api/v1/system/tools/installs/{id}   cancel an install
 DELETE /api/v1/system/tools/{tool}          remove a tool FlowGate installed
-POST   /api/v1/system/tools/logins          sign Claude or Codex in
+POST   /api/v1/system/tools/logins          sign Claude, Codex or Gemini in
 GET    /api/v1/system/tools/logins/{id}     state of a login
-POST   /api/v1/system/tools/logins/{id}/code   the code Claude asks for
+POST   /api/v1/system/tools/logins/{id}/code   the code Claude or Gemini asks for
 DELETE /api/v1/system/tools/logins/{id}     cancel a login
 
 Answers have the shape of the install app: the installer's own fields plus ``ok: true``, or
@@ -56,8 +57,8 @@ class LoginCodeRequest(BaseModel):
 
 @router.get("")
 @answer
-def get_tools(user=Depends(require_permission("system.settings.manage"))):
-    return service.snapshot()
+def get_tools(recheck: bool = False, user=Depends(require_permission("system.settings.manage"))):
+    return service.snapshot(recheck)
 
 
 @router.post("/installs")

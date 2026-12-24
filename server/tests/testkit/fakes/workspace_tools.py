@@ -2,8 +2,9 @@
 
 Replaced attributes: ``routers.main._bootstrap`` (only notes the PATH it finds), ``system_paths.add`` and ``delete``
 (only by ``refuse_system_paths``), ``tools_install._update_record`` (only by ``refuse_provider_mark``),
-``tools_install.get_install`` (only by ``when_an_ended_job_is_read``) and the state ``flowgate.workspace.tools.service``
-and ``tools_install`` keep per process.
+``tools_install.get_install`` (only by ``when_an_ended_job_is_read``), ``startup_env.in_container`` (off unless
+``enter_container`` is called) and the state ``flowgate.workspace.tools.service`` and ``tools_install`` keep per
+process.
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ class ToolsServer:
         self._update_record = world.engine._update_record
         self.path_at_bootstrap: "list[str] | None" = None
         patch.setattr(main, "_bootstrap", self._bootstrap)
+        self.enter_container(False)
         self._new_process()
 
     def _bootstrap(self) -> None:
@@ -38,7 +40,13 @@ class ToolsServer:
         self._patch.setattr(self.world.engine, "_current", None)
         self._patch.setattr(self.world.engine, "_versions", {})
         self._patch.setattr(self.world.engine, "_added_folders", frozenset())
+        self._patch.setenv(self.world.engine.tools_extra.PYTHON_PATH_VARIABLE, "")
         self._patch.setenv("PATH", str(self.world.bin))
+
+    def enter_container(self, inside: bool = True) -> None:
+        import startup_env
+
+        self._patch.setattr(startup_env, "in_container", lambda: inside)
 
     def restart(self) -> None:
         """A new process with the PATH of the computer goes through the start of ``lifespan``."""

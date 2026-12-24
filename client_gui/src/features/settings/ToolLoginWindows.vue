@@ -2,7 +2,7 @@
   <ModelessShell
     v-for="item in windows"
     :key="item.tool"
-    :ref="(el: unknown) => { shells[item.tool] = el as Shell | null }"
+    :ref="(el: unknown) => setShell(item.tool, el as ToolWindowShell | null)"
     :open="item.login.open"
     :minimized="item.login.minimized"
     :title="t(k('login.window_title'), { tool: t(k(`names.${item.tool}`)) })"
@@ -36,7 +36,7 @@
             <p>{{ t(k('login.step_paste')) }}</p>
             <form class="tl-do" @submit.prevent="send(item.tool, $event)">
               <input
-                v-model="code"
+                v-model="codes[item.tool]"
                 class="fgs-input"
                 type="text"
                 autocomplete="off"
@@ -65,21 +65,19 @@
 </template>
 
 <script setup lang="ts">
-// The login windows of Claude and Codex, one per tool. App.vue mounts this once, outside of the screens, so a window and its
-// login stay while the person moves on. The state and every request are in toolLogin.ts; only the typed code is kept
+// The login windows of Claude, Codex and Gemini, one per tool. App.vue mounts this once, outside of the screens, so a
+// window and its login stay while the person moves on. The state and every request are in toolLogin.ts; only the typed code is kept
 // here, until it is sent. Esc does not close a window: that would cancel the login of someone who is typing the code.
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CopyButton from '@/components/ui/CopyButton.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
-import { useDevice } from '@/core/device'
-import { uiZoom } from '@/core/display/fontScale'
-import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
 import {
   LOGIN_TOOLS, closeToolLogin, connectionTests, dropToolLoginWindows, loginPhase, retryToolLogin, sendToolLoginCode,
   setToolLoginMinimized, testReasonText, toolErrorText, toolLogins,
 } from './toolLogin'
+import { useToolWindowPlace, type ToolWindowShell } from './toolWindowPlace'
 import type { LoginTool } from './systemToolsApi'
 import './settings.css'
 
@@ -114,114 +112,28 @@ function contentOf(tool: LoginTool): Content {
 
 const windows = computed(() => LOGIN_TOOLS.map((tool) => ({ tool, login: toolLogins[tool], content: contentOf(tool) })))
 
-type Shell = InstanceType<typeof ModelessShell>
-const shells: Partial<Record<LoginTool, Shell | null>> = {}
-for (const tool of LOGIN_TOOLS) {
-  watch(() => toolLogins[tool].raise, () => { void nextTick(() => shells[tool]?.bringToFront()) })
-}
-
-// ── Place and size ─────────────────────────────────────────────────────────────────────
-// A window opens right under the row of its tool, at the row's right edge, and is as high as its content. A moved window
-// stays where the person put it, a resized one keeps its size. It never sticks out of the screen.
 const WIDTH = 392
-const UNDER_ROW = 10
-/** Kept free between a window and the edge of the screen. */
-const EDGE = 8
-/** Up to this width the screen has its phone layout, and a window fills it. */
-const NARROW = 560
-
-interface Spot {
-  x: number
-  y: number
-  /** What was last given to the shell; anything else there is the work of the person. */
-  given: ReturnType<Shell['geometry']>
-  resized: boolean
+const { fillsScreen, setShell, setContent, bringToFront } = useToolWindowPlace(WIDTH)
+for (const tool of LOGIN_TOOLS) {
+  watch(() => toolLogins[tool].raise, () => { void nextTick(() => bringToFront(tool)) })
 }
 
-const { detected } = useDevice()
-const screenWidth = ref(window.innerWidth)
-// The shell fills the screen by itself only in the mobile view, but the Tool installation screen is part of the PC view.
-const fillsScreen = computed(() => screenWidth.value <= NARROW || detected.value.startsWith('phone'))
-
-const contents: Partial<Record<LoginTool, HTMLElement | null>> = {}
-const spots: Partial<Record<LoginTool, Spot>> = {}
-const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => LOGIN_TOOLS.forEach(fit))
-
-/** Another element is a window that was opened anew. */
-function setContent(tool: LoginTool, el: HTMLElement | null): void {
-  const before = contents[tool]
-  if (el === before) return
-  if (before) observer?.unobserve(before)
-  contents[tool] = el
-  delete spots[tool]
-  if (!el) return
-  observer?.observe(el)
-  void nextTick(() => fit(tool))
-}
-
-function openSpot(tool: LoginTool, shell: Shell): Spot {
-  const row = document.querySelector(`[data-panel="system-tools"] [data-tool="${tool}"]`)?.getBoundingClientRect()
-  const x = (row?.right ?? window.innerWidth - EDGE) - WIDTH
-  const y = (row?.bottom ?? 0) + UNDER_ROW
-  // The height follows from the content once that has the width of the window.
-  shell.setGeometry({ x, y, width: WIDTH, height: shell.geometry().height })
-  void nextTick(() => fit(tool))
-  return { x, y, given: shell.geometry(), resized: false }
-}
-
-const within = (value: number, room: number) => Math.max(EDGE, Math.min(value, room - EDGE))
-
-function fit(tool: LoginTool): void {
-  const shell = shells[tool]
-  const content = contents[tool]
-  const body = content?.parentElement
-  const panel = content?.closest('.ui-modeless-panel')
-  // Without a height the window is minimized.
-  if (!shell || !content || !body || !panel || fillsScreen.value || content.offsetHeight === 0) return
-  const spot = spots[tool]
-  if (!spot) {
-    spots[tool] = openSpot(tool, shell)
-    return
-  }
-  const now = shell.geometry()
-  if (now.x !== spot.given.x || now.y !== spot.given.y) Object.assign(spot, { x: now.x, y: now.y })
-  if (now.width !== spot.given.width || now.height !== spot.given.height) spot.resized = true
-  const { paddingTop, paddingBottom } = window.getComputedStyle(body)
-  const padding = ((parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0)) * uiZoom.value
-  const frame = panel.getBoundingClientRect().height - body.getBoundingClientRect().height
-  const room = window.innerHeight - modelessTaskbarHeight.value
-  const height = spot.resized ? now.height : Math.min(room - 2 * EDGE, Math.ceil(frame + padding + content.getBoundingClientRect().height))
-  shell.setGeometry({ x: within(spot.x, window.innerWidth - now.width), y: within(spot.y, room - height), width: now.width, height })
-  spot.given = shell.geometry()
-}
-
-const refit = () => { void nextTick(() => LOGIN_TOOLS.forEach(fit)) }
-watch([modelessTaskbarHeight, uiZoom], refit)
-
-function onScreenResize(): void {
-  screenWidth.value = window.innerWidth
-  refit()
-}
-window.addEventListener('resize', onScreenResize)
-
-// ── The code Claude asks for ───────────────────────────────────────────────────────────
-const code = ref('')
+// ── The code Claude and Gemini ask for ─────────────────────────────────────────────────
+const codes = reactive<Record<LoginTool, string>>({ claude: '', codex: '', gemini: '' })
 
 function send(tool: LoginTool, event: Event): void {
-  const typed = code.value.trim()
-  code.value = ''
+  const typed = codes[tool].trim()
+  codes[tool] = ''
   if (typed) void sendToolLoginCode(tool, typed)
   else (event.currentTarget as HTMLFormElement).querySelector('input')?.focus()
 }
 
 // A code typed for a login that ended does not stay for the next one.
-watch(() => toolLogins.claude.view?.id, () => { code.value = '' })
+for (const tool of LOGIN_TOOLS) {
+  watch(() => toolLogins[tool].view?.id, () => { codes[tool] = '' })
+}
 
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', onScreenResize)
-  observer?.disconnect()
-  dropToolLoginWindows()
-})
+onBeforeUnmount(dropToolLoginWindows)
 </script>
 
 <style scoped>

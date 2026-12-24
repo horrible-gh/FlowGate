@@ -1,9 +1,14 @@
-"""Signs Claude and Codex in for the settings screen: runs the login command of the CLI and passes on
-its link and its codes.
+"""Signs Claude, Codex and Gemini in for the settings screen: runs the login command of the CLI and passes
+on its link and its codes.
 
-Both commands delete the login that is there as soon as they start. So a command always gets a new
-folder of its own as ``CLAUDE_CONFIG_DIR`` or ``CODEX_HOME``. The real folder is written only after the
-command and everything it started have ended and left a complete login.
+The commands of Claude and Codex delete the login that is there as soon as they start. So such a command
+always gets a new folder of its own as ``CLAUDE_CONFIG_DIR`` or ``CODEX_HOME``. The real folder is written
+only after the command and everything it started have ended and left a complete login.
+
+Gemini (``agy``) leaves the old login alone until the new one is complete, and keeps it in the keyring of
+the system or in a file. So it runs with the real home folder and saves the login itself; its own folder
+is only the working directory and the mark of its processes. ``agy login --status`` in the same
+environment then tells whether the login is there.
 
 Claude's login is two files, which no system replaces in one step. So a save first writes a record
 into the own folder. A save that a killed server cut off is finished from there at the next start
@@ -34,14 +39,18 @@ import threading
 import time
 import uuid
 
-ARGUMENTS = {"claude": ("auth", "login"), "codex": ("login", "--device-auth")}
+ARGUMENTS = {"claude": ("auth", "login"), "codex": ("login", "--device-auth"), "gemini": ("login", "--no-browser")}
+GEMINI_STATUS = ("login", "--status")
+CODE_TOOLS = ("claude", "gemini")       # the person pastes a code; Codex shows one instead
 FOLDER_VARIABLE = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+GEMINI_MARK = "FLOWGATE_LOGIN_FOLDER"   # shows _family the own folder; agy does not use it
 LOGIN_FILE = {"claude": ".credentials.json", "codex": "auth.json"}
 TOKEN = {"claude": ("claudeAiOauth", "accessToken"), "codex": ("tokens", "access_token")}
 CLAUDE_STATE_FILE = ".claude.json"
 
 LINK_TIMEOUT = 60                       # seconds until the link has to be there
 LOGIN_TIMEOUT = 15 * 60                 # seconds for the whole login; a one-time code lives as long
+STATUS_TIMEOUT = 15                     # seconds for the look at Gemini's new login; shorter than END_WAIT
 KEEP_ENDED = 10 * 60                    # seconds the end of a login can be read
 END_WAIT = 30                           # seconds a caller waits for the end of a login
 LOOK_PAUSE = 1                          # seconds between two looks at the processes of a running command
@@ -62,6 +71,12 @@ _ASKS_AGAIN = re.compile(
 _NOT_FOR_DETAIL = re.compile(
     r"(?<!\S)\S*\0\S*|(?<!\w)\w+://\S+|(?<!\S)[A-Z0-9]{4,8}-[A-Z0-9]{4,8}(?!\S)|Paste code here[^>\n]*>"
     r"|(?i:bearer[ \t]+|(?:token|secret|password|api[ _-]?key)[\"']?[ \t]*[:=][ \t]*)\S+")
+# All that is shown of the output of Gemini. Its tokens are not in a file that could be read here, and nothing
+# tells an unknown token from a word. So only these fixed texts get out, and nothing that stands around them.
+_GEMINI_DETAIL = re.compile(
+    r"Error: token exchange failed: oauth2: \"(?:invalid_request|invalid_client|invalid_grant|unauthorized_client"
+    r"|unsupported_grant_type|invalid_scope)\"(?: \"Bad Request\")?"
+    r"|Error: not signed in; run 'antigravity login' to sign in")
 _LONG_WORD = re.compile(r"[\w.#~+=-]{8,}")
 _TOKEN_NAME = re.compile(r"token|secret|key", re.IGNORECASE)
 
@@ -117,7 +132,7 @@ class _Login:
 
     def send_code(self, code: str) -> None:
         with _lock:
-            if self.tool != "claude" or self.state != "waiting" or self._stop.is_set():
+            if self.tool not in CODE_TOOLS or self.state != "waiting" or self._stop.is_set():
                 raise LoginError("code_not_expected", 409)
             try:
                 line = code.encode("utf-8") + b"\n"
@@ -142,7 +157,7 @@ class _Login:
             state, error = self._run()
         except Exception as exc:  # noqa: BLE001 -- the screen has to learn about the end
             _log.warning("login of %s: %s", self.tool, _reason(exc))
-        tokens = _tokens_in(self._own / LOGIN_FILE[self.tool])
+        tokens = _tokens_in(self._own / LOGIN_FILE[self.tool]) if self.tool in LOGIN_FILE else []
         _delete_own(self._own)
         with _lock:
             # After a failed save the output only says that the command went well.
@@ -155,16 +170,49 @@ class _Login:
 
     def _run(self) -> "tuple[str, str | None]":
         """Run the command to its end; returns the final state and the error code."""
+        code, timeout = self._command(ARGUMENTS[self.tool], self._wait)
+        if self.tool == "gemini" and code == 0:
+            return self._confirm()
+        with _lock:                     # a cancel is accepted up to here; afterwards the login is saved
+            if self._stop.is_set():
+                return "cancelled", None
+            if timeout:
+                return "failed", timeout
+            if code is None or self.state == "starting":
+                return "failed", "login_start_failed"
+            if code != 0:
+                return "failed", "login_failed"
+            return self._save()
+
+    def _confirm(self) -> "tuple[str, str | None]":
+        """Gemini has saved its login. A cancel cannot take that back, so it no longer changes the end."""
+        with _lock:
+            self._text = ""             # from here on the output tells why there is no login
+        try:
+            code, _ = self._command(GEMINI_STATUS, self._wait_status)
+        except OSError as exc:
+            _log.warning("login of %s not confirmed: %s", self.tool, _reason(exc))
+            code = None
+        return ("done", None) if code == 0 else ("failed", "login_failed")
+
+    def _command_env(self) -> dict[str, str]:
+        env = {**self._env, FOLDER_VARIABLE.get(self.tool, GEMINI_MARK): str(self._own), "BROWSER": _no_browser()}
+        if self.tool == "gemini":
+            env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
+        return env
+
+    def _command(self, arguments: tuple, wait) -> "tuple[int | None, str | None]":
+        """Run one command of the CLI for as long as ``wait`` takes, then end everything it started. Returns
+        its exit code, None if it could not be started, and what ``wait`` returned."""
         owner, options = None, {"start_new_session": True}
         if os.name == "nt":
             owner = self._new_owner(self.id)
             if not owner.active:        # nothing else can tell there that every process has ended
-                return "failed", "login_start_failed"
+                return None, None
             options = {"creationflags": owner.creationflags(
                 subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW)}
-        env = {**self._env, FOLDER_VARIABLE[self.tool]: str(self._own), "BROWSER": _no_browser()}
         try:
-            process = subprocess.Popen([self._exe, *ARGUMENTS[self.tool]], cwd=str(self._own), env=env,
+            process = subprocess.Popen([self._exe, *arguments], cwd=str(self._own), env=self._command_env(),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                        **options)
         except BaseException:
@@ -174,11 +222,11 @@ class _Login:
         reader = threading.Thread(target=self._read, args=(process.stdout,), name="tools-login-output", daemon=True)
         try:
             if owner and not owner.attach(process):
-                return "failed", "login_start_failed"
+                return None, None
             with _lock:
                 self._stdin = process.stdin
             reader.start()
-            timeout = self._wait(process)
+            timeout = wait(process)
         finally:
             self._end(process, owner)   # also what a command that ended by itself left running
         reader.join(5)
@@ -188,16 +236,7 @@ class _Login:
                     pipe.close()
                 except (OSError, ValueError):
                     pass
-        with _lock:                     # a cancel is accepted up to here; afterwards the login is saved
-            if self._stop.is_set():
-                return "cancelled", None
-            if timeout:
-                return "failed", timeout
-            if self.state == "starting":
-                return "failed", "login_start_failed"
-            if process.returncode != 0:
-                return "failed", "login_failed"
-            return self._save()
+        return process.returncode, timeout
 
     def _wait(self, process: subprocess.Popen) -> "str | None":
         """Wait for the end of the command or a cancel; returns the error code of a time limit."""
@@ -212,6 +251,11 @@ class _Login:
             if passed >= LINK_TIMEOUT and self.state == "starting":
                 return "login_start_failed"
         return None
+
+    @staticmethod
+    def _wait_status(process: subprocess.Popen) -> None:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(STATUS_TIMEOUT)
 
     def _end(self, process: subprocess.Popen, owner) -> None:
         """End the command and everything it started. Returns only when none of it runs any more: until
@@ -243,19 +287,22 @@ class _Login:
         if self.state == "starting":
             link = _LINK.search(self._text)
             code = _ONE_TIME_CODE.search(self._text, link.end()) if link and self.tool == "codex" else None
-            if link and (code or self.tool == "claude"):
+            if link and (code or self.tool in CODE_TOOLS):
                 self.url, self.user_code = link.group(), code.group() if code else None
                 self.state, self._text = "waiting", self._text[(code or link).end():]
-        elif self.state == "checking":
+        elif self.state == "checking" and self.tool == "claude":
             again = _ASKS_AGAIN.search(self._text)
             if again:
                 self.state, self.error, self._text = "waiting", "code_incomplete", self._text[again.end():]
 
     def _last_line(self, tokens: list[str]) -> "str | None":
         """The last output without a link, a code or a token. What is known is taken out by its value,
-        however short it is; a token that is not known by its look."""
-        values = [value for text in (*self._pasted, *tokens, self.user_code or "")
-                  for value in (text.strip(), " ".join(text.split()))]
+        however short it is; a token that is not known by its look. Of Gemini only known messages are shown."""
+        if self.tool == "gemini":
+            shown = _GEMINI_DETAIL.findall(self._text)
+            return shown[-1] if shown else None
+        known = [*self._pasted, *tokens, self.user_code or ""]
+        values = [value for text in known for value in (text.strip(), " ".join(text.split()))]
         secrets = sorted({value for value in values if value}, key=len, reverse=True)
         text = self._text
         for secret in secrets:
@@ -525,6 +572,19 @@ def make_config_folders(env: dict[str, str]) -> None:
                 Path(env[name]).mkdir(mode=0o700, parents=True, exist_ok=True)
             except OSError as exc:
                 _log.warning("the folder of %s cannot be created: %s", name, _reason(exc))
+
+
+def keep_gemini_folder(env: dict[str, str], kept: Path) -> None:
+    """Make ``.gemini`` in the home folder a link to ``kept``, unless there is one already. For a container:
+    its home folder goes with it, and no variable names another folder for Gemini."""
+    try:
+        folder = _home(env) / ".gemini"
+        if not os.path.lexists(folder):
+            kept.mkdir(mode=0o700, parents=True, exist_ok=True)
+            kept.chmod(0o700)           # it can be there already, with other rights
+            folder.symlink_to(kept, target_is_directory=True)
+    except (OSError, RuntimeError) as exc:      # RuntimeError: the user has no home folder
+        _log.warning("the login of gemini will not outlast the container: %s", _reason(exc))
 
 
 # ── processes ────────────────────────────────────────────────────────────────

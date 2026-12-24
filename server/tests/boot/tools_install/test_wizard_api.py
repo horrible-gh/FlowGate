@@ -9,7 +9,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="the fake tools are shel
 
 ADDRESSES = [("GET", "/tools"), ("POST", "/tools/installs"), ("GET", "/tools/installs/any"),
              ("DELETE", "/tools/installs/any")]
-ALL_TOOLS = ["git", "node", "claude", "codex"]
+ALL_TOOLS = list(tools_install.TOOLS)
 
 
 def states(answer) -> dict:
@@ -48,6 +48,19 @@ def test_answers_are_those_of_the_installer(wizard, installer):
     assert started["ok"] is True and set(started) == {"ok", *done}
     assert read.json() == {"ok": True, **done} and done["state"] == "done"
     assert wizard.tools(installer.data_dir).json() == {"ok": True, **tools_install.snapshot(installer.data_dir)}
+
+
+def test_recheck_looks_for_administrator_rights_again(wizard, installer):
+    installer.linux("ID=debian\n", administrator=False)
+    folder = {"storage_dir": str(installer.data_dir)}
+    before = wizard.tools(installer.data_dir).json()["tools"][0]
+    installer.allow_sudo()
+
+    remembered = wizard.tools(installer.data_dir).json()["tools"][0]
+    again = wizard.call("GET", "/tools", params={**folder, "recheck": "true"}).json()["tools"][0]
+
+    assert before == remembered and before["guide"]["reason"] == "needs_admin"
+    assert (again["can_install"], again["guide"]) == (True, None)
 
 
 def test_refusals_of_the_installer_keep_their_code_and_status(wizard, installer):
@@ -110,7 +123,7 @@ def test_wizard_finishes_with_every_tool_skipped(wizard, installer):
 
     assert (done.status_code, done.json()["ok"], wizard.restarts) == (200, True, 1)
     assert "INSTALL_LOCK=true" in wizard.result_file.read_text(encoding="utf-8")
-    assert [installer.view(tool)["skipped"] for tool in ALL_TOOLS] == [True] * 4
+    assert [installer.view(tool)["skipped"] for tool in ALL_TOOLS] == [True] * len(ALL_TOOLS)
     assert os.environ["PATH"] == path and installer.calls() == []
     assert wizard.tools(installer.data_dir).status_code == 404
 

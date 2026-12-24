@@ -6,7 +6,7 @@
 * ``system_paths``: the same folders are registered for the commands of cards and chats. The id of a
   row added here starts with ``OWN_PATH``; a row added by a person is never deleted, also not one
   for the same folder;
-* ``ai_providers``: an installed Claude or Codex becomes an AI provider, once per tool. The mark
+* ``ai_providers``: an installed Claude, Codex or Gemini becomes an AI provider, once per tool. The mark
   ``provider_registered`` in ``installed.json`` keeps a provider deleted by a person deleted.
 
 These steps run when the server starts and when an install started here has ended, always before the
@@ -15,8 +15,8 @@ server, and it is tried again when the tools are read and before the next instal
 step compares with the tools that are there, so a repeat also finishes what a server exit cut off.
 Without an ``installed.json`` nothing is changed.
 
-``tools_login`` signs Claude and Codex in. This module gives it the executable and the environment of
-an AI run, and ends a login before its tool is replaced or removed.
+``tools_login`` signs Claude, Codex and Gemini in. This module gives it the executable and the environment
+of an AI run, and ends a login before its tool is replaced or removed.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ import time
 import uuid
 from pathlib import Path
 
+import startup_env
 import tools_install
 import tools_login
 from flowgate.account.settings.ai import service as ai_settings
@@ -37,7 +38,8 @@ from flowgate.workspace.project.repository import system_paths
 from flowgate.workspace.tools import providers
 
 STEPS = ("process_path", "system_paths", "ai_providers")
-AI_TOOLS = ("claude", "codex")
+AI_TOOLS = ("claude", "codex", "gemini")
+LOGIN_TOOLS = ("claude", "codex", "gemini")
 PROVIDER_FIELDS = ("id", "name", "kind", "exec_type", "cli_command")
 PROVIDER_MARK = "provider_registered"
 OWN_PATH = "sp-tools-"
@@ -94,9 +96,11 @@ def _sync_system_paths() -> None:
 
 
 def _provider_row(tool: str) -> dict:
-    """The catalog command as it is, so the CLI keeps asking for permission."""
-    return {"exec_type": "cli", "kind": tool, "enabled": True,
-            "cli_command": providers.default_cli_command(ai_settings, tool)}
+    """The catalog command as it is. For Gemini that is the preset of its models, the only example there is;
+    unlike the commands of Claude and Codex it skips the permission questions."""
+    command = (providers.default_cli_command(ai_settings, tool)
+               or ai_settings.compose_cli_preset(tool)["cli_command"])
+    return {"exec_type": "cli", "kind": tool, "enabled": True, "cli_command": command}
 
 
 @ai_settings.synchronized
@@ -154,9 +158,13 @@ def register_installed() -> None:
 
 def prepare_logins() -> None:
     """Finish the save a killed server was in, delete what its logins left, and create the folders the AI
-    tools keep their login in where the environment names some."""
+    tools keep their login in where the environment names some. In a container Gemini's folder is kept in
+    the data folder, as the environment does it for the other two."""
     tools_login.clear_leftovers(_login_folder())
-    tools_login.make_config_folders(process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI))
+    env = process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)
+    tools_login.make_config_folders(env)
+    if startup_env.in_container():
+        tools_login.keep_gemini_folder(env, tools_install.default_data_dir().absolute() / "ai-login" / "gemini")
 
 
 # ── the settings screen ──────────────────────────────────────────────────────
@@ -185,8 +193,8 @@ def _provider_view(registered: list[dict], tool: str) -> "dict | None":
     return {key: found[key] for key in PROVIDER_FIELDS} if found else None
 
 
-def snapshot() -> dict:
-    shot = tools_install.snapshot(tools_install.default_data_dir())
+def snapshot(recheck: bool = False) -> dict:
+    shot = tools_install.snapshot(tools_install.default_data_dir(), recheck)
     _register_finished()                # after the snapshot: a job it calls ended is registered below
     registered = ai_settings.get_system_settings(include_catalog=False)["providers"]
     for row in shot["tools"]:
@@ -241,15 +249,18 @@ def _login_folder() -> Path:
 
 def _end_logins_of(tools: list[str]) -> None:
     """Before FlowGate replaces or removes these tools. A tool of the computer is not touched by that."""
-    for tool in AI_TOOLS:
+    for tool in LOGIN_TOOLS:
         if tool in tools and tools_install._managed_exe(_installed_file().parent, tool):
             if not tools_login.cancel_tool(tool):
                 raise tools_install.ToolsError("in_use", 409)
 
 
 def _login_env(tool: str) -> dict[str, str]:
-    """The environment of an AI run, with the Node the installer uses for this tool first in PATH."""
+    """The environment of an AI run, with the Node the installer uses for this tool first in PATH. Gemini
+    needs no Node."""
     env = process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)
+    if tool not in tools_install.NODE_MINIMUM:
+        return env
     runtime = tools_install._node_runtime(_installed_file().parent, tools_install.NODE_MINIMUM[tool])
     if runtime:
         key = "PATH" if "PATH" in env else next((name for name in env if name.upper() == "PATH"), "PATH")
@@ -258,7 +269,7 @@ def _login_env(tool: str) -> dict[str, str]:
 
 
 def start_login(tool: str) -> dict:
-    if tool not in AI_TOOLS:
+    if tool not in LOGIN_TOOLS:
         raise tools_install.ToolsError("unknown_tool", 422)
     with _lock:
         if tools_install.is_busy():
