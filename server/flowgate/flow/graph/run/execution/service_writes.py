@@ -8,6 +8,9 @@ from __future__ import annotations
 import json
 import logging
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.ai.invoke.repository import ai_invoke_runs
 from flowgate.flow.graph.store import run_store
@@ -16,6 +19,9 @@ from flowgate.flow.graph.run import stop, hold, editing, command
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 log = logging.getLogger("flowgate.flow.graph.run.execution.service")
+
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
 
 
 def map_token(exec_id, token_id):
@@ -34,8 +40,9 @@ def map_token(exec_id, token_id):
                                      "execution_" + str((current or {}).get("status") or "missing"), exec_id=exec_id)
             # a stopping run or an invalidated attempt maps no new token (recorded after the rollback).
             fencing.check(row["attempt_id"], "map_token")
-            attempt = run_store._one("SELECT * FROM graph_node_attempts WHERE attempt_id = ? AND status = 'active'",
-                                     [row["attempt_id"]])
+            # ``== None`` would be IS NULL: a missing id matches no attempt.
+            named = sa.null() if row["attempt_id"] is None else _a.attempt_id == row["attempt_id"]
+            attempt = run_store._one(sa.select(tables.graph_node_attempts).where(named, _a.status == "active"))
             payload = json.loads(current["request_json"])
             doc_id = (payload.get("gate", {}).get("slot", {}).get("doc_id") or payload.get("doc_id"))
             node = next(n for n in run_store.node_runs(row["run_id"]) if n["node_key"] == attempt["node_key"])
@@ -69,11 +76,11 @@ def _write_end(row):
     attempt = run_store.active_attempt_id(row["run_id"], row["node_key"])
     if not attempt:
         return None, None
-    if run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                      "AND status IN ('requested', 'running') LIMIT 1", [attempt]):
+    if run_store._one(sa.select(_e.exec_id).where(
+            _e.attempt_id == attempt, _e.status.in_(["requested", "running"])).limit(1)):
         return None, None
-    latest = run_store._one("SELECT * FROM graph_attempt_runs WHERE attempt_id = ? "
-                            "ORDER BY created_at DESC, exec_id DESC LIMIT 1", [attempt])
+    latest = run_store._one(sa.select(tables.graph_attempt_runs).where(_e.attempt_id == attempt)
+                            .order_by(_e.created_at.desc(), _e.exec_id.desc()).limit(1))
     if not latest or latest["kind"] != "write" or latest["status"] != "ended" or not latest.get("ai_run_id"):
         return None, None
     job = json.loads(latest["request_json"]).get("job") or {}
@@ -160,11 +167,11 @@ def instruction_continuation_due(row, asker_ai_run_id, answered=True):
     attempt = run_store.active_attempt_id(row["run_id"], row["node_key"])
     if not attempt:
         return False
-    if run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                      "AND status IN ('requested', 'running') LIMIT 1", [attempt]):
+    if run_store._one(sa.select(_e.exec_id).where(
+            _e.attempt_id == attempt, _e.status.in_(["requested", "running"])).limit(1)):
         return False
-    latest = run_store._one("SELECT * FROM graph_attempt_runs WHERE attempt_id = ? "
-                            "ORDER BY created_at DESC, exec_id DESC LIMIT 1", [attempt])
+    latest = run_store._one(sa.select(tables.graph_attempt_runs).where(_e.attempt_id == attempt)
+                            .order_by(_e.created_at.desc(), _e.exec_id.desc()).limit(1))
     if not latest or latest["kind"] != "write" or latest.get("ai_run_id") != asker_ai_run_id:
         return False
     if (json.loads(latest["request_json"]).get("job") or {}).get("stage") != "instruction":

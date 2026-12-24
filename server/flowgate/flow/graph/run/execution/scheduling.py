@@ -31,14 +31,24 @@ def starting(exec_id, ai_run_id=None):
     with _starting_lock:
         owner = _starting.get(exec_id)
     return owner is not None and (ai_run_id is None or owner == ai_run_id)
+import sqlalchemy as sa
 from fastapi import HTTPException
 from flowgate.workspace.project.repository import groups
 from flowgate.ai.invoke.repository import group_ai_leases
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
+_e = tables.graph_attempt_runs.c
+_r = tables.graph_runs.c
+
 DEFAULT_LIMIT = 4
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
 
 
 def limit(flow_id):
@@ -46,12 +56,10 @@ def limit(flow_id):
 
 
 def counts(run_id, attempt_id=None):
-    sql = "SELECT status, COUNT(*) AS n FROM graph_attempt_runs WHERE run_id = ?"
-    params = [run_id]
-    if attempt_id is not None:
-        sql += " AND attempt_id = ?"
-        params.append(attempt_id)
-    rows = run_store._all(sql + " AND status IN ('running', 'requested') GROUP BY status", params)
+    of_attempt = [] if attempt_id is None else [_e.attempt_id == attempt_id]
+    rows = run_store._all(
+        sa.select(_e.status, sa.func.count().label("n")).select_from(tables.graph_attempt_runs)
+        .where(_e.run_id == run_id, *of_attempt, _e.status.in_(["running", "requested"])).group_by(_e.status))
     found = {r["status"]: int(r["n"]) for r in rows}
     return {"running_execution_count": found.get("running", 0),
             "requested_execution_count": found.get("requested", 0)}
@@ -62,8 +70,9 @@ def wire(run_id, flow_id, attempt_id=None):
 
 
 def requests(run_id):
-    return run_store._all("SELECT * FROM graph_attempt_runs WHERE run_id = ? AND status = 'requested' "
-                          "ORDER BY created_at, exec_id", [run_id])
+    return run_store._all(
+        sa.select(tables.graph_attempt_runs).where(_e.run_id == run_id, _e.status == "requested")
+        .order_by(_e.created_at, _e.exec_id))
 
 
 def available(run_id, flow_id, reserve=False):
@@ -188,9 +197,10 @@ def legacy_acquire(acquire, **kwargs):
     if not get_store().table_exists("graph_attempt_runs"):
         return acquire(**kwargs)
     def body():
-        row = run_store._one("SELECT e.ai_run_id FROM graph_attempt_runs e JOIN graph_runs r "
-                             "ON r.run_id = e.run_id WHERE r.group_id = ? "
-                             "AND e.status IN ('requested', 'running') LIMIT 1", [kwargs["group_id"]])
+        row = run_store._one(
+            sa.select(_e.ai_run_id).select_from(tables.graph_attempt_runs)
+            .join(tables.graph_runs, _r.run_id == _e.run_id)
+            .where(_r.group_id == kwargs["group_id"], _e.status.in_(["requested", "running"])).limit(1))
         if row:
             busy(row.get("ai_run_id"))
         return acquire(**kwargs)
@@ -217,9 +227,10 @@ def admit(exec_id, ai_run_id, flow_id, attempt_id=None):
             busy(row.get("ai_run_id"))
         if exec_id not in {r["exec_id"] for r in requests(row["run_id"])[:available(row["run_id"], flow_id)]}:
             busy()
-        changed = run_store._affected("UPDATE graph_attempt_runs SET ai_run_id = ? "
-                                      "WHERE exec_id = ? AND status = 'requested' AND ai_run_id IS NULL",
-                                      [ai_run_id, exec_id])
+        changed = run_store._affected(
+            sa.update(tables.graph_attempt_runs)
+            .where(_equals(_e.exec_id, exec_id), _e.status == "requested", _e.ai_run_id.is_(None))
+            .values(ai_run_id=ai_run_id))
         if changed != 1:
             busy()
         previous = _admission_owner.get()
@@ -266,8 +277,9 @@ def admission(start):
             def release():
                 # Never roll back an acquired winner, nor somebody else's admission.
                 return run_store._affected(
-                    "UPDATE graph_attempt_runs SET ai_run_id = NULL WHERE exec_id = ? "
-                    "AND ai_run_id = ? AND status = 'requested'", [exec_id, ai_run_id])
+                    sa.update(tables.graph_attempt_runs)
+                    .where(_equals(_e.exec_id, exec_id), _equals(_e.ai_run_id, ai_run_id), _e.status == "requested")
+                    .values(ai_run_id=None))
             with_flow_guard(flow_id, release)
         raise
     finally:
