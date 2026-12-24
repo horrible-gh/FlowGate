@@ -100,10 +100,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.delivery.report.repository import tr_commit_ledger
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import in_transaction
 from flowgate.flow.graph.model.frontier import RunEvent, resolve
 from flowgate.flow.graph.model.run_policies import policies_of
@@ -125,8 +128,8 @@ from flowgate.flow.graph.run.result.integration_state import (
     CAUSE, CONFLICT, CONFLICT_DEFERRED, DEFERRED, FAILED, HELD, HOLDER, HOLD_CAUSE, HOLD_COMMAND, HOLD_END_CAUSE,
     HOLD_FAILED_CAUSE, HOLD_IDLE, HOLD_RESUME, IDLE, INTEGRATED, INTEGRATING, IN_PROGRESS, MERGE_SKIPPED, NONE,
     PENDING, RESOLVE_REQUESTED, RUNNING, SESSION_KIND, SESSION_REASON, SKIPPED, STOPPING, TEST_CARD_NO_MERGE,
-    WAITING, _active, _any, _begin, _end_hold, _group_root, _in_group, _join_card, _line_target, _merge_id, _node,
-    _note, _project_of, _release_hold, _runnable, _session_blocks, _session_blocks_row, _session_open,
+    WAITING, _active, _any, _begin, _end_hold, _equals, _group_root, _in_group, _join_card, _line_target, _merge_id,
+    _node, _note, _project_of, _release_hold, _runnable, _session_blocks, _session_blocks_row, _session_open,
     _session_target, _set, _status, _test_card, _time_machine_busy, _trailer, _wake, blocked_by, held, hold_command,
     hold_of, holding, in_progress, integration_waiting, integration_wire, needs_integration, propagation_held,
     session_pending, waiting,
@@ -139,6 +142,9 @@ from flowgate.flow.graph.run.result.integration_merge import (
 )
 
 log = logging.getLogger(__name__)
+
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
 
 
 def defer_done(ctx, d) -> bool:
@@ -163,9 +169,10 @@ def defer_done(ctx, d) -> bool:
             continue
         deferred = True
         if _status(row) == NONE and run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = 'pending', integration_reason = 'approved' "
-                "WHERE attempt_id = ? AND status = 'active' AND COALESCE(integration_status, 'none') = 'none'",
-                [attempt_id]) == 1:
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status == "active",
+                       sa.func.coalesce(_a.integration_status, "none") == "none")
+                .values(integration_status="pending", integration_reason="approved")) == 1:
             requested = True
     if requested:
         ctx.jobs.append(lambda flow_id=ctx.flow_id: request(flow_id))
@@ -192,9 +199,10 @@ def _drop_test_merges(flow_id: str) -> bool:
         return False
     ended = False
     for r in run_store._all(
-            "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-            "AND integration_status IN ('pending', 'conflict', 'failed') ORDER BY created_at, attempt_id",
-            [run["run_id"]]):
+            sa.select(_a.attempt_id)
+            .where(_a.run_id == run["run_id"], _a.status == "active",
+                   _a.integration_status.in_(["pending", "conflict", "failed"]))
+            .order_by(_a.created_at, _a.attempt_id)):
         try:
             outcome = _drop_test_merge(r["attempt_id"])
         except Exception:  # noqa: BLE001 — it keeps waiting; the next pass tries again
@@ -206,13 +214,24 @@ def _drop_test_merges(flow_id: str) -> bool:
     return ended
 
 
-_local = threading.local()
+class _ThreadState(threading.local):
+    """The retry and notice state of one thread; ``__init__`` runs once in each thread that uses it."""
+
+    def __init__(self):
+        self.retry_depth = 0
+        self.quiet = False
+        self.dispatching = False
+        self.closed: list = []
+        self.released: set = set()
+
+
+_local = _ThreadState()
 
 
 @contextmanager
 def defer_lock_retries():
     """Finish the current drain / Stop before consuming its own lock release notices."""
-    _local.retry_depth = getattr(_local, "retry_depth", 0) + 1
+    _local.retry_depth += 1
     try:
         yield
     finally:
@@ -222,7 +241,7 @@ def defer_lock_retries():
 
 def _quiet() -> bool:
     """A Stop's own abort (``abort_for_stop``): the Stop goes on by itself, the session's end does not call it."""
-    return bool(getattr(_local, "quiet", False))
+    return _local.quiet
 
 
 def _after(attempt_id: str) -> None:
@@ -357,8 +376,10 @@ def _closed_conflicts(flow_id: str) -> set[str]:
     aborted: set[str] = set()
     if run is None:
         return aborted
-    for r in run_store._all("SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-                            "AND integration_status = 'conflict' ORDER BY created_at, attempt_id", [run["run_id"]]):
+    for r in run_store._all(
+            sa.select(_a.attempt_id)
+            .where(_a.run_id == run["run_id"], _a.status == "active", _a.integration_status == "conflict")
+            .order_by(_a.created_at, _a.attempt_id)):
         row = workspace.attempt(r["attempt_id"])
         if row and row.get("integration_reason") != CONFLICT_DEFERRED and not _session_open(_merge_id(row)):
             outcome = _settle_closed(row, (CONFLICT,))
@@ -441,16 +462,14 @@ def on_session_closed(merge_id: int, _status_: str) -> None:
         return
     if not groups:
         return
-    queue = _local.__dict__.setdefault("closed", [])
-    queue.extend((g, int(merge_id)) for g in groups)
+    _local.closed.extend((g, int(merge_id)) for g in groups)
     _dispatch()
 
 
 def on_lock_released(held) -> None:
     """Reuse the post-release dispatch for pending integrations and deferred Stops."""
     if held.domain in ("G", "W", "M"):
-        scopes = _local.__dict__.setdefault("released", set())
-        scopes.add((held.project_id, held.group_id if held.domain == "G" else None))
+        _local.released.add((held.project_id, held.group_id if held.domain == "G" else None))
     _dispatch()
 
 
@@ -458,29 +477,28 @@ def _retry_released(project_id: str, group_id: Optional[str], seen: set[str]) ->
     from flowgate.flow.graph.run import stop
     if not run_store.available():
         return
-    sql = ("SELECT run_id, group_id, status FROM graph_runs WHERE "
-           "(status = 'stopping' OR (status IN ('running', 'paused', 'idle') AND EXISTS "
-           "(SELECT 1 FROM graph_node_attempts a WHERE a.run_id = graph_runs.run_id "
-           "AND a.status = 'active' AND a.integration_status IN ('pending', 'integrating'))))")
-    args = []
-    if group_id:
-        sql += " AND group_id = ?"
-        args.append(group_id)
-    runs = run_store._all(sql, args)
+    of_group = [_r.group_id == group_id] if group_id else []
+    waits = sa.exists(
+        sa.select(_a.attempt_id)
+        .where(_a.run_id == _r.run_id, _a.status == "active", _a.integration_status.in_(["pending", "integrating"])))
+    runs = run_store._all(
+        sa.select(_r.run_id, _r.group_id, _r.status)
+        .where(sa.or_(_r.status == "stopping", sa.and_(_r.status.in_(["running", "paused", "idle"]), waits)),
+               *of_group))
     # Q3: a lost close notice must not require a server restart.
     # Keep open sessions untouched; only the existing drain settles closed conflicts.
-    conflict_sql = ("SELECT r.run_id, r.group_id, r.status, a.integration_reason "
-                    "FROM graph_runs r JOIN graph_node_attempts a ON a.run_id = r.run_id "
-                    "WHERE r.status IN ('running', 'paused', 'idle') AND a.status = 'active' "
-                    "AND a.integration_status = 'conflict'")
-    for run in run_store._all(conflict_sql + (" AND r.group_id = ?" if group_id else ""), args):
+    for run in run_store._all(
+            sa.select(_r.run_id, _r.group_id, _r.status, _a.integration_reason).select_from(tables.graph_runs)
+            .join(tables.graph_node_attempts, _a.run_id == _r.run_id)
+            .where(_r.status.in_(["running", "paused", "idle"]), _a.status == "active",
+                   _a.integration_status == "conflict", *of_group)):
         if run.get("integration_reason") != CONFLICT_DEFERRED and not _session_open(_merge_id(run)):
             runs.append(run)
     # (D3 ⓓ): a running run left holding (its hold's end and release both failed) with no pending /
     # integrating attempt — the server start's choice (``recover``): its drain ends the hold (a command's hold asks the
     # failed ones again, as its command's drain does).
-    hold_sql = "SELECT run_id, group_id, status FROM graph_runs WHERE status = 'running'"
-    for run in run_store._all(hold_sql + (" AND group_id = ?" if group_id else ""), args):
+    for run in run_store._all(
+            sa.select(_r.run_id, _r.group_id, _r.status).where(_r.status == "running", *of_group)):
         kind = hold_of(run["run_id"])
         if kind is not None:
             runs.append({**run, "hold": kind})
@@ -499,12 +517,11 @@ def _retry_released(project_id: str, group_id: Optional[str], seen: set[str]) ->
 
 
 def _dispatch() -> None:
-    if getattr(_local, "dispatching", False) or getattr(_local, "retry_depth", 0) or in_transaction():
+    if _local.dispatching or _local.retry_depth or in_transaction():
         return
     if lock_manager.current_thread_holds_locks():
         return
-    queue = _local.__dict__.setdefault("closed", [])
-    scopes = _local.__dict__.setdefault("released", set())
+    queue, scopes = _local.closed, _local.released
     seen: set[str] = set()
     line_seen: set[str] = set()
     _local.dispatching = True
@@ -608,8 +625,10 @@ def abort_for_stop(flow_id: str, run_id: str) -> list[str]:
     left: list[str] = []
     _local.quiet = True
     try:
-        for r in run_store._all("SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-                                "AND integration_status = 'conflict' ORDER BY created_at, attempt_id", [run_id]):
+        for r in run_store._all(
+                sa.select(_a.attempt_id)
+                .where(_a.run_id == run_id, _a.status == "active", _a.integration_status == "conflict")
+                .order_by(_a.created_at, _a.attempt_id)):
             row = workspace.attempt(r["attempt_id"])
             merge_id = _merge_id(row) if row else None
             if _session_open(merge_id):
@@ -691,9 +710,10 @@ def reclaim_integrating(flow_id: str, *, drain_owner: bool = False) -> None:
     def body() -> None:
         try:
             rows = run_store._all(
-                "SELECT a.attempt_id FROM graph_node_attempts a JOIN graph_runs g ON g.run_id = a.run_id "
-                "WHERE g.group_id = ? AND a.status = 'active' AND a.integration_status = 'integrating' "
-                "ORDER BY a.created_at, a.attempt_id", [flow_id])
+                sa.select(_a.attempt_id).select_from(tables.graph_node_attempts)
+                .join(tables.graph_runs, _r.run_id == _a.run_id)
+                .where(_r.group_id == flow_id, _a.status == "active", _a.integration_status == "integrating")
+                .order_by(_a.created_at, _a.attempt_id))
         except Exception:  # noqa: BLE001
             log.exception("Graph integration reclaim failed flow=%s", flow_id)
             return
@@ -741,8 +761,9 @@ def recover() -> None:
         return
     from flowgate.flow.card.merge import auto_resolve
     auto_resolve.recover()
-    for r in run_store._all("SELECT a.attempt_id FROM graph_node_attempts a WHERE a.status = 'active' "
-                            "AND a.integration_status = 'integrating' ORDER BY a.created_at, a.attempt_id", []):
+    for r in run_store._all(
+            sa.select(_a.attempt_id).where(_a.status == "active", _a.integration_status == "integrating")
+            .order_by(_a.created_at, _a.attempt_id)):
         try:
             row = workspace.attempt(r["attempt_id"])
             if row:
@@ -750,11 +771,13 @@ def recover() -> None:
         except Exception:  # noqa: BLE001
             log.exception("Graph integration recovery failed for %s", r["attempt_id"])
     flows = [r["group_id"] for r in run_store._all(
-        "SELECT DISTINCT g.group_id FROM graph_node_attempts a JOIN graph_runs g ON g.run_id = a.run_id "
-        "WHERE a.status = 'active' AND g.status IN ('running', 'paused', 'idle') "
-        "AND a.integration_status IN ('pending', 'failed', 'conflict')", [])]
-    flows += [r["group_id"] for r in run_store._all("SELECT run_id, group_id FROM graph_runs WHERE status = 'running'",
-                                                    []) if hold_of(r["run_id"]) is not None]
+        sa.select(_r.group_id).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_a.status == "active", _r.status.in_(["running", "paused", "idle"]),
+               _a.integration_status.in_(["pending", "failed", "conflict"]))
+        .distinct())]
+    flows += [r["group_id"] for r in run_store._all(
+        sa.select(_r.run_id, _r.group_id).where(_r.status == "running")) if hold_of(r["run_id"]) is not None]
     for flow_id in dict.fromkeys(flows):
         try:
             retry(flow_id, failed=False)

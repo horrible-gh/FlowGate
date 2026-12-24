@@ -35,7 +35,12 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.graph.run import run_state as engine
+from flowgate.infra.db import tables
+
+_v = tables.graph_run_events.c
 
 
 def command_of(run: dict, mode: Optional[str]) -> Optional[str]:
@@ -93,10 +98,10 @@ def _waiting_command(ctx, *, human: bool = False) -> bool:
     before = int(ctx.run["last_event_seq"]) + 1
     while True:
         events = engine.run_store._all(
-            "SELECT event_seq, from_status, to_status, cause, payload_json FROM graph_run_events "
-            "WHERE run_id = ? AND event_type = ? AND event_seq < ? "
-            "AND (COALESCE(from_status, '') <> to_status OR cause = 'graph_time_machine') "
-            "ORDER BY event_seq DESC LIMIT 2", [ctx.run_id, run_events.RUN_STATUS, before])
+            sa.select(_v.event_seq, _v.from_status, _v.to_status, _v.cause, _v.payload_json)
+            .where(_v.run_id == ctx.run_id, _v.event_type == run_events.RUN_STATUS, _v.event_seq < before,
+                   sa.or_(sa.func.coalesce(_v.from_status, "") != _v.to_status, _v.cause == "graph_time_machine"))
+            .order_by(_v.event_seq.desc()).limit(2))
         if len(events) != 2:
             return False
         waiting, started = events
@@ -153,13 +158,29 @@ def _confirm_waits() -> tuple:
     return settle.CONFIRM_WAITS
 
 
+def _gate_resume_deferred(ctx) -> bool:
+    """Set by the gate publisher only (``gate_decisions.publish.job``); absent on any other context."""
+    try:
+        return bool(ctx.gate_resume_deferred)
+    except AttributeError:
+        return False
+
+
+def _human_approval(ctx) -> bool:
+    """Set by a person's approval only (``card.completion.human``); absent on any other context."""
+    try:
+        return bool(ctx.human_approval)
+    except AttributeError:
+        return False
+
+
 def approval_wakes(ctx) -> bool:
     """WP-3: may a person's decision on this idle run open its next cards at once
     (``frontier.defers``)? ``wake_graph_run``'s conditions, judged on the guarded context: idle, the Flow's active run,
     not stopped, no Time Machine operation unfinished; and not inside an explicit command, nor a step with no targets."""
     run = ctx.run
     # the asynchronous gate publisher already judged its recorded command intent.
-    if getattr(ctx, "gate_resume_deferred", False):
+    if _gate_resume_deferred(ctx):
         return False
     if run.get("status") != engine.IDLE or run.get("idle_reason") == "stopped" or ctx.command_pending:
         return False
@@ -168,7 +189,7 @@ def approval_wakes(ctx) -> bool:
     if run.get("run_mode") == engine.MODE_STEP and run.get("step_node_keys") is None:
         return False
     from flowgate.flow.graph.time_machine.operation import busy
-    return not busy(ctx.flow_id) and (not getattr(ctx, "human_approval", False) or _waiting_command(ctx, human=True))
+    return not busy(ctx.flow_id) and (not _human_approval(ctx) or _waiting_command(ctx, human=True))
 
 
 def wake_approval(ctx) -> None:

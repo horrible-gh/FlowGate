@@ -50,6 +50,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.delivery.gate.merge import review as git
 from flowgate.delivery.gate.merge import commit as git_commit, conflict
 from flowgate.delivery.gate.merge.branches import catalog as branches
@@ -59,6 +61,7 @@ from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.flow.graph.run.execution import fencing, lines, workspace
 from flowgate.flow.graph.run.result import merge as result_merge
 from flowgate.flow.graph.store import definition_store, run_store
+from flowgate.infra.db import tables
 from flowgate.infra.git.credentials import GitServiceError
 
 log = logging.getLogger(__name__)
@@ -74,6 +77,9 @@ WORKTREE, DOCUMENT_ONLY = "worktree", "document_only"
 PENDING, INTEGRATING = result_merge.PENDING, result_merge.INTEGRATING
 INTEGRATED, CONFLICT, FAILED = result_merge.INTEGRATED, result_merge.CONFLICT, result_merge.FAILED
 SKIPPED = result_merge.SKIPPED
+
+_a = tables.graph_node_attempts.c
+_v = tables.graph_run_events.c
 
 
 # -- which attempt, which target ---------------------------------------------------------------------------------------
@@ -118,9 +124,10 @@ def _run_mode(row: dict, project_id: str) -> str:
     """The run's mode: the one its first workspace preparation pinned (``workspace._mode`` of any attempt of the run --
     a run keeps the mode it started with), else the project's git setting of now."""
     for event in run_store._all(
-            "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = 'graph_run_status_changed' "
-            "AND cause = ? AND reason IN (?, ?) ORDER BY event_seq LIMIT 1",
-            [row["run_id"], workspace.CAUSE, WORKTREE, DOCUMENT_ONLY]):
+            sa.select(_v.payload_json)
+            .where(_v.run_id == row["run_id"], _v.event_type == "graph_run_status_changed",
+                   _v.cause == workspace.CAUSE, _v.reason.in_([WORKTREE, DOCUMENT_ONLY]))
+            .order_by(_v.event_seq).limit(1)):
         try:
             mode = (json.loads(event["payload_json"] or "{}") or {}).get("mode")
         except (TypeError, ValueError):
@@ -249,9 +256,10 @@ def open_join(ctx, row: dict) -> None:
     if not attempt_id:
         return
     if run_store._affected(
-            "UPDATE graph_node_attempts SET integration_status = 'pending', integration_reason = ? "
-            "WHERE attempt_id = ? AND status = 'active' AND COALESCE(integration_status, 'none') = 'none'",
-            [JOIN_REASON, attempt_id]) != 1:
+            sa.update(tables.graph_node_attempts)
+            .where(result_merge._equals(_a.attempt_id, attempt_id), _a.status == "active",
+                   sa.func.coalesce(_a.integration_status, "none") == "none")
+            .values(integration_status="pending", integration_reason=JOIN_REASON)) != 1:
         return
     ctx.jobs.append(lambda flow_id=ctx.flow_id: result_merge.request(flow_id))
 
@@ -273,9 +281,10 @@ def _begin(attempt_id: str, flow_id: str, tip: str, expect) -> bool:
         if run is None or fencing._status(run["status"]) not in fencing.OPENING:
             return False
         if run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = 'integrating', integration_reason = NULL, "
-                "result_commit = ? WHERE attempt_id = ? AND status = 'active' "
-                "AND COALESCE(integration_status, 'none') = ?", [tip, attempt_id, before]) != 1:
+                sa.update(tables.graph_node_attempts)
+                .where(result_merge._equals(_a.attempt_id, attempt_id), _a.status == "active",
+                       sa.func.coalesce(_a.integration_status, "none") == before)
+                .values(integration_status="integrating", integration_reason=None, result_commit=tip)) != 1:
             return False
         result_merge._note(current, INTEGRATING, None, join_input=tip)
         return True
@@ -312,7 +321,7 @@ def _merge_line(row: dict, found: Target, number: int, branch: str, tip: str) ->
                         return FAILED, "line_start_unavailable"
                     lines.ensure(row, found.project_id, found.repo, lines.plan(row), found.start)
             except port.GraphSourceError as exc:
-                why = (getattr(exc, "details", None) or {}).get("reason")
+                why = (exc.details or {}).get("reason")
                 return FAILED, str(why or "line_worktree_unavailable")
         if not root.is_dir():
             return FAILED, "no_group_worktree"
@@ -446,10 +455,11 @@ def finish(attempt_id: str, _integrated: Optional[str], expect) -> str:
         if run is None or fencing._status(run["status"]) not in allowed:
             return SKIPPED
         if run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = 'integrated', integration_reason = NULL, "
-                "integrated_commit = ?, result_commit = COALESCE(?, result_commit) WHERE attempt_id = ? "
-                "AND status = 'active' AND COALESCE(integration_status, 'none') = ?",
-                [head, head, attempt_id, before]) != 1:
+                sa.update(tables.graph_node_attempts)
+                .where(result_merge._equals(_a.attempt_id, attempt_id), _a.status == "active",
+                       sa.func.coalesce(_a.integration_status, "none") == before)
+                .values(integration_status="integrated", integration_reason=None, integrated_commit=head,
+                        result_commit=sa.func.coalesce(head, _a.result_commit))) != 1:
             raise AssertionError("join card integration changed while finishing")
         documents = line_documents(current["run_id"], current["group_id"], current["revision_no"],
                                    current["node_key"])
