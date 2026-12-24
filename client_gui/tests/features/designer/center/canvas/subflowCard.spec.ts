@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
+import { toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
+import { flowNodeKindDisplay } from '@/features/palette/flowNodeKinds'
+import { mountApp } from '@testkit/mount/mountApp'
+import { SUBFLOW_KEY, innerGraph, mainGraph } from '@testkit/seed/features/designer/center/subflowFlow'
+
+const dataOf = (graph: ReturnType<typeof mainGraph>, id: string) => toVueFlowNodes(graph, null).find((node) => node.id === id)!.data
+
+async function mountCard(graph: ReturnType<typeof mainGraph>, id: string, locale = 'ko') {
+  const { wrapper } = await mountApp(FlowNodeCard, { props: { id, data: dataOf(graph, id) }, stubs: { Handle: true }, locale })
+  return wrapper
+}
+
+const STATE = '[data-test="designer-canvas-node-subflow-state"]'
+
+describe('subflow card', () => {
+  it('shows its name, progress and open button, stacked, and opens on the button', async () => {
+    const w = await mountCard(mainGraph({ cards: 4, done: 1, state: 'running' }), SUBFLOW_KEY)
+    const card = w.get('[data-test="designer-canvas-node"]')
+    expect(card.classes()).toEqual(expect.arrayContaining(['is-subflow', 'is-subflow-kind']))
+    expect(card.classes()).not.toContain('is-empty-subflow')
+    expect(w.get('[data-test="designer-canvas-node-kind"]').text()).toBe('서브플로우')
+    expect(w.get('[data-test="designer-canvas-node-progress"]').text()).toBe('1/4')
+    expect(w.get('[data-test="designer-canvas-node-progress"] i').attributes('style')).toContain('25%')
+    const open = w.get('[data-test="designer-canvas-node-open-subflow"]')
+    expect(open.attributes('aria-label')).toBe('열기')
+    await open.trigger('click')
+    expect(w.emitted('open-subflow')).toEqual([[SUBFLOW_KEY]])
+  })
+
+  it.each([
+    ['running', '진행 중'], ['merging', '합류 중'], ['intervention', '개입 필요'], ['conflict', '충돌'], ['done', '완료'],
+  ])('%s is an icon named on hover, without a text of its own', async (state, name) => {
+    const w = await mountCard(mainGraph({ cards: 2, done: 1, state }), SUBFLOW_KEY)
+    expect(w.get(STATE).attributes('title')).toBe(name)
+    expect(w.text()).not.toContain(name)
+    expect(w.find('[data-test="designer-canvas-node-conflict"]').exists()).toBe(state === 'conflict')
+  })
+
+  it('has a dashed frame and no mark while nothing is inside', async () => {
+    const w = await mountCard(mainGraph({ cards: 0, done: 0, state: 'waiting' }), SUBFLOW_KEY)
+    expect(w.get('[data-test="designer-canvas-node"]').classes()).toContain('is-empty-subflow')
+    expect(w.get('[data-test="designer-canvas-node-progress"]').text()).toBe('0/0')
+    expect(w.find(STATE).exists()).toBe(false)
+  })
+})
+
+describe('start and end cards', () => {
+  it.each([['gn_in', '시작', 'Start', '開始'], ['gn_out', '종료', 'End', '終了']])(
+    '%s is the common card with the subflow name, no number and no document button', async (id, ko, en, ja) => {
+      for (const [locale, name] of [['ko', ko], ['en', en], ['ja', ja]] as const) {
+        const w = await mountCard(innerGraph(), id, locale)
+        expect(w.get('[data-test="designer-canvas-node-kind"]').text()).toBe(name)
+        expect(w.text()).toContain('Payment')
+        expect(w.text()).not.toMatch(/#\d/)
+        expect(w.get('[data-test="designer-canvas-node"]').classes()).toContain('is-subflow-kind')
+        expect(w.get('[data-test="designer-canvas-node"]').classes()).not.toContain('is-unknown')
+        expect(w.findAll('button')).toHaveLength(0)
+      }
+    },
+  )
+
+  it('the three kinds share one color and are known kinds', () => {
+    for (const kind of ['subflow', 'subflow_start', 'subflow_end']) {
+      expect(flowNodeKindDisplay(kind).key).toBe(kind)
+      expect(flowNodeKindDisplay(kind).accent).toBe('#b5d143')
+    }
+  })
+})

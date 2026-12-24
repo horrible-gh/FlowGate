@@ -49,6 +49,8 @@ import {
   DEFAULT_PALETTE_ITEMS,
   JOIN_CARD_LABEL_KEY,
   JOIN_PALETTE_ITEM,
+  SUBFLOW_CARD_LABEL_KEY,
+  SUBFLOW_PALETTE_ITEM,
   PALETTE_DRAG_MIME,
   paletteItemDefinition,
   type PaletteItemDefinition,
@@ -416,10 +418,11 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   }
 
   function cardDefinitions(): PaletteItemDefinition[] {
-    // the join card follows the default items (the Canvas menu is where it is placed).
+    // the join card and, on the main Canvas, the subflow card follow the default items.
     return [
       ...DEFAULT_PALETTE_ITEMS.map((item) => paletteItemDefinition(item, t(`gui.designer.palette.items.${item.labelKey}`))),
       paletteItemDefinition(JOIN_PALETTE_ITEM, t(JOIN_CARD_LABEL_KEY)),
+      ...(center.activeSubflow?.value ? [] : [paletteItemDefinition(SUBFLOW_PALETTE_ITEM, t(SUBFLOW_CARD_LABEL_KEY))]),
     ]
   }
 
@@ -470,6 +473,8 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       const node = entry.nodeId ? graph.nodes.find((candidate) => candidate.id === entry.nodeId) : undefined
       if (!node) return null
       target = canvasNodeTarget(entry.flowId, node.id, view.selectedNodeIds)
+      // A subflow, its start and its end take none of a work card's commands.
+      if (target.kind === 'node' && center.isSubflowCard(entry.flowId, node.id)) return null
       const discardedDelete = center.cardDiscarded(entry.flowId, node.id)
         ? center.cardMenu(entry.flowId, node.id).find((item: FlowCardMenuItem) => item.key === 'delete') : undefined
       // A card of a multi-selection takes no single card command, its run menu included (§3.6); its menu is the

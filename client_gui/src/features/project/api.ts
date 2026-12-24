@@ -26,9 +26,11 @@ import {
 import { normalizeApiError } from '@shared/apiErrors'
 import { setProjectCapabilityRows, startCapabilityRead } from '@shared/permissions/capabilities'
 import { serverDetailOf } from '../../core/i18n/serverDetail'
+import { toSubflowProgress } from './flowCanvasApi'
 import { projectCreateConflictOf } from './createConflict'
 import type {
   CreateProjectInput,
+  FlowSubflowSummary,
   GroupTreeNode,
   GroupTreeNodeKind,
   Project,
@@ -182,6 +184,20 @@ interface RawGroupTreeNode {
   label?: string | null
   title?: string | null
   number?: string | null
+  /** a group (Flow) node's subflows. */
+  subflows?: unknown
+}
+
+/** The `subflows` list of a Flow node; a malformed row is skipped. */
+function toSubflowSummaries(raw: unknown): FlowSubflowSummary[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((row) => {
+    const nodeKey = row && typeof row === 'object' && typeof row.node_key === 'string' ? row.node_key : null
+    if (!nodeKey) return []
+    const name = [row.name, row.title].find((value) => typeof value === 'string' && value) ?? ''
+    const ref = typeof row.card_ref?.local === 'string' ? row.card_ref.local : null
+    return [{ nodeKey, name, ref, ...(toSubflowProgress(row) ?? { cards: 0, done: 0, state: 'waiting' }) }]
+  })
 }
 
 interface RawGroupTreeResponse {
@@ -201,6 +217,7 @@ function toGroupTreeNode(raw: RawGroupTreeNode): GroupTreeNode | null {
   const kind = GROUP_TREE_NODE_KINDS.find((k) => k === raw.node_type)
   // A node kind this client does not know is skipped rather than guessed into a level.
   if (!kind || !raw.id) return null
+  const subflows = toSubflowSummaries(raw.subflows)
   return {
     id: raw.id,
     parentId: raw.parent_id ?? null,
@@ -209,6 +226,7 @@ function toGroupTreeNode(raw: RawGroupTreeNode): GroupTreeNode | null {
     ...(typeof raw.flow_total === 'number' ? { flowTotal: raw.flow_total } : {}),
     ...(raw.flow_label ? { flowLabel: raw.flow_label } : {}),
     ...(raw.is_discarded ? { discarded: true } : {}),
+    ...(subflows.length ? { subflows } : {}),
     label: raw.label || raw.id,
     title: raw.title || null,
     number: raw.number ?? null,

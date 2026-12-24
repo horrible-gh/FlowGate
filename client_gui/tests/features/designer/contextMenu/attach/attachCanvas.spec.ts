@@ -14,7 +14,7 @@ import {
 } from '@testkit/seed/features/designer/contextMenu/menuDom'
 
 describe('Designer context menu: Canvas', () => {
-  it('blank Canvas: the mockup menu with add card (9 built-in cards), paste (no clipboard), select all and alignment; opening changes nothing', async () => {
+  it('blank Canvas: the mockup menu with add card (every built-in card), paste (no clipboard), select all and alignment; opening changes nothing', async () => {
     const { w, center } = await mountHarness()
     const before = invariants(center)
     const event = rightClick(pane(w), 120, 90)
@@ -26,7 +26,7 @@ describe('Designer context menu: Canvas', () => {
     expect(menuEl()!.querySelectorAll('[data-level="0"] [role="separator"]')).toHaveLength(2)
     hover(item('canvas.addCard'))
     await settle(2)
-    expect(itemTexts(1)).toEqual(['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인', '실행', '합류'].map((label) => `＋ ${label}`))
+    expect(itemTexts(1)).toEqual(['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인', '실행', '합류', '서브플로우'].map((label) => `＋ ${label}`))
     expect(invariants(center)).toBe(before)
   })
 

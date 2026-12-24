@@ -1,7 +1,7 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
-import { PALETTE_DRAG_MIME, paletteNodeSpec, type CustomPaletteItem, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
+import { PALETTE_DRAG_MIME, paletteNodeSpec, placedPaletteDefinition, type CustomPaletteItem, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { apiFake } from '@testkit/network/apiFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { dragTransfer } from '@testkit/seed/features/palette/dragTransfer'
@@ -51,7 +51,7 @@ describe('PalettePanel', () => {
     expect(sectionLabels(w)).toEqual([
       ['design', ['기본 설계', '프로토콜', '로직', 'DB설계']],
       ['workflow', ['조사', '작업', '테스트']],
-      ['control', ['확인', '실행', '합류']],
+      ['control', ['확인', '실행', '합류', '서브플로우']],
     ])
     expect(w.findAll('[data-test="designer-palette-section-title"]').map((t) => t.text())).toEqual([
       '📐 설계',
@@ -122,6 +122,25 @@ describe('PalettePanel', () => {
     expect(paletteNodeSpec(definition)).toEqual({ nodeType: 'join', docType: null, paletteItemId: 'join', label: '합류', kind: 'join' })
   })
 
+  it('offers the subflow card next to the join card, off on the inner Canvas of a subflow', async () => {
+    const w = await mountPalette()
+    const card = () => w.get('[data-item-id="subflow"]')
+    expect(card().attributes('data-node-kind')).toBe('subflow')
+    expect(card().attributes('style')).toContain('--palette-accent: #b5d143')
+    await card().trigger('click')
+    const [definition] = w.emitted('select')![0] as [PaletteItemDefinition]
+    expect(paletteNodeSpec(placedPaletteDefinition(definition, (key) => key))).toEqual({
+      nodeType: 'subflow', docType: null, paletteItemId: 'subflow', label: 'gui.designer.center.subflow.new_title', kind: 'subflow',
+    })
+
+    await w.setProps({ insideSubflow: true })
+    expect(card().attributes('disabled')).toBeDefined()
+    expect(card().attributes('draggable')).toBe('false')
+    await card().trigger('click')
+    expect(w.emitted('select')).toHaveLength(1)
+    expect(w.get('[data-item-id="join"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('adds a user-defined item to the chosen category through the dialog', async () => {
     const w = await mountPalette()
     await openAdd(w)
@@ -143,7 +162,7 @@ describe('PalettePanel', () => {
     await click('[data-test="designer-palette-add-submit"]')
 
     expect(q('[data-test="designer-palette-add-form"]')).toBeNull()
-    expect(sectionLabels(w)[2]).toEqual(['control', ['확인', '실행', '합류', 'API 설계']])
+    expect(sectionLabels(w)[2]).toEqual(['control', ['확인', '실행', '합류', '서브플로우', 'API 설계']])
     const card = w.get('[data-item-id="custom.1"]')
     expect(card.attributes('data-custom')).toBe('true')
     expect(card.attributes('style')).toContain('--palette-accent: #ec4899')

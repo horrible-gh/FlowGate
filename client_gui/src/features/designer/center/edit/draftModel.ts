@@ -162,6 +162,7 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       ...(before?.slot !== undefined ? { slot: before.slot } : {}),
       ...(before?.nodeRun !== undefined ? { nodeRun: before.nodeRun } : {}),
       ...(before?.commands !== undefined ? { commands: before.commands } : {}),
+      ...(before?.subflow !== undefined ? { subflow: before.subflow } : {}),
     }
   })
   // Draft edges are exactly the editable ones; reference edges to a removed node are skipped

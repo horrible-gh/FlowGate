@@ -66,7 +66,7 @@
       :data-grid-origin="`${grid.x} ${grid.y}`"
     />
     <VueFlow
-      :id="`designer-canvas:${flowId}`"
+      :id="`designer-canvas:${canvasKey ?? flowId}`"
       class="flow-canvas-flow"
       :nodes="nodes"
       :edges="edges"
@@ -98,6 +98,7 @@
       @nodes-initialized="onNodesInitialized"
       @nodes-change="onNodesChange"
       @node-click="onNodeClick"
+      @node-double-click="onNodeDoubleClick"
       @pane-click="onPaneClick"
       @viewport-change="onViewportChange"
       @viewport-change-end="onViewportChangeEnd"
@@ -117,6 +118,7 @@
           :id="nodeProps.id"
           :data="nodeProps.data"
           @conflict="emit('node-conflict', $event)"
+          @open-subflow="emit('open-subflow', $event)"
           @approve="emit('node-approve', $event)"
           @cancel="(nodeId, attemptId) => emit('node-cancel', nodeId, attemptId)"
           @open-document="emit('open-document', $event)"
@@ -242,6 +244,7 @@ import {
 import type { CanvasViewRequest } from '../designerCenterSession'
 import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftIssue } from '../graph/flowGraphSource'
+import { subflowRole } from '../graph/subflow'
 import FlowEdgePath from './FlowEdgePath.vue'
 import { routeEdges } from './edgeRouting'
 import { focusedLine, lineFocus } from './lineBands'
@@ -256,6 +259,8 @@ const props = withDefaults(
   defineProps<{
     flowId: string
     flowName: string
+    /** which Canvas of the Flow this is (graph/subflow.ts canvasId); absent = the main one. */
+    canvasKey?: string
     graph: FlowGraph
     viewport: CanvasViewport | null
     selectedNodeId: string | null
@@ -320,6 +325,8 @@ const emit = defineEmits<{
   'node-cancel': [nodeId: string, attemptId: string]
   /** a card's merge conflict (its result's merge conflict) was pressed. */
   'node-conflict': [nodeId: string]
+  /** a subflow card was double-clicked or its 「열기」 pressed. */
+  'open-subflow': [nodeId: string]
   /** an item of a card's context menu was chosen. */
   'node-menu': [nodeId: string, key: FlowCardMenuKey]
 }>()
@@ -513,6 +520,11 @@ function onNodeClick({ node }: NodeMouseEvent) {
   // [선택] mode: the click toggled the Node in Vue Flow's selection (onNodesChange sent it up).
   if (props.selectMode) return
   emit('select-node', node.id)
+}
+
+function onNodeDoubleClick({ node }: NodeMouseEvent) {
+  const card = props.graph.nodes.find((candidate) => candidate.id === graphIdOf(node.id))
+  if (card && subflowRole(card) === 'card') emit('open-subflow', card.id)
 }
 
 // the Selection as last sent up — Vue Flow may report several changes before

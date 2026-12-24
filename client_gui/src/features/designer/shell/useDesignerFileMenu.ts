@@ -136,6 +136,8 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
 
   function onActivateFlow(payload: ProjectExplorerFlowEvent) {
     openFlow(payload, false)
+    // a subflow row, or the Flow row from inside one of its subflows: that Canvas.
+    if (payload.subflowKey !== undefined) center.openCanvas(payload.flowId, payload.subflowKey, undefined, payload.subflowName)
   }
 
   // Opening a Group: it is selected in the Project Explorer and its Flow list unfolded.

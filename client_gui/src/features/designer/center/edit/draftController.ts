@@ -26,6 +26,7 @@
 // (CH contract C): card moves (`recordMove`) share the Flow's undo / redo with
 // the structure edits; a stepped move goes back through the host's `placeNodes` (Graph + layout save). A
 // Flow whose Graph is no editable draft keeps a moves-only history (an editor without save).
+import { SUBFLOW_NODE_TYPE, canvasId, loadCanvasGraph } from '../graph/subflow'
 import { pendingKey } from './pendingDraft'
 import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftCheck, FlowDraftSaveResult, FlowGraphSource } from '../graph/flowGraphSource'
@@ -68,8 +69,15 @@ export interface DraftHost {
   queuePosition(flowId: string, nodeId: string, x: number, y: number): void
   /** puts cards where an undone / redone move has them; whether any card went. */
   placeNodes(flowId: string, placements: readonly NodePlacement[]): boolean
-  /** Stores positions of new nodes whose editor was stopped (the tab / project may be gone). */
-  keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>): void
+  /** The subflow whose inside the Flow shows now (null / absent: the main Canvas). */
+  subflowOf?(flowId: string): string | null
+  /**
+   * Stores positions of new nodes whose editor was stopped (the tab / project may be gone, another Canvas of the Flow
+   * may be shown). `subflow`: the Canvas they are of (null: the main one).
+   */
+  keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>, subflow: string | null): void
+  /** A stopped editor's save answered keys (the Flow may show another Canvas by now, or be closed). */
+  stoppedKeys?(projectId: string, flowId: string, keyMap: Readonly<Record<string, string>>): void
   /** Reads the Flow again once its saves settled (layout and draft). */
   reread(flowId: string): void
   /** a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
@@ -173,29 +181,33 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     if (graph) host.setGraph(flowId, withCardDocuments(graph, lines))
   }
 
-  function keepStoppedPositions(pid: string, flowId: string, editor: DraftEditor, keyMap: Readonly<Record<string, string>>) {
+  function keepStoppedPositions(pid: string, flowId: string, editor: DraftEditor, keyMap: Readonly<Record<string, string>>, subflow: string | null) {
+    host.stoppedKeys?.(pid, flowId, keyMap)
     const positions = stopped.get(editor)?.positions
     const kept = Object.entries(keyMap).flatMap(([tmp, nodeId]) => (positions?.has(tmp) ? [{ nodeId, ...positions.get(tmp)! }] : []))
-    if (kept.length) host.keepPositions?.(pid, flowId, kept)
+    if (kept.length) host.keepPositions?.(pid, flowId, kept, subflow)
   }
 
   function openEditor(flowId: string, pid: string, model: DraftModel, version: number): DraftEditor {
-    const storageKey = pendingKey(pid, flowId, 'draft')
+    // The Canvas this editor edits, whatever the Flow shows when a save goes out or is answered.
+    const subflow = host.subflowOf?.(flowId) ?? null
+    const draftKey = () => pendingKey(pid, canvasId(flowId, subflow), 'draft')
+    const storageKey = draftKey()
     const editor: DraftEditor = createDraftEditor(model, version, {
       storageKey,
       recover: async () => {
-        const graph = await host.source.loadGraph(pid, flowId)
+        const graph = await loadCanvasGraph(host.source, pid, flowId, undefined, subflow)
         const editable = editableRevision(graph) ?? graph
         if (!editable.draft?.editable) throw new Error('Draft is not editable')
         return { model: draftFromGraph(editable), version: editable.draft.version }
       },
       onRecovered: () => show(flowId, editor),
-      save: (v, content) => host.canWrite?.(flowId) === false || storageKey !== pendingKey(pid, flowId, 'draft')
+      save: (v, content) => host.canWrite?.(flowId) === false || storageKey !== draftKey()
         ? Promise.reject(Object.assign(new Error('Flow is read only'), { code: 'flow_archived' }))
-        : host.source.saveDraft!(pid, flowId, v, content),
+        : subflow ? host.source.saveDraft!(pid, flowId, v, content, subflow) : host.source.saveDraft!(pid, flowId, v, content),
       onKeys: (keyMap) => {
         if (editors.get(flowId) === editor) onKeys(flowId, keyMap)
-        else keepStoppedPositions(pid, flowId, editor, keyMap)
+        else keepStoppedPositions(pid, flowId, editor, keyMap, subflow)
       },
       onSaved: (result) => {
         carried.delete(flowId)
@@ -341,7 +353,10 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   function drop(flowId: string, transfer: Pick<DataTransfer, 'getData'>, x: number, y: number): boolean {
     const spec = editors.has(flowId) && host.readDrop ? host.readDrop(transfer) : null
-    return !!spec && addNode(flowId, spec, x, y)
+    if (spec?.nodeType !== SUBFLOW_NODE_TYPE) return !!spec && addNode(flowId, spec, x, y)
+    // A subflow goes on the main Canvas only (one level). Its save makes the inside, which only its own removal takes
+    // away, so placing it is not offered to undo.
+    return !host.subflowOf?.(flowId) && addNode(flowId, spec, x, y, false)
   }
 
   function check(flowId: string, source: string, target: string): ConnectionCheck {

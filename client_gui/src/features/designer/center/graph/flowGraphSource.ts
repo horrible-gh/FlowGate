@@ -232,18 +232,26 @@ export interface FlowGraphSource {
    * Reads the Graph of one Flow. Rejects with an Error whose `message` is safe to show to the
    * user when the Graph cannot be read. `view` ('draft' | 'revision' | 'latest') picks the definition a
    * Graph Flow shows; omitted, the source's default. With the card Holds (`holds`) when the
-   * source keeps Holds.
+   * source keeps Holds. `subflow`: the inside of that subflow card; omitted, the main Canvas.
    */
-  loadGraph(projectId: string, flowId: string, view?: string): Promise<FlowGraph>
-  /** Stores a layout change. Absent = the source keeps no layout (moves stay on screen only). */
-  saveLayout?(projectId: string, flowId: string, change: FlowLayoutChange): Promise<FlowLayoutSaveResult>
+  loadGraph(projectId: string, flowId: string, view?: string, subflow?: string): Promise<FlowGraph>
+  /**
+   * Stores a layout change. Absent = the source keeps no layout (moves stay on screen only). `subflow`: the change is
+   * of the inside of that subflow card; omitted, of the main Canvas.
+   */
+  saveLayout?(projectId: string, flowId: string, change: FlowLayoutChange, subflow?: string): Promise<FlowLayoutSaveResult>
   /**
    * Starts reporting the project's Graph changes made elsewhere; returns the stop. Changes this
    * screen made itself are not reported. Absent = the source reports nothing.
    */
   watchChanges?(projectId: string, handlers: FlowGraphChangeHandlers): () => void
-  /** S3: replaces the Flow's draft (`version` = the one replaced, 0 = none). */
-  saveDraft?(projectId: string, flowId: string, version: number, content: FlowDraftContent): Promise<FlowDraftSaveResult>
+  /**
+   * S3: replaces the Flow's draft (`version` = the one replaced, 0 = none). `content` is one Canvas: the inside of
+   * `subflow`, or the main Canvas when omitted; the cards of the Flow's other Canvases stay.
+   */
+  saveDraft?(projectId: string, flowId: string, version: number, content: FlowDraftContent, subflow?: string): Promise<FlowDraftSaveResult>
+  /** Which Canvas of the Flow holds the card, or null when the Flow has no such card. Absent = one Canvas only. */
+  findCard?(projectId: string, flowId: string, nodeKey: string): Promise<{ readonly subflowKey: string | null } | null>
   /** Checks the saved draft without changing anything. */
   validateDraft?(projectId: string, flowId: string, version: number): Promise<FlowDraftCheck>
   /** S4: confirms the saved draft as the next revision; resolves its number. */
@@ -274,7 +282,7 @@ export interface FlowGraphSource {
    * the Graph as loadGraph reads it but with nothing left out (no collapse) — the
    * input of auto-layout when the shown Graph left Nodes out. Absent = loadGraph leaves nothing out.
    */
-  loadLayoutGraph?(projectId: string, flowId: string, view?: string): Promise<FlowGraph>
+  loadLayoutGraph?(projectId: string, flowId: string, view?: string, subflow?: string): Promise<FlowGraph>
   /** one document's supersede link (a v0.1 sequence root's chain). Absent = none read. */
   readDocumentLink?(projectId: string, docId: string): Promise<FlowDocumentLink>
   /**

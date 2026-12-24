@@ -36,7 +36,7 @@
 //
 // a Graph node's card title state (`titleState`), the base of the card's inline title edit.
 
-import type { FlowCardRef, RoleRunFields } from '@/features/project'
+import type { FlowCanvasSubflow, FlowCardRef, FlowSubflowProgress, RoleRunFields } from '@/features/project'
 
 export interface FlowGraphNode {
   /** Unique within the Graph — the server node identity for a server Graph. */
@@ -89,6 +89,8 @@ export interface FlowGraphNode {
    * line; absent when not read (a sample source, an older server, a card placed since the last read).
    */
   readonly line?: FlowGraphNodeLine | null
+  /** a subflow card's progress as the server computed it; absent on every other node. */
+  readonly subflow?: Readonly<FlowSubflowProgress>
 }
 
 /** a card's line (the Canvas read's `line`). */
@@ -355,6 +357,8 @@ export interface FlowGraph {
    * (a sample source, an older server) — the Canvas then draws no line bands.
    */
   readonly lines?: FlowGraphLines | null
+  /** Meaning: the subflow this Graph is the inside of. Absent: the main Canvas. */
+  readonly subflow?: Readonly<FlowCanvasSubflow>
 }
 
 /**

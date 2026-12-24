@@ -56,7 +56,7 @@ import type {
 
 /** The project store loaders this source needs (`useProjectStore()` satisfies it). */
 export interface FlowCanvasLoaders {
-  loadFlowCanvas(flowId: string, view?: string, collapse?: readonly string[]): Promise<FlowCanvas>
+  loadFlowCanvas(flowId: string, view?: string, collapse?: readonly string[], subflow?: string | null): Promise<FlowCanvas>
   saveFlowCanvasLayout(flowId: string, input: FlowCanvasLayoutInput): Promise<FlowCanvasLayoutResult>
   /** Other tabs' / devices' Canvas changes (P0008 §8); absent = no change reports. */
   subscribeFlowCanvasChanges?(projectId: string, handlers: FlowCanvasChangeHandlers): () => void
@@ -200,6 +200,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       // the card's line, as the server computed it.
       ...(node.line !== undefined ? { line: node.line } : {}),
       ...(node.commands !== undefined ? { commands: node.commands } : {}),
+      ...(node.subflow ? { subflow: node.subflow } : {}),
     })),
     edges: canvas.edges.map((edge) => ({
       id: edge.edgeId,
@@ -224,6 +225,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
     // and the band's facts it sent (toRun keeps only those).
     ...(canvas.run !== undefined ? { run: canvas.run ? toGraphRun(canvas.run) : null } : {}),
     ...(canvas.lines !== undefined ? { lines: canvas.lines } : {}),
+    ...(canvas.subflow ? { subflow: canvas.subflow } : {}),
   }
 }
 
@@ -232,8 +234,9 @@ function toGraphRun(run: NonNullable<FlowCanvas['run']>): FlowGraphRun {
   return { runId, status, revisionNo, ...(lastEventSeq !== undefined ? { lastEventSeq } : {}), ...band }
 }
 
-export function toLayoutInput(change: FlowLayoutChange): FlowCanvasLayoutInput {
+export function toLayoutInput(change: FlowLayoutChange, subflow?: string): FlowCanvasLayoutInput {
   return {
+    subflowKey: subflow ?? null,
     positions: change.positions.map((p) => ({ nodeKey: p.nodeId, x: p.x, y: p.y })),
     viewport: change.viewport
       ? {
@@ -244,8 +247,9 @@ export function toLayoutInput(change: FlowLayoutChange): FlowCanvasLayoutInput {
   }
 }
 
-export function toDraftInput(version: number, content: FlowDraftContent): FlowGraphDraftInput {
+export function toDraftInput(version: number, content: FlowDraftContent, subflow?: string): FlowGraphDraftInput {
   return {
+    subflowKey: subflow ?? null,
     draftVersion: version,
     nodes: content.nodes.map((n) => ({
       nodeKey: n.isNew ? null : n.key,
@@ -303,10 +307,13 @@ export function createServerFlowGraphSource(
   // command card run that ends within milliseconds of its start sends its end signal while the read its start signal
   // began is still out (0105). Such a read waits for the earlier one and then reads again.
   const canvasReads = new Map<string, Promise<unknown>>()
-  const readCanvas = (flowId: string, view: string) => {
-    const key = `${flowId}\n${view}`
+  const readCanvas = (flowId: string, view: string, subflow?: string) => {
+    const key = `${flowId}\n${view}\n${subflow ?? ''}`
     const earlier = canvasReads.get(key)
-    const start = () => Promise.all([loaders.loadFlowCanvas(flowId, view, CANVAS_COLLAPSE), readHolds(flowId)])
+    const load = () => (subflow
+      ? loaders.loadFlowCanvas(flowId, view, CANVAS_COLLAPSE, subflow)
+      : loaders.loadFlowCanvas(flowId, view, CANVAS_COLLAPSE))
+    const start = () => Promise.all([load(), readHolds(flowId)])
     const read = earlier ? earlier.then(start, start) : start()
     canvasReads.set(key, read)
     const done = () => {
@@ -318,21 +325,21 @@ export function createServerFlowGraphSource(
   return {
     isSample: false,
     // The Flow id is the global v0.1 group id; the project id is not part of the address.
-    loadGraph: async (_projectId: string, flowId: string, view?: string) => {
-      const [canvas, marks] = await readCanvas(flowId, view ?? 'latest')
+    loadGraph: async (_projectId: string, flowId: string, view?: string, subflow?: string) => {
+      const [canvas, marks] = await readCanvas(flowId, view ?? 'latest', subflow)
       const graph = toFlowGraph(canvas)
       return marks ? { ...graph, holds: marks.holds, discards: marks.discards } : graph
     },
-    saveLayout: async (_projectId: string, flowId: string, change: FlowLayoutChange): Promise<FlowLayoutSaveResult> => {
-      const result = await loaders.saveFlowCanvasLayout(flowId, toLayoutInput(change))
+    saveLayout: async (_projectId: string, flowId: string, change: FlowLayoutChange, subflow?: string): Promise<FlowLayoutSaveResult> => {
+      const result = await loaders.saveFlowCanvasLayout(flowId, toLayoutInput(change, subflow))
       return { ignoredNodeIds: result.ignored.map((item) => item.nodeKey) }
     },
     watchChanges: loaders.subscribeFlowCanvasChanges
       ? (projectId, handlers) => loaders.subscribeFlowCanvasChanges!(projectId, handlers)
       : undefined,
     saveDraft: graphLoaders
-      ? async (_projectId, flowId, version, content) => {
-          const result = await loaders.saveFlowGraphDraft!(flowId, toDraftInput(version, content))
+      ? async (_projectId, flowId, version, content, subflow) => {
+          const result = await loaders.saveFlowGraphDraft!(flowId, toDraftInput(version, content, subflow))
           return {
             version: result.draftVersion,
             keyMap: result.keyMap,
@@ -353,6 +360,14 @@ export function createServerFlowGraphSource(
           } catch (error) {
             throw asDraftError(error)
           }
+        }
+      : undefined,
+    // The Graph definition read names the subflow every card is inside of, whichever Canvas is shown.
+    findCard: loaders.loadFlowGraph
+      ? async (_projectId, flowId, nodeKey) => {
+          const { draft, latestRevision } = await loaders.loadFlowGraph!(flowId)
+          const card = [...(draft?.nodes ?? []), ...(latestRevision?.nodes ?? [])].find((node) => node.nodeKey === nodeKey)
+          return card ? { subflowKey: card.subflowKey ?? null } : null
         }
       : undefined,
     loadRevision: loaders.loadFlowGraph
@@ -387,8 +402,10 @@ export function createServerFlowGraphSource(
     stopRun: runLoaders ? async (_projectId, runId) => toRunInfo(await loaders.stopFlowRun!(runId)) : undefined,
     resumeRun: runLoaders ? async (_projectId, runId) => toRunInfo(await loaders.resumeFlowRun!(runId)) : undefined,
     pauseRun: runLoaders && loaders.pauseFlowRun ? async (_projectId, runId) => toRunInfo(await loaders.pauseFlowRun!(runId)) : undefined,
-    loadLayoutGraph: async (_projectId: string, flowId: string, view?: string) =>
-      toFlowGraph(await loaders.loadFlowCanvas(flowId, view ?? 'latest')),
+    loadLayoutGraph: async (_projectId: string, flowId: string, view?: string, subflow?: string) =>
+      toFlowGraph(await (subflow
+        ? loaders.loadFlowCanvas(flowId, view ?? 'latest', undefined, subflow)
+        : loaders.loadFlowCanvas(flowId, view ?? 'latest'))),
     readDocumentLink: readDocument ? (_projectId, docId) => readDocument(docId) : undefined,
     writeCardHold: cardHold ? (_projectId, flowId, nodeKey, on) => cardHold.write(flowId, nodeKey, on) : undefined,
     discardCard: cardDiscard ? (_projectId, flowId, nodeKey, on, reason) => cardDiscard.write(flowId, nodeKey, on, reason) : undefined,

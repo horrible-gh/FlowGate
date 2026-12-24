@@ -21,6 +21,7 @@ import type { NodeMove, NodePlacement } from './edit/editHistory'
 import { pendingKey, writePending } from './edit/pendingDraft'
 import type { FlowGraph } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
+import { canvasId } from './graph/subflow'
 import type { LayoutSaveQueue } from './layoutSaveQueue'
 import type { CanvasNodeSize, DesignerCenterState, LayoutNotice } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
@@ -37,6 +38,8 @@ export interface CenterLayoutDeps {
   isDisposed(): boolean
   /** The Graph definition the Flow shows ('draft' | 'revision'), if chosen. */
   graphView(flowId: string): string | undefined
+  /** The subflow whose inside the Flow shows (null: the main Canvas). */
+  subflowOf(flowId: string): string | null
   /** The mark of the read that last put the Flow's Graph (or its loading / error) on screen. */
   shownRead(flowId: string): number | undefined
 }
@@ -80,7 +83,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
     if (moves.length === 0) return moves
     state.graphs[flowId] = { status: 'ready', graph: markRaw({ ...load.graph, nodes }) }
     const projectId = flowTabProject(state, flowId)
-    if (projectId) writePending(pendingKey(projectId, flowId, 'canvas'), { ...load.graph, nodes })
+    if (projectId) writePending(pendingKey(projectId, canvasId(flowId, deps.subflowOf(flowId)), 'canvas'), { ...load.graph, nodes })
     moveCounts.set(flowId, (moveCounts.get(flowId) ?? 0) + 1)
     for (const { nodeId, to } of moves) {
       // A node created here is stored with its position once its draft save answers its key.
@@ -133,6 +136,7 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
     const sizes = nodeSizes.value[flowId] ?? {}
     if (!needsLayoutBasis(graph) || !source.loadLayoutGraph) return layOut(flowId, direction, sizes)
     const view = deps.graphView(flowId)
+    const subflow = deps.subflowOf(flowId)
     const shownAt = deps.shownRead(flowId)
     const readDocument = source.readDocumentLink
       ? (docId: string) => source.readDocumentLink!(projectId, docId)
@@ -141,7 +145,10 @@ export function createCenterLayout(deps: CenterLayoutDeps) {
     // and no read put another Graph (or its loading) on screen meanwhile.
     const current = () =>
       !deps.isDisposed() && layoutRuns.get(flowId) === run && deps.shownRead(flowId) === shownAt && isOpen(projectId, flowId)
-    return loadLayoutBasis(() => source.loadLayoutGraph!(projectId, flowId, view), readDocument).then(
+    const loadWhole = () => (subflow
+      ? source.loadLayoutGraph!(projectId, flowId, view, subflow)
+      : source.loadLayoutGraph!(projectId, flowId, view))
+    return loadLayoutBasis(loadWhole, readDocument).then(
       (basis) => current() && layOut(flowId, direction, sizes, basis),
       () => false,
     )

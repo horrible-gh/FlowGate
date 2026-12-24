@@ -40,6 +40,7 @@
           :item="item"
           :label="labelOf(item)"
           :selected="(selectedItemId === undefined ? selectedId : selectedItemId) === item.id"
+          :disabled="isDisabled(item)"
           @select="onSelect(item)"
           @dragstart="onDragStart(item, $event)"
           @contextmenu="onContext(item, $event)"
@@ -61,6 +62,8 @@ import {
   JOIN_CARD_LABEL_KEY,
   JOIN_PALETTE_ITEM,
   PALETTE_CATEGORY_GLYPHS,
+  SUBFLOW_CARD_LABEL_KEY,
+  SUBFLOW_PALETTE_ITEM,
   groupPaletteItems,
   paletteItemDefinition,
   writePaletteDragData,
@@ -80,8 +83,10 @@ const props = withDefaults(
      * added in this session itself; bound, the parent owns — and may persist — the list.
      */
     customItems?: readonly CustomPaletteItem[]
+    /** The inside of a subflow is shown: it takes no subflow card (one level only). */
+    insideSubflow?: boolean
   }>(),
-  { items: () => DEFAULT_PALETTE_ITEMS, customItems: undefined },
+  { items: () => DEFAULT_PALETTE_ITEMS, customItems: undefined, insideSubflow: false },
 )
 
 const emit = defineEmits<{
@@ -98,12 +103,13 @@ const { t } = useI18n()
 
 const localCustomItems = ref<CustomPaletteItem[]>([])
 const customList = computed<readonly CustomPaletteItem[]>(() => props.customItems ?? localCustomItems.value)
-// the join card (Join) sits in the Control section after the default items, so it can be dragged or clicked like
-// any other card. It is not one of DEFAULT_PALETTE_ITEMS (their list and names are checked against the server).
-const joinItems = computed<BuiltinPaletteItem[]>(() =>
-  props.items.some((item) => item.id === JOIN_PALETTE_ITEM.id) ? [] : [JOIN_PALETTE_ITEM],
+// the join card (Join) and the subflow card sit in the Control section after the default items, so they can be dragged
+// or clicked like any other card. They are not DEFAULT_PALETTE_ITEMS (their list and names are checked against the server).
+const controlItems = computed<BuiltinPaletteItem[]>(() =>
+  [JOIN_PALETTE_ITEM, SUBFLOW_PALETTE_ITEM].filter((own) => !props.items.some((item) => item.id === own.id)),
 )
-const allItems = computed<PaletteItem[]>(() => [...props.items, ...joinItems.value, ...customList.value])
+const allItems = computed<PaletteItem[]>(() => [...props.items, ...controlItems.value, ...customList.value])
+const isDisabled = (item: PaletteItem) => props.insideSubflow && item.id === SUBFLOW_PALETTE_ITEM.id
 const sections = computed(() => groupPaletteItems(allItems.value))
 
 const selectedId = ref<string | null>(null)
@@ -112,6 +118,7 @@ const addOpen = ref(false)
 function labelOf(item: PaletteItem): string {
   if (item.custom) return item.label
   if (item.id === JOIN_PALETTE_ITEM.id) return t(JOIN_CARD_LABEL_KEY)
+  if (item.id === SUBFLOW_PALETTE_ITEM.id) return t(SUBFLOW_CARD_LABEL_KEY)
   return t(`gui.designer.palette.items.${item.labelKey}`)
 }
 
@@ -138,7 +145,7 @@ const contextMenu = inject<PaletteContextMenu | null>(Symbol.for('flowgate.desig
 
 /** A right click on a card: the menu only — nothing is selected until its Add card is chosen. */
 function onContext(item: PaletteItem, event: MouseEvent) {
-  if (!contextMenu) return
+  if (!contextMenu || isDisabled(item)) return
   contextMenu.palette(event, {
     definition: definitionOf(item),
     alive: () => allItems.value.some((shown) => shown.id === item.id),

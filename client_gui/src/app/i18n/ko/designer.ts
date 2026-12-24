@@ -173,7 +173,23 @@ export default {
       exec: '실행',
       design: '설계',
       memo: '메모',
+      subflow: '서브플로우',
+      subflow_start: '시작',
+      subflow_end: '종료',
       unknown: '노드',
+    },
+    // a subflow card, its inner Canvas and its row in the project tree.
+    subflow: {
+      new_title: '새 서브플로우',
+      main: '메인',
+      open: '열기',
+      states: {
+        running: '진행 중',
+        merging: '합류 중',
+        conflict: '충돌',
+        intervention: '개입 필요',
+        done: '완료',
+      },
     },
     node_states: {
       draft: '작성 중',
