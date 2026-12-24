@@ -15,8 +15,8 @@ server, and it is tried again when the tools are read and before the next instal
 step compares with the tools that are there, so a repeat also finishes what a server exit cut off.
 Without an ``installed.json`` nothing is changed.
 
-``tools_login`` signs Claude and Codex in. This module gives it the executable and the environment of
-an AI run, and ends a login before its tool is replaced or removed.
+``tools_login`` signs Claude, Codex and Gemini in. This module gives it the executable and the environment
+of an AI run, and ends a login before its tool is replaced or removed.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ import time
 import uuid
 from pathlib import Path
 
+import startup_env
 import tools_install
 import tools_login
 from flowgate.account.settings.ai import service as ai_settings
@@ -38,7 +39,7 @@ from flowgate.workspace.tools import providers
 
 STEPS = ("process_path", "system_paths", "ai_providers")
 AI_TOOLS = ("claude", "codex", "gemini")
-LOGIN_TOOLS = ("claude", "codex")
+LOGIN_TOOLS = ("claude", "codex", "gemini")
 PROVIDER_FIELDS = ("id", "name", "kind", "exec_type", "cli_command")
 PROVIDER_MARK = "provider_registered"
 OWN_PATH = "sp-tools-"
@@ -157,9 +158,13 @@ def register_installed() -> None:
 
 def prepare_logins() -> None:
     """Finish the save a killed server was in, delete what its logins left, and create the folders the AI
-    tools keep their login in where the environment names some."""
+    tools keep their login in where the environment names some. In a container Gemini's folder is kept in
+    the data folder, as the environment does it for the other two."""
     tools_login.clear_leftovers(_login_folder())
-    tools_login.make_config_folders(process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI))
+    env = process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)
+    tools_login.make_config_folders(env)
+    if startup_env.in_container():
+        tools_login.keep_gemini_folder(env, tools_install.default_data_dir().absolute() / "ai-login" / "gemini")
 
 
 # ── the settings screen ──────────────────────────────────────────────────────
@@ -251,8 +256,11 @@ def _end_logins_of(tools: list[str]) -> None:
 
 
 def _login_env(tool: str) -> dict[str, str]:
-    """The environment of an AI run, with the Node the installer uses for this tool first in PATH."""
+    """The environment of an AI run, with the Node the installer uses for this tool first in PATH. Gemini
+    needs no Node."""
     env = process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)
+    if tool not in tools_install.NODE_MINIMUM:
+        return env
     runtime = tools_install._node_runtime(_installed_file().parent, tools_install.NODE_MINIMUM[tool])
     if runtime:
         key = "PATH" if "PATH" in env else next((name for name in env if name.upper() == "PATH"), "PATH")
