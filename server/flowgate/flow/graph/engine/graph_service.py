@@ -236,20 +236,25 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
     flow_id = group["group_id"]
     require_writable(flow_id)
     registered = registered_doc_types(group.get("project_id"))
-    def save_and_initialize() -> dict:
-        saved = write_draft(group, user_id, req, client_id, registered, locale, join_rule=join_rule)
-        issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
-        if issued:
-            from flowgate.flow.graph.ports import card_settings_ports
-            current = definition_store.draft(flow_id)
-            card_settings_ports.cards_created(group, user_id,
-                                             [node for node in current["nodes"] if node["node_key"] in issued
-                                              and node["node_type"] not in SUBFLOW_NODE_TYPES])
-        if after_save is not None:
-            after_save(saved)
-        return saved
+    return with_flow_guard(flow_id, lambda: save_in_guard(group, user_id, req, client_id, registered, locale,
+                                                          after_save, join_rule=join_rule))
 
-    return with_flow_guard(flow_id, save_and_initialize)
+
+def save_in_guard(group: dict, user_id: Optional[str], req: dr.DraftRequest, client_id: Optional[str],
+                  registered: set[str], locale: Optional[str] = None, after_save=None, *,
+                  join_rule: bool = False) -> dict:
+    """``save_draft`` inside the caller's Flow guard: the draft and the settings of its new cards."""
+    saved = write_draft(group, user_id, req, client_id, registered, locale, join_rule=join_rule)
+    issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
+    if issued:
+        from flowgate.flow.graph.ports import card_settings_ports
+        current = definition_store.draft(group["group_id"])
+        card_settings_ports.cards_created(group, user_id,
+                                         [node for node in current["nodes"] if node["node_key"] in issued
+                                          and node["node_type"] not in SUBFLOW_NODE_TYPES])
+    if after_save is not None:
+        after_save(saved)
+    return saved
 
 
 def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, client_id: Optional[str],
@@ -313,12 +318,15 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         from flowgate.flow.graph.engine import line_service
         from flowgate.flow.graph.ports import graph_execution_hooks
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
-        line_service.require_live_ends(flow_id, nodes, edges, (current, latest), discarded)
+        planned = req.planned
+        replaces = {key_map[new]: old for new, old in planned.replaces.items()} if planned is not None else {}
+        if planned is None:     # the server's own edit of the canvases only leads arrows that were there another way
+            line_service.require_live_ends(flow_id, nodes, edges, (current, latest), discarded)
         run_state_ports.protect_definition(flow_id, nodes, edges, restore_missing=True)
         # card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
         run_state_ports.protect_placement(flow_id, nodes, edges)
         if join_rule:
-            line_service.require_join_rule(flow_id, nodes, edges, (current, latest), discarded)
+            line_service.require_join_rule(flow_id, nodes, edges, (current, latest), discarded, replaces)
         if live_delete:
             issues, _ = check_draft(flow_id, own, {"nodes": nodes, "edges": edges})
             if issues:
@@ -333,7 +341,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise version_conflict(flow_id, req.draft_version, current)
         definition_store.replace_draft_content(flow_id, nodes, edges)
         # The arrows this save connects get their connection order ("the arrow connected first" of a branch).
-        line_service.record_arrows(flow_id, nodes, edges, (current, latest), discarded, user_id)
+        line_service.record_arrows(flow_id, nodes, edges, (current, latest), discarded, user_id, replaces)
         # Card numbers: a new node key (a new or copied card) takes the Flow's next number in the same unit.
         card_numbers.assign(flow_id, [n["node_key"] for n in nodes])
         new_nodes, new_edges = {n["node_key"] for n in nodes}, {e["edge_id"] for e in edges}

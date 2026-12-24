@@ -6,7 +6,8 @@ revision) as they are, and a request that names a card or an arrow of theirs, or
 Every later check of the save then judges the whole definition, as before.
 
 A request that names no canvas is the whole definition. It is refused when it would drop a card inside a subflow
-(``require_every_inner_card``): the caller did not read those cards and does not know that they would go.
+(``require_every_inner_card``): the caller did not read those cards and does not know that they would go. The server's
+own edit of the canvases (``DraftRequest.planned``) read the whole definition: it says where each card goes.
 
 ``complete`` gives a new subflow card its start card, its end card and the arrow between them, and refuses a definition
 that breaks a subflow rule. A request may bring the start and end card of a new subflow itself: they are joined by an
@@ -16,7 +17,7 @@ A definition without a subflow passes all of this unchanged.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Callable, Optional
+from typing import Callable, Mapping, Optional
 
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import draft_request as dr
@@ -38,7 +39,8 @@ def _error(field: str, reason: str) -> dict:
     return {"field": field, "reason": reason}
 
 
-def _stored_node(index: int, n: dict) -> dr.NodeInput:
+def stored_node(index: int, n: dict) -> dr.NodeInput:
+    """A card as it is stored, for a request that keeps it."""
     return dr.NodeInput(
         index=index, node_key=n["node_key"], client_key=None, node_type=n["node_type"], doc_type=n.get("doc_type"),
         palette_item_id=n.get("palette_item_id"), label=n["label"], assignee_kind=n.get("assignee_kind"),
@@ -46,7 +48,7 @@ def _stored_node(index: int, n: dict) -> dr.NodeInput:
         subflow_key=n.get("subflow_key"), stored=True)
 
 
-def _stored_edge(index: int, e: dict) -> dr.EdgeInput:
+def stored_edge(index: int, e: dict) -> dr.EdgeInput:
     return dr.EdgeInput(index=index, edge_id=e["edge_id"], client_key=None, source=e["source"], target=e["target"],
                         condition=e.get("condition"))
 
@@ -65,7 +67,8 @@ def widen(req: dr.DraftRequest, current: Optional[dict], latest: Optional[dict])
     if inside is not None and inside not in frames:
         return replace(req, errors=req.errors + [_error("canvas", "unknown_subflow")])
     errors: list[dict] = []
-    nodes = [_placed(n, stored.get(n.node_key), req.canvas is not None, inside, errors) for n in req.nodes]
+    canvases = req.planned.canvases if req.planned is not None else {}
+    nodes = [_placed(n, stored.get(n.node_key), req.canvas is not None, inside, errors, canvases) for n in req.nodes]
     if req.canvas is None:
         return replace(req, nodes=nodes, errors=req.errors + errors)
 
@@ -88,23 +91,23 @@ def widen(req: dr.DraftRequest, current: Optional[dict], latest: Optional[dict])
             all_nodes += nodes
             all_edges += req.edges
             continue
-        all_nodes += [_stored_node(len(req.nodes) + i, n) for i, n in enumerate(base["nodes"])
+        all_nodes += [stored_node(len(req.nodes) + i, n) for i, n in enumerate(base["nodes"])
                       if n.get("subflow_key") == canvas]
-        all_edges += [_stored_edge(len(req.edges) + i, e) for i, e in enumerate(away_edges)
+        all_edges += [stored_edge(len(req.edges) + i, e) for i, e in enumerate(away_edges)
                       if canvas_of.get(e["source"]) == canvas]
     return replace(req, nodes=all_nodes, edges=all_edges, errors=asked + errors + _over_limit(all_nodes, all_edges))
 
 
 def _placed(n: dr.NodeInput, stored: Optional[dict], named: bool, inside: Optional[str],
-            errors: list[dict]) -> dr.NodeInput:
-    """A card of the request with the subflow it is inside of: a stored card stays where it is, a new one goes to the
-    canvas of the request (``named``), else where it says."""
+            errors: list[dict], canvases: Mapping) -> dr.NodeInput:
+    """A card of the request with the subflow it is inside of: a stored card stays where it is unless the server's own
+    edit moves it (``canvases``), a new one goes to the canvas of the request (``named``), else where it says."""
     f = f"nodes[{n.index}]"
     if stored is None:
         if named and n.subflow_key not in (None, inside):
             errors.append(_error(f"{f}.subflow_key", "not_on_this_canvas"))
         return replace(n, subflow_key=inside if named else n.subflow_key)
-    own = stored.get("subflow_key")
+    own = canvases.get(n.node_key, stored.get("subflow_key"))
     if named and own != inside:
         errors.append(_error(f"{f}.node_key", "not_on_this_canvas"))
     elif n.subflow_key is not None and n.subflow_key != own:
@@ -124,7 +127,7 @@ def _over_limit(nodes: list, edges: list) -> list[dict]:
 def require_every_inner_card(flow_id: str, req: dr.DraftRequest, current: Optional[dict],
                              latest: Optional[dict]) -> None:
     """422 ``subflow_canvas_required``: a request that names no canvas leaves out cards inside a subflow."""
-    if req.canvas is not None:
+    if req.canvas is not None or req.planned is not None:
         return
     kept = {n.node_key for n in req.nodes}
     missing = [key for key in subflow.membership((current or latest or {}).get("nodes") or []) if key not in kept]

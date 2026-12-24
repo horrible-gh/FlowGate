@@ -351,6 +351,26 @@ def _canvas_nodes(flow_id: str) -> list[dict]:
     return nodes
 
 
+def drawn_positions(flow_id: str, *canvases: Optional[str]) -> dict[Optional[str], dict[str, tuple[float, float]]]:
+    """``{canvas: {node_key: (x, y)}}`` of the draft (else the latest revision) as a Canvas read draws it: None the
+    main canvas with its free documents, else the inside of that subflow card. Safe inside a Flow guard."""
+    snap = read_snapshot(flow_id)
+    protected = protected_ids(snap.rows)
+    row_keys = keys_from_record(snap.rows, layout_store.identity_record(flow_id), protected)
+    state = judge(flow_id, snap.sequence).state
+    d = _Definition(flow_id, snap.docs_by_id)
+    mode = "draft" if d.draft is not None else "revision"
+    record = d.draft or d.revision()
+    lines, saved = _drawn_lines(flow_id, record), layout_store.positions(flow_id)
+    out = {}
+    for canvas in canvases:
+        proj = _project(flow_id, state, snap, row_keys, protected, d, mode)
+        subflow_view.narrow(proj, record, canvas)
+        _place(proj, subflow_view.positions_on(saved, proj.nodes, record), lines)
+        out[canvas] = {n["node_key"]: (float(n["position"]["x"]), float(n["position"]["y"])) for n in proj.nodes}
+    return out
+
+
 def title_views(flow_id: str) -> tuple[list[GraphView], dict]:
     """2.5 ``guard_safe_views``: the draft, the latest revision and the revision of the run the Canvas shows
     (with its node runs), and the Flow's documents by id. Reads only (no reconcile, no identity record): safe inside a

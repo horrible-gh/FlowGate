@@ -60,6 +60,13 @@ class EdgeInput:
     condition: Any = None
 
 
+@dataclass(frozen=True)
+class CanvasEdit:
+    """What only the server's own edits do (``engine.subflow_edit``); no request body can ask for it."""
+    canvases: dict      # node key -> the subflow card it is inside of after the save (None: the main canvas)
+    replaces: dict      # client key of a new arrow -> the stored arrow whose place in the connection order it takes
+
+
 @dataclass
 class DraftRequest:
     draft_version: Optional[int] = None
@@ -67,6 +74,7 @@ class DraftRequest:
     edges: list[EdgeInput] = field(default_factory=list)
     errors: list[dict] = field(default_factory=list)
     canvas: Optional[str] = None           # MAIN_CANVAS, a subflow card's node key, or None (the whole definition)
+    planned: Optional[CanvasEdit] = None   # set by the server's own edits only, never read from a body
 
 
 def _err(errors: list[dict], f: str, reason: str) -> None:
