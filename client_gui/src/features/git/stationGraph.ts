@@ -93,6 +93,23 @@ export function reached(byId: ReadonlyMap<string, StationCommit>, tip: string | 
   return seen
 }
 
+/** What a row leaves out so that its time stays in view. */
+export interface RowFit {
+  /** How many labels it draws; the rest are counted. */
+  labels: number
+  author: boolean
+  /** Even without labels and author the title has next to no room: the row closes its gaps. */
+  tight: boolean
+}
+
+/** Labels go first, then the author, then the title. `room` is what the other parts leave, `more` what the count of the left out labels takes. */
+export function fitRow(room: number, author: number, labels: readonly number[], more: (shown: number) => number, titleGives: number): RowFit {
+  for (let shown = labels.length; shown >= 0; shown -= 1) {
+    if (labels.slice(0, shown).reduce((sum, label) => sum + label, 0) + more(shown) + author <= room) return { labels: shown, author: author > 0, tight: false }
+  }
+  return { labels: 0, author: false, tight: room + titleGives < more(0) }
+}
+
 export function buildGraph(history: StationHistory, mode: GraphMode, opened: ReadonlySet<string>): StationGraph {
   const { commits, base } = history
   const byId = new Map(commits.map((commit) => [commit.sha, commit]))
