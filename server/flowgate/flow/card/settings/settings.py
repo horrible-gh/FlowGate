@@ -81,6 +81,8 @@ MERGE_TARGET_FIELD = "merge_target"
 PUSH_FIELD = "push"
 LEGACY_MERGE_TARGET = "legacy_merge_target"
 ORIGIN = fields.MERGE_TARGET_REMOTES[0]
+# The check card settings that make its confirm touch Git (never on a card inside a subflow).
+_GIT_FIELDS = frozenset({"merge_mode", MERGE_TARGET_FIELD, fields.MERGE_TARGET_BRANCH.name, PUSH_FIELD, "keep_branch"})
 # The test card's times a running test run reads (D9: locked while one runs).
 TEST_TIME_FIELDS = frozenset(fields.time_fields(fields.TEST))
 # The detail keys a merge target refusal may carry to the screen: names and counts, never a path, URL or diagnostic.
@@ -144,12 +146,32 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
     if kind == fields.CHECK:
         payload["lock_reason"] = reason
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
+        if _inside_subflow(flow_id, node):
+            payload["git_apply_allowed"] = False                  # its confirm uses none of the Git settings shown
     if applicable_roles(kind):
         payload["ai_roles"] = card_roles.card_role_view(flow_id, node, kind, viewer, project_id, stored)
     if kind == fields.TEST:
         from flowgate.flow.card.settings import brief_stage  # noqa: PLC0415
         payload["brief"] = brief_stage.view(flow_id, node, stored)
     return payload
+
+
+def _inside_subflow(flow_id: str, node: dict) -> bool:
+    """The card is inside a subflow in the definition it is read from: the draft, else the latest revision."""
+    from flowgate.flow.graph.store import definition_store, subflow_store  # noqa: PLC0415
+    if node["in_draft"]:
+        return node["node_key"] in subflow_store.draft_members(flow_id)
+    latest = definition_store.latest_revision_no(flow_id)
+    return latest is not None and subflow_store.subflow_of(flow_id, latest, node["node_key"]) is not None
+
+
+def _refuse_git_inside(flow_id: str, node: dict, name: str, value: Any) -> None:
+    """A check card inside a subflow only passes or rejects: no Git setting is turned on there. Turning one off, or
+    keeping the result waiting (``hold``), goes through."""
+    if name not in _GIT_FIELDS or value in (None, False, "hold") or not _inside_subflow(flow_id, node):
+        return
+    raise flow_access.GraphApiError(409, "subflow_gate_git_not_allowed", {
+        "flow_id": flow_id, "node_key": node["node_key"], "field": name})
 
 
 def _with_merge_targets(group: dict, payload: dict, refresh: bool = False, *, keep: bool = False) -> dict:
@@ -263,6 +285,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": "ai_not_selectable", "cause": "not_selectable"}]},
                     message="The value does not fit this setting.")
+            if kind == fields.CHECK:
+                _refuse_git_inside(flow_id, node, name, checked)
             clamped = field.kind == "seconds" and checked != value
             if field.kind == fields.LOCAL_BRANCH:
                 _check_merge_target(group, node_key, checked)

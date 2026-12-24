@@ -286,6 +286,10 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
     except Exception:
         pass  # Defensive handling for missing tables, etc.
 
+    # The subflow cards of the shown Flows. A Flow without one has no ``subflows`` key.
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    subflows = graph_execution_hooks.call("subflow_tree", project_id, group_ids) or {}
+
     for group_row in groups:
         group = dict(group_row)
         group_id = group["group_id"]
@@ -307,6 +311,8 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
             "archived_by": group.get("archived_by"),
             "archive_restored_at": group.get("archive_restored_at"),
         }
+        if subflows.get(group_id):
+            group_node["subflows"] = subflows[group_id]
         nodes.append(group_node)
 
         docs = docs_by_group.get(group_id, [])

@@ -188,6 +188,27 @@ _MESSAGES = {
         "en": "A requirement or bug card and the start and end cards of a subflow cannot be moved.",
         "ja": "要求・バグカードとサブフローの開始・終了カードは移動できません。",
     },
+    "subflow_card_not_discardable": {
+        "ko": "서브플로우의 시작·종료 카드는 따로 폐기할 수 없습니다. 서브플로우 카드를 폐기하세요.",
+        "en": "The start and end cards of a subflow cannot be discarded separately. Discard the subflow card.",
+        "ja": "サブフローの開始・終了カードは個別に破棄できません。サブフローカードを破棄してください。",
+    },
+    "subflow_discarded": {
+        "ko": "서브플로우가 폐기되어 있어 안쪽 카드만 바꿀 수 없습니다. 서브플로우 카드의 폐기를 먼저 취소하세요.",
+        "en": "The subflow is discarded, so a card inside it cannot be changed alone. Undo the discard of the subflow "
+              "card first.",
+        "ja": "サブフローが破棄されているため、中のカードだけを変更できません。先にサブフローカードの破棄を取り消してください。",
+    },
+    "subflow_gate_git_not_allowed": {
+        "ko": "서브플로우 안의 확인 카드는 통과와 반려만 합니다. 병합·커밋·push 설정은 켤 수 없습니다.",
+        "en": "A confirm card inside a subflow only passes or rejects. Merge, commit and push cannot be turned on.",
+        "ja": "サブフロー内の確認カードは通過と差し戻しだけを行います。マージ・コミット・push の設定はオンにできません。",
+    },
+    "subflow_merging": {
+        "ko": "서브플로우의 종료 카드가 결과를 합치는 중이라 지금은 폐기할 수 없습니다.",
+        "en": "The end card of the subflow is merging its results, so the subflow cannot be discarded now.",
+        "ja": "サブフローの終了カードが結果をまとめているため、今は破棄できません。",
+    },
     # Lines and placement rules.
     "graph_anchor_closed": {
         "ko": "이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: {cards}",

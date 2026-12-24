@@ -3,6 +3,7 @@ import pytest
 
 from flowgate.delivery.gate.merge.conflict import settle_committed_graph_merge
 from flowgate.delivery.gate.repository import git_integration
+from flowgate.flow.graph.canvas import subflow_tree
 from testkit import git
 from testkit.seed import delivery_gate, flow_graph_work
 
@@ -74,6 +75,8 @@ def test_a_conflict_at_the_end_opens_a_merge_session_and_its_resolution_goes_on(
 
     assert work.attempt("end")["integration_status"] == "conflict" and work.idle_reason() == "merge_conflict"
     assert work.states()["end"] == "open" and work.states()["b"] == "pending"
+    (shown,) = subflow_tree.of_project(flow["project_id"], [flow["group_id"]])[flow["group_id"]]
+    assert (shown["cards"], shown["done"], shown["state"]) == (2, 2, "conflict")
     session = git_integration.get_open_session_by_group(flow["group_id"])
     assert git_integration.session_kind(session) == "graph_attempt_merge"
 

@@ -124,6 +124,37 @@ def test_the_first_state_that_holds_is_told(statuses, attention, state):
     assert state in subflow.STATES
 
 
+@pytest.mark.parametrize("statuses, attention, conflicts, state", [
+    ({"s.end": "open", "x": "open"}, ["x"], ["s.end"], "conflict"),
+    ({"x": "review", "y": "open"}, ["x", "y"], ["x"], "conflict"),
+    ({"s.end": "open", "x": "open"}, ["x"], [], "merging"),
+    ({"s.end": "open"}, ["s.end"], [], "intervention"),
+    ({"s.end": "done", "x": "open"}, ["x"], [], "intervention"),
+    ({"s.end": "done", "x": "open"}, [], [], "running"),
+], ids=["conflict over merging", "conflict over intervention", "merging over intervention", "stopped merge",
+        "intervention over running", "running over done"])
+def test_the_higher_of_two_states_is_told(statuses, attention, conflicts, state):
+    drawn = record(MAIN + inside("s", "x", "y"), ("s.start", "x"), ("s.start", "y"), ("x", "s.end"), ("y", "s.end"))
+    frame = subflow.frames(drawn["nodes"])["s"]
+
+    assert subflow.progress(frame, drawn["edges"], statuses, attention, conflicts=conflicts)["state"] == state
+    # a discarded card tells nothing, whatever stopped it
+    assert subflow.progress(frame, drawn["edges"], statuses, attention, frame.members, conflicts)["state"] == (
+        "done" if statuses.get("s.end") == "done" else "waiting")
+
+
+@pytest.mark.parametrize("discarded, waits", [
+    ([], {}),
+    (["y"], {"s.end": {"s.start", "x"}}),
+    (["x", "y"], {"s.end": {"s.start"}}),
+    (["s.start", "x", "y", "s.end"], {}),
+], ids=["none", "one card", "every card", "the whole subflow"])
+def test_an_end_card_waits_for_the_cards_beside_a_discarded_one(discarded, waits):
+    rows = {n["node_key"]: n for n in inside("s", "x", "y")}
+
+    assert subflow.end_waits(rows, discarded) == waits
+
+
 def test_missing_frames_names_what_the_cards_inside_need():
     whole = MAIN + inside("s", "x")
 

@@ -140,17 +140,23 @@ def _pick_mode(flow_id: str, state: str, view: Optional[str], d: _Definition) ->
     return "revision" if d.latest_no is not None else ("draft" if d.draft is not None else None)
 
 
-def _flow_run(flow_id: str, latest_no: Optional[int]) -> Optional[dict]:
-    """The run the Canvas shows (S1-3 ``run``): the Flow holder on its pinned revision,
-    else the latest run when it ran the latest revision. An idle run keeps its Flow and its
-    node states visible on the execution revision until its next command adopts the newer
-    revision."""
-    from flowgate.flow.graph.engine.run.service import run_payload                     # noqa: PLC0415 — run_service -> graph_service -> here
-
+def shown_run(flow_id: str, latest_no: Optional[int]) -> Optional[dict]:
+    """The row of the run the Canvas shows: the Flow holder on its pinned revision, else the latest run when it ran the
+    latest revision."""
     run = run_store.active_run(flow_id)
     if run is None:
         latest, _total = run_store.list_runs(flow_id, 1, 0)
         run = latest[0] if latest and int(latest[0]["revision_no"]) == latest_no else None
+    return run
+
+
+def _flow_run(flow_id: str, latest_no: Optional[int]) -> Optional[dict]:
+    """The run the Canvas shows (S1-3 ``run``, ``shown_run``). An idle run keeps its Flow and its
+    node states visible on the execution revision until its next command adopts the newer
+    revision."""
+    from flowgate.flow.graph.engine.run.service import run_payload                     # noqa: PLC0415 — run_service -> graph_service -> here
+
+    run = shown_run(flow_id, latest_no)
     return run_payload(run["run_id"], with_nodes=True) if run else None
 
 
@@ -232,7 +238,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
     record = _drawn_record(own.state, mode, d, run, view)
     frame = subflow_view.frame_of(flow_id, record, subflow)
     if record is not None:
-        subflow_view.add_progress(flow_id, proj, record)
+        subflow_view.add_progress(flow_id, proj, record, run)
     opened = next((n for n in proj.nodes if frame is not None and n["node_key"] == frame.key), None)
     if record is not None and not every_canvas:
         subflow_view.narrow(proj, record, subflow)

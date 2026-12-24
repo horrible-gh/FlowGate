@@ -104,6 +104,8 @@ class RunState:
     discarded: frozenset = frozenset()
     # The cards a command given for one subflow may open; None: a command for the whole Flow.
     command_range: Optional[frozenset] = None
+    # End cards of subflows with a discarded card inside -> the cards inside they wait for besides their arrows.
+    end_waits: Mapping[str, frozenset] = field(default_factory=dict)
 
     def node(self, key: str) -> Optional[NodeRun]:
         return self.node_runs.get(key)
@@ -192,7 +194,7 @@ def virtual(s: RunState, d: Decision) -> RunState:
     status = "idle" if d.run_transition == "completed" else s.status
     return RunState(status, nodes, [p for p in s.pending if p not in done],
                     s.open_decided | frozenset(d.open), s.has_active_attempts, s.mode, s.step_targets, s.held,
-                    s.approval_wakes, s.discarded, s.command_range)
+                    s.approval_wakes, s.discarded, s.command_range, s.end_waits)
 
 
 def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
@@ -358,6 +360,8 @@ def propagate(revision: Graph, s: RunState, node: str, outcome: str, policies: M
                 if policies["join"].openable(target, in_edge_states(revision, s, target)) != "open":
                     continue
             candidates.append(target)
+        # the card before a discarded one leads to no opening by its arrow: the end card may have waited for it
+        candidates += [end for end, waits in s.end_waits.items() if node in waits and end not in candidates]
         if "parallelism" in needed:
             candidates = list(policies["parallelism"].admit(candidates, s.open_nodes()))
         d.open += openable_only(s, candidates)
@@ -376,12 +380,13 @@ def propagate(revision: Graph, s: RunState, node: str, outcome: str, policies: M
 
 def openable_only(s: RunState, nodes) -> list[str]:
     """Only ``pending`` nodes not already chosen are opened; order kept, no repeats. a held
-    node (``RunState.held``) is never opened."""
+    node (``RunState.held``) is never opened, an end card not before the cards inside it waits for
+    (``RunState.end_waits``)."""
     out: list[str] = []
     for key in nodes:
         nr = s.node(key)
         if nr is not None and nr.status == "pending" and key not in s.open_decided and key not in out \
-                and key not in s.held:
+                and key not in s.held and all(s.finished(k) for k in s.end_waits.get(key, ())):
             out.append(key)
     return out
 

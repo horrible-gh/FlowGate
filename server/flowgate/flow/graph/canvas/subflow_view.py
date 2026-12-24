@@ -11,6 +11,7 @@ from typing import Iterable, Optional
 
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import subflow
+from flowgate.flow.graph.model.canvas_mapping import node_run_state
 from flowgate.flow.graph.projection.legacy_projector import Projection
 
 
@@ -25,26 +26,41 @@ def frame_of(flow_id: str, record: Optional[dict], subflow_key: Optional[str]) -
     return frame
 
 
-def _needs_a_person(node: dict) -> bool:
+def _needs_a_person(node: dict, run: dict) -> bool:
     """The card waits for a person: it stopped with an error or was rejected (``blocked``), its confirmation is open,
-    or its run says why a person has to step in."""
-    run = node.get("node_run") or {}
-    waiting_confirmation = (node.get("graph_node") or {}).get("node_type") == "gate" and run.get("status") == "open"
-    return node.get("state") == "blocked" or waiting_confirmation or bool(run.get("intervention"))
+    a question of it waits for a person's answer, or its run says why a person has to step in."""
+    status = run.get("status")
+    return (node_run_state(status, run) == "blocked" or (node["node_type"] == "gate" and status == "open")
+            or run.get("question_state") == "awaiting_human" or bool(run.get("intervention")))
 
 
-def add_progress(flow_id: str, proj: Projection, record: dict) -> None:
-    """``cards`` / ``done`` / ``state`` on each subflow card, and its title on its start and end card."""
+def progress_of(flow_id: str, record: dict, run: Optional[dict]) -> dict[str, dict]:
+    """``{subflow_key: {"cards", "done", "state", "discarded"}}`` of the subflow cards of ``record``, computed from the
+    card runs of ``run`` (the run read the Canvas shows, None without one). Nothing of it is stored."""
+    frames = subflow.frames(record["nodes"])
+    if not frames:
+        return {}
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
+    runs = {r["node_key"]: r for r in (run or {}).get("node_runs") or ()}
+    nodes = {n["node_key"]: n for n in record["nodes"]}
+    statuses = {key: r.get("status") for key, r in runs.items()}
+    attention = [key for key, r in runs.items() if key in nodes and _needs_a_person(nodes[key], r)]
+    conflicts = [key for key, r in runs.items() if r.get("integration_status") in ("conflict", "failed")]
+    return {key: {**subflow.progress(frame, record["edges"], statuses, attention, discarded, conflicts),
+                  "discarded": key in discarded}
+            for key, frame in frames.items()}
+
+
+def add_progress(flow_id: str, proj: Projection, record: dict, run: Optional[dict] = None) -> None:
+    """``cards`` / ``done`` / ``state`` / ``discarded`` on each subflow card, and its title on its start and end card."""
     frames = subflow.frames(record["nodes"])
     if not frames:
         return
-    from flowgate.flow.graph.ports import graph_execution_hooks
-    discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     by_key = {n["node_key"]: n for n in proj.nodes if n.get("graph_node") is not None}
-    statuses = {key: (n.get("node_run") or {}).get("status") for key, n in by_key.items()}
-    attention = [key for key, n in by_key.items() if _needs_a_person(n)]
+    progress = progress_of(flow_id, record, run)
     for key, frame in frames.items():
-        by_key[key].update(subflow.progress(frame, record["edges"], statuses, attention, discarded))
+        by_key[key].update(progress[key])
         for end in (frame.start, frame.end):
             if end is not None:
                 by_key[end]["title"] = by_key[key]["title"]

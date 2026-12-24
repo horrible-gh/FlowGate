@@ -74,6 +74,30 @@ def copy_draft_to_revision(flow_id: str, revision_no: int) -> None:
             [revision_no, flow_id])
 
 
+def subflow_of(flow_id: str, revision_no: int, node_key: str) -> Optional[str]:
+    """The subflow card ``node_key`` is inside of in a revision, or None."""
+    if not available():
+        return None
+    row = get_store()._fetch_one(
+        "SELECT subflow_key FROM graph_revision_subflow_members "
+        "WHERE group_id = ? AND revision_no = ? AND node_key = ?", [flow_id, revision_no, node_key])
+    return row["subflow_key"] if row else None
+
+
+# ── A project's Flows ────────────────────────────────────────────────────────
+
+def flows_with_subflows(project_id: str) -> list[str]:
+    """The Flows of the project with a card inside a subflow, in their draft or in any revision."""
+    if not available():
+        return []
+    rows = get_store()._fetch_all(
+        "SELECT m.group_id FROM graph_draft_subflow_members m JOIN groups g ON g.group_id = m.group_id "
+        "WHERE g.project_id = ? UNION "
+        "SELECT m.group_id FROM graph_revision_subflow_members m JOIN groups g ON g.group_id = m.group_id "
+        "WHERE g.project_id = ?", [project_id, project_id])
+    return sorted(r["group_id"] for r in rows or [])
+
+
 # ── Viewports ────────────────────────────────────────────────────────────────
 
 def viewport(flow_id: str, user_id: str, subflow_key: str) -> Optional[dict]:
