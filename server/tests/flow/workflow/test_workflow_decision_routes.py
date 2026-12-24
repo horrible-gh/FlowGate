@@ -6,6 +6,15 @@ from testkit import seed
 from testkit.seed import flow_workflow
 
 STEP = {"id": 1, "type": "T", "label": "Build it"}
+GARBLED = {"id": 1, "type": "T", "label": "?????????"}
+
+
+def forced_label_events(doc):
+    """The stored records of a corrupted-looking step label that was saved with a reason."""
+    from flowgate.flow.workflow.repository import workflow_events
+
+    rows = workflow_events.list_by_project(doc["project_id"])
+    return [row for row in rows if "force_encoding_reason_used" in str(row["metadata"])]
 
 
 # ── decide ──
@@ -58,16 +67,32 @@ def test_decide_for_an_unknown_document_is_404(client, unknown_doc_id):
     assert response.json() == {"detail": "Resource not found"}
 
 
-def test_decide_refuses_a_step_label_that_is_corrupted_text(client, root):
-    garbled = {"id": 1, "type": "T", "label": "?????????"}
-
-    response = client.post(f"/api/v1/workflow/{root['doc_id']}/decide", json={"doc_class": "R", "sequence": [garbled]})
+def test_decide_refuses_a_step_label_that_is_corrupted_text(client, root, admin_user):
+    response = client.post(f"/api/v1/workflow/{root['doc_id']}/decide", json={"doc_class": "R", "sequence": [GARBLED]})
+    refused_events = forced_label_events(root)
     retried = client.post(f"/api/v1/workflow/{root['doc_id']}/decide",
-                          json={"doc_class": "R", "sequence": [garbled], "force_encoding_reason": "Legacy label kept"})
+                          json={"doc_class": "R", "sequence": [GARBLED], "force_encoding_reason": "Legacy label kept"})
 
     assert response.status_code == 422, response.text
-    assert response.json()["error"] == "corrupted_label"
+    assert response.json()["error"] == "corrupted_label" and refused_events == []
     assert retried.status_code == 201, retried.text
+    events = forced_label_events(root)
+    assert [row["actor_user_id"] for row in events] == [admin_user["user_id"]]
+    assert "Legacy label kept" in str(events[0]["metadata"])
+
+
+@pytest.mark.parametrize("actor, recorded", [(None, ["u-system"]), ("no-such-user", [])], ids=["unknown", "not-a-user"])
+def test_a_forced_step_label_is_saved_whoever_the_record_would_name(store, root, actor, recorded):
+    from flowgate.flow.workflow.decision import decide_save
+
+    with store.transaction():
+        decide_save.decide_workflow(root["doc_id"], "R", [dict(GARBLED)], force_encoding_reason="Legacy label kept",
+                                    actor_user_id=actor)
+
+    from flowgate.flow.workflow.repository import workflow_sequences
+
+    assert workflow_sequences.get_sequence_by_doc_id(root["doc_id"]) is not None
+    assert [row["actor_user_id"] for row in forced_label_events(root)] == recorded
 
 
 def test_decide_without_the_class_is_an_input_error(client, root):

@@ -8,10 +8,13 @@ person's "Undo discard" clears it again.
 - Never opened: the Flow's discarded node keys join the Hold's in ``graph_execution_hooks`` ``held_nodes``
   (``not_openable``), so every opening, dispatch, restart and review start that skips a held card skips a discarded
   one too. The card's own ``hold`` flag on the wire stays the Hold's (``held``) — a discarded card is not shown held.
-- Never waited for: the resolver reads them as ``RunState.discarded`` (``discarded_nodes``). A discarded predecessor
-  counts as finished for its successors (``frontier.run_candidates`` / ``in_edge_states``) and a discarded run target
-  counts as finished for the completion policy, so neither the cards below it nor the Flow wait for it. Its rows are
-  left out of the idle reason (a discarded card in review / rejected / waiting for a person blocks nothing).
+- Never waited for: the resolver reads them as ``RunState.discarded`` (``discarded_nodes``). The cards below a discarded
+  card do not wait for it but for the cards before it: it counts as finished for its successors once every card before
+  it that is not discarded is done (``frontier.waited_for``, read by ``run_candidates`` / ``in_edge_states``; at once
+  when nothing is before it), and the approval of the last of them opens what is below it (``frontier.next_cards``). A
+  discarded run target counts as finished for the completion policy whatever is before it, so the Flow does not wait for
+  it. Its rows are left out of the idle reason (a discarded card in review / rejected / waiting for a person blocks
+  nothing).
 - Never holds back the archive or the end cleanup: its attempt stays active (only done / gate_rejected end one), but
   ``cleanup.activity_blocker`` leaves a discarded card's active attempt out of ``work_unfinished``. A cancelled discard
   counts it again.

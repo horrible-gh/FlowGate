@@ -9,13 +9,15 @@ Pause (``POST /runs/{run_id}/pause``) keeps the run's work going; Stop ends it, 
 (a) one Flow guard transaction, under the exclusive hold of the Flow's Stop gate (``fencing.exclusive``: every
     attempt token side effect in flight - a source write, a document registration or verdict, a chat command's
     creation or spawn - completes first, and none starts until the commit): the run becomes ``stopping``, every
-    ``requested`` execution ``cancelled`` and every ``running`` one gets ``cancel_requested_at``. From this commit
+    ``requested`` execution ``cancelled`` and every ``running`` one gets ``cancel_requested_at``; the commands this run
+    has on the command queue are cancelled or asked to end, so none starts after it. From this commit
     on the fence (``fencing``) refuses every attempt token write, result, finalize hand-off and review report of the
     run, and ``acquire`` refuses a new execution (``execution_store.eligible``: running / paused only). The Flow
     stays locked (``editing.LOCKED``).
 (b) outside every guard: the running executions' AI writing / review / rework processes are cancelled through the
     existing kill path (``ai_invoke_service.cancel_run``: the process tree kill), and their end is awaited for the
-    existing kill path's own wait (``KILL_WAIT_SEC``).
+    existing kill path's own wait (``KILL_WAIT_SEC``). The commands this run started on its command cards are cancelled
+    and awaited the same way; commands a person started on a card go on.
 (c) only once every process is confirmed ended, in one guard: the executions are ``cancelled``, the active attempts
     ``invalidated`` (``user_stop``) and their tokens revoked through the existing reclaim path;
 (d) in the same guard the open / review nodes that are not done go back to ``pending``; outside it the worktrees of
@@ -95,16 +97,23 @@ def _context(run: dict, actor: Optional[str]):
     return run_apply.load_context(run, (db_groups.get_by_id(run["group_id"]) or {}).get("project_id"), actor)
 
 
+def _command_cards():
+    from flowgate.card_commands import engine
+    return engine
+
+
 def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
              allow_idle: bool = False, recheck=None) -> dict:
     """``run_state_ports.stop``. A running, paused or idle run with gate reservations (or blocked_recovery) stops; a stopping one goes on with its stop (a repeated Stop);
     idle(blocked_recovery) with an unfinished Time Machine is 409 ``graph_time_machine_in_progress``;
     any other entry state is 409 ``run_not_running``. Stop never clears ``recovery_reset_required``. Answers the run as it is: idle (stopped), or still stopping with the
-    executions whose end was not confirmed (``unconfirmed_exec_ids``), the stopped attempts whose worktree is not
+    executions and command runs whose end was not confirmed (``unconfirmed_exec_ids``,
+    ``unconfirmed_command_run_ids``), the stopped attempts whose worktree is not
     removed yet (``cleanup_pending_attempt_ids``) or, the earlier implementation, the attempts whose merge session is not aborted yet
     (``merge_session_pending_attempt_ids``)."""
     flow_id = group["group_id"]
     launchers: list[str] = []
+    commands: list[str] = []            # the queue requests this Stop asked to end
 
     def begin() -> None:
         from flowgate.flow.graph.engine.graph_service import require_writable
@@ -142,18 +151,22 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
             sa.update(tables.graph_attempt_runs)
             .where(_e.run_id == run_id, _e.status == "running", _e.cancel_requested_at.is_(None))
             .values(cancel_requested_at=stamp, lease_touch_seq=_e.lease_touch_seq + 1))
+        commands.extend(_command_cards().ask_cancel(run_id))
         from flowgate.flow.graph.engine.run import apply as run_apply
         run_apply.emit_run_status(_context(run, user_id), run["status"], STOPPING, CAUSE_STOP, reason)
 
     with fencing.exclusive(flow_id):
         with_flow_guard(flow_id, begin)
+    _cancel_commands(run_id, commands)
     _kill(run_id, launchers)
     deadline = time.monotonic() + KILL_WAIT_SEC
-    while unconfirmed(run_id) and time.monotonic() < deadline:
+    while (unconfirmed(run_id) or _command_cards().running_of_graph_run(run_id)) and time.monotonic() < deadline:
         time.sleep(POLL_SEC)
+        _cancel_commands(run_id)
     pending, cleanup_pending = advance(flow_id, run_id, actor=user_id, record_pending=True)
     from flowgate.flow.graph.engine.run.service import run_payload
     return {"run": run_payload(run_id, with_nodes=False), "unconfirmed_exec_ids": pending,
+            "unconfirmed_command_run_ids": _command_cards().running_of_graph_run(run_id),
             "cleanup_pending_attempt_ids": cleanup_pending,
             "merge_session_pending_attempt_ids": result_merge.session_pending(run_id)}
 
@@ -173,6 +186,14 @@ def _kill(run_id: str, launchers=()) -> None:
                 gone = False
             if not gone:
                 log.warning("Graph stop could not cancel AI run %s", ai_run_id, exc_info=True)
+
+
+def _cancel_commands(run_id: str, asked=()) -> None:
+    """(b) the commands this run started; one that could not be cancelled is still waited for."""
+    try:
+        _command_cards().cancel_graph_run(run_id, asked)
+    except Exception:  # noqa: BLE001
+        log.warning("Graph stop could not cancel the commands of run %s", run_id, exc_info=True)
 
 
 def _process_ended(row: dict) -> bool:
@@ -370,9 +391,9 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
         if result_merge.session_pending(run_id):
             held["sessions"] = True             # a merge session opened or kept since: nothing settles yet
             return
-        pending = unconfirmed(run_id)
-        if pending:
-            held["pending"] = pending
+        pending, commands = unconfirmed(run_id), _command_cards().running_of_graph_run(run_id)
+        if pending or commands:
+            held["pending"], held["commands"] = pending, commands
             if record_pending:
                 run_apply.emit_run_status(_context(run, actor), STOPPING, STOPPING, CAUSE_PENDING, PENDING_REASON)
             return
@@ -383,8 +404,9 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
         log.warning("Graph stop waits for merge session aborts run=%s", run_id)
         return list(unconfirmed(run_id)), []
     if "attempts" not in held:
-        if held.get("pending"):
-            log.warning("Graph stop waits for unconfirmed process ends run=%s executions=%s", run_id, held["pending"])
+        if held.get("pending") or held.get("commands"):
+            log.warning("Graph stop waits for unconfirmed process ends run=%s executions=%s commands=%s", run_id,
+                        held["pending"], held["commands"])
         return list(held.get("pending") or []), []
     deferred = [a for a in held["attempts"] if not workspace.cleanup_for_stop(a)]
     if deferred:
@@ -427,7 +449,8 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
 
 
 def on_execution_finished(flow_id: str, run_id: str) -> None:
-    """An execution's own end arrived (its provider stopped): a Stop waiting for it goes on. Never raises."""
+    """An execution's own end arrived (its provider stopped), or a command run's: a Stop waiting for it goes on. Never
+    raises."""
     try:
         run = run_store.run_by_id(run_id)
         if run is not None and run["status"] == STOPPING:

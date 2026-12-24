@@ -27,11 +27,14 @@ setting is on). ``openable_only`` — the one step every opening goes through (t
 a rejection path, the run candidates) — never opens a held node: it stays ``pending``, so its successors and the joins
 they enter wait as the propagation structure already makes them wait, and branches without it go on. Hold only bounds
 the opening: a held node already open / in review goes on. Once released, the next command's run candidates open it.
+
+Discard: a discarded card is passed over, never opened. It counts as finished only once every card before it is done, so
+what is below it waits for those cards (``waited_for``) and opens when the last of them is approved (``next_cards``).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from flowgate.flow.graph.model.graph_model import ROOT_DOC_TYPES, Graph, GraphEdge
 from flowgate.flow.graph.model.run_policies import required_policies
@@ -93,8 +96,8 @@ class RunState:
     step_targets: Optional[frozenset] = None   # a step's targets; None: a full command or a step not begun yet
     held: frozenset = frozenset()      # never opened — the held node keys (and a bound node waiting for its root)
     approval_wakes: bool = False       # WP-3: an idle run a person's decision takes back to running
-    # Discarded cards — never opened (they are in ``held`` too) and never waited for: a discarded predecessor or
-    # run target counts as finished (``finished``).
+    # Discarded cards — never opened (they are in ``held`` too) and never waited for themselves: a card behind one
+    # waits for the cards before it instead (``waited_for``), and a discarded run target counts as finished.
     discarded: frozenset = frozenset()
 
     def node(self, key: str) -> Optional[NodeRun]:
@@ -104,10 +107,7 @@ class RunState:
         """may the current command open ``key``? A step opens only its targets."""
         return self.mode != MODE_STEP or self.step_targets is None or key in self.step_targets
 
-    def finished(self, key: str) -> bool:
-        """``key`` is done, or discarded (nothing waits for a discarded card)."""
-        if key in self.discarded:
-            return True
+    def done(self, key: str) -> bool:
         node = self.node_runs.get(key)
         return node is not None and node.status == "done"
 
@@ -281,17 +281,39 @@ def drain_pending(revision: Graph, s: RunState, policies: Mapping[str, Any]) -> 
     return d
 
 
+def waited_for(edges: Iterable[tuple[str, str]], discarded, keys: Iterable[str]) -> dict[str, set[str]]:
+    """``{key: the cards it waits for}`` over ``(source, target)`` edges: its predecessors, with a discarded one
+    replaced by the cards that one waits for itself (however many follow each other). A discarded card with nothing
+    before it adds nothing to wait for."""
+    sources: dict[str, set[str]] = {}
+    for source, target in edges:
+        sources.setdefault(target, set()).add(source)
+    out: dict[str, set[str]] = {}
+    for key in keys:
+        found, seen, todo = set(), {key}, [key]
+        while todo:
+            for source in sources.get(todo.pop(), set()) - seen:
+                seen.add(source)
+                if source in discarded:
+                    todo.append(source)
+                else:
+                    found.add(source)
+        out[key] = found
+    return out
+
+
+def _pairs(revision: Graph) -> list[tuple[str, str]]:
+    return [(e.source, e.target) for e in revision.live_edges()]
+
+
 def run_candidates(revision: Graph, s: RunState) -> list[str]:
-    """the run scope targets that are ``pending`` with every live predecessor ``done``, in revision order
-    (``openable_only``; not held). Pure; every command calls it after ``drain_pending`` (the revision move of
+    """the run scope targets that are ``pending`` with every card they wait for ``done`` (``waited_for``), in revision
+    order (``openable_only``; not held). Pure; every command calls it after ``drain_pending`` (the revision move of
     as well)."""
     targets = run_scope(revision).targets
-    preds: dict[str, list[str]] = {}
-    for e in revision.live_edges():
-        preds.setdefault(e.target, []).append(e.source)
-    ready = [key for key in revision.node_keys() if key in targets
-             and all(s.finished(p) for p in preds.get(key, ()))]
-    return openable_only(s, ready)
+    keys = [key for key in revision.node_keys() if key in targets]
+    waited = waited_for(_pairs(revision), s.discarded, keys)
+    return openable_only(s, [key for key in keys if all(s.done(p) for p in waited[key])])
 
 
 def command_candidates(revision: Graph, s: RunState) -> list[str]:
@@ -304,29 +326,52 @@ def out_edges(revision: Graph, node: str) -> list[GraphEdge]:
 
 
 def in_edge_states(revision: Graph, s: RunState, target: str) -> list[dict]:
-    """Per incoming edge: ``completed`` (source done), ``not_run`` (source not finished), else ``inactive``."""
+    """Per incoming edge: ``completed`` (source done), ``not_run`` (source not finished), else ``inactive``. A
+    discarded source is ``completed`` once every card it waits for is done (``waited_for``), ``not_run`` before."""
+    edges = [e for e in revision.live_edges() if e.target == target]
+    waited = waited_for(_pairs(revision), s.discarded, {e.source for e in edges} & s.discarded)
     out = []
-    for e in revision.live_edges():
-        if e.target != target:
-            continue
+    for e in edges:
         status = (s.node(e.source) or NodeRun(e.source, "pending")).status
-        state = "completed" if status == "done" or e.source in s.discarded else ("not_run" if status in ("pending", "open", "review") else "inactive")
+        if e.source in waited:
+            state = "completed" if all(s.done(p) for p in waited[e.source]) else "not_run"
+        elif status == "done":
+            state = "completed"
+        else:
+            state = "not_run" if status in ("pending", "open", "review") else "inactive"
         out.append({"edge_id": e.edge_id, "source": e.source, "state": state})
     return out
+
+
+def next_cards(revision: Graph, s: RunState, node: str, policies: Mapping[str, Any], needed: set[str]) -> list[str]:
+    """The cards the approval of ``node`` moves on to: its targets, with a discarded one replaced by the cards below
+    it."""
+    found, seen, todo = set(), {node}, [node]
+    while todo:
+        key = todo.pop()
+        edges = out_edges(revision, key)
+        if "edge_condition" in needed:
+            edges = list(policies["edge_condition"].select(key, result_of(s, key), edges))
+        for target in {e.target for e in edges} - seen:
+            seen.add(target)
+            if target in s.discarded:
+                todo.append(target)
+            else:
+                found.add(target)
+    return sorted(found)
 
 
 def propagate(revision: Graph, s: RunState, node: str, outcome: str, policies: Mapping[str, Any]) -> Decision:
     d = Decision()
     needed = required_policies(revision)
     if outcome == "approved":
-        edges = out_edges(revision, node)
-        if "edge_condition" in needed:
-            edges = list(policies["edge_condition"].select(node, result_of(s, node), edges))
         candidates = []
-        for target in sorted({e.target for e in edges}):
-            if "join" in needed and len(in_edge_states(revision, s, target)) >= 2:
-                if policies["join"].openable(target, in_edge_states(revision, s, target)) != "open":
-                    continue
+        for target in next_cards(revision, s, node, policies, needed):
+            states = in_edge_states(revision, s, target)
+            if any(edge["source"] in s.discarded and edge["state"] != "completed" for edge in states):
+                continue                                          # another card before the discarded one goes on
+            if "join" in needed and len(states) >= 2 and policies["join"].openable(target, states) != "open":
+                continue
             candidates.append(target)
         if "parallelism" in needed:
             candidates = list(policies["parallelism"].admit(candidates, s.open_nodes()))

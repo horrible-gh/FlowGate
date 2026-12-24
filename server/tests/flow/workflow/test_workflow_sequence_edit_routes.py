@@ -71,6 +71,17 @@ def test_edit_refuses_a_step_label_that_is_corrupted_text(client, decided):
     assert response.json()["error"] == "corrupted_label"
 
 
+def test_edit_that_keeps_a_corrupted_label_records_the_reason_under_the_editor(client, decided, admin_user):
+    from flowgate.flow.workflow.repository import workflow_events
+
+    response = edit(client, decided, [{"type": "T", "label": "?????????"}], force_encoding_reason="Legacy label kept")
+
+    assert response.status_code == 200, response.text
+    recorded = [row["actor_user_id"] for row in workflow_events.list_by_project(decided["project_id"])
+                if "force_encoding_reason_used" in str(row["metadata"])]
+    assert recorded == [admin_user["user_id"]]
+
+
 def test_edit_of_a_sequence_that_changed_since_it_was_read_is_sequence_changed(client, decided):
     response = edit(client, decided, [{"type": "N", "label": "Look around"}], expected_workflow_tag="stale-tag")
 

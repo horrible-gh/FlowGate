@@ -10,6 +10,10 @@ from flowgate.infra.db.connection import get_store, now_iso
 _u = tables.users.c
 _rt = tables.refresh_tokens.c
 
+# The reserved account every installation has (login disabled). It stands for "nobody known" where a column must name
+# a user, as ``workflow_events.actor_user_id`` does (NOT NULL and a foreign key to ``users``).
+SYSTEM_USER_ID = "u-system"
+
 
 def public_email(value):
     """Hide the internal no-email marker at every public response boundary."""
@@ -51,6 +55,18 @@ def _drop_permission_cache(user_id: str) -> None:
 
 def get_by_id(user_id: str) -> Optional[dict]:
     return get_store()._fetch_one(sa.select(tables.users).where(_u.user_id == user_id))
+
+
+def known_user_id(*candidates: Optional[str]) -> str:
+    """The first of ``candidates`` that is a stored account other than the reserved one, else ``SYSTEM_USER_ID``.
+
+    For a write that must name a user while the value at hand may be none: a test run keeps who started it in a
+    column without a foreign key, and older rows hold the word ``system`` there.
+    """
+    for user_id in candidates:
+        if user_id and user_id != SYSTEM_USER_ID and get_by_id(user_id) is not None:
+            return user_id
+    return SYSTEM_USER_ID
 
 
 def get_by_username(username: str) -> Optional[dict]:

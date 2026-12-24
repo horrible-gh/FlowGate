@@ -189,7 +189,7 @@ def set_system_repeat_max(value: str) -> None:
 
 
 def finished_test_run(doc_id: str, *, status: str = "failed", error: str | None = None, passed: int = 0, failed: int = 0,
-             cases: list[dict] | None = None) -> dict:
+             cases: list[dict] | None = None, runner_id: str = "testkit") -> dict:
     """A finished test run of ``doc_id``. A case is ``{"kind", "cmd", "output_tail", "exit_code"}``.
 
     Runs of one document are read newest first, so build them oldest first.
@@ -197,7 +197,7 @@ def finished_test_run(doc_id: str, *, status: str = "failed", error: str | None 
     from flowgate.delivery.verify.repository import ts_runs
 
     items = [{**case, "case_no": f"C{index}"} for index, case in enumerate(cases or [], 1)]
-    run = ts_runs.insert_run(doc_id=doc_id, revision_no=1, triggered_via="ui", runner_id="testkit", cases=items)
+    run = ts_runs.insert_run(doc_id=doc_id, revision_no=1, triggered_via="ui", runner_id=runner_id, cases=items)
     for stored, case in zip(ts_runs.list_cases(run["run_id"]), cases or []):
         ts_runs.mark_case_finished(case_id=stored["id"], result="fail" if case.get("exit_code") else "pass",
                                    exit_code=case.get("exit_code"), duration_ms=1,
