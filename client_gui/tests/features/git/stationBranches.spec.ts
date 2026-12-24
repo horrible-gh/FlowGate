@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import { branchActions, branchGroups, commitsBetween, hasRemote, isStopped, syncActions, type StationRights } from '@/features/git/stationBranches'
+import { toStationCatalog, toStationHistory, type StationBranch, type StationMerge } from '@/features/git/stationWire'
+
+// The branch side of the Git station: groups, states, what may be done and what a merge would bring.
+type Raw = Record<string, unknown>
+const catalog = (branches: Raw[], merges: Raw[] = []) => toStationCatalog({ branches, open_branch_merges: merges })
+const history = (more: Raw = {}) => toStationHistory({ base: { branch: 'main', tip: 'm2', remote_tip: null, ahead: 5, behind: 1 }, refs: [], flows: [], commits: [], next_cursor: null, ...more })
+const flow = (no: number, state: string, branch: string | null = `fg/flow/v1/${no}`): Raw => ({ group_id: `g${no}`, flow_no: no, title: `Work ${no}`, branch, state, archived: false })
+const ALL: StationRights = { edit: true, merge: true, fetch: true }
+const NONE: StationRights = { edit: false, merge: false, fetch: false }
+
+const ROWS: Raw[] = [
+  { name: 'topic', kind: 'local', can_be_create_source: true, can_delete: true, ahead_of_base: 2, behind_base: 3 },
+  { name: 'fg/flow/v1/3', kind: 'internal_slot', connected_group_id: 'g3' },
+  { name: 'old', kind: 'remote_only', delete_blocked_reason: 'remote_only', has_remote_counterpart: true },
+  { name: 'fg/flow/v1/8', kind: 'internal_slot', connected_group_id: 'g8' },
+  { name: 'main', kind: 'base', can_be_create_source: true, delete_blocked_reason: 'branch_is_base', ahead_of_base: 0, behind_base: 0 },
+  { name: 'fg/flow/v1/5', kind: 'remote_only' },
+  { name: 'beside', kind: 'external_worktree', delete_blocked_reason: 'external_worktree' },
+]
+const FLOWS = [flow(3, 'conflict'), flow(8, 'working'), flow(9, 'failed', null)]
+const MERGE: StationMerge = { mergeId: 7, source: 'topic', target: 'main', state: 'conflict' }
+const named = (name: string): StationBranch => catalog(ROWS).branches.find((branch) => branch.name === name)!
+
+describe('station branch groups', () => {
+  it('puts the branches in the base, ordinary, remote and managed groups, in that order', () => {
+    const groups = branchGroups(catalog(ROWS).branches, [], history({ flows: FLOWS }), '')
+    expect(groups.map(({ group, rows }) => [group, rows.map((row) => row.name)])).toEqual([
+      ['base', ['main']],
+      ['local', ['beside', 'topic']],
+      ['remote', ['old']],
+      ['managed', ['g9', 'fg/flow/v1/8', 'fg/flow/v1/3', 'fg/flow/v1/5']],
+    ])
+  })
+
+  it('counts the base against origin and every other branch against the base', () => {
+    const [base, local] = branchGroups(catalog(ROWS).branches, [], history(), '')
+    expect(base.rows[0]).toMatchObject({ ahead: 5, behind: 1 })
+    expect(local.rows[1]).toMatchObject({ ahead: 2, behind: 3 })
+  })
+
+  it('marks a conflict, a failed creation and an open merge, and no working Flow', () => {
+    const rows = branchGroups(catalog(ROWS).branches, [MERGE], history({ flows: FLOWS }), '').flatMap((group) => group.rows)
+    expect(Object.fromEntries(rows.map((row) => [row.name, row.state]))).toEqual({
+      main: 'merging', topic: 'merging', beside: null, old: null, g9: 'failed', 'fg/flow/v1/8': null, 'fg/flow/v1/3': 'conflict', 'fg/flow/v1/5': null,
+    })
+  })
+
+  it('finds a Flow by its number and title and leaves out the empty groups', () => {
+    const find = (search: string) => branchGroups(catalog(ROWS).branches, [], history({ flows: FLOWS }), search).map(({ group, rows }) => [group, rows.length])
+    expect(find('f8')).toEqual([['managed', 1]])
+    expect(find('work 3')).toEqual([['managed', 1]])
+    expect(find('TOP')).toEqual([['local', 1]])
+  })
+})
+
+describe('station branch actions', () => {
+  const ops = (name: string, rights: StationRights) => branchActions(named(name), rights).map((action) => action.op)
+
+  it('offers each action only with its own permission', () => {
+    expect(ops('topic', ALL)).toEqual(['merge', 'create', 'delete'])
+    expect(ops('topic', { ...NONE, edit: true })).toEqual(['create', 'delete'])
+    expect(ops('topic', { ...NONE, merge: true })).toEqual(['merge'])
+    expect(ops('topic', { ...NONE, fetch: true })).toEqual([])
+    expect(ops('old', ALL)).toEqual(['import'])
+    expect(ops('old', { ...ALL, edit: false })).toEqual([])
+  })
+
+  it('offers nothing on a managed branch, also one that is only on origin', () => {
+    expect(ops('fg/flow/v1/3', ALL)).toEqual([])
+    expect(ops('fg/flow/v1/5', ALL)).toEqual([])
+  })
+
+  it('keeps the reason a branch cannot be deleted', () => {
+    expect(branchActions(named('main'), ALL).at(-1)).toEqual({ op: 'delete', blocked: 'branch_is_base' })
+    expect(branchActions(named('beside'), ALL)).toEqual([{ op: 'delete', blocked: 'external_worktree' }])
+    expect(branchActions(named('topic'), ALL).at(-1)).toEqual({ op: 'delete', blocked: null })
+  })
+
+  it('goes by the settings for an origin, and by its branches only when the settings cannot be read', () => {
+    const { branches } = catalog(ROWS)
+    const seen = history({ base: { branch: 'main', tip: 'm2', remote_tip: 'm1' }, refs: [{ name: 'main', kind: 'remote', tip: 'm1' }] })
+    expect(hasRemote(true, [], null)).toBe(true)
+    expect(hasRemote(false, branches, seen)).toBe(false)
+    expect(hasRemote('unread', branches, seen)).toBe(false)
+    expect(hasRemote('failed', branches, history())).toBe(true)
+    expect(hasRemote('failed', [], seen)).toBe(true)
+    expect(hasRemote('failed', catalog([ROWS[0]]).branches, history())).toBe(false)
+  })
+
+  it('takes only a merge that a conflict holds for a stopped one', () => {
+    const stopped = (state: string) => isStopped({ ...MERGE, state })
+    expect(['conflict', 'conflict_remaining', 'interrupted'].filter(stopped)).toHaveLength(3)
+    expect(['starting', 'ai_resolving', 'resolved_pending_review', 're_review', 'applying', 'reconciling', 'completed', ''].filter(stopped)).toEqual([])
+  })
+
+  it('offers fetch and push only with an origin, and no push while origin is ahead', () => {
+    const { base } = history()
+    expect(syncActions(base, false, ALL)).toEqual([])
+    expect(syncActions(base, true, ALL)).toEqual([{ op: 'fetch', blocked: null }, { op: 'push', blocked: 'behind' }])
+    expect(syncActions({ ...base, behind: 0 }, true, { ...NONE, merge: true })).toEqual([{ op: 'push', blocked: null }])
+    expect(syncActions({ ...base, behind: 0, ahead: 0 }, true, { ...NONE, merge: true })).toEqual([{ op: 'push', blocked: 'no_commits' }])
+  })
+})
+
+describe('commits a merge would bring', () => {
+  const commit = (sha: string, ...parents: string[]): Raw => ({ sha, parents })
+  const read = (commits: Raw[]) => history({
+    refs: [{ name: 'main', kind: 'base', tip: 'm2' }, { name: 'topic', kind: 'local', tip: 't2' }],
+    commits,
+  })
+
+  it('counts what the source has and the target lacks', () => {
+    const all = read([commit('t2', 't1'), commit('m2', 'm1'), commit('t1', 'm1'), commit('m1')])
+    expect(commitsBetween(all, 'topic', 'main')).toBe(2)
+    expect(commitsBetween(all, 'main', 'topic')).toBe(1)
+    expect(commitsBetween(all, 'topic', 'topic')).toBe(0)
+  })
+
+  it('has no number while the pages read so far cannot tell', () => {
+    expect(commitsBetween(read([commit('t2', 't1'), commit('m2', 'm1')]), 'topic', 'main')).toBeNull()
+    expect(commitsBetween(read([commit('m2', 'm1'), commit('m1')]), 'topic', 'main')).toBeNull()
+    expect(commitsBetween(null, 'topic', 'main')).toBeNull()
+    expect(commitsBetween(read([]), 'gone', 'main')).toBeNull()
+  })
+})

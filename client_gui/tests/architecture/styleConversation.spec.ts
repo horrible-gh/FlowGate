@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readSource } from '@testkit/rules/folderRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
 import {
-  lastStyleBlock, ruleBodyOf, ruleFromSelector, ruleViolations, styleAfter, tallSelectorViolations, textExpectationViolations,
+  blockFrom, lastStyleBlock, ruleBodyOf, ruleFromSelector, ruleViolations, styleAfter, tallSelectorViolations, textExpectationViolations,
 } from '@testkit/rules/styleRules'
 
 const { srcRoot } = realRoots
@@ -146,10 +146,39 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
       lacks: ['min-height:44px'],
       has: [`${TOUCH} .gq-footer button { position:relative; width:32px; height:32px }`],
     })).toEqual([])
-    expect(textExpectationViolations('GitStationWindow.vue', git('GitStationWindow.vue'), {
+    expect(textExpectationViolations('GitStationWindow.vue', git('GitStationWindow.vue'), { lacks: ['min-height:44px'] })).toEqual([])
+    expect(textExpectationViolations('GitStationBranches.vue', git('GitStationBranches.vue'), {
       counts: [{ pattern: /min-height:44px/, times: 1 }],
-      has: [`${TOUCH} .station input { min-height:44px; font-size:16px }`, `${TOUCH} .station-list button { min-height:34px }`],
+      has: [`${TOUCH} .branches input { min-height:44px; font-size:16px }`, `${TOUCH} .branch-row button { min-height:34px }`],
     })).toEqual([])
+    expect(textExpectationViolations('GitStationActions.vue', git('GitStationActions.vue'), {
+      counts: [{ pattern: /min-height:44px/, times: 1 }],
+      has: [`${TOUCH} .popup select { min-height:44px; font-size:16px }`],
+    })).toEqual([])
+  })
+
+  it('gives the station graph view switch its own line where the bar is narrow, and opens the side columns below it', () => {
+    const graph = git('GitStationGraph.vue')
+    const station = git('GitStationWindow.vue')
+    const SIDES = '.station-columns .station-left,.station-columns .station-right'
+    // On one line the switch would push the refresh and side buttons out of the clipped window.
+    expect(ruleViolations('GitStationGraph.vue narrow bar', blockFrom(graph, '@container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px))') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar', has: ['flex-wrap: wrap', 'height: 89px'] },
+      { selector: '.graph-modes', has: ['order: 1', 'flex: 1 0 100%'] },
+      { selector: '.graph-bar.has-sync', has: ['height: 133px'] },
+    ])).toEqual([])
+    // Fetch and push stand on one more line there, and on a second one in every window but a wide one.
+    expect(ruleViolations('GitStationGraph.vue base buttons', blockFrom(graph, '@container (max-width: 1040px)') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar.has-sync', has: ['height: 89px'] },
+      { selector: '.graph-sync', has: ['order: 2', 'flex: 1 0 100%'] },
+    ])).toEqual([])
+    expect(station).toContain('.station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:89px }')
+    expect(station).toContain('.station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:133px }')
+    expect(ruleViolations('GitStationWindow.vue narrow sides', blockFrom(station, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
+      { selector: SIDES, has: ['top:89px'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationGraph.vue', graph, ruleFromSelector, [{ selector: '.graph-bar', has: ['min-height: 45px'] }])).toEqual([])
+    expect(ruleViolations('GitStationWindow.vue', station, ruleFromSelector, [{ selector: SIDES, has: ['top:45px'] }])).toEqual([])
   })
 
   it('keeps touch areas inside their row, unclipped, and makes a file or folder row pressable end to end', () => {

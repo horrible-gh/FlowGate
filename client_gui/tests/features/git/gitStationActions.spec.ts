@@ -1,0 +1,290 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import GitStationWindow from '@/features/git/GitStationWindow.vue'
+import { mountApp } from '@testkit/mount/mountApp'
+import { apiFake, type Reply } from '@testkit/network/apiFake'
+import { PROJECT_ACTIONS, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
+import { settle } from '@testkit/time/settle'
+
+// The Git station's branch list, the small window beside a pressed button and every request it sends.
+type Raw = Record<string, unknown>
+const GIT = '/api/v1/projects/p/git'
+const commit = (sha: string, ...parents: string[]): Raw =>
+  ({ sha, parents, subject: `do ${sha}`, author: 'Kim', committed_at: '2026-12-24T10:00:00+09:00', kind: 'commit', landed_by: null, group_id: null })
+const branch = (name: string, kind: string, more: Raw = {}): Raw =>
+  ({ name, kind, can_be_create_source: kind === 'base' || kind === 'local', can_delete: kind === 'local', ahead_of_base: 0, behind_base: 0, ...more })
+const BRANCHES = [
+  branch('main', 'base', { delete_blocked_reason: 'branch_is_base', has_remote_counterpart: true }),
+  branch('feat/topic', 'local', { ahead_of_base: 2, has_remote_counterpart: true }),
+  branch('held', 'local', { can_delete: false, delete_blocked_reason: 'branch_unmerged_commits' }),
+  branch('odd', 'local', { can_delete: false, delete_blocked_reason: 'something_new' }),
+  branch('old', 'remote_only'),
+  branch('fg/flow/v1/9', 'internal_slot', { connected_group_id: 'g9' }),
+]
+const MERGE = { merge_id: 31, source_branch: 'feat/topic', target_branch: 'main', state: 'conflict' }
+
+const config = (url: string): Reply => apiFake.ok({ ok: true, configured: true, config: { repo_url: url, enabled: true } })
+/** The base and a branch of a project whose origin was never read, or is still empty. */
+const UNREAD = { base: { remote_tip: null, ahead: null, behind: null }, branches: [branch('main', 'base'), branch('topic', 'local')] }
+
+interface Setup { settings?: Reply; base?: Raw; branches?: Raw[]; merges?: Raw[]; refused?: string[]; real?: boolean }
+async function open({ settings = config('https://git.test/p.git'), base = {}, branches = BRANCHES, merges = [], refused = [], real = false }: Setup = {}) {
+  apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({
+    capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer', Object.fromEntries(refused.map((action) => [action, { reason: 'role_limit' }]))),
+  }))
+  apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches, open_branch_merges: merges }))
+  apiFake.on('GET /api/v1/projects/:id/git/config', settings)
+  apiFake.on('GET /api/v1/projects/:id/git/history', apiFake.ok({
+    ok: true,
+    base: { branch: 'main', tip: 'm2', remote_tip: 'm1', ahead: 13, behind: 0, ...base },
+    refs: [{ name: 'main', kind: 'base', tip: 'm2' }, { name: 'feat/topic', kind: 'local', tip: 't2' }],
+    flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'working', archived: false }],
+    commits: [commit('t2', 't1'), commit('t1', 'm1'), commit('m2', 'm1'), commit('m1')],
+    next_cursor: null,
+  }))
+  const { wrapper } = await mountApp(GitStationWindow, {
+    props: { open: true, projectId: 'p', readOnly: false },
+    stubs: real ? { teleport: true } : { ModelessShell: { template: '<div><slot name="header"/><slot/></div>' } },
+  })
+  await settle(3)
+  return wrapper
+}
+type Wrapper = Awaited<ReturnType<typeof open>>
+
+beforeEach(() => resetCapabilities())
+
+const popup = (w: Wrapper) => w.find('[data-test=station-popup]')
+const reads = () => apiFake.requests.filter((r) => r.method === 'GET' && r.path === `${GIT}/branches`).length
+const sent = (method: string, path: string) => apiFake.requests.filter((r) => r.method === method && r.path === `${GIT}${path}`).map((r) => r.body)
+const refuse = (code: string, status = 409, details: Raw = {}): Reply => apiFake.ok({ ok: false, error: { code, details } }, status)
+const ops = (w: Wrapper, at = '[data-test=station-detail]') => w.findAll(`${at} [data-op]`).map((button) => button.attributes('data-op'))
+async function press(w: Wrapper, selector: string) { await w.find(selector).trigger('click') }
+async function submit(w: Wrapper) { await popup(w).trigger('submit'); await settle(3) }
+/** Pick a branch in the list and press one of its actions in the right column. */
+async function act(w: Wrapper, name: string, op: string) {
+  await press(w, `[data-branch="${name}"] .branch-pick`)
+  await press(w, `[data-test=station-detail] [data-op=${op}]`)
+}
+
+describe('Git station branch list', () => {
+  it('groups the branches with the managed ones folded, and opens them', async () => {
+    const w = await open()
+    expect(w.findAll('.branch-group').map((group) => group.attributes('aria-label'))).toEqual(['베이스', '일반', '원격', 'FlowGate 관리'])
+    expect(w.find('[data-branch="fg/flow/v1/9"]').exists()).toBe(false)
+    await press(w, '[data-group=managed] .branch-group-head')
+    expect(w.find('[data-branch="fg/flow/v1/9"]').text()).toContain('F9')
+    expect(w.find('[data-branch="fg/flow/v1/9"]').text()).toContain('Tools')
+    expect(w.find('[data-branch="fg/flow/v1/9"] .branch-more').exists()).toBe(false)
+    expect(w.find('[data-branch="feat/topic"]').text()).toContain('↑2')
+  })
+
+  it('shows a count of zero, and none that was not measured', async () => {
+    const w = await open({ branches: [...BRANCHES, branch('far', 'remote_only', { ahead_of_base: null, behind_base: null })] })
+    const counts = (name: string) => w.findAll(`[data-branch="${name}"] small`).map((count) => count.text())
+    expect(counts('main')).toEqual(['↑13', '↓0'])
+    expect(counts('held')).toEqual(['↑0', '↓0'])
+    expect(counts('far')).toEqual([])
+  })
+
+  it('opens the same menu from a row and from a label of the graph', async () => {
+    const w = await open()
+    await press(w, '[data-branch="feat/topic"] .branch-more')
+    expect(popup(w).attributes('role')).toBe('menu')
+    expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'delete'])
+    await press(w, '[data-test=graph-scroll]')
+    expect(popup(w).exists()).toBe(false)
+    await press(w, '.graph-label[title="feat/topic"]')
+    expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'delete'])
+    expect(w.find('[data-test=station-detail]').text()).toContain('feat/topic')
+    await press(w, '[data-popup=menu] [data-op=delete]')
+    expect(popup(w).attributes('data-popup')).toBe('delete')
+  })
+
+  it('shows only the buttons the permissions allow', async () => {
+    const buttons = (w: Wrapper) => ['station-new', 'station-push', 'station-fetch', 'station-abort'].filter((name) => w.find(`[data-test=${name}]`).exists())
+    const noEdit = await open({ merges: [MERGE], refused: ['project.settings.edit'] })
+    expect(buttons(noEdit)).toEqual(['station-push', 'station-fetch', 'station-abort'])
+    await press(noEdit, '[data-branch="feat/topic"] .branch-pick')
+    expect(ops(noEdit)).toEqual(['merge'])
+    noEdit.unmount()
+    resetCapabilities()
+    const noMerge = await open({ merges: [MERGE], refused: ['project.git.merge', 'project.git.write'] })
+    expect(buttons(noMerge)).toEqual(['station-new'])
+    expect(noMerge.find('[data-test=station-band]').exists()).toBe(true)
+    await press(noMerge, '[data-branch="feat/topic"] .branch-pick')
+    expect(ops(noMerge)).toEqual(['create', 'delete'])
+  })
+})
+
+describe('Git station actions', () => {
+  it('creates a branch from the picked one and reads everything again', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/branches', apiFake.ok({}))
+    const w = await open()
+    await press(w, '[data-branch="feat/topic"] .branch-pick')
+    await press(w, '[data-test=station-new]')
+    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main', 'feat/topic', 'held', 'odd'])
+    expect(w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled).toBe(true)
+    await w.find('[data-test=branch-name]').setValue(' next ')
+    const before = reads()
+    await submit(w)
+    expect(sent('POST', '/branches')).toEqual([{ name: 'next', source_branch: 'feat/topic' }])
+    expect(popup(w).exists()).toBe(false)
+    expect(reads()).toBe(before + 1)
+    expect(w.emitted('changed')).toHaveLength(1)
+  })
+
+  it('merges without a push unless it is asked for, and marks both branches meanwhile', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/branches/merge', apiFake.ok({ ok: true, status: 'merged' }))
+    const w = await open()
+    await act(w, 'feat/topic', 'merge')
+    expect(w.find<HTMLSelectElement>('[data-test=merge-source]').element.value).toBe('feat/topic')
+    expect(w.find<HTMLSelectElement>('[data-test=merge-target]').element.value).toBe('main')
+    expect(w.find('[data-test=merge-count]').text()).toBe('커밋 2개')
+    expect(w.find('[data-sha=t2] [data-end=merge_from]').exists()).toBe(true)
+    expect(w.find('[data-sha=m2] [data-end=merge_into]').exists()).toBe(true)
+    expect(w.find('[data-test=merge-backlog]').exists()).toBe(false)
+    await submit(w)
+    expect(w.find('[data-end]').exists()).toBe(false)
+    await act(w, 'feat/topic', 'merge')
+    await w.find('[data-test=merge-push]').setValue(true)
+    expect(w.find('[data-test=merge-backlog]').text()).toContain('13')
+    await submit(w)
+    const ends = { source_branch: 'feat/topic', target_branch: 'main' }
+    expect(sent('POST', '/branches/merge')).toEqual([{ ...ends, push: false }, { ...ends, push: true }])
+  })
+
+  it('shows a merge that stopped on a conflict above the graph and gives it up after asking', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/branches/merge', apiFake.ok({ ok: true, ...MERGE, status: 'conflict', state: undefined }, 202))
+    apiFake.on('POST /api/v1/projects/:id/git/merge/:merge/abort', apiFake.ok({ ok: true }))
+    const w = await open()
+    expect(w.find('[data-test=station-band]').exists()).toBe(false)
+    await act(w, 'feat/topic', 'merge')
+    apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: BRANCHES, open_branch_merges: [MERGE] }))
+    await submit(w)
+    expect(w.find('[data-test=station-band]').text()).toContain('feat/topic → main')
+    expect(w.find('[data-branch="feat/topic"] .branch-state').attributes('aria-label')).toBe('합치는 중')
+    await press(w, '[data-test=station-abort]')
+    expect(sent('POST', '/merge/31/abort')).toEqual([])
+    apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: BRANCHES, open_branch_merges: [] }))
+    await submit(w)
+    expect(sent('POST', '/merge/31/abort')).toHaveLength(1)
+    expect(w.find('[data-test=station-band]').exists()).toBe(false)
+  })
+
+  it('has no band for a merge whose conflict is being resolved elsewhere', async () => {
+    const w = await open({ merges: [{ ...MERGE, state: 'ai_resolving' }] })
+    expect(w.find('[data-test=station-band]').exists()).toBe(false)
+    expect(w.find('[data-test=station-abort]').exists()).toBe(false)
+    expect(w.find('[data-branch="feat/topic"] .branch-state').attributes('aria-label')).toBe('합치는 중')
+  })
+
+  it('deletes after asking once more, and says the remote one stays', async () => {
+    apiFake.on('DELETE /api/v1/projects/p/git/branches/feat/topic', apiFake.ok({ ok: true }))
+    const w = await open()
+    await act(w, 'feat/topic', 'delete')
+    expect(sent('DELETE', '/branches/feat/topic')).toHaveLength(0)
+    expect(w.find('[data-test=remote-stays]').text()).toBe('원격에는 남음')
+    apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: BRANCHES.filter((row) => row.name !== 'feat/topic') }))
+    await submit(w)
+    expect(sent('DELETE', '/branches/feat/topic')).toHaveLength(1)
+    expect(w.find('[data-test=station-detail]').text()).toContain('main')
+  })
+
+  it('turns delete off with the reason of the server, also one it does not know', async () => {
+    const w = await open()
+    const reason = async (name: string) => {
+      await press(w, `[data-branch="${name}"] .branch-pick`)
+      expect(w.find<HTMLButtonElement>('[data-test=station-detail] [data-op=delete]').element.disabled).toBe(true)
+      return w.find('[data-blocked=delete]').text()
+    }
+    expect(await reason('main')).toBe('베이스 브랜치')
+    expect(await reason('held')).toBe('합치지 않은 커밋 있음')
+    expect(await reason('odd')).toBe('지울 수 없음')
+  })
+
+  it('pushes the base after showing how many commits go, and not while origin is ahead', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/push', refuse('push_rejected'))
+    const w = await open()
+    await press(w, '[data-test=station-push]')
+    expect(w.find('[data-test=push-count]').text()).toBe('커밋 13개')
+    expect(sent('POST', '/push')).toEqual([])
+    const before = reads()
+    await submit(w)
+    expect(sent('POST', '/push')).toEqual([{}])
+    expect(w.find('[data-test=popup-error]').text()).not.toBe('')
+    expect(reads()).toBe(before + 1)
+    expect(w.emitted('changed')).toHaveLength(1)
+    w.unmount()
+    const behind = await open({ base: { behind: 2 } })
+    expect(behind.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(true)
+  })
+
+  it('shows both numbers when both sides have new commits and the base could not move', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/fetch', apiFake.ok({ ok: true, result: { fetched: true, advanced: false, base_branch: 'main', ahead_count: 13, behind_count: 4 } }))
+    const w = await open()
+    await press(w, '[data-test=station-fetch]')
+    await settle(3)
+    expect(popup(w).text()).toContain('↑ 13')
+    expect(popup(w).text()).toContain('↓ 4')
+    expect(popup(w).text()).toContain('받아올 수 없음')
+  })
+
+  it('imports a remote branch at once and shows a refusal beside the button', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/branches/import', refuse('git_busy', 409, { queued: true }))
+    const w = await open()
+    await act(w, 'old', 'import')
+    await settle(3)
+    expect(sent('POST', '/branches/import')).toEqual([{ name: 'old' }])
+    expect(popup(w).attributes('data-popup')).toBe('refused')
+    expect(popup(w).text()).toContain('대기 중')
+  })
+
+  it('has no fetch and no push without a remote', async () => {
+    const w = await open({ ...UNREAD, settings: config('') })
+    expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
+    expect(w.find('[data-test=station-push]').exists()).toBe(false)
+    await act(w, 'topic', 'merge')
+    expect(w.find('[data-test=merge-push]').exists()).toBe(false)
+  })
+
+  it('has none of them once the address is removed, though branches of origin are left', async () => {
+    const w = await open({ settings: config('') })
+    expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
+    expect(w.find('[data-test=station-push]').exists()).toBe(false)
+    await act(w, 'feat/topic', 'merge')
+    expect(w.find('[data-test=merge-push]').exists()).toBe(false)
+  })
+
+  it('keeps the settings it has read when a later read fails', async () => {
+    const w = await open({ settings: config('') })
+    apiFake.on('GET /api/v1/projects/:id/git/config', apiFake.ok({ ok: false, error: { code: 'git_error' } }, 500))
+    const before = reads()
+    await press(w, '[data-test=graph-refresh]')
+    await settle(3)
+    expect(reads()).toBe(before + 1)
+    expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
+  })
+
+  it('has fetch, push and the push of a merge with a configured remote that was never read', async () => {
+    const w = await open(UNREAD)
+    expect(w.find<HTMLButtonElement>('[data-test=station-fetch]').element.disabled).toBe(false)
+    expect(w.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(false)
+    await act(w, 'topic', 'merge')
+    expect(w.find('[data-test=merge-push]').exists()).toBe(true)
+  })
+
+  it('goes by the branches of origin when the settings cannot be read', async () => {
+    const w = await open({ settings: apiFake.ok({ ok: false, error: { code: 'git_error' } }, 500) })
+    expect(w.find('[data-test=station-fetch]').exists()).toBe(true)
+    expect(w.find('[data-test=station-push]').exists()).toBe(true)
+  })
+
+  it('closes only the small window on Escape', async () => {
+    const w = await open({ real: true })
+    await press(w, '[data-test=station-new]')
+    await w.find('[data-test=branch-name]').trigger('keydown', { key: 'Escape' })
+    expect(popup(w).exists()).toBe(false)
+    expect(w.emitted('close')).toBeUndefined()
+    await w.find('[data-test=station-new]').trigger('keydown', { key: 'Escape' })
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+})
