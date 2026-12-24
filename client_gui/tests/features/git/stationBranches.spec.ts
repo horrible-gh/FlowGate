@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { branchActions, branchGroups, commitsBetween, hasRemote, isStopped, syncActions, type StationRights } from '@/features/git/stationBranches'
+import { branchActions, branchGroups, commitsBetween, commitsSince, hasRemote, isStopped, nameError, pickActions, syncActions, unpushedCommits, type PickScope, type StationRights } from '@/features/git/stationBranches'
+import type { StationPick } from '@/features/git/stationGraph'
 import { toStationCatalog, toStationHistory, type StationBranch, type StationMerge } from '@/features/git/stationWire'
 
 // The branch side of the Git station: groups, states, what may be done and what a merge would bring.
@@ -20,7 +21,7 @@ const ROWS: Raw[] = [
   { name: 'beside', kind: 'external_worktree', delete_blocked_reason: 'external_worktree' },
 ]
 const FLOWS = [flow(3, 'conflict'), flow(8, 'working'), flow(9, 'failed', null)]
-const MERGE: StationMerge = { mergeId: 7, source: 'topic', target: 'main', state: 'conflict' }
+const MERGE: StationMerge = { mergeId: 7, source: 'topic', target: 'main', state: 'conflict', conflicts: null }
 const named = (name: string): StationBranch => catalog(ROWS).branches.find((branch) => branch.name === name)!
 
 describe('station branch groups', () => {
@@ -104,6 +105,62 @@ describe('station branch actions', () => {
   })
 })
 
+describe('station pick actions', () => {
+  const scope = (more: Partial<PickScope> = {}): PickScope => ({ branches: catalog(ROWS).branches, merges: [], history: history({ flows: FLOWS, commits: [{ sha: 'x1', parents: [], group_id: 'g8' }, { sha: 'x2', parents: [] }] }), remote: true, rights: ALL, ...more })
+  const on = (name: string, remote = false): StationPick => ({ kind: 'branch', name, remote })
+  const ops = (pick: StationPick, more: Partial<PickScope> = {}) => pickActions(pick, scope(more)).map(({ op, blocked }) => (blocked ? `${op}: ${blocked}` : op))
+
+  it('has the rows of each kind of pick in the order of the menu', () => {
+    expect(ops(on('main'))).toEqual(['merge', 'create', 'fetch', 'push: behind'])
+    expect(ops(on('topic'))).toEqual(['merge', 'create', 'delete'])
+    expect(ops(on('old', true))).toEqual(['import'])
+    expect(ops(on('fg/flow/v1/3'))).toEqual([])
+    expect(ops(on('gone'))).toEqual([])
+    expect(ops({ kind: 'flow', groupId: 'g8' })).toEqual(['open_flow'])
+    expect(ops({ kind: 'flow', groupId: 'g8', sha: 'x1' })).toEqual(['open_flow', 'copy'])
+    expect(ops({ kind: 'commit', sha: 'x1' })).toEqual(['open_flow', 'copy'])
+    expect(ops({ kind: 'commit', sha: 'x2' })).toEqual(['copy'])
+  })
+
+  it('leaves out what the person has no permission for', () => {
+    expect(ops(on('main'), { rights: { ...NONE, edit: true } })).toEqual(['create'])
+    expect(ops(on('main'), { rights: { ...NONE, fetch: true } })).toEqual(['fetch'])
+    expect(ops(on('topic'), { rights: { ...NONE, merge: true } })).toEqual(['merge'])
+    expect(ops(on('old', true), { rights: NONE })).toEqual([])
+  })
+
+  it('turns the merge and the delete off for a branch in an open merge', () => {
+    expect(ops(on('topic'), { merges: [MERGE] })).toEqual(['merge: merge_running', 'create', 'delete: merge_running'])
+    const refused = (reason: string) => scope().branches.map((row) => (row.name === 'topic' ? { ...row, canDelete: false, deleteBlocked: reason } : row))
+    // The server calls it in use; another reason of the server is told as it is, and so is a use that is no merge of these.
+    expect(ops(on('topic'), { merges: [MERGE], branches: refused('branch_in_use') })).toEqual(['merge: merge_running', 'create', 'delete: merge_running'])
+    expect(ops(on('topic'), { merges: [MERGE], branches: refused('branch_is_group_work_base') })).toEqual(['merge: merge_running', 'create', 'delete: branch_is_group_work_base'])
+    expect(ops(on('topic'), { branches: refused('branch_in_use') })).toEqual(['merge', 'create', 'delete: branch_in_use'])
+  })
+
+  it('turns fetch and push off without a remote, and has none while that is not known', () => {
+    expect(ops(on('main'), { remote: false })).toEqual(['merge', 'create', 'fetch: no_remote', 'push: no_remote'])
+    expect(ops(on('main'), { remote: null })).toEqual(['merge', 'create'])
+  })
+})
+
+describe('names of a new branch', () => {
+  it('takes the names git takes', () => {
+    const { branches } = catalog(ROWS)
+    for (const name of ['fix/login', 'v1.2', 'a-b_c', '한글', 'fix/a@b']) expect(nameError(name, branches), name).toBeNull()
+    for (const name of ['a b', '-a', '/a', 'a/', 'a//b', 'a..b', 'a.', '.a', 'a/.b', 'a.lock', 'a@{b', '@', 'a~1', 'a^', 'a:b', 'a?', 'a*', 'a[b', 'a\\b']) {
+      expect(nameError(name, branches), name).toBe('branch_ref_format_invalid')
+    }
+  })
+
+  it('refuses a name that is taken, also one on origin alone, and the managed ones', () => {
+    const { branches } = catalog(ROWS)
+    expect(nameError('topic', branches)).toBe('branch_name_exists')
+    expect(nameError('old', branches)).toBe('branch_name_exists')
+    expect(nameError('fg/mine', branches)).toBe('branch_name_reserved_namespace')
+  })
+})
+
 describe('commits a merge would bring', () => {
   const commit = (sha: string, ...parents: string[]): Raw => ({ sha, parents })
   const read = (commits: Raw[]) => history({
@@ -123,5 +180,20 @@ describe('commits a merge would bring', () => {
     expect(commitsBetween(read([commit('m2', 'm1'), commit('m1')]), 'topic', 'main')).toBeNull()
     expect(commitsBetween(null, 'topic', 'main')).toBeNull()
     expect(commitsBetween(read([]), 'gone', 'main')).toBeNull()
+  })
+
+  it('counts what came after an earlier commit', () => {
+    const all = read([commit('m3', 'm2', 't1'), commit('m2', 'm1'), commit('t1', 'm1'), commit('m1')])
+    expect(commitsSince(all, 'm3', 'm2')).toBe(2)
+    expect(commitsSince(all, 'm3', 'm3')).toBe(0)
+    expect(commitsSince(all, 'm3', null)).toBeNull()
+  })
+
+  it('lists what a push takes along on the line of the base', () => {
+    const commits = [commit('m3', 'm2', 't1'), commit('m2', 'm1'), commit('t1', 'm1'), commit('m1')]
+    const base = (remote: string | null) => history({ base: { branch: 'main', tip: 'm3', remote_tip: remote, ahead: 3, behind: 0 }, commits })
+    expect(unpushedCommits(base('m1')).map(({ sha }) => sha)).toEqual(['m3', 'm2'])
+    expect(unpushedCommits(base('m3'))).toEqual([])
+    expect(unpushedCommits(base(null))).toEqual([])
   })
 })

@@ -161,24 +161,32 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
     const graph = git('GitStationGraph.vue')
     const station = git('GitStationWindow.vue')
     const SIDES = '.station-columns .station-left,.station-columns .station-right'
-    // On one line the switch would push the refresh and side buttons out of the clipped window.
-    expect(ruleViolations('GitStationGraph.vue narrow bar', blockFrom(graph, '@container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px))') ?? '', ruleFromSelector, [
-      { selector: '.graph-bar', has: ['flex-wrap: wrap', 'height: 89px'] },
-      { selector: '.graph-modes', has: ['order: 1', 'flex: 1 0 100%'] },
-      { selector: '.graph-bar.has-sync', has: ['height: 133px'] },
+    // Beside the side columns the bar goes on to another line instead of pushing a button out of the clipped window.
+    expect(ruleViolations('GitStationGraph.vue', graph, ruleFromSelector, [
+      { selector: '.graph-bar', has: ['flex-wrap: wrap', 'min-height: 50px'], lacks: [/[^-]height:/, 'overflow'] },
     ])).toEqual([])
-    // Fetch and push stand on one more line there, and on a second one in every window but a wide one.
-    expect(ruleViolations('GitStationGraph.vue base buttons', blockFrom(graph, '@container (max-width: 1040px)') ?? '', ruleFromSelector, [
-      { selector: '.graph-bar.has-sync', has: ['height: 89px'] },
-      { selector: '.graph-sync', has: ['order: 2', 'flex: 1 0 100%'] },
+    // One line of buttons is lower in a small window; a second line still makes the bar higher.
+    expect(ruleViolations('GitStationGraph.vue low bar', blockFrom(graph, '@container (max-width: 800px)') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar', has: ['min-height: 42px', 'padding: 4px 10px'], lacks: [/[^-]height:/] },
     ])).toEqual([])
-    expect(station).toContain('.station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:89px }')
-    expect(station).toContain('.station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:133px }')
+    // Alone it keeps one line, where only the switch gets narrower; on a phone the switch has the second one.
+    expect(ruleViolations('GitStationGraph.vue one line', blockFrom(graph, 'so it keeps one line here: the view switch gives way first.') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar', has: ['flex-wrap: nowrap'] },
+      { selector: '.graph-modes', has: ['flex: 0 1 auto', 'min-width: 0'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationGraph.vue narrow bar', blockFrom(graph, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar', has: ['flex-wrap: wrap', 'padding: 8px 10px'] },
+      { selector: '.graph-modes', has: ['order: 5', 'flex: 1 0 100%'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationWindow.vue', blockFrom(station, '@container (max-width: 760px)') ?? '', ruleFromSelector, [{ selector: SIDES, has: ['top:50px'] }])).toEqual([])
     expect(ruleViolations('GitStationWindow.vue narrow sides', blockFrom(station, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
-      { selector: SIDES, has: ['top:89px'] },
+      { selector: SIDES, has: ['top:86px'] },
     ])).toEqual([])
-    expect(ruleViolations('GitStationGraph.vue', graph, ruleFromSelector, [{ selector: '.graph-bar', has: ['min-height: 45px'] }])).toEqual([])
-    expect(ruleViolations('GitStationWindow.vue', station, ruleFromSelector, [{ selector: SIDES, has: ['top:45px'] }])).toEqual([])
+    // What keeps a merge back is a warning; only a wrong name is an error.
+    expect(ruleViolations('GitStationActions.vue', git('GitStationActions.vue'), ruleFromSelector, [
+      { selector: '\n.popup-stop', has: ['var(--fg2-status-warning-fg)'] },
+      { selector: '.popup-stop.is-error', has: ['var(--fg2-status-danger-fg)'] },
+    ])).toEqual([])
   })
 
   it('keeps touch areas inside their row, unclipped, and makes a file or folder row pressable end to end', () => {

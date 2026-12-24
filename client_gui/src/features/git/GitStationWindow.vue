@@ -4,8 +4,8 @@
     <template #actions>
       <IconButton v-if="!minimized" class="station-fill" :label="word(filled ? 'unfill' : 'fill')" :title="word(filled ? 'unfill' : 'fill')" size="sm" data-modeless-action="fill" data-test="station-fill" @mousedown.stop @click="filled = !filled"><GitIcon :name="filled ? 'shrink' : 'grow'" /></IconButton>
     </template>
-    <section ref="station" class="station" data-test="git-station" @click.capture="onClick" @keydown.esc="onEscape">
-      <div class="station-columns" :class="{ 'has-sync': sync.length }" :data-side="side">
+    <section ref="station" class="station" tabindex="-1" data-test="git-station" @click.capture="onClick" @keydown.esc="onEscape">
+      <div ref="columns" class="station-columns" :style="{ '--station-left': `${shown.left}px`, '--station-right': `${shown.right}px` }" :data-side="side" data-test="station-columns">
         <GitStationBranches
           class="station-left"
           :branches="branches"
@@ -16,14 +16,16 @@
           :error="listError"
           :can-create="rights.edit && !!createFrom"
           :busy="busy"
-          :has-menu="hasMenu"
+          :actions-of="actionsOf"
           @choose="chooseRow"
-          @menu="(row, button) => row.branch && show({ kind: 'menu', branch: row.branch }, button)"
-          @create="(button) => show({ kind: 'create', from: createFrom }, button)"
+          @pick-menu="openMenu"
+          @create="(button: HTMLElement) => show({ kind: 'create', from: createFrom }, button)"
         />
+        <div v-bind="splitter('left')" class="station-splitter is-left" @pointerdown="resize('left', $event)" @keydown="resizeByKey('left', $event)" />
         <GitStationGraph
           ref="graph"
           :key="projectId ?? ''"
+          class="station-center"
           :history="history"
           :pick="pick"
           :merges="merges"
@@ -31,22 +33,28 @@
           :refreshing="loading || busy || reads === 'first'"
           :loading-more="reads === 'more'"
           :error="historyError"
-          @refresh="load"
+          :actions-of="actionsOf"
+          :fresh="fresh"
+          @refresh="refresh"
           @more="readMore"
           @retry="read(failedCursor)"
-          @need="(sha) => seek(() => sha)"
-          @pick="(next) => { pick = next }"
-          @menu="openLabelMenu"
+          @need="(sha: string) => seek(() => sha)"
+          @pick="(next: StationPick) => { pick = next }"
+          @pick-act="act"
+          @pick-menu="openMenu"
         >
           <template #start>
             <button type="button" class="station-side" :aria-expanded="side === 'left'" :title="word('branches')" :aria-label="word('branches')" data-test="station-left" @click="toggleSide('left')"><GitIcon name="git" /></button>
           </template>
-          <template v-if="sync.length" #sync>
-            <button v-for="{ op, blocked } in sync" :key="op" type="button" class="station-act" :disabled="busy || blocked !== null" :title="blocked ? t(blockedKey(blocked, te)) : undefined" :data-test="`station-${op}`" @click="actOnBase(op, $event.currentTarget as HTMLElement)"><GitIcon :name="OP_ICONS[op]" />{{ word(op) }}</button>
+          <template #sync>
+            <span v-if="base && remote !== false" class="station-base" :title="base.name" data-test="station-base"><GitIcon name="star" :size="13" /><span v-if="base.folder" class="station-base-folder">{{ base.folder }}</span><span class="station-base-name">{{ base.last }}</span></span>
+            <button v-for="{ op, title, count, blocked } in sync" :key="op" type="button" class="station-act" :class="{ 'is-go': count && !blocked }" :disabled="busy || blocked" :title="title" :data-test="`station-${op}`" @click="actOnBase(op, $event.currentTarget as HTMLElement)"><GitIcon :name="OP_ICONS[op]" />{{ word(op) }}<b v-if="count">{{ count }}</b></button>
+            <span v-if="remote === false" class="station-none" data-test="station-no-remote"><GitIcon name="cloud" />{{ word('no_remote') }}</span>
           </template>
           <template v-if="stopped.length" #band>
             <div v-for="merge in stopped" :key="merge.mergeId" class="station-band" role="status" data-test="station-band">
-              <GitIcon name="conflict" /><b :title="`${merge.source} → ${merge.target}`">{{ merge.source }} → {{ merge.target }}</b>
+              <GitIcon name="conflict" /><b>{{ merge.conflicts ? t('gui.git.station.conflicts', { n: merge.conflicts }) : word('conflicts_unknown') }}</b>
+              <span :title="`${merge.source} → ${merge.target}`">{{ merge.source }} → {{ merge.target }}</span>
               <button v-if="rights.merge" type="button" class="station-act" :disabled="busy" data-test="station-abort" @click="show({ kind: 'abort', merge }, $event.currentTarget as HTMLElement)"><GitIcon name="x" />{{ word('abort') }}</button>
             </div>
           </template>
@@ -54,25 +62,28 @@
             <button type="button" class="station-side" :aria-expanded="side === 'right'" :title="word('picked')" :aria-label="word('picked')" data-test="station-right" @click="toggleSide('right')"><GitIcon name="detail" /></button>
           </template>
         </GitStationGraph>
-        <GitStationDetail class="station-right" :pick="pick" :history="history" :branches="branches" :merges="merges" :rights="rights" :busy="busy" @open-flow="openFlow" @act="act" />
+        <div v-bind="splitter('right')" class="station-splitter is-right" @pointerdown="resize('right', $event)" @keydown="resizeByKey('right', $event)" />
+        <GitStationDetail class="station-right" :pick="pick" :history="history" :branches="branches" :merges="merges" :actions-of="actionsOf" :busy="busy" @pick="reveal" @pick-act="act" @pick-menu="openMenu" />
       </div>
       <GitStationActions
         v-if="popup"
         :key="popup.id"
         :view="popup.view"
         :place="popup.place"
-        :actions="popup.view.kind === 'menu' ? branchActions(popup.view.branch, rights) : []"
+        :actions="popup.view.kind === 'menu' ? actionsOf(popup.view.pick) : []"
         :branches="branches"
         :merges="merges"
         :history="history"
-        :remote="remote"
+        :remote="remote === true"
         :busy="busy"
         :error="refusal"
         @act="act"
-        @run="run"
+        @copied="onCopied"
+        @run="run($event, popup.place, popup.id)"
         @ends="ends = $event"
         @close="closePopup"
       />
+      <ToastHost :toasts="toasts" :dismiss-label="word('close')" @dismiss="toasts = []" />
     </section>
   </ModelessShell>
 </template>
@@ -83,15 +94,16 @@ import { useI18n } from 'vue-i18n'
 import { useCapabilities } from '@shared/permissions/capabilities'
 import IconButton from '../../components/ui/IconButton.vue'
 import ModelessShell from '../../components/ui/ModelessShell.vue'
+import ToastHost, { type ToastHostItem } from '../../components/ui/ToastHost.vue'
 import GitIcon from './GitIcon.vue'
 import GitStationActions from './GitStationActions.vue'
 import GitStationBranches from './GitStationBranches.vue'
 import GitStationDetail from './GitStationDetail.vue'
 import GitStationGraph from './GitStationGraph.vue'
 import { abortStationMerge, createStationBranch, deleteStationBranch, fetchGitConfig, fetchStationBase, fetchStationBranches, fetchStationHistory, gitErrorOf, importStationBranch, mergeStationBranches, pushBranch } from './api'
-import { baseOf, blockedKey, branchActions, hasRemote, isStopped, OP_ICONS, syncActions, type BranchOp, type BranchRow, type MergeEnds, type PopupPlace, type RemoteSetting, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
+import { baseOf, blockedKey, commitsSince, followPointer, hasRemote, isStopped, OP_ICONS, pickActions, syncActions, zoomOf, type BranchOp, type BranchRow, type MenuPlace, type MergeEnds, type PickAction, type PopupPlace, type RemoteSetting, type StationOp, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
 import { pickedSha, type StationPick } from './stationGraph'
-import { joinHistory, type StationBranch, type StationFlow, type StationHistory, type StationMerge } from './stationWire'
+import { joinHistory, type StationBase, type StationBranch, type StationFlow, type StationHistory, type StationMerge } from './stationWire'
 const props = defineProps<{ open: boolean; projectId: string | null; readOnly: boolean }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const { t, te } = useI18n({ useScope: 'global' })
@@ -118,6 +130,87 @@ defineExpose({ restore })
 const side = ref<'left' | 'right' | undefined>()
 function toggleSide(to: 'left' | 'right'): void { side.value = side.value === to ? undefined : to }
 
+// ── The widths of the side columns, kept in this browser ──
+interface Widths { left: number; right: number }
+const WIDTHS_KEY = 'fg.git.station.widths'
+const FIRST: Widths = { left: 264, right: 296 }
+const LEAST: Widths = { left: 200, right: 240 }
+const CENTER_LEAST = 360
+const STEP = 16
+function readWidths(): Widths {
+  try {
+    const { left, right } = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? '') as Widths
+    if (Number.isFinite(left) && Number.isFinite(right)) return { left: Math.max(LEAST.left, left), right: Math.max(LEAST.right, right) }
+  } catch { /* Nothing kept, or storage is off. */ }
+  return FIRST
+}
+const kept = ref(readWidths())
+const columns = ref<HTMLElement | null>(null)
+/** The width of the three columns; 0 until it is measured. */
+const room = ref(0)
+/** The kept widths, cut only as far as the graph needs it; more room brings them back. */
+const shown = computed((): Widths => {
+  const { left, right } = kept.value
+  const over = room.value ? left + right + CENTER_LEAST - room.value : 0
+  const slack = left - LEAST.left + right - LEAST.right
+  if (over <= 0 || !slack) return kept.value
+  const part = Math.min(over, slack) / slack
+  return { left: Math.floor(left - (left - LEAST.left) * part), right: Math.floor(right - (right - LEAST.right) * part) }
+})
+const mostOf = (of: keyof Widths): number => (room.value ? Math.max(LEAST[of], room.value - CENTER_LEAST - shown.value[of === 'left' ? 'right' : 'left']) : Infinity)
+function setWidth(of: keyof Widths, width: number): void {
+  kept.value = { ...shown.value, [of]: Math.round(Math.max(LEAST[of], Math.min(width, mostOf(of)))) }
+}
+function keepWidths(): void {
+  try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(kept.value)) } catch { /* Storage is off: the widths last as long as the window. */ }
+}
+const splitter = (of: keyof Widths) => ({
+  role: 'separator', tabindex: 0, title: word(`resize_${of}`), 'aria-label': word(`resize_${of}`), 'aria-orientation': 'vertical' as const, 'data-test': `station-resize-${of}`,
+  'aria-valuenow': shown.value[of], 'aria-valuemin': LEAST[of], 'aria-valuemax': room.value ? mostOf(of) : undefined,
+})
+let stopResize: (() => void) | null = null
+function resize(of: keyof Widths, event: PointerEvent): void {
+  if (event.button || !columns.value) return
+  event.preventDefault()
+  ;(event.currentTarget as HTMLElement).focus({ preventScroll: true })
+  const from = shown.value[of]
+  stopResize?.()
+  stopResize = followPointer(event, zoomOf(columns.value), (x) => setWidth(of, from + (of === 'left' ? x : -x)), keepWidths)
+}
+function resizeByKey(of: keyof Widths, event: KeyboardEvent): void {
+  const wider = of === 'left' ? 'ArrowRight' : 'ArrowLeft'
+  if (event.key === 'Home') setWidth(of, LEAST[of])
+  else if (event.key === 'End' && room.value) setWidth(of, mostOf(of))
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') setWidth(of, shown.value[of] + (event.key === wider ? STEP : -STEP))
+  else return
+  event.preventDefault()
+  keepWidths()
+}
+const measure = (): void => { room.value = columns.value?.clientWidth ?? 0 }
+const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+watch(columns, (element) => {
+  resized?.disconnect()
+  if (element) resized?.observe(element)
+  measure()
+}, { flush: 'post' })
+
+// ── What was done ──
+const TOAST_MS = 2600
+/** One at a time: the next one takes its place. */
+const toasts = ref<ToastHostItem[]>([])
+let said = 0
+function say(message: string): void { toasts.value = [{ id: ++said, message, tone: 'info', duration: TOAST_MS }] }
+const done = (key: string, values: Record<string, unknown> = {}): string => t(`gui.git.station.done.${key}`, values)
+const FRESH_MS = 2000
+/** The commit an action has just made or brought, for a moment. */
+const fresh = ref<string | null>(null)
+let freshTimer: ReturnType<typeof setTimeout> | undefined
+function setFresh(sha: string | null): void {
+  clearTimeout(freshTimer)
+  fresh.value = sha
+  if (sha) freshTimer = setTimeout(() => { fresh.value = null }, FRESH_MS)
+}
+
 // ── Branches ──
 const branches = shallowRef<StationBranch[]>([])
 const merges = shallowRef<StationMerge[]>([])
@@ -138,17 +231,17 @@ async function readConfig(project: string, at: number): Promise<void> {
     if (current(at, project) && typeof configured.value !== 'boolean') configured.value = 'failed'
   }
 }
-/** Read the branches, the first page of the history and the settings; what is shown stays until the answer is there. */
-async function load() {
+/** Read the branches, the first page of the history and the settings; what is shown stays until the answer is there. True once the branches and the history are both new. */
+async function load(): Promise<boolean> {
   const project = props.projectId
-  if (!props.open || !project) return
+  if (!props.open || !project) return false
   const at = ++generation
   loading.value = true; listError.value = ''; restarts = 0
-  void read(null)
+  const page = read(null)
   void readConfig(project, at)
   try {
     const catalog = await fetchStationBranches(project)
-    if (!current(at, project)) return
+    if (!current(at, project)) return false
     branches.value = catalog.branches
     merges.value = catalog.merges
     const { value: chosen } = pick
@@ -156,8 +249,14 @@ async function load() {
       const base = baseOf(catalog.branches)
       pick.value = base && { kind: 'branch', name: base.name, remote: false }
     }
-  } catch (error) { if (current(at, project)) listError.value = failure(error) }
-  finally { if (current(at, project)) loading.value = false }
+  } catch (error) {
+    if (current(at, project)) listError.value = failure(error)
+    return false
+  } finally { if (current(at, project)) loading.value = false }
+  return await page && current(at, project)
+}
+async function refresh(): Promise<void> {
+  if (await load()) say(done('refreshed'))
 }
 
 // ── What may be done ──
@@ -170,10 +269,24 @@ const rights = computed((): StationRights => ({
 /** The projects an action of this window is running in. */
 const running = ref(new Set<string>())
 const busy = computed(() => !!props.projectId && running.value.has(props.projectId))
-const remote = computed(() => hasRemote(configured.value, branches.value, history.value))
-const sync = computed(() => syncActions(history.value?.base ?? null, remote.value, rights.value))
+/** The project has an origin; null while that is not known. */
+const remote = computed(() => (hasRemote(configured.value, branches.value, history.value) ? true : configured.value === false ? false : null))
+/** Fetch and push on the bar, each with what is waiting for it. */
+const sync = computed(() => syncActions(history.value?.base ?? null, remote.value === true, rights.value).map(({ op, blocked }) => ({
+  op,
+  blocked: blocked !== null,
+  // Nothing to push is seen by itself; what keeps a push back is said.
+  title: blocked && blocked !== 'no_commits' ? t(blockedKey(blocked, te)) : word(op),
+  count: (op === 'fetch' ? history.value?.base.behind : history.value?.base.ahead) ?? 0,
+})))
+/** The base's name on the bar: its last part gives way after the folders before it. */
+const base = computed(() => {
+  const name = history.value?.base.branch
+  const cut = (name?.lastIndexOf('/') ?? -1) + 1
+  return name ? { name, folder: name.slice(0, cut), last: name.slice(cut) } : null
+})
 const stopped = computed(() => merges.value.filter(isStopped))
-const hasMenu = (branch: StationBranch): boolean => branchActions(branch, rights.value).length > 0
+const actionsOf = computed(() => (picked: StationPick): PickAction[] => pickActions(picked, { branches: branches.value, merges: merges.value, history: history.value, remote: remote.value, rights: rights.value }))
 /** Where a new branch starts at first: the picked branch, or the base. */
 const createFrom = computed(() => {
   const chosen = pick.value?.kind === 'branch' ? branchAt(pick.value.name, pick.value.remote) : null
@@ -186,31 +299,38 @@ const popup = shallowRef<{ id: number; view: StationPopup; place: PopupPlace } |
 const refusal = ref('')
 const ends = shallowRef<MergeEnds | null>(null)
 let popups = 0
-/** The button the small window belongs to. */
+/** The button the small window belongs to; null for one opened at the pointer. */
 let trigger: HTMLElement | null = null
-function placeOf(button: HTMLElement): PopupPlace {
+function placeOf(at: MenuPlace): PopupPlace {
   const area = station.value?.getBoundingClientRect()
   if (!station.value || !area) return { left: 0, top: 0, bottom: 0 }
   // The whole app may be drawn larger; the place is in the station's own px.
-  const zoom = area.width / station.value.offsetWidth || 1
-  const { left, top, bottom } = button.getBoundingClientRect()
+  const zoom = zoomOf(station.value)
+  const { left, top, bottom } = at instanceof HTMLElement ? at.getBoundingClientRect() : { left: at.x, top: at.y, bottom: at.y }
   return { left: (left - area.left) / zoom, top: (top - area.top) / zoom, bottom: (bottom - area.top) / zoom }
 }
 function showAt(view: StationPopup, place: PopupPlace, error = ''): void {
   refusal.value = error; ends.value = null
   popup.value = { id: ++popups, view, place }
 }
-function show(view: StationPopup, button: HTMLElement): void {
-  trigger = button
-  showAt(view, placeOf(button))
+function show(view: StationPopup, at: MenuPlace): void {
+  trigger = at instanceof HTMLElement ? at : null
+  showAt(view, placeOf(at))
 }
+/** The focus goes back to the button, unless the person has moved it elsewhere meanwhile. */
 function closePopup(): void {
+  const focused = document.activeElement
+  const mine = !focused || focused === document.body || !!focused.closest('[data-test=station-popup]')
   popup.value = null
-  void nextTick(() => { if (!popup.value && trigger?.isConnected) trigger.focus({ preventScroll: true }) })
+  void nextTick(() => {
+    if (popup.value || !mine) return
+    const to = trigger?.isConnected ? trigger : station.value
+    to?.focus({ preventScroll: true })
+  })
 }
-/** A click beside the small window closes it; a click on a button then does its own work. */
+/** A click beside the menu closes it; a click on a button then does its own work. The other small windows stay. */
 function onClick(event: MouseEvent): void {
-  if (popup.value && !(event.target as Element).closest('[data-test=station-popup]')) popup.value = null
+  if (popup.value?.view.kind === 'menu' && !(event.target as Element).closest('[data-test=station-popup]')) popup.value = null
 }
 /** Escape closes the small window alone; the station takes the next one. */
 function onEscape(event: KeyboardEvent): void {
@@ -219,18 +339,33 @@ function onEscape(event: KeyboardEvent): void {
   event.stopPropagation()
   closePopup()
 }
-function openLabelMenu(name: string, isRemote: boolean, label: HTMLElement): void {
-  const branch = branchAt(name, isRemote)
-  if (branch && !busy.value && hasMenu(branch)) show({ kind: 'menu', branch }, label)
+function openMenu(picked: StationPick, at: MenuPlace): void {
+  if (!busy.value && actionsOf.value(picked).length) show({ kind: 'menu', pick: picked }, at)
+}
+function onCopied(sha: string): void {
+  closePopup()
+  say(done('copied', { sha }))
 }
 
 // ── Actions ──
-/** An action of a branch, pressed on its own button or in the menu: ask first, or run at once. */
-function act(op: BranchOp, branch: StationBranch, button?: HTMLElement): void {
-  if (button) trigger = button
+/** An action of a pick, pressed on its own button or in the menu: ask first, or run at once. */
+function act(op: StationOp, picked: StationPick, button?: HTMLElement): void {
   const place = button ? placeOf(button) : popup.value?.place
-  if (!place || busy.value) return
-  if (op === 'create') showAt({ kind: 'create', from: branch.name }, place)
+  const action = actionsOf.value(picked).find(item => item.op === op)
+  if (!place || !action || action.blocked) return
+  if (op === 'open_flow') {
+    const groupId = picked.kind === 'flow' ? picked.groupId : history.value?.commits.find(commit => commit.sha === pickedSha(history.value!, picked))?.groupId
+    const flow = history.value?.flows.find(item => item.groupId === groupId)
+    popup.value = null
+    if (flow) openFlow(flow)
+    return
+  }
+  const branch = picked.kind === 'branch' ? branchAt(picked.name, picked.remote) : null
+  if (!branch || busy.value) return
+  if (button) trigger = button
+  if (op === 'push') showAt({ kind: 'push' }, place)
+  else if (op === 'fetch') { popup.value = null; void run({ op }, place) }
+  else if (op === 'create') showAt({ kind: 'create', from: branch.name }, place)
   else if (op === 'delete') showAt({ kind: 'delete', branch }, place)
   else if (op === 'merge') showAt({ kind: 'merge', source: branch.kind === 'base' ? '' : branch.name, target: baseOf(branches.value)?.name ?? '' }, place)
   else if (op === 'import') { popup.value = null; void run({ op, name: branch.name }, place) }
@@ -239,8 +374,8 @@ function actOnBase(op: BranchOp, button: HTMLElement): void {
   if (op === 'push') show({ kind: 'push' }, button)
   else if (op === 'fetch') { trigger = button; void run({ op }, placeOf(button)) }
 }
-/** Send it; what comes of it that the station has to show, or null. */
-async function send(project: string, request: StationRequest): Promise<StationPopup | null> {
+/** Send it. `done` is false when it stopped half way; `view` is what the small window has to show for it. */
+async function send(project: string, request: StationRequest): Promise<{ done: boolean; view?: StationPopup }> {
   if (request.op === 'create') await createStationBranch(project, request.name, request.source)
   else if (request.op === 'import') await importStationBranch(project, request.name)
   else if (request.op === 'delete') await deleteStationBranch(project, request.name)
@@ -248,12 +383,41 @@ async function send(project: string, request: StationRequest): Promise<StationPo
   else if (request.op === 'push') await pushBranch(project, null)
   else if (request.op === 'fetch') {
     const { advanced, ahead, behind } = await fetchStationBase(project)
-    if (!advanced && behind) return { kind: 'behind', ahead, behind }
+    if (!advanced && behind) return { done: false, view: { kind: 'behind', ahead, behind } }
   } else {
     const merge = await mergeStationBranches(project, request.source, request.target, request.push)
     if (merge && props.projectId === project) merges.value = [...merges.value.filter(item => item.mergeId !== merge.mergeId), merge]
+    return { done: !merge }
   }
-  return null
+  return { done: true }
+}
+/** Say what was done. What a fetch brought is only known once the history is read again. */
+function sayDone(request: StationRequest, ahead: number | null): void {
+  if (request.op === 'merge') say(done(request.push ? 'merged_pushed' : 'merged', { source: request.source, target: request.target }))
+  else if (request.op === 'push') { if (ahead) say(done('pushed', { n: ahead })) }
+  else if (request.op === 'create') say(done('created', { name: request.name }))
+  else if (request.op === 'delete') say(done('deleted', { name: request.name }))
+  else if (request.op === 'import') say(done('imported', { name: request.name }))
+  else if (request.op === 'abort') say(done('aborted'))
+}
+/** On the history read after it: mark the new commit, and pick what the action was about unless another pick came in between. */
+function showResult(request: StationRequest, before: StationBase | null, free: boolean): void {
+  const now = history.value
+  if (!now) return
+  const tipOf = (name: string): string | null => now.refs.find(ref => ref.kind !== 'remote' && ref.name === name)?.tip ?? null
+  if (request.op === 'merge') {
+    const tip = tipOf(request.target)
+    setFresh(tip)
+    if (free) void reveal(tip && request.target === now.base.branch ? { kind: 'commit', sha: tip } : { kind: 'branch', name: request.target, remote: false })
+  } else if (request.op === 'create' || request.op === 'import') {
+    if (request.op === 'create') setFresh(tipOf(request.name))
+    if (free) void reveal({ kind: 'branch', name: request.name, remote: false })
+  } else if (request.op === 'fetch' && before && now.base.tip !== before.tip) {
+    const count = commitsSince(now, now.base.tip, before.tip)
+    setFresh(now.base.tip)
+    if (free) void reveal({ kind: 'branch', name: now.base.branch, remote: false })
+    if (count) say(done('fetched', { n: count }))
+  }
 }
 /** Codes the server has more than one name for. */
 const SAME_TEXT: Readonly<Record<string, string>> = {
@@ -270,19 +434,24 @@ function refusalText(error: unknown): string {
   return key ? t(key) : word(status === 403 ? 'denied' : 'failed')
 }
 let visit = 0
-async function run(request: StationRequest, place = popup.value?.place): Promise<void> {
+/** `asked` is the small window that sent it: it closes when the work is done and shows a refusal. */
+async function run(request: StationRequest, place: PopupPlace, asked?: number): Promise<void> {
   const project = props.projectId
-  if (!props.open || !project || !place || busy.value) return
-  const asked = popup.value?.id
+  if (!props.open || !project || busy.value) return
   const at = visit
   const here = (): boolean => !disposed && props.open && visit === at
+  const before = history.value?.base ?? null
+  let finished = false
   running.value.add(project); refusal.value = ''
   try {
     const result = await send(project, request)
+    finished = result.done
     if (here()) {
-      if (request.op === 'create' || request.op === 'import') pick.value = { kind: 'branch', name: request.name, remote: false }
-      if (result) showAt(result, place)
+      if (result.view) showAt(result.view, place)
       else if (asked && popup.value?.id === asked) closePopup()
+      // Its row is there once the lists are read again.
+      if (request.op === 'create' || request.op === 'import') pick.value = { kind: 'branch', name: request.name, remote: false }
+      if (finished) sayDone(request, before?.ahead ?? null)
     }
   } catch (error) {
     if (here()) {
@@ -292,7 +461,8 @@ async function run(request: StationRequest, place = popup.value?.place): Promise
   } finally {
     running.value.delete(project)
     if (!disposed && props.projectId === project) {
-      void load()
+      const picked = pick.value
+      void load().then((read) => { if (read && finished && here()) showResult(request, before, pick.value === picked) })
       emit('changed')
     }
   }
@@ -360,8 +530,9 @@ async function seek(find: () => string | null): Promise<string | null> {
 // ── What is picked ──
 const pick = shallowRef<StationPick | null>(null)
 const graph = ref<InstanceType<typeof GitStationGraph> | null>(null)
-async function chooseRow({ name, branch, flow }: BranchRow): Promise<void> {
-  const chosen: StationPick = flow ? { kind: 'flow', groupId: flow.groupId } : { kind: 'branch', name, remote: branch?.kind === 'remote_only' }
+const chooseRow = ({ name, branch, flow }: BranchRow): Promise<void> => reveal(flow ? { kind: 'flow', groupId: flow.groupId } : { kind: 'branch', name, remote: branch?.kind === 'remote_only' })
+/** Pick it and bring its row into view, reading on until it is there. */
+async function reveal(chosen: StationPick): Promise<void> {
   pick.value = chosen
   const sha = await seek(() => (history.value ? pickedSha(history.value, chosen) : null))
   if (sha && pick.value === chosen) await graph.value?.goTo(sha)
@@ -375,37 +546,57 @@ function openFlow(flow: StationFlow): void {
 watch(() => [props.open, props.projectId], () => {
   generation++; visit++; branches.value = []; merges.value = []; configured.value = 'unread'; listError.value = ''; loading.value = false; minimized.value = false
   filled.value = false; side.value = undefined; pick.value = null; popup.value = null; refusal.value = ''; trigger = null
-  history.value = null; reads.value = ''; historyError.value = ''; reading = null
+  history.value = null; reads.value = ''; historyError.value = ''; reading = null; toasts.value = []; setFresh(null)
   if (props.open) { fitOnOpen(); void load() }
 }, { immediate: true })
-onBeforeUnmount(() => { disposed = true; generation++ })
+onBeforeUnmount(() => { disposed = true; generation++; setFresh(null); stopResize?.(); resized?.disconnect() })
 </script>
 
 <style scoped>
-.station { position:relative; height:100%; container-type:inline-size; color:var(--fg2-text); font-family:var(--fg2-font); font-size:var(--fg2-fs-sub) }
-.station-columns { position:relative; display:grid; grid-template:minmax(0, 1fr) / 230px minmax(0, 1fr) 240px; height:100%; border:1px solid var(--fg2-line); border-radius:var(--fg2-control-radius); overflow:hidden }
-.station-left { border-right:1px solid var(--fg2-line); background:var(--fg2-inset-bg) }
-.station-right { border-left:1px solid var(--fg2-line); background:var(--fg2-inset-bg) }
+.station { position:relative; height:100%; outline:none; container-type:inline-size; color:var(--fg2-text); font-family:var(--fg2-font); font-size:var(--fg2-fs-sub) }
+.station-columns { position:relative; display:grid; grid-template:minmax(0, 1fr) / var(--station-left) minmax(360px, 1fr) var(--station-right); height:100%; border:1px solid var(--fg2-line); border-radius:var(--fg2-control-radius); overflow:auto hidden }
+.station-left { grid-area:1 / 1; border-right:1px solid var(--fg2-line); background:var(--fg2-inset-bg) }
+.station-center { grid-area:1 / 2 }
+.station-right { grid-area:1 / 3; border-left:1px solid var(--fg2-line); background:var(--fg2-inset-bg) }
+/* A drag handle over the line between two columns. */
+.station-splitter { z-index:2; width:var(--fg2-splitter-size); cursor:col-resize; touch-action:none }
+.station-splitter.is-left { grid-area:1 / 1; justify-self:end; transform:translateX(50%) }
+.station-splitter.is-right { grid-area:1 / 3; justify-self:start; transform:translateX(-50%) }
+.station-splitter:hover { background:var(--fg2-splitter-hover-bg) }
+.station-splitter:active { background:var(--fg2-splitter-active-bg) }
+.station-splitter:focus-visible { outline:2px solid var(--fg2-focus); outline-offset:-2px }
 .station-side { background:var(--fg2-control-surface-flat); color:var(--fg2-control-fg); border:1px solid var(--fg2-line-strong); border-radius:var(--fg2-control-radius-sm); font:inherit }
-.station-act { display:inline-flex; flex:none; align-items:center; gap:6px; height:28px; padding:0 10px 0 7px; border:1px solid var(--fg2-line-strong); border-radius:var(--fg2-control-radius-sm); background:none; color:inherit; font:inherit; white-space:nowrap; cursor:pointer }
+.station-act { display:inline-flex; flex:none; align-items:center; gap:5px; height:30px; padding:0 8px 0 6px; border:1px solid var(--fg2-line-strong); border-radius:var(--fg2-control-radius-sm); background:none; color:var(--fg2-text-2); font:inherit; font-weight:650; white-space:nowrap; cursor:pointer }
+.station-act b { box-sizing:border-box; min-width:18px; padding:1px 5px; border-radius:9px; background:color-mix(in srgb, var(--fg2-bg) 40%, transparent); text-align:center }
+.station-act.is-go { border-color:var(--fg2-blue); background:color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color:var(--fg2-text) }
 .station-act:disabled { opacity:var(--fg2-control-disabled-opacity-strong); cursor:default }
 .station-act:focus-visible { outline:2px solid var(--fg2-focus); outline-offset:-1px }
-.station-band { display:flex; flex:none; align-items:center; gap:8px; min-height:40px; padding:0 10px; border-bottom:1px solid var(--fg2-status-danger-border); background:var(--fg2-status-danger-bg); color:var(--fg2-status-danger-fg) }
-.station-band b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.station-side { display:none; flex:none; place-items:center; width:28px; height:28px; padding:0; cursor:pointer }.station-side[aria-expanded=true] { color:var(--fg2-status-info-fg); border-color:var(--fg2-status-info-border) }
+.station-base { box-sizing:border-box; display:flex; flex:1 0 76px; align-items:center; width:76px; max-width:max-content; height:28px; padding:0 8px; border:1px solid var(--fg2-status-info-border); border-radius:var(--fg2-control-radius-sm); background:var(--fg2-status-info-bg); color:var(--fg2-status-info-fg); font-weight:650; white-space:nowrap }
+.station-base > :first-child { flex:none; margin-right:5px }
+.station-base span { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.station-base .station-base-folder { flex-shrink:1000 }
+.station-none { display:inline-flex; flex:none; align-items:center; gap:5px; color:var(--fg2-muted); white-space:nowrap }
+.station-band { box-sizing:border-box; display:flex; flex:none; align-items:center; gap:10px; height:44px; padding:0 14px; border-bottom:1px solid var(--fg2-status-danger-border); background:var(--fg2-status-danger-bg); color:var(--fg2-status-danger-fg) }
+.station-band b { flex:none; white-space:nowrap }
+.station-band > span { flex:1; min-width:0; overflow:hidden; color:var(--fg2-text-2); text-overflow:ellipsis; white-space:nowrap }
+.station-side { display:none; flex:none; place-items:center; width:30px; height:30px; padding:0; cursor:pointer }.station-side[aria-expanded=true] { color:var(--fg2-status-info-fg); border-color:var(--fg2-status-info-border) }
+@container (max-width: 800px) {
+  .station-base { display:none }
+  .station-band { padding:0 10px }
+}
 /* Too narrow for three columns: the graph stays, the other two open over it below its bar. */
 @container (max-width: 760px) {
   .station-columns { grid-template-columns:minmax(0, 1fr) }
+  .station-center { grid-area:1 / 1 }
+  .station-splitter { display:none }
   .station-side { display:inline-grid }
-  .station-columns .station-left,.station-columns .station-right { display:none; position:absolute; top:45px; bottom:0; z-index:1; width:min(280px, 88%); box-sizing:border-box; background:var(--fg2-panel) }
-  .station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:89px }
+  .station-columns .station-left,.station-columns .station-right { display:none; position:absolute; top:50px; bottom:0; z-index:1; grid-area:auto; width:min(290px, 88%); box-sizing:border-box; background:var(--fg2-panel) }
   .station-left { left:0 }.station-right { right:0 }
   .station-columns[data-side=left] .station-left,.station-columns[data-side=right] .station-right { display:flex }
 }
 /* The graph's bar has two lines here. */
 @container (max-width: 560px) {
-  .station-columns .station-left,.station-columns .station-right { top:89px }
-  .station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:133px }
+  .station-columns .station-left,.station-columns .station-right { top:86px }
 }
 /* A phone's window already takes the whole screen. */
 html[data-device^='phone'] .station-fill { display:none }

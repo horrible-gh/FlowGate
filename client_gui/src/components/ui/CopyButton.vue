@@ -6,7 +6,7 @@
     :aria-label="name"
     :data-state="state"
     @click="copy"
-  ><span aria-live="polite">{{ state === 'done' ? doneLabel : state === 'failed' ? failedLabel : label }}</span></Button>
+  ><slot :state="state"><span aria-live="polite">{{ state === 'done' ? doneLabel : state === 'failed' ? failedLabel : label }}</span></slot></Button>
 </template>
 
 <script setup lang="ts">
@@ -24,6 +24,7 @@ const props = defineProps<{
   /** The accessible name, when `label` alone does not say what is copied. */
   name?: string
 }>()
+const emit = defineEmits<{ copied: [done: boolean] }>()
 
 const FEEDBACK_MS = 1500
 
@@ -42,6 +43,7 @@ async function copy(): Promise<void> {
   if (text !== props.text) return
   reset()
   state.value = copied ? 'done' : 'failed'
+  emit('copied', copied)
   timer = setTimeout(reset, FEEDBACK_MS)
 }
 
