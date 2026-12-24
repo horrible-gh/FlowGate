@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 # Result-value enum (DB0007 §7.3 / L0006 §8).
@@ -36,12 +39,9 @@ def insert(
     """
     now = now_iso()
     get_store()._execute(
-        "INSERT INTO remote_tool_op_log "
-        "(grant_id, op, target_path, target_pattern, result, error_code, "
-        "bytes_processed, occurred_at, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            grant_id, op, target_path, target_pattern, result, error_code,
-            bytes_processed, occurred_at or now, now,
-        ],
+        sa.insert(tables.remote_tool_op_log).values(
+            grant_id=grant_id, op=op, target_path=target_path, target_pattern=target_pattern,
+            result=result, error_code=error_code, bytes_processed=bytes_processed,
+            occurred_at=occurred_at or now, created_at=now,
+        )
     )

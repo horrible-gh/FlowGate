@@ -26,10 +26,13 @@ from __future__ import annotations
 from flowgate.ai.providers.lifecycle import synchronized
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.ai.providers.repository import ai_provider_doctype_map as _doctype_db
 from flowgate.workspace.project.repository import projects as _projects_db
 from flowgate.ai.providers.repository import user_ai_defaults as _user_default_db
 from flowgate.delivery.verify.runs import command as _tcs
+from flowgate.infra.db import tables
 
 # Split by responsibility into ``limits`` (limits, enum values, error types), ``cli_presets`` (CLI command
 # presets and the permission-skip flags) and ``rows`` (validation and the stored provider rows). Every name
@@ -514,12 +517,14 @@ def personal_owner_refusal(owner_user_id: Optional[str], project_id: Optional[st
     try:
         from flowgate.infra.db.connection import get_store
         store = get_store()
-        user = store._fetch_one("SELECT is_active, is_admin FROM users WHERE user_id = ?", [owner_user_id])
+        user = store._fetch_one(sa.select(tables.users.c.is_active, tables.users.c.is_admin)
+                                .where(tables.users.c.user_id == owner_user_id))
         if not user or not user["is_active"]:
             return "owner_inactive"
         if not project_id:
             return None
-        project = store._fetch_one("SELECT is_active FROM projects WHERE project_id = ?", [project_id])
+        project = store._fetch_one(sa.select(tables.projects.c.is_active)
+                                   .where(tables.projects.c.project_id == project_id))
         if not project or not project["is_active"]:
             return "project_inactive"
         from flowgate.account.identity.rbac.permission import has_permission
@@ -577,9 +582,10 @@ def run_runnable_row(run: dict, provider_id: str) -> Optional[dict]:
 def personal_runnable_names() -> dict[str, str]:
     """id -> name of every user's runnable own AI. Display lookups only (no owner check)."""
     from flowgate.infra.db.connection import get_store
+    p = tables.ai_providers.c
     rows = get_store()._fetch_all(
-        "SELECT provider_id, name, owner_scope, enabled, exec_type, exec_location, target_agent_id "
-        "FROM ai_providers WHERE project_id IS NULL AND owner_scope = 'user' AND deleted_at IS NULL", [])
+        sa.select(p.provider_id, p.name, p.owner_scope, p.enabled, p.exec_type, p.exec_location, p.target_agent_id)
+        .where(p.project_id.is_(None), p.owner_scope == "user", p.deleted_at.is_(None)))
     return {r["provider_id"]: r["name"] for r in rows if is_personal_runnable(r)}
 
 
