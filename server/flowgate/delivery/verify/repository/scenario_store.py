@@ -19,8 +19,20 @@ import time
 import uuid
 from typing import Any, Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.infra.db.dialect import MYSQL
+
+_s = tables.test_scenarios.c
+_c = tables.test_cases.c
+_v = tables.test_case_versions.c
+_r = tables.test_case_runs.c
+_e = tables.test_case_evidence.c
+_q = tables.test_scenario_requests.c
+_w = tables.test_case_reviews.c
+_a = tables.test_scenario_approvals.c
 
 CREATED_VIA = ("card_cycle", "human", "migration")
 CHECK_METHODS = ("code", "manual")
@@ -80,12 +92,18 @@ def _rows(rows: Iterable[dict]) -> list[dict]:
     return [_row(row) for row in rows or []]
 
 
-def _one(sql: str, params: list) -> Optional[dict]:
-    return _row(get_store()._fetch_one(sql, params))
+def _one(statement) -> Optional[dict]:
+    return _row(get_store()._fetch_one(statement))
 
 
-def _all(sql: str, params: list) -> list[dict]:
-    return _rows(get_store()._fetch_all(sql, params))
+def _all(statement) -> list[dict]:
+    return _rows(get_store()._fetch_all(statement))
+
+
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column (SQLite: a one-column TEXT PRIMARY KEY too). A missing value matches no
+    row (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
 
 
 def _current_one(sql: str, params: list) -> Optional[dict]:
@@ -157,15 +175,15 @@ def insert_scenario(*, flow_id: str, node_key: str, anchor_doc_id: str, created_
 
 
 def get_scenario(scenario_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_scenarios WHERE scenario_id = ?", [scenario_id])
+    return _one(sa.select(tables.test_scenarios).where(_equals(_s.scenario_id, scenario_id)))
 
 
 def get_scenario_for_card(flow_id: str, node_key: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_scenarios WHERE flow_id = ? AND node_key = ?", [flow_id, node_key])
+    return _one(sa.select(tables.test_scenarios).where(_s.flow_id == flow_id, _s.node_key == node_key))
 
 
 def get_scenario_by_anchor(anchor_doc_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_scenarios WHERE anchor_doc_id = ?", [anchor_doc_id])
+    return _one(sa.select(tables.test_scenarios).where(_s.anchor_doc_id == anchor_doc_id))
 
 
 def scenario_of_anchor(doc: Optional[dict]) -> Optional[dict]:
@@ -177,8 +195,8 @@ def scenario_of_anchor(doc: Optional[dict]) -> Optional[dict]:
 
 def set_migrated_from(scenario_id: str, migrated_from: Any) -> Optional[dict]:
     """The migration's record of a migrated scenario (its source TS and what it moved)."""
-    get_store()._execute_affected("UPDATE test_scenarios SET migrated_from = ?, updated_at = ? WHERE scenario_id = ?",
-                                  [_dump(migrated_from), now_iso(), scenario_id])
+    get_store()._execute_affected(sa.update(tables.test_scenarios).where(_equals(_s.scenario_id, scenario_id))
+                                  .values(migrated_from=_dump(migrated_from), updated_at=now_iso()))
     return get_scenario(scenario_id)
 
 
@@ -187,8 +205,8 @@ def bump_change_seq(scenario_id: str) -> Optional[int]:
     store = get_store()
     with store.transaction():
         if not store._execute_affected(
-                "UPDATE test_scenarios SET change_seq = change_seq + 1, updated_at = ? WHERE scenario_id = ?",
-                [now_iso(), scenario_id]):
+                sa.update(tables.test_scenarios).where(_equals(_s.scenario_id, scenario_id))
+                .values(change_seq=_s.change_seq + 1, updated_at=now_iso())):
             return None
         row = get_scenario(scenario_id)
     return row["change_seq"]
@@ -221,11 +239,13 @@ def insert_case(scenario_id: str, *, case_label: str, definition: dict, title: s
     }
     store = get_store()
     with store.transaction():
-        if not _insert("test_cases", case, "fg_tc_ins"):
+        if not store.insert_isolated(sa.insert(tables.test_cases).values(case), None, "fg_tc_ins"):
             raise DuplicateKey(f"case {case_label} is already in scenario {scenario_id}")
-        _insert("test_case_versions", _version_row(case, changed_by=created_by, changed_at=now,
-                                                   change_note=change_note, source_revision=source_revision,
-                                                   restored=restored), "fg_tcv_ins")
+        store.insert_isolated(
+            sa.insert(tables.test_case_versions).values(_version_row(
+                case, changed_by=created_by, changed_at=now, change_note=change_note,
+                source_revision=source_revision, restored=restored)),
+            None, "fg_tcv_ins")
         return get_case(case["case_id"])
 
 
@@ -246,14 +266,15 @@ def update_case_definition(case_id: str, *, expected_version: int, definition: d
     store = get_store()
     with store.transaction():
         if not store._execute_affected(
-                f"UPDATE test_cases SET {', '.join(f'{key} = ?' for key in sets)} "
-                "WHERE case_id = ? AND definition_version = ?",
-                [*sets.values(), case_id, int(expected_version)]):
+                sa.update(tables.test_cases)
+                .where(_equals(_c.case_id, case_id), _c.definition_version == int(expected_version)).values(sets)):
             return None
         case = get_case(case_id)
-        if not _insert("test_case_versions", _version_row(case, changed_by=changed_by, changed_at=now,
-                                                          change_note=change_note, source_revision=source_revision,
-                                                          restored=restored), "fg_tcv_ins"):
+        if not store.insert_isolated(
+                sa.insert(tables.test_case_versions).values(_version_row(
+                    case, changed_by=changed_by, changed_at=now, change_note=change_note,
+                    source_revision=source_revision, restored=restored)),
+                None, "fg_tcv_ins"):
             raise DuplicateKey(f"case {case_id} already has version {case['definition_version']}")
     return case
 
@@ -273,9 +294,7 @@ def update_case_display(case_id: str, *, title: Optional[str] = None, category: 
         sets["required"] = _flag(required)
     if sets:
         sets.update(updated_by=updated_by, updated_at=now_iso())
-        get_store()._execute_affected(
-            f"UPDATE test_cases SET {', '.join(f'{key} = ?' for key in sets)} WHERE case_id = ?",
-            [*sets.values(), case_id])
+        get_store()._execute_affected(sa.update(tables.test_cases).where(_equals(_c.case_id, case_id)).values(sets))
     return get_case(case_id)
 
 
@@ -285,33 +304,33 @@ def set_case_state(case_id: str, state: str, *, by: Optional[str] = None, at: Op
     now = at or now_iso()
     removed_at, removed_by = (now, by) if state == "removed" else (None, None)
     get_store()._execute_affected(
-        "UPDATE test_cases SET state = ?, removed_at = ?, removed_by = ?, updated_by = ?, updated_at = ? "
-        "WHERE case_id = ?", [state, removed_at, removed_by, by, now, case_id])
+        sa.update(tables.test_cases).where(_equals(_c.case_id, case_id))
+        .values(state=state, removed_at=removed_at, removed_by=removed_by, updated_by=by, updated_at=now))
     return get_case(case_id)
 
 
 def get_case(case_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_cases WHERE case_id = ?", [case_id])
+    return _one(sa.select(tables.test_cases).where(_equals(_c.case_id, case_id)))
 
 
 def get_case_by_label(scenario_id: str, case_label: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_cases WHERE scenario_id = ? AND case_label = ?", [scenario_id, case_label])
+    return _one(sa.select(tables.test_cases).where(_c.scenario_id == scenario_id, _c.case_label == case_label))
 
 
 def list_cases(scenario_id: str, *, include_removed: bool = False) -> list[dict]:
-    sql = "SELECT * FROM test_cases WHERE scenario_id = ?"
+    statement = sa.select(tables.test_cases).where(_c.scenario_id == scenario_id)
     if not include_removed:
-        sql += " AND state = 'active'"
-    return _all(sql + " ORDER BY order_no ASC, case_label ASC", [scenario_id])
+        statement = statement.where(_c.state == "active")
+    return _all(statement.order_by(_c.order_no, _c.case_label))
 
 
 def get_case_version(case_id: str, definition_version: int) -> Optional[dict]:
-    return _one("SELECT * FROM test_case_versions WHERE case_id = ? AND definition_version = ?",
-                [case_id, int(definition_version)])
+    return _one(sa.select(tables.test_case_versions)
+                .where(_v.case_id == case_id, _v.definition_version == int(definition_version)))
 
 
 def list_case_versions(case_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_versions WHERE case_id = ? ORDER BY definition_version ASC", [case_id])
+    return _all(sa.select(tables.test_case_versions).where(_v.case_id == case_id).order_by(_v.definition_version))
 
 
 # ── runs ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -363,38 +382,36 @@ def finish_run(exec_id: str, *, state: str, **result) -> Optional[dict]:
     if "source_dirty" in sets:
         sets["source_dirty"] = _flag(sets["source_dirty"])
     affected = get_store()._execute_affected(
-        f"UPDATE test_case_runs SET {', '.join(f'{key} = ?' for key in sets)} "
-        "WHERE exec_id = ? AND state = 'running'", [*sets.values(), exec_id])
+        sa.update(tables.test_case_runs).where(_equals(_r.exec_id, exec_id), _r.state == "running").values(sets))
     return get_run(exec_id) if affected else None
 
 
 def get_run(exec_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_case_runs WHERE exec_id = ?", [exec_id])
+    return _one(sa.select(tables.test_case_runs).where(_equals(_r.exec_id, exec_id)))
 
 
 def list_runs(case_id: str, *, definition_version: Optional[int] = None) -> list[dict]:
     """Oldest first."""
-    sql, params = "SELECT * FROM test_case_runs WHERE case_id = ?", [case_id]
+    statement = sa.select(tables.test_case_runs).where(_r.case_id == case_id)
     if definition_version is not None:
-        sql += " AND definition_version = ?"
-        params.append(int(definition_version))
-    return _all(sql + " ORDER BY started_at ASC, exec_id ASC", params)
+        statement = statement.where(_r.definition_version == int(definition_version))
+    return _all(statement.order_by(_r.started_at, _r.exec_id))
 
 
 def list_scenario_runs(scenario_id: str, *, state: Optional[str] = None) -> list[dict]:
-    sql, params = "SELECT * FROM test_case_runs WHERE scenario_id = ?", [scenario_id]
+    statement = sa.select(tables.test_case_runs).where(_r.scenario_id == scenario_id)
     if state is not None:
-        sql += " AND state = ?"
-        params.append(state)
-    return _all(sql + " ORDER BY started_at ASC, exec_id ASC", params)
+        statement = statement.where(_r.state == state)
+    return _all(statement.order_by(_r.started_at, _r.exec_id))
 
 
 def work_digest(scenario_id: str) -> str:
     """What the scenario's active cases are now: their definitions, titles and runs (cancelled ones left out).
     A case added, changed, removed or run again moves it; evidence, reviews, remarks and the case order do not."""
     runs: dict[str, list] = {}
-    for run in get_store()._fetch_all("SELECT case_id, exec_id, state FROM test_case_runs WHERE scenario_id = ? "
-                                      "AND state <> 'cancelled' ORDER BY exec_id ASC", [scenario_id]) or []:
+    for run in get_store()._fetch_all(
+            sa.select(_r.case_id, _r.exec_id, _r.state)
+            .where(_r.scenario_id == scenario_id, _r.state != "cancelled").order_by(_r.exec_id)) or []:
         runs.setdefault(run["case_id"], []).append([run["exec_id"], run["state"]])
     cases = sorted([case["case_id"], int(case["definition_version"]), case["title"] or "", case["category"] or "",
                     runs.get(case["case_id"], [])] for case in list_cases(scenario_id))
@@ -402,8 +419,8 @@ def work_digest(scenario_id: str) -> str:
 
 
 def list_engine_job_runs(engine_job_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_runs WHERE engine_job_id = ? ORDER BY started_at ASC, exec_id ASC",
-                [engine_job_id])
+    return _all(sa.select(tables.test_case_runs).where(_equals(_r.engine_job_id, engine_job_id))
+                .order_by(_r.started_at, _r.exec_id))
 
 
 # ── evidence ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -432,42 +449,43 @@ def insert_evidence(case_id: str, *, attachment_id: int, kind: str, created_by_k
            "created_by": created_by, "created_at": at or now_iso()}
     store = get_store()
     with store.transaction():
-        _insert("test_case_evidence", row, "fg_tce_ins")
+        store.insert_isolated(sa.insert(tables.test_case_evidence).values(row), None, "fg_tce_ins")
     return get_evidence(row["evidence_id"])
 
 
 def get_evidence(evidence_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_case_evidence WHERE evidence_id = ?", [evidence_id])
+    return _one(sa.select(tables.test_case_evidence).where(_equals(_e.evidence_id, evidence_id)))
 
 
 def list_run_evidence(exec_id: str) -> list[dict]:
     """The evidence bound to one run (never unbound evidence)."""
-    return _all("SELECT * FROM test_case_evidence WHERE exec_id = ? AND link_state = 'bound' "
-                "ORDER BY created_at ASC, evidence_id ASC", [exec_id])
+    return _all(sa.select(tables.test_case_evidence).where(_equals(_e.exec_id, exec_id), _e.link_state == "bound")
+                .order_by(_e.created_at, _e.evidence_id))
 
 
 def list_unbound_evidence(case_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_evidence WHERE case_id = ? AND link_state = 'unbound' "
-                "ORDER BY created_at ASC, evidence_id ASC", [case_id])
+    return _all(sa.select(tables.test_case_evidence).where(_e.case_id == case_id, _e.link_state == "unbound")
+                .order_by(_e.created_at, _e.evidence_id))
 
 
 def list_case_evidence(case_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_evidence WHERE case_id = ? ORDER BY created_at ASC, evidence_id ASC",
-                [case_id])
+    return _all(sa.select(tables.test_case_evidence).where(_e.case_id == case_id)
+                .order_by(_e.created_at, _e.evidence_id))
 
 
 def find_run_evidence(exec_id: str, content_sha256: str, *, kind: str, created_by_kind: str) -> Optional[dict]:
     """The active evidence of one run with these bytes, of this kind and from this kind of author, if any (the same
     bytes as another kind's file or another author's are their own evidence)."""
-    return _one("SELECT * FROM test_case_evidence WHERE exec_id = ? AND content_sha256 = ? AND kind = ? "
-                "AND created_by_kind = ? AND state = 'active' ORDER BY created_at ASC, evidence_id ASC",
-                [exec_id, content_sha256, kind, created_by_kind])
+    return _one(sa.select(tables.test_case_evidence)
+                .where(_equals(_e.exec_id, exec_id), _equals(_e.content_sha256, content_sha256), _e.kind == kind,
+                       _e.created_by_kind == created_by_kind, _e.state == "active")
+                .order_by(_e.created_at, _e.evidence_id))
 
 
 def list_attachment_evidence(attachment_id: int) -> list[dict]:
     """The evidence rows kept in one attachment file."""
-    return _all("SELECT * FROM test_case_evidence WHERE attachment_id = ? ORDER BY created_at ASC, evidence_id ASC",
-                [int(attachment_id)])
+    return _all(sa.select(tables.test_case_evidence).where(_e.attachment_id == int(attachment_id))
+                .order_by(_e.created_at, _e.evidence_id))
 
 
 def set_evidence_state(evidence_id: str, from_states: Iterable[str], to_state: str) -> Optional[dict]:
@@ -477,8 +495,8 @@ def set_evidence_state(evidence_id: str, from_states: Iterable[str], to_state: s
     if not allowed:
         return None
     affected = get_store()._execute_affected(
-        f"UPDATE test_case_evidence SET state = ? WHERE evidence_id = ? "
-        f"AND state IN ({', '.join('?' for _ in allowed)})", [to_state, evidence_id, *allowed])
+        sa.update(tables.test_case_evidence).where(_equals(_e.evidence_id, evidence_id), _e.state.in_(allowed))
+        .values(state=to_state))
     return get_evidence(evidence_id) if affected else None
 
 
@@ -500,8 +518,8 @@ REQUEST_OPERATIONS = ("cases", "runs", "result", "evidence")
 
 def get_request(scenario_id: str, operation: str, idempotency_key: str) -> Optional[dict]:
     row = get_store()._fetch_one(
-        "SELECT * FROM test_scenario_requests WHERE scenario_id = ? AND operation = ? AND idempotency_key = ?",
-        [scenario_id, operation, idempotency_key])
+        sa.select(tables.test_scenario_requests)
+        .where(_q.scenario_id == scenario_id, _q.operation == operation, _q.idempotency_key == idempotency_key))
     if row is None:
         return None
     row = dict(row)
@@ -549,25 +567,27 @@ def insert_review(case_id: str, *, definition_version: int, verdict: str, review
            "legacy_record": _dump(legacy_record), "created_at": at or now_iso()}
     store = get_store()
     with store.transaction():
-        _insert("test_case_reviews", row, "fg_tcrv_ins")
+        store.insert_isolated(sa.insert(tables.test_case_reviews).values(row), None, "fg_tcrv_ins")
     return get_review(row["review_id"])
 
 
 def get_review(review_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_case_reviews WHERE review_id = ?", [review_id])
+    return _one(sa.select(tables.test_case_reviews).where(_equals(_w.review_id, review_id)))
 
 
 def list_reviews(case_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_reviews WHERE case_id = ? ORDER BY created_at ASC, review_id ASC", [case_id])
+    return _all(sa.select(tables.test_case_reviews).where(_w.case_id == case_id)
+                .order_by(_w.created_at, _w.review_id))
 
 
 def list_run_reviews(exec_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_reviews WHERE exec_id = ? ORDER BY created_at ASC, review_id ASC", [exec_id])
+    return _all(sa.select(tables.test_case_reviews).where(_equals(_w.exec_id, exec_id))
+                .order_by(_w.created_at, _w.review_id))
 
 
 def list_scenario_reviews(scenario_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_case_reviews WHERE scenario_id = ? ORDER BY created_at ASC, review_id ASC",
-                [scenario_id])
+    return _all(sa.select(tables.test_case_reviews).where(_w.scenario_id == scenario_id)
+                .order_by(_w.created_at, _w.review_id))
 
 
 # ── approval snapshots ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -582,18 +602,18 @@ def insert_approval(scenario_id: str, *, change_seq: int, approval_kind: str, ca
            "approved_at": now}
     store = get_store()
     with store.transaction():
-        _insert("test_scenario_approvals", row, "fg_tsa_ins")
+        store.insert_isolated(sa.insert(tables.test_scenario_approvals).values(row), None, "fg_tsa_ins")
         if not store._execute_affected(
-                "UPDATE test_scenarios SET approved_snapshot_id = ?, updated_at = ? WHERE scenario_id = ?",
-                [row["snapshot_id"], now_iso(), scenario_id]):
+                sa.update(tables.test_scenarios).where(_equals(_s.scenario_id, scenario_id))
+                .values(approved_snapshot_id=row["snapshot_id"], updated_at=now_iso())):
             raise ValueError(f"no scenario {scenario_id}")
     return get_approval(row["snapshot_id"])
 
 
 def get_approval(snapshot_id: str) -> Optional[dict]:
-    return _one("SELECT * FROM test_scenario_approvals WHERE snapshot_id = ?", [snapshot_id])
+    return _one(sa.select(tables.test_scenario_approvals).where(_equals(_a.snapshot_id, snapshot_id)))
 
 
 def list_approvals(scenario_id: str) -> list[dict]:
-    return _all("SELECT * FROM test_scenario_approvals WHERE scenario_id = ? "
-                "ORDER BY approved_at ASC, snapshot_id ASC", [scenario_id])
+    return _all(sa.select(tables.test_scenario_approvals).where(_a.scenario_id == scenario_id)
+                .order_by(_a.approved_at, _a.snapshot_id))

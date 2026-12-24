@@ -13,7 +13,14 @@ from __future__ import annotations
 import hashlib
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, is_unique_violation, now_iso
+
+_r = tables.evidence_delete_requests.c
+_h = tables.evidence_delete_claims.c
+_b = tables.evidence_delete_bulk_runs.c
 
 STATUS_PENDING = "pending"
 STATUS_DELETING = "deleting"
@@ -35,6 +42,22 @@ _COLUMNS = (
 )
 
 
+def _equals(column, value: Optional[str]):
+    """``column = value`` of a nullable column (SQLite: a one-column TEXT PRIMARY KEY too). A missing value matches no
+    row (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
+
+
+def _until(column, end: Optional[str]):
+    """``column <= end``. A missing time matches no row, as in SQL (SQLAlchemy refuses to order against None)."""
+    return sa.null() if end is None else column <= end
+
+
+def _after(column, start: Optional[str]):
+    """``column > start``, with a missing value as in :func:`_until`."""
+    return sa.null() if start is None else column > start
+
+
 def pending_slot(ts_doc_id: str, evidence_key: str, content_sha256: Optional[str]) -> str:
     """The unique value a pending request of one evidence file holds (64 hex characters: fits every index). The bytes
     are part of it: a later file uploaded under the same name is another file and gets its own request."""
@@ -54,15 +77,12 @@ def create_pending(**values) -> tuple[dict, bool]:
     for key in ("run_start_seq", "attempt"):
         if row.get(key) is not None:
             row[key] = int(row[key])
-    columns = ", ".join(_COLUMNS)
-    placeholders = ", ".join("?" for _ in _COLUMNS)
     store = get_store()
     for _ in range(3):  # the pending row that won may be decided before it is read: then insert again
         try:
             with store.transaction():
                 inserted = store.insert_isolated(
-                    f"INSERT INTO evidence_delete_requests ({columns}) VALUES ({placeholders})",
-                    [row[key] for key in _COLUMNS], "fg_edr_ins")
+                    sa.insert(tables.evidence_delete_requests).values(row), None, "fg_edr_ins")
         except Exception as exc:  # a unique clash the savepoint could not isolate is still "already there"
             if not is_unique_violation(exc):
                 raise
@@ -76,7 +96,7 @@ def create_pending(**values) -> tuple[dict, bool]:
 
 
 def get(request_id: str) -> Optional[dict]:
-    return get_store()._fetch_one("SELECT * FROM evidence_delete_requests WHERE request_id = ?", [request_id])
+    return get_store()._fetch_one(sa.select(tables.evidence_delete_requests).where(_equals(_r.request_id, request_id)))
 
 
 def transition(request_id: str, from_statuses: Iterable[str], to_status: str, *, alive_at: Optional[str] = None,
@@ -91,54 +111,50 @@ def transition(request_id: str, from_statuses: Iterable[str], to_status: str, *,
     if to_status != STATUS_PENDING:
         sets["pending_slot"] = None
     sets.update(fields)
-    columns = ", ".join(f"{key} = ?" for key in sets)
-    placeholders = ", ".join("?" for _ in allowed)
-    where, params = f"request_id = ? AND status IN ({placeholders})", [request_id, *allowed]
+    where = [_equals(_r.request_id, request_id), _r.status.in_(allowed)]
     if alive_at is not None:
-        where, params = where + " AND expires_at > ?", [*params, alive_at]
+        where.append(_r.expires_at > alive_at)
     if due_at is not None:
-        where, params = where + " AND expires_at <= ?", [*params, due_at]
+        where.append(_r.expires_at <= due_at)
     affected = get_store()._execute_affected(
-        f"UPDATE evidence_delete_requests SET {columns} WHERE {where}", [*sets.values(), *params])
+        sa.update(tables.evidence_delete_requests).where(*where).values(sets))
     return get(request_id) if affected else None
 
 
 def find_pending(ts_doc_id: str, evidence_key: str, content_sha256: Optional[str]) -> Optional[dict]:
     """The pending request for one evidence file, if any (its pending slot is unique)."""
     return get_store()._fetch_one(
-        "SELECT * FROM evidence_delete_requests WHERE pending_slot = ? AND status = 'pending'",
-        [pending_slot(ts_doc_id, evidence_key, content_sha256)],
+        sa.select(tables.evidence_delete_requests)
+        .where(_r.pending_slot == pending_slot(ts_doc_id, evidence_key, content_sha256), _r.status == "pending")
     )
 
 
 def list_for_source_doc(doc_id: str, limit: int = 500) -> list[dict]:
     """Requests a chat (its CH document) made, oldest first."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM evidence_delete_requests WHERE source_doc_id = ? "
-        "ORDER BY created_at DESC, request_id DESC LIMIT ?",
-        [doc_id, int(limit)],
+        sa.select(tables.evidence_delete_requests).where(_equals(_r.source_doc_id, doc_id))
+        .order_by(_r.created_at.desc(), _r.request_id.desc()).limit(int(limit))
     )
     return list(reversed(rows))
 
 
 def list_expired_pending(now: str, limit: int = 200) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM evidence_delete_requests WHERE status = 'pending' AND expires_at <= ? "
-        "ORDER BY expires_at ASC LIMIT ?",
-        [now, int(limit)],
+        sa.select(tables.evidence_delete_requests).where(_r.status == "pending", _until(_r.expires_at, now))
+        .order_by(_r.expires_at).limit(int(limit))
     )
 
 
 def list_deleting(updated_before: str, limit: int = 200, after: Optional[tuple[str, str]] = None) -> list[dict]:
     """Approved deletes not finished since ``updated_before`` (a process stopped, or the report was not rebuilt), in
     ``(updated_at, request_id)`` order; ``after``: only the rows past that position (the next page)."""
-    where, params = "status = 'deleting' AND updated_at <= ?", [updated_before]
+    where = [_r.status == "deleting", _until(_r.updated_at, updated_before)]
     if after is not None:
-        where += " AND (updated_at > ? OR (updated_at = ? AND request_id > ?))"
-        params += [after[0], after[0], after[1]]
+        where.append(sa.or_(_after(_r.updated_at, after[0]),
+                            sa.and_(_r.updated_at == after[0], _after(_r.request_id, after[1]))))
     return get_store()._fetch_all(
-        f"SELECT * FROM evidence_delete_requests WHERE {where} ORDER BY updated_at ASC, request_id ASC LIMIT ?",
-        [*params, int(limit)],
+        sa.select(tables.evidence_delete_requests).where(*where)
+        .order_by(_r.updated_at, _r.request_id).limit(int(limit))
     )
 
 
@@ -150,20 +166,21 @@ def claim(request_id: str, owner: str, now: str, stale_before: str) -> bool:
     """Take the request for ``owner``; False while another holder's heartbeat is after ``stale_before``."""
     store = get_store()
     with store.transaction():
-        store._execute_affected("DELETE FROM evidence_delete_claims WHERE request_id = ? AND heartbeat_at <= ?",
-                                [request_id, stale_before])
+        store._execute_affected(sa.delete(tables.evidence_delete_claims)
+                                .where(_equals(_h.request_id, request_id), _until(_h.heartbeat_at, stale_before)))
         return store.insert_isolated(
-            "INSERT INTO evidence_delete_claims (request_id, owner, heartbeat_at) VALUES (?, ?, ?)",
-            [request_id, owner, now], "fg_edc_ins")
+            sa.insert(tables.evidence_delete_claims).values(request_id=request_id, owner=owner, heartbeat_at=now),
+            None, "fg_edc_ins")
 
 
 def release(request_id: str, owner: str) -> None:
-    get_store()._execute_affected("DELETE FROM evidence_delete_claims WHERE request_id = ? AND owner = ?",
-                                  [request_id, owner])
+    get_store()._execute_affected(
+        sa.delete(tables.evidence_delete_claims).where(_equals(_h.request_id, request_id), _h.owner == owner))
 
 
 def touch_claims(owner: str, now: str) -> None:
-    get_store()._execute_affected("UPDATE evidence_delete_claims SET heartbeat_at = ? WHERE owner = ?", [now, owner])
+    get_store()._execute_affected(
+        sa.update(tables.evidence_delete_claims).where(_h.owner == owner).values(heartbeat_at=now))
 
 
 _BULK_COLUMNS = ("bulk_id", "source_doc_id", "block_id", "project_id", "group_id", "decision", "state", "total",
@@ -181,18 +198,16 @@ def start_bulk(stale_before: str, **values) -> bool:
     store = get_store()
     with store.transaction():
         if store._execute_affected(
-                f"UPDATE evidence_delete_bulk_runs SET {', '.join(f'{key} = ?' for key in changed)} "
-                "WHERE source_doc_id = ? AND block_id = ? AND (state <> 'running' OR heartbeat_at <= ?)",
-                [*(row[key] for key in changed), row["source_doc_id"], row["block_id"], stale_before]):
+                sa.update(tables.evidence_delete_bulk_runs)
+                .where(_b.source_doc_id == row["source_doc_id"], _b.block_id == row["block_id"],
+                       sa.or_(_b.state != "running", _until(_b.heartbeat_at, stale_before)))
+                .values({key: row[key] for key in changed})):
             return True
-        return store.insert_isolated(
-            f"INSERT INTO evidence_delete_bulk_runs ({', '.join(_BULK_COLUMNS)}) "
-            f"VALUES ({', '.join('?' for _ in _BULK_COLUMNS)})",
-            [row[key] for key in _BULK_COLUMNS], "fg_edb_ins")
+        return store.insert_isolated(sa.insert(tables.evidence_delete_bulk_runs).values(row), None, "fg_edb_ins")
 
 
 def drop_bulk(bulk_id: str) -> None:
-    get_store()._execute_affected("DELETE FROM evidence_delete_bulk_runs WHERE bulk_id = ?", [bulk_id])
+    get_store()._execute_affected(sa.delete(tables.evidence_delete_bulk_runs).where(_equals(_b.bulk_id, bulk_id)))
 
 
 def count_bulk(bulk_id: str, outcome: str, now: str) -> None:
@@ -200,26 +215,26 @@ def count_bulk(bulk_id: str, outcome: str, now: str) -> None:
     if outcome not in BULK_OUTCOMES:
         raise ValueError(f"not a bulk outcome: {outcome!r}")
     get_store()._execute_affected(
-        f"UPDATE evidence_delete_bulk_runs SET {outcome} = {outcome} + 1, processed = processed + 1, "
-        "heartbeat_at = ? WHERE bulk_id = ?", [now, bulk_id])
+        sa.update(tables.evidence_delete_bulk_runs).where(_equals(_b.bulk_id, bulk_id))
+        .values({outcome: _b[outcome] + 1, "processed": _b.processed + 1, "heartbeat_at": now}))
 
 
 def touch_bulk(bulk_id: str, now: str) -> None:
     get_store()._execute_affected(
-        "UPDATE evidence_delete_bulk_runs SET heartbeat_at = ? WHERE bulk_id = ? AND state = 'running'",
-        [now, bulk_id])
+        sa.update(tables.evidence_delete_bulk_runs).where(_equals(_b.bulk_id, bulk_id), _b.state == "running")
+        .values(heartbeat_at=now))
 
 
 def finish_bulk(bulk_id: str, now: str) -> None:
     get_store()._execute_affected(
-        "UPDATE evidence_delete_bulk_runs SET state = 'finished', finished_at = ?, heartbeat_at = ? "
-        "WHERE bulk_id = ? AND state = 'running'", [now, now, bulk_id])
+        sa.update(tables.evidence_delete_bulk_runs).where(_equals(_b.bulk_id, bulk_id), _b.state == "running")
+        .values(state="finished", finished_at=now, heartbeat_at=now))
 
 
 def get_bulk(bulk_id: str) -> Optional[dict]:
-    return get_store()._fetch_one("SELECT * FROM evidence_delete_bulk_runs WHERE bulk_id = ?", [bulk_id])
+    return get_store()._fetch_one(sa.select(tables.evidence_delete_bulk_runs).where(_equals(_b.bulk_id, bulk_id)))
 
 
 def bulks_for_source_doc(doc_id: str) -> list[dict]:
     """The latest bulk run of each block of one chat."""
-    return get_store()._fetch_all("SELECT * FROM evidence_delete_bulk_runs WHERE source_doc_id = ?", [doc_id])
+    return get_store()._fetch_all(sa.select(tables.evidence_delete_bulk_runs).where(_b.source_doc_id == doc_id))
