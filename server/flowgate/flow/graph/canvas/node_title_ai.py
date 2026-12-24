@@ -20,7 +20,10 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.flow.graph.model import canvas_mapping as cm
 from flowgate.flow.graph.projection.graph_projector import card_document, card_title_source
@@ -37,6 +40,11 @@ from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES
 
 _log = logging.getLogger(__name__)
 
+_m = tables.graph_run_token_map.c
+_r = tables.graph_runs.c
+_t = tables.tokens.c
+_ai = tables.ai_invoke_runs.c
+
 CLAIM_SAVEPOINT = "node_title_claim"
 CANDIDATE_SCOPES = ("new", "edit")
 # 2.3: the rules that find an earlier AI start. L6 (no mark, an AI node's later mapping, no token row, no AI
@@ -50,8 +58,9 @@ REASON_OF_RULE = {"E1": "prior_evidence", "L2": "prior_evidence", "L3": "prior_e
 
 def _mappings(flow_id: str, node_key: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT m.run_id, r.revision_no, m.node_key, m.token_id, m.mapped_at, m.map_kind FROM graph_run_token_map m "
-        "JOIN graph_runs r ON r.run_id = m.run_id WHERE r.group_id = ? AND m.node_key = ?", [flow_id, node_key]) or []
+        sa.select(_m.run_id, _r.revision_no, _m.node_key, _m.token_id, _m.mapped_at, _m.map_kind)
+        .select_from(tables.graph_run_token_map).join(tables.graph_runs, _r.run_id == _m.run_id)
+        .where(_r.group_id == flow_id, _m.node_key == node_key)) or []
 
 
 def _revision_row(flow_id: str, revision_no, node_key: str, cache: dict) -> Optional[dict]:
@@ -69,12 +78,15 @@ def _classify(flow_id: str, m: dict, index: int, cache: dict) -> Optional[str]:
     row = _revision_row(flow_id, m.get("revision_no"), m["node_key"], cache)
     if row is not None and row.get("assignee_kind") == "human":
         return None                                       # L1: that revision never starts an AI on the node
-    store = get_store()
-    token = store._fetch_one("SELECT ai_run_id FROM tokens WHERE token_id = ?", [m["token_id"]])
+    store, token_id = get_store(), m["token_id"]
+    # Both token columns can hold NULL, which ``== None`` would match: a missing token matches no row.
+    token = store._fetch_one(
+        sa.select(_t.ai_run_id).where(sa.null() if token_id is None else _t.token_id == token_id))
     if token is not None and token.get("ai_run_id"):
         return "L2"
     if store.table_exists("ai_invoke_runs") and store._fetch_one(
-            "SELECT run_id FROM ai_invoke_runs WHERE token_id = ? AND group_id = ? LIMIT 1", [m["token_id"], flow_id]):
+            sa.select(_ai.run_id).where(sa.null() if token_id is None else _ai.token_id == token_id,
+                                        _ai.group_id == flow_id).limit(1)):
         return "L3"
     if token is not None or index == 0:
         return None                                       # L4: a dispatch token; L5: a node run's first mapping
@@ -202,9 +214,10 @@ def _claim_tokens(flow_id: str, st: dict) -> list[str]:
     tokens = [st["claimed_token_id"]]
     if st.get("claimed_ai_run_id"):
         rows = get_store()._fetch_all(
-            "SELECT m.token_id FROM graph_run_token_map m JOIN graph_runs r ON r.run_id = m.run_id "
-            "JOIN tokens t ON t.token_id = m.token_id WHERE r.group_id = ? AND m.node_key = ? AND t.ai_run_id = ?",
-            [flow_id, st["node_key"], st["claimed_ai_run_id"]]) or []
+            sa.select(_m.token_id).select_from(tables.graph_run_token_map)
+            .join(tables.graph_runs, _r.run_id == _m.run_id).join(tables.tokens, _t.token_id == _m.token_id)
+            .where(_r.group_id == flow_id, _m.node_key == st["node_key"],
+                   _t.ai_run_id == st["claimed_ai_run_id"])) or []
         tokens += [r["token_id"] for r in rows]
     return tokens
 

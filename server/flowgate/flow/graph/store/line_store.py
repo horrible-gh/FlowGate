@@ -13,14 +13,21 @@ Line numbers themselves are never stored: they are computed from the arrows on e
 The rows live beside the draft and the revisions, so a confirmation or a Time Machine rewind never touches them and a
 draft save only adds arrow sequences. Before the migration the tables are missing: every Flow reads with the stored
 edge order, the default arrows and no pins, and a write is refused by the caller (``available``).
-SQL is written in the SQLite/PostgreSQL form; ``db/dialect.py`` rewrites it for MySQL.
+SQL text is written in the SQLite/PostgreSQL form; ``db/dialect.py`` rewrites it for MySQL.
 """
 from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store.layout_store import utc_now_ms
+
+_m = tables.graph_line_mainlines.c
+_p = tables.graph_line_pins.c
+_o = tables.graph_line_edge_order.c
 
 MAINLINE_TABLE = "graph_line_mainlines"
 PIN_TABLE = "graph_line_pins"
@@ -37,7 +44,7 @@ def mainlines(flow_id: str) -> dict[str, str]:
     if not available():
         return {}
     rows = get_store()._fetch_all(
-        "SELECT source_node_key, target_node_key FROM graph_line_mainlines WHERE group_id = ?", [flow_id])
+        sa.select(_m.source_node_key, _m.target_node_key).where(_m.group_id == flow_id))
     return {r["source_node_key"]: r["target_node_key"] for r in rows or []}
 
 
@@ -60,7 +67,7 @@ def pins(flow_id: str) -> dict[int, str]:
     if not available():
         return {}
     rows = get_store()._fetch_all(
-        "SELECT line_no, head_node_key FROM graph_line_pins WHERE group_id = ?", [flow_id])
+        sa.select(_p.line_no, _p.head_node_key).where(_p.group_id == flow_id))
     return {int(r["line_no"]): r["head_node_key"] for r in rows or []}
 
 
@@ -82,8 +89,7 @@ def edge_order(flow_id: str) -> dict[str, int]:
     """``edge id -> connection sequence`` of the Flow's arrows (empty before the migration)."""
     if not order_available():
         return {}
-    rows = get_store()._fetch_all(
-        "SELECT edge_id, seq FROM graph_line_edge_order WHERE group_id = ?", [flow_id])
+    rows = get_store()._fetch_all(sa.select(_o.edge_id, _o.seq).where(_o.group_id == flow_id))
     return {r["edge_id"]: int(r["seq"]) for r in rows or []}
 
 
@@ -101,13 +107,13 @@ def record_edges(flow_id: str, known_ids: list, new_ids: list, places: Optional[
     for edge_id in known_ids:
         if edge_id not in current:
             seq += 1
-            store._execute("INSERT INTO graph_line_edge_order (group_id, edge_id, seq) VALUES (?, ?, ?)",
-                           [flow_id, edge_id, seq])
+            store._execute(sa.insert(tables.graph_line_edge_order).values(group_id=flow_id, edge_id=edge_id, seq=seq))
             current[edge_id] = seq
     taken_over = {new: current[old] for new, old in (places or {}).items() if old in current}
     for edge_id in new_ids:
         if edge_id in current:
-            store._execute("DELETE FROM graph_line_edge_order WHERE group_id = ? AND edge_id = ?", [flow_id, edge_id])
+            store._execute(
+                sa.delete(tables.graph_line_edge_order).where(_o.group_id == flow_id, _o.edge_id == edge_id))
             del current[edge_id]
     for edge_id in new_ids:
         if edge_id in current:
@@ -116,6 +122,5 @@ def record_edges(flow_id: str, known_ids: list, new_ids: list, places: Optional[
         if place is None:
             seq += 1
             place = seq
-        store._execute("INSERT INTO graph_line_edge_order (group_id, edge_id, seq) VALUES (?, ?, ?)",
-                       [flow_id, edge_id, place])
+        store._execute(sa.insert(tables.graph_line_edge_order).values(group_id=flow_id, edge_id=edge_id, seq=place))
         current[edge_id] = place

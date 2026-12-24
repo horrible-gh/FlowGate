@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.model.root_binding import doc_key, resolve_root
 from flowgate.flow.graph.projection.flow_snapshot import (
@@ -33,6 +35,7 @@ from flowgate.flow.graph.store import assignment_store, definition_store, layout
 from flowgate.flow.graph.engine.engine_router import read_ownership
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES, ROOT_PALETTE_IDS
 from flowgate.flow.graph.canvas.flow_default_names import default_title
+from flowgate.infra.db import tables
 
 log = logging.getLogger(__name__)
 
@@ -123,9 +126,12 @@ def ensure_all() -> list[str]:
     from flowgate.infra.db.connection import get_store
     from flowgate.flow.graph.engine import graph_service
     from flowgate.flow.graph.engine.errors import GraphApiError
+    documents, assignments = tables.documents.c, tables.graph_assignments.c
+    assigned = sa.exists().where(assignments.group_id == documents.group_id)
     rows = get_store()._fetch_all(
-        "SELECT DISTINCT d.group_id FROM documents d WHERE d.group_id IS NOT NULL AND d.type_code IN ('R', 'B') "
-        "AND NOT EXISTS (SELECT 1 FROM graph_assignments a WHERE a.group_id = d.group_id) ORDER BY d.group_id", [])
+        sa.select(documents.group_id).distinct()
+        .where(documents.group_id.is_not(None), documents.type_code.in_(["R", "B"]), sa.not_(assigned))
+        .order_by(documents.group_id))
     placed = []
     for row in rows or []:
         flow_id = row["group_id"]

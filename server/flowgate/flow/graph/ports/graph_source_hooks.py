@@ -4,7 +4,10 @@ from __future__ import annotations
 import contextlib
 import threading
 
+import sqlalchemy as sa
+
 from fastapi import HTTPException
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.http.graph_messages import SOURCE_MESSAGES
@@ -17,6 +20,10 @@ _prepare_handler = None
 _judged_handler = None
 _stopped_handler = None
 _session = threading.local()
+
+_m = tables.graph_run_token_map.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
 
 
 class GraphSourceError(HTTPException):
@@ -53,8 +60,7 @@ def binding(token):
         return None
     if not get_store().table_exists("graph_node_attempts"):
         return None
-    row = run_store._one(
-        "SELECT attempt_id FROM graph_run_token_map WHERE token_id = ?", [token["token_id"]])
+    row = run_store._one(sa.select(_m.attempt_id).where(_m.token_id == token["token_id"]))
     return row["attempt_id"] if row and row.get("attempt_id") else None
 
 
@@ -114,7 +120,7 @@ def _attempts_kept() -> bool:
 def _recorded_status(attempt_id):
     if not attempt_id or not _attempts_kept():
         return None
-    row = run_store._one("SELECT status FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    row = run_store._one(sa.select(_a.status).where(_a.attempt_id == attempt_id))
     return row["status"] if row else None
 
 
@@ -140,16 +146,18 @@ def succeeding_attempt(attempt_id):
     if not attempt_id or not _attempts_kept():
         return None
     old = run_store._one(
-        "SELECT a.node_key, a.created_at, r.group_id FROM graph_node_attempts a JOIN graph_runs r "
-        "ON r.run_id = a.run_id WHERE a.attempt_id = ?", [attempt_id])
+        sa.select(_a.node_key, _a.created_at, _r.group_id)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_a.attempt_id == attempt_id))
     if not old:
         return None
     rows = run_store._all(
-        "SELECT a.attempt_id, a.status, a.input_commit FROM graph_node_attempts a JOIN graph_runs r "
-        "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ? AND a.attempt_id <> ? "
-        "AND (a.status = ? OR (a.status = ? AND a.created_at >= ?)) ORDER BY a.created_at DESC, a.attempt_id DESC",
-        [old["group_id"], old["node_key"], attempt_id, run_store.ATTEMPT_ACTIVE, run_store.ATTEMPT_ENDED,
-         old["created_at"]])
+        sa.select(_a.attempt_id, _a.status, _a.input_commit)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == old["group_id"], _a.node_key == old["node_key"], _a.attempt_id != attempt_id,
+               sa.or_(_a.status == run_store.ATTEMPT_ACTIVE,
+                      sa.and_(_a.status == run_store.ATTEMPT_ENDED, _a.created_at >= old["created_at"])))
+        .order_by(_a.created_at.desc(), _a.attempt_id.desc()))
     found = next((row for row in rows if row["status"] == run_store.ATTEMPT_ACTIVE), rows[0] if rows else None)
     return found and {"attempt_id": found["attempt_id"], "status": found["status"],
                       "prepared": bool(found.get("input_commit"))}
@@ -162,8 +170,10 @@ def card_status(flow_id, node_key):
     if not flow_id or not node_key or not _attempts_kept():
         return None
     rows = run_store._all(
-        "SELECT a.status FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE r.group_id = ? AND a.node_key = ? ORDER BY a.created_at DESC, a.attempt_id DESC", [flow_id, node_key])
+        sa.select(_a.status)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id, _a.node_key == node_key)
+        .order_by(_a.created_at.desc(), _a.attempt_id.desc()))
     if any(row["status"] == run_store.ATTEMPT_ACTIVE for row in rows):
         return run_store.ATTEMPT_ACTIVE
     return rows[0]["status"] if rows else None
@@ -179,8 +189,7 @@ def attempt_scope(token, *, project_id=None, group_id=None):
     if not attempt_id:
         return None
     root = source_root(token, project_id=project_id, group_id=group_id)
-    row = run_store._one(
-        "SELECT input_commit, input_source FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    row = run_store._one(sa.select(_a.input_commit, _a.input_source).where(_a.attempt_id == attempt_id))
     if not row or not row.get("input_commit"):
         raise GraphSourceError("graph_worktree_unavailable", attempt_id=attempt_id, reason="input_missing")
     return {"attempt_id": attempt_id, "root": root, "input_commit": row["input_commit"],
@@ -205,12 +214,20 @@ def mutation(token):
     return _mutation_handler(attempt_id, project_id=token.get("project"), group_id=token.get("group_id"))
 
 
+def _held_stack():
+    """The stack of this thread's open ``write_session``, None outside one."""
+    try:
+        return _session.stack
+    except AttributeError:
+        return None
+
+
 @contextlib.contextmanager
 def write_session():
     """The span of an attempt token's side effects (a document registration and its commit, a chat
     command's creation or spawn). A ``require_writable`` inside it keeps the Stop gate's shared hold it was judged
     under until the span ends, so no ``stopping`` commits between the judgement and the side effects."""
-    previous = getattr(_session, "stack", None)
+    previous = _held_stack()
     with contextlib.ExitStack() as stack:
         _session.stack = stack
         try:
@@ -230,7 +247,7 @@ def require_writable(token, operation, *, report=False):
                                locale=token.get("continuation_locale") or "ko")
     if _fence_handler is None or not binding(token):
         return
-    _fence_handler(token, operation, report=report, keep=getattr(_session, "stack", None))
+    _fence_handler(token, operation, report=report, keep=_held_stack())
 
 
 def reject_group_source(token, operation):

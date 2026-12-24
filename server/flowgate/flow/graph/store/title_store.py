@@ -6,12 +6,14 @@ never written just to be read. Every write runs inside the caller's Flow guard a
 write here sets ``title_source`` back from ``human``. ``claim`` / ``close`` / ``apply_ai`` are the AI title
 opportunity writes of the earlier implementation 2.4 / 2.6 (their caller comes with the AI naming set); each is conditional on the
 version the caller read and answers the rows it changed (0: the caller lost a race).
-SQL is written in the SQLite/PostgreSQL form; ``db/dialect.py`` rewrites it for MySQL.
 """
 from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 from flowgate.flow.graph.store.layout_store import utc_now_ms
@@ -28,8 +30,10 @@ CLOSE_REASONS = (
     "other_registration", "source_changed", "node_gone", "flow_disposed", "not_target_node", "not_target_title",
     "not_target_display", "prior_evidence_legacy",
 )
-_COLUMNS = ("group_id, node_key, title, title_source, human_edited, opportunity_state, close_reason, "
-            "claimed_token_id, claimed_ai_run_id, claimed_at, closed_at, version, created_at, updated_at, updated_by")
+_t = tables.graph_node_title_states.c
+_COLUMNS = (_t.group_id, _t.node_key, _t.title, _t.title_source, _t.human_edited, _t.opportunity_state, _t.close_reason,
+            _t.claimed_token_id, _t.claimed_ai_run_id, _t.claimed_at, _t.closed_at, _t.version, _t.created_at,
+            _t.updated_at, _t.updated_by)
 
 
 def available() -> bool:
@@ -43,7 +47,7 @@ def states(flow_id: str) -> dict[str, dict]:
     if not available():
         return {}
     rows = get_store()._fetch_all(
-        "SELECT node_key, title, title_source, version FROM graph_node_title_states WHERE group_id = ?", [flow_id])
+        sa.select(_t.node_key, _t.title, _t.title_source, _t.version).where(_t.group_id == flow_id))
     return {r["node_key"]: {"title": r["title"], "title_source": r["title_source"], "version": int(r["version"])}
             for r in rows or []}
 
@@ -51,7 +55,7 @@ def states(flow_id: str) -> dict[str, dict]:
 def state(flow_id: str, node_key: str) -> Optional[dict]:
     """Q2: the card's whole row, or None (``U``)."""
     row = get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM graph_node_title_states WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+        sa.select(*_COLUMNS).where(_t.group_id == flow_id, _t.node_key == node_key))
     return dict(row) if row else None
 
 
@@ -61,20 +65,17 @@ def _insert(flow_id: str, node_key: str, values: dict) -> None:
     row = {"title": None, "title_source": SOURCE_NONE, "human_edited": 0, "opportunity_state": UNUSED,
            "close_reason": None, "claimed_token_id": None, "claimed_ai_run_id": None, "claimed_at": None,
            "closed_at": None, "updated_by": None, **values}
-    get_store()._execute(
-        f"INSERT INTO graph_node_title_states ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [flow_id, node_key, row["title"], row["title_source"], row["human_edited"], row["opportunity_state"],
-         row["close_reason"], row["claimed_token_id"], row["claimed_ai_run_id"], row["claimed_at"],
-         row["closed_at"], STATE_VERSION_START, now, now, row["updated_by"]])
+    get_store()._execute(sa.insert(tables.graph_node_title_states).values(
+        group_id=flow_id, node_key=node_key, title=row["title"], title_source=row["title_source"],
+        human_edited=row["human_edited"], opportunity_state=row["opportunity_state"],
+        close_reason=row["close_reason"], claimed_token_id=row["claimed_token_id"],
+        claimed_ai_run_id=row["claimed_ai_run_id"], claimed_at=row["claimed_at"], closed_at=row["closed_at"],
+        version=STATE_VERSION_START, created_at=now, updated_at=now, updated_by=row["updated_by"]))
 
 
-def _update(flow_id: str, node_key: str, values: dict, where: str = "", params: tuple = ()) -> int:
-    """Q4: one write of a card, the version raised in SQL. ``where`` narrows it (conditional writes)."""
-    sets = ", ".join(f"{name} = ?" for name in values)
-    return get_store()._execute_affected(
-        f"UPDATE graph_node_title_states SET {sets}, version = version + 1, updated_at = ? "
-        f"WHERE group_id = ? AND node_key = ?{where}",
-        [*values.values(), utc_now_ms(), flow_id, node_key, *params])
+def _raised(values: dict) -> dict:
+    """Q4: the values of one write of a card, the version raised in SQL."""
+    return {**values, "version": _t.version + 1, "updated_at": utc_now_ms()}
 
 
 def save_human(flow_id: str, node_key: str, title: str, user_id: Optional[str]) -> None:
@@ -89,7 +90,9 @@ def save_human(flow_id: str, node_key: str, title: str, user_id: Optional[str]) 
     if current is None:
         _insert(flow_id, node_key, values)
     else:
-        _update(flow_id, node_key, values)
+        get_store()._execute_affected(
+            sa.update(tables.graph_node_title_states).where(_t.group_id == flow_id, _t.node_key == node_key)
+            .values(_raised(values)))
 
 
 def _check_reason(reason: str) -> None:
@@ -105,8 +108,11 @@ def claim(flow_id: str, node_key: str, token_id: str, ai_run_id: Optional[str],
     if expected_version is None:
         _insert(flow_id, node_key, values)
         return 1
-    return _update(flow_id, node_key, values, " AND opportunity_state = ? AND version = ?",
-                   (UNUSED, expected_version))
+    return get_store()._execute_affected(
+        sa.update(tables.graph_node_title_states)
+        .where(_t.group_id == flow_id, _t.node_key == node_key, _t.opportunity_state == UNUSED,
+               _t.version == expected_version)
+        .values(_raised(values)))
 
 
 def close(flow_id: str, node_key: str, reason: str, expected_version: Optional[int]) -> int:
@@ -116,8 +122,11 @@ def close(flow_id: str, node_key: str, reason: str, expected_version: Optional[i
     if expected_version is None:
         _insert(flow_id, node_key, values)
         return 1
-    return _update(flow_id, node_key, values, " AND opportunity_state <> ? AND version = ?",
-                   (CLOSED, expected_version))
+    return get_store()._execute_affected(
+        sa.update(tables.graph_node_title_states)
+        .where(_t.group_id == flow_id, _t.node_key == node_key, _t.opportunity_state != CLOSED,
+               _t.version == expected_version)
+        .values(_raised(values)))
 
 
 def apply_ai(flow_id: str, node_key: str, title: str, token_id: str, expected_version: int) -> int:
@@ -125,6 +134,10 @@ def apply_ai(flow_id: str, node_key: str, title: str, token_id: str, expected_ve
     saved one and nothing was written since the version read."""
     values = {"title": title, "title_source": SOURCE_AI, "opportunity_state": CLOSED, "close_reason": "applied",
               "closed_at": utc_now_ms()}
-    return _update(flow_id, node_key, values,
-                   " AND opportunity_state = ? AND claimed_token_id = ? AND human_edited = 0 AND version = ?",
-                   (CLAIMED, token_id, expected_version))
+    # The column is nullable and ``== None`` would match a stored NULL: a missing value matches no row.
+    claimed = sa.null() if token_id is None else _t.claimed_token_id == token_id
+    return get_store()._execute_affected(
+        sa.update(tables.graph_node_title_states)
+        .where(_t.group_id == flow_id, _t.node_key == node_key, _t.opportunity_state == CLAIMED, claimed,
+               _t.human_edited == 0, _t.version == expected_version)
+        .values(_raised(values)))
