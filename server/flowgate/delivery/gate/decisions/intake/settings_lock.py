@@ -16,11 +16,16 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import run_store
 
 from flowgate.delivery.gate.decisions import repository
+
+_session = tables.git_merge_session.c
 
 LOCKED_CODE = "gate_settings_locked"
 EDITABLE_NODE_STATUSES = frozenset({"pending", "open"})
@@ -35,8 +40,10 @@ def _merge_conflict_open(flow_id: str) -> bool:
     store = get_store()
     if not store.table_exists("git_merge_session"):
         return False
-    return store._fetch_one("SELECT 1 AS n FROM git_merge_session WHERE group_id = ? AND status = 'open' LIMIT 1",
-                            [flow_id]) is not None
+    # A missing value matches no row; ``== None`` would match the sessions without a group.
+    owned = sa.null() if flow_id is None else _session.group_id == flow_id
+    return store._fetch_one(
+        sa.select(_session.merge_id).where(owned, _session.status == "open").limit(1)) is not None
 
 
 def lock_reason(flow_id: str, node_key: str) -> Optional[str]:

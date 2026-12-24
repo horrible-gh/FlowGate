@@ -53,9 +53,14 @@ import json
 import secrets
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.delivery.gate.decisions import history, engine_access as legacy, repository as repo
 from flowgate.delivery.gate.decisions.intake import preflight
 from flowgate.delivery.gate.decisions.intake import settings_lock
+
+_session = tables.git_merge_session.c
 
 RUNNING, IDLE = "running", "idle"
 DECIDABLE_RUN_STATUSES = (RUNNING, IDLE)
@@ -97,8 +102,10 @@ def _merge_sessions(flow_id: str) -> list:
     store = get_store()
     if not store.table_exists("git_merge_session"):
         return []
-    rows = store._fetch_all("SELECT merge_id FROM git_merge_session WHERE group_id = ? AND status = 'open' "
-                            "ORDER BY merge_id", [flow_id]) or []
+    # A missing value matches no row; ``== None`` would match the sessions without a group.
+    owned = sa.null() if flow_id is None else _session.group_id == flow_id
+    rows = store._fetch_all(
+        sa.select(_session.merge_id).where(owned, _session.status == "open").order_by(_session.merge_id)) or []
     return [dict(r)["merge_id"] for r in rows]
 
 

@@ -7,7 +7,12 @@ from __future__ import annotations
 
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.delivery.gate.decisions import engine_access as legacy, repository as repo
+
+_ev = tables.graph_run_events.c
 
 LIVE, PARKED = "LIVE", "PARKED"
 QUEUED = frozenset({"pending", "blocked", "retry_wait", "claimed"})
@@ -60,9 +65,11 @@ def _intent_unchanged(ctx, decision: dict) -> bool:
         # Migration 174 points old decisions at their original intake wake. Old payloads always carry mode,
         # but may predate step/group fields; their explicit user-command causes are checked below as well.
         original = legacy.run_store._one(
-            "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_seq = ? "
-            "AND event_type = 'graph_run_status_changed' AND cause = 'work_resumed' AND reason = 'gate_publish'",
-            [ctx.run_id, int(floor)])
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == ctx.run_id, _ev.event_seq == int(floor),
+                   _ev.event_type == "graph_run_status_changed", _ev.cause == "work_resumed",
+                   _ev.reason == "gate_publish"),
+            None)
         try:
             payload = json.loads((original or {}).get("payload_json") or "null")
         except (TypeError, ValueError):
@@ -76,8 +83,10 @@ def _intent_unchanged(ctx, decision: dict) -> bool:
             accepted.get(key) != run.get(key) for key in ("run_mode", "step_node_keys", "active_group_id")):
         return False
     for event in legacy.run_store._all(
-            "SELECT cause, payload_json FROM graph_run_events WHERE run_id = ? AND event_seq > ? "
-            "AND event_type = 'graph_run_status_changed' ORDER BY event_seq", [ctx.run_id, int(floor)]):
+            sa.select(_ev.cause, _ev.payload_json)
+            .where(_ev.run_id == ctx.run_id, _ev.event_seq > int(floor),
+                   _ev.event_type == "graph_run_status_changed")
+            .order_by(_ev.event_seq), None):
         if event.get("cause") in INTENT_BREAKS:
             return False
         try:
