@@ -100,8 +100,7 @@ def test_result_without_rows_is_the_one_the_text_gives(store, items):
     nothing = sa.select(_i.id).where(_i.id.in_([8, 9]))
 
     assert store._fetch_one(nothing) is None
-    assert store._fetch_all(nothing) == items.rows("SELECT id FROM fgt_items") == (
-        () if db.db_kind() == "mysql" else [])
+    assert store._fetch_all(nothing) == items.rows("SELECT id FROM fgt_items") == []
 
 
 def test_statement_and_params_together_are_refused_and_nothing_is_written(store, items):
@@ -159,6 +158,33 @@ def test_counted_write_reports_the_rows_the_text_reports(store, items):
     assert store._execute_affected(same) == 2
     assert store._execute_affected(same) == (0 if db.db_kind() == "mysql" else 2)
     assert store._execute_affected(sa.delete(ITEMS).where(_i.id == 99)) == 0
+
+
+def matched(store, item_ids, note):
+    found = (_i.id.in_(item_ids),)
+    return store._execute_matched(sa.update(ITEMS).where(*found).values(note=note), sa.select(_i.id).where(*found))
+
+
+def test_matched_write_counts_the_rows_it_finds_also_when_nothing_changes(store, items):
+    items.add_counted((1, "a"), (2, "b"), (3, "c"))
+    with infra_db.mysql_rules(store):
+        assert store._execute_affected(sa.update(ITEMS).where(_i.id == 1).values(note="same")) == 1
+        assert store._execute_affected(sa.update(ITEMS).where(_i.id == 1).values(note="same")) == 0
+        under_mysql_rules = [matched(store, ids, "same") for ids in ([1], [1], [2, 3], [2, 3], [99])]
+    assert under_mysql_rules == [1, 1, 2, 2, 0]
+    assert [matched(store, ids, "same") for ids in ([1], [2, 3], [99])] == [1, 2, 0]
+
+
+def test_matched_write_reads_the_row_again_only_under_mysql_rules_and_with_a_lock(store, items):
+    items.add(1, "one")
+    matched(store, [1], "same")
+    with infra_db.mysql_rules(store) as sent:
+        matched(store, [1], "same")
+    assert [text.split()[0] for text in sent] == ["UPDATE", "SELECT"] and sent[1].endswith("FOR UPDATE")
+    if db.db_kind() != "mysql":
+        own = infra_db.record_transactions(store)
+        matched(store, [99], "same")
+        assert "UPDATE" in own and "SELECT" not in own
 
 
 def test_driver_error_is_the_one_the_text_raises(store, items):

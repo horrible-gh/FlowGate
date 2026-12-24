@@ -11,8 +11,11 @@ import pytest
 
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.engine.run import service as run_service
+from flowgate.flow.graph.store import run_store
 from flowgate.workspace.document.repository import documents
 from testkit import seed
+from testkit.fakes import infra_db
+from testkit.fakes.flow_graph import run_clock_stands_still  # noqa: F401  (fixture)
 from testkit.seed import flow_graph
 
 
@@ -115,6 +118,20 @@ def test_step_start_records_its_targets(flow, admin_user, line):
     row = flow_graph.run_row(run["run_id"])
     assert row["run_mode"] == "step"
     assert run["open_node_keys"] == [line["keys"]["a"]]
+
+
+@pytest.mark.parametrize("mode, targets", [("full", None), ("step", ["a", "b"])])
+def test_same_command_right_after_the_resume_finds_the_run_under_mysql_rules(
+        store, flow, run, admin_user, run_clock_stands_still, mode, targets):
+    run_store.set_run_command(run["run_id"], mode, targets)
+    pause(flow, run, admin_user)
+
+    with infra_db.mysql_rules(store):
+        while_paused = run_store.set_run_command(run["run_id"], mode, targets)
+        resumed = run_store.set_run_status(run["run_id"], "paused", "running")
+        recorded = run_store.set_run_command(run["run_id"], mode, targets)
+
+    assert (while_paused, resumed, recorded) == (0, 1, 1)
 
 
 # ── refused transitions ──────────────────────────────────────────────────────

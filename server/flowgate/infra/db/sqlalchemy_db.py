@@ -131,7 +131,6 @@ class SQLAlchemyTransaction:
         self._transaction = self._connection.begin()
         self._result: Any = None
         self._keys: "list[tuple[str, int]] | None" = None
-        self._row_read = False
         self.cursor: "StatementOutcome | None" = None
 
     @property
@@ -157,19 +156,13 @@ class SQLAlchemyTransaction:
         row = _call(self._dbapi, self._result.fetchone)
         if row is None:
             return None
-        self._row_read = True
         return self._as_dict(row)
 
-    def fetchall(self) -> "list[dict] | tuple[()]":
+    def fetchall(self) -> list[dict]:
+        """The rows left to read: always a list, also when pymysql hands out its empty tuple."""
         if not self._has_rows():
             return []
-        rows = [self._as_dict(row) for row in _call(self._dbapi, self._result.fetchall)]
-        if rows:
-            self._row_read = True
-        elif self._db_type == MYSQL and not self._row_read:
-            # pymysql hands out a result set without rows as its own empty tuple; every other result is a list.
-            return ()
-        return rows
+        return [self._as_dict(row) for row in _call(self._dbapi, self._result.fetchall)]
 
     def _send(self, sql: str, values: tuple) -> Any:
         return _call(self._dbapi, self._connection.exec_driver_sql, sql, values)
@@ -184,7 +177,6 @@ class SQLAlchemyTransaction:
 
     def _close_result(self) -> None:
         result, self._result, self._keys, self.cursor = self._result, None, None, None
-        self._row_read = False
         if result is not None:
             result.close()
 
@@ -269,8 +261,8 @@ class SQLAlchemyDatabase:
 
         return self._outside_transaction(sql, params, run)
 
-    def fetch_all(self, sql: str, params: Any = None) -> "list[dict] | tuple[()]":
-        def run(transaction: SQLAlchemyTransaction) -> "list[dict] | tuple[()]":
+    def fetch_all(self, sql: str, params: Any = None) -> list[dict]:
+        def run(transaction: SQLAlchemyTransaction) -> list[dict]:
             transaction.execute(sql, params)
             return transaction.fetchall()
 

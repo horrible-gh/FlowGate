@@ -116,14 +116,16 @@ def registry_replace(
 
     The row keeps its name and path (the file was replaced in place); only the content
     columns change. A compare-and-set on the content hash the person saw, so a concurrent
-    change of the same attachment makes this a no-op (0) instead of a lost update.
+    change of the same attachment makes this a no-op (0) instead of a lost update. Replacing
+    the file with an identical one in the second of its upload still reports 1.
     """
     st = store or get_store()
-    return st._execute_affected(
-        sa.update(tables.attachments)
-        .where(_a.doc_id == doc_id, _a.filename == filename, _a.content_sha256 == expected_sha256)
+    seen = (_a.doc_id == doc_id, _a.filename == filename, _a.content_sha256 == expected_sha256)
+    return st._execute_matched(
+        sa.update(tables.attachments).where(*seen)
         .values(original_filename=original_filename, size=int(size), content_type=content_type,
-                content_sha256=content_sha256, uploaded_by=uploaded_by, uploaded_at=uploaded_at)
+                content_sha256=content_sha256, uploaded_by=uploaded_by, uploaded_at=uploaded_at),
+        sa.select(_a.id).where(*seen)
     )
 
 

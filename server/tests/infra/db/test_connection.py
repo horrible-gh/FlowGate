@@ -188,6 +188,7 @@ def test_unique_violation_is_found_through_the_cause_chain():
     (Violation("syntax", pgcode="42601"), False),
     (Violation(1213, "Deadlock found"), True),
     (Violation(1205, "Lock wait timeout"), True),
+    (Violation(1020, "Record has changed since last read"), True),
     (Violation(1064, "syntax"), False),
 ])
 def test_transient_failure_is_recognised_on_every_dialect(error, expected):

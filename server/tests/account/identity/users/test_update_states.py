@@ -1,7 +1,49 @@
 """Changing a user (PATCH), deactivating one (DELETE) and the active / disabled state transitions."""
+from datetime import datetime, timezone
+
 import pytest
 
-from testkit import seed
+from flowgate.account.identity.auth import token_store
+from flowgate.account.identity.repository import users
+from testkit import db, seed
+from testkit.fakes import infra_db
+
+LATER = datetime(2099, 1, 1, tzinfo=timezone.utc)
+
+
+def refreshed_tokens(user_id: str) -> list[str]:
+    """The ids of a sign-in's refresh token and of the two that replaced it, one after the other."""
+    chain = [f"{user_id}-{number}" for number in range(3)]
+    token_store.store_refresh_token(chain[0], user_id, LATER)
+    for old, new in zip(chain, chain[1:]):
+        token_store.rotate_refresh_token(old, new, user_id, LATER)
+    return chain
+
+
+def test_mysql_deletes_a_user_whose_token_was_refreshed_with_the_tokens(store, user):
+    other = seed.users.create_user()
+    gone, kept = refreshed_tokens(user["user_id"]), refreshed_tokens(other["user_id"])
+
+    with infra_db.mysql_rules(store) as sent:
+        users.delete(user["user_id"])
+
+    assert [text.split()[0] for text in sent] == ["UPDATE", "DELETE"]
+    assert users.get_by_id(user["user_id"]) is None
+    assert [token_store.get_refresh_token(jti) for jti in gone] == [None, None, None]
+    assert users.get_by_id(other["user_id"]) is not None
+    assert [token_store.get_refresh_token(jti)["replaced_by"] for jti in kept] == [kept[1], kept[2], None]
+
+
+def test_deleting_a_user_leaves_the_tokens_to_the_foreign_keys_of_the_database(store, user):
+    """SQLite checks no foreign key outside a transaction, so there the tokens stay exactly as they were."""
+    tokens = refreshed_tokens(user["user_id"])
+    before = [token_store.get_refresh_token(jti) for jti in tokens]
+
+    users.delete(user["user_id"])
+
+    assert users.get_by_id(user["user_id"]) is None
+    assert [token_store.get_refresh_token(jti) for jti in tokens] == (
+        before if db.db_kind() == "sqlite" else [None, None, None])
 
 
 def apply(client, step: str, user_id: str):

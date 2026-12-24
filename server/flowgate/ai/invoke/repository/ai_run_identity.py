@@ -36,6 +36,7 @@ IDENTITY_FIELDS = ("execution_nonce", "project_id", "group_id", "started_at")
 
 _contract = tables.ai_run_id_contract.c
 _owners = tables.ai_run_owners.c
+_counters = tables.ai_run_id_counters.c     # utc_date is a function name on MySQL/MariaDB: Core quotes it there
 
 
 def foreign_run_id(run_id) -> bool:
@@ -110,11 +111,13 @@ def initialize(*, scratch_roots=(), all_issuers_stopped: bool = True) -> dict[st
             for row in store._fetch_all(f"SELECT {column} AS run_id FROM {table}"):
                 include(row["run_id"])
         for day, floor in floors.items():
-            store._execute(
-                "INSERT INTO ai_run_id_counters (utc_date, serial) VALUES (?, ?) "
-                "ON CONFLICT(utc_date) DO UPDATE SET serial = "
-                "CASE WHEN ai_run_id_counters.serial < excluded.serial "
-                "THEN excluded.serial ELSE ai_run_id_counters.serial END", [day, floor])
+            if not store.insert_isolated(
+                    sa.insert(tables.ai_run_id_counters).values(utc_date=day, serial=floor),
+                    None, "ai_run_floor_insert"):
+                # The day has a counter: only raise it.
+                store._execute(
+                    sa.update(tables.ai_run_id_counters)
+                    .where(_counters.utc_date == day, _counters.serial < floor).values(serial=floor))
         store._execute("UPDATE ai_run_id_contract SET version = ? WHERE singleton = 1", [VERSION])
     return floors
 
@@ -138,13 +141,14 @@ def allocate(*, at: datetime | None = None) -> str:
         elif store.dialect == dialect.MYSQL:
             # MySQL has no INSERT RETURNING. Keep the row lock through the read/commit.
             store.insert_isolated(
-                "INSERT INTO ai_run_id_counters (utc_date, serial) VALUES (?, 0)",
-                [day], "ai_run_counter_insert")
+                sa.insert(tables.ai_run_id_counters).values(utc_date=day, serial=0),
+                None, "ai_run_counter_insert")
             changed = store._execute_affected(
-                "UPDATE ai_run_id_counters SET serial = serial + 1 "
-                "WHERE utc_date = ? AND serial < 999999", [day])
+                sa.update(tables.ai_run_id_counters)
+                .where(_counters.utc_date == day, _counters.serial < 999999)
+                .values(serial=_counters.serial + 1))
             row = store._fetch_one(
-                "SELECT serial FROM ai_run_id_counters WHERE utc_date = ?", [day]) if changed else None
+                sa.select(_counters.serial).where(_counters.utc_date == day)) if changed else None
         else:
             raise RuntimeError("ai_run_allocator_unsupported_database")
         if row is None:

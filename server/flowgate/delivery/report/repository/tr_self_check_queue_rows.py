@@ -374,12 +374,13 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
 
 def renew_lease(run_id: str, claim: str, lease_until: str) -> bool:
     """The claiming worker keeps its lease while it drives the run. False = ``claim`` is no
-    longer the run's claim (handed over, ended): the worker must stop driving the run."""
-    return get_store()._execute_affected(
-        sa.update(tables.tr_self_check_runs)
-        .where(_equals(_r.self_check_run_id, run_id), _equals(_r.queue_lease_owner, claim),
-               _r.status.in_(["pending", "running"]))
-        .values(queue_lease_until=lease_until)) > 0
+    longer the run's claim (handed over, ended): the worker must stop driving the run. Two
+    renewals in one second write the same ``lease_until``, so the run is matched, not counted."""
+    held = (_equals(_r.self_check_run_id, run_id), _equals(_r.queue_lease_owner, claim),
+            _r.status.in_(["pending", "running"]))
+    return get_store()._execute_matched(
+        sa.update(tables.tr_self_check_runs).where(*held).values(queue_lease_until=lease_until),
+        sa.select(_r.self_check_run_id).where(*held)) > 0
 
 
 _UNSPAWNED = (_r.status == "pending", _r.enqueued_at.is_not(None), _r.recovery_state == "none",

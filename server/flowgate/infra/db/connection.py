@@ -233,6 +233,23 @@ class FlowGateStore:
             raise RuntimeError("database driver returned an unknown affected row count")
         return affected
 
+    def _execute_matched(self, update: _core_sql.Executable, rows: _core_sql.Executable) -> int:
+        """Execute one UPDATE and return how many rows it found, whether or not their values changed.
+
+        MySQL/MariaDB count only the rows an UPDATE changed, so writing the values a row already
+        holds reports 0 although the row is there. Use this where a 0 means "the row is gone or no
+        longer mine" and the same values may be written again (a lease renewed twice in one second).
+
+        ``rows`` is a SELECT with the conditions of ``update``. It runs only on MySQL/MariaDB, after
+        a 0 and in the same transaction, as a locking read: a plain one could answer from an older
+        snapshot. The other databases count the matched rows themselves.
+        """
+        with self.transaction():
+            affected = self._execute_affected(update)
+            if affected or self.dialect != _dialect.MYSQL:
+                return affected
+            return len(self._fetch_all(rows.with_for_update()))
+
     def _fetch_one(self, sql: "str | _core_sql.Executable", params=None) -> Optional[dict]:
         sql, params = self._finished(sql, params)
         txn = getattr(_tx_local, "txn", None)
@@ -388,7 +405,8 @@ STORE: FlowGateStore | None = None
 
 _SAVEPOINT_NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")
 _TRANSIENT_SQLSTATES = frozenset({"40001", "40P01"})     # PostgreSQL serialization failure / deadlock
-_TRANSIENT_MYSQL_ERRORS = frozenset({1205, 1213})        # MySQL/MariaDB lock wait timeout / deadlock
+# MySQL/MariaDB lock wait timeout / deadlock / row changed since the transaction's snapshot (MariaDB)
+_TRANSIENT_MYSQL_ERRORS = frozenset({1205, 1213, 1020})
 
 
 def _open_sqlite_transaction(txn) -> None:
@@ -433,7 +451,9 @@ def is_unique_violation(exc: BaseException) -> bool:
 def is_transient_failure(exc: BaseException) -> bool:
     """A lock / deadlock / serialization failure: the whole transaction is gone and may run again.
 
-    SQLite ``database is locked`` / busy, PostgreSQL SQLSTATE 40001 / 40P01, MySQL/MariaDB 1213 / 1205.
+    SQLite ``database is locked`` / busy, PostgreSQL SQLSTATE 40001 / 40P01, MySQL/MariaDB 1213 / 1205 / 1020.
+    After 1020 ("Record has changed since last read") only a new transaction sees the changed row: sending the
+    one statement again fails the same way.
     """
     for current in _error_chain(exc):
         if isinstance(current, sqlite3.OperationalError):

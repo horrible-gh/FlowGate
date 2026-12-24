@@ -69,6 +69,14 @@ def run_stop_handler():
 
 
 @pytest.fixture
+def run_clock_stands_still(monkeypatch):
+    """Every write of the run store has the same time stamp, as writes within one millisecond do."""
+    from flowgate.flow.graph.store import run_store
+
+    monkeypatch.setattr(run_store, "utc_now_ms", lambda: "2026-01-05T00:00:00.000+00:00")
+
+
+@pytest.fixture
 def unwired_execution_hooks():
     """The Graph execution port (``ports.graph_execution_hooks``) with no handler, as before the start sequence."""
     from flowgate.flow.graph.ports import graph_execution_hooks

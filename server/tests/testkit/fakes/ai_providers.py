@@ -337,13 +337,19 @@ def rejects(reason):
 
 
 class AgentJobClock:
-    """The time of the Agent job queue: the real time plus an offset the test moves by hand."""
+    """The time of the Agent job queue: the real time plus an offset the test moves by hand.
+
+    After ``stand_still()`` every read gives the same moment until ``advance`` moves it."""
 
     def __init__(self):
         self.offset = timedelta(0)
+        self._moment = None
 
     def now(self):
-        return datetime.now(timezone.utc) + self.offset
+        return (self._moment or datetime.now(timezone.utc)) + self.offset
+
+    def stand_still(self) -> None:
+        self._moment = datetime.now(timezone.utc)
 
     def advance(self, seconds: float) -> None:
         self.offset += timedelta(seconds=seconds)

@@ -43,6 +43,16 @@ def test_search_lists_answers_of_the_project(client, answered, asking):
     assert body["detail"]["url"].endswith("/search/{answer_id}")
 
 
+def test_a_question_nobody_asked_before_finds_nothing_and_is_registered(client, asking):
+    found = client.get(f"/api/v1/q/{asking['doc_id']}/search?q=invoices")
+    asked = client.post(f"/api/v1/q/{asking['doc_id']}/questions", json={"questions": [{"body": QUESTION}]})
+
+    assert found.status_code == 200, found.json()
+    assert (found.json()["items"], found.json()["total_count"], found.json()["next_cursor"]) == ([], 0, None)
+    assert asked.status_code == 200, asked.json()
+    assert len(asked.json()["added_item_ids"]) == 1
+
+
 def test_search_does_not_reach_another_project(client, answered, admin_user):
     other_flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
     elsewhere = seed.documents.create_document(other_flow, admin_user, type_code="T")

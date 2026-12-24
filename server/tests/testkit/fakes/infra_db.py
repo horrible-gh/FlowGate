@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import importlib
+import re
 import sqlite3
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -136,24 +138,126 @@ def overtake(store, table: str, rival) -> list:
     return outcome
 
 
-def refuse_in_driver(store, statement: str, *args) -> None:
-    """The driver answers a statement that starts with ``statement`` with its ``OperationalError(*args)``."""
+def before_statement(store, statement: str, act) -> None:
+    """Run ``act()`` once, in the same transaction, just before the first statement that starts with ``statement``."""
+    waiting = [act]
+
+    def before(sql):
+        if waiting and sql.lstrip().startswith(statement):
+            waiting.pop()()
+
+    store._db = _WatchedBackend(store._db, before)
+
+
+def refuse_in_driver(store, statement: str, *args, times: "int | None" = None) -> list[str]:
+    """The driver answers a statement that starts with ``statement`` with its ``OperationalError(*args)``.
+
+    With ``times`` only the first ones are refused. Returns the list that receives every refused statement.
+    """
     from testkit import db
 
     driver = importlib.import_module({"sqlite": "sqlite3", "postgres": "psycopg2", "mysql": "pymysql"}[db.db_kind()])
+    refused: list[str] = []
 
     def refuse(sql):
-        if sql.lstrip().startswith(statement):
+        if sql.lstrip().startswith(statement) and (times is None or len(refused) < times):
+            refused.append(sql)
             raise driver.OperationalError(*args)
 
     engine = getattr(store._db, "_engine", None)
     if engine is None:
         store._db = _WatchedBackend(store._db, refuse)
-        return
+        return refused
     from sqlalchemy import event
 
     # Raised where the driver would raise it, so the engine wraps the error and has to unwrap it again.
     event.listen(engine, "do_execute", lambda _cursor, sql, _parameters, _context: refuse(sql))
+    return refused
+
+
+# ── MySQL's rules on the run's database ──────────────────────────────────────
+
+_UPDATED_TABLE = re.compile(r'\s*UPDATE\s+(\w+|"\w+")', re.IGNORECASE)     # a reserved name is quoted: "groups"
+
+
+class _MysqlRulesTransaction:
+    """Runs MySQL text on another database; an UPDATE counts only the rows whose values it changed."""
+
+    def __init__(self, txn, sent: list, kind: str):
+        self._txn, self._sent, self._kind = txn, sent, kind
+
+    def __getattr__(self, name):
+        return getattr(self._txn, name)
+
+    def execute(self, sql, params=None):
+        self._sent.append(sql)
+        text = _from_mysql(sql, self._kind)
+        updated = _UPDATED_TABLE.match(text)
+        if updated is None:
+            return self._txn.execute(text, params)
+        before = self._rows(updated.group(1))
+        self._txn.execute(text, params)
+        return SimpleNamespace(rowcount=sum((before - self._rows(updated.group(1))).values()))
+
+    def _rows(self, table: str) -> Counter:
+        self._txn.execute(f"SELECT * FROM {table}")
+        return Counter(repr(sorted(row.items())) for row in self._txn.fetchall())
+
+
+def _from_mysql(sql: str, kind: str) -> str:
+    text = sql.replace("`", '"')
+    if kind == "sqlite":
+        text = text.removesuffix(" FOR UPDATE").replace("%s", "?").replace("%%", "%")
+    return text
+
+
+class _MysqlRulesBackend:
+    def __init__(self, backend, sent: list, kind: str):
+        from flowgate.infra.db import dialect
+
+        self.db_type = dialect.MYSQL
+        self._backend, self._sent, self._kind = backend, sent, kind
+
+    def __getattr__(self, name):
+        return getattr(self._backend, name)
+
+    @contextmanager
+    def begin_transaction(self):
+        with self._backend.begin_transaction() as txn:
+            if self._kind == "sqlite":
+                # What the store sends itself when it knows that it is on SQLite.
+                txn.execute("PRAGMA foreign_keys = ON")
+                txn.execute("BEGIN")
+            yield _MysqlRulesTransaction(txn, self._sent, self._kind)
+
+    def execute(self, sql, params=None):
+        return self._backend.execute(_from_mysql(sql, self._kind), params)
+
+    def fetch_one(self, sql, params=None):
+        return self._backend.fetch_one(_from_mysql(sql, self._kind), params)
+
+    def fetch_all(self, sql, params=None):
+        return self._backend.fetch_all(_from_mysql(sql, self._kind), params)
+
+
+@contextmanager
+def mysql_rules(store):
+    """Inside the block ``store`` takes its MySQL paths, whatever database the run uses.
+
+    It sends MySQL text, and an UPDATE that leaves every row as it was counts 0. Statements only MySQL
+    understands (``ON DUPLICATE KEY UPDATE``) do not run. Yields the list of the statements its transactions
+    send. On a MySQL run the database itself follows the rules and only the list is added.
+    """
+    from testkit import db
+
+    sent: list[str] = []
+    kind, backend = db.db_kind(), store._db
+    store._db = (_WatchedBackend(backend, sent.append) if kind == "mysql"
+                 else _MysqlRulesBackend(backend, sent, kind))
+    try:
+        yield sent
+    finally:
+        store._db = backend
 
 
 @contextmanager

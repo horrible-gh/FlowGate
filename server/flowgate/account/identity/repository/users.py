@@ -4,10 +4,11 @@ from typing import Optional, Any
 
 import sqlalchemy as sa
 
-from flowgate.infra.db import tables
+from flowgate.infra.db import dialect, tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 _u = tables.users.c
+_rt = tables.refresh_tokens.c
 
 
 def public_email(value):
@@ -121,5 +122,16 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
 
 
 def delete(user_id: str) -> None:
-    get_store()._execute(sa.delete(tables.users).where(_u.user_id == user_id))
+    store = get_store()
+    remove = sa.delete(tables.users).where(_u.user_id == user_id)
+    if store.dialect == dialect.MYSQL:
+        # A refreshed token points at the one that replaced it. The user's tokens go with the user, and
+        # MariaDB refuses to delete a token another one still points at, even one deleted by the same statement.
+        with store.transaction():
+            store._execute(
+                sa.update(tables.refresh_tokens)
+                .where(_rt.user_id == user_id, _rt.replaced_by.is_not(None)).values(replaced_by=None))
+            store._execute(remove)
+    else:
+        store._execute(remove)
     _invalidate_auth_cache(user_id)
