@@ -7,6 +7,7 @@ import { toRunGateState } from '@/features/document/api/run'
 //
 //   command POST /api/v1/flows/{flow_id}/runs { revision_no: null, mode } -> 201 { run } (
 //            the earlier implementation step / full command — a new run of the latest revision, or the Flow's idle run going on)
+//            `subflow` (a subflow's node key) runs only the cards inside it; a run answers the `subflow` it is scoped to
 //   current  GET  /api/v1/flows/{flow_id}/runs/current                 -> { run | null }
 //   pause POST /api/v1/runs/{run_id}/pause { reason? } -> { run } (Pause: running -> paused)
 //   stop POST /api/v1/runs/{run_id}/stop { reason? } -> { run } (Stop: stopping, then idle)
@@ -131,6 +132,7 @@ export function toFlowRun(raw: unknown): FlowRun | null {
     ...(run.viewer && typeof run.viewer === 'object' && typeof (run.viewer as Raw).can_approve === 'boolean'
       ? { viewerCanApprove: (run.viewer as Raw).can_approve as boolean }
       : {}),
+    ...(str(run.subflow) ? { subflow: str(run.subflow)! } : {}),
     // (W1): an automatic Q&A responder answers now — kept only when sent.
     ...(typeof run.qa_responding === 'boolean' ? { qaResponding: run.qa_responding } : {}),
     // the run's Q-answer AIs ("<card name> · Q Answer") — kept only when sent.
@@ -232,9 +234,11 @@ export const reportFlowRunStart = (report: RunStartReport): void => { void repor
  * POST /api/v1/flows/{flowId}/runs — one step / full command. The server starts a run of the
  * latest revision, or lets the Flow's idle run go on with the command; nothing else is called after it.
  */
-export async function startFlowRun(flowId: string, mode: FlowRunCommand = 'full', commandRequestId?: string): Promise<FlowRunAnswer> {
+export async function startFlowRun(flowId: string, mode: FlowRunCommand = 'full', commandRequestId?: string, subflow?: string): Promise<FlowRunAnswer> {
   try {
-    const response = await postRequest<Raw>(flowRunsPath(flowId), { revision_no: null, mode, ...(commandRequestId ? { command_request_id: commandRequestId } : {}) }, canvasHeaders())
+    const response = await postRequest<Raw>(flowRunsPath(flowId), {
+      revision_no: null, mode, ...(commandRequestId ? { command_request_id: commandRequestId } : {}), ...(subflow ? { subflow } : {}),
+    }, canvasHeaders())
     const run = runOf(response.data, 'The run did not start.', response)
     const command = commandIdentityOf(response.data?.command)
     return command && (!commandRequestId || command.commandRequestId === commandRequestId.toLowerCase()) && command.runId === run.runId ? { ...run, command } : run

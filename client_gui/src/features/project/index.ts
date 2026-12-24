@@ -112,6 +112,7 @@ export type {
   FlowRunTimeMachine,
   FlowRunTimeMachineReason,
   FlowRunTimeMachineRefusal,
+  FlowSubflowEditResult,
   FlowSubflowProgress,
   FlowSubflowSummary,
   GroupScopeFloor,

@@ -40,7 +40,9 @@ import type {
   FlowGraphValidation,
   FlowRun,
   FlowRunTimeMachine,
+  FlowSubflowEditResult,
 } from '@/features/project'
+import type { FlowOutline } from './flowOutline'
 import type { FlowGraph, FlowGraphDraftInfo, FlowGraphRun } from './flowGraph'
 import type {
   FlowDocumentLink,
@@ -52,6 +54,7 @@ import type {
   FlowRunCommand,
   FlowRunError,
   FlowRunInfo,
+  FlowWholeDefinition,
 } from './flowGraphSource'
 
 /** The project store loaders this source needs (`useProjectStore()` satisfies it). */
@@ -63,12 +66,15 @@ export interface FlowCanvasLoaders {
   /** Graph definition saver (P0008 §5 / §6); absent = the Canvas cannot edit structure. */
   loadFlowGraph?(flowId: string): Promise<FlowGraphDefinition>
   saveFlowGraphDraft?(flowId: string, input: FlowGraphDraftInput): Promise<FlowGraphDraftSaveResult>
+  /** Cards into a subflow (null: out of one), and a subflow removed; absent = the Canvas does neither. */
+  moveFlowCards?(flowId: string, draftVersion: number, cards: readonly string[], subflow: string | null): Promise<FlowSubflowEditResult>
+  removeFlowSubflow?(flowId: string, draftVersion: number, nodeKey: string): Promise<FlowSubflowEditResult>
   validateFlowGraphDraft?(flowId: string, draftVersion: number): Promise<FlowGraphValidation>
   confirmFlowGraphRevision?(flowId: string, draftVersion: number, baseRevisionNo: number | null): Promise<FlowGraphConfirmResult>
   /** the Graph run; absent = the Designer runs nothing. */
   loadFlowRun?(flowId: string): Promise<FlowRun | null>
   checkFlowRevisionAdoption?(flowId: string): Promise<FlowRunError | null>
-  startFlowRun?(flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunAnswer>
+  startFlowRun?(flowId: string, mode?: FlowRunCommand, commandRequestId?: string, subflow?: string): Promise<FlowRunAnswer>
   lookupFlowRunCommand?(flowId: string, cid: string): Promise<RunCommandLookup>
   voidFlowRunCommand?(flowId: string, cid: string): Promise<RunCommandLookup>
   reportFlowRunStart?(report: RunStartReport): void
@@ -113,6 +119,30 @@ export function toCardDiscards(definition: FlowGraphDefinition): Record<string, 
     if (typeof node.discarded === 'boolean') discards[node.nodeKey] = node.discarded
   }
   return discards
+}
+
+/** The definition an edit starts from: the stored draft, else the latest revision. */
+const currentDefinition = ({ draft, latestRevision }: FlowGraphDefinition) => draft ?? latestRevision ?? { nodes: [], edges: [] }
+
+/** The cards and arrows of every Canvas a Graph read tells. */
+export function toFlowOutline(definition: FlowGraphDefinition): FlowOutline {
+  const { nodes, edges } = currentDefinition(definition)
+  return {
+    cards: nodes.map((node) => ({ key: node.nodeKey, nodeType: node.nodeType, docType: node.docType, subflowKey: node.subflowKey ?? null })),
+    links: edges.map(({ source, target }) => ({ source, target })),
+  }
+}
+
+function toWholeDefinition(definition: FlowGraphDefinition): FlowWholeDefinition {
+  const { nodes, edges } = currentDefinition(definition)
+  return {
+    version: definition.draft?.draftVersion ?? 0,
+    nodes: nodes.map((node) => ({
+      key: node.nodeKey, nodeType: node.nodeType, docType: node.docType, paletteItemId: node.paletteItemId, label: node.label,
+      assignee: node.assignee, subflowKey: node.subflowKey ?? null, ...(node.discarded ? { discarded: true } : {}),
+    })),
+    edges: edges.map((edge) => ({ key: edge.edgeId, source: edge.source, target: edge.target })),
+  }
 }
 
 const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
@@ -247,9 +277,10 @@ export function toLayoutInput(change: FlowLayoutChange, subflow?: string): FlowC
   }
 }
 
-export function toDraftInput(version: number, content: FlowDraftContent, subflow?: string): FlowGraphDraftInput {
+/** `subflow`: the Canvas the content is of (absent: the main one); null: `content` is the whole definition. */
+export function toDraftInput(version: number, content: FlowDraftContent, subflow?: string | null): FlowGraphDraftInput {
   return {
-    subflowKey: subflow ?? null,
+    ...(subflow === null ? {} : { subflowKey: subflow ?? null }),
     draftVersion: version,
     nodes: content.nodes.map((n) => ({
       nodeKey: n.isNew ? null : n.key,
@@ -260,6 +291,7 @@ export function toDraftInput(version: number, content: FlowDraftContent, subflow
       label: n.label,
       assignee: n.assignee ? { ...n.assignee } : null,
       ...(n.discardedFrom ? { discardedFrom: n.discardedFrom } : {}),
+      ...(subflow === null ? { subflowKey: n.subflowKey ?? null } : {}),
     })),
     edges: content.edges.map((e) => ({
       edgeId: e.isNew ? null : e.key,
@@ -296,11 +328,13 @@ export function createServerFlowGraphSource(
   const graphLoaders = loaders.saveFlowGraphDraft && loaders.validateFlowGraphDraft && loaders.confirmFlowGraphRevision
   const runLoaders = loaders.loadFlowRun && loaders.startFlowRun && loaders.stopFlowRun && loaders.resumeFlowRun
   // the card Holds of a Canvas read, read beside it; a failed Graph read leaves them unknown.
-  // the discarded cards come with the same Graph read.
-  type CardMarks = { holds: Record<string, boolean>; discards: Record<string, boolean> }
+  // the discarded cards and the outline of every Canvas come with the same Graph read.
+  type CardMarks = { holds: Record<string, boolean>; discards: Record<string, boolean>; outline: FlowOutline }
   const readHolds = (flowId: string): Promise<CardMarks | null> =>
     cardHold && loaders.loadFlowGraph
-      ? loaders.loadFlowGraph(flowId).then((definition) => ({ holds: toCardHolds(definition), discards: toCardDiscards(definition) }), () => null)
+      ? loaders.loadFlowGraph(flowId).then((definition) => ({
+          holds: toCardHolds(definition), discards: toCardDiscards(definition), outline: toFlowOutline(definition),
+        }), () => null)
       : Promise.resolve(null)
   // A Canvas read asked while a read of the same Flow and view is still out gets its own answer. `getRequest` hands a GET
   // of the same address still on its way to the next caller, so that answer may predate the change this read is for: a
@@ -328,7 +362,7 @@ export function createServerFlowGraphSource(
     loadGraph: async (_projectId: string, flowId: string, view?: string, subflow?: string) => {
       const [canvas, marks] = await readCanvas(flowId, view ?? 'latest', subflow)
       const graph = toFlowGraph(canvas)
-      return marks ? { ...graph, holds: marks.holds, discards: marks.discards } : graph
+      return marks ? { ...graph, ...marks } : graph
     },
     saveLayout: async (_projectId: string, flowId: string, change: FlowLayoutChange, subflow?: string): Promise<FlowLayoutSaveResult> => {
       const result = await loaders.saveFlowCanvasLayout(flowId, toLayoutInput(change, subflow))
@@ -362,6 +396,19 @@ export function createServerFlowGraphSource(
           }
         }
       : undefined,
+    ...(graphLoaders && loaders.loadFlowGraph && loaders.moveFlowCards && loaders.removeFlowSubflow ? {
+      loadWhole: async (_projectId: string, flowId: string) => toWholeDefinition(await loaders.loadFlowGraph!(flowId)),
+      saveWhole: async (_projectId: string, flowId: string, version: number, content: FlowDraftContent) => {
+        const { draftVersion, keyMap } = await loaders.saveFlowGraphDraft!(flowId, toDraftInput(version, content, null))
+        return { version: draftVersion, keyMap }
+      },
+      moveCards: async (_projectId: string, flowId: string, version: number, cards: readonly string[], subflow: string | null) => {
+        await loaders.moveFlowCards!(flowId, version, cards, subflow)
+      },
+      removeSubflow: async (_projectId: string, flowId: string, version: number, nodeKey: string) => {
+        await loaders.removeFlowSubflow!(flowId, version, nodeKey)
+      },
+    } : {}),
     // The Graph definition read names the subflow every card is inside of, whichever Canvas is shown.
     findCard: loaders.loadFlowGraph
       ? async (_projectId, flowId, nodeKey) => {
@@ -395,7 +442,9 @@ export function createServerFlowGraphSource(
     checkRevisionAdoption: loaders.checkFlowRevisionAdoption
       ? (_projectId, flowId) => loaders.checkFlowRevisionAdoption!(flowId)
       : undefined,
-    startRun: runLoaders ? async (_projectId, flowId, mode, commandRequestId) => toRunInfo(await (commandRequestId ? loaders.startFlowRun!(flowId, mode, commandRequestId) : loaders.startFlowRun!(flowId, mode))) : undefined,
+    startRun: runLoaders ? async (_projectId, flowId, mode, commandRequestId, subflow) => toRunInfo(await (
+      subflow ? loaders.startFlowRun!(flowId, mode, commandRequestId, subflow)
+        : commandRequestId ? loaders.startFlowRun!(flowId, mode, commandRequestId) : loaders.startFlowRun!(flowId, mode))) : undefined,
     ...(loaders.lookupFlowRunCommand ? { lookupCommand: (_projectId: string, flowId: string, cid: string) => loaders.lookupFlowRunCommand!(flowId, cid) } : {}),
     ...(loaders.voidFlowRunCommand ? { voidCommand: (_projectId: string, flowId: string, cid: string) => loaders.voidFlowRunCommand!(flowId, cid) } : {}),
     ...(loaders.reportFlowRunStart ? { reportRunStart: (report: RunStartReport) => loaders.reportFlowRunStart!(report) } : {}),

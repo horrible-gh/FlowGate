@@ -37,6 +37,7 @@
 // a Graph node's card title state (`titleState`), the base of the card's inline title edit.
 
 import type { FlowCanvasSubflow, FlowCardRef, FlowSubflowProgress, RoleRunFields } from '@/features/project'
+import type { FlowOutline } from './flowOutline'
 
 export interface FlowGraphNode {
   /** Unique within the Graph — the server node identity for a server Graph. */
@@ -359,6 +360,8 @@ export interface FlowGraph {
   readonly lines?: FlowGraphLines | null
   /** Meaning: the subflow this Graph is the inside of. Absent: the main Canvas. */
   readonly subflow?: Readonly<FlowCanvasSubflow>
+  /** Meaning: the cards and arrows of every Canvas of the Flow, told by the same Graph read. Absent: not read. */
+  readonly outline?: FlowOutline
 }
 
 /**

@@ -534,6 +534,15 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg2-status-danger-fg) 35%, transparent), var(--flow-node-stack);
 }
 
+/* Cards dragged over it: it takes them, or it does not. */
+.flow-node-card.is-subflow[data-drop-state='ok'] {
+  box-shadow: 0 0 0 3px #b5d143, 0 0 30px color-mix(in srgb, #b5d143 45%, transparent), var(--flow-node-stack);
+}
+
+.flow-node-card.is-subflow[data-drop-state='no'] {
+  box-shadow: 0 0 0 3px #ff6478, var(--flow-node-stack);
+}
+
 /* Nothing is inside yet. */
 .flow-node-card.is-empty-subflow {
   border-style: dashed;

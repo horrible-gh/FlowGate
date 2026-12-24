@@ -19,6 +19,7 @@ import type {
   FlowGraphValidation,
   FlowRun,
   FlowRunTimeMachine,
+  FlowSubflowEditResult,
   MergeReviewFileDiff,
   ProjectGitStatus,
   SourceDownload,
@@ -47,6 +48,8 @@ import { deleteFlowDocument as deleteFlowDocumentApi, fetchFlowCanvas, nodeTitle
 import {
   confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
   fetchFlowGraph,
+  moveFlowCards as moveFlowCardsApi,
+  removeFlowSubflow as removeFlowSubflowApi,
   saveFlowGraphDraft as saveFlowGraphDraftApi,
   setFlowLineMainline as setFlowLineMainlineApi,
   validateFlowGraphDraft as validateFlowGraphDraftApi,
@@ -180,6 +183,15 @@ export function saveFlowGraphDraft(flowId: string, input: FlowGraphDraftInput): 
   return saveFlowGraphDraftApi(flowId, input)
 }
 
+// cards into a subflow (null: out of one), and a subflow taken away with its cards.
+export function moveFlowCards(flowId: string, draftVersion: number, cards: readonly string[], subflow: string | null): Promise<FlowSubflowEditResult> {
+  return moveFlowCardsApi(flowId, draftVersion, cards, subflow)
+}
+
+export function removeFlowSubflow(flowId: string, draftVersion: number, nodeKey: string): Promise<FlowSubflowEditResult> {
+  return removeFlowSubflowApi(flowId, draftVersion, nodeKey)
+}
+
 export function validateFlowGraphDraft(flowId: string, draftVersion: number): Promise<FlowGraphValidation> {
   return validateFlowGraphDraftApi(flowId, draftVersion)
 }
@@ -200,8 +212,8 @@ export function loadFlowRun(flowId: string): Promise<FlowRun | null> {
 }
 
 // the step / full command ("다음 단계" / "전체 실행") and Pause.
-export function startFlowRun(flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunAnswer> {
-  return startFlowRunApi(flowId, mode, commandRequestId)
+export function startFlowRun(flowId: string, mode?: FlowRunCommand, commandRequestId?: string, subflow?: string): Promise<FlowRunAnswer> {
+  return startFlowRunApi(flowId, mode, commandRequestId, subflow)
 }
 
 export function pauseFlowRun(runId: string): Promise<FlowRun> {

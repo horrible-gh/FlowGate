@@ -40,6 +40,7 @@
     :style="{ '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
+    :data-subflow-drop="data.subflow?.role === 'card' ? id : undefined"
     :data-kind="data.join ? 'join' : kind.key"
     :data-line-no="data.line?.lineNo"
     :data-connectable="data.connectable ? 'true' : 'false'"

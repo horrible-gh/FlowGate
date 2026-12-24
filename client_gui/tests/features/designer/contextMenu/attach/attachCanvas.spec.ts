@@ -178,10 +178,38 @@ describe('Designer context menu: Canvas', () => {
     const { w, center } = await mountHarness()
     rightClick(line(w, 'ge_bc'))
     await settle(2)
-    expect(itemTexts()).toEqual(['⌁ 연결 해제'])
+    expect(itemTexts()).toEqual(['⌁ 연결 끊기'])
     item('edge.disconnect').click()
     await settle(2)
     expect(graphOf(center).edges.map((edge) => edge.id)).toEqual(['ge_ab'])
+  })
+
+  it('a subflow has Rename and Remove alone, its start none, and a card inside goes out to the main Canvas', async () => {
+    const never = () => new Promise<never>(() => {})
+    const { w, center, source } = await mountHarness({ source: { loadWhole: never, saveWhole: never, moveCards: never, removeSubflow: never } })
+    const base = draftGraph('f1')
+    const as = (index: number, id: string, nodeType: string) => {
+      const node = base.nodes[index]!
+      return { ...node, id, kind: nodeType === 'document' ? 'task' : nodeType, structureEditable: true, definition: { ...node.definition!, nodeType, docType: null } }
+    }
+    const show = async (graph: object) => {
+      source.loadGraph = async () => ({ ...base, ...graph }) as typeof base
+      center.refreshFlow('f1')
+      await settle(4)
+    }
+    await show({ nodes: [as(0, 'gn_s', 'subflow')], edges: [] })
+    rightClick(card(w, 'gn_s'))
+    await settle(2)
+    expect(itemTexts()).toEqual(['✎ 이름 변경', '× 제거'])
+    expect(states().at(-1)).toEqual(['subflow.remove', 'false', ''])
+    await closeWithEscape()
+    await show({ nodes: [as(0, 'gn_in', 'subflow_start'), as(1, 'gn_x', 'document')], edges: [], subflow: { nodeKey: 'gn_s', title: 'S', state: 'waiting', cards: 1, done: 0 } })
+    rightClick(card(w, 'gn_in'))
+    await settle(2)
+    expect(menuEl()).toBeNull()
+    rightClick(card(w, 'gn_x'))
+    await settle(2)
+    expect(itemTexts().slice(-2)).toEqual(['↗ 메인으로 꺼내기', '× 제거'])
   })
 
   it('a not editable Canvas: add card shows disabled and runs nothing', async () => {

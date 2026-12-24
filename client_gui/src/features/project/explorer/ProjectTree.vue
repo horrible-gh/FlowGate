@@ -70,6 +70,8 @@
             v-for="subflow in flow.subflows ?? []"
             :key="subflow.nodeKey"
             :subflow="subflow"
+            :flow-id="flow.id"
+            @context="emit('context', $event, { kind: 'subflow', flow, subflow })"
             :active="flow.id === activeFlowId && subflow.nodeKey === activeSubflowKey"
             @open="emit('open-subflow', flow, $event)"
           />
@@ -91,7 +93,7 @@ import type { ExplorerFlow, ExplorerGroup, ExplorerProject, ExplorerSelection } 
 import type { FlowActivityMark } from './useProjectFlowActivity'
 
 /** the row a right click hit. */
-type ExplorerContextRow = { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup }
+type ExplorerContextRow = { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup } | { kind: 'subflow'; flow: ExplorerFlow; subflow: FlowSubflowSummary }
 
 const props = defineProps<{
   project: ExplorerProject

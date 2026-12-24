@@ -83,6 +83,8 @@
           @canvas-resize="center.recordCanvasSize($event)"
           @node-sizes="center.recordNodeSizes(activeTab.flowId, $event)"
           @nodes-move="center.moveNodes(activeTab.flowId, $event)"
+          :can-drop="(nodeIds: string[], to: string | null) => center.canMoveCards(activeTab!.flowId, nodeIds, to)"
+          @nodes-drop="center.moveCards(activeTab.flowId, $event.nodeIds, $event.subflow)"
           :editable="load.graph.draft?.editable === true && marks.lock === null"
           :marks="marks"
           :can-connect="(source: string, target: string) => center.checkConnection(activeTab!.flowId, source, target).ok"
@@ -109,7 +111,7 @@
           @node-menu="chooseCardMenu"
         />
         <nav v-if="subflow" class="designer-center-crumb" data-test="designer-canvas-crumb">
-          <button type="button" data-test="designer-canvas-crumb-main" @click="center.openCanvas(activeTab.flowId, null)">{{ t('gui.designer.center.subflow.main') }}</button>
+          <button type="button" data-test="designer-canvas-crumb-main" data-subflow-drop="" @click="center.openCanvas(activeTab.flowId, null)">{{ t('gui.designer.center.subflow.main') }}</button>
           <span aria-hidden="true">›</span>
           <b data-test="designer-canvas-crumb-name" :title="subflow.title">{{ subflow.title }}</b>
         </nav>
@@ -134,6 +136,11 @@
       :project-id="center.state.projectId"
       @apply="(values) => center.applyMultiSettings(values)"
       @close="center.closeMultiSettings()"
+    />
+    <SubflowCardDialog
+      :dialog="center.subflowDialog?.value ?? null"
+      @confirm="(name?: string) => center.confirmSubflowDialog(name)"
+      @close="center.closeSubflowDialog()"
     />
   </div>
 </template>
@@ -160,6 +167,7 @@ import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
+import SubflowCardDialog from './SubflowCardDialog.vue'
 import { areaZoomStyle, unzoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(defineProps<{
@@ -428,6 +436,15 @@ const timeMachineNumbers = computed(() => {
 
 .designer-center-crumb button:hover {
   background: rgba(75, 163, 255, 0.14);
+}
+
+.designer-center-crumb button[data-drop-state='ok'] {
+  outline: 2px solid #b5d143;
+  background: rgba(181, 209, 67, 0.14);
+}
+
+.designer-center-crumb button[data-drop-state='no'] {
+  outline: 2px solid #ff6478;
 }
 
 .designer-center-crumb button:focus-visible {

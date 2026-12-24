@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fetchFlowCanvas, saveFlowCanvasLayout } from '@/features/project/flowCanvasApi'
-import { saveFlowGraphDraft } from '@/features/project/flowGraphApi'
+import { moveFlowCards, removeFlowSubflow, saveFlowGraphDraft } from '@/features/project/flowGraphApi'
+import { startFlowRun } from '@/features/project/flowRunApi'
 import { apiFake } from '@testkit/network/apiFake'
 
 const node = (node_key: string, kind: string, more: Record<string, unknown> = {}) => ({
@@ -40,5 +41,20 @@ describe('the Canvases of a Flow with subflows', () => {
     const names = (requests: readonly { body: unknown }[]) => requests.map((request) => (request.body as { canvas?: string }).canvas)
     expect(names(layout.requests)).toEqual(['main', 'gn_s', undefined])
     expect(names(draft.requests)).toEqual(['main', 'gn_s', undefined])
+  })
+
+  it('moves cards, removes a subflow and runs the inside of one', async () => {
+    const edited = { draft_version: 5, joins: ['gn_j'], positions: [{ node_key: 'gn_a', x: 3, y: 4 }], added_edges: [{ edge_id: 'ge_1', source: 'gn_a', target: 'gn_j' }], removed_edge_ids: ['ge_0'] }
+    const result = { draftVersion: 5, joins: ['gn_j'], positions: [{ nodeKey: 'gn_a', x: 3, y: 4 }], addedEdges: [{ edgeId: 'ge_1', source: 'gn_a', target: 'gn_j' }], removedEdgeIds: ['ge_0'] }
+    const move = apiFake.on('POST /api/v1/flows/f/graph/draft/move', apiFake.ok({ ...edited, moved: ['gn_a'] }))
+    const remove = apiFake.on('DELETE /api/v1/flows/f/graph/subflows/gn_s', apiFake.ok({ ...edited, removed_node_keys: ['gn_s'] }))
+    const run = apiFake.on('POST /api/v1/flows/f/runs', apiFake.ok({ ok: true, run: { run_id: 'r', status: 'running', subflow: 'gn_s' } }))
+    expect(await moveFlowCards('f', 4, ['gn_a'], null)).toMatchObject({ ...result, nodeKeys: ['gn_a'] })
+    expect(move.requests[0]!.body).toEqual({ draft_version: 4, cards: ['gn_a'], subflow: null })
+    expect(await removeFlowSubflow('f', 4, 'gn_s')).toMatchObject({ ...result, nodeKeys: ['gn_s'] })
+    expect(remove.requests[0]!.query).toEqual({ draft_version: '4' })
+    expect((await startFlowRun('f', 'step', undefined, 'gn_s')).subflow).toBe('gn_s')
+    await startFlowRun('f', 'step')
+    expect(run.requests.map((request) => (request.body as { subflow?: string }).subflow)).toEqual(['gn_s', undefined])
   })
 })
