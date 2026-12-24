@@ -14,6 +14,10 @@ from __future__ import annotations
 import json
 from typing import Any, Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
+
 ROOT_TYPES = frozenset({"R", "B"})
 SUCCESSION = "succession"
 CANCELLED = "cancelled"
@@ -91,5 +95,6 @@ def in_succession_chain(doc: Optional[dict]) -> bool:
         return True
     from flowgate.infra.db.connection import get_store
 
-    rows = get_store()._fetch_all("SELECT doc_id, meta FROM documents WHERE superseded_by = ?", [doc["doc_id"]])
+    _d = tables.documents.c
+    rows = get_store()._fetch_all(sa.select(_d.doc_id, _d.meta).where(_d.superseded_by == doc["doc_id"]))
     return any(conversion_mark(row, "converted_to") is not None for row in rows or [])
