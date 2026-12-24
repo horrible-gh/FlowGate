@@ -72,8 +72,9 @@ describe('DesignerShell active Flow', () => {
     expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBe('p.ui.0002')
     await doubleClick(wrapper, 'm')
     await doubleClick(wrapper, 'Beta Flow')
-    expect(tabNames(wrapper)).toEqual(['F2Canvas', 'F1Beta Flow'])
-    expect(activeTab(wrapper).text()).toBe('F1Beta Flow')
+    // Tabs of two projects are open: each shows its project name between the number and the name.
+    expect(tabNames(wrapper)).toEqual(['F2AlphaCanvas', 'F1BetaBeta Flow'])
+    expect(activeTab(wrapper).text()).toBe('F1BetaBeta Flow')
     expect(wrapper.findComponent(DesignerFileExplorer).props('flow')).toEqual({ groupId: 'q.m.0001', name: 'Beta Flow' })
     expect(wrapper.findComponent(ProjectExplorer).props('projectId')).toBe('q')
     expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBe('q.m.0001')
