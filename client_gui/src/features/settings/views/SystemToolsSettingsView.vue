@@ -16,7 +16,7 @@
           <div class="fgs-row">
             <ErrorState compact :title="t(k('load_failed'))" :message="toolErrorText(loadError)" data-testid="tools-load-error">
               <template #action>
-                <Button variant="secondary" @click="load">{{ t(k('retry')) }}</Button>
+                <Button variant="secondary" @click="load()">{{ t(k('retry')) }}</Button>
               </template>
             </ErrorState>
           </div>
@@ -25,7 +25,7 @@
           <div v-if="view.startup_errors.length" class="fgs-note warn tx-top" role="alert" data-testid="tools-startup-errors">{{ startupText }}</div>
           <div v-if="loadError" class="fgs-note bad tx-top" role="alert" data-testid="tools-refresh-error">
             <span>{{ t(k('load_failed')) }} {{ toolErrorText(loadError) }}</span>
-            <button type="button" class="fgs-btn sm" @click="load">{{ t(k('retry')) }}</button>
+            <button type="button" class="fgs-btn sm" @click="load()">{{ t(k('retry')) }}</button>
           </div>
 
           <div class="tx-list">
@@ -35,15 +35,15 @@
                   <SettingsIcon v-if="line.opens" name="chev" size="sm" class="tx-chev" />
                   <span v-else></span>
                   <strong>{{ line.name }}</strong>
-                  <span class="tx-version" data-testid="tool-version">{{ line.row.version ?? '' }}</span>
+                  <span class="tx-version" data-testid="tool-version">{{ line.version }}</span>
                 </component>
                 <span class="fgs-state tx-state" :class="line.chip.tone" data-testid="tool-state">{{ line.chip.text }}</span>
                 <span class="tx-act">
                   <button v-if="line.button === 'cancel'" type="button" class="fgs-btn sm ghost" :disabled="!job?.cancellable || busy" data-testid="tool-cancel" @click="cancel(line.row.tool)">{{ t(k('cancel')) }}</button>
                   <button v-else-if="line.button === 'install'" type="button" class="fgs-btn sm pri" :disabled="locked" data-testid="tool-install" @click="install(line.row.tool)">
-                    {{ t(k(line.row.state === 'failed' ? 'reinstall' : 'install')) }}
+                    {{ t(k(line.failed ? 'reinstall' : 'install')) }}
                   </button>
-                  <button v-else-if="line.button === 'recheck'" type="button" class="fgs-btn sm" :disabled="locked" data-testid="tool-recheck" @click="recheck">{{ t(k('recheck')) }}</button>
+                  <button v-else-if="line.button === 'guide'" type="button" class="fgs-btn sm" :aria-expanded="guideTool === line.row.tool" data-testid="tool-guide" @click="toggleGuide(line.row.tool)">{{ t(k('guide.open')) }}</button>
                   <template v-else-if="line.login">
                     <button v-if="line.button === 'show'" type="button" class="fgs-btn sm ghost" data-testid="tool-show-login" @click="showToolLogin(line.login)">{{ t(k('login.show')) }}</button>
                     <button v-else-if="line.button === 'login'" type="button" class="fgs-btn sm pri" :disabled="locked" data-testid="tool-login" @click="startToolLogin(line.login, line.row.provider ?? null)">{{ t(k('login.start')) }}</button>
@@ -53,15 +53,8 @@
               </div>
               <div v-if="line.percent !== null" class="tx-bar" data-testid="tool-progress"><i :style="{ width: `${line.percent}%` }"></i></div>
 
-              <div v-if="line.open || line.problem || line.byHand || line.unregistered" class="tx-more">
+              <div v-if="line.open || line.problem || line.unregistered" class="tx-more">
                 <p v-if="line.unregistered" class="tx-line fgs-muted" data-testid="tool-unregistered">{{ t(k('no_provider')) }}</p>
-                <div v-if="line.byHand" class="tx-line" data-testid="tool-by-hand">
-                  <template v-if="line.row.manual_command">
-                    <code class="fgs-mono" data-testid="tool-manual-command">{{ line.row.manual_command }}</code>
-                    <CopyButton v-bind="copyWords" :text="line.row.manual_command" />
-                  </template>
-                  <span v-else class="fgs-muted">{{ t(k('git_manual')) }}</span>
-                </div>
                 <dl v-if="line.open || line.problem" class="tx-kv">
                   <template v-if="line.problem">
                     <dt :class="{ 'tx-unseen': !line.open }">{{ t(k('error')) }}</dt>
@@ -96,6 +89,8 @@
       </div>
     </section>
 
+    <ToolGuideWindow v-if="guideRow?.guide" :key="guideRow.tool" :tool="guideRow.tool" :guide="guideRow.guide" :checking="busy" @close="closeGuide" @recheck="recheck" />
+
     <ConfirmDialog
       :open="removing !== null"
       danger
@@ -109,19 +104,19 @@
 </template>
 
 <script setup lang="ts">
-// System › Tool installation: installs, updates, reinstalls and deletes Git, Node.js, Claude and Codex on the server,
-// and logs Claude and Codex in and tests their connection. The server runs one install at a time and goes on when the
+// System › Tool installation: installs, updates, reinstalls and deletes the tools of the server, and logs the AI CLIs in
+// and tests their connection. A tool that cannot be installed from here has a guide in a window of its own. The server runs one install at a time and goes on when the
 // page closes; this screen follows the running one, also one started elsewhere. Logins and connection tests belong to
 // the app (toolLogin.ts) and go on in their own windows; this screen starts them and shows how they stand. Whether a CLI
 // is logged in is known only from a connection test, so nothing is claimed about the login before one ran.
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import CopyButton from '@/components/ui/CopyButton.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
+import ToolGuideWindow from '../ToolGuideWindow.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSystemNav } from '../components/systemNav'
@@ -146,9 +141,11 @@ import {
 
 type Tone = 'ok' | 'warn' | 'bad' | 'off' | 'info'
 /** What the one button of a row does. */
-type RowButton = 'cancel' | 'install' | 'recheck' | 'show' | 'login' | 'test' | null
+type RowButton = 'cancel' | 'install' | 'guide' | 'show' | 'login' | 'test' | null
 
-const ORDER: readonly ToolName[] = ['git', 'node', 'claude', 'codex', 'gemini']
+const ORDER: readonly ToolName[] = ['git', 'node', 'claude', 'codex', 'gemini', 'excel', 'libreoffice', 'browser']
+/** Tools whose version says nothing to a person. */
+const UNVERSIONED: readonly ToolName[] = ['excel', 'browser']
 
 const { t, te } = useI18n({ useScope: 'global' })
 const systemNav = useSystemNav()
@@ -166,7 +163,6 @@ const opened = reactive(new Set<ToolName>())
 const installing = computed(() => job.value?.state === 'running')
 /** One change at a time: every other tool waits for the running install. */
 const locked = computed(() => installing.value || busy.value)
-const copyWords = computed(() => ({ label: t(k('copy')), doneLabel: t(k('copied')), failedLabel: t(k('copy_failed')) }))
 
 const nameOf = (tool: ToolName) => t(k(`names.${tool}`))
 const startupText = computed(() => t(k('startup_failed'), {
@@ -188,7 +184,7 @@ function installChip(item: ToolInstallItem): { tone: Tone; text: string } {
   return { tone: 'info', text: percent === null ? stage : t(k('progress'), { stage, percent }) }
 }
 
-/** An installed Claude or Codex: its login while a window shows one, else what the last connection test said. */
+/** An installed AI CLI: its login while a window shows one, else what the last connection test said. */
 function loginChip(tool: LoginTool): { tone: Tone; text: string } {
   const phase = loginPhase(tool)
   if (phase === 'starting' || phase === 'waiting') return { tone: 'info', text: t(k('login.running')) }
@@ -203,11 +199,17 @@ function loginChip(tool: LoginTool): { tone: Tone; text: string } {
   }
 }
 
+const isAbsent = (row: ToolRow) => row.state === 'missing' || row.state === 'failed'
+
+/** The guide of a tool that nothing can be done about here takes the place of an earlier failure. */
+const failureOf = (row: ToolRow): string | null =>
+  row.guide?.reason === 'needs_node' || row.guide?.reason === 'unsupported' ? null : row.error
+
 function stateChip(row: ToolRow): { tone: Tone; text: string } {
-  if (row.tool === 'gemini') return row.state === 'system' ? { tone: 'ok', text: t(k('state.present')) } : { tone: 'off', text: t(k('state.manual')) }
-  if (row.state === 'failed') return { tone: 'bad', text: t(k('state.failed')) }
-  if (row.state === 'missing' || row.state === 'manual') return { tone: 'off', text: t(k(row.skipped ? 'state.skipped' : 'state.missing')) }
-  return { tone: 'ok', text: t(k('state.installed')) }
+  if (!isAbsent(row)) return { tone: 'ok', text: t(k('state.installed')) }
+  if (row.guide?.reason === 'needs_node' || row.guide?.reason === 'unsupported') return { tone: 'off', text: t(k(`state.${row.guide.reason}`)) }
+  if (failureOf(row)) return { tone: 'bad', text: t(k('state.failed')) }
+  return { tone: 'off', text: t(k(row.skipped && !row.guide ? 'state.skipped' : 'state.missing')) }
 }
 
 function loginButton(tool: LoginTool): RowButton {
@@ -222,38 +224,38 @@ function lineOf(row: ToolRow) {
   const item = installing.value && inJob && isLive(inJob) ? inJob : null
   const usable = !item && (row.state === 'installed' || row.state === 'system')
   const login = usable ? loginToolOf(row.tool) : null
-  const absent = row.state === 'missing' || row.state === 'failed'
-  const blocked = absent && !row.can_install
+  const failure = failureOf(row)
   let button: RowButton = null
   // The tool the job is at: the one line that offers Cancel.
   if (item) button = job.value?.items.find(isLive) === inJob ? 'cancel' : null
-  else if (absent && row.can_install) button = 'install'
-  else if (blocked && row.tool === 'git') button = 'recheck'
+  else if (isAbsent(row) && row.guide) button = row.guide.reason === 'needs_node' ? null : 'guide'
+  else if (isAbsent(row) && row.can_install) button = 'install'
   else if (login) button = loginButton(login)
   // While a login is under way the result of an earlier test does not matter.
   const tested = login && button !== 'show' ? connectionTests[login] : undefined
   const reasons = [
     refused.value?.tool === row.tool ? toolErrorText(refused.value.code) : '',
-    item ? '' : row.error ? toolErrorText(row.error) : blocked && row.tool !== 'git' ? toolErrorText('unsupported_platform') : '',
+    failure && !item ? toolErrorText(failure) : '',
     testReasonText(tested),
   ]
   const error = reasons.filter(Boolean).join(' ')
-  const log = row.error && !item ? inJob?.log_tail ?? [] : []
-  const opens = usable && row.tool !== 'gemini'
+  const log = failure && !item ? inJob?.log_tail ?? [] : []
   return {
     row,
     login,
     button,
     error,
     log,
-    opens,
+    opens: usable,
+    failed: row.state === 'failed' && !!failure,
     name: nameOf(row.tool),
+    // The browser is large: its size stands there until it is installed.
+    version: button === 'install' && row.tool === 'browser' ? t(k('browser_size')) : UNVERSIONED.includes(row.tool) ? '' : row.version ?? '',
     chip: item ? installChip(item) : login ? loginChip(login) : stateChip(row),
     percent: percentOf(item),
-    open: opens && opened.has(row.tool),
+    open: usable && opened.has(row.tool),
     output: tested?.output ?? '',
     problem: !!error || log.length > 0,
-    byHand: !item && blocked && row.tool === 'git',
     unregistered: !!login && !row.provider,
     offersLogin: button === 'test',
     /** While a login is under way its window comes first. */
@@ -268,6 +270,27 @@ function toggle(line: { row: ToolRow; opens: boolean }): void {
   if (!opened.delete(line.row.tool)) opened.add(line.row.tool)
 }
 
+// ── The guide window ──────────────────────────────────────────────────────────────────
+const guideTool = ref<ToolName | null>(null)
+const guideRow = computed(() => lines.value.find((line) => line.row.tool === guideTool.value && line.button === 'guide')?.row ?? null)
+
+function toggleGuide(tool: ToolName): void {
+  guideTool.value = guideTool.value === tool ? null : tool
+}
+
+/** The focus that was in the window goes back to the row. */
+async function closeGuide(): Promise<void> {
+  const tool = guideTool.value
+  guideTool.value = null
+  await nextTick()
+  if (tool && document.activeElement === document.body) {
+    document.querySelector<HTMLElement>(`[data-panel="system-tools"] [data-tool="${tool}"] button:enabled`)?.focus({ preventScroll: true })
+  }
+}
+
+// The tool is there now, or can be installed from here.
+watch(guideRow, (row) => { if (!row && guideTool.value) void closeGuide() })
+
 // ── Reading and following ──────────────────────────────────────────────────────────────
 let disposed = false
 let reads = 0
@@ -278,10 +301,10 @@ function follow(id: string): void {
   timer = disposed ? null : setTimeout(() => { void poll(id) }, TOOLS_POLL_MS)
 }
 
-async function load(): Promise<void> {
+async function load(recheck = false): Promise<void> {
   const read = ++reads
   try {
-    const next = await fetchTools()
+    const next = await fetchTools(recheck)
     if (disposed || read !== reads) return
     view.value = next
     job.value = next.install
@@ -362,9 +385,10 @@ async function remove(): Promise<void> {
 }
 
 async function recheck(): Promise<void> {
+  if (busy.value) return
   busy.value = true
   refused.value = null
-  try { await load() } finally { busy.value = false }
+  try { await load(true) } finally { busy.value = false }
 }
 
 function test(tool: LoginTool, row: ToolRow): void {
