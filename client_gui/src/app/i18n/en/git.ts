@@ -11,6 +11,7 @@ export default {
       find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'New branch name', import: 'Import locally',
       failed: 'Could not complete. Please retry.', denied: 'Permission denied.',
       graph: 'Graph', mode_flow: 'Fold by Flow', mode_all: 'All commits', expand: 'Expand', collapse: 'Collapse', unpushed: 'Not pushed',
+      more_labels: '{n} more', only_labels: 'Branches: {n}', row_commits: 'Commits: {n}', merged_branch: 'Merge {name}', not_fetched: 'Not fetched yet',
       picked: 'Selection', commit: 'Commit', author: 'Author', time: 'Time', status: 'Status', branch: 'Branch',
       copy: 'Copy hash', copied: 'Copied', copy_failed: 'Copy failed', open_flow: 'Open in Designer',
       state: { conflict: 'Conflict', failed: 'Creation failed', merging: 'Merging', waiting: 'Waiting to merge', working: 'In progress', merged: 'Merged' },

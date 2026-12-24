@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import GitStationGraph from '@/features/git/GitStationGraph.vue'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
+import type { PickAction, StationOp } from '@/features/git/stationBranches'
+import type { StationPick } from '@/features/git/stationGraph'
+import { toStationHistory } from '@/features/git/stationWire'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { elementSize } from '@testkit/browser/elementSize'
 import { viewportSize } from '@testkit/browser/viewportSize'
@@ -30,15 +34,31 @@ const page = (commits: Raw[], more: Raw = {}): Reply => apiFake.ok({
 })
 /** Commits c<from> down to c<to> in one line. */
 const line = (from: number, to: number): Raw[] => Array.from({ length: from - to + 1 }, (_, i) => commit(`c${from - i}`, from - i > 0 ? [`c${from - i - 1}`] : []))
+/** The base of a history that begins at c300, the same on every page of it. */
+const LINE_BASE = { base: { branch: 'main', tip: 'c300', remote_tip: 'b1', ahead: 13, behind: 2 }, refs: [{ name: 'main', kind: 'base', tip: 'c300', group_id: null }] }
 const moved = (): Reply => apiFake.ok({ ok: false, error: { code: 'history_moved' } }, 409)
-const ref = (name: string, kind = 'local', group: string | null = null): Raw => ({ name, kind, tip: 'c1', group_id: group })
+const ref = (name: string, kind = 'local', group: string | null = null, tip = 'c1'): Raw => ({ name, kind, tip, group_id: group })
 const flow = (no: number, state: string): Raw => ({ group_id: `g${no}`, flow_no: no, title: `Flow ${no}`, branch: `fg/flow/v1/${no}`, state, archived: false })
-/** One commit with nine labels: two Flows at work, one in conflict and an ordinary branch in an open merge among them. */
+/** One commit with nine labels: a Flow in conflict and an ordinary branch in an open merge among them. */
 const CROWDED = page([commit('c1', ['c0']), commit('c0', [])], {
   refs: [ref('main', 'base'), ref('one'), ref('two'), ref('topic'), ref('fg/flow/v1/3', 'flow', 'g3'), ref('fg/flow/v1/4', 'flow', 'g4'), ref('fg/flow/v1/5', 'flow', 'g5'), ref('plain'), ref('far', 'remote')],
   flows: [flow(3, 'working'), flow(4, 'conflict'), flow(5, 'working')],
 })
 const TOPIC_MERGE = { merge_id: 7, source_branch: 'topic', target_branch: 'elsewhere', state: 'conflict' }
+const TIME = /^\d{2}-\d{2} \d{2}:\d{2}$/
+/** A Flow at work and fix/ci (t3, t2, t1) beside a base that merged fix/old. */
+const BRANCHED = [
+  commit('u1', ['b2'], { group_id: 'g17' }),
+  commit('t3', ['t2']), commit('t2', ['t1']), commit('t1', ['b2']),
+  commit('m1', ['b2', 'x1'], { kind: 'branch_merge', subject: "Merge branch 'fix/old' into main" }),
+  commit('x1', ['b2'], { landed_by: 'm1' }),
+  ...MERGED,
+]
+const BRANCHED_REFS = {
+  base: { branch: 'main', tip: 'm1', remote_tip: 'm1', ahead: 0, behind: 0 },
+  refs: [ref('main', 'base', null, 'm1'), ref('fix/ci', 'local', null, 't3'), ref('fg/flow/v1/17', 'flow', 'g17', 'u1')],
+  flows: [flow(17, 'working'), flow(9, 'merged')],
+}
 const branch = (name: string, kind: string): Raw => ({ name, kind, can_be_create_source: true, ahead_of_base: 3, behind_base: 4 })
 
 beforeEach(() => resetCapabilities())
@@ -58,6 +78,14 @@ async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' |
   await settle(3)
   return wrapper
 }
+/** The graph alone, with what the window would hand in. */
+async function graphOf(commits: Raw[], more: Raw = {}, props: Raw = {}, width = 1100) {
+  elementSize(HTMLElement.prototype, { width, height: 340 })
+  const history = toStationHistory({ base: { branch: 'main', tip: 'b2', remote_tip: null, ahead: null, behind: null }, refs: [], flows: [], commits, next_cursor: null, ...more })
+  const { wrapper: w } = await mountApp(GitStationGraph, { props: { history, pick: null, merges: [], ends: null, refreshing: false, loadingMore: false, error: '', ...props } })
+  await settle()
+  return { w, emitted: (name: string) => w.emitted(name) }
+}
 type Wrapper = Awaited<ReturnType<typeof open>>
 const shown = (w: Wrapper) => w.findAll('.graph-row').map((row) => row.attributes('data-sha'))
 const cursors = () => apiFake.requests.filter((request) => request.path === HISTORY).map((request) => request.query.cursor ?? null)
@@ -67,7 +95,7 @@ describe('Git station graph', () => {
     const w = await open([page(MERGED)])
     expect(shown(w)).toEqual(['b2', 'b1'])
     expect(w.find('.graph-row').text()).toContain('F9 Tools')
-    expect(w.find('.graph-row [role=img]').attributes('aria-label')).toBe('병합됨')
+    expect(w.find('.graph-row .graph-commits').text()).toBe('커밋 1')
     expect(w.find('[data-test=base-ahead]').text()).toBe('↑13')
     expect(w.find('[data-test=base-behind]').text()).toBe('↓2')
     await w.find('[aria-expanded=false].graph-open').trigger('click')
@@ -99,7 +127,7 @@ describe('Git station graph', () => {
 
   it('draws only the rows near the view and reads the next page near the end', async () => {
     elementSize(HTMLElement.prototype, { height: 340 })
-    const w = await open([page(line(300, 200), { next_cursor: 'c1' }), page(line(199, 0))])
+    const w = await open([page(line(300, 200), { next_cursor: 'c1' }), page(line(199, 0), LINE_BASE)])
     expect(shown(w).length).toBeLessThan(40)
     expect(cursors()).toEqual([null])
     const scroller = w.find('[data-test=graph-scroll]')
@@ -168,79 +196,145 @@ describe('Git station graph', () => {
     expect(shown(w)).toEqual(['new'])
   })
 
-  it('shows each state of the labels left out once beside their count, with its name', async () => {
+  it('counts the labels left out, with a conflict and an open merge among them, and names them', async () => {
     const w = await open([CROWDED], { merges: [TOPIC_MERGE] })
     const row = w.find('[data-sha=c1]')
     const more = row.find('.graph-more')
     expect(row.findAll('.graph-label').map((label) => label.text())).toEqual(['main', 'one', 'two'])
-    expect(more.text()).toBe('+6')
+    expect(more.text()).toBe('외 6개')
     const icons = more.findAll('[role=img]')
-    expect(icons.map((icon) => icon.attributes('aria-label'))).toEqual(['충돌', '합치는 중', '작업 중'])
-    expect(icons.map((icon) => icon.attributes('title'))).toEqual(['충돌', '합치는 중', '작업 중'])
-    expect(icons.map((icon) => icon.find('svg').attributes('data-icon'))).toEqual(['conflict', 'merging', 'working'])
-    expect(more.attributes('title')?.split('\n')).toEqual([
-      'topic · 합치는 중', 'fg/flow/v1/3 · 작업 중', 'fg/flow/v1/4 · 충돌', 'fg/flow/v1/5 · 작업 중', 'plain', 'far',
-    ])
+    expect(icons.map((icon) => icon.attributes('aria-label'))).toEqual(['충돌', '합치는 중'])
+    expect(icons.map((icon) => icon.attributes('title'))).toEqual(['충돌', '합치는 중'])
+    expect(icons.map((icon) => icon.find('svg').attributes('data-icon'))).toEqual(['conflict', 'merging'])
+    expect(more.attributes('title')?.split('\n')).toEqual(['topic', 'fg/flow/v1/3', 'fg/flow/v1/4', 'fg/flow/v1/5', 'plain', 'far'])
   })
 
-  it('draws fewer labels, then no author, in a narrower graph and keeps the states and the time', async () => {
+  it('draws fewer labels, then a shorter title, in a narrower graph and keeps the states and the time', async () => {
     const seen = async (width: number) => {
       elementSize(HTMLElement.prototype, { width, height: 340 })
       const w = await open([CROWDED], { merges: [TOPIC_MERGE] })
       expect(w.findAll('.graph-row')).toHaveLength(2)
-      for (const row of w.findAll('.graph-row')) expect(row.find('.graph-time').text()).toMatch(/\d{2}:\d{2}$/)
+      for (const row of w.findAll('.graph-row')) expect(row.find('.graph-time').text()).toMatch(TIME)
       const row = w.find('[data-sha=c1]')
       const labels = row.findAll('.graph-label').length
-      expect(row.find('.graph-more').text()).toBe(`+${9 - labels}`)
-      expect(row.findAll('.graph-more [role=img]')).toHaveLength(3)
-      const result = { labels, author: row.find('.graph-author').exists(), tight: row.classes('is-tight') }
+      expect(row.find('.graph-more').text()).toBe(labels ? `외 ${9 - labels}개` : '브랜치 9개')
+      expect(row.findAll('.graph-more [role=img]')).toHaveLength(2)
+      const result = { labels, tight: row.classes('is-tight') }
       w.unmount()
       return result
     }
-    expect(await seen(1400)).toEqual({ labels: 3, author: true, tight: false })
-    expect(await seen(500)).toEqual({ labels: 1, author: true, tight: false })
-    expect(await seen(330)).toEqual({ labels: 0, author: false, tight: false })
-    expect(await seen(240)).toEqual({ labels: 0, author: false, tight: true })
+    expect(await seen(1400)).toEqual({ labels: 3, tight: false })
+    expect(await seen(500)).toEqual({ labels: 1, tight: false })
+    expect(await seen(420)).toEqual({ labels: 0, tight: false })
+    expect(await seen(330)).toEqual({ labels: 0, tight: true })
   })
 
-  it('keeps the time on the rows of a merge being set up in a phone-wide graph', async () => {
+  it('marks the two rows of a merge being set up and keeps their time in a phone-wide graph', async () => {
     elementSize(HTMLElement.prototype, { width: 330, height: 340 })
     const w = await open([page([commit('c1', ['c0']), commit('c0', [])], { refs: [ref('main', 'base'), { ...ref('old'), tip: 'c0' }] })])
     await w.find('[data-branch=old] .branch-pick').trigger('click')
     await w.find('[data-test=station-detail] [data-op=merge]').trigger('click')
     expect(w.findAll('.graph-row').map((row) => row.find('[data-end]').attributes('data-end'))).toEqual(['merge_into', 'merge_from'])
+    expect(w.find('[data-sha=c1]').classes()).toContain('is-merge_into')
     expect(w.find('[data-sha=c1] .graph-up').exists()).toBe(true)
     for (const row of w.findAll('.graph-row')) {
-      expect(row.find('.graph-time').text()).toMatch(/\d{2}:\d{2}$/)
-      expect(row.find('.graph-more').text()).toBe('+1')
+      expect(row.find('.graph-time').text()).toMatch(TIME)
+      expect(row.find('.graph-more').text()).toBe('브랜치 1개')
     }
   })
 
-  it('draws every part of the fullest six-lane row in the narrowest middle column, with a time that can take two lines', async () => {
-    elementSize(HTMLElement.prototype, { width: 272, height: 340 })
-    const states = ['working', 'merged', 'waiting', 'merging', 'failed', 'conflict']
-    const history = page([
-      ...[1, 2, 3, 4, 5].map((no) => commit(`t${no}`, ['c0'])),
-      commit('c1', ['c0', 'f1'], { kind: 'flow_merge', group_id: 'g9' }),
-      commit('f1', ['c0'], { landed_by: 'c1', group_id: 'g9' }),
-      commit('c0', []),
-    ], {
-      base: { branch: 'main', tip: 'c1', remote_tip: 'c0', ahead: 2, behind: 0 },
-      refs: [ref('main', 'base'), { ...ref('old'), tip: 'c0' }, ...states.map((_, at) => ref(`fg/flow/v1/${at + 1}`, 'flow', `g${at + 1}`))],
-      flows: [flow(9, 'merged'), ...states.map((state, at) => flow(at + 1, state))],
+  it('begins every title at one place, also with many branches in a narrow column', async () => {
+    const { w } = await graphOf([...[1, 2, 3, 4, 5].map((no) => commit(`t${no}`, ['b1'])), ...MERGED], { refs: [ref('main', 'base', null, 'b2'), ...[1, 2, 3, 4, 5].map((no) => ref(`x/${no}`, 'local', null, `t${no}`))] }, {}, 272)
+    expect(shown(w)).toEqual(['t1', 't2', 't3', 't4', 't5', 'b2', 'b1'])
+    expect(new Set(w.findAll('.graph-lines').map((lines) => lines.attributes('width')))).toEqual(new Set(['96']))
+    expect(w.findAll('.graph-open')).toHaveLength(7)
+    for (const row of w.findAll('.graph-row')) expect(row.find('.graph-time').text()).toMatch(TIME)
+  })
+
+  it('folds a branch into one row: title, label, count and time, without an author', async () => {
+    const { w } = await graphOf(BRANCHED, BRANCHED_REFS)
+    expect(shown(w)).toEqual(['u1', 't3', 'm1', 'b2', 'b1'])
+    const parts = (sha: string) => w.findAll(`[data-sha=${sha}] > *`).map((part) => part.classes()[0])
+    expect(parts('t3')).toEqual(['graph-lines', 'graph-open', 'graph-title', 'graph-label', 'graph-gap', 'graph-side'])
+    expect(parts('u1')).toEqual(['graph-lines', 'graph-open', 'graph-title', 'graph-state', 'graph-gap', 'graph-side'])
+    expect(w.find('[data-sha=t3] .graph-title').text()).toBe('do t3')
+    expect(w.find('[data-sha=t3] .graph-commits').text()).toBe('커밋 3')
+    expect(w.find('[data-sha=t3] .graph-label').attributes('title')).toBe('일반 · fix/ci')
+    expect(w.find('[data-sha=t3] .graph-label [data-icon]').attributes('data-icon')).toBe('git')
+    expect(w.find('[data-sha=u1] .graph-title').text()).toBe('F17 Flow 17')
+    expect(w.find('[data-sha=u1] .graph-state').attributes('aria-label')).toBe('작업 중')
+    expect(w.find('[data-sha=m1] .graph-title').text()).toBe('fix/old 병합')
+    expect(w.findAll('[data-sha=m1] .graph-state, [data-sha=b2] .graph-state')).toHaveLength(0)
+    expect(w.text()).not.toContain('Kim')
+    await w.find('[data-sha=t3] .graph-open').trigger('click')
+    expect(shown(w)).toEqual(['u1', 't3', 't2', 't1', 'm1', 'b2', 'b1'])
+    await w.find('[data-mode=all]').trigger('click')
+    expect(w.find('[data-sha=m1] .graph-title').text()).toBe("Merge branch 'fix/old' into main")
+  })
+
+  it('offers the icons of what can be done now, and copies in place', async () => {
+    const clipboard = clipboardFake()
+    const asked: unknown[] = []
+    const action = (op: StationOp, blocked: string | null = null): PickAction => ({ op, blocked })
+    const { w, emitted } = await graphOf(BRANCHED, BRANCHED_REFS, {
+      actionsOf: (pick: StationPick) => {
+        asked.push(pick)
+        return pick.kind === 'branch' ? [action('merge'), action('create', 'busy'), action('delete'), action('fetch'), action('push')] : [action('open_flow'), action('copy')]
+      },
     })
-    const w = await open([history])
-    await w.find('[data-branch=old] .branch-pick').trigger('click')
-    await w.find('[data-test=station-detail] [data-op=merge]').trigger('click')
-    const row = w.find('[data-sha=c1]')
-    expect(row.classes()).toContain('is-tight')
-    expect(row.find('.graph-lines').attributes('width')).toBe('88')
-    expect(row.find('[data-end]').attributes('data-end')).toBe('merge_into')
-    expect(row.find('.graph-more').text()).toBe('+7')
-    expect(row.findAll('.graph-more [role=img]')).toHaveLength(6)
-    expect(row.findAll('[role=img]')).toHaveLength(8)
-    expect(row.find('.graph-up').exists()).toBe(true)
-    expect(row.find('.graph-time').text().split(' ')).toEqual([expect.stringMatching(/^12\D+24\D*$/), expect.stringMatching(/^\d{2}:\d{2}$/)])
+    const ops = (sha: string) => w.findAll(`[data-sha=${sha}] [data-op]`).map((button) => button.attributes('data-op'))
+    const branch = { kind: 'branch', name: 'fix/ci', remote: false }
+    expect(ops('t3')).toEqual(['merge'])
+    expect(ops('u1')).toEqual(['open_flow', 'copy'])
+    expect(asked).toContainEqual(branch)
+    const merge = w.find('[data-sha=t3] [data-op=merge]')
+    expect([merge.attributes('title'), merge.attributes('aria-label')]).toEqual(['합치기', '합치기'])
+    await merge.trigger('click')
+    expect(emitted('pick')).toEqual([[branch]])
+    expect(emitted('pickAct')).toEqual([['merge', branch, merge.element]])
+    await w.find('[data-sha=b1] [data-op=copy]').trigger('click')
+    await settle()
+    expect(clipboard.writes).toEqual(['b1'])
+    expect(w.find('[data-sha=b1] [data-op=copy] [data-icon]').attributes('data-icon')).toBe('ok')
+    expect(emitted('pick')).toEqual([[branch], [{ kind: 'commit', sha: 'b1' }]])
+    expect(emitted('pickAct')).toHaveLength(1)
+  })
+
+  it('picks a row or a label and opens its menu at the pointer on a right click', async () => {
+    const { w, emitted } = await graphOf(BRANCHED, BRANCHED_REFS)
+    await w.find('[data-sha=u1]').trigger('contextmenu', { clientX: 40, clientY: 50 })
+    await w.find('[data-sha=m1] .graph-label').trigger('contextmenu', { clientX: 60, clientY: 70 })
+    const flowPick = { kind: 'flow', groupId: 'g17' }
+    const base = { kind: 'branch', name: 'main', remote: false }
+    expect(emitted('pick')).toEqual([[flowPick], [base]])
+    expect(emitted('pickMenu')).toEqual([[flowPick, { x: 40, y: 50 }], [base, { x: 60, y: 70 }]])
+    await w.find('[data-sha=t3] .graph-label').trigger('click')
+    expect(emitted('pick')).toHaveLength(3)
+    expect(emitted('pickMenu')).toHaveLength(2)
+  })
+
+  it('leaves only the line of the picked branch strong, and all of them for the base', async () => {
+    const { w } = await graphOf(BRANCHED, BRANCHED_REFS, { pick: { kind: 'branch', name: 'fix/ci', remote: false } })
+    expect(w.find('.graph-rows').classes()).toContain('is-dim')
+    expect(w.findAll('[data-sha=t3] .is-own').length).toBeGreaterThan(1)
+    expect(w.findAll('[data-sha=u1] .is-own')).toHaveLength(0)
+    await w.setProps({ pick: { kind: 'branch', name: 'main', remote: false } })
+    expect(w.find('.graph-rows').classes()).not.toContain('is-dim')
+    expect(w.findAll('.is-own')).toHaveLength(0)
+  })
+
+  it('marks a commit that was not fetched and flashes a new one once', async () => {
+    const { w } = await graphOf([commit('o1', ['b2']), ...MERGED], {
+      base: { branch: 'main', tip: 'b2', remote_tip: 'o1', ahead: 0, behind: 1 },
+      refs: [ref('main', 'base', null, 'b2'), ref('main', 'remote', null, 'o1')],
+    }, { fresh: 'f1' })
+    const mark = w.find('[data-sha=o1] .graph-up')
+    expect([mark.text(), mark.attributes('title')]).toEqual(['↓', '아직 안 받아옴'])
+    expect(w.find('[data-sha=o1] .graph-label').text()).toBe('origin')
+    expect(w.findAll('.graph-up')).toHaveLength(1)
+    expect(w.findAll('.is-fresh').map((row) => row.attributes('data-sha'))).toEqual(['b2'])
+    await w.find('.is-fresh').trigger('animationend')
+    expect(w.find('.is-fresh').exists()).toBe(false)
   })
 
   it('has its texts in Japanese', async () => {
