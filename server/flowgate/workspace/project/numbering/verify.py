@@ -7,9 +7,16 @@ from typing import Optional
 
 import re
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.infra.storage.paths import document_path, resolve_storage_path
+
+_g = tables.groups.c
+_sg = tables.sub_groups.c
+_d = tables.documents.c
 
 # attachment rooms sit at {module}/{group}/{doc_code}/,
 # which the old top-level-only exclusion list could never reach. Adding an attachment used to
@@ -129,7 +136,7 @@ def verify_id_widths(project_id: str) -> ValidationReport:
 
     # 1. Numbering consistency — groups
     groups = store._fetch_all(
-        "SELECT group_id FROM groups WHERE project_id = ?", [project_id]
+        sa.select(_g.group_id).where(_g.project_id == project_id)
     )
     for grp in groups:
         gid = grp["group_id"]
@@ -142,10 +149,9 @@ def verify_id_widths(project_id: str) -> ValidationReport:
 
     # 2. Numbering consistency — subgroups
     sub_groups = store._fetch_all(
-        "SELECT sg.sub_group_id FROM sub_groups sg "
-        "JOIN groups g ON sg.group_id = g.group_id "
-        "WHERE g.project_id = ?",
-        [project_id],
+        sa.select(_sg.sub_group_id)
+        .join(tables.groups, _sg.group_id == _g.group_id)
+        .where(_g.project_id == project_id)
     )
     for sg in sub_groups:
         sgid = sg["sub_group_id"]
@@ -159,8 +165,7 @@ def verify_id_widths(project_id: str) -> ValidationReport:
 
     # 3. Numbering consistency + file presence — documents
     docs = store._fetch_all(
-        "SELECT doc_id, file_path, seq FROM documents WHERE project_id = ?",
-        [project_id],
+        sa.select(_d.doc_id, _d.file_path, _d.seq).where(_d.project_id == project_id)
     )
     db_paths: set[str] = set()
     for doc in docs:
