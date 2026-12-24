@@ -120,7 +120,8 @@ def read_run_state(ctx: RunContext) -> RunState:
                     mode=ctx.run.get("run_mode") or "full",
                     step_targets=frozenset(step) if step is not None else None,
                     held=held | discarded, approval_wakes=wakes, discarded=discarded,
-                    command_range=command_range(ctx))
+                    command_range=command_range(ctx),
+                    end_waits=subflow.end_waits(ctx.node_rows, discarded) if discarded else {})
 
 
 def command_range(ctx: RunContext) -> Optional[frozenset]:
@@ -168,6 +169,9 @@ def emit_node_state(ctx: RunContext, node_key: str, from_status: str, to_status:
     state = canvas_state_of(ctx, node_key, to_status)
     payload = run_events.node_state_payload(ctx.run, seq, node_key, from_status, to_status, state, cause,
                                             result_doc_id, dispatch)
+    inside = (ctx.node_rows.get(node_key) or {}).get("subflow_key")
+    if inside is not None:                     # the subflow card on the main canvas shows this card's change
+        payload["subflow_key"] = inside
     payload.update((note or {}).get("payload") or {})
     run_store.append_event(ctx.run_id, seq, run_events.NODE_STATE, payload, node_key=node_key,
                            from_status=from_status, to_status=to_status, cause=cause, result_doc_id=result_doc_id,

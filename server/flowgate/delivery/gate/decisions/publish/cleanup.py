@@ -103,6 +103,12 @@ def keep_requests(group_id: str) -> list[str]:
     return out
 
 
+def _decided(flow_id: str, decisions: list[dict]) -> bool:
+    """Whether a gate of the Flow itself decided anything (one inside a subflow only passes the subflow on)."""
+    from flowgate.delivery.gate.decisions import engine_access
+    return bool(engine_access.main_decisions(flow_id, decisions))
+
+
 def blocker(flow_id: str, run_id: Optional[str]) -> Optional[str]:
     """Why the end cleanup may not run now (None: it may). Read inside the cleanup's Flow guard, under its locks."""
     from flowgate.flow.graph.store import run_store
@@ -110,7 +116,7 @@ def blocker(flow_id: str, run_id: Optional[str]) -> Optional[str]:
     if run is None or run["status"] != "idle" or run.get("idle_reason") != "completed":
         return "run_not_completed"
     decisions = repo.decisions_of_group(flow_id)
-    if not decisions:
+    if not _decided(flow_id, decisions):
         return "no_gate_decision"
     return activity_blocker(flow_id, run_id, decisions=decisions)
 
@@ -164,7 +170,7 @@ def request(ctx) -> Optional[dict]:
     flow_id, run_id = ctx.flow_id, ctx.run_id
     if not repo.available() or not get_store().table_exists("operation_job"):
         return None
-    if not repo.decisions_of_group(flow_id):
+    if not _decided(flow_id, repo.decisions_of_group(flow_id)):
         return None
     store = _store()
     from flowgate.infra.db import operation_job as db_jobs

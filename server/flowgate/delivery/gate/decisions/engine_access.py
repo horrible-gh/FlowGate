@@ -30,7 +30,7 @@ __all__ = ["GraphApiError", "ProgrammingError", "PolicyUndecided", "RULE_REF", "
            "apply_decision", "emit_run_status", "load_context", "read_run_state", "settle_run", "run_store",
            "read_ownership", "GATE_POLICY", "GATE_EVENTS", "authenticate", "authorize", "invalid", "run",
            "client_id_of", "load_flow", "run_flow_id", "guarded_run", "missing_policies", "ownership_error",
-           "gate_undecided", "run_payload", "node_types", "insert_gate_publish", "notify_job", "get_job",
+           "gate_undecided", "run_payload", "node_types", "main_decisions", "insert_gate_publish", "notify_job", "get_job",
            "cancel_unstarted_job", "git_slot", "STATUS_KEY", "gate_rule_decided"]
 
 GATE_POLICY = gate_service.GATE_POLICY
@@ -105,6 +105,22 @@ def node_types(flow_id: str, revision_no: int) -> dict[str, str]:
     """``{node key: node type}`` of the run's revision."""
     record = definition_store.revision(flow_id, int(revision_no)) or {"nodes": []}
     return {n["node_key"]: n.get("node_type") for n in record["nodes"]}
+
+
+def main_decisions(flow_id: str, rows: list[dict]) -> list[dict]:
+    """``rows`` (gate decisions of the Flow) without those of gates that were inside a subflow when they were decided:
+    such a decision passes the subflow on and says nothing about the Flow."""
+    inside: dict[Optional[int], set] = {}
+    out = []
+    for row in rows:
+        number = row.get("revision_no")
+        if number not in inside:
+            record = definition_store.revision(flow_id, int(number)) if number is not None else None
+            inside[number] = {n["node_key"] for n in (record or {}).get("nodes") or ()
+                              if n.get("subflow_key") is not None}
+        if row["node_key"] not in inside[number]:
+            out.append(row)
+    return out
 
 
 # ── the operation job store ──────────────────────────────────────────────────

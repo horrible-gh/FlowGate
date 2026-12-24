@@ -13,8 +13,10 @@ card and one end card.
 
 The state of a subflow is computed from its cards and never stored. The counts take only the cards on a way from start
 to end; the state takes every card inside, so a card that needs a person shows wherever it is. ``STATES`` lists every
-name, the first that holds wins. ``progress`` tells the ones the cards' own states tell; ``conflict``, ``merging`` and a waiting question need the
-run's merge and question facts and are not decided here.
+name, the first that holds wins. Which cards are in conflict or need a person is the caller's to tell
+(``canvas.subflow_view``), from the run.
+
+- ``end_waits``: what an end card waits for when a card inside its subflow is discarded.
 """
 from __future__ import annotations
 
@@ -171,14 +173,20 @@ def counted_cards(frame: Frame, edges: Iterable[dict], discarded: Iterable[str] 
 
 
 def progress(frame: Frame, edges: Iterable[dict], statuses: Mapping[str, Optional[str]],
-             attention: Iterable[str] = (), discarded: Iterable[str] = ()) -> dict:
+             attention: Iterable[str] = (), discarded: Iterable[str] = (), conflicts: Iterable[str] = ()) -> dict:
     """``{"cards", "done", "state"}`` of the subflow card. ``statuses``: the node run status of the cards;
-    ``attention``: the cards a person has to look at (stopped with an error, rejected, waiting for a confirmation).
+    ``attention``: the cards a person has to look at (stopped with an error, rejected, waiting for an answer or a
+    confirmation); ``conflicts``: the cards whose merge stopped (for the end card the join of the lines).
     The counts are of ``counted_cards``; the state is told by every card inside, on the way or not. A discarded card
     tells nothing: its run keeps the status it had, but nobody works on it or waits for it."""
     cards = counted_cards(frame, edges, discarded)
-    telling = set(frame.members) - {frame.start, frame.end} - set(discarded)
-    if telling & set(attention):
+    attention, live = set(attention), set(frame.members) - set(discarded)
+    telling = live - {frame.start, frame.end}
+    if live & set(conflicts):
+        state = CONFLICT
+    elif frame.end in live and statuses.get(frame.end) == "open" and frame.end not in attention:
+        state = MERGING
+    elif live & attention:
         state = INTERVENTION
     elif any(statuses.get(key) in ("open", "review") for key in telling):
         state = RUNNING
@@ -187,6 +195,20 @@ def progress(frame: Frame, edges: Iterable[dict], statuses: Mapping[str, Optiona
     else:
         state = WAITING
     return {"cards": len(cards), "done": sum(statuses.get(key) == "done" for key in cards), "state": state}
+
+
+def end_waits(rows: Mapping[str, Mapping], discarded: Iterable[str]) -> dict[str, frozenset]:
+    """``{end card: the cards inside it waits for}`` of the subflows of an expanded definition (``rows``: node key ->
+    node) with a discarded card inside. Nothing waits for a discarded card, so an end card right after one would open
+    while the cards before the discarded one still work, and close the subflow over them."""
+    discarded = set(discarded)
+    inside: dict[str, set] = {}
+    for key, n in rows.items():
+        if n.get("subflow_key") is not None and n["node_type"] != SUBFLOW_END_NODE_TYPE:
+            inside.setdefault(n["subflow_key"], set()).add(key)
+    return {key: frozenset(inside.get(n.get("subflow_key"), set()) - discarded) for key, n in rows.items()
+            if n["node_type"] == SUBFLOW_END_NODE_TYPE and key not in discarded
+            and inside.get(n.get("subflow_key"), set()) & discarded}
 
 
 def missing_frames(nodes: Iterable[dict], source: Iterable[dict]) -> list[str]:

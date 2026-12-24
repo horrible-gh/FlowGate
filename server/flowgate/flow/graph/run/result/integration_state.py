@@ -16,7 +16,7 @@ from typing import Optional
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.flow.graph.model.run_policies import policies_of
-from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.store import run_store, subflow_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.delivery.gate.merge import review as git
 from flowgate.flow.graph.ports import graph_source_hooks as port
@@ -217,6 +217,9 @@ def _note(row: dict, status: str, reason: Optional[str], **extra) -> None:
                "revision_no": run.get("revision_no"), "event_seq": seq, "from": run["status"], "to": run["status"],
                "cause": CAUSE, "reason": status, "attempt_id": row["attempt_id"], "node_key": row["node_key"],
                "integration_status": status, "integration_reason": reason, **extra}
+    inside = subflow_store.subflow_of(run["group_id"], int(row["revision_no"]), row["node_key"])
+    if inside is not None:                     # the subflow card on the main canvas shows this card's change
+        payload["subflow_key"] = inside
     run_store.append_event(row["run_id"], seq, run_events.RUN_STATUS, payload, node_key=None,
                            from_status=run["status"], to_status=run["status"], cause=CAUSE, result_doc_id=None,
                            canvas_state=None, actor_user_id=None, reason=status)

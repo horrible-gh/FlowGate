@@ -68,7 +68,11 @@ def _bug(alias: str) -> dict:
     return root(alias, doc_type="B")
 
 
-_KIND_OF = {"r": root, "u": _bug, "s": subflow, "j": join, "g": gate}
+def _task(alias: str) -> dict:
+    return root(alias, doc_type="T", label=f"Task {alias}")
+
+
+_KIND_OF = {"r": root, "u": _bug, "s": subflow, "j": join, "g": gate, "t": _task}
 
 
 def _of_chains(chains) -> tuple[list[str], list[tuple]]:
@@ -85,8 +89,8 @@ def _of_alias(alias: str) -> dict:
 def drawn(flow: dict, user: dict, main, inside=()) -> dict:
     """Save a draft given as chains of aliases: ``main`` of the main canvas, ``inside`` of the subflow card ``s``
     (``["start x end", "y"]``; empty: the start card leads to the end card). The letter tells the card: ``r`` a
-    requirement, ``u`` a bug, ``s`` a subflow, ``j`` a join, ``g`` a confirm card, any other a work card; a number may
-    follow.
+    requirement, ``u`` a bug, ``s`` a subflow, ``j`` a join, ``g`` a confirm card, ``t`` a work (T) document card, any
+    other a custom work card; a number may follow.
     Returns ``{alias: node_key}`` with ``start`` and ``end``."""
     from flowgate.flow.graph.engine import graph_service
     from flowgate.flow.graph.model import draft_request
@@ -102,8 +106,8 @@ def drawn(flow: dict, user: dict, main, inside=()) -> dict:
         return keys
     new = [alias for alias in aliases if alias not in keys]
     body = canvas_request(flow, keys["s"])
-    body["nodes"] += [{"client_key": f"tmp_{alias}", "node_type": node["node_type"], "label": node["label"]}
-                      for alias, node in ((alias, _of_alias(alias)) for alias in new)]
+    body["nodes"] += [{"client_key": f"tmp_{alias}", "node_type": node["node_type"], "label": node["label"],
+                       "doc_type": node.get("doc_type")} for alias, node in ((alias, _of_alias(alias)) for alias in new)]
     body["edges"] = [{"client_key": f"tmp_i{index}", "source": keys.get(source, f"tmp_{source}"),
                       "target": keys.get(target, f"tmp_{target}")} for index, (source, target) in enumerate(arrows)]
     saved = graph_service.save_draft(flow, user["user_id"], draft_request.parse_draft(body), None)

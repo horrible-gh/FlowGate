@@ -8,12 +8,18 @@ dependencies only, so A -> J <- B, J -> C selects A/J/C and preserves B.
 Snapshot attempts are the current active or latest ended attempt of each node,
 as selected by run_store.current_attempts. Superseded/invalidated attempts are
 history, not new rewind targets. Missing history fails closed.
+
+The graphs are the expanded ones the run took, so a subflow is judged like any
+other part of the Flow: a card inside it takes back what follows it there, the end
+card and what follows the subflow. The subflow card itself is in none of them; it
+stands for its start card, so rewinding it takes back the whole inside.
 """
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
 
+from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE
 from flowgate.flow.graph.validation.run_scope import run_scope
 
 
@@ -33,6 +39,7 @@ class Snapshot:
     incomplete_operations: list[dict] = field(default_factory=list)
     gate_decisions: list[dict] = field(default_factory=list)
     gate_jobs: list[dict] = field(default_factory=list)
+    subflow_starts: dict = field(default_factory=dict)  # subflow card -> start card, of the run's adopted revision
 
 
 def input_ids(attempt: dict) -> list[str]:
@@ -52,6 +59,7 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
     commits belong on the group branch; result commits must not be reverted again.
     no_commit ledger rows are valid attribution evidence, not Git targets.
     """
+    asked, node_key = node_key, snapshot.subflow_starts.get(node_key, node_key)
     run = snapshot.run or {}
     nodes = {n["node_key"]: n for n in snapshot.nodes}
     attempts = {a["node_key"]: a for a in snapshot.attempts
@@ -89,9 +97,9 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
                          for d in snapshot.gate_decisions)
     if not (selected_status == "done" or is_gate and (
             selected_status == "rejected" or selected_status == "pending" and reset_required)):
-        block("node_not_done", node_key=node_key, status=selected_status)
+        block("node_not_done", node_key=asked, status=selected_status)
     if node_key not in targets:
-        block("node_outside_run_scope", node_key=node_key)
+        block("node_outside_run_scope", node_key=asked)
 
     # Use each consumer's revision, not a union of all historical edge sets.
     # Pending nodes are included even when they have never acquired an attempt.
@@ -146,11 +154,15 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
     def needs_attribution(attempt):
         if attempt.get("input_source") == "document_only":
             return False
+        graph = snapshot.revisions.get(attempt["revision_no"])
+        node = graph.node(attempt["node_key"]) if graph is not None else None
+        # The end card of a subflow makes no result: it records the head of its line after the merges and never has a
+        # ledger row. Each result it merged is attributed to the card that made it.
+        if node is not None and node.node_type == SUBFLOW_END_NODE_TYPE:
+            return False
         # Once a result exists, missing ownership must still fail closed.
         if attempt.get("result_commit") or attempt.get("integrated_commit"):
             return True
-        graph = snapshot.revisions.get(attempt["revision_no"])
-        node = graph.node(attempt["node_key"]) if graph is not None else None
         if node is not None and node.node_type == "gate":
             return False
         # Human-only attempts never prepare a workspace. Do not infer this from
@@ -218,5 +230,5 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
         "commits": commits,
         "gate_decisions": [d for d in snapshot.gate_decisions if d["node_key"] in affected],
     }
-    return {"flow_id": snapshot.flow_id, "run_id": run.get("run_id"), "node_key": node_key,
+    return {"flow_id": snapshot.flow_id, "run_id": run.get("run_id"), "node_key": asked,
             "allowed": not reasons, "impact": impact, "reasons": reasons}

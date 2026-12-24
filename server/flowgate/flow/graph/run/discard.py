@@ -26,9 +26,14 @@ person's "Undo discard" clears it again.
   started while it was discarded; the run opens them again in their turn. Done cards below it are left as they are, and
   a card something still works on (a live execution, a merge) keeps its state. Lock order: the Flow's Stop gate
   exclusively (``release.fence``), then the Flow guard.
+- A subflow card stands for the cards inside it. Only the subflow card keeps the setting; the cards inside inherit it
+  when they are read (``_inherited``), the start and end card too. A card that was discarded on its own keeps its own
+  setting, so taking the subflow's discard back never brings it back. A card inside that is done stays done.
 - Refused: a disposed Flow (``require_writable``), an unfinished Time Machine operation, a stopping run (409
   ``graph_run_locked``, the Stop is ending the run's work), a card done in the Flow's run (409
-  ``graph_discard_done_node``: a done card is taken back with Rewind, not discarded), an unknown card (404).
+  ``graph_discard_done_node``: a done card is taken back with Rewind, not discarded; a subflow is done with its end
+  card), an unknown card (404). A start or end card alone (422 ``subflow_card_not_discardable``), a card inside a
+  discarded subflow (409 ``subflow_discarded``), a subflow whose end card is merging (409 ``subflow_merging``).
 - Every change is a ``graph_canvas_changed`` (reason ``discard``) and, when the Flow's run has the node, a
   ``graph_node_state_changed`` with its status unchanged (cause ``discarded`` / ``discard_cancelled``).
 """
@@ -38,8 +43,10 @@ import logging
 from typing import Any, Optional
 
 from flowgate.flow.card.settings import repository
+from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES
 from flowgate.flow.graph.run import hold
 from flowgate.flow.graph.run import run_state as engine
+from flowgate.flow.graph.store import definition_store, subflow_store
 
 log = logging.getLogger(__name__)
 
@@ -47,14 +54,37 @@ FIELD = "discarded"
 REASON_FIELD = "discard_reason"
 REASON_MAX = 500
 DONE_NODE = "graph_discard_done_node"
+FRAME_CARD, SUBFLOW_DISCARDED, SUBFLOW_MERGING = "subflow_card_not_discardable", "subflow_discarded", "subflow_merging"
 CAUSE_DISCARDED, CAUSE_CANCELLED = "discarded", "discard_cancelled"
 CANVAS_REASON = "discard"
 _STOPPING = "stopping"
 
 
 def discarded(flow_id: str) -> frozenset:
-    """The Flow's discarded node keys (``graph_execution_hooks`` ``discarded_nodes``)."""
-    return repository.keys_with(flow_id, FIELD, True)
+    """The Flow's discarded node keys (``graph_execution_hooks`` ``discarded_nodes``), the cards inside a discarded
+    subflow included."""
+    stored = repository.keys_with(flow_id, FIELD, True)
+    return stored | _inherited(flow_id, stored) if stored else stored
+
+
+def _memberships(flow_id: str) -> tuple[dict, ...]:
+    """``{node_key: subflow_key}`` of the draft and of the revision the Flow's run is on (the latest without a run): a
+    card that only one of the two has inside a subflow counts as inside it until they agree."""
+    if not subflow_store.available():
+        return ()
+    run = engine.active_run(flow_id)
+    number = run["revision_no"] if run else definition_store.latest_revision_no(flow_id)
+    return (subflow_store.draft_members(flow_id),
+            subflow_store.revision_members(flow_id, int(number)) if number is not None else {})
+
+
+def _inherited(flow_id: str, stored: frozenset) -> frozenset:
+    """The cards inside the subflow cards of ``stored`` that are not done in the Flow's run."""
+    inside = {key for members in _memberships(flow_id) for key, owner in members.items() if owner in stored}
+    run = engine.active_run(flow_id) if inside else None
+    if run:
+        inside -= {r["node_key"] for r in engine.node_runs(run["run_id"]) if r["status"] == "done"}
+    return frozenset(inside)
 
 
 def not_openable(flow_id: str) -> frozenset:
@@ -81,18 +111,43 @@ def clean_reason(reason: Any) -> Optional[str]:
     return text[:REASON_MAX] if text else None
 
 
+def _node_type(flow_id: str, node_key: str) -> Optional[str]:
+    return (repository.card_node(flow_id, node_key) or {}).get("node_type")
+
+
+def _require_own_discard(flow_id: str, node_key: str, memberships: tuple) -> None:
+    """A card inside a subflow has a discard of its own: it is no start or end card, and its subflow is not discarded."""
+    owners = {members[node_key] for members in memberships if node_key in members}
+    if not owners:
+        return
+    params = {"flow_id": flow_id, "node_key": node_key, "subflow_key": min(owners)}
+    if _node_type(flow_id, node_key) in SUBFLOW_FRAME_TYPES:
+        raise engine.GraphApiError(422, FRAME_CARD, params)
+    if owners & repository.keys_with(flow_id, FIELD, True):
+        raise engine.GraphApiError(409, SUBFLOW_DISCARDED, params)
+
+
 def require_changeable(flow_id: str, node_key: str, on: bool) -> Optional[dict]:
     """Inside the Flow guard, before the setting changes. Answers the Flow's active run (or None)."""
     from flowgate.flow.graph.time_machine.operation import require_no_operation
     require_no_operation(flow_id)
+    memberships = _memberships(flow_id)
+    _require_own_discard(flow_id, node_key, memberships)
     run = engine.active_run(flow_id)
     if not run:
         return None
     params = {"flow_id": flow_id, "run_id": run["run_id"], "status": run["status"]}
     if run["status"] == _STOPPING:
         raise engine.GraphApiError(409, "graph_run_locked", params)
-    if on and any(r["node_key"] == node_key and r["status"] == "done" for r in engine.node_runs(run["run_id"])):
-        raise engine.GraphApiError(409, DONE_NODE, {**params, "node_key": node_key})
+    if on:
+        states = {r["node_key"]: r["status"] for r in engine.node_runs(run["run_id"])}
+        # a subflow card has no run of its own: it is as far as its end card
+        inside = {key for members in memberships for key, owner in members.items() if owner == node_key}
+        told_by = next((key for key in sorted(inside) if _node_type(flow_id, key) == SUBFLOW_END_NODE_TYPE), node_key)
+        if states.get(told_by) == "done":
+            raise engine.GraphApiError(409, DONE_NODE, {**params, "node_key": node_key})
+        if told_by != node_key and states.get(told_by) == "open":
+            raise engine.GraphApiError(409, SUBFLOW_MERGING, {**params, "node_key": node_key})
     return run
 
 
@@ -131,15 +186,16 @@ def kill(ai_run_ids) -> None:
                 log.warning("card discard could not cancel AI run %s", ai_run_id, exc_info=True)
 
 
-def _put_back(ctx, run: dict, node_key: str, released: Optional[list]) -> None:
-    """Inside the guard, a cancelled discard: the card and the unfinished cards below it go back to pending
+def _put_back(ctx, run: dict, node_keys: frozenset, released: Optional[list]) -> None:
+    """Inside the guard, a cancelled discard: the cards and the unfinished cards below them go back to pending
     (``release``). Nothing without the exclusive Stop gate (``write`` takes it), nothing that is not releasable."""
     from flowgate.flow.graph.run import release
     from flowgate.flow.graph.run.execution import fencing
     flow_id = ctx.flow_id
     if not fencing.exclusive_held(flow_id):
         return
-    wanted = ({node_key} | release.downstream(flow_id, run, node_key)) - discarded(flow_id)
+    below = [release.downstream(flow_id, run, key) for key in sorted(node_keys)]
+    wanted = set(node_keys).union(*below) - discarded(flow_id)
     keys = wanted & release.releasable(flow_id, ctx.run, run_statuses=release.UNLOCKED)
     if not keys:
         return
@@ -155,6 +211,7 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
     invalidated (``_put_back``), whose worktrees the caller removes after the guard."""
     run = require_changeable(flow_id, node_key, on)
     before = repository.values(flow_id, node_key).get(FIELD) is True
+    were = discarded(flow_id)
     to_kill: list[str] = []
     if on:
         repository.put(flow_id, node_key, FIELD, True, actor)
@@ -168,20 +225,24 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
     if on == before:
         return False, to_kill
     repository.bump_version(flow_id, node_key)
+    # the card and, for a subflow card, the cards inside that take the change over
+    turned = {node_key} | (were ^ discarded(flow_id))
     engine.publish_canvas_changed(project_id=project_id, flow_id=flow_id, reason=CANVAS_REASON, actor_user_id=actor,
-                                  origin_client_id=None, node_keys=(node_key,))
+                                  origin_client_id=None, node_keys=(node_key, *sorted(turned - {node_key})))
     if not run:
         return True, to_kill
     if on:
-        to_kill = _cancel_executions(run["run_id"], node_key)
+        for key in sorted(turned):
+            to_kill += _cancel_executions(run["run_id"], key)
     ctx = engine.load_context(run, project_id, actor)
-    row = next((r for r in engine.node_runs(run["run_id"]) if r["node_key"] == node_key), None)
-    if row is not None:
-        engine.emit_node_state(ctx, node_key, row["status"], row["status"],
-                               CAUSE_DISCARDED if on else CAUSE_CANCELLED, row.get("result_doc_id"),
-                               note={"actor_user_id": actor, **({"payload": {"reason": reason}} if on and reason else {})})
+    for row in engine.node_runs(run["run_id"]):
+        if row["node_key"] in turned:
+            engine.emit_node_state(
+                ctx, row["node_key"], row["status"], row["status"], CAUSE_DISCARDED if on else CAUSE_CANCELLED,
+                row.get("result_doc_id"),
+                note={"actor_user_id": actor, **({"payload": {"reason": reason}} if on and reason else {})})
     if not on:
-        _put_back(ctx, run, node_key, released)
+        _put_back(ctx, run, frozenset(turned), released)
     from flowgate.flow.graph.run.execution import settle
     try:
         settle.settle_run(engine.load_context(engine.run_by_id(run["run_id"]) or run, project_id, actor))

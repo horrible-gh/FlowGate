@@ -217,13 +217,14 @@ def decide(group: dict, run_id: str, node_key: str, decision: str, comment: Opti
                 "request_id": request_id or LEGACY_REQUEST_PREFIX + secrets.token_hex(12),
                 "request_fingerprint": fp, "decision": decision, "decision_comment": comment,
                 "settings_version": version}
+        inside = (ctx.node_rows.get(node_key) or {}).get("subflow_key") is not None
         if outcome == "rejected":
-            stored = rounds.insert_decision({**base, "status": repo.REJECTED, "settings": {"shown": shown, "effective": preflight.effective(shown),
+            stored = rounds.insert_decision({**base, "status": repo.REJECTED, "settings": {"shown": shown, "effective": preflight.effective(shown, inside),
                                                                                  "settings_version": version, "group_branch": None,
                                                                                  "group_head": None, "target_basis": None}})
             _apply(ctx, state, policies, kind, node_key, user_id, comment, stored)
             return _answer(run_id, stored)
-        plan = preflight.plan(project_id, flow_id, node_key)                            # 11
+        plan = preflight.plan(project_id, flow_id, node_key, inside)                    # 11
         snapshot = {"shown": plan["settings"], "effective": plan["effective"],
                     "settings_version": plan["settings_version"], "group_branch": plan["group_branch"],
                     "group_head": plan["group_head"], "target_basis": plan.get("target_basis")}
