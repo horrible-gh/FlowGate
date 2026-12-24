@@ -1,20 +1,25 @@
-"""Stand-ins for the tool installer: a local download server, a Node archive with a fake npm, a computer with chosen tools.
+"""Stand-ins for the tool installer: a local download server, a Node archive with a fake npm, a Gemini release, a
+Python with a fake pip and Playwright, and a computer with chosen tools.
 
 Nothing here reaches the internet or changes the host. The ``installer`` fixture gives a ``ToolsWorld``:
 
 * PATH holds only ``world.bin``; ``system(...)`` puts a tool of the computer there;
 * the catalog names archives of ``world.server`` (``Range``, a hold in the middle of a file, wrong bytes, a cut);
-* the fake Node and npm are shell scripts that run ``FAKE_PROGRAM``; ``npm_mode`` chooses what npm does.
+* the fake Node, npm, Python and package managers are shell scripts that run ``FAKE_PROGRAM``; ``npm_mode`` and
+  ``python_mode`` choose what npm, pip and Playwright do. ``python -c`` is the real Python.
 
-Replaced attributes of ``tools_install``: ``CATALOG_FILE``, ``OS_RELEASE_FILE``, ``_is_root``, ``_rename`` and
+Replaced attributes of ``tools_install``: ``CATALOG_FILE``, ``PYTHON``, ``_is_root``, ``_rename`` and
 ``_write_json`` (only by ``lock_folders`` and ``at_step``, which still call the real ones), ``ARCHIVE_LIMIT`` (only by
-``limit_archives``), ``NETWORK_TIMEOUT`` (only by ``network_timeout``) and the state of the last job.
+``limit_archives``), ``NETWORK_TIMEOUT`` (only by ``network_timeout``) and the state of the last job. Of
+``tools_extra``: ``OS_RELEASE_FILE``, ``MUSL_FOLDER``, ``OFFICE_FOLDERS``, the two addresses of Gemini, and
+``platform`` (only by ``computer``).
 """
 from __future__ import annotations
 
 import hashlib
 import io
 import json
+import os
 import re
 import shlex
 import shutil
@@ -25,14 +30,16 @@ import threading
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 NEW_NODE = "20.1.0"
+PACKAGE_MANAGERS = ("apt-get", "dnf", "apk")
 
-# argv: <folder of the world> <"node" | "npm" | "apt-get"> <arguments of the command>
+# argv: <folder of the world> <"node" | "npm" | "python" | a package manager> <arguments of the command>
 FAKE_PROGRAM = r'''
-import json, os, shutil, subprocess, sys, threading
+import json, os, shlex, shutil, subprocess, sys, threading
 from pathlib import Path
 
 world, command, args = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
@@ -43,12 +50,43 @@ if command == "node":
     assert args.pop(0).endswith("npm-cli.js") and Path(sys.argv[3]).is_file()
 settings = json.loads((world / "npm.json").read_text())
 with (world / "calls.jsonl").open("a") as calls:
-    calls.write(json.dumps({"command": command, "args": args, "node": shutil.which("node"), "env": sorted(os.environ)}) + "\n")
-if command == "apt-get":
-    if args[0] == "install" and settings["apt"] == "ok":
-        shutil.copy(world / "packaged-git", world / "bin" / "git")
-    print("apt " + args[0])
+    calls.write(json.dumps({"command": command, "args": args, "node": shutil.which("node"), "env": sorted(os.environ),
+                            "browsers": os.environ.get("PLAYWRIGHT_BROWSERS_PATH")}) + "\n")
+if command in ("apt-get", "dnf", "apk"):
+    if args[0] in ("install", "add") and settings["apt"] == "ok":
+        name = {"git": "git", "libreoffice": "soffice"}[args[-1]]
+        shutil.copy(world / ("packaged-" + name), world / "bin" / name)
+    print(command + " " + args[0])
     sys.exit(0 if settings["apt"] == "ok" else 100)
+if command == "python":
+    if args[:2] == ["-m", "pip"]:
+        package = args[-1]
+        mode = settings["modes"].get(package, "ok")
+        if mode == "fail":
+            print("ERROR: No matching distribution found for " + package)
+            sys.exit(1)
+        folder = Path(args[args.index("--target") + 1]) / package
+        folder.mkdir()
+        broken = "raise ImportError('broken')\n" if mode == "broken" else ""
+        (folder / "__init__.py").write_text('"""A stand-in."""\n' + broken + "OWNER = 'flowgate'\n")
+        sys.exit(0)
+    if args[:2] == ["-m", "playwright"]:
+        mode = settings["modes"].get("chromium", "ok")
+        if args[2] == "install-deps":
+            if mode != "never starts":
+                (world / "libraries").touch()
+            sys.exit(0)
+        if mode == "fail":
+            sys.exit(1)
+        browsers = Path(os.environ["PYTHONPATH"]) / "playwright" / "driver" / "package" / ".local-browsers"
+        exe = browsers / "chromium-1" / "chrome-linux64" / "chrome"
+        exe.parent.mkdir(parents=True)
+        libraries = shlex.quote(str(world / "libraries"))
+        exe.write_text("#!/bin/sh\n[ -e " + libraries + " ] || { echo 'libnss3.so: cannot open shared object file'; "
+                       "exit 127; }\necho 'Google Chrome for Testing 161.0.1.2'\n")
+        exe.chmod(0o755)
+        sys.exit(0)
+    os.execv(sys.executable, [sys.executable, *args])
 
 package = args[-1].rsplit("@", 1)[0]
 name = {"@anthropic-ai/claude-code": "claude", "@openai/codex": "codex"}[package]
@@ -134,6 +172,7 @@ class DownloadServer:
         if self.hold_answer:
             self.gate.wait(20)
         data = self.files.get(request.path.lstrip("/"))
+        small = request.path.endswith(".json")  # the release list is never held or cut
         if data is None:
             request.send_error(404)
             return
@@ -146,7 +185,7 @@ class DownloadServer:
         body = data[start:]
         stop = self.hold_at if self.hold_at is not None else self.cut_at
         try:
-            if stop is None:
+            if stop is None or small:
                 request.wfile.write(body)
                 return
             request.wfile.write(body[:stop])
@@ -177,8 +216,12 @@ class ToolsWorld:
         self._program = folder / "program.py"
         self._program.write_text(FAKE_PROGRAM, encoding="utf-8")
         self._script(folder / "packaged-git", "echo git version 2.40.1")
+        self._script(folder / "packaged-soffice", "echo 'LibreOffice 24.2.7.2 420(Build:2)'")
+        self.python = self._script(folder / "python", self._call("python"))
+        self.browser_libraries(True)
         self._save_settings()
         self.offer_node(NEW_NODE)
+        self.offer_gemini("1.6.3")
 
     @property
     def tools_dir(self) -> Path:
@@ -207,8 +250,37 @@ class ToolsWorld:
         """``/etc/os-release`` text and whether packages can be installed without a password."""
         (self.folder / "os-release").write_text(distribution, encoding="utf-8")
         self._monkeypatch.setattr(self.engine, "_is_root", lambda: administrator)
-        for name in ("apt-get", "dnf"):
-            self._script(self.bin / name, self._call("apt-get"))
+        for name in PACKAGE_MANAGERS:
+            self._script(self.bin / name, self._call(name))
+
+    def allow_sudo(self) -> None:
+        """The user of the server may use ``sudo`` without a password. Every call is noted in ``sudo.log``."""
+        log = shlex.quote(str(self.folder / "sudo.log"))
+        self._script(self.bin / "sudo", f'[ "$1" = "-n" ] || exit 1\nshift\necho "$*" >> {log}\n'
+                                        'PATH="$PATH:/usr/bin:/bin"\nexport PATH\nexec "$@"')
+
+    def sudo_calls(self) -> list[str]:
+        path = self.folder / "sudo.log"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def musl(self) -> None:
+        """The C library of Alpine Linux."""
+        (self.folder / "lib").mkdir(exist_ok=True)
+        (self.folder / "lib" / "libc.musl-x86_64.so.1").touch()
+
+    def computer(self, system: str, machine: str) -> None:
+        """What Python's ``platform`` says about the computer. Commands stay shell scripts."""
+        self._monkeypatch.setattr(self.engine.tools_extra, "platform",
+                                  SimpleNamespace(system=lambda: system, machine=lambda: machine))
+
+    def office_folder(self) -> Path:
+        """LibreOffice lies in the folder of its own installer, not in PATH."""
+        return self._script(self.folder / "office" / "soffice", "echo 'LibreOffice 25.8.1.1 54'")
+
+    def browser_libraries(self, there: bool) -> None:
+        """The system packages Chromium needs are installed or not."""
+        path = self.folder / "libraries"
+        path.touch() if there else path.unlink(missing_ok=True)
 
     def lock_folders(self, locked: bool = True) -> None:
         """Finished tool folders are in use, as on Windows: they cannot be renamed."""
@@ -277,6 +349,10 @@ class ToolsWorld:
     def network_timeout(self, seconds: float) -> None:
         self._monkeypatch.setattr(self.engine, "NETWORK_TIMEOUT", seconds)
 
+    def python_path(self) -> "str | None":
+        """The folder the server keeps for the ``PYTHONPATH`` of AI runs."""
+        return os.environ.get(self.engine.tools_extra.PYTHON_PATH_VARIABLE)
+
     def limit_archives(self, size: int) -> None:
         self._monkeypatch.setattr(self.engine, "ARCHIVE_LIMIT", size)
 
@@ -284,7 +360,7 @@ class ToolsWorld:
     def offer(self, tool: str, version: str, filename: str, data: bytes, root: str = "") -> bytes:
         """The catalog pins ``data`` as the archive of ``tool`` for this computer."""
         self.server.files[filename] = data
-        self.catalog[tool] = {"version": version, "builds": {self.engine._platform_key(): {
+        self.catalog[tool] = {"version": version, "builds": {self.engine.tools_extra.platform_key(): {
             "filename": filename, "url": self.server.url(filename), "size_bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(), "root": root}}}
         (self.folder / "catalog.json").write_text(json.dumps(self.catalog), encoding="utf-8")
@@ -304,7 +380,24 @@ class ToolsWorld:
         script = f"#!/bin/sh\necho '{answer}'\n".encode()
         return self.offer("git", "2.56.1.2", "MinGit.zip", zip_bytes([("cmd/git", script), ("etc/gitconfig", b"")]))
 
-    # -- npm and the package manager ---------------------------------------------------------------
+    def offer_gemini(self, version: str, data: "bytes | None" = None, **release) -> bytes:
+        """Google's release list names ``data`` for this computer; ``release`` replaces fields of the entry."""
+        target = self.engine.tools_extra.release_platform()
+        windows = target.startswith("windows_")
+        calls = shlex.quote(str(self.folder / "agy.log"))
+        program = f"#!/bin/sh\necho \"$*\" >> {calls}\necho {version}\n".encode()
+        if data is None:
+            data = program if windows else tar_bytes([("antigravity", program)])
+        name = f"public/{version}/cli_{target}" + (".exe" if windows else ".tar.gz")
+        self.server.files[name] = data
+        entry = {"version": version, "url": self.server.url(name), "sha512": hashlib.sha512(data).hexdigest(), **release}
+        self.server.files[f"manifests/{target}.json"] = json.dumps(entry).encode()
+        return data
+
+    def gemini_calls(self) -> list[str]:
+        return (self.folder / "agy.log").read_text().splitlines()
+
+    # -- npm, pip and the package manager ----------------------------------------------------------
     def _save_settings(self) -> None:
         (self.folder / "npm.json").write_text(json.dumps(self._settings), encoding="utf-8")
 
@@ -312,6 +405,11 @@ class ToolsWorld:
         """``ok``, ``fail`` (npm ends with an error), ``broken`` (the tool does not start) or ``hang``."""
         self._settings["modes"][tool] = mode
         self._save_settings()
+
+    def python_mode(self, part: str, mode: str) -> None:
+        """``openpyxl`` and ``playwright``: ``ok``, ``fail`` (pip ends with an error) or ``broken`` (it cannot be
+        imported). ``chromium``: ``ok``, ``fail`` (no download) or ``never starts`` (packages do not help)."""
+        self.npm_mode(part, mode)
 
     def npm_version(self, tool: str, answer: str) -> None:
         self._settings["versions"][tool] = answer
@@ -351,8 +449,8 @@ class ToolsWorld:
         job = self.finish(self.engine.start_install(self.data_dir, tools, **options))
         return {item["tool"]: item for item in job["items"]}
 
-    def view(self, tool: str) -> dict:
-        return next(row for row in self.engine.snapshot(self.data_dir)["tools"] if row["tool"] == tool)
+    def view(self, tool: str, recheck: bool = False) -> dict:
+        return next(row for row in self.engine.snapshot(self.data_dir, recheck)["tools"] if row["tool"] == tool)
 
     def installed_json(self) -> dict:
         return json.loads((self.tools_dir / "installed.json").read_text(encoding="utf-8"))
@@ -372,14 +470,23 @@ def installer(tmp_path, monkeypatch):
     import tools_install
 
     monkeypatch.setattr(tools_install, "CATALOG_FILE", tmp_path / "world" / "catalog.json")
-    monkeypatch.setattr(tools_install, "OS_RELEASE_FILE", tmp_path / "world" / "os-release")
+    extra = tools_install.tools_extra
+    monkeypatch.setattr(extra, "OS_RELEASE_FILE", tmp_path / "world" / "os-release")
+    monkeypatch.setattr(extra, "MUSL_FOLDER", tmp_path / "world" / "lib")
+    monkeypatch.setattr(extra, "OFFICE_FOLDERS", (tmp_path / "world" / "office",))
+    monkeypatch.setattr(tools_install, "_is_root", lambda: False)
     monkeypatch.setattr(tools_install, "_current", None)
     monkeypatch.setattr(tools_install, "_versions", {})
     monkeypatch.setattr(tools_install, "_sudo", None)
     monkeypatch.setattr(tools_install, "_added_folders", frozenset())
     monkeypatch.setenv("PATH", str(tmp_path / "world" / "bin"))
     monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv(extra.PYTHON_PATH_VARIABLE, "")      # noted, so that the end of the test takes it out again
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
     world = ToolsWorld(tools_install, tmp_path / "world", monkeypatch)
+    monkeypatch.setattr(tools_install, "PYTHON", str(world.python))
+    monkeypatch.setattr(extra, "GEMINI_RELEASES", world.server.url("manifests/"))
+    monkeypatch.setattr(extra, "GEMINI_DOWNLOADS", world.server.url("public/"))
     try:
         yield world
     finally:

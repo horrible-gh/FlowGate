@@ -1,12 +1,16 @@
-"""Installs Git, Node.js, Claude and Codex into ``<data folder>/tools``.
+"""Installs the tools that FlowGate and its AI runs use into ``<data folder>/tools``.
 
 Shared by the install app and the main server. The install app can import neither ``config``,
 ``routers.main`` nor ``flowgate``, so this module uses the standard library only. Every process
-an install needs (npm, the package manager, the version checks) is started here.
+an install needs (npm, pip, the package manager, the version checks) is started here. ``tools_extra``
+knows the computer, says what a person can do where an install is impossible, and finds the Gemini release.
 
 Files below ``<data folder>/tools``:
 
-* ``git``, ``node``, ``claude``, ``codex``: one folder per installed tool, replaced as a whole;
+* ``git``, ``node``, ``claude``, ``codex``, ``gemini``, ``excel``, ``browser``: one folder per installed
+  tool, replaced as a whole. The last two hold Python packages in ``lib``. LibreOffice, and Git on Linux,
+  come from the package manager and have no folder;
+* ``python``: the file that shows these packages to the Python of an AI run;
 * ``installed.json``: ``{"tools": {<tool>: {version, path, managed, error, skipped}}}``; fields
   written by others are kept;
 * ``install.json``: the last install job, so a restarted server can report an interrupted one;
@@ -26,12 +30,12 @@ import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
-import platform
 import re
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -41,15 +45,22 @@ import urllib.request
 import uuid
 import zipfile
 
+import tools_extra
+
 BASE_DIR = Path(__file__).resolve().parent
 CATALOG_FILE = BASE_DIR / "tools_catalog.json"
-OS_RELEASE_FILE = Path("/etc/os-release")
+PYTHON = sys.executable
 
-TOOLS = ("git", "node", "claude", "codex", "gemini")
-INSTALLABLE = ("git", "node", "claude", "codex")        # also the order of installation
-COMMANDS = {"git": "git", "node": "node", "claude": "claude", "codex": "codex", "gemini": "agy"}
+TOOLS = ("git", "node", "claude", "codex", "gemini", "excel", "libreoffice", "browser")     # order of installation
+COMMANDS = {"git": "git", "node": "node", "claude": "claude", "codex": "codex", "gemini": "agy",
+            "libreoffice": "soffice"}
+PATH_TOOLS = ("node", "claude", "codex", "gemini", "git")       # tools whose folder joins PATH, in this order
 NPM_PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
+PIP_PACKAGES = {"excel": "openpyxl", "browser": "playwright"}
 NODE_MINIMUM = {"claude": 18, "codex": 16}              # major version each package asks for
+# In the folder of a browser that was downloaded but cannot start yet, and the error of that state.
+PACKAGES_MISSING = ".system-packages-required"
+PACKAGES_REQUIRED = "system_packages_required"
 
 LOG_LINES = 40
 CHUNK = 256 * 1024
@@ -57,7 +68,7 @@ ARCHIVE_LIMIT = 1024 ** 3                               # unpacked bytes
 ARCHIVE_ENTRIES = 50_000
 NETWORK_TIMEOUT = 30
 CHECK_TIMEOUT = 60
-NPM_TIMEOUT = 1800
+NPM_TIMEOUT = 1800                                      # also for pip and the download of Chromium
 FAILED_CHECK_TTL = 30                                   # seconds a failed version check is remembered
 SUDO_CHECK_TTL = 300
 
@@ -132,22 +143,39 @@ def _bin_dir(folder: Path, tool: str) -> Path:
         return folder / "cmd"
     if tool == "node":
         return folder if os.name == "nt" else folder / "bin"
+    if tool == "gemini":
+        return folder
+    if tool in PIP_PACKAGES:
+        return folder / "lib"
     return folder / "node_modules" / ".bin"
 
 
 def _exe(folder: Path, tool: str) -> Path:
+    """The file that makes a folder an installed tool: its command, or the package Python imports."""
+    if tool in PIP_PACKAGES:
+        return _bin_dir(folder, tool) / PIP_PACKAGES[tool] / "__init__.py"
     name = COMMANDS[tool]
     if os.name == "nt":
         name += ".cmd" if tool in NPM_PACKAGES else ".exe"
     return _bin_dir(folder, tool) / name
 
 
+def _place_of(root: Path, tool: str) -> str:
+    """The installed tool as a person looks for it."""
+    return str(_bin_dir(root / tool, tool) if tool in PIP_PACKAGES else _exe(root / tool, tool))
+
+
 def _managed_exe(root: Path, tool: str) -> "Path | None":
-    """The executable FlowGate installed. A folder gets its final name only after its check passed."""
-    if tool not in INSTALLABLE:
+    """The executable FlowGate installed. A folder gets its final name only after its check passed; a
+    browser also when only packages of the system are missing (``_packages_missing``)."""
+    if tool == "libreoffice":
         return None
     exe = _exe(root / tool, tool)
     return exe if exe.is_file() else None
+
+
+def _packages_missing(root: Path, tool: str) -> bool:
+    return tool == "browser" and (root / tool / PACKAGES_MISSING).is_file()
 
 
 def _read_json(path: Path) -> dict:
@@ -196,14 +224,11 @@ def _catalog(tool: str) -> dict:
     return entry if isinstance(entry, dict) else {}
 
 
-def _platform_key() -> str:
-    machine = platform.machine().lower()
-    return platform.system().lower() + "-" + {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(machine, machine)
-
-
 def _build(tool: str) -> "dict | None":
-    """The pinned archive of a tool for this computer."""
-    return (_catalog(tool).get("builds") or {}).get(_platform_key())
+    """The pinned archive of a tool for this computer. The archives are built for glibc."""
+    if tools_extra.is_musl():
+        return None
+    return (_catalog(tool).get("builds") or {}).get(tools_extra.platform_key())
 
 
 # ── versions ─────────────────────────────────────────────────────────────────
@@ -264,7 +289,7 @@ def _path_key(folder) -> str:
 
 def _own_folders(root: Path) -> set[str]:
     """The tool folders of this data folder, and those of another one chosen earlier in the wizard."""
-    return _added_folders | {_path_key(_bin_dir(root / tool, tool)) for tool in INSTALLABLE}
+    return _added_folders | {_path_key(_bin_dir(root / tool, tool)) for tool in PATH_TOOLS}
 
 
 def _foreign_path(root: Path) -> str:
@@ -279,14 +304,17 @@ def _system_exe(root: Path, command: str) -> "str | None":
 
 
 def _system_tool(root: Path, tool: str) -> "tuple[str, str] | None":
-    """``(version, path)`` of a working tool that FlowGate did not install."""
-    exe = _system_exe(root, COMMANDS[tool])
+    """``(version, path)`` of a working tool that FlowGate did not install. LibreOffice counts as soon as it
+    is there, with None for a version it does not tell."""
+    exe = _system_exe(root, COMMANDS[tool]) if tool in COMMANDS else None
+    if exe is None and tool == "libreoffice":
+        exe = tools_extra.office()
     if exe is None:
         return None
     # Node decides the order of PATH, so its own check cannot use the ordered PATH.
     env = _child_env() if tool == "node" else _child_env(_path_with_tools(root))
     version = _probe_version(exe, env)
-    return (version, exe) if version else None
+    return (version, exe) if version or tool == "libreoffice" else None
 
 
 def _managed_node_first(root: Path) -> bool:
@@ -311,7 +339,7 @@ def _path_with_tools(root: Path) -> str:
 
 
 def _tool_dirs(root: Path) -> list[str]:
-    return [str(_bin_dir(root / tool, tool)) for tool in ("node", "claude", "codex", "git") if _managed_exe(root, tool)]
+    return [str(_bin_dir(root / tool, tool)) for tool in PATH_TOOLS if _managed_exe(root, tool)]
 
 
 def path_dirs(data_dir) -> list[str]:
@@ -321,12 +349,19 @@ def path_dirs(data_dir) -> list[str]:
 
 def apply_process_path(data_dir) -> None:
     """Put the installed tools into this process's PATH: at the end, so tools of the computer win,
-    except a Node installed because the computer's Node is too old. Repeating changes nothing."""
+    except a Node installed because the computer's Node is too old. Repeating changes nothing.
+
+    The folder for ``PYTHONPATH`` goes into a variable of its own, which only AI runs receive."""
     global _added_folders
     path = _path_with_tools(_root(data_dir))
     _added_folders |= {_path_key(folder) for folder in path_dirs(data_dir)}
     if path != os.environ.get("PATH", ""):
         os.environ["PATH"] = path
+    packages = tools_extra.site_folder(_root(data_dir))
+    if packages:
+        os.environ[tools_extra.PYTHON_PATH_VARIABLE] = packages
+    else:
+        os.environ.pop(tools_extra.PYTHON_PATH_VARIABLE, None)
 
 
 def _npm_script(folder: Path) -> Path:
@@ -346,8 +381,11 @@ def _system_npm(root: Path, node: str) -> "list[str] | None":
 
 
 def _managed_version(root: Path, tool: str, exe: Path) -> "str | None":
+    if tool in PIP_PACKAGES:
+        return None
     entry = _record(_read_json(root / "installed.json"), tool)
-    if entry.get("path") == str(exe) and isinstance(entry.get("version"), str):
+    # Gemini updates itself, so only the program knows its version.
+    if tool != "gemini" and entry.get("path") == str(exe) and isinstance(entry.get("version"), str):
         return entry["version"]
     return _probe_version(exe, _child_env(_path_with_tools(root)))
 
@@ -365,22 +403,7 @@ def _node_runtime(root: Path, minimum: int) -> "tuple[str, list[str]] | None":
     return None
 
 
-# ── Git from the package manager ─────────────────────────────────────────────
-
-def _linux_family() -> "str | None":
-    """``debian`` or ``redhat``, from ID and ID_LIKE of os-release."""
-    values = {}
-    try:
-        for line in OS_RELEASE_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
-            key, _, value = line.partition("=")
-            values[key.strip()] = value.strip().strip("\"'").lower()
-    except OSError:
-        return None
-    names = {values.get("ID", ""), *values.get("ID_LIKE", "").split()}
-    if names & {"debian", "ubuntu"}:
-        return "debian"
-    return "redhat" if names & {"rhel", "fedora", "centos"} else None
-
+# ── tools from the package manager ───────────────────────────────────────────
 
 def _is_root() -> bool:
     return hasattr(os, "geteuid") and os.geteuid() == 0
@@ -395,38 +418,40 @@ def _sudo_works() -> bool:
     return _sudo[0]
 
 
-def _package_commands() -> "list[list[str]] | None":
-    """The commands that install Git without asking for a password, or None."""
-    family = _linux_family()
-    manager = shutil.which({"debian": "apt-get", "redhat": "dnf"}.get(family, "")) if family else None
-    if manager is None:
-        return None
+def _administrator() -> "list[str] | None":
+    """What to put before a command that needs an administrator; None if that would ask for a password."""
     if _is_root():
-        prefix = []
-    elif _sudo_works():
-        prefix = [shutil.which("sudo"), "-n"]
-    else:
+        return []
+    return [shutil.which("sudo"), "-n"] if _sudo_works() else None
+
+
+def _package_commands(tool: str) -> "list[list[str]] | None":
+    """The commands that install a tool of ``SYSTEM_PACKAGES`` without asking for a password, or None."""
+    family = tools_extra.linux_family()
+    manager = shutil.which(tools_extra.PACKAGE_MANAGERS[family]) if family else None
+    prefix = _administrator() if manager else None
+    if prefix is None:
         return None
-    commands = [[*prefix, manager, "install", "-y", "git"]]
-    return [[*prefix, manager, "update"], *commands] if family == "debian" else commands
-
-
-def _manual_git_command() -> "str | None":
-    return {"debian": "sudo apt-get update && sudo apt-get install -y git",
-            "redhat": "sudo dnf install -y git"}.get(_linux_family())
+    return [[*prefix, manager, *step] for step in tools_extra.package_steps(family, tools_extra.SYSTEM_PACKAGES[tool])]
 
 
 # ── what the screens read ────────────────────────────────────────────────────
 
 def _can_install(root: Path, tool: str, managed: bool, system) -> bool:
-    if tool == "git":
-        return managed or system is None and (_build("git") is not None or _package_commands() is not None)
+    if tool in tools_extra.SYSTEM_PACKAGES:
+        return managed or system is None and (_build(tool) is not None or _package_commands(tool) is not None)
     if tool == "node":
         if _build("node") is None:
             return False
         return managed or system is None or _node_runtime(root, max(NODE_MINIMUM.values())) is None
     if system is not None and not managed:
         return False
+    if tool == "excel":
+        return True
+    if tool == "browser" and _packages_missing(root, tool):
+        return tools_extra.linux_family() == "debian" and _administrator() is not None
+    if tool in ("gemini", "browser"):
+        return tools_extra.release_platform() is not None
     return _build("node") is not None or _node_runtime(root, NODE_MINIMUM[tool]) is not None
 
 
@@ -434,20 +459,16 @@ def _tool_view(root: Path, data: dict, tool: str) -> dict:
     entry = _record(data, tool)
     view = {"tool": tool, "state": "missing", "version": None, "path": None, "managed": False,
             "can_install": False, "can_remove": False, "update_version": None,
-            "skipped": entry.get("skipped") is True, "error": None, "manual_command": None}
-    if tool == "gemini":
-        exe = _system_exe(root, COMMANDS[tool])
-        view["state"] = "system" if exe else "manual"
-        if exe:
-            view.update(path=exe, version=_probe_version(exe, _child_env(_path_with_tools(root))))
-        return view
+            "skipped": entry.get("skipped") is True, "error": None, "guide": None}
     error = entry["error"] if isinstance(entry.get("error"), str) else None
     managed = _managed_exe(root, tool)
     system = None if managed else _system_tool(root, tool)
     view["can_install"] = _can_install(root, tool, managed is not None, system)
     if managed:
         version = _managed_version(root, tool, managed)
-        view.update(state="installed", version=version, path=str(managed), managed=True, error=error)
+        view.update(state="installed", version=version, path=_place_of(root, tool), managed=True, error=error)
+        if _packages_missing(root, tool):
+            view.update(state="failed", error=PACKAGES_REQUIRED)
         view["can_remove"] = tool != "node" or not _managed_ai_tools(root)
         newest = _catalog(tool).get("version") if tool not in NPM_PACKAGES and _build(tool) else None
         if newest and _version_key(newest) > _version_key(version):
@@ -457,15 +478,36 @@ def _tool_view(root: Path, data: dict, tool: str) -> dict:
         view.update(state="system", version=system[0], path=system[1], error=error if view["can_install"] else None)
     elif error:
         view.update(state="failed", error=error)
-    if tool == "git" and not managed and not system and not view["can_install"]:
-        view["manual_command"] = _manual_git_command()
+    if view["state"] in ("missing", "failed") and not view["can_install"]:
+        view["guide"] = tools_extra.guide(tool, PYTHON, _bin_dir(root / "browser", "browser"))
     return view
 
 
-def snapshot(data_dir) -> dict:
-    """The whole state for a screen. Reads only; creates no folder."""
+def _look_again(root: Path) -> None:
+    """Forget the version and sudo checks, and accept a browser whose system packages are there by now."""
+    global _sudo
+    with _lock:
+        _versions.clear()
+        _sudo = None
+    if is_busy() or not _packages_missing(root, "browser") or not _browser_starts(root / "browser" / "lib"):
+        return
+    with _lock:
+        if is_busy():
+            return                      # an install that began meanwhile decides
+        try:
+            _update_record(root, "browser", error=None)
+            (root / "browser" / PACKAGES_MISSING).unlink(missing_ok=True)
+        except OSError:
+            pass                        # still reported as failed; the next look tries again
+
+
+def snapshot(data_dir, recheck: bool = False) -> dict:
+    """The whole state for a screen. Creates no folder. ``recheck`` looks at the computer again instead of
+    using what earlier checks found."""
     root = _root(data_dir)
     install = _last_job(root)
+    if recheck:
+        _look_again(root)
     data = _read_json(root / "installed.json")
     return {"data_dir": str(root.parent), "tools_dir": str(root), "in_container": os.path.exists("/.dockerenv"),
             "install": install, "tools": [_tool_view(root, data, tool) for tool in TOOLS]}
@@ -544,6 +586,8 @@ def _needs_install(root: Path, tool: str, reinstall: bool) -> bool:
     """False for a tool of the computer and for an installed one that is current."""
     managed = _managed_exe(root, tool)
     if managed:
+        if _packages_missing(root, tool):
+            return True
         newest = _catalog(tool).get("version") if tool not in NPM_PACKAGES else None
         return reinstall or bool(newest and _version_key(newest) > _version_key(_managed_version(root, tool, managed)))
     if tool == "node":
@@ -557,7 +601,7 @@ def start_install(data_dir, tools, skipped=(), reinstall: bool = False) -> dict:
     global _current
     root = _root(data_dir)
     tools, skipped = tuple(tools), tuple(skipped)
-    if any(tool not in INSTALLABLE for tool in tools) or any(tool not in TOOLS for tool in skipped):
+    if any(tool not in TOOLS for tool in (*tools, *skipped)):
         raise ToolsError("unknown_tool", 422)
     with _lock:
         if is_busy():
@@ -574,7 +618,7 @@ def start_install(data_dir, tools, skipped=(), reinstall: bool = False) -> dict:
     with _lock:
         if is_busy():
             raise ToolsError("install_busy", 409)
-        job = _Job(root, [tool for tool in INSTALLABLE if tool in tools or tool in wanted])
+        job = _Job(root, [tool for tool in TOOLS if tool in tools or tool in wanted])
         for item in job.items:
             if item["tool"] not in wanted:
                 item.update(stage="done", state="done")
@@ -667,21 +711,28 @@ def _work(job: _Job) -> None:
 
 def _install(job: _Job, item: dict) -> None:
     tool = item["tool"]
-    build = _build(tool) if tool not in NPM_PACKAGES else None
-    if tool in NPM_PACKAGES or build:
-        version, folder, used = _prepare_archive(job, item, build) if build else _prepare_npm(job, item)
+    build = _build(tool)
+    if not build and tool in tools_extra.SYSTEM_PACKAGES:
+        version, path = _install_package(job, item)
+        _update_record(job.root, tool, version=version, path=path, managed=False, error=None, skipped=False)
+    else:
+        if build:
+            version, folder, used = _prepare_archive(job, item, build)
+        elif tool in NPM_PACKAGES:
+            version, folder, used = _prepare_npm(job, item)
+        elif tool == "gemini":
+            version, folder, used = _prepare_gemini(job, item)
+        elif tool in PIP_PACKAGES:
+            version, folder, used = _prepare_pip(job, item)
+        else:
+            raise ToolsError("unsupported_platform")
         job.enter_final_step()
-        _exchange(job.root, tool, folder, version=version, path=str(_exe(job.root / tool, tool)), managed=True,
+        _exchange(job.root, tool, folder, version=version, path=_place_of(job.root, tool), managed=True,
                   error=None, skipped=False)
         _discard(used)
-    elif tool == "git":
-        version = _install_git_package(job, item)
-        _versions.clear()
-        _update_record(job.root, tool, version=version, path=_system_exe(job.root, tool), managed=False,
-                       error=None, skipped=False)
-    else:
-        raise ToolsError("unsupported_platform")
     apply_process_path(job.root.parent)
+    if _packages_missing(job.root, tool):
+        raise ToolsError(PACKAGES_REQUIRED)
 
 
 def _prepare_archive(job: _Job, item: dict, build: dict) -> tuple[str, Path, Path]:
@@ -715,8 +766,104 @@ def _prepare_npm(job: _Job, item: dict) -> tuple[str, Path, Path]:
     return _test(job, item, staged, path), staged, cache
 
 
-def _install_git_package(job: _Job, item: dict) -> str:
-    commands = _package_commands()
+def _prepare_gemini(job: _Job, item: dict) -> tuple[str, Path, Path]:
+    """The newest release under the name FlowGate calls. Google's own script would also run
+    ``agy install``, which changes the shell settings of the user; that is left out."""
+    if tools_extra.release_platform() is None:
+        raise ToolsError("unsupported_platform")
+    _set(job, item, stage="download")
+    try:
+        build = tools_extra.gemini_build(NETWORK_TIMEOUT)
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        _log(item, f"{type(exc).__name__}: {exc}")
+        raise ToolsError("download_failed") from None
+    for left in (job.root / ".downloads").glob("agy-*"):
+        if not left.name.startswith(build["filename"]):
+            _discard(left)              # the rest of an earlier release
+    archive = _fetch(job, item, build)
+    _set(job, item, stage="extract")
+    staged = job.root / ".staging" / item["tool"]
+    exe = _exe(staged, item["tool"])
+    if archive.suffix == ".exe":
+        staged.mkdir(parents=True)
+        shutil.copyfile(archive, exe)
+    else:
+        _extract(archive, staged, job.check_cancel)
+        packed = staged / tools_extra.GEMINI_PACKED_NAME
+        if packed.is_symlink() or not packed.is_file():
+            raise _bad_archive()
+        os.replace(packed, exe)
+    exe.chmod(0o755)
+    return _test(job, item, staged, os.environ.get("PATH", "")), staged, archive
+
+
+def _package_env(lib: Path) -> dict[str, str]:
+    return {**_child_env(), "PYTHONPATH": str(lib)}
+
+
+def _prepare_pip(job: _Job, item: dict) -> tuple[None, Path, Path]:
+    """The Python packages of a tool in ``lib``, installed and tried with the Python of the server."""
+    tool = item["tool"]
+    if tool == "browser" and tools_extra.release_platform() is None:
+        raise ToolsError("unsupported_platform")
+    _set(job, item, stage="install")
+    staged = job.root / ".staging" / tool
+    lib = _bin_dir(staged, tool)
+    lib.mkdir(parents=True)
+    code, _ = _run(job, item, [PYTHON, "-m", "pip", "install", "--only-binary", ":all:", "--no-cache-dir",
+                               "--disable-pip-version-check", "--no-input", "--target", str(lib), PIP_PACKAGES[tool]],
+                   cwd=staged, env={**_child_env(), "PIP_USER": "0"}, timeout=NPM_TIMEOUT)
+    if code != 0 or not _exe(staged, tool).is_file():
+        raise ToolsError("pip_failed")
+    if tool == "browser":
+        _prepare_browser(job, item, staged, lib)
+    else:
+        _set(job, item, stage="test")
+        code, _ = _run(job, item, [PYTHON, "-c", "import openpyxl"], cwd=staged, env=_package_env(lib),
+                       timeout=CHECK_TIMEOUT)
+        if code != 0:
+            raise ToolsError("test_failed")
+    return None, staged, staged
+
+
+def _prepare_browser(job: _Job, item: dict, staged: Path, lib: Path) -> None:
+    """Download Chromium into ``lib`` and start it. Where only an administrator can add the system packages
+    it needs, the folder is marked and kept, so nothing is downloaded again once they are there."""
+    package = _exe(staged, "browser")
+    package.write_text(tools_extra.OWN_BROWSER + package.read_text(encoding="utf-8"), encoding="utf-8")
+    env = {**_package_env(lib), "PLAYWRIGHT_BROWSERS_PATH": "0"}
+    code, _ = _run(job, item, [PYTHON, "-m", "playwright", "install", "chromium"], cwd=staged, env=env,
+                   timeout=NPM_TIMEOUT)
+    check = tools_extra.browser_check(PYTHON, lib)
+    if code != 0 or check is None:
+        raise ToolsError("download_failed")
+    administrator = _administrator() if tools_extra.linux_family() == "debian" else None
+    if administrator is not None:
+        job.enter_final_step()          # the package manager runs
+        settings = {"DEBIAN_FRONTEND": "noninteractive", "PYTHONDONTWRITEBYTECODE": "1"}
+        # sudo drops the environment, so there the variables are part of the command.
+        words = ["env", f"PYTHONPATH={lib}", *(f"{key}={value}" for key, value in settings.items())]
+        _run(job, item, [*administrator, *(words if administrator else []), PYTHON, "-m", "playwright",
+                         "install-deps", "chromium"], cwd=staged, env={**env, **settings}, timeout=None)
+    _set(job, item, stage="test")
+    code, output = _run(job, item, check, cwd=staged, env=_package_env(lib), timeout=CHECK_TIMEOUT)
+    if code == 0 and _parse_version(output):
+        return
+    works = _managed_exe(job.root, "browser") and not _packages_missing(job.root, "browser")
+    if works or administrator is not None or not tools_extra.is_linux():
+        raise ToolsError("test_failed")
+    (staged / PACKAGES_MISSING).touch()
+
+
+def _browser_starts(lib: Path) -> bool:
+    check = tools_extra.browser_check(PYTHON, lib)
+    code, output = _quick_run(check, _package_env(lib)) if check else (None, "")
+    return code == 0 and _parse_version(output) is not None
+
+
+def _install_package(job: _Job, item: dict) -> tuple[str, str]:
+    """``(version, path)`` of a tool that the package manager has installed."""
+    commands = _package_commands(item["tool"])
     if commands is None:
         raise ToolsError("manual_required")
     job.enter_final_step()
@@ -727,10 +874,11 @@ def _install_git_package(job: _Job, item: dict) -> str:
     if code != 0:
         raise ToolsError("package_manager_failed")
     _set(job, item, stage="test")
-    system = _system_tool(job.root, "git")
-    if system is None:
+    _versions.clear()
+    system = _system_tool(job.root, item["tool"])
+    if system is None or system[0] is None:
         raise ToolsError("test_failed")
-    return system[0]
+    return system
 
 
 def _test(job: _Job, item: dict, folder: Path, path: str) -> str:
@@ -806,7 +954,7 @@ def _exchange(root: Path, tool: str, folder: "Path | None", **fields) -> None:
 
 def _undo_exchanges(root: Path) -> None:
     """Put back the folder and the record of every exchange that did not finish. Can be repeated."""
-    for tool in INSTALLABLE:
+    for tool in TOOLS:
         final, journal = root / tool, root / ".old" / f"{tool}.json"
         if not journal.exists():
             continue
@@ -949,8 +1097,18 @@ def _end_with_server() -> None:
 
 def _fetch(job: _Job, item: dict, build: dict) -> Path:
     """The verified archive. An interrupted download stays as ``.part`` and is continued; a file
-    with the wrong SHA-256 is deleted."""
-    size, folder = build["size_bytes"], job.root / ".downloads"
+    with the wrong checksum is deleted. Without ``size_bytes`` the answer of the server tells the size."""
+    algorithm = "sha512" if "sha512" in build else "sha256"
+
+    def digest() -> str:
+        found = hashlib.new(algorithm)
+        with partial.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(CHUNK), b""):
+                job.check_cancel()
+                found.update(chunk)
+        return found.hexdigest()
+
+    size, folder = build.get("size_bytes"), job.root / ".downloads"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / build["filename"]
     partial = target.with_name(target.name + ".part")
@@ -958,29 +1116,27 @@ def _fetch(job: _Job, item: dict, build: dict) -> Path:
     if target.exists():
         os.replace(target, partial)     # verified below like a fresh download
     offset = partial.stat().st_size if partial.exists() else 0
-    if offset > size:
+    if size is None and offset and digest() == build[algorithm]:
+        size = offset                   # nothing is left to ask for, and asking would be refused
+    if size is not None and offset > size:
         partial.unlink()
         offset = 0
-    if offset < size:
-        offset = _download(job, item, build["url"], partial, offset, size)
+    if size is None or offset < size:
+        offset, size = _download(job, item, build["url"], partial, offset, size)
         if offset < size:
             _log(item, f"connection closed after {offset} of {size} bytes")
             raise ToolsError("download_failed")
-    _set(job, item, stage="verify", received=size)
-    digest = hashlib.sha256()
-    with partial.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(CHUNK), b""):
-            job.check_cancel()
-            digest.update(chunk)
-    if digest.hexdigest() != build["sha256"]:
+    _set(job, item, stage="verify", received=size, total=size)
+    if digest() != build[algorithm]:
         partial.unlink()
         raise ToolsError("checksum_mismatch")
     os.replace(partial, target)
     return target
 
 
-def _download(job: _Job, item: dict, url: str, partial: Path, offset: int, size: int) -> int:
-    """Append to ``partial`` from ``offset``; returns the number of bytes now there."""
+def _download(job: _Job, item: dict, url: str, partial: Path, offset: int,
+              size: "int | None") -> tuple[int, int]:
+    """Append to ``partial`` from ``offset``; returns the number of bytes now there and the whole size."""
     headers = {"User-Agent": "FlowGate-Tools/1", "Accept-Encoding": "identity"}
     if offset:
         headers["Range"] = f"bytes={offset}-"
@@ -1000,13 +1156,22 @@ def _download(job: _Job, item: dict, url: str, partial: Path, offset: int, size:
     with response:
         if response.status == 206:
             content_range = response.headers.get("Content-Range", "")
-            if not (content_range.startswith(f"bytes {offset}-") and content_range.endswith(f"/{size}")):
+            told = re.fullmatch(r"bytes (\d+)-\d+/(\d+)", content_range)
+            if not told or int(told[1]) != offset or size not in (None, int(told[2])):
                 partial.unlink(missing_ok=True)
                 raise failed(ValueError("unexpected Content-Range " + content_range))
+            whole = int(told[2])
         elif response.status == 200:
             offset = 0                  # the server ignored the range: start over, never append
+            length = response.headers.get("Content-Length", "")
+            whole = int(length) if length.isdecimal() else 0
         else:
             raise failed(ValueError(f"unexpected status {response.status}"))
+        if size is None:
+            if not 0 < whole <= ARCHIVE_LIMIT:
+                raise failed(ValueError(f"unexpected size {whole}"))
+            size = whole
+            _set(job, item, total=size)
         with partial.open("ab" if offset else "wb") as out:
             while True:
                 job.check_cancel()
@@ -1015,12 +1180,12 @@ def _download(job: _Job, item: dict, url: str, partial: Path, offset: int, size:
                 except (OSError, http.client.HTTPException) as exc:
                     raise failed(exc) from None
                 if not chunk:
-                    return offset
+                    return offset, size
                 offset += len(chunk)
                 if offset > size:
                     out.close()
                     partial.unlink()
-                    raise failed(ValueError("more bytes than the catalog lists"))
+                    raise failed(ValueError("more bytes than announced"))
                 out.write(chunk)
                 out.flush()
                 with _lock:
