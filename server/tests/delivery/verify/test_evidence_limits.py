@@ -1,10 +1,13 @@
 """Test evidence is counted apart from the Flow's attachments, under its own limit per scenario; a card AI
 deletes its scenario's unused files, and the same file sent again for the same case is reused."""
+import io
 import json
+
+from starlette.datastructures import UploadFile
 
 from flowgate.infra import db  # noqa: F401  (loaded first: some flowgate modules imported first form a circular import)
 from testkit.fakes.delivery_verify import evidence_with_room, report_lists  # noqa: F401 -- fixtures
-from testkit.seed import delivery_verify
+from testkit.seed import delivery_verify, images
 from testkit.seed import help as help_seed
 from testkit.seed import workspace_document_requests as requests_seed
 
@@ -138,6 +141,22 @@ def test_the_same_file_for_the_same_case_is_reused_as_this_run_file(client, flow
     assert again.json()["reused"] is True and again.json()["key"] == first["key"]
     [row] = flow_rows(flow)
     assert row["filename"] == "out.txt" and row["uploaded_at"] > "2000-01-01T00:00:00Z"
+
+
+def test_an_image_of_a_new_attempt_deletes_the_images_of_the_cases_earlier_attempt(flow, admin_user, spec_ts):
+    def add(name, data, attempt):
+        part = UploadFile(filename=name, file=io.BytesIO(data))
+        return flow_files.upload(flow["group_id"], part, admin_user, "keep_both", test_evidence={
+            "ts_doc_id": spec_ts["doc_id"], "case_id": "TC-001", "kind": "output", "attempt": attempt})["filename"]
+
+    from flowgate.workspace.document.attachments import flow as flow_files
+
+    limit_to(flow, 2)
+    kept = [add("out.txt", b"one\n", 1)]
+    add("page.png", images.flat("red"), 1)
+    kept.append(add("page.png", images.flat("green"), 2))
+
+    assert sorted(row["filename"] for row in flow_rows(flow)) == sorted(kept)
 
 
 def test_a_server_run_with_one_place_left_keeps_the_output_a_pass_needs(evidence_with_room):

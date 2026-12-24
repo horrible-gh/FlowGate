@@ -49,6 +49,7 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 | `seed.conversations.create_conversation(flow, owner, title=None)` | conversation (CH) create response |
 | `seed.tokens.issue_worker_token(document, user, ai_run_id=None)` | worker edit token (`raw_token`, `token_id`) |
 | `seed.providers.register_provider(name=None, kind="custom")` | enabled system CLI provider view row (`id`, `name`); runs reach `ai_executor` only |
+| `seed.images.flat(color)` / `colorful()` / `transparent()` / `animated()` | bytes of an uncompressed test image: a page of a few colors / every color step / see-through parts / a two-frame GIF (needs no `store`; import it from `testkit.seed`) |
 | `seed.workspace_document_requests.create_request(flow, data=..., filename=..., note=None, requested_by=None, node_key=None, target=None, run_id=None)` | stored attachment-request row staged for the Flow |
 | `seed.workspace_document_requests.drop_staged_file(row)` / `tamper_staged_file(row, data)` / `link_staged_dir(row, elsewhere)` | damage the staged copy of a pending request from outside the server |
 | `seed.workspace_document_requests.close_flow(flow, "archived"\|"deleted")` | archive or soft-delete the Flow row |

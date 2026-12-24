@@ -75,7 +75,7 @@ SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it pas
                 "no timeout_sec of its own (a case's own timeout_sec wins). Times are clamped to their range. "
                 "review_basis (type | last) and after_review_exhausted (continue: approve unreviewed and go on | stop) "
                 "are the review AI's two choices, strings, a work and a TS card's alike (default type / continue; a TS "
-                "card's after_review_exhausted default is stop). "
+                "card's after_review_exhausted default is stop, and with no card after it it stops either way). "
                 "null in a change takes the default back; a time or restart / verify_max_runs null writes the "
                 "user's own current default (my settings), else the system's, again (source default). A new card has the "
                 "user's own count defaults too. Their source: default = copied from a default, card = chosen here.")

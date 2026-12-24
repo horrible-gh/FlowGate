@@ -232,6 +232,9 @@ export interface SystemSettingRow {
 
 export type ScratchUnit = 'minute' | 'hour' | 'day'
 
+/** How a test evidence image is stored (system setting test_image_format). */
+export type TestImageFormat = 'png256_webp' | 'webp' | 'png256' | 'original'
+
 // ── System › System Agent ─────────────────────
 
 export type AgentLocation = 'local' | 'remote'

@@ -52,6 +52,23 @@ def refused_evidence_upload(monkeypatch):
 
 
 @pytest.fixture
+def failing_attachment_rows(monkeypatch):
+    """``with failing_attachment_rows():`` a new attachment's file is written but its row cannot be stored."""
+    from flowgate.workspace.document.attachments import flow
+
+    def refused(**values):
+        raise RuntimeError("database unavailable")
+
+    @contextmanager
+    def failing():
+        with monkeypatch.context() as patch:
+            patch.setattr(flow, "registry_insert", refused)
+            yield
+
+    return failing
+
+
+@pytest.fixture
 def scenario_unseen(monkeypatch):
     """``with scenario_unseen():`` a card's scenario reads as missing, as for a call that read before a concurrent
     call committed it."""

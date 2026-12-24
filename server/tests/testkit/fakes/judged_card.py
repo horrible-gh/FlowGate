@@ -66,7 +66,7 @@ class Card:
     @property
     def states(self):
         states = flow_graph.node_states(self.run["run_id"])
-        return states[self.run["node_key"]], states[self.run["next_key"]]
+        return states[self.run["node_key"]], states.get(self.run["next_key"])
 
     def records(self, cause):
         return exhaustion.records(self.run["run_id"], self.run["node_key"], self.run["attempt_id"], cause)
@@ -94,9 +94,9 @@ class Card:
         return assigned_base.rerequest_due(self.flow["group_id"], run, self.node_run, None) is not None
 
 
-def card_of(flow: dict, user: dict) -> Card:
-    """The test card of ``flow`` in its running run, no case registered yet."""
-    return Card(flow, judged_review.card_run(flow, user), user)
+def card_of(flow: dict, user: dict, after: int = 1) -> Card:
+    """The test card of ``flow`` in its running run with ``after`` work cards behind it, no case registered yet."""
+    return Card(flow, judged_review.card_run(flow, user, after), user)
 
 
 def every_case_judged(card):

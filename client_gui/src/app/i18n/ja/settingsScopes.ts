@@ -159,6 +159,16 @@ export default {
       title: '添付アップロード上限',
       label: 'ファイルあたりの最大サイズ (MB)',
     },
+    test_image: {
+      title: 'テスト画像',
+      label: '保存方式',
+      formats: {
+        png256_webp: 'PNG 256色 + WebP',
+        webp: '可逆 WebP',
+        png256: 'PNG 256色',
+        original: '元のまま',
+      },
+    },
     flow_work: {
       title: 'work パス',
       label: 'work フォルダー',

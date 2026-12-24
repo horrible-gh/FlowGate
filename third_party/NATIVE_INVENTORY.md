@@ -27,7 +27,7 @@ SHA-256: `9fe06d93e72f1c048e731a2e3e7854a5bfaa58fc736068df90b352cefe66f03f`
 
 ## pillow 13.0.0
 
-Audit snapshot only, not evidence of an installed runtime dependency. `server/requirements.txt` does not declare Pillow. The remote server Python import search found one `from PIL import Image` in `server/tests/flowgate/test_ai_base_select_browser_0031.py`; this test import is not proof of a runtime dependency. The current Docker build installs server requirements on `python:3.12-slim`; no resolved image dependency metadata is available to establish a transitive Pillow dependency. The checker therefore records Pillow as `not-installed` when absent, and still requires nonempty installed license files when present. The 26 entries below describe only the inspected wheel.
+Runtime dependency: `server/requirements.txt` declares `pillow==13.0.0`, which converts test evidence images on upload (`server/flowgate/workspace/document/attachments/evidence_image.py`). The wheel an image actually installs is not audited here. The checker therefore records Pillow as `not-installed` when absent, and still requires nonempty installed license files when present. The 26 entries below describe only the inspected wheel.
 
 Artifact: `pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl`
 
