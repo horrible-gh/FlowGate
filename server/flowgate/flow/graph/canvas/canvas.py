@@ -15,6 +15,9 @@ definition, title states, run and positions — is one read unit (``flow_guard.w
 
 T-B4d: ``title_views`` hands the AI naming judgement every view a card is drawn in, read the way
 the Canvas reads them but with no step that writes, so it runs inside the Flow guard.
+
+One answer is one canvas (``subflow_view``): the main one, where a subflow is a single card with its progress, or with
+``subflow`` the cards inside that subflow card.
 """
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ from typing import Optional
 
 from flowgate.flow.graph.model import canvas_mapping as cm
 from flowgate.flow.graph.model.auto_layout import layout
+from flowgate.flow.graph.model import subflow_lines
 from flowgate.flow.graph.model.supersede import live_end
 from flowgate.flow.graph.projection.flow_snapshot import (
     FlowSnapshot,
@@ -38,6 +42,7 @@ from flowgate.flow.graph.store import (
     definition_store,
     layout_store,
     run_store,
+    subflow_store,
     title_store,
 )
 
@@ -46,6 +51,7 @@ from flowgate.flow.graph.engine.engine_router import block, confirm_block_reason
 from flowgate.flow.graph.engine.errors import FlowNotFound, GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_read_snapshot
 from flowgate.flow.graph.canvas.identity_keeper import ensure_identity, keys_from_record
+from flowgate.flow.graph.canvas import subflow_view
 
 VIEW_MODES = ("revision", "draft", "latest")
 
@@ -196,20 +202,24 @@ def _with_command_cards(flow_id: str, proj: Projection) -> Projection:
 
 
 def read_canvas(group: dict, user_id: Optional[str], *, view: Optional[str], collapse: Optional[str],
-                client_id: Optional[str]) -> dict:
+                client_id: Optional[str], subflow: Optional[str] = None) -> dict:
     flow_id = group["group_id"]
     project_id = group.get("project_id")
     if run_store.active_run(flow_id) is not None:
         from flowgate.flow.graph.engine.run.result_binder import reconcile_if_needed       # noqa: PLC0415 — see _flow_run
         reconcile_if_needed(flow_id, project_id)                 # before a run read
     ident = ensure_identity(flow_id, project_id, user_id, client_id)
-    body = with_read_snapshot(lambda: _read(group, user_id, ident, view, collapse))
+    body = with_read_snapshot(lambda: _read(group, user_id, ident, view, collapse, subflow=subflow))
     card_numbers.fill_missing(flow_id, body["nodes"])      # a drawn card without a number gets one, once
     return body
 
 
-def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], collapse: Optional[str], *, lookup=None) -> dict:
-    """The Canvas response, read in one snapshot after the identity step (the definition with its title states)."""
+def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], collapse: Optional[str], *, lookup=None,
+          subflow: Optional[str] = None, every_canvas: bool = False) -> dict:
+    """The Canvas response, read in one snapshot after the identity step (the definition with its title states).
+
+    ``subflow``: the subflow card whose inside is read (the main canvas without it). ``every_canvas``: the cards of all
+    canvases together, for a read of one card wherever it is; no Canvas is drawn from it."""
     flow_id, project_id = group["group_id"], group.get("project_id")
     snap = ident.snapshot
     own = judge(flow_id, snap.sequence)
@@ -219,8 +229,15 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
     proj = _project(flow_id, own.state, snap, ident.row_keys, ident.protected, d, mode,
                     lookup if lookup is not None else lambda ids: lookup_documents(ids),
                     run, latest_definition=view == "latest")
-    lines = _drawn_lines(flow_id, own.state, mode, d, run, view)
-    _place(proj, layout_store.positions(flow_id), lines)
+    record = _drawn_record(own.state, mode, d, run, view)
+    frame = subflow_view.frame_of(flow_id, record, subflow)
+    if record is not None:
+        subflow_view.add_progress(flow_id, proj, record)
+    opened = next((n for n in proj.nodes if frame is not None and n["node_key"] == frame.key), None)
+    if record is not None and not every_canvas:
+        subflow_view.narrow(proj, record, subflow)
+    lines = _drawn_lines(flow_id, record)
+    _place(proj, subflow_view.positions_on(layout_store.positions(flow_id), proj.nodes, record), lines)
     _decorate_lines(proj, lines)
     actor = None
     if user_id and project_id:
@@ -235,7 +252,8 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
 
             node["capabilities"] = capabilities.project(actor, group, snap.docs_by_id[doc_id])
         node.setdefault("title_state", None)
-    flow_ref = card_numbers.decorate(flow_id, proj.nodes)          # card_ref per node: F77-12 and its forms
+    # card_ref per node: F77-12 and its forms (the subflow card of a read of its inside is no node of the answer)
+    flow_ref = card_numbers.decorate(flow_id, proj.nodes + ([opened] if opened is not None else []))
     applied, ignored = cm.parse_collapse(collapse)
     hidden_counts = _collapse(proj, applied)
     view_block = None
@@ -244,6 +262,11 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
                       "draft_version": None}
     elif mode == "draft":
         view_block = {"mode": "draft", "revision_no": None, "draft_version": d.draft["draft_version"]}
+    viewport = None
+    if user_id:
+        viewport = (layout_store.viewport(flow_id, user_id) if frame is None
+                    else subflow_store.viewport(flow_id, user_id, frame.key))
+    subflow_block = subflow_view.block(frame, opened)
     return {
         "flow_id": flow_id,
         "project_id": project_id,
@@ -255,7 +278,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
         "nodes": proj.nodes,
         "edges": proj.edges,
         "external_relations": proj.external_relations,
-        "viewport": layout_store.viewport(flow_id, user_id) if user_id else None,
+        "viewport": viewport,
         "run": _run_block(run) if run else None,
         "identity": {
             "sequence_tag": ident.sequence_tag,
@@ -263,7 +286,9 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
             "retired_node_keys": list(ident.retired),
         },
         "collapsed": {"applied": applied, "ignored_keys": ignored, "hidden_counts": hidden_counts},
-        "lines": _lines_wire(flow_id, lines, project_id, run) if lines is not None else None,
+        "lines": _lines_wire(flow_id, lines, project_id, run, record, subflow, every_canvas)
+        if lines is not None else None,
+        **({"subflow": subflow_block} if subflow_block is not None else {}),
     }
 
 
@@ -348,17 +373,20 @@ def title_views(flow_id: str) -> tuple[list[GraphView], dict]:
     return views, by_id
 
 
-def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, run: Optional[dict],
-                 view: Optional[str]):
-    """the lines of the definition the Canvas draws (the draft, or the revision of the view), None when it
-    draws no Graph definition (v0.1, a free-document-only Flow)."""
-    from flowgate.flow.graph.engine import line_service                                 # noqa: PLC0415
+def _drawn_record(state: str, mode: Optional[str], d: _Definition, run: Optional[dict],
+                  view: Optional[str]) -> Optional[dict]:
+    """The definition the Canvas draws (the draft, or the revision of the view), None when it draws no Graph
+    definition (v0.1, a free-document-only Flow)."""
     if mode == "draft" and state in ("unassigned", "graph", "conflict"):
-        record = d.draft
-    elif mode == "revision" and state in ("graph", "conflict"):
-        record = d.revision(run["revision_no"] if run is not None and view != "latest" else None)
-    else:
-        return None
+        return d.draft
+    if mode == "revision" and state in ("graph", "conflict"):
+        return d.revision(run["revision_no"] if run is not None and view != "latest" else None)
+    return None
+
+
+def _drawn_lines(flow_id: str, record: Optional[dict]):
+    """The lines of the definition the Canvas draws, all its canvases together."""
+    from flowgate.flow.graph.engine import line_service                                 # noqa: PLC0415
     return line_service.lines_of(flow_id, record) if record is not None else None
 
 
@@ -372,13 +400,15 @@ def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
     return join_run._run_mode({"run_id": (run or {}).get("run_id")}, project_id)
 
 
-def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Optional[dict] = None) -> dict:
+def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Optional[dict] = None,
+                record: Optional[dict] = None, subflow: Optional[str] = None, every_canvas: bool = False) -> dict:
     """``lines`` with the branch names the Canvas shows (requirement 3.8): ``flow_branch`` (line 1, null without
     a git branch) and each line's ``branch`` (``<Flow branch>_0N``, ``lines.branch_of``). A line no card is on
     (a branch arrow straight into a join point) never gets a branch: null. Document-only (no Flow branch, or the shown
     run's pinned mode is ``document_only``: ``_branch_mode``): all null."""
     from flowgate.flow.graph.run.execution import lines as line_branches                 # noqa: PLC0415
-    wire = lines.as_wire()
+    wire = (subflow_lines.canvas_wire(lines, record["nodes"], subflow)
+            if lines.aliases and record is not None and not every_canvas else lines.as_wire())
     try:
         named = _branch_mode(project_id, run) == "worktree"
         flow_branch = (line_branches.flow_branch(flow_id) or None) if named else None

@@ -35,6 +35,61 @@ def join(alias: str, *, label: str | None = None) -> dict:
     return {"alias": alias, "node_type": "join", "label": label or f"Join {alias}"}
 
 
+def subflow(alias: str, *, label: str | None = None) -> dict:
+    """A subflow card: the save that makes it also makes its start and end card and the arrow between them."""
+    return {"alias": alias, "node_type": "subflow", "label": label or f"Subflow {alias}"}
+
+
+def canvas_request(flow: dict, canvas: str | None = None) -> dict:
+    """The stored draft (else the latest revision) as the body that saves it again: the cards and arrows of one canvas
+    (``main`` or a subflow card's node key), or with ``canvas`` None the whole definition."""
+    from flowgate.flow.graph.store import definition_store
+
+    flow_id = flow["group_id"]
+    draft = definition_store.draft(flow_id)
+    record = draft or definition_store.revision(flow_id, definition_store.latest_revision_no(flow_id))
+    inside = None if canvas == "main" else canvas
+    nodes = [n for n in record["nodes"] if canvas is None or n.get("subflow_key") == inside]
+    keys = {n["node_key"] for n in nodes}
+    body = {"draft_version": draft["draft_version"] if draft else 0,
+            "nodes": [{key: n.get(key) for key in ("node_key", "node_type", "doc_type", "palette_item_id", "label")}
+                      for n in nodes],
+            "edges": [dict(e) for e in record["edges"] if e["source"] in keys]}
+    return body if canvas is None else {**body, "canvas": canvas}
+
+
+def with_subflow(flow: dict, user: dict, *, inner=("x",), loose=()) -> dict:
+    """Save the draft ``r -> s -> b`` with a subflow card ``s`` whose inside is ``start -> inner cards -> end``, and
+    ``loose`` cards beside them without an arrow. Returns ``{alias: node_key}`` with ``start`` and ``end``."""
+    from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.model import draft_request
+    from flowgate.flow.graph.store import definition_store
+
+    keys = save_draft(flow, user, [root("r"), subflow("s"), card("b")], [("r", "s"), ("s", "b")])["keys"]
+    for node in definition_store.draft(flow["group_id"])["nodes"]:
+        if node.get("subflow_key"):
+            keys[node["node_type"].removeprefix("subflow_")] = node["node_key"]
+    chain = ["start", *inner, "end"]
+    body = canvas_request(flow, keys["s"])
+    body["nodes"] += [{"client_key": f"tmp_{alias}", "node_type": "custom", "label": f"Card {alias}"}
+                      for alias in (*inner, *loose)]
+    body["edges"] = [{"client_key": f"tmp_i{index}", "source": keys.get(source, f"tmp_{source}"),
+                      "target": keys.get(target, f"tmp_{target}")}
+                     for index, (source, target) in enumerate(zip(chain, chain[1:]))]
+    saved = graph_service.save_draft(flow, user["user_id"], draft_request.parse_draft(body), None)
+    return {**keys, **{alias: saved["key_map"][f"tmp_{alias}"] for alias in (*inner, *loose)}}
+
+
+def confirm_stored(flow: dict, user: dict) -> dict:
+    """Confirm the stored draft as it is; returns the confirmation body."""
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.store import definition_store
+
+    flow_id = flow["group_id"]
+    return confirm_service.confirm_revision(flow, user["user_id"], definition_store.draft(flow_id)["draft_version"],
+                                            definition_store.latest_revision_no(flow_id), None)
+
+
 def human(user: dict) -> dict:
     return {"kind": "human", "user_id": user["user_id"]}
 

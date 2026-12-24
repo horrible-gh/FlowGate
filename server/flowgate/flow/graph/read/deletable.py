@@ -10,6 +10,7 @@ Flow guard) and hands them over, so both answer the same ``deletable`` and the s
   written body, and not a start card (R / B).
 - Refused (``chat_card_started``, the 409 of the delete) with every reason found:
   - ``requirement_card``: a start card (R / B, or the card bound to the Flow's root);
+  - ``subflow_card``: a subflow card, or the start or end card inside it;
   - ``node_status:<status>``: the current run's node run is past ``pending`` (open, review, done, rejected, ...);
   - ``earlier_node_status:<status>`` / ``attempt_history:<status>`` / ``event_history:<status>``: it went forward
     once and was put back to pending (a Stop, a cancelled discard, a take-back: ``progress_history``);
@@ -25,6 +26,7 @@ from __future__ import annotations
 from typing import Iterable, Optional
 
 from flowgate.flow.card.documents import slots as cs
+from flowgate.flow.graph.model.graph_model import SUBFLOW_NODE_TYPES
 from flowgate.flow.graph.store import run_store
 
 REFUSAL_CODE = "chat_card_started"          # the HTTP code the delete answers (409) for every refusal below
@@ -35,6 +37,7 @@ NEVER_STARTED = frozenset({"pending"})
 BODY_SLOTS = (cs.INSTRUCTION, cs.BRIEF, cs.SCENARIO, cs.REPORT, cs.PLAN)
 
 REASON_REQUIREMENT = "requirement_card"
+REASON_SUBFLOW = "subflow_card"
 REASON_HELD = "held"
 REASON_DISCARDED_STARTED = "discarded_after_start"
 
@@ -82,7 +85,7 @@ def links_ambiguous(before: list, after: list) -> bool:
 
 def judge(*, doc_type: Optional[str], root_bound: bool = False, status: Optional[str] = None, held: bool = False,
           discarded: bool = False, history: Iterable[str] = (), written_slots: Iterable[str] = (),
-          before: Iterable[str] = (), after: Iterable[str] = ()) -> dict:
+          before: Iterable[str] = (), after: Iterable[str] = (), node_type: Optional[str] = None) -> dict:
     """``{"deletable": bool, "refusal_code": str | None, "reasons": [str], "candidates": [{source, target}]}``.
 
     ``status``: the current run's node run status (None: no node run); ``history``: this card's
@@ -91,6 +94,8 @@ def judge(*, doc_type: Optional[str], root_bound: bool = False, status: Optional
     reasons: list[str] = []
     if root_bound or str(doc_type or "").strip().upper() in ROOT_DOC_TYPES:
         reasons.append(REASON_REQUIREMENT)
+    if node_type in SUBFLOW_NODE_TYPES:
+        reasons.append(REASON_SUBFLOW)
     started = status is not None and status not in NEVER_STARTED
     if started:
         reasons.append(f"node_status:{status}")
