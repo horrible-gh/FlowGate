@@ -1,6 +1,8 @@
 """User creation through POST /api/v1/users."""
 import pytest
 
+from testkit import seed
+
 PASSWORD = "Created-Passw0rd!"
 
 
@@ -91,6 +93,36 @@ def test_create_with_a_taken_username_is_a_conflict_without_database_text(client
     assert response.json() == {"detail": {"code": "username_already_exists"}}
     assert not any(text in response.text for text in ("duplicate key value", "UNIQUE constraint", "DETAIL:"))
     assert user_total(client) == before
+
+
+def test_create_with_a_taken_address_is_not_reported_as_a_taken_username(client, user):
+    before = user_total(client)
+
+    response = client.post("/api/v1/users", json=new_user(email=user["email"]))
+
+    assert response.status_code >= 400 and "username_already_exists" not in response.text
+    assert not any(text in response.text for text in ("duplicate key value", "UNIQUE constraint", "DETAIL:"))
+    assert user_total(client) == before
+
+
+@pytest.mark.parametrize("write", ["create", "rename"])
+def test_a_refused_username_leaves_the_callers_transaction_usable(store, user, write):
+    from flowgate.account.identity.repository import users
+
+    other = seed.users.create_user()
+    row = {"user_id": "usr_refused", "username": user["username"], "email": "refused@example.test", "password": "!"}
+
+    with store.transaction():
+        with pytest.raises(users.UsernameAlreadyExists):
+            if write == "create":
+                users.create(row)
+            else:
+                users.update(other["user_id"], {"username": user["username"]})
+        users.update(user["user_id"], {"display_name": "Written afterwards"})
+
+    assert users.get_by_id(user["user_id"])["display_name"] == "Written afterwards"
+    assert users.get_by_id("usr_refused") is None
+    assert users.get_by_id(other["user_id"])["username"] == other["username"]
 
 
 @pytest.mark.parametrize("changes", [{"role_id": "role_owner"}, {"unknown_field": 1}], ids=["unknown-role", "extra-field"])

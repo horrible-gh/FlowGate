@@ -184,14 +184,6 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
         raise SystemUserError(422, "email_invalid")
     if not is_os and start not in ("invite", "password"):
         raise SystemUserError(422, "start_invalid")
-    if _users_db.get_by_username(account):
-        raise SystemUserError(409, "username_already_exists")
-    if mail and _users_db.get_by_email(mail):
-        raise SystemUserError(409, "email_already_exists")
-    if workspace_id:
-        ws = _ws_db.get(workspace_id)
-        if not ws or ws["status"] != "active":
-            raise SystemUserError(422, "workspace_invalid")
 
     uid = f"usr_{uuid.uuid4().hex[:16]}"
     temp_password = None if is_os else secrets.token_urlsafe(12)
@@ -199,6 +191,15 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
     system_role = "role_admin" if is_admin else "role_viewer"
     with _store().transaction():
         _lock_access()
+        # Checked under the lock: a user made by a request that was served meanwhile is seen here.
+        if _users_db.get_by_username(account):
+            raise SystemUserError(409, "username_already_exists")
+        if mail and _users_db.get_by_email(mail):
+            raise SystemUserError(409, "email_already_exists")
+        if workspace_id:
+            ws = _ws_db.get(workspace_id)
+            if not ws or ws["status"] != "active":
+                raise SystemUserError(422, "workspace_invalid")
         _users_db.create({
             "user_id": uid,
             "username": account,

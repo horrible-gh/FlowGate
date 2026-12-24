@@ -84,7 +84,8 @@ def delete(workspace_id: str) -> None:
 def list_projects(workspace_id: str, include_unassigned: bool = False) -> list[dict]:
     """Projects in a workspace. The default workspace also owns rows whose workspace_id is NULL
     (a project inserted by a path that predates migration 136)."""
-    in_workspace = _p.workspace_id == workspace_id
+    # Only ``include_unassigned`` reads the projects without a workspace (``== None`` would be IS NULL).
+    in_workspace = sa.null() if workspace_id is None else _p.workspace_id == workspace_id
     if include_unassigned:
         in_workspace = sa.or_(in_workspace, _p.workspace_id.is_(None))
     return _store()._fetch_all(

@@ -94,18 +94,21 @@ def revoke_other_sessions(user_id: str, current_sid: str, reason: str) -> int:
     if reason not in REVOKE_REASONS:
         raise ValueError("invalid revoke reason")
     store, now = get_store(), now_iso()
+    # An unknown current session is not "every session": ``!= None`` would be IS NOT NULL and match them all.
+    other = sa.null() if current_sid is None else _s.session_id != current_sid
+    of_other = sa.null() if current_sid is None else _rt.session_id != current_sid
     with store.transaction():
         rows = store._fetch_all(
             sa.select(_s.session_id)
-            .where(_s.user_id == user_id, _s.session_id != current_sid, _s.revoked_at.is_(None)))
+            .where(_s.user_id == user_id, other, _s.revoked_at.is_(None)))
         store._execute(
             sa.update(tables.refresh_tokens)
             .where(_rt.user_id == user_id, _rt.revoked_at.is_(None),
-                   sa.or_(_rt.session_id.is_(None), _rt.session_id != current_sid))
+                   sa.or_(_rt.session_id.is_(None), of_other))
             .values(revoked_at=now))
         store._execute(
             sa.update(tables.auth_sessions)
-            .where(_s.user_id == user_id, _s.session_id != current_sid, _s.revoked_at.is_(None))
+            .where(_s.user_id == user_id, other, _s.revoked_at.is_(None))
             .values(revoked_at=now, revoke_reason=reason))
     _auth_cache.invalidate_all_sessions()
     return len(rows)

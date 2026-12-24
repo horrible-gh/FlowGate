@@ -5,7 +5,7 @@ from typing import Optional, Any
 import sqlalchemy as sa
 
 from flowgate.infra.db import dialect, tables
-from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.infra.db.connection import get_store, is_unique_violation, isolated_read, now_iso
 
 _u = tables.users.c
 _rt = tables.refresh_tokens.c
@@ -13,6 +13,10 @@ _rt = tables.refresh_tokens.c
 # The reserved account every installation has (login disabled). It stands for "nobody known" where a column must name
 # a user, as ``workflow_events.actor_user_id`` does (NOT NULL and a foreign key to ``users``).
 SYSTEM_USER_ID = "u-system"
+
+
+class UsernameAlreadyExists(Exception):
+    """The requested username is already reserved by another user."""
 
 
 def public_email(value):
@@ -97,6 +101,23 @@ def list_users(is_active: int | None = None, limit: int = 100, offset: int = 0) 
     return store._fetch_all(sa.select(tables.users).limit(limit).offset(offset))
 
 
+def _write_username(store, statement, user_id: str, username: str) -> None:
+    """Run the INSERT or UPDATE that gives ``user_id`` the name ``username``.
+
+    The statement runs under a savepoint: when a unique key refuses it, the caller's transaction can still be read
+    (PostgreSQL otherwise refuses every statement after a failed one). ``UsernameAlreadyExists`` when another user holds
+    the name; any other refusal, a taken email address for one, is raised as it came.
+    """
+    with store.transaction():
+        try:
+            isolated_read(lambda: store._execute(statement), "fg_username_write")
+        except Exception as exc:
+            holder = get_by_username(username) if is_unique_violation(exc) else None
+            if holder and holder["user_id"] != user_id:
+                raise UsernameAlreadyExists() from None
+            raise
+
+
 def create(data: dict[str, Any]) -> dict:
     store = get_store()
     now = now_iso()
@@ -114,7 +135,7 @@ def create(data: dict[str, Any]) -> dict:
         "auth_source": data.get("auth_source", "local"),
         "display_name": data.get("display_name"),
     }
-    store._execute(sa.insert(tables.users).values(row))
+    _write_username(store, sa.insert(tables.users).values(row), row["user_id"], row["username"])
     _invalidate_auth_cache(row["user_id"])
     return get_by_id(row["user_id"])  # type: ignore[return-value]
 
@@ -128,7 +149,11 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
     versioned = bool({"is_admin", "is_active"} & set(updates)) and _versions_enabled(store)
     if versioned:
         updates["authz_version"] = _u.authz_version + 1
-    store._execute(sa.update(tables.users).where(_u.user_id == user_id).values(updates))
+    statement = sa.update(tables.users).where(_u.user_id == user_id).values(updates)
+    if "username" in updates:
+        _write_username(store, statement, user_id, updates["username"])
+    else:
+        store._execute(statement)
     if versioned:
         _drop_permission_cache(user_id)
     # the auth path caches this row for a few seconds; a change to
