@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import GitStationBranches from '@/features/git/GitStationBranches.vue'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
+import { toStationCatalog, toStationHistory } from '@/features/git/stationWire'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type Reply } from '@testkit/network/apiFake'
 import { PROJECT_ACTIONS, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
@@ -65,33 +67,80 @@ async function act(w: Wrapper, name: string, op: string) {
   await press(w, `[data-test=station-detail] [data-op=${op}]`)
 }
 
+/** The list alone, with what the window hands it. */
+async function mountList(props: Raw = {}, merges: Raw[] = []) {
+  const catalog = toStationCatalog({ branches: BRANCHES, open_branch_merges: merges })
+  const history = toStationHistory({
+    base: { branch: 'main', tip: 'm2', remote_tip: 'm1', ahead: 13, behind: 0 }, refs: [], commits: [],
+    flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'working' }],
+  })
+  const { wrapper } = await mountApp(GitStationBranches, {
+    props: { ...catalog, history, pick: null, loading: false, error: '', canCreate: true, busy: false, ...props },
+  })
+  return wrapper
+}
+
 describe('Git station branch list', () => {
-  it('groups the branches with the managed ones folded, and opens them', async () => {
+  it('shows the four groups opened, and folds and opens one', async () => {
     const w = await open()
     expect(w.findAll('.branch-group').map((group) => group.attributes('aria-label'))).toEqual(['베이스', '일반', '원격', 'FlowGate 관리'])
-    expect(w.find('[data-branch="fg/flow/v1/9"]').exists()).toBe(false)
+    const flow = () => w.find('[data-branch="fg/flow/v1/9"]')
+    expect(flow().find('.branch-flow').text()).toBe('F9')
+    expect(flow().find('.branch-name').text()).toBe('Tools')
     await press(w, '[data-group=managed] .branch-group-head')
-    expect(w.find('[data-branch="fg/flow/v1/9"]').text()).toContain('F9')
-    expect(w.find('[data-branch="fg/flow/v1/9"]').text()).toContain('Tools')
-    expect(w.find('[data-branch="fg/flow/v1/9"] .branch-more').exists()).toBe(false)
-    expect(w.find('[data-branch="feat/topic"]').text()).toContain('↑2')
+    expect(flow().exists()).toBe(false)
+    await press(w, '[data-group=managed] .branch-group-head')
+    expect(flow().exists()).toBe(true)
   })
 
-  it('shows a count of zero, and none that was not measured', async () => {
-    const w = await open({ branches: [...BRANCHES, branch('far', 'remote_only', { ahead_of_base: null, behind_base: null })] })
-    const counts = (name: string) => w.findAll(`[data-branch="${name}"] small`).map((count) => count.text())
-    expect(counts('main')).toEqual(['↑13', '↓0'])
-    expect(counts('held')).toEqual(['↑0', '↓0'])
-    expect(counts('far')).toEqual([])
+  it('sets the folder of a branch name apart from its last part', async () => {
+    const w = await mountList()
+    const name = (branchName: string) => w.find(`[data-branch="${branchName}"] .branch-name`)
+    expect([name('feat/topic').find('i').text(), name('feat/topic').text()]).toEqual(['feat/', 'feat/topic'])
+    expect([name('held').find('i').text(), name('held').text()]).toEqual(['', 'held'])
   })
 
-  it('opens the same menu from a row and from a label of the graph', async () => {
+  it('shows only counts above zero, none of a remote branch, and the state instead of them', async () => {
+    const far = branch('far', 'remote_only', { ahead_of_base: 4, behind_base: 5 })
+    const both = branch('both', 'local', { ahead_of_base: 3, behind_base: 1 })
+    const { branches } = toStationCatalog({ branches: [...BRANCHES, far, both] })
+    const counts = (w: Wrapper, name: string) => w.findAll(`[data-branch="${name}"] small`).map((count) => count.text())
+    const w = await mountList({ branches })
+    expect(['main', 'feat/topic', 'both', 'held', 'far'].map((name) => counts(w, name))).toEqual([['↑13'], ['↑2'], ['↑3 ↓1'], [], []])
+    const merging = await mountList({}, [MERGE])
+    expect(['main', 'feat/topic'].map((name) => counts(merging, name))).toEqual([[], []])
+    expect(merging.find('[data-branch="feat/topic"] .branch-state').attributes('aria-label')).toBe('합치는 중')
+  })
+
+  it('offers the menu on every row with something to do, a Flow among them, from its button and on a right click', async () => {
+    const asked: unknown[] = []
+    const actionsOf = (pick: { kind: string; name?: string }) => {
+      asked.push(pick)
+      return pick.name === 'held' ? [] : [{ op: 'open_flow', blocked: null }]
+    }
+    const w = await mountList({ actionsOf })
+    expect(asked).toContainEqual({ kind: 'branch', name: 'old', remote: true })
+    const rows = w.findAll('.branch-row').filter((row) => row.find('.branch-more').exists()).map((row) => row.attributes('data-branch'))
+    expect(rows).toEqual(['main', 'feat/topic', 'odd', 'old', 'fg/flow/v1/9'])
+    const more = w.find('[data-branch="fg/flow/v1/9"] .branch-more')
+    await more.trigger('click')
+    await w.find('[data-branch="feat/topic"]').trigger('contextmenu', { clientX: 12, clientY: 34 })
+    await w.find('[data-branch=held]').trigger('contextmenu')
+    expect(w.emitted('choose')?.map(([row]) => (row as { name: string }).name)).toEqual(['fg/flow/v1/9', 'feat/topic'])
+    expect(w.emitted('pickMenu')).toEqual([
+      [{ kind: 'flow', groupId: 'g9' }, more.element],
+      [{ kind: 'branch', name: 'feat/topic', remote: false }, { x: 12, y: 34 }],
+    ])
+  })
+
+  it('marks the row of a picked Flow, and not for a merge it landed with', async () => {
+    const picked = async (pick: Raw) => (await mountList({ pick })).findAll('.is-picked').map((row) => row.attributes('data-branch'))
+    expect(await picked({ kind: 'flow', groupId: 'g9' })).toEqual(['fg/flow/v1/9'])
+    expect(await picked({ kind: 'flow', groupId: 'g9', sha: 'm1' })).toEqual([])
+  })
+
+  it('opens the menu of a branch from its label on the graph', async () => {
     const w = await open()
-    await press(w, '[data-branch="feat/topic"] .branch-more')
-    expect(popup(w).attributes('role')).toBe('menu')
-    expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'delete'])
-    await press(w, '[data-test=graph-scroll]')
-    expect(popup(w).exists()).toBe(false)
     await press(w, '.graph-label[title="feat/topic"]')
     expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'delete'])
     expect(w.find('[data-test=station-detail]').text()).toContain('feat/topic')
@@ -111,7 +160,7 @@ describe('Git station branch list', () => {
     expect(buttons(noMerge)).toEqual(['station-new'])
     expect(noMerge.find('[data-test=station-band]').exists()).toBe(true)
     await press(noMerge, '[data-branch="feat/topic"] .branch-pick')
-    expect(ops(noMerge)).toEqual(['create', 'delete'])
+    expect(ops(noMerge)).toEqual(['create'])
   })
 })
 

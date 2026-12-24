@@ -69,6 +69,21 @@ export const STATE_COLORS: Record<StationFlowState, string> = {
 export const flowNumber = (flow: StationFlow): string => (flow.flowNo === null ? '' : `F${flow.flowNo}`)
 export const flowTitle = (flow: StationFlow): string => `${flowNumber(flow)} ${flow.title}`.trim() || flow.groupId
 
+/** What a commit on the base's line is called: its Flow, the branch it merged, or its own title. */
+export function commitTitle(history: StationHistory, commit: StationCommit, merged: (name: string) => string): string {
+  const flow = commit.kind === 'flow_merge' ? history.flows.find((item) => item.groupId === commit.groupId) : undefined
+  const branch = /^Merge (?:remote-tracking )?branch '(.+?)'(?: |$)/.exec(commit.subject)?.[1]
+  return flow ? flowTitle(flow) : commit.kind === 'branch_merge' && branch ? merged(branch) : commit.subject
+}
+
+/** `12-24 15:20`, in the viewer's own time zone. */
+export function shortTime(value: string | null): string {
+  const date = new Date(value ?? '')
+  if (Number.isNaN(date.getTime())) return ''
+  const two = (part: number): string => String(part).padStart(2, '0')
+  return `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`
+}
+
 export const flowOfRef = (history: StationHistory, ref: StationRef): StationFlow | null =>
   ref.kind === 'flow' ? history.flows.find((flow) => (ref.groupId ? flow.groupId === ref.groupId : flow.branch === ref.name)) ?? null : null
 

@@ -11,18 +11,17 @@
       <section v-for="{ group, rows } in groups" :key="group" class="branch-group" :aria-label="word(`group.${group}`)" :data-group="group">
         <button type="button" class="branch-group-head" :aria-expanded="isOpen(group)" @click="toggle(group)">
           <span aria-hidden="true">{{ isOpen(group) ? '▾' : '▸' }}</span>
-          <GitIcon class="branch-group-icon" :name="ICONS[group]" />{{ word(`group.${group}`) }}<small>{{ rows.length }}</small>
+          <GitIcon class="branch-group-icon" :name="GROUP_ICONS[group]" />{{ word(`group.${group}`) }}<small>{{ rows.length }}</small>
         </button>
         <template v-if="isOpen(group)">
-          <div v-for="row in rows" :key="row.name" class="branch-row" :class="{ 'is-picked': isPicked(row) }" :data-branch="row.name">
+          <div v-for="row in rows" :key="row.name" class="branch-row" :class="{ 'is-picked': isPicked(row) }" :data-branch="row.name" @contextmenu="onContextMenu(row, $event)">
             <button type="button" class="branch-pick" :title="row.name" :aria-current="isPicked(row) || undefined" @click="emit('choose', row)">
               <template v-if="row.flow"><span class="branch-flow">{{ flowNumber(row.flow) }}</span><span class="branch-name">{{ row.flow.title || row.name }}</span></template>
-              <span v-else class="branch-name">{{ row.name }}</span>
+              <span v-else class="branch-name is-code"><i>{{ folderOf(row.name) }}</i>{{ row.name.slice(folderOf(row.name).length) }}</span>
               <span v-if="row.state" class="branch-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" /></span>
-              <small v-if="row.ahead !== null">↑{{ row.ahead }}</small>
-              <small v-if="row.behind !== null">↓{{ row.behind }}</small>
+              <small v-else-if="group !== 'remote' && countsOf(row)" :title="group === 'base' ? word('against_remote') : undefined">{{ countsOf(row) }}</small>
             </button>
-            <button v-if="row.branch && hasMenu(row.branch)" type="button" class="branch-more" :disabled="busy" aria-haspopup="menu" :title="word('more')" :aria-label="word('more')" @click="emit('menu', row, $event.currentTarget as HTMLElement)"><GitIcon name="more" /></button>
+            <button v-if="hasActions(row)" type="button" class="branch-more" :disabled="busy" aria-haspopup="menu" :title="word('more')" :aria-label="word('more')" @click="openMenu(row, $event.currentTarget as HTMLElement)"><GitIcon name="more" /></button>
           </div>
         </template>
       </section>
@@ -30,16 +29,21 @@
   </div>
 </template>
 
+<script lang="ts">
+/** The icon of each branch group, also on the badge of the right column. */
+export const GROUP_ICONS: Record<BranchGroup, GitIconName> = { base: 'star', local: 'git', remote: 'cloud', managed: 'flow' }
+</script>
+
 <script setup lang="ts">
 // The Git station's left column: the project's branches in four groups, with their distance and the states that need a look.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GitIcon, { type GitIconName } from './GitIcon.vue'
-import { branchGroups, type BranchGroup, type BranchRow } from './stationBranches'
+import { branchGroups, type BranchGroup, type BranchRow, type MenuPlace, type PickAction } from './stationBranches'
 import { flowNumber, STATE_COLORS, type StationPick } from './stationGraph'
 import type { StationBranch, StationHistory, StationMerge } from './stationWire'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   branches: readonly StationBranch[]
   merges: readonly StationMerge[]
   history: StationHistory | null
@@ -49,22 +53,20 @@ const props = defineProps<{
   canCreate: boolean
   /** An action of this project is running. */
   busy: boolean
-  /** Something can be done with the branch. */
-  hasMenu: (branch: StationBranch) => boolean
-}>()
+  /** What may be done with a row. */
+  actionsOf?: (pick: StationPick) => PickAction[]
+}>(), { actionsOf: () => [] })
 const emit = defineEmits<{
   choose: [row: BranchRow]
-  menu: [row: BranchRow, button: HTMLElement]
+  pickMenu: [pick: StationPick, at: MenuPlace]
   create: [button: HTMLElement]
 }>()
-
-const ICONS: Record<BranchGroup, GitIconName> = { base: 'star', local: 'git', remote: 'cloud', managed: 'flow' }
 
 const { t } = useI18n({ useScope: 'global' })
 const word = (key: string): string => t(`gui.git.station.${key}`)
 
 const search = ref('')
-const folded = ref<ReadonlySet<BranchGroup>>(new Set<BranchGroup>(['managed']))
+const folded = ref<ReadonlySet<BranchGroup>>(new Set<BranchGroup>())
 const groups = computed(() => branchGroups(props.branches, props.merges, props.history, search.value))
 /** A search shows what it found in every group. */
 const isOpen = (group: BranchGroup): boolean => !!search.value.trim() || !folded.value.has(group)
@@ -75,9 +77,25 @@ function toggle(group: BranchGroup): void {
 }
 function isPicked({ name, branch, flow }: BranchRow): boolean {
   const { pick } = props
-  if (pick?.kind === 'flow') return flow?.groupId === pick.groupId
+  // A Flow picked on the merge it landed with is a place of the past, not this row.
+  if (pick?.kind === 'flow') return !pick.sha && flow?.groupId === pick.groupId
   return pick?.kind === 'branch' && pick.name === name && pick.remote === (branch?.kind === 'remote_only')
 }
+const pickOf = ({ name, branch, flow }: BranchRow): StationPick => (flow ? { kind: 'flow', groupId: flow.groupId } : { kind: 'branch', name, remote: branch?.kind === 'remote_only' })
+const hasActions = (row: BranchRow): boolean => props.actionsOf(pickOf(row)).length > 0
+function openMenu(row: BranchRow, at: MenuPlace): void {
+  emit('choose', row)
+  emit('pickMenu', pickOf(row), at)
+}
+function onContextMenu(row: BranchRow, event: MouseEvent): void {
+  if (props.busy || !hasActions(row)) return
+  event.preventDefault()
+  openMenu(row, { x: event.clientX, y: event.clientY })
+}
+/** `fix/` of `fix/login`. */
+const folderOf = (name: string): string => name.slice(0, name.lastIndexOf('/') + 1)
+/** Only the numbers above zero. */
+const countsOf = ({ ahead, behind }: BranchRow): string => [ahead && `↑${ahead}`, behind && `↓${behind}`].filter(Boolean).join(' ')
 </script>
 
 <style scoped>
@@ -93,27 +111,33 @@ function isPicked({ name, branch, flow }: BranchRow): boolean {
 .branches-list { flex: 1; min-height: 0; margin: 0 -4px; overflow: auto; }
 .branch-group { padding-bottom: 4px; }
 .branch-group + .branch-group { padding-top: 4px; border-top: 1px solid var(--fg2-line); }
-.branch-group-head { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 6px; border: 0; background: none; color: var(--fg2-muted); text-align: left; }
-.branch-group-head small { margin-left: auto; }
+.branches .branch-group-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 9px 0 7px; border: 0; border-radius: 7px; background: none; color: var(--fg2-muted); font-size: 12.5px; font-weight: 650; text-align: left; }
+.branches .branch-group-head:hover { background: var(--fg2-splitter-hover-bg); }
+.branch-group-head small { margin-left: auto; font-size: inherit; font-weight: 500; opacity: 0.8; }
+.branch-group-icon { opacity: 0.7; }
 .branch-group[data-group='base'] .branch-group-icon { color: var(--fg2-blue); }
 .branch-group[data-group='local'] .branch-group-icon { color: var(--fg2-status-success-fg); }
 .branch-group[data-group='remote'] .branch-group-icon { color: var(--fg2-text-2); }
 .branch-group[data-group='managed'] .branch-group-icon { color: var(--fg2-purple); }
-.branch-row { display: flex; align-items: center; margin-left: 16px; border-radius: 6px; color: var(--fg2-text-2); }
+.branch-row { display: flex; align-items: center; margin-left: 17px; border-radius: 6px; color: var(--fg2-text-2); }
 .branch-row:hover { background: var(--fg2-splitter-hover-bg); }
 .branch-row.is-picked { background: var(--fg2-splitter-active-bg); color: var(--fg2-text); }
-.branch-row button { height: 28px; border: 0; background: none; color: inherit; }
+.branch-row button { height: 29px; border: 0; background: none; color: inherit; }
 .branch-pick { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 0 2px 0 7px; text-align: left; }
-.branch-flow { flex: none; color: var(--fg2-muted); }
-.branch-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.branch-flow { flex: none; min-width: 28px; color: var(--fg2-purple); font: 700 11.5px ui-monospace, Consolas, 'Liberation Mono', monospace; }
+.branch-name { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.branch-name.is-code { font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; }
+.branch-name i { color: var(--fg2-text-3); font-style: normal; font-weight: 400; }
+.branch-row.is-picked .branch-name i { color: var(--fg2-text-2); }
 .branch-state { display: inline-flex; flex: none; }
-.branch-pick small { flex: none; color: var(--fg2-muted); }
-.branch-more { flex: none; width: 26px; padding: 0; opacity: 0; }
+.branch-pick small { flex: none; color: var(--fg2-muted); font-size: 11.5px; white-space: nowrap; }
+.branch-row .branch-more { display: grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; opacity: 0; }
+.branch-row .branch-more:hover:not(:disabled) { background: var(--fg2-splitter-active-bg); }
 .branches .branch-row:hover .branch-more:not(:disabled),
 .branches .branch-row:focus-within .branch-more:not(:disabled),
 .branches .branch-row.is-picked .branch-more:not(:disabled) { opacity: 1; }
 /* No pointer to rest on a row: the menu button is always there, dimmed. The input is 44px, a row 34px, the others 32px with a 44px area. */
-html[data-device]:not([data-device='desktop']) .branch-more { width: 34px; opacity: 0.6; }
+html[data-device]:not([data-device='desktop']) .branch-row .branch-more { width: 34px; opacity: 0.6; }
 html[data-device]:not([data-device='desktop']) .branches input { min-height:44px; font-size:16px }
 html[data-device]:not([data-device='desktop']) .branch-row button { min-height:34px }
 html[data-device]:not([data-device='desktop']) .branch-group-head { min-height: 34px; }
