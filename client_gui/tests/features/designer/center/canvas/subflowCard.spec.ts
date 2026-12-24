@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
+import SubflowCardDialog from '@/features/designer/center/SubflowCardDialog.vue'
 import { toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
 import { flowNodeKindDisplay } from '@/features/palette/flowNodeKinds'
 import { mountApp } from '@testkit/mount/mountApp'
@@ -15,11 +17,10 @@ async function mountCard(graph: ReturnType<typeof mainGraph>, id: string, locale
 const STATE = '[data-test="designer-canvas-node-subflow-state"]'
 
 describe('subflow card', () => {
-  it('shows its name, progress and open button, stacked, and opens on the button', async () => {
+  it('shows its name, progress and open button, and opens on the button', async () => {
     const w = await mountCard(mainGraph({ cards: 4, done: 1, state: 'running' }), SUBFLOW_KEY)
     const card = w.get('[data-test="designer-canvas-node"]')
     expect(card.classes()).toEqual(expect.arrayContaining(['is-subflow', 'is-subflow-kind']))
-    expect(card.classes()).not.toContain('is-empty-subflow')
     expect(w.get('[data-test="designer-canvas-node-kind"]').text()).toBe('서브플로우')
     expect(w.get('[data-test="designer-canvas-node-progress"]').text()).toBe('1/4')
     expect(w.get('[data-test="designer-canvas-node-progress"] i').attributes('style')).toContain('25%')
@@ -38,11 +39,30 @@ describe('subflow card', () => {
     expect(w.find('[data-test="designer-canvas-node-conflict"]').exists()).toBe(state === 'conflict')
   })
 
-  it('has a dashed frame and no mark while nothing is inside', async () => {
+  it('keeps the common frame and has no mark while nothing is inside', async () => {
     const w = await mountCard(mainGraph({ cards: 0, done: 0, state: 'waiting' }), SUBFLOW_KEY)
-    expect(w.get('[data-test="designer-canvas-node"]').classes()).toContain('is-empty-subflow')
+    expect(w.get('[data-test="designer-canvas-node"]').classes()).not.toContain('is-empty-subflow')
     expect(w.get('[data-test="designer-canvas-node-progress"]').text()).toBe('0/0')
     expect(w.find(STATE).exists()).toBe(false)
+  })
+})
+
+describe('subflow rename window', () => {
+  const dialog = { kind: 'rename', flowId: 'f1', nodeKey: SUBFLOW_KEY, count: 0, title: 'Payment' }
+  const one = (name: string) => document.body.querySelector<HTMLElement>(`[data-test="${name}"]`)!
+
+  it.each([
+    ['ko', '서브플로우 이름 변경', '이름 변경'], ['en', 'Rename subflow', 'Rename'], ['ja', 'サブフロー名を変更', '名前を変更'],
+  ])('%s shows its title and rename button, with the name focused', async (locale, title, button) => {
+    const { wrapper } = await mountApp(SubflowCardDialog, { props: { dialog }, locale: locale as 'ko' })
+    await nextTick()
+    expect(one('subflow-dialog-title').textContent).toBe(title)
+    expect(one('subflow-dialog-save').textContent!.trim()).toBe(button)
+    expect(document.activeElement).toBe(one('subflow-dialog-name'))
+    one('subflow-dialog-close').click()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    one('subflow-dialog-save').click()
+    expect(wrapper.emitted('confirm')).toEqual([['Payment']])
   })
 })
 

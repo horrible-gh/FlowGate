@@ -183,11 +183,11 @@ export default {
       new_title: '新しいサブフロー',
       main: 'メイン',
       open: '開く',
-      rename: '名前を変更',
+      rename: 'サブフロー名を変更',
       remove: '取り除く',
       remove_cards: 'カード{count}枚も一緒に削除',
       cancel: 'キャンセル',
-      save: '保存',
+      save: '名前を変更',
       states: {
         running: '進行中',
         merging: '合流中',
