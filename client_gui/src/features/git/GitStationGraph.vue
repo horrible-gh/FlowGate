@@ -1,16 +1,18 @@
 <template>
   <section class="graph" :aria-label="word('graph')" data-test="station-graph">
-    <div class="graph-bar">
+    <div class="graph-bar" :class="{ 'has-sync': $slots.sync }">
       <slot name="start" />
       <div class="graph-modes" role="group" :aria-label="word('graph')">
         <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item">{{ word(`mode_${item}`) }}</button>
       </div>
       <span v-if="history && history.base.ahead !== null" class="graph-count" data-test="base-ahead">↑{{ history.base.ahead }}</span>
       <span v-if="history && history.base.behind !== null" class="graph-count" data-test="base-behind">↓{{ history.base.behind }}</span>
+      <div v-if="$slots.sync" class="graph-sync"><slot name="sync" /></div>
       <span class="graph-space" />
       <button type="button" class="graph-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-refresh" @click="emit('refresh')"><GitIcon name="refresh" /></button>
       <slot name="end" />
     </div>
+    <slot name="band" />
     <p v-if="error" class="graph-note is-error" role="alert">{{ error }} <button type="button" class="graph-icon" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-retry" @click="emit('retry')"><GitIcon name="refresh" /></button></p>
     <p v-if="!history && !error" class="graph-note" role="status">{{ word('loading') }}</p>
     <div v-if="history" ref="scroller" class="graph-scroll" data-test="graph-scroll" @scroll="measure">
@@ -19,7 +21,7 @@
           v-for="{ row, index } in visible"
           :key="row.commit.sha"
           class="graph-row"
-          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child }"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-end': !!endsAt.get(index) }"
           role="listitem"
           :data-sha="row.commit.sha"
           :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
@@ -40,8 +42,9 @@
           >{{ row.expanded ? '▾' : '▸' }}</button>
           <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
           <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" /></span>
-          <button v-for="label in row.labels.slice(0, MAX_LABELS)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="label.name" @click.stop="pickLabel(label)">
-            <span v-if="label.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[label.state] }" :title="word(`state.${label.state}`)" :aria-label="word(`state.${label.state}`)"><GitIcon :name="label.state" :size="13" /></span>
+          <span v-for="end in endsAt.get(index)" :key="end" class="graph-end" :data-end="end">{{ word(end) }}</span>
+          <button v-for="label in row.labels.slice(0, MAX_LABELS)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="label.name" @click.stop="pickLabel(label, $event.currentTarget as HTMLElement)">
+            <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="13" /></span>
             <span class="graph-label-text">{{ label.text }}</span>
           </button>
           <span v-if="row.labels.length > MAX_LABELS" class="graph-more" :title="row.labels.slice(MAX_LABELS).map((label) => label.name).join('\n')">+{{ row.labels.length - MAX_LABELS }}</span>
@@ -63,11 +66,15 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GitIcon from './GitIcon.vue'
 import { buildGraph, flowTitle, pickedSha, STATE_COLORS, type GraphLabel, type GraphLine, type GraphMode, type GraphRow, type StationGraph, type StationPick } from './stationGraph'
-import type { StationHistory } from './stationWire'
+import { isMerging, type MergeEnds } from './stationBranches'
+import type { StationFlowState, StationHistory, StationMerge } from './stationWire'
 
 const props = defineProps<{
   history: StationHistory | null
   pick: StationPick | null
+  merges: readonly StationMerge[]
+  /** The branches of the merge being set up; null while none is. */
+  ends: MergeEnds | null
   /** The first page is being read. */
   refreshing: boolean
   loadingMore: boolean
@@ -81,6 +88,8 @@ const emit = defineEmits<{
   /** An opened merge holds a commit that has not been read yet. */
   need: [sha: string]
   pick: [pick: StationPick]
+  /** A branch's label was pressed. */
+  menu: [name: string, remote: boolean, label: HTMLElement]
 }>()
 
 const MODES: readonly GraphMode[] = ['flow', 'all']
@@ -108,6 +117,17 @@ const graph = computed((): StationGraph => (props.history ? buildGraph(props.his
 const pickedRow = computed(() => {
   const sha = props.history && pickedSha(props.history, props.pick)
   return sha ? graph.value.rowOf(sha) : -1
+})
+/** The rows of the merge being set up, with what each side is. */
+const endsAt = computed(() => {
+  const { history, ends } = props
+  const rows = new Map<number, Array<'merge_from' | 'merge_into'>>()
+  if (!history || !ends) return rows
+  for (const [side, name] of [['merge_from', ends.source], ['merge_into', ends.target]] as const) {
+    const sha = pickedSha(history, { kind: 'branch', name, remote: false })
+    if (sha) rows.set(graph.value.rowOf(sha), [...(rows.get(graph.value.rowOf(sha)) ?? []), side])
+  }
+  return rows
 })
 const range = computed(() => {
   const first = Math.min(Math.floor(top.value / ROW), Math.max(0, graph.value.rows.length - 1))
@@ -162,8 +182,14 @@ function pickRow(row: GraphRow): void {
   const { sha } = row.commit
   emit('pick', row.flow ? { kind: 'flow', groupId: row.flow.groupId, sha } : { kind: 'commit', sha })
 }
-function pickLabel(label: GraphLabel): void {
+/** A label's state: the Flow's, or an ordinary branch in an open merge. */
+function statesOf({ name, kind, state }: GraphLabel): StationFlowState[] {
+  if (state) return [state]
+  return (kind === 'base' || kind === 'local') && isMerging(props.merges, name) ? ['merging'] : []
+}
+function pickLabel(label: GraphLabel, element: HTMLElement): void {
   emit('pick', label.flow ? { kind: 'flow', groupId: label.flow.groupId } : { kind: 'branch', name: label.name, remote: label.kind === 'remote' })
+  if (!label.flow) emit('menu', label.name, label.kind === 'remote', element)
 }
 
 /** Bring the row that shows a commit to the middle of the view. */
@@ -180,6 +206,7 @@ defineExpose({ goTo })
 <style scoped>
 .graph { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .graph-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: 45px; padding: 0 10px; border-bottom: 1px solid var(--fg2-line); }
+.graph-sync { display: flex; align-items: center; gap: 8px; }
 .graph-space { flex: 1; }
 .graph-count { color: var(--fg2-text-2); font-weight: 600; white-space: nowrap; }
 .graph button { font: inherit; color: inherit; cursor: pointer; }
@@ -196,6 +223,8 @@ defineExpose({ goTo })
 .graph-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 10px 0 4px; cursor: pointer; white-space: nowrap; }
 .graph-row:hover { background: var(--fg2-splitter-hover-bg); }
 .graph-row.is-picked { background: var(--fg2-splitter-active-bg); }
+.graph-row.is-end { background: var(--fg2-status-info-bg); }
+.graph-end { flex: none; height: 19px; padding: 0 6px; border: 1px solid var(--fg2-status-info-border); border-radius: 6px; color: var(--fg2-status-info-fg); font-size: var(--fg2-fs-xs); line-height: 19px; }
 .graph-lines { flex: none; }
 .graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; background: none; color: var(--fg2-muted); }
 .graph-state { display: inline-flex; flex: none; }
@@ -218,10 +247,16 @@ defineExpose({ goTo })
   .graph-author { display: none; }
   .graph-label { max-width: 90px; }
 }
+/* The buttons of the base take a second line of their own; the side columns open below it. */
+@container (max-width: 1040px) {
+  .graph-bar.has-sync { flex-wrap: wrap; align-content: stretch; gap: 0 8px; height: 89px; }
+  .graph-sync { order: 2; flex: 1 0 100%; }
+}
 /* A phone, or a middle column just wide enough to stand between the other two: the view switch takes a second line, so the
    buttons at both ends stay in view. Two 44px lines and the border; the window opens its side columns below this height. */
 @container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px)) {
   .graph-bar { flex-wrap: wrap; align-content: stretch; gap: 0 8px; height: 89px; }
+  .graph-bar.has-sync { height: 133px; }
   .graph-modes { order: 1; flex: 1 0 100%; }
   .graph-modes button { flex: 1 1 auto; }
 }

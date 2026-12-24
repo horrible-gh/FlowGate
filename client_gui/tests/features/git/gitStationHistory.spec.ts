@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { elementSize } from '@testkit/browser/elementSize'
@@ -6,6 +6,7 @@ import { viewportSize } from '@testkit/browser/viewportSize'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type Reply } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
+import { PROJECT_ACTIONS, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 // The Git station window's graph, its right column and the window itself.
@@ -32,8 +33,14 @@ const line = (from: number, to: number): Raw[] => Array.from({ length: from - to
 const moved = (): Reply => apiFake.ok({ ok: false, error: { code: 'history_moved' } }, 409)
 const branch = (name: string, kind: string): Raw => ({ name, kind, can_be_create_source: true, ahead_of_base: 3, behind_base: 4 })
 
+beforeEach(() => resetCapabilities())
+
 async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' | 'en' | 'ja' } = {}) {
   apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: [branch('main', 'base'), branch('old', 'local')] }))
+  // Permissions of a second project are asked for with the whole list.
+  apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] }))
+  apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({ capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer') }))
+  apiFake.on('GET /api/v1/projects/:id/git/config', apiFake.ok({ ok: true, configured: true, config: { repo_url: 'https://git.test/p.git', enabled: true } }))
   apiFake.on('GET /api/v1/projects/:id/git/history', ...replies)
   const { wrapper } = await mountApp(GitStationWindow, {
     props: { open: true, projectId: 'p', readOnly: false },
@@ -99,10 +106,10 @@ describe('Git station graph', () => {
   it('reads on to a picked branch and goes to it', async () => {
     elementSize(HTMLElement.prototype, { height: 340 })
     const w = await open([page(line(400, 300), { next_cursor: 'c1' }), page(line(299, 200), { next_cursor: 'c2' }), page(line(199, 0))])
-    await w.find('[role=option][title=old]').trigger('click')
+    await w.find('[data-branch=old] .branch-pick').trigger('click')
     await settle(3)
     expect(cursors()).toEqual([null, 'c1'])
-    expect(w.find('.is-picked').attributes('data-sha')).toBe('c250')
+    expect(w.find('.graph-row.is-picked').attributes('data-sha')).toBe('c250')
     expect(w.find('[data-test=station-detail]').text()).toContain('↑ 3')
   })
 
@@ -133,7 +140,7 @@ describe('Git station graph', () => {
 
   it('keeps the branches when the history fails and reads it again on request', async () => {
     const w = await open([serverError()])
-    expect(w.findAll('[role=option]')).toHaveLength(2)
+    expect(w.findAll('.branch-row')).toHaveLength(2)
     expect(w.find('[role=alert]').text()).toContain('처리하지 못했습니다')
     apiFake.on('GET /api/v1/projects/:id/git/history', page(MERGED))
     await w.find('[data-test=graph-retry]').trigger('click')
