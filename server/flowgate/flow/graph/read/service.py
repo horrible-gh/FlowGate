@@ -27,6 +27,9 @@ WAIT_REASON_FIELDS = ("code", "role", "stage", "seq", "detail")
 INTERVENTION_FIELDS = ("kind", "reason", "stop_detail")     # stop_detail only when the loop told a cause
 # the earlier attempts' uncommitted changes the card's attempt did not take (``uncarried_changes``).
 UNCARRIED_FIELDS = ("attempts", "files", "unknown")
+# the last run of a command card: how it ended and when. The output of a command may hold a secret and is never sent.
+COMMAND_RUN_FIELDS = ("command_run_id", "run_no", "status", "total", "succeeded", "stopped_at", "current", "trigger",
+                      "started_at", "finished_at")
 
 
 def scalar_fields(row, fields):
@@ -48,6 +51,19 @@ def node_run(row, allowed):
         value = row.get(key)
         out[key] = scalar_fields(value, fields) if isinstance(value, dict) else None
     return out
+
+
+def commands(row):
+    """``{"commands": {count, first, last_run}}`` of a command card; empty for any other card. The block is null when it
+    could not be read."""
+    if "commands" not in row:
+        return {}
+    block = row["commands"]
+    if not isinstance(block, dict):
+        return {"commands": None}
+    last = block.get("last_run")
+    return {"commands": {**scalar_fields(block, ("count", "first")),
+                         "last_run": scalar_fields(last, COMMAND_RUN_FIELDS) if isinstance(last, dict) else None}}
 
 
 def run_view(row, scope, allowed):
@@ -87,6 +103,7 @@ def canvas_node(row, allowed):
                              if not line.get("doc_id") or line["doc_id"] in allowed]
     out["editable"] = {"structure": False, "position": False, "title": False}
     out.update(scalar_fields(row, SUBFLOW_FIELDS))
+    out.update(commands(row))
     return out
 
 
@@ -124,7 +141,8 @@ def _read(scope, group, resource, view, node_key=None, subflow=None):
         return {**meta, "run": run_view(payload, scope, allowed)}
     if resource == "context":
         # The same projection, read for the whole-Flow picture the chat reads (cards, places, delete answers).
-        return context.build(scope, group, snap, allowed, _canvas_raw(scope, group, snap, allowed, view, subflow), meta)
+        return context.build(scope, group, snap, allowed, _canvas_raw(scope, group, snap, allowed, view, subflow), meta,
+                             lambda: _canvas_raw(scope, group, snap, allowed, view, every_canvas=True)["nodes"])
     if resource == "node":
         return _node(scope, group, snap, allowed, view, node_key, meta)
     meta["flow"] = {key: group.get(key) for key in
@@ -143,7 +161,7 @@ def _read(scope, group, resource, view, node_key=None, subflow=None):
                           "card_documents": [{"slot": line.get("slot"), "doc_id": line.get("doc_id")}
                                              for line in row.get("card_documents") or []
                                              if not line.get("doc_id") or line["doc_id"] in allowed],
-                          "summary": True})
+                          **commands(row), "summary": True})
             continue
         nodes.append(canvas_node(row, allowed))
     if scope.node_key and not nodes:

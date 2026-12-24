@@ -6,6 +6,8 @@ from flowgate.flow.card.document_edit.chat.adapter import tool_result_limit, suc
 from flowgate.flow.graph.read import authz, routes, service
 
 TOOLS = {"read_flow_canvas": "canvas", "read_flow_current_run": "current"}
+CANVAS_NOTES = (" A subflow card (kind subflow) comes as one card with cards, done and state; read the cards inside "
+                "with `subflow`. A command card (kind exec) carries commands: count, first, last_run.")
 
 
 def _result(handler):
@@ -54,7 +56,8 @@ def descriptors():
                                 "description": "node_key of a subflow card: read the cards inside it instead of the "
                                                "main canvas, where a subflow is one card."}
         tool = {"name": name, "description": "Read stored " + resource + " state of this chat's bound group only. "
-                "This tool is read-only. The response includes the applied chat_mode. A 413 requires the CLI read path.",
+                "This tool is read-only. The response includes the applied chat_mode. A 413 requires the CLI read path."
+                + (CANVAS_NOTES if resource == "canvas" else ""),
                 "schema": {"type": "object", "properties": props, "required": ["flow_id"], "additionalProperties": False},
                 "handler": stub, "own_validation": True, "completion": False,
                 "call_handler": lambda run, ctx, name=name: call(run, ctx, name)}

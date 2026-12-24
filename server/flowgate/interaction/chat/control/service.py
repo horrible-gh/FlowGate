@@ -47,10 +47,11 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.model import draft_request as dr
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, NODE_KEY_PREFIX
+from flowgate.flow.graph.model.graph_model import (
+    JOIN_NODE_TYPE, NODE_KEY_PREFIX, SUBFLOW_NODE_TYPE, SUBFLOW_NODE_TYPES)
 from flowgate.flow.graph.model.root_binding import doc_key, resolve_root
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
-from flowgate.flow.graph.engine import graph_service, root_start
+from flowgate.flow.graph.engine import graph_service, root_start, subflow_edit
 from flowgate.flow.graph.engine.nodes import confirm as confirm_service
 from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -66,8 +67,9 @@ from flowgate.interaction.chat.control import card_role_store, placement, placem
 # The place / layout request parsing lives in ``place_parse``. Every name this module used to define
 # there is re-exported here, so ``flowgate.interaction.chat.control.service`` keeps its API.
 from flowgate.interaction.chat.control.place_parse import (  # noqa: F401
-    JOIN_KIND, JOIN_NAMES, JOIN_PALETTE_ID, LAYOUT_FIELDS, MAX_CARDS, MIN_XY, OUTSIDE_NEXT, ROOT_DOC_TYPES,
-    WORK_TYPES, _card_at, _invalid, _join_card, _locale, is_join_card, parse_layout, parse_place, require_inside,
+    CARD_KINDS, JOIN_KIND, JOIN_NAMES, JOIN_PALETTE_ID, LAYOUT_FIELDS, MAX_CARDS, MIN_XY, OUTSIDE_NEXT, ROOT_DOC_TYPES,
+    SUBFLOW_KIND, SUBFLOW_NAMES, SUBFLOW_PALETTE_ID, WORK_TYPES, _card_at, _invalid, _locale, is_join_card,
+    is_subflow_card, parse_layout, parse_place, parse_target, require_inside,
 )
 
 _log = logging.getLogger(__name__)
@@ -83,6 +85,7 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
                     "document or the old /documents/{ts_id}/test-spec routes (409 scenario_is_api_only). Then start the run (start_flow_run).")
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
+NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
@@ -125,10 +128,47 @@ def _save_preference(user_id: Optional[str], wanted: dict) -> None:
         user_card_layout.upsert(user_id, wanted["preference"])
 
 
-def _drawn(flow_id: str, record: dict) -> dict:
+def _drawn(flow_id: str, record: dict, target: Optional[str] = None) -> dict:
     """Where the definition's cards are drawn now (``context.drawn_positions``: the same positions the context read
-    judges its ``layout`` on)."""
+    judges its ``layout`` on). ``record``: one canvas of the definition (``_canvas_of``); the inside of the subflow card
+    ``target`` is taken as the Canvas draws it, since its cards without a stored place get that one stored."""
+    if target is not None:
+        from flowgate.flow.graph.canvas.canvas import drawn_positions
+        return drawn_positions(flow_id, target)[target]
     return graph_context.drawn_positions(flow_id, record)
+
+
+def _canvas_of(record: dict, target: Optional[str]) -> tuple[dict, Optional[str]]:
+    """``(the cards and arrows of one canvas, the canvas a save of them names)``: the inside of the subflow card
+    ``target``, else (None) the main canvas. A definition with no card inside a subflow is that record itself, and a save
+    of it names no canvas."""
+    nodes = record.get("nodes", [])
+    if not subflow.membership(nodes):
+        return record, None
+    keys = subflow.canvas_keys(nodes, target)
+    return {**record, "nodes": [n for n in nodes if n["node_key"] in keys],
+            "edges": [e for e in record.get("edges", []) if e["source"] in keys and e["target"] in keys]}, \
+        target or dr.MAIN_CANVAS
+
+
+def _require_one_canvas(flow_id: str, record: dict, target: Optional[str], cards: list, after: Optional[str],
+                        join: Optional[str], links: Optional[list]) -> None:
+    """Inside a subflow no further subflow (422 ``subflow_nested``), and no new arrow from or to a card of another
+    canvas (422 ``subflow_link_crosses``)."""
+    if target is not None and any(is_subflow_card(c) for c in cards):
+        raise GraphApiError(422, "subflow_nested", {"flow_id": flow_id, "node_keys": [target]},
+                            message="A subflow cannot hold another subflow. Place it on the main canvas.")
+    away = {n["node_key"] for n in record.get("nodes", []) if n.get("subflow_key") != target}
+    arrows = [{"source": link["source"], "target": link["target"]} for link in links or []
+              if {link["source"], link["target"]} & away]
+    if after in away:
+        arrows.append({"source": after, "target": "card:0" if cards else "$end"})
+    if join in away:
+        arrows.append({"source": f"card:{len(cards) - 1}" if cards else "$after", "target": join})
+    if arrows:
+        raise GraphApiError(422, "subflow_link_crosses", {"flow_id": flow_id, "arrows": arrows}, message=(
+            "An arrow cannot go from one canvas to another. For a card inside a subflow set `subflow` to that "
+            "subflow's node_key; on the main canvas use the subflow card itself."))
 
 
 def _place_start_card(flow_id: str, key: str, direction: str, user_id: Optional[str]) -> None:
@@ -150,7 +190,7 @@ def _memory(name: str, *args, default=None):
         return default
 
 
-def _plan(flow_id: str, user_id: Optional[str], wanted: dict) -> dict:
+def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[str] = None) -> dict:
     """This placement's layout (``card_tidy.plan``, the same decision the context read reports). ``direction``: the
     request's ``layout.direction`` -> the tidy Flow's own (``card_tidy.judge``) -> the preference (the one the request
     saves, else the stored one; auto: the direction learned from the user's moves, else horizontal). Nothing decides
@@ -160,13 +200,16 @@ def _plan(flow_id: str, user_id: Optional[str], wanted: dict) -> dict:
     (also when the judgement found no axis of its own, e.g. linked cards drawn on one point);
     ``step`` -- the gap along it (a tidy Flow's own, else the auto mode's learned one); ``wrap`` / ``lane`` -- a Flow
     that already wraps keeps its shape and its longest line, the auto mode (or ``layout.wrap``) wraps at the Canvas
-    width the user last looked at (``card_tidy.lane_of``)."""
-    record, _version = _definition(flow_id)
+    width the user last looked at (``card_tidy.lane_of``).
+
+    All of it is judged on the canvas the cards go on (``target``: the inside of that subflow card), where only the new
+    cards get a place: that canvas is never tidied."""
+    record, _canvas = _canvas_of(_definition(flow_id)[0], target)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])]
-    drawn = _drawn(flow_id, record)
+    drawn = _drawn(flow_id, record, target)
     planned = card_tidy.plan(
         card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
-        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", True),
+        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", target is None),
         linked=card_tidy.linked(edges, drawn),
         samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
         # no account to ask for (nor to save the answer in): horizontal
@@ -396,7 +439,8 @@ def _scenario_of(flow_id: str, node_key: str) -> dict:
 
 def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, owner: Optional[dict] = None) -> dict:
     """Place the chat's work cards (and a confirm card when needed) on the Flow's draft. Nothing is confirmed or run.
-    ``owner`` (``authz.owner``): the placing chat, recorded for each new work card."""
+    ``owner`` (``authz.owner``): the placing chat, recorded for each new work card. ``subflow`` in the body: the cards go
+    inside that subflow card, without a confirm card, and no card that is there gets another place."""
     flow_id = group["group_id"]
     wanted = parse_layout(body)
     if "undo_id" in wanted:
@@ -408,12 +452,18 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         return requirement.place(group, user_id, cards[0], _locale(locale),
                                  on_saved=lambda: _save_preference(user_id, wanted))
     links = topology.parse(body, len(cards))
+    target = parse_target(body)
+    if target is not None:
+        # before the layout is judged: a subflow that is not there (404) or takes no card (409) asks for no direction
+        whole = _definition(flow_id)[0]
+        subflow_edit.frame_taking_cards(flow_id, whole, target)
+        _require_one_canvas(flow_id, whole, target, cards, after, body.get("join"), links)
     placement_roles.precheck(cards, user_id)
     _precheck_settings(cards, user_id)
     # the direction first (409 layout_preference_required places nothing); the asked preference is saved in
     # the draft save's guard (``after_save``), so a refused placement leaves it as it was. With the tidy
     # judgement, the gap and the line wrap (``_plan``).
-    plan = _plan(flow_id, user_id, wanted)
+    plan = _plan(flow_id, user_id, wanted, target)
     direction = plan["direction"]
 
     def ensure_start() -> Optional[str]:
@@ -433,10 +483,15 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         # the Flow's start card first, whatever the draft already holds (the one rule of
         # ``root_start``, also run when the root is registered); no edge is made to or from it here.
         # Explicit topology must not create a root before a rejected request.
-        started = ensure_start() if links is None else None
-        record, version = _definition(flow_id)
+        started = ensure_start() if links is None and target is None else None
+        whole, version = _definition(flow_id)
+        frame = subflow_edit.frame_taking_cards(flow_id, whole, target) if target is not None else None
+        _require_one_canvas(flow_id, whole, target, cards, after, body.get("join"), links)
+        if frame is not None and after == frame.end:
+            raise _invalid("after", "end_card_has_no_next_card")
+        record, canvas = _canvas_of(whole, target)      # the one canvas this placement reads and saves
         saved_at = layout_store.positions(flow_id)
-        drawn = _drawn(flow_id, record)
+        drawn = _drawn(flow_id, record, target)
         rows = _run_rows(flow_id)
         protected = {k for k, r in rows.items() if r.get("status") in PROTECTED}
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
@@ -444,11 +499,12 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         root = _root(flow_id) if not record.get("nodes") else None
         try:
             if links is not None:
-                chosen = topology.choose(record, protected, after, want_gate, body.get("join"), root, discarded)
+                chosen = topology.choose(record, protected, after, want_gate, body.get("join"), root, discarded, frame)
             else:
                 chosen = placement.plan(record.get("nodes", []), record.get("edges", []), protected, after, want_gate,
                                         root_type=root["doc_type"] if root else None,
-                                        root_keys=[doc_key(root["doc_id"])] if root else (), discarded=discarded)
+                                        root_keys=[doc_key(root["doc_id"])] if root else (), discarded=discarded,
+                                        end=frame.end if frame is not None else None)
         except placement.PlacementError as exc:
             status = 404 if exc.code == "chat_cards_anchor_unknown" else 409
             raise GraphApiError(status, exc.code, {"flow_id": flow_id, **exc.params}) from exc
@@ -457,9 +513,10 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             root_card = {"label": ROOT_NAMES[chosen.new_root][_locale(locale)],
                          "palette_item_id": ROOT_PALETTE_IDS[chosen.new_root]}
         if links is None:
-            draft = placement.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card)
+            draft = placement.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card, canvas)
         else:
-            draft = topology.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card, links)
+            draft = topology.draft_body(record, version, chosen, cards, GATE_LABELS[_locale(locale)], root_card, links,
+                                        canvas, frame)
         request = dr.parse_draft(draft)
         if request.errors or request.draft_version is None:
             raise GraphApiError(422, "chat_cards_draft_invalid", {"flow_id": flow_id,
@@ -484,7 +541,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             # has no saved position, or when the new cards continue a line wrap: it then ends the wrapped tail
             # (``_wrap_plan``).
             keys = saved.get("key_map") or {}
-            current = definition_store.draft(flow_id) or {"nodes": [], "edges": []}
+            current, _canvas = _canvas_of(definition_store.draft(flow_id) or {"nodes": [], "edges": []}, target)
             new, fixed = [], {}
             if chosen.new_root is not None:
                 new.append(keys[placement.CLIENT_ROOT])
@@ -496,7 +553,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             tail_gate = None
             if chosen.new_gate and placement.CLIENT_GATE in keys:
                 new.append(keys[placement.CLIENT_GATE])
-            elif chosen.before is not None and _tail_gate(current, chosen.before):
+            elif target is None and chosen.before is not None and _tail_gate(current, chosen.before):
                 if chosen.before not in saved_at:
                     new.append(chosen.before)
                 else:
@@ -518,8 +575,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             laid_out.update(at)
             # the cards placed at a computed position, for the auto mode to learn from the user's moves
             before_of: dict = {}
-            for source, target in edges_now:
-                before_of.setdefault(target, source)
+            for source, follower in edges_now:
+                before_of.setdefault(follower, source)
             layout_memory.mark_placed(flow_id, user_id, {k: (x, y, before_of.get(k)) for k, (x, y) in at.items()
                                                      if k not in fixed})
 
@@ -539,7 +596,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
             if issued:
                 current = definition_store.draft(flow_id)
-                created = [node for node in current["nodes"] if node["node_key"] in issued]
+                created = [node for node in current["nodes"] if node["node_key"] in issued
+                           and node["node_type"] not in SUBFLOW_NODE_TYPES]
                 card_settings_ports.cards_created(group, user_id, created)
                 _secure_scenarios(flow_id, user_id, created, _locale(locale))
             after_save(saved)
@@ -551,8 +609,13 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     started, saved, record, root, chosen = with_flow_guard(flow_id, guarded)
     key_map = saved.get("key_map") or {}
     placed = []
+    insides = {made["node_key"]: made for made in saved.get("subflows") or []}
     for i, card in enumerate(cards):
         key = key_map[f"{placement.CLIENT_NODE}{i}"]
+        if is_subflow_card(card):
+            placed.append({"node_key": key, "label": card["label"], "node_type": SUBFLOW_NODE_TYPE, "doc_type": None,
+                           "start_node_key": insides[key]["start_node_key"], "end_node_key": insides[key]["end_node_key"]})
+            continue
         if is_join_card(card):
             placed.append({"node_key": key, "label": card["label"], "node_type": JOIN_NODE_TYPE, "doc_type": None})
             continue
@@ -565,7 +628,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                                        for name, value in (card.get("settings") or {}).items()),
                        "settings": _settings_summary(flow_id, key, card["doc_type"]),
                        **(_scenario_of(flow_id, key) if card["doc_type"] == "TS" else {})})
-    work = [card for card in placed if card.get("node_type") != JOIN_NODE_TYPE]     # a join card has no AI roles
+    work = [card for card in placed if "roles" in card]             # a join card and a subflow card have no AI roles
     _record_owner(flow_id, [card["node_key"] for card in work], owner)
     defaults = placement_roles.defaults_used({c["node_key"]: c["roles"] for c in work})
     gate = None
@@ -584,6 +647,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                       "doc_id": made["doc_id"] if made else None, "created": True}
     return {"flow_id": flow_id, "draft_version": saved.get("draft_version"),
             "after": key_map.get(chosen.anchor, chosen.anchor), "root": start_card,
+            **({"subflow": target} if target is not None else {}),
             "cards": placed, "gate": gate, "defaults_used": defaults,
             "layout": {"direction": direction, "preference": wanted.get("preference") or layout_preference(user_id),
                        "positions": {key: {"x": x, "y": y} for key, (x, y) in laid_out.items()},
@@ -594,7 +658,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                        **({"learned": {"direction": plan["learned"][0], "gap": plan["learned"][1]}}
                           if plan["learned"] else {})},
             **({"join": body.get("join")} if links is not None else {}),
-            "next": NEXT_AFTER_PLACE + (" " + NEXT_DEFAULTS_USED if defaults else "")}
+            "next": " ".join(([NEXT_AFTER_PLACE] if work or not insides else [])
+                             + ([NEXT_DEFAULTS_USED] if defaults else []) + ([NEXT_SUBFLOW] if insides else []))}
 
 
 def parse_start(body: Any) -> tuple[bool, Optional[str]]:

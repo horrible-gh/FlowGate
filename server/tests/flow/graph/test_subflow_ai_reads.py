@@ -6,6 +6,7 @@ from testkit import seed
 from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture of live_chat
 from testkit.fakes.interaction_chat import live_chat  # noqa: F401 -- fixture
 from testkit.seed import flow_graph
+from testkit.seed import flow_graph_release as states
 
 INNER = ("start", "x", "y", "end")
 
@@ -52,12 +53,26 @@ def test_the_context_names_neighbours_on_the_same_canvas(ask, keys):
     assert (inside[keys["x"]]["prev"], inside[keys["x"]]["next"]) == ([keys["start"]], [keys["end"]])
 
 
-def test_the_context_offers_no_delete_of_a_subflow_or_its_start_and_end(ask, keys):
+def test_the_context_offers_no_delete_of_the_start_and_end_of_a_subflow(ask, keys):
     cards = {card["node_key"]: card for query in ({}, {"subflow": keys["s"]})
              for card in ask("context", **query).json()["cards"]}
 
-    assert all(cards[keys[name]]["delete_refusal"]["reasons"] == ["subflow_card"] for name in ("s", "start", "end"))
-    assert cards[keys["x"]]["deletable"] is True and cards[keys["b"]]["deletable"] is True
+    assert all(cards[keys[name]]["delete_refusal"]["reasons"] == ["subflow_card"] for name in ("start", "end"))
+    assert all(cards[keys[name]]["deletable"] is True for name in ("s", "x", "b"))
+
+
+def test_a_card_inside_that_may_not_go_keeps_the_subflow(ask, chat_flow, admin_user, keys):
+    run_id = flow_graph.start(chat_flow, admin_user)["run_id"]
+    states.ran(run_id, [keys["r"]])
+    write = states.set_status if flow_graph.node_row(run_id, keys["x"]) else states.left_over
+    write(run_id, keys["x"], "done")
+
+    on_canvas = next(card for card in ask("context").json()["cards"] if card["node_key"] == keys["s"])
+    alone = ask(f"nodes/{keys['s']}").json()["card"]
+
+    for card in (on_canvas, alone):
+        assert card["deletable"] is False and card["delete_refusal"]["code"] == "chat_card_started"
+        assert [inner["node_key"] for inner in card["delete_refusal"]["cards"]] == [keys["x"]]
 
 
 def test_one_card_is_read_wherever_it_is(ask, keys):

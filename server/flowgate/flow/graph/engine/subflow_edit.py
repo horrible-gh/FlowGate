@@ -208,10 +208,25 @@ def _require_not_started(flow_id: str, record: dict, frame: subflow.Frame, cards
     _refuse_started(flow_id, frame, CARD_STARTED, started & set(cards))
     _refuse_started(flow_id, frame, SUBFLOW_RUNNING,
                     editing.cards_in(flow_id, ("open", "review")) & set(frame.members))
+    _refuse_started(flow_id, frame, NEXT_CARD_STARTED, _started_after(record, frame, started))
+
+
+def _started_after(record: dict, frame: subflow.Frame, started: set[str]) -> set[str]:
+    """The cards after the subflow card that have started; a subflow has once a card inside it has."""
     frames = subflow.frames(record["nodes"])
     following = {e["target"] for e in record["edges"] if e["source"] == frame.key}
-    _refuse_started(flow_id, frame, NEXT_CARD_STARTED, {
-        key for key in following if key in started or (key in frames and started & set(frames[key].members))})
+    return {key for key in following if key in started or (key in frames and started & set(frames[key].members))}
+
+
+def frame_taking_cards(flow_id: str, record: dict, subflow_key: str) -> subflow.Frame:
+    """The subflow ``subflow_key`` of ``record`` when new cards may still go inside it: 404 ``subflow_not_found``, 409
+    ``subflow_card_started`` (``next_card_started``) once its end card or a card after the subflow has started."""
+    from flowgate.flow.graph.run import editing
+    frame = _frame(flow_id, record, subflow_key)
+    started = editing.cards_in(flow_id, editing.STARTED) | editing.protected_cards(flow_id)
+    _refuse_started(flow_id, frame, NEXT_CARD_STARTED,
+                    _started_after(record, frame, started) | started & {frame.end})
+    return frame
 
 
 def _discarded(flow_id: str) -> frozenset:
