@@ -12,7 +12,7 @@ from flowgate.interaction.help import visibility
 from testkit import questions, seed
 
 BASE = "http://testserver/flowgate/api/v1"
-WRITE_TOOLS = {"place_flow_cards", "start_flow_run", "set_card_roles", "revise_card_document",
+WRITE_TOOLS = {"place_flow_cards", "move_flow_cards", "start_flow_run", "set_card_roles", "revise_card_document",
                "revise_document_by_id", "create_new_document", "retry_flow_card", "restart_flow_run"}
 TOOL_NAMES = sorted(WRITE_TOOLS | {"read_flow_recovery_basis", "answer_card_question", "list_card_questions",
                                    "get_ai_options", "get_card_roles", "read_card_document",
@@ -66,7 +66,8 @@ def test_a_conversation_takes_no_question_so_the_chat_stays_answered(flow, conve
     (selection.ChatSituation(True, False, False),
      {"get_ai_options", "get_card_roles", "read_card_document", "read_document_by_id", "list_card_questions",
       "read_flow_canvas", "request_attachment_upload", "discard_flow_card", "run_command", "place_flow_cards",
-      "start_flow_run", "set_card_roles", "revise_card_document", "revise_document_by_id", "create_new_document"}),
+      "move_flow_cards", "start_flow_run", "set_card_roles", "revise_card_document", "revise_document_by_id",
+      "create_new_document"}),
     (selection.ChatSituation(True, True, True), set(TOOL_NAMES)),
 ])
 def test_tool_visibility_follows_write_grant_and_stored_state(situation, expected):

@@ -37,7 +37,7 @@ def chat_situation(group_id, *, can_write=False):
     return ChatSituation(can_write=can_write is True, unanswered=unanswered, current_run=current_run)
 
 
-_CONTROL_WRITE = {'place_flow_cards', 'start_flow_run', 'set_card_roles'}
+_CONTROL_WRITE = {'place_flow_cards', 'move_flow_cards', 'start_flow_run', 'set_card_roles'}
 _DOCUMENT_WRITE = {'revise_card_document', 'revise_document_by_id', 'create_new_document'}
 _RECOVERY_WRITE = {'retry_flow_card', 'restart_flow_run'}
 _RECOVERY = _RECOVERY_WRITE | {'read_flow_recovery_basis'}

@@ -80,8 +80,20 @@ def test_a_card_inside_a_subflow_is_deleted_and_the_main_canvas_stays(client, wo
     assert drawn(subflow=keys["s"]) == ({keys["start"], keys["end"]}, {(keys["start"], keys["end"])})
 
 
-@pytest.mark.parametrize("name", ["s", "start", "end"])
-def test_a_subflow_and_its_start_and_end_card_cannot_be_deleted(worker_client, flow, admin_user, name):
+def test_a_subflow_is_deleted_with_the_cards_inside_and_their_number(worker_client, flow, admin_user):
+    keys = flow_graph.with_subflow(flow, admin_user, inner=("x", "y"), loose=("z",))
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow['group_id']}/nodes/{keys['s']}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["deleted"], body["node_key"], body["label"]) == (True, keys["s"], "Subflow s")
+    assert body["removed_card_count"] == 3 and len(body["removed_node_keys"]) == 6
+    assert flow_graph.chart(flow, keys) == ({"r>b"}, set())
+
+
+@pytest.mark.parametrize("name", ["start", "end"])
+def test_the_start_and_end_card_of_a_subflow_cannot_be_deleted(worker_client, flow, admin_user, name):
     keys = flow_graph.with_subflow(flow, admin_user)
 
     response = worker_client.delete(f"/api/v2/chat/flows/{flow['group_id']}/nodes/{keys[name]}")
