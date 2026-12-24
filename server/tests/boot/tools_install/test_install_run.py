@@ -10,6 +10,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="the fake tools are shel
 
 DEBIAN = 'ID=ubuntu\nID_LIKE="debian"\n'
 REDHAT = 'ID="rocky"\nID_LIKE="rhel centos fedora"\n'
+ALPINE = 'NAME="Alpine Linux"\nID=alpine\n'
 
 
 def test_ai_tools_are_installed_with_their_own_node(installer):
@@ -199,18 +200,49 @@ def test_git_archive_is_installed_where_the_catalog_has_one(installer):
     assert git["path"] == str(installer.tools_dir / "git" / "cmd" / "git")
 
 
-@pytest.mark.parametrize("distribution, steps", [(DEBIAN, ["update", "install"]), (REDHAT, ["install"])])
-def test_git_comes_from_the_package_manager_on_linux(installer, distribution, steps):
+@pytest.mark.parametrize("tool, command, version", [("git", "git", "2.40.1"), ("libreoffice", "soffice", "24.2.7.2")])
+@pytest.mark.parametrize("distribution, manager, steps", [
+    (DEBIAN, "apt-get", [["update"], ["install", "-y"]]),
+    (REDHAT, "dnf", [["install", "-y"]]),
+    (ALPINE, "apk", [["update"], ["add"]])])
+def test_tool_comes_from_the_package_manager_on_linux(installer, distribution, manager, steps, tool, command, version):
     installer.linux(distribution)
-    assert installer.view("git")["can_install"] is True
+    assert (installer.view(tool)["can_install"], installer.view(tool)["guide"]) == (True, None)
 
-    item = installer.install("git")["git"]
+    item = installer.install(tool)[tool]
 
     assert (item["state"], item["received"]) == ("done", None)
-    assert [call["args"][0] for call in installer.calls()] == steps
-    git = installer.view("git")
-    assert (git["state"], git["version"], git["managed"], git["can_remove"]) == ("system", "2.40.1", False, False)
+    assert [(call["command"], call["args"]) for call in installer.calls()] == [
+        (manager, step if step == ["update"] else [*step, tool]) for step in steps]
+    view = installer.view(tool)
+    assert (view["state"], view["version"], view["path"]) == ("system", version, str(installer.bin / command))
+    assert (view["managed"], view["can_install"], view["can_remove"], view["guide"]) == (False, False, False, None)
     assert tools_install.path_dirs(installer.data_dir) == []
+
+
+def test_package_manager_runs_with_sudo_that_needs_no_password(installer):
+    installer.linux(DEBIAN, administrator=False)
+    installer.allow_sudo()
+
+    assert installer.install("libreoffice")["libreoffice"]["state"] == "done"
+
+    manager = installer.bin / "apt-get"
+    assert installer.sudo_calls() == ["true", f"{manager} update", f"{manager} install -y libreoffice"]
+
+
+def test_office_in_the_folder_of_its_installer_is_found(installer):
+    path = installer.office_folder()
+
+    office = installer.view("libreoffice")
+
+    assert (office["state"], office["version"], office["path"]) == ("system", "25.8.1.1", str(path))
+    assert installer.install("libreoffice")["libreoffice"]["state"] == "done" and installer.calls() == []
+
+
+def test_office_without_a_version_is_there_all_the_same(installer):
+    installer.system("soffice", "no answer")
+
+    assert (installer.view("libreoffice")["state"], installer.view("libreoffice")["version"]) == ("system", None)
 
 
 def test_failed_package_manager_is_reported(installer):
@@ -220,13 +252,9 @@ def test_failed_package_manager_is_reported(installer):
     assert installer.install("git")["git"]["error"] == "package_manager_failed"
 
 
-@pytest.mark.parametrize("distribution, command", [
-    (DEBIAN, "sudo apt-get update && sudo apt-get install -y git"),
-    (REDHAT, "sudo dnf install -y git"),
-    ("ID=arch\n", None)])
-def test_git_needs_a_manual_command_without_administrator_rights(installer, distribution, command):
-    installer.linux(distribution, administrator=False)
+def test_package_without_administrator_rights_is_not_tried(installer):
+    installer.linux(DEBIAN, administrator=False)
 
-    git = installer.view("git")
-    assert (git["state"], git["can_install"], git["manual_command"]) == ("missing", False, command)
-    assert installer.install("git")["git"]["error"] == "manual_required"
+    items = installer.install("git", "libreoffice")
+
+    assert [item["error"] for item in items.values()] == ["manual_required"] * 2 and installer.calls() == []

@@ -61,8 +61,34 @@ def test_state_has_the_shape_of_the_installer_plus_two_fields(tools_server, clie
     assert response.status_code == 200
     assert set(body) == {"ok", "data_dir", "tools_dir", "in_container", "install", "tools", "startup_errors"}
     assert (body["ok"], body["data_dir"], body["startup_errors"]) == (True, str(tools_server.world.data_dir), [])
-    assert [row["tool"] for row in body["tools"] if "provider" in row] == ["claude", "codex"]
-    assert [row["provider"] for row in body["tools"] if "provider" in row] == [None, None]
+    assert [row["tool"] for row in body["tools"] if "provider" in row] == ["claude", "codex", "gemini"]
+    assert [row["provider"] for row in body["tools"] if "provider" in row] == [None, None, None]
+
+
+def test_recheck_looks_for_administrator_rights_again(tools_server, client):
+    tools_server.world.linux("ID=debian\n", administrator=False)
+    assert rows(client)["git"]["guide"]["reason"] == "needs_admin"
+    tools_server.world.allow_sudo()
+    assert rows(client)["git"]["guide"]["reason"] == "needs_admin"
+
+    answer = client.get("/api/v1/system/tools?recheck=true")
+
+    git = next(row for row in answer.json()["tools"] if row["tool"] == "git")
+    assert (answer.status_code, git["can_install"], git["guide"]) == (200, True, None)
+
+
+def test_gemini_joins_the_paths_and_the_providers_and_can_be_replaced_and_removed(tools_server, client):
+    folder = str(tools_server.world.tools_dir / "gemini")
+
+    assert install(client, "gemini")["state"] == "done"
+
+    assert system_paths.list_dirs() == [folder] and os.environ["PATH"].split(os.pathsep)[-1] == folder
+    assert cli_providers(client) == [("Gemini (CLI)", "gemini")]
+    assert rows(client)["gemini"]["provider"]["cli_command"].startswith("agy ")
+    again = client.post("/api/v1/system/tools/installs", json={"tools": ["gemini"], "reinstall": True})
+    assert ended(client, again.json())["state"] == "done"
+    assert client.delete("/api/v1/system/tools/gemini").status_code == 200
+    assert system_paths.list_dirs() == [] and cli_providers(client) == [("Gemini (CLI)", "gemini")]
 
 
 def test_finished_install_is_usable_without_a_restart(tools_server, client):

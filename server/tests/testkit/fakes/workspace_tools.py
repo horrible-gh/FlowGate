@@ -38,6 +38,7 @@ class ToolsServer:
         self._patch.setattr(self.world.engine, "_current", None)
         self._patch.setattr(self.world.engine, "_versions", {})
         self._patch.setattr(self.world.engine, "_added_folders", frozenset())
+        self._patch.setenv(self.world.engine.tools_extra.PYTHON_PATH_VARIABLE, "")
         self._patch.setenv("PATH", str(self.world.bin))
 
     def restart(self) -> None:

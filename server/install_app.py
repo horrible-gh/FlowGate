@@ -695,8 +695,8 @@ def _tool_names(body: dict, key: str) -> list:
 
 
 @app.get(PREFIX + "/api/tools", dependencies=API_DEPS)
-def tools(storage_dir: str = "") -> dict:
-    return {"ok": True, **tools_install.snapshot(_tools_storage(storage_dir))}
+def tools(storage_dir: str = "", recheck: bool = False) -> dict:
+    return {"ok": True, **tools_install.snapshot(_tools_storage(storage_dir), recheck)}
 
 
 @app.post(PREFIX + "/api/tools/installs", dependencies=API_DEPS)

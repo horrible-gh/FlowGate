@@ -6,7 +6,7 @@
 * ``system_paths``: the same folders are registered for the commands of cards and chats. The id of a
   row added here starts with ``OWN_PATH``; a row added by a person is never deleted, also not one
   for the same folder;
-* ``ai_providers``: an installed Claude or Codex becomes an AI provider, once per tool. The mark
+* ``ai_providers``: an installed Claude, Codex or Gemini becomes an AI provider, once per tool. The mark
   ``provider_registered`` in ``installed.json`` keeps a provider deleted by a person deleted.
 
 These steps run when the server starts and when an install started here has ended, always before the
@@ -37,7 +37,8 @@ from flowgate.workspace.project.repository import system_paths
 from flowgate.workspace.tools import providers
 
 STEPS = ("process_path", "system_paths", "ai_providers")
-AI_TOOLS = ("claude", "codex")
+AI_TOOLS = ("claude", "codex", "gemini")
+LOGIN_TOOLS = ("claude", "codex")
 PROVIDER_FIELDS = ("id", "name", "kind", "exec_type", "cli_command")
 PROVIDER_MARK = "provider_registered"
 OWN_PATH = "sp-tools-"
@@ -94,9 +95,11 @@ def _sync_system_paths() -> None:
 
 
 def _provider_row(tool: str) -> dict:
-    """The catalog command as it is, so the CLI keeps asking for permission."""
-    return {"exec_type": "cli", "kind": tool, "enabled": True,
-            "cli_command": providers.default_cli_command(ai_settings, tool)}
+    """The catalog command as it is. For Gemini that is the preset of its models, the only example there is;
+    unlike the commands of Claude and Codex it skips the permission questions."""
+    command = (providers.default_cli_command(ai_settings, tool)
+               or ai_settings.compose_cli_preset(tool)["cli_command"])
+    return {"exec_type": "cli", "kind": tool, "enabled": True, "cli_command": command}
 
 
 @ai_settings.synchronized
@@ -185,8 +188,8 @@ def _provider_view(registered: list[dict], tool: str) -> "dict | None":
     return {key: found[key] for key in PROVIDER_FIELDS} if found else None
 
 
-def snapshot() -> dict:
-    shot = tools_install.snapshot(tools_install.default_data_dir())
+def snapshot(recheck: bool = False) -> dict:
+    shot = tools_install.snapshot(tools_install.default_data_dir(), recheck)
     _register_finished()                # after the snapshot: a job it calls ended is registered below
     registered = ai_settings.get_system_settings(include_catalog=False)["providers"]
     for row in shot["tools"]:
@@ -241,7 +244,7 @@ def _login_folder() -> Path:
 
 def _end_logins_of(tools: list[str]) -> None:
     """Before FlowGate replaces or removes these tools. A tool of the computer is not touched by that."""
-    for tool in AI_TOOLS:
+    for tool in LOGIN_TOOLS:
         if tool in tools and tools_install._managed_exe(_installed_file().parent, tool):
             if not tools_login.cancel_tool(tool):
                 raise tools_install.ToolsError("in_use", 409)
@@ -258,7 +261,7 @@ def _login_env(tool: str) -> dict[str, str]:
 
 
 def start_login(tool: str) -> dict:
-    if tool not in AI_TOOLS:
+    if tool not in LOGIN_TOOLS:
         raise tools_install.ToolsError("unknown_tool", 422)
     with _lock:
         if tools_install.is_busy():
