@@ -37,16 +37,19 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.process import command_limits, memory_limit
 from flowgate.infra.process import command_runs as db
 from flowgate.infra.process.command_status import (  # noqa: F401 -- re-exported from here
     QUEUE_LINES,
-    _SC_ACTIVE,
     _SC_COLUMNS,
     _SC_ORDER,
     _host,
     _item,
     _reserved_mb,
+    _sc_active,
     _selfcheck_item,
     _selfcheck_items,
     _selfcheck_reserved_mb,
@@ -58,6 +61,7 @@ from flowgate.infra.process.command_status import (  # noqa: F401 -- re-exported
 )
 
 _log = logging.getLogger(__name__)
+_r = tables.tr_self_check_runs.c
 
 LOCK_ID = "command_queue"
 LEASE_SEC = 60
@@ -286,8 +290,8 @@ def _lock(store) -> None:
 def _selfcheck_admitted(host: str, exclude: str | None = None) -> int:
     """Active Self-check runs of this host admitted by ``selfcheck_slot`` (``command_ram_mb`` set)."""
     row = _store()._fetch_one(
-        f"SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE {_SC_ACTIVE} AND command_ram_mb IS NOT NULL"
-        " AND self_check_run_id <> ?", [host, exclude or ""]) or {}
+        sa.select(sa.func.count().label("n")).select_from(tables.tr_self_check_runs)
+        .where(_sc_active(host), _r.command_ram_mb.is_not(None), _r.self_check_run_id != (exclude or ""))) or {}
     return int(row.get("n") or 0)
 
 
@@ -360,8 +364,8 @@ class Refused(Exception):
 
 
 def _set_selfcheck_ram(run_id: str, ram_mb: int | None) -> None:
-    _store()._execute("UPDATE tr_self_check_runs SET command_ram_mb = ? WHERE self_check_run_id = ?",
-                      [ram_mb, run_id])
+    named = sa.null() if run_id is None else _r.self_check_run_id == run_id    # ``== None`` would be IS NULL
+    _store()._execute(sa.update(tables.tr_self_check_runs).where(named).values(command_ram_mb=ram_mb))
 
 
 def selfcheck_slot(run_id: str, *, wait_sec: float,
@@ -421,7 +425,11 @@ def spawn_selfcheck(slot, argv: list[str], cwd: Path, env: dict[str, str], timeo
                     run_id: str, **spawn_kwargs):
     """Start the Self-check run admitted by ``selfcheck_slot`` under that slot (its worker keeps
     its own records, proof and recovery). Returns ``executor.spawn``'s answer."""
-    if getattr(slot, "selfcheck_run", None) != run_id:
+    try:
+        admitted = slot.selfcheck_run
+    except AttributeError:                   # only ``selfcheck_slot`` sets it
+        admitted = None
+    if admitted != run_id:
         raise QueueError(f"selfcheck run not admitted: {run_id}")
     from flowgate.delivery.report.self_check import executor
     return executor.spawn(list(argv), cwd, env, timeout_seconds, run_id, slot=slot, **spawn_kwargs)
@@ -598,9 +606,9 @@ def _execute(row: dict, slot) -> dict | None:
                           # Measured where the target starts, from its start to its exit (the
                           # queue wait, the spawn handshake and the cleanup after the exit are not in it),
                           # and its output lines as written
-                          duration_ms=getattr(result, "duration_ms", None),
-                          stdout_raw=getattr(result, "stdout_raw", None),
-                          stderr_raw=getattr(result, "stderr_raw", None))
+                          duration_ms=result.duration_ms,
+                          stdout_raw=result.stdout_raw,
+                          stderr_raw=result.stderr_raw)
         return final
     except Exception as exc:  # noqa: BLE001
         _log.warning("command %s: run failed", rid, exc_info=True)
