@@ -208,14 +208,13 @@ def merge_items(user_id: str, may_read: Callable[[str, str], bool]) -> list[dict
         "ORDER BY g.group_id, a.created_at, a.attempt_id", [])
     from flowgate.workspace.project.repository import groups as db_groups
     items: list[dict] = []
-    groups: dict[str, Optional[dict]] = {}
+    labels = db_groups.flow_labels([r["group_id"] for r in rows])
+    readable = {project_id for project_id in {label["project_id"] for label in labels.values()}
+                if may_read(user_id, project_id)}
     for r in rows:
         flow_id = r["group_id"]
-        if flow_id not in groups:
-            group = db_groups.get_by_id(flow_id)
-            groups[flow_id] = group if group and may_read(user_id, group.get("project_id") or "") else None
-        group = groups[flow_id]
-        if group is None:
+        label = labels.get(flow_id)
+        if label is None or label["project_id"] not in readable:
             continue
         try:
             state = view(flow_id, r["node_key"])
@@ -224,7 +223,7 @@ def merge_items(user_id: str, may_read: Callable[[str, str], bool]) -> list[dict
             continue
         if state["state"] == HIDDEN:
             continue
-        items.append({"flow_id": flow_id, "flow_title": group.get("title") or group.get("name") or flow_id,
+        items.append({"flow_id": flow_id, **label,
                       "node_key": r["node_key"], "title": _title(flow_id, r["node_key"]), "state": state["state"],
                       "reason": state["reason"], "blocked_by": state["blocked_by"]})
     return items
