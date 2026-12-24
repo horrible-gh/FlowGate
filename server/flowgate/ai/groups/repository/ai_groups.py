@@ -17,6 +17,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 RUNTIME_SLOTS = ("work_executor", "reviewer", "reworker")
@@ -24,11 +27,18 @@ RUNTIME_SLOTS = ("work_executor", "reviewer", "reworker")
 DEFAULT_KEY = "default"
 SYSTEM_OWNER_KEY = "system"
 
-_COLUMNS = ("ai_group_id, name, name_key, name_key_hash, description, "
-            "supervisor_member_id, enabled, default_key, group_type, role_group_key, owner_user_id, owner_key, "
-            "created_at, updated_at")
-_ROLE_COLUMNS = ("role_id, ai_group_id, name, name_key, name_key_hash, description, criteria, "
-                 "position, created_at, updated_at")
+_g = tables.ai_groups.c
+_m = tables.ai_group_members.c
+_r = tables.ai_group_roles.c
+_mr = tables.ai_group_member_roles.c
+_b = tables.ai_group_runtime_bindings.c
+
+_COLUMNS = (_g.ai_group_id, _g.name, _g.name_key, _g.name_key_hash, _g.description,
+            _g.supervisor_member_id, _g.enabled, _g.default_key, _g.group_type, _g.role_group_key,
+            _g.owner_user_id, _g.owner_key, _g.created_at, _g.updated_at)
+_MEMBER_COLUMNS = (_m.member_id, _m.ai_group_id, _m.provider_id, _m.created_at)
+_ROLE_COLUMNS = (_r.role_id, _r.ai_group_id, _r.name, _r.name_key, _r.name_key_hash, _r.description, _r.criteria,
+                 _r.position, _r.created_at, _r.updated_at)
 
 
 # ── Groups ───────────────────────────────────────────────────────────────────
@@ -40,66 +50,58 @@ def owner_key(owner_user_id: Optional[str]) -> str:
 
 def list_all() -> list[dict]:
     return get_store()._fetch_all(
-        f"SELECT {_COLUMNS} FROM ai_groups ORDER BY updated_at DESC, ai_group_id", [])
+        sa.select(*_COLUMNS).order_by(_g.updated_at.desc(), _g.ai_group_id))
 
 
 def list_visible(user_id: Optional[str]) -> list[dict]:
     """The administrator's groups and the given user's own groups (no user = administrator's only)."""
     return get_store()._fetch_all(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key IN (?, ?) ORDER BY updated_at DESC, ai_group_id",
-        [SYSTEM_OWNER_KEY, owner_key(user_id)])
+        sa.select(*_COLUMNS).where(_g.owner_key.in_([SYSTEM_OWNER_KEY, owner_key(user_id)]))
+        .order_by(_g.updated_at.desc(), _g.ai_group_id))
 
 
 def get(ai_group_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE ai_group_id = ?", [ai_group_id])
+    return get_store()._fetch_one(sa.select(*_COLUMNS).where(_g.ai_group_id == ai_group_id))
 
 
 def get_role_group(owner_user_id: Optional[str] = None) -> Optional[dict]:
     """The role group of one owner: the administrator's (no owner) or that user's own."""
     return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key = ? AND role_group_key = ?",
-        [owner_key(owner_user_id), 'role'])
+        sa.select(*_COLUMNS).where(_g.owner_key == owner_key(owner_user_id), _g.role_group_key == 'role'))
 
 
 def get_default(owner_user_id: Optional[str] = None) -> Optional[dict]:
     """The default team of one owner: the administrator's (no owner) or that user's own."""
     return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key = ? AND default_key = ?",
-        [owner_key(owner_user_id), DEFAULT_KEY])
+        sa.select(*_COLUMNS).where(_g.owner_key == owner_key(owner_user_id), _g.default_key == DEFAULT_KEY))
 
 
 def get_by_name_hash(name_key_hash: str, owner_user_id: Optional[str] = None) -> Optional[dict]:
     return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key = ? AND name_key_hash = ?",
-        [owner_key(owner_user_id), name_key_hash])
+        sa.select(*_COLUMNS).where(_g.owner_key == owner_key(owner_user_id), _g.name_key_hash == name_key_hash))
 
 
 def create(row: dict) -> None:
     now = now_iso()
-    get_store()._execute(
-        "INSERT INTO ai_groups (ai_group_id, name, name_key, name_key_hash, "
-        "description, supervisor_member_id, group_type, role_group_key, owner_user_id, owner_key, "
-        "created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
-        [row['ai_group_id'], row['name'], row['name_key'],
-         row['name_key_hash'], row['description'], row.get('group_type', 'general'),
-         'role' if row.get('group_type') == 'role' else None,
-         row.get('owner_user_id') or None, owner_key(row.get('owner_user_id')), now, now])
+    get_store()._execute(sa.insert(tables.ai_groups).values(
+        ai_group_id=row['ai_group_id'], name=row['name'], name_key=row['name_key'],
+        name_key_hash=row['name_key_hash'], description=row['description'], supervisor_member_id=None,
+        group_type=row.get('group_type', 'general'),
+        role_group_key='role' if row.get('group_type') == 'role' else None,
+        owner_user_id=row.get('owner_user_id') or None, owner_key=owner_key(row.get('owner_user_id')),
+        created_at=now, updated_at=now))
 
 
 def update(ai_group_id: str, row: dict) -> None:
     get_store()._execute(
-        "UPDATE ai_groups SET name = ?, name_key = ?, name_key_hash = ?, description = ?, "
-        "updated_at = ? WHERE ai_group_id = ?",
-        [row['name'], row['name_key'], row['name_key_hash'], row['description'],
-         now_iso(), ai_group_id])
+        sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+        .values(name=row['name'], name_key=row['name_key'], name_key_hash=row['name_key_hash'],
+                description=row['description'], updated_at=now_iso()))
 
 
 def set_supervisor(ai_group_id: str, member_id: Optional[str]) -> None:
-    get_store()._execute(
-        "UPDATE ai_groups SET supervisor_member_id = ?, updated_at = ? WHERE ai_group_id = ?",
-        [member_id, now_iso(), ai_group_id])
+    get_store()._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                         .values(supervisor_member_id=member_id, updated_at=now_iso()))
 
 
 def set_state(ai_group_id: str, *, enabled: Optional[bool] = None,
@@ -111,25 +113,26 @@ def set_state(ai_group_id: str, *, enabled: Optional[bool] = None,
     now = now_iso()
     with store.transaction():
         if enabled is not None:
-            store._execute(
-                "UPDATE ai_groups SET enabled = ?, updated_at = ? WHERE ai_group_id = ?",
-                [1 if enabled else 0, now, ai_group_id])
+            store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                           .values(enabled=1 if enabled else 0, updated_at=now))
             if not enabled:
                 is_default = False
         if is_default is True:
-            store._execute("UPDATE ai_groups SET default_key = NULL, updated_at = ? "
-                           "WHERE owner_key = ? AND default_key = ? AND ai_group_id <> ?",
-                           [now, owner_key(owner_user_id), DEFAULT_KEY, ai_group_id])
-            store._execute("UPDATE ai_groups SET default_key = ?, updated_at = ? WHERE ai_group_id = ?",
-                           [DEFAULT_KEY, now, ai_group_id])
+            store._execute(
+                sa.update(tables.ai_groups)
+                .where(_g.owner_key == owner_key(owner_user_id), _g.default_key == DEFAULT_KEY,
+                       _g.ai_group_id != ai_group_id)
+                .values(default_key=None, updated_at=now))
+            store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                           .values(default_key=DEFAULT_KEY, updated_at=now))
         elif is_default is False:
-            store._execute("UPDATE ai_groups SET default_key = NULL, updated_at = ? WHERE ai_group_id = ?",
-                           [now, ai_group_id])
+            store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                           .values(default_key=None, updated_at=now))
 
 
 def touch(ai_group_id: str) -> None:
-    get_store()._execute("UPDATE ai_groups SET updated_at = ? WHERE ai_group_id = ?",
-                         [now_iso(), ai_group_id])
+    get_store()._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                         .values(updated_at=now_iso()))
 
 
 def delete(ai_group_id: str) -> None:
@@ -137,10 +140,13 @@ def delete(ai_group_id: str) -> None:
     # (SQLite with foreign_keys off) never leaves orphans behind.
     store = get_store()
     with store.transaction():
-        for table in ("ai_group_role_profiles", "ai_group_member_roles", "ai_group_runtime_bindings",
-                      "ai_group_roles", "ai_group_members"):
-            store._execute(f"DELETE FROM {table} WHERE ai_group_id = ?", [ai_group_id])
-        store._execute("DELETE FROM ai_groups WHERE ai_group_id = ?", [ai_group_id])
+        store._execute(sa.delete(tables.ai_group_role_profiles)
+                       .where(tables.ai_group_role_profiles.c.ai_group_id == ai_group_id))
+        store._execute(sa.delete(tables.ai_group_member_roles).where(_mr.ai_group_id == ai_group_id))
+        store._execute(sa.delete(tables.ai_group_runtime_bindings).where(_b.ai_group_id == ai_group_id))
+        store._execute(sa.delete(tables.ai_group_roles).where(_r.ai_group_id == ai_group_id))
+        store._execute(sa.delete(tables.ai_group_members).where(_m.ai_group_id == ai_group_id))
+        store._execute(sa.delete(tables.ai_groups).where(_g.ai_group_id == ai_group_id))
 
 
 # ── Members ──────────────────────────────────────────────────────────────────
@@ -148,28 +154,24 @@ def delete(ai_group_id: str) -> None:
 def list_members(ai_group_ids: list[str]) -> list[dict]:
     if not ai_group_ids:
         return []
-    marks = ", ".join("?" for _ in ai_group_ids)
     return get_store()._fetch_all(
-        "SELECT member_id, ai_group_id, provider_id, created_at FROM ai_group_members "
-        f"WHERE ai_group_id IN ({marks}) ORDER BY created_at, member_id", list(ai_group_ids))
+        sa.select(*_MEMBER_COLUMNS).where(_m.ai_group_id.in_(list(ai_group_ids)))
+        .order_by(_m.created_at, _m.member_id))
 
 
 def get_member(ai_group_id: str, member_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT member_id, ai_group_id, provider_id, created_at FROM ai_group_members "
-        "WHERE ai_group_id = ? AND member_id = ?", [ai_group_id, member_id])
+        sa.select(*_MEMBER_COLUMNS).where(_m.ai_group_id == ai_group_id, _m.member_id == member_id))
 
 
 def get_member_by_provider(ai_group_id: str, provider_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT member_id, ai_group_id, provider_id, created_at FROM ai_group_members "
-        "WHERE ai_group_id = ? AND provider_id = ?", [ai_group_id, provider_id])
+        sa.select(*_MEMBER_COLUMNS).where(_m.ai_group_id == ai_group_id, _m.provider_id == provider_id))
 
 
 def add_member(ai_group_id: str, member_id: str, provider_id: str) -> None:
-    get_store()._execute(
-        "INSERT INTO ai_group_members (member_id, ai_group_id, provider_id, created_at) "
-        "VALUES (?, ?, ?, ?)", [member_id, ai_group_id, provider_id, now_iso()])
+    get_store()._execute(sa.insert(tables.ai_group_members).values(
+        member_id=member_id, ai_group_id=ai_group_id, provider_id=provider_id, created_at=now_iso()))
     touch(ai_group_id)
 
 
@@ -178,15 +180,16 @@ def remove_member(ai_group_id: str, member_id: str, provider_id: str) -> None:
     Supervisor, the Supervisor designation -- in one transaction."""
     store = get_store()
     with store.transaction():
-        store._execute("DELETE FROM ai_group_member_roles WHERE member_id = ?", [member_id])
-        store._execute("DELETE FROM ai_group_runtime_bindings WHERE ai_group_id = ? AND provider_id = ?",
-                       [ai_group_id, provider_id])
-        store._execute("UPDATE ai_groups SET supervisor_member_id = NULL "
-                       "WHERE ai_group_id = ? AND supervisor_member_id = ?", [ai_group_id, member_id])
-        store._execute("DELETE FROM ai_group_members WHERE ai_group_id = ? AND member_id = ?",
-                       [ai_group_id, member_id])
-        store._execute("UPDATE ai_groups SET updated_at = ? WHERE ai_group_id = ?",
-                       [now_iso(), ai_group_id])
+        store._execute(sa.delete(tables.ai_group_member_roles).where(_mr.member_id == member_id))
+        store._execute(sa.delete(tables.ai_group_runtime_bindings)
+                       .where(_b.ai_group_id == ai_group_id, _b.provider_id == provider_id))
+        store._execute(sa.update(tables.ai_groups)
+                       .where(_g.ai_group_id == ai_group_id, _g.supervisor_member_id == member_id)
+                       .values(supervisor_member_id=None))
+        store._execute(sa.delete(tables.ai_group_members)
+                       .where(_m.ai_group_id == ai_group_id, _m.member_id == member_id))
+        store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                       .values(updated_at=now_iso()))
 
 
 # ── Roles ────────────────────────────────────────────────────────────────────
@@ -194,59 +197,54 @@ def remove_member(ai_group_id: str, member_id: str, provider_id: str) -> None:
 def list_roles(ai_group_ids: list[str]) -> list[dict]:
     if not ai_group_ids:
         return []
-    marks = ", ".join("?" for _ in ai_group_ids)
     return get_store()._fetch_all(
-        f"SELECT {_ROLE_COLUMNS} FROM ai_group_roles WHERE ai_group_id IN ({marks}) "
-        "ORDER BY position, created_at, role_id", list(ai_group_ids))
+        sa.select(*_ROLE_COLUMNS).where(_r.ai_group_id.in_(list(ai_group_ids)))
+        .order_by(_r.position, _r.created_at, _r.role_id))
 
 
 def get_role(ai_group_id: str, role_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        f"SELECT {_ROLE_COLUMNS} FROM ai_group_roles WHERE ai_group_id = ? AND role_id = ?",
-        [ai_group_id, role_id])
+        sa.select(*_ROLE_COLUMNS).where(_r.ai_group_id == ai_group_id, _r.role_id == role_id))
 
 
 def get_role_by_name_hash(ai_group_id: str, name_key_hash: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT role_id, name_key FROM ai_group_roles WHERE ai_group_id = ? AND name_key_hash = ?",
-        [ai_group_id, name_key_hash])
+        sa.select(_r.role_id, _r.name_key)
+        .where(_r.ai_group_id == ai_group_id, _r.name_key_hash == name_key_hash))
 
 
 def next_role_position(ai_group_id: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COALESCE(MAX(position), 0) AS max_position FROM ai_group_roles WHERE ai_group_id = ?",
-        [ai_group_id])
+        sa.select(sa.func.coalesce(sa.func.max(_r.position), 0).label("max_position"))
+        .where(_r.ai_group_id == ai_group_id))
     return int(row["max_position"] if row else 0) + 1
 
 
 def create_role(row: dict) -> None:
     now = now_iso()
-    get_store()._execute(
-        "INSERT INTO ai_group_roles (role_id, ai_group_id, name, name_key, name_key_hash, "
-        "description, criteria, position, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [row['role_id'], row['ai_group_id'], row['name'], row['name_key'], row['name_key_hash'],
-         row['description'], row['criteria'], row['position'], now, now])
+    get_store()._execute(sa.insert(tables.ai_group_roles).values(
+        role_id=row['role_id'], ai_group_id=row['ai_group_id'], name=row['name'], name_key=row['name_key'],
+        name_key_hash=row['name_key_hash'], description=row['description'], criteria=row['criteria'],
+        position=row['position'], created_at=now, updated_at=now))
     touch(row['ai_group_id'])
 
 
 def update_role(ai_group_id: str, role_id: str, row: dict) -> None:
     get_store()._execute(
-        "UPDATE ai_group_roles SET name = ?, name_key = ?, name_key_hash = ?, description = ?, "
-        "criteria = ?, updated_at = ? WHERE ai_group_id = ? AND role_id = ?",
-        [row['name'], row['name_key'], row['name_key_hash'], row['description'], row['criteria'],
-         now_iso(), ai_group_id, role_id])
+        sa.update(tables.ai_group_roles).where(_r.ai_group_id == ai_group_id, _r.role_id == role_id)
+        .values(name=row['name'], name_key=row['name_key'], name_key_hash=row['name_key_hash'],
+                description=row['description'], criteria=row['criteria'], updated_at=now_iso()))
     touch(ai_group_id)
 
 
 def delete_role(ai_group_id: str, role_id: str) -> None:
     store = get_store()
     with store.transaction():
-        store._execute("DELETE FROM ai_group_member_roles WHERE role_id = ?", [role_id])
-        store._execute("DELETE FROM ai_group_roles WHERE ai_group_id = ? AND role_id = ?",
-                       [ai_group_id, role_id])
-        store._execute("UPDATE ai_groups SET updated_at = ? WHERE ai_group_id = ?",
-                       [now_iso(), ai_group_id])
+        store._execute(sa.delete(tables.ai_group_member_roles).where(_mr.role_id == role_id))
+        store._execute(sa.delete(tables.ai_group_roles)
+                       .where(_r.ai_group_id == ai_group_id, _r.role_id == role_id))
+        store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                       .values(updated_at=now_iso()))
 
 
 # ── Member <-> role mapping (many-to-many) ─────────────────────────────────────
@@ -254,23 +252,20 @@ def delete_role(ai_group_id: str, role_id: str) -> None:
 def list_mappings(ai_group_ids: list[str]) -> list[dict]:
     if not ai_group_ids:
         return []
-    marks = ", ".join("?" for _ in ai_group_ids)
     return get_store()._fetch_all(
-        "SELECT member_id, role_id, ai_group_id FROM ai_group_member_roles "
-        f"WHERE ai_group_id IN ({marks}) ORDER BY created_at, member_id, role_id",
-        list(ai_group_ids))
+        sa.select(_mr.member_id, _mr.role_id, _mr.ai_group_id).where(_mr.ai_group_id.in_(list(ai_group_ids)))
+        .order_by(_mr.created_at, _mr.member_id, _mr.role_id))
 
 
 def set_member_roles(ai_group_id: str, member_id: str, role_ids: list[str]) -> None:
     store = get_store()
     now = now_iso()
     with store.transaction():
-        store._execute("DELETE FROM ai_group_member_roles WHERE member_id = ?", [member_id])
+        store._execute(sa.delete(tables.ai_group_member_roles).where(_mr.member_id == member_id))
         for role_id in role_ids:
-            store._execute(
-                "INSERT INTO ai_group_member_roles (member_id, role_id, ai_group_id, created_at) "
-                "VALUES (?, ?, ?, ?)", [member_id, role_id, ai_group_id, now])
-        store._execute("UPDATE ai_groups SET updated_at = ? WHERE ai_group_id = ?", [now, ai_group_id])
+            store._execute(sa.insert(tables.ai_group_member_roles).values(
+                member_id=member_id, role_id=role_id, ai_group_id=ai_group_id, created_at=now))
+        store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id).values(updated_at=now))
 
 
 # ── Runtime slot binding (separate from team roles) ─────────────────────────────
@@ -278,21 +273,19 @@ def set_member_roles(ai_group_id: str, member_id: str, role_ids: list[str]) -> N
 def list_bindings(ai_group_ids: list[str]) -> list[dict]:
     if not ai_group_ids:
         return []
-    marks = ", ".join("?" for _ in ai_group_ids)
     return get_store()._fetch_all(
-        "SELECT ai_group_id, slot, provider_id, updated_at FROM ai_group_runtime_bindings "
-        f"WHERE ai_group_id IN ({marks})", list(ai_group_ids))
+        sa.select(_b.ai_group_id, _b.slot, _b.provider_id, _b.updated_at)
+        .where(_b.ai_group_id.in_(list(ai_group_ids))))
 
 
 def replace_bindings(ai_group_id: str, bindings: dict[str, Optional[str]]) -> None:
     store = get_store()
     now = now_iso()
     with store.transaction():
-        store._execute("DELETE FROM ai_group_runtime_bindings WHERE ai_group_id = ?", [ai_group_id])
+        store._execute(sa.delete(tables.ai_group_runtime_bindings).where(_b.ai_group_id == ai_group_id))
         for slot in RUNTIME_SLOTS:
             provider_id = bindings.get(slot)
             if provider_id:
-                store._execute(
-                    "INSERT INTO ai_group_runtime_bindings (ai_group_id, slot, provider_id, updated_at) "
-                    "VALUES (?, ?, ?, ?)", [ai_group_id, slot, provider_id, now])
-        store._execute("UPDATE ai_groups SET updated_at = ? WHERE ai_group_id = ?", [now, ai_group_id])
+                store._execute(sa.insert(tables.ai_group_runtime_bindings).values(
+                    ai_group_id=ai_group_id, slot=slot, provider_id=provider_id, updated_at=now))
+        store._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id).values(updated_at=now))

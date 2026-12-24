@@ -14,7 +14,7 @@ from typing import Any, Callable, Iterator
 
 from sqlalchemy import URL, create_engine, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import DisconnectionError, InvalidRequestError, SQLAlchemyError
+from sqlalchemy.exc import DisconnectionError, InvalidRequestError, SQLAlchemyError, StatementError
 from sqlalchemy.exc import TimeoutError as PoolWaitTimeout
 from sqlalchemy.pool import NullPool, QueuePool
 
@@ -53,8 +53,12 @@ class UnpooledConnections(NullPool):
 
 # ── errors ───────────────────────────────────────────────────────────────────
 
+def _wrapped(error: BaseException) -> "BaseException | None":
+    return error.orig if isinstance(error, StatementError) else None
+
+
 def _driver_error(error: SQLAlchemyError, dbapi: Any) -> BaseException:
-    original = getattr(error, "orig", None)
+    original = _wrapped(error)
     if isinstance(original, BaseException):
         return original
     if isinstance(error, PoolWaitTimeout):
@@ -211,7 +215,7 @@ class SQLAlchemyTransaction:
 
 
 def _log_cleanup(step: str, error: Exception) -> None:
-    log.warning("database %s failed type=%s", step, type(getattr(error, "orig", None) or error).__name__)
+    log.warning("database %s failed type=%s", step, type(_wrapped(error) or error).__name__)
 
 
 # ── database ─────────────────────────────────────────────────────────────────
