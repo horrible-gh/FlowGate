@@ -5,6 +5,9 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.ai.invoke.repository import ai_invoke_runs as db_ai_invoke_runs
 from flowgate.workspace.question.repository import questions as db_questions
@@ -23,6 +26,11 @@ from flowgate.workspace.project.dashboard.activity import (  # noqa: F401 - re-e
 )
 
 _log = logging.getLogger(__name__)
+
+_d = tables.documents.c
+_g = tables.groups.c
+_u = tables.users.c
+_we = tables.workflow_events.c
 
 _ACTIVITY_EVENT_TYPES = (
     "doc_created",
@@ -114,18 +122,15 @@ class DashboardDataError(RuntimeError):
 def _fetch_documents(doc_ids: set[str]) -> dict[str, dict]:
     if not doc_ids:
         return {}
-    placeholders = ",".join("?" for _ in doc_ids)
     rows = get_store()._fetch_all(
-        f"SELECT * FROM documents WHERE doc_id IN ({placeholders})",
-        sorted(doc_ids),
+        sa.select(tables.documents).where(_d.doc_id.in_(sorted(doc_ids)))
     )
     return {row["doc_id"]: row for row in rows}
 
 
 def _fetch_project_groups(project_id: str) -> dict[str, dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM groups WHERE project_id = ? AND deleted_at IS NULL",
-        [project_id],
+        sa.select(tables.groups).where(_g.project_id == project_id, _g.deleted_at.is_(None))
     )
     return {row["group_id"]: row for row in rows}
 
@@ -144,26 +149,22 @@ def _event_rows(
 
     See ``_EVENT_SCAN_LIMIT`` for why the window exists and what it costs.
     """
-    placeholders = ",".join("?" for _ in event_types)
     return get_store()._fetch_all(
-        f"""
-        SELECT
-            we.*,
-            d.doc_id AS joined_doc_id,
-            d.project_id AS joined_doc_project_id,
-            d.group_id AS joined_doc_group_id,
-            d.type_code AS joined_doc_type_code,
-            d.title AS joined_doc_title,
-            u.username AS actor_username
-        FROM workflow_events we
-        LEFT JOIN documents d ON d.id = we.document_id
-        LEFT JOIN users u ON u.user_id = we.actor_user_id
-        WHERE we.project_id = ?
-          AND we.event_type IN ({placeholders})
-        ORDER BY we.created_at DESC, we.id DESC
-        LIMIT ?
-        """,
-        [project_id, *event_types, scan_limit],
+        sa.select(
+            tables.workflow_events,
+            _d.doc_id.label("joined_doc_id"),
+            _d.project_id.label("joined_doc_project_id"),
+            _d.group_id.label("joined_doc_group_id"),
+            _d.type_code.label("joined_doc_type_code"),
+            _d.title.label("joined_doc_title"),
+            _u.username.label("actor_username"),
+        )
+        .select_from(tables.workflow_events)
+        .outerjoin(tables.documents, _d.id == _we.document_id)
+        .outerjoin(tables.users, _u.user_id == _we.actor_user_id)
+        .where(_we.project_id == project_id, _we.event_type.in_(event_types))
+        .order_by(_we.created_at.desc(), _we.id.desc())
+        .limit(scan_limit)
     )
 
 
