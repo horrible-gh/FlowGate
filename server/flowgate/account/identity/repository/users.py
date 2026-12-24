@@ -1,7 +1,13 @@
 """User CRUD."""
 from __future__ import annotations
 from typing import Optional, Any
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_u = tables.users.c
 
 
 def public_email(value):
@@ -43,15 +49,11 @@ def _drop_permission_cache(user_id: str) -> None:
 
 
 def get_by_id(user_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM users WHERE user_id = ?", [user_id]
-    )
+    return get_store()._fetch_one(sa.select(tables.users).where(_u.user_id == user_id))
 
 
 def get_by_username(username: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM users WHERE username = ?", [username]
-    )
+    return get_store()._fetch_one(sa.select(tables.users).where(_u.username == username))
 
 
 def usernames_by_ids(user_ids: list[str]) -> dict[str, str]:
@@ -62,29 +64,20 @@ def usernames_by_ids(user_ids: list[str]) -> dict[str, str]:
     ids = sorted({uid for uid in user_ids if uid})
     if not ids:
         return {}
-    marks = ", ".join("?" for _ in ids)
-    rows = get_store()._fetch_all(
-        f"SELECT user_id, username FROM users WHERE user_id IN ({marks})", ids
-    )
+    rows = get_store()._fetch_all(sa.select(_u.user_id, _u.username).where(_u.user_id.in_(ids)))
     return {row["user_id"]: row["username"] for row in rows if row.get("username")}
 
 
 def get_by_email(email: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM users WHERE email = ?", [email]
-    )
+    return get_store()._fetch_one(sa.select(tables.users).where(_u.email == email))
 
 
 def list_users(is_active: int | None = None, limit: int = 100, offset: int = 0) -> list[dict]:
     store = get_store()
     if is_active is not None:
         return store._fetch_all(
-            "SELECT * FROM users WHERE is_active = ? LIMIT ? OFFSET ?",
-            [is_active, limit, offset],
-        )
-    return store._fetch_all(
-        "SELECT * FROM users LIMIT ? OFFSET ?", [limit, offset]
-    )
+            sa.select(tables.users).where(_u.is_active == is_active).limit(limit).offset(offset))
+    return store._fetch_all(sa.select(tables.users).limit(limit).offset(offset))
 
 
 def create(data: dict[str, Any]) -> dict:
@@ -104,17 +97,7 @@ def create(data: dict[str, Any]) -> dict:
         "auth_source": data.get("auth_source", "local"),
         "display_name": data.get("display_name"),
     }
-    store._execute(
-        "INSERT INTO users (user_id, username, email, password, totp_secret, "
-        "is_active, is_admin, first_login_required, created_at, updated_at, auth_source, display_name) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            row["user_id"], row["username"], row["email"], row["password"],
-            row["totp_secret"], row["is_active"], row["is_admin"],
-            row["first_login_required"], row["created_at"], row["updated_at"],
-            row["auth_source"], row["display_name"],
-        ],
-    )
+    store._execute(sa.insert(tables.users).values(row))
     _invalidate_auth_cache(row["user_id"])
     return get_by_id(row["user_id"])  # type: ignore[return-value]
 
@@ -123,16 +106,12 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
     store = get_store()
     updates = {k: v for k, v in updates.items() if k not in ("user_id", "created_at")}
     updates["updated_at"] = now_iso()
-    set_clause = ", ".join(f"{k} = ?" for k in updates)
     # the administrator flag and the account state decide what the person may do: raise the
     # permission version in the same statement.
     versioned = bool({"is_admin", "is_active"} & set(updates)) and _versions_enabled(store)
     if versioned:
-        set_clause += ", authz_version = authz_version + 1"
-    store._execute(
-        f"UPDATE users SET {set_clause} WHERE user_id = ?",
-        [*updates.values(), user_id],
-    )
+        updates["authz_version"] = _u.authz_version + 1
+    store._execute(sa.update(tables.users).where(_u.user_id == user_id).values(updates))
     if versioned:
         _drop_permission_cache(user_id)
     # the auth path caches this row for a few seconds; a change to
@@ -142,5 +121,5 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
 
 
 def delete(user_id: str) -> None:
-    get_store()._execute("DELETE FROM users WHERE user_id = ?", [user_id])
+    get_store()._execute(sa.delete(tables.users).where(_u.user_id == user_id))
     _invalidate_auth_cache(user_id)
