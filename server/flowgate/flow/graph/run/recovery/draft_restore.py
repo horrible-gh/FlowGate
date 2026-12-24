@@ -23,12 +23,17 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
 from flowgate.flow.graph.run.editing import PROTECTED, _unresolved_gates
 
 log = logging.getLogger(__name__)
+
+_d = tables.graph_drafts.c
 
 # The node run states after which a card may be protected (a rejected confirm gate stays protected).
 TRIGGER_STATES = frozenset(PROTECTED | {"rejected"})
@@ -135,7 +140,7 @@ def restore_all() -> list[str]:
     from flowgate.workspace.project.repository import groups as db_groups
     from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     fixed = []
-    for row in get_store()._fetch_all("SELECT group_id FROM graph_drafts ORDER BY group_id", []) or []:
+    for row in get_store()._fetch_all(sa.select(_d.group_id).order_by(_d.group_id)) or []:
         flow_id = row["group_id"]
         try:
             if run_store.current_run(flow_id) is None:
