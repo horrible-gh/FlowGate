@@ -88,7 +88,7 @@ def test_selection_copies_descriptors_and_never_touches_handlers():
     ("place_flow_cards", "cards/place"), ("start_flow_run", "cards/run"), ("set_card_roles", "cards/roles"),
     ("revise_card_document", "documents/edit"), ("revise_document_by_id", "documents/edit_by_id"),
     ("create_new_document", "documents/edit_by_id"), ("retry_flow_card", "conversation/recovery"),
-    ("restart_flow_run", "conversation/recovery"),
+    ("restart_flow_run", "conversation/recovery"), ("move_flow_cards", "cards/subflow"),
 ])
 def test_write_tool_points_at_its_help_leaf_instead_of_carrying_the_contract(name, leaf):
     tool = next(t for t in selection.select_chat_guidance(tools(), selection.ChatSituation(True, True, True))

@@ -53,6 +53,7 @@ _READ_DESCRIPTIONS = {
 # The help leaf a write tool's contract lives in (0061 card 6: leaf addresses only).
 _TOOL_LEAF = {
     'place_flow_cards': 'cards/place', 'start_flow_run': 'cards/run', 'set_card_roles': 'cards/roles',
+    'move_flow_cards': 'cards/subflow',
     'revise_card_document': 'documents/edit', 'revise_document_by_id': 'documents/edit_by_id',
     'create_new_document': 'documents/edit_by_id',
     'retry_flow_card': 'conversation/recovery', 'restart_flow_run': 'conversation/recovery',
