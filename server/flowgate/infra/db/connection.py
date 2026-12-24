@@ -16,6 +16,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Iterator, Optional
 
+from flowgate.infra.db import core_sql as _core_sql
 from flowgate.infra.db import dialect as _dialect
 from flowgate.infra.db import request_cache as _request_cache
 
@@ -93,6 +94,14 @@ class FlowGateStore:
 
     def _tr(self, sql: str) -> str:
         return _dialect.translate(sql, self.dialect)
+
+    def _finished(self, sql: "str | _core_sql.Executable", params) -> tuple:
+        """``(text, values)`` for the driver: SQL text is translated, a SQLAlchemy statement brings its own values."""
+        if isinstance(sql, str):
+            return self._tr(sql), params
+        if params is not None:
+            raise TypeError("a SQLAlchemy statement holds its values; params must be left out")
+        return _core_sql.finished_sql(sql, self.dialect)
 
     @contextmanager
     def transaction(self) -> Iterator["FlowGateStore"]:
@@ -175,8 +184,8 @@ class FlowGateStore:
         """Alias of transaction()."""
         return self.transaction()
 
-    def _execute(self, sql: str, params=None) -> None:
-        sql = self._tr(sql)
+    def _execute(self, sql: "str | _core_sql.Executable", params=None) -> None:
+        sql, params = self._finished(sql, params)
         # something changed in this request — discard the whole request-scope cache.
         # Which SELECT this statement affects cannot be known from the SQL string alone, so
         # there is no per-table tracking (request_cache rule 2). Invalidation goes **before**
@@ -191,7 +200,7 @@ class FlowGateStore:
             if hasattr(self._db, "commit"):
                 self._db.commit()
 
-    def _execute_affected(self, sql: str, params=None) -> int:
+    def _execute_affected(self, sql: "str | _core_sql.Executable", params=None) -> int:
         """Execute one write and return its actual affected-row count.
 
         A transaction answers with an object that has ``rowcount`` or with the number
@@ -208,7 +217,7 @@ class FlowGateStore:
             with self.transaction():
                 return self._execute_affected(sql, params)
 
-        sql = self._tr(sql)
+        sql, params = self._finished(sql, params)
         _request_cache.invalidate()
         result = txn.execute(sql, params or [])
         rowcount = getattr(result, "rowcount", None)
@@ -224,8 +233,8 @@ class FlowGateStore:
             raise RuntimeError("database driver returned an unknown affected row count")
         return affected
 
-    def _fetch_one(self, sql: str, params=None) -> Optional[dict]:
-        sql = self._tr(sql)
+    def _fetch_one(self, sql: "str | _core_sql.Executable", params=None) -> Optional[dict]:
+        sql, params = self._finished(sql, params)
         txn = getattr(_tx_local, "txn", None)
         cached = _request_cache.lookup(sql, params, txn is not None)
         if not _request_cache.is_miss(cached):
@@ -245,8 +254,8 @@ class FlowGateStore:
         _request_cache.store(sql, params, result, txn is not None)
         return result
 
-    def _fetch_all(self, sql: str, params=None) -> list[dict]:
-        sql = self._tr(sql)
+    def _fetch_all(self, sql: "str | _core_sql.Executable", params=None) -> list[dict]:
+        sql, params = self._finished(sql, params)
         txn = getattr(_tx_local, "txn", None)
         cached = _request_cache.lookup(sql, params, txn is not None)
         if not _request_cache.is_miss(cached):
