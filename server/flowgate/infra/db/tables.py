@@ -452,6 +452,282 @@ test_runs = table("test_runs", *map(column, (
     "failure_origin_actual_provider_id", "failure_origin_actual_provider_name", "contract_version", "overall",
     "result_meta")))
 
+# Git state and shared locks
+
+server_instance = table("server_instance", *map(column, (
+    "instance_id", "node_key", "pid", "process_started_at", "started_at", "heartbeat_at", "status", "stopped_at",
+    "touch_seq")))
+
+resource_lock = table("resource_lock", *map(column, (
+    "lock_key", "domain", "project_id", "group_id", "target_key", "holder_ctx_id", "holder_kind", "job_id",
+    "instance_id", "lock_epoch", "hold_class", "acquired_at", "heartbeat_until", "protected", "protect_reason",
+    "protected_at", "exec_state", "exec_pid", "exec_started_at", "exec_seq")))
+
+project_git_config = table("project_git_config", *map(column, (
+    "project_id", "repo_url", "provider", "username", "secret_enc", "base_branch", "default_finalize_action",
+    "enabled", "created_at", "updated_at", "translate_url", "author_name", "author_email", "tr_scope_stage",
+    "default_merge_target")))
+
+group_git_state = table("group_git_state", *map(column, (
+    "group_id", "project_id", "branch", "worktree_registered", "status", "merge_id", "merge_commit", "created_at",
+    "updated_at", "provision_error", "provision_failed_at", "last_cancel_block_reason", "last_cancel_block_sub",
+    "last_cancel_block_at", "initial_source_sync_at", "initial_source_sync_sha", "final_approval_retry",
+    "work_base_sha", "work_base_sync_sha", "work_base_state", "work_base_evidence", "work_base_recorded_at",
+    "approval_freeze_job_id", "approval_freeze_state", "approval_freeze_at", "touch_seq")))
+
+group_work_base_sync_log = table("group_work_base_sync_log", *map(column, (
+    "log_id", "group_id", "project_id", "kind", "source_ref", "source_sha", "result_head", "merge_id", "actor",
+    "evidence", "created_at")))
+
+# Merge sessions
+
+git_merge_session = table("git_merge_session", *map(column, (
+    "merge_id", "group_id", "status", "created_at", "closed_at", "touched_at", "finalize_action", "kind", "context",
+    "owner_type", "project_id")))
+
+git_merge_session_file = table("git_merge_session_file", *map(column, (
+    "merge_id", "path", "resolved", "resolved_at")))
+
+git_merge_session_claim = table("git_merge_session_claim", *map(column, (
+    "merge_id", "claim_token", "owner_instance_id", "purpose", "claimed_at", "lease_until", "last_owner_instance_id",
+    "last_purpose", "last_outcome", "last_released_at")))
+
+git_merge_request_binding = table("git_merge_request_binding", *map(column, (
+    "kind", "request_id", "binding_digest", "merge_id", "group_id", "created_at")))
+
+git_resolution_checkpoint = table("git_resolution_checkpoint", *map(column, (
+    "checkpoint_id", "project_id", "group_id", "source_merge_id", "target_branch", "source_branch", "base_head",
+    "merge_head", "expected_remote_head", "resolved_paths", "conflict_origins", "provenance", "state",
+    "replay_merge_id", "replay_result", "created_at", "updated_at")))
+
+# Gate approval decisions
+
+gate_decisions = table("gate_decisions", *map(column, (
+    "decision_id", "group_id", "run_id", "node_key", "attempt_id", "valid_attempt_key", "revision_no",
+    "policy_version", "actor_user_id", "request_id", "request_fingerprint", "decision", "decision_comment", "status",
+    "decision_version", "settings_version", "settings_json", "frozen_sha", "input_attempt_ref", "target_remote",
+    "target_branch", "target_sha", "job_id", "previous_decision_id", "superseded_by_decision_id", "time_machine_ref",
+    "last_error_code", "close_kind", "closed_by", "close_reason", "closed_at", "recovery_reset_required",
+    "accepted_at", "completed_at", "updated_at", "accept_wake", "accept_event_seq")))
+
+gate_decision_requests = table("gate_decision_requests", *map(column, (
+    "decision_id", "actor_user_id", "action", "request_id", "request_fingerprint", "http_status", "response_json",
+    "created_at")))
+
+gate_decision_effects = table("gate_decision_effects", *map(column, (
+    "decision_id", "phase", "status", "target_ref", "sha_before", "sha_after", "evidence_json", "archive_id",
+    "error_code", "recovery_state", "recovery_ref", "attempt_count", "evidence_version", "reviewed_evidence_version",
+    "created_at", "updated_at")))
+
+gate_archive_checkpoints = table("gate_archive_checkpoints", *map(column, (
+    "archive_id", "decision_id", "group_id", "run_id", "node_key", "attempt_id", "source_sha", "applied_sha",
+    "ref_name", "applied_ref", "restore_info", "preserved_at", "last_restored_at")))
+
+gate_cleanup_records = table("gate_cleanup_records", *map(column, (
+    "cleanup_id", "group_id", "run_id", "job_id", "branch_name", "end_head_sha", "basis_kind", "basis_ref",
+    "basis_sha", "reachable", "keep_requested", "result", "result_reason", "evidence_json", "created_at")))
+
+# Graph nodes, run events and workflow events
+
+graph_node_runs = table("graph_node_runs", *map(column, (
+    "run_id", "node_key", "status", "result_doc_id", "root_bound", "opened_at", "finished_at",
+    "dispatch_token_issued", "dispatch_issued_to", "dispatch_mention_id", "dispatch_error_code", "updated_at",
+    "stage", "instruction_doc_id", "result_event_floor")))
+
+graph_node_attempts = table("graph_node_attempts", *map(column, (
+    "attempt_id", "run_id", "node_key", "revision_no", "status", "active_node_key", "invalidated_reason",
+    "input_commit", "created_at", "ended_at", "result_commit", "integration_status", "integration_reason",
+    "integrated_commit", "input_source", "input_attempt_ids")))
+
+graph_node_documents = table("graph_node_documents", *map(column, (
+    "group_id", "node_key", "slot", "doc_type", "doc_id", "owned", "ordinal", "created_at", "created_by")))
+
+graph_run_events = table("graph_run_events", *map(column, (
+    "run_id", "event_seq", "event_type", "node_key", "from_status", "to_status", "cause", "result_doc_id",
+    "canvas_state", "actor_user_id", "reason", "payload_json", "created_at")))
+
+graph_run_token_map = table("graph_run_token_map", *map(column, (
+    "token_id", "run_id", "node_key", "mapped_at", "stage", "attempt_id", "map_kind")))
+
+workflow_events = table("workflow_events", *map(column, (
+    "id", "event_type", "project_id", "group_id", "document_id", "actor_user_id", "from_state", "to_state",
+    "metadata", "created_at")))
+
+# Chat
+
+chat_placed_cards = table("chat_placed_cards", *map(column, (
+    "group_id", "node_key", "chat_doc_id", "token_id", "ai_run_id", "placed_by", "placed_at")))
+
+chat_card_role_audit = table("chat_card_role_audit", *map(column, (
+    "audit_id", "group_id", "node_key", "role", "before_json", "after_json", "changed", "settings_version",
+    "token_id", "ai_run_id", "chat_doc_id", "actor_user_id", "created_at")))
+
+chat_card_setting_audit = table("chat_card_setting_audit", *map(column, (
+    "audit_id", "group_id", "node_key", "field", "before_json", "after_json", "changed", "settings_version",
+    "token_id", "ai_run_id", "chat_doc_id", "actor_user_id", "created_at")))
+
+chat_card_followups = table("chat_card_followups", *map(column, (
+    "group_id", "chat_doc_id", "user_id", "project_id", "armed_mode", "state", "wakes_used", "armed_ai_run_id",
+    "last_wake_ai_run_id", "armed_at", "updated_at")))
+
+user_chat_settings = table("user_chat_settings", *map(column, (
+    "user_id", "send_action", "context_mode", "context_turns", "created_at", "updated_at", "checkpoint_max_turns")))
+
+user_chat_command_policy = table("user_chat_command_policy", *map(column, (
+    "user_id", "command_policy", "created_at", "updated_at")))
+
+user_chat_execution_limits = table("user_chat_execution_limits", *map(column, (
+    "user_id", "timeout_seconds", "command_timeout_seconds", "card_followup_limit", "created_at", "updated_at")))
+
+user_chat_flow_provider = table("user_chat_flow_provider", *map(column, (
+    "user_id", "project_id", "group_id", "provider_id", "created_at", "updated_at")))
+
+user_chat_source_access = table("user_chat_source_access", *map(column, (
+    "user_id", "project_id", "group_id", "source_access_mode", "one_shot_token_id", "one_shot_claimed_at",
+    "created_at", "updated_at")))
+
+# Conversations
+
+conversation_docs = table("conversation_docs", *map(column, (
+    "doc_id", "migration_state", "intro", "failure_reason", "turns_migrated", "lock_owner", "lock_acquired_at",
+    "migrated_at", "created_at", "updated_at")))
+
+conversation_participants = table("conversation_participants", *map(column, (
+    "id", "doc_id", "participant_key", "kind", "display_name", "first_seen_seq", "last_read_seq", "last_viewed_seq",
+    "last_written_seq", "last_seen_at")))
+
+conversation_turns = table("conversation_turns", *map(column, (
+    "id", "doc_id", "seq", "speaker", "participant_key", "display_name", "locale", "body", "body_hash",
+    "based_on_seq", "stale_since_seq", "source_run_id", "idempotency_key", "idempotency_hash", "created_at",
+    "message_version", "edited_at", "deleted_at", "audio_id")))
+
+conversation_backward_page_audit = table("conversation_backward_page_audit", *map(column, (
+    "id", "doc_id", "participant_key", "actor_kind", "before_seq", "returned_count", "created_at")))
+
+document_mention_copies = table("document_mention_copies", *map(column, (
+    "user_id", "doc_id", "mention_kind", "copied_at")))
+
+message_images = table("message_images", *map(column, (
+    "image_id", "flow_id", "project_id", "uploaded_by", "sha256", "media_type", "size", "width", "height",
+    "file_path", "state", "created_at", "linked_at")))
+
+message_image_links = table("message_image_links", *map(column, (
+    "flow_id", "conversation_id", "seq", "image_id", "position")))
+
+message_audio = table("message_audio", *map(column, (
+    "audio_id", "flow_id", "project_id", "uploaded_by", "sha256", "size", "transcript", "state", "created_at",
+    "conversation_id", "seq")))
+
+user_conversation_settings = table("user_conversation_settings", *map(column, (
+    "user_id", "doc_id", "provider_id", "context_checkpoint_seq", "updated_at", "context_checkpoint_kind",
+    "timeout_minutes", "timeout_seconds", "command_timeout_seconds", "card_followup_limit")))
+
+# Commit records and approval attempts
+
+tr_commit_ledger = table("tr_commit_ledger", *map(column, (
+    "id", "group_id", "doc_id", "state", "commit_sha", "commit_subject", "skip_reason", "cancel_commit",
+    "cancel_reason", "canceled_at", "cancel_attempt_log", "created_at", "updated_at", "restored_from_id",
+    "reopened_terminal_at", "attempt_id", "node_key")))
+
+tr_history_recovery = table("tr_history_recovery", *map(column, (
+    "id", "recovery_id", "project_id", "group_id", "doc_id", "operation", "source_ledger_row_id", "phase",
+    "pre_git_head_sha", "git_commit_sha", "resolution", "error_detail", "created_at", "updated_at")))
+
+tr2_approval_attempts = table("tr2_approval_attempts", *map(column, (
+    "id", "attempt_id", "request_key", "tr2_doc_id", "project_id", "group_id", "document_revision", "document_etag",
+    "approval_round", "actor_user_id", "spec_fingerprint", "baseline_fingerprint", "live_fingerprint", "state",
+    "phase", "result_code", "error_code", "error_detail", "precheck_json", "apply_json", "validation_json",
+    "commit_json", "ledger_json", "backup_bundle_id", "pre_apply_head_sha", "commit_sha", "ledger_row_id",
+    "started_at", "heartbeat_at", "finished_at", "updated_at")))
+
+review_count_exclusions = table("review_count_exclusions", *map(column, (
+    "exclusion_id", "review_id", "doc_ref", "review_run_id", "revision_no", "cause", "wait_id", "basis",
+    "question_item_ids", "created_at")))
+
+review_dry_run_receipts = table("review_dry_run_receipts", *map(column, (
+    "receipt_id", "token_id", "project_id", "group_id", "doc_id", "revision_no", "action_scope", "payload_identity",
+    "issued_at", "expires_at", "used_at", "superseded_at", "encoding_provenance", "created_at", "updated_at")))
+
+commit_reflections = table("commit_reflections", *map(column, (
+    "id", "project_id", "group_id", "node_key", "commit_sha", "parent_sha", "commit_kind", "status", "error_code",
+    "subject", "doc_id", "attempt_id", "file_count", "created_at")))
+
+commit_reflection_files = table("commit_reflection_files", *map(column, (
+    "id", "reflection_id", "path", "path_b64", "change_type", "before_sha256", "before_size", "after_sha256",
+    "after_size", "is_binary")))
+
+# Self-check queue
+
+tr_self_check_anchors = table("tr_self_check_anchors", *map(column, (
+    "anchor_id", "project_id", "group_id", "prev_doc_ref", "open_key", "tr_doc_id", "state", "base_commit", "reason",
+    "first_token_id", "created_at", "linked_at")))
+
+tr_self_check_anchor_tokens = table("tr_self_check_anchor_tokens", *map(column, (
+    "token_id", "anchor_id", "created_at")))
+
+tr_self_check_owner_scopes = table("tr_self_check_owner_scopes", *map(column, (
+    "scope_id", "ai_run_id", "hop_id", "provider_attempt_id", "owner_token_id", "project_id", "group_id", "closed_at",
+    "cancel_requested", "close_reason")))
+
+tr_self_check_run_progress = table("tr_self_check_run_progress", *map(column, (
+    "self_check_run_id", "scope_id", "ai_run_id", "hop_id", "provider_attempt_id", "owner_token_id", "project_id",
+    "group_id", "progress_seq", "output_bytes", "state_rank", "status", "event_kind", "progress_at")))
+
+tr_self_check_capacity_lock = table("tr_self_check_capacity_lock", *map(column, (
+    "lock_id", "updated_at")))
+
+# Test runs, scenarios and evidence deletion
+
+test_run_cases = table("test_run_cases", *map(column, (
+    "id", "run_id", "kind", "case_no", "case_title", "cmd", "expect", "result", "exit_code", "duration_ms",
+    "output_tail", "finished_at", "assert_mode", "actual", "comparison_result", "case_status", "case_meta")))
+
+test_case_remarks = table("test_case_remarks", *map(column, (
+    "remark_id", "doc_id", "case_id", "author_kind", "author_name", "phase", "state", "body", "ai_reply",
+    "created_at", "updated_at", "resolved_at", "scenario_id", "scenario_case_id")))
+
+test_scenarios = table("test_scenarios", *map(column, (
+    "scenario_id", "flow_id", "node_key", "anchor_doc_id", "title", "created_via", "change_seq",
+    "approved_snapshot_id", "migrated_from", "created_at", "updated_at")))
+
+test_cases = table("test_cases", *map(column, (
+    "case_id", "scenario_id", "case_label", "order_no", "title", "category", "content", "case_procedure", "expected",
+    "check_method", "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points",
+    "test_assets", "required", "definition_version", "state", "removed_at", "removed_by", "created_by", "created_at",
+    "updated_by", "updated_at")))
+
+test_case_versions = table("test_case_versions", *map(column, (
+    "case_id", "definition_version", "title", "required", "content", "case_procedure", "expected", "check_method",
+    "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points", "test_assets",
+    "changed_by", "changed_at", "change_note", "source_revision", "restored")))
+
+test_case_runs = table("test_case_runs", *map(column, (
+    "exec_id", "case_id", "scenario_id", "definition_version", "attempt_id", "actor_kind", "actor_name", "state",
+    "outcome", "broken_reason", "skip_reason", "actual", "exit_code", "duration_ms", "output_tail", "source_commit",
+    "source_dirty", "basis_id", "basis_detail", "engine_job_id", "legacy_record", "idempotency_key", "started_at",
+    "finished_at", "actor_ref")))
+
+test_case_evidence = table("test_case_evidence", *map(column, (
+    "evidence_id", "scenario_id", "case_id", "exec_id", "link_state", "attachment_id", "kind", "content_sha256",
+    "created_by_kind", "legacy_tag", "state", "created_by", "created_at")))
+
+test_case_reviews = table("test_case_reviews", *map(column, (
+    "review_id", "case_id", "scenario_id", "exec_id", "definition_version", "verdict", "note", "reviewer_kind",
+    "reviewer_name", "review_round_ref", "legacy_record", "created_at")))
+
+test_scenario_requests = table("test_scenario_requests", *map(column, (
+    "scenario_id", "operation", "idempotency_key", "request_sha256", "result", "created_at")))
+
+test_scenario_approvals = table("test_scenario_approvals", *map(column, (
+    "snapshot_id", "scenario_id", "change_seq", "approval_kind", "cases", "approved_by", "approved_at")))
+
+evidence_delete_claims = table("evidence_delete_claims", *map(column, (
+    "request_id", "owner", "heartbeat_at")))
+
+evidence_delete_bulk_runs = table("evidence_delete_bulk_runs", *map(column, (
+    "bulk_id", "source_doc_id", "block_id", "project_id", "group_id", "decision", "state", "total", "processed",
+    "done", "skipped", "failed", "started_at", "finished_at", "heartbeat_at")))
+
 # Schema version
 
 alembic_version = table("alembic_version", *map(column, (
