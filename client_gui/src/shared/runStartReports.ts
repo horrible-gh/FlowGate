@@ -1,6 +1,6 @@
 // Reports of run starts that met trouble, for the server log: a start the browser could not deliver leaves no trace on the
 // server otherwise. A fixed schema only; URLs, messages and response bodies never enter storage. A report waits in this
-// browser, per user, until the server has taken it.
+// browser, per user, until the server has taken it; in this tab's memory when the browser's storage refuses it.
 export interface RunStartReport {
   id: string
   projectId: string
@@ -34,7 +34,12 @@ function toBody(r: RunStartReport): Record<string, unknown> {
   }
 }
 
+/** The waiting reports the browser's storage refused (a full quota), per user. */
+const unstored = new Map<string, Array<Record<string, unknown>>>()
+
 export function readRunStartReports(owner: string): Array<Record<string, unknown>> {
+  const kept = unstored.get(owner)
+  if (kept) return kept
   try {
     const rows: unknown = JSON.parse(localStorage.getItem(key(owner)) ?? '[]')
     return Array.isArray(rows) ? rows.filter((r) => !!r && typeof r === 'object' && typeof r.id === 'string').slice(-LIMIT) : []
@@ -42,10 +47,12 @@ export function readRunStartReports(owner: string): Array<Record<string, unknown
 }
 
 function save(owner: string, rows: Array<Record<string, unknown>>) {
+  const waiting = rows.slice(-LIMIT)
   try {
-    if (rows.length) localStorage.setItem(key(owner), JSON.stringify(rows.slice(-LIMIT)))
+    if (waiting.length) localStorage.setItem(key(owner), JSON.stringify(waiting))
     else localStorage.removeItem(key(owner))
-  } catch { /* best effort */ }
+    unstored.delete(owner)
+  } catch { unstored.set(owner, waiting) }
 }
 
 const flushing = new Set<string>()
@@ -63,8 +70,6 @@ export async function flushRunStartReports(owner: string, send: Send): Promise<v
       }
       const rest = readRunStartReports(owner).filter((r) => r.id !== id)
       save(owner, rest)
-      // A storage that refuses the removal would send the same report for ever.
-      if (readRunStartReports(owner).length > rest.length) break
     }
   } finally { flushing.delete(owner) }
 }

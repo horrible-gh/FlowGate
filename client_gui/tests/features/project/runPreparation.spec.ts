@@ -13,7 +13,7 @@ import { startFlowRun, fetchCurrentFlowRun, pauseFlowRun, resumeFlowRun, stopFlo
 import { createServerFlowGraphSource } from '@/features/designer/center/graph/serverFlowGraphSource'
 import { createFlowRunControl, createFlowRunState, type FlowRunState, type FlowRunControlDeps } from '@/features/designer/center/run/flowRunControl'
 import { createRunCommandStore, runCommandKey, runCommandOrphanKey, COMMAND_UUID, STALE_AFTER_MS, type CommandStorage } from '@/features/designer/center/run/runCommandStore'
-import { RUN_COMMAND_LOCK_PREFIX } from '@/features/designer/center/run/runCommandLock'
+import { createRunCommandLock, RUN_COMMAND_LOCK_PREFIX } from '@/features/designer/center/run/runCommandLock'
 import { recentRunFailureDiagnostics, RUN_FAILURE_DIAGNOSTICS_KEY, RUN_FAILURE_DIAGNOSTICS_LIMIT, type RunFailureDiagnostic } from '@/features/designer/center/run/runFailureDiagnostic'
 import { runErrorText } from '@/features/designer/shell/runFailureToast'
 import { AiRequestError } from '@/features/ai/api'
@@ -31,7 +31,7 @@ const words = (e: any) => runErrorText(e, (k, v) => v ? i18n.global.t(k, v) : i1
 const SERVER_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const owner = { username: 'kim', projectId: 'p', flowId: 'f' }
 const RUNS = '/api/v1/flows/f/runs'
-const NEW_CODES = ['run_command_storage_unavailable', 'run_server_no_answer', 'run_command_mode_requires_void',
+const NEW_CODES = ['run_user_unknown', 'run_server_no_answer', 'run_command_mode_requires_void',
   'run_command_invalid_identity', 'run_command_busy', 'run_command_unresolved', 'internal_error', 'client_error', 'ai_setup_check_failed'] as const
 const rawRun = (status = 'idle', seq = 0) => ({ run_id: 'run_1', flow_id: 'f', status, last_event_seq: seq, idle_reason: status === 'idle' ? 'step_done' : null })
 const created = (body: { command_request_id: string }) => apiFake.ok({ run: rawRun('idle', 1),
@@ -57,6 +57,17 @@ async function drive<T>(work: Promise<T>, stepMs = STEP_MS): Promise<T> {
 /** Lets a connection that was reported lost come back (its probe runs on the fake clock). */
 async function recover() {
   for (let i = 0; i < 10 && connectionLost.value; i += 1) await clock.advance(HOLD_MAX_MS)
+}
+
+/** Fills the real browser storage to its quota: not even one more character fits. */
+function fillStorage(key: string) {
+  let text = ''
+  for (let size = 4_194_304; size >= 1; size = Math.floor(size / 2)) {
+    for (;;) {
+      try { localStorage.setItem(key, text + 'x'.repeat(size)); text += 'x'.repeat(size) } catch { break }
+    }
+  }
+  expect(() => localStorage.setItem('one-more', 'x')).toThrow()
 }
 
 async function startPosts(): Promise<RecordedRequest[]> {
@@ -127,11 +138,11 @@ describe('run preparation on the default identity path', () => {
 })
 
 describe('run preparation refusals, codes and diagnostics', () => {
-  it('no username: command_lookup / run_command_storage_unavailable, nothing sent', async () => {
+  it('no username: command_lookup / run_user_unknown, nothing sent', async () => {
     const { ctl, states } = control({ username: () => null, commandStore: createRunCommandStore({ storage: () => localStorage }) })
     expect(await drive(ctl.run('f', 'all'))).toBe(false)
-    expect(states.f.error).toMatchObject({ stage: 'command_lookup', code: 'run_command_storage_unavailable', outcome: 'failed' })
-    expect(words(states.f.error)).toContain(ko.designer.top.run_errors.run_command_storage_unavailable)
+    expect(states.f.error).toMatchObject({ stage: 'command_lookup', code: 'run_user_unknown', outcome: 'failed' })
+    expect(words(states.f.error)).toContain(ko.designer.top.run_errors.run_user_unknown)
     expect(await startPosts()).toHaveLength(0)
   })
 
@@ -174,16 +185,41 @@ describe('run preparation refusals, codes and diagnostics', () => {
     await recover()
   })
 
-  it('a quota failure on the record write is run_command_storage_unavailable at prepare, with no start', async () => {
-    const storage: CommandStorage = { getItem: k => localStorage.getItem(k), removeItem: k => localStorage.removeItem(k),
-      get length() { return localStorage.length }, key: i => localStorage.key(i),
-      setItem: () => { throw Object.assign(new Error('quota secret'), { name: 'QuotaExceededError' }) } }
-    const { ctl, states, diagnose } = control({ commandStore: createRunCommandStore({ storage: () => storage }) })
-    expect(await drive(ctl.run('f', 'next'))).toBe(false)
-    expect(states.f.error).toMatchObject({ stage: 'prepare', code: 'run_command_storage_unavailable', errorName: 'QuotaExceededError' })
-    expect(diagnose.mock.calls.at(-1)![0]).toMatchObject({ errorName: 'QuotaExceededError' })
-    expect(JSON.stringify(states.f.error)).not.toContain('secret')
-    expect(await startPosts()).toHaveLength(0)
+  it.each(['next', 'all'] as const)('%s runs at the first click on the default store while the browser storage is full', async (mode) => {
+    fillStorage('unrelated')
+    const { ctl, states } = control()
+    expect(await drive(ctl.run('f', mode))).toBe(true)
+    expect(states.f.error).toBeNull()
+    const sent = await startPosts()
+    expect(sent).toHaveLength(1)
+    expect((sent[0].body as { command_request_id: string }).command_request_id).toMatch(SERVER_V4)
+    // Nothing of the click is left behind: the next one is a command of its own.
+    expect(await drive(ctl.run('f', mode))).toBe(true)
+    expect(new Set((await startPosts()).map(r => (r.body as { command_request_id: string }).command_request_id)).size).toBe(2)
+  })
+
+  it('Canvas copies that fill the storage make way for the record of the click, and an unsaved edit stays', async () => {
+    localStorage.setItem('flowgate.pending.draft:["kim","p","g"]', 'unsaved')
+    fillStorage('flowgate.pending.canvas:["kim","p","old"]')
+    let recorded: string | null = null
+    apiFake.on('POST /api/v1/flows/:flowId/runs', (request) => {
+      recorded = localStorage.getItem(runCommandKey(owner))
+      return created(request.body as { command_request_id: string })
+    })
+    const { ctl } = control()
+    expect(await drive(ctl.run('f', 'next'))).toBe(true)
+    expect(recorded).not.toBeNull()
+    expect(Object.keys(localStorage)).toEqual(['flowgate.pending.draft:["kim","p","g"]'])
+  })
+
+  it('a storage that refuses every call does not stop the click', async () => {
+    const denied = () => { throw new DOMException('denied', 'SecurityError') }
+    const storage: CommandStorage = { getItem: denied, setItem: denied, removeItem: denied, get length(): number { return denied() }, key: denied }
+    const lock = createRunCommandLock({ storage: () => storage, indexedDb: null })
+    const { ctl, states } = control({ commandStore: createRunCommandStore({ storage: () => storage, lock }) })
+    expect(await drive(ctl.run('f', 'next'))).toBe(true)
+    expect(states.f.error).toBeNull()
+    expect(await startPosts()).toHaveLength(1)
   })
 
   it('no answer at start stays unconfirmed, not client_error; the record is kept and looked up again', async () => {

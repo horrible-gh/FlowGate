@@ -409,7 +409,7 @@ export default {
       graph_time_machine_in_progress: 'Graph Time Machine 작업이 끝나지 않았습니다.',
       graph_engine_owned: '이 흐름은 Graph 엔진이 담당합니다.',
       // run preparation failures that used to reach the toast with no reason.
-      run_command_storage_unavailable: '브라우저 저장소를 사용할 수 없어 실행 요청을 기록하지 못했습니다. 저장소 사용을 허용하거나 새로고침한 뒤 다시 시도하세요.',
+      run_user_unknown: '로그인한 사용자를 확인하지 못했습니다. 새로고침하거나 다시 로그인한 뒤 시도하세요.',
       run_command_mode_requires_void: '확인되지 않은 이전 실행 요청과 실행 방식이 다릅니다. 이전 요청을 확인한 뒤 다시 시도하세요.',
       run_command_invalid_identity: '실행 요청 식별자를 만들지 못했습니다. 새로고침한 뒤 다시 시도하세요.',
       run_command_busy: '다른 탭에서 이 흐름의 실행 요청을 처리하고 있습니다. 그 탭의 결과를 확인한 뒤 다시 시도하세요.',
