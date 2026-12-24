@@ -2,20 +2,22 @@
 
 A person registers the commands and starts a run by hand; the Graph run starts one when the card opens
 (``engine.start_from_run``). One run per card at a time: a second start while one is going on is refused. A run is
-recorded whatever its end and never replaces an earlier record.
+recorded whatever its end and never replaces an earlier record. A run the Graph run started ends with that run's Stop
+(``interrupted``); one a person started does not.
 """
 from __future__ import annotations
 
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.graph_model import COMMAND_NODE_TYPE
 from flowgate.flow.graph.canvas import canvas_events
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.engine.run import command_node_service
+from flowgate.flow.graph.canvas.flow_guard import in_guard_order, with_flow_guard
 
 from flowgate.card_commands import repository, runner
 from flowgate.flow.card.settings import repository as card_repository
@@ -30,6 +32,7 @@ RUNS_SHOWN = 30
 TRIGGER_MANUAL, TRIGGER_FLOW = "manual", "flow"
 _COMMAND_KEYS = {"command", "cwd", "timeout_seconds", "on_failure"}
 CANVAS_REASON = "settings"
+CARD_NOT_OPEN = "run_not_running"
 
 
 def _card(flow_id: str, node_key: str) -> dict:
@@ -197,6 +200,35 @@ def _publish(project_id: Optional[str], flow_id: str, node_key: str, user_id: Op
         _log.warning("command card canvas event failed flow=%s node=%s", flow_id, node_key, exc_info=True)
 
 
+def close_run(run: dict, status: str, results: list, succeeded: int, stopped_at: Optional[int]) -> str:
+    """Write the end of ``run`` and answer the status written. A run a Graph run started is closed in order with its
+    Stop (``in_guard_order``): it either ended before the Stop began, or it is ``interrupted`` whatever its commands
+    did. While the lock that gives this order is not to be had, the record waits for it."""
+    def body() -> str:
+        end, at = status, stopped_at
+        if command_node_service.stopped(run["graph_run_id"]):
+            end, at = repository.INTERRUPTED, None
+        repository.finish_run(run["command_run_id"], end, results, succeeded, at)
+        return end
+
+    if run["graph_run_id"] is not None:
+        return in_guard_order(run["group_id"], body)
+    with get_store().transaction():
+        return body()
+
+
+def registering(flow_id: str, graph_run_id: Optional[str]) -> Callable:
+    """``runner.run``'s ``register``. For a run a Graph run started, the look at its Stop and the registration are one
+    step in order with the Stop: either the Stop began first and nothing is registered, or the Stop finds the request
+    and ends it (``engine.ask_cancel``)."""
+    def register(enqueue: Callable[[], dict]) -> Optional[dict]:
+        if graph_run_id is None:
+            return enqueue()
+        return in_guard_order(flow_id, lambda: None if command_node_service.stopped(graph_run_id) else enqueue())
+
+    return register
+
+
 def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) -> None:
     flow_id, node_key, run_id = run["group_id"], run["node_key"], run["command_run_id"]
     results = run["results"]
@@ -210,14 +242,15 @@ def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) ->
         folder, missing = _worktree(project_id, flow_id)
         status, succeeded, stopped_at = runner.run(items, results, folder, progress, missing,
                                                    runner.source_ref(run_id), project_id=project_id,
-                                                   group_id=flow_id, run_id=run_id)
+                                                   group_id=flow_id, run_id=run_id,
+                                                   stopped=lambda: command_node_service.stopped(run["graph_run_id"]),
+                                                   register=registering(flow_id, run["graph_run_id"]))
     except Exception:  # noqa: BLE001 - the record must end whatever broke
         _log.exception("command card run failed flow=%s node=%s run=%s", flow_id, node_key, run_id)
     finally:
-        with get_store().transaction():
-            repository.finish_run(run_id, status, results, succeeded, stopped_at)
+        status = close_run(run, status, results, succeeded, stopped_at)
         try:
-            on_end(flow_id, node_key, project_id, status)
+            on_end(flow_id, node_key, project_id, status, run["graph_run_id"])
         except Exception:  # noqa: BLE001 - the run's record stands; the card is completed by the next run
             _log.exception("command card completion failed flow=%s node=%s run=%s", flow_id, node_key, run_id)
         _publish(project_id, flow_id, node_key, run["requested_by"])
@@ -226,12 +259,16 @@ def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) ->
 def start(flow_id: str, node_key: str, project_id: Optional[str], trigger: str, user_id: Optional[str],
           graph_run_id: Optional[str] = None, wait: bool = False) -> dict:
     """Start a run of the card's commands and answer its record (still running unless ``wait``). 409
-    ``commands_running`` when one is going on."""
+    ``commands_running`` when one is going on. ``graph_run_id``: the Graph run that opened the card; 409
+    ``run_not_running`` when it was stopped since (the card is not open in it any more)."""
     from flowgate.card_commands import engine
     _require_store(flow_id)
 
     def body() -> tuple[dict, list]:
         _card(flow_id, node_key)
+        if graph_run_id is not None and command_node_service.open_command_node(flow_id, node_key) != graph_run_id:
+            raise GraphApiError(409, CARD_NOT_OPEN, {"node_key": node_key, "run_id": graph_run_id},
+                                message="The run that opened the card was stopped.")
         if repository.running(flow_id, node_key) is not None:
             raise GraphApiError(409, "commands_running", {"node_key": node_key},
                                 message="The card's commands are already running.")

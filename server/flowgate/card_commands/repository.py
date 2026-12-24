@@ -87,12 +87,14 @@ def running(flow_id: str, node_key: str) -> Optional[dict]:
         .order_by(_r.run_no.desc()).limit(1)))
 
 
-def running_of_graph_run(graph_run_id: str) -> bool:
-    """A command run the Graph run ``graph_run_id`` started is still going on."""
+def running_of_graph_run(graph_run_id: str) -> list[str]:
+    """The command runs the Graph run ``graph_run_id`` started that are still going on, oldest first."""
     if not available():
-        return False
-    return get_store()._fetch_one(
-        sa.select(_r.group_id).where(_equals(_r.graph_run_id, graph_run_id), _r.status == RUNNING).limit(1)) is not None
+        return []
+    found = get_store()._fetch_all(
+        sa.select(_r.command_run_id).where(_equals(_r.graph_run_id, graph_run_id), _r.status == RUNNING)
+        .order_by(_r.started_at, _r.command_run_id))
+    return [dict(row)["command_run_id"] for row in found or []]
 
 
 def insert_run(flow_id: str, node_key: str, graph_run_id: Optional[str], trigger: str, by: Optional[str],

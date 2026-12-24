@@ -1,9 +1,13 @@
 """Card discard on a started Flow (``POST``/``DELETE .../discard``): a discarded card is never opened and never waited
-for. The card below it and a join it fed go on without it, a discarded card the run has not reached stays unopened,
-and taking the discard back lets the next command open it. The cards are confirm cards a person decides with no Git
-work, so every move is the run's own."""
+for. The card below it and a join it fed go on without it once every card before it is done, a discarded card the run
+has not reached stays unopened, and taking the discard back lets the next command open it. The cards are confirm cards
+a person decides with no Git work, so every move is the run's own."""
+from types import SimpleNamespace
+
 import pytest
 
+from flowgate.flow.graph.model.frontier import NodeRun, RunState
+from flowgate.flow.graph.run.execution import scheduling
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401  (fixtures)
 from testkit.seed import flow_graph
 
@@ -77,6 +81,49 @@ def test_discarded_card_not_reached_stays_unopened_until_the_discard_is_taken_ba
 
     assert passed == ("done", "pending", "open")
     assert states_of(run_id, keys, "b") == ("open",)
+
+
+@pytest.mark.parametrize("gates, edges, joins, gone, before, last", [
+    (["a", "b", "c"], [("r", "a"), ("a", "b"), ("b", "c")], [], ["b"], ["a"], "c"),
+    (["a", "b", "c", "d"], [("r", "a"), ("a", "b"), ("b", "c"), ("c", "d")], [], ["b", "c"], ["a"], "d"),
+    (["a", "b", "x"], [("r", "a"), ("r", "b"), ("b", "x"), ("a", "j"), ("x", "j")], ["j"], ["x"], ["a", "b"], "j"),
+    (["a", "b", "c"], [("r", "a"), ("r", "b"), ("a", "j"), ("b", "j"), ("j", "c")], ["j"], ["j"], ["a", "b"], "c"),
+], ids=["one", "two_in_a_row", "before_a_join", "several_cards_before_it"])
+def test_card_behind_a_discarded_one_opens_with_the_last_card_before_it(client, card_flow, admin_user, started, gates,
+                                                                        edges, joins, gone, before, last):
+    run_id, keys = started(gates, edges, joins)
+    for alias in gone:
+        discard(client, card_flow, keys[alias])
+    go_on(card_flow, admin_user, run_id)
+    waiting = [states_of(run_id, keys, last)]
+    for alias in before[:-1]:
+        confirm(client, run_id, keys[alias])
+        go_on(card_flow, admin_user, run_id)
+        waiting.append(states_of(run_id, keys, last))
+
+    confirm(client, run_id, keys[before[-1]])                    # no further command: the approval itself opens it
+
+    assert waiting == [("pending",)] * len(before)
+    assert states_of(run_id, keys, last) != ("pending",)
+    assert set(states_of(run_id, keys, *gone)) == {"pending"}
+
+
+def test_newer_revision_passes_over_a_discarded_card_to_the_cards_before_it(card_flow, admin_user):
+    nodes = [flow_graph.root("r")] + [flow_graph.gate(alias) for alias in ("a", "b", "c")]
+    edges = [("r", "a"), ("a", "b"), ("b", "c")]
+    keys = flow_graph.confirm(card_flow, admin_user, nodes, edges)["keys"]
+    renamed = [flow_graph.kept({**node, "label": f"New {node['alias']}"}, keys[node["alias"]]) for node in nodes]
+    flow_graph.confirm(card_flow, admin_user, renamed, [(keys[source], keys[target]) for source, target in edges])
+    ctx = SimpleNamespace(flow_id=card_flow["group_id"], run={"revision_no": 1})
+
+    def ready(a_status):
+        statuses = {"r": "done", "a": a_status, "b": "pending", "c": "pending"}
+        state = RunState("running", {keys[k]: NodeRun(keys[k], v) for k, v in statuses.items()},
+                         discarded=frozenset({keys["b"]}))
+        return scheduling.confirmed_inputs_ready(ctx, [keys["c"]], state)
+
+    assert ready("open") == []
+    assert ready("done") == [keys["c"]]
 
 
 def test_join_opens_once_its_live_line_is_done_and_the_other_line_is_discarded(client, card_flow, admin_user,

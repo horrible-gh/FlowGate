@@ -556,7 +556,8 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> d
         from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
         question_turn.stop_ai_turns(run["group_id"], user_id)
         return {"run": run_payload(run_id, with_nodes=False), "unconfirmed_exec_ids": [],
-                "cleanup_pending_attempt_ids": [], "merge_session_pending_attempt_ids": []}
+                "unconfirmed_command_run_ids": [], "cleanup_pending_attempt_ids": [],
+                "merge_session_pending_attempt_ids": []}
     return run_state_ports.stop(group, run_id, reason, user_id)
 
 

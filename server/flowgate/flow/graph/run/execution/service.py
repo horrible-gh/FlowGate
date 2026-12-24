@@ -760,20 +760,16 @@ def _lost_after_judging(snapshot):
         return False
 
 
-def _start_node_commands(job):
-    from flowgate.card_commands import engine as command_cards
-    return command_cards.start_from_run(job)
-
-
-def _command_card_wire(flow_id, node_key):
-    from flowgate.card_commands import engine as command_cards
-    return command_cards.wire(flow_id, node_key)
+def _command_cards():
+    from flowgate.card_commands import engine
+    return engine
 
 
 _ACTIONS = {
     # The join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
-    "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
+    "start_node_commands": lambda job: _command_cards().start_from_run(job),
+    "command_card_wire": lambda flow_id, node_key: _command_cards().wire(flow_id, node_key),
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)
