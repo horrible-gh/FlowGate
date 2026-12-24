@@ -374,7 +374,7 @@ const subflowRoot = computed(() => {
   const isCard = subflow.role === 'card'
   return {
     class: {
-      'has-conflict': subflow.state === 'conflict', 'is-subflow-kind': true, 'is-subflow': isCard, 'is-empty-subflow': isCard && subflow.cards === 0,
+      'has-conflict': subflow.state === 'conflict', 'is-subflow-kind': true, 'is-subflow': isCard,
     },
     'data-subflow-drop': isCard ? props.id : undefined,
   }
