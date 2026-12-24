@@ -146,6 +146,8 @@ export interface StationMerge {
   source: string
   target: string
   state: string
+  /** Files still in conflict; null when the server did not say. */
+  conflicts: number | null
 }
 
 export interface StationCatalog {
@@ -164,7 +166,15 @@ export interface StationFetch {
 export function toStationMerge(raw: Record<string, unknown>): StationMerge[] {
   const mergeId = int(raw.merge_id)
   if (mergeId === null) return []
-  return [{ mergeId, source: str(raw.source_branch) ?? '', target: str(raw.target_branch) ?? '', state: str(raw.state) ?? str(raw.status) ?? '' }]
+  const files = int(raw.file_count)
+  const resolved = int(raw.resolved_count)
+  return [{
+    mergeId,
+    source: str(raw.source_branch) ?? '',
+    target: str(raw.target_branch) ?? '',
+    state: str(raw.state) ?? str(raw.status) ?? '',
+    conflicts: files === null || resolved === null ? null : files - resolved,
+  }]
 }
 
 export function toStationCatalog(raw: Record<string, unknown>): StationCatalog {

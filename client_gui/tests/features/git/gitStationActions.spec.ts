@@ -3,6 +3,7 @@ import GitStationBranches from '@/features/git/GitStationBranches.vue'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
 import { toStationCatalog, toStationHistory } from '@/features/git/stationWire'
 import { mountApp } from '@testkit/mount/mountApp'
+import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { apiFake, type Reply } from '@testkit/network/apiFake'
 import { PROJECT_ACTIONS, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
@@ -66,6 +67,14 @@ async function act(w: Wrapper, name: string, op: string) {
   await press(w, `[data-branch="${name}"] .branch-pick`)
   await press(w, `[data-test=station-detail] [data-op=${op}]`)
 }
+/** Open the menu of a row in the branch list. */
+async function menu(w: Wrapper, name: string) { await press(w, `[data-branch="${name}"] .branch-more`) }
+const toast = () => document.querySelector('.ui-toast-content')?.textContent?.trim()
+/** The history after `base` moved from m2 to m3. */
+const movedOn = (more: Raw = {}): Reply => apiFake.ok({
+  ok: true, base: { branch: 'main', tip: 'm3', remote_tip: 'm3', ahead: 0, behind: 0 }, refs: [{ name: 'main', kind: 'base', tip: 'm3' }, { name: 'feat/topic', kind: 'local', tip: 't2' }],
+  flows: [], commits: [commit('m3', 'm2'), commit('m2', 'm1'), commit('t2', 't1'), commit('t1', 'm1'), commit('m1')], next_cursor: null, ...more,
+})
 
 /** The list alone, with what the window hands it. */
 async function mountList(props: Raw = {}, merges: Raw[] = []) {
@@ -170,7 +179,7 @@ describe('Git station actions', () => {
     const w = await open()
     await press(w, '[data-branch="feat/topic"] .branch-pick')
     await press(w, '[data-test=station-new]')
-    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main', 'feat/topic', 'held', 'odd'])
+    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main (베이스)', 'feat/topic', 'held', 'odd'])
     expect(w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled).toBe(true)
     await w.find('[data-test=branch-name]').setValue(' next ')
     const before = reads()
@@ -179,6 +188,7 @@ describe('Git station actions', () => {
     expect(popup(w).exists()).toBe(false)
     expect(reads()).toBe(before + 1)
     expect(w.emitted('changed')).toHaveLength(1)
+    expect(toast()).toBe('next 만듦')
   })
 
   it('merges without a push unless it is asked for, and marks both branches meanwhile', async () => {
@@ -192,13 +202,59 @@ describe('Git station actions', () => {
     expect(w.find('[data-sha=m2] [data-end=merge_into]').exists()).toBe(true)
     expect(w.find('[data-test=merge-backlog]').exists()).toBe(false)
     await submit(w)
+    expect(toast()).toBe('feat/topic → main')
     expect(w.find('[data-end]').exists()).toBe(false)
     await act(w, 'feat/topic', 'merge')
     await w.find('[data-test=merge-push]').setValue(true)
     expect(w.find('[data-test=merge-backlog]').text()).toContain('13')
     await submit(w)
+    expect(toast()).toBe('feat/topic → main · 푸시 완료')
     const ends = { source_branch: 'feat/topic', target_branch: 'main' }
     expect(sent('POST', '/branches/merge')).toEqual([{ ...ends, push: false }, { ...ends, push: true }])
+  })
+
+  it('says why a merge cannot run, in the color of a warning, and does not send it', async () => {
+    const w = await open({ base: { behind: 2 }, merges: [{ ...MERGE, source_branch: 'held', target_branch: 'odd' }] })
+    const said = () => [w.find('[data-test=popup-stop]').text(), w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled]
+    await act(w, 'main', 'merge')
+    expect(said()).toEqual(['브랜치를 고르세요', true])
+    await w.find('[data-test=merge-source]').setValue('feat/topic')
+    expect(said()).toEqual(['베이스를 먼저 받아오세요', true])
+    expect(w.find('[data-test=popup-stop]').classes()).not.toContain('is-error')
+    await submit(w)
+    await press(w, '[data-test=merge-swap]')
+    expect(said()).toEqual(['', false])
+    await w.find('[data-test=merge-target]').setValue('odd')
+    expect(said()).toEqual(['이 브랜치는 합치기 진행 중', true])
+    expect(sent('POST', '/branches/merge')).toEqual([])
+    await menu(w, 'held')
+    expect(w.find('[data-popup=menu] [data-op=merge] small').text()).toBe('합치기 진행 중')
+  })
+
+  it('merges into a base that is only behind, or has no remote to fetch from', async () => {
+    const stop = (w: Wrapper) => w.find('[data-test=popup-stop]').text()
+    const behind = await open({ base: { ahead: 0, behind: 2 } })
+    await act(behind, 'feat/topic', 'merge')
+    expect(stop(behind)).toBe('')
+    behind.unmount()
+    const local = await open({ base: { behind: 2 }, settings: config('') })
+    await act(local, 'feat/topic', 'merge')
+    expect(stop(local)).toBe('')
+  })
+
+  it('swaps the two branches of a merge, and picks the merge commit once the base has it', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/branches/merge', apiFake.ok({ ok: true, status: 'merged' }))
+    const w = await open()
+    await act(w, 'feat/topic', 'merge')
+    const ends = () => ['merge-source', 'merge-target'].map((name) => w.find<HTMLSelectElement>(`[data-test=${name}]`).element.value)
+    await press(w, '[data-test=merge-swap]')
+    expect(ends()).toEqual(['main', 'feat/topic'])
+    expect(w.find('[data-test=merge-count]').text()).toBe('커밋 1개')
+    await press(w, '[data-test=merge-swap]')
+    expect(ends()).toEqual(['feat/topic', 'main'])
+    apiFake.on('GET /api/v1/projects/:id/git/history', movedOn())
+    await submit(w)
+    expect(w.find('.graph-row.is-picked').attributes('data-sha')).toBe('m3')
   })
 
   it('shows a merge that stopped on a conflict above the graph and gives it up after asking', async () => {
@@ -210,13 +266,23 @@ describe('Git station actions', () => {
     apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: BRANCHES, open_branch_merges: [MERGE] }))
     await submit(w)
     expect(w.find('[data-test=station-band]').text()).toContain('feat/topic → main')
+    expect(w.find('[data-test=station-band] b').text()).toBe('합치기 충돌')
+    expect(toast()).toBeUndefined()
     expect(w.find('[data-branch="feat/topic"] .branch-state').attributes('aria-label')).toBe('합치는 중')
+    expect(w.find('[data-test=station-abort]').classes()).toEqual(['station-act'])
     await press(w, '[data-test=station-abort]')
+    expect(w.find('[data-test=popup-submit]').classes()).toEqual(['is-sure'])
     expect(sent('POST', '/merge/31/abort')).toEqual([])
     apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: BRANCHES, open_branch_merges: [] }))
     await submit(w)
     expect(sent('POST', '/merge/31/abort')).toHaveLength(1)
     expect(w.find('[data-test=station-band]').exists()).toBe(false)
+    expect(toast()).toBe('합치기 그만둠')
+  })
+
+  it('counts the conflicts that are left in the band', async () => {
+    const w = await open({ merges: [{ ...MERGE, file_count: 3, resolved_count: 1 }] })
+    expect(w.find('[data-test=station-band] b').text()).toBe('합치기 충돌 2')
   })
 
   it('has no band for a merge whose conflict is being resolved elsewhere', async () => {
@@ -231,30 +297,59 @@ describe('Git station actions', () => {
     const w = await open()
     await act(w, 'feat/topic', 'delete')
     expect(sent('DELETE', '/branches/feat/topic')).toHaveLength(0)
-    expect(w.find('[data-test=remote-stays]').text()).toBe('원격에는 남음')
+    expect(w.find('[data-test=popup-head]').text()).toBe('브랜치 지우기')
+    expect(w.find('footer [data-test=popup-stop]').text()).toBe('원격에는 남습니다')
+    expect(w.find('[data-test=popup-stop]').classes()).not.toContain('is-error')
+    expect(w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled).toBe(false)
     apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: BRANCHES.filter((row) => row.name !== 'feat/topic') }))
     await submit(w)
     expect(sent('DELETE', '/branches/feat/topic')).toHaveLength(1)
     expect(w.find('[data-test=station-detail]').text()).toContain('main')
+    expect(toast()).toBe('feat/topic 지움')
   })
 
-  it('turns delete off with the reason of the server, also one it does not know', async () => {
+  it('turns delete off in the menu with the reason of the server, also one it does not know', async () => {
     const w = await open()
     const reason = async (name: string) => {
-      await press(w, `[data-branch="${name}"] .branch-pick`)
-      expect(w.find<HTMLButtonElement>('[data-test=station-detail] [data-op=delete]').element.disabled).toBe(true)
-      return w.find('[data-blocked=delete]').text()
+      await menu(w, name)
+      expect(w.find<HTMLButtonElement>('[data-popup=menu] [data-op=delete]').element.disabled).toBe(true)
+      return w.find('[data-popup=menu] [data-op=delete] small').text()
     }
-    expect(await reason('main')).toBe('베이스 브랜치')
     expect(await reason('held')).toBe('합치지 않은 커밋 있음')
     expect(await reason('odd')).toBe('지울 수 없음')
   })
 
-  it('pushes the base after showing how many commits go, and not while origin is ahead', async () => {
+  it('has the menu of the base in the order of the design, with a line before what goes to origin', async () => {
+    const w = await open()
+    await menu(w, 'main')
+    expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'fetch', 'push'])
+    expect(w.findAll('[data-popup=menu] [role=menuitem]').map((row) => row.text())).toEqual(['여기로 합치기', '여기서 새 브랜치', '받아오기', '푸시'])
+    expect(w.findAll('[data-popup=menu] > *').map((part) => part.element.tagName)).toEqual(['BUTTON', 'BUTTON', 'HR', 'BUTTON', 'BUTTON'])
+    await press(w, '[data-popup=menu] [data-op=push]')
+    expect(popup(w).attributes('data-popup')).toBe('push')
+  })
+
+  it('copies the number of a commit from its menu', async () => {
+    const clipboard = clipboardFake()
+    const w = await open()
+    await w.find('[data-sha=t1]').trigger('contextmenu', { clientX: 40, clientY: 60 })
+    expect(ops(w, '[data-popup=menu]')).toEqual(['copy'])
+    await press(w, '[data-popup=menu] [data-op=copy]')
+    await settle(3)
+    expect(clipboard.writes).toEqual(['t1'])
+    expect(popup(w).exists()).toBe(false)
+    expect(toast()).toBe('t1 복사')
+  })
+
+  it('pushes the base after showing which commits go, and not while origin is ahead', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/push', refuse('push_rejected'))
     const w = await open()
+    expect(w.find('[data-test=station-push]').text()).toBe('푸시13')
+    expect(w.find('[data-test=station-base]').attributes('title')).toBe('main')
     await press(w, '[data-test=station-push]')
-    expect(w.find('[data-test=push-count]').text()).toBe('커밋 13개')
+    expect(popup(w).text()).toContain('main → 원격')
+    expect(w.findAll('[data-test=push-list] li').map((row) => row.text())).toEqual(['do m2'])
+    expect(w.find('[data-test=popup-submit]').text()).toBe('커밋 13개 푸시')
     expect(sent('POST', '/push')).toEqual([])
     const before = reads()
     await submit(w)
@@ -265,6 +360,25 @@ describe('Git station actions', () => {
     w.unmount()
     const behind = await open({ base: { behind: 2 } })
     expect(behind.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(true)
+    expect(behind.find('[data-test=station-push]').attributes('title')).toBe('받아올 커밋 있음')
+    expect(behind.find('[data-test=station-fetch]').text()).toBe('받아오기2')
+  })
+
+  it('fetches at once, says how many commits came, and nothing when none did', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/fetch', apiFake.ok({ ok: true, result: { fetched: true, advanced: true, base_branch: 'main', ahead_count: 0, behind_count: 0 } }))
+    const w = await open({ base: { ahead: 0 } })
+    expect(w.find('[data-test=station-fetch]').text()).toBe('받아오기')
+    expect(w.find('[data-test=station-push]').text()).toBe('푸시')
+    expect(w.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(true)
+    await press(w, '[data-test=station-fetch]')
+    await settle(3)
+    expect(sent('POST', '/fetch')).toHaveLength(1)
+    expect(toast()).toBeUndefined()
+    apiFake.on('GET /api/v1/projects/:id/git/history', movedOn())
+    await press(w, '[data-test=station-fetch]')
+    await settle(3)
+    expect(toast()).toBe('커밋 1개 받아옴')
+    expect(popup(w).exists()).toBe(false)
   })
 
   it('shows both numbers when both sides have new commits and the base could not move', async () => {
@@ -291,6 +405,10 @@ describe('Git station actions', () => {
     const w = await open({ ...UNREAD, settings: config('') })
     expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
     expect(w.find('[data-test=station-push]').exists()).toBe(false)
+    expect(w.find('[data-test=station-no-remote]').text()).toBe('원격 없음')
+    expect(w.find('[data-test=station-base]').exists()).toBe(false)
+    await menu(w, 'main')
+    expect(w.findAll('[data-popup=menu] small').map((reason) => reason.text())).toEqual(['원격 없음', '원격 없음'])
     await act(w, 'topic', 'merge')
     expect(w.find('[data-test=merge-push]').exists()).toBe(false)
   })
@@ -311,6 +429,7 @@ describe('Git station actions', () => {
     await settle(3)
     expect(reads()).toBe(before + 1)
     expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
+    expect(toast()).toBe('새로고침 완료')
   })
 
   it('has fetch, push and the push of a merge with a configured remote that was never read', async () => {

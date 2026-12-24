@@ -9,6 +9,14 @@ export default {
     station: {
       title: 'Git station', fill: 'Full screen', unfill: 'Original size',
       find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'New branch name', import: 'Import locally',
+      merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', swap: 'Swap', no_remote: 'No remote',
+      to_remote: '{name} → remote', push_count: 'Push commits: {n}', conflicts: 'Merge conflicts: {n}', conflicts_unknown: 'Merge conflict', resize_left: 'Resize the left column', resize_right: 'Resize the right column',
+      delete_title: 'Delete branch', merge_running: 'Merge in progress',
+      merge_stop: { choose: 'Choose the branches', held: 'This branch is being merged', empty: 'No commits to merge', behind: 'Fetch the base first' },
+      done: {
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · pushed', pushed: 'Pushed commits: {n}', fetched: 'Fetched commits: {n}',
+        created: 'Created {name}', deleted: 'Deleted {name}', imported: 'Imported {name}', aborted: 'Merge aborted', refreshed: 'Refreshed', copied: 'Copied {sha}',
+      },
       failed: 'Could not complete. Please retry.', denied: 'Permission denied.',
       graph: 'Graph', mode_flow: 'Fold by Flow', mode_all: 'All commits', expand: 'Expand', collapse: 'Collapse', unpushed: 'Not pushed',
       more_labels: '{n} more', only_labels: 'Branches: {n}', row_commits: 'Commits: {n}', merged_branch: 'Merge {name}', not_fetched: 'Not fetched yet',
@@ -16,7 +24,7 @@ export default {
       copy: 'Copy hash', copied: 'Copied', copy_failed: 'Copy failed', open_flow: 'Open in Designer',
       state: { conflict: 'Conflict', failed: 'Creation failed', merging: 'Merging', waiting: 'Waiting to merge', working: 'In progress', merged: 'Merged' },
       create: 'New branch', make: 'Create', more: 'More', close: 'Close', source: 'Start point', choose: 'Choose',
-      merge: 'Merge', merge_from: 'From', merge_into: 'Into', commits: 'Commits: {n}', with_push: 'Push too', backlog: 'Includes unpushed commits: {n}',
+      merge: 'Merge', merge_from: 'Branch to merge', merge_into: 'Receiving branch', commits: 'Commits: {n}', with_push: 'Push too', backlog: 'Includes unpushed commits: {n}',
       delete: 'Delete', remote_stays: 'Stays on the remote', push: 'Push', fetch: 'Fetch', cannot_fetch: 'Cannot fetch', abort: 'Abort',
       group: { base: 'Base', local: 'Ordinary', remote: 'Remote', managed: `Managed by ${PRODUCT_NAME}` },
       blocked: {

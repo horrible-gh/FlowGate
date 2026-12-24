@@ -1,15 +1,12 @@
 <template>
   <section class="graph" :aria-label="word('graph')" data-test="station-graph">
-    <div class="graph-bar" :class="{ 'has-sync': $slots.sync }">
+    <div class="graph-bar">
       <slot name="start" />
       <div class="graph-modes" role="group" :aria-label="word('graph')">
         <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item">{{ word(`mode_${item}`) }}</button>
       </div>
-      <span v-if="history && history.base.ahead !== null" class="graph-count" data-test="base-ahead">↑{{ history.base.ahead }}</span>
-      <span v-if="history && history.base.behind !== null" class="graph-count" data-test="base-behind">↓{{ history.base.behind }}</span>
-      <div v-if="$slots.sync" class="graph-sync"><slot name="sync" /></div>
-      <span class="graph-space" />
       <button type="button" class="graph-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-refresh" @click="emit('refresh')"><GitIcon name="refresh" /></button>
+      <div class="graph-sync"><slot name="sync" /></div>
       <slot name="end" />
     </div>
     <slot name="band" />
@@ -298,17 +295,18 @@ defineExpose({ goTo })
 
 <style scoped>
 .graph { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.graph-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: 45px; padding: 0 10px; border-bottom: 1px solid var(--fg2-line); }
-.graph-sync { display: flex; align-items: center; gap: 8px; }
-.graph-space { flex: 1; }
-.graph-count { color: var(--fg2-text-2); font-weight: 600; white-space: nowrap; }
+/* What does not fit goes on to the next line whole: no button ever leaves the window. */
+.graph-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; align-content: center; gap: 7px; min-height: 50px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); }
+/* The base and its buttons, at the right end. */
+.graph-sync { display: flex; flex: 1 0 auto; align-items: center; justify-content: flex-end; gap: 7px; }
 .graph button { font: inherit; color: inherit; cursor: pointer; }
 .graph button:disabled { cursor: default; opacity: var(--fg2-control-disabled-opacity-strong); }
 .graph button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -1px; }
-.graph-modes { display: flex; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
-.graph-modes button { height: 28px; padding: 0 10px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
+.graph-modes { display: flex; flex: none; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
+.graph-modes button { height: 30px; padding: 0 9px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
 .graph-modes button[aria-pressed='true'] { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
-.graph-icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); }
+.graph-icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: var(--fg2-control-radius); background: none; }
+.graph-icon:hover:not(:disabled) { background: var(--fg2-splitter-hover-bg); }
 .graph-note { margin: 0; padding: 10px 12px; color: var(--fg2-muted); }
 .graph-note.is-error { color: var(--fg2-status-danger-fg); }
 .graph-scroll { flex: 1; min-height: 0; padding: 6px 0 20px; overflow: auto; }
@@ -366,18 +364,20 @@ defineExpose({ goTo })
 @media (prefers-reduced-motion: reduce) {
   .graph-row.is-fresh { animation: none; }
 }
-/* The buttons of the base take a second line of their own; the side columns open below it. */
-@container (max-width: 1040px) {
-  .graph-bar.has-sync { flex-wrap: wrap; align-content: stretch; gap: 0 8px; height: 89px; }
-  .graph-sync { order: 2; flex: 1 0 100%; }
+@container (max-width: 800px) {
+  .graph-bar { min-height: 42px; padding: 4px 10px; }
 }
-/* A phone, or a middle column just wide enough to stand between the other two: the view switch takes a second line, so the
-   buttons at both ends stay in view. Two 44px lines and the border; the window opens its side columns below this height. */
-@container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px)) {
-  .graph-bar { flex-wrap: wrap; align-content: stretch; gap: 0 8px; height: 89px; }
-  .graph-bar.has-sync { height: 133px; }
-  .graph-modes { order: 1; flex: 1 0 100%; }
-  .graph-modes button { flex: 1 1 auto; }
+/* The side columns open below the bar, so it keeps one line here: the view switch gives way first. */
+@container (max-width: 760px) {
+  .graph-bar { flex-wrap: nowrap; }
+  .graph-modes { flex: 0 1 auto; min-width: 0; }
+  .graph-modes button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+/* The view switch takes a second line of its own. */
+@container (max-width: 560px) {
+  .graph-bar { flex-wrap: wrap; padding: 8px 10px; }
+  .graph-modes { order: 5; flex: 1 0 100%; }
+  .graph-modes button { flex: 1; }
 }
 /* 32px buttons with a 44px high area, like the other Git buttons. */
 html[data-device]:not([data-device='desktop']) .graph-icon { position: relative; width: 32px; height: 32px; }
