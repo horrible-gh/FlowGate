@@ -6,6 +6,7 @@ from typing import Optional
 
 import sqlalchemy as sa
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.delivery.verify.runs.run_state import (
     _broadcast, db_docs, db_test_runs, logger, test_spec_service,
 )
@@ -44,7 +45,7 @@ def _maybe_notify_chain_failure(
         token_rec = _continuation_token_for_doc(doc, run)
         if token_rec is None:
             return
-        actor_user_id = token_rec.get("issued_to") or "system"
+        actor_user_id = token_rec.get("issued_to") or SYSTEM_USER_ID
         doc_row = db_docs.get_by_id(doc["doc_id"]) or {}
         # Worker completion may be delivered twice. Keep the persistent failure feed
         # once-per-run even when the state-transition hook correctly no-ops the duplicate.
