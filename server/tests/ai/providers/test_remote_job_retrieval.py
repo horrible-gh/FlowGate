@@ -84,6 +84,36 @@ def test_output_is_collected_only_by_the_retrieval_owner_of_a_live_run(agent):
     assert jobs.get_ai_job(job_id, "a")["retrieval_state"] == "collected"
 
 
+def reported_without_owner(agent, store):
+    """A reported Job whose output still waits for retrieval but whose row names no owner."""
+    job_id = enqueue(agent, "run_" + uuid.uuid4().hex[:8])
+    reported(agent, job_id)
+    store._execute("UPDATE agent_jobs SET retrieval_owner = NULL WHERE job_id = ?", [job_id])
+    return job_id
+
+
+def stored_retrieval(store, job_id):
+    row = store._fetch_one("SELECT retrieval_state, stdout, scrubbed_at FROM agent_jobs WHERE job_id = ?", [job_id])
+    return row["retrieval_state"], row["stdout"], row["scrubbed_at"]
+
+
+def test_a_caller_without_an_owner_does_not_collect_the_output_of_a_job_without_one(agent, store):
+    job_id = reported_without_owner(agent, store)
+
+    result = AgentJobService().collect_ai_result(job_id, "a", None)
+
+    assert result["collected"] is False and result["stdout"] is None
+    assert stored_retrieval(store, job_id) == ("pending", "secret output", None)
+
+
+def test_a_caller_without_an_owner_does_not_release_a_job_without_one(agent, store):
+    job_id = reported_without_owner(agent, store)
+
+    AgentJobService().release_ai_retrieval(job_id, "a", None)
+
+    assert stored_retrieval(store, job_id) == ("pending", "secret output", None)
+
+
 def test_sweep_of_a_gone_owner_hands_the_output_over_and_scrubs_it(agent):
     run_id = "run_" + uuid.uuid4().hex[:8]
     job_id = enqueue(agent, run_id)
