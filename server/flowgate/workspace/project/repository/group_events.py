@@ -8,7 +8,13 @@ both the dispose and close paths record their event without a documents FK.
 """
 from __future__ import annotations
 from datetime import datetime
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_ge = tables.group_events.c
 
 
 def insert_group_event(
@@ -30,6 +36,5 @@ def insert_group_event(
 def get_group_events(group_id: str) -> list[dict]:
     """Return group-level events for a group, newest first."""
     return get_store()._fetch_all(
-        "SELECT * FROM group_events WHERE group_id = ? ORDER BY event_id DESC",
-        [group_id],
+        sa.select(tables.group_events).where(_ge.group_id == group_id).order_by(_ge.event_id.desc())
     )
