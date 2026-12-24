@@ -29,6 +29,12 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
+
+_t = tables.conversation_turns.c
+
 KIND_COMMAND = "command"
 KIND_CHANGE = "change"
 
@@ -79,11 +85,10 @@ def should_replace(kind: str, current: dict, new: Anchor) -> bool:
 def reply_seqs(store: Any, doc_id: str, run_id: str) -> list[int]:
     """Seqs of the AI turns the run itself appended (``source_run_id`` is set from the
     run's own token, so this is a recorded relation, not a guess)."""
+    # The column is nullable and ``== None`` would match the turns no run wrote: a missing run matches no row.
+    of_run = sa.null() if run_id is None else _t.source_run_id == run_id
     rows = store._fetch_all(
-        "SELECT seq FROM conversation_turns WHERE doc_id = ? AND source_run_id = ? "
-        "AND speaker = 'ai' ORDER BY seq ASC",
-        [doc_id, run_id],
-    )
+        sa.select(_t.seq).where(_t.doc_id == doc_id, of_run, _t.speaker == "ai").order_by(_t.seq))
     return [int(row["seq"]) for row in rows]
 
 

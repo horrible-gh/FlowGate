@@ -8,17 +8,20 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_l = tables.user_chat_execution_limits.c
 
 COLUMNS = ("timeout_seconds", "command_timeout_seconds", "card_followup_limit")
 
 
 def get(user_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT user_id, timeout_seconds, command_timeout_seconds, card_followup_limit, created_at, updated_at "
-        "FROM user_chat_execution_limits WHERE user_id = ?",
-        [user_id],
-    )
+        sa.select(_l.user_id, _l.timeout_seconds, _l.command_timeout_seconds, _l.card_followup_limit,
+                  _l.created_at, _l.updated_at).where(_l.user_id == user_id))
 
 
 def upsert(user_id: str, values: dict, updated_at: str) -> None:
