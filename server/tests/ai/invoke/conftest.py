@@ -76,9 +76,13 @@ def body(project, flow, document):
 
 @pytest.fixture
 def finished():
-    """``finished(run_id)``: wait until the run has ended and return its detail."""
+    """``finished(run_id)``: wait until the run has ended and its record is stored, and return its detail."""
     def wait_for(run_id, timeout=15):
-        wait.until(lambda: not ai_invoke_service.is_run_live(run_id), timeout=timeout,
-                   message=f"run {run_id} did not end")
+        def stored():
+            # A run turns finished just before its record is saved, so "not live" alone is too early.
+            run = ai_invoke_service.get_run_record(run_id)
+            return run is None or (run.get("status") == "finished" and run.get("_record_persisted"))
+
+        wait.until(stored, timeout=timeout, message=f"run {run_id} did not end")
         return ai_invoke_service.get_run_detail(run_id)
     return wait_for
