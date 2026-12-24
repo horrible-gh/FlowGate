@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildGraph, pickedSha, type StationGraph } from '@/features/git/stationGraph'
+import { buildGraph, commitTitle, pickedSha, rowPick, shortTime, type GraphRow, type StationGraph } from '@/features/git/stationGraph'
 import { joinHistory, toStationHistory, type StationHistory } from '@/features/git/stationWire'
 
-// The fold, the order, the lines and the page edge of the Git station graph.
+// The folded rows, the order, the lines and the page edge of the Git station graph.
 type Raw = Record<string, unknown>
 const commit = (sha: string, parents: string[], more: Raw = {}): Raw =>
   ({ sha, parents, subject: `do ${sha}`, author: 'Kim', committed_at: '2026-12-24T10:00:00+09:00', kind: 'commit', landed_by: null, group_id: null, ...more })
@@ -27,23 +27,29 @@ const COMMITS = [
   commit('g1', ['b1'], { landed_by: 'b2', group_id: 'g13' }),
   commit('b1', []),
 ]
+const ref = (name: string, kind: string, tip: string, group: string | null = null): Raw => ({ name, kind, tip, group_id: group })
+const REFS = [
+  ref('main', 'base', 'b4'),
+  ref('test/login', 'local', 'l2'),
+  ref('fix/old', 'local', 'g1'),
+  ref('fg/flow/v1/17', 'flow', 't', 'g17'),
+  ref('main', 'remote', 'b2'),
+]
 const history = (more: Raw = {}): StationHistory => toStationHistory({
   ok: true,
   base: { branch: 'main', tip: 'b4', remote_tip: 'b2', ahead: 6, behind: 0 },
-  refs: [
-    { name: 'main', kind: 'base', tip: 'b4', group_id: null },
-    { name: 'test/login', kind: 'local', tip: 'l2', group_id: null },
-    { name: 'fix/old', kind: 'local', tip: 'g1', group_id: null },
-    { name: 'fg/flow/v1/17', kind: 'flow', tip: 't', group_id: 'g17' },
-    { name: 'main', kind: 'remote', tip: 'b2', group_id: null },
-  ],
+  refs: REFS,
   flows: [flow(17, 'conflict'), flow(9, 'merged'), flow(13, 'merged')],
   commits: COMMITS,
   next_cursor: null,
   ...more,
 })
+/** The commits with more of them put before `sha`. */
+const before = (sha: string, ...more: Raw[]): Raw[] => COMMITS.flatMap((row) => (row.sha === sha ? [...more, row] : [row]))
 const shas = (graph: StationGraph) => graph.rows.map((row) => row.commit.sha)
 const rowOf = (graph: StationGraph, sha: string) => graph.rows.find((row) => row.commit.sha === sha)!
+const texts = (row: GraphRow) => row.labels.map((label) => label.text)
+const closed = (more: Raw = {}) => buildGraph(history(more), 'flow', new Set())
 
 /** Follow every line down from the dot it leaves to the dot it reaches; `broken` when it stops between two rows. */
 function links(graph: StationGraph): string[] {
@@ -56,56 +62,106 @@ function links(graph: StationGraph): string[] {
   }))
 }
 
-describe('Git station graph, folded by Flow', () => {
-  it('shows the base line and what has not landed, with every line whole', () => {
-    const graph = buildGraph(history(), 'flow', new Set())
-    expect(shas(graph)).toEqual(['u1', 'l2', 'l1', 'b4', 'b3', 'b2', 'b1'])
-    expect(links(graph)).toEqual(['u1>b4', 'l2>l1', 'l1>b3', 'b4>b3', 'b3>b2', 'b2>b1'])
-    expect(graph.rows.filter((row) => row.lane === 0).map((row) => row.commit.sha)).toEqual(['b4', 'b3', 'b2', 'b1'])
-    expect(graph.rows.filter((row) => row.expandable).map((row) => row.commit.sha)).toEqual(['b4', 'b2'])
+describe('Git station graph, folded', () => {
+  it('has one row for each commit of the base line and for each branch beside it, with every line whole', () => {
+    const graph = closed()
+    expect(shas(graph)).toEqual(['t', 'l2', 'b4', 'b3', 'b2', 'b1'])
+    expect(links(graph)).toEqual(['t>b4', 'l2>b3', 'b4>b3', 'b3>b2', 'b2>b1'])
+    expect(graph.rows.map((row) => row.lane)).toEqual([1, 2, 0, 0, 0, 0])
+    expect(graph.lanes).toBe(3)
+    expect(graph.rows.filter((row) => row.expandable).map((row) => row.commit.sha)).toEqual(['t', 'l2', 'b4', 'b2'])
+    expect(graph.rows.map((row) => row.count)).toEqual([1, 2, 2, null, 1, null])
   })
 
-  it('opens a merge in place without its internal merges and leads its lines to the next shown ancestor', () => {
-    const graph = buildGraph(history(), 'flow', new Set(['b4']))
-    expect(shas(graph)).toEqual(['u1', 'l2', 'l1', 'b4', 'f2', 'f1', 'b3', 'b2', 'b1'])
-    expect(links(graph)).toEqual(['u1>b4', 'l2>l1', 'l1>b3', 'b4>b3', 'b4>f2', 'f2>f1', 'f1>b2', 'b3>b2', 'b2>b1'])
-    expect(graph.rows.filter((row) => row.child).map((row) => row.commit.sha)).toEqual(['f2', 'f1'])
+  it('opens a merge and a branch in place without their internal merges', () => {
+    const graph = buildGraph(history(), 'flow', new Set(['b4', 'l2', 't']))
+    expect(shas(graph)).toEqual(['t', 'u1', 'l2', 'l1', 'b4', 'f2', 'f1', 'b3', 'b2', 'b1'])
+    expect(links(graph)).toEqual(['t>u1', 'u1>b4', 'l2>l1', 'l1>b3', 'b4>b3', 'b4>f2', 'f2>f1', 'f1>b2', 'b3>b2', 'b2>b1'])
+    expect(graph.rows.filter((row) => row.child).map((row) => row.commit.sha)).toEqual(['u1', 'l1', 'f2', 'f1'])
   })
 
-  it('keeps an opened commit below a branch that goes on from it', () => {
-    const at = COMMITS.findIndex((row) => row.sha === 'f1m')
-    const commits = [...COMMITS.slice(0, at), commit('n1', ['f1']), ...COMMITS.slice(at)]
-    const graph = buildGraph(history({ commits }), 'flow', new Set(['b4']))
-    expect(shas(graph)).toEqual(['u1', 'l2', 'l1', 'b4', 'f2', 'n1', 'f1', 'b3', 'b2', 'b1'])
-    expect(links(graph)).toContain('n1>f1')
+  it('counts only the own commits of a branch that stands on another one, and leads a line to both', () => {
+    const graph = closed({ commits: before('l2', commit('s2', ['s1']), commit('s1', ['l2'])), refs: [...REFS, ref('feat/up', 'local', 's2')] })
+    expect(shas(graph)).toEqual(['t', 's2', 'l2', 'b4', 'b3', 'b2', 'b1'])
+    expect([rowOf(graph, 's2').count, rowOf(graph, 'l2').count]).toEqual([2, 2])
+    expect(links(graph).filter((link) => /^[sl]/.test(link))).toEqual(['s2>b3', 's2>l2', 'l2>b3'])
+  })
+
+  it('leads a branch that goes on from a landed commit to the base line', () => {
+    const graph = closed({ commits: before('f1m', commit('n1', ['f1'])), refs: [...REFS, ref('next', 'local', 'n1')] })
+    expect(links(graph)).toContain('n1>b2')
+    expect(rowOf(graph, 'n1').count).toBe(1)
+  })
+
+  it('gives two opened branches with a common commit a row of it each', () => {
+    const more = { commits: before('l1', commit('m1', ['l1'])), refs: [...REFS, ref('other', 'local', 'm1')] }
+    const graph = buildGraph(history(more), 'flow', new Set(['l2', 'm1']))
+    expect(shas(graph)).toEqual(['t', 'l2', 'l1', 'm1', 'l1', 'b4', 'b3', 'b2', 'b1'])
+    expect(new Set(graph.rows.map((row) => row.key)).size).toBe(graph.rows.length)
     expect(links(graph).filter((link) => link.endsWith('broken'))).toEqual([])
-    const closed = buildGraph(history({ commits }), 'flow', new Set())
-    expect(links(closed)).toContain('n1>b2')
   })
 
-  it('finds the row of a folded, a hidden and an unknown commit', () => {
-    const graph = buildGraph(history(), 'flow', new Set())
+  it('finds the row of a folded, an internal and an unknown commit', () => {
+    const graph = closed()
     expect(graph.rowOf('f1')).toBe(shas(graph).indexOf('b4'))
-    expect(graph.rowOf('t')).toBe(shas(graph).indexOf('u1'))
+    expect(graph.rowOf('u1')).toBe(shas(graph).indexOf('t'))
     expect(graph.rowOf('nowhere')).toBe(-1)
     const open = buildGraph(history(), 'flow', new Set(['b4']))
-    expect(open.rowOf('f2m')).toBe(shas(open).indexOf('f2'))
+    expect(open.rowOf('f2m')).toBe(shas(open).indexOf('b4'))
+    expect(open.rowOf('f1')).toBe(shas(open).indexOf('f1'))
   })
 
-  it('puts branch labels and Flow states on their rows and marks what is not on origin', () => {
-    const graph = buildGraph(history(), 'flow', new Set())
-    expect(rowOf(graph, 'u1').labels).toMatchObject([{ text: 'F17', state: 'conflict' }])
-    expect(rowOf(graph, 'b4').labels.map((label) => label.text)).toEqual(['main'])
-    expect(rowOf(graph, 'b2').labels.map((label) => label.text)).toEqual(['fix/old', 'origin/main'])
-    expect(rowOf(graph, 'b4')).toMatchObject({ state: 'merged', flow: { flowNo: 9 } })
+  it('puts the labels on their rows, states only on open Flows, and marks what is not on origin', () => {
+    const graph = closed({ refs: [...REFS, ref('also', 'local', 'l2')] })
+    expect(rowOf(graph, 't')).toMatchObject({ open: true, state: 'conflict', flow: { flowNo: 17 }, labels: [] })
+    expect(texts(rowOf(graph, 'l2'))).toEqual(['test/login', 'also'])
+    expect(texts(rowOf(graph, 'b4'))).toEqual(['main'])
+    expect(texts(rowOf(graph, 'b2'))).toEqual(['fix/old', 'origin'])
+    expect(rowOf(graph, 'b4')).toMatchObject({ state: null, flow: { flowNo: 9 } })
     expect(graph.rows.filter((row) => row.unpushed).map((row) => row.commit.sha)).toEqual(['b4', 'b3'])
+    expect(graph.rows.some((row) => row.unfetched)).toBe(false)
   })
 
-  it('keeps an earlier merge merged while its Flow works on elsewhere', () => {
-    const refs = [{ name: 'fg/flow/v1/9', kind: 'flow', tip: 'u1', group_id: 'g9' }]
-    const graph = buildGraph(history({ refs, flows: [flow(9, 'working')] }), 'flow', new Set())
-    expect(rowOf(graph, 'b4').state).toBe('merged')
-    expect(rowOf(graph, 'u1').labels).toMatchObject([{ text: 'F9', state: 'working' }])
+  it('marks the commits only origin has', () => {
+    const graph = closed({
+      base: { branch: 'main', tip: 'b4', remote_tip: 'o1', ahead: 0, behind: 1 },
+      commits: [commit('o1', ['b4']), ...COMMITS],
+      refs: [...REFS.slice(0, -1), ref('main', 'remote', 'o1')],
+    })
+    expect(graph.rows.filter((row) => row.unfetched).map((row) => row.commit.sha)).toEqual(['o1'])
+    expect(graph.rows.some((row) => row.unpushed)).toBe(false)
+    expect(rowPick(rowOf(graph, 'o1'))).toEqual({ kind: 'commit', sha: 'o1' })
+  })
+
+  it('shows a branch of origin beside the one here only when it has commits of its own', () => {
+    const behind = closed({ refs: [...REFS, ref('test/login', 'remote', 'l1')] })
+    expect(shas(behind)).toEqual(shas(closed()))
+    expect(texts(rowOf(behind, 'l2'))).toEqual(['test/login'])
+    const ahead = closed({ commits: before('l2', commit('r1', ['l2'])), refs: [...REFS, ref('test/login', 'remote', 'r1')] })
+    expect(rowOf(ahead, 'r1')).toMatchObject({ count: 1, labels: [{ text: 'test/login', kind: 'remote' }] })
+  })
+
+  it('keeps an earlier merge of a Flow without a state while the Flow works on elsewhere', () => {
+    const graph = closed({ refs: [ref('fg/flow/v1/9', 'flow', 'u1', 'g9')], flows: [flow(9, 'working')] })
+    expect(rowOf(graph, 'b4').state).toBeNull()
+    expect(rowOf(graph, 'u1')).toMatchObject({ state: 'working', flow: { flowNo: 9 } })
+  })
+
+  it('knows whose line each part of a row is', () => {
+    const graph = closed()
+    expect(graph.rows.map((row) => row.owner)).toEqual(['t', 'l2', '', '', '', ''])
+    expect(rowOf(graph, 'b4').lines.map((line) => `${line.part} ${line.owner}`)).toEqual(['in t', 'pass l2', 'out '])
+    const open = buildGraph(history(), 'flow', new Set(['b4']))
+    expect(rowOf(open, 'f1').owner).toBe('b4')
+  })
+
+  it('picks what a row stands for', () => {
+    const graph = buildGraph(history(), 'flow', new Set(['b4']))
+    const picks = ['t', 'l2', 'b4', 'f2', 'b3'].map((sha) => rowPick(rowOf(graph, sha)))
+    expect(picks).toEqual([
+      { kind: 'flow', groupId: 'g17' }, { kind: 'branch', name: 'test/login', remote: false }, { kind: 'flow', groupId: 'g9', sha: 'b4' },
+      { kind: 'commit', sha: 'f2' }, { kind: 'commit', sha: 'b3' },
+    ])
   })
 })
 
@@ -115,7 +171,8 @@ describe('Git station graph, every commit', () => {
     expect(shas(graph)).toEqual(COMMITS.map((row) => row.sha))
     const parents = COMMITS.flatMap((row) => (row.parents as string[]).map((parent) => `${row.sha}>${parent}`))
     expect(links(graph).sort()).toEqual(parents.sort())
-    expect(graph.rows.some((row) => row.expandable)).toBe(false)
+    expect(graph.rows.some((row) => row.expandable || row.count !== null)).toBe(false)
+    expect(rowPick(rowOf(graph, 'b4'))).toEqual({ kind: 'commit', sha: 'b4' })
   })
 })
 
@@ -127,18 +184,22 @@ describe('Git station graph, page edge', () => {
       expect(links(buildGraph(first, mode, new Set(['b4']))).filter((link) => link.endsWith('broken'))).toEqual([])
     }
     const graph = buildGraph(first, 'flow', new Set(['b4']))
-    expect(rowOf(graph, 'b4')).toMatchObject({ expandable: true, expanded: true, unread: 'f2m' })
-    expect(links(graph)).toEqual(['u1>b4', 'l2>l1', 'l1>below', 'b4>below', 'b4>below'])
+    expect(rowOf(graph, 'b4')).toMatchObject({ expandable: true, expanded: true, unread: 'f2m', count: null })
+    expect(links(graph)).toEqual(['t>b4', 'l2>below', 'b4>below', 'b4>below'])
+    // The next commit of the base line is known, so this branch is complete.
+    expect(rowOf(graph, 'l2')).toMatchObject({ unread: null, count: 2 })
     const joined = joinHistory(first, history({ commits: COMMITS.slice(at - 1) }))
     expect(joined.commits.map((row) => row.sha)).toEqual(COMMITS.map((row) => row.sha))
     expect(joined.nextCursor).toBeNull()
-    expect(shas(buildGraph(joined, 'flow', new Set(['b4'])))).toEqual(['u1', 'l2', 'l1', 'b4', 'f2', 'f1', 'b3', 'b2', 'b1'])
+    expect(shas(buildGraph(joined, 'flow', new Set(['b4'])))).toEqual(['t', 'l2', 'b4', 'f2', 'f1', 'b3', 'b2', 'b1'])
   })
 
-  it('shows what there is before the base has been read', () => {
-    const graph = buildGraph(history({ commits: COMMITS.slice(0, 3) }), 'flow', new Set())
-    expect(shas(graph)).toEqual(['u1', 'l2'])
-    expect(links(graph)).toEqual(['u1>below', 'l2>below'])
+  it('leaves the count of a branch open until its commits are read', () => {
+    const graph = closed({ commits: COMMITS.slice(0, 3), next_cursor: 'c1' })
+    expect(shas(graph)).toEqual(['t', 'l2'])
+    expect(links(graph)).toEqual(['t>below', 'l2>below'])
+    expect(rowOf(graph, 't')).toMatchObject({ unread: null, count: 1 })
+    expect(rowOf(graph, 'l2')).toMatchObject({ unread: 'l1', count: null, expandable: true })
   })
 })
 
@@ -156,5 +217,20 @@ describe('Git station history answer', () => {
     expect(pickedSha(history(), { kind: 'branch', name: 'main', remote: true })).toBe('b2')
     expect(pickedSha(history(), { kind: 'flow', groupId: 'g17' })).toBe('t')
     expect(pickedSha(history(), { kind: 'flow', groupId: 'g9', sha: 'b4' })).toBe('b4')
+  })
+
+  it('calls a merge by its Flow or its branch', () => {
+    const merges = [
+      commit('m3', ['m2', 'x'], { kind: 'branch_merge', subject: "Merge branch 'fix/ci-425' into main" }),
+      commit('m2', ['m1', 'y'], { kind: 'flow_merge', group_id: 'g9' }),
+      commit('m1', []),
+    ]
+    const read = history({ commits: merges })
+    expect(read.commits.map((row) => commitTitle(read, row, (name) => `merged ${name}`))).toEqual(['merged fix/ci-425', 'F9 Flow 9', 'do m1'])
+  })
+
+  it('writes a time as month, day, hour and minute', () => {
+    expect(shortTime('2026-12-24T05:07:00')).toBe('12-24 05:07')
+    expect(shortTime(null)).toBe('')
   })
 })

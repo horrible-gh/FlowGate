@@ -11,6 +11,7 @@ export default {
       find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '새 브랜치 이름', import: '로컬로 가져오기',
       failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.',
       graph: '그래프', mode_flow: 'Flow로 접기', mode_all: '모든 커밋', expand: '펼치기', collapse: '접기', unpushed: '푸시 안 됨',
+      more_labels: '외 {n}개', only_labels: '브랜치 {n}개', row_commits: '커밋 {n}', merged_branch: '{name} 병합', not_fetched: '아직 안 받아옴',
       picked: '고른 것', commit: '커밋', author: '작성자', time: '시각', status: '상태', branch: '브랜치',
       copy: '번호 복사', copied: '복사됨', copy_failed: '복사 실패', open_flow: '디자이너에서 열기',
       state: { conflict: '충돌', failed: '만들기 실패', merging: '합치는 중', waiting: '병합 대기', working: '작업 중', merged: '병합됨' },

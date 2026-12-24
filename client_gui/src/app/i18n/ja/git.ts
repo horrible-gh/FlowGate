@@ -11,6 +11,7 @@ export default {
       find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '新しいブランチ名', import: 'ローカルに取り込む',
       failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。',
       graph: 'グラフ', mode_flow: 'Flow で折りたたむ', mode_all: 'すべてのコミット', expand: '展開', collapse: '折りたたむ', unpushed: '未プッシュ',
+      more_labels: '他 {n} 件', only_labels: 'ブランチ {n} 件', row_commits: 'コミット {n}', merged_branch: '{name} をマージ', not_fetched: '未取得',
       picked: '選択中', commit: 'コミット', author: '作成者', time: '日時', status: '状態', branch: 'ブランチ',
       copy: '番号をコピー', copied: 'コピーしました', copy_failed: 'コピー失敗', open_flow: 'デザイナーで開く',
       state: { conflict: '競合', failed: '作成失敗', merging: 'マージ中', waiting: 'マージ待ち', working: '作業中', merged: 'マージ済み' },

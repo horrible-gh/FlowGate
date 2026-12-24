@@ -16,20 +16,22 @@
     <p v-if="error" class="graph-note is-error" role="alert">{{ error }} <button type="button" class="graph-icon" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-retry" @click="emit('retry')"><GitIcon name="refresh" /></button></p>
     <p v-if="!history && !error" class="graph-note" role="status">{{ word('loading') }}</p>
     <div v-if="history" ref="scroller" class="graph-scroll" data-test="graph-scroll" @scroll="measure">
-      <div class="graph-rows" role="list" :style="{ height: `${graph.rows.length * ROW}px` }">
+      <div class="graph-rows" :class="{ 'is-dim': ownLine }" role="list" :style="{ height: `${graph.rows.length * ROW}px` }">
         <div
-          v-for="{ row, index, fit, rest, restStates } in visible"
-          :key="row.commit.sha"
+          v-for="{ row, index, pick: own, end, ops, fit, rest, restStates } in visible"
+          :key="row.key"
           class="graph-row"
-          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-end': !!endsAt.get(index), 'is-tight': fit.tight }"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
           role="listitem"
           :data-sha="row.commit.sha"
           :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
-          @click="pickRow(row)"
+          @click="emit('pick', own)"
+          @contextmenu.prevent="openMenu(own, $event)"
+          @animationend.self="flashed = fresh"
         >
-          <svg class="graph-lines" :width="laneSpace(row, fit.tight)" :height="ROW" fill="none" stroke-width="2" aria-hidden="true">
-            <path v-for="(line, at) in row.lines" :key="at" :d="pathOf(line)" :stroke="colorOf(line.color)" />
-            <circle :cx="laneX(row.lane)" :cy="ROW / 2" :r="row.commit.kind === 'internal_merge' ? 3 : 4.5" :fill="row.commit.landedBy || row.lane === 0 ? colorOf(row.lane) : 'var(--fg2-panel)'" :stroke="colorOf(row.lane)" />
+          <svg class="graph-lines" :width="laneSpace" :height="ROW" fill="none" stroke-width="2" aria-hidden="true">
+            <path v-for="(line, at) in row.lines" :key="at" :class="{ 'is-own': ownLine && line.owner === ownLine }" :d="pathOf(line)" :stroke="colorOf(line.color)" />
+            <circle :class="{ 'is-own': ownLine && row.owner === ownLine }" :cx="laneX(row.lane)" :cy="ROW / 2" :r="dotOf(row)" :fill="row.open ? 'var(--fg2-panel)' : colorOf(row.lane)" :stroke="colorOf(row.lane)" />
           </svg>
           <button
             v-if="row.expandable"
@@ -41,22 +43,33 @@
             @click.stop="toggle(row)"
           >{{ row.expanded ? '▾' : '▸' }}</button>
           <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
-          <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" /></span>
-          <span v-for="end in endsAt.get(index)" :key="end" class="graph-end" :data-end="end" :title="word(end)">{{ word(end) }}</span>
-          <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="label.name" @click.stop="pickLabel(label, $event.currentTarget as HTMLElement)">
-            <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="13" /></span>
-            <span class="graph-label-text">{{ label.text }}</span>
+          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)">{{ titleOf(row) }}</button>
+          <span v-if="end" class="graph-end" :data-end="end">{{ word(end) }}</span>
+          <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
+            <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
+            <span class="graph-label-text"><span class="graph-label-head">{{ headOf(label.text) }}</span><span class="graph-label-tail">{{ tailOf(label.text) }}</span></span>
+            <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
           </button>
-          <span v-if="rest.length" class="graph-more" :title="rest.map(withStates).join('\n')">
-            <span>+{{ rest.length }}</span>
-            <span v-if="restStates.length" class="graph-more-states" :style="{ gridTemplateColumns: `repeat(${Math.ceil(restStates.length / 2)}, auto)` }">
-              <span v-for="state in restStates" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="13" /></span>
+          <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" :size="16" /></span>
+          <span v-if="rest.length" class="graph-more" :title="rest.map(nameOf).join('\n')">
+            <span>{{ moreText(rest.length, fit.labels) }}</span>
+            <span v-for="state in restStates" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="13" /></span>
+          </span>
+          <span class="graph-gap" />
+          <span v-if="row.unpushed" class="graph-up" role="img" :title="word('unpushed')" :aria-label="word('unpushed')">↑</span>
+          <span v-else-if="row.unfetched" class="graph-up is-down" role="img" :title="word('not_fetched')" :aria-label="word('not_fetched')">↓</span>
+          <span class="graph-side">
+            <span class="graph-facts">
+              <span v-if="row.count && !end" class="graph-commits">{{ countText(row.count) }}</span>
+              <time class="graph-time" :datetime="row.commit.committedAt ?? undefined">{{ shortTime(row.commit.committedAt) }}</time>
+            </span>
+            <span v-if="ops.length" class="graph-acts">
+              <template v-for="op in ops" :key="op">
+                <CopyButton v-if="op === 'copy'" v-slot="{ state }" class="graph-act" :text="row.commit.sha" :label="word('copy')" :done-label="word('copied')" :failed-label="word('copy_failed')" :name="word('copy')" :title="word('copy')" data-op="copy" @click.stop="emit('pick', own)"><GitIcon :name="state === 'done' ? 'ok' : state === 'failed' ? 'x' : OP_ICONS.copy" /></CopyButton>
+                <button v-else type="button" class="graph-act" :title="word(op)" :aria-label="word(op)" :data-op="op" @click.stop="act(op, own, $event)"><GitIcon :name="OP_ICONS[op]" /></button>
+              </template>
             </span>
           </span>
-          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)">{{ titleOf(row) }}</button>
-          <span v-if="row.unpushed" class="graph-up" role="img" :title="word('unpushed')" :aria-label="word('unpushed')">↑</span>
-          <span v-if="fit.author" class="graph-author" :title="row.commit.author">{{ row.commit.author }}</span>
-          <time class="graph-time" :datetime="row.commit.committedAt ?? undefined">{{ timeOf(row.commit.committedAt) }}</time>
         </div>
       </div>
       <p v-if="loadingMore" class="graph-note" role="status">{{ word('loading') }}</p>
@@ -70,11 +83,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GitIcon from './GitIcon.vue'
-import { buildGraph, fitRow, flowTitle, pickedSha, STATE_COLORS, type GraphLabel, type GraphLine, type GraphMode, type GraphRow, type RowFit, type StationGraph, type StationPick } from './stationGraph'
-import { isMerging, type MergeEnds } from './stationBranches'
+import CopyButton from '../../components/ui/CopyButton.vue'
+import { buildGraph, commitTitle, fitRow, flowTitle, pickedSha, rowPick, shortTime, STATE_COLORS, type GraphLabel, type GraphLine, type GraphMode, type GraphRow, type RowFit, type StationGraph, type StationPick } from './stationGraph'
+import { isMerging, OP_ICONS, type MenuPlace, type MergeEnds, type PickAction, type StationOp } from './stationBranches'
 import { FLOW_STATES, type StationFlowState, type StationHistory, type StationMerge } from './stationWire'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   history: StationHistory | null
   pick: StationPick | null
   merges: readonly StationMerge[]
@@ -84,7 +98,11 @@ const props = defineProps<{
   refreshing: boolean
   loadingMore: boolean
   error: string
-}>()
+  /** What can be done with a pick. */
+  actionsOf?: (pick: StationPick) => PickAction[]
+  /** The commit that was just made. */
+  fresh?: string | null
+}>(), { actionsOf: () => [], fresh: null })
 const emit = defineEmits<{
   refresh: []
   more: []
@@ -93,29 +111,31 @@ const emit = defineEmits<{
   /** An opened merge holds a commit that has not been read yet. */
   need: [sha: string]
   pick: [pick: StationPick]
-  /** A branch's label was pressed. */
-  menu: [name: string, remote: boolean, label: HTMLElement]
+  /** An icon of a row was pressed. */
+  pickAct: [op: StationOp, pick: StationPick, button: HTMLElement]
+  /** A row or a label was right-clicked. */
+  pickMenu: [pick: StationPick, at: MenuPlace]
 }>()
 
 const MODES: readonly GraphMode[] = ['flow', 'all']
 const ROW = 34
-const LANE = 14
+const LANE = 15
 /** Rows drawn beyond the visible ones, on each side. */
 const AROUND = 12
 /** The next page is asked for this many rows before the end. */
 const AHEAD = 20
 const MAX_LABELS = 3
-/** Rows share one line column up to this many lanes; a row with more takes its own width. */
-const SHARED_LANES = 6
-/** The author is left out of a graph up to this wide. */
-const NO_AUTHOR = 480
 /** The most each part of a row takes, by the styles below; `open` is the touch size. */
-const PART = { gap: 6, sides: 14, open: 32, state: 15, labelState: 17, labelSides: 14, label: 64, flowLabel: 150, title: 80, up: 12, author: 84, time: 88 }
-/** A row closes its gaps when less than this is left of the title. */
-const TITLE_LEAST = 40
+const PART = { gap: 8, sides: 22, open: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, label: 156, labelLeast: 46, endSides: 16, up: 12, time: 82, act: 28, actGap: 3 }
+/** The least a title keeps while labels can still give way, and the same beside the mark of a merge being set up. */
+const TITLE_LEAST = 104
+const TITLE_LEAST_MARKED = 60
+/** What a row offers only in its menu. */
+const MENU_ONLY: readonly StationOp[] = ['delete', 'fetch', 'push']
+const KIND_ICONS = { base: 'star', local: 'git', remote: 'cloud', flow: 'flow' } as const
 const COLORS = ['blue', 'cyan', 'orange', 'purple', 'yellow', 'violet', 'status-danger-fg']
 
-const { t, locale } = useI18n({ useScope: 'global' })
+const { t } = useI18n({ useScope: 'global' })
 const word = (key: string): string => t(`gui.git.station.${key}`)
 
 const mode = ref<GraphMode>('flow')
@@ -131,14 +151,20 @@ const pickedRow = computed(() => {
   const sha = props.history && pickedSha(props.history, props.pick)
   return sha ? graph.value.rowOf(sha) : -1
 })
-/** The rows of the merge being set up, with what each side is. */
+/** The commit whose line is picked; '' for none, and for the base's, which dims nothing. */
+const ownLine = computed(() => graph.value.rows[pickedRow.value]?.owner ?? '')
+/** The new commit that has already flashed: its row may be drawn again. */
+const flashed = ref<string | null>(null)
+const freshRow = computed(() => (props.fresh && props.fresh !== flashed.value ? graph.value.rowOf(props.fresh) : -1))
+type End = 'merge_from' | 'merge_into'
+/** The rows of the merge being set up. */
 const endsAt = computed(() => {
   const { history, ends } = props
-  const rows = new Map<number, Array<'merge_from' | 'merge_into'>>()
+  const rows = new Map<number, End>()
   if (!history || !ends) return rows
-  for (const [side, name] of [['merge_from', ends.source], ['merge_into', ends.target]] as const) {
+  for (const [side, name] of [['merge_into', ends.target], ['merge_from', ends.source]] as const) {
     const sha = pickedSha(history, { kind: 'branch', name, remote: false })
-    if (sha) rows.set(graph.value.rowOf(sha), [...(rows.get(graph.value.rowOf(sha)) ?? []), side])
+    if (sha) rows.set(graph.value.rowOf(sha), side)
   }
   return rows
 })
@@ -148,9 +174,12 @@ const range = computed(() => {
 })
 const visible = computed(() => graph.value.rows.slice(range.value.from, range.value.to).map((row, at) => {
   const index = range.value.from + at
-  const fit = fitOf(row, endsAt.value.get(index) ?? [])
+  const pick = rowPick(row)
+  const end = endsAt.value.get(index)
+  const ops = props.actionsOf(pick).filter(({ op, blocked }) => blocked === null && !MENU_ONLY.includes(op)).map(({ op }) => op)
+  const fit = fitOf(row, end, ops.length)
   const rest = row.labels.slice(fit.labels)
-  return { row, index, fit, rest, restStates: statesIn(rest) }
+  return { row, index, pick, end, ops, fit, rest, restStates: statesIn(rest) }
 }))
 
 function measure(): void {
@@ -167,12 +196,16 @@ watch(scroller, (element) => {
 onBeforeUnmount(() => resized?.disconnect())
 
 const nearEnd = computed(() => (top.value + height.value) / ROW + AHEAD >= graph.value.rows.length)
-watch(() => nearEnd.value && !!props.history?.nextCursor && !props.loadingMore && !props.refreshing && !props.error, (wanted) => {
+/** An opened row still lacks commits. */
+const lacking = computed(() => graph.value.rows.some((row) => row.expanded && row.unread !== null))
+watch(() => (nearEnd.value || lacking.value) && !!props.history?.nextCursor && !props.loadingMore && !props.refreshing && !props.error, (wanted) => {
   if (wanted) emit('more')
 }, { immediate: true, flush: 'post' })
 
 const laneX = (lane: number): number => 9 + lane * LANE
-const laneSpace = (row: GraphRow, own = false): number => laneX((own ? row.width : Math.max(row.width, Math.min(graph.value.lanes, SHARED_LANES))) - 1) + 9
+/** The same in every row, so that all titles begin at one place. */
+const laneSpace = computed(() => graph.value.lanes * LANE + 6)
+const dotOf = (row: GraphRow): number => (row.commit.kind === 'internal_merge' && !row.open ? 3 : row.child || mode.value === 'all' ? 4 : 5)
 const colorOf = (lane: number): string => `var(--fg2-${lane === 0 ? COLORS[0] : COLORS[1 + ((lane - 1) % (COLORS.length - 1))]})`
 function pathOf({ part, from, to }: GraphLine): string {
   const [start, end] = part === 'in' ? [0, ROW / 2] : part === 'out' ? [ROW / 2, ROW] : [0, ROW]
@@ -182,37 +215,44 @@ function pathOf({ part, from, to }: GraphLine): string {
     : `M${laneX(from)} ${start}C${laneX(from)} ${middle} ${laneX(to)} ${middle} ${laneX(to)} ${end}`
 }
 
-const titleOf = (row: GraphRow): string => (row.flow ? flowTitle(row.flow) : row.commit.subject)
-const time = computed(() => new Intl.DateTimeFormat(locale.value, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }))
-/** Its last space is the only one it can break at: a tight row puts the date above the time of day. */
-function timeOf(value: string | null): string {
-  const date = new Date(value ?? '')
-  return Number.isNaN(date.getTime()) ? '' : time.value.format(date).replace(/ (?=.* )/g, '\u00a0')
+const merged = (name: string): string => t('gui.git.station.merged_branch', { name })
+function titleOf(row: GraphRow): string {
+  if (row.flow) return flowTitle(row.flow)
+  return props.history && mode.value === 'flow' && !row.open && !row.child ? commitTitle(props.history, row.commit, merged) : row.commit.subject
 }
+const countText = (n: number): string => t('gui.git.station.row_commits', { n })
+const moreText = (n: number, drawn: number): string => t(`gui.git.station.${drawn ? 'more_labels' : 'only_labels'}`, { n })
+
+// A long name loses its folder first.
+const headOf = (text: string): string => text.slice(0, text.lastIndexOf('/') + 1)
+const tailOf = (text: string): string => text.slice(text.lastIndexOf('/') + 1)
+const nameOf = (label: GraphLabel): string => (label.origin ? `origin/${label.name}` : label.name)
+const hintOf = (label: GraphLabel): string => `${word(`group.${label.origin ? 'base' : label.kind === 'flow' ? 'managed' : label.kind}`)} · ${nameOf(label)}`
 
 /** The room a small text takes at most. */
 const textRoom = (text: string): number => [...text].reduce((sum, letter) => sum + (letter < '\u1100' ? 7.5 : 11), 0)
-/** The room a label needs: a Flow's keeps its whole text, another one may be cut short. */
-function labelRoom(label: GraphLabel): number {
-  const whole = PART.labelSides + statesOf(label).length * PART.labelState + textRoom(label.text)
-  return PART.gap + Math.max(40, Math.min(whole, label.kind === 'flow' ? PART.flowLabel : PART.label))
-}
-function fitOf(row: GraphRow, ends: ReadonlyArray<'merge_from' | 'merge_into'>): RowFit {
+/** The room a label needs to show the last part of its name. */
+const labelRoom = (label: GraphLabel): number =>
+  PART.gap + Math.max(PART.labelLeast, Math.min(PART.label, PART.labelSides + statesOf(label).length * PART.labelState + textRoom(tailOf(label.text))))
+function fitOf(row: GraphRow, end: End | undefined, acts: number): RowFit {
   const drawn = row.labels.slice(0, MAX_LABELS)
-  if (!width.value) return { labels: drawn.length, author: true, tight: false }
+  if (!width.value) return { labels: drawn.length, tight: false }
+  const facts = PART.time + (row.count && !end ? PART.gap + textRoom(countText(row.count)) : 0)
   const parts = [
-    PART.title,
-    PART.time,
+    end ? TITLE_LEAST_MARKED : TITLE_LEAST,
+    // The empty part between the two sides has a gap of its own.
+    0,
+    Math.max(facts, acts * (PART.act + PART.actGap) - PART.actGap),
     ...(mode.value === 'flow' ? [PART.open] : []),
     ...(row.state ? [PART.state] : []),
-    ...(row.unpushed ? [PART.up] : []),
-    ...ends.map((end) => PART.labelSides + textRoom(word(end))),
+    ...(row.unpushed || row.unfetched ? [PART.up] : []),
+    ...(end ? [PART.endSides + textRoom(word(end))] : []),
   ]
-  const used = parts.reduce((sum, part) => sum + PART.gap + part, PART.sides + laneSpace(row))
-  return fitRow(width.value - used, width.value > NO_AUTHOR ? PART.gap + PART.author : 0, drawn.map(labelRoom), (shown) => {
+  const used = parts.reduce((sum, part) => sum + PART.gap + part, PART.sides + laneSpace.value)
+  return fitRow(width.value - used, drawn.map(labelRoom), (shown) => {
     const rest = row.labels.slice(shown)
-    return rest.length ? PART.gap + textRoom(`+${rest.length}`) + statesIn(rest).length * PART.labelState : 0
-  }, PART.title - TITLE_LEAST)
+    return rest.length ? PART.gap + textRoom(moreText(rest.length, shown)) + statesIn(rest).length * PART.moreState : 0
+  }, end ? Infinity : PART.gap + PART.labelLeast)
 }
 
 function toggle(row: GraphRow): void {
@@ -223,11 +263,7 @@ function toggle(row: GraphRow): void {
   }
   opened.value = next
 }
-function pickRow(row: GraphRow): void {
-  const { sha } = row.commit
-  emit('pick', row.flow ? { kind: 'flow', groupId: row.flow.groupId, sha } : { kind: 'commit', sha })
-}
-/** A label's state: the Flow's, or an ordinary branch in an open merge. */
+/** What a label marks: its Flow's state, or an ordinary branch in an open merge. */
 function statesOf({ name, kind, state }: GraphLabel): StationFlowState[] {
   if (state) return [state]
   return (kind === 'base' || kind === 'local') && isMerging(props.merges, name) ? ['merging'] : []
@@ -237,10 +273,16 @@ function statesIn(labels: readonly GraphLabel[]): StationFlowState[] {
   const found = new Set(labels.flatMap(statesOf))
   return FLOW_STATES.filter((state) => found.has(state))
 }
-const withStates = (label: GraphLabel): string => [label.name, ...statesOf(label).map((state) => word(`state.${state}`))].join(' · ')
-function pickLabel(label: GraphLabel, element: HTMLElement): void {
-  emit('pick', label.flow ? { kind: 'flow', groupId: label.flow.groupId } : { kind: 'branch', name: label.name, remote: label.kind === 'remote' })
-  if (!label.flow) emit('menu', label.name, label.kind === 'remote', element)
+/** Origin's base stands for the base itself. */
+const labelPick = (label: GraphLabel): StationPick =>
+  label.flow ? { kind: 'flow', groupId: label.flow.groupId } : { kind: 'branch', name: label.name, remote: label.kind === 'remote' && !label.origin }
+function openMenu(pick: StationPick, event: MouseEvent): void {
+  emit('pick', pick)
+  emit('pickMenu', pick, { x: event.clientX, y: event.clientY })
+}
+function act(op: StationOp, pick: StationPick, event: MouseEvent): void {
+  emit('pick', pick)
+  emit('pickAct', op, pick, event.currentTarget as HTMLElement)
 }
 
 /** Bring the row that shows a commit to the middle of the view. */
@@ -269,43 +311,60 @@ defineExpose({ goTo })
 .graph-icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); }
 .graph-note { margin: 0; padding: 10px 12px; color: var(--fg2-muted); }
 .graph-note.is-error { color: var(--fg2-status-danger-fg); }
-.graph-scroll { flex: 1; min-height: 0; overflow: auto; }
+.graph-scroll { flex: 1; min-height: 0; padding: 6px 0 20px; overflow: auto; }
 .graph-rows { position: relative; }
-.graph-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 10px 0 4px; cursor: pointer; white-space: nowrap; }
+.graph-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 12px; cursor: pointer; white-space: nowrap; }
 .graph-row:hover { background: var(--fg2-splitter-hover-bg); }
 .graph-row.is-picked { background: var(--fg2-splitter-active-bg); }
-.graph-row.is-end { background: var(--fg2-status-info-bg); }
-.graph-end { flex: none; height: 19px; padding: 0 6px; border: 1px solid var(--fg2-status-info-border); border-radius: 6px; color: var(--fg2-status-info-fg); font-size: var(--fg2-fs-xs); line-height: 19px; overflow: hidden; text-overflow: ellipsis; }
+.graph-row.is-merge_from { background: var(--fg2-status-success-bg); box-shadow: inset 3px 0 var(--fg2-status-success-fg); }
+.graph-row.is-merge_into { background: var(--fg2-status-info-bg); box-shadow: inset 3px 0 var(--fg2-status-info-fg); }
+.graph-row:has(.graph-title:focus-visible) { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
+.graph-row.is-fresh { animation: graph-fresh 1.6s; }
+@keyframes graph-fresh { 0%, 60% { background: var(--fg2-splitter-active-bg); } }
+.graph-end { flex: none; padding: 1px 8px; border-radius: 6px; background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
+.is-merge_into .graph-end { background: var(--fg2-status-info-fg); }
 .graph-lines { flex: none; }
-.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; background: none; color: var(--fg2-muted); }
+.is-dim .graph-lines > * { opacity: .38; }
+.is-dim .graph-lines > .is-own { opacity: 1; stroke-width: 3.2; }
+.is-dim .is-picked .graph-lines circle { opacity: 1; }
+.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; }
+.graph .graph-open { color: var(--fg2-muted); }
+.graph button.graph-open:hover { background: var(--fg2-splitter-hover-bg); color: var(--fg2-text); }
 .graph-state { display: inline-flex; flex: none; }
-/* Labels give way before the title. */
-.graph-label { display: inline-flex; flex: 0 10000 auto; align-items: center; gap: 4px; min-width: 40px; max-width: 150px; height: 21px; padding: 0 6px; border: 1px solid var(--fg2-status-success-border); border-radius: 6px; background: var(--fg2-status-success-bg); }
-.graph .graph-label { color: var(--fg2-status-success-fg); font-size: var(--fg2-fs-xs); }
-.graph .graph-label.is-base { max-width: 200px; border-color: var(--fg2-status-info-border); background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
-.graph .graph-label.is-flow { flex-shrink: 0; border-color: var(--fg2-purple); background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: var(--fg2-text-2); }
-.graph .graph-label.is-remote { border-color: var(--fg2-muted-2); border-style: dashed; background: none; color: var(--fg2-muted); }
-.graph-label-text { overflow: hidden; text-overflow: ellipsis; }
-.graph-more { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--fg2-muted); font-size: var(--fg2-fs-xs); }
-.graph-more-states { display: inline-flex; gap: 4px; }
-.graph-title { flex: 1 100 80px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.graph .is-child .graph-title { color: var(--fg2-text-2); }
-.graph-up { flex: none; color: var(--fg2-blue); font-weight: 700; }
-.graph-author { flex: none; width: 84px; overflow: hidden; color: var(--fg2-muted); text-overflow: ellipsis; }
-.graph-time { flex: none; width: 88px; color: var(--fg2-muted); text-align: right; font-variant-numeric: tabular-nums; }
-.graph-row.is-tight { gap: 2px; padding: 0 4px; }
-.is-tight .graph-more { gap: 1px; }
-.is-tight .graph-more-states { display: inline-grid; gap: 1px; }
-/* The title starts from nothing here, so the ends of a merge are cut only once it has no room left. */
-.is-tight .graph-title { flex: 1 1 0; }
-.is-tight .graph-end { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; }
-.is-tight .graph-time { width: min-content; line-height: 14px; white-space: normal; }
-@container (max-width: 760px) {
-  .graph-author { width: 56px; }
-}
-@container (max-width: 480px) {
-  .graph-author { display: none; }
-  .graph-label { max-width: 90px; }
+.graph-title { flex: 0 30 auto; min-width: 104px; height: 100%; padding: 0; border: 0; background: none; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.graph .graph-title { font-size: var(--fg2-fs-body); font-weight: 600; }
+.graph .graph-title:focus-visible { outline: none; }
+.graph .is-child .graph-title, .graph .is-plain .graph-title { color: var(--fg2-text-2); font-weight: 400; }
+.graph .is-inner .graph-title { color: var(--fg2-muted-2); }
+.is-merge_from .graph-title, .is-merge_into .graph-title { min-width: 60px; }
+.graph-label { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: 6px; }
+.graph .graph-label { background: var(--fg2-status-success-bg); color: var(--fg2-status-success-fg); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-fs-xs); }
+.graph .graph-label.is-base { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
+.graph .graph-label.is-flow { flex-shrink: 0; background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: color-mix(in srgb, var(--fg2-purple) 55%, var(--fg2-text)); font-weight: 600; }
+.graph .graph-label.is-remote { border-style: dashed; background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
+.graph-label:hover { filter: brightness(1.25); }
+.graph-label-text { display: flex; min-width: 0; overflow: hidden; }
+.graph-label-head, .graph-label-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graph-label-head { flex-shrink: 10000; }
+.graph-more { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--fg2-text-2); }
+.graph-gap { flex: 1; }
+.graph-up { flex: none; color: var(--fg2-blue); font-size: var(--fg2-fs-body); font-weight: 800; }
+.graph-up.is-down { color: var(--fg2-text-2); }
+/* The icons take the place of the count and the time, and the wider of the two keeps it. */
+.graph-side { display: inline-grid; flex: none; align-items: center; justify-items: end; color: var(--fg2-muted); }
+.graph-facts, .graph-acts { display: flex; grid-area: 1 / 1; align-items: center; }
+.graph-facts { gap: 8px; }
+.graph-time { width: 82px; text-align: right; font-variant-numeric: tabular-nums; }
+.graph-acts { gap: 3px; visibility: hidden; }
+.graph-row:is(:hover, .is-picked, :focus-within) .graph-acts { visibility: visible; }
+.graph-row:is(:hover, .is-picked, :focus-within) .graph-facts:not(:only-child) { visibility: hidden; }
+.graph .graph-act { display: inline-grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); color: var(--fg2-control-fg); }
+.graph .graph-act:hover { border-color: var(--fg2-control-hover-border); background: var(--fg2-splitter-hover-bg); }
+/* No room even without labels: the title gives way, and the time stays in view over the lines. */
+.is-tight .graph-title { min-width: 0; }
+.is-tight .graph-side { position: sticky; right: 0; background: var(--fg2-panel); }
+@media (prefers-reduced-motion: reduce) {
+  .graph-row.is-fresh { animation: none; }
 }
 /* The buttons of the base take a second line of their own; the side columns open below it. */
 @container (max-width: 1040px) {
@@ -327,4 +386,5 @@ html[data-device]:not([data-device='desktop']) .graph-modes { overflow: visible;
 html[data-device]:not([data-device='desktop']) .graph-modes button { position: relative; height: 32px; }
 html[data-device]:not([data-device='desktop']) .graph-modes button::after { content: ''; position: absolute; inset: -6px 0; }
 html[data-device]:not([data-device='desktop']) .graph-open { width: 32px; height: 34px; }
+html[data-device]:not([data-device='desktop']) .graph-act { height: 32px; }
 </style>
