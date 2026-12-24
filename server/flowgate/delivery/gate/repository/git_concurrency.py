@@ -9,7 +9,8 @@ Contract shared by every CAS write below (DB §2.0, invariant 5): the WHERE carr
 previous value (epoch / status / holder) and success is the affected-row count from
 ``_execute_affected`` — never a re-read. A write whose SET could equal the stored value
 on a match bumps a dedicated ``touch_seq`` so MySQL/MariaDB (which report *changed*
-rows) agrees with SQLite/PostgreSQL (which report *matched* rows).
+rows) agrees with SQLite/PostgreSQL (which report *matched* rows). resource_lock has no
+such column: its two repeatable writes go through ``_execute_matched``.
 
 Time columns hold ``now_iso()`` strings; callers bind every threshold already computed
 in that format. No DB clock function appears in a condition (DB §2.0, invariant 7).
@@ -185,26 +186,27 @@ def list_stale_long_locks(threshold: str, limit: int) -> list[dict]:
 def protect_lock(lock_key: str, lock_epoch: str, reason: str, now: str) -> int:
     """(f) Protection mark (L 2.5.5). 0 = row gone or epoch changed.
 
-    MySQL caveat (DB §2.0): re-protecting an already-protected row with the same reason
-    in the same second changes nothing and reports 0 there — re-read before treating
-    a repeat call's 0 as loss."""
-    return get_store()._execute_affected(
-        sa.update(tables.resource_lock).where(_l.lock_key == lock_key, _l.lock_epoch == lock_epoch)
-        .values(protected=1, protect_reason=reason, protected_at=now, heartbeat_until=None)
+    Protecting an already protected row again (same reason, same second) reports 1."""
+    held = (_l.lock_key == lock_key, _l.lock_epoch == lock_epoch)
+    return get_store()._execute_matched(
+        sa.update(tables.resource_lock).where(*held)
+        .values(protected=1, protect_reason=reason, protected_at=now, heartbeat_until=None),
+        sa.select(_l.lock_key).where(*held)
     )
 
 
 def heartbeat_long_lock(lock_key: str, lock_epoch: str, holder_ctx_id: str, until: str) -> int:
     """Long-lock liveness renewal (L 2.7). 0 = reclaimed or protected -> mark_lost.
 
-    `until` is now + LOCK_HEARTBEAT_TTL_SEC and renewals are LOCK_HEARTBEAT_INTERVAL_SEC
-    (>= 5s) apart, so the SET value always differs from the stored one.
+    `until` is now + LOCK_HEARTBEAT_TTL_SEC in whole seconds. Periodic renewals are
+    LOCK_HEARTBEAT_INTERVAL_SEC (>= 5s) apart, but a lock taken back can be renewed in the
+    second of its last renewal, with the value it already holds.
     """
-    return get_store()._execute_affected(
-        sa.update(tables.resource_lock)
-        .where(_l.lock_key == lock_key, _l.lock_epoch == lock_epoch, _l.holder_ctx_id == holder_ctx_id,
-               _l.protected == 0)
-        .values(heartbeat_until=until)
+    held = (_l.lock_key == lock_key, _l.lock_epoch == lock_epoch, _l.holder_ctx_id == holder_ctx_id,
+            _l.protected == 0)
+    return get_store()._execute_matched(
+        sa.update(tables.resource_lock).where(*held).values(heartbeat_until=until),
+        sa.select(_l.lock_key).where(*held)
     )
 
 

@@ -13,6 +13,7 @@ import pytest
 from flowgate.infra import db  # noqa: F401  (loaded first: some flowgate modules imported first form a circular import)
 from flowgate.delivery.report.self_check import proof
 from flowgate.infra.process import command_limits, command_queue, command_runs
+from testkit.fakes import infra_db
 from testkit.fakes.infra_process import command_settings, held  # noqa: F401
 from testkit.seed import infra_process as seed
 
@@ -171,6 +172,20 @@ def test_fence_takes_over_a_lapsed_claim_and_locks_the_old_worker_out(store, tmp
     assert command_runs.renew(row["run_id"], "worker#1", command_runs.stamp(60)) is None
     assert command_runs.finish(row["run_id"], "worker#1", command_runs.COMPLETED) is None
     assert row_of(row)["status"] == "running"
+
+
+def test_repeated_writes_of_a_live_claim_are_not_taken_for_a_lost_one(store, tmp_path):
+    row = seed.claimed_run("ai", "worker#1", tmp_path)
+    until = command_runs.stamp(60)
+    process = {"supervisor_pid": 11, "supervisor_start_identity": "s1"}
+    with infra_db.mysql_rules(store):
+        for _repeat in range(2):
+            assert command_runs.renew(row["run_id"], "worker#1", until) == {"cancel_requested": False}
+            assert command_runs.record_process(row["run_id"], "worker#1", process)
+        assert [command_runs.request_cancel(row["run_id"]) for _repeat in range(2)] == [True, True]
+        assert command_runs.renew(row["run_id"], "worker#1", until) == {"cancel_requested": True}
+        assert command_runs.renew(row["run_id"], "worker#2", until) is None
+        assert not command_runs.record_process(row["run_id"], "worker#2", process)
 
 
 @pytest.mark.parametrize("stamped, cancel_asked, requeued, ended_as", [

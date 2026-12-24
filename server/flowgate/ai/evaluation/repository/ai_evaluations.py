@@ -228,12 +228,14 @@ def set_human_review(evaluation_id: str, *, score: Optional[int],
     """Record (or clear, with score and comment both None) the human review. Completed only."""
     cleared = score is None and not comment
     now = now_iso()
-    return get_store()._execute_affected(
-        sa.update(tables.ai_evaluations)
-        .where(_e.evaluation_id == evaluation_id, _e.lifecycle == 'completed')
+    completed = (_e.evaluation_id == evaluation_id, _e.lifecycle == 'completed')
+    # Saving the same review twice in one second changes nothing, but the evaluation is there.
+    return get_store()._execute_matched(
+        sa.update(tables.ai_evaluations).where(*completed)
         .values(human_score=score, human_comment=None if cleared else redact(comment, 8000),
                 human_reviewer_id=None if cleared else reviewer_id,
-                human_reviewed_at=None if cleared else now, updated_at=now)) == 1
+                human_reviewed_at=None if cleared else now, updated_at=now),
+        sa.select(_e.evaluation_id).where(*completed)) == 1
 
 
 def history(*, target_id: Optional[str] = None, limit: int = 20,

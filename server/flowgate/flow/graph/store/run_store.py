@@ -105,6 +105,11 @@ def _affected(sql, params: Optional[list] = None) -> int:
     return get_store()._execute_affected(sql, params)
 
 
+def _matched(update, rows) -> int:
+    """The rows ``update`` found, also those that already held its values; ``rows`` selects by its conditions."""
+    return get_store()._execute_matched(update, rows)
+
+
 def _normalize(row: Optional[dict]) -> Optional[dict]:
     """a run row as its state now reads — a legacy status as its new one, no mode as ``full`` and the step
     targets as a list (None for a full command)."""
@@ -250,10 +255,13 @@ def set_idle_reason(run_id: str, idle_reason: str) -> int:
 
 def set_run_command(run_id: str, mode: str, step_node_keys: Optional[list[str]]) -> int:
     """the command a running run goes on with — ``mode`` and a step's targets (None: no step targets
-    yet / a full command)."""
+    yet / a full command). The same command again, in the millisecond of the run's last write (its resume), changes
+    nothing: the run is matched, not counted."""
     keys = json.dumps(list(step_node_keys)) if step_node_keys is not None else None
-    return _affected(sa.update(tables.graph_runs).where(_equals(_r.run_id, run_id), _r.status == "running")
-                     .values(run_mode=mode, step_node_keys=keys, updated_at=utc_now_ms()))
+    held = (_equals(_r.run_id, run_id), _r.status == "running")
+    return _matched(sa.update(tables.graph_runs).where(*held)
+                    .values(run_mode=mode, step_node_keys=keys, updated_at=utc_now_ms()),
+                    sa.select(_r.run_id).where(*held))
 
 
 def claim_flow(run_id: str, flow_id: str) -> int:

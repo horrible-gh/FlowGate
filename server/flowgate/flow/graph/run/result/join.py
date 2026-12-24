@@ -280,11 +280,12 @@ def _begin(attempt_id: str, flow_id: str, tip: str, expect) -> bool:
         run = run_store.run_by_id(current["run_id"])
         if run is None or fencing._status(run["status"]) not in fencing.OPENING:
             return False
-        if run_store._affected(
-                sa.update(tables.graph_node_attempts)
-                .where(result_merge._equals(_a.attempt_id, attempt_id), _a.status == "active",
-                       sa.func.coalesce(_a.integration_status, "none") == before)
-                .values(integration_status="integrating", integration_reason=None, result_commit=tip)) != 1:
+        found = (result_merge._equals(_a.attempt_id, attempt_id), _a.status == "active",
+                 sa.func.coalesce(_a.integration_status, "none") == before)
+        if run_store._matched(     # an attempt that stays integrating with the same tip changes nothing
+                sa.update(tables.graph_node_attempts).where(*found)
+                .values(integration_status="integrating", integration_reason=None, result_commit=tip),
+                sa.select(_a.attempt_id).where(*found)) != 1:
             return False
         result_merge._note(current, INTEGRATING, None, join_input=tip)
         return True

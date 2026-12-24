@@ -145,12 +145,18 @@ def reserved_mb(host: str) -> int:
     return int(row.get("n") or 0)
 
 
+def _update_running(values: dict, *held) -> bool:
+    """Write ``values`` to the running row that meets ``held``; False = there is none. The stamps have whole
+    seconds, so a repeated write can hold the row's own values: the row is matched, not counted."""
+    held = (_c.status == "running", *held)
+    return bool(get_store()._execute_matched(
+        sa.update(tables.command_runs).where(*held).values(values), sa.select(_c.run_id).where(*held)))
+
+
 def renew(run_id: str, owner: str, lease_until: str) -> dict | None:
     """Renew the claim; returns ``{cancel_requested}`` or None when the claim is gone."""
-    if not get_store()._execute_affected(
-            sa.update(tables.command_runs)
-            .where(_equals(_c.run_id, run_id), _c.status == "running", _equals(_c.lease_owner, owner))
-            .values(lease_until=lease_until)):
+    if not _update_running({"lease_until": lease_until},
+                           _equals(_c.run_id, run_id), _equals(_c.lease_owner, owner)):
         return None
     row = get_store()._fetch_one(sa.select(_c.cancel_requested).where(_equals(_c.run_id, run_id))) or {}
     return {"cancel_requested": bool(int(row.get("cancel_requested") or 0))}
@@ -175,10 +181,8 @@ def record_process(run_id: str, owner: str, ownership: dict) -> bool:
               if ownership.get(key) is not None}
     if not fields:
         return True
-    return bool(get_store()._execute_affected(
-        sa.update(tables.command_runs)
-        .where(_equals(_c.run_id, run_id), _equals(_c.lease_owner, owner), _c.status == "running")
-        .values({**fields, "updated_at": now_iso()})))
+    return _update_running({**fields, "updated_at": now_iso()},
+                           _equals(_c.run_id, run_id), _equals(_c.lease_owner, owner))
 
 
 def note_recovery(run_id: str, owner: str | None, reason: str | None) -> None:
@@ -239,9 +243,7 @@ def end_queued(run_id: str, status: str, error_code: str | None, cancel: bool = 
 
 
 def request_cancel(run_id: str) -> bool:
-    return bool(get_store()._execute_affected(
-        sa.update(tables.command_runs).where(_equals(_c.run_id, run_id), _c.status == "running")
-        .values(cancel_requested=1, updated_at=now_iso())))
+    return _update_running({"cancel_requested": 1, "updated_at": now_iso()}, _equals(_c.run_id, run_id))
 
 
 FORCE_ENDED_PREFIX = "force_ended:"

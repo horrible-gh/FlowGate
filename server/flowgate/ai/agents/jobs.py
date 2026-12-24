@@ -20,11 +20,12 @@ import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 
 import sqlalchemy as sa
 
-from flowgate.infra.db import tables
-from flowgate.infra.db.connection import get_store
+from flowgate.infra.db import dialect, tables
+from flowgate.infra.db.connection import get_store, in_transaction, is_transient_failure
 from flowgate.ai.agents.registry import AgentError, AgentService, held_job_predicate, held_job_cutoff
 from flowgate.ai.agents.registry import _row as _agent_row
 from flowgate.ai.agents.registry import detail as _agent_detail
@@ -36,6 +37,8 @@ LEASE_TTL_SECONDS = 90
 RENEW_AFTER_SECONDS = 30
 OUTPUT_LIMIT_BYTES = 1024 * 1024
 TERMINAL = frozenset({"DONE", "FAILED", "CANCELLED", "TIMED_OUT", "REJECTED"})
+# How often one job operation may run when MySQL/MariaDB gives its transaction up, the first time included.
+JOB_TRANSACTION_ATTEMPTS = 5
 
 # AI-run Job stage limits (DEFERRED -> the earlier implementation). They are derived from the Agent
 # heartbeat/online window (agent_registry: heartbeat 30s, online TTL 90s) and the lease
@@ -162,6 +165,33 @@ def _conflict(code, message):
     raise AgentError(409, code, message)
 
 
+def _run_again_when_lost(operation):
+    """Run a job operation again from its start when MySQL/MariaDB gave its transaction up.
+
+    Agents, the run that waits for a Job and the supervisor change the same rows at the same time, and
+    MySQL/MariaDB may end one of them (deadlock, lock wait, "Record has changed since last read"). The
+    whole operation runs again, because its decisions rest on rows read before. It may do nothing outside its
+    transaction that must not happen twice. Inside a caller's transaction there is one attempt: that
+    transaction is lost as a whole, so only its owner can run it again. A refusal (``AgentError``) is an answer.
+    The other databases have one attempt: their error goes to the caller at once.
+    """
+    @wraps(operation)
+    def run(self, *args, **kwargs):
+        starts_over = self.s.dialect == dialect.MYSQL and not in_transaction()
+        attempts = JOB_TRANSACTION_ATTEMPTS if starts_over else 1
+        for attempt in range(1, attempts + 1):
+            try:
+                return operation(self, *args, **kwargs)
+            except AgentError:
+                raise
+            except Exception as exc:
+                if attempt == attempts or not is_transient_failure(exc):
+                    raise
+                _log.info("agent job %s runs again after a lost transaction (%d of %d)",
+                          operation.__name__, attempt, attempts)
+    return run
+
+
 class AgentJobService:
     def __init__(self, store=None):
         self.s = store or get_store()
@@ -192,6 +222,7 @@ class AgentJobService:
             raise AgentError(403, "capability_required", "Effective ai_cli capability is required")
         return identity["agent_id"]
 
+    @_run_again_when_lost
     def enqueue_remote_cli(
         self, *, command_line, stdin_text, cwd, timeout_seconds,
         job_id=None, attempt_id=None, target_agent_id=None,
@@ -455,6 +486,7 @@ class AgentJobService:
             f"Agent online but made no claim poll since this Job was queued and holds no Job "
             f"(its Job pulling has stopped); last poll {poll or 'never'}")
 
+    @_run_again_when_lost
     def advance_ai_jobs(self):
         """Apply the AI-run stage limits now, without waiting for an Agent request.
 
@@ -479,6 +511,7 @@ class AgentJobService:
             raise AgentError(404, "job_not_found", "Agent Job not found")
         return row
 
+    @_run_again_when_lost
     def cancel_ai_job(self, job_id, attempt_id):
         """Cancel an AI-run Job: a NEW Job ends at once; a claimed one is asked to stop.
 
@@ -508,6 +541,7 @@ class AgentJobService:
             return {"status": row["status"] if row else None,
                     "cancel_requested": bool(row and row["cancel_requested"]), "cancelled_unclaimed": won == 1}
 
+    @_run_again_when_lost
     def collect_ai_result(self, job_id, attempt_id, owner):
         """Read a terminal AI-run Job's output once, as its retrieval owner, then scrub it.
 
@@ -541,6 +575,7 @@ class AgentJobService:
             result["stderr_truncated"] = bool(row.get("stderr_truncated"))
             return result
 
+    @_run_again_when_lost
     def release_ai_retrieval(self, job_id, attempt_id, owner):
         """The executor's finally: give up retrieval (if still held) and scrub. Idempotent."""
         with self.s.transaction():
@@ -564,6 +599,7 @@ class AgentJobService:
             .values(stdout=None, stderr=None, stdin_text="", auth_header=None, command_line="",
                     scrubbed_at=ts, updated_at=ts))
 
+    @_run_again_when_lost
     def sweep_orphaned_ai_jobs(self, is_live_owner=None):
         """Settle AI-run Jobs whose retrieval owner is gone or out of time.
 
@@ -670,6 +706,7 @@ class AgentJobService:
             sa.select(_j.job_id, _j.attempt_id, _j.ai_run_id, _j.ai_token_id)
             .where(_j.ai_run_id.is_not(None), _j.terminal_cause == CAUSE_SERVER_EXPIRED, _j.fenced_at.is_(None)))
 
+    @_run_again_when_lost
     def mark_fenced(self, *, ai_run_id=None, token_id=None, job_id=None, attempt_id=None):
         """Record that the run token of these Jobs is revoked (or never existed). Idempotent."""
         ts = _stamp(_now())
@@ -739,11 +776,11 @@ class AgentJobService:
                    _j.created_at > poll)
             .limit(1)))
 
+    @_run_again_when_lost
     def _claim(self, credential):
         with self.s.transaction():
             agent_id = self._auth(credential, claim=True)
             ts = _stamp(_now())
-            from flowgate.infra.db import dialect
             lock = " FOR UPDATE" if self.s.dialect != dialect.SQLITE else ""
             # Lock this Agent first, whether or not the poll stamp is rewritten: claims of one
             # Agent stay serialized and every claim still takes the Agent row before any Job
@@ -825,6 +862,7 @@ class AgentJobService:
         if row["status"] not in ("CLAIMED", "STARTED") or not row["lease_expires_at"] or row["lease_expires_at"] <= ts:
             _conflict("lease_inactive", "Job lease is inactive")
 
+    @_run_again_when_lost
     def renew(self, credential, job_id, attempt_id, lease_token):
         with self.s.transaction():
             agent_id = self._auth(credential)
@@ -834,18 +872,20 @@ class AgentJobService:
             self._owned(row, agent_id, lease_token)
             self._active(row, ts)
             expiry = _stamp(_now() + timedelta(seconds=LEASE_TTL_SECONDS))
-            won = self.s._execute_affected(
-                sa.update(tables.agent_jobs)
-                .where(_j.job_id == job_id, _j.attempt_id == attempt_id, _j.status.in_(_CLAIMED),
-                       _j.lease_owner_agent_id == agent_id, _j.lease_token == lease_token,
-                       _j.lease_expires_at > ts)
-                .values(lease_expires_at=expiry, updated_at=ts))
+            # Two clock reads can give the same stamp, so the Job may hold these values already: it is matched,
+            # not counted.
+            held = (_j.job_id == job_id, _j.attempt_id == attempt_id, _j.status.in_(_CLAIMED),
+                    _j.lease_owner_agent_id == agent_id, _j.lease_token == lease_token, _j.lease_expires_at > ts)
+            won = self.s._execute_matched(
+                sa.update(tables.agent_jobs).where(*held).values(lease_expires_at=expiry, updated_at=ts),
+                sa.select(_j.job_id).where(*held))
             if won != 1:
                 _conflict("lease_inactive", "Job lease is inactive")
             return {"job_id": job_id, "attempt_id": attempt_id, "status": row["status"],
                     "lease_expires_at": expiry, "renew_after_seconds": RENEW_AFTER_SECONDS,
                     "cancel_requested": bool(row["cancel_requested"])}
 
+    @_run_again_when_lost
     def started(self, credential, job_id, attempt_id, lease_token):
         with self.s.transaction():
             agent_id = self._auth(credential)
@@ -870,6 +910,7 @@ class AgentJobService:
                     "started_at": ts, "idempotent": False,
                     "cancel_requested": bool(row["cancel_requested"])}
 
+    @_run_again_when_lost
     def request_cancel(self, job_id, attempt_id):
         with self.s.transaction():
             row = self._get(job_id, attempt_id)
@@ -884,6 +925,7 @@ class AgentJobService:
             row = self._get(job_id, attempt_id)
             return {"status": row["status"], "cancel_requested": bool(row["cancel_requested"])}
 
+    @_run_again_when_lost
     def report(self, credential, job_id, attempt_id, lease_token, result):
         state = result.get("status")
         if state not in TERMINAL:

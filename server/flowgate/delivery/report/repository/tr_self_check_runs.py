@@ -376,19 +376,21 @@ def record_spawn_ownership(
     """what a spawn learnt about the run's processes, stored as soon as it is
     known (right after each Popen, and again when a failed spawn is held) so a later
     reaper proves the tree from it. Only adds: a recorded value is never cleared.
-    ``claim``: a queue worker's claim fence (``_claim_fence``)."""
-    fence, fence_params = _claim_fence(claim)
-    return get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET"
-        " process_owner_kind = COALESCE(?, process_owner_kind),"
-        " target_pid = COALESCE(?, target_pid),"
-        " target_start_identity = COALESCE(?, target_start_identity),"
-        " supervisor_pid = COALESCE(?, supervisor_pid),"
-        " supervisor_start_identity = COALESCE(?, supervisor_start_identity)"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running')" + fence,
-        [process_owner_kind, target_pid, target_start_identity, supervisor_pid,
-         supervisor_start_identity, run_id, *fence_params],
-    ) > 0
+    ``claim``: a queue worker's claim fence (``_claim_fence``). A repeated record writes what
+    the row already holds, so the run is matched, not counted. False = the run ended or is
+    another claim's."""
+    held = [_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"])]
+    if claim is not None:
+        held.append(_r.queue_lease_owner == claim)
+    coalesce = sa.func.coalesce
+    return get_store()._execute_matched(
+        sa.update(tables.tr_self_check_runs).where(*held).values(
+            process_owner_kind=coalesce(process_owner_kind, _r.process_owner_kind),
+            target_pid=coalesce(target_pid, _r.target_pid),
+            target_start_identity=coalesce(target_start_identity, _r.target_start_identity),
+            supervisor_pid=coalesce(supervisor_pid, _r.supervisor_pid),
+            supervisor_start_identity=coalesce(supervisor_start_identity, _r.supervisor_start_identity)),
+        sa.select(_r.self_check_run_id).where(*held)) > 0
 
 
 def clear_spawn_started(run_id: str, claim: str | None = None) -> bool:

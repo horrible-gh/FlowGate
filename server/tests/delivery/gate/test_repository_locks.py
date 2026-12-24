@@ -7,6 +7,7 @@ import pytest
 from flowgate.delivery.gate.repository import git_concurrency, merge_session_claim
 from flowgate.infra.db import connection
 from flowgate.infra.git.locks import manager
+from testkit.fakes import infra_db
 
 T0, T1, T2 = "2026-01-05T09:00:00+09:00", "2026-01-05T09:05:00+09:00", "2026-01-05T09:10:00+09:00"
 
@@ -109,6 +110,20 @@ def test_protected_lock_survives_its_holder_release(instance):
     assert git_concurrency.delete_lock("G:proj1:g1", "ctx-a", "e1") == 0
     assert git_concurrency.recovery_release_lock("G:proj1:g1", "ctx-a") == 1
     assert git_concurrency.get_resource_lock("G:proj1:g1") is None
+
+
+def test_repeated_heartbeat_or_protection_of_a_held_lock_is_not_a_lost_lock(store, instance):
+    key = "G:proj1:g1"
+    lock()
+
+    with infra_db.mysql_rules(store):
+        beats = [git_concurrency.heartbeat_long_lock(key, "e1", "ctx-a", T1) for _repeat in range(2)]
+        other = git_concurrency.heartbeat_long_lock(key, "e1", "ctx-b", T1)
+        marks = [git_concurrency.protect_lock(key, "e1", "process_running", T1) for _repeat in range(2)]
+        gone = (git_concurrency.protect_lock(key, "e-old", "process_running", T1),
+                git_concurrency.heartbeat_long_lock(key, "e1", "ctx-a", T1))
+
+    assert (beats, other, marks, gone) == ([1, 1], 0, [1, 1], (0, 0))
 
 
 def test_dead_instance_locks_are_listed_for_recovery(instance):

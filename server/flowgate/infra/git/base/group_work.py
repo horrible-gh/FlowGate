@@ -525,15 +525,12 @@ def _is_group(group_id: str):
 
 
 def _save_work_base_ref(group_id: str, stored: Optional[str], ref: str) -> int:
-    """Conditional save: only while the stored value (NULL included) is ``stored``."""
-    now = datetime.now().isoformat()
-    if stored is None:
-        return get_store()._execute_affected(
-            sa.update(tables.groups).where(_is_group(group_id), _g.work_base_ref.is_(None))
-            .values(work_base_ref=ref, updated_at=now))
-    return get_store()._execute_affected(
-        sa.update(tables.groups).where(_is_group(group_id), _g.work_base_ref == stored)
-        .values(work_base_ref=ref, updated_at=now))
+    """Conditional save: only while the stored value (NULL included) is ``stored``. ``ref`` may be the stored
+    value itself, so the group is matched, not counted."""
+    held = (_is_group(group_id), _g.work_base_ref.is_(None) if stored is None else _g.work_base_ref == stored)
+    return get_store()._execute_matched(
+        sa.update(tables.groups).where(*held).values(work_base_ref=ref, updated_at=datetime.now().isoformat()),
+        sa.select(_g.group_id).where(*held))
 
 
 def group_work_base_view(group_id: str) -> dict:

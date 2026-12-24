@@ -5,7 +5,6 @@ import pytest
 
 from flowgate.ai.groups.repository import ai_group_role_profiles as profiles
 from flowgate.ai.groups.repository import ai_groups as groups
-from flowgate.infra.db import dialect
 from flowgate.infra.db.connection import is_unique_violation
 
 PRIMARY_KEYS = {
@@ -132,12 +131,11 @@ def start(store, clock):
 
 
 def test_reads_that_match_no_row(store):
-    nothing = () if store.dialect == dialect.MYSQL else []
     by_groups = (groups.list_members, groups.list_roles, groups.list_mappings, groups.list_bindings)
 
     assert [groups.list_all(), groups.list_visible(None), groups.list_visible("usr_one"),
-            profiles.list_profiles("aig_none")] == [nothing] * 4
-    assert [read(["aig_none"]) for read in by_groups] == [nothing] * 4
+            profiles.list_profiles("aig_none")] == [[]] * 4
+    assert [read(["aig_none"]) for read in by_groups] == [[]] * 4
     assert [read([]) for read in by_groups] == [[]] * 4
     assert [groups.get("aig_none"), groups.get_role_group(), groups.get_default(), groups.get_by_name_hash(digest("x")),
             groups.get_member("aig_none", "aigm_none"), groups.get_member_by_provider("aig_none", "prov_none"),
