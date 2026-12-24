@@ -1061,26 +1061,29 @@ def get_active_all_ai_invoke(request: Request):
 
 
 @router.get("/flow-activity")
-def get_flow_ai_activity(project_id: str, request: Request):
+def get_flow_ai_activity(request: Request, project_id: Optional[str] = None):
     """the AI runs inside the project's Flows that every viewer of a Flow sees in the bell's run tab —
     the automatic Q&A responders with the card whose question each answers (``flow_activity``). ``/active-all``
-    stays the requesting user's own runs. Needs the project's read permission (the Flow read permission)."""
+    stays the requesting user's own runs. Needs the project's read permission (the Flow read permission); without a
+    ``project_id`` it lists every project the user may read."""
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
-    try:
-        validate_project_id(project_id)
-    except ValueError as exc:
-        return _validation_failed([{"loc": "project_id", "msg": str(exc)}])
-    if db_projects.get_by_id(project_id) is None:
-        return JSONResponse(status_code=404, content={"code": "project_not_found",
-                                                      "message": f"Project not found: {project_id}"})
-    if not (bool(auth.get("is_admin")) or has_permission(auth["issued_to"], project_id, "project.document.read")):
-        return JSONResponse(status_code=403, content={"code": "permission_denied",
-                                                      "message": "project.document.read required"})
+    if project_id is not None:
+        try:
+            validate_project_id(project_id)
+        except ValueError as exc:
+            return _validation_failed([{"loc": "project_id", "msg": str(exc)}])
+        if db_projects.get_by_id(project_id) is None:
+            return JSONResponse(status_code=404, content={"code": "project_not_found",
+                                                          "message": f"Project not found: {project_id}"})
+        if not (bool(auth.get("is_admin")) or has_permission(auth["issued_to"], project_id, "project.document.read")):
+            return JSONResponse(status_code=403, content={"code": "permission_denied",
+                                                          "message": "project.document.read required"})
     from flowgate.ai.invoke import flow_activity  # noqa: PLC0415
 
-    return JSONResponse(status_code=200, content=flow_activity.flow_ai_activity(project_id))
+    reader = {"user_id": auth["issued_to"], "is_admin": bool(auth.get("is_admin"))}
+    return JSONResponse(status_code=200, content=flow_activity.flow_ai_activity(project_id, reader))
 
 
 @router.get("/project-activity")

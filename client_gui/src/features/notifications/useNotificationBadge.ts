@@ -3,6 +3,9 @@ import { qaOpenItems } from '@/features/document'
 import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import { subscribeProjectEvents } from '@/features/project/projectEvents'
 import { fetchActiveRuns, fetchNotificationFeed } from './notificationApi'
+// Where an item belongs is not news: renaming a project or a Flow must not mark the bell.
+const PLACE_FIELDS = new Set(['projectId', 'projectName', 'flowTitle', 'project_id', 'project_name', 'flow_title'])
+const contentOf = (item: unknown): string => JSON.stringify(item, (key, value) => PLACE_FIELDS.has(key) ? undefined : value)
 export function useNotificationBadge(projectId: () => string | null | undefined, project: () => ExplorerProject | null | undefined, isOpen: () => boolean = () => false) {
   const unseen = ref(false)
   let acknowledgement = 0
@@ -29,8 +32,8 @@ export function useNotificationBadge(projectId: () => string | null | undefined,
         // A failed read is unknown, not an empty snapshot or a new notification.
         if (result.status !== 'fulfilled') return
         let value: unknown = result.value
-        if (index === 0) value = (result.value as Awaited<ReturnType<typeof fetchActiveRuns>>).filter(r => flows.has(r.groupId)).map(r => JSON.stringify(r)).sort()
-        if (index === 1) value = (result.value as Awaited<ReturnType<typeof qaOpenItems>>).map(q => JSON.stringify(q)).sort()
+        if (index === 0) value = (result.value as Awaited<ReturnType<typeof fetchActiveRuns>>).filter(r => flows.has(r.groupId)).map(contentOf).sort()
+        if (index === 1) value = (result.value as Awaited<ReturnType<typeof qaOpenItems>>).map(contentOf).sort()
         if (index === 2) {
           const feed = result.value as Awaited<ReturnType<typeof fetchNotificationFeed>>
           if (feed.degraded_sections?.includes('ai_runs')) return

@@ -54,7 +54,7 @@ describe('the run tab and the bell follow the Q-answer AIs', () => {
       runs: [{ run_id: 'air_x', group_id: 'f2', doc_ref: 'p.m.0002.0003-T', kind: 'qa_answer', node_key: 'gn_b', card_name: '작업 B', item_seq: 3 },
         { run_id: 'air_y', group_id: 'f2', doc_ref: 'p.m.0002.0004-T', kind: 'qa_answer', node_key: null, card_name: null, item_seq: 1 },
         { group_id: 'f2', kind: 'qa_answer' }] })
-    expect(read.flows).toEqual([{ flowId: 'f2', aiRuns: 2 }])
+    expect(read.flows).toEqual([{ flowId: 'f2', aiRuns: 2, projectId: null, projectName: null, flowTitle: null }])
     expect(read.responders.map((r) => [r.flowId, r.label, r.seq, r.docId, r.responderRunId, r.state])).toEqual([
       ['f2', '작업 B · Q 답변', 3, 'p.m.0002.0003-T', 'air_x', 'answering'],
       ['f2', 'p.m.0002.0004-T · Q 답변', 1, 'p.m.0002.0004-T', 'air_y', 'answering'],   // no card found: by its document

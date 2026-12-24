@@ -3,7 +3,7 @@ import pytest
 
 from flowgate.infra.events.event_types import EventType
 from flowgate.workspace.document.workflow import process
-from flowgate.workspace.project.repository import groups
+from flowgate.workspace.project.repository import groups, projects
 from testkit import seed
 
 @pytest.fixture
@@ -246,6 +246,35 @@ def test_open_list_shows_unanswered_items_of_the_project(client, flow, document)
     client.post(f"/api/v1/q/{document['doc_id']}/items/{asked['added_item_ids'][0]}/answers",
                 json={"body": "Release management"})
     assert client.get(f"/api/v1/q?project_id={flow['project_id']}").json()["items"] == []
+
+
+def test_open_list_without_a_project_covers_the_readable_projects_only(api_client, client, flow, document):
+    hidden_project = seed.projects.create_project(client.user)
+    hidden_flow = seed.flows.create_flow(hidden_project)
+    hidden = seed.documents.create_document(hidden_flow, client.user, type_code="T")
+    ask(client, document["doc_id"], "Which region hosts the backup?")
+    ask(client, hidden["doc_id"], "Is the merger public yet?")
+    reader = seed.users.create_user(project_roles=[{"project_id": flow["project_id"], "role_id": "role_viewer"}])
+
+    readable = api_client(reader).get("/api/v1/q")
+    everything = client.get("/api/v1/q")
+
+    assert readable.status_code == 200 and everything.status_code == 200
+    project_name = projects.get_by_id(flow["project_id"])["project_name"]
+    assert [(item["doc_id"], item["project_id"], item["project_name"], item["flow_title"])
+            for item in readable.json()["items"]] == [
+        (document["doc_id"], flow["project_id"], project_name, flow["title"])]
+    assert hidden_project["project_name"] not in [item["project_name"] for item in readable.json()["items"]]
+    assert {item["doc_id"] for item in everything.json()["items"]} >= {document["doc_id"], hidden["doc_id"]}
+
+
+def test_open_list_without_a_project_is_empty_for_a_person_without_any_role(api_client, client, outsider, document):
+    ask(client, document["doc_id"], "Who approves the budget?")
+
+    response = api_client(outsider).get("/api/v1/q")
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "items": []}
 
 
 def test_open_list_refuses_an_outsider_and_an_anonymous_caller(api_client, outsider, flow):
