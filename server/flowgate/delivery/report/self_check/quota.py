@@ -9,8 +9,15 @@ from __future__ import annotations
 import hashlib
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.card.settings.verify_limits import default_limits, resolve_verify_limits
 from flowgate.delivery.report.repository import tr_self_check_runs as runs
+
+_m = tables.graph_run_token_map.c
+_g = tables.graph_runs.c
+_i = tables.ai_role_invocations.c
 
 
 def resolve(token: dict | None, target: dict | None = None) -> dict:
@@ -19,16 +26,18 @@ def resolve(token: dict | None, target: dict | None = None) -> dict:
     mapping = None
     if token.get("token_id") and store.table_exists("graph_run_token_map"):
         mapping = store._fetch_one(
-            "SELECT m.*, r.group_id AS flow_id FROM graph_run_token_map m JOIN graph_runs r ON r.run_id = m.run_id"
-            " WHERE m.token_id = ?", [token["token_id"]])
+            sa.select(tables.graph_run_token_map, _g.group_id.label("flow_id"))
+            .select_from(tables.graph_run_token_map)
+            .join(tables.graph_runs, _g.run_id == _m.run_id)
+            .where(_m.token_id == token["token_id"]))
     limits = (resolve_verify_limits(mapping["flow_id"], mapping["node_key"])
               if mapping else default_limits())
     origin = None
     if token.get("ai_run_id") and store.table_exists("ai_role_invocations"):
         origin = store._fetch_one(
-            "SELECT target_attempt_id, target_stage, target_seq, inv_role, round_no"
-            " FROM ai_role_invocations WHERE ai_run_id = ? AND target_attempt_id IS NOT NULL"
-            " ORDER BY record_seq DESC LIMIT 1", [token["ai_run_id"]])
+            sa.select(_i.target_attempt_id, _i.target_stage, _i.target_seq, _i.inv_role, _i.round_no)
+            .where(_i.ai_run_id == token["ai_run_id"], _i.target_attempt_id.is_not(None))
+            .order_by(_i.record_seq.desc()).limit(1))
     if origin:
         identity = ["graph", origin["target_attempt_id"], origin["target_stage"],
                     origin["target_seq"], origin["inv_role"], origin["round_no"]]

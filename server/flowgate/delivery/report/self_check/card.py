@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.card.settings import fields, repository
 from flowgate.delivery.report.repository import tr_self_check_runs as runs
 from flowgate.flow.graph.engine.errors import GraphApiError
@@ -16,6 +19,10 @@ from flowgate.delivery.report.self_check import service as lifecycle
 from flowgate.infra.git.locks import instance_registry
 
 ACTIVE = ('pending', 'running')
+
+_r = tables.tr_self_check_runs.c
+_a = tables.graph_node_attempts.c
+_g = tables.graph_runs.c
 
 
 def _now():
@@ -39,18 +46,17 @@ def _node(flow_id, node_key):
 
 def _rows(flow_id=None, node_key=None, run_id=None):
     # The attempt relation, not a caller-supplied queue key/TR, proves card ownership.
-    sql = ('SELECT s.*, a.node_key FROM tr_self_check_runs s'
-           ' JOIN graph_node_attempts a ON a.attempt_id = s.attempt_id'
-           ' JOIN graph_runs g ON g.run_id = a.run_id AND g.group_id = s.group_id WHERE 1 = 1')
-    args = []
-    for column, value in (('s.group_id', flow_id), ('a.node_key', node_key),
-                          ('s.self_check_run_id', run_id)):
+    owned = (sa.select(tables.tr_self_check_runs, _a.node_key)
+             .select_from(tables.tr_self_check_runs)
+             .join(tables.graph_node_attempts, _a.attempt_id == _r.attempt_id)
+             .join(tables.graph_runs, sa.and_(_g.run_id == _a.run_id, _g.group_id == _r.group_id)))
+    for column, value in ((_r.group_id, flow_id), (_a.node_key, node_key),
+                          (_r.self_check_run_id, run_id)):
         if value is not None:
-            sql += ' AND ' + column + ' = ?'
-            args.append(value)
+            owned = owned.where(column == value)
     if run_id is None:
-        sql += " AND s.status IN ('queued', 'pending', 'running')"
-    return runs.get_store()._fetch_all(sql, args) or []
+        owned = owned.where(_r.status.in_(['queued', 'pending', 'running']))
+    return runs.get_store()._fetch_all(owned) or []
 
 
 def _deadline(row):
