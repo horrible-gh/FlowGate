@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from flowgate.infra.db.connection import get_store
 
+from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.store import subflow_store
 from flowgate.flow.graph.store.layout_store import utc_now_ms
 
@@ -202,6 +203,13 @@ def revision(flow_id: str, revision_no: int) -> Optional[dict]:
     return {**dict(head), "nodes": subflow_store.attach([_node(dict(r)) for r in nodes or []],
                                                         subflow_store.revision_members(flow_id, revision_no)),
             "edges": [_edge(dict(r)) for r in edges or []]}
+
+
+def run_revision(flow_id: str, revision_no: int) -> Optional[dict]:
+    """``revision`` as a run takes it: its subflows expanded (``model.subflow.expand``), so the cards inside a subflow
+    are ordinary cards and the subflow card is gone. The same as ``revision`` when it has no subflow."""
+    record = revision(flow_id, revision_no)
+    return dict(subflow.expand(record)) if record is not None else None
 
 
 def insert_revision_from_draft(flow_id: str, revision_no: int, draft_version: int,

@@ -3,7 +3,8 @@
 Lines are computed over the expanded definition (``subflow.expand``), as the run sees them. The Canvas, the join rule
 and the line choices name the stored cards, so the names are put back: an arrow into a subflow card is the arrow into
 its start card, an arrow out of it the arrow out of its end card, and a subflow card is on its start card's line.
-A definition without a subflow goes to ``line_model.compute`` as it is.
+A definition without a subflow goes to ``line_model.compute`` as it is. A run asks ``expanded``: the same lines with the
+names of the expanded definition.
 """
 from __future__ import annotations
 
@@ -13,11 +14,12 @@ from typing import Iterable, Mapping, Optional
 from flowgate.flow.graph.model import line_model, subflow
 
 
-def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Mapping[str, str]] = None,
-            pins: Optional[Mapping[int, str]] = None, order: Optional[Mapping[str, int]] = None, *,
-            keep_unconnected: bool = False) -> line_model.Lines:
-    """As ``line_model.compute``. ``keep_unconnected``: also the cards inside a subflow that no run takes (the join
-    rule judges them too; the numbers a person sees leave them out, as a card no run takes must not move a number)."""
+def expanded(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Mapping[str, str]] = None,
+             pins: Optional[Mapping[int, str]] = None, order: Optional[Mapping[str, int]] = None, *,
+             keep_unconnected: bool = False) -> line_model.Lines:
+    """The lines with the names a run uses: those of the expanded definition, where the start and end cards stand for
+    the subflow card. ``nodes`` / ``edges`` are the stored ones and the choices may name stored cards. The numbers are
+    the ones ``compute`` tells."""
     nodes, edges = list(nodes), list(edges)
     found = {key: frame for key, frame in subflow.frames(nodes).items() if frame.whole}
     if not found:
@@ -25,7 +27,7 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
     pinned = set((pins or {}).values())
     if not keep_unconnected:
         nodes = _without_unlinked(nodes, edges, found, pinned)
-    expanded = subflow.expand({"nodes": nodes, "edges": edges}, keep_unconnected=keep_unconnected)
+    record = subflow.expand({"nodes": nodes, "edges": edges}, keep_unconnected=keep_unconnected)
 
     def start_of(key: str) -> str:
         return found[key].start if key in found else key
@@ -33,10 +35,22 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
     def end_of(key: str) -> str:
         return found[key].end if key in found else key
 
-    lines = line_model.compute(
-        expanded["nodes"], expanded["edges"],
+    return line_model.compute(
+        record["nodes"], record["edges"],
         {end_of(source): start_of(target) for source, target in (mainlines or {}).items()},
         {number: start_of(head) for number, head in (pins or {}).items()}, order)
+
+
+def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Mapping[str, str]] = None,
+            pins: Optional[Mapping[int, str]] = None, order: Optional[Mapping[str, int]] = None, *,
+            keep_unconnected: bool = False) -> line_model.Lines:
+    """As ``line_model.compute``. ``keep_unconnected``: also the cards inside a subflow that no run takes (the join
+    rule judges them too; the numbers a person sees leave them out, as a card no run takes must not move a number)."""
+    nodes, edges = list(nodes), list(edges)
+    lines = expanded(nodes, edges, mainlines, pins, order, keep_unconnected=keep_unconnected)
+    found = {key: frame for key, frame in subflow.frames(nodes).items() if frame.whole}
+    if not found:
+        return lines
     ends = {e["edge_id"]: (e["source"], e["target"]) for e in edges}
     card_of = {end: key for key, frame in found.items() for end in (frame.start, frame.end)}
     members = subflow.membership(nodes)

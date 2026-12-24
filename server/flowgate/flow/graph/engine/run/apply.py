@@ -24,8 +24,12 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from flowgate.flow.graph.model import canvas_mapping as cm
-from flowgate.flow.graph.model.frontier import Decision, NodeRun, PendingPropagation, RunState
-from flowgate.flow.graph.model.graph_model import Graph, GraphEdge
+from flowgate.flow.graph.model import subflow
+from flowgate.flow.graph.model.frontier import (
+    SUBFLOW_ENTERED, Decision, NodeRun, PendingPropagation, RunEvent, RunState, resolve,
+)
+from flowgate.flow.graph.model.graph_model import SUBFLOW_START_NODE_TYPE, Graph, GraphEdge
+from flowgate.flow.graph.model.run_policies import policies_of
 from flowgate.flow.graph.model.supersede import live_end
 from flowgate.flow.graph.projection.graph_projector import to_graph_node
 from flowgate.flow.graph.projection.run_documents import flow_documents
@@ -78,8 +82,9 @@ class RunContext:
 def load_context(run: dict, project_id: Optional[str], actor: Optional[str],
                  jobs: Optional[list] = None, *, definition: Optional[dict] = None) -> RunContext:
     # A pre-confirm check supplies the draft; no revision row is needed for graph/binding construction.
-    record = definition if definition is not None else (
-        definition_store.revision(run["group_id"], int(run["revision_no"])) or {"nodes": [], "edges": []})
+    # The run follows the definition with its subflows expanded: every judgement below reads this one graph.
+    record = subflow.expand(definition) if definition is not None else (
+        definition_store.run_revision(run["group_id"], int(run["revision_no"])) or {"nodes": [], "edges": []})
     binding = assignment_store.root_binding(run["group_id"])
     rows = {n["node_key"]: n for n in record["nodes"]}
     if binding and binding["node_key"] not in rows:
@@ -114,7 +119,16 @@ def read_run_state(ctx: RunContext) -> RunState:
     return RunState(status, nodes, pending, has_active_attempts=bool(graph_execution_hooks.call("working", ctx.run_id)),
                     mode=ctx.run.get("run_mode") or "full",
                     step_targets=frozenset(step) if step is not None else None,
-                    held=held | discarded, approval_wakes=wakes, discarded=discarded)
+                    held=held | discarded, approval_wakes=wakes, discarded=discarded,
+                    command_range=command_range(ctx))
+
+
+def command_range(ctx: RunContext) -> Optional[frozenset]:
+    """The cards the run's command is for: those inside the subflow it was given for, None for the whole Flow."""
+    scope = ctx.run.get("command_subflow")
+    if scope is None:
+        return None
+    return frozenset(key for key, row in ctx.node_rows.items() if row.get("subflow_key") == scope)
 
 
 def canvas_state_of(ctx: RunContext, node_key: str, status: str) -> Optional[str]:
@@ -237,6 +251,7 @@ def apply_decision(ctx: RunContext, d: Decision, note: Optional[dict] = None, se
         # D-03: the status a closed node takes waits on Q-4 / Q-6. No decided policy can ask
         # for it yet; refusing (rollback) is safer than inventing a status.
         raise NotImplementedError("closed node status is undecided (L0009 D-03)")
+    entered = []
     for key in graph_execution_hooks.call("opening", ctx, d.open):
         if not graph_execution_hooks.call("can_open", ctx):
             break
@@ -244,10 +259,22 @@ def apply_decision(ctx: RunContext, d: Decision, note: Optional[dict] = None, se
         dispatch = node_dispatch.dispatch(ctx, key)
         _assert_one(run_store.open_node_run(ctx.run_id, key, dispatch), f"open {key}")
         emit_node_state(ctx, key, "pending", "open", "opened", None, dispatch)
+        if (ctx.node_rows.get(key) or {}).get("node_type") == SUBFLOW_START_NODE_TYPE:
+            entered.append(key)
+    for key in entered:
+        _enter_subflow(ctx, key)
     if continuing:
         graph_execution_hooks.call("continue_approval", ctx)
     elif settle:
         settle_run(ctx)
+
+
+def _enter_subflow(ctx: RunContext, key: str) -> None:
+    """The start card of a subflow does no work: opened, it is done in the same step and what follows it opens as
+    after any done card. Whether the run goes on is judged once, by the step that opened it."""
+    d = resolve(ctx.revision, read_run_state(ctx), RunEvent(SUBFLOW_ENTERED, key),
+                policies_of(run_store.policy_entries(ctx.run_id)))
+    apply_decision(ctx, d, settle=False)
 
 
 def settle_run(ctx: RunContext) -> None:

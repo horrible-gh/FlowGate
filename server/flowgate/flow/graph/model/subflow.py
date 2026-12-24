@@ -136,6 +136,34 @@ def expand(record: Mapping, *, keep_unconnected: bool = False) -> Mapping:
     return {**record, "nodes": out_nodes, "edges": out_edges + passed}
 
 
+def before(node_key: str, types: Mapping[str, Optional[str]], preds: Mapping[str, Iterable[str]]) -> list[str]:
+    """The cards right before ``node_key`` in an expanded definition, seen through start cards: a start card does no
+    work, so the cards before the subflow stand for it. ``types``: node key -> node type; ``preds``: node key -> the
+    cards with an arrow into it."""
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def follow(key: str) -> None:
+        for source in preds.get(key, ()):
+            if source in seen:
+                continue
+            seen.add(source)
+            if types.get(source) == SUBFLOW_START_NODE_TYPE:
+                follow(source)
+            else:
+                out.append(source)
+    follow(node_key)
+    return out
+
+
+def entered(nodes: Iterable[dict], started: Iterable[str]) -> set[str]:
+    """The subflow cards whose start card is in ``started``: a run went into them, so the arrows into the subflow card
+    are as fixed as the arrows into a started card."""
+    started = set(started)
+    return {n["subflow_key"] for n in nodes
+            if n["node_type"] == SUBFLOW_START_NODE_TYPE and n["node_key"] in started and n.get("subflow_key")}
+
+
 def counted_cards(frame: Frame, edges: Iterable[dict], discarded: Iterable[str] = ()) -> list[str]:
     """The cards the subflow card counts: on a way from start to end, without the two and without discarded cards."""
     on_way = connected(frame, edges) - {frame.start, frame.end} - set(discarded)

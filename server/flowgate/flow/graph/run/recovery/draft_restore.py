@@ -40,6 +40,7 @@ def _protected_keys(flow_id: str, run: dict, before: dict) -> set[str]:
     old = {n["node_key"]: n for n in before["nodes"]}
     rows = run_store.node_runs(run["run_id"])
     keys = {r["node_key"] for r in rows if r["status"] in PROTECTED}
+    keys |= subflow.entered(before["nodes"], keys)
     keys |= _unresolved_gates(flow_id, old, rows)
     return {k for k in keys if k in old}
 

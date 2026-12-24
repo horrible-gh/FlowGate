@@ -246,7 +246,8 @@ def decide(group: dict, run_id: str, node_key: str, decision: str, comment: Opti
                                        "settings": {**snapshot, "group_branch": plan["group_branch"],
                                                     "group_head": plan["group_head"],
                                                     "accept_command": {k: ctx.run.get(k) for k in
-                                                        ("run_mode", "step_node_keys", "active_group_id")}},
+                                                        ("run_mode", "step_node_keys", "active_group_id",
+                                                         "command_subflow")}},
                                        "job_id": job["job_id"]})
         _wake(ctx, stored)
         legacy.settle_run(ctx)

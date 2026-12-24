@@ -56,7 +56,8 @@ from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES, ROOT_PALETTE_IDS
-from flowgate.flow.graph.model import card_layout, card_tidy
+from flowgate.flow.graph.model import card_layout, card_tidy, subflow
+from flowgate.flow.graph.model.run_request import parse_subflow
 from flowgate.flow.graph.read import context as graph_context
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store, run_store
 
@@ -72,7 +73,8 @@ from flowgate.interaction.chat.control.place_parse import (  # noqa: F401
 _log = logging.getLogger(__name__)
 PROTECTED = frozenset({"done", "open", "review"})
 GATE_LABELS = {"ko": "확인", "ja": "確認", "en": "Confirm"}
-RUN_FIELDS = ("run_id", "status", "revision_no", "mode", "idle_reason", "open_node_keys", "pending_node_keys")
+RUN_FIELDS = ("run_id", "status", "revision_no", "mode", "subflow", "idle_reason", "open_node_keys",
+              "pending_node_keys")
 NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. Write each card's instruction "
                     "into its instruction line (card document edit, slot=instruction): the user's own words, facts you checked (file:line), what was decided and rejected, the done "
                     "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start: "
@@ -595,12 +597,13 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             "next": NEXT_AFTER_PLACE + (" " + NEXT_DEFAULTS_USED if defaults else "")}
 
 
-def parse_start(body: Any) -> bool:
+def parse_start(body: Any) -> tuple[bool, Optional[str]]:
+    """``(allow_instruction_ai, subflow)``: ``subflow`` (a subflow card's node key) runs only the cards inside it."""
     if body is None:
-        return False
+        return False, None
     if not isinstance(body, dict):
         raise _invalid("body", "not_an_object")
-    unknown = set(body) - {"allow_instruction_ai", "expected_context"}
+    unknown = set(body) - {"allow_instruction_ai", "expected_context", "subflow"}
     if "expected_context" in body and not isinstance(body["expected_context"], dict):
         raise _invalid("expected_context", "not_an_object")
     if unknown:
@@ -608,15 +611,21 @@ def parse_start(body: Any) -> bool:
     allow = body.get("allow_instruction_ai", False)
     if not isinstance(allow, bool):
         raise _invalid("allow_instruction_ai", "not_a_boolean")
-    return allow
+    subflow_key, errors = parse_subflow(body)
+    if errors:
+        raise _invalid(errors[0]["field"], errors[0]["reason"])
+    return allow, subflow_key
 
 
-def missing_instructions(flow_id: str, record: dict) -> list[str]:
+def missing_instructions(flow_id: str, record: dict, subflow_key: Optional[str] = None) -> list[str]:
     """Work cards still to run whose instruction line has no written body (the instruction AI would write one):
-    TS starts from its scenario and has no instruction prerequisite."""
+    TS starts from its scenario and has no instruction prerequisite. A card inside a subflow that no run takes is not
+    asked; ``subflow_key``: only the cards inside that subflow are."""
     rows = _run_rows(flow_id)
     out = []
-    for node in record.get("nodes", []):
+    for node in subflow.expand(record).get("nodes", []):
+        if subflow_key is not None and node.get("subflow_key") != subflow_key:
+            continue
         if (node.get("node_type") != "document" or node.get("doc_type") not in WORK_TYPES
                 or node.get("doc_type") == "TS"):
             continue
@@ -669,22 +678,25 @@ def waiting(view: Optional[dict]) -> list[dict]:
 
 
 def start(group: dict, user_id: str, body: Any = None) -> dict:
-    """Confirm the chat's draft (when there is one) and start / go on with the Flow's run in ``full`` mode."""
+    """Confirm the chat's draft (when there is one) and start / go on with the Flow's run in ``full`` mode, for the
+    whole Flow or for the cards inside one subflow (``subflow``)."""
     flow_id = group["group_id"]
-    allow = parse_start(body)
+    allow, subflow_key = parse_start(body)
     from flowgate.flow.graph.run import editing
     with editing.acting_as(editing.AI):          # the confirmation and the adoption judge the AI's cards
-        return _start(group, user_id, body, flow_id, allow)
+        return _start(group, user_id, body, flow_id, allow, subflow_key)
 
 
-def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool) -> dict:
+def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool, subflow_key: Optional[str]) -> dict:
     draft = definition_store.draft(flow_id)
     latest = definition_store.latest_revision_no(flow_id)
     record = draft if draft is not None else (definition_store.revision(flow_id, latest) if latest else None)
     if record is None:
         raise GraphApiError(404, "revision_not_found", {"flow_id": flow_id, "revision_no": None})
+    if subflow_key is not None and subflow_key not in subflow.frames(record["nodes"]):
+        raise GraphApiError(404, "subflow_not_found", {"flow_id": flow_id, "subflow_key": subflow_key})
     if not allow:
-        missing = missing_instructions(flow_id, record)
+        missing = missing_instructions(flow_id, record, subflow_key)
         if missing:
             raise GraphApiError(409, "chat_run_instruction_missing", {"flow_id": flow_id, "node_keys": missing})
     expected = (body or {}).get("expected_context")
@@ -698,9 +710,9 @@ def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool) -> d
     if expected is not None:
         from flowgate.flow.graph.run.recovery.start import CheckedStart
         result = run_service.start_run(group, user_id, None, "full", None,
-                                       recovery=CheckedStart(group, expected, confirmed))
+                                       recovery=CheckedStart(group, expected, confirmed), subflow=subflow_key)
     else:
-        result = run_service.start_run(group, user_id, None, "full", None)
+        result = run_service.start_run(group, user_id, None, "full", None, subflow=subflow_key)
     view = _run_view(result.get("run"))
     waits = waiting(view)
     return {"flow_id": flow_id, "confirmed_revision_no": confirmed, "run": view, "waiting": waits,
