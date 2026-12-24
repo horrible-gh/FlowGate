@@ -33,6 +33,24 @@ def test_branches_list_the_base_branch(client, connected):
     assert main["kind"] == "base" and main["has_remote_counterpart"] is True
 
 
+def test_branches_named_like_a_credential_are_listed_with_the_ones_after_them(client, connected):
+    checkout = delivery_gate.base_checkout(connected)
+    tip = git.run(["rev-parse", "main"], checkout)
+    local = ["fix/basic", "fix/bearer", "fix/refresh-token", "fix/zebra"]
+    remote_only = ["release/basic", "release/bearer", "release/token", "release/zebra"]
+    for name in local:
+        git.run(["branch", name, "main"], checkout)
+    for name in ["fix/refresh-token", "fix/zebra", *remote_only]:
+        git.run(["update-ref", f"refs/remotes/origin/{name}", "main"], checkout)
+
+    rows = branch_names(client, connected)
+
+    assert set(rows) == {"main", *local, *remote_only}
+    assert {(rows[name]["kind"], rows[name]["oid"]) for name in local} == {("local", tip)}
+    assert {rows[name]["kind"] for name in remote_only} == {"remote_only"}
+    assert [name for name in local if rows[name]["has_remote_counterpart"]] == ["fix/refresh-token", "fix/zebra"]
+
+
 def test_created_branch_is_local_only_and_deletable(client, connected):
     created = client.post(f"/api/v1/projects/{connected['project_id']}/git/branches", json={"name": "topic/one", "source_branch": "main"})
 

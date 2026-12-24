@@ -230,30 +230,25 @@ def list_branches(project_id: str) -> dict:
     """Return local branches plus read-only remote-only tracking refs."""
     from flowgate.delivery.gate.merge import review as _gs
     cfg, base_root, base_branch = _branch_context(project_id)
-    local_proc = _gs._run_git(
-        ["for-each-ref", "--format=%(refname:short)%09%(objectname)", "refs/heads"],
+    # NUL after every field: ``_run_git`` masks "token <word>" across blanks and line ends, so a
+    # branch name ending in "token", "basic" or "bearer" would swallow whatever follows it.
+    proc = _gs._run_git(
+        ["for-each-ref", "--format=%(objectname)%00%(refname)%00", "refs/heads", "refs/remotes/origin"],
         cwd=base_root,
     )
-    remote_proc = _gs._run_git(
-        ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],
-        cwd=base_root,
-    )
-    if local_proc.returncode != 0 or remote_proc.returncode != 0:
-        diagnostic = _one_line(local_proc.stderr or remote_proc.stderr)
+    if proc.returncode != 0:
         raise GitServiceError(
-            500, "branch_catalog_failed", "Git could not list branches", diagnostic=diagnostic
+            500, "branch_catalog_failed", "Git could not list branches", diagnostic=_one_line(proc.stderr)
         )
 
     locals_by_name: dict[str, str] = {}
-    for line in (local_proc.stdout or "").splitlines():
-        name, separator, oid = line.partition("\t")
-        if name and separator:
-            locals_by_name[name] = oid
-    remote_names = {
-        ref[len("origin/"):]
-        for ref in (remote_proc.stdout or "").splitlines()
-        if ref.startswith("origin/") and ref != "origin/HEAD"
-    }
+    remote_names: set[str] = set()
+    for line in (proc.stdout or "").split("\n"):
+        oid, _, ref = line.rstrip("\0").partition("\0")
+        if ref.startswith("refs/heads/"):
+            locals_by_name[ref[len("refs/heads/"):]] = oid
+        elif ref.startswith("refs/remotes/origin/") and ref != "refs/remotes/origin/HEAD":
+            remote_names.add(ref[len("refs/remotes/origin/"):])
 
     # One registry probe per catalog load. Reuse it for every local branch instead
     # of spawning `git worktree list` once per row.
