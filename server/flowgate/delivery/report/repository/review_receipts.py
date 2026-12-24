@@ -49,12 +49,14 @@ def claim(*, receipt_id: str, token_id: str, project_id: str, group_id: Optional
     named = sa.null() if receipt_id is None else _r.receipt_id == receipt_id
     # A receipt without a group is claimed only by a review without a group.
     same_group = _r.group_id.is_(None) if group_id is None else _r.group_id == group_id
+    # Without a time no receipt is known to be alive (``>= None`` is refused by SQLAlchemy).
+    alive = sa.null() if claimed_at is None else _r.expires_at >= claimed_at
     affected = get_store()._execute_affected(
         sa.update(tables.review_dry_run_receipts)
         .where(named, _r.token_id == token_id, _r.project_id == project_id, same_group,
                _r.doc_id == doc_id, _r.revision_no == revision_no, _r.action_scope == 'review',
                _r.payload_identity == payload_identity, _r.used_at.is_(None), _r.superseded_at.is_(None),
-               _r.expires_at >= claimed_at)
+               alive)
         .values(used_at=claimed_at, updated_at=claimed_at)
     )
     return affected == 1

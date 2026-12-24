@@ -194,8 +194,9 @@ def fence_job(svc, row: dict) -> bool:
 
 def _fence_run(svc, run_id: str) -> bool:
     """Revoke every token the run's Jobs carried on restart."""
+    of_run = sa.null() if run_id is None else _j.ai_run_id == run_id    # ``== None`` would be IS NULL
     rows = _store()._fetch_all(
-        sa.select(_j.ai_token_id).where(_j.ai_run_id == run_id, _j.ai_token_id.is_not(None)).distinct())
+        sa.select(_j.ai_token_id).where(of_run, _j.ai_token_id.is_not(None)).distinct())
     ok = all([revoke_token(r["ai_token_id"]) for r in rows])
     if ok:
         svc.mark_fenced(ai_run_id=run_id)

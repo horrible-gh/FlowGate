@@ -486,9 +486,10 @@ def resume_remote_held_recovery(run_id: str) -> list[dict]:
     store = db_connection.get_store()
     rows = []
     if store.table_exists("graph_attempt_runs"):
+        of_run = sa.null() if run_id is None else _e.ai_run_id == run_id    # ``== None`` would be IS NULL
         rows = store._fetch_all(
             sa.select(tables.graph_attempt_runs, _g.group_id).join(tables.graph_runs, _g.run_id == _e.run_id)
-            .where(_e.status.in_(['requested', 'running']), _e.ai_run_id == run_id))
+            .where(_e.status.in_(['requested', 'running']), of_run))
         for row in rows:
             _recover_graph_lease_row(store, row)
     held = _restart_held_run_ids()
