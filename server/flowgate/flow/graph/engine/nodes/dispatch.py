@@ -76,7 +76,10 @@ import re
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.graph_model import run_doc_type
 from flowgate.flow.graph.store import run_store
@@ -86,6 +89,8 @@ from flowgate.flow.graph.ports import card_settings_ports, card_completion_ports
 from flowgate.flow.graph.ports import graph_execution_hooks
 
 _log = logging.getLogger(__name__)
+
+_exec = tables.graph_attempt_runs.c
 
 INSTRUCTION_STAGE, RESULT_STAGE = "instruction", "result"
 # T-A1: the result writer's ends ``retry_result_stage`` writes again after its questions are answered.
@@ -201,8 +206,9 @@ def _start_failed_open_card(ctx, row: dict, node: dict) -> bool:
         return False
     if graph_execution_hooks.call("write_failure", row) == QUESTION_PENDING:
         return False
-    return run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                          "AND status IN ('requested', 'running') LIMIT 1", [attempt]) is None
+    return run_store._one(
+        sa.select(_exec.attempt_id)
+        .where(_exec.attempt_id == attempt, _exec.status.in_(["requested", "running"])).limit(1)) is None
 
 
 def dispatch_document(ctx, row: dict) -> dict:
@@ -317,13 +323,20 @@ def start_ai(job: dict) -> None:
             record_ai_failure({**job, **failure})
 
 
+def _detail_of(exc: BaseException) -> Any:
+    try:
+        return exc.detail
+    except AttributeError:
+        return None
+
+
 def _attempt_already_running(job: dict, exc: BaseException) -> bool:
     """A start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
     (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
     end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
     card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
     no live execution of the attempt -- is recorded as before. A read that fails records it too."""
-    detail = getattr(exc, "detail", None)
+    detail = _detail_of(exc)
     if not isinstance(detail, dict) or detail.get("code") != "run_in_progress":
         return False
     try:
@@ -331,8 +344,11 @@ def _attempt_already_running(job: dict, exc: BaseException) -> bool:
         if not attempt:
             return False
         return run_store._one(
-            "SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? AND (status = 'running' "
-            "OR (status = 'requested' AND ai_run_id IS NOT NULL)) LIMIT 1", [attempt]) is not None
+            sa.select(_exec.attempt_id)
+            .where(_exec.attempt_id == attempt,
+                   sa.or_(_exec.status == "running",
+                          sa.and_(_exec.status == "requested", _exec.ai_run_id.is_not(None))))
+            .limit(1)) is not None
     except Exception:  # noqa: BLE001 — not judged: the refusal is recorded as before
         _log.warning("attempt execution not read run=%s node=%s", job.get("run_id"), job.get("node_key"), exc_info=True)
         return False
@@ -341,8 +357,14 @@ def _attempt_already_running(job: dict, exc: BaseException) -> bool:
 def _start_failure(exc: BaseException) -> str:
     """(L-2): an admission refusal keeps its own code (``start_refused:<code>``); any other
     failure of the start is ``start_failed``."""
-    detail = getattr(exc, "detail", None)
-    code = detail.get("code") if isinstance(detail, dict) else getattr(exc, "code", None)
+    detail = _detail_of(exc)
+    if isinstance(detail, dict):
+        code = detail.get("code")
+    else:
+        try:
+            code = exc.code
+        except AttributeError:
+            code = None
     return "start_refused:" + str(code) if isinstance(code, str) and code else "start_failed"
 
 
@@ -359,7 +381,7 @@ _UNSAFE_MESSAGE = re.compile(r"[A-Za-z]:[\/]|\\|(?:^|[\s'\"(=])/\S|traceback|tok
 def _start_failure_info(exc: BaseException) -> Optional[dict]:
     """The safe detail of an admission refusal (``code``, and when given ``message`` / ``phase`` / ``retryable`` /
     ``run_id`` / ``reason`` / ``requested_provider_id``); None for any other failure of the start (nothing is guessed)."""
-    detail = getattr(exc, "detail", None)
+    detail = _detail_of(exc)
     if not isinstance(detail, dict):
         return None
     code = detail.get("code")

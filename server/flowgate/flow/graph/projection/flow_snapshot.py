@@ -4,9 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.flow.workflow.repository import workflow_sequences as db_sequences
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.canvas_mapping import is_alive
 
@@ -58,9 +61,10 @@ def lookup_documents(doc_ids: Iterable[str]) -> dict[str, dict]:
 
 def registered_doc_types(project_id: Optional[str]) -> set[str]:
     """Document type codes registered for the project (system rows + the project's own rows)."""
+    types = tables.document_types.c
     rows = get_store()._fetch_all(
-        "SELECT DISTINCT type_code FROM document_types WHERE project_id IS NULL OR project_id = ?",
-        [project_id or ""],
+        sa.select(types.type_code).distinct()
+        .where(sa.or_(types.project_id.is_(None), types.project_id == (project_id or "")))
     )
     return {str(r["type_code"]).upper() for r in rows or [] if r.get("type_code")}
 
