@@ -6,9 +6,9 @@ POST   /api/v1/system/tools/installs        start an install
 GET    /api/v1/system/tools/installs/{id}   state of an install
 DELETE /api/v1/system/tools/installs/{id}   cancel an install
 DELETE /api/v1/system/tools/{tool}          remove a tool FlowGate installed
-POST   /api/v1/system/tools/logins          sign Claude or Codex in
+POST   /api/v1/system/tools/logins          sign Claude, Codex or Gemini in
 GET    /api/v1/system/tools/logins/{id}     state of a login
-POST   /api/v1/system/tools/logins/{id}/code   the code Claude asks for
+POST   /api/v1/system/tools/logins/{id}/code   the code Claude or Gemini asks for
 DELETE /api/v1/system/tools/logins/{id}     cancel a login
 
 Answers have the shape of the install app: the installer's own fields plus ``ok: true``, or

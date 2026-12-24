@@ -86,6 +86,14 @@ def test_command_that_exits_non_zero_is_a_failure_with_its_stderr_tail(client, t
     assert body["exit_code"] == 3 and "boom-detail" in body["stderr_tail"] and "code 3" in body["message"]
 
 
+def test_gemini_that_is_not_signed_in_needs_a_login(client, tmp_path, store):
+    command = script(tmp_path, "import sys\nsys.exit(\"Error: not signed in; run 'antigravity login' to sign in\")\n")
+
+    body = probe(client, kind="gemini", cli_command=command)
+
+    assert (body["status"], body["reason"], body["exit_code"]) == ("login_required", "login_required", 1)
+
+
 def test_command_that_does_not_exist_is_a_failure_not_an_error(client, store):
     body = probe(client, kind="custom", cli_command=MISSING_PROGRAM + " --flag")
 
