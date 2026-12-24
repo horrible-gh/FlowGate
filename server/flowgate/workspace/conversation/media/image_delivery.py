@@ -4,8 +4,14 @@ import os
 import shutil
 import shlex
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.conversation.media import image as images
+
+_i = tables.message_images.c
+_l = tables.message_image_links.c
 
 
 class ConversationMention(str):
@@ -17,12 +23,14 @@ class ConversationMention(str):
 
 
 def image_count(conversation_id, after_seq, through_seq=None):
+    # ``> None`` is an error in SQLAlchemy; in SQL it matches no row.
+    window = [sa.null() if after_seq is None else _l.seq > after_seq]
+    if through_seq is not None:
+        window.append(_l.seq <= through_seq)
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS n FROM message_image_links l "
-        "JOIN message_images i ON i.image_id = l.image_id "
-        "WHERE l.conversation_id = ? AND l.seq > ?"
-        + (" AND l.seq <= ?" if through_seq is not None else ""),
-        [conversation_id, after_seq, *([through_seq] if through_seq is not None else [])])
+        sa.select(sa.func.count().label("n")).select_from(tables.message_image_links)
+        .join(tables.message_images, _i.image_id == _l.image_id)
+        .where(_l.conversation_id == conversation_id, *window))
     return int(row["n"]) if row else 0
 
 
@@ -49,7 +57,8 @@ def _copy(row, scratch):
     # Retry files are replaced by unlinking the directory entry, never by truncation.
     if target.exists():
         target.unlink()
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    no_follow = os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow, 0o600)
     try:
         with os.fdopen(fd, "wb") as dest, open(row["abs_path"], "rb") as source:
             shutil.copyfileobj(source, dest)
