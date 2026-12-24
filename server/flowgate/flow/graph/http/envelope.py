@@ -172,6 +172,16 @@ _MESSAGES = {
         "en": "Not saved: the cards inside a subflow are missing. Refresh the page and save again.",
         "ja": "サブフロー内のカードが抜けているため保存しませんでした。画面を更新してからもう一度保存してください。",
     },
+    "subflow_card_started": {
+        "ko": "이미 진행된 카드가 있어 서브플로우를 바꿀 수 없습니다.",
+        "en": "The subflow cannot be changed because a card has already started.",
+        "ja": "すでに進行したカードがあるため、サブフローを変更できません。",
+    },
+    "subflow_card_fixed": {
+        "ko": "요구·버그 카드와 서브플로우의 시작·종료 카드는 옮길 수 없습니다.",
+        "en": "A requirement or bug card and the start and end cards of a subflow cannot be moved.",
+        "ja": "要求・バグカードとサブフローの開始・終了カードは移動できません。",
+    },
     # Lines and placement rules.
     "graph_anchor_closed": {
         "ko": "이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: {cards}",

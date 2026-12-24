@@ -118,6 +118,27 @@ def _unresolved_gates(flow_id: str, old: dict, rows: list) -> set:
     return out
 
 
+def cards_in(flow_id: str, statuses, run=None) -> set:
+    """The cards of the Flow's current run in one of ``statuses``, without the discarded ones."""
+    from flowgate.flow.graph.run import discard
+    run = run if run is not None else run_store.current_run(flow_id)
+    if not run:
+        return set()
+    return {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in statuses} \
+        - discard.discarded(flow_id)
+
+
+def protected_cards(flow_id: str) -> set:
+    """The cards whose definition and input arrows a save has to keep (``protect_definition``): the started ones and
+    the unresolved confirm cards."""
+    run = run_store.current_run(flow_id)
+    before = definition_store.revision(flow_id, int(run["revision_no"])) if run else None
+    if before is None:
+        return set()
+    return cards_in(flow_id, PROTECTED, run) | _unresolved_gates(
+        flow_id, {n["node_key"]: n for n in before["nodes"]}, run_store.node_runs(run["run_id"]))
+
+
 def chat_run_locked(group_id) -> bool:
     """The Flow's run is running, paused or stopping: a chat call asking for more than reading is taken as a read
     call (``token_service.card_holds_flow``)."""

@@ -22,7 +22,7 @@ The same computation serves a Flow with or without a git repository (requirement
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import bypass, line_model, subflow_lines
@@ -64,6 +64,16 @@ def _stand_ins(nodes: list, edges: list, before: Iterable[Optional[dict]], among
     return out
 
 
+def _replaced(before: Iterable[Optional[dict]], replaces: Optional[Mapping[str, str]]) -> dict:
+    """``{edge_id: bypass.Path}`` of the new arrows a move of cards between canvases draws in place of a stored one of
+    the same card (``replaces``: new arrow -> stored arrow)."""
+    if not replaces:
+        return {}
+    stored = {e["edge_id"]: e for r in before if r for e in r.get("edges") or []}
+    return {new: bypass.Path(old, stored[old]["target"], stored[old].get("condition"))
+            for new, old in replaces.items() if old in stored}
+
+
 def _choices_after(mainlines: dict, stand_ins: dict, edges: list) -> dict:
     """``mainlines`` once the stand-in arrows are in: a card whose line went on to a deleted card (its choice, or its
     only next card) goes on to the card the deleted one had chosen, else to the first of its stand-in arrows."""
@@ -86,13 +96,14 @@ def _choices_after(mainlines: dict, stand_ins: dict, edges: list) -> dict:
 
 
 def record_arrows(flow_id: str, nodes: list, edges: list, before: Iterable[Optional[dict]], discarded=frozenset(),
-                  user_id: Optional[str] = None) -> None:
+                  user_id: Optional[str] = None, replaces: Optional[Mapping[str, str]] = None) -> None:
     """Inside the draft save's Flow guard, after the draft is written: record the connection order of the arrows new
     to the Flow (``line_store.record_edges``), so "the arrow connected first" never follows a request's list order.
-    An arrow that stands in for a deleted discarded card keeps the place of the arrow it replaces."""
+    An arrow that stands in for a deleted discarded card keeps the place of the arrow it replaces, and so does one that
+    a move of cards between canvases draws in place of another (``replaces``)."""
     before = list(before)
     known, new = new_arrows(edges, before)
-    stand_ins = _stand_ins(nodes, edges, before, discarded)
+    stand_ins = {**_stand_ins(nodes, edges, before, discarded), **_replaced(before, replaces)}
     line_store.record_edges(flow_id, known, new, {e: path.first_edge_id for e, path in stand_ins.items()})
     if stand_ins and line_store.available():
         mainlines = line_store.mainlines(flow_id)
@@ -124,10 +135,11 @@ def require_live_ends(flow_id: str, nodes: list, edges: list, before: Iterable[O
 
 
 def require_join_rule(flow_id: str, nodes: list, edges: list, before: Iterable[Optional[dict]] = (),
-                      discarded=frozenset()) -> None:
+                      discarded=frozenset(), replaces: Optional[Mapping[str, str]] = None) -> None:
     """Inside the draft save's Flow guard, before any write. ``before``: the definitions the save replaces (the stored
     draft and the latest revision): an arrow in either is not new. ``discarded``: the Flow's discarded cards; a card fed
-    from two lines only by arrows that stand in for deleted ones is not refused."""
+    from two lines only by arrows that stand in for deleted ones is not refused. ``replaces``: as ``record_arrows``; it
+    tells the lines after the save and spares nothing."""
     records = [r for r in before if r]
     old_pairs = {(e["source"], e["target"]) for r in records for e in r.get("edges") or []}
     mainlines, pins = line_store.mainlines(flow_id), line_store.pins(flow_id)
@@ -137,9 +149,10 @@ def require_join_rule(flow_id: str, nodes: list, edges: list, before: Iterable[O
     moved_ids = set(moved)
     order = {k: v for k, v in stored_order.items() if k not in moved_ids}
     stand_ins = _stand_ins(nodes, edges, records, discarded)
-    order.update({e: stored_order[path.first_edge_id] for e, path in stand_ins.items()
+    placed = {**stand_ins, **_replaced(records, replaces)}
+    order.update({e: stored_order[path.first_edge_id] for e, path in placed.items()
                   if path.first_edge_id in stored_order})
-    after = subflow_lines.compute(nodes, edges, _choices_after(mainlines, stand_ins, edges), pins, order,
+    after = subflow_lines.compute(nodes, edges, _choices_after(mainlines, placed, edges), pins, order,
                                   keep_unconnected=True)
     if not after.violations:
         return
