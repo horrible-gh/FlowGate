@@ -290,9 +290,10 @@ def get_latest_consumed_by_scope_doc_ref(action_scope: str, doc_ref: str) -> Opt
     what authorizes the auto-assembled TSR's auto-approve. Persisted on the token row, so
     the signal survives a server restart between run start and TSR assembly.
     """
+    of_document = sa.null() if doc_ref is None else _t.doc_ref == doc_ref    # ``== None`` would be IS NULL
     return _decode_row(get_store()._fetch_one(
         sa.select(tables.tokens)
-        .where(_t.doc_ref == doc_ref, _t.action_scope == action_scope, _t.consumed_at.is_not(None))
+        .where(of_document, _t.action_scope == action_scope, _t.consumed_at.is_not(None))
         .order_by(_t.consumed_at.desc(), _t.token_id.desc()).limit(1)))
 
 
@@ -301,8 +302,9 @@ def get_unconsumed_by_doc_ref(doc_ref: str) -> Optional[dict]:
     # Bind the current time as a JST ISO string (same format as the stored
     # expires_at) instead of the SQLite-only strftime('now'); portable + also
     # fixes the prior format mismatch (stored +09:00 vs. the old UTC 'Z').
+    of_document = sa.null() if doc_ref is None else _t.doc_ref == doc_ref    # ``== None`` would be IS NULL
     return get_store()._fetch_one(
         sa.select(_t.token_id)
-        .where(_t.doc_ref == doc_ref, _t.action_scope == 'new', _t.consumed_at.is_(None),
+        .where(of_document, _t.action_scope == 'new', _t.consumed_at.is_(None),
                _t.revoked_at.is_(None), _t.expires_at > now_iso())
         .limit(1))

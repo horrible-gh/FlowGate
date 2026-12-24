@@ -188,18 +188,23 @@ def by_exec(graph_exec_id: str) -> list[dict]:
         .order_by(_i.create_seq, _i.inv_id)) or [])
 
 
+def _equals(column, value):
+    """For the nullable target columns, which ``== None`` would match: a missing value matches no row."""
+    return sa.null() if value is None else column == value
+
+
 def for_node(group_id: str, node_key: str, limit: int) -> list[dict]:
     """A card's records, newest first, for the invocation list."""
     return list(get_store()._fetch_all(
         sa.select(tables.ai_role_invocations)
-        .where(_i.target_group_id == group_id, _i.target_node_key == node_key)
+        .where(_equals(_i.target_group_id, group_id), _equals(_i.target_node_key, node_key))
         .order_by(_i.create_seq.desc(), _i.inv_id.desc()).limit(int(limit))) or [])
 
 
 def page_for_node(group_id: str, node_key: str, limit: int, before_seq=None, before_inv_id=None) -> list[dict]:
     """Keyset page, including records of removed nodes."""
     records = sa.select(tables.ai_role_invocations).where(
-        _i.target_group_id == group_id, _i.target_node_key == node_key)
+        _equals(_i.target_group_id, group_id), _equals(_i.target_node_key, node_key))
     if before_seq is not None and before_inv_id is None:
         records = records.where(_i.create_seq < before_seq)
     elif before_seq is not None:
@@ -214,7 +219,7 @@ def for_graph_run(graph_run_id: str) -> list[dict]:
     command a record is of is told by the run event its request was made at (``command_result``), never by a time
     window here. A read only."""
     return [dict(r) for r in get_store()._fetch_all(
-        sa.select(tables.ai_role_invocations).where(_i.target_graph_run_id == graph_run_id)
+        sa.select(tables.ai_role_invocations).where(_equals(_i.target_graph_run_id, graph_run_id))
         .order_by(_i.create_seq, _i.inv_id)) or []]
 
 

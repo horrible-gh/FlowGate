@@ -3,12 +3,15 @@ import uuid
 
 import pytest
 
+from flowgate.account.identity.repository import tokens as stored_tokens
 from flowgate.ai.agents import jobs as agent_jobs
 from flowgate.ai.agents.jobs import AgentJobService, retrieval_owner_for
 from flowgate.ai.agents.registry import AgentError, AgentService
-from flowgate.ai.invoke.engine import runtime as rt
+from flowgate.ai.invoke.engine import admission_recovery, runtime as rt
 from flowgate.ai.invoke.engine.providers import api as provider_api, remote_api, remote_supervisor
+from testkit import seed
 from testkit.fakes.ai_providers import ok_chat
+from testkit.seed import ai_roles
 from testkit.seed.ai_providers import add_agent
 
 TOKEN = "fgt_secret_token_0129_value"
@@ -254,6 +257,23 @@ def test_probe_call_survives_a_supervisor_tick_while_the_agent_works(pull):
     assert meta["retrieval_state"] == "collected" and meta["scrubbed_at"]
     # Released with the result: the owner is no longer held, so a later orphan is still swept.
     assert agent_jobs.retrieval_held_in_process(retrieval_owner_for(meta["ai_run_id"])) is False
+
+
+def test_fencing_without_a_run_revokes_no_token_of_a_job_that_has_none(agent, store, document, admin_user):
+    token_id = seed.tokens.issue_worker_token(document, admin_user)["token_id"]
+    job = AgentJobService().enqueue_remote_cli(command_line="c", stdin_text="s", cwd="flowgate-runs/x",
+                                               timeout_seconds=3, target_agent_id=agent["agent_id"])
+    store._execute("UPDATE agent_jobs SET ai_token_id = ? WHERE job_id = ?", [token_id, job["job_id"]])
+
+    assert remote_supervisor._fence_run(AgentJobService(), None) is True
+
+    assert stored_tokens.get_by_id(token_id)["revoked_at"] is None
+
+
+def test_restart_recovery_without_a_run_takes_no_execution_that_has_none(flow):
+    ai_roles.unnamed_execution(ai_roles.stage_attempt(flow))
+
+    assert admission_recovery.resume_remote_held_recovery(None) == []
 
 
 def test_retrieval_hold_is_per_process_and_counted():

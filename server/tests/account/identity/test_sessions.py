@@ -1,7 +1,9 @@
 """Sessions of the signed-in user: listing, ending them, idle expiry, the connection check and the caller's own profile."""
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
-from flowgate.account.identity.auth import jwt_service
+from flowgate.account.identity.auth import jwt_service, session_store, token_store
 from testkit import seed
 
 NEW_PASSWORD = "Brand-New-Passw0rd!"
@@ -130,6 +132,21 @@ def test_revoke_others_needs_a_token_with_a_session(no_session_client):
 
     assert response.status_code == 409
     assert response.json() == {"detail": "current_session_unknown"}
+
+
+def test_revoking_the_others_of_an_unknown_session_ends_only_refresh_tokens_without_a_session(api_client, user):
+    first, second = api_client(), api_client()
+    signed_in = [(client, client.login(user)["refresh_token"]) for client in (first, second)]
+    token_store.store_refresh_token("no-session", user["user_id"], datetime.now(timezone.utc) + timedelta(days=1))
+
+    count = session_store.revoke_other_sessions(user["user_id"], None, "revoke_others")
+
+    assert count == 0
+    assert len(session_ids(first)) == 2
+    assert token_store.get_refresh_token("no-session")["revoked_at"] is not None
+    for client, refresh_token in signed_in:
+        assert client.get("/auth/me").status_code == 200
+        assert client.post("/auth/refresh", json={"refresh_token": refresh_token}).status_code == 200
 
 
 def test_revoke_others_without_a_token_is_refused(anon_client):
