@@ -44,7 +44,6 @@ export interface StationCommit {
   sha: string
   parents: string[]
   subject: string
-  author: string
   committedAt: string | null
   kind: StationCommitKind
   /** The merge on the base's first-parent line that brought this commit in; null on that line or while unmerged. */
@@ -70,7 +69,6 @@ function toCommit(raw: Record<string, unknown>): StationCommit[] {
     sha,
     parents: strings(raw.parents),
     subject: str(raw.subject) ?? '',
-    author: str(raw.author) ?? '',
     committedAt: str(raw.committed_at),
     kind: oneOf(COMMIT_KINDS, raw.kind) ?? 'commit',
     landedBy: str(raw.landed_by),

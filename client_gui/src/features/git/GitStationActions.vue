@@ -2,11 +2,11 @@
   <form
     ref="box"
     class="popup"
-    :class="{ 'is-menu': view.kind === 'menu' }"
+    :class="{ 'is-menu': view.kind === 'menu', 'is-sheet': sheet }"
     :role="view.kind === 'menu' ? 'menu' : 'dialog'"
     :aria-label="title"
     tabindex="-1"
-    :style="{ left: `${spot.left}px`, top: `${spot.top}px` }"
+    :style="sheet ? undefined : { left: `${spot.left}px`, top: `${spot.top}px` }"
     :data-popup="view.kind"
     data-test="station-popup"
     @submit.prevent="submit"
@@ -79,6 +79,8 @@ import type { StationBranch, StationHistory, StationMerge } from './stationWire'
 const props = defineProps<{
   view: StationPopup
   place: PopupPlace
+  /** It comes up from the bottom of the station, as wide as that, and stays there: a phone. */
+  sheet: boolean
   /** The menu's rows. */
   actions: readonly PickAction[]
   branches: readonly StationBranch[]
@@ -216,7 +218,7 @@ function within(left: number, top: number, edge: number): { left: number; top: n
 }
 function fit(): void {
   const area = box.value?.parentElement
-  if (!box.value || !area) return
+  if (!box.value || !area || props.sheet) return
   if (moved) {
     spot.value = within(spot.value.left, spot.value.top, 0)
     return
@@ -230,7 +232,7 @@ function fit(): void {
 let stopDrag: (() => void) | null = null
 function drag(event: PointerEvent): void {
   const area = box.value?.parentElement
-  if (event.button || !area || (event.target as Element).closest('button')) return
+  if (props.sheet || event.button || !area || (event.target as Element).closest('button')) return
   const from = { ...spot.value }
   stopDrag?.()
   stopDrag = followPointer(event, zoomOf(area), (x, y) => {
@@ -310,4 +312,11 @@ html[data-device]:not([data-device='desktop']) .popup .popup-icon,
 html[data-device]:not([data-device='desktop']) .popup footer button { position: relative; min-width: 32px; min-height: 32px; }
 html[data-device]:not([data-device='desktop']) .popup .popup-icon::after,
 html[data-device]:not([data-device='desktop']) .popup footer button::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+/* A phone's: along the bottom edge. The fields and buttons have one height, over the touch size above. */
+.popup.is-sheet { right: 0; bottom: 0; left: 0; width: auto; border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+.popup.is-sheet header { cursor: default; touch-action: auto; }
+.popup.is-sheet footer button { height: 42px; }
+.popup.is-sheet.is-menu button { min-height: 46px; }
+html[data-device] .popup.is-sheet input[type='text'],
+html[data-device] .popup.is-sheet select { height: 42px; min-height: 0; font-size: 16px; }
 </style>

@@ -157,7 +157,7 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
     })).toEqual([])
   })
 
-  it('gives the station graph view switch its own line where the bar is narrow, and opens the side columns below it', () => {
+  it('keeps the buttons of the station graph bar in view where it is narrow, and opens the side columns below it', () => {
     const graph = git('GitStationGraph.vue')
     const station = git('GitStationWindow.vue')
     const SIDES = '.station-columns .station-left,.station-columns .station-right'
@@ -169,23 +169,32 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
     expect(ruleViolations('GitStationGraph.vue low bar', blockFrom(graph, '@container (max-width: 800px)') ?? '', ruleFromSelector, [
       { selector: '.graph-bar', has: ['min-height: 42px', 'padding: 4px 10px'], lacks: [/[^-]height:/] },
     ])).toEqual([])
-    // Alone it keeps one line, where only the switch gets narrower; on a phone the switch has the second one.
+    // Alone it keeps one line, where only the switch gets narrower. A phone has no graph.
     expect(ruleViolations('GitStationGraph.vue one line', blockFrom(graph, 'so it keeps one line here: the view switch gives way first.') ?? '', ruleFromSelector, [
       { selector: '.graph-bar', has: ['flex-wrap: nowrap'] },
       { selector: '.graph-modes', has: ['flex: 0 1 auto', 'min-width: 0'] },
     ])).toEqual([])
-    expect(ruleViolations('GitStationGraph.vue narrow bar', blockFrom(graph, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
-      { selector: '.graph-bar', has: ['flex-wrap: wrap', 'padding: 8px 10px'] },
-      { selector: '.graph-modes', has: ['order: 5', 'flex: 1 0 100%'] },
-    ])).toEqual([])
     expect(ruleViolations('GitStationWindow.vue', blockFrom(station, '@container (max-width: 760px)') ?? '', ruleFromSelector, [{ selector: SIDES, has: ['top:50px'] }])).toEqual([])
-    expect(ruleViolations('GitStationWindow.vue narrow sides', blockFrom(station, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
-      { selector: SIDES, has: ['top:86px'] },
-    ])).toEqual([])
     // What keeps a merge back is a warning; only a wrong name is an error.
     expect(ruleViolations('GitStationActions.vue', git('GitStationActions.vue'), ruleFromSelector, [
       { selector: '\n.popup-stop', has: ['var(--fg2-status-warning-fg)'] },
       { selector: '.popup-stop.is-error', has: ['var(--fg2-status-danger-fg)'] },
+    ])).toEqual([])
+  })
+
+  it('gives the station on a phone the sizes of its design over the touch sizes', () => {
+    expect(ruleViolations('GitStationPhone.vue', git('GitStationPhone.vue'), ruleFromSelector, [
+      { selector: '.phone-bar', has: ['position: sticky'] },
+      { selector: '.phone-act', has: ['height: 40px'] },
+      { selector: '.phone-commits button', has: ['min-height: 44px'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationBranches.vue', git('GitStationBranches.vue'), ruleFromSelector, [
+      { selector: 'html[data-device] .branches.is-phone input', has: ['height: 40px', 'min-height: 0', 'font-size: 16px'] },
+      { selector: '.branches.is-phone .branch-row button', has: ['height: 44px'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationActions.vue', git('GitStationActions.vue'), ruleFromSelector, [
+      { selector: '.popup.is-sheet', has: ['right: 0', 'bottom: 0', 'left: 0', 'width: auto'] },
+      { selector: 'html[data-device] .popup.is-sheet select', has: ['height: 42px', 'min-height: 0', 'font-size: 16px'] },
     ])).toEqual([])
   })
 

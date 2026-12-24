@@ -3,7 +3,7 @@ import GitStationGraph from '@/features/git/GitStationGraph.vue'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
 import type { PickAction, StationOp } from '@/features/git/stationBranches'
 import type { StationPick } from '@/features/git/stationGraph'
-import { toStationHistory } from '@/features/git/stationWire'
+import { toStationHistory, toStationMerge } from '@/features/git/stationWire'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { elementSize } from '@testkit/browser/elementSize'
 import { viewportSize } from '@testkit/browser/viewportSize'
@@ -39,11 +39,13 @@ const LINE_BASE = { base: { branch: 'main', tip: 'c300', remote_tip: 'b1', ahead
 const moved = (): Reply => apiFake.ok({ ok: false, error: { code: 'history_moved' } }, 409)
 const ref = (name: string, kind = 'local', group: string | null = null, tip = 'c1'): Raw => ({ name, kind, tip, group_id: group })
 const flow = (no: number, state: string): Raw => ({ group_id: `g${no}`, flow_no: no, title: `Flow ${no}`, branch: `fg/flow/v1/${no}`, state, archived: false })
-/** One commit with nine labels: a Flow in conflict and an ordinary branch in an open merge among them. */
-const CROWDED = page([commit('c1', ['c0']), commit('c0', [])], {
+const TWO = [commit('c1', ['c0']), commit('c0', [])]
+const TWO_BASE = { base: { branch: 'main', tip: 'c1', remote_tip: 'b1', ahead: 13, behind: 2 } }
+/** Nine labels on one commit: a Flow in conflict and an ordinary branch in an open merge among them. */
+const CROWD = {
   refs: [ref('main', 'base'), ref('one'), ref('two'), ref('topic'), ref('fg/flow/v1/3', 'flow', 'g3'), ref('fg/flow/v1/4', 'flow', 'g4'), ref('fg/flow/v1/5', 'flow', 'g5'), ref('plain'), ref('far', 'remote')],
   flows: [flow(3, 'working'), flow(4, 'conflict'), flow(5, 'working')],
-})
+}
 const TOPIC_MERGE = { merge_id: 7, source_branch: 'topic', target_branch: 'elsewhere', state: 'conflict' }
 const TIME = /^\d{2}-\d{2} \d{2}:\d{2}$/
 /** A Flow at work and fix/ci (t3, t2, t1) beside a base that merged fix/old. */
@@ -96,7 +98,6 @@ describe('Git station graph', () => {
     expect(shown(w)).toEqual(['b2', 'b1'])
     expect(w.find('.graph-row .graph-commits').text()).toBe('커밋 1')
     expect(w.find('.graph-row').text()).toContain('F9 Tools')
-    expect(w.find('.graph-row [role=img]').attributes('aria-label')).toBe('병합됨')
     expect(w.find('[data-test=station-push] b').text()).toBe('13')
     expect(w.find('[data-test=station-fetch] b').text()).toBe('2')
     await w.find('[aria-expanded=false].graph-open').trigger('click')
@@ -199,7 +200,7 @@ describe('Git station graph', () => {
   })
 
   it('counts the labels left out, with a conflict and an open merge among them, and names them', async () => {
-    const w = await open([CROWDED], { merges: [TOPIC_MERGE] })
+    const w = await open([page(TWO, CROWD)], { merges: [TOPIC_MERGE] })
     const row = w.find('[data-sha=c1]')
     const more = row.find('.graph-more')
     expect(row.findAll('.graph-label').map((label) => label.text())).toEqual(['main', 'one', 'two'])
@@ -213,8 +214,7 @@ describe('Git station graph', () => {
 
   it('draws fewer labels, then a shorter title, in a narrower graph and keeps the states and the time', async () => {
     const seen = async (width: number) => {
-      elementSize(HTMLElement.prototype, { width, height: 340 })
-      const w = await open([CROWDED], { merges: [TOPIC_MERGE] })
+      const { w } = await graphOf(TWO, { ...TWO_BASE, ...CROWD }, { merges: toStationMerge(TOPIC_MERGE) }, width)
       expect(w.findAll('.graph-row')).toHaveLength(2)
       for (const row of w.findAll('.graph-row')) expect(row.find('.graph-time').text()).toMatch(TIME)
       const row = w.find('[data-sha=c1]')
@@ -231,11 +231,8 @@ describe('Git station graph', () => {
     expect(await seen(330)).toEqual({ labels: 0, tight: true })
   })
 
-  it('marks the two rows of a merge being set up and keeps their time in a phone-wide graph', async () => {
-    elementSize(HTMLElement.prototype, { width: 330, height: 340 })
-    const w = await open([page([commit('c1', ['c0']), commit('c0', [])], { refs: [ref('main', 'base'), { ...ref('old'), tip: 'c0' }] })])
-    await w.find('[data-branch=old] .branch-pick').trigger('click')
-    await w.find('[data-test=station-detail] [data-op=merge]').trigger('click')
+  it('marks the two rows of a merge being set up and keeps their time in a narrow graph', async () => {
+    const { w } = await graphOf(TWO, { ...TWO_BASE, refs: [ref('main', 'base'), ref('old', 'local', null, 'c0')] }, { ends: { source: 'old', target: 'main' } }, 330)
     expect(w.findAll('.graph-row').map((row) => row.find('[data-end]').attributes('data-end'))).toEqual(['merge_into', 'merge_from'])
     expect(w.find('[data-sha=c1]').classes()).toContain('is-merge_into')
     expect(w.find('[data-sha=c1] .graph-up').exists()).toBe(true)
