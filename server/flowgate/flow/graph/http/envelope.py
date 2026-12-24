@@ -153,6 +153,12 @@ _MESSAGES = {
         "ko": "서브플로우를 찾을 수 없습니다.", "en": "The subflow could not be found.",
         "ja": "サブフローが見つかりません。",
     },
+    "subflow_not_ready": {
+        "ko": "앞 카드가 끝나지 않았거나 요구 카드에서 이어지지 않아 이 서브플로우만 실행할 수 없습니다.",
+        "en": "This subflow cannot run by itself yet: a card before it is not done, or no arrow leads to it from the "
+              "requirement.",
+        "ja": "前のカードが終わっていないか、要求カードからつながっていないため、このサブフローだけを実行できません。",
+    },
     "subflow_nested": {
         "ko": "서브플로우 안에는 서브플로우를 놓을 수 없습니다.", "en": "A subflow cannot be placed inside a subflow.",
         "ja": "サブフローの中にサブフローは置けません。",

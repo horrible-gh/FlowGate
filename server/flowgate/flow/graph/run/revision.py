@@ -296,7 +296,7 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
         "UPDATE graph_runs SET revision_no = ?, policy_source = ?, policy_set_id = ?, policy_set_version = ?, "
         "policy_digest = ?, step_node_keys = ?, updated_at = ? WHERE run_id = ? AND revision_no = ?",
         [latest, snapshot["source"], snapshot["set_id"], snapshot["set_version"], snapshot["digest"],
-         None if step is None else json.dumps(step), now, run_id, old_no])
+         run_store.command_json(step, run.get("command_subflow")), now, run_id, old_no])
     if moved != 1:
         raise AssertionError("revision adoption missed its run")
     if judge_idle:

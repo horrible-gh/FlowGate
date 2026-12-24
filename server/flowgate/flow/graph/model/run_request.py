@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from flowgate.flow.graph.model.graph_model import NODE_KEY_MAX_LEN
+
 RUN_REASON_MAX_LEN = 500
 RUN_LIST_LIMIT_MIN = 1
 RUN_LIST_LIMIT_MAX = 100
@@ -48,6 +50,20 @@ def parse_mode(body: Any) -> tuple[Optional[str], list[dict]]:
     value = raw.get("mode")
     if value is not None and value not in RUN_MODES:
         return None, [{"field": "mode", "reason": "not_one_of:" + ",".join(RUN_MODES)}]
+    return value, []
+
+
+def parse_subflow(body: Any) -> tuple[Optional[str], list[dict]]:
+    """``{"subflow": "<node key of a subflow card>" | null}`` of a run command (start / resume): the command is for the
+    cards inside that subflow only; absent: for the whole Flow."""
+    raw, errors = _body(body)
+    if raw is None:
+        return None, errors
+    value = raw.get("subflow")
+    if value is None:
+        return None, []
+    if not isinstance(value, str) or not value.strip() or len(value) > NODE_KEY_MAX_LEN:
+        return None, [{"field": "subflow", "reason": "not_a_node_key"}]
     return value, []
 
 

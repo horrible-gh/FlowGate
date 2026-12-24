@@ -13,7 +13,8 @@ engine calls and the composition root (``startup.py``) registers the handlers.
                          it before it takes the Flow guard
     command_of           a paused / idle run goes on: the new command's mode, or None when a paused run goes on
                          with its own command (``run, mode`` -> ``"step" | "full" | None``)
-    record_command       the running run's new command, before its run status event (``ctx, mode`` -> None)
+    record_command       the running run's new command, before its run status event (``ctx, mode`` -> None; with
+                         ``subflow_key`` when it is for the cards of one subflow only)
     record_step_targets  a command's decision: a step's targets are the nodes it opens (``ctx, mode, decision``) and
                          the cards whose review the command requested again (``rerequested``)
     stop the earlier implementation Stop (``group, run_id, reason, user_id`` -> the response): stopping, the AI
@@ -122,8 +123,11 @@ def command_of(run: dict, mode: Optional[str]) -> Optional[str]:
     return _handler(COMMAND_OF)(run, mode)
 
 
-def record_command(ctx: Any, mode: str) -> None:
-    _handler(RECORD_COMMAND)(ctx, mode)
+def record_command(ctx: Any, mode: str, subflow_key: Optional[str] = None) -> None:
+    if subflow_key is not None:
+        _handler(RECORD_COMMAND)(ctx, mode, subflow_key)
+    else:
+        _handler(RECORD_COMMAND)(ctx, mode)
 
 
 def record_step_targets(ctx: Any, mode: str, decision: Any, rerequested: Any = ()) -> None:

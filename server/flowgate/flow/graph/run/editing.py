@@ -9,7 +9,7 @@ import contextlib as _contextlib
 import contextvars as _contextvars
 
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.model import bypass
+from flowgate.flow.graph.model import bypass, subflow
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
 LOCKED = frozenset({"running", "paused", "stopping"})
@@ -135,7 +135,8 @@ def protected_cards(flow_id: str) -> set:
     before = definition_store.revision(flow_id, int(run["revision_no"])) if run else None
     if before is None:
         return set()
-    return cards_in(flow_id, PROTECTED, run) | _unresolved_gates(
+    started = cards_in(flow_id, PROTECTED, run)
+    return started | subflow.entered(before["nodes"], started) | _unresolved_gates(
         flow_id, {n["node_key"]: n for n in before["nodes"]}, run_store.node_runs(run["run_id"]))
 
 
@@ -210,6 +211,7 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     from flowgate.flow.graph.run import discard
     discarded = discard.discarded(flow_id)
     protected = {r["node_key"] for r in rows if r["status"] in PROTECTED} - set(ignore) - discarded
+    protected |= subflow.entered(before["nodes"], protected)       # the arrows into a subflow card are its start's
     protected |= _unresolved_gates(flow_id, old, rows)
     if restore_missing:
         # Repair omissions only. Definitions/inputs of present protected nodes remain immutable.
@@ -302,6 +304,7 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     started -= set(ignore)
     if not started:
         return
+    started |= subflow.entered(before["nodes"], started)
     old_pairs = {(e["source"], e["target"]) for e in before["edges"]}
     present = {n["node_key"] for n in nodes}
     joined = _bypass_edge_ids(before, (discarded & {n["node_key"] for n in before["nodes"]}) - present, edges)
