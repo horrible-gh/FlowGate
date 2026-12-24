@@ -728,6 +728,136 @@ evidence_delete_bulk_runs = table("evidence_delete_bulk_runs", *map(column, (
     "bulk_id", "source_doc_id", "block_id", "project_id", "group_id", "decision", "state", "total", "processed",
     "done", "skipped", "failed", "started_at", "finished_at", "heartbeat_at")))
 
+# Document revisions, reviews and attachments
+
+document_revisions = table("document_revisions", *map(column, (
+    "id", "doc_id", "revision_no", "backup_path", "edit_reason", "linked_doc_id", "created_by", "created_at")))
+
+document_reviews = table("document_reviews", *map(column, (
+    "id", "doc_id", "revision_no", "reviewer_id", "verdict", "findings", "comment", "reviewed_at", "created_at",
+    "updated_at", "review_run_id", "requested_provider_id", "actual_provider_id", "actual_provider_name",
+    "provider_source", "attempt_no", "fallback_used", "review_intent", "superseded_review_id")))
+
+document_review_round_claims = table("document_review_round_claims", *map(column, (
+    "review_run_id", "doc_id", "revision_no", "token_id", "claimed_at", "created_at")))
+
+attachments = table("attachments", *map(column, (
+    "id", "doc_id", "original_filename", "filename", "file_path", "size", "content_type", "content_sha256",
+    "uploaded_by", "uploaded_at", "is_legacy_migrated", "created_at", "test_evidence")))
+
+project_attachment_request_settings = table("project_attachment_request_settings", *map(column, (
+    "project_id", "settings_json", "updated_at", "updated_by")))
+
+register_context_failures = table("register_context_failures", *map(column, (
+    "id", "recorded_at", "run_id", "correlation_id", "boundary", "action_scope_run", "action_scope_token",
+    "action_scope_request", "project_run", "project_token", "group_run", "group_token_db", "group_token_resolved",
+    "doc_ref_run", "doc_ref_token", "prev_doc_id_request", "target_doc_id_request", "ai_run_id",
+    "axis_first_mismatch", "axes_all_mismatches", "token_id_hash", "expected_fingerprint", "actual_fingerprint",
+    "binding_relaxed", "relaxed_axis", "status", "code", "reason", "turn", "notes")))
+
+# Document types and templates
+
+document_type_names = table("document_type_names", *map(column, (
+    "document_type_id", "locale", "type_name")))
+
+document_type_descriptions = table("document_type_descriptions", *map(column, (
+    "document_type_id", "locale", "description")))
+
+document_type_templates = table("document_type_templates", *map(column, (
+    "id", "project_id", "type_code", "template_path", "is_active", "uploaded_by", "uploaded_at")))
+
+document_type_template_contents = table("document_type_template_contents", *map(column, (
+    "template_id", "locale", "content", "updated_by", "updated_at")))
+
+# Modules, subgroups and numbering
+
+project_modules = table("project_modules", *map(column, (
+    "module_id", "project_id", "name", "title", "created_at", "updated_at", "archived_at", "archived_by")))
+
+sub_groups = table("sub_groups", *map(column, (
+    "sub_group_id", "group_id", "title", "status", "created_at", "updated_at")))
+
+group_events = table("group_events", *map(column, (
+    "event_id", "group_id", "event_type", "reason", "note", "created_at")))
+
+id_counter = table("id_counter", *map(column, (
+    "project_id", "module", "group_seq", "sub_group_seq", "series", "type_code", "last_seq", "updated_at")))
+
+numbering_jobs = table("numbering_jobs", *map(column, (
+    "id", "project_id", "requested_by", "target", "from_width", "to_width", "status", "affected_count",
+    "error_message", "created_at", "started_at", "finished_at")))
+
+# Workflow sequences
+
+workflow_sequences = table("workflow_sequences", *map(column, (
+    "id", "doc_id", "head_advanced_at", "created_at", "updated_at")))
+
+workflow_sequence_items = table("workflow_sequence_items", *map(column, (
+    "id", "sequence_id", "item_seq", "type", "label", "doc_class", "sort_order", "result_doc_id", "created_at",
+    "updated_at", "note", "source_doc_id", "source_revision_no", "provider_id", "provider_display_name",
+    "review_count", "reviewer_provider_id", "reviewer_provider_display_name", "pre_instruction_text",
+    "pre_instruction_attachment_json", "source_wp_card_id")))
+
+# Git jobs
+
+operation_job = table("operation_job", *map(column, (
+    "job_id", "kind", "project_id", "group_id", "target_key", "request_key", "request_key_hash",
+    "request_fingerprint", "has_freeze_phase", "status", "phase", "payload", "evidence", "freeze_record",
+    "freeze_completed", "frozen_sha", "frozen_tree", "pin_ref", "attempt_count", "available_at", "lease_owner",
+    "lease_token", "lease_until", "claimed_from", "blocked_domain", "blocked_lock_key", "blocked_holder",
+    "blocked_operation", "wait_started_at", "last_error_code", "retryable", "cancel_requested", "release_intent",
+    "reconcile_claimed", "reconcile_reason", "recovery_since", "phase_note", "requested_by", "result", "created_at",
+    "updated_at", "finished_at", "touch_seq")))
+
+git_terminal_cleanup_snapshots = table("git_terminal_cleanup_snapshots", *map(column, (
+    "project_id", "last_run_at", "last_run_status", "last_cleaned_count", "pending_json")))
+
+# Command runs and server logs
+
+command_runs = table("command_runs", *map(column, (
+    "run_id", "cmd_line", "source_ref", "host_node_key", "argv_json", "cwd", "env_ref", "summary", "timeout_seconds",
+    "status", "cancel_requested", "exit_code", "timed_out", "memory_exceeded", "stdout_tail", "stderr_tail",
+    "error_code", "slot_id", "lease_owner", "lease_until", "supervisor_pid", "supervisor_start_identity",
+    "target_pid", "target_start_identity", "requeue_count", "queue_order", "requested_by", "enqueued_at",
+    "started_at", "finished_at", "created_at", "updated_at", "owner_marker", "process_owner_kind", "spawn_started_at",
+    "recovery_reason", "ram_mb", "duration_ms", "stdout_raw_b64", "stderr_raw_b64")))
+
+command_queue_lock = table("command_queue_lock", *map(column, (
+    "lock_id", "updated_at")))
+
+server_logs = table("server_logs", *map(column, (
+    "id", "first_seen_at", "last_seen_at", "level", "logger_name", "location", "func_name", "message", "exc_type",
+    "exc_text", "request_id", "source", "repeat_count", "fingerprint", "extra_json")))
+
+# Environment variables and system paths
+
+env_variables = table("env_variables", *map(column, (
+    "var_id", "kind", "name", "value", "created_at", "updated_at", "is_secret")))
+
+system_paths = table("system_paths", *map(column, (
+    "path_id", "dir", "position", "created_at", "updated_at")))
+
+system_settings_lock = table("system_settings_lock", *map(column, (
+    "lock_id", "updated_at")))
+
+# Question policies, question waits and voice settings
+
+user_policy_sections = table("user_policy_sections", *map(column, (
+    "user_id", "section", "body", "enabled", "provider_id", "updated_at")))
+
+user_question_policies = table("user_question_policies", *map(column, (
+    "user_id", "body", "updated_at")))
+
+question_loop_waits = table("question_loop_waits", *map(column, (
+    "wait_id", "group_id", "doc_ref", "loop_run_id", "graph_exec_id", "graph_attempt_id", "graph_run_id", "node_key",
+    "assignment_stage", "assignment_seq", "asked_hop_kind", "asker_inv_id", "asked_round_no", "hop_outcome",
+    "resume_stage", "resume_round_no", "resume_attempts_used", "question_item_ids", "status", "waited_at",
+    "answered_at", "resume_requested_at", "resume_exec_id", "resumed_at", "resumed_run_id", "ended_at", "end_reason",
+    "created_at", "updated_at")))
+
+user_voice_settings = table("user_voice_settings", *map(column, (
+    "user_id", "voice_action", "voice_service", "voice_model", "voice_realtime", "updated_at")))
+
 # Schema version
 
 alembic_version = table("alembic_version", *map(column, (
