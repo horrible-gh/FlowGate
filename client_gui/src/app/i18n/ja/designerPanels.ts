@@ -400,7 +400,7 @@ export default {
       graph_time_machine_in_progress: 'Graph Time Machine の操作が完了していません。',
       graph_engine_owned: 'このフローは Graph エンジンの担当です。',
       // R2/R3/R4 — run preparation failures that used to reach the toast with no reason.
-      run_command_storage_unavailable: 'ブラウザのストレージを使えないため、実行要求を記録できませんでした。ストレージを許可するか再読み込みしてから再試行してください。',
+      run_user_unknown: 'ログイン中のユーザーを確認できませんでした。再読み込みするか、ログインし直してから再試行してください。',
       run_command_mode_requires_void: '未確認の以前の実行要求と実行方式が異なります。以前の要求を確認してから再試行してください。',
       run_command_invalid_identity: '実行要求の識別子を作成できませんでした。再読み込みしてから再試行してください。',
       run_command_busy: '別のタブでこのフローの実行要求を処理しています。そのタブの結果を確認してから再試行してください。',

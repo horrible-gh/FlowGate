@@ -57,6 +57,7 @@ import { useCurrentUser } from '@/core/auth/currentUser'
 import type { RunCommandLookup } from '@/features/project/flowRunApi'
 import { createRunCommandStore, type CommandFence, type RunCommandScope, type RunCommandRecord } from './runCommandStore'
 import { createRunCommandLock } from './runCommandLock'
+import { dropCanvasCopies } from '../edit/pendingDraft'
 import { isRunLocked } from './flowRunLock'
 import { diagnosticId, safeErrorName, safeFlowLabel, recordRunFailureDiagnostic, runBlockageOf, type RunFailureDiagnostic } from './runFailureDiagnostic'
 import { randomUuid } from '@shared/utils/uuid'
@@ -189,7 +190,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
   // compare-and-set, localStorage only where IndexedDB is missing). Any context without Web Locks gets the lease — the
   // insecure LAN origin and a secure browser lacking the API alike; tests inject a lock or drive the waits with fake timers.
   const commandStore = deps.commandStore ?? (source.lookupCommand
-    ? createRunCommandStore(globalThis.navigator?.locks ? {} : { lock: createRunCommandLock() })
+    ? createRunCommandStore({ makeRoom: dropCanvasCopies, ...(globalThis.navigator?.locks ? {} : { lock: createRunCommandLock() }) })
     : undefined)
   const username = deps.username ?? (() => currentUser.user.value?.username ?? null)
   const commandTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -252,7 +253,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
 
   function commandScope(projectId: string, flowId: string): RunCommandScope {
     const user = username()
-    if (!user) throw Object.assign(new Error(''), { code: 'run_command_storage_unavailable' })
+    if (!user) throw Object.assign(new Error(''), { code: 'run_user_unknown' })
     return { username: user, projectId, flowId }
   }
   function stopCommandTimer(flowId: string) {
@@ -323,7 +324,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         else { stopCommandTimer(flowId); commandBackoff.delete(flowId) }
       })
     } catch {
-      // Another tab holds the Flow's command lease, or the storage refused: look again later.
+      // Another tab holds the Flow's command lease, or the lookup failed: look again later.
       if (runs[flowId] === state) lookLater(flowId)
     }
   }
@@ -334,7 +335,6 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
    */
   async function settleEarlier(projectId: string, flowId: string, owner: RunCommandScope, mode: 'step' | 'full', request: RunRequest): Promise<boolean> {
     const primary = commandStore!.read(owner)
-    if (primary.kind === 'unavailable') throw Object.assign(new Error(''), { code: 'run_command_storage_unavailable' })
     if (primary.kind === 'corrupt') commandStore!.discardCorrupt(owner)
     const resend = primary.kind === 'pending' && primary.record.mode === mode ? primary.record.commandRequestId : null
     let taken = false
@@ -376,7 +376,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         }
       }
       lookLater(flowId)
-    } catch { /* The storage refused: the failure itself is still told. */ }
+    } catch { /* The failure itself is still told. */ }
     return false
   }
 

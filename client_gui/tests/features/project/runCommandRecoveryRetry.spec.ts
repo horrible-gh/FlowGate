@@ -189,10 +189,16 @@ describe('run command recovery across mode changes, elapsed time and deployments
     expect(t.states.f.error).toBeNull(); expect(localStorage.getItem(runCommandKey(owner))).toBeNull()
   })
 
-  it('a quota failure before the HTTP call never downgrades to an identity-free POST', async () => {
+  it('a full quota never stops the click: every try carries the one identity the tab remembers, and the server runs it once', async () => {
     const t = createTab(m, { store: m.store(quotaStorage()) })
-    await t.click()
-    expect(m.sent).toEqual([]); expect(t.states.f.error?.outcome).toBe('failed')
+    m.state.delivery = false; await t.click()
+    expect(m.sent.length).toBeGreaterThan(1); expect(new Set(m.sent)).toEqual(new Set([X]))
+    m.state.delivery = true
+    expect(await t.click()).toBe(true)
+    expect(m.arrived).toEqual([X]); expect(m.generated).toEqual([X]); expect(m.events).toBe(1)
+    expect(t.states.f.error).toBeNull(); expect(t.store.read(owner).kind).toBe('empty')
+    // The browser stored none of these; the check after each test is for a storage that works.
+    expect(m.durable.some(Boolean)).toBe(false); m.durable.length = 0
   })
 
   it('arming a command restores the exact run and sequence', async () => {

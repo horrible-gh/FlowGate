@@ -5,7 +5,8 @@ import { settle } from '@testkit/time/settle'
 import { createDesignerCenterSession } from '@/features/designer/center/designerCenterSession'
 import { createDraftEditor, DRAFT_SAVE_DELAY_MS } from '@/features/designer/center/edit/draftEditor'
 import type { DraftModel, DraftNode } from '@/features/designer/center/edit/draftModel'
-import { pendingKey, rebaseDraft, writePending } from '@/features/designer/center/edit/pendingDraft'
+import { clearStoredAuth } from '@/core/auth/logout'
+import { CANVAS_COPY_LIMIT, pendingKey, readPending, rebaseDraft, writePending } from '@/features/designer/center/edit/pendingDraft'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import { createLayoutSaveQueue } from '@/features/designer/center/layoutSaveQueue'
 
@@ -75,6 +76,35 @@ it('retries a failed position batch with newer coordinates and retains it across
   expect(next.busy('f')).toBe(false)
   expect(localStorage.getItem('layout-test')).toBeNull()
   next.dispose()
+})
+
+const canvasCopies = () => Object.keys(localStorage).filter((key) => key.startsWith('flowgate.pending.canvas:'))
+
+it('keeps the canvas copies of the Flows shown last only, and drops those an earlier version left', () => {
+  localStorage.setItem('flowgate.pending.canvas:["offline-user","p","left-behind"]', '{}')
+  writePending(pendingKey('p', 'edited', 'draft'), 'unsaved')
+  for (let i = 0; i < CANVAS_COPY_LIMIT + 3; i += 1) writePending(pendingKey('p', `f${i}`, 'canvas'), { i })
+  writePending(pendingKey('p', 'f3', 'canvas'), { i: 'again' })
+  writePending(pendingKey('p', 'new', 'canvas'), {})
+  expect(canvasCopies().sort()).toEqual(['f3', 'f5', 'f6', 'f7', 'new'].map((flowId) => pendingKey('p', flowId, 'canvas')).sort())
+  expect(readPending(pendingKey('p', 'f3', 'canvas'))).toEqual({ i: 'again' })
+  expect(readPending(pendingKey('p', 'edited', 'draft'))).toBe('unsaved')
+})
+
+it('an unsaved edit takes the room of the canvas copies when the storage is full', () => {
+  writePending(pendingKey('p', 'f', 'canvas'), 'x'.repeat(4_000_000))
+  expect(canvasCopies()).toHaveLength(1)
+  writePending(pendingKey('p', 'f', 'draft'), 'y'.repeat(2_000_000))
+  expect(readPending<string>(pendingKey('p', 'f', 'draft'))).toHaveLength(2_000_000)
+  expect(canvasCopies()).toEqual([])
+})
+
+it('signing out drops the canvas copies and keeps the unsaved edits', () => {
+  writePending(pendingKey('p', 'f', 'canvas'), {})
+  writePending(pendingKey('p', 'f', 'draft'), 'unsaved')
+  const draft = pendingKey('p', 'f', 'draft')!
+  clearStoredAuth('offline-user')
+  expect(Object.keys(localStorage).filter((key) => key.startsWith('flowgate.pending.'))).toEqual([draft])
 })
 
 it('opens the cached canvas with an unsaved card and moved position while offline', async () => {

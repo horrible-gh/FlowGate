@@ -21,11 +21,42 @@ export interface RunCommandRecord extends RunCommandScope {
 export interface RunCommandOrphan { commandRequestId: string; mode: 'step' | 'full'; createdAt: number }
 /** Unresolved journaled identities of one scope at which a new identity is refused. Nothing is ever evicted. */
 export const RUN_COMMAND_ORPHAN_LIMIT = 20
-export type CommandRecordRead = { kind: 'empty' } | { kind: 'pending'; record: RunCommandRecord } | { kind: 'corrupt' | 'unavailable' }
+export type CommandRecordRead = { kind: 'empty' } | { kind: 'pending'; record: RunCommandRecord } | { kind: 'corrupt' }
 export interface CommandStorage {
   getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void
   /** Enumeration (Web Storage) — the journal holds one key per identity. */
   readonly length: number; key(index: number): string | null
+}
+/**
+ * The browser's storage as a help, never a condition: the server runs one identity once, so a record that cannot be written
+ * (a full quota, storage turned off) must not keep a start from being sent. A refused write is tried once more after
+ * `makeRoom`; what still does not fit is kept in this tab's memory. Nothing here throws.
+ */
+export function forgivingStorage(base: () => CommandStorage, makeRoom: () => void = () => {}): CommandStorage {
+  // A key is in here only while the browser refuses its latest value, so it wins over an older stored one.
+  const memory = new Map<string, string>()
+  const attempt = <T>(step: () => T, otherwise: T): T => { try { return step() } catch { return otherwise } }
+  const stored = () => attempt(() => base().length, 0)
+  const memoryOnly = () => [...memory.keys()].filter((key) => attempt(() => base().getItem(key), null) === null)
+  const write = (key: string, value: string) => attempt(() => { base().setItem(key, value); return true }, false)
+  return {
+    getItem: (key) => memory.get(key) ?? attempt(() => base().getItem(key), null),
+    setItem(key, value) {
+      if (write(key, value)) { memory.delete(key); return }
+      attempt(makeRoom, undefined)
+      if (write(key, value)) memory.delete(key)
+      else memory.set(key, value)
+    },
+    removeItem(key) {
+      memory.delete(key)
+      attempt(() => base().removeItem(key), undefined)
+    },
+    get length() { return stored() + memoryOnly().length },
+    key(index) {
+      const count = stored()
+      return index < count ? attempt(() => base().key(index), null) : memoryOnly()[index - count] ?? null
+    },
+  }
 }
 /** The body's check right before it sends (an injected cross-tab lock renews or refuses there). */
 export type CommandFence = () => Promise<void>
@@ -35,23 +66,22 @@ export const runCommandKey = (s: RunCommandScope) => `flowgate.runCommand.v1.${p
 /** Journal key prefix of a scope; each journaled identity is `<prefix><commandRequestId>`. */
 export const runCommandOrphanKey = (s: RunCommandScope) => `flowgate.runCommandOrphan.v1.${part(s.username)}.${part(s.projectId)}.${part(s.flowId)}.`
 const orphanEntryKey = (s: RunCommandScope, cid: string) => runCommandOrphanKey(s) + cid.toLowerCase()
-/** 0156 T1 R2: a store refusal carries its code (the toast names it); the original exception's name only. */
-function refusal(code: string, cause?: unknown): Error {
-  const name = (cause as { name?: unknown } | null)?.name
-  return Object.assign(new Error(''), { code }, typeof name === 'string' ? { errorName: name } : {})
-}
+/** A store refusal carries its code (the toast names it). */
+const refusal = (code: string): Error => Object.assign(new Error(''), { code })
 export function createRunCommandStore(options: {
   storage?: () => CommandStorage
+  /** Frees browser storage that holds only copies, when a write is refused. */
+  makeRoom?: () => void
   now?: () => number
   uuid?: () => string
   lock?: <T>(key: string, body: (fence?: CommandFence) => Promise<T>) => Promise<T>
 } = {}) {
-  const storage = options.storage ?? (() => globalThis.localStorage)
+  const browser = forgivingStorage(options.storage ?? (() => globalThis.localStorage), options.makeRoom)
+  const storage = () => browser
   const now = options.now ?? Date.now
   const uuid = options.uuid ?? randomUuid
   function read(scope: RunCommandScope): CommandRecordRead {
-    let text: string | null
-    try { text = storage().getItem(runCommandKey(scope)) } catch { return { kind: 'unavailable' } }
+    const text = storage().getItem(runCommandKey(scope))
     if (text === null) return { kind: 'empty' }
     try {
       const r = JSON.parse(text) as RunCommandRecord
@@ -67,28 +97,26 @@ export function createRunCommandStore(options: {
   function put(record: RunCommandRecord) { storage().setItem(runCommandKey(record), JSON.stringify(record)) }
   /**
    * Every journaled identity of the scope, oldest first. The key names the identity, so even unreadable entry bytes keep
-   * it (mode unknown -> 'step', age unknown -> 0). Unreadable storage lists nothing: the record read then refuses sending.
+   * it (mode unknown -> 'step', age unknown -> 0).
    */
   function orphans(scope: RunCommandScope): RunCommandOrphan[] {
     const prefix = runCommandOrphanKey(scope)
     const list: RunCommandOrphan[] = []
-    try {
-      const s = storage()
-      const keys: string[] = []
-      for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k !== null && k.startsWith(prefix)) keys.push(k) }
-      for (const k of keys) {
-        const cid = k.slice(prefix.length)
-        if (!COMMAND_UUID.test(cid)) continue
-        let entry: Partial<RunCommandOrphan> | null = null
-        try { entry = JSON.parse(s.getItem(k) ?? 'null') as Partial<RunCommandOrphan> | null } catch { entry = null }
-        list.push({ commandRequestId: cid.toLowerCase(),
-          mode: entry && (entry.mode === 'step' || entry.mode === 'full') ? entry.mode : 'step',
-          createdAt: entry && Number.isFinite(entry.createdAt) && (entry.createdAt as number) >= 0 ? entry.createdAt as number : 0 })
-      }
-    } catch { return [] }
+    const s = storage()
+    const keys: string[] = []
+    for (let i = 0, n = s.length; i < n; i++) { const k = s.key(i); if (k !== null && k.startsWith(prefix)) keys.push(k) }
+    for (const k of keys) {
+      const cid = k.slice(prefix.length)
+      if (!COMMAND_UUID.test(cid)) continue
+      let entry: Partial<RunCommandOrphan> | null = null
+      try { entry = JSON.parse(s.getItem(k) ?? 'null') as Partial<RunCommandOrphan> | null } catch { entry = null }
+      list.push({ commandRequestId: cid.toLowerCase(),
+        mode: entry && (entry.mode === 'step' || entry.mode === 'full') ? entry.mode : 'step',
+        createdAt: entry && Number.isFinite(entry.createdAt) && (entry.createdAt as number) >= 0 ? entry.createdAt as number : 0 })
+    }
     return list.sort((x, y) => x.createdAt - y.createdAt)
   }
-  /** Journals an identity under its own key (idempotent). Throws when storage refuses: the caller must not send. */
+  /** Journals an identity under its own key (idempotent). */
   function keepOrphan(record: RunCommandRecord) {
     const key = orphanEntryKey(record, record.commandRequestId)
     if (storage().getItem(key) === null) {
@@ -105,21 +133,19 @@ export function createRunCommandStore(options: {
   }
   function sending(scope: RunCommandScope, mode: 'step' | 'full'): RunCommandRecord {
     const current = read(scope)
-    if (current.kind === 'corrupt' || current.kind === 'unavailable') throw refusal('run_command_storage_unavailable')
     if (current.kind === 'pending' && current.record.mode !== mode) throw refusal('run_command_mode_requires_void')
     const r: RunCommandRecord = current.kind === 'pending'
       ? { ...current.record, attempts: current.record.attempts + 1, state: 'sending' }
       : { ...scope, v: 1, commandRequestId: uuid().toLowerCase(), mode, createdAt: now(), attempts: 1, state: 'sending' }
     if (!COMMAND_UUID.test(r.commandRequestId)) throw refusal('run_command_invalid_identity')
     // 0156 T1 R4: a new identity waits while too many earlier ones are unresolved; none of them is ever evicted for it.
-    if (current.kind === 'empty' && orphans(scope).length >= RUN_COMMAND_ORPHAN_LIMIT) throw refusal('run_command_unresolved')
-    // Must succeed before any start POST.
-    try { put(r) } catch (error) { throw refusal('run_command_storage_unavailable', error) }
+    if (current.kind !== 'pending' && orphans(scope).length >= RUN_COMMAND_ORPHAN_LIMIT) throw refusal('run_command_unresolved')
+    put(r)
     // 0156 T1 R4 compare-and-set: another tab's identity written meanwhile wins; this one was never sent.
     const stored = read(scope)
     if (stored.kind !== 'pending' || stored.record.commandRequestId !== r.commandRequestId) throw refusal('run_command_busy')
     // 0156 T1 R4: journaled under its own key before it may be sent, so no other tab's record write can lose it.
-    try { keepOrphan(r) } catch (error) { throw refusal('run_command_storage_unavailable', error) }
+    keepOrphan(r)
     return r
   }
   /**
@@ -130,7 +156,7 @@ export function createRunCommandStore(options: {
     const next: RunCommandRecord = { ...record, attempts: record.attempts + 1, state: 'sending' }
     const current = read(record)
     if (current.kind === 'empty' || (current.kind === 'pending' && current.record.commandRequestId === record.commandRequestId)) {
-      try { put(next) } catch (error) { throw refusal('run_command_storage_unavailable', error) }
+      put(next)
     }
     return next
   }

@@ -46,6 +46,18 @@ describe('run start reports on the api transport', () => {
     expect(readRunStartReports('alice')).toEqual([])
   })
 
+  it('a report the full browser storage refuses is still sent, now or at the next flush', async () => {
+    signInAsAlice()
+    localStorage.setItem('full', 'x'.repeat(4_999_000))
+    apiFake.on(REPORT_ROUTE, networkError())
+    for (const n of [1, 2, 3, 4, 5]) await reportRunStart(report(`report-000${n}`))
+    expect(localStorage.getItem('flowgate.user.alice.run-start-reports')?.length ?? 0).toBeLessThan(1_000)
+    const reports = apiFake.on(REPORT_ROUTE, apiFake.ok({ ok: true }))
+    await flushPendingRunStartReports()
+    expect(reports.requests.map((request) => (request.body as { id: string }).id)).toEqual([1, 2, 3, 4, 5].map((n) => `report-000${n}`))
+    expect(readRunStartReports('alice')).toEqual([])
+  })
+
   it.each([404, 422])('a report refused with HTTP %i is dropped and does not hold back the next one', async (status) => {
     signInAsAlice()
     apiFake.on(REPORT_ROUTE, (request) => ((request.body as { id: string }).id === 'report-0001' ? httpError(status, {}) : apiFake.ok({ ok: true })))

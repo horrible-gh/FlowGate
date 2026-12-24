@@ -401,7 +401,7 @@ export default {
       graph_time_machine_in_progress: 'A Graph Time Machine operation is unfinished.',
       graph_engine_owned: 'This flow is owned by the Graph engine.',
       // R2/R3/R4 — run preparation failures that used to reach the toast with no reason.
-      run_command_storage_unavailable: 'Browser storage is unavailable, so the run request could not be recorded. Allow storage or reload, then try again.',
+      run_user_unknown: 'The signed-in user could not be confirmed. Reload or sign in again, then try again.',
       run_command_mode_requires_void: 'An unconfirmed earlier run request used a different run mode. Check that request, then try again.',
       run_command_invalid_identity: 'The run request identifier could not be created. Reload, then try again.',
       run_command_busy: 'Another tab is handling a run request for this flow. Check that tab, then try again.',
