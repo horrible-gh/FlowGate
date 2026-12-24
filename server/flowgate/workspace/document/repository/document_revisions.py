@@ -3,12 +3,18 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso, iso_days_ago
+
+_r = tables.document_revisions.c
+_d = tables.documents.c
 
 
 def get_by_id(revision_id: int) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM document_revisions WHERE id = ?", [revision_id]
+        sa.select(tables.document_revisions).where(_r.id == revision_id)
     )
 
 
@@ -18,17 +24,15 @@ class RevisionAmbiguityError(RuntimeError):
 
 def list_by_doc(doc_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM document_revisions WHERE doc_id = ? "
-        "ORDER BY revision_no DESC, id ASC",
-        [doc_id],
+        sa.select(tables.document_revisions).where(_r.doc_id == doc_id)
+        .order_by(_r.revision_no.desc(), _r.id)
     )
 
 
 def list_by_doc_revision(doc_id: str, revision_no: int) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM document_revisions WHERE doc_id = ? AND revision_no = ? "
-        "ORDER BY id ASC",
-        [doc_id, int(revision_no)],
+        sa.select(tables.document_revisions)
+        .where(_r.doc_id == doc_id, _r.revision_no == int(revision_no)).order_by(_r.id)
     )
 
 
@@ -46,14 +50,11 @@ def _insert(data: dict[str, Any]) -> dict:
     store = get_store()
     now = now_iso()
     store._execute(
-        "INSERT INTO document_revisions "
-        "(doc_id, revision_no, backup_path, edit_reason, linked_doc_id, created_by, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [
-            data["doc_id"], int(data["revision_no"]), data["backup_path"],
-            data["edit_reason"], data.get("linked_doc_id"),
-            data["created_by"], data.get("created_at", now),
-        ],
+        sa.insert(tables.document_revisions).values(
+            doc_id=data["doc_id"], revision_no=int(data["revision_no"]), backup_path=data["backup_path"],
+            edit_reason=data["edit_reason"], linked_doc_id=data.get("linked_doc_id"),
+            created_by=data["created_by"], created_at=data.get("created_at", now),
+        )
     )
     row = get_single_by_doc_revision(data["doc_id"], int(data["revision_no"]))
     if row is None:  # pragma: no cover - a successful INSERT must be observable
@@ -74,7 +75,7 @@ def create_once(data: dict[str, Any]) -> tuple[dict, bool]:
     revision_no = int(data["revision_no"])
     with store.transaction():
         store._execute(
-            "UPDATE documents SET doc_id = doc_id WHERE doc_id = ?", [doc_id]
+            sa.update(tables.documents).where(_d.doc_id == doc_id).values(doc_id=_d.doc_id)
         )
         existing = get_single_by_doc_revision(doc_id, revision_no)
         if existing is not None:
@@ -92,16 +93,11 @@ def delete_old(days: int = 30) -> list[dict]:
     """Return records older than days based on created_at; the caller is responsible for deleting files."""
     # Cutoff computed in Python and bound — portable across backends (0088).
     return get_store()._fetch_all(
-        "SELECT * FROM document_revisions WHERE created_at < ?",
-        [iso_days_ago(days)],
+        sa.select(tables.document_revisions).where(_r.created_at < iso_days_ago(days))
     )
 
 
 def delete_by_ids(ids: list[int]) -> None:
     if not ids:
         return
-    placeholders = ", ".join(["?"] * len(ids))
-    get_store()._execute(
-        f"DELETE FROM document_revisions WHERE id IN ({placeholders})",
-        ids,
-    )
+    get_store()._execute(sa.delete(tables.document_revisions).where(_r.id.in_(list(ids))))
