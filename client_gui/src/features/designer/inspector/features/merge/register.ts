@@ -4,7 +4,7 @@ import MergeRow from './MergeRow.vue'
 import { useMergeRowVisible } from './useMerge'
 import messages from './messages'
 const registration: InspectorRegistration = {
-  key: 'merge', order: 440, graphOnly: true, requiresDocument: false,
+  key: 'merge', order: 440, graphOnly: true, joinCard: true, requiresDocument: false,
   tab: { key: 'documents', component: MergeRow, visible: useMergeRowVisible }, messages,
 }
 export default registration
