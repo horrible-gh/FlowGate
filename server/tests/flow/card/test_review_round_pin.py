@@ -95,10 +95,10 @@ def judged(scenario, admin_user):
     first, second = service.register_cases(scenario, [
         {"case_label": "TC-001", "title": "first", **MANUAL},
         {"case_label": "TC-002", "title": "second", **MANUAL}], by="ai")
-    run, = service.start_runs(scenario, [first["case_id"]], actor)
-    service.record_result(run, {"state": "done", "outcome": "pass"}, actor)
-    for case, verdict, exec_id in ((first, "pass", run["exec_id"]), (second, "fail", None)):
-        service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": exec_id, "verdict": verdict}],
+    for case, verdict in ((first, "pass"), (second, "fail")):
+        run, = service.start_runs(scenario, [case["case_id"]], actor)
+        service.record_result(run, {"state": "done", "outcome": "pass"}, actor)
+        service.record_reviews(scenario, [{"case_id": case["case_id"], "exec_id": run["exec_id"], "verdict": verdict}],
                                reviewer_kind="ai", reviewer_name="reviewer")
     return first
 

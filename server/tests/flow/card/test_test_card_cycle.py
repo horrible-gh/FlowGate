@@ -20,7 +20,7 @@ from flowgate.flow.card.settings.stages import assignment as sa
 from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 from testkit.fakes.card_cycle import (
     TEST_NODE, CardWorld, anchor_scenario, approval_admission, finish_direct, finishing_spec_run, no_stored_card_values,
-    open_cases_of, review_assignment, review_submission_route, scenario_on_cards, stored_requests, verdict_refusal_of)
+    open_cases_of, review_assignment, review_end_of, review_submission_route, scenario_on_cards, stored_requests)
 
 
 def _loop_step(loop, **state):
@@ -338,22 +338,19 @@ def test_a_done_case_on_the_source_now_goes_to_the_review_and_one_on_another_goe
                        judged={"state": test_basis.VALID, "live_basis_id": "B2"}) == []
 
 
-# ── the review AI's verdict comes after a result for every case ──
+# ── a review of a scenario its document keeps ends by its cases ──
 
-def _reviewed(case_id, result, required=True, note=""):
-    return {"case_id": case_id, "required": required, "execution": "done", "review_result": result,
-            "review_note": note}
+def _reviewed(case_id, result, required=True, note="", execution="done", basis_id="B1"):
+    return {**_done(case_id, basis_id, required, execution), "review_result": result, "review_note": note}
 
 
-def test_a_verdict_with_a_case_left_without_its_result_is_refused(monkeypatch):
+def test_the_end_with_a_run_case_left_without_its_result_is_refused(monkeypatch):
     rows = [_reviewed("TC-001", "pass"), _reviewed("TC-002", "not_run"), _reviewed("TC-003", "not_run", required=False)]
 
-    for verdict in ("pass", "issues"):
-        refusal = verdict_refusal_of(monkeypatch, rows, verdict)
-        assert refusal["code"] == test_cycle.CASE_REVIEWS_MISSING
-        assert [c["case_id"] for c in refusal["cases"]] == ["TC-002", "TC-003"]
-    assert verdict_refusal_of(monkeypatch, rows, "hold") is None                     # a person decides: never refused here
-    assert verdict_refusal_of(monkeypatch, rows, "pass", own_cycle=False) is None    # a v0.1 TS / an old-path attempt
+    refusal = review_end_of(monkeypatch, rows)
+    assert refusal["code"] == test_cycle.CASE_REVIEWS_MISSING
+    assert [c["case_id"] for c in refusal["cases"]] == ["TC-002", "TC-003"]
+    assert review_end_of(monkeypatch, rows, own_cycle=False) is None    # a v0.1 TS / an old-path attempt
 
 
 def test_every_case_judged_passes_with_a_required_failed_case(monkeypatch):
@@ -361,16 +358,27 @@ def test_every_case_judged_passes_with_a_required_failed_case(monkeypatch):
     rows = [_reviewed("TC-001", "pass"), _reviewed("TC-002", "fail", note="wrong total"),
             _reviewed("TC-003", "fail", required=False, note="slow")]
 
-    assert verdict_refusal_of(monkeypatch, rows, "pass") is None
-    assert verdict_refusal_of(monkeypatch, rows, "issues") is None
+    assert review_end_of(monkeypatch, rows) == {"verdict": "pass", "findings": None}
 
 
-def test_the_review_submission_refuses_the_verdict_before_anything_is_recorded(monkeypatch):
+def test_a_case_left_to_run_returns_the_work_to_the_execution_ai(monkeypatch):
+    rows = [_reviewed("TC-001", "pass", basis_id="B0"), _reviewed("TC-002", "not_run", execution="not_run"),
+            _reviewed("TC-003", "fail", execution="broken"), _reviewed("TC-004", "fail", basis_id="B0")]
+
+    end = review_end_of(monkeypatch, rows)
+
+    assert end["verdict"] == "issues"                                   # a pass on another source stands, a fail not
+    assert [item["locus"] for item in end["findings"]] == ["TC-002", "TC-003", "TC-004"]
+    assert [item["locus"] for item in review_end_of(monkeypatch, [])["findings"]] == ["scenario"]    # no case at all
+
+
+@pytest.mark.parametrize("verdict", ["pass", "issues", None])
+def test_the_review_submission_is_refused_before_anything_is_recorded(monkeypatch, verdict):
     rows = [_reviewed("TC-001", "pass"), _reviewed("TC-002", "not_run")]
     routes_review = review_submission_route(monkeypatch, rows)
 
     response = routes_review._handle_review_submission(
-        SimpleNamespace(headers={}), "raw", {"project": "p", "doc_id": "ts", "verdict": "pass", "findings": []})
+        SimpleNamespace(headers={}), "raw", {"project": "p", "doc_id": "ts", "verdict": verdict, "findings": []})
 
     body = json.loads(response.body)
     assert (response.status_code, body["error"]["code"]) == (409, test_cycle.CASE_REVIEWS_MISSING)

@@ -141,7 +141,7 @@ def reorder(scenario: dict, case_ids: list, *, by: Optional[str]) -> list[dict]:
 
 def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
     """A card AI starts no new run of a case whose pass / fail stands on the current definition and source: the new
-    run would take the verdict off the case. Once the source changed since the judged run it may run the case again.
+    run would take the verdict off the case. Once either changed since the judged run it may run the case again.
     A person or a chat always may."""
     reviewed = [case for case in cases if store.list_reviews(case["case_id"])]
     if not reviewed:
@@ -149,7 +149,8 @@ def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
     states = case_states(scenario, reviewed, measure=True)
     judged = [case["case_id"] for case in reviewed if states[case["case_id"]]["run_state"] in ("done", "skipped")
               and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)
-              and states[case["case_id"]]["basis_state"] != test_basis.STALE]
+              and states[case["case_id"]]["basis_state"] != test_basis.STALE
+              and not rerun_due(states[case["case_id"]])]
     if judged:
         raise refuse(409, CASE_ALREADY_JUDGED, case_ids=judged)
 
