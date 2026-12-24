@@ -51,11 +51,23 @@ START_BROWSER = ("from playwright.sync_api import sync_playwright\n"
 SITE_FILE = '''"""Written by FlowGate: the Python of an AI run finds the packages FlowGate installed, after all others."""
 import os
 import sys
+from importlib.machinery import PathFinder
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FOLDERS = [os.path.join(TOOLS, tool, "lib") for tool in ("excel", "browser")]
+
+
+class _Packages:
+    """Python asks this finder last. The folders stay out of sys.path: pip takes what lies there for
+    installed, and would leave the package out of the virtual environment of a project."""
+
+    @staticmethod
+    def find_spec(name, path=None, target=None):
+        return PathFinder.find_spec(name, FOLDERS) if path is None else None
 
 
 def _run_hidden():
     """Python runs only the first sitecustomize it finds. Run the one that this file hides."""
-    from importlib.machinery import PathFinder
     from importlib.util import module_from_spec
 
     here = os.path.dirname(os.path.abspath(__file__))
@@ -66,18 +78,10 @@ def _run_hidden():
         spec.loader.exec_module(module)
 
 
-def _add_packages():
-    tools = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for tool in ("excel", "browser"):
-        folder = os.path.join(tools, tool, "lib")
-        if os.path.isdir(folder) and folder not in sys.path:
-            sys.path.append(folder)
-
-
 try:
     _run_hidden()       # Python reports an error of that file and goes on
 finally:
-    _add_packages()
+    sys.meta_path.append(_Packages)
 '''
 
 

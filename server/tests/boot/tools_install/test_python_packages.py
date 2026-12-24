@@ -176,11 +176,21 @@ def test_working_browser_is_not_replaced_by_one_that_cannot_start(installer):
     assert installer.view("browser")["state"] == "installed" and "150.1" in chrome.read_text(encoding="utf-8")
 
 
-def test_packages_stand_behind_everything_else(installer):
+def test_packages_can_be_imported_but_are_not_installed_for_pip(installer):
     installer.install("excel", "browser")
-    lib = [str(installer.tools_dir / tool / "lib") for tool in ("excel", "browser")]
+    for tool, name in (("excel", "openpyxl"), ("browser", "playwright")):
+        info = installer.tools_dir / tool / "lib" / f"{name}-0.0.1.dist-info"
+        info.mkdir(exist_ok=True)
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 0.0.1\n", encoding="utf-8")
+    # pip looks for installed packages in the same way: in the folders of sys.path.
+    code = ("import json, sys, openpyxl, playwright; from importlib.metadata import distributions; print(json.dumps("
+            "[openpyxl.__file__, playwright.__file__, sys.path, [str(d.locate_file('')) for d in distributions()]]))")
 
-    assert json.loads(python(installer, "import json, sys; print(json.dumps(sys.path))"))[-2:] == lib
+    excel, browser, path, installed = json.loads(python(installer, code))
+
+    lib = [str(installer.tools_dir / tool / "lib") for tool in ("excel", "browser")]
+    assert [str(Path(file).parent.parent) for file in (excel, browser)] == lib
+    assert not set(lib) & {*path, *installed}
 
 
 def test_package_of_the_project_wins(installer):
