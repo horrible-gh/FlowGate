@@ -1,12 +1,27 @@
 """Document type / template CRUD."""
 from __future__ import annotations
 from typing import Optional, Any
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_t = tables.document_types.c
+_n = tables.document_type_names.c
+_d = tables.document_type_descriptions.c
+_r = tables.document_type_templates.c
+_c = tables.document_type_template_contents.c
+
+
+def _of_project(project_id: str | None):
+    # A missing project matches no row; ``== None`` would match the global rows.
+    return sa.null() if project_id is None else _r.project_id == project_id
 
 
 def get_document_type(id: int) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM document_types WHERE id = ?", [id]
+        sa.select(tables.document_types).where(_t.id == id)
     )
 
 
@@ -16,14 +31,12 @@ def get_document_type_by_code(
     store = get_store()
     if project_id is None:
         return store._fetch_one(
-            "SELECT * FROM document_types "
-            "WHERE type_code = ? AND series = ? AND project_id IS NULL",
-            [type_code, series],
+            sa.select(tables.document_types)
+            .where(_t.type_code == type_code, _t.series == series, _t.project_id.is_(None))
         )
     return store._fetch_one(
-        "SELECT * FROM document_types "
-        "WHERE type_code = ? AND series = ? AND project_id = ?",
-        [type_code, series, project_id],
+        sa.select(tables.document_types)
+        .where(_t.type_code == type_code, _t.series == series, _t.project_id == project_id)
     )
 
 
@@ -34,81 +47,48 @@ def list_document_types(
     include_locales: bool = False,
 ) -> list[dict]:
     store = get_store()
-    # Build WHERE conditions for the outer query
-    cond_parts = ["1=1"]
-    cond_params: list = []
     if project_id is None:
-        cond_parts.append("dt.project_id IS NULL")
+        conditions = [_t.project_id.is_(None)]
     else:
-        cond_parts.append("(dt.project_id IS NULL OR dt.project_id = ?)")
-        cond_params.append(project_id)
+        conditions = [sa.or_(_t.project_id.is_(None), _t.project_id == project_id)]
     if series:
-        cond_parts.append("dt.series = ?")
-        cond_params.append(series)
-    cond = " AND ".join(cond_parts)
+        conditions.append(_t.series == series)
 
-    # locale param goes first (once for type_name, once for description). project_id
-    # params drive the active template lookup.
-    params: list = [locale, locale, project_id, project_id, project_id, project_id] + cond_params
-    sql = f"""
-        SELECT dt.id,
-               dt.project_id,
-               dt.type_code,
-               dt.series,
-               dt.color,
-               dt.is_system,
-               dt.is_active,
-               dt.sort_order,
-               dt.created_at,
-               dt.updated_at,
-               COALESCE(
-                   (SELECT dtn.type_name FROM document_type_names dtn
-                    WHERE  dtn.document_type_id = dt.id AND dtn.locale = ?),
-                   (SELECT dtn.type_name FROM document_type_names dtn
-                    WHERE  dtn.document_type_id = dt.id AND dtn.locale = 'ko'),
-                   dt.type_code
-               ) AS type_name,
-               COALESCE(
-                   (SELECT dtd.description FROM document_type_descriptions dtd
-                    WHERE  dtd.document_type_id = dt.id AND dtd.locale = ?),
-                   (SELECT dtd.description FROM document_type_descriptions dtd
-                    WHERE  dtd.document_type_id = dt.id AND dtd.locale = 'ko'),
-                   dt.description
-               ) AS description,
-               (
-                   SELECT dtt.template_path
-                   FROM   document_type_templates dtt
-                   WHERE  dtt.type_code = dt.type_code
-                   AND    dtt.is_active = 1
-                   AND    (
-                              (? IS NOT NULL AND dtt.project_id = ?)
-                              OR (? IS NULL AND dtt.project_id IS NULL)
-                              OR dtt.project_id IS NULL
-                          )
-                   ORDER  BY CASE WHEN dtt.project_id = ? THEN 0 ELSE 1 END, dtt.id DESC
-                   LIMIT  1
-               ) AS template_path
-        FROM   document_types dt
-        WHERE  {cond}
-        ORDER  BY dt.series, dt.sort_order, dt.type_code
-    """
+    names = sa.select(_n.type_name).where(_n.document_type_id == _t.id)
+    descriptions = sa.select(_d.description).where(_d.document_type_id == _t.id)
+    in_project = _of_project(project_id)
+    template_path = (
+        sa.select(_r.template_path)
+        .where(_r.type_code == _t.type_code, _r.is_active == 1, sa.or_(in_project, _r.project_id.is_(None)))
+        .order_by(sa.case((in_project, 0), else_=1), _r.id.desc()).limit(1)
+    )
+    query = (
+        sa.select(
+            _t.id, _t.project_id, _t.type_code, _t.series, _t.color, _t.is_system, _t.is_active, _t.sort_order,
+            _t.created_at, _t.updated_at,
+            sa.func.coalesce(
+                names.where(_n.locale == locale).scalar_subquery(),
+                names.where(_n.locale == "ko").scalar_subquery(),
+                _t.type_code,
+            ).label("type_name"),
+            sa.func.coalesce(
+                descriptions.where(_d.locale == locale).scalar_subquery(),
+                descriptions.where(_d.locale == "ko").scalar_subquery(),
+                _t.description,
+            ).label("description"),
+            template_path.scalar_subquery().label("template_path"),
+        )
+        .where(*conditions).order_by(_t.series, _t.sort_order, _t.type_code)
+    )
     try:
-        rows = store._fetch_all(sql, params)
+        rows = store._fetch_all(query)
         return _type_field_locales(store, rows, locale) if include_locales else rows
     except Exception:
         # Fallback for environments where document_type_names table does not yet exist
-        fallback_sql = "SELECT * FROM document_types WHERE 1=1"
-        fallback_params: list = []
-        if project_id is None:
-            fallback_sql += " AND project_id IS NULL"
-        else:
-            fallback_sql += " AND (project_id IS NULL OR project_id = ?)"
-            fallback_params.append(project_id)
-        if series:
-            fallback_sql += " AND series = ?"
-            fallback_params.append(series)
-        fallback_sql += " ORDER BY series, sort_order, type_code"
-        rows = store._fetch_all(fallback_sql, fallback_params)
+        rows = store._fetch_all(
+            sa.select(tables.document_types)
+            .where(*conditions).order_by(_t.series, _t.sort_order, _t.type_code)
+        )
         return _type_field_locales(store, rows, locale) if include_locales else rows
 
 
@@ -202,12 +182,12 @@ def delete_document_type(id: int) -> None:
     row = get_document_type(id)
     if row and row.get("is_system"):
         raise ValueError(f"System reserved document type id={id} cannot be deleted.")
-    store._execute("DELETE FROM document_types WHERE id = ?", [id])
+    store._execute(sa.delete(tables.document_types).where(_t.id == id))
 
 
 def get_template(id: int) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM document_type_templates WHERE id = ?", [id]
+        sa.select(tables.document_type_templates).where(_r.id == id)
     )
 
 
@@ -217,14 +197,12 @@ def get_template_by_type(
     store = get_store()
     if project_id is None:
         return store._fetch_one(
-            "SELECT * FROM document_type_templates "
-            "WHERE type_code = ? AND project_id IS NULL AND is_active = 1",
-            [type_code],
+            sa.select(tables.document_type_templates)
+            .where(_r.type_code == type_code, _r.project_id.is_(None), _r.is_active == 1)
         )
     return store._fetch_one(
-        "SELECT * FROM document_type_templates "
-        "WHERE type_code = ? AND project_id = ? AND is_active = 1",
-        [type_code, project_id],
+        sa.select(tables.document_type_templates)
+        .where(_r.type_code == type_code, _r.project_id == project_id, _r.is_active == 1)
     )
 
 
@@ -232,15 +210,13 @@ def create_template(data: dict[str, Any]) -> dict:
     store = get_store()
     now = now_iso()
     store._execute(
-        "INSERT INTO document_type_templates "
-        "(project_id, type_code, template_path, is_active, uploaded_by, uploaded_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        [
+        sa.insert(tables.document_type_templates).values(
             # template_path is nullable since migration 044 (option D keeps the body in
             # document_type_template_contents, not on disk).
-            data.get("project_id"), data["type_code"], data.get("template_path"),
-            data.get("is_active", 1), data.get("uploaded_by"), data.get("uploaded_at", now),
-        ],
+            project_id=data.get("project_id"), type_code=data["type_code"], template_path=data.get("template_path"),
+            is_active=data.get("is_active", 1), uploaded_by=data.get("uploaded_by"),
+            uploaded_at=data.get("uploaded_at", now),
+        )
     )
     return get_template_by_type(  # type: ignore[return-value]
         data["type_code"], data.get("project_id")
@@ -248,7 +224,7 @@ def create_template(data: dict[str, Any]) -> dict:
 
 
 def delete_template(id: int) -> None:
-    get_store()._execute("DELETE FROM document_type_templates WHERE id = ?", [id])
+    get_store()._execute(sa.delete(tables.document_type_templates).where(_r.id == id))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -258,9 +234,7 @@ def delete_template(id: int) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 # SUPPORTED_LOCALES order (ko, ja, en) — used for deterministic enumeration ordering.
-_LOCALE_ORDER_SQL = (
-    "CASE locale WHEN 'ko' THEN 0 WHEN 'ja' THEN 1 WHEN 'en' THEN 2 ELSE 3 END"
-)
+_LOCALE_ORDER = sa.case({"ko": 0, "ja": 1, "en": 2}, value=_c.locale, else_=3)
 
 
 def is_design_type(type_code: str) -> bool:
@@ -270,9 +244,7 @@ def is_design_type(type_code: str) -> bool:
     Next-Step provision gate and the resolver (equivalence invariant).
     """
     row = get_store()._fetch_one(
-        "SELECT 1 FROM document_types "
-        "WHERE type_code = ? AND series = 'design' LIMIT 1",
-        [type_code],
+        sa.select(_t.id).where(_t.type_code == type_code, _t.series == "design").limit(1)
     )
     return row is not None
 
@@ -283,23 +255,18 @@ def active_registry_rows(type_code: str, project_id: str | None) -> list[dict]:
     Returns ≤2 rows ordered (project scope, then global), id DESC tiebreak. Only
     is_active=1 rows; the project row and/or the global (project_id IS NULL) row.
     """
+    in_project = _of_project(project_id)
     return get_store()._fetch_all(
-        "SELECT t.id, t.project_id, t.type_code, t.is_active "
-        "FROM document_type_templates t "
-        "WHERE t.type_code = ? "
-        "  AND t.is_active = 1 "
-        "  AND (t.project_id = ? OR t.project_id IS NULL) "
-        "ORDER BY (CASE WHEN t.project_id = ? THEN 0 ELSE 1 END) ASC, t.id DESC",
-        [type_code, project_id, project_id],
+        sa.select(_r.id, _r.project_id, _r.type_code, _r.is_active)
+        .where(_r.type_code == type_code, _r.is_active == 1, sa.or_(in_project, _r.project_id.is_(None)))
+        .order_by(sa.case((in_project, 0), else_=1), _r.id.desc())
     )
 
 
 def content_for(template_id: int, locale: str) -> Optional[str]:
     """Body for (template_id, locale), or None. PK exact match."""
     row = get_store()._fetch_one(
-        "SELECT content FROM document_type_template_contents "
-        "WHERE template_id = ? AND locale = ?",
-        [template_id, locale],
+        sa.select(_c.content).where(_c.template_id == template_id, _c.locale == locale)
     )
     return row["content"] if row else None
 
@@ -307,9 +274,7 @@ def content_for(template_id: int, locale: str) -> Optional[str]:
 def available_locales(template_id: int) -> list[str]:
     """Locales a template row actually holds, SUPPORTED_LOCALES order."""
     rows = get_store()._fetch_all(
-        "SELECT locale FROM document_type_template_contents "
-        f"WHERE template_id = ? ORDER BY {_LOCALE_ORDER_SQL}",
-        [template_id],
+        sa.select(_c.locale).where(_c.template_id == template_id).order_by(_LOCALE_ORDER)
     )
     return [r["locale"] for r in rows]
 
@@ -320,9 +285,7 @@ def template_owned_by(template_id: int, project_id: str) -> bool:
     Global rows (project_id IS NULL) are not project-scoped management targets.
     """
     row = get_store()._fetch_one(
-        "SELECT 1 FROM document_type_templates "
-        "WHERE id = ? AND project_id = ?",
-        [template_id, project_id],
+        sa.select(_r.id).where(_r.id == template_id, _of_project(project_id))
     )
     return row is not None
 
@@ -330,10 +293,8 @@ def template_owned_by(template_id: int, project_id: str) -> bool:
 def registry_with_locales(project_id: str, type_code: str) -> Optional[dict]:
     """E1 — registry row for (project, type) + held locales (ko,ja,en order)."""
     row = get_store()._fetch_one(
-        "SELECT id, project_id, type_code, is_active, uploaded_by, uploaded_at "
-        "FROM document_type_templates "
-        "WHERE project_id = ? AND type_code = ?",
-        [project_id, type_code],
+        sa.select(_r.id, _r.project_id, _r.type_code, _r.is_active, _r.uploaded_by, _r.uploaded_at)
+        .where(_of_project(project_id), _r.type_code == type_code)
     )
     if not row:
         return None
@@ -347,10 +308,8 @@ def list_content_meta(template_id: int) -> list[dict]:
     # Byte size is computed in Python: SQLite's LENGTH(CAST(content AS BLOB)) is not
     # portable (MySQL/PostgreSQL lack a BLOB cast); the locale rows are few (ko/ja/en).
     rows = get_store()._fetch_all(
-        "SELECT locale, content, updated_by, updated_at "
-        "FROM document_type_template_contents "
-        f"WHERE template_id = ? ORDER BY {_LOCALE_ORDER_SQL}",
-        [template_id],
+        sa.select(_c.locale, _c.content, _c.updated_by, _c.updated_at)
+        .where(_c.template_id == template_id).order_by(_LOCALE_ORDER)
     )
     for r in rows:
         content = r.pop("content", None) or ""
@@ -361,10 +320,8 @@ def list_content_meta(template_id: int) -> list[dict]:
 def get_content_row(template_id: int, locale: str) -> Optional[dict]:
     """E3 — single locale body, full content row."""
     return get_store()._fetch_one(
-        "SELECT template_id, locale, content, updated_by, updated_at "
-        "FROM document_type_template_contents "
-        "WHERE template_id = ? AND locale = ?",
-        [template_id, locale],
+        sa.select(_c.template_id, _c.locale, _c.content, _c.updated_by, _c.updated_at)
+        .where(_c.template_id == template_id, _c.locale == locale)
     )
 
 
@@ -419,10 +376,11 @@ def upsert_content(
 
 def count_other_locales(template_id: int, locale: str) -> int:
     """E6 (a) — number of bodies in OTHER locales (ko-fallback delete guard)."""
+    # A missing locale matches no row; ``!= None`` would match every row.
+    other = sa.null() if locale is None else _c.locale != locale
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS others FROM document_type_template_contents "
-        "WHERE template_id = ? AND locale <> ?",
-        [template_id, locale],
+        sa.select(sa.func.count().label("others")).select_from(tables.document_type_template_contents)
+        .where(_c.template_id == template_id, other)
     )
     return row["others"] if row else 0
 
@@ -431,14 +389,11 @@ def delete_content(template_id: int, locale: str) -> bool:
     """E6 (b) — delete a locale body. Returns True if a row existed."""
     store = get_store()
     existed = store._fetch_one(
-        "SELECT 1 FROM document_type_template_contents "
-        "WHERE template_id = ? AND locale = ?",
-        [template_id, locale],
+        sa.select(_c.template_id).where(_c.template_id == template_id, _c.locale == locale)
     )
     store._execute(
-        "DELETE FROM document_type_template_contents "
-        "WHERE template_id = ? AND locale = ?",
-        [template_id, locale],
+        sa.delete(tables.document_type_template_contents)
+        .where(_c.template_id == template_id, _c.locale == locale)
     )
     return existed is not None
 
@@ -447,15 +402,13 @@ def set_template_active(template_id: int, project_id: str, is_active: int) -> bo
     """E7 — activation toggle (project-scoped). Returns True if a row matched."""
     store = get_store()
     matched = store._fetch_one(
-        "SELECT 1 FROM document_type_templates WHERE id = ? AND project_id = ?",
-        [template_id, project_id],
+        sa.select(_r.id).where(_r.id == template_id, _of_project(project_id))
     )
     if not matched:
         return False
     store._execute(
-        "UPDATE document_type_templates SET is_active = ? "
-        "WHERE id = ? AND project_id = ?",
-        [is_active, template_id, project_id],
+        sa.update(tables.document_type_templates)
+        .where(_r.id == template_id, _of_project(project_id)).values(is_active=is_active)
     )
     return True
 
@@ -465,12 +418,12 @@ def _type_field_locales(store, rows, locale):
     result = []
     for original in rows:
         row = dict(original)
-        for field, table in (("type_name", "document_type_names"), ("description", "document_type_descriptions")):
+        for field, columns in (("type_name", _n), ("description", _d)):
             resolved = None
             for candidate in dict.fromkeys((locale, "ko")):
                 values = store._fetch_one(
-                    f"SELECT {field} FROM {table} WHERE document_type_id = ? AND locale = ?",
-                    [row["id"], candidate])
+                    sa.select(columns[field])
+                    .where(columns.document_type_id == row["id"], columns.locale == candidate))
                 if values and values.get(field):
                     row[field] = values[field]
                     resolved = candidate
