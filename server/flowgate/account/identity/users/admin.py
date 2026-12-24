@@ -5,15 +5,21 @@ manager: can only view members in their own projects (PM decision #2)
 """
 from __future__ import annotations
 
-import sqlite3
 import uuid
+
+import sqlalchemy as sa
 
 from flowgate.account.identity.rbac import role as role_service
 from flowgate.account.identity.auth.backup_codes import count_unused, generate_codes, store_codes
 from flowgate.account.identity.auth.password import hash_password
 from flowgate.account.identity.repository import users as _db_users
-from flowgate.infra.db.connection import get_store
+from flowgate.infra.db import tables
+from flowgate.infra.db.connection import get_store, is_unique_violation
 
+_u = tables.users.c
+_p = tables.projects.c
+_r = tables.roles.c
+_upr = tables.user_project_roles.c
 
 SYSTEM_ROLE_IDS = frozenset({"role_admin", "role_manager", "role_worker", "role_viewer"})
 
@@ -22,34 +28,15 @@ class UsernameAlreadyExists(Exception):
     """The requested username is already reserved by another user."""
 
 
-def _is_unique_violation(exc: BaseException) -> bool:
-    """Recognize SQLite, PostgreSQL, and MySQL duplicate-key errors."""
-    seen: set[int] = set()
-    current: BaseException | None = exc
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-        if isinstance(current, sqlite3.IntegrityError) and "unique" in str(current).lower():
-            return True
-        if (getattr(current, "pgcode", None) or getattr(current, "sqlstate", None)) == "23505":
-            return True
-        args = getattr(current, "args", ())
-        if args and args[0] == 1062:
-            return True
-        current = current.__cause__ or current.__context__
-    return False
-
-
 def _with_assignments(items: list[dict]) -> list[dict]:
     """Expose the current system role and project names for the user list."""
     if not items:
         return items
-    placeholders = ", ".join("?" for _ in items)
     rows = get_store()._fetch_all(
-        "SELECT upr.user_id, upr.project_id, upr.role_id, p.project_name"
-        " FROM user_project_roles upr LEFT JOIN projects p ON p.project_id = upr.project_id"
-        f" WHERE upr.user_id IN ({placeholders})",
-        [item["user_id"] for item in items],
-    )
+        sa.select(_upr.user_id, _upr.project_id, _upr.role_id, _p.project_name)
+        .select_from(tables.user_project_roles)
+        .outerjoin(tables.projects, _p.project_id == _upr.project_id)
+        .where(_upr.user_id.in_([item["user_id"] for item in items])))
     assignments = {item["user_id"]: {"roles": [], "projects": []} for item in items}
     for row in rows:
         target = assignments[row["user_id"]]
@@ -74,28 +61,22 @@ def list_users_for_admin(
 ) -> dict:
     """Admin: list all users."""
     store = get_store()
-    sql = "SELECT u.* FROM users u WHERE 1=1"
-    params: list = []
+    query = sa.select(tables.users)
     if search:
-        sql += " AND (u.username LIKE ? OR (u.email NOT LIKE 'os-no-email:%' AND u.email LIKE ?))"
-        params += [f"%{search}%", f"%{search}%"]
+        pattern = f"%{search}%"
+        query = query.where(sa.or_(_u.username.like(pattern),
+                                   sa.and_(_u.email.not_like("os-no-email:%"), _u.email.like(pattern))))
     if is_active is not None:
-        sql += " AND u.is_active = ?"
-        params.append(is_active)
+        query = query.where(_u.is_active == is_active)
     if role:
-        sql += (
-            " AND (EXISTS (SELECT 1 FROM user_project_roles upr"
-            " WHERE upr.user_id = u.user_id AND upr.project_id = '__SYSTEM__' AND upr.role_id = ?)"
-            + (" OR u.is_admin = 1" if role == "role_admin" else "") + ")"
-        )
-        params.append(role)
+        has_role = sa.exists().where(_upr.user_id == _u.user_id, _upr.project_id == "__SYSTEM__",
+                                     _upr.role_id == role)
+        query = query.where(sa.or_(has_role, _u.is_admin == 1) if role == "role_admin" else has_role)
 
-    count_sql = f"SELECT COUNT(*) as cnt FROM ({sql}) t"
-    total_row = store._fetch_one(count_sql, params)
+    total_row = store._fetch_one(sa.select(sa.func.count().label("cnt")).select_from(query.subquery()))
     total = total_row["cnt"] if total_row else 0
     offset = (page - 1) * per_page
-    sql += " ORDER BY u.created_at DESC LIMIT ? OFFSET ?"
-    items = store._fetch_all(sql, [*params, per_page, offset])
+    items = store._fetch_all(query.order_by(_u.created_at.desc()).limit(per_page).offset(offset))
     return {"total": total, "page": page, "per_page": per_page, "items": _with_assignments(_sanitize_list(items))}
 
 
@@ -158,7 +139,7 @@ def create_user(data: dict, created_by: str | None = None) -> dict:
                     _actor(created_by), system_grant=True,
                 )
     except Exception as exc:
-        if _is_unique_violation(exc) and _db_users.get_by_username(data["username"]):
+        if is_unique_violation(exc) and _db_users.get_by_username(data["username"]):
             raise UsernameAlreadyExists() from None
         raise
     return _sanitize(row)
@@ -272,11 +253,8 @@ def regenerate_backup_codes(user_id: str) -> list[str]:
 def get_user_project_roles(user_id: str) -> list[dict]:
     store = get_store()
     return store._fetch_all(
-        "SELECT upr.*, r.role_name FROM user_project_roles upr"
-        " JOIN roles r ON r.role_id = upr.role_id"
-        " WHERE upr.user_id = ?",
-        [user_id],
-    )
+        sa.select(tables.user_project_roles, _r.role_name).select_from(tables.user_project_roles)
+        .join(tables.roles, _r.role_id == _upr.role_id).where(_upr.user_id == user_id))
 
 
 
