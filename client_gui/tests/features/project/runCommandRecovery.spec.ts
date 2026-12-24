@@ -7,7 +7,7 @@ import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { clearStoredAuth } from '@/core/auth/logout'
-import { createRunFailurePublisher } from '@/features/designer/shell/runFailureToast'
+import { RUN_ANSWER_LIMIT_MS } from '@/features/designer/center/run/flowRunControl'
 import {
   createModel, createTab, expiredSession, getRetryWaitMs, owner, seedRecord, X, Y, type Model,
 } from '@testkit/seed/features/project/runFixtures'
@@ -29,20 +29,49 @@ afterEach(async () => {
 })
 
 describe('run command recovery after a transport failure', () => {
-  it.each(['run', 'none', 'unread'] as const)('a discarded accepted response leaves the start unconfirmed and connects only when found (baseline %s)', async (baseline) => {
+  it.each(['run', 'none', 'unread'] as const)('an accepted start whose answer is lost is found by the same click, with nothing shown (baseline %s)', async (baseline) => {
     const t = createTab(m, { baseline })
     m.state.response = 'timeout'
-    expect(await t.click()).toBe(false)
-    expect(t.states.f.error).toMatchObject({ outcome: 'unconfirmed', baseline: { state: baseline }, transport: 'no_response', responseStatus: null, commandRequestId: X })
-    expect(t.armed).toEqual([]); expect(t.arms).toEqual([])
-    const before = m.sent.length
     await t.click()
-    expect(m.sent.length).toBe(before); expect(t.prepare).toHaveBeenCalledTimes(1)
+    expect(t.states.f.error).toBeNull(); expect(t.diagnose).not.toHaveBeenCalled()
+    expect(m.sent).toEqual([X]); expect(t.prepare).toHaveBeenCalledTimes(1)
     expect(t.armed).toEqual([{ commandRequestId: X, runId: 'run_1', commandSeq: 10, replayed: true }])
     expect(t.load).toHaveBeenCalledWith('run_1', 10); expect(m.events).toBe(1)
-    expect(t.store.read(owner).kind).toBe('empty'); expect(t.states.f.commandRecovery?.key).toBe('confirmed')
+    expect(t.store.read(owner).kind).toBe('empty')
     m.state.response = 'ok'; await t.click()
     expect(m.arrived).toEqual([X, Y]); expect(m.generated).toEqual([X, Y]); expect(m.events).toBe(2)
+  })
+
+  it('one click made while the server is away runs once by itself when the server is back', async () => {
+    const t = createTab(m); m.state.delivery = false
+    const clicked = t.click()
+    await waitUntil(() => expect(m.sent.length).toBeGreaterThan(2))
+    expect(t.states.f.action).toBe('next'); expect(t.states.f.error).toBeNull()
+    m.state.delivery = true
+    expect(await clicked).toBe(true)
+    expect(m.arrived).toEqual([X]); expect(m.generated).toEqual([X]); expect(m.events).toBe(1)
+    expect(t.states.f.error).toBeNull(); expect(t.prepare).toHaveBeenCalledTimes(1)
+    expect(t.store.read(owner).kind).toBe('empty'); expect(t.store.orphans(owner)).toEqual([])
+    expect(t.reports).toHaveLength(1)
+    expect(t.reports[0]).toMatchObject({ outcome: 'recovered', stage: 'start', mode: 'step', flowId: 'f', projectId: 'p', commandRequestId: X, status: null })
+    expect(t.reports[0]!.misses).toBe(m.sent.length - 1)
+  })
+
+  it('a start no server answers ends at the limit with the reason, one identity and a kept record', async () => {
+    const t = createTab(m); m.state.delivery = false
+    const began = clock.now()
+    expect(await t.click()).toBe(false)
+    expect(clock.now() - began).toBeGreaterThanOrEqual(RUN_ANSWER_LIMIT_MS)
+    expect(t.states.f.error).toMatchObject({ outcome: 'unconfirmed', stage: 'start', code: 'run_server_no_answer', transport: 'no_response', responseStatus: null, commandRequestId: X })
+    expect(new Set(m.sent)).toEqual(new Set([X])); expect(m.generated).toEqual([X])
+    expect(t.store.read(owner).kind).toBe('pending'); expect(t.armed).toEqual([]); expect(t.arms).toEqual([])
+    expect(t.reports).toHaveLength(1); expect(t.reports[0]).toMatchObject({ outcome: 'unconfirmed', code: 'run_server_no_answer' })
+  })
+
+  it('a start the server settles at once is not reported', async () => {
+    const t = createTab(m)
+    expect(await t.click()).toBe(true)
+    expect(t.reports).toEqual([])
   })
 
   it.each([false, true])('observation changes alone never prove acceptance (settled=%s)', async (settled) => {
@@ -67,21 +96,30 @@ describe('run command recovery after a transport failure', () => {
     await t.click()
     expect(t.states.f.error?.outcome).toBe('rejected'); expect(t.states.f.error?.outcome).not.toBe('unconfirmed')
     expect(t.store.read(owner).kind).toBe('empty'); expect(m.events).toBe(0)
+    expect(t.reports).toHaveLength(1); expect(t.reports[0]).toMatchObject({ outcome: 'rejected', misses: 0 })
   })
 
-  it.each([408, 500, 502, 503, 504, 'timeout'] as const)('a %s answer leaves the start unconfirmed with the record kept and never arms', async (response) => {
+  it.each([408, 500, 502, 503, 504, 'timeout', 'unreadable'] as const)('a %s answer to an accepted start is settled by the lookup of the same click', async (response) => {
     const t = createTab(m); m.state.response = response
     await t.click()
-    expect(t.states.f.error?.outcome).toBe('unconfirmed'); expect(t.states.f.error?.outcome).not.toBe('rejected')
-    expect(t.store.read(owner).kind).toBe('pending'); expect(t.armed).toEqual([]); expect(t.arms).toEqual([])
+    expect(t.states.f.error).toBeNull(); expect(m.sent).toEqual([X]); expect(m.events).toBe(1)
+    expect(t.armed).toHaveLength(1); expect(t.arms).toEqual([]); expect(t.load).toHaveBeenCalledWith('run_1', 10)
+    expect(t.store.read(owner).kind).toBe('empty')
+    expect(t.reports[0]).toMatchObject({ outcome: 'recovered', misses: 1 })
+  })
+
+  it('a server that keeps failing is tried three times, then told as its failure', async () => {
+    const t = createTab(m); m.state.response = 500; m.state.lookup = 'not_found'
+    await t.click()
+    expect(m.sent).toEqual([X, X, X]); expect(m.generated).toEqual([X])
+    expect(t.states.f.error).toMatchObject({ outcome: 'unconfirmed', stage: 'start', status: 500, commandRequestId: X })
   })
 
   it('an unreadable 201 differs from a missing response and keeps the request ID', async () => {
-    const t = createTab(m); m.state.response = 'unreadable'
+    const t = createTab(m); m.state.response = 'unreadable'; m.state.legacy = true
     await t.click()
     expect(t.states.f.error).toMatchObject({ code: 'run_response_unreadable', outcome: 'unconfirmed', transport: 'unreadable_2xx', responseStatus: 201, serverRequestId: 'response_id' })
     expect(t.diagnose).toHaveBeenCalledWith(expect.objectContaining({ transport: 'unreadable_2xx', responseStatus: 201, commandRequestId: X }))
-    await t.click(); expect(t.load).toHaveBeenCalledWith('run_1', 10)
   })
 
   it('a prepare failure throws before any record or identity exists', async () => {
@@ -100,7 +138,7 @@ describe('run command recovery after a transport failure', () => {
   })
 
   it('a failed current read keeps the read failed while the record stays pending', async () => {
-    const t = createTab(m); m.state.response = 'timeout'; m.state.currentStatus = 503
+    const t = createTab(m); m.state.delivery = false; m.state.currentStatus = 503
     await t.click()
     // The connection comes back with the probe; the read then waits through its GET retries.
     await restoreConnection(clock)
@@ -114,13 +152,14 @@ describe('run command recovery after a transport failure', () => {
     await t.click(); m.state.delivery = true
     expect(await t.clickTwice()).toEqual([true, false])
     expect(m.generated).toEqual([X]); expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
-    expect(m.sent).toEqual([X, X])
+    expect(new Set(m.sent)).toEqual(new Set([X]))
     expect(t.store.read(owner).kind).toBe('empty')
   })
 
   it('a click while the retry of an undelivered start is in flight is refused, and only a click after it makes a new identity', async () => {
     const t = createTab(m); m.state.delivery = false
     await t.click(); m.state.delivery = true
+    const undelivered = m.sent.length
     const gate = deferred<boolean>()
     t.prepare.mockImplementationOnce(() => gate.promise)
     const one = t.click()
@@ -128,11 +167,11 @@ describe('run command recovery after a transport failure', () => {
     expect(await t.click()).toBe(false)
     expect(t.states.f.action).toBe('next')
     expect(t.store.read(owner)).toMatchObject({ kind: 'pending', record: { commandRequestId: X } })
-    expect(m.generated).toEqual([X]); expect(m.sent).toEqual([X]); expect(m.arrived).toEqual([]); expect(m.events).toBe(0)
+    expect(m.generated).toEqual([X]); expect(m.sent).toHaveLength(undelivered); expect(m.arrived).toEqual([]); expect(m.events).toBe(0)
     gate.resolve(true)
     expect(await one).toBe(true)
     expect(t.states.f.action).toBeNull()
-    expect(m.generated).toEqual([X]); expect(m.sent).toEqual([X, X]); expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
+    expect(m.generated).toEqual([X]); expect(m.sent).toHaveLength(undelivered + 1); expect(m.arrived).toEqual([X]); expect(m.events).toBe(1)
     expect(t.store.read(owner).kind).toBe('empty')
     expect(await t.click()).toBe(true)
     expect(m.generated).toEqual([X, Y]); expect(m.arrived).toEqual([X, Y]); expect(m.events).toBe(2)
@@ -147,13 +186,11 @@ describe('run command recovery after a transport failure', () => {
     expect(t.store.read(owner).kind).toBe('empty')
   })
 
-  it('a not-found sending record is retained with a stable failure publisher and the same identity on the next click', async () => {
+  it('a not-found sending record is kept with nothing shown, and the next click sends it under the same identity', async () => {
     seedRecord(m, 'sending'); const t = createTab(m)
-    await t.read()
-    const first = t.states.f.error!
-    const publisher = createRunFailurePublisher(); expect(publisher.accept(first)).toBe(true)
-    await t.read(); expect(publisher.accept(t.states.f.error!)).toBe(false)
-    expect(m.sent).toEqual([])
+    await t.read(); await t.read()
+    expect(t.states.f.error).toBeNull(); expect(t.diagnose).not.toHaveBeenCalled()
+    expect(t.store.read(owner).kind).toBe('pending'); expect(m.sent).toEqual([])
     await t.click()
     expect(m.arrived).toEqual([X]); expect(m.generated).toEqual([])
   })
@@ -169,11 +206,12 @@ describe('run command recovery after a transport failure', () => {
     expect(reopened.armed).toHaveLength(1); expect(m.sent).toEqual([])
   })
 
-  it('another tab rereads the shared identity and resends only after the first tab resolves it', async () => {
+  it('another tab sends the identity the first tab could not deliver, and only then a new one is made', async () => {
     const a = createTab(m), b = createTab(m)
-    m.state.response = 'timeout'; await a.click(); await b.click()
-    expect(m.sent).toEqual([X]); expect(b.armed).toHaveLength(1); expect(m.events).toBe(1)
-    m.state.response = 'ok'; await a.click()
+    m.state.delivery = false; await a.click(); m.state.delivery = true
+    expect(await b.click()).toBe(true)
+    expect(m.arrived).toEqual([X]); expect(m.generated).toEqual([X]); expect(b.armed).toHaveLength(1); expect(m.events).toBe(1)
+    await a.click()
     expect(m.arrived).toEqual([X, Y]); expect(m.events).toBe(2)
   })
 })

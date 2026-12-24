@@ -15,10 +15,6 @@ export interface RunResultDeps {
 export function useRunResults(deps: RunResultDeps): {
   runResult: RunResultWatch
   runResultFlowName: ComputedRef<string | null>
-  discardCorruptRunCommand: () => void
-  discardConfirmOpen: ComputedRef<boolean>
-  confirmDiscardCorrupt: () => void
-  cancelDiscardCorrupt: () => void
 } {
   const { center, toasts, tellRunWait } = deps
   const projectStore = useProjectStore()
@@ -133,21 +129,6 @@ export function useRunResults(deps: RunResultDeps): {
       }
     }
   }, { flush: 'sync' })
-  const discardTarget = ref<string | null>(null)
-  const discardConfirmOpen = computed(() => discardTarget.value !== null)
-  function discardCorruptRunCommand() {
-    const flowId = center.state.activeFlowId
-    if (flowId && center.state.runs[flowId]?.commandRecovery?.discardCorrupt) discardTarget.value = flowId
-  }
-  function confirmDiscardCorrupt() {
-    const flowId = discardTarget.value
-    discardTarget.value = null
-    const discard = flowId ? center.state.runs[flowId]?.commandRecovery?.discardCorrupt : null
-    if (discard) void discard()
-  }
-  function cancelDiscardCorrupt() {
-    discardTarget.value = null
-  }
   watch(
     () => Object.keys(runResult.pending).map((flowId) => {
       const run = center.runStatus(flowId).run
@@ -182,8 +163,7 @@ export function useRunResults(deps: RunResultDeps): {
     keptWindows.clear()
     keptWaits.clear()
     runResult.clear()
-    discardTarget.value = null
   })
 
-  return { runResult, runResultFlowName, discardCorruptRunCommand, discardConfirmOpen, confirmDiscardCorrupt, cancelDiscardCorrupt }
+  return { runResult, runResultFlowName }
 }

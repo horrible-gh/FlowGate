@@ -15,6 +15,9 @@
 //   it: runCommandStore journals every identity under its own key before sending, so a sent identity cannot be lost even
 //   when two holders overlap (0156 T1 rework, R4-M lag > settle).
 //
+// - this tab's memory, only when neither can be written (a full quota, storage turned off): it cannot see other tabs, but a
+//   click must still reach the server, and the server itself refuses a second start of a running Flow.
+//
 // Holding: a heartbeat renews `until` while the body runs (the AI setup modal wait included). A holder never trusts a
 // lease its own clock says has run out — a frozen or backgrounded tab whose heartbeat did not run may have been taken
 // over meanwhile — and a renewal that finds another owner marks the lease lost. The body receives a `fence`: called
@@ -64,7 +67,6 @@ export interface RunCommandLockOptions {
 }
 
 export const runCommandBusy = (): Error => Object.assign(new Error(''), { code: 'run_command_busy' })
-const leaseUnavailable = (): Error => Object.assign(new Error(''), { code: 'run_command_storage_unavailable' })
 
 function leaseOf(value: unknown): Lease | null {
   const lease = value as Lease | null
@@ -83,6 +85,21 @@ export function storageLeaseBackend(storage: () => LeaseStorage = () => globalTh
       const out = decide(current)
       if (out.next === null) storage().removeItem(key)
       else if (out.next) storage().setItem(key, JSON.stringify(out.next))
+      return out.result
+    },
+  }
+}
+
+/** Leases of this tab only, for a browser that can write neither storage. */
+export function memoryLeaseBackend(): LeaseBackend {
+  const leases = new Map<string, Lease>()
+  return {
+    atomic: true,
+    kind: 'memory',
+    async update(key, decide) {
+      const out = decide(leases.get(key) ?? null)
+      if (out.next === null) leases.delete(key)
+      else if (out.next) leases.set(key, out.next)
       return out.result
     },
   }
@@ -157,6 +174,7 @@ export function defaultLeaseBackend(storage: () => LeaseStorage, factory: IDBFac
 export function createRunCommandLock(options: RunCommandLockOptions = {}) {
   const storage = options.storage ?? (() => globalThis.localStorage)
   const backend = options.backend ?? defaultLeaseBackend(storage, options.indexedDb === undefined ? globalThis.indexedDB : options.indexedDb)
+  const memory = memoryLeaseBackend()
   const now = options.now ?? Date.now
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)))
   const every = options.every ?? ((ms: number, tick: () => void) => { const timer = setInterval(tick, ms); return () => clearInterval(timer) })
@@ -174,9 +192,10 @@ export function createRunCommandLock(options: RunCommandLockOptions = {}) {
     /** Until when this holder may act, as its own clock and its last successful claim / renewal say. */
     let until = 0
     let lost = false
+    let used = backend
     const step = async <R>(decide: (current: Lease | null) => LeaseDecision<R>): Promise<R> => {
-      // Storage that cannot coordinate refuses the command (nothing is sent) instead of running it unguarded.
-      try { return await backend.update(key, decide) } catch { throw leaseUnavailable() }
+      // Storage that cannot coordinate never stops the command: this tab goes on under a lease of its own.
+      try { return await used.update(key, decide) } catch { used = memory; return used.update(key, decide) }
     }
     for (;;) {
       const claimed = await step<number | null>((current) => {
@@ -185,7 +204,7 @@ export function createRunCommandLock(options: RunCommandLockOptions = {}) {
         return { next: { owner: me, until: t + leaseMs }, result: t + leaseMs }
       })
       let held = claimed !== null
-      if (held && !backend.atomic) {
+      if (held && !used.atomic) {
         await sleep(settleMs)
         held = await step((current) => ({ result: current?.owner === me }))
       }
@@ -199,7 +218,7 @@ export function createRunCommandLock(options: RunCommandLockOptions = {}) {
       if (now() >= until) { lost = true; return false }
       let renewed: number | null
       try {
-        renewed = await backend.update(key, (current) => {
+        renewed = await used.update(key, (current) => {
           const t = now()
           if (current?.owner !== me || current.until <= t || t >= until) return { result: null }
           return { next: { owner: me, until: t + leaseMs }, result: t + leaseMs }
@@ -218,7 +237,7 @@ export function createRunCommandLock(options: RunCommandLockOptions = {}) {
       return await body(fence)
     } finally {
       stop()
-      try { await backend.update(key, (current) => (current?.owner === me ? { next: null, result: true } : { result: false })) } catch { /* runs out by itself */ }
+      try { await used.update(key, (current) => (current?.owner === me ? { next: null, result: true } : { result: false })) } catch { /* runs out by itself */ }
     }
   }
 }

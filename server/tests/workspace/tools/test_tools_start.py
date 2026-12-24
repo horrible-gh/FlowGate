@@ -1,12 +1,15 @@
 """What the start of the server does with installed tools: PATH, ``system_paths``, AI providers, and starting anyway."""
 import json
 import os
+import subprocess
+import sys
 
 import pytest
 
 from flowgate.account.settings.ai import service as ai_settings
 from flowgate.infra.git import command
-from flowgate.workspace.project.repository import system_paths
+from flowgate.infra.process import process_runner
+from flowgate.workspace.project.repository import env_vars, system_paths
 from flowgate.workspace.tools import providers
 from testkit import seed
 
@@ -54,17 +57,21 @@ def test_git_that_only_flowgate_has_is_found_by_the_server(tools_server):
     assert (done.returncode, done.stdout.strip()) == (0, "git version 2.56.1.windows.2")
 
 
-def test_installed_ai_tools_become_providers_that_ask_for_permission(tools_server):
-    tools_server.world.install("claude", "codex")
+def test_installed_ai_tools_become_providers_with_the_commands_of_the_catalog(tools_server):
+    tools_server.world.install("claude", "codex", "gemini")
 
-    tools_server.restart()
+    for _ in range(2):
+        tools_server.restart()
 
     found = registered()
     assert [(row["kind"], row["name"], row["enabled"]) for row in found] == [
-        ("claude", "Claude Code (CLI)", True), ("codex", "Codex (CLI)", True)]
-    for row in found:
-        assert row["cli_command"] == providers.default_cli_command(ai_settings, row["kind"])
-        assert ai_settings.has_permission_skip(row["kind"], row["cli_command"]) is False
+        ("claude", "Claude Code (CLI)", True), ("codex", "Codex (CLI)", True), ("gemini", "Gemini (CLI)", True)]
+    assert [row["cli_command"] for row in found] == [
+        providers.default_cli_command(ai_settings, "claude"), providers.default_cli_command(ai_settings, "codex"),
+        "agy --output-format stream-json --dangerously-skip-permissions --model gemini-3.8-flash-medium "
+        "--print-timeout 30m"]
+    assert found[2]["cli_command"] == ai_settings.compose_cli_preset("gemini")["cli_command"]
+    assert [ai_settings.has_permission_skip(row["kind"], row["cli_command"]) for row in found] == [False, False, True]
 
 
 def test_provider_with_the_same_command_is_not_added_again(tools_server):
@@ -80,18 +87,53 @@ def test_provider_with_the_same_command_is_not_added_again(tools_server):
     assert registered() == []
 
 
-def test_deleted_provider_does_not_come_back(tools_server):
-    tools_server.world.install("claude")
+@pytest.mark.parametrize("tool", ["claude", "gemini"])
+def test_deleted_provider_does_not_come_back(tools_server, tool):
+    tools_server.world.install(tool)
     tools_server.restart()
     assert len(registered()) == 1
 
     drop_providers()
     tools_server.restart()
-    tools_server.world.install("claude", reinstall=True)
+    tools_server.world.install(tool, reinstall=True)
     tools_server.restart()
 
     assert registered() == []
-    assert tools_server.world.installed_json()["tools"]["claude"]["provider_registered"] is True
+    assert tools_server.world.installed_json()["tools"][tool]["provider_registered"] is True
+
+
+def test_python_packages_reach_ai_runs_after_a_restart_and_no_other_command(tools_server):
+    tools_server.world.install("excel")
+
+    tools_server.restart()
+
+    folder = str(tools_server.world.tools_dir / "python")
+    assert process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)["PYTHONPATH"] == folder
+    assert folder not in process_runner.child_env().get("PYTHONPATH", "")
+    assert registered() == [] and system_paths.list_dirs() == []
+
+
+@pytest.mark.parametrize("source", ["registered", "explicit"])
+@pytest.mark.parametrize("ending", ["", "raise RuntimeError('broken')\n"])
+def test_python_of_an_ai_run_finds_the_packages_behind_another_sitecustomize(tools_server, source, ending):
+    tools_server.world.install("excel", "browser")
+    tools_server.restart()
+    other = tools_server.world.folder / "other"
+    other.mkdir()
+    (other / "sitecustomize.py").write_text("import sys\nsys.seen = __file__\n" + ending, encoding="utf-8")
+    own = {"PYTHONPATH": str(other)}
+    if source == "registered":
+        env_vars.create({"name": "PYTHONPATH", "value": str(other)})
+        own = None
+    show = "import sys, openpyxl, playwright; print(sys.seen, openpyxl.OWNER, playwright.__file__)"
+
+    env = process_runner.child_env(own, policy=process_runner.CHILD_ENV_POLICY_CLI)
+    done = subprocess.run([sys.executable, "-c", show], env=env, capture_output=True, text=True, timeout=50)
+
+    playwright = tools_server.world.tools_dir / "browser" / "lib" / "playwright" / "__init__.py"
+    assert (done.returncode, done.stdout.split()) == (
+        0, [str(other / "sitecustomize.py"), "flowgate", str(playwright)]), done.stderr
+    assert ("broken" in done.stderr) == bool(ending)
 
 
 @pytest.mark.parametrize("moment", ["before", "after"])

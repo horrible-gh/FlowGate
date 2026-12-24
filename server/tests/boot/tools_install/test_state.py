@@ -28,11 +28,12 @@ def refusal(call, *args) -> tuple:
     return refused.value.code, refused.value.status
 
 
-def test_module_imports_only_the_standard_library():
-    tree = ast.parse((SERVER / "tools_install.py").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("module, others", [("tools_install", {"tools_extra"}), ("tools_extra", set())])
+def test_module_imports_only_the_standard_library(module, others):
+    tree = ast.parse((SERVER / f"{module}.py").read_text(encoding="utf-8"))
     names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     names |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert {name.split(".")[0] for name in names} <= set(sys.stdlib_module_names)
+    assert {name.split(".")[0] for name in names} <= set(sys.stdlib_module_names) | others
 
     code = "import sys, tools_install; sys.exit(bool({'config', 'flowgate'} & set(sys.modules)))"
     assert subprocess.run([sys.executable, "-c", code], cwd=SERVER, timeout=60,
@@ -56,12 +57,15 @@ def test_snapshot_of_a_new_computer_has_the_agreed_shape(installer):
     assert (shot["data_dir"], shot["tools_dir"], shot["install"]) == (
         str(installer.data_dir), str(installer.tools_dir), None)
     assert isinstance(shot["in_container"], bool)
-    assert [(row["tool"], row["state"]) for row in shot["tools"]] == [
-        ("git", "missing"), ("node", "missing"), ("claude", "missing"), ("codex", "missing"), ("gemini", "manual")]
+    assert [row["tool"] for row in shot["tools"]] == [
+        "git", "node", "claude", "codex", "gemini", "excel", "libreoffice", "browser"]
+    assert {row["state"] for row in shot["tools"]} == {"missing"}
     assert set(shot["tools"][0]) == {
         "tool", "state", "version", "path", "managed", "can_install", "can_remove", "update_version", "skipped",
-        "error", "manual_command"}
-    assert [row["can_install"] for row in shot["tools"][1:]] == [True, True, True, False]
+        "error", "guide"}
+    # Without a package manager only Git and LibreOffice are left to the person.
+    assert [row["can_install"] for row in shot["tools"]] == [False, True, True, True, True, True, False, True]
+    assert [row["guide"] is None for row in shot["tools"]] == [row["can_install"] for row in shot["tools"]]
     assert not installer.tools_dir.exists()
 
 
@@ -73,13 +77,6 @@ def test_job_has_the_agreed_shape(installer):
     assert tools_install.snapshot(installer.data_dir)["install"] == job
     json.dumps(job)
 
-
-def test_gemini_is_only_looked_up(installer):
-    installer.system("agy", "agy 1.4.2")
-
-    gemini = installer.view("gemini")
-    assert (gemini["state"], gemini["version"], gemini["can_install"], gemini["can_remove"]) == ("system", "1.4.2", False, False)
-    assert refusal(tools_install.start_install, installer.data_dir, ["gemini"]) == ("unknown_tool", 422)
 
 
 def test_only_known_tool_names_are_accepted(installer):
@@ -93,7 +90,8 @@ def test_skipped_tools_are_recorded_until_they_are_chosen(installer):
     job = tools_install.start_install(installer.data_dir, [], skipped=["git", "claude", "gemini"])
 
     assert (job["state"], job["items"]) == ("done", [])
-    assert [row["skipped"] for row in tools_install.snapshot(installer.data_dir)["tools"]] == [True, False, True, False, True]
+    rows = tools_install.snapshot(installer.data_dir)["tools"]
+    assert [row["tool"] for row in rows if row["skipped"]] == ["git", "claude", "gemini"]
     installer.install("claude")
     assert installer.view("claude")["skipped"] is False and installer.view("git")["skipped"] is True
 
@@ -197,7 +195,7 @@ def test_tools_of_a_data_folder_chosen_earlier_do_not_count(installer):
     installer.install("claude")
     other = installer.folder / "other-data"
 
-    assert [row["state"] for row in tools_install.snapshot(other)["tools"]] == ["missing"] * 4 + ["manual"]
+    assert {row["state"] for row in tools_install.snapshot(other)["tools"]} == {"missing"}
 
     tools_install.apply_process_path(other)
     assert path_entries() == [str(installer.bin)]

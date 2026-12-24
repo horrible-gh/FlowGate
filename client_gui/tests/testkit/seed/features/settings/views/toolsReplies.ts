@@ -14,13 +14,19 @@ export const PROVIDER_TEST = 'POST /api/v1/system/ai-settings/test-provider'
 
 type Fields = Record<string, unknown>
 
-const NAMES = ['git', 'node', 'claude', 'codex', 'gemini'] as const
+const NAMES = ['git', 'node', 'claude', 'codex', 'gemini', 'excel', 'libreoffice', 'browser'] as const
+const AI_TOOLS: readonly string[] = ['claude', 'codex', 'gemini']
 
 export const MISSING = { state: 'missing', can_install: true }
 export const installed = (tool: string, extra: Fields = {}): Fields => ({
   state: 'installed', managed: true, version: '2.1.0', path: `/data/tools/${tool}/bin/${tool}`, can_install: true, can_remove: true, ...extra,
 })
 export const onSystem = (tool: string, extra: Fields = {}): Fields => ({ state: 'system', version: '2.47.3', path: `/usr/bin/${tool}`, ...extra })
+
+/** A tool that cannot be installed from the screen, and what the server says about it. */
+export const guided = (reason: string, guide: Fields = {}, extra: Fields = {}): Fields => ({
+  state: 'missing', can_install: false, guide: { reason, command: null, url: null, server: 'Alpine Linux', ...guide }, ...extra,
+})
 
 const provider = (kind: string) => ({ id: `aip_${kind}`, name: kind, kind, exec_type: 'cli', cli_command: `${kind} -p` })
 
@@ -30,9 +36,9 @@ export const installedCli = (tool: string, extra: Fields = {}): Fields =>
 
 function rowWire(tool: string, extra: Fields = {}): Fields {
   return {
-    tool, state: tool === 'gemini' ? 'manual' : 'missing', version: null, path: null, managed: false, can_install: tool !== 'gemini',
-    can_remove: false, update_version: null, skipped: false, error: null, manual_command: null,
-    ...(tool === 'claude' || tool === 'codex' ? { provider: null } : {}), ...extra,
+    tool, state: 'missing', version: null, path: null, managed: false, can_install: true,
+    can_remove: false, update_version: null, skipped: false, error: null, guide: null,
+    ...(AI_TOOLS.includes(tool) ? { provider: null } : {}), ...extra,
   }
 }
 
@@ -53,7 +59,7 @@ export function jobWire(items: Fields[], extra: Fields = {}): Fields {
 }
 
 /** One login as the server answers it; its id tells the logins of a test apart. */
-export function loginWire(tool: 'claude' | 'codex', state: string, extra: Fields = {}): Fields {
+export function loginWire(tool: 'claude' | 'codex' | 'gemini', state: string, extra: Fields = {}): Fields {
   const shown = state === 'starting' ? { url: null, user_code: null }
     : { url: `https://login.example/${tool}`, user_code: tool === 'codex' ? 'ABCD-12345' : null }
   return { ok: true, id: `${tool}-login`, tool, state, error: null, detail: null, ...shown, ...extra }

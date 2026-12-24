@@ -11,10 +11,10 @@ import type { FakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { toFlowCommandResult } from '@/features/project/commandResultApi'
 import {
-  fetchCurrentFlowRun, lookupFlowRunCommand, pauseFlowRun, resumeFlowRun, startFlowRun, stopFlowRun, voidFlowRunCommand,
+  fetchCurrentFlowRun, lookupFlowRunCommand, pauseFlowRun, resumeFlowRun, startFlowRun, stopFlowRun, voidFlowRunCommand, type RunStartReport,
 } from '@/features/project/flowRunApi'
 import { createServerFlowGraphSource } from '@/features/designer/center/graph/serverFlowGraphSource'
-import { createFlowRunControl, createFlowRunState, type FlowRunState } from '@/features/designer/center/run/flowRunControl'
+import { createFlowRunControl, createFlowRunState, RUN_ANSWER_LIMIT_MS, type FlowRunState } from '@/features/designer/center/run/flowRunControl'
 import { createRunCommandStore, runCommandKey, type CommandStorage, type RunCommandRecord } from '@/features/designer/center/run/runCommandStore'
 import { createRunResultWatch } from '@/features/ai/runResult/runResultWatch'
 
@@ -163,10 +163,11 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
   const { username = 'kim', baseline = 'run' } = options
   const states = reactive<Record<string, FlowRunState>>({ f: { ...createFlowRunState(), readState: baseline === 'unread' ? 'unread' : 'read', run: baseline === 'run' ? { runId: 'run_1', status: 'idle', lastEventSeq: 0, openNodeKeys: [] } : null } })
   const store = options.store ?? m.store()
+  const reports: RunStartReport[] = []
   const prepare = vi.fn((): boolean | Promise<boolean> => true), diagnose = vi.fn(), beforePrepare = vi.fn(async () => true)
   const source = createServerFlowGraphSource({ loadFlowCanvas: vi.fn(), saveFlowCanvasLayout: vi.fn(),
     loadFlowRun: fetchCurrentFlowRun, startFlowRun, pauseFlowRun, stopFlowRun, resumeFlowRun,
-    lookupFlowRunCommand, voidFlowRunCommand })
+    lookupFlowRunCommand, voidFlowRunCommand, reportFlowRunStart: (report) => { reports.push(report) } })
   const load = vi.fn(async (runId: string, commandSeq?: number) => toFlowCommandResult({
     run_id: runId, flow_id: 'f', command_seq: commandSeq ?? m.events * 10, latest: true, scope: 'step', started_at: 't', ended_at: 't',
     ended: true, end_seq: (commandSeq ?? 0) + 1, state: 'completed', idle_reason: 'completed', next_state: 'completed',
@@ -181,14 +182,24 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
   const ctl = createFlowRunControl({ source, projectId: () => 'p', isOpen: () => true, username: () => username,
     commandStore: store, prepare, beforePrepare, diagnose, refresh: () => {} }, states)
 
-  /** One run click. `elapse` moves the fake clock while the click is in flight (the GET retries wait on it). */
-  async function click(mode: 'next' | 'all' = 'next', elapse = 0): Promise<boolean> {
+  /** Moves the fake clock while the work is in flight (a click tries again by itself), to just past the click's limit. */
+  async function drive<T>(work: Promise<T>): Promise<T> {
+    let done = false
+    void work.then(() => { done = true }, () => { done = true })
+    await settle()
+    const end = m.clock.now() + RUN_ANSWER_LIMIT_MS + 120_000
+    for (let step = 0; !done && m.clock.now() < end; step += 1) {
+      await m.clock.advance(step < 60 ? 1_000 : 5_000)
+      await settle()
+    }
+    return work
+  }
+
+  /** One run click, driven until it ends. */
+  async function click(mode: 'next' | 'all' = 'next'): Promise<boolean> {
     await restoreConnection(m.clock)
     const prior = states.f.run
-    const taken = ctl.run('f', mode)
-    await settle()
-    await m.clock.advance(elapse)
-    const outcome = await taken
+    const outcome = await drive(ctl.run('f', mode))
     if (outcome && !states.f.run?.command) { arms.push(prior); results.arm('f', prior); results.observe('f', states.f.run) }
     await settle(2)
     return outcome
@@ -197,9 +208,7 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
   /** A double click: the connection comes back once, then both clicks reach the controller in the same tick. */
   async function clickTwice(mode: 'next' | 'all' = 'next'): Promise<boolean[]> {
     await restoreConnection(m.clock)
-    const taken = Promise.all([ctl.run('f', mode), ctl.run('f', mode)])
-    await settle()
-    const outcomes = await taken
+    const outcomes = await drive(Promise.all([ctl.run('f', mode), ctl.run('f', mode)]))
     await settle(2)
     return outcomes
   }
@@ -215,7 +224,7 @@ export function createTab(m: Model, options: { username?: string; baseline?: Bas
 
   const close = () => { stopWatch(); ctl.clear(); results.dispose() }
   m.tabs.push(close)
-  return { states, store, ctl, click, clickTwice, read, prepare, beforePrepare, diagnose, results, load, armed, arms, close }
+  return { states, store, ctl, click, clickTwice, read, prepare, beforePrepare, diagnose, results, load, armed, arms, reports, close }
 }
 
 /** The pending record of this tab's owner, as a tab left it before the server answered. */

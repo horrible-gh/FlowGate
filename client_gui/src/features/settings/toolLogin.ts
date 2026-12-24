@@ -1,6 +1,6 @@
-// The logins and connection tests of Claude and Codex. The state lives here and not in the Tool installation screen,
-// so a login goes on while another screen is shown: App.vue mounts `ToolLoginWindows` once, and the screen only starts a
-// login and shows how it goes. Each tool has one window; without a window nothing is asked of the server.
+// The logins and connection tests of Claude, Codex and Gemini. The state lives here and not in the Tool installation
+// screen, so a login goes on while another screen is shown: App.vue mounts `ToolLoginWindows` once, and the screen only
+// starts a login and shows how it goes. Each tool has one window; without a window nothing is asked of the server.
 //
 // A pasted code is passed on and never kept: not in this state, not in the storage, not in a log.
 import { reactive, readonly } from 'vue'
@@ -19,7 +19,7 @@ import {
   type ToolProvider,
 } from './systemToolsApi'
 
-export const LOGIN_TOOLS: readonly LoginTool[] = ['claude', 'codex']
+export const LOGIN_TOOLS: readonly LoginTool[] = ['claude', 'codex', 'gemini']
 
 export interface ConnectionTest {
   /** `unknown`: the command started, but the AI did not answer in time. */
@@ -55,7 +55,7 @@ const OUTPUT_CHARS = 160
 const closed = (raise = 0): ToolLogin => ({
   open: false, minimized: false, raise, view: null, failure: null, sending: false, codeError: null, provider: null,
 })
-const logins = reactive<Record<LoginTool, ToolLogin>>({ claude: closed(), codex: closed() })
+const logins = reactive<Record<LoginTool, ToolLogin>>({ claude: closed(), codex: closed(), gemini: closed() })
 const tests = reactive<Partial<Record<LoginTool, ConnectionTest>>>({})
 
 export const toolLogins = readonly(logins)
@@ -85,7 +85,7 @@ export const testReasonText = (test: ConnectionTest | undefined): string =>
 
 // ── Following a login ──────────────────────────────────────────────────────────────────
 // A step is a request and the reads that follow it. Whatever belongs to an earlier step of the tool is dropped.
-const steps: Record<LoginTool, number> = { claude: 0, codex: 0 }
+const steps: Record<LoginTool, number> = { claude: 0, codex: 0, gemini: 0 }
 const timers: Partial<Record<LoginTool, ReturnType<typeof setTimeout>>> = {}
 
 function nextStep(tool: LoginTool): number {

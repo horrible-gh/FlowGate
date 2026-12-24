@@ -22,6 +22,10 @@ export function clearStoredAuth(username: string | null): void {
       })
     }
   }
+  // Copies of Canvases the server has; unsaved edits (the other pending kinds) stay for the next sign-in.
+  Object.keys(localStorage).forEach((key) => {
+    if (key.startsWith('flowgate.pending.canvas')) localStorage.removeItem(key)
+  })
   localStorage.removeItem('flowgate.token')
   localStorage.removeItem('fg_refresh_token')
   localStorage.removeItem('fg_refresh_result')

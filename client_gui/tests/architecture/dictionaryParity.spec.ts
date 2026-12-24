@@ -69,7 +69,7 @@ describe('app dictionary parity', () => {
   })
 
   it('has the run mode labels and the same filled recovery texts in every language', async () => {
-    expect(runCommandViolations(await appCatalogs(), 13)).toEqual([])
+    expect(runCommandViolations(await appCatalogs(), 1)).toEqual([])
   })
 })
 
