@@ -28,7 +28,10 @@ import contextlib
 import logging
 from typing import Iterable
 
+import sqlalchemy as sa
+
 from flowgate.flow.graph.store import definition_store, run_store
+from flowgate.infra.db import tables
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +40,9 @@ IDLE_ONLY = frozenset({"idle"})
 UNLOCKED = frozenset({"idle", "running", "paused"})
 REASON_DISCARD = "discard_cancelled"
 REASON_DEFINITION = "definition_changed"
+
+_a = tables.graph_node_attempts.c
+_e = tables.graph_attempt_runs.c
 
 
 @contextlib.contextmanager
@@ -83,9 +89,11 @@ def releasable(flow_id: str, run, *, run_statuses=IDLE_ONLY) -> frozenset:
     if not keys:
         return frozenset()
     keys -= {r["node_key"] for r in run_store._all(
-        "SELECT DISTINCT a.node_key FROM graph_attempt_runs x JOIN graph_node_attempts a "
-        "ON a.attempt_id = x.attempt_id WHERE x.run_id = ? AND x.status IN ('requested', 'running')", [run_id])}
-    for attempt in run_store._all("SELECT * FROM graph_node_attempts WHERE run_id = ? AND status = 'active'", [run_id]):
+        sa.select(_a.node_key).select_from(tables.graph_attempt_runs)
+        .join(tables.graph_node_attempts, _a.attempt_id == _e.attempt_id)
+        .where(_e.run_id == run_id, _e.status.in_(["requested", "running"])).distinct())}
+    for attempt in run_store._all(
+            sa.select(tables.graph_node_attempts).where(_a.run_id == run_id, _a.status == "active")):
         if (attempt.get("integration_status") or "none") != "none" or _merged(attempt):
             keys.discard(attempt["node_key"])
     if keys:
@@ -132,8 +140,9 @@ def release(ctx, keys: Iterable[str], reason: str, *, run_statuses=IDLE_ONLY) ->
         if key not in wanted:
             continue
         for attempt in run_store._all(
-                "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND node_key = ? AND status = 'active' "
-                "ORDER BY created_at, attempt_id", [ctx.run_id, key]):
+                sa.select(_a.attempt_id)
+                .where(_a.run_id == ctx.run_id, _a.node_key == key, _a.status == "active")
+                .order_by(_a.created_at, _a.attempt_id)):
             if stop.invalidate_attempt(attempt["attempt_id"], reason):
                 invalidated.append(attempt["attempt_id"])
         stop.reset_node(ctx, row, reason)

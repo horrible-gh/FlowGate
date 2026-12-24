@@ -22,6 +22,9 @@ is told as before.
 """
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.run_policies import policies_of, required_policies, undecided_for
 from flowgate.flow.graph.model.run_scope_ports import run_scope
@@ -35,6 +38,11 @@ from flowgate.flow.graph.run.editing import protect_definition, protect_placemen
 LIVE = frozenset({"open", "review"})
 # The refusals a card put back to pending resolves.
 RELEASE_CODES = ("graph_node_protected", "graph_anchor_closed")
+
+_a = tables.graph_node_attempts.c
+_map = tables.graph_run_token_map.c
+_n = tables.graph_node_runs.c
+_r = tables.graph_runs.c
 
 
 def _blockers(exc: GraphApiError) -> set:
@@ -280,23 +288,27 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
     for row in rows:
         if row["status"] == "pending" and row["node_key"] not in targets:
             # Preserve history: deleting a node cascades its token mappings.
-            store._execute("DELETE FROM graph_node_runs WHERE run_id = ? AND node_key = ? AND status = 'pending' "
-                           "AND NOT EXISTS (SELECT 1 FROM graph_node_attempts WHERE run_id = ? AND node_key = ?) "
-                           "AND NOT EXISTS (SELECT 1 FROM graph_run_token_map WHERE run_id = ? AND node_key = ?)",
-                           [run_id, row["node_key"], run_id, row["node_key"], run_id, row["node_key"]])
+            attempts_of = sa.select(_a.run_id).where(_a.run_id == run_id, _a.node_key == row["node_key"])
+            tokens_of = sa.select(_map.run_id).where(_map.run_id == run_id, _map.node_key == row["node_key"])
+            store._execute(
+                sa.delete(tables.graph_node_runs)
+                .where(_n.run_id == run_id, _n.node_key == row["node_key"], _n.status == "pending",
+                       sa.not_(sa.exists(attempts_of)), sa.not_(sa.exists(tokens_of))))
     for key in sorted(set(targets) - existing):
-        store._execute("INSERT INTO graph_node_runs (run_id, node_key, status, root_bound, updated_at) "
-                       "VALUES (?, ?, 'pending', 0, ?)", [run_id, key, now])
-    store._execute("DELETE FROM graph_run_policy_entries WHERE run_id = ?", [run_id])
+        store._execute(sa.insert(tables.graph_node_runs).values(
+            run_id=run_id, node_key=key, status="pending", root_bound=0, updated_at=now))
+    store._execute(sa.delete(tables.graph_run_policy_entries)
+                   .where(tables.graph_run_policy_entries.c.run_id == run_id))
     for key, entry in snapshot["entries"].items():
-        store._execute("INSERT INTO graph_run_policy_entries "
-                       "(run_id, policy_key, policy_value, impl_version) VALUES (?, ?, ?, ?)",
-                       [run_id, key, entry["value"], entry["impl_version"]])
+        store._execute(sa.insert(tables.graph_run_policy_entries).values(
+            run_id=run_id, policy_key=key, policy_value=entry["value"], impl_version=entry["impl_version"]))
+    # As in SQL text, a missing run id matches no row; ``== None`` would be IS NULL.
+    this_run = sa.null() if run_id is None else _r.run_id == run_id
     moved = store._execute_affected(
-        "UPDATE graph_runs SET revision_no = ?, policy_source = ?, policy_set_id = ?, policy_set_version = ?, "
-        "policy_digest = ?, step_node_keys = ?, updated_at = ? WHERE run_id = ? AND revision_no = ?",
-        [latest, snapshot["source"], snapshot["set_id"], snapshot["set_version"], snapshot["digest"],
-         None if step is None else json.dumps(step), now, run_id, old_no])
+        sa.update(tables.graph_runs).where(this_run, _r.revision_no == old_no)
+        .values(revision_no=latest, policy_source=snapshot["source"], policy_set_id=snapshot["set_id"],
+                policy_set_version=snapshot["set_version"], policy_digest=snapshot["digest"],
+                step_node_keys=None if step is None else json.dumps(step), updated_at=now))
     if moved != 1:
         raise AssertionError("revision adoption missed its run")
     if judge_idle:

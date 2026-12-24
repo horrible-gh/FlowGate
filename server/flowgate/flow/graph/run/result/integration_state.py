@@ -13,6 +13,9 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.flow.graph.model.run_policies import policies_of
@@ -55,6 +58,14 @@ DEFERRED = "deferred"                                       # a ``_merge`` outco
 TEST_CARD_NO_MERGE = "test_card_no_merge"
 MERGE_SKIPPED = "merge_skipped"
 
+_a = tables.graph_node_attempts.c
+_v = tables.graph_run_events.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
 
 def _status(row: Optional[dict]) -> str:
     return str((row or {}).get("integration_status") or NONE)
@@ -78,8 +89,9 @@ def _test_card(ctx, key: str) -> bool:
 # ── reads (inside a guard or not) ─────────────────────────────────────────────
 
 def _active(run_id: str, node_key: str) -> Optional[dict]:
-    return run_store._one("SELECT attempt_id, integration_status, integration_reason FROM graph_node_attempts "
-                          "WHERE run_id = ? AND node_key = ? AND status = 'active'", [run_id, node_key])
+    return run_store._one(
+        sa.select(_a.attempt_id, _a.integration_status, _a.integration_reason)
+        .where(_a.run_id == run_id, _a.node_key == node_key, _a.status == "active"))
 
 
 def integration_waiting(run_id: str, node_key: str) -> bool:
@@ -88,10 +100,9 @@ def integration_waiting(run_id: str, node_key: str) -> bool:
 
 
 def _any(run_id: str, statuses) -> bool:
-    marks = ", ".join("?" for _ in statuses)
     return bool(run_store._one(
-        f"SELECT 1 AS present FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-        f"AND integration_status IN ({marks}) LIMIT 1", [run_id, *statuses]))
+        sa.select(_a.run_id)
+        .where(_a.run_id == run_id, _a.status == "active", _a.integration_status.in_(list(statuses))).limit(1)))
 
 
 def in_progress(run_id: str) -> bool:
@@ -108,8 +119,9 @@ def waiting(run_id: str) -> bool:
 
 
 def integration_wire(attempt_id: Optional[str]) -> dict:
-    row = run_store._one("SELECT run_id, node_key, integration_status, integration_reason FROM graph_node_attempts "
-                         "WHERE attempt_id = ?", [attempt_id]) if attempt_id else None
+    row = run_store._one(
+        sa.select(_a.run_id, _a.node_key, _a.integration_status, _a.integration_reason)
+        .where(_a.attempt_id == attempt_id)) if attempt_id else None
     return {"integration_status": (row or {}).get("integration_status"),
             "integration_reason": (row or {}).get("integration_reason"),
             "integration_blocked_by": blocked_by(row)}
@@ -130,10 +142,12 @@ def blocked_by(row: Optional[dict]) -> Optional[str]:
             # A session of another line's worktree does not hold this merge (``_session_blocks``)
             if key and key != row["node_key"] and _session_blocks_row(session, row):
                 return str(key)
+        # ``!= None`` would be IS NOT NULL and match every card: a missing key matches no row.
+        another = sa.null() if row["node_key"] is None else _a.node_key != row["node_key"]
         other = run_store._one(
-            "SELECT node_key FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-            "AND integration_status = 'integrating' AND node_key <> ? ORDER BY created_at, attempt_id LIMIT 1",
-            [row["run_id"], row["node_key"]])
+            sa.select(_a.node_key)
+            .where(_a.run_id == row["run_id"], _a.status == "active", _a.integration_status == "integrating", another)
+            .order_by(_a.created_at, _a.attempt_id).limit(1))
         return str(other["node_key"]) if other else None
     except Exception:  # noqa: BLE001
         log.warning("Graph integration could not tell what %s waits for", row.get("node_key"), exc_info=True)
@@ -156,9 +170,11 @@ def hold_of(run_id: str) -> Optional[str]:
     """The run's integration hold (its kind), or None: the last hold event, unless the run left running after it."""
     from flowgate.flow.graph.engine.run import events as run_events
     row = run_store._one(
-        "SELECT cause, reason FROM graph_run_events WHERE run_id = ? AND event_type = ? AND (cause IN (?, ?) "
-        "OR (to_status <> 'running' AND COALESCE(from_status, '') <> to_status)) ORDER BY event_seq DESC LIMIT 1",
-        [run_id, run_events.RUN_STATUS, HOLD_CAUSE, HOLD_END_CAUSE])
+        sa.select(_v.cause, _v.reason)
+        .where(_v.run_id == run_id, _v.event_type == run_events.RUN_STATUS,
+               sa.or_(_v.cause.in_([HOLD_CAUSE, HOLD_END_CAUSE]),
+                      sa.and_(_v.to_status != "running", sa.func.coalesce(_v.from_status, "") != _v.to_status)))
+        .order_by(_v.event_seq.desc()).limit(1))
     if not row or row.get("cause") != HOLD_CAUSE:
         return None
     return str(row.get("reason") or HOLD_IDLE)
@@ -197,8 +213,9 @@ def _session_open(merge_id: Optional[int]) -> bool:
 def session_pending(run_id: str) -> list[str]:
     """The run's ``conflict`` attempts whose merge session is still open (a Stop waits for their abort)."""
     return [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id, integration_reason FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-        "AND integration_status = 'conflict' ORDER BY created_at, attempt_id", [run_id])
+        sa.select(_a.attempt_id, _a.integration_reason)
+        .where(_a.run_id == run_id, _a.status == "active", _a.integration_status == "conflict")
+        .order_by(_a.created_at, _a.attempt_id))
         if _session_open(_merge_id(r))]
 
 
@@ -236,9 +253,10 @@ def _set(attempt_id: str, status: str, reason: Optional[str], expect, extra: Opt
         if not current or current["status"] != "active" or before not in expect:
             return False
         if run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = ?, integration_reason = ? "
-                "WHERE attempt_id = ? AND status = 'active' AND COALESCE(integration_status, 'none') = ?",
-                [status, reason, attempt_id, before]) != 1:
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status == "active",
+                       sa.func.coalesce(_a.integration_status, "none") == before)
+                .values(integration_status=status, integration_reason=reason)) != 1:
             raise AssertionError("attempt integration changed while recording")
         _note(current, status, reason, **(extra or {}))
         return True
@@ -306,9 +324,9 @@ def _begin(attempt_id: str, flow_id: str) -> bool:
             return False
         current = workspace.attempt(attempt_id)
         if not current.get("result_commit") or run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = 'integrating', integration_reason = NULL "
-                "WHERE attempt_id = ? AND status = 'active' AND integration_status = 'pending'",
-                [attempt_id]) != 1:
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status == "active", _a.integration_status == "pending")
+                .values(integration_status="integrating", integration_reason=None)) != 1:
             return False
         _note(current, INTEGRATING, None)
         return True

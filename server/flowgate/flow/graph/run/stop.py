@@ -54,6 +54,9 @@ import logging
 import time
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.ai.invoke.repository import ai_invoke_runs
 from flowgate.flow.graph.store import run_store
@@ -74,6 +77,17 @@ SESSION_PENDING_REASON = "merge_session_abort_pending"      # a graph_attempt_me
 KILL_WAIT_SEC = 15
 POLL_SEC = 0.2
 RESET_STATUSES = ("open", "review")
+
+_a = tables.graph_node_attempts.c
+_e = tables.graph_attempt_runs.c
+_map = tables.graph_run_token_map.c
+_n = tables.graph_node_runs.c
+_r = tables.graph_runs.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
 
 
 def _context(run: dict, actor: Optional[str]):
@@ -112,20 +126,22 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
         if run["status"] not in ("running", "paused") and not recovery_idle:
             raise GraphApiError(409, "run_not_running", {"run_id": run_id, "status": run["status"]})
         now = run_store.utc_now_ms()
-        if run_store._affected("UPDATE graph_runs SET status = 'stopping', stopped_at = ?, updated_at = ? "
-                               "WHERE run_id = ? AND status IN ('running', 'paused', 'stopped', 'idle')",
-                               [now, now, run_id]) != 1:
+        if run_store._affected(
+                sa.update(tables.graph_runs)
+                .where(_equals(_r.run_id, run_id), _r.status.in_(["running", "paused", "stopped", "idle"]))
+                .values(status="stopping", stopped_at=now, updated_at=now)) != 1:
             raise AssertionError("stop missed its run")
         launchers.extend(r["ai_run_id"] for r in run_store._all(
-            "SELECT ai_run_id FROM graph_attempt_runs WHERE run_id = ? AND status = 'requested' "
-            "AND ai_run_id IS NOT NULL", [run_id]))
+            sa.select(_e.ai_run_id)
+            .where(_e.run_id == run_id, _e.status == "requested", _e.ai_run_id.is_not(None))))
         stamp = ledger.now()
-        run_store._affected("UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-                            "WHERE run_id = ? AND status = 'requested'", [stamp, run_id])
-        run_store._affected("UPDATE graph_attempt_runs SET cancel_requested_at = ?, "
-                            "lease_touch_seq = lease_touch_seq + 1 "
-                            "WHERE run_id = ? AND status = 'running' AND cancel_requested_at IS NULL",
-                            [stamp, run_id])
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs).where(_e.run_id == run_id, _e.status == "requested")
+            .values(status="cancelled", ended_at=stamp))
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs)
+            .where(_e.run_id == run_id, _e.status == "running", _e.cancel_requested_at.is_(None))
+            .values(cancel_requested_at=stamp, lease_touch_seq=_e.lease_touch_seq + 1))
         from flowgate.flow.graph.engine.run import apply as run_apply
         run_apply.emit_run_status(_context(run, user_id), run["status"], STOPPING, CAUSE_STOP, reason)
 
@@ -146,13 +162,16 @@ def _kill(run_id: str, launchers=()) -> None:
     """(b) the existing process tree kill of every running execution, and of a launcher still waiting to start."""
     from flowgate.ai.invoke import service as ai_invoke_service
     running = [r["ai_run_id"] for r in run_store._all(
-        "SELECT ai_run_id FROM graph_attempt_runs WHERE run_id = ? AND status = 'running' AND ai_run_id IS NOT NULL",
-        [run_id])]
+        sa.select(_e.ai_run_id).where(_e.run_id == run_id, _e.status == "running", _e.ai_run_id.is_not(None)))]
     for ai_run_id in dict.fromkeys([*running, *launchers]):
         try:
             ai_invoke_service.cancel_run(ai_run_id)
         except Exception as exc:  # noqa: BLE001 — an AI run this process no longer has (404) is no failure
-            if getattr(exc, "status_code", None) != 404:
+            try:
+                gone = exc.status_code == 404
+            except AttributeError:
+                gone = False
+            if not gone:
                 log.warning("Graph stop could not cancel AI run %s", ai_run_id, exc_info=True)
 
 
@@ -178,8 +197,9 @@ def _process_ended(row: dict) -> bool:
 
 def unconfirmed(run_id: str) -> list[str]:
     """The running executions of the run whose process end is not confirmed yet."""
-    rows = run_store._all("SELECT exec_id, ai_run_id FROM graph_attempt_runs WHERE run_id = ? AND status = 'running' "
-                          "ORDER BY created_at, exec_id", [run_id])
+    rows = run_store._all(
+        sa.select(_e.exec_id, _e.ai_run_id).where(_e.run_id == run_id, _e.status == "running")
+        .order_by(_e.created_at, _e.exec_id))
     return [r["exec_id"] for r in rows if not _process_ended(r)]
 
 
@@ -192,12 +212,12 @@ def _revoke(token_ids, reason: str = INVALIDATED_REASON) -> None:
 def invalidate_attempt(attempt_id: str, reason: str) -> bool:
     """Inside the Flow guard and exclusive fence: invalidate and reclaim its tokens (0083 WP-2)."""
     changed = run_store._affected(
-        "UPDATE graph_node_attempts SET status = 'invalidated', active_node_key = NULL, "
-        "invalidated_reason = ?, ended_at = ? WHERE attempt_id = ? AND status = 'active'",
-        [reason, ledger.now(), attempt_id])
+        sa.update(tables.graph_node_attempts)
+        .where(_equals(_a.attempt_id, attempt_id), _a.status == "active")
+        .values(status="invalidated", active_node_key=None, invalidated_reason=reason, ended_at=ledger.now()))
     if changed:
         _revoke((r["token_id"] for r in run_store._all(
-            "SELECT token_id FROM graph_run_token_map WHERE attempt_id = ?", [attempt_id])), reason)
+            sa.select(_map.token_id).where(_equals(_map.attempt_id, attempt_id)))), reason)
     return bool(changed)
 
 
@@ -208,17 +228,16 @@ def reset_node(ctx, row: dict, cause: str, note: Optional[dict] = None) -> bool:
     from flowgate.flow.graph.engine.run import apply as run_apply
     run_id = row["run_id"]
     moved = run_store._affected(
-        "UPDATE graph_node_runs SET status = 'pending', result_doc_id = NULL, opened_at = NULL, "
-        "finished_at = NULL, dispatch_token_issued = NULL, dispatch_issued_to = NULL, "
-        "dispatch_mention_id = NULL, dispatch_error_code = NULL, stage = NULL, "
-        "instruction_doc_id = NULL, result_event_floor = NULL, updated_at = ? "
-        "WHERE run_id = ? AND node_key = ? AND status = ?",
-        [run_store.utc_now_ms(), run_id, row["node_key"], row["status"]])
+        sa.update(tables.graph_node_runs)
+        .where(_n.run_id == run_id, _n.node_key == row["node_key"], _n.status == row["status"])
+        .values(status="pending", result_doc_id=None, opened_at=None, finished_at=None, dispatch_token_issued=None,
+                dispatch_issued_to=None, dispatch_mention_id=None, dispatch_error_code=None, stage=None,
+                instruction_doc_id=None, result_event_floor=None, updated_at=run_store.utc_now_ms()))
     if moved:
         # A node opened before migration 151 has tokens of no attempt: they are revoked with it.
         _revoke((r["token_id"] for r in run_store._all(
-            "SELECT token_id FROM graph_run_token_map WHERE run_id = ? AND node_key = ? AND attempt_id IS NULL",
-            [run_id, row["node_key"]])), cause)
+            sa.select(_map.token_id)
+            .where(_map.run_id == run_id, _map.node_key == row["node_key"], _map.attempt_id.is_(None)))), cause)
         history = {"previous_result_doc_id": row.get("result_doc_id"),
                    "previous_instruction_doc_id": row.get("instruction_doc_id")}
         note = {**(note or {}), "payload": {**history, **((note or {}).get("payload") or {})}}
@@ -231,18 +250,20 @@ def _settle_executions(run: dict, actor: Optional[str]) -> list[str]:
     attempts (their worktrees go next)."""
     from flowgate.flow.graph.engine.run import apply as run_apply
     run_id, stamp = run["run_id"], ledger.now()
-    run_store._affected("UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-                        "WHERE run_id = ? AND status IN ('requested', 'running')", [stamp, run_id])
+    run_store._affected(
+        sa.update(tables.graph_attempt_runs)
+        .where(_e.run_id == run_id, _e.status.in_(["requested", "running"]))
+        .values(status="cancelled", ended_at=stamp))
     # a merge in progress goes on to its end (``result_merge``); its attempt and node are left to it, and the
     # Stop's idle (stopped) waits for it (``finish_stop``: an active attempt).
     merging = {r["node_key"] for r in result_merge.integrating(run_id)}
     # a gate whose accepted job may have acted keeps its attempt and its open state (resolved, not reset).
     gates_held, gate_notes = _settle_gate_decisions(run_id)
-    keep = sorted(gates_held)
-    keep_sql = f" AND node_key NOT IN ({', '.join('?' for _ in keep)})" if keep else ""
+    not_kept = [_a.node_key.not_in(sorted(gates_held))] if gates_held else []
     active = [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-        "AND COALESCE(integration_status, 'none') <> 'integrating'" + keep_sql, [run_id, *keep])]
+        sa.select(_a.attempt_id)
+        .where(_a.run_id == run_id, _a.status == "active",
+               sa.func.coalesce(_a.integration_status, "none") != "integrating", *not_kept))]
     for attempt_id in active:
         invalidate_attempt(attempt_id, INVALIDATED_REASON)
     ctx = _context(run, actor)
@@ -308,8 +329,9 @@ def _settle_gate_decisions(run_id: str) -> tuple[set, dict]:
 def stopped_attempts(run_id: str) -> list[str]:
     """The run's attempts a Stop invalidated: their worktrees must be gone before the run is idle (stopped)."""
     return [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'invalidated' "
-        "AND invalidated_reason = ? ORDER BY created_at, attempt_id", [run_id, INVALIDATED_REASON])]
+        sa.select(_a.attempt_id)
+        .where(_a.run_id == run_id, _a.status == "invalidated", _a.invalidated_reason == INVALIDATED_REASON)
+        .order_by(_a.created_at, _a.attempt_id))]
 
 
 @result_merge.defer_lock_retries()
@@ -388,13 +410,13 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
             return
         # Parked gates retain their active attempt/decision for recovery, but do not keep Stop in flight.
         active_attempts = run_store._all(
-            "SELECT node_key FROM graph_node_attempts WHERE run_id = ? AND status = 'active'", [run_id])
+            sa.select(_a.node_key).where(_a.run_id == run_id, _a.status == "active"))
         if any(a["node_key"] not in activity for a in active_attempts):
             return
         now = run_store.utc_now_ms()
-        if run_store._affected("UPDATE graph_runs SET status = 'idle', idle_reason = ?, finished_at = ?, "
-                               "updated_at = ? WHERE run_id = ? AND status = 'stopping'",
-                               [STOPPED, now, now, run_id]) != 1:
+        if run_store._affected(
+                sa.update(tables.graph_runs).where(_equals(_r.run_id, run_id), _r.status == "stopping")
+                .values(status="idle", idle_reason=STOPPED, finished_at=now, updated_at=now)) != 1:
             raise AssertionError("stop missed its run")
         ctx = _context(run, actor)
         ctx.run["idle_reason"] = STOPPED
@@ -418,7 +440,7 @@ def recover() -> None:
     """Server start, before the execution recovery: every stopping run goes on with its stop."""
     if not run_store.available():
         return
-    for row in run_store._all("SELECT run_id, group_id FROM graph_runs WHERE status = 'stopping'", []):
+    for row in run_store._all(sa.select(_r.run_id, _r.group_id).where(_r.status == "stopping")):
         try:
             advance(row["group_id"], row["run_id"], record_pending=True)
         except Exception:  # noqa: BLE001
