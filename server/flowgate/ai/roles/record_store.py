@@ -24,12 +24,19 @@ import time
 from datetime import datetime, timezone
 from typing import Iterable, Mapping, Optional, Sequence
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.infra.db.dialect import MYSQL
 
 TABLE = "ai_role_invocations"
 RUNS_TABLE = "ai_invoke_runs"
 RUNNING = "running"
+
+_i = tables.ai_role_invocations.c
+_o = tables.ai_role_invocation_outputs.c
+_r = tables.ai_invoke_runs.c
 
 COLUMNS = (
     "inv_id", "create_seq", "ai_run_id", "launch_no", "hop_no", "graph_exec_id", "origin_kind", "inv_role",
@@ -54,22 +61,6 @@ FINISH_COLUMNS = (
 )
 
 _INSERT = "INSERT INTO ai_role_invocations (" + ", ".join(COLUMNS) + ") VALUES (" + ", ".join("?" for _ in COLUMNS) + ")"
-_FINISH = (
-    "UPDATE ai_role_invocations SET result = ?, result_detail = ?, exit_code = ?, timeout_kind = ?, "
-    "model_call_failure_kind = ?, model_call_no = ?, model_turn_no = ?, model_http_status = ?, "
-    "confirmed_model_state = ?, confirmed_model_values_json = ?, confirmed_model_truncated = ?, "
-    "confirmed_coverage = ?, calls_total = ?, calls_reported = ?, calls_absent = ?, calls_unreadable = ?, "
-    "calls_failed = ?, bad_lines = ?, unverifiable_reason = ?, ended_at = ?, updated_at = ? "
-    "WHERE inv_id = ? AND result = 'running'"
-)
-_FINISH_ORPHANS = (
-    "UPDATE ai_role_invocations SET result = ?, result_detail = ?, exit_code = ?, timeout_kind = ?, "
-    "model_call_failure_kind = ?, model_call_no = ?, model_turn_no = ?, model_http_status = ?, "
-    "confirmed_model_state = ?, confirmed_model_values_json = ?, confirmed_model_truncated = ?, "
-    "confirmed_coverage = ?, calls_total = ?, calls_reported = ?, calls_absent = ?, calls_unreadable = ?, "
-    "calls_failed = ?, bad_lines = ?, unverifiable_reason = ?, ended_at = ?, updated_at = ? "
-    "WHERE ai_run_id = ? AND result = 'running'"
-)
 
 # The provider fingerprint's key: derived from the AI-key
 # encryption master key of ``utils.api_key_crypto`` (FLOWGATE_AI_ENCRYPT_KEY, else the storage key file) under
@@ -158,15 +149,17 @@ def provider_fingerprint(canonical_settings: str) -> Optional[str]:
 
 def by_run(ai_run_id: str) -> list[dict]:
     """A run's records by launch number (run finalization, orphan sweep, asker lookup)."""
+    if ai_run_id is None:      # a refused start is stored without a run
+        return []
     return list(get_store()._fetch_all(
-        "SELECT * FROM ai_role_invocations WHERE ai_run_id = ? ORDER BY launch_no", [ai_run_id]) or [])
+        sa.select(tables.ai_role_invocations).where(_i.ai_run_id == ai_run_id).order_by(_i.launch_no)) or [])
 
 
 def first(unit_hash: str) -> Optional[dict]:
     """The work unit's first record by creation order — the definition of its root. ``{inv_id, create_seq}``."""
     return get_store()._fetch_one(
-        "SELECT inv_id, create_seq FROM ai_role_invocations WHERE unit_key_hash = ? "
-        "ORDER BY create_seq ASC, inv_id ASC LIMIT 1", [unit_hash])
+        sa.select(_i.inv_id, _i.create_seq).where(_i.unit_key_hash == unit_hash)
+        .order_by(_i.create_seq.asc(), _i.inv_id.asc()).limit(1))
 
 
 def latest(unit_hash: str, before_create_seq: int, purposes: Optional[Iterable[str]] = None,
@@ -174,43 +167,46 @@ def latest(unit_hash: str, before_create_seq: int, purposes: Optional[Iterable[s
     """The unit's last record made before ``before_create_seq`` (optionally only these purposes).
     ``launched_only``: never a start refused at admission (``admission_refused``, nothing
     launched) — the previous call of a later one is a launched record, failed or not."""
-    params: list = [unit_hash, before_create_seq]
-    sql = "SELECT * FROM ai_role_invocations WHERE unit_key_hash = ? AND create_seq < ?"
+    records = sa.select(tables.ai_role_invocations).where(
+        _i.unit_key_hash == unit_hash, _i.create_seq < before_create_seq)
     if launched_only:
-        sql += " AND result <> 'admission_refused'"
+        records = records.where(_i.result != 'admission_refused')
     if purposes is not None:
         wanted = list(purposes)
         if not wanted:
             return None
-        sql += " AND purpose IN (" + ", ".join("?" for _ in wanted) + ")"
-        params += wanted
-    sql += " ORDER BY create_seq DESC, inv_id DESC LIMIT 1"
-    return get_store()._fetch_one(sql, params)
+        records = records.where(_i.purpose.in_(wanted))
+    return get_store()._fetch_one(records.order_by(_i.create_seq.desc(), _i.inv_id.desc()).limit(1))
 
 
 def by_exec(graph_exec_id: str) -> list[dict]:
     """The records of one Graph ledger execution in creation order."""
+    if graph_exec_id is None:
+        return []
     return list(get_store()._fetch_all(
-        "SELECT * FROM ai_role_invocations WHERE graph_exec_id = ? ORDER BY create_seq, inv_id",
-        [graph_exec_id]) or [])
+        sa.select(tables.ai_role_invocations).where(_i.graph_exec_id == graph_exec_id)
+        .order_by(_i.create_seq, _i.inv_id)) or [])
 
 
 def for_node(group_id: str, node_key: str, limit: int) -> list[dict]:
     """A card's records, newest first, for the invocation list."""
     return list(get_store()._fetch_all(
-        "SELECT * FROM ai_role_invocations WHERE target_group_id = ? AND target_node_key = ? "
-        "ORDER BY create_seq DESC, inv_id DESC LIMIT ?", [group_id, node_key, int(limit)]) or [])
+        sa.select(tables.ai_role_invocations)
+        .where(_i.target_group_id == group_id, _i.target_node_key == node_key)
+        .order_by(_i.create_seq.desc(), _i.inv_id.desc()).limit(int(limit))) or [])
 
 
 def page_for_node(group_id: str, node_key: str, limit: int, before_seq=None, before_inv_id=None) -> list[dict]:
     """Keyset page, including records of removed nodes."""
-    params = [group_id, node_key]
-    sql = "SELECT * FROM ai_role_invocations WHERE target_group_id = ? AND target_node_key = ?"
-    if before_seq is not None:
-        sql += " AND (create_seq < ? OR (create_seq = ? AND inv_id < ?))"
-        params += [before_seq, before_seq, before_inv_id]
-    sql += " ORDER BY create_seq DESC, inv_id DESC LIMIT ?"
-    return list(get_store()._fetch_all(sql, [*params, int(limit)]) or [])
+    records = sa.select(tables.ai_role_invocations).where(
+        _i.target_group_id == group_id, _i.target_node_key == node_key)
+    if before_seq is not None and before_inv_id is None:
+        records = records.where(_i.create_seq < before_seq)
+    elif before_seq is not None:
+        records = records.where(sa.or_(
+            _i.create_seq < before_seq, sa.and_(_i.create_seq == before_seq, _i.inv_id < before_inv_id)))
+    return list(get_store()._fetch_all(
+        records.order_by(_i.create_seq.desc(), _i.inv_id.desc()).limit(int(limit))) or [])
 
 
 def for_graph_run(graph_run_id: str) -> list[dict]:
@@ -218,8 +214,8 @@ def for_graph_run(graph_run_id: str) -> list[dict]:
     command a record is of is told by the run event its request was made at (``command_result``), never by a time
     window here. A read only."""
     return [dict(r) for r in get_store()._fetch_all(
-        "SELECT * FROM ai_role_invocations WHERE target_graph_run_id = ? ORDER BY create_seq, inv_id",
-        [graph_run_id]) or []]
+        sa.select(tables.ai_role_invocations).where(_i.target_graph_run_id == graph_run_id)
+        .order_by(_i.create_seq, _i.inv_id)) or []]
 
 
 def run_link_columns_available() -> bool:
@@ -231,24 +227,23 @@ def run_link_columns_available() -> bool:
 
 def runs_for_exec(graph_exec_id: str) -> list[str]:
     """The finished ``ai_invoke_runs`` of one Graph ledger execution (none before migration 165)."""
-    if not run_link_columns_available():
+    if graph_exec_id is None or not run_link_columns_available():
         return []
-    found = get_store()._fetch_all("SELECT run_id FROM ai_invoke_runs WHERE graph_exec_id = ?", [graph_exec_id])
+    found = get_store()._fetch_all(sa.select(_r.run_id).where(_r.graph_exec_id == graph_exec_id))
     return [row["run_id"] for row in found or []]
 
 
 def max_create_seq(unit_hash: str) -> Optional[int]:
     """The unit's largest ``create_seq`` (None = no record)."""
     row = get_store()._fetch_one(
-        "SELECT create_seq FROM ai_role_invocations WHERE unit_key_hash = ? ORDER BY create_seq DESC LIMIT 1",
-        [unit_hash])
+        sa.select(_i.create_seq).where(_i.unit_key_hash == unit_hash).order_by(_i.create_seq.desc()).limit(1))
     return int(row["create_seq"]) if row else None
 
 
 def get(inv_id: str) -> Optional[dict]:
     """One record by its key."""
     return get_store()._fetch_one(
-        "SELECT inv_id, create_seq, unit_key_hash, result FROM ai_role_invocations WHERE inv_id = ?", [inv_id])
+        sa.select(_i.inv_id, _i.create_seq, _i.unit_key_hash, _i.result).where(_i.inv_id == inv_id))
 
 
 def _get_committed(inv_id: str) -> Optional[dict]:
@@ -283,38 +278,65 @@ def insert(record: Mapping) -> bool:
     return False
 
 
-def _finish_params(outcome: Mapping, at: str) -> list:
-    values = [outcome.get(column) for column in FINISH_COLUMNS]
-    truncated_at = FINISH_COLUMNS.index("confirmed_model_truncated")
-    if values[truncated_at] is None:
-        values[truncated_at] = 0
-    return [*values, at]
+def _finish_values(outcome: Mapping) -> dict:
+    values = {column: outcome.get(column) for column in FINISH_COLUMNS}
+    if values["confirmed_model_truncated"] is None:
+        values["confirmed_model_truncated"] = 0
+    return values
 
 
 def finish(inv_id: str, outcome: Mapping, now: Optional[str] = None) -> bool:
     """Close a running record once. A record that already ended is left as it is (False)."""
-    return get_store()._execute_affected(_FINISH, [*_finish_params(outcome, now or _now()), inv_id]) == 1
+    end = _finish_values(outcome)
+    return get_store()._execute_affected(
+        sa.update(tables.ai_role_invocations).where(_i.inv_id == inv_id, _i.result == 'running')
+        .values(result=end["result"], result_detail=end["result_detail"], exit_code=end["exit_code"],
+                timeout_kind=end["timeout_kind"], model_call_failure_kind=end["model_call_failure_kind"],
+                model_call_no=end["model_call_no"], model_turn_no=end["model_turn_no"],
+                model_http_status=end["model_http_status"], confirmed_model_state=end["confirmed_model_state"],
+                confirmed_model_values_json=end["confirmed_model_values_json"],
+                confirmed_model_truncated=end["confirmed_model_truncated"],
+                confirmed_coverage=end["confirmed_coverage"], calls_total=end["calls_total"],
+                calls_reported=end["calls_reported"], calls_absent=end["calls_absent"],
+                calls_unreadable=end["calls_unreadable"], calls_failed=end["calls_failed"],
+                bad_lines=end["bad_lines"], unverifiable_reason=end["unverifiable_reason"],
+                ended_at=end["ended_at"], updated_at=now or _now())) == 1
 
 
 def finish_orphans(ai_run_id: str, outcome: Mapping, now: Optional[str] = None) -> int:
     """For the orphan sweep, close every still-running record of the run. Returns how many."""
-    return get_store()._execute_affected(_FINISH_ORPHANS, [*_finish_params(outcome, now or _now()), ai_run_id])
+    if ai_run_id is None:
+        return 0
+    end = _finish_values(outcome)
+    return get_store()._execute_affected(
+        sa.update(tables.ai_role_invocations).where(_i.ai_run_id == ai_run_id, _i.result == 'running')
+        .values(result=end["result"], result_detail=end["result_detail"], exit_code=end["exit_code"],
+                timeout_kind=end["timeout_kind"], model_call_failure_kind=end["model_call_failure_kind"],
+                model_call_no=end["model_call_no"], model_turn_no=end["model_turn_no"],
+                model_http_status=end["model_http_status"], confirmed_model_state=end["confirmed_model_state"],
+                confirmed_model_values_json=end["confirmed_model_values_json"],
+                confirmed_model_truncated=end["confirmed_model_truncated"],
+                confirmed_coverage=end["confirmed_coverage"], calls_total=end["calls_total"],
+                calls_reported=end["calls_reported"], calls_absent=end["calls_absent"],
+                calls_unreadable=end["calls_unreadable"], calls_failed=end["calls_failed"],
+                bad_lines=end["bad_lines"], unverifiable_reason=end["unverifiable_reason"],
+                ended_at=end["ended_at"], updated_at=now or _now()))
 
 
 def annotate_run(inv_id: str, run_end_reason: Optional[str], run_stop_code: Optional[str],
                  now: Optional[str] = None) -> bool:
     """Write the run-level note on the run's last launch record, once. ``result`` is not touched."""
     return get_store()._execute_affected(
-        "UPDATE ai_role_invocations SET run_end_reason = ?, run_stop_code = ?, updated_at = ? "
-        "WHERE inv_id = ? AND run_end_reason IS NULL AND run_stop_code IS NULL",
-        [run_end_reason, run_stop_code, now or _now(), inv_id]) == 1
+        sa.update(tables.ai_role_invocations)
+        .where(_i.inv_id == inv_id, _i.run_end_reason.is_(None), _i.run_stop_code.is_(None))
+        .values(run_end_reason=run_end_reason, run_stop_code=run_stop_code, updated_at=now or _now())) == 1
 
 
 def fill_root(inv_id: str, chain_root_id: str, now: Optional[str] = None) -> bool:
     """Fill a root left NULL when the first record lookup failed. A set root stays."""
     return get_store()._execute_affected(
-        "UPDATE ai_role_invocations SET chain_root_id = ?, updated_at = ? WHERE inv_id = ? AND chain_root_id IS NULL",
-        [chain_root_id, now or _now(), inv_id]) == 1
+        sa.update(tables.ai_role_invocations).where(_i.inv_id == inv_id, _i.chain_root_id.is_(None))
+        .values(chain_root_id=chain_root_id, updated_at=now or _now())) == 1
 
 
 def write_record(record: Mapping) -> bool:
@@ -351,8 +373,6 @@ def write_record(record: Mapping) -> bool:
 OUTPUTS_TABLE = "ai_role_invocation_outputs"
 OUTPUT_COLUMNS = ("inv_id", "ai_run_id", "launch_no", "body", "stderr_tail", "stdout_tail", "register_errors_json",
                   "detail", "created_at")
-_INSERT_OUTPUT = ("INSERT INTO ai_role_invocation_outputs (" + ", ".join(OUTPUT_COLUMNS) + ") VALUES ("
-                  + ", ".join("?" for _ in OUTPUT_COLUMNS) + ")")
 
 
 def outputs_available() -> bool:
@@ -369,9 +389,9 @@ def write_output(output: Mapping) -> bool:
     try:
         if not outputs_available():
             return False
-        values = [output.get(column) for column in OUTPUT_COLUMNS]
+        values = {column: output.get(column) for column in OUTPUT_COLUMNS}
         with store.transaction():
-            store.insert_isolated(_INSERT_OUTPUT, values, "fg_aro_ins")
+            store.insert_isolated(sa.insert(tables.ai_role_invocation_outputs).values(values), None, "fg_aro_ins")
         return True
     except Exception as exc:  # noqa: BLE001 — an output write never fails the call
         _logger.warning("role invocation output %s was not stored (%s)", output.get("inv_id"), type(exc).__name__)
@@ -387,8 +407,7 @@ def outputs_for(inv_ids: Sequence[str]) -> dict:
     store = get_store()
     for start in range(0, len(wanted), 400):
         chunk = wanted[start:start + 400]
-        rows = store._fetch_all("SELECT * FROM ai_role_invocation_outputs WHERE inv_id IN ("
-                                + ", ".join("?" for _ in chunk) + ")", chunk) or []
+        rows = store._fetch_all(sa.select(tables.ai_role_invocation_outputs).where(_o.inv_id.in_(chunk))) or []
         for row in rows:
             found[row["inv_id"]] = dict(row)
     return found

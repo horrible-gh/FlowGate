@@ -21,8 +21,10 @@ from pathlib import Path
 import re
 from uuid import UUID
 
+import sqlalchemy as sa
+
 from flowgate.infra.db.connection import get_store, in_transaction
-from flowgate.infra.db import dialect
+from flowgate.infra.db import dialect, tables
 
 VERSION = 2
 ISSUED_PREFIX = "aiv2"          # v0.2-only namespace; v0.1 owns "aiv"
@@ -31,6 +33,9 @@ ISSUED_RUN_ID = re.compile(ISSUED_PREFIX + r"_([0-9]{8})_([0-9]{6})\Z")
 V01_RUN_ID = re.compile(r"aiv_([0-9]{8})_([0-9]{6})\Z")     # what FlowGate v0.1 mints
 _ACTIVATABLE = (0, 1)           # 0: never activated, 1: 0138 shared-namespace contract
 IDENTITY_FIELDS = ("execution_nonce", "project_id", "group_id", "started_at")
+
+_contract = tables.ai_run_id_contract.c
+_owners = tables.ai_run_owners.c
 
 
 def foreign_run_id(run_id) -> bool:
@@ -56,7 +61,7 @@ def _standalone():
 
 
 def _require_version(store):
-    row = store._fetch_one("SELECT version FROM ai_run_id_contract WHERE singleton = 1")
+    row = store._fetch_one(sa.select(_contract.version).where(_contract.singleton == 1))
     if row is None or row["version"] != VERSION:
         raise RuntimeError("ai_run_allocator_cutover_required")
 
@@ -153,7 +158,7 @@ def _activate_if_needed(store) -> None:
 
     An unknown (e.g. newer) version is left untouched and refused.
     """
-    row = store._fetch_one("SELECT version FROM ai_run_id_contract WHERE singleton = 1")
+    row = store._fetch_one(sa.select(_contract.version).where(_contract.singleton == 1))
     if row is None or row["version"] == VERSION:
         return  # a missing contract row is refused by _require_version
     if row["version"] not in _ACTIVATABLE:
@@ -178,9 +183,10 @@ def claim(run: dict) -> None:
     with store.transaction():
         _require_version(store)
         store.insert_isolated(
-            "INSERT INTO ai_run_owners (run_id, execution_nonce, project_id, group_id, started_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            [run["run_id"], *(run[k] for k in IDENTITY_FIELDS)], "ai_run_owner_insert")
+            sa.insert(tables.ai_run_owners).values(
+                run_id=run["run_id"], execution_nonce=run["execution_nonce"], project_id=run["project_id"],
+                group_id=run["group_id"], started_at=run["started_at"]),
+            None, "ai_run_owner_insert")
         assert_owner(run, store=store)
 
 
@@ -188,10 +194,11 @@ def assert_owner(run: dict, *, store=None) -> None:
     store = store or get_store()
     if not run.get("execution_nonce"):
         raise RunIdentityConflict()
-    owner = store._fetch_one("SELECT * FROM ai_run_owners WHERE run_id = ?", [run["run_id"]])
+    owner = store._fetch_one(sa.select(tables.ai_run_owners).where(_owners.run_id == run["run_id"]))
     if not _matches(owner, run):
         raise RunIdentityConflict()
-    existing = store._fetch_one("SELECT * FROM ai_invoke_runs WHERE run_id = ?", [run["run_id"]])
+    existing = store._fetch_one(
+        sa.select(tables.ai_invoke_runs).where(tables.ai_invoke_runs.c.run_id == run["run_id"]))
     if existing is not None and not _matches(existing, run):
         raise RunIdentityConflict()
 
@@ -200,6 +207,6 @@ def scratch_owner(project_id: str, run_id: str, execution_nonce: str) -> bool:
     """Read-only ownership check; absent nonce never adopts a legacy directory."""
     if not execution_nonce:
         return False
-    owner = get_store()._fetch_one("SELECT * FROM ai_run_owners WHERE run_id = ?", [run_id])
+    owner = get_store()._fetch_one(sa.select(tables.ai_run_owners).where(_owners.run_id == run_id))
     return bool(owner and owner["project_id"] == project_id
                 and owner["execution_nonce"] == execution_nonce)
