@@ -705,6 +705,7 @@
   "POST /api/v2/chat/documents": "authenticated",
   "POST /api/v2/chat/documents/{doc_id}/revisions": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/cards": "project:project.document.read",
+  "POST /api/v2/chat/flows/{flow_id}/nodes/move": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/nodes/{node_key}/retry": "project:project.document.read",
   "POST /api/v2/chat/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document/revisions": "project:project.document.read",
