@@ -41,6 +41,13 @@ export const GIT_ICON_PATHS = {
   grow: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',
   shrink: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7',
   detail: 'M4 5h16v14H4z M14 5v14',
+  // The station's branch groups and actions.
+  star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z',
+  cloud: 'M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6 1A3.6 3.6 0 0 1 17 18z',
+  flow: 'M4 5h16 M4 12h16 M4 19h16 M8 3v4 M15 10v4 M11 17v4',
+  add: 'M12 5v14 M5 12h14',
+  trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13',
+  more: 'M5 12h.01 M12 12h.01 M19 12h.01',
 } as const
 
 export type GitIconName = keyof typeof GIT_ICON_PATHS

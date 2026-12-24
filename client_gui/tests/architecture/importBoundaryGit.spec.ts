@@ -15,7 +15,7 @@ const PART_FILES = [
   'GitCommitBar.vue', 'GitWorktreePanel.vue', 'GitQuickActions.vue', 'gitExecution.ts',
   // The git modeless window and its status tab.
   'GitWorktreeStatus.vue', 'GitWorktreeWindow.vue', 'GitConflictCard.vue', 'GitConflictWindow.vue', 'GitConnectWindow.vue',
-  'GitStationWindow.vue', 'GitStationGraph.vue', 'GitStationDetail.vue', 'stationGraph.ts', 'stationWire.ts', 'GitStatusErrorCard.vue', 'GitUnlinkedCard.vue', 'GitDirtyCard.vue', 'GitExceptionList.vue',
+  'GitStationWindow.vue', 'GitStationGraph.vue', 'GitStationDetail.vue', 'GitStationBranches.vue', 'GitStationActions.vue', 'stationBranches.ts', 'stationGraph.ts', 'stationWire.ts', 'GitStatusErrorCard.vue', 'GitUnlinkedCard.vue', 'GitDirtyCard.vue', 'GitExceptionList.vue',
   'GitFileRow.vue', 'GitHeader.vue', 'GitHoldCard.vue', 'GitIcon.vue', 'GitPushErrorWindow.vue', 'GitPushFailureCard.vue',
   'GitReviewCard.vue',
   // The re-approval block and the direct resolver's chunk split.

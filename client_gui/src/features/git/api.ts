@@ -28,10 +28,10 @@
 //
 // Errors are thrown as GitRequestError carrying `normalizeGitError`'s code / status — the
 // server `message` is never surfaced.
-import { getRequest, postRequest, putRequest } from '@shared/api'
+import { deleteRequest, getRequest, postRequest, putRequest } from '@shared/api'
 import { normalizeGitError } from '@shared/gitErrors'
 import type { GitExecution, GitExecutionRequest } from './gitExecution'
-import { toStationHistory, type StationHistory } from './stationWire'
+import { toStationCatalog, toStationHistory, toStationMerge, type StationCatalog, type StationFetch, type StationHistory, type StationMerge } from './stationWire'
 import {
   abortFailureOf,
   API,
@@ -111,24 +111,32 @@ import type {
 export { abortFailureOf, gitErrorOf, gitReasonOf, GitRequestError, resolverAttemptOf } from './apiWire'
 export { worktreeErrorDetails, worktreeErrorOf } from './worktreeWire'
 
-export interface StationBranch {
-  name: string
-  kind: string
-  canBeSource: boolean
-  ahead: number | null
-  behind: number | null
-}
-export async function fetchStationBranches(projectId: string): Promise<StationBranch[]> {
-  const data = await call<Envelope & { branches?: Array<Record<string, unknown>> }>(() => getRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches`))
-  if (!Array.isArray(data.branches) || data.branches.some(row => typeof row.name !== 'string' || typeof row.kind !== 'string')) throw new Error('invalid_branch_response')
-  return data.branches.map(row => ({ name: row.name as string, kind: row.kind as string, canBeSource: row.can_be_create_source === true,
-    ahead: typeof row.ahead_of_base === 'number' ? row.ahead_of_base : null, behind: typeof row.behind_base === 'number' ? row.behind_base : null }))
+export async function fetchStationBranches(projectId: string): Promise<StationCatalog> {
+  return toStationCatalog(await call<Envelope & Record<string, unknown>>(() => getRequest(`${projectGit(projectId)}/branches`)))
 }
 export async function createStationBranch(projectId: string, name: string, sourceBranch: string): Promise<void> {
   await call(() => postRequest<Envelope>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches`, { name, source_branch: sourceBranch }))
 }
 export async function importStationBranch(projectId: string, name: string): Promise<void> {
   await call(() => postRequest<Envelope>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches/import`, { name }))
+}
+/** Deletes the local branch; origin keeps its own. The name keeps its slashes, as the route takes it. */
+export async function deleteStationBranch(projectId: string, name: string): Promise<void> {
+  await call(() => deleteRequest<Envelope>(`${projectGit(projectId)}/branches/${name.split('/').map(encodeURIComponent).join('/')}`))
+}
+/** The merge that stopped on a conflict, or null when it is done. `push` always goes out: the server pushes when it is left out. */
+export async function mergeStationBranches(projectId: string, source: string, target: string, push: boolean): Promise<StationMerge | null> {
+  const data = await call<Envelope & Record<string, unknown>>(() =>
+    postRequest(`${projectGit(projectId)}/branches/merge`, { source_branch: source, target_branch: target, push }))
+  return data.status === 'merged' ? null : toStationMerge(data)[0] ?? null
+}
+export async function abortStationMerge(projectId: string, mergeId: number): Promise<void> {
+  await call(() => postRequest<Envelope>(`${projectGit(projectId)}/merge/${mergeId}/abort`, {}))
+}
+/** Reads origin and moves the base up to it when nothing stands in the way. */
+export async function fetchStationBase(projectId: string): Promise<StationFetch> {
+  const { result } = await call<Envelope & { result?: Record<string, unknown> }>(() => postRequest(`${projectGit(projectId)}/fetch`, {}))
+  return { advanced: flag(result?.advanced), ahead: int(result?.ahead_count), behind: int(result?.behind_count) }
 }
 /** One page of the commit history; `cursor` is the `nextCursor` of the page before it. */
 export async function fetchStationHistory(projectId: string, cursor: string | null): Promise<StationHistory> {

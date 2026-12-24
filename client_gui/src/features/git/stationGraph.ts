@@ -81,7 +81,7 @@ export function pickedSha(history: StationHistory, pick: StationPick | null): st
 }
 
 /** The read commits that `tip` reaches, itself included. */
-function reached(byId: ReadonlyMap<string, StationCommit>, tip: string | null): Set<string> {
+export function reached(byId: ReadonlyMap<string, StationCommit>, tip: string | null): Set<string> {
   const seen = new Set<string>()
   const open = tip ? [tip] : []
   while (open.length) {

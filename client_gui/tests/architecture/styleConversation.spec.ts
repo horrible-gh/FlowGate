@@ -146,9 +146,14 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
       lacks: ['min-height:44px'],
       has: [`${TOUCH} .gq-footer button { position:relative; width:32px; height:32px }`],
     })).toEqual([])
-    expect(textExpectationViolations('GitStationWindow.vue', git('GitStationWindow.vue'), {
+    expect(textExpectationViolations('GitStationWindow.vue', git('GitStationWindow.vue'), { lacks: ['min-height:44px'] })).toEqual([])
+    expect(textExpectationViolations('GitStationBranches.vue', git('GitStationBranches.vue'), {
       counts: [{ pattern: /min-height:44px/, times: 1 }],
-      has: [`${TOUCH} .station input { min-height:44px; font-size:16px }`, `${TOUCH} .station-list button { min-height:34px }`],
+      has: [`${TOUCH} .branches input { min-height:44px; font-size:16px }`, `${TOUCH} .branch-row button { min-height:34px }`],
+    })).toEqual([])
+    expect(textExpectationViolations('GitStationActions.vue', git('GitStationActions.vue'), {
+      counts: [{ pattern: /min-height:44px/, times: 1 }],
+      has: [`${TOUCH} .popup select { min-height:44px; font-size:16px }`],
     })).toEqual([])
   })
 
@@ -160,7 +165,15 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
     expect(ruleViolations('GitStationGraph.vue narrow bar', blockFrom(graph, '@container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px))') ?? '', ruleFromSelector, [
       { selector: '.graph-bar', has: ['flex-wrap: wrap', 'height: 89px'] },
       { selector: '.graph-modes', has: ['order: 1', 'flex: 1 0 100%'] },
+      { selector: '.graph-bar.has-sync', has: ['height: 133px'] },
     ])).toEqual([])
+    // Fetch and push stand on one more line there, and on a second one in every window but a wide one.
+    expect(ruleViolations('GitStationGraph.vue base buttons', blockFrom(graph, '@container (max-width: 1040px)') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar.has-sync', has: ['height: 89px'] },
+      { selector: '.graph-sync', has: ['order: 2', 'flex: 1 0 100%'] },
+    ])).toEqual([])
+    expect(station).toContain('.station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:89px }')
+    expect(station).toContain('.station-columns.has-sync .station-left,.station-columns.has-sync .station-right { top:133px }')
     expect(ruleViolations('GitStationWindow.vue narrow sides', blockFrom(station, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
       { selector: SIDES, has: ['top:89px'] },
     ])).toEqual([])
