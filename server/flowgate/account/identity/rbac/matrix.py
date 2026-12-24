@@ -47,7 +47,19 @@ import hashlib
 import json
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.account.identity.rbac import permission as ps
+from flowgate.infra.db import tables
+
+_u = tables.users.c
+_p = tables.projects.c
+_wpa = tables.workspace_project_access.c
+_upr = tables.user_project_roles.c
+_perms = tables.permissions.c
+_rp = tables.role_permissions.c
+_old_perms = tables.permissions_legacy_0090.c
+_old_rp = tables.role_permissions_legacy_0090.c
 
 SYSTEM_PROJECT = ps.SYSTEM_PROJECT
 
@@ -226,11 +238,9 @@ def path_losses() -> list[dict]:
 
 def snapshot(store) -> dict:
     """Everything the tables are computed from, read once."""
-    users = {r["user_id"]: r for r in store._fetch_all("SELECT user_id, is_admin, is_active FROM users")}
-    projects = store._fetch_all(
-        "SELECT project_id, workspace_id FROM projects WHERE project_id <> ?", [SYSTEM_PROJECT]
-    )
-    workspaces = {r["workspace_id"]: r for r in store._fetch_all("SELECT * FROM workspaces")}
+    users = {r["user_id"]: r for r in store._fetch_all(sa.select(_u.user_id, _u.is_admin, _u.is_active))}
+    projects = store._fetch_all(sa.select(_p.project_id, _p.workspace_id).where(_p.project_id != SYSTEM_PROJECT))
+    workspaces = {r["workspace_id"]: r for r in store._fetch_all(sa.select(tables.workspaces))}
     default_ws = next((wid for wid, w in workspaces.items() if w.get("is_default")), None)
     project_ws = {p["project_id"]: (p.get("workspace_id") or default_ws) for p in projects}
     from flowgate.account.identity.rbac import permission as _permission
@@ -239,9 +249,9 @@ def snapshot(store) -> dict:
     members = {key: entry["role"] for key, entry in _permission.workspace_memberships(store).items()}
     exceptions = {
         (r["project_id"], r["user_id"]): r["access"]
-        for r in store._fetch_all("SELECT project_id, user_id, access FROM workspace_project_access")
+        for r in store._fetch_all(sa.select(_wpa.project_id, _wpa.user_id, _wpa.access))
     }
-    rows = store._fetch_all("SELECT user_id, project_id, role_id FROM user_project_roles")
+    rows = store._fetch_all(sa.select(_upr.user_id, _upr.project_id, _upr.role_id))
     registered, role_perms, source = legacy_registry(store)
     return {
         "users": users, "projects": [p["project_id"] for p in projects], "project_ws": project_ws,
@@ -261,13 +271,13 @@ def legacy_registry(store) -> tuple[set, dict, str]:
     """
     role_perms: dict[str, set] = {}
     if ps._table_exists(store, "permissions_legacy_0090") and ps._table_exists(store, "role_permissions_legacy_0090"):
-        registered = {r["permission_id"] for r in store._fetch_all("SELECT permission_id FROM permissions_legacy_0090")}
-        for r in store._fetch_all("SELECT role_id, permission_id FROM role_permissions_legacy_0090"):
+        registered = {r["permission_id"] for r in store._fetch_all(sa.select(_old_perms.permission_id))}
+        for r in store._fetch_all(sa.select(_old_rp.role_id, _old_rp.permission_id)):
             role_perms.setdefault(r["role_id"], set()).add(r["permission_id"])
         return registered, role_perms, "kept_before_214"
-    for r in store._fetch_all("SELECT role_id, permission_id FROM role_permissions"):
+    for r in store._fetch_all(sa.select(_rp.role_id, _rp.permission_id)):
         role_perms.setdefault(r["role_id"], set()).add(r["permission_id"])
-    registered = {r["permission_id"] for r in store._fetch_all("SELECT permission_id FROM permissions")}
+    registered = {r["permission_id"] for r in store._fetch_all(sa.select(_perms.permission_id))}
     return registered - NEW_PERMISSION_IDS, role_perms, "derived"
 
 
