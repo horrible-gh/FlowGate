@@ -66,16 +66,17 @@ def available() -> bool:
     return get_store().table_exists(RUN_TABLE)
 
 
-def _one(sql: str, params: list) -> Optional[dict]:
+def _one(sql, params: Optional[list] = None) -> Optional[dict]:
+    """``sql``: SQL text with its ``params``, or a SQLAlchemy statement, which holds its values."""
     row = get_store()._fetch_one(sql, params)
     return dict(row) if row else None
 
 
-def _all(sql: str, params: list) -> list[dict]:
+def _all(sql, params: Optional[list] = None) -> list[dict]:
     return [dict(r) for r in get_store()._fetch_all(sql, params) or []]
 
 
-def _affected(sql: str, params: list) -> int:
+def _affected(sql, params: Optional[list] = None) -> int:
     return get_store()._execute_affected(sql, params)
 
 

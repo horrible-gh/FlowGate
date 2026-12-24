@@ -553,6 +553,175 @@ workflow_events = table("workflow_events", *map(column, (
     "id", "event_type", "project_id", "group_id", "document_id", "actor_user_id", "from_state", "to_state",
     "metadata", "created_at")))
 
+# Graph definitions, revisions and card identity
+
+graph_drafts = table("graph_drafts", *map(column, (
+    "group_id", "draft_version", "base_revision_no", "created_at", "created_by", "updated_at", "updated_by")))
+
+graph_draft_nodes = table("graph_draft_nodes", *map(column, (
+    "group_id", "node_key", "ordinal", "node_type", "doc_type", "palette_item_id", "label", "assignee_kind",
+    "assignee_user_id", "assignee_provider_id")))
+
+graph_draft_edges = table("graph_draft_edges", *map(column, (
+    "group_id", "edge_id", "ordinal", "source_node_key", "target_node_key", "condition_json")))
+
+graph_revisions = table("graph_revisions", *map(column, (
+    "group_id", "revision_no", "source_draft_version", "base_revision_no", "confirmed_at", "confirmed_by")))
+
+graph_revision_nodes = table("graph_revision_nodes", *map(column, (
+    "group_id", "revision_no", "node_key", "ordinal", "node_type", "doc_type", "palette_item_id", "label",
+    "assignee_kind", "assignee_user_id", "assignee_provider_id")))
+
+graph_revision_edges = table("graph_revision_edges", *map(column, (
+    "group_id", "revision_no", "edge_id", "ordinal", "source_node_key", "target_node_key", "condition_json")))
+
+graph_retired_node_keys = table("graph_retired_node_keys", *map(column, (
+    "group_id", "node_key", "reason", "retired_at")))
+
+graph_flow_guards = table("graph_flow_guards", *map(column, (
+    "group_id", "guard_seq", "created_at")))
+
+graph_root_bindings = table("graph_root_bindings", *map(column, (
+    "group_id", "node_key", "doc_id", "doc_type", "bound_at_revision_no", "bound_at", "bound_by")))
+
+graph_assignments = table("graph_assignments", *map(column, (
+    "group_id", "assigned_revision_no", "assigned_at", "assigned_by")))
+
+graph_node_title_states = table("graph_node_title_states", *map(column, (
+    "group_id", "node_key", "title", "title_source", "human_edited", "opportunity_state", "close_reason",
+    "claimed_token_id", "claimed_ai_run_id", "claimed_at", "closed_at", "version", "created_at", "updated_at",
+    "updated_by")))
+
+graph_identity_records = table("graph_identity_records", *map(column, (
+    "group_id", "sequence_tag", "recorded_at", "recorded_by")))
+
+graph_identity_rows = table("graph_identity_rows", *map(column, (
+    "group_id", "node_key", "identity_source", "item_id", "item_seq", "item_type", "label", "sort_order",
+    "source_wp_card_id", "result_doc_id", "is_protected")))
+
+# Canvas layout and lines
+
+graph_node_positions = table("graph_node_positions", *map(column, (
+    "group_id", "node_key", "x", "y", "updated_at", "updated_by")))
+
+graph_viewports = table("graph_viewports", *map(column, (
+    "group_id", "user_id", "x", "y", "zoom", "updated_at")))
+
+graph_layout_undo = table("graph_layout_undo", *map(column, (
+    "undo_id", "group_id", "user_id", "positions", "created_at", "used_at")))
+
+chat_card_layout_marks = table("chat_card_layout_marks", *map(column, (
+    "group_id", "node_key", "user_id", "anchor_key", "x", "y", "placed_at", "sample_direction", "sample_gap",
+    "moved_at")))
+
+user_canvas_width = table("user_canvas_width", *map(column, (
+    "user_id", "width", "updated_at")))
+
+graph_line_mainlines = table("graph_line_mainlines", *map(column, (
+    "group_id", "source_node_key", "target_node_key", "updated_at", "updated_by")))
+
+graph_line_pins = table("graph_line_pins", *map(column, (
+    "group_id", "line_no", "head_node_key", "pinned_at")))
+
+graph_line_edge_order = table("graph_line_edge_order", *map(column, (
+    "group_id", "edge_id", "seq")))
+
+# Graph run commands, policies, propagation and recovery
+
+graph_run_command_requests = table("graph_run_command_requests", *map(column, (
+    "group_id", "command_request_id", "state", "run_id", "command_seq", "mode", "cause", "actor_user_id",
+    "created_at")))
+
+graph_run_policy_entries = table("graph_run_policy_entries", *map(column, (
+    "run_id", "policy_key", "policy_value", "impl_version")))
+
+graph_propagations = table("graph_propagations", *map(column, (
+    "run_id", "source_event_seq", "node_key", "outcome", "status", "created_at", "done_at")))
+
+graph_recovery_requests = table("graph_recovery_requests", *map(column, (
+    "group_id", "request_id", "fingerprint", "operation", "previous_run_id", "response_json")))
+
+graph_recovery_inputs = table("graph_recovery_inputs", *map(column, (
+    "owner_id", "group_id", "input_json")))
+
+graph_document_recovery_items = table("graph_document_recovery_items", *map(column, (
+    "operation_id", "group_id", "node_key", "generation", "item_kind", "item_id", "disposition", "detail_json",
+    "created_at")))
+
+# Card numbers, settings and memos
+
+graph_card_numbers = table("graph_card_numbers", *map(column, (
+    "group_id", "node_key", "card_no", "created_at")))
+
+graph_card_counters = table("graph_card_counters", *map(column, (
+    "group_id", "next_card_no", "created_at", "updated_at")))
+
+graph_node_settings = table("graph_node_settings", *map(column, (
+    "group_id", "node_key", "field", "value_json", "updated_at", "updated_by", "value_source")))
+
+graph_node_settings_version = table("graph_node_settings_version", *map(column, (
+    "group_id", "node_key", "version", "updated_at")))
+
+card_run_default_apply_requests = table("card_run_default_apply_requests", *map(column, (
+    "user_id", "request_id", "result_json", "created_at")))
+
+card_run_default_apply_flows = table("card_run_default_apply_flows", *map(column, (
+    "user_id", "request_id", "flow_id", "result_json", "created_at")))
+
+graph_node_memos = table("graph_node_memos", *map(column, (
+    "memo_id", "group_id", "node_key", "title", "body", "ai_ref", "created_by", "created_at", "updated_at",
+    "updated_by")))
+
+# Card commands
+
+commands = table("commands", *map(column, (
+    "command_id", "kind", "name", "template", "created_at", "updated_at")))
+
+graph_node_commands = table("graph_node_commands", *map(column, (
+    "group_id", "node_key", "commands_json", "version", "updated_at", "updated_by")))
+
+graph_node_command_runs = table("graph_node_command_runs", *map(column, (
+    "command_run_id", "group_id", "node_key", "run_no", "graph_run_id", "trigger_kind", "status", "total",
+    "succeeded", "stopped_at", "requested_by", "started_at", "finished_at", "results_json")))
+
+# Card completion, document decisions and merge retries
+
+graph_card_completions = table("graph_card_completions", *map(column, (
+    "completion_id", "run_id", "group_id", "node_key", "attempt_id", "result_doc_id", "generation", "revision_no",
+    "cause", "actor_kind", "actor_id", "requested_by", "verdict_id", "status", "status_reason", "created_at",
+    "applied_at", "applied_event_seq", "status_changed_at")))
+
+graph_card_completion_meta = table("graph_card_completion_meta", *map(column, (
+    "meta_key", "meta_value")))
+
+graph_card_completion_decisions = table("graph_card_completion_decisions", *map(column, (
+    "completion_id", "decision_id")))
+
+graph_document_decision_requests = table("graph_document_decision_requests", *map(column, (
+    "request_id", "group_id", "node_key", "request_key", "request_hash", "decision_version", "actor_id",
+    "context_json", "result_json", "created_at")))
+
+graph_document_decisions = table("graph_document_decisions", *map(column, (
+    "decision_id", "request_id", "group_id", "node_key", "slot", "doc_id", "revision_no", "document_mark_json",
+    "decision_version", "action", "before_state", "after_state", "actor_kind", "actor_id", "cause", "reason",
+    "request_key", "cascade_from", "created_at")))
+
+graph_attempt_report_baselines = table("graph_attempt_report_baselines", *map(column, (
+    "attempt_id", "run_id", "group_id", "node_key", "doc_id", "revision_no", "body_sha256", "body_event_id",
+    "carried_from", "recorded_at")))
+
+graph_merge_auto_resolve = table("graph_merge_auto_resolve", *map(column, (
+    "merge_id", "attempt_id", "group_id", "node_key", "run_id", "state", "payload", "version", "owner",
+    "claim_until")))
+
+# Workflow return points
+
+workflow_return_points = table("workflow_return_points", *map(column, (
+    "id", "group_id", "front_seq", "created_at", "updated_at", "root_prev_status")))
+
+workflow_return_point_docs = table("workflow_return_point_docs", *map(column, (
+    "return_point_id", "doc_id", "seq", "prev_status", "fingerprint")))
+
 # Chat
 
 chat_placed_cards = table("chat_placed_cards", *map(column, (
@@ -839,6 +1008,23 @@ system_paths = table("system_paths", *map(column, (
 
 system_settings_lock = table("system_settings_lock", *map(column, (
     "lock_id", "updated_at")))
+
+# Questions and answers
+
+questions = table("questions", *map(column, (
+    "id", "q_id", "project_id", "title", "created_by", "pm_id", "related_doc", "status", "created_at", "updated_at",
+    "doc_id")))
+
+question_items = table("question_items", *map(column, (
+    "id", "question_id", "seq", "body", "answer_count", "created_at", "updated_at", "title", "asker_kind",
+    "options", "asker_ai_run_id", "asker_actual_provider_id", "asker_actual_provider_name", "responder_state",
+    "responder_run_id", "responder_requested_provider_id", "responder_provider_source", "responder_error_code",
+    "responder_error_message", "responder_attempts", "responder_updated_at")))
+
+answers = table("answers", *map(column, (
+    "id", "question_item_id", "body", "author_kind", "author_id", "is_accepted", "created_at", "updated_at",
+    "selected_options", "author_ai_run_id", "author_actual_provider_id", "author_actual_provider_name",
+    "author_requested_provider_id", "author_provider_source", "author_fallback_used")))
 
 # Question policies, question waits and voice settings
 
