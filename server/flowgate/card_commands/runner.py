@@ -7,7 +7,8 @@ commands use, and the last part of the combined output is kept with secret-looki
 (``output_truncated``: the output was longer than that part).
 
 A command that fails either stops the list (``on_failure`` ``stop``: the commands after it are not run) or lets the
-next one run (``continue``).
+next one run (``continue``). Once the run is asked to stop, no further command starts whatever ``on_failure`` says, and
+the run ends interrupted.
 """
 from __future__ import annotations
 
@@ -56,18 +57,25 @@ def _folder(worktree: Path, cwd: str) -> Path:
     return target
 
 
-def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
-             source: str) -> tuple[Optional[int], bool, str, Optional[str]]:
+class Stopped(Exception):
+    """The run was asked to stop before the command was registered: it is not run."""
+
+
+def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int, source: str,
+             register: Callable) -> tuple[Optional[int], bool, str, Optional[str]]:
     """``(exit code, timed out, output, error code)`` of one process.
 
-    the command is registered on the command queue (card command line) and waited for;
-    the queue's controller starts it under the line's limits (``command_queue``). The error code
+    the command is registered on the command queue (card command line) through ``register`` (``run``) and waited
+    for; the queue's controller starts it under the line's limits (``command_queue``). The error code
     is ``command_<reason>`` when it could not start (refused, waited too long) or went over its
-    RAM ceiling (``command_memory_exceeded``, output ending with "메모리 초과로 중단")."""
+    RAM ceiling (``command_memory_exceeded``, output ending with "메모리 초과로 중단"). ``Stopped``: not registered."""
     from flowgate.infra.process import command_limits, command_queue, command_requests
 
-    result = command_requests.outcome(command_queue.run(
+    request = register(lambda: command_queue.enqueue(
         command_limits.CARD, argv, cwd, env_ref=env_ref, timeout_seconds=timeout_seconds, source_ref=source))
+    if request is None:
+        raise Stopped()
+    result = command_requests.outcome(command_queue.wait(request["run_id"]))
     if result.refusal is not None:
         return None, False, command_requests.refusal_text(result.refusal), "command_" + result.refusal
     if result.error_code == command_queue.INTERRUPTED:      # its process ended with the server
@@ -94,18 +102,22 @@ def source_ref(command_run_id: str) -> str:
 def run(commands: list, results: list, worktree: Optional[Path],
         progress: Callable[[list, int], None], missing: str = "",
         source: Optional[str] = None, *, project_id: Optional[str], group_id: str,
-        run_id: str) -> tuple[str, int, Optional[int]]:
+        run_id: str, stopped: Callable[[], bool] = lambda: False,
+        register: Callable = lambda enqueue: enqueue()) -> tuple[str, int, Optional[int]]:
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
     command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
     Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it).
     ``source``: the queue requests' ``source_ref`` (``source_ref``). The commands share one run folder of the Flow
-    ``group_id`` (``run_folders``), named by ``run_id`` and removed when the list ends."""
+    ``group_id`` (``run_folders``), named by ``run_id`` and removed when the list ends. ``stopped()``: the run is to end
+    now; asked before each command and after each one, however it ended. ``register(enqueue)`` puts one command on the
+    queue and answers its request, or None when the run is to end: the last look, in one step with the registration
+    (``service.registering``). That command and the ones after it are skipped."""
     from flowgate.delivery.gate import run_folders
     from flowgate.delivery.report.self_check import policy
 
-    from flowgate.infra.process import command_requests
+    from flowgate.infra.process import command_queue, command_requests
 
-    succeeded, stopped_at = 0, None
+    succeeded, stopped_at, interrupted = 0, None, False
     runtime = run_folders.make(project_id, group_id, "card", run_id) if worktree is not None else None
     source = source or f"card:{uuid.uuid4().hex[:12]}"
     try:
@@ -113,7 +125,8 @@ def run(commands: list, results: list, worktree: Optional[Path],
         env_ref = command_requests.env_ref("scrubbed", worktree=str(worktree), runtime=str(runtime))
         for i, command in enumerate(commands):
             entry = results[i]
-            if stopped_at is not None:
+            interrupted = interrupted or (stopped_at is None and stopped())
+            if interrupted or stopped_at is not None:
                 entry["status"] = SKIPPED
                 continue
             entry.update(status=RUNNING, started_at=repository.now())
@@ -130,7 +143,12 @@ def run(commands: list, results: list, worktree: Optional[Path],
                 if not program:
                     raise ValueError("program_not_found: " + argv[0])
                 code, timed_out, output, error = _run_one([program, *argv[1:]], _folder(worktree, command["cwd"]),
-                                                          env_ref, int(command["timeout_seconds"]), source)
+                                                          env_ref, int(command["timeout_seconds"]), source, register)
+            except Stopped:
+                interrupted = True
+                entry.update(status=SKIPPED, started_at=None)
+                progress(results, succeeded)
+                continue
             except (ValueError, OSError) as exc:
                 output = str(exc)
             ok = code == 0 and not timed_out and error is None
@@ -142,12 +160,18 @@ def run(commands: list, results: list, worktree: Optional[Path],
                 entry["error_code"] = error
             if ok:
                 succeeded += 1
-            elif command["on_failure"] != CONTINUE:
+            if stopped():               # also when the command ended by itself before its cancel reached it
+                interrupted = True
+                if not ok:
+                    entry.setdefault("error_code", command_queue.INTERRUPTED)
+            elif not ok and command["on_failure"] != CONTINUE:
                 stopped_at = i + 1
             progress(results, succeeded)
     finally:
         if runtime is not None:
             run_folders.remove(runtime)
+    if interrupted:
+        return repository.INTERRUPTED, succeeded, None
     if stopped_at is not None:
         return repository.FAILED, succeeded, stopped_at
     return (repository.SUCCEEDED if succeeded == len(commands) else repository.PARTIAL), succeeded, None

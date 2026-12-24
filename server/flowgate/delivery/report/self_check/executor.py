@@ -6,6 +6,7 @@ import ctypes
 import json
 import logging
 import os
+import selectors
 import stat as _stat
 import subprocess
 import sys
@@ -19,6 +20,7 @@ from flowgate.infra.process.process_runner import WindowsProcessOwner
 
 _log = logging.getLogger(__name__)
 _JOB_TERMINATE_ATTEMPTS = 3
+START_WAIT_SEC = 4.0       # a held target is confirmed started within this (``spawn``'s ``start`` holds a lock meanwhile)
 
 
 class OwnershipError(RuntimeError):
@@ -28,7 +30,8 @@ class OwnershipError(RuntimeError):
     ``owner_marker`` before it ends the run or frees anything.
 
     ``created=False`` only when spawn knows no process was created (the owner could not be
-    set up, the pre-spawn record failed, or Popen itself raised OSError)."""
+    set up, the pre-spawn record failed, or Popen itself raised OSError) or that the target never
+    was: the supervisor holding it was not told to start it and has ended."""
 
     def __init__(self, *args, ownership: dict | None = None, created: bool = True):
         super().__init__(*args)
@@ -390,7 +393,7 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
           run_id: str, *, job_name: str | None = None,
           record: Callable[[str, dict], None] | None = None,
           cpu_limit: int | None = None, target: ExecTarget | None = None,
-          slot=None) -> tuple[ProcessControl, dict]:
+          slot=None, start: Callable[[Callable[[], None]], None] | None = None) -> tuple[ProcessControl, dict]:
     """``job_name`` (Windows): create the run's Job under that name so a later server can open
     it and prove it empty (Self-check). A name already in use fails the spawn.
 
@@ -415,19 +418,27 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
     be set here never refuses the command: it runs with its CPU limit and the slot gives its RAM
     back (``Slot.drop_ram``).
 
+    ``start(go)`` (the command queue): the last word on whether the target runs. It is called once
+    everything else is ready and no instruction of the target has run; ``go()`` lets it run and
+    returns once it was started (POSIX: the supervisor answered, within START_WAIT_SEC; Windows:
+    the suspended target was resumed), so a lock held around ``go()`` orders the start against
+    whoever takes that lock. When ``start`` raises before ``go()``, the target never runs and the
+    spawn fails. None = started at once.
+
     On failure the OwnershipError carries the ownership learnt so far (process records are
     taken right after each Popen, before anything can reap the process)."""
     if slot is not None and cpu_limit is None:
         cpu_limit = slot.cpu
     control = _spawn(argv, cwd, env, timeout_seconds, run_id, job_name=job_name, record=record,
-                     cpu_limit=cpu_limit, target=target, slot=slot)
+                     cpu_limit=cpu_limit, target=target, slot=slot, start=start)
     control[0].slot = slot
     return control
 
 
 def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
            run_id: str, *, job_name: str | None, record: Callable[[str, dict], None] | None,
-           cpu_limit: int | None, target: ExecTarget | None, slot) -> tuple[ProcessControl, dict]:
+           cpu_limit: int | None, target: ExecTarget | None, slot,
+           start: Callable[[Callable[[], None]], None] | None) -> tuple[ProcessControl, dict]:
     if os.name == "nt":
         owner = WindowsProcessOwner(run_id, job_name=job_name, cpu_limit=cpu_limit,
                                     memory_limit=slot.memory_limit_bytes() if slot is not None else None)
@@ -467,13 +478,21 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             if not owner._kernel32.AssignProcessToJobObject(owner.handle, proc._handle):
                 raise OwnershipError("selfcheck_process_owner_unavailable")
             proc._flowgate_process_owner = owner
-            # created suspended, the target runs no instruction before the resume below; its exit
-            # is the one the kernel records (``_windows_exit_time``), not a later sighting
-            began = _windows_now()
-            owner._resume(proc)
-            owner._suspended = False
             control = ProcessControl(proc, owner)
-            control.began = began
+
+            def resume() -> None:
+                # created suspended, the target runs no instruction before the resume below; its exit
+                # is the one the kernel records (``_windows_exit_time``), not a later sighting
+                control.began = _windows_now()
+                owner._resume(proc)
+                owner._suspended = False
+
+            if start is None:
+                resume()
+            else:
+                start(resume)
+                if owner._suspended:         # ``start`` returned without its go
+                    raise OwnershipError("selfcheck_process_owner_unavailable")
             return control, ownership
         except Exception as exc:
             if isinstance(exc, OwnershipError) and not exc.created:
@@ -496,15 +515,28 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
     except OSError as exc:
         raise OwnershipError("selfcheck_process_owner_unavailable", created=False) from exc
     ownership.update(supervisor_pid=proc.pid, supervisor_start_identity=start_identity(proc.pid))
+    held = start is not None        # the target is not started before ``go`` below
     try:
         _record(record, "spawned", ownership)
         proc.stdin.write((json.dumps({"argv": argv, "cwd": str(cwd), "env": env,
                                       "timeout_seconds": timeout_seconds,
                                       "cpu_limit": cpu_limit,
-                                      "cgroup": cgroup,
+                                      "cgroup": cgroup, "hold": start is not None,
                                       "target": target.payload() if target else None}) + "\n").encode("utf-8"))
         proc.stdin.flush()
         started = json.loads(proc.stdout.readline())
+        if start is not None:
+            if started.get("event") != "ready":
+                raise OwnershipError("selfcheck_process_owner_unavailable")
+            answers: list[bytes] = []
+
+            def go() -> None:
+                nonlocal held
+                held = False
+                answers.append(_start_held(proc))
+
+            start(go)
+            started = json.loads(answers[0])
         if started.get("event") == "target_changed":
             raise TargetChanged("selfcheck_target_changed")
         if started.get("event") != "started":
@@ -519,11 +551,23 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             proc.stdin.close()
             proc.wait(timeout=5)
         except Exception:
-            pass   # the supervisor still runs: the caller's tree proof sees it and holds the run
+            held = False   # the supervisor still runs: the caller's tree proof sees it and holds the run
         if isinstance(exc, TargetChanged):
             # No target was started; the supervisor existed, so the tree proof still decides.
             raise TargetChanged("selfcheck_target_changed", ownership=ownership) from exc
-        raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership) from exc
+        raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership, created=not held) from exc
+
+
+def _start_held(proc: subprocess.Popen) -> bytes:
+    """Tell the supervisor that holds the target to start it; returns its answer line. The wait is bounded: past it
+    the spawn fails, and the supervisor ends what it may still start once its stdin closes."""
+    proc.stdin.write(b"go\n")
+    proc.stdin.flush()
+    with selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        if not selector.select(START_WAIT_SEC):
+            raise OwnershipError("selfcheck_process_owner_unavailable")
+    return proc.stdout.readline()
 
 
 def command_line(argv: list[str]):

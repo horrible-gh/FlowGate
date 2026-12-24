@@ -4,7 +4,8 @@ One row per command request of the AI, card and test lines and of TR approval va
 (``selfcheck``; Self-check runs keep their own rows in ``tr_self_check_runs``). Status: queued -> running -> completed | failed | cancelled.
 A running row belongs to the claim in ``lease_owner`` until ``lease_until``; every write of the
 worker is fenced to that claim. The worker stamps the spawn before its first process
-(``mark_spawn_started``) and records each process right after it exists (``record_process``).
+(``mark_spawn_started``), records each process right after it exists (``record_process``) and starts the
+command itself under the row's lock (``hold_claim``).
 Recovery takes a lapsed row over by moving ``lease_owner`` to ``recovering:<old claim>`` (``fence``):
 the old worker's writes no longer match, and every recovery write is fenced to that value.
 """
@@ -156,15 +157,36 @@ def renew(run_id: str, owner: str, lease_until: str) -> dict | None:
     return {"cancel_requested": bool(int(row.get("cancel_requested") or 0))}
 
 
+def claim_state(run_id: str, owner: str) -> dict | None:
+    """What ``renew`` returns, read without renewing the claim."""
+    row = get_store()._fetch_one(
+        sa.select(_c.cancel_requested)
+        .where(_equals(_c.run_id, run_id), _c.status == "running", _equals(_c.lease_owner, owner)))
+    return {"cancel_requested": bool(int(row["cancel_requested"] or 0))} if row else None
+
+
 def mark_spawn_started(run_id: str, owner: str, process_owner_kind: str, owner_marker: str) -> bool:
     """The spawn stamp, written right before the first process is made (fenced to the claim).
-    False = the claim is gone: nothing may be spawned. A stamped row is never queued again."""
+    False = the claim is gone or a cancel was asked: nothing may be spawned. A cancel after this is seen by
+    ``hold_claim``. A stamped row is never queued again."""
     now = now_iso()
     return bool(get_store()._execute_affected(
         sa.update(tables.command_runs)
-        .where(_equals(_c.run_id, run_id), _c.status == "running", _equals(_c.lease_owner, owner))
+        .where(_equals(_c.run_id, run_id), _c.status == "running", _equals(_c.lease_owner, owner),
+               _c.cancel_requested == 0)
         .values(process_owner_kind=process_owner_kind, owner_marker=owner_marker, spawn_started_at=now,
                 updated_at=now)))
+
+
+def hold_claim(run_id: str, owner: str) -> bool:
+    """First statement of the transaction the command is started in: the row stays locked until that transaction
+    ends, so a cancel, a forced end or a recovery either came first -- False: the command must not start -- or
+    waits until the command was started. The write only takes the lock; the state is read after it (an UPDATE's own
+    count is no answer: MySQL counts a row whose values stay the same as 0)."""
+    get_store()._execute_affected(
+        sa.update(tables.command_runs).where(_equals(_c.run_id, run_id)).values(updated_at=now_iso()))
+    state = claim_state(run_id, owner)
+    return state is not None and not state["cancel_requested"]
 
 
 def record_process(run_id: str, owner: str, ownership: dict) -> bool:
