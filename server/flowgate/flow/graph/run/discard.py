@@ -37,9 +37,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.run import hold
 from flowgate.flow.graph.run import run_state as engine
+from flowgate.infra.db import tables
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +53,9 @@ DONE_NODE = "graph_discard_done_node"
 CAUSE_DISCARDED, CAUSE_CANCELLED = "discarded", "discard_cancelled"
 CANVAS_REASON = "discard"
 _STOPPING = "stopping"
+
+_a = tables.graph_node_attempts.c
+_e = tables.graph_attempt_runs.c
 
 
 def discarded(flow_id: str) -> frozenset:
@@ -101,20 +107,20 @@ def _cancel_executions(run_id: str, node_key: str) -> list[str]:
     from flowgate.flow.graph.run.execution import store as ledger
     from flowgate.flow.graph.store import run_store
     attempts = [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND node_key = ? AND status = 'active'",
-        [run_id, node_key])]
+        sa.select(_a.attempt_id).where(_a.run_id == run_id, _a.node_key == node_key, _a.status == "active"))]
     kill: list[str] = []
     stamp = ledger.now()
     for attempt_id in attempts:
         kill += [r["ai_run_id"] for r in run_store._all(
-            "SELECT ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? AND status IN ('requested', 'running') "
-            "AND ai_run_id IS NOT NULL", [attempt_id])]
-        run_store._affected("UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-                            "WHERE attempt_id = ? AND status = 'requested'", [stamp, attempt_id])
-        run_store._affected("UPDATE graph_attempt_runs SET cancel_requested_at = ?, "
-                            "lease_touch_seq = lease_touch_seq + 1 "
-                            "WHERE attempt_id = ? AND status = 'running' AND cancel_requested_at IS NULL",
-                            [stamp, attempt_id])
+            sa.select(_e.ai_run_id)
+            .where(_e.attempt_id == attempt_id, _e.status.in_(["requested", "running"]), _e.ai_run_id.is_not(None)))]
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs).where(_e.attempt_id == attempt_id, _e.status == "requested")
+            .values(status="cancelled", ended_at=stamp))
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs)
+            .where(_e.attempt_id == attempt_id, _e.status == "running", _e.cancel_requested_at.is_(None))
+            .values(cancel_requested_at=stamp, lease_touch_seq=_e.lease_touch_seq + 1))
     return kill
 
 
@@ -127,7 +133,11 @@ def kill(ai_run_ids) -> None:
         try:
             ai_invoke_service.cancel_run(ai_run_id)
         except Exception as exc:  # noqa: BLE001 — an AI run this process no longer has (404) is no failure
-            if getattr(exc, "status_code", None) != 404:
+            try:
+                gone = exc.status_code == 404
+            except AttributeError:
+                gone = False
+            if not gone:
                 log.warning("card discard could not cancel AI run %s", ai_run_id, exc_info=True)
 
 

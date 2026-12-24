@@ -17,6 +17,9 @@ was made at (``execution_anchors``) — reads only.
 """
 from __future__ import annotations
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.model.frontier import (
     MODE_FULL, MODE_STEP, Decision, command_candidates, run_candidates,
 )
@@ -45,6 +48,8 @@ RUN_STATUS_EVENT, NODE_STATE_EVENT = run_event_types.RUN_STATUS, run_event_types
 GATE_NODE_TYPE = node_approval.GATE_NODE_TYPE
 AI_RUNNING, NO_RESULT = node_approval.AI_RUNNING, node_approval.NO_RESULT
 NEEDS_INTERVENTION, SYSTEM_ERROR = node_approval.NEEDS_INTERVENTION, node_approval.SYSTEM_ERROR    # T-2
+
+_e = tables.graph_attempt_runs.c
 
 
 def active_run(flow_id: str):
@@ -114,7 +119,7 @@ def execution_anchors(run_id: str) -> dict:
     if not run_id or not get_store().table_exists("graph_attempt_runs"):
         return {}
     found = {}
-    for row in run_store._all("SELECT exec_id, request_json FROM graph_attempt_runs WHERE run_id = ?", [run_id]) or []:
+    for row in run_store._all(sa.select(_e.exec_id, _e.request_json).where(_e.run_id == run_id)) or []:
         try:
             seq = json.loads(row["request_json"] or "{}").get("run_event_seq")
         except (TypeError, ValueError, AttributeError):

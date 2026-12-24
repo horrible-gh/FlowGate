@@ -5,6 +5,9 @@ Flow guard. No scheduler, approval override, history deletion or whole-run retry
 """
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
 from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
@@ -15,6 +18,16 @@ from flowgate.flow.graph.engine.graph_service import require_writable
 from flowgate.flow.graph.run.execution import fencing, workspace
 from flowgate.flow.graph.run import stop
 from flowgate.flow.graph.run.recovery import basis, store
+
+_d = tables.graph_node_documents.c
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
 
 
 def refuse(reason, **params):
@@ -62,9 +75,11 @@ def fresh_result(group, node, user_id):
         if repository.retarget(group["group_id"], node["node_key"], slot.slot, slot.doc_type,
                                slot.doc_type, doc_id) != 1:
             raise RuntimeError("recovery result slot changed")
-        run_store._affected("UPDATE graph_node_documents SET owned = 1 WHERE group_id = ? "
-                            "AND node_key = ? AND slot = ? AND doc_type = ?",
-                            [group["group_id"], node["node_key"], slot.slot, slot.doc_type])
+        run_store._affected(
+            sa.update(tables.graph_node_documents)
+            .where(_d.group_id == group["group_id"], _d.node_key == node["node_key"], _d.slot == slot.slot,
+                   _d.doc_type == slot.doc_type)
+            .values(owned=1))
         if rows[0]["owned"]:
             lines.retire_replaced_draft(rows[0]["doc_id"], doc_id)
 
@@ -109,9 +124,9 @@ def retry(group, user_id, node_key, body, recheck):
         aid = run_store.active_attempt_id(run["run_id"], node_key)
         if not aid:
             refuse("attempt_missing", node_key=node_key)
-        if run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                          "AND status IN ('requested', 'running') LIMIT 1", [aid]) or \
-                card_settings_ports.ai_working(flow_id, node_key, None):
+        if run_store._one(
+                sa.select(_e.attempt_id).where(_e.attempt_id == aid, _e.status.in_(["requested", "running"]))
+                .limit(1)) or card_settings_ports.ai_working(flow_id, node_key, None):
             refuse("card_running", node_key=node_key, attempt_id=aid)
         attempt = workspace.attempt(aid) or {}
         if attempt.get("integration_status") in ("integrating", "pending"):
@@ -158,8 +173,9 @@ def retry(group, user_id, node_key, body, recheck):
 def restart_answer(saved):
     if not saved.get("new_run_id"):
         return saved
-    rows = run_store._all("SELECT attempt_id, node_key, input_commit, input_source FROM graph_node_attempts "
-                          "WHERE run_id = ? ORDER BY node_key, created_at, attempt_id", [saved["new_run_id"]])
+    rows = run_store._all(
+        sa.select(_a.attempt_id, _a.node_key, _a.input_commit, _a.input_source)
+        .where(_a.run_id == saved["new_run_id"]).order_by(_a.node_key, _a.created_at, _a.attempt_id))
     inputs = [{"attempt_id": r["attempt_id"], "node_key": r["node_key"],
                **({"available": True, "commit": r["input_commit"], "source": r["input_source"]}
                   if r.get("input_commit") else basis.unknown("not_prepared"))} for r in rows]
@@ -187,17 +203,18 @@ class Restart:
         from flowgate.delivery.gate.decisions import repository as gates
         if execution_store.working(old["run_id"]) or result_merge.session_pending(old["run_id"]) or \
                 gates.reservations_of_run(old["run_id"]) or run_store._one(
-                    "SELECT 1 AS present FROM graph_node_attempts WHERE run_id = ? AND status = 'active' LIMIT 1",
-                    [old["run_id"]]):
+                    sa.select(_a.run_id).where(_a.run_id == old["run_id"], _a.status == "active").limit(1)):
             refuse("recovery_pending", run_id=old["run_id"])
         now = basis.view(self.group)["context"]
         for key in ("group_head", "latest_revision_no", "draft_version", "settings_versions"):
             if now[key] != self.expected[key]:
                 raise GraphApiError(409, "recovery_context_changed", {"field": key, "current": now})
         # Failure later in start_run rolls this release back with the new run.
-        if run_store._affected("UPDATE graph_runs SET active_group_id = NULL WHERE run_id = ? "
-                               "AND active_group_id = ? AND status = 'idle' AND idle_reason = 'stopped'",
-                               [old["run_id"], flow_id]) != 1:
+        if run_store._affected(
+                sa.update(tables.graph_runs)
+                .where(_equals(_r.run_id, old["run_id"]), _equals(_r.active_group_id, flow_id),
+                       _r.status == "idle", _r.idle_reason == "stopped")
+                .values(active_group_id=None)) != 1:
             refuse("run_changed")
         return None
 
