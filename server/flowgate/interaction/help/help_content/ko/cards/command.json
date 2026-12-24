@@ -1,0 +1,16 @@
+{
+  "locale": "ko",
+  "title": "실행 카드",
+  "summary": "등록된 커맨드를 AI 없이 차례로 실행하는 카드입니다.",
+  "purpose": "캔버스에 실행 카드가 있을 때, 사용자가 커맨드를 실행하는 카드를 요청할 때 봅니다.",
+  "request": {
+    "read": "{{route:cards.canvas}}",
+    "node": "{{route:cards.node}}",
+    "authorization": "Bearer {{token}}"
+  },
+  "behavior": "커맨드는 최대 50개이고 Flow 작업 폴더에서 위에서부터 실행됩니다. 커맨드마다 작업 폴더, 시간 제한(1~3600초, 기본 300초), 실패하면 멈춤·계속을 정합니다. 셸을 거치지 않으므로 파이프나 `&&`는 프로그램에 글자 그대로 넘어갑니다. 지시서, 보고서, AI 역할, 검수가 없습니다.",
+  "result": "모두 성공하거나 「계속」으로 둔 커맨드만 실패하면 완료되고 다음 카드로 넘어갑니다. 도중에 멈추면 완료되지 않습니다.",
+  "limits": "채팅에서는 이 카드를 놓거나, 커맨드를 등록하거나, 이 카드만 실행할 수 없습니다. 팔레트의 제어 › 실행에서 놓고 카드의 「커맨드 편집」에서 등록하도록 사용자에게 안내합니다.",
+  "response": "캔버스에서 종류(kind)는 `exec`입니다. commands에 커맨드 수(count), 첫 커맨드(first), 마지막 실행 결과(last_run)가 나옵니다. last_run에는 status, total, succeeded, stopped_at, started_at, finished_at 등이 있고 출력 본문은 보내지 않습니다. 실행한 적이 없으면 last_run이 null이고, 읽지 못하면 commands가 null입니다.",
+  "errors": "놓기 요청에 실행 카드를 지정하면 422 invalid_request로 거절되고 아무 카드도 놓이지 않습니다. 커맨드 등록·실행 주소는 사람의 로그인만 받으므로 부르지 않습니다."
+}

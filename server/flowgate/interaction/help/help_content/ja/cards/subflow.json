@@ -1,0 +1,25 @@
+{
+  "locale": "ja",
+  "title": "サブフロー",
+  "summary": "複数のカードをまとめ、メインキャンバスに1枚のカードとして置きます。",
+  "purpose": "メインキャンバスが大きくなったとき、カードのまとまりだけを実行するときに使います。サブフローを作る、カードを出し入れする、サブフローを削除する前に読みます。",
+  "request": {
+    "read": "{{route:cards.canvas}}?subflow={node_key}",
+    "context": "{{route:cards.context}}?subflow={node_key}",
+    "create": "{{route:cards.place}}\n`{\"cards\": [{\"kind\": \"subflow\", \"label\": \"<card title>\"}], \"after\": \"<node_key>\"}`",
+    "place_inside": "{{route:cards.place}}\n`{\"subflow\": \"<node_key>\", \"cards\": [{\"label\": \"<card title>\", \"doc_type\": \"T\"}]}`",
+    "move_in": "{{route:cards.move}}\n`{\"cards\": [\"<node_key>\"], \"subflow\": \"<node_key>\"}`",
+    "move_out": "{{route:cards.move}}\n`{\"cards\": [\"<node_key>\"], \"subflow\": null}`",
+    "run": "{{route:cards.run}}\n`{\"subflow\": \"<node_key>\", \"allow_instruction_ai\": false}`",
+    "delete": "{{route:cards.delete}}",
+    "authorization": "Bearer {{token}}",
+    "modes": "配置・移動・実行は編集モードのチャットでのみ行います。削除は実行・編集・一回編集のチャットで行います。読み取りモードのチャットは参照だけです。移動はツール`move_flow_cards`でも行えます。"
+  },
+  "structure": "同じFlowの中のまとまりです。カード番号・文書・ブランチはメインと共有します。サブフローの中にサブフローは入れられません。",
+  "start_end": "開始カードと終了カードが最初から入っています。番号・文書・設定はなく、削除も取り出しもできません。開始から終了までつながったカードだけが実行されます。複数のラインは終了で合流します。中に配置するとき、`$end`は終了カードです。",
+  "links": "メインのカードと中のカードは直接つなげません。メインのカードはサブフローカードにつなぎます。",
+  "move_rule": "待機中のカードだけを移動できます。移動したカードの前後はサーバーがつなぎ、ほかのカードの位置は変わりません。終わりが複数あるサブフローの直後のカードを入れると、合流カードが1枚できます。要件・バグのカード、サブフローカード、開始・終了カード、進行したカードは移動できません。サブフローが実行中のとき、次のカードがすでに進行しているとき、Flowが実行中・一時停止中・停止処理中のときも移動できません。一度に移動するカードはすべて同じキャンバスにある必要があります。",
+  "delete_rule": "中のカードも一緒に削除されます。削除する前に中にあるカードの枚数を伝え、ユーザーの確認を取ります。確認なしに削除アドレスを呼びません。枚数は中のキャンバス（read）を読み、開始・終了カードを除いて数えます。サブフローカードのcardsは開始から終了までつながったカードだけを数えるため、この案内には使いません。残すカードは先にmove_outで取り出します。中に進行したカードや本文のあるカードが1枚でもあると削除できません。contextのdeletableがtrueでも、削除アドレスが拒否することがあります。",
+  "response": "配置は新しいサブフローのstart_node_keyとend_node_keyを返し、中に配置するとsubflowを返します。移動はmoved、positions、added_edges、removed_edge_ids、joins（新しい合流カード）を返します。削除はremoved_card_count（一緒に削除した中のカード数）とremoved_node_keysを返します。キャンバスの参照では、サブフローはcards、done、stateが付いた1枚のカードです。stateは`conflict`、`merging`、`intervention`、`running`、`done`、`waiting`のいずれかです。メインから全体を実行すると、サブフローの順番で中を実行し、終了カードが終わると次のカードに進みます。subflowを指定する実行はcards/runを参照します。",
+  "errors": "409 graph_run_locked: 実行中・一時停止中・停止処理中は、移動も削除もできません。\n409 subflow_card_started: 進行したカードがあるため、移動・中への配置・削除ができません。reasonは`card_started`、`subflow_running`、`next_card_started`のいずれかです。\n409 chat_card_started: 中に進行したカードか本文のあるカードがあるため削除していません。\n409 subflow_not_ready: 前のカードが終わっていないため、サブフローだけを実行できません。\n409 chat_cards_anchor_ambiguous: 中にラインが複数あります。候補からafterを選びます。\n422 subflow_nested: サブフローの中にサブフローは入れられません。\n422 subflow_link_crosses: メインのカードと中のカードを直接つなごうとしました。\n422 subflow_card_fixed: 要件・バグのカードと開始・終了カードは移動できません。\n404 subflow_not_found: 指定したサブフローがありません。\n422 invalid_request: `not_applicable_to_subflow_card`（サブフローカードにdoc_type・roles・settings）、`not_applicable_inside_subflow`（中に配置するときのgate true・layout.tidy true・layout.wrap）、`end_card_has_no_next_card`（afterに終了カード）。\n403 chat_edit_mode_required、chat_read_mode_forbidden: 適用されたチャットモードを確認します。"
+}

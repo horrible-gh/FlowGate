@@ -125,6 +125,27 @@ SUBFLOW_GUIDE = (
 )
 PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + SUBFLOW_GUIDE + " " + REQUIREMENT_GUIDE + " " + LAYOUT_GUIDE
 
+# One line per card kind a Flow can hold. It goes out in the place schema, which reaches the AI even where the long
+# description is replaced by its help pointer. A new kind needs a line here (test_help_card_coverage).
+CARD_KIND_NOTES = {
+    "T": "work card",
+    "TS": "test card: runs the cases of its scenario",
+    "N": "research card",
+    "D": "basic design card",
+    "P": "protocol design card",
+    "L": "logic design card",
+    "DB": "DB design card",
+    "R": "requirement: the start card of an empty Flow, placed alone",
+    "B": "bug: the start card of an empty Flow, placed alone",
+    "join": "join card: merges lines with no AI",
+    "subflow": "subflow: a card that groups cards on its own canvas",
+    "gate": "confirm card: a person passes or rejects it; added by `gate`, not placed by name",
+    "exec": "command card: runs registered commands with no AI; it cannot be placed here, tell the user to drop it "
+            "from the palette",
+    "custom": "a card the user added to the palette; it cannot be placed here",
+}
+CARD_KIND_GUIDE = "Card kinds on a canvas. " + " ".join(f"`{kind}` {note}." for kind, note in CARD_KIND_NOTES.items())
+
 START_DESCRIPTION = (
     "Start this chat's Flow (edit mode only): the draft is confirmed as a new revision and the run starts in full "
     "mode (an idle or paused run goes on with the latest revision). Work cards that still have an empty instruction "
@@ -133,7 +154,8 @@ START_DESCRIPTION = (
     "the card has no AI for that role; ai_setup_required / ai_unavailable; needs_intervention): tell the user. "
     "The answer's `followup.wakes` says whether this chat is called again when the run stops (card follow-up); "
     "if false, tell the user and ask them to message you when it is done. Either way end your answer right after "
-    "the start: while this chat call runs, the cards cannot start their AI."
+    "the start: while this chat call runs, the cards cannot start their AI. `subflow` runs only that subflow and does "
+    "not start the next main card."
 )
 
 _ROLE_VALUE = {
@@ -170,7 +192,7 @@ PLACE_SCHEMA = {
     "properties": {
         "flow_id": {"type": "string", "minLength": 1, "description": "This chat's Flow (its group id); defaults to it."},
         "cards": {
-            "type": "array", "minItems": 0, "maxItems": service.MAX_CARDS,
+            "type": "array", "minItems": 0, "maxItems": service.MAX_CARDS, "description": CARD_KIND_GUIDE,
             "items": {"type": "object", "properties": {
                 "label": {"type": "string", "minLength": 1, "description": "Card title shown on the canvas."},
                 "kind": {"type": "string", "enum": list(service.CARD_KINDS),
@@ -271,6 +293,9 @@ START_SCHEMA = {
     "properties": {
         "flow_id": {"type": "string", "minLength": 1, "description": "This chat's Flow (its group id); defaults to it."},
         "expected_context": {"type": "object", "description": "Context from read_flow_recovery_basis; changed inputs refuse the start."},
+        "subflow": {"type": "string", "minLength": 1,
+                    "description": "node_key of a subflow card: run only that subflow; the next main card does not "
+                                   "start. 409 subflow_not_ready when a card before it has not finished."},
         "allow_instruction_ai": {"type": "boolean",
                                  "description": "Let the instruction AI write empty instructions (default false)."},
     },
@@ -443,6 +468,8 @@ def contract_run(api_base, raw_token):
         "are refused (409 chat_run_instruction_missing) unless allow_instruction_ai is true. `waiting` lists cards",
         "that already wait and why (manual_write_wait = no AI on that card role); runs/current node_runs carry the",
         "same wait_reason / intervention later.",
+        '{"subflow": "<subflow node_key>"} runs only that subflow and does not start the next main card (409',
+        "subflow_not_ready when a card before it has not finished).",
         ""
     ])
 

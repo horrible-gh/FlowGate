@@ -18,10 +18,12 @@ from flowgate.interaction.chat.control import authz
 TOOL = "move_flow_cards"
 DESCRIPTION = (
     "Move cards of this chat's Flow into a subflow or out of it (edit mode only). `subflow`: the subflow card's node_key "
-    "puts main canvas cards inside; null takes cards of one subflow out to the main canvas. The arrows are led again by "
-    "the server; the answer lists `positions`, `added_edges`, `removed_edge_ids` and new join cards (`joins`). Refused, "
-    "nothing changed: 422 subflow_nested (a subflow into a subflow), 422 subflow_card_fixed (a requirement, start or end "
-    "card), 409 subflow_card_started (`reason`), 409 graph_run_locked (the run is going)."
+    "puts main canvas cards inside; null takes cards of one subflow out to the main canvas. Only waiting cards move. "
+    "The cards before and after a moved card are joined by the server and no other card changes position; numbers, "
+    "documents and settings go with the card. The answer lists `positions`, `added_edges`, `removed_edge_ids` and new "
+    "join cards (`joins`). Refused, nothing changed: 422 subflow_nested (a subflow into a subflow), 422 "
+    "subflow_card_fixed (a requirement, bug, start or end card), 404 subflow_not_found, 409 subflow_card_started "
+    "(`reason`), 409 graph_run_locked (the Flow runs, is paused or is stopping)."
 )
 SCHEMA = {
     "type": "object",
