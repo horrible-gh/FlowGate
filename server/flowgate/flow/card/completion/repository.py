@@ -21,6 +21,9 @@ import uuid
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 TABLE = "graph_card_completions"
@@ -33,9 +36,13 @@ LIVE = (RECORDED, APPLIED)
 TERMINAL = (SUPERSEDED, REVOKED)
 STATUSES = (RECORDED, APPLIED, SUPERSEDED, REVOKED)
 
-_COLUMNS = ("completion_id, run_id, group_id, node_key, attempt_id, result_doc_id, generation, revision_no, cause, "
-            "actor_kind, actor_id, requested_by, verdict_id, status, status_reason, created_at, applied_at, "
-            "applied_event_seq, status_changed_at")
+_c = tables.graph_card_completions.c
+_meta = tables.graph_card_completion_meta.c
+_evidence = tables.graph_card_completion_decisions.c
+_COLUMNS = (_c.completion_id, _c.run_id, _c.group_id, _c.node_key, _c.attempt_id, _c.result_doc_id, _c.generation,
+            _c.revision_no, _c.cause, _c.actor_kind, _c.actor_id, _c.requested_by, _c.verdict_id, _c.status,
+            _c.status_reason, _c.created_at, _c.applied_at, _c.applied_event_seq, _c.status_changed_at)
+_OLDEST_FIRST = (_c.created_at, _c.generation, _c.completion_id)
 
 
 def now() -> str:
@@ -52,19 +59,20 @@ def attempt_key(attempt_id: Optional[str]) -> str:
     return str(attempt_id or "")
 
 
-def _one(sql: str, params: list) -> Optional[dict]:
+def _one(sql, params: Optional[list] = None) -> Optional[dict]:
+    """``sql``: SQL text with its ``params``, or a SQLAlchemy statement, which holds its values."""
     row = get_store()._fetch_one(sql, params)
     return _with_decision(dict(row)) if row else None
 
 
-def _all(sql: str, params: list) -> list[dict]:
+def _all(sql, params: Optional[list] = None) -> list[dict]:
     return [_with_decision(dict(r)) for r in get_store()._fetch_all(sql, params) or []]
 
 
 def _with_decision(row):
     if row.get("cause") == "human_approved" and get_store().table_exists("graph_card_completion_decisions"):
         evidence = get_store()._fetch_one(
-            "SELECT decision_id FROM graph_card_completion_decisions WHERE completion_id = ?", [row["completion_id"]])
+            sa.select(_evidence.decision_id).where(_evidence.completion_id == row["completion_id"]))
         row["decision_id"] = evidence["decision_id"] if evidence else None
     return row
 
@@ -72,16 +80,17 @@ def _with_decision(row):
 def by_id(completion_id: Optional[str]) -> Optional[dict]:
     if not completion_id or not available():
         return None
-    return _one(f"SELECT {_COLUMNS} FROM {TABLE} WHERE completion_id = ?", [completion_id])
+    return _one(sa.select(*_COLUMNS).where(_c.completion_id == completion_id))
 
 
 def by_key(run_id: str, node_key: str, attempt_id: Optional[str], result_doc_id: str) -> Optional[dict]:
     """The key's latest row (its highest generation), or None."""
     if not available():
         return None
-    return _one(f"SELECT {_COLUMNS} FROM {TABLE} WHERE run_id = ? AND node_key = ? AND attempt_id = ? "
-                f"AND result_doc_id = ? ORDER BY generation DESC LIMIT 1",
-                [run_id, node_key, attempt_key(attempt_id), result_doc_id])
+    return _one(sa.select(*_COLUMNS)
+                .where(_c.run_id == run_id, _c.node_key == node_key, _c.attempt_id == attempt_key(attempt_id),
+                       _c.result_doc_id == result_doc_id)
+                .order_by(_c.generation.desc()).limit(1))
 
 
 def live(run_id: str, node_key: str, attempt_id: Optional[str], result_doc_id: str) -> Optional[dict]:
@@ -93,36 +102,33 @@ def of_node(run_id: str, node_key: str) -> list[dict]:
     """Every completion of the node in the run, oldest first."""
     if not available():
         return []
-    return _all(f"SELECT {_COLUMNS} FROM {TABLE} WHERE run_id = ? AND node_key = ? "
-                f"ORDER BY created_at, generation, completion_id", [run_id, node_key])
+    return _all(sa.select(*_COLUMNS).where(_c.run_id == run_id, _c.node_key == node_key).order_by(*_OLDEST_FIRST))
 
 
 def of_run(run_id: str) -> list[dict]:
     if not available():
         return []
-    return _all(f"SELECT {_COLUMNS} FROM {TABLE} WHERE run_id = ? ORDER BY created_at, generation, completion_id",
-                [run_id])
+    return _all(sa.select(*_COLUMNS).where(_c.run_id == run_id).order_by(*_OLDEST_FIRST))
 
 
 def of_document(group_id: str, result_doc_id: str) -> list[dict]:
     if not available():
         return []
-    return _all(f"SELECT {_COLUMNS} FROM {TABLE} WHERE group_id = ? AND result_doc_id = ? "
-                f"ORDER BY created_at, generation, completion_id", [group_id, result_doc_id])
+    return _all(sa.select(*_COLUMNS).where(_c.group_id == group_id, _c.result_doc_id == result_doc_id)
+                .order_by(*_OLDEST_FIRST))
 
 
 def recorded_of_group(group_id: str) -> list[dict]:
     """The Flow's rows still ``recorded`` (written, never applied nor settled), oldest first."""
     if not available():
         return []
-    return _all(f"SELECT {_COLUMNS} FROM {TABLE} WHERE group_id = ? AND status = ? "
-                f"ORDER BY created_at, generation, completion_id", [group_id, RECORDED])
+    return _all(sa.select(*_COLUMNS).where(_c.group_id == group_id, _c.status == RECORDED).order_by(*_OLDEST_FIRST))
 
 
 def has_any(run_id: str) -> bool:
     if not available():
         return False
-    return _one(f"SELECT 1 AS ok FROM {TABLE} WHERE run_id = ? LIMIT 1", [run_id]) is not None
+    return _one(sa.select(_c.completion_id).where(_c.run_id == run_id).limit(1)) is not None
 
 
 def insert(row: dict, generation: int = 0) -> tuple[dict, bool]:
@@ -134,17 +140,18 @@ def insert(row: dict, generation: int = 0) -> tuple[dict, bool]:
     store = get_store()
     completion_id = ID_PREFIX + uuid.uuid4().hex
     stamp = now()
-    params = [completion_id, row["run_id"], row["group_id"], row["node_key"], attempt_key(row.get("attempt_id")),
-              row["result_doc_id"], int(generation), row.get("revision_no"), row["cause"], row["actor_kind"],
-              row.get("actor_id"), row.get("requested_by"), row.get("verdict_id"), RECORDED, None, stamp, None, None,
-              stamp]
-    marks = ", ".join("?" for _ in params)
-    sql = f"INSERT INTO {TABLE} ({_COLUMNS}) VALUES ({marks})"
+    recorded = sa.insert(tables.graph_card_completions).values(
+        completion_id=completion_id, run_id=row["run_id"], group_id=row["group_id"], node_key=row["node_key"],
+        attempt_id=attempt_key(row.get("attempt_id")), result_doc_id=row["result_doc_id"], generation=int(generation),
+        revision_no=row.get("revision_no"), cause=row["cause"], actor_kind=row["actor_kind"],
+        actor_id=row.get("actor_id"), requested_by=row.get("requested_by"), verdict_id=row.get("verdict_id"),
+        status=RECORDED, status_reason=None, created_at=stamp, applied_at=None, applied_event_seq=None,
+        status_changed_at=stamp)
     with store.transaction():
-        created = store.insert_isolated(sql, params, "card_completion_insert")
+        created = store.insert_isolated(recorded, None, "card_completion_insert")
         if created and row.get("decision_id"):
-            store._execute("INSERT INTO graph_card_completion_decisions (completion_id, decision_id) VALUES (?, ?)",
-                           [completion_id, row["decision_id"]])
+            store._execute(sa.insert(tables.graph_card_completion_decisions).values(
+                completion_id=completion_id, decision_id=row["decision_id"]))
         found = by_key(row["run_id"], row["node_key"], row.get("attempt_id"), row["result_doc_id"])
     if found is None:
         raise AssertionError("card completion missed its row")
@@ -157,16 +164,12 @@ def set_status(completion_id: str, expected: Iterable[str], status: str, reason:
     if status not in STATUSES:
         raise ValueError(status)
     olds = list(expected)
-    marks = ", ".join("?" for _ in olds)
     stamp = now()
-    applied = ", applied_at = ?, applied_event_seq = ?" if status == APPLIED else ""
-    params: list = [status, reason, stamp]
-    if status == APPLIED:
-        params += [stamp, event_seq]
-    params += [completion_id, *olds]
+    applied = {"applied_at": stamp, "applied_event_seq": event_seq} if status == APPLIED else {}
     return get_store()._execute_affected(
-        f"UPDATE {TABLE} SET status = ?, status_reason = ?, status_changed_at = ?{applied} "
-        f"WHERE completion_id = ? AND status IN ({marks})", params)
+        sa.update(tables.graph_card_completions)
+        .where(_c.completion_id == completion_id, _c.status.in_(olds))
+        .values(status=status, status_reason=reason, status_changed_at=stamp, **applied))
 
 
 def revoke(run_id: str, node_keys: Iterable[str], reason: str) -> list[str]:
@@ -174,10 +177,9 @@ def revoke(run_id: str, node_keys: Iterable[str], reason: str) -> list[str]:
     keys = sorted(set(node_keys))
     if not keys or not available():
         return []
-    marks = ", ".join("?" for _ in keys)
     rows = get_store()._fetch_all(
-        f"SELECT completion_id FROM {TABLE} WHERE run_id = ? AND node_key IN ({marks}) AND status IN (?, ?) "
-        f"ORDER BY created_at, completion_id", [run_id, *keys, *LIVE]) or []
+        sa.select(_c.completion_id).where(_c.run_id == run_id, _c.node_key.in_(keys), _c.status.in_(LIVE))
+        .order_by(_c.created_at, _c.completion_id)) or []
     out = []
     for r in rows:
         if set_status(r["completion_id"], LIVE, REVOKED, reason) == 1:
@@ -190,7 +192,7 @@ def revoke(run_id: str, node_keys: Iterable[str], reason: str) -> list[str]:
 def installed_at() -> Optional[str]:
     if not get_store().table_exists(META_TABLE):
         return None
-    row = _one(f"SELECT meta_value FROM {META_TABLE} WHERE meta_key = ?", [INSTALLED_AT])
+    row = _one(sa.select(_meta.meta_value).where(_meta.meta_key == INSTALLED_AT))
     return str(row["meta_value"]) if row and row.get("meta_value") else None
 
 
@@ -201,6 +203,7 @@ def ensure_installed(stamp: Optional[str] = None) -> Optional[str]:
         return None
     if installed_at() is None:
         with store.transaction():
-            store.insert_isolated(f"INSERT INTO {META_TABLE} (meta_key, meta_value) VALUES (?, ?)",
-                                  [INSTALLED_AT, stamp or now()], "card_completion_installed")
+            store.insert_isolated(
+                sa.insert(tables.graph_card_completion_meta).values(meta_key=INSTALLED_AT, meta_value=stamp or now()),
+                None, "card_completion_installed")
     return installed_at()

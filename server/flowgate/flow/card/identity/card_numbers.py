@@ -15,13 +15,16 @@ number row per card (``graph_card_numbers``, keyed by Flow and node key, the num
 The lookup reads the same rows: a typed id (``card_ids.parse``) -> the Flow(s) and card it names, with the
 card's representative document (its work instruction, else its requirement / bug document, else its first
 other line). Nothing here imports the Graph package; it reads the Graph tables it needs directly.
-SQL is written in the SQLite/PostgreSQL form; ``db/dialect.py`` rewrites it for MySQL.
+The SQL text of ``assign`` is in the SQLite/PostgreSQL form; ``db/dialect.py`` rewrites it for MySQL.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, in_transaction
 
 from flowgate.flow.card.identity import card_ids
@@ -33,6 +36,21 @@ DOC_KEY_PREFIX = "doc:"
 SLOT_RANK = {"instruction": 0, "requirement": 1, "delegation": 2, "plan": 3, "deploy": 4, "scenario": 5,
              "report": 6, "brief": 7}
 RESOLVE_LIMIT = 20
+
+_number = tables.graph_card_numbers.c
+_count = tables.graph_card_counters.c
+_revision = tables.graph_revision_nodes.c
+_draft = tables.graph_draft_nodes.c
+_g = tables.groups.c
+_gnd = tables.graph_node_documents.c
+_root = tables.graph_root_bindings.c
+_d = tables.documents.c
+
+
+def _equals(column, value):
+    """``column = value`` of a nullable column (SQLite: a TEXT PRIMARY KEY too). None matches no row, where
+    ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
 
 
 def _now() -> str:
@@ -62,7 +80,7 @@ def numbers(flow_id: str) -> dict[str, int]:
     if not available():
         return {}
     rows = get_store()._fetch_all(
-        "SELECT node_key, card_no FROM graph_card_numbers WHERE group_id = ?", [flow_id])
+        sa.select(_number.node_key, _number.card_no).where(_number.group_id == flow_id))
     return {r["node_key"]: int(r["card_no"]) for r in rows or []}
 
 
@@ -71,12 +89,12 @@ def node_for(flow_id: str, card_no: int) -> Optional[str]:
     if not available():
         return None
     row = get_store()._fetch_one(
-        "SELECT node_key FROM graph_card_numbers WHERE group_id = ? AND card_no = ?", [flow_id, int(card_no)])
+        sa.select(_number.node_key).where(_number.group_id == flow_id, _number.card_no == int(card_no)))
     return row["node_key"] if row else None
 
 
 def _counter(flow_id: str) -> Optional[int]:
-    row = get_store()._fetch_one("SELECT next_card_no FROM graph_card_counters WHERE group_id = ?", [flow_id])
+    row = get_store()._fetch_one(sa.select(_count.next_card_no).where(_equals(_count.group_id, flow_id)))
     return int(row["next_card_no"]) if row else None
 
 
@@ -87,11 +105,11 @@ def history_keys(flow_id: str) -> list[str]:
     keys: list[str] = []
     if store.table_exists("graph_revision_nodes"):
         keys += [r["node_key"] for r in store._fetch_all(
-            "SELECT node_key FROM graph_revision_nodes WHERE group_id = ? ORDER BY revision_no, ordinal",
-            [flow_id]) or []]
+            sa.select(_revision.node_key).where(_revision.group_id == flow_id)
+            .order_by(_revision.revision_no, _revision.ordinal)) or []]
     if store.table_exists("graph_draft_nodes"):
         keys += [r["node_key"] for r in store._fetch_all(
-            "SELECT node_key FROM graph_draft_nodes WHERE group_id = ? ORDER BY ordinal", [flow_id]) or []]
+            sa.select(_draft.node_key).where(_draft.group_id == flow_id).order_by(_draft.ordinal)) or []]
     return _dedupe(keys)
 
 
@@ -170,7 +188,7 @@ def fill_missing(flow_id: str, nodes: list[dict]) -> None:
 
 def _group(group_id: str) -> Optional[dict]:
     row = get_store()._fetch_one(
-        "SELECT group_id, project_id, module, title FROM groups WHERE group_id = ?", [group_id])
+        sa.select(_g.group_id, _g.project_id, _g.module, _g.title).where(_equals(_g.group_id, group_id)))
     return dict(row) if row else None
 
 
@@ -180,8 +198,8 @@ def _flows(parsed: card_ids.ParsedRef, context: Optional[dict]) -> list[dict]:
     if parsed.flow_no is None:
         return [context] if context else []
     rows = get_store()._fetch_all(
-        "SELECT group_id, project_id, module, title FROM groups WHERE group_id LIKE ? ORDER BY group_id",
-        [f"%{parsed.flow_no}"]) or []
+        sa.select(_g.group_id, _g.project_id, _g.module, _g.title)
+        .where(_g.group_id.like(f"%{parsed.flow_no}")).order_by(_g.group_id)) or []
     out = []
     for row in rows:
         split = card_ids.split_group_id(row["group_id"])
@@ -207,14 +225,15 @@ def representative_doc(flow_id: str, node_key: str) -> Optional[str]:
     store = get_store()
     if store.table_exists("graph_node_documents"):
         rows = store._fetch_all(
-            "SELECT n.slot, n.doc_id, n.ordinal FROM graph_node_documents n JOIN documents d ON d.doc_id = n.doc_id "
-            "WHERE n.group_id = ? AND n.node_key = ?", [flow_id, node_key]) or []
+            sa.select(_gnd.slot, _gnd.doc_id, _gnd.ordinal).select_from(tables.graph_node_documents)
+            .join(tables.documents, _d.doc_id == _gnd.doc_id)
+            .where(_gnd.group_id == flow_id, _gnd.node_key == node_key)) or []
         if rows:
             best = min(rows, key=lambda r: (SLOT_RANK.get(r["slot"], len(SLOT_RANK)), int(r["ordinal"] or 0)))
             return best["doc_id"]
     if store.table_exists("graph_root_bindings"):
         row = store._fetch_one(
-            "SELECT doc_id FROM graph_root_bindings WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+            sa.select(_root.doc_id).where(_equals(_root.group_id, flow_id), _root.node_key == node_key))
         if row:
             return row["doc_id"]
     if node_key.startswith(DOC_KEY_PREFIX):
@@ -226,11 +245,12 @@ def root_doc(flow_id: str) -> Optional[str]:
     """The document a Flow id opens: the Flow's bound root, else its first requirement / bug document."""
     store = get_store()
     if store.table_exists("graph_root_bindings"):
-        row = store._fetch_one("SELECT doc_id FROM graph_root_bindings WHERE group_id = ?", [flow_id])
+        row = store._fetch_one(sa.select(_root.doc_id).where(_equals(_root.group_id, flow_id)))
         if row:
             return row["doc_id"]
     row = store._fetch_one(
-        "SELECT doc_id FROM documents WHERE group_id = ? AND type_code IN ('R', 'B') ORDER BY seq LIMIT 1", [flow_id])
+        sa.select(_d.doc_id).where(_equals(_d.group_id, flow_id), _d.type_code.in_(("R", "B")))
+        .order_by(_d.seq).limit(1))
     return row["doc_id"] if row else None
 
 
@@ -274,9 +294,11 @@ def card_of_document(doc_id: str, flow_id: Optional[str]) -> Optional[dict]:
     if not flow_id or not available() or not get_store().table_exists("graph_node_documents"):
         return None
     row = get_store()._fetch_one(
-        "SELECT c.node_key, c.card_no FROM graph_node_documents n JOIN graph_card_numbers c "
-        "ON c.group_id = n.group_id AND c.node_key = n.node_key WHERE n.group_id = ? AND n.doc_id = ? "
-        "ORDER BY c.card_no LIMIT 1", [flow_id, doc_id])
+        sa.select(_number.node_key, _number.card_no).select_from(tables.graph_node_documents)
+        .join(tables.graph_card_numbers,
+              sa.and_(_number.group_id == _gnd.group_id, _number.node_key == _gnd.node_key))
+        .where(_gnd.group_id == flow_id, _gnd.doc_id == doc_id)
+        .order_by(_number.card_no).limit(1))
     if row is None:
         return None
     return {"node_key": row["node_key"], "card_ref": card_ids.card_ref(flow_id, int(row["card_no"]))}
