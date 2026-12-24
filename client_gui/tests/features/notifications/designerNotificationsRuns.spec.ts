@@ -30,11 +30,10 @@ describe('notification run list', () => {
     expect(w.text()).toContain('결과 회수 중')
   })
 
-  it('shows exactly three tabs, current-project runs, progress, paused state and working document links', async () => {
+  it('shows exactly three tabs, the runs, progress, paused state and working document links', async () => {
     serveNotifications()
     const { wrapper: w } = await openNotifications()
     expect(w.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['실행 1', 'AI', '질의응답 1'])
-    expect(w.text()).toContain('현재 프로젝트 Alpha')
     const rows = runRows(w)
     expect(rows).toHaveLength(2)
     expect(rows[0]!.text()).toContain('2 / 4')
@@ -46,7 +45,7 @@ describe('notification run list', () => {
 
     await rows[0]!.findAll('button')[0]!.trigger('click')
     expect(documentWindowList().map((win) => win.docId)).toEqual(['p.m.1.0001-T'])
-    expect(requestsTo('/api/v1/projects/p/notifications')[0]!.query).toMatchObject({ limit: '50' })
+    expect(requestsTo('/api/v1/notifications')[0]!.query).toMatchObject({ limit: '50' })
   })
 
   it('sends the exact cancel request once while pending and waits for server status', async () => {
