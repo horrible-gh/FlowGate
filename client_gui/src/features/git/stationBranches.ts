@@ -27,7 +27,7 @@ export interface StationRights {
 
 export type BranchOp = 'merge' | 'create' | 'import' | 'delete' | 'fetch' | 'push'
 
-export const OP_ICONS: Record<BranchOp | 'abort', GitIconName> = { merge: 'merge', create: 'add', import: 'fetch', delete: 'trash', fetch: 'fetch', push: 'push', abort: 'x' }
+export const OP_ICONS: Record<StationOp | 'abort', GitIconName> = { merge: 'merging', create: 'add', import: 'fetch', delete: 'trash', fetch: 'fetch', push: 'push', abort: 'x', open_flow: 'designer', copy: 'copy' }
 
 /** The text key of a reason; the plain one for a reason this screen does not know. */
 export const blockedKey = (code: string, known: (key: string) => boolean): string =>
@@ -38,6 +38,18 @@ export interface BranchAction {
   /** Why it is off (a key of the `blocked` texts), or null. */
   blocked: string | null
 }
+
+/** What the graph, the lists and the small window offer for a pick. */
+export type StationOp = BranchOp | 'open_flow' | 'copy'
+
+export interface PickAction {
+  op: StationOp
+  /** Why it is off (a key of the `blocked` texts), or null. */
+  blocked: string | null
+}
+
+/** Where a menu opens: the pressed element, or the pointer in viewport px. */
+export type MenuPlace = HTMLElement | { x: number; y: number }
 
 export type StationRequest =
   | { op: 'create'; name: string; source: string }

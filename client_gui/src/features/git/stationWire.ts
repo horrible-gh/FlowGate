@@ -33,6 +33,8 @@ export interface StationFlow {
   flowNo: number | null
   title: string
   branch: string | null
+  /** The branch it was started from. */
+  workBase: string | null
   /** null for a state this screen does not know. */
   state: StationFlowState | null
   archived: boolean
@@ -91,6 +93,7 @@ function toFlow(raw: Record<string, unknown>): StationFlow[] {
     flowNo: int(raw.flow_no),
     title: str(raw.title) ?? '',
     branch: str(raw.branch),
+    workBase: str(raw.work_base),
     state: oneOf(FLOW_STATES, raw.state),
     archived: flag(raw.archived),
   }]

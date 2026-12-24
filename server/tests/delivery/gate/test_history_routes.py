@@ -2,7 +2,7 @@
 import pytest
 
 from testkit import git
-from testkit.seed import delivery_gate, interaction_chat
+from testkit.seed import delivery_gate, flow_workflow, interaction_chat
 
 
 def commit(folder, name, subject=None):
@@ -83,7 +83,14 @@ def test_flow_merge_brings_in_the_commits_of_its_flow(client, connected, worktre
     assert {"name": branch, "kind": "flow", "tip": late, "group_id": flow_id} in body["refs"]
     assert body["flows"] == [{
         "group_id": flow_id, "flow_no": int(flow_id.rsplit(".", 1)[-1]), "title": worktree_flow["title"],
-        "branch": branch, "state": "working", "archived": False}]
+        "branch": branch, "state": "working", "archived": False, "work_base": "main"}]
+
+
+@pytest.mark.parametrize("stored, shown", [("release/1", "release/1"), (None, "main")])
+def test_flow_tells_the_branch_it_was_started_from(client, connected, worktree_flow, stored, shown):
+    flow_workflow.set_work_base(worktree_flow, stored)
+
+    assert [row["work_base"] for row in history(client, connected)["flows"]] == [shown]
 
 
 def test_merge_of_a_flow_without_a_stored_branch_is_named_from_its_title(client, connected, flow):
