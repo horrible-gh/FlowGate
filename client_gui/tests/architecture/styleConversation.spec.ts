@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readSource } from '@testkit/rules/folderRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
 import {
-  lastStyleBlock, ruleBodyOf, ruleFromSelector, ruleViolations, styleAfter, tallSelectorViolations, textExpectationViolations,
+  blockFrom, lastStyleBlock, ruleBodyOf, ruleFromSelector, ruleViolations, styleAfter, tallSelectorViolations, textExpectationViolations,
 } from '@testkit/rules/styleRules'
 
 const { srcRoot } = realRoots
@@ -150,6 +150,22 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
       counts: [{ pattern: /min-height:44px/, times: 1 }],
       has: [`${TOUCH} .station input { min-height:44px; font-size:16px }`, `${TOUCH} .station-list button { min-height:34px }`],
     })).toEqual([])
+  })
+
+  it('gives the station graph view switch its own line where the bar is narrow, and opens the side columns below it', () => {
+    const graph = git('GitStationGraph.vue')
+    const station = git('GitStationWindow.vue')
+    const SIDES = '.station-columns .station-left,.station-columns .station-right'
+    // On one line the switch would push the refresh and side buttons out of the clipped window.
+    expect(ruleViolations('GitStationGraph.vue narrow bar', blockFrom(graph, '@container (max-width: 560px) or ((min-width: 761px) and (max-width: 900px))') ?? '', ruleFromSelector, [
+      { selector: '.graph-bar', has: ['flex-wrap: wrap', 'height: 89px'] },
+      { selector: '.graph-modes', has: ['order: 1', 'flex: 1 0 100%'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationWindow.vue narrow sides', blockFrom(station, '@container (max-width: 560px)') ?? '', ruleFromSelector, [
+      { selector: SIDES, has: ['top:89px'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationGraph.vue', graph, ruleFromSelector, [{ selector: '.graph-bar', has: ['min-height: 45px'] }])).toEqual([])
+    expect(ruleViolations('GitStationWindow.vue', station, ruleFromSelector, [{ selector: SIDES, has: ['top:45px'] }])).toEqual([])
   })
 
   it('keeps touch areas inside their row, unclipped, and makes a file or folder row pressable end to end', () => {

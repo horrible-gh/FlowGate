@@ -5,6 +5,17 @@ export default {
   // Designer Git part (features/git).
   git: {
     gate_job: {"job": "작업", "decision": "결정","title": "Git 작업 실패", "phase": "처리 단계", "retry": "재시도", "cancel": "취소", "reviewed": "단계별 증거와 남은 효과를 확인했습니다", "reason": "해결 사유", "confirm_effects": "효과 확정", "abandon": "복구 포기", "retry_same": "재시도는 수락됐지만 같은 이유로 다시 실패했습니다", "retry_changed": "재시도는 수락됐지만 다른 이유로 실패했습니다", "retry_blocked": "반영 작업 상태를 확인하고 있습니다. [!] 상세에서 현재 단계를 확인하세요.", "retry_blocked_conflict": "충돌 해결 검토 완료 대기 · 완료되면 자동으로 이어집니다. 상태는 5초마다 확인합니다.", "retry_blocked_cancel": "지금은 재시도할 수 없음 · [!] 상세에서 취소 가능", "cancel_approval": "이 승인 취소", "closed_note": "이 승인은 다시 반영할 수 없습니다. 병합 세션이 이미 닫혔습니다.", "closed_next": "[이 승인 취소] 뒤 확인 카드에서 [승인] → 현재 커밋으로 반영", "retry_blocked_closed": "재시도가 꺼진 이유: 닫힌 병합 세션을 다시 읽기만 해서 항상 같은 결과가 나옵니다.", "goto_gate": "확인 카드로 이동", "retry_same_next": "원인이 그대로라 다시 눌러도 같습니다. [!] 상세에서 원인을 확인하거나, [취소] 뒤 확인 카드에서 다시 승인하세요.", "retry_changed_next": "이번에는 다른 이유로 막혔습니다. [!] 상세에서 새 원인을 확인하세요.", "retry_closed_next": "병합 세션이 닫혀 있어 다시 해도 같습니다. [이 승인 취소] 뒤 확인 카드에서 [승인]을 눌러 현재 커밋으로 다시 반영하세요."},
+    // The Git station window (GitStationWindow, GitStationGraph, GitStationDetail).
+    station: {
+      title: 'Git 스테이션', fill: '꽉 차게', unfill: '원래 크기로',
+      find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '새 브랜치 이름', create: '만들기', import: '로컬로 가져오기',
+      failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.', done: '완료',
+      base: '베이스', local: '로컬', remote: '원격', work: '작업 브랜치',
+      graph: '그래프', mode_flow: 'Flow로 접기', mode_all: '모든 커밋', expand: '펼치기', collapse: '접기', unpushed: '푸시 안 됨',
+      picked: '고른 것', commit: '커밋', author: '작성자', time: '시각', status: '상태', branch: '브랜치',
+      copy: '번호 복사', copied: '복사됨', copy_failed: '복사 실패', open_flow: '디자이너에서 열기',
+      state: { conflict: '충돌', failed: '만들기 실패', merging: '합치는 중', waiting: '병합 대기', working: '작업 중', merged: '병합됨' },
+    },
     header: {
       station: 'Git 스테이션',
       reconstruct: '최신 베이스로 재구성',

@@ -18,6 +18,7 @@ function serveStation(branches: Reply = apiFake.ok({ branches: rows })) {
   apiFake.on('GET /api/v1/projects/:id/git/branches', branches)
   apiFake.on('POST /api/v1/projects/:id/git/branches', apiFake.ok({}))
   apiFake.on('POST /api/v1/projects/:id/git/branches/import', apiFake.ok({}))
+  apiFake.on('GET /api/v1/projects/:id/git/history', apiFake.ok({ ok: true, base: { branch: 'branch-0', tip: null }, refs: [], flows: [], commits: [], next_cursor: null }))
 }
 
 async function open(props: Record<string, unknown> = {}) {

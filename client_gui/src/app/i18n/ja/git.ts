@@ -5,6 +5,17 @@ export default {
   // Designer Git part (features/git).
   git: {
     gate_job: {"job": "処理", "decision": "判断","title": "Git 処理失敗", "phase": "処理段階", "retry": "再試行", "cancel": "キャンセル", "reviewed": "各段階の証拠と残る影響を確認しました", "reason": "解決理由", "confirm_effects": "効果を確定", "abandon": "復旧を断念", "retry_same": "再試行は受理されましたが、同じ理由で再び失敗しました", "retry_changed": "再試行は受理されましたが、別の理由で失敗しました", "retry_blocked": "反映処理の状態を確認しています。[!] 詳細で現在の段階を確認してください。", "retry_blocked_conflict": "競合解決のレビュー完了待ち · 完了すると自動で再開します。状態は5秒ごとに確認します。", "retry_blocked_cancel": "今は再試行できません · [!] 詳細から取消可能", "cancel_approval": "この承認を取消", "closed_note": "この承認は再び反映できません。マージセッションはすでに閉じています。", "closed_next": "[この承認を取消] のあと、確認カードで [承認] → 現在のコミットで反映", "retry_blocked_closed": "再試行が無効な理由: 閉じたマージセッションを読み直すだけで、結果は常に同じです。", "goto_gate": "確認カードへ移動", "retry_same_next": "原因が変わらないため、再度押しても同じです。[!] 詳細で原因を確認するか、[キャンセル] のあと確認カードで再承認してください。", "retry_changed_next": "今回は別の理由で止まりました。[!] 詳細で新しい原因を確認してください。", "retry_closed_next": "マージセッションが閉じているため、やり直しても同じです。[この承認を取消] のあと、確認カードで [承認] を押して現在のコミットで再び反映してください。"},
+    // The Git station window (GitStationWindow, GitStationGraph, GitStationDetail).
+    station: {
+      title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ',
+      find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '新しいブランチ名', create: '作成', import: 'ローカルに取り込む',
+      failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。', done: '完了',
+      base: 'ベース', local: 'ローカル', remote: 'リモート', work: '作業ブランチ',
+      graph: 'グラフ', mode_flow: 'Flow で折りたたむ', mode_all: 'すべてのコミット', expand: '展開', collapse: '折りたたむ', unpushed: '未プッシュ',
+      picked: '選択中', commit: 'コミット', author: '作成者', time: '日時', status: '状態', branch: 'ブランチ',
+      copy: '番号をコピー', copied: 'コピーしました', copy_failed: 'コピー失敗', open_flow: 'デザイナーで開く',
+      state: { conflict: '競合', failed: '作成失敗', merging: 'マージ中', waiting: 'マージ待ち', working: '作業中', merged: 'マージ済み' },
+    },
     header: {
       station: 'Git ステーション',
       reconstruct: '最新ベースで再構成',

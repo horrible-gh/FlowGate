@@ -31,6 +31,16 @@ export const GIT_ICON_PATHS = {
   ok: 'M5 12l5 5L20 7',
   x: 'M6 6l12 12M18 6L6 18',
   spin: 'M12 3a9 9 0 1 0 9 9',
+  // The Git station: a Flow's states, the window's full screen button and the narrow window's right column.
+  conflict: 'M12 4L2.8 19.5h18.4z M12 10v4.5 M12 17h.01',
+  failed: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M9 9l6 6 M15 9l-6 6',
+  merging: 'M6 3v4c0 4 6 5 6 9v5 M18 3v4c0 4-6 5-6 9 M9 18l3 3l3-3',
+  waiting: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2',
+  working: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M8.3 12h.01 M12 12h.01 M15.7 12h.01',
+  merged: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M8.3 12.3l2.6 2.6l4.8-5.2',
+  grow: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',
+  shrink: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7',
+  detail: 'M4 5h16v14H4z M14 5v14',
 } as const
 
 export type GitIconName = keyof typeof GIT_ICON_PATHS
