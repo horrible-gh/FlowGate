@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 
+from flowgate.flow.workflow.pipeline import prompt_copy
 from testkit import seed
 from testkit.seed import workspace_project as workflows
 
@@ -39,6 +40,19 @@ def test_dashboard_summary_lists_the_activity_and_the_active_workflow_of_the_pro
     assert active["items"][0]["progress"] == {"completed_steps": 0, "total_steps": 2, "percent": 0}
     assert active["items"][0]["navigation"]["doc_id"] == requirement["doc_id"]
     assert body["work_states"]["in_progress"] == 1
+
+
+def test_dashboard_summary_counts_a_document_copied_in_both_ways_once(client, admin_user, flow):
+    both, prompt_only, untouched = [seed.documents.create_document(flow, admin_user, type_code="N", title=title)
+                                    for title in ("Both", "Prompt only", "Untouched")]
+    before = summary_of(client, flow["project_id"])["work_states"]["copied"]
+
+    copied = client.post("/api/v1/documents/mention-copy", json={"doc_id": both["doc_id"], "mention_kind": "first"})
+    for document in (both, prompt_only):
+        prompt_copy.build_prompt(doc_id=document["doc_id"], actor_user_id=admin_user["user_id"])
+
+    assert copied.status_code == 200
+    assert (before, summary_of(client, flow["project_id"])["work_states"]["copied"]) == (0, 2)
 
 
 def stage_of_the_only_workflow(client, flow):

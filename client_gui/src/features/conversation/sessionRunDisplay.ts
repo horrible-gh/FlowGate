@@ -202,6 +202,7 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     state.headSeq = 0
     state.readSeq = 0
     ctx.reportedRead = 0
+    ctx.turnsReadSeq = 0
     state.hasMoreBefore = false
     state.loadingOlder = false
     state.turnsStatus = 'idle'
@@ -229,6 +230,12 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     if (page.myReadSeq != null) state.readSeq = Math.max(state.readSeq, page.myReadSeq)
   }
 
+  function noteTurnsRead(page: Awaited<ReturnType<ConversationSource['fetchTurns']>>, afterSeq: number | null): void {
+    if (afterSeq != null && afterSeq > ctx.turnsReadSeq) return
+    const last = page.nextAfterSeq ?? page.turns.at(-1)?.seq ?? afterSeq ?? 0
+    ctx.turnsReadSeq = Math.max(ctx.turnsReadSeq, last)
+  }
+
   function oldestSeq(): number {
     return state.turns.length > 0 ? state.turns[0].seq : state.headSeq + 1
   }
@@ -237,6 +244,6 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     liveStart: null,
     stoppedSends, acceptedSeqs, startStop, hasProviders, notify, notifyIfCurrent, runLine, providerName,
     accessOfMode, showRunDetail, recordChatError, restoreLocalChatErrors, bodyState, keepOnScreen, renderTerminal,
-    showRunUnconfirmed, logHistoryUnconfirmed, clearChat, applyPage, oldestSeq,
+    showRunUnconfirmed, logHistoryUnconfirmed, clearChat, applyPage, noteTurnsRead, oldestSeq,
   }
 }

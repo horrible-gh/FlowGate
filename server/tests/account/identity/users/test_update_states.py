@@ -31,6 +31,28 @@ def test_patch_changes_the_email_and_the_role(client, user):
     assert ("__SYSTEM__", "role_admin") in {(row["project_id"], row["role_id"]) for row in stored}
 
 
+def test_rename_to_a_taken_username_is_a_conflict_and_changes_nothing(client, user):
+    other = seed.users.create_user()
+
+    response = client.patch(f"/api/v1/users/{user['user_id']}",
+                            json={"username": other["username"], "email": "moved@example.test"})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": {"code": "username_already_exists"}}
+    stored = client.get(f"/api/v1/users/{user['user_id']}").json()
+    assert (stored["username"], stored["email"]) == (user["username"], user["email"])
+
+
+def test_a_taken_address_sent_with_the_own_username_is_not_reported_as_a_taken_username(client, user):
+    other = seed.users.create_user()
+
+    response = client.patch(f"/api/v1/users/{user['user_id']}",
+                            json={"username": user["username"], "email": other["email"]})
+
+    assert response.status_code >= 400 and "username_already_exists" not in response.text
+    assert client.get(f"/api/v1/users/{user['user_id']}").json()["email"] == user["email"]
+
+
 def test_patch_with_an_unknown_activity_value_is_refused(client, user):
     response = client.patch(f"/api/v1/users/{user['user_id']}", json={"is_active": 2})
 

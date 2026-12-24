@@ -186,6 +186,9 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
     // Highest read seq already reported for the active chat; it belongs to that chat and is
     // reset with it (clearChat), so another chat's position never suppresses a report.
     reportedRead: 0,
+    // The last seq of the open chat up to which every turn was read from the server; new turns are read after it. A sent
+    // message joins the screen on its own and never moves it: turns of another window may sit just before that message.
+    turnsReadSeq: 0,
     // Activity reads are numbered. An answer older than one already applied is dropped, and so
     // is every read started before a decision answered: it may still show the request pending.
     activityReads: 0,

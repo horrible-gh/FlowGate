@@ -13,8 +13,9 @@ from flowgate.account.identity.rbac import role as role_service
 from flowgate.account.identity.auth.backup_codes import count_unused, generate_codes, store_codes
 from flowgate.account.identity.auth.password import hash_password
 from flowgate.account.identity.repository import users as _db_users
+from flowgate.account.identity.repository.users import UsernameAlreadyExists  # noqa: F401 - re-exported
 from flowgate.infra.db import tables
-from flowgate.infra.db.connection import get_store, is_unique_violation
+from flowgate.infra.db.connection import get_store
 
 _u = tables.users.c
 _p = tables.projects.c
@@ -22,10 +23,6 @@ _r = tables.roles.c
 _upr = tables.user_project_roles.c
 
 SYSTEM_ROLE_IDS = frozenset({"role_admin", "role_manager", "role_worker", "role_viewer"})
-
-
-class UsernameAlreadyExists(Exception):
-    """The requested username is already reserved by another user."""
 
 
 def _with_assignments(items: list[dict]) -> list[dict]:
@@ -118,30 +115,24 @@ def create_user(data: dict, created_by: str | None = None) -> dict:
         raise ValueError("System role must be set with role_id")
     uid = f"usr_{uuid.uuid4().hex[:16]}"
     password_hash = hash_password(data["password"])
-    store = get_store()
-    try:
-        with store.transaction():
-            row = _db_users.create(
-                {
-                    "user_id": uid,
-                    "username": data["username"],
-                    "email": data["email"],
-                    "password": password_hash,
-                    "is_active": data.get("is_active", 1),
-                    "is_admin": int(role_id == "role_admin"),
-                    "first_login_required": data.get("first_login_required", 1),
-                }
+    with get_store().transaction():
+        row = _db_users.create(
+            {
+                "user_id": uid,
+                "username": data["username"],
+                "email": data["email"],
+                "password": password_hash,
+                "is_active": data.get("is_active", 1),
+                "is_admin": int(role_id == "role_admin"),
+                "first_login_required": data.get("first_login_required", 1),
+            }
+        )
+        role_service.assign_role(uid, role_service.SYSTEM_PROJECT, role_id, granted_by=created_by)
+        for assignment in project_roles:
+            _workspace_service().assign_direct_project_role(
+                uid, assignment["project_id"], assignment["role_id"],
+                _actor(created_by), system_grant=True,
             )
-            role_service.assign_role(uid, role_service.SYSTEM_PROJECT, role_id, granted_by=created_by)
-            for assignment in project_roles:
-                _workspace_service().assign_direct_project_role(
-                    uid, assignment["project_id"], assignment["role_id"],
-                    _actor(created_by), system_grant=True,
-                )
-    except Exception as exc:
-        if is_unique_violation(exc) and _db_users.get_by_username(data["username"]):
-            raise UsernameAlreadyExists() from None
-        raise
     return _sanitize(row)
 
 
