@@ -450,6 +450,7 @@
   "POST /api/v1/chat-activity/{doc_id}/errors": "project:project.document.read",
   "POST /api/v1/chat-commands": "authenticated",
   "POST /api/v1/chat-commands/{request_id}/decision": "authenticated",
+  "POST /api/v1/client-reports/run-start-trouble": "authenticated",
   "POST /api/v1/client-reports/tree-read-failed": "authenticated",
   "POST /api/v1/commands": "authenticated",
   "POST /api/v1/commands/{command_id}/execute": "authenticated",

@@ -5,7 +5,7 @@
 // passes the server source (serverFlowGraphSource.ts). A server source goes
 // through the features/project public surface (store loaders), never @shared/api or axios
 // directly (structure.0024).
-import type { RunCommandIdentity, RunCommandLookup } from '@/features/project/flowRunApi'
+import type { RunCommandIdentity, RunCommandLookup, RunStartReport } from '@/features/project/flowRunApi'
 import type { CardRunFacts } from './cardStateView'
 import type { RoleRunFields } from '@/features/project'
 import type { FlowGraph, FlowGraphCardDocument, FlowGraphNodeDefinition, FlowGraphTitleState, FlowGraphViewport } from './flowGraph'
@@ -262,6 +262,8 @@ export interface FlowGraphSource {
   startRun?(projectId: string, flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunInfo>
   lookupCommand?(projectId: string, flowId: string, cid: string): Promise<RunCommandLookup>
   voidCommand?(projectId: string, flowId: string, cid: string): Promise<RunCommandLookup>
+  /** Tells the server's log how a start that met trouble ended. Absent = nobody is told. */
+  reportRunStart?(report: RunStartReport): void
   /** Stop — the run is stopping, then idle (stopped) once its AI processes ended. */
   stopRun?(projectId: string, runId: string): Promise<FlowRunInfo>
   /** Resumes a paused run with its own command. */

@@ -77,7 +77,7 @@ import {
   setGroupArchived as setGroupArchivedApi,
   deleteGroup as deleteGroupApi,
 } from './api'
-import { checkFlowRevisionAdoption, lookupFlowRunCommand, voidFlowRunCommand } from './flowRunApi'
+import { checkFlowRevisionAdoption, lookupFlowRunCommand, reportFlowRunStart, voidFlowRunCommand } from './flowRunApi'
 import {
   confirmFlowGraphRevision,
   createSourceEntry,
@@ -831,6 +831,7 @@ export const useProjectStore = defineStore('project', () => {
     startFlowRun,
     lookupFlowRunCommand,
     voidFlowRunCommand,
+    reportFlowRunStart,
     pauseFlowRun,
     stopFlowRun,
     resumeFlowRun,

@@ -1,5 +1,5 @@
-// Two tabs of one Flow race for the run command while a start answer is lost. Orphaned command identities hold every
-// command until the server resolves them, and a frozen tab cannot send after another tab took over the lease.
+// Two tabs of one Flow race for the run command while a start answer is lost. An orphaned command identity is settled by the
+// next click (voided, or connected to when the server took it), and a frozen tab cannot send after another tab took over the lease.
 // The server: the same id replays; a new id is a new command on an idle run; a new command on a running run is refused.
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { reactive, watch } from 'vue'
@@ -12,8 +12,8 @@ import { HOLD_MAX_MS } from '@shared/connectionGate'
 import { connectionLost } from '@shared/connectionStatus'
 import { startFlowRun, fetchCurrentFlowRun, pauseFlowRun, resumeFlowRun, stopFlowRun, lookupFlowRunCommand, voidFlowRunCommand } from '@/features/project/flowRunApi'
 import { createServerFlowGraphSource } from '@/features/designer/center/graph/serverFlowGraphSource'
-import { createFlowRunControl, createFlowRunState, ORPHAN_RECHECK_MAX_MS, ORPHAN_RECHECK_MS, type FlowRunState, type FlowRunControlDeps } from '@/features/designer/center/run/flowRunControl'
-import { createRunCommandStore, runCommandKey, runCommandOrphanKey, STALE_AFTER_MS, type CommandStorage } from '@/features/designer/center/run/runCommandStore'
+import { createFlowRunControl, createFlowRunState, type FlowRunState, type FlowRunControlDeps } from '@/features/designer/center/run/flowRunControl'
+import { createRunCommandStore, runCommandKey, runCommandOrphanKey, type CommandStorage } from '@/features/designer/center/run/runCommandStore'
 import { createRunCommandLock, RUN_COMMAND_LOCK_PREFIX } from '@/features/designer/center/run/runCommandLock'
 import { runErrorText } from '@/features/designer/shell/runFailureToast'
 import i18n from '@shared/i18n'
@@ -120,10 +120,18 @@ async function raceOnce(o: { scenario: 1 | 2; lag: number; offset: number; lose:
     const row = registry.get(request.path.split('/').pop()!)
     return apiFake.ok(row === 'void' ? { found: false, voided: true } : row ? { found: true, ...row } : { found: false })
   })
+  apiFake.on('POST /api/v1/flows/:flowId/runs/commands/:commandRequestId/void', (request) => {
+    const cid = request.path.split('/').at(-2)!
+    const row = registry.get(cid)
+    if (row && row !== 'void') return apiFake.ok({ voided: false, found: true, ...row })
+    registry.set(cid, 'void')
+    return apiFake.ok({ voided: true })
+  })
   const answerPost = (cid: string, mode: string, index: number): Reply => {
     const existing = registry.get(cid)
     let answer: Reply
-    if (existing && existing !== 'void') answer = apiFake.ok({ run: rawRun(run!.status, run!.seq), command: { command_request_id: cid, ...existing, replayed: true } }, 201)
+    if (existing === 'void') answer = httpError(409, envelope('run_command_voided'))
+    else if (existing) answer = apiFake.ok({ run: rawRun(run!.status, run!.seq), command: { command_request_id: cid, ...existing, replayed: true } }, 201)
     else if (run && run.status !== 'idle') answer = httpError(409, envelope('run_already_active'))
     else {
       events++
@@ -181,7 +189,7 @@ async function raceOnce(o: { scenario: 1 | 2; lag: number; offset: number; lose:
   const violations = {
     a: lost.length > 0,                                                  // an accepted id traced nowhere
     b: accepted.some(cid => !confirmed.has(cid)) || resent.length > 0,   // F5 did not settle it by lookup (or resent)
-    c: !(registry.size === events && events === 1),                     // registry rows = user_start/user_command = 1 click effect
+    c: !(accepted.length === events && events === 1),                   // accepted rows = user_start/user_command = 1 click effect
     d: events > 1,                                                       // an extra step / attempt
     e: events > 1,                                                       // model: accepted server commands stand for Git effects
   }
@@ -220,10 +228,9 @@ describe('two tabs, one lost start answer, both reload', () => {
     expect(Object.values(summary.overlapByLag).every(n => n === 0)).toBe(true)
   })
 
-  it('another tab replacing our record keeps our id journaled, and a reload confirms it without a resend', async () => {
+  it('another tab replacing our record leaves our id journaled, and the same click finds it without a resend', async () => {
     const registry = new Map<string, Accepted>()
-    let phase = 'click'
-    const resent: string[] = []
+    let journaled = false
     apiFake.on('GET /api/v1/flows/:flowId/runs/current', apiFake.ok({ run: rawRun('running', 1) }))
     apiFake.on('GET /api/v1/flows/:flowId/runs/commands/:commandRequestId', (request) => {
       const row = registry.get(request.path.split('/').pop()!)
@@ -231,114 +238,82 @@ describe('two tabs, one lost start answer, both reload', () => {
     })
     apiFake.on('POST /api/v1/flows/:flowId/runs', (request) => {
       const body = request.body as { command_request_id: string }
-      if (phase === 'f5') resent.push(body.command_request_id)
       registry.set(body.command_request_id, { run_id: 'run_1', command_seq: 1, mode: 'step', cause: 'user_start' })
+      journaled = localStorage.getItem(runCommandOrphanKey(owner) + X) !== null
       // Another tab's record replaces ours while the answer is on the way; then the answer is lost.
       localStorage.setItem(runCommandKey(owner), JSON.stringify({ v: 1, commandRequestId: Y, ...owner, mode: 'step', createdAt: Date.now(), attempts: 1, state: 'sending' }))
       return networkError()
     })
-    const store = () => createRunCommandStore({ storage: () => localStorage, uuid: () => X, lock: async (_k, body) => body() })
-    const a = control({ commandStore: store() })
-    expect(await drive(a.ctl.run('f', 'next'))).toBe(false)
-    expect(a.states.f.error).toMatchObject({ outcome: 'unconfirmed', commandRequestId: X })
-    expect(JSON.parse(localStorage.getItem(runCommandOrphanKey(owner) + X)!)).toMatchObject({ commandRequestId: X, mode: 'step' })
-    expect(JSON.parse(localStorage.getItem(runCommandKey(owner))!).commandRequestId).toBe(Y)
-    a.ctl.clear()
-    phase = 'f5'
-    const f5 = control({ commandStore: store() })
+    const tab = control({ commandStore: createRunCommandStore({ storage: () => localStorage, uuid: () => X, lock: async (_k, body) => body() }) })
     const confirmed: string[] = []
-    watch(() => f5.states.f?.confirmedCommand, c => { if (c) confirmed.push(c.commandRequestId) }, { flush: 'sync' })
-    f5.ctl.read('f')
-    await advanceUntil(() => confirmed.includes(X))
-    expect(confirmed).toContain(X)
-    expect(resent).toEqual([])
+    watch(() => tab.states.f?.confirmedCommand, c => { if (c) confirmed.push(c.commandRequestId) }, { flush: 'sync' })
+    await drive(tab.ctl.run('f', 'next'))
+    expect(journaled).toBe(true)
+    expect(confirmed).toEqual([X])
+    expect(tab.states.f.error).toBeNull()
+    expect(await startPosts()).toHaveLength(1)
     expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).toBeNull()
     expect(JSON.parse(localStorage.getItem(runCommandKey(owner))!).commandRequestId).toBe(Y)
-    f5.ctl.clear()
+    tab.ctl.clear()
     await recover()
   })
 })
 
-describe('no new identity around an unresolved one; the execution boundary', () => {
+describe('an unresolved identity never stops a click; the execution boundary', () => {
   const journal = (cid: string, createdAt = Date.now()) => localStorage.setItem(runCommandOrphanKey(owner) + cid, JSON.stringify({ commandRequestId: cid, mode: 'step', createdAt }))
-  const lookups = async (cid: string) => { await settle(); return apiFake.requests.filter(r => r.method === 'GET' && r.path.endsWith(`/commands/${cid}`)).length }
+  const VOID = 'POST /api/v1/flows/:flowId/runs/commands/:commandRequestId/void'
+  const voids = () => apiFake.requests.filter(r => r.method === 'POST' && r.path.endsWith(`/commands/${X}/void`)).length
+  const tabWithStore = () => {
+    apiFake.on('GET /api/v1/flows/:flowId/runs/current', apiFake.ok({ run: rawRun('idle', 3) }))
+    apiFake.on('GET /api/v1/flows/:flowId/runs/commands/:commandRequestId', apiFake.ok({ found: false }))
+    return control({ commandStore: createRunCommandStore({ storage: () => localStorage, lock: async (_k, body) => body() }) },
+      { runId: 'run_1', status: 'idle', lastEventSeq: 3, openNodeKeys: [] })
+  }
+
+  it.each(['next', 'all'] as const)('an undelivered orphan is voided and the same %s click runs', async (mode) => {
+    journal(X)
+    const tab = tabWithStore()
+    apiFake.on(VOID, apiFake.ok({ voided: true }))
+    expect(await drive(tab.ctl.run('f', mode))).toBe(true)
+    expect(voids()).toBe(1)
+    const [sent, ...more] = await startPosts()
+    expect(more).toEqual([])
+    expect((sent.body as { command_request_id: string }).command_request_id).not.toBe(X)
+    expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).toBeNull()
+    expect(tab.states.f.error).toBeNull()
+  })
 
   it.each([
-    ['not_found', apiFake.ok({ found: false }), 'unconfirmed'],
-    ['failed (5xx)', httpError(503, {}), 'unconfirmed'],
-    ['failed (no answer)', networkError(), 'unconfirmed'],
-    ['legacy (404 without envelope)', httpError(404, 'Not Found'), 'legacy'],
-  ] as const)('an unresolved orphan with an empty primary record (%s) blocks every start, shows recovery and is looked up again', async (_name, answer, key) => {
+    ['5xx', () => httpError(503, {})],
+    ['no answer', () => networkError()],
+  ] as const)('a server away for a while (%s) delays the click, which then runs by itself', async (_name, away) => {
     journal(X)
-    let accepted = false
-    apiFake.on('GET /api/v1/flows/:flowId/runs/current', apiFake.ok({ run: rawRun('idle', 3) }))
-    apiFake.on('GET /api/v1/flows/:flowId/runs/commands/:commandRequestId', (request) => {
-      if (!request.path.endsWith(`/commands/${X}`)) return apiFake.ok({ found: false })
-      return accepted ? apiFake.ok({ found: true, run_id: 'run_1', command_seq: 4, mode: 'step', cause: 'user_command' }) : answer
-    })
-    const mk = () => control({ commandStore: createRunCommandStore({ storage: () => localStorage, lock: async (_k, body) => body() }) },
-      { runId: 'run_1', status: 'idle', lastEventSeq: 3, openNodeKeys: [] })
-    const tab = mk()
-    for (const mode of ['next', 'all', 'next'] as const) {
-      expect(await drive(tab.ctl.run('f', mode))).toBe(false)
-      expect(await startPosts()).toHaveLength(0)
-      expect(tab.states.f.commandRecovery?.key).toBe(key)
-      expect(tab.states.f.error).toMatchObject({ stage: 'command_lookup', outcome: 'unconfirmed', commandRequestId: X })
-    }
-    expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).not.toBeNull()
-    const before = await lookups(X)
-    await clock.advance(ORPHAN_RECHECK_MS)
-    await advanceUntil(() => apiFake.requests.filter(r => r.method === 'GET' && r.path.endsWith(`/commands/${X}`)).length > before)
-    expect(await lookups(X)).toBeGreaterThan(before) // periodic re-lookup
-    expect(await startPosts()).toHaveLength(0)
-    // F5 while still unresolved: lookup only, the identity stays, still no start.
-    tab.ctl.clear()
-    const f5 = mk()
-    f5.ctl.read('f')
-    await advanceUntil(() => f5.states.f.commandRecovery?.key === key)
-    expect(f5.states.f.commandRecovery?.key).toBe(key)
-    expect(await drive(f5.ctl.run('f', 'next'))).toBe(false)
-    expect(await startPosts()).toHaveLength(0)
-    expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).not.toBeNull()
-    // Late acceptance: the next periodic lookup finds X -> confirmed, journal entry dropped; only now may a new id go.
-    accepted = true
-    const confirmed: string[] = []
-    watch(() => f5.states.f?.confirmedCommand, c => { if (c) confirmed.push(c.commandRequestId) }, { flush: 'sync' })
-    await clock.advance(ORPHAN_RECHECK_MAX_MS)
-    await settle()
-    expect(confirmed).toContain(X)
-    expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).toBeNull()
-    expect(await drive(f5.ctl.run('f', 'next'))).toBe(true)
-    const [sent] = await startPosts()
+    const tab = tabWithStore()
+    apiFake.on(VOID, () => (voids() < 4 ? away() : apiFake.ok({ voided: true })))
+    expect(await drive(tab.ctl.run('f', 'next'))).toBe(true)
+    expect(voids()).toBe(4)
     expect(await startPosts()).toHaveLength(1)
-    expect((sent.body as { command_request_id: string }).command_request_id).not.toBe(X)
-    f5.ctl.clear()
+    expect(tab.states.f.error).toBeNull()
+    tab.ctl.clear()
     await recover()
   })
 
-  it('a stale unresolved orphan offers void; the explicit void resolves it, and only then a new id is sent', async () => {
-    journal(X, Date.now() - STALE_AFTER_MS - 60_000)
-    let voided = false
-    apiFake.on('GET /api/v1/flows/:flowId/runs/current', apiFake.ok({ run: rawRun('idle', 3) }))
-    apiFake.on('GET /api/v1/flows/:flowId/runs/commands/:commandRequestId', (request) =>
-      apiFake.ok(voided && request.path.endsWith(`/commands/${X}`) ? { found: false, voided: true } : { found: false }))
-    apiFake.on('POST /api/v1/flows/:flowId/runs/commands/:commandRequestId/void', () => {
-      voided = true
-      return apiFake.ok({ found: false, voided: true })
-    })
-    const tab = control({ commandStore: createRunCommandStore({ storage: () => localStorage, lock: async (_k, body) => body() }) },
-      { runId: 'run_1', status: 'idle', lastEventSeq: 3, openNodeKeys: [] })
-    expect(await drive(tab.ctl.run('f', 'next'))).toBe(false)
-    expect(await startPosts()).toHaveLength(0)
-    expect(tab.states.f.commandRecovery?.key).toBe('stale')
-    expect(tab.states.f.commandRecovery?.voidPrevious).toBeTypeOf('function')
-    await tab.states.f.commandRecovery!.voidPrevious!()
-    await settle()
-    expect(apiFake.requests.some(r => r.method === 'POST' && r.path.endsWith(`/commands/${X}/void`))).toBe(true)
-    expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).toBeNull()
+  it('an orphan a server without the registry cannot void does not stop the click', async () => {
+    journal(X)
+    const tab = tabWithStore()
+    apiFake.on(VOID, httpError(404, 'Not Found'))
     expect(await drive(tab.ctl.run('f', 'next'))).toBe(true)
     expect(await startPosts()).toHaveLength(1)
-    tab.ctl.clear()
+  })
+
+  it('an orphan the server had taken is that command: the click connects to it and sends nothing', async () => {
+    journal(X)
+    const tab = tabWithStore()
+    apiFake.on(VOID, apiFake.ok({ voided: false, found: true, run_id: 'run_1', command_seq: 4, mode: 'step', cause: 'user_command' }))
+    await drive(tab.ctl.run('f', 'next'))
+    expect(tab.states.f.confirmedCommand).toMatchObject({ commandRequestId: X, commandSeq: 4 })
+    expect(await startPosts()).toHaveLength(0)
+    expect(localStorage.getItem(runCommandOrphanKey(owner) + X)).toBeNull()
   })
 
   it('two controls without Web Locks serialize through the cross-tab lease and keep both ids', async () => {

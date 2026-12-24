@@ -8,7 +8,7 @@ import { registerAppMessages } from './i18n'
 import './styles/theme.css'
 import App from './App.vue'
 import StartupLoadingView from './views/StartupLoadingView.vue'
-import { ensureValidAccessToken, getBaseUrl, getRequest, isAuthRejection, startTokenAutoRefresh, flushPendingTreeReports } from '@shared/api'
+import { ensureValidAccessToken, getBaseUrl, getRequest, isAuthRejection, startTokenAutoRefresh, flushPendingRunStartReports, flushPendingTreeReports } from '@shared/api'
 import { resolveSafeReturnPath } from '@shared/auth'
 import { connectionLost } from '@shared/connectionStatus'
 import { onForbidden } from '@shared/permissions/forbidden'
@@ -139,6 +139,7 @@ async function initializeApp() {
         return
       }
       void flushPendingTreeReports()
+      void flushPendingRunStartReports()
       startTokenAutoRefresh()
     } catch (error) {
       if (isAuthRejection(error)) {
