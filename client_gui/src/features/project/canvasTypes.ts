@@ -458,6 +458,11 @@ export interface FlowGraphDraftNodeInput {
   assignee: FlowGraphAssignee | null
   /** A new card that takes over the discard of the deleted card this key was. */
   discardedFrom?: string
+  /**
+   * Only in a save of the whole definition: the subflow a card is inside of (a node key, or the client key of a subflow of
+   * the same request), null for the main Canvas. A stored card keeps its Canvas.
+   */
+  subflowKey?: string | null
 }
 
 /** P0008 §5.1 edge; source / target are node keys or client keys of the same request. */
@@ -473,8 +478,23 @@ export interface FlowGraphDraftInput {
   draftVersion: number
   nodes: FlowGraphDraftNodeInput[]
   edges: FlowGraphDraftEdgeInput[]
-  /** The Canvas these cards are of: a subflow's node key, null for the main one; the server keeps the other cards. */
+  /**
+   * The Canvas these cards are of: a subflow's node key, null for the main one; the server keeps the other cards.
+   * Absent: the whole definition, every Canvas at once.
+   */
   subflowKey?: string | null
+}
+
+/** What an edit of two Canvases at once changed (cards moved between them, a subflow removed). */
+export interface FlowSubflowEditResult {
+  draftVersion: number
+  /** The cards moved, or every card taken away (the subflow, its start, its end and the cards inside). */
+  nodeKeys: string[]
+  /** The join cards the server put where lines meet. */
+  joins: string[]
+  positions: Array<{ nodeKey: string; x: number; y: number }>
+  addedEdges: FlowGraphDefinitionEdge[]
+  removedEdgeIds: string[]
 }
 
 export interface FlowGraphDraftSaveResult {

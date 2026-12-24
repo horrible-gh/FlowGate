@@ -183,6 +183,11 @@ export default {
       new_title: '새 서브플로우',
       main: '메인',
       open: '열기',
+      rename: '이름 변경',
+      remove: '제거',
+      remove_cards: '카드 {count}장도 함께 삭제',
+      cancel: '취소',
+      save: '저장',
       states: {
         running: '진행 중',
         merging: '합류 중',

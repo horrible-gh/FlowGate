@@ -254,6 +254,7 @@ import { toVueFlowEdges, toVueFlowNodes } from './vueFlowMapping'
 import { NO_RUN_MARKS, type FlowRunMarks } from '../run/flowRunLock'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../run/flowCardMenu'
 import type { CanvasContextMenu } from './canvasMenuContract'
+import { createDropTracker, type DropTarget } from './dropTarget'
 
 const props = withDefaults(
   defineProps<{
@@ -293,8 +294,10 @@ const props = withDefaults(
     holds?: ReadonlyMap<string, boolean>
     /** the discarded cards as the session judges them (by node id); absent = from the node runs. */
     discards?: ReadonlyMap<string, boolean>
+    /** Whether the dragged cards may go into that subflow, or (null) out to the main Canvas; absent = no such drop. */
+    canDrop?: ((nodeIds: string[], subflow: string | null) => boolean) | null
   }>(),
-  { selectedNodeIds: () => [], selectMode: false, viewRequest: null, editable: false, placing: false, canConnect: null, issues: () => [], moveStep: null, canApprove: false, approvingNodeId: null, marks: () => NO_RUN_MARKS, cardMenu: null },
+  { selectedNodeIds: () => [], selectMode: false, viewRequest: null, editable: false, placing: false, canConnect: null, issues: () => [], moveStep: null, canApprove: false, approvingNodeId: null, marks: () => NO_RUN_MARKS, cardMenu: null, canDrop: null },
 )
 
 const emit = defineEmits<{
@@ -308,6 +311,8 @@ const emit = defineEmits<{
   'node-sizes': [sizes: Record<string, { width: number; height: number }>]
   /** one drop — the position of every dropped Node (one undo entry). */
   'nodes-move': [moves: { nodeId: string; x: number; y: number }[]]
+  /** The dragged cards were dropped on a subflow (its key) or on 「main」 (null); no card was moved here. */
+  'nodes-drop': [drop: { nodeIds: string[]; subflow: string | null }]
   'canvas-drop': [drop: { transfer: DataTransfer; x: number; y: number }]
   'canvas-place': [point: { x: number; y: number }]
   'cancel-placement': []
@@ -667,7 +672,13 @@ function onViewportChangeEnd({ x, y, zoom }: ViewportTransform) {
 // unchanged (moveNode keeps it) and then no redraw from the Graph would follow.
 // the drop goes up under the Graph's names; a held card the Graph renamed is drawn under its
 // Graph name again right after (at the dropped place: the move is on the Graph by then).
-function onNodeDragStop({ node, nodes: dragged }: NodeDragEvent) {
+function onNodeDragStop({ event, node, nodes: dragged }: NodeDragEvent) {
+  const target = dropTargetOf(event, dragged)
+  dropTracker.clear()
+  if (target) {
+    putBack(dragged, target)
+    return
+  }
   const drops = clampGroupToCanvas(steppedPositions(dragged, node?.id), props.moveStep)
   dragStarts = new Map()
   heldAt = new Map()
@@ -686,7 +697,43 @@ function onNodeDragStop({ node, nodes: dragged }: NodeDragEvent) {
 // its start takes the card's Graph position, which is where it was shown (the Graph changes on a drop only).
 let dragStarts = new Map<string, { x: number; y: number }>()
 
+// Cards dropped on a subflow or on 「main」 do not move on this Canvas: they go back to where they were, and so does the
+// view (Vue Flow pans it while a card is dragged near an edge). Only a place that takes them is told.
+const dropTracker = createDropTracker()
+let dragView: CanvasViewport | null = null
+
+function dropTargetOf(event: NodeDragEvent['event'] | undefined, dragged: readonly GraphNode[]): DropTarget | null {
+  const canDrop = props.canDrop
+  if (!canDrop || !dragged.length) return null
+  const nodeIds = dragged.map((node) => graphIdOf(node.id))
+  return dropTracker.follow(event, {
+    flowId: props.flowId,
+    shown: props.graph.subflow?.nodeKey ?? null,
+    dragged: new Set([...nodeIds, ...dragged.map((node) => node.id)]),
+    canDrop: (subflow) => canDrop(nodeIds, subflow),
+  })
+}
+
+function putBack(dragged: readonly GraphNode[], target: DropTarget) {
+  const nodeIds = dragged.map((node) => graphIdOf(node.id))
+  for (const node of dragged) {
+    const start = dragStarts.get(node.id) ?? props.graph.nodes.find((shown) => shown.id === graphIdOf(node.id))
+    const shown = flow.value?.findNode(node.id)
+    if (start && shown) shown.position = { x: start.x, y: start.y }
+  }
+  dragStarts = new Map()
+  heldAt = new Map()
+  const renamed = heldNames.size > 0
+  heldNames = new Map()
+  if (renamed) heldRedraw.value += 1
+  if (dragView && !sameViewport(dragView, liveViewport.value)) void flow.value?.setViewport({ ...dragView })
+  if (target.ok) emit('nodes-drop', { nodeIds, subflow: target.subflow })
+}
+
+onBeforeUnmount(dropTracker.clear)
+
 function onNodeDragStart({ nodes: dragged }: NodeDragEvent) {
+  dragView = { ...liveViewport.value }
   dragStarts = new Map(dragged.map((node) => [node.id, { x: node.position.x, y: node.position.y }]))
   heldNames = new Map()
   holdShown(dragged)
@@ -710,7 +757,8 @@ function steppedPositions(dragged: readonly GraphNode[], anchorId?: string | nul
 // Vue Flow moves every dragged card to the pointer on each move and then reports the drag; the cards are put
 // on their steps right then, before anything is drawn. Each gets a new position object: the one Vue Flow set
 // is its own drag state, which it keeps following the pointer from.
-function onNodeDrag({ node, nodes: dragged }: NodeDragEvent) {
+function onNodeDrag({ event, node, nodes: dragged }: NodeDragEvent) {
+  dropTargetOf(event, dragged)
   if (props.moveStep) {
     for (const place of steppedPositions(dragged, node?.id)) {
       const shown = dragged.find((candidate) => candidate.id === place.nodeId)

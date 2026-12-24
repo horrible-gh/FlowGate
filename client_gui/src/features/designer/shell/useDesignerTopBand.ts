@@ -134,6 +134,8 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runRefused: runRefusal.value !== null,
     // an AI holds a question of the open Flow's idle / paused run — Next Step / Run All / Resume wait.
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
+    // Next Step / Run All run the shown subflow alone, and it cannot be run now.
+    runShut: center.activeRunShut?.value === true,
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,
     canPaste: center.state.activeFlowId !== null && center.canPaste(center.state.activeFlowId),

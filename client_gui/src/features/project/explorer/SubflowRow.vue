@@ -12,7 +12,9 @@
     test-id="project-explorer-subflow"
     @select="emit('open', subflow)"
     @activate="emit('open', subflow)"
-    @contextmenu.stop.prevent
+    :data-subflow-drop="subflow.nodeKey"
+    :data-subflow-flow="flowId"
+    @contextmenu.stop.prevent="emit('context', $event)"
   >
     <svg class="subflow-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
       <path :d="SUBFLOW_ICON" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -48,11 +50,13 @@ import ExplorerRowFrame from './ExplorerRowFrame.vue'
 
 const props = defineProps<{
   subflow: FlowSubflowSummary
+  /** The Flow it is one of (cards dragged on that Flow's Canvas can be dropped here). */
+  flowId: string
   /** Its inside is what the Designer shows. */
   active: boolean
 }>()
 
-const emit = defineEmits<{ open: [subflow: FlowSubflowSummary] }>()
+const emit = defineEmits<{ open: [subflow: FlowSubflowSummary]; context: [event: MouseEvent] }>()
 
 const { t } = useI18n()
 
@@ -71,6 +75,17 @@ const mark = computed(() => {
 </script>
 
 <style scoped>
+[data-drop-state='ok'] :deep(.explorer-row) {
+  outline: 2px solid #b5d143;
+  outline-offset: -2px;
+  background: rgba(181, 209, 67, 0.14);
+}
+
+[data-drop-state='no'] :deep(.explorer-row) {
+  outline: 2px solid #ff6478;
+  outline-offset: -2px;
+}
+
 .subflow-icon {
   flex: none;
   color: #b5d143;

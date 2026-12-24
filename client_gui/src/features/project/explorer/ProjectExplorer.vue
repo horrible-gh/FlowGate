@@ -756,6 +756,8 @@ type ContextRowRef =
 interface ProjectContextMenu {
   project(event: MouseEvent, row: ContextRowRef, fallback?: HTMLElement | null, alive?: () => boolean,
     actions?: { refresh: () => void; close: () => void; newGroup?: () => void }): boolean
+  /** A subflow's row: the menu its card has on the Canvas (the Flow shown now only). */
+  subflow?(event: MouseEvent, row: { flowId: string; nodeKey: string }, fallback?: HTMLElement | null): boolean
 }
 const contextMenu = inject<ProjectContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 
@@ -779,11 +781,15 @@ function rowInTree(row: ContextRowRef): boolean {
  */
 function onContext(
   event: MouseEvent,
-  row: { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup },
+  row: { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup } | { kind: 'subflow'; flow: ExplorerFlow; subflow: FlowSubflowSummary },
   pid: string,
 ) {
   if (!pid || (!props.rowMenu && !contextMenu)) return
   const fallback = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  if (row.kind === 'subflow') {
+    if (!props.rowMenu) contextMenu?.subflow?.(event, { flowId: row.flow.id, nodeKey: row.subflow.nodeKey }, fallback)
+    return
+  }
   const target: ContextRowRef = row.kind === 'project'
     ? { kind: 'project', projectId: pid, ...(row.more ? { more: true } : {}) }
     : row.kind === 'group'

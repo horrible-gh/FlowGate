@@ -12,7 +12,8 @@
 // - every stored save is reported (`onSaved`) with what the server answered,
 //   so the Center can show the card lines the save made without reading the Flow again.
 // - an undone entry waits in a redo stack (same renames as the undo stack);
-//   a new edit empties it, a fresh read of the Flow empties both.
+//   a new edit empties it, a fresh read of the Flow empties both (unless the draft is as our own edits left it:
+//   `keepHistory`). The stacks may come from an earlier editor of the same Canvas (`history`).
 // - card moves go on the same stacks (editHistory.ts
 //   `move` entries, `record`); stepping one hands its positions to `onMove` (the Center's move path and
 //   layout save) and saves no draft. `place` keeps the draft's own positions where the cards are, so a
@@ -22,8 +23,9 @@
 import { readPending, writePending, rebaseDraft, type PendingDraft } from './pendingDraft'
 import type { FlowDraftError, FlowDraftSaveResult } from '../graph/flowGraphSource'
 import { CLIENT_KEY_PREFIX, draftContent, remapDraft, type DraftModel } from './draftModel'
-import { createHistoryStacks, editEntry, moveEntry, movePlacements, remapEntry, renameEntry, type NodeMove, type NodePlacement } from './editHistory'
+import { createHistoryStacks, editEntry, moveEntry, movePlacements, remapEntry, renameEntry, type HistoryStack, type HistoryStacks, type NodeMove, type NodePlacement } from './editHistory'
 import { applyCommand, applyCommandsWithUndo, reviveCommands, type EditCommand } from './graphEditCommands'
+import type { SubflowStep } from './subflowSteps'
 
 /**
  * the placement rules' refusals of a save (a card attached after a card whose next card started, an arrow
@@ -40,6 +42,8 @@ export type DraftEditStatus = 'idle' | 'pending' | 'saving' | 'error' | 'conflic
 
 export interface DraftEditorOptions {
   storageKey?: string
+  /** The undo / redo this Canvas had when it was left (absent: none). */
+  history?: HistoryStacks
   recover?(): Promise<{ model: DraftModel; version: number }>
   onRecovered?(): void
   /** Absent: a moves-only history (no structure edit applies). */
@@ -54,6 +58,8 @@ export interface DraftEditorOptions {
   onChange(): void
   /** puts the cards of a stepped move entry there; whether any card went. */
   onMove?(placements: NodePlacement[]): boolean
+  /** a stepped edit of two Canvases, taken off its stack: the owner asks the server and keeps the opposite entry. */
+  onSubflow?(step: SubflowStep, from: HistoryStack): boolean
   delayMs?: number
 }
 
@@ -79,6 +85,10 @@ export interface DraftEditor {
   redo(): boolean
   /** cards moved by one action — one undo entry (redo dropped). Whether it was kept. */
   record(moves: readonly NodeMove[]): boolean
+  /** an edit of two Canvases the server made: new (redo dropped), or the opposite of a stepped one. */
+  recordSubflow(step: SubflowStep, onto: 'new' | HistoryStack): void
+  /** Cards and arrows that came back under new keys: the whole history follows. */
+  renameKeys(renamed: Readonly<Record<string, string>>): void
   /** the draft's nodes take these positions (no save, no history). */
   place(placements: readonly NodePlacement[]): void
   /** Sends a waiting save now. */
@@ -88,8 +98,10 @@ export interface DraftEditor {
    * before is sent again first and the answer of that save decides (no early false for the earlier refusal).
    */
   settled(): Promise<boolean>
-  /** A fresh read of the Flow: the draft as stored, its version, and no undo / redo. */
-  reset(model: DraftModel, version: number): void
+  /** The undo / redo of the Canvas; it goes on following the keys a save still on the wire answers. */
+  history(): HistoryStacks
+  /** A fresh read of the Flow: the draft as stored, its version, and no undo / redo (`keepHistory`: only we changed it). */
+  reset(model: DraftModel, version: number, keepHistory?: boolean): void
   newKey(): string
   dispose(): void
 }
@@ -126,7 +138,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
   let errorCode: string | null = null
   let errorMessage: string | null = null
   let errorCause: unknown = null
-  const history = createHistoryStacks(UNDO_LIMIT)
+  const history = options.history ?? createHistoryStacks(UNDO_LIMIT)
   let timer: ReturnType<typeof setTimeout> | null = null
   let editSeq = current === model ? 0 : 1
   let sentSeq = 0
@@ -268,6 +280,11 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
       options.onChange()
       return placed
     }
+    if (original.kind === 'subflow') {
+      const taken = options.onSubflow?.(original, from) === true
+      options.onChange()
+      return taken
+    }
     // A save on the wire deletes every stored key its model lacks: those keys are gone for a revive.
     const serverKeys = sentModel ? new Set([...savedKeys].filter((k) => storedKeys(sentModel as DraftModel).has(k))) : savedKeys
     const entry = reviveCommands(original.commands, serverKeys, newClientKey)
@@ -324,6 +341,13 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
       options.onChange()
       return true
     },
+    recordSubflow(entry, onto) {
+      if (onto === 'new') history.push(entry)
+      else history.keep(onto, entry)
+      options.onChange()
+    },
+    renameKeys: (renamed) => history.map((entry) => renameEntry(entry, renamed)),
+    history: () => history,
     place(placements) {
       const at = new Map(placements.map((p) => [p.nodeId, p] as const))
       if (!current.nodes.some((n) => at.has(n.key))) return
@@ -340,13 +364,13 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
         flush()
       })
     },
-    reset(model, version) {
+    reset(model, version, keepHistory = false) {
       if (timer) clearTimeout(timer)
       timer = null
       current = model
       base = model
       saved = version
-      history.clear()
+      if (!keepHistory) history.clear()
       editSeq = sentSeq
       errorCode = null
       savedKeys = storedKeys(model)

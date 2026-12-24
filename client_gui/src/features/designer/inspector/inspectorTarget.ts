@@ -131,6 +131,8 @@ export interface InspectorTarget {
    * approved after their review count ran out; empty / absent on any other card or when there is none.
    */
   readonly exhaustedUpstream?: readonly InspectorExhaustedCard[]
+  /** the card is inside a subflow: Git reflection and the archive belong to the main Canvas's Confirm card. */
+  readonly insideSubflow?: true
 }
 
 const CARD_KIND_BY_DOC_TYPE: ReadonlyMap<string, InspectorCardKind> = new Map(
@@ -310,6 +312,7 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
     titleLock: selection.titleEdit?.lock ?? null,
     ...(node.definition?.nodeType === 'gate' ? { exhaustedUpstream: exhaustedUpstream(graph, node.id) } : {}),
     ...(node.commands !== undefined ? { commands: node.commands } : {}),
+    ...(graph.subflow ? { insideSubflow: true as const } : {}),
   }
 }
 

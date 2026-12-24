@@ -145,6 +145,15 @@ export interface OpenSubflow {
   title: string
 }
 
+/** The open window of a subflow card: its removal with the cards inside (`count`), or its name. */
+export interface SubflowDialog {
+  readonly kind: 'remove' | 'rename'
+  readonly flowId: string
+  readonly nodeKey: string
+  readonly count: number
+  readonly title: string
+}
+
 export interface DesignerCenterState {
   /** the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
@@ -175,6 +184,8 @@ export interface DesignerCenterState {
   cardEditTally?: CardEditTally | null
   /** the open shared settings window, or null. */
   multiSettings?: MultiCardSettingsDialog | null
+  /** the open window of a subflow card, or null. */
+  subflowDialog?: SubflowDialog | null
 }
 
 export interface DesignerCenterSession {
@@ -298,8 +309,21 @@ export interface DesignerCenterSession {
   /** Whether the draft would take an edge source -> target (pre-check, the server decides). */
   checkConnection(flowId: string, source: string, target: string): ConnectionCheck
   connectNodes(flowId: string, source: string, target: string): boolean
+  /** Deletes a card. A subflow goes with the cards inside: with any there it is asked about first (`subflowDialog`). */
   removeNode(flowId: string, nodeId: string): boolean
   removeEdge(flowId: string, edgeId: string): boolean
+  // subflow cards (centerSubflowEdit.ts).
+  /** Whether the shown cards may go into that subflow now, or (`subflow` null) out of the open one. */
+  canMoveCards(flowId: string, nodeIds: readonly string[], subflow: string | null): boolean
+  /** Moves them there; the server ties the arrows and places them. False when they may not go. */
+  moveCards(flowId: string, nodeIds: readonly string[], subflow: string | null): boolean
+  /** What the menu of a subflow card offers now; null when the card is none of the active main Canvas. */
+  subflowMenu(flowId: string, nodeId: string): { readonly rename: boolean; readonly remove: boolean } | null
+  askSubflowRename(flowId: string, nodeId: string): boolean
+  readonly subflowDialog: ComputedRef<DeepReadonly<SubflowDialog> | null>
+  /** Answers the open window: removes the subflow, or gives it the name typed. */
+  confirmSubflowDialog(title?: string): void
+  closeSubflowDialog(): void
   /** Takes back the Flow's last structure edit or card move (one history). */
   undoEdit(flowId: string): boolean
   /** takes back the last undo of the Flow's structure edits / card moves. */
@@ -330,6 +354,8 @@ export interface DesignerCenterSession {
   readonly activeRun: ComputedRef<DeepReadonly<FlowRunState> | null>
   /** Next Step (`next`) / Run All (`all`): confirms the draft (idle only), then one step / full command. */
   runFlow(flowId: string, mode: FlowRunMode): Promise<boolean>
+  /** The active Flow shows the inside of a subflow that cannot be run now: Next Step / Run All run only that inside. */
+  readonly activeRunShut: ComputedRef<boolean>
   /**
    * a v0.1 (sequence) Flow has no Graph run — its Next Step / Run All go to the
    * existing v0.1 single run of its work documents (run/v01RunControl.ts). Whether the Flow is one, and its command.

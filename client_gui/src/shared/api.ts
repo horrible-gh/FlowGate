@@ -823,8 +823,8 @@ export const patchRequest = async <T>(path: string, data: unknown, config?: Axio
 export const putRequest = async <T>(path: string, data: unknown, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> =>
   config ? api.put<T>(path, data, config) : api.put<T>(path, data)
 
-export const deleteRequest = async <T>(path: string): Promise<AxiosResponse<T>> =>
-  api.delete<T>(path)
+export const deleteRequest = async <T>(path: string, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> =>
+  config ? api.delete<T>(path, config) : api.delete<T>(path)
 
 export const postFormRequest = async <T>(path: string, formData: FormData): Promise<AxiosResponse<T>> =>
   api.post<T>(path, formData, {

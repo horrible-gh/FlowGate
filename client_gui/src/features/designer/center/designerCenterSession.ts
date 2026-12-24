@@ -52,7 +52,7 @@
 // A Flow with subflow cards has more than one Canvas (centerCanvases.ts). The Graph, view, edits and moves kept here
 // are those of the one shown; every read and save names it.
 import { cardNodeRun } from './graph/cardStateView'
-import { canvasId, loadCanvasGraph, parseCanvasId, shownSubflows, subflowRole } from './graph/subflow'
+import { canvasId, loadCanvasGraph, parseCanvasId, shownSubflows, subflowCard, subflowRole } from './graph/subflow'
 import { computed, markRaw, reactive, readonly, shallowRef } from 'vue'
 import type { FlowRef } from '@/features/project'
 import {
@@ -118,6 +118,7 @@ import { createCenterCards } from './centerCardMenu'
 import { createCenterCardEdit } from './centerCardEdit'
 import { createCenterLayout } from './centerLayout'
 import { createCenterGraphReads } from './centerGraphRead'
+import { createCenterSubflowEdit } from './centerSubflowEdit'
 import { createCenterTitles } from './centerTitles'
 
 export type {
@@ -150,6 +151,7 @@ export type {
   FlowCardDiscardDialog,
   LayoutNotice,
   CardEditTally,
+  SubflowDialog,
   MultiCardSettingsDialog,
   MultiCardSettingsField,
   MultiCardSettingsValues,
@@ -173,6 +175,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     cardDiscard: null,
     cardEditTally: null,
     multiSettings: null,
+    subflowDialog: null,
   })
 
   const archive = createCenterArchive({
@@ -338,7 +341,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       const graph = readyGraph(flowId)
       if (disposed || projectOf(flowId) !== projectId || !graph || drafts.busy(flowId)) return
       if (reads.shownRead(flowId) !== shownAtStart) return
-      state.graphs[flowId] = { status: 'ready', graph: markRaw(withLines(graph, read)) }
+      state.graphs[flowId] = { status: 'ready', graph: markRaw({ ...withLines(graph, read), ...(read.outline ? { outline: read.outline } : {}) }) }
     }, () => {
       if (lineReads.get(flowId) === token) lineReads.delete(flowId)
     })
@@ -387,6 +390,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   const drafts = createDraftController({
     source,
     canWrite: (flowId) => !isFlowReadOnly(flowId),
+    held: (flowId) => subflowEdit.busy(flowId),
+    stepSubflow: (flowId, step, from) => subflowEdit.step(flowId, step, from),
+    nodeProtected: (flowId, nodeId) => runMarks(flowId).protectedNodeIds.has(nodeId),
     projectId: (flowId) => projectOf(flowId),
     graph: readyGraph,
     refreshLines: (flowId) => refreshLines(flowId),
@@ -498,8 +504,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
   const editLock = (flowId: string): FlowEditLock => runMarks(flowId).lock
 
   const removeNode = (flowId: string, nodeId: string): boolean => {
-    // A subflow is taken away as a whole, never by the card's Delete; its start and end stay as long as it does.
-    if (subflowRole(readyGraph(flowId)?.nodes.find((node) => node.id === nodeId)) !== null) return false
+    // A subflow goes as a whole, with the cards inside; its start and end stay as long as it does.
+    const role = subflowRole(readyGraph(flowId)?.nodes.find((node) => node.id === nodeId))
+    if (role !== null) return role === 'card' && subflowEdit.askRemove(flowId, nodeId)
     const marks = runMarks(flowId)
     const { run, gateSource } = runStatus(flowId)
     // a discarded card is deleted while the run is running / paused too
@@ -574,7 +581,12 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     state,
     source,
     graphViews,
-    drafts,
+    drafts: {
+      graphLoaded: (flowId, graph) => {
+        drafts.graphLoaded(flowId, graph)
+        subflowEdit.shown(flowId)
+      },
+    },
     queue: () => layoutQueue,
     refreshArchive: archive.refreshFlowArchive,
     moveCount: (flowId) => layout.moveCount(flowId),
@@ -588,7 +600,10 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     subflowOf: (flowId) => canvases.subflowOf(flowId),
     canvasRead: (flowId, graph) => canvases.read(flowId, graph),
     subflowGone: (flowId) => canvases.subflowGone(flowId),
-    forgetSignals: paired.forget,
+    forgetSignals: (flowId) => {
+      paired.forget(flowId)
+      subflowEdit.readFailed(flowId)
+    },
     markStale: (flowId) => { staleFlows.add(flowId) },
   })
 
@@ -616,11 +631,27 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       .filter((nodeRun) => nodeRun.integrationStatus === 'conflict').map((nodeRun) => nodeRun.nodeKey),
     leave: (flowId) => {
       layoutQueue.flush(flowId)
-      drafts.close(flowId)
+      drafts.leave(flowId)
       layout.forget(flowId)
     },
     read: (flowId) => reads.readGraph(flowId),
     refresh: (flowId) => readWhenSaved(flowId),
+  })
+
+  const subflowEdit = createCenterSubflowEdit({
+    state,
+    source,
+    drafts,
+    queue: () => layoutQueue,
+    projectId: projectOf,
+    readyGraph,
+    subflowOf: (flowId) => canvases.subflowOf(flowId),
+    runStatus,
+    editLock,
+    isOpen,
+    isDisposed: () => disposed,
+    reread: readWhenSaved,
+    saveNodeTitle: titles.saveNodeTitle,
   })
 
   function setProject(projectId: string | null) {
@@ -664,6 +695,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     layout.forget(flowId)
     graphViews.delete(flowId)
     canvases.forget(flowId)
+    subflowEdit.forget(flowId)
     cards.forget(flowId)
     cardEdit.forget(flowId)
     titles.forget(flowId)
@@ -946,6 +978,14 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       if (marks.lock !== null || (edge && isEdgeProtected(edge, marks.protectedNodeIds))) return false
       return !(graph && isEdgeProgressed(graph, edgeId)) && drafts.removeEdge(flowId, edgeId)
     },
+    canMoveCards: subflowEdit.canMove,
+    moveCards: subflowEdit.moveCards,
+    subflowMenu: (flowId, nodeId) =>
+      subflowCard(readyGraph(flowId), nodeId) ? { rename: subflowEdit.canRename(flowId, nodeId), remove: subflowEdit.canRemove(flowId, nodeId) } : null,
+    askSubflowRename: subflowEdit.askRename,
+    subflowDialog: computed(() => exposed.subflowDialog ?? null),
+    confirmSubflowDialog: subflowEdit.confirmDialog,
+    closeSubflowDialog: subflowEdit.closeDialog,
     // the history holds structure edits, so it waits while the run is locked.
     undoEdit: (flowId: string) => editLock(flowId) === null && drafts.undo(flowId),
     redoEdit: (flowId: string) => editLock(flowId) === null && drafts.redo(flowId),
@@ -970,7 +1010,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     // Next Step / Run All only on a confirmed idle (or no) run; Pause / Resume / Stop on a confirmed run.
     // Shown open while the archive state is read again: the click goes in and canProceed / settle wait for the answer.
     runFlow: (flowId, mode) =>
-      whenKnown(flowId, (run) => !isRunLocked(run), isFlowShownReadOnly) ? runControl.run(flowId, mode) : Promise.resolve(false),
+      whenKnown(flowId, (run) => !isRunLocked(run), isFlowShownReadOnly) && !subflowEdit.runShut(flowId)
+        ? runControl.run(flowId, mode, canvases.subflowOf(flowId) ?? undefined) : Promise.resolve(false),
+    activeRunShut: computed(() => exposed.activeFlowId !== null && subflowEdit.runShut(exposed.activeFlowId)),
     isV01Flow: (flowId) => !!options.v01Run && readyGraph(flowId)?.ownership === 'v01',
     runV01: async (flowId, mode) => {
       const deps = options.v01Run
