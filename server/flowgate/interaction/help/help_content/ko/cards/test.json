@@ -14,7 +14,7 @@
     "actions": [
       {"action": "카드 시나리오 확보·조회", "route": ["{{route:scenario.secure}}", "{{route:scenario.card}}"], "permission": "project.document.update (조회는 project.document.read)", "chat": "확보: 실행·편집 모드 / 조회: 모든 모드", "card_ai": "조회만"},
       {"action": "시나리오와 케이스별 현재 상태", "route": "{{route:scenario.read}}", "permission": "project.document.read", "chat": "모든 모드", "card_ai": "됨"},
-      {"action": "케이스 등록", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "실행 AI, 검수 AI(마지막 검수 전까지만) (자기 카드)", "body": "`{cases: [{case_label, title, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec}]}`"},
+      {"action": "케이스 등록", "route": "{{route:scenario.cases}}", "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "실행 AI, 검수 AI(마지막 검수 전까지만) (자기 카드)", "body": "`{cases: [{case_label, title, check_method, checker, content, procedure, expected, run_command, run_cwd, automation_ref, timeout_sec, retest_of}]}`"},
       {"action": "케이스 고치기·빼기", "route": ["{{route:scenario.case.update}}", "{{route:scenario.case.remove}}"], "permission": "project.document.update", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기 카드)"},
       {"action": "케이스 하나 실행", "route": "{{route:scenario.case.run}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기 카드)", "body": "빈 본문"},
       {"action": "여러 케이스 실행", "route": "{{route:scenario.runs}}", "permission": "project.run", "chat": "실행·편집 모드", "card_ai": "실행 AI만 (자기 카드)", "body": "`{case_ids: [...]}` 또는 `{open_cases: true}`"},
@@ -42,7 +42,8 @@
         "check_method": "필수. `code` = 서버가 run_command를 실행, 종료 코드 0이면 통과 / `manual` = 직접 확인",
         "checker": "manual일 때 누가 확인하나: `ai`(생략 시) · `human` · `external`. ai·human 케이스는 실행 AI가 직접 확인하고, external 케이스는 사람이 기록합니다",
         "run_command": "code면 필수. 실행 파일 하나 + 인수, 저장소 루트(또는 run_cwd). 셸·파이프·git·네트워크·삭제 도구 거부",
-        "timeout_sec": "code 케이스 자기 시간 제한. 60~1800초. 있으면 이 값, 없으면 카드의 verify_run_sec"
+        "timeout_sec": "code 케이스 자기 시간 제한. 60~1800초. 있으면 이 값, 없으면 카드의 verify_run_sec",
+        "retest_of": "앞 테스트 카드의 케이스를 다시 시험하면서 이름이나 제목을 바꿀 때 그 케이스의 case_id(같은 Flow의 다른 테스트 카드). 이름과 제목이 모두 같으면 쓰지 않아도 이어집니다. 앞에서 불합격이었고 코드를 고친 뒤 합격하면 「수정 후 합격」으로 셉니다"
       }
     },
     "settings": {

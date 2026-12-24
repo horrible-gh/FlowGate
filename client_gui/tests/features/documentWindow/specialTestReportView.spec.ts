@@ -92,7 +92,7 @@ describe('test report in the document window: the record decides the verdict', (
     const panel = await open(REPORT)
     expect(q(panel, 'test-report-panel')).not.toBeNull()
     expect(text(q(panel, 'test-scenario-tally'))).toContain('2 케이스')
-    expect(['pass', 'fail', 'not_run'].map(word => tally(panel, word))).toEqual(['합격 0', '불합격 0', '미실시 2'])
+    expect(['pass', 'fail', 'done'].map(word => tally(panel, word))).toEqual(['합격 0', '불합격 0', '실시 2'])
     expect(q(panel, 'test-scenario-tally-skipped')).toBeNull()
     expect(q(panel, 'test-scenario-tally-broken')).toBeNull()
     expect(results(panel)).toEqual(RECORDED)
@@ -129,7 +129,7 @@ describe('test report in the document window: the record decides the verdict', (
     store.files.set(REPORT, edited)
     const panel = await open(REPORT)
     await waitUntil(() => expect(results(panel)).toEqual(RECORDED))
-    expect(tally(panel, 'not_run')).toBe('미실시 2')
+    expect(tally(panel, 'done')).toBe('실시 2')
     expect(store.saves()).toEqual([])
   })
 
@@ -142,7 +142,7 @@ describe('test report in the document window: the record decides the verdict', (
     const panel = await open(REPORT)
     expect(results(panel)).toEqual(RECORDED)
     expect(panel.querySelector('[data-key="test.stale"]')!.getAttribute('title')).toBe('지금 소스와 다른 결과입니다')
-    expect(tally(panel, 'not_run')).toBe('미실시 2')
+    expect(tally(panel, 'done')).toBe('실시 2')
   })
 
   it('a live run shows the reported case and marks the pending case running, whatever the text says', async () => {
@@ -179,7 +179,7 @@ describe('test report in the document window: the record decides the verdict', (
     answers.set(REPORT, () => apiFake.ok(reportAnswer({ report: passReport, scenario_report: scenarioReport('pass', 'pass') })))
     const panel = await open(REPORT)
     expect(results(panel)).toEqual([['C-1', 'pass', '실시'], ['C-2', 'pass', '실시']])
-    expect(tally(panel, 'not_run')).toBe('미실시 2')
+    expect(tally(panel, 'done')).toBe('실시 2')
 
     store.files.set(REPORT, REPORT_PENDING_FILE)
     answers.set(REPORT, () => apiFake.ok(reportAnswer({
@@ -198,6 +198,6 @@ describe('test report in the document window: the record decides the verdict', (
     await period()
     await waitUntil(() => expect(results(panel)).toEqual(RECORDED))
     expect(panel.querySelector('[data-key="test.running"]')).toBeNull()
-    expect(tally(panel, 'not_run')).toBe('미실시 2')
+    expect(tally(panel, 'done')).toBe('실시 2')
   })
 })

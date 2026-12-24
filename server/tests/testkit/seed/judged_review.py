@@ -65,11 +65,12 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai", rounds:
                              assignment=(STAGE, 1))
     assignment_store.set_intent(*ref, assignment_store.INTENT_EXECUTION, exec_id)
     token = ledger.acquire(exec_id, AI_RUN)
-    loop_of(flow, doc_id, rounds=rounds, reworker=reworker)
+    loop_of(flow, doc_id, rounds=rounds, reviewer=reviewer, reworker=reworker)
     return {"exec_id": exec_id, "token": token, "run_id": AI_RUN, "ref": ref, "flow_id": flow["group_id"]}
 
 
-def loop_of(flow: dict, doc_id: str, *, rounds: int, reworker: str | None = "prov_rework") -> None:
+def loop_of(flow: dict, doc_id: str, *, rounds: int, reviewer: str = "prov_review",
+            reworker: str | None = "prov_rework") -> None:
     """The review loop of ``doc_id`` in its first review, ``rounds`` its review count, and its AI run's record."""
     from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
     from flowgate.ai.invoke.repository import ai_invoke_runs

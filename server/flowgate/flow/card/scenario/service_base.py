@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
+from flowgate.flow.card.scenario import after_fix
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.repository import documents as db_docs
@@ -257,7 +258,20 @@ def _definition(raw: dict, base: Optional[dict] = None) -> dict:
 def _same_case(case: dict, item: dict) -> bool:
     wanted = _definition(item)
     return (all(case.get(key) == wanted[key] for key in store.DEFINITION_FIELDS)
-            and case.get("title") == (item.get("title") or ""))
+            and case.get("title") == (item.get("title") or "")
+            and (case.get("retest_of") or None) == (item.get("retest_of") or None))
+
+
+def _retested(scenario: dict, item: dict) -> Optional[str]:
+    """The case an item names as the one it runs again (``retest_of``): one of another test card of the same Flow."""
+    case_id = item.get("retest_of") or None
+    if case_id is None:
+        return None
+    case = store.get_case(case_id) if isinstance(case_id, str) else None
+    home = store.get_scenario(case["scenario_id"]) if case else None
+    if home is None or home["flow_id"] != scenario["flow_id"] or home["scenario_id"] == scenario["scenario_id"]:
+        raise refuse(422, "invalid_case", field="retest_of", case_label=item["case_label"])
+    return case_id
 
 
 def _cases_of(result: dict) -> list[dict]:
@@ -459,38 +473,17 @@ def window_states(scenario: dict, cases: list[dict]) -> dict:
     once, so a run with no verdict made on another source shows as a rerun at once and comes back when the source
     does. While a case of the scenario runs the window reads every few seconds: the last measurement is reused until
     the run is over.
-    Each state also says ``passed_after_fix`` (``_passed_after_fix``), which only the window shows."""
+    Each state also says ``passed_after_fix`` (``after_fix``), which only the window shows."""
     every = store.list_cases(scenario["scenario_id"])
     for case in every:
         _reconcile(case)
     states = case_states(scenario, cases, refresh=not any(_running(case) for case in every))
-    doc = db_docs.get_by_id(scenario["anchor_doc_id"])
-    untold: set = set()
-    for state in states.values():
-        state["passed_after_fix"] = _passed_after_fix(doc, state, untold)
+    fixed = after_fix.passed_after_fix(scenario, db_docs.get_by_id(scenario["anchor_doc_id"]), {
+        case_id: state["exec_id"] for case_id, state in states.items()
+        if state["review_result"] == REVIEW_PASS and state["exec_id"]})
+    for case_id, state in states.items():
+        state["passed_after_fix"] = case_id in fixed
     return states
-
-
-def _run_failed(run: dict, reviews: list[dict]) -> bool:
-    """The run's result was a fail: its newest review says so, or with no review its own outcome."""
-    on_run = [row for row in reviews if row.get("exec_id") == run["exec_id"]]
-    return (on_run[-1]["verdict"] if on_run else run.get("outcome")) == "fail"
-
-
-def _passed_after_fix(doc: Optional[dict], state: dict, untold: set) -> bool:
-    """A case that passes now, failed in an earlier run (of any definition version, cancelled ones left out) and whose
-    source besides its tests differs between that run and the passing one (``basis.product_changed``). A pass whose
-    sources cannot be compared is a plain pass, and so is one after a fail given without a run. Sources are compared
-    only for a case with such an earlier run. ``untold``: the commits this reading already failed to compare."""
-    if not doc or state["review_result"] != REVIEW_PASS or not state["exec_id"]:
-        return False
-    runs = [run for run in store.list_runs(state["case_id"]) if run["state"] != "cancelled"]
-    at = next((index for index, run in enumerate(runs) if run["exec_id"] == state["exec_id"]), 0)
-    if not at:
-        return False
-    reviews = store.list_reviews(state["case_id"])
-    return any(_run_failed(run, reviews) and bool(test_basis.product_changed(doc, run, runs[at], untold=untold))
-               for run in runs[:at])
 
 
 def card_ended(scenario: dict) -> bool:

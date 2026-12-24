@@ -397,9 +397,10 @@ def issue_rework_request(
         if str(doc.get("type_code") or "").upper() == "TS" and mention:
             # a test card's scenario: its failed cases run again before the edit (``test_cycle``); a scenario kept by
             # the scenario API is reworked there, with no edit
+            from flowgate.ai.prompt.mention import review_rows  # noqa: PLC0415
             from flowgate.delivery.verify.runs import direct_mention  # noqa: PLC0415
-            mention = (direct_mention.scenario_rework_mention(doc, api_base_url, issued["raw_token"], reject_reason,
-                                                              locale)
+            mention = (direct_mention.scenario_rework_mention(
+                doc, api_base_url, issued["raw_token"], reject_reason or review_rows.scenario_return_reason(doc), locale)
                        or direct_mention.rework_section(api_base_url, doc) + SECTION_SEPARATOR + mention)
     except Exception:
         # fail-closed means the token this call already minted must not be

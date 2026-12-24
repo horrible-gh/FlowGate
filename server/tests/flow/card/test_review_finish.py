@@ -2,12 +2,13 @@
 whatever verdict is sent. A work card's review is decided by its reviewer as before."""
 import pytest
 
+from flowgate.ai.prompt import invoke_mention
 from flowgate.delivery.verify.repository import scenario_store
-from flowgate.delivery.verify.runs import direct_mention
 from flowgate.flow.card.scenario import service
 from flowgate.flow.card.settings import repository
 from flowgate.flow.card.settings.review import exhaustion
 from flowgate.flow.card.settings.wait import question_loop
+from flowgate.flow.workflow.pipeline import rejection_history
 from flowgate.workspace.document.repository import documents
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
 from testkit.fakes.flow_card_scenario import scenario_sources  # noqa: F401 -- fixture
@@ -36,6 +37,13 @@ def reviewing(monkeypatch, api_client):
         card.in_review(rounds=rounds)
         return Reviewer(monkeypatch, api_client, card.user, card.doc_id)
     return start
+
+
+def rework_request(card):
+    """What the execution AI is asked when the review sent the card back."""
+    return invoke_mention.issue_rework_request(
+        doc_id=card.doc_id, issued_to=card.user["user_id"], api_base_url="https://fg.test/flowgate/api/v1",
+        locale="ko")["mention"]
 
 
 def assert_completed(card):
@@ -148,7 +156,7 @@ def test_a_case_left_to_run_goes_back_to_the_execution_ai(card, reviewing, left,
     review, = reviewer.reviews
     assert review["verdict"] == "issues" and [finding["locus"] for finding in review["findings"]] == named
     assert card.doc["doc_review_status"] == "rejected"
-    asked = direct_mention.scenario_rework_mention(card.doc, "https://fg.test/flowgate/api/v1", "tok", None, "ko")
+    asked = rework_request(card)
     assert "남은 케이스를 실행하라" in asked and "반려" not in asked
     assert "## Cases left to run" in asked and "## Rejection" not in asked and named[0] in asked
 
@@ -203,8 +211,7 @@ def test_the_cases_left_are_told_with_the_reviewers_question_and_the_round_count
     review, = reviewer.reviews
     assert [finding["locus"] for finding in review["findings"]] == ["TC-002", "Q1"]
     assert question_loop.question_only_verdict(review, [{"id": 1, "seq": 1}]) is None      # the cases are a reason too
-    asked = direct_mention.scenario_rework_mention(card.doc, "https://fg.test/flowgate/api/v1", "tok",
-                                                   card.doc["rejection_reason"], "ko")
+    asked = rework_request(card)
     assert "남은 케이스를 실행하라" in asked and "반려" not in asked
     assert "- TC-002: not run yet: run it" in asked and "- Q1: which list is meant?" in asked
 
@@ -269,4 +276,6 @@ def test_the_issues_of_a_work_card_still_reject_its_report(monkeypatch, api_clie
     assert loop["current_stage"] == "rework" and reviewer.doc["doc_review_status"] == "rejected"
     review, = reviewer.reviews
     assert review["verdict"] == "issues" and [finding["note"] for finding in review["findings"]] == ["no test"]
-    assert reviewer.doc["rejection_reason"].startswith("## Automated review rejection")
+    rejection, = rejection_history.parse_rejection_history(reviewer.doc["rejection_history"])
+    assert rejection_history.rejection_reason(rejection) == "- line 3: no test"
+    assert not rejection_history.returned_cases_left(rejection)

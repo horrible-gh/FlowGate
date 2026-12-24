@@ -37,10 +37,24 @@ describe('scenario and report list columns', () => {
   it('sums the review results on the summary line and adds broken and skipped only when there are any', async () => {
     const tally = (wrapper: { findAll: (selector: string) => { text: () => string }[] }) => wrapper.findAll('[data-test^="test-scenario-tally-"]').map((item) => item.text())
     const plain = await mountApp(TestScenarioList, { props: { rows: [row('TC-1', { reviewResult: 'pass' }), row('TC-2')] } })
-    expect(tally(plain.wrapper)).toEqual(['합격 1', '불합격 0', '미실시 1'])
+    expect(tally(plain.wrapper)).toEqual(['합격 1', '불합격 0', '실시 1'])
     expect(plain.wrapper.get('.tsl-count').text()).toBe('2 케이스')
     const more = await mountApp(TestScenarioList, { props: { rows: [row('TC-1', { reviewResult: 'fail' }), row('TC-2', { result: 'skip' }), row('TC-3', { result: 'skip', skipReason: 'n/a' })] } })
-    expect(tally(more.wrapper)).toEqual(['합격 0', '불합격 1', '미실시 2', '불량 1', '안함 1'])
+    expect(tally(more.wrapper)).toEqual(['합격 0', '불합격 1', '실시 2', '불량 1', '안함 1'])
+  })
+
+  it('counts a case without a review result as run when it ran and as not run when both columns are not run', async () => {
+    const rows = [row('TC-1'), row('TC-2', { execution: 'skipped' }), row('TC-3', { result: 'not_run' }), row('TC-4', { result: 'not_run' }), row('TC-5', { result: 'not_run', reviewResult: 'fail' })]
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows } })
+    const tally = wrapper.findAll('[data-test^="test-scenario-tally-"]').map((item) => item.text())
+    expect(tally).toEqual(['합격 0', '불합격 1', '실시 2', '미실시 2', '안함 1'])
+    expect(wrapper.get('[data-test="test-scenario-tally-done"]').classes()).toEqual(['tsl-result', 'tsl-result--done'])
+    expect(wrapper.findAll('[data-test="test-scenario-result"]').map((item) => item.text())).toEqual(['미실시', '미실시', '미실시', '미실시', '불합격'])
+  })
+
+  it.each([['ko', ['합격 0', '불합격 0', '실시 1']], ['en', ['Pass 0', 'Fail 0', 'Run 1']], ['ja', ['合格 0', '不合格 0', '実施 1']]] as const)('leaves out a count of zero besides pass and fail in %s', async (locale, words) => {
+    const { wrapper } = await mountApp(TestScenarioList, { props: { rows: [row('TC-1')] }, locale })
+    expect(wrapper.findAll('[data-test^="test-scenario-tally-"]').map((item) => item.text())).toEqual(words)
   })
 })
 
@@ -53,14 +67,14 @@ describe('a pass after a fix', () => {
 
   it('is counted apart from the other passes, between pass and fail, and the numbers add up to the cases', async () => {
     const { wrapper } = await mountApp(TestScenarioList, { props: { rows } })
-    expect(words(wrapper)).toEqual(['합격 2', '수정 후 합격 2', '불합격 1', '미실시 1'])
+    expect(words(wrapper)).toEqual(['합격 2', '수정 후 합격 2', '불합격 1', '실시 1'])
     expect(words(wrapper).reduce((sum, word) => sum + Number(word.split(' ').at(-1)), 0)).toBe(rows.length)
     expect(wrapper.get('.tsl-count').text()).toBe('6 케이스')
   })
 
   it('has no place on the summary line when there is none, or while the results are not known', async () => {
     const none = await mountApp(TestScenarioList, { props: { rows: rows.filter((item) => !item.passedAfterFix) } })
-    expect(words(none.wrapper)).toEqual(['합격 2', '불합격 1', '미실시 1'])
+    expect(words(none.wrapper)).toEqual(['합격 2', '불합격 1', '실시 1'])
     const unknown = await mountApp(TestScenarioList, { props: { rows, reviews: 'loading' } })
     expect(words(unknown.wrapper)).toEqual(['합격 –', '불합격 –', '미실시 –'])
   })
