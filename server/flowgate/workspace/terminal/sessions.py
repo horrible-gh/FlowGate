@@ -35,11 +35,14 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterator, Optional
 
 import anyio
+import sqlalchemy as sa
 
+from flowgate.infra.db import tables
 from flowgate.workspace.terminal import pty as terminal_pty
 from flowgate.workspace.terminal.holder_client import Attachment, HolderClient, HolderError
 
 log = logging.getLogger("flowgate.terminal")
+_e = tables.workflow_events.c
 
 MAX_SESSIONS_PER_USER = 3
 TICKET_TTL_SECONDS = 30
@@ -124,9 +127,10 @@ def record_event(event: str, shell: dict, reason: Optional[str] = None) -> bool:
     from flowgate.flow.workflow.repository import workflow_events
     from flowgate.infra.db.connection import get_store
 
-    stored = get_store()._fetch_one(
-        "SELECT id FROM workflow_events WHERE group_id = ? AND event_type = ? AND metadata LIKE ?",
-        [shell["flow_id"], event, f'%"session_id": {json.dumps(shell["session_id"])}%'])
+    # The column is nullable and ``== None`` would match a stored NULL: a missing Flow matches no row.
+    in_flow = sa.null() if shell["flow_id"] is None else _e.group_id == shell["flow_id"]
+    stored = get_store()._fetch_one(sa.select(_e.id).where(
+        in_flow, _e.event_type == event, _e.metadata.like(f'%"session_id": {json.dumps(shell["session_id"])}%')))
     if stored is not None:
         return False
     meta = {key: shell.get(key) for key in ("session_id", "flow_id", "cwd", "started_at")}

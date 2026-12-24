@@ -9,10 +9,12 @@ import json
 import pathlib
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import HTTPException
 
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.flow.workflow.repository import workflow_events as db_events
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.project.numbering import service as numbering_service
 from flowgate.workspace.project.numbering.id_formatter import parse_doc_code
@@ -143,9 +145,9 @@ def create_answer_doc(
 def claim_q_for_answer(q_id: str) -> None:
     store = get_store()
     affected = store._execute_affected(
-        "UPDATE documents SET status = 'answered', updated_at = ? "
-        "WHERE doc_id = ? AND status = 'open'",
-        [now_iso(), q_id],
+        sa.update(tables.documents)
+        .where(tables.documents.c.doc_id == q_id, tables.documents.c.status == "open")
+        .values(status="answered", updated_at=now_iso())
     )
     if affected != 1:
         raise HTTPException(
