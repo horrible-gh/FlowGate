@@ -18,6 +18,7 @@ export interface FlowTabOverflowOptions {
     readonly conflicts?: unknown
     readonly terminalStates?: unknown
     readonly gitActivity?: unknown
+    readonly subflow?: { readonly title: string } | null
   }
   readonly stripRef: Ref<HTMLElement | null>
   readonly tabRefs: Map<string, HTMLElement>
@@ -75,11 +76,11 @@ export function useFlowTabOverflow(options: FlowTabOverflowOptions) {
     }
   })
 
-  // Tabs opened / closed / renamed, or a run / chat mark that widens a tab, change the content width.
+  // Tabs opened / closed / renamed, a run / chat mark or an open subflow's name that widens a tab, change the content width.
   watch(
     () => [props.tabs.map((tab) => `${tab.flowId}\t${tab.name}`).join('\n'), JSON.stringify(props.runStates ?? {}),
       JSON.stringify(props.chatStates ?? {}), JSON.stringify(props.archived ?? {}), JSON.stringify(props.runEnds ?? {}),
-      JSON.stringify(props.chatEnds ?? {}), JSON.stringify(props.conflicts ?? {}), JSON.stringify(props.terminalStates ?? {}), JSON.stringify(props.gitActivity ?? {}), props.activeFlowId, compactIds.value.join('\n')],
+      JSON.stringify(props.chatEnds ?? {}), JSON.stringify(props.conflicts ?? {}), JSON.stringify(props.terminalStates ?? {}), JSON.stringify(props.gitActivity ?? {}), props.activeFlowId, props.subflow?.title, compactIds.value.join('\n')],
     () => nextTick(updateOverflow),
   )
 

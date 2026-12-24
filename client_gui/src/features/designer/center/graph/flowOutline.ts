@@ -105,6 +105,10 @@ function isFixed(node: FlowGraphNode): boolean {
     || FRAME_TYPES.includes(nodeType)
 }
 
+/** Of the cards asked to come out of the open subflow, those that do: its start and its end always stay inside. */
+export const cardsComingOut = (facts: FlowFacts, keys: readonly string[]): string[] =>
+  keys.filter((key) => !FRAME_TYPES.includes(facts.cards.get(key)?.nodeType ?? ''))
+
 /** The shown cards may leave their Canvas, and the subflow (in or out of which they go) may change now. */
 function mayMove(facts: FlowFacts, keys: readonly string[], subflowKey: string): boolean {
   const free = (key: string) => {
@@ -118,7 +122,7 @@ function mayMove(facts: FlowFacts, keys: readonly string[], subflowKey: string):
 /** Whether the shown cards may go to that Canvas now: into a subflow from the main one, or (null) out of the open one. */
 export function canMoveCards(facts: FlowFacts, keys: readonly string[], to: string | null): boolean {
   const inside = facts.graph.subflow?.nodeKey ?? null
-  if (to === null) return inside !== null && mayMove(facts, keys, inside)
+  if (to === null) return inside !== null && mayMove(facts, cardsComingOut(facts, keys), inside)
   return inside === null && facts.cards.get(to)?.nodeType === SUBFLOW_NODE_TYPE && mayMove(facts, keys, to)
 }
 

@@ -212,6 +212,40 @@ describe('Designer context menu: Canvas', () => {
     expect(itemTexts().slice(-2)).toEqual(['↗ 메인으로 꺼내기', '× 제거'])
   })
 
+  it('takes a selection with the start and the end out to the main Canvas without those two', async () => {
+    const never = () => new Promise<never>(() => {})
+    const asked: unknown[] = []
+    const base = draftGraph('f1')
+    const as = (index: number, id: string, nodeType: string) => {
+      const node = base.nodes[index]!
+      return { ...node, id, state: 'waiting', kind: nodeType === 'document' ? 'task' : nodeType, structureEditable: true, definition: { ...node.definition!, nodeType, docType: null } }
+    }
+    const { w, center, source } = await mountHarness({ source: {
+      loadWhole: async () => ({ version: 1, nodes: [], edges: [] }), saveWhole: never, removeSubflow: never,
+      moveCards: (_p, _f, _version, keys, to) => { asked.push([keys, to]); return never() },
+    } })
+    source.loadGraph = async () => ({
+      ...base, nodes: [as(0, 'gn_in', 'subflow_start'), as(1, 'gn_x', 'document'), as(2, 'gn_y', 'document'), as(3, 'gn_out', 'subflow_end')], edges: [],
+      subflow: { nodeKey: 'gn_s', title: 'S', state: 'waiting', cards: 2, done: 0 },
+    }) as unknown as typeof base
+    center.openCanvas('f1', 'gn_s', undefined, 'S')
+    await settle(4)
+    const menuOf = async (nodeIds: string[], at: string) => {
+      center.selectNodes('f1', nodeIds)
+      await settle(2)
+      rightClick(card(w, at))
+      await settle(2)
+      return item('multi.takeOut')
+    }
+    expect((await menuOf(['gn_in', 'gn_out'], 'gn_in')).getAttribute('aria-disabled')).toBe('true')
+    await closeWithEscape()
+    const takeOut = await menuOf(['gn_in', 'gn_x', 'gn_y', 'gn_out'], 'gn_in')
+    expect(takeOut.getAttribute('aria-disabled')).toBe('false')
+    takeOut.click()
+    await settle(8)
+    expect(asked).toEqual([[['gn_x', 'gn_y'], null]])
+  })
+
   it('a not editable Canvas: add card shows disabled and runs nothing', async () => {
     const { w, center } = await mountHarness({ editable: false })
     rightClick(pane(w))

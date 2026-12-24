@@ -38,6 +38,8 @@
       :chat-ends="tabChatEnds"
       :conflicts="tabConflictMarks"
       :git-activity="gitTabActivity"
+      :subflow="subflow"
+      @open-main="center.openCanvas($event, null)"
       @activate="center.activateFlow"
       @close="center.closeFlow"
       @reorder="center.moveFlow"
@@ -110,11 +112,6 @@
           :discards="discards"
           @node-menu="chooseCardMenu"
         />
-        <nav v-if="subflow" class="designer-center-crumb" data-test="designer-canvas-crumb">
-          <button type="button" data-test="designer-canvas-crumb-main" data-subflow-drop="" @click="center.openCanvas(activeTab.flowId, null)">{{ t('gui.designer.center.subflow.main') }}</button>
-          <span aria-hidden="true">›</span>
-          <b data-test="designer-canvas-crumb-name" :title="subflow.title">{{ subflow.title }}</b>
-        </nav>
       </template>
     </div>
     <GraphTimeMachineDialog
@@ -395,69 +392,6 @@ const timeMachineNumbers = computed(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-}
-
-/* where the shown Canvas is: the main one › the open subflow. */
-.designer-center-crumb {
-  position: absolute;
-  z-index: 20;
-  top: 10px;
-  left: 12px;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  max-width: calc(100% - 24px);
-  padding: 3px;
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: 9px;
-  background: #0d1a28;
-  color: var(--fg2-muted);
-  font-size: 12px;
-}
-
-.designer-center-crumb button,
-.designer-center-crumb b {
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--fg2-status-info-fg);
-  font: inherit;
-  font-weight: 600;
-  line-height: 26px;
-  white-space: nowrap;
-}
-
-.designer-center-crumb button {
-  flex: none;
-  cursor: pointer;
-}
-
-.designer-center-crumb button:hover {
-  background: rgba(75, 163, 255, 0.14);
-}
-
-.designer-center-crumb button[data-drop-state='ok'] {
-  outline: 2px solid #b5d143;
-  background: rgba(181, 209, 67, 0.14);
-}
-
-.designer-center-crumb button[data-drop-state='no'] {
-  outline: 2px solid #ff6478;
-}
-
-.designer-center-crumb button:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 1px;
-}
-
-.designer-center-crumb b {
-  min-width: 0;
-  overflow: hidden;
-  background: color-mix(in srgb, #b5d143 16%, transparent);
-  color: #fff;
-  text-overflow: ellipsis;
 }
 
 /* the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the

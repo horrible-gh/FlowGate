@@ -13,7 +13,7 @@ import type { HistoryStack } from './edit/editHistory'
 import {
   definitionBefore, renameSubflowStep, restoringContent, type CanvasPlaces, type SubflowEdit, type SubflowStep, type SubflowUndo,
 } from './edit/subflowSteps'
-import { canMoveCards, canRemoveSubflow, canRunSubflow, flowFacts, innerCardCount, type FlowFacts } from './graph/flowOutline'
+import { canMoveCards, canRemoveSubflow, canRunSubflow, cardsComingOut, flowFacts, innerCardCount, type FlowFacts } from './graph/flowOutline'
 import type { FlowGraph } from './graph/flowGraph'
 import type { FlowGraphSource, FlowWholeDefinition } from './graph/flowGraphSource'
 import type { NodeTitleSaveOutcome } from './graph/nodeTitle'
@@ -211,12 +211,13 @@ export function createCenterSubflowEdit(deps: CenterSubflowEditDeps) {
     }
   }
 
-  /** Cards go into the subflow `to`, or (null) out of the open one. Whether it was asked. */
+  /** Cards go into the subflow `to`, or (null) out of the open one, without its start and end. Whether it was asked. */
   function moveCards(flowId: string, nodeIds: readonly string[], to: string | null): boolean {
     if (!canMove(flowId, nodeIds, to)) return false
     const from = deps.subflowOf(flowId)
+    const moved = to === null ? cardsComingOut(factsOf(flowId)!, nodeIds) : nodeIds
     return perform(flowId, (context) => make(context, {
-      type: 'move', cards: nodeIds.map((id) => storedKey(flowId, id)), from, to: to === null ? null : storedKey(flowId, to),
+      type: 'move', cards: moved.map((id) => storedKey(flowId, id)), from, to: to === null ? null : storedKey(flowId, to),
     }, 'new'))
   }
 

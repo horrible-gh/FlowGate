@@ -181,7 +181,6 @@ export default {
     // a subflow card, its inner Canvas and its row in the project tree.
     subflow: {
       new_title: '새 서브플로우',
-      main: '메인',
       open: '열기',
       rename: '이름 변경',
       remove: '제거',
