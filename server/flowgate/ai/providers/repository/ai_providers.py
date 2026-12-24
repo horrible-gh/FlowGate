@@ -40,6 +40,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 _p = tables.ai_providers.c
 
 SYSTEM_DEFAULT_KEY = "ai_default_provider_id"
+SYSTEM_TITLE_KEY = "ai_title_provider"
 
 
 class ProviderInUseError(Exception):
@@ -68,6 +69,12 @@ def _delete_missing(s, scope: list, keep: list[str], active_ids: set[str]) -> No
     # current selections; run/review/evaluation history and group policy stay intact.
     s._execute(sa.update(tables.user_ai_defaults)
                .where(tables.user_ai_defaults.c.provider_id.in_(ids)).values(provider_id=None))
+    s._execute(sa.update(tables.user_ai_preferences)
+               .where(tables.user_ai_preferences.c.title_provider.in_(ids)).values(title_provider="auto"))
+    s._execute(sa.delete(tables.user_ai_order).where(tables.user_ai_order.c.provider_id.in_(ids)))
+    title_ai = _system_settings.get_value(SYSTEM_TITLE_KEY)
+    if title_ai in ids:
+        _system_settings.delete_if(SYSTEM_TITLE_KEY, title_ai)  # no stored value: the built-in default applies
     s._execute(sa.delete(tables.ai_provider_doctype_map)
                .where(tables.ai_provider_doctype_map.c.provider_id.in_(ids)))
     for column in ("continuation_base_provider_id", "continuation_work_executor_provider_id"):

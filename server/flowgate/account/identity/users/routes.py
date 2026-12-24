@@ -152,6 +152,8 @@ def update_user_endpoint(
             if fields:
                 system_users._audit(user, "user.update", uid)
             return row
+    except UsernameAlreadyExists:
+        raise HTTPException(status_code=409, detail={"code": "username_already_exists"}) from None
     except system_users.SystemUserError as exc:
         raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
 

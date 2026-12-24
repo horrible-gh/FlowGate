@@ -672,7 +672,7 @@ def get_work_state_summary(project_id: str) -> dict:
         "    FROM workflow_events we"
         "    JOIN documents d ON d.id = we.document_id"
         "   WHERE we.project_id = ? AND we.event_type = 'prompt_copied'"
-        ")",
+        ") copied_documents",
         [project_id, project_id],
     )
     continuous_ended = _scalar_count(

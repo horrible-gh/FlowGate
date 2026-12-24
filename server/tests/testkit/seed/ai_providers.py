@@ -188,6 +188,28 @@ def set_system_repeat_max(value: str) -> None:
     system_settings.set_value("ai_repeat_count_max", value, "integer")
 
 
+def store_title_choices(user: dict, provider_id: str) -> None:
+    """The user's and the system's title AI stored as ``provider_id`` unchecked, as an older removal left them."""
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.ai.providers.repository import user_ai_preferences
+
+    user_ai_preferences.patch(user["user_id"], {"title_provider": provider_id})
+    system_settings.set_value("ai_title_provider", provider_id)
+
+
+def stored_choices(user: dict) -> dict:
+    """The rows as stored: the user's title AI and AI order, and the system's title AI (``None``: no row)."""
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.ai.providers.repository import user_ai_preferences
+    from flowgate.infra.db.connection import get_store
+
+    order = get_store()._fetch_all("SELECT provider_id FROM user_ai_order WHERE user_id = ? ORDER BY sort_order",
+                                   [user["user_id"]])
+    return {"title": user_ai_preferences.get(user["user_id"])["title_provider"],
+            "order": [row["provider_id"] for row in order],
+            "system_title": system_settings.get_value("ai_title_provider")}
+
+
 def finished_test_run(doc_id: str, *, status: str = "failed", error: str | None = None, passed: int = 0, failed: int = 0,
              cases: list[dict] | None = None) -> dict:
     """A finished test run of ``doc_id``. A case is ``{"kind", "cmd", "output_tail", "exit_code"}``.
