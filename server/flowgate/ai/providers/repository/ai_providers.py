@@ -28,11 +28,16 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.ai.providers.lifecycle import synchronized
 
 from flowgate.infra.crypto import api_key as _crypto
 from flowgate.account.settings.repository import system_settings as _system_settings
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_p = tables.ai_providers.c
 
 SYSTEM_DEFAULT_KEY = "ai_default_provider_id"
 
@@ -45,17 +50,13 @@ class ProviderInUseError(Exception):
         super().__init__("provider_in_use")
 
 
-def _delete_missing(s, where: str, params: list, keep: list[str],
-                    active_ids: set[str]) -> None:
+def _delete_missing(s, scope: list, keep: list[str], active_ids: set[str]) -> None:
     from flowgate.ai.providers.provider_usage import deletion_reason
 
-    missing_where = f"{where} AND deleted_at IS NULL"
-    missing_params = list(params)
+    conditions = [*scope, _p.deleted_at.is_(None)]
     if keep:
-        missing_where += " AND provider_id NOT IN (" + ", ".join("?" for _ in keep) + ")"
-        missing_params += keep
-    missing = s._fetch_all(
-        f"SELECT provider_id, owner_scope FROM ai_providers WHERE {missing_where}", missing_params)
+        conditions.append(_p.provider_id.not_in(keep))
+    missing = s._fetch_all(sa.select(_p.provider_id, _p.owner_scope).where(*conditions))
     ids = [r["provider_id"] for r in missing]
     if not ids:
         return
@@ -63,18 +64,19 @@ def _delete_missing(s, where: str, params: list, keep: list[str],
     reason = deletion_reason(s, system_ids, active_ids)
     if reason:
         raise ProviderInUseError(reason)
-    marks = ", ".join("?" for _ in ids)
     # Explicit replacements for the old SET NULL/CASCADE actions. These are
     # current selections; run/review/evaluation history and group policy stay intact.
-    s._execute(f"UPDATE user_ai_defaults SET provider_id = NULL WHERE provider_id IN ({marks})", ids)
-    s._execute(f"DELETE FROM ai_provider_doctype_map WHERE provider_id IN ({marks})", ids)
+    s._execute(sa.update(tables.user_ai_defaults)
+               .where(tables.user_ai_defaults.c.provider_id.in_(ids)).values(provider_id=None))
+    s._execute(sa.delete(tables.ai_provider_doctype_map)
+               .where(tables.ai_provider_doctype_map.c.provider_id.in_(ids)))
     for column in ("continuation_base_provider_id", "continuation_work_executor_provider_id"):
-        s._execute(f"UPDATE ai_invoke_paused_chains SET {column} = NULL WHERE {column} IN ({marks})", ids)
+        s._execute(sa.update(tables.ai_invoke_paused_chains)
+                   .where(tables.ai_invoke_paused_chains.c[column].in_(ids)).values({column: None}))
     now = now_iso()
-    s._execute(
-        "UPDATE ai_providers SET deleted_at = ?, updated_at = ?, enabled = 0, "
-        "api_key = NULL, cli_command = NULL, api_base_url = NULL, api_model = NULL, target_agent_id = NULL "
-        f"WHERE provider_id IN ({marks})", [now, now] + ids)
+    s._execute(sa.update(tables.ai_providers).where(_p.provider_id.in_(ids)).values(
+        deleted_at=now, updated_at=now, enabled=0, api_key=None, cli_command=None, api_base_url=None,
+        api_model=None, target_agent_id=None))
 
 
 class _KeepStoredSecret:
@@ -93,9 +95,9 @@ KEEP_STORED_SECRET = _KeepStoredSecret()
 
 
 _COLUMNS = (
-    "provider_id, project_id, name, exec_type, kind, enabled, cli_command, "
-    "api_base_url, api_model, api_key, sort_order, created_at, updated_at, "
-    "owner_scope, owner_user_id, project_access, exec_location, target_agent_id"
+    _p.provider_id, _p.project_id, _p.name, _p.exec_type, _p.kind, _p.enabled, _p.cli_command,
+    _p.api_base_url, _p.api_model, _p.api_key, _p.sort_order, _p.created_at, _p.updated_at,
+    _p.owner_scope, _p.owner_user_id, _p.project_access, _p.exec_location, _p.target_agent_id,
 )
 
 OWNER_SYSTEM = "system"
@@ -105,14 +107,16 @@ PROJECT_ACCESS = ("all", "listed")
 EXEC_LOCATIONS = ("local", "remote")
 
 
-def _scope_where(project_id: Optional[str]) -> tuple[str, list]:
+def _scope_where(project_id: Optional[str]) -> list:
     if project_id is None:
-        return "project_id IS NULL AND owner_scope = 'system' AND deleted_at IS NULL", []
-    return "project_id = ? AND deleted_at IS NULL", [project_id]
+        return [_p.project_id.is_(None), _p.owner_scope == OWNER_SYSTEM, _p.deleted_at.is_(None)]
+    return [_p.project_id == project_id, _p.deleted_at.is_(None)]
 
 
-def _user_where(owner_user_id: str) -> tuple[str, list]:
-    return "project_id IS NULL AND owner_scope = 'user' AND owner_user_id = ? AND deleted_at IS NULL", [owner_user_id]
+def _user_where(owner_user_id: str) -> list:
+    # A missing owner matches no row; ``== None`` would match the rows without an owner.
+    owned = sa.null() if owner_user_id is None else _p.owner_user_id == owner_user_id
+    return [_p.project_id.is_(None), _p.owner_scope == OWNER_USER, owned, _p.deleted_at.is_(None)]
 
 
 def _decrypt_row(row: Optional[dict]) -> Optional[dict]:
@@ -135,16 +139,15 @@ def _decrypt_row(row: Optional[dict]) -> Optional[dict]:
     return row
 
 
-def _list_where_stored(where: str, params: list) -> list[dict]:
+def _list_where_stored(scope: list) -> list[dict]:
     return get_store()._fetch_all(
-        f"SELECT {_COLUMNS} FROM ai_providers WHERE {where} ORDER BY sort_order, provider_id",
-        params,
+        sa.select(*_COLUMNS).where(*scope).order_by(_p.sort_order, _p.provider_id)
     )
 
 
 def _list_scope_stored(project_id: Optional[str]) -> list[dict]:
     """One scope's rows exactly as stored — api_key still ciphertext."""
-    return _list_where_stored(*_scope_where(project_id))
+    return _list_where_stored(_scope_where(project_id))
 
 
 def list_scope(project_id: Optional[str]) -> list[dict]:
@@ -154,14 +157,12 @@ def list_scope(project_id: Optional[str]) -> list[dict]:
 
 def list_user(owner_user_id: str) -> list[dict]:
     """One user's own AI in their order. Only the owner's routes may call this."""
-    return [_decrypt_row(r) for r in _list_where_stored(*_user_where(owner_user_id))]
+    return [_decrypt_row(r) for r in _list_where_stored(_user_where(owner_user_id))]
 
 
 def _get_row_stored(project_id: Optional[str], provider_id: str) -> Optional[dict]:
-    where, params = _scope_where(project_id)
     return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_providers WHERE {where} AND provider_id = ?",
-        params + [provider_id],
+        sa.select(*_COLUMNS).where(*_scope_where(project_id), _p.provider_id == provider_id)
     )
 
 
@@ -171,23 +172,23 @@ def get_row(project_id: Optional[str], provider_id: str) -> Optional[dict]:
 
 def get_name_any(provider_id: str) -> Optional[str]:
     """History display only: retain the original name, without exposing secrets."""
-    row = get_store()._fetch_one("SELECT name FROM ai_providers WHERE provider_id = ?", [provider_id])
+    row = get_store()._fetch_one(sa.select(_p.name).where(_p.provider_id == provider_id))
     return (row or {}).get("name")
 
 
 def get_public_row(provider_id: str) -> Optional[dict]:
     """Role availability lookup across owners: no secret columns or decryption."""
     return get_store()._fetch_one(
-        "SELECT provider_id, name, exec_type, kind, enabled, owner_scope, owner_user_id, "
-        "exec_location, target_agent_id FROM ai_providers WHERE provider_id = ? "
-        "AND deleted_at IS NULL", [provider_id])
+        sa.select(_p.provider_id, _p.name, _p.exec_type, _p.kind, _p.enabled, _p.owner_scope, _p.owner_user_id,
+                  _p.exec_location, _p.target_agent_id)
+        .where(_p.provider_id == provider_id, _p.deleted_at.is_(None)))
 
 
 def get_user_row(provider_id: str) -> Optional[dict]:
     """A user-owned row by id, whatever its owner (callers check the owner themselves)."""
     return _decrypt_row(get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_providers WHERE project_id IS NULL AND owner_scope = 'user' "
-        "AND deleted_at IS NULL AND provider_id = ?", [provider_id]))
+        sa.select(*_COLUMNS).where(_p.project_id.is_(None), _p.owner_scope == OWNER_USER,
+                                   _p.deleted_at.is_(None), _p.provider_id == provider_id)))
 
 
 def get_runnable_row(provider_id: str, requester_user_id: Optional[str]) -> Optional[dict]:
@@ -196,10 +197,8 @@ def get_runnable_row(provider_id: str, requester_user_id: Optional[str]) -> Opti
     row = get_system_row(provider_id)
     if row is not None or not requester_user_id:
         return row
-    where, params = _user_where(requester_user_id)
     return _decrypt_row(get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_providers WHERE {where} AND provider_id = ?",
-        params + [provider_id]))
+        sa.select(*_COLUMNS).where(*_user_where(requester_user_id), _p.provider_id == provider_id)))
 
 
 def get_system_row(provider_id: str) -> Optional[dict]:
@@ -230,10 +229,8 @@ def get_user_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
     as get_secret."""
     if not owner_user_id:
         return None
-    where, params = _user_where(owner_user_id)
     row = get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_providers WHERE {where} AND provider_id = ?",
-        params + [provider_id],
+        sa.select(*_COLUMNS).where(*_user_where(owner_user_id), _p.provider_id == provider_id)
     )
     return _crypto.decrypt_api_key(row.get("api_key")) if row else None
 
@@ -297,16 +294,15 @@ def replace_user_scope(owner_user_id: str, rows: list[dict], existing_ids: set[s
                       project_id=None, owner_scope=OWNER_USER, owner_user_id=owner_user_id)
 
 
-def _replace_rows(s, scope: tuple[str, list], rows: list[dict], existing_ids: set[str], *,
+def _replace_rows(s, scope: list, rows: list[dict], existing_ids: set[str], *,
                   project_id: Optional[str], owner_scope: Optional[str],
                   owner_user_id: Optional[str], active_ids: Optional[set[str]] = None) -> None:
     """Delete-missing -> update/insert inside the caller's transaction. Every statement is
     fenced by the scope's WHERE, so one owner's save can never touch another owner's row."""
     now = now_iso()
-    where, params = scope
-    stored_keys = {r["provider_id"]: r.get("api_key") for r in _list_where_stored(where, params)}
+    stored_keys = {r["provider_id"]: r.get("api_key") for r in _list_where_stored(scope)}
     keep = [r["provider_id"] for r in rows]
-    _delete_missing(s, where, params, keep, active_ids or set())
+    _delete_missing(s, scope, keep, active_ids or set())
 
     for r in rows:
         # project_access only means something on system rows; a caller that does not
@@ -314,31 +310,28 @@ def _replace_rows(s, scope: tuple[str, list], rows: list[dict], existing_ids: se
         access = r.get("project_access") if owner_scope == OWNER_SYSTEM else None
         if r["provider_id"] in existing_ids:
             s._execute(
-                "UPDATE ai_providers SET name = ?, exec_type = ?, kind = ?, enabled = ?, "
-                "cli_command = ?, api_base_url = ?, api_model = ?, api_key = ?, "
-                "sort_order = ?, project_access = COALESCE(?, project_access), "
-                "exec_location = COALESCE(?, exec_location), target_agent_id = ?, updated_at = ? "
-                f"WHERE provider_id = ? AND {where}",
-                [
-                    r["name"], r["exec_type"], r["kind"], r["enabled"],
-                    r["cli_command"], r["api_base_url"], r["api_model"],
-                    _key_for_storage(r, stored_keys),
-                    r["sort_order"], access, r.get("exec_location"), r.get("target_agent_id"), now, r["provider_id"],
-                ] + params,
+                sa.update(tables.ai_providers)
+                .where(_p.provider_id == r["provider_id"], *scope)
+                .values(
+                    name=r["name"], exec_type=r["exec_type"], kind=r["kind"], enabled=r["enabled"],
+                    cli_command=r["cli_command"], api_base_url=r["api_base_url"], api_model=r["api_model"],
+                    api_key=_key_for_storage(r, stored_keys), sort_order=r["sort_order"],
+                    project_access=sa.func.coalesce(access, _p.project_access),
+                    exec_location=sa.func.coalesce(r.get("exec_location"), _p.exec_location),
+                    target_agent_id=r.get("target_agent_id"), updated_at=now,
+                )
             )
         else:
             s._execute(
-                "INSERT INTO ai_providers (provider_id, project_id, name, exec_type, kind, "
-                "enabled, cli_command, api_base_url, api_model, api_key, sort_order, "
-                "created_at, updated_at, owner_scope, owner_user_id, project_access, exec_location, target_agent_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [
-                    r["provider_id"], project_id, r["name"], r["exec_type"], r["kind"],
-                    r["enabled"], r["cli_command"], r["api_base_url"], r["api_model"],
-                    _key_for_storage(r, stored_keys), r["sort_order"], now, now,
-                    owner_scope or OWNER_SYSTEM, owner_user_id, access or "all",
-                    r.get("exec_location") or "local", r.get("target_agent_id"),
-                ],
+                sa.insert(tables.ai_providers).values(
+                    provider_id=r["provider_id"], project_id=project_id, name=r["name"],
+                    exec_type=r["exec_type"], kind=r["kind"], enabled=r["enabled"], cli_command=r["cli_command"],
+                    api_base_url=r["api_base_url"], api_model=r["api_model"],
+                    api_key=_key_for_storage(r, stored_keys), sort_order=r["sort_order"], created_at=now,
+                    updated_at=now, owner_scope=owner_scope or OWNER_SYSTEM, owner_user_id=owner_user_id,
+                    project_access=access or "all", exec_location=r.get("exec_location") or "local",
+                    target_agent_id=r.get("target_agent_id"),
+                )
             )
 
 
@@ -346,17 +339,18 @@ def reorder_system(s, provider_ids: list[str]) -> None:
     """Rewrite the system AI's sort_order (= fallback order) to the given order, inside the
     caller's transaction ``s`` (an administrator's reorder on the AI management list). Only live system rows are touched; nothing else of a row changes."""
     now = now_iso()
-    where, params = _scope_where(None)
+    scope = _scope_where(None)
     for index, provider_id in enumerate(provider_ids):
         s._execute(
-            f"UPDATE ai_providers SET sort_order = ?, updated_at = ? WHERE provider_id = ? AND {where}",
-            [index, now, provider_id] + params,
+            sa.update(tables.ai_providers)
+            .where(_p.provider_id == provider_id, *scope)
+            .values(sort_order=index, updated_at=now)
         )
 
 
 def all_provider_ids() -> set[str]:
     """Every provider_id in the table (ids are global, whoever owns the row)."""
-    return {r["provider_id"] for r in get_store()._fetch_all("SELECT provider_id FROM ai_providers", [])}
+    return {r["provider_id"] for r in get_store()._fetch_all(sa.select(_p.provider_id))}
 
 
 def encrypt_plaintext_api_keys() -> int:
@@ -369,7 +363,7 @@ def encrypt_plaintext_api_keys() -> int:
     """
     store = get_store()
     rows = store._fetch_all(
-        "SELECT provider_id, api_key FROM ai_providers WHERE api_key IS NOT NULL", [],
+        sa.select(_p.provider_id, _p.api_key).where(_p.api_key.is_not(None))
     )
     migrated = 0
     for row in rows:
@@ -377,8 +371,9 @@ def encrypt_plaintext_api_keys() -> int:
         if not stored or _crypto.is_encrypted(stored):
             continue
         store._execute(
-            "UPDATE ai_providers SET api_key = ? WHERE provider_id = ?",
-            [_crypto.encrypt_api_key(stored), row["provider_id"]],
+            sa.update(tables.ai_providers)
+            .where(_p.provider_id == row["provider_id"])
+            .values(api_key=_crypto.encrypt_api_key(stored))
         )
         migrated += 1
     return migrated
@@ -392,10 +387,9 @@ def get_system_default_provider_id() -> Optional[str]:
 def get_project_ai_state(project_id: str) -> Optional[dict]:
     """The project's tri-state columns, or None when no project_settings row exists
     (row absence = inherit)."""
+    _ps = tables.project_settings.c
     return get_store()._fetch_one(
-        "SELECT ai_mode, ai_default_provider_id, updated_at FROM project_settings "
-        "WHERE project_id = ?",
-        [project_id],
+        sa.select(_ps.ai_mode, _ps.ai_default_provider_id, _ps.updated_at).where(_ps.project_id == project_id)
     )
 
 
