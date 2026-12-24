@@ -22,7 +22,7 @@ const IMPORT_BEYOND_LIST_BUG = importBugLines({
   'DesignerHeader.vue': [
     '@/features/notifications/useNotificationBadge', '@/features/notifications/flowAiActivity', '@/features/notifications/useProjectFlowActivity',
     '@/features/notifications/DesignerNotifications.vue', '@/features/notifications/NotificationAiDetailHost.vue',
-    '@/features/project/explorer/projectExplorerTree', '@shared/productName', '@/components/ui/LineIcon.vue',
+    '@shared/productName', '@/components/ui/LineIcon.vue',
   ],
   'DesignerToolbar.vue': [
     '@/features/flowAttachments/words', '@/features/flowAttachments/state', '../flowTerminal/words', '../flowTerminal/state',
@@ -34,7 +34,7 @@ const SHELL_BUG = importBugLines({ 'DesignerToolbar.vue': ['../shell/rightDockTo
 const FEATURE_BUG = importBugLines({
   'DesignerHeader.vue': [
     '@/features/notifications/useNotificationBadge', '@/features/notifications/flowAiActivity', '@/features/notifications/useProjectFlowActivity',
-    '@/features/notifications/DesignerNotifications.vue', '@/features/notifications/NotificationAiDetailHost.vue', '@/features/project/explorer/projectExplorerTree',
+    '@/features/notifications/DesignerNotifications.vue', '@/features/notifications/NotificationAiDetailHost.vue',
   ],
   'DesignerToolbar.vue': ['@/features/flowAttachments/words', '@/features/flowAttachments/state'],
 }, FORBIDDEN)

@@ -17,7 +17,7 @@ describe('normalizeActiveRuns', () => {
 
   it('reads the project and Flow names of live and paused runs, null when the server gave none', () => {
     const names = { project_id: 'p', project_name: 'Alpha', flow_title: 'First Flow' }
-    const rows = normalizeActiveRuns({ runs: [{ ...liveRun, ...names }], paused: [{ ...activeRunsBody.paused[0], project_id: 'p', project_name: null }] })
+    const rows = normalizeActiveRuns({ runs: [{ ...liveRun, ...names }], paused: [{ ...activeRunsBody.paused[0], project_id: 'p', project_name: null, flow_title: null }] })
     expect(rows[0]).toMatchObject({ projectId: 'p', projectName: 'Alpha', flowTitle: 'First Flow' })
     expect(rows[1]).toMatchObject({ projectId: 'p', projectName: null, flowTitle: null })
   })

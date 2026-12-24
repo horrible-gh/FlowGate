@@ -3,7 +3,8 @@ import i18n from '@shared/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import DesignerHeader from '@/features/designer/top/DesignerHeader.vue'
 import { mountApp } from '@testkit/mount/mountApp'
-import { byTest } from '@testkit/seed/features/designer/shell/designerShellScreen'
+import { apiFake } from '@testkit/network/apiFake'
+import { byTest, mountDesignerShell } from '@testkit/seed/features/designer/shell/designerShellScreen'
 import { openTopBand, prepareTopBand } from '@testkit/seed/features/designer/top/topBandScreen'
 
 describe('DesignerHeader', () => {
@@ -11,7 +12,7 @@ describe('DesignerHeader', () => {
     prepareTopBand()
     const wrapper = await openTopBand()
     const header = byTest(wrapper, 'designer-header')
-    expect(header.get('[data-test="designer-header-brand"]').text()).toContain('Alpha · Designer')
+    expect(header.get('[data-test="designer-header-product"]').text()).toBe('FlowGate · Designer')
     expect(header.get('[data-test="designer-header-notifications"]').attributes('aria-label')).toBe('알림')
     expect(header.find('[data-test="designer-header-ai"]').exists()).toBe(false)
     expect(header.get('[data-test="designer-search-input"]').attributes('placeholder')).toBe('프로젝트 전체에서 검색...')
@@ -19,6 +20,12 @@ describe('DesignerHeader', () => {
     // The settings button is gone: the person's account menu replaces it.
     expect(header.find('[data-test="designer-header-settings"]').exists()).toBe(false)
     expect(header.get('[data-test="designer-header-user"]').text()).toContain('test')
+  })
+
+  it('shows the same name with no project open', async () => {
+    prepareTopBand()
+    const wrapper = await mountDesignerShell(null)
+    expect(byTest(wrapper, 'designer-header-product').text()).toBe('FlowGate · Designer')
   })
 
   it('switches the shared locale and remembers it the way the other language switches do', async () => {
@@ -34,6 +41,7 @@ describe('DesignerHeader', () => {
   it('emits the bell and account commands and hands out the scoped query on Enter', async () => {
     setCurrentUser({ username: 'test', email: null, isAdmin: false })
     onTestFinished(() => { setCurrentUser(null) })
+    apiFake.on('GET /api/v1/*', apiFake.ok({ items: [] })) // The bell's own reads.
     const { wrapper: header } = await mountApp(DesignerHeader)
     await header.get('[data-test="designer-header-notifications"]').trigger('click')
     await header.get('[data-test="designer-header-user"]').trigger('click')

@@ -151,22 +151,20 @@ export default {
       user: 'ユーザー {name}',
     },
     notifications: {
-      project_unknown: '現在のプロジェクトのフロー一覧を確認できません。プロジェクトエクスプローラーを読み込んでから再度確認してください。',
       tabs: {
         runs: '実行',
         ai: 'AI',
         questions: '質疑応答',
       },
-      project_only: 'プロジェクト {name} のタスクです。実行数は実行中のAIタスクのみです。',
       empty_runs: '実行・待機・結果回収中のタスクはありません。',
-      // a card result's merge waiting in a Flow (its 'merge · conflict' tab opens from [Open]).
+      // a card result's merge waiting in a Flow (`open` names the row's icon button).
       merge: {
         needs_choice: '「{title}」カードのマージ競合 — 選択が必要',
         failed: '「{title}」カードのマージ失敗 — 選択が必要',
         waiting: '「{title}」カードのマージ待ち',
         waiting_for: '「{title}」カードのマージ待ち (「{blocked}」の後)',
         catching_up: '「{title}」カードのマージ進行中',
-        open: '開く',
+        open: 'マージを開く',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: '回答中', starting: '回答AIの開始待ち', retry_wait: '再試行待ち' },
