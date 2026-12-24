@@ -373,12 +373,6 @@ defineExpose({ goTo })
   .graph-modes { flex: 0 1 auto; min-width: 0; }
   .graph-modes button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
-/* The view switch takes a second line of its own. */
-@container (max-width: 560px) {
-  .graph-bar { flex-wrap: wrap; padding: 8px 10px; }
-  .graph-modes { order: 5; flex: 1 0 100%; }
-  .graph-modes button { flex: 1; }
-}
 /* 32px buttons with a 44px high area, like the other Git buttons. */
 html[data-device]:not([data-device='desktop']) .graph-icon { position: relative; width: 32px; height: 32px; }
 html[data-device]:not([data-device='desktop']) .graph-icon::after { content: ''; position: absolute; inset: -6px; }

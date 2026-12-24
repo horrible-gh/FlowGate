@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildGraph, commitTitle, pickedSha, rowPick, shortTime, type GraphRow, type StationGraph } from '@/features/git/stationGraph'
+import { baseLine, buildGraph, commitTitle, pickedSha, rowPick, shortTime, type GraphRow, type StationGraph } from '@/features/git/stationGraph'
 import { joinHistory, toStationHistory, type StationHistory } from '@/features/git/stationWire'
 
 // The folded rows, the order, the lines and the page edge of the Git station graph.
@@ -227,6 +227,13 @@ describe('Git station history answer', () => {
     ]
     const read = history({ commits: merges })
     expect(read.commits.map((row) => commitTitle(read, row, (name) => `merged ${name}`))).toEqual(['merged fix/ci-425', 'F9 Flow 9', 'do m1'])
+  })
+
+  it('names the commits of the base alone, as far as they are read', () => {
+    const line = (commits: Raw[]) => baseLine(history({ commits })).map((row) => row.sha)
+    expect(line(COMMITS)).toEqual(['b4', 'b3', 'b2', 'b1'])
+    expect(line(COMMITS.slice(0, 10))).toEqual(['b4', 'b3'])
+    expect(line(COMMITS.slice(0, 4))).toEqual([])
   })
 
   it('writes a time as month, day, hour and minute', () => {

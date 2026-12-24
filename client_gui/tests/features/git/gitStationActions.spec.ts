@@ -148,11 +148,19 @@ describe('Git station branch list', () => {
     expect(await picked({ kind: 'flow', groupId: 'g9', sha: 'm1' })).toEqual([])
   })
 
-  it('opens the menu of a branch from its label on the graph', async () => {
+  it('opens the menu of the list also by a right click on a row or a label of the graph', async () => {
     const w = await open()
-    await press(w, '.graph-label[title="feat/topic"]')
+    const rows = () => w.findAll('[data-popup=menu] [role=menuitem]').map((row) => row.text())
+    await menu(w, 'feat/topic')
+    const listed = rows()
     expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'delete'])
-    expect(w.find('[data-test=station-detail]').text()).toContain('feat/topic')
+    for (const place of ['[data-sha=t2]', '[data-sha=t2] .graph-label']) {
+      await press(w, '[data-branch=main] .branch-pick')
+      expect(popup(w).exists()).toBe(false)
+      await w.find(place).trigger('contextmenu', { clientX: 40, clientY: 60 })
+      expect(rows()).toEqual(listed)
+      expect(w.find('[data-test=station-detail] h3').text()).toBe('feat/topic')
+    }
     await press(w, '[data-popup=menu] [data-op=delete]')
     expect(popup(w).attributes('data-popup')).toBe('delete')
   })
@@ -295,7 +303,9 @@ describe('Git station actions', () => {
   it('deletes after asking once more, and says the remote one stays', async () => {
     apiFake.on('DELETE /api/v1/projects/p/git/branches/feat/topic', apiFake.ok({ ok: true }))
     const w = await open()
-    await act(w, 'feat/topic', 'delete')
+    await press(w, '[data-branch="feat/topic"] .branch-pick')
+    await press(w, '[data-test=detail-more]')
+    await press(w, '[data-popup=menu] [data-op=delete]')
     expect(sent('DELETE', '/branches/feat/topic')).toHaveLength(0)
     expect(w.find('[data-test=popup-head]').text()).toBe('브랜치 지우기')
     expect(w.find('footer [data-test=popup-stop]').text()).toBe('원격에는 남습니다')
@@ -332,13 +342,13 @@ describe('Git station actions', () => {
   it('copies the number of a commit from its menu', async () => {
     const clipboard = clipboardFake()
     const w = await open()
-    await w.find('[data-sha=t1]').trigger('contextmenu', { clientX: 40, clientY: 60 })
+    await w.find('[data-sha=m1]').trigger('contextmenu', { clientX: 40, clientY: 60 })
     expect(ops(w, '[data-popup=menu]')).toEqual(['copy'])
     await press(w, '[data-popup=menu] [data-op=copy]')
     await settle(3)
-    expect(clipboard.writes).toEqual(['t1'])
+    expect(clipboard.writes).toEqual(['m1'])
     expect(popup(w).exists()).toBe(false)
-    expect(toast()).toBe('t1 복사')
+    expect(toast()).toBe('m1 복사')
   })
 
   it('pushes the base after showing which commits go, and not while origin is ahead', async () => {
@@ -399,6 +409,31 @@ describe('Git station actions', () => {
     expect(sent('POST', '/branches/import')).toEqual([{ name: 'old' }])
     expect(popup(w).attributes('data-popup')).toBe('refused')
     expect(popup(w).text()).toContain('대기 중')
+  })
+
+  it('keeps what was picked while a branch was being imported or made', async () => {
+    const [imported, made] = [apiFake.hold(), apiFake.hold()]
+    apiFake.on('POST /api/v1/projects/:id/git/branches/import', imported.reply)
+    apiFake.on('POST /api/v1/projects/:id/git/branches', made.reply)
+    const w = await open()
+    const picked = () => w.find('[data-test=station-detail] h3').text()
+    const local = [...BRANCHES.filter((row) => row.name !== 'old'), branch('old', 'local')]
+    await act(w, 'old', 'import')
+    await press(w, '[data-branch="feat/topic"] .branch-pick')
+    apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: local, open_branch_merges: [] }))
+    imported.release(apiFake.ok({}))
+    await settle(5)
+    expect(w.find('[data-group=local] [data-branch=old]').exists()).toBe(true)
+    expect(picked()).toBe('feat/topic')
+    await press(w, '[data-test=station-new]')
+    await w.find('[data-test=branch-name]').setValue('next')
+    await submit(w)
+    await press(w, '[data-branch=held] .branch-pick')
+    apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: [...local, branch('next', 'local')], open_branch_merges: [] }))
+    made.release(apiFake.ok({}))
+    await settle(5)
+    expect(w.find('[data-branch=next]').exists()).toBe(true)
+    expect(picked()).toBe('held')
   })
 
   it('has no fetch and no push without a remote', async () => {

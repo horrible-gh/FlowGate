@@ -27,6 +27,7 @@ export const GIT_ICON_PATHS = {
   git: 'M6 3v12 M18 9a3 3 0 1 0 0-6a3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6a3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
   diff: 'M12 3v18 M5 8h4 M7 6v4 M15 16h4',
   next: 'M9 6l6 6l-6 6',
+  back: 'M15 5l-7 7 7 7',
   down: 'M6 9l6 6l6-6',
   ok: 'M5 12l5 5L20 7',
   x: 'M6 6l12 12M18 6L6 18',

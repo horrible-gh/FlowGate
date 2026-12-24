@@ -230,4 +230,10 @@ function openMenu(event: MouseEvent): void {
 .detail-commits button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 html[data-device]:not([data-device='desktop']) .detail-actions button { position: relative; }
 html[data-device]:not([data-device='desktop']) .detail-actions button::after { content: ''; position: absolute; inset: -5px 0; }
+/* A phone's: the page around it has the room and scrolls. */
+.detail.is-phone { padding: 0; overflow: visible; font-size: 14.5px; }
+.detail.is-phone h3 { font-size: 18px; }
+.detail.is-phone .detail-actions button { height: 40px; padding: 0 13px 0 10px; font-size: 14.5px; }
+.detail.is-phone .detail-actions button.detail-more { width: 40px; padding: 0; }
+.detail.is-phone .detail-commits button { min-height: 44px; padding: 10px 12px; font-size: 14px; }
 </style>

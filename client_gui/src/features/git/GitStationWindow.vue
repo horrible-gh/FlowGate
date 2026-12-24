@@ -5,7 +5,39 @@
       <IconButton v-if="!minimized" class="station-fill" :label="word(filled ? 'unfill' : 'fill')" :title="word(filled ? 'unfill' : 'fill')" size="sm" data-modeless-action="fill" data-test="station-fill" @mousedown.stop @click="filled = !filled"><GitIcon :name="filled ? 'shrink' : 'grow'" /></IconButton>
     </template>
     <section ref="station" class="station" tabindex="-1" data-test="git-station" @click.capture="onClick" @keydown.esc="onEscape">
-      <div ref="columns" class="station-columns" :style="{ '--station-left': `${shown.left}px`, '--station-right': `${shown.right}px` }" :data-side="side" data-test="station-columns">
+      <GitStationPhone
+        v-if="phone"
+        ref="pages"
+        :key="projectId ?? ''"
+        :pick="pick"
+        :history="history"
+        :branches="branches"
+        :merges="merges"
+        :stopped="stopped"
+        :sync="sync"
+        :remote="remote"
+        :loading="loading"
+        :list-error="listError"
+        :history-error="historyError"
+        :refreshing="refreshing"
+        :loading-more="reads === 'more'"
+        :can-create="rights.edit && !!sourceFrom(null)"
+        :can-abort="rights.merge"
+        :busy="busy"
+        :actions-of="actionsOf"
+        @choose="chooseRow"
+        @create="(button: HTMLElement) => show({ kind: 'create', from: sourceFrom(null) }, button)"
+        @sync="actOnBase"
+        @abort="(merge: StationMerge, button: HTMLElement) => show({ kind: 'abort', merge }, button)"
+        @refresh="refresh"
+        @more="readMore"
+        @retry="read(failedCursor)"
+        @pick="reveal"
+        @pick-act="act"
+        @pick-menu="openMenu"
+        @back="goBack"
+      />
+      <div v-else ref="columns" class="station-columns" :style="{ '--station-left': `${shown.left}px`, '--station-right': `${shown.right}px` }" :data-side="side" data-test="station-columns">
         <GitStationBranches
           class="station-left"
           :branches="branches"
@@ -30,7 +62,7 @@
           :pick="pick"
           :merges="merges"
           :ends="popup?.view.kind === 'merge' ? ends : null"
-          :refreshing="loading || busy || reads === 'first'"
+          :refreshing="refreshing"
           :loading-more="reads === 'more'"
           :error="historyError"
           :actions-of="actionsOf"
@@ -70,6 +102,7 @@
         :key="popup.id"
         :view="popup.view"
         :place="popup.place"
+        :sheet="phone"
         :actions="popup.view.kind === 'menu' ? actionsOf(popup.view.pick) : []"
         :branches="branches"
         :merges="merges"
@@ -100,6 +133,7 @@ import GitStationActions from './GitStationActions.vue'
 import GitStationBranches from './GitStationBranches.vue'
 import GitStationDetail from './GitStationDetail.vue'
 import GitStationGraph from './GitStationGraph.vue'
+import GitStationPhone from './GitStationPhone.vue'
 import { abortStationMerge, createStationBranch, deleteStationBranch, fetchGitConfig, fetchStationBase, fetchStationBranches, fetchStationHistory, gitErrorOf, importStationBranch, mergeStationBranches, pushBranch } from './api'
 import { baseOf, blockedKey, commitsSince, followPointer, hasRemote, isStopped, OP_ICONS, pickActions, syncActions, zoomOf, type BranchOp, type BranchRow, type MenuPlace, type MergeEnds, type PickAction, type PopupPlace, type RemoteSetting, type StationOp, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
 import { pickedSha, type StationPick } from './stationGraph'
@@ -126,6 +160,19 @@ function fitOnOpen(): void {
 }
 function restore(): void { minimized.value = false; shell.value?.bringToFront() }
 defineExpose({ restore })
+
+// ── The layout: a station as narrow as a phone shows one page at a time and has no graph ──
+const PHONE_MOST = 560
+const station = ref<HTMLElement | null>(null)
+/** The width of the station; while it is hidden, the last one it had. */
+const width = ref(window.innerWidth)
+const phone = computed(() => width.value <= PHONE_MOST)
+const pages = ref<InstanceType<typeof GitStationPhone> | null>(null)
+watch(phone, () => {
+  popup.value = null; side.value = undefined
+  const { value: chosen } = pick
+  if (!phone.value && chosen) void nextTick(() => reveal(chosen))
+})
 /** The column shown over the graph while the window is too narrow for three. */
 const side = ref<'left' | 'right' | undefined>()
 function toggleSide(to: 'left' | 'right'): void { side.value = side.value === to ? undefined : to }
@@ -186,11 +233,14 @@ function resizeByKey(of: keyof Widths, event: KeyboardEvent): void {
   event.preventDefault()
   keepWidths()
 }
-const measure = (): void => { room.value = columns.value?.clientWidth ?? 0 }
+function measure(): void {
+  room.value = columns.value?.clientWidth ?? 0
+  width.value = station.value?.clientWidth || width.value
+}
 const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-watch(columns, (element) => {
+watch([station, columns], (elements) => {
   resized?.disconnect()
-  if (element) resized?.observe(element)
+  for (const element of elements) if (element) resized?.observe(element)
   measure()
 }, { flush: 'post' })
 
@@ -245,7 +295,10 @@ async function load(): Promise<boolean> {
     branches.value = catalog.branches
     merges.value = catalog.merges
     const { value: chosen } = pick
-    if (!chosen || (chosen.kind === 'branch' && !branchAt(chosen.name, chosen.remote))) {
+    // A remote branch that has been imported goes on as the local one.
+    if (chosen?.kind === 'branch' && chosen.remote && !branchAt(chosen.name, true) && branchAt(chosen.name, false)) pick.value = { ...chosen, remote: false }
+    else if (!chosen || (chosen.kind === 'branch' && !branchAt(chosen.name, chosen.remote))) {
+      pages.value?.leave()
       const base = baseOf(catalog.branches)
       pick.value = base && { kind: 'branch', name: base.name, remote: false }
     }
@@ -287,14 +340,12 @@ const base = computed(() => {
 })
 const stopped = computed(() => merges.value.filter(isStopped))
 const actionsOf = computed(() => (picked: StationPick): PickAction[] => pickActions(picked, { branches: branches.value, merges: merges.value, history: history.value, remote: remote.value, rights: rights.value }))
-/** Where a new branch starts at first: the picked branch, or the base. */
-const createFrom = computed(() => {
-  const chosen = pick.value?.kind === 'branch' ? branchAt(pick.value.name, pick.value.remote) : null
-  return (chosen?.canBeSource ? chosen : branches.value.find(row => row.kind === 'base' && row.canBeSource) ?? branches.value.find(row => row.canBeSource))?.name ?? ''
-})
+/** Where a new branch starts at first: the given branch, or the base. */
+const sourceFrom = (chosen: StationBranch | null): string =>
+  (chosen?.canBeSource ? chosen : branches.value.find(row => row.kind === 'base' && row.canBeSource) ?? branches.value.find(row => row.canBeSource))?.name ?? ''
+const createFrom = computed(() => sourceFrom(pick.value?.kind === 'branch' ? branchAt(pick.value.name, pick.value.remote) : null))
 
 // ── The small window beside the pressed button ──
-const station = ref<HTMLElement | null>(null)
 const popup = shallowRef<{ id: number; view: StationPopup; place: PopupPlace } | null>(null)
 const refusal = ref('')
 const ends = shallowRef<MergeEnds | null>(null)
@@ -441,6 +492,7 @@ async function run(request: StationRequest, place: PopupPlace, asked?: number): 
   const at = visit
   const here = (): boolean => !disposed && props.open && visit === at
   const before = history.value?.base ?? null
+  let picked = pick.value
   let finished = false
   running.value.add(project); refusal.value = ''
   try {
@@ -449,8 +501,13 @@ async function run(request: StationRequest, place: PopupPlace, asked?: number): 
     if (here()) {
       if (result.view) showAt(result.view, place)
       else if (asked && popup.value?.id === asked) closePopup()
-      // Its row is there once the lists are read again.
-      if (request.op === 'create' || request.op === 'import') pick.value = { kind: 'branch', name: request.name, remote: false }
+      if (request.op === 'create' || request.op === 'import') {
+        // Its row is there once the lists are read again. A pick made meanwhile stays.
+        if (pick.value === picked) {
+          choose({ kind: 'branch', name: request.name, remote: false })
+          picked = pick.value
+        }
+      } else if (request.op === 'delete' && pick.value?.kind === 'branch' && pick.value.name === request.name) pages.value?.leave()
       if (finished) sayDone(request, before?.ahead ?? null)
     }
   } catch (error) {
@@ -461,7 +518,6 @@ async function run(request: StationRequest, place: PopupPlace, asked?: number): 
   } finally {
     running.value.delete(project)
     if (!disposed && props.projectId === project) {
-      const picked = pick.value
       void load().then((read) => { if (read && finished && here()) showResult(request, before, pick.value === picked) })
       emit('changed')
     }
@@ -474,6 +530,7 @@ const history = shallowRef<StationHistory | null>(null)
 const reads = ref<'' | 'first' | 'more'>('')
 const historyError = ref('')
 const failedCursor = ref<string | null>(null)
+const refreshing = computed(() => loading.value || busy.value || reads.value === 'first')
 let reading: Promise<boolean> | null = null
 /** Times in a row the list started over because a branch moved; past the limit it is an error. */
 let restarts = 0
@@ -531,9 +588,16 @@ async function seek(find: () => string | null): Promise<string | null> {
 const pick = shallowRef<StationPick | null>(null)
 const graph = ref<InstanceType<typeof GitStationGraph> | null>(null)
 const chooseRow = ({ name, branch, flow }: BranchRow): Promise<void> => reveal(flow ? { kind: 'flow', groupId: flow.groupId } : { kind: 'branch', name, remote: branch?.kind === 'remote_only' })
+/** Pick it. On a phone this opens its page. */
+function choose(chosen: StationPick): void {
+  pages.value?.enter(chosen)
+  pick.value = chosen
+}
+/** A phone went one page back. The pick is a new object, so an action that ends later opens no page over this one. */
+function goBack(to: StationPick | null = pick.value): void { pick.value = to && { ...to } }
 /** Pick it and bring its row into view, reading on until it is there. */
 async function reveal(chosen: StationPick): Promise<void> {
-  pick.value = chosen
+  choose(chosen)
   const sha = await seek(() => (history.value ? pickedSha(history.value, chosen) : null))
   if (sha && pick.value === chosen) await graph.value?.goTo(sha)
 }
@@ -594,9 +658,10 @@ onBeforeUnmount(() => { disposed = true; generation++; setFresh(null); stopResiz
   .station-left { left:0 }.station-right { right:0 }
   .station-columns[data-side=left] .station-left,.station-columns[data-side=right] .station-right { display:flex }
 }
-/* The graph's bar has two lines here. */
-@container (max-width: 560px) {
-  .station-columns .station-left,.station-columns .station-right { top:86px }
+/* A phone's screen has no edge to spare. */
+@media (max-width: 600px) {
+  :global(.ui-modeless-panel:has(.station) .ui-modeless-body) { padding:0 }
+  .station-columns { border:0; border-radius:0 }
 }
 /* A phone's window already takes the whole screen. */
 html[data-device^='phone'] .station-fill { display:none }

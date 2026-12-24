@@ -20,7 +20,7 @@ export default {
       failed: 'Could not complete. Please retry.', denied: 'Permission denied.',
       graph: 'Graph', mode_flow: 'Fold by Flow', mode_all: 'All commits', expand: 'Expand', collapse: 'Collapse', unpushed: 'Not pushed',
       more_labels: '{n} more', only_labels: 'Branches: {n}', row_commits: 'Commits: {n}', merged_branch: 'Merge {name}', not_fetched: 'Not fetched yet',
-      picked: 'Selection', commit: 'Commit', author: 'Author', time: 'Time', status: 'Status', branch: 'Branch',
+      picked: 'Selection', commit: 'Commit', status: 'Status', back: 'Back',
       copy: 'Copy hash', copied: 'Copied', copy_failed: 'Copy failed', open_flow: 'Open in Designer',
       state: { conflict: 'Conflict', failed: 'Creation failed', merging: 'Merging', waiting: 'Waiting to merge', working: 'In progress', merged: 'Merged' },
       create: 'New branch', make: 'Create', more: 'More', close: 'Close', source: 'Start point', choose: 'Choose',
@@ -43,7 +43,6 @@ export default {
         remote_only: 'Only on the remote',
         unknown: 'Cannot be deleted',
         behind: 'Commits to fetch',
-        no_commits: 'No commits',
       },
       error: {
         branch_name_exists: 'A branch with this name exists.',

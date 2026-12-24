@@ -143,4 +143,19 @@ html[data-device]:not([data-device='desktop']) .branch-row button { min-height:3
 html[data-device]:not([data-device='desktop']) .branch-group-head { min-height: 34px; }
 html[data-device]:not([data-device='desktop']) .branches-new { position: relative; height: 32px; }
 html[data-device]:not([data-device='desktop']) .branches-new::after { content: ''; position: absolute; inset: -6px 0; }
+/* A phone's: the search and the button are one line without a title, and the page scrolls instead of the list. Its sizes go over the touch sizes above. */
+.branches.is-phone { flex-flow: row wrap; gap: 10px 8px; padding: 10px 10px 0; }
+.branches.is-phone .branches-head { display: contents; }
+.branches.is-phone .branches-head b { display: none; }
+.branches.is-phone p, .branches.is-phone .branches-list { flex: 1 0 100%; min-width: 0; }
+.branches.is-phone .branches-list { margin: 0 -2px; overflow: visible; }
+html[data-device] .branches.is-phone input { box-sizing: border-box; flex: 1 1 0; order: -1; height: 40px; min-height: 0; padding: 0 11px; font-size: 16px; }
+html[data-device] .branches.is-phone .branches-new { height: 40px; padding: 0 13px 0 10px; border-radius: var(--fg2-control-radius); font-weight: 650; }
+.branches.is-phone .branch-group-head { height: 40px; font-size: 13.5px; }
+.branches.is-phone .branch-row { margin-left: 8px; }
+.branches.is-phone .branch-row button { height: 44px; }
+.branches.is-phone .branch-pick { padding-right: 8px; }
+.branches.is-phone .branch-name { font-size: 14.5px; }
+.branches.is-phone .branch-flow { min-width: 32px; font-size: 13px; }
+.branches.is-phone .branch-pick small { font-size: 13px; }
 </style>

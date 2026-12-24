@@ -122,6 +122,13 @@ export function reached(byId: ReadonlyMap<string, StationCommit>, tip: string | 
   return seen
 }
 
+/** The read commits of the base's own line, the newest first. */
+export function baseLine({ base, commits }: StationHistory): StationCommit[] {
+  const byId = new Map(commits.map((commit) => [commit.sha, commit]))
+  const line = new Set<StationCommit>()
+  for (let commit = byId.get(base.tip ?? ''); commit && !line.has(commit); commit = byId.get(commit.parents[0] ?? '')) line.add(commit)
+  return [...line]
+}
 
 /** What pressing a row picks. */
 export function rowPick({ commit: { sha }, flow, branch, open }: GraphRow): StationPick {
