@@ -25,6 +25,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Mapping, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, in_transaction, is_transient_failure
 from flowgate.infra.db.dialect import MYSQL
 
@@ -32,6 +35,11 @@ ACCOUNT_TABLE = "user_ai_role_defaults"
 SLOT_TABLE = "graph_node_role_slots"
 INIT_TABLE = "graph_node_role_init"
 SETUP_REQUEST_TABLE = "ai_role_setup_requests"     # migration 166
+
+_d = tables.user_ai_role_defaults.c
+_s = tables.graph_node_role_slots.c
+_n = tables.graph_node_role_init.c
+_q = tables.ai_role_setup_requests.c
 
 ROLES = ("instruction", "execution", "review")
 ASSIGNED, NOT_USED = "assigned", "not_used"
@@ -42,18 +50,7 @@ NAME_SNAPSHOT_MAX = 100          # The AI name limit (ai_settings_service.NAME_M
 ACCOUNT_SAVE_ATTEMPTS = 3        # First attempt included
 
 _ACCOUNT_VALUE_COLUMNS = tuple(f"{role}_{part}" for role in ROLES for part in ("kind", "provider_id", "provider_name"))
-_ACCOUNT_UPDATE = (
-    "UPDATE user_ai_role_defaults SET instruction_kind = ?, instruction_provider_id = ?, "
-    "instruction_provider_name = ?, execution_kind = ?, execution_provider_id = ?, execution_provider_name = ?, "
-    "review_kind = ?, review_provider_id = ?, review_provider_name = ?, updated_at = ? WHERE user_id = ?"
-)
-_ACCOUNT_INSERT = (
-    "INSERT INTO user_ai_role_defaults (user_id, instruction_kind, instruction_provider_id, "
-    "instruction_provider_name, execution_kind, execution_provider_id, execution_provider_name, review_kind, "
-    "review_provider_id, review_provider_name, setup_completed_at, updated_at) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-)
-_SLOT_COLUMNS = "role, kind, provider_id, provider_name, source, set_by, set_at"
+_SLOT_COLUMNS = (_s.role, _s.kind, _s.provider_id, _s.provider_name, _s.source, _s.set_by, _s.set_at)
 
 
 class AccountRolesWriteError(RuntimeError):
@@ -126,7 +123,7 @@ def _account_from_row(row: Optional[dict]) -> Optional[AccountRoles]:
 def account_roles(user_id: str) -> Optional[AccountRoles]:
     """None = no row = the account has not completed setup (every role UNSET)."""
     return _account_from_row(get_store()._fetch_one(
-        "SELECT * FROM user_ai_role_defaults WHERE user_id = ?", [user_id]))
+        sa.select(tables.user_ai_role_defaults).where(_d.user_id == user_id)))
 
 
 def _account_params(values: Mapping[str, RoleValue]) -> list:
@@ -148,12 +145,45 @@ def _locked_account_row(store, user_id: str) -> Optional[dict]:
     return store._fetch_one(sql, [user_id])
 
 
+def _update_account(store, user_id: str, account: Mapping, at: str) -> bool:
+    return store._execute_affected(
+        sa.update(tables.user_ai_role_defaults).where(_d.user_id == user_id)
+        .values(instruction_kind=account["instruction_kind"],
+                instruction_provider_id=account["instruction_provider_id"],
+                instruction_provider_name=account["instruction_provider_name"],
+                execution_kind=account["execution_kind"],
+                execution_provider_id=account["execution_provider_id"],
+                execution_provider_name=account["execution_provider_name"],
+                review_kind=account["review_kind"],
+                review_provider_id=account["review_provider_id"],
+                review_provider_name=account["review_provider_name"],
+                updated_at=at)) == 1
+
+
+def _insert_account(store, user_id: str, account: Mapping, at: str) -> bool:
+    return store.insert_isolated(
+        sa.insert(tables.user_ai_role_defaults)
+        .values(user_id=user_id,
+                instruction_kind=account["instruction_kind"],
+                instruction_provider_id=account["instruction_provider_id"],
+                instruction_provider_name=account["instruction_provider_name"],
+                execution_kind=account["execution_kind"],
+                execution_provider_id=account["execution_provider_id"],
+                execution_provider_name=account["execution_provider_name"],
+                review_kind=account["review_kind"],
+                review_provider_id=account["review_provider_id"],
+                review_provider_name=account["review_provider_name"],
+                setup_completed_at=at, updated_at=at),
+        None, "fg_uard_ins")
+
+
 def _save_account_once(store, user_id: str, params: list, at: str) -> None:
-    if store._execute_affected(_ACCOUNT_UPDATE, [*params, at, user_id]) == 1:          # ① a row was there
+    account = dict(zip(_ACCOUNT_VALUE_COLUMNS, params))
+    if _update_account(store, user_id, account, at):          # ① a row was there
         return
-    if store.insert_isolated(_ACCOUNT_INSERT, [user_id, *params, at, at], "fg_uard_ins"):  # ② first save
+    if _insert_account(store, user_id, account, at):          # ② first save
         return
-    if store._execute_affected(_ACCOUNT_UPDATE, [*params, at, user_id]) == 1:          # ③ lost the first save
+    if _update_account(store, user_id, account, at):          # ③ lost the first save
         return
     # MySQL counts changed rows only: a row that already holds exactly these values reports 0. Anything else
     # (no row after a unique violation, other values) is a failed save.
@@ -203,8 +233,7 @@ def _slot_from_row(row: dict) -> RoleSlot:
 def slots(flow_id: str, node_key: str) -> dict[str, RoleSlot]:
     """``role -> RoleSlot`` of one card (a missing role = no marker)."""
     found = get_store()._fetch_all(
-        "SELECT role, kind, provider_id, provider_name, source, set_by, set_at FROM graph_node_role_slots "
-        "WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+        sa.select(*_SLOT_COLUMNS).where(_s.group_id == flow_id, _s.node_key == node_key))
     return {row["role"]: _slot_from_row(row) for row in found or []}
 
 
@@ -214,13 +243,12 @@ def write_slot(flow_id: str, node_key: str, slot: RoleSlot) -> bool:
     store = get_store()
     before = slots(flow_id, node_key).get(slot.role)
     value = slot.value
-    store._execute("DELETE FROM graph_node_role_slots WHERE group_id = ? AND node_key = ? AND role = ?",
-                   [flow_id, node_key, slot.role])
-    store._execute(
-        "INSERT INTO graph_node_role_slots (group_id, node_key, role, kind, provider_id, provider_name, source, "
-        "set_by, set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [flow_id, node_key, slot.role, value.kind, value.provider_id, name_snapshot(value.provider_name),
-         slot.source, slot.set_by, slot.set_at])
+    store._execute(sa.delete(tables.graph_node_role_slots)
+                   .where(_s.group_id == flow_id, _s.node_key == node_key, _s.role == slot.role))
+    store._execute(sa.insert(tables.graph_node_role_slots).values(
+        group_id=flow_id, node_key=node_key, role=slot.role, kind=value.kind, provider_id=value.provider_id,
+        provider_name=name_snapshot(value.provider_name), source=slot.source, set_by=slot.set_by,
+        set_at=slot.set_at))
     stored = RoleValue(value.kind, value.provider_id, name_snapshot(value.provider_name))
     return before is None or (before.value, before.source, before.set_by) != (stored, slot.source, slot.set_by)
 
@@ -230,8 +258,8 @@ def write_slot(flow_id: str, node_key: str, slot: RoleSlot) -> bool:
 def card_init(flow_id: str, node_key: str) -> Optional[CardInit]:
     """None = no row = LEGACY."""
     row = get_store()._fetch_one(
-        "SELECT state, creator_id, created_at, initialized_at FROM graph_node_role_init "
-        "WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+        sa.select(_n.state, _n.creator_id, _n.created_at, _n.initialized_at)
+        .where(_n.group_id == flow_id, _n.node_key == node_key))
     if not row:
         return None
     return CardInit(row["state"], row["creator_id"], row["created_at"], row["initialized_at"])
@@ -243,17 +271,18 @@ def create_card_init(flow_id: str, node_key: str, state: str, creator_id: Option
     primary key refuses a second row."""
     at = now or _now()
     initialized_at = at if state == INITIALIZED else None
-    get_store()._execute(
-        "INSERT INTO graph_node_role_init (group_id, node_key, state, creator_id, created_at, initialized_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)", [flow_id, node_key, state, creator_id, at, initialized_at])
+    get_store()._execute(sa.insert(tables.graph_node_role_init).values(
+        group_id=flow_id, node_key=node_key, state=state, creator_id=creator_id, created_at=at,
+        initialized_at=initialized_at))
     return CardInit(state, creator_id, at, initialized_at)
 
 
 def mark_initialized(flow_id: str, node_key: str, now: Optional[str] = None) -> bool:
     """``pending_init -> initialized``, the only state change (``creator_id`` stays). True when it moved."""
     return get_store()._execute_affected(
-        "UPDATE graph_node_role_init SET state = 'initialized', initialized_at = ? "
-        "WHERE group_id = ? AND node_key = ? AND state = 'pending_init'", [now or _now(), flow_id, node_key]) > 0
+        sa.update(tables.graph_node_role_init)
+        .where(_n.group_id == flow_id, _n.node_key == node_key, _n.state == 'pending_init')
+        .values(state='initialized', initialized_at=now or _now())) > 0
 
 
 # ── first setup requests (rework, migration 166) ─────────────────────────
@@ -266,14 +295,14 @@ def setup_requests_available() -> bool:
 def setup_request(user_id: str, request_id: str) -> Optional[dict]:
     """The recorded answer of the account's first-setup request ``request_id`` (None = never applied)."""
     row = get_store()._fetch_one(
-        "SELECT flow_id, result_json, created_at FROM ai_role_setup_requests WHERE user_id = ? AND request_id = ?",
-        [user_id, request_id])
+        sa.select(_q.flow_id, _q.result_json, _q.created_at)
+        .where(_q.user_id == user_id, _q.request_id == request_id))
     return dict(row) if row else None
 
 
 def record_setup_request(user_id: str, request_id: str, flow_id: str, result_json: str,
                          now: Optional[str] = None) -> None:
     """Insert the applied request's answer inside the caller's transaction; the primary key refuses a second one."""
-    get_store()._execute(
-        "INSERT INTO ai_role_setup_requests (user_id, request_id, flow_id, result_json, created_at) "
-        "VALUES (?, ?, ?, ?, ?)", [user_id, request_id, flow_id, result_json, now or _now()])
+    get_store()._execute(sa.insert(tables.ai_role_setup_requests).values(
+        user_id=user_id, request_id=request_id, flow_id=flow_id, result_json=result_json,
+        created_at=now or _now()))

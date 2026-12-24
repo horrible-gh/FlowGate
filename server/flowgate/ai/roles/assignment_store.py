@@ -18,11 +18,17 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Mapping, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.infra.db.dialect import MYSQL
 
 TABLE = "graph_stage_assignments"
 LEDGER_TABLE = "graph_attempt_runs"
+
+_a = tables.graph_stage_assignments.c
+_e = tables.graph_attempt_runs.c
 
 INSTRUCTION, RESULT, RESULT_REVIEW, INSTRUCTION_REVIEW = "instruction", "result", "result_review", "instruction_review"
 STAGES = (INSTRUCTION, RESULT, RESULT_REVIEW, INSTRUCTION_REVIEW)
@@ -60,8 +66,8 @@ def available() -> bool:
 def read(attempt_id: str, stage: str, seq: int = 0) -> Optional[dict]:
     """Read a specific assignment (the result uses stage 'result' and seq 0). Read errors propagate."""
     return get_store()._fetch_one(
-        "SELECT * FROM graph_stage_assignments WHERE attempt_id = ? AND stage = ? AND seq = ?",
-        [attempt_id, stage, seq])
+        sa.select(tables.graph_stage_assignments)
+        .where(_a.attempt_id == attempt_id, _a.stage == stage, _a.seq == seq))
 
 
 def _read_committed(attempt_id: str, stage: str, seq: int) -> Optional[dict]:
@@ -77,21 +83,22 @@ def _read_committed(attempt_id: str, stage: str, seq: int) -> Optional[dict]:
 def latest(attempt_id: str, stage: str) -> Optional[dict]:
     """The stage's assignment with the largest ``seq`` (``current_review_assignment``). None = none."""
     return get_store()._fetch_one(
-        "SELECT * FROM graph_stage_assignments WHERE attempt_id = ? AND stage = ? ORDER BY seq DESC LIMIT 1",
-        [attempt_id, stage])
+        sa.select(tables.graph_stage_assignments).where(_a.attempt_id == attempt_id, _a.stage == stage)
+        .order_by(_a.seq.desc()).limit(1))
 
 
 def has_any(attempt_id: str) -> bool:
     """The attempt has at least one assignment (False = pre-feature attempt)."""
     return get_store()._fetch_one(
-        "SELECT 1 AS present FROM graph_stage_assignments WHERE attempt_id = ? LIMIT 1", [attempt_id]) is not None
+        sa.select(_a.attempt_id).where(_a.attempt_id == attempt_id).limit(1)) is not None
 
 
 def for_node(run_id: str, node_key: str, attempt_id: str) -> list[dict]:
     """The node's assignments in one attempt (run read: wait reason, reconcile)."""
     return list(get_store()._fetch_all(
-        "SELECT * FROM graph_stage_assignments WHERE run_id = ? AND node_key = ? AND attempt_id = ? "
-        "ORDER BY stage, seq", [run_id, node_key, attempt_id]) or [])
+        sa.select(tables.graph_stage_assignments)
+        .where(_a.run_id == run_id, _a.node_key == node_key, _a.attempt_id == attempt_id)
+        .order_by(_a.stage, _a.seq)) or [])
 
 
 def asked_for_revision(stage: str, doc_id: str, revision_no: int) -> bool:
@@ -99,8 +106,9 @@ def asked_for_revision(stage: str, doc_id: str, revision_no: int) -> bool:
     ``(doc_id, revision_no)`` — whatever its ``basis_rejection_count``: a revision rejected and put back in review
     (``rejected`` + submit -> ``revised``) keeps its number and is still the same revision."""
     return get_store()._fetch_one(
-        "SELECT 1 AS present FROM graph_stage_assignments WHERE stage = ? AND basis_doc_id = ? AND basis_revision_no = ? "
-        "LIMIT 1", [stage, doc_id, int(revision_no)]) is not None
+        sa.select(_a.attempt_id)
+        .where(_a.stage == stage, _a.basis_doc_id == doc_id, _a.basis_revision_no == int(revision_no))
+        .limit(1)) is not None
 
 
 def ledger_columns_available() -> bool:
@@ -114,8 +122,9 @@ def ledger_exec_for(attempt_id: str, stage: str, seq: int) -> Optional[str]:
     if not ledger_columns_available():
         return None
     row = get_store()._fetch_one(
-        "SELECT exec_id FROM graph_attempt_runs WHERE attempt_id = ? AND assignment_stage = ? AND assignment_seq = ? "
-        "ORDER BY created_at DESC LIMIT 1", [attempt_id, stage, seq])
+        sa.select(_e.exec_id)
+        .where(_e.attempt_id == attempt_id, _e.assignment_stage == stage, _e.assignment_seq == seq)
+        .order_by(_e.created_at.desc()).limit(1))
     return row["exec_id"] if row else None
 
 
@@ -149,9 +158,9 @@ def update_state(attempt_id: str, stage: str, seq: int, expected_state: str, sta
     """Move ``stage_state`` (with ``fail_cause`` / ``verdict``) only from ``expected_state`` (CAS). True when
     the row moved. The stage transition policy determines permitted moves; ``done`` / ``failed`` have no way out."""
     return get_store()._execute_affected(
-        "UPDATE graph_stage_assignments SET stage_state = ?, fail_cause = ?, verdict = ?, updated_at = ? "
-        "WHERE attempt_id = ? AND stage = ? AND seq = ? AND stage_state = ?",
-        [stage_state, fail_cause, verdict, now or _now(), attempt_id, stage, seq, expected_state]) == 1
+        sa.update(tables.graph_stage_assignments)
+        .where(_a.attempt_id == attempt_id, _a.stage == stage, _a.seq == seq, _a.stage_state == expected_state)
+        .values(stage_state=stage_state, fail_cause=fail_cause, verdict=verdict, updated_at=now or _now())) == 1
 
 
 def set_intent(attempt_id: str, stage: str, seq: int, intent_kind: str, intent_exec_id: Optional[str] = None,
@@ -159,6 +168,6 @@ def set_intent(attempt_id: str, stage: str, seq: int, intent_kind: str, intent_e
     """Fill the execution intent once (``execution`` + ledger ``exec_id``, or ``approval``). False = it was
     already filled; read it back with ``read``."""
     return get_store()._execute_affected(
-        "UPDATE graph_stage_assignments SET intent_kind = ?, intent_exec_id = ?, updated_at = ? "
-        "WHERE attempt_id = ? AND stage = ? AND seq = ? AND intent_kind IS NULL",
-        [intent_kind, intent_exec_id, now or _now(), attempt_id, stage, seq]) == 1
+        sa.update(tables.graph_stage_assignments)
+        .where(_a.attempt_id == attempt_id, _a.stage == stage, _a.seq == seq, _a.intent_kind.is_(None))
+        .values(intent_kind=intent_kind, intent_exec_id=intent_exec_id, updated_at=now or _now())) == 1
