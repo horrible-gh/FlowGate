@@ -50,7 +50,7 @@ describe('Center session: the Canvases of a Flow with a subflow', () => {
     center.commitViewport('f1', { x: 1, y: 2, zoom: 1.5 })
 
     expect(center.openCanvas('f1', SUBFLOW_KEY)).toBe(true)
-    // The crumb has its name at once, before the inside is read.
+    // The tab has its name at once, before the inside is read.
     expect(center.activeSubflow.value).toEqual({ key: SUBFLOW_KEY, title: 'Payment' })
     await clock.advance(DRAIN_MS)
     expect(shownKeys(center)).toEqual(['gn_in', 'gn_b', 'gn_out'])

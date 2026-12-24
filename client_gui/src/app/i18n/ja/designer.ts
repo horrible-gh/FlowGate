@@ -181,7 +181,6 @@ export default {
     // a subflow card, its inner Canvas and its row in the project tree.
     subflow: {
       new_title: '新しいサブフロー',
-      main: 'メイン',
       open: '開く',
       rename: '名前を変更',
       remove: '取り除く',

@@ -72,6 +72,32 @@ describe('Center session: cards into and out of a subflow', () => {
     expect(fake.drawn()).toEqual(start)
   })
 
+  it('leaves the start and the end inside when they are among the cards taken out', async () => {
+    const fake = subflowEditServer()
+    let center = await open(fake, true)
+    const start = fake.drawn()
+    const all = ['gn_in', 'gn_b', 'gn_c', 'gn_out']
+    const out = (...keys: string[]) => center.canMoveCards('f1', keys, null)
+    expect([out(...all), out('gn_in', 'gn_b'), out('gn_in', 'gn_out'), out('gn_out'), out()]).toEqual([true, true, false, false, false])
+    expect(center.moveCards('f1', ['gn_in', 'gn_out'], null)).toBe(false)
+    expect(center.moveCards('f1', all, null)).toBe(true)
+    await clock.advance(DRAIN_MS)
+    expect(fake.server.calls).toEqual([['move', ['gn_b', 'gn_c'], null]])
+    expect(shown(center)).toEqual(['gn_in', 'gn_out'])
+    const after = fake.drawn()
+    center.undoEdit('f1')
+    await clock.advance(DRAIN_MS)
+    expect(fake.drawn()).toEqual(start)
+    center.redoEdit('f1')
+    await clock.advance(DRAIN_MS)
+    expect(fake.drawn()).toEqual(after)
+
+    const progressed = subflowEditServer()
+    progressed.status({ gn_b: 'done' })
+    center = await open(progressed, true)
+    expect([out(...all), center.moveCards('f1', all, null), progressed.server.calls]).toEqual([false, false, []])
+  })
+
   it('takes only cards that may go', async () => {
     const fake = subflowEditServer()
     let center = await open(fake)

@@ -24,7 +24,10 @@
        the other tabs do not change (folded tabs are kept per flowId in this browser — flowTabCompact). A folded tab shows
        its marks and its number only (a Flow without a number: the first few letters of its name), also while it is the
        active tab (the active underline tells it apart), and × shows on it only while it is active or hovered. The full
-       name stays in the tooltip and in the tab's accessible name. -->
+       name stays in the tooltip and in the tab's accessible name.
+       while the active Flow shows the inside of a subflow its tab reads `F21 Flow name › Subflow name`: the tab button
+       (the Flow's number and name, folded or not) goes back to the main Canvas and takes cards dropped on it, and the
+       double click that folds / unfolds the tab is on the subflow's name beside it. -->
   <div ref="barRef" class="flow-tab-bar" data-test="designer-flow-tab-bar">
   <div
     ref="stripRef"
@@ -45,6 +48,7 @@
       :class="{
         'is-active': tab.flowId === activeFlowId,
         'is-compact': isCompactTab(tab.flowId),
+        'has-subflow': isInside(tab.flowId),
         'is-archived': isArchived(tab.flowId),
         'is-dragging': drag.active && drag.flowId === tab.flowId,
         'is-drop-before': dropMark?.flowId === tab.flowId && dropMark.side === 'before',
@@ -64,8 +68,9 @@
         :aria-selected="tab.flowId === activeFlowId"
         :tabindex="tab.flowId === activeFlowId ? 0 : -1"
         :title="tabTitle(tab)"
+        :data-subflow-drop="isInside(tab.flowId) ? '' : undefined"
         data-test="designer-flow-tab-button"
-        @click="onClick(tab.flowId)"
+        @click="onClick($event, tab.flowId)"
         @dblclick="onDblClick(tab.flowId)"
         @keydown="onKeydown($event, tab.flowId)"
       >
@@ -119,6 +124,10 @@
           <span v-if="!flowLabel(tab.flowId)" class="flow-tab-short" aria-hidden="true" data-test="designer-flow-tab-short">{{ shortTabName(tab.name) }}</span><span
             class="flow-tab-name-hidden" data-test="designer-flow-tab-name-hidden">{{ tab.name }}</span></template>
       </button>
+      <span v-if="isInside(tab.flowId)" class="flow-tab-subflow" :title="subflow!.title" data-test="designer-flow-tab-subflow" @dblclick="toggleCompact(tab.flowId)">
+        <span class="flow-tab-subflow-sep" aria-hidden="true">›</span>
+        <b class="flow-tab-subflow-name">{{ subflow!.title }}</b>
+      </span>
       <IconButton
         class="flow-tab-close"
         size="sm"
@@ -275,13 +284,17 @@ const props = withDefaults(
     chatEnds?: Readonly<Record<string, FlowTabChatEnd | undefined>>
     /** the Flow's Git run and its result, by flow id (gitTabActivity). */
     gitActivity?: Readonly<Record<string, GitTabActivity | undefined>>
+    /** the subflow whose inside the active Flow shows; null / absent = its main Canvas. */
+    subflow?: { readonly title: string } | null
   }>(),
-  { runStates: () => ({}), archived: () => ({}), runEnds: () => ({}), chatEnds: () => ({}) },
+  { runStates: () => ({}), archived: () => ({}), runEnds: () => ({}), chatEnds: () => ({}), subflow: null },
 )
 
 const emit = defineEmits<{
   activate: [flowId: string]
   close: [flowId: string]
+  /** leave the open subflow for the Flow's main Canvas. */
+  'open-main': [flowId: string]
   /** move the tab so that it ends at `toIndex` in screen order. */
   reorder: [flowId: string, toIndex: number]
 }>()
@@ -350,8 +363,24 @@ function onKeydown(event: KeyboardEvent, flowId: string) {
   focusTab(next.flowId)
 }
 
-function onClick(flowId: string) {
+/** The Flow's tab shows the way into a subflow: it is the active one and the inside of a subflow is open. */
+function isInside(flowId: string): boolean {
+  return flowId === props.activeFlowId && props.subflow !== null
+}
+
+/** The latest press (its first click, when it goes on to a double click) left a subflow. */
+let leftSubflow = false
+
+function onClick(event: MouseEvent, flowId: string) {
   if (clickSuppressed()) return
+  // The later clicks of a double click belong to the first one: they never leave a subflow that one has just shown.
+  if (event.detail < 2) {
+    leftSubflow = isInside(flowId)
+    if (leftSubflow) {
+      emit('open-main', flowId)
+      return
+    }
+  }
   emit('activate', flowId)
 }
 
@@ -366,8 +395,14 @@ function isCompactTab(flowId: string): boolean {
 }
 
 /** The double click's first click has already activated the tab (onClick); this folds / unfolds that tab only. The close
- *  button sits beside the tab button, so a double click on × never gets here. A drag's release is not a click. */
+ *  button sits beside the tab button, so a double click on × never gets here. One whose first click left a subflow does
+ *  only that. */
 function onDblClick(flowId: string) {
+  if (!leftSubflow) toggleCompact(flowId)
+}
+
+/** Folds / unfolds that tab only. A drag's release is not a click. */
+function toggleCompact(flowId: string) {
   if (clickSuppressed() || drag.active) return
   compactIds.value = compactIds.value.includes(flowId)
     ? compactIds.value.filter((id) => id !== flowId)
@@ -385,6 +420,8 @@ function revealTab(flowId: string | null) {
 
 // A newly active tab is scrolled into view inside the strip.
 watch(() => props.activeFlowId, revealTab)
+// So is the active tab when a subflow's name makes it wider.
+watch(() => props.subflow?.title, (title) => { if (title !== undefined) revealTab(props.activeFlowId) })
 
 const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, onWheel, onListKeydown, pickFromList } = useFlowTabOverflow({
   props,
@@ -695,6 +732,61 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
 /* a folded tab keeps × while it is the active tab, like any active tab. */
 .flow-tab.is-compact:not(.is-active):not(:hover):not(:focus-within) .flow-tab-close {
   display: none;
+}
+
+/* inside a subflow the tab is wider by the subflow's name; the Flow's name keeps the room it has without it. */
+.flow-tab.has-subflow {
+  max-width: none;
+}
+
+.flow-tab.has-subflow .flow-tab-button {
+  max-width: 190px;
+  height: 26px;
+  border-radius: 6px;
+  line-height: 26px;
+}
+
+.flow-tab.has-subflow .flow-tab-button:hover {
+  background: rgba(75, 163, 255, 0.14);
+}
+
+/* Cards dragged over the Flow's name: it takes them out to the main Canvas, or it does not. */
+.flow-tab.has-subflow .flow-tab-button[data-drop-state='ok'] {
+  outline: 2px solid #b5d143;
+  outline-offset: -2px;
+  background: rgba(181, 209, 67, 0.14);
+}
+
+.flow-tab.has-subflow .flow-tab-button[data-drop-state='no'] {
+  outline: 2px solid #ff6478;
+  outline-offset: -2px;
+}
+
+.flow-tab-subflow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  user-select: none;
+}
+
+.flow-tab-subflow-sep {
+  color: var(--fg2-muted);
+}
+
+.flow-tab-subflow-name {
+  max-width: 160px;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, #b5d143 16%, transparent);
+  color: #fff;
+  font-weight: 600;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* the name a compact tab does not show stays in its accessible name (visually hidden, not display:none). */

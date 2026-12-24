@@ -1,7 +1,8 @@
 // Where a card drag of the Canvas can put the cards besides a place on it: a subflow card, a subflow's row in the project
-// tree, or 「main」 above an inner Canvas. Those elements say so themselves (`data-subflow-drop`: the subflow's node key, empty
-// for the main Canvas; `data-subflow-flow`: the Flow of a tree row), so the Canvas knows no other part of the screen. The
-// one under the pointer shows whether it takes the cards (`data-drop-state`: `ok` / `no`).
+// tree, or (out to the main Canvas) the Flow's name in its tab while a subflow is open. Those elements say so themselves
+// (`data-subflow-drop`: the subflow's node key, empty for the main Canvas; `data-subflow-flow`: the Flow of a tree row), so
+// the Canvas knows no other part of the screen. The one under the pointer shows whether it takes the cards
+// (`data-drop-state`: `ok` / `no`).
 
 export interface DropTarget {
   readonly element: HTMLElement
