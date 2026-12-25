@@ -107,6 +107,22 @@
   transform: none;
 }
 
+/* The phone: the drawer is the user's detail screen, clear of the notch and the home bar. */
+.drawer.is-phone {
+  box-sizing: border-box;
+  padding: var(--fg2-safe-top) var(--fg2-safe-right) var(--fg2-safe-bottom) 0;
+}
+
+.drawer.is-phone .fgs-actrow,
+.drawer.is-phone .dr-ft {
+  flex-wrap: wrap;
+}
+
+.drawer.is-phone button {
+  min-width: 36px;
+  min-height: 36px;
+}
+
 .dr-hd {
   display: flex;
   align-items: flex-start;

@@ -5,11 +5,12 @@
     </MoreScreen>
     <MoreProject v-else-if="screen === 'project'" @back="screen = null" />
     <MoreAi v-else-if="screen === 'ai_manage'" @back="screen = null" />
-    <MoreSettings v-else-if="screen === 'settings'" @back="screen = null" />
-    <MoreScreen v-else fill :title="t(screen)" :back-label="t('back')" :data-screen="screen" @back="screen = null">
+    <MoreSettings v-else-if="screen === 'settings'" @back="screen = null" @tools="toolLogins = true" />
+    <MoreScreen v-else fill :title="t(screen)" :back-label="t('back')" :data-screen="screen" @back="leaveScreen">
       <template v-if="screen === 'notifications'"><MoreNotifications v-if="active" /></template>
       <MoreEmbed v-else :kind="screen" />
     </MoreScreen>
+    <ToolLoginWindows v-if="toolLogins" />
     <ConfirmDialog
       :open="confirming"
       :title="t('logout_title')"
@@ -35,6 +36,7 @@ import { useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { logout } from '@/core/auth/logout'
 import { useDevice } from '@/core/device'
+import { askPane, paneHolds, providePane } from '@/core/overlay/panes'
 import { openLicenseWindow } from '@/features/licenses'
 import { useMobileMessages } from '../mobileMessages'
 import MoreRows, { type MoreRow } from './more/MoreRows.vue'
@@ -45,8 +47,14 @@ const MoreEmbed = defineAsyncComponent(() => import('./more/MoreEmbed.vue'))
 const MoreProject = defineAsyncComponent(() => import('./more/MoreProject.vue'))
 const MoreAi = defineAsyncComponent(() => import('./more/MoreAi.vue'))
 const MoreSettings = defineAsyncComponent(() => import('./more/MoreSettings.vue'))
+const ToolLoginWindows = defineAsyncComponent(() => import('@/features/settings/ToolLoginWindows.vue'))
 
 const props = defineProps<{ active: boolean }>()
+
+// A screen here with unsaved edits (the agents) holds this pane: the way back and a move to another tab ask its own
+// question first (features/settings/components/useUnsavedLeaveGuard.ts).
+const MORE_PANE = 'mobile-more'
+providePane(MORE_PANE)
 
 const SCREENS = ['notifications', 'project', 'ai_manage', 'settings', 'theme', 'ai', 'agents'] as const
 type Screen = (typeof SCREENS)[number]
@@ -111,6 +119,8 @@ const router = useRouter()
 const screen = ref<Screen | null>(null)
 const confirming = ref(false)
 const signingOut = ref(false)
+/** The login windows of the tool installation, from the first time that screen is opened: a login outlives the screen. */
+const toolLogins = ref(false)
 
 const opens = (key: Screen, test?: string): MoreRow => ({ key, label: t(key), test })
 const groups = computed<MoreRow[][]>(() => [
@@ -129,6 +139,21 @@ function press(key: string): void {
   else if (key === 'licenses') openLicenseWindow()
   else if (key === 'logout') confirming.value = true
   else screen.value = SCREENS.find((item) => item === key) ?? null
+}
+
+const holds = () => paneHolds(MORE_PANE)
+
+/** Ask about the unsaved edits; when they may go, the screen that had them is closed. */
+async function release(): Promise<boolean> {
+  if (!(await askPane(MORE_PANE))) return false
+  screen.value = null
+  return true
+}
+defineExpose({ holds, release })
+
+function leaveScreen(): void {
+  if (holds()) void release()
+  else screen.value = null
 }
 
 // A confirmation left open closes when the tab is left; the notifications stop reading while the tab is not shown.

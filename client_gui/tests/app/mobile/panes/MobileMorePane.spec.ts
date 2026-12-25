@@ -1,6 +1,7 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import MobileMorePane from '@/app/mobile/panes/MobileMorePane.vue'
+import { holdPane, usePane } from '@/core/overlay/panes'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { waitUntil } from '@testkit/time/waitUntil'
@@ -43,8 +44,41 @@ describe('mobile More', () => {
     expect(title(wrapper)).toBe('더보기')
   })
 
+  it('settings opens a scope, then a screen, and goes back one level at a time', async () => {
+    const wrapper = await mountPane()
+    await open(wrapper, 'mobile-more-open-settings', '[data-scope-card="me"]')
+    expect(title(wrapper)).toBe('설정')
+    for (const [key, name, part] of [['account', '계정 · 화면', 'account'], ['security', '보안 · 세션', 'security']]) {
+      await wrapper.get('[data-scope-card="me"]').trigger('click')
+      await waitUntil(() => wrapper.find('[data-scope="me"]').exists())
+      expect(title(wrapper)).toBe('내 설정')
+      expect(labels(wrapper)).toContain(name)
+      expect(labels(wrapper).slice(-2)).toEqual(['내 카드 관리', '환경설정'])
+      await open(wrapper, `mobile-more-open-${key}`, `[data-part="${part}"]`)
+      expect(title(wrapper)).toBe(name)
+      await back(wrapper)
+      await waitUntil(() => title(wrapper) === '내 설정')
+      await back(wrapper)
+      await waitUntil(() => wrapper.find('[data-scope-card="me"]').exists())
+      expect(title(wrapper)).toBe('설정')
+    }
+    await back(wrapper)
+    expect(title(wrapper)).toBe('더보기')
+  })
+
+  it('asks about unsaved edits before the way back leaves the screen', async () => {
+    let leave = false
+    const editing = { template: '<div data-part="agents" />', setup() { holdPane(usePane()!, () => true, async () => leave) } }
+    const { wrapper } = await mountApp(MobileMorePane, { route: '/', props: { active: true }, stubs: { ...stubs, SystemAgentSettingsView: editing } })
+    await open(wrapper, 'mobile-more-open-agents', '[data-part="agents"]')
+    await back(wrapper)
+    await waitUntil(() => title(wrapper) === '에이전트')
+    leave = true
+    await back(wrapper)
+    await waitUntil(() => title(wrapper) === '더보기')
+  })
+
   it.each([
-    ['settings', '설정', ['계정 · 화면', '보안 · 세션'], ['account', 'security']],
     ['ai_manage', 'AI 관리', ['질의 방침'], ['policy']],
   ] as const)('%s opens its inner screens and goes back one level at a time', async (key, heading, names, parts) => {
     const wrapper = await mountPane()

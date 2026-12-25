@@ -1,6 +1,6 @@
 <template>
-  <div class="subnav-inner">
-    <RouterLink v-if="back" :to="back.to" class="subnav-back">
+  <div v-if="!phone || shown.length" class="subnav-inner" :class="{ 'is-phone': phone }">
+    <RouterLink v-if="back && !phone" :to="back.to" class="subnav-back">
       <SettingsIcon name="back" size="sm" />{{ back.label }}
     </RouterLink>
     <div v-if="title" class="subnav-head">
@@ -11,7 +11,7 @@
     </div>
     <slot name="head" />
     <div class="subnav-list">
-      <template v-for="item in items" :key="item.key">
+      <template v-for="item in shown" :key="item.key">
         <div v-if="item.group" class="subnav-group">{{ item.group }}</div>
         <component
           :is="item.to && !item.disabled ? RouterLinkComp : 'button'"
@@ -46,6 +46,7 @@ import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import SettingsIcon from '../SettingsIcon.vue'
 import type { SettingsIconName } from '../icons'
+import { usePhoneFrame } from './phoneFrame'
 
 export interface SubnavItem {
   key: string
@@ -59,7 +60,7 @@ export interface SubnavItem {
   badge?: number
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title?: string
     items: SubnavItem[]
@@ -74,6 +75,9 @@ withDefaults(
 const emit = defineEmits<{ select: [key: string] }>()
 const { t } = useI18n()
 const RouterLinkComp = RouterLink
+// The phone opens the pages from its own list and has its own way back: only the tabs inside a page are left here.
+const phone = usePhoneFrame() !== null
+const shown = computed(() => (phone ? props.items.filter((item) => !item.to && !item.group && !item.disabled) : props.items))
 const notReady = computed(() => t('gui.settings.not_ready'))
 </script>
 
@@ -165,6 +169,22 @@ const notReady = computed(() => t('gui.settings.not_ready'))
 .subitem.disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.subnav-inner.is-phone {
+  margin-bottom: 12px;
+}
+
+.subnav-inner.is-phone .subnav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.subnav-inner.is-phone .subitem {
+  width: auto;
+  min-height: 36px;
+  border-color: #22405f;
 }
 
 @media (max-width: 780px) {

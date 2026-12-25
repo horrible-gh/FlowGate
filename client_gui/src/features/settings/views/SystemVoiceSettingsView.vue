@@ -105,7 +105,7 @@
                 <LicenseInfoLink :tab="selServiceInfo.id">{{ t('gui.licenses.open') }}</LicenseInfoLink>
               </div>
               <!-- Running installation -->
-              <div v-if="job" class="fgs-row vx-apply" data-testid="voice-install-progress">
+              <div v-if="job" ref="progressRow" class="fgs-row vx-apply" data-testid="voice-install-progress">
                 <div class="vx-grow">
                   <strong>{{ jobLabel }}</strong>
                   <div v-if="job.step === 'downloading' || job.step === 'queued'" class="vx-bytes">
@@ -201,6 +201,32 @@
             <div class="fgs-rows">
               <div v-if="removedNotice" class="fgs-row sub"><span class="fgs-hint" role="status" data-testid="voice-removed">{{ removedNotice }}</span></div>
               <div v-if="installedRows.length === 0" class="fgs-row"><span class="fgs-muted">{{ t('gui.voice.system.none') }}</span></div>
+              <PhoneList v-else-if="phone" :items="installedRows" :item-key="(row) => `${row.service.id}/${row.model.id}`" :name="(row) => row.model.name" :sub="(row) => row.service.name" :value="installedValue">
+                <template #detail="{ item: row, close }">
+                  <dl class="fgs-kv" :data-model="`${row.service.id}/${row.model.id}`">
+                    <div><dt>{{ t('gui.voice.system.col_service') }}</dt><dd>{{ row.service.name }}</dd></div>
+                    <div><dt>{{ t('gui.voice.system.col_size') }}</dt><dd>{{ formatBytes(row.model.sizeBytes) }}</dd></div>
+                    <div v-if="row.model.isDefault || row.model.realtime">
+                      <dt>{{ t('gui.voice.system.col_state') }}</dt>
+                      <dd>{{ [row.model.isDefault ? t('gui.voice.system.default_tag') : '', row.model.realtime ? t('gui.voice.system.realtime_tag') : ''].filter(Boolean).join(' · ') }}</dd>
+                    </div>
+                  </dl>
+                  <div v-if="isRemoving(row)" class="vx-phone" data-testid="voice-remove-confirm">
+                    <span>
+                      {{ t('gui.voice.system.remove_confirm', { model: `${row.service.name} · ${row.model.name}` }) }}
+                      <template v-if="row.service.models.filter((m) => m.installed).length === 1"> {{ t('gui.voice.system.remove_last') }}</template>
+                      <template v-if="row.model.isDefault"> {{ t('gui.voice.system.remove_default') }}</template>
+                    </span>
+                    <button type="button" class="fgs-btn ghost" @click="removing = null">{{ t('gui.voice.system.cancel') }}</button>
+                    <button type="button" class="fgs-btn danger" :disabled="state.busy" data-testid="voice-remove-yes" @click="remove">{{ t('gui.voice.system.remove') }}</button>
+                  </div>
+                  <div v-else class="vx-phone">
+                    <button type="button" class="fgs-btn" :disabled="state.busy || installing" data-testid="voice-installed-reinstall" @click="reinstallFromDetail({ service: row.service.id, model: row.model.id }, close)">{{ t('gui.voice.system.reinstall') }}</button>
+                    <button type="button" class="fgs-btn danger" :disabled="state.busy || installing" data-testid="voice-remove" @click="askRemove(row.service.id, row.model.id)">{{ t('gui.voice.system.remove') }}</button>
+                  </div>
+                  <span v-if="actionError" class="fgs-error" role="alert">{{ errorText(actionError) }}</span>
+                </template>
+              </PhoneList>
               <div v-else class="fgs-table-wrap">
                 <table class="fgs-t" data-testid="voice-installed-table">
                   <thead>
@@ -262,7 +288,7 @@
 // user's chat microphone transcribes with. Contract: server/VOICE_API.md (administrator routes). The chat ⚙ popover
 // uses the same store and installation API.
 // the voice model folder (a start-time value, Restart required) is the last card here.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
@@ -288,6 +314,8 @@ import {
 } from '@/features/conversation/voice/voiceStore'
 import { LicenseInfoLink } from '@/features/licenses'
 import SettingsIcon from '../SettingsIcon.vue'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import StartupLoadState from '../components/StartupLoadState.vue'
@@ -302,6 +330,7 @@ const composer = useI18n({ useScope: 'global' })
 installVoiceMessages(composer)
 const { t, te } = composer
 const systemNav = useSystemNav()
+const phone = usePhoneFrame() !== null
 const startup = useSystemStartup()
 const auto = useAutoSettings()
 const { state, installedModels } = useVoice()
@@ -438,6 +467,20 @@ async function reinstall(selection: VoiceSelection): Promise<void> {
   await guarded(() => reinstallModel(selection))
 }
 
+/**
+ * From the phone's detail, which lies over the whole screen: once the installation runs, the detail closes and the
+ * screen goes to its progress and Cancel (a later error shows there too). One that could not start stays, with its error.
+ * jsdom has no scrollIntoView, hence the optional call.
+ */
+const progressRow = ref<HTMLElement | null>(null)
+async function reinstallFromDetail(selection: VoiceSelection, close: () => void): Promise<void> {
+  await reinstall(selection)
+  if (actionError.value) return
+  close()
+  await nextTick()
+  progressRow.value?.scrollIntoView?.({ block: 'center' })
+}
+
 const reinstallChoice = () => reinstall({ service: selService.value, model: selModel.value })
 
 /** The default model when it is installed: reinstalling it repairs a module that does not respond. */
@@ -571,6 +614,11 @@ async function toggleTest(): Promise<void> {
 const installedRows = installedModels
 const installedTotal = computed(() => installedRows.value.reduce((sum, row) => sum + row.model.sizeBytes, 0))
 const removing = ref<VoiceSelection | null>(null)
+type InstalledRow = (typeof installedRows)['value'][number]
+const isRemoving = (row: InstalledRow) => removing.value?.service === row.service.id && removing.value.model === row.model.id
+/** The phone's row: the size, and that it is the default. */
+const installedValue = (row: InstalledRow) =>
+  [formatBytes(row.model.sizeBytes), row.model.isDefault ? t('gui.voice.system.default_tag') : ''].filter(Boolean).join(' · ')
 const removedNotice = ref<string | null>(null)
 
 function askRemove(service: string, model: string): void {
@@ -668,6 +716,17 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
+}
+
+.vx-phone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vx-phone > span {
+  flex-basis: 100%;
 }
 
 .vx-rec {

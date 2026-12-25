@@ -6,7 +6,8 @@
 
     <!-- min-height 0: this screen lifts the settings-wide 600px first-panel height (settings.css), so the list
          panel is only as tall as its team rows and the detail below it stays reachable on a short window. -->
-    <section class="fgs-panel" data-panel="teams" style="min-height: 0">
+    <!-- On the phone a picked team takes the place of the list, and the way back returns to it. -->
+    <section v-if="!phone || !selected" class="fgs-panel" data-panel="teams" style="min-height: 0">
       <div class="fgs-phead">
         <span class="fgs-tico"><SettingsIcon name="users" size="lg" /></span>
         <div class="fgs-ptitle">
@@ -30,7 +31,19 @@
 
         <template v-else>
           <p v-if="loaded && !canManage" class="fgs-hintline" data-testid="teams-read-only">{{ t('gui.settings.teams.read_only') }}</p>
+          <PhoneList
+            v-if="phone"
+            :items="teams"
+            :item-key="(row) => row.team_id"
+            :name="(row) => row.name"
+            :sub="(row) => workspacesText(row.workspaces)"
+            :value="(row) => t('gui.settings.ws_team.people', { n: peopleOf(row) })"
+            :dim="(row) => !isActive(row)"
+            :empty="t('gui.settings.teams.empty')"
+            @select="(row) => showDetail(row.team_id)"
+          />
           <div
+            v-else
             ref="teamsTable"
             class="fgs-dtable teams-table"
             data-testid="teams-table"
@@ -55,7 +68,7 @@
               <div class="fgs-who">
                 <div><b>{{ row.name }}</b><span v-if="!isActive(row)">{{ t('gui.settings.teams.disabled') }}</span></div>
               </div>
-              <div data-testid="team-people">{{ row.member_count ?? details[row.team_id]?.members.length ?? 0 }}</div>
+              <div data-testid="team-people">{{ peopleOf(row) }}</div>
               <div class="fgs-muted team-line" data-testid="team-workspaces" :title="workspacesText(row.workspaces)">{{ workspacesText(row.workspaces) }}</div>
               <div class="fgs-muted team-line" data-testid="team-roles" :title="rolesText(row.team_id)">{{ rolesText(row.team_id) }}</div>
               <div class="fgs-chev"><SettingsIcon name="chev" /></div>
@@ -141,10 +154,10 @@
     </section>
     <!-- Empty room under a short team panel (few people, no workspaces, a new team) so the screen can still
          scroll the panel's title line to the top: the panel is the last thing on the screen. -->
-    <div v-if="selected && tailHeight > 0" class="team-detail-tail" data-testid="team-detail-tail" aria-hidden="true" :style="{ height: `${tailHeight}px` }" />
+    <div v-if="!phone && selected && tailHeight > 0" class="team-detail-tail" data-testid="team-detail-tail" aria-hidden="true" :style="{ height: `${tailHeight}px` }" />
 
     <!-- New team / rename -->
-    <ModalShell :open="!!nameForm" size="sm" :aria-label="nameTitle" @close="nameForm = null">
+    <ModalShell :open="!!nameForm" size="sm" phone-full :aria-label="nameTitle" @close="nameForm = null">
       <template #header><h2 class="fgs-modal-title">{{ nameTitle }}</h2></template>
       <div v-if="nameForm" class="fgs-formfield">
         <label for="team-name">{{ t('gui.settings.teams.name') }}</label>
@@ -189,6 +202,8 @@ import ModalShell from '@/components/ui/ModalShell.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
 import SettingsIcon from '../SettingsIcon.vue'
 import ChangeImpactDialog from '../components/ChangeImpactDialog.vue'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneDetail, usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useChangeFlow, type ChangeSpec } from '../components/useChangeFlow'
@@ -231,6 +246,7 @@ const tableBar = ref(0)
 let seq = 0
 
 const isActive = (team: Team) => team.is_active === true || team.is_active === 1
+const peopleOf = (team: Team) => team.member_count ?? details.value[team.team_id]?.members.length ?? 0
 
 /** All teams, each with its people, the workspaces it was added to and its roles; and the users to pick from. */
 async function load() {
@@ -406,6 +422,12 @@ function measure() {
  */
 async function showDetail(teamId: string) {
   selectedId.value = teamId
+  if (phone) {
+    // In the place of the list, which may have been scrolled down.
+    await nextTick()
+    detailPanel.value?.scrollIntoView?.({ block: 'start' })
+    return
+  }
   await nextTick()
   fitTail()
   await nextTick()
@@ -413,6 +435,8 @@ async function showDetail(teamId: string) {
 }
 
 const selected = computed(() => teams.value.find((row) => row.team_id === selectedId.value) ?? null)
+const phone = usePhoneFrame() !== null
+usePhoneDetail(() => selected.value?.name ?? null, () => { selectedId.value = null })
 const selectedMembers = computed(() => (selectedId.value ? details.value[selectedId.value]?.members ?? [] : []))
 const selectedWorkspaces = computed(() => (selectedId.value ? details.value[selectedId.value]?.workspaces ?? [] : []))
 const selectedGrants = computed(() => (selectedId.value ? details.value[selectedId.value]?.project_roles ?? [] : []))
