@@ -373,9 +373,7 @@ def get_account_notification_feed(user: dict, limit: int) -> dict:
     degraded_sections: list[str] = []
     try:
         rows, total = db_ai_invoke_runs.list_finished_by_issuer_for_notifications(
-            user["user_id"], limit,
-            access.member_permission_clause(user, access.READ_PERMISSION, "r.project_id"),
-        )
+            user["user_id"], limit, access.member_projects(user, access.READ_PERMISSION))
         items = [
             {**_ai_run_item(row), "project_id": row["project_id"], "project_name": row["project_name"]}
             for row in rows

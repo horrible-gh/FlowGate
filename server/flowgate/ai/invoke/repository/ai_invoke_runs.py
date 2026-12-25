@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Optional
+from typing import Any, Collection, Optional
 
 import sqlalchemy as sa
 
@@ -24,6 +24,8 @@ from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, iso_days_ago, now_iso
 
 _runs = tables.ai_invoke_runs.c
+_p = tables.projects.c
+_d = tables.documents.c
 
 # Write-time caps (MySQL TEXT is 65,535 bytes; truncate rather than fail
 # outright, and mark what was dropped instead of silently shrinking the history).
@@ -531,26 +533,28 @@ def list_finished_for_notifications(project_id: str, limit: int) -> tuple[list[d
 
 
 def list_finished_by_issuer_for_notifications(
-    user_id: str, limit: int, access: tuple[str, list]
+    user_id: str, limit: int, readable: Optional[Collection[str]]
 ) -> tuple[list[dict], int]:
     """The newest finished runs ``user_id`` started, over every project, and how many there are.
 
-    ``access`` is the read condition on ``r.project_id`` (``rbac.access.member_permission_clause``), so a run of a
-    project the user may no longer read is neither listed nor counted.
+    ``readable`` holds the projects the user may read (``rbac.access.member_projects``; None: every project), so a
+    run of a project the user may no longer read is neither listed nor counted.
     """
-    clause, params = access
-    source = (
-        " FROM ai_invoke_runs r JOIN projects p ON p.project_id = r.project_id "
-        "LEFT JOIN documents d ON d.doc_id = r.doc_ref AND d.project_id = r.project_id "
-        "WHERE r.issued_to = ? AND r.finished_at IS NOT NULL" + clause
-    )
+    conditions = [sa.null() if user_id is None else _runs.issued_to == user_id, _runs.finished_at.is_not(None)]
+    if readable is not None:
+        conditions.append(_runs.project_id.in_(sorted(readable)) if readable else sa.null())
     store = get_store()
     rows = store._fetch_all(
-        "SELECT r.*, d.title AS doc_title, d.type_code AS doc_type_code, p.project_name" + source
-        + " ORDER BY r.finished_at DESC, r.run_id DESC LIMIT ?",
-        [user_id, *params, limit],
-    )
-    count = store._fetch_one("SELECT COUNT(*) AS cnt" + source, [user_id, *params])
+        sa.select(tables.ai_invoke_runs, _d.title.label("doc_title"), _d.type_code.label("doc_type_code"),
+                  _p.project_name)
+        .select_from(tables.ai_invoke_runs).join(tables.projects, _p.project_id == _runs.project_id)
+        .outerjoin(tables.documents, sa.and_(_d.doc_id == _runs.doc_ref, _d.project_id == _runs.project_id))
+        .where(*conditions).order_by(_runs.finished_at.desc(), _runs.run_id.desc()).limit(limit))
+    count = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.ai_invoke_runs)
+        .join(tables.projects, _p.project_id == _runs.project_id)
+        .outerjoin(tables.documents, sa.and_(_d.doc_id == _runs.doc_ref, _d.project_id == _runs.project_id))
+        .where(*conditions))
     return [_row_to_payload(row) for row in rows], int(count["cnt"] if count else 0)
 
 

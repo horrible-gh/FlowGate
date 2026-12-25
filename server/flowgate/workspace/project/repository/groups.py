@@ -1,7 +1,7 @@
 """Group/subgroup CRUD."""
 from __future__ import annotations
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional, Any, Collection
 
 import sqlalchemy as sa
 
@@ -11,6 +11,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 _g = tables.groups.c
 _sg = tables.sub_groups.c
 _d = tables.documents.c
+_p = tables.projects.c
 
 
 def _equals(column, value: Any):
@@ -25,22 +26,21 @@ def get_by_id(group_id: str) -> Optional[dict]:
     )
 
 
-def flow_labels(group_ids: list[str], access: tuple[str, list] = ("", [])) -> dict[str, dict]:
+def flow_labels(group_ids: list[str], readable: Optional[Collection[str]] = None) -> dict[str, dict]:
     """``{group_id: {"project_id", "project_name", "flow_title"}}`` of the given Flows, in one read.
 
-    ``access`` limits the answer to readable projects: an SQL condition on ``g.project_id``
-    (``rbac.access.member_permission_clause``) with its parameters. A Flow that is missing or not
-    let through has no entry.
+    ``readable`` limits the answer to these projects (``rbac.access.member_projects``; None: every
+    project). A Flow that is missing or of another project has no entry.
     """
     ids = list(dict.fromkeys(group_id for group_id in group_ids if group_id))
     if not ids:
         return {}
-    clause, params = access
-    marks = ", ".join("?" for _ in ids)
+    conditions = [_g.group_id.in_(ids)]
+    if readable is not None:
+        conditions.append(_g.project_id.in_(sorted(readable)) if readable else sa.null())
     rows = get_store()._fetch_all(
-        "SELECT g.group_id, g.project_id, g.title, p.project_name FROM groups g "
-        f"LEFT JOIN projects p ON p.project_id = g.project_id WHERE g.group_id IN ({marks})" + clause,
-        [*ids, *params],
+        sa.select(_g.group_id, _g.project_id, _g.title, _p.project_name).select_from(tables.groups)
+        .outerjoin(tables.projects, _p.project_id == _g.project_id).where(*conditions)
     )
     return {row["group_id"]: {"project_id": row["project_id"], "project_name": row["project_name"],
                               "flow_title": row["title"] or row["group_id"]} for row in rows}

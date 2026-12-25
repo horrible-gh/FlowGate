@@ -43,15 +43,10 @@ def flow_ai_activity(project_id: Optional[str], reader: dict) -> dict:
     from flowgate.ai.invoke import service as ai_invoke_service  # noqa: PLC0415
 
     live_runs = ai_invoke_service.list_live_runs(project_id=project_id) or []
-
-    def readable(column: str) -> tuple[str, list]:
-        if project_id is not None:
-            return "", []
-        return access.member_permission_clause(reader, access.READ_PERMISSION, column)
-
-    labels = db_groups.flow_labels([live.get("group_id") for live in live_runs], readable("g.project_id"))
+    readable = None if project_id is not None else access.member_projects(reader, access.READ_PERMISSION)
+    labels = db_groups.flow_labels([live.get("group_id") for live in live_runs], readable)
     without_flow = [live.get("project_id") for live in live_runs if live.get("group_id") not in labels]
-    names = db_projects.names_by_id(without_flow, readable("p.project_id")) if without_flow else {}
+    names = db_projects.names_by_id(without_flow, readable) if without_flow else {}
     runs = []
     working: dict[str, int] = {}
     for live in live_runs:
