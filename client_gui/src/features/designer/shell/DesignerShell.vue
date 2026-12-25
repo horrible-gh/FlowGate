@@ -116,6 +116,8 @@
           :flow-running="flowRunning"
           :kind-choice="chatKindChoice"
           :file-refresh-token="fileRefreshToken"
+          :git-station-request="gitStationRequest"
+          @git-station-open="onGitStationOpen"
           @update:tool="layout.activeRightTool = $event"
           @reveal="layout.rightCollapsed = false; layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
@@ -526,11 +528,15 @@ watch(explorerRequest, (request) => {
 // The taskbar is under every tab of the workspace, so it is not in this Shell (app/workspace); it reaches this through the port.
 // Its pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
+// The menu's Git station opens the Git part's own window; each request raises the count by one.
+const gitStationRequest = ref(0)
+function onGitStationOpen(open: boolean) { designerTaskbarPort.gitStationOpen = open }
 function onTaskbarPin(pin: string) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
   else if (pin === 'files') onTopCommand('view.files')
+  else if (pin === 'git-station' && hasWorkTarget.value) gitStationRequest.value += 1
 }
 watch(hasWorkTarget, (has) => { designerTaskbarPort.hasFlow = has }, { immediate: true })
 designerTaskbarPort.pin = onTaskbarPin
@@ -538,6 +544,7 @@ onBeforeUnmount(() => {
   if (designerTaskbarPort.pin !== onTaskbarPin) return
   designerTaskbarPort.pin = null
   designerTaskbarPort.hasFlow = false
+  designerTaskbarPort.gitStationOpen = false
 })
 
 function onTopCommand(command: DesignerTopCommand) {

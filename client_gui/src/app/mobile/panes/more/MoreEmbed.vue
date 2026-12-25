@@ -4,21 +4,23 @@
     <MeSecuritySettingsView v-else-if="kind === 'security'" embedded />
     <SystemAgentSettingsView v-else-if="kind === 'agents'" personal embedded />
     <AiProvidersPanel v-else-if="kind === 'ai'" mine-only basic-only />
+    <MeThemePanel v-else-if="kind === 'theme'" />
     <QuestionPolicyPanel v-else />
   </div>
 </template>
 
 <script setup lang="ts">
-// More › a settings screen: the Designer menu windows' own content (my account, security, agents, my AI, the question
+// More › a settings screen: the Designer windows' own content (the theme, my account, security, agents, my AI, the question
 // policy) without the window around it. Loaded only when its row is opened, so the Designer's settings code stays out of
 // the first phone screen. My AI is the list with only the default pick and the on / off switch.
 import { defineAsyncComponent } from 'vue'
 import '@/features/settings/settings.css'
 
-export type MoreEmbedKind = 'account' | 'security' | 'agents' | 'ai' | 'policy'
+export type MoreEmbedKind = 'theme' | 'account' | 'security' | 'agents' | 'ai' | 'policy'
 
 defineProps<{ kind: MoreEmbedKind }>()
 
+const MeThemePanel = defineAsyncComponent(() => import('@/features/settings/components/MeThemePanel.vue'))
 const MeAccountSettingsView = defineAsyncComponent(() => import('@/features/settings/views/MeAccountSettingsView.vue'))
 const MeSecuritySettingsView = defineAsyncComponent(() => import('@/features/settings/views/MeSecuritySettingsView.vue'))
 const SystemAgentSettingsView = defineAsyncComponent(() => import('@/features/settings/views/SystemAgentSettingsView.vue'))

@@ -23,49 +23,49 @@
     <span v-if="tip && !popup" ref="tipEl" class="taskbar-tip" role="tooltip" data-test="taskbar-tip" :style="{ left: `${tip.left}px` }">{{ tip.text }}</span>
     <!-- Dock: the panel grows in from small and its icons rise one after another; it shrinks away on close. -->
     <Transition :name="modelessStyle === 'dock' ? 'dock-pop' : 'taskbar-pop-none'">
-    <div v-if="popup" ref="popupRoot" role="menu" class="taskbar-popup" :class="{ 'menu-board': popup === 'menu' && modelessStyle === 'flowgate', 'start-box': popup === 'menu' && modelessStyle === 'modern', 'start-classic': popup === 'menu' && modelessStyle === 'classic', 'dock-grid': dockGrid, 'overflow-list': popup === 'overflow' }" :aria-label="dockGrid ? t('gui.taskbar.menu') : undefined" @keydown="menuKey">
+    <div v-if="popup" ref="popupRoot" role="menu" class="taskbar-popup" :class="{ 'menu-list': popup === 'menu' && modelessStyle === 'flowgate', 'start-box': popup === 'menu' && modelessStyle === 'modern', 'start-classic': popup === 'menu' && modelessStyle === 'classic', 'dock-grid': dockGrid, 'overflow-list': popup === 'overflow' }" :aria-label="dockGrid ? t('gui.taskbar.menu') : undefined" @keydown="menuKey">
       <template v-if="dockGrid">
         <!-- Dock: icons straight on the blurred page in a fixed five-column grid; each group starts a new row under its small name. -->
         <div class="dock-grid-tiles">
           <template v-for="group in menuGroups" :key="group.key">
-            <div class="dock-grid-label">{{ t(group.label) }}</div>
-            <div class="dock-grid-row" role="group" :aria-label="t(group.label)">
-              <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="dock-tile" :style="{ '--card-color': group.color, '--i': tileOrder.get(card.key) ?? 0 }" :title="t(card.body)" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="dock-tile-name">{{ t(card.title) }}</span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+            <div class="dock-grid-label">{{ group.name }}</div>
+            <div class="dock-grid-row" role="group" :aria-label="group.name">
+              <button v-for="item in group.items" :key="item.key" v-bind="itemAttrs(item)" class="dock-tile"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="item.icon" /></svg></span><span class="dock-tile-name">{{ item.name }}</span><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
             </div>
           </template>
         </div>
       </template>
       <template v-else-if="popup === 'menu' && modelessStyle === 'modern'">
         <template v-for="group in menuGroups" :key="group.key">
-          <div class="start-group-label">{{ t(group.label) }}</div>
-          <div class="start-group-row" role="group" :aria-label="t(group.label)">
-            <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="start-tile" :style="{ '--card-color': group.color }" :title="t(card.body)" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="start-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="start-tile-name">{{ t(card.title) }}</span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+          <div class="start-group-label">{{ group.name }}</div>
+          <div class="start-group-row" role="group" :aria-label="group.name">
+            <button v-for="item in group.items" :key="item.key" v-bind="itemAttrs(item)" class="start-tile"><span class="start-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="item.icon" /></svg></span><span class="start-tile-name">{{ item.name }}</span><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
           </div>
         </template>
       </template>
       <template v-else-if="popup === 'menu' && modelessStyle === 'classic'">
         <!-- A two-level menu: the user's name on top, then one "group ▸" line per group; pointing at or pressing a line
-             opens that group's cards in a sub-menu beside it. -->
+             opens that group's items in a sub-menu beside it. -->
         <div v-if="user" class="start-classic-side"><span class="classic-avatar" aria-hidden="true">{{ user.username.charAt(0).toUpperCase() }}</span><b>{{ user.username }}</b></div>
         <div class="start-classic-list">
-          <button v-for="group in menuGroups" :key="group.key" :ref="(el) => setGroupRef(group.key, el)" type="button" role="menuitem" class="classic-group" :class="{ active: classicGroup === group.key }" :style="{ '--card-color': group.color }" aria-haspopup="menu" :aria-expanded="classicGroup === group.key" :data-group="group.key" @pointerenter="hoverGroup(group.key)" @pointerleave="cancelHover" @click="openGroup(group.key)"><span class="classic-group-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="group.icon" /></svg></span><b>{{ t(group.label) }}</b><i v-if="group.cards.some(card => cardState(card.key) !== 'closed')" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /><span class="classic-group-arrow" aria-hidden="true">▸</span></button>
+          <button v-for="group in menuGroups" :key="group.key" :ref="(el) => setGroupRef(group.key, el)" type="button" role="menuitem" class="classic-group" :class="{ active: classicGroup === group.key }" :style="{ '--card-color': group.color }" aria-haspopup="menu" :aria-expanded="classicGroup === group.key" :data-group="group.key" @pointerenter="hoverGroup(group.key)" @pointerleave="cancelHover" @click="openGroup(group.key)"><span class="classic-group-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="group.icon" /></svg></span><b>{{ group.name }}</b><i v-if="group.items.some(item => item.state !== 'closed')" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /><span class="classic-group-arrow" aria-hidden="true">▸</span></button>
         </div>
-        <div v-if="classicSub" ref="classicSubRoot" class="start-classic-sub" role="menu" :aria-label="t(classicSub.label)" :data-group="classicSub.key" :style="classicSubPos" @pointerenter="cancelHover">
-          <button v-for="card in classicSub.cards" :key="card.key" type="button" role="menuitem" class="classic-card" :style="{ '--card-color': classicSub.color }" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="classic-card-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="card.icon" /></svg></span><span class="classic-card-text"><b>{{ t(card.title) }}</b><small>{{ t(card.body) }}</small></span><i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
+        <div v-if="classicSub" ref="classicSubRoot" class="start-classic-sub" role="menu" :aria-label="classicSub.name" :data-group="classicSub.key" :style="classicSubPos" @pointerenter="cancelHover">
+          <button v-for="item in classicSub.items" :key="item.key" v-bind="itemAttrs(item)" class="classic-card"><span class="classic-card-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="item.icon" /></svg></span><b class="classic-card-name">{{ item.name }}</b><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
         </div>
       </template>
       <template v-else-if="popup === 'menu'">
-        <template v-for="group in menuGroups" :key="group.key">
-          <div class="menu-group-label" :style="{ '--card-color': group.color }"><i aria-hidden="true" />{{ t(group.label) }}</div>
-          <div class="menu-group-row" role="group" :aria-label="t(group.label)">
-            <button v-for="card in group.cards" :key="card.key" type="button" role="menuitem" class="menu-card" :style="{ '--card-color': group.color }" :data-card="card.key" :data-card-state="cardState(card.key)" @click="openCard(card.key)"><span class="menu-card-heading"><svg class="menu-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="card.icon" /></svg>{{ t(card.title) }}<i v-if="cardState(card.key) !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></span><span class="menu-card-body">{{ t(card.body) }}</span><i class="card-port" /></button>
+        <template v-for="(group, index) in menuGroups" :key="group.key">
+          <div v-if="index" class="menu-separator" role="separator" />
+          <div role="group" :aria-label="group.name">
+            <button v-for="item in group.items" :key="item.key" v-bind="itemAttrs(item)" class="menu-row"><svg class="menu-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg><span class="menu-row-name">{{ item.name }}</span><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
           </div>
         </template>
       </template>
       <button v-for="entry in popup === 'overflow' ? overflow : []" :key="entry.id" type="button" role="menuitem" :title="entry.title" :style="{ '--kind-color': entry.color }" @click="restore(entry)">{{ entry.title }}</button>
     </div>
     </Transition>
-    <AiManageWindow :ref="(el) => setWindowRef('ai', el)" v-model:tab="aiTab" :open="windows.ai.open" v-model:minimized="windows.ai.minimized" @close="windows.ai.open = false" />
+    <AiManageWindow ref="aiWindowRef" v-model:tab="aiTab" :open="aiWindow.open" v-model:minimized="aiWindow.minimized" @close="aiWindow.open = false" />
   </div>
 </template>
 
@@ -85,17 +85,19 @@ import { rightDockTools } from './rightDockTools'
 import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import {
-  ME_WINDOW_KEYS, cardManageWindowUi, meWindowsUi, openCardManageWindow, openMeWindow, openPreferencesWindow, preferencesWindowUi, type CardManageTab, type MeWindowKey,
+  cardManageWindowUi, meWindowsUi, openCardManageWindow, openMeWindow, openPreferencesWindow, preferencesWindowUi,
 } from '@/core/overlay/settingsWindows'
 
 interface TaskbarTab { key: string; label: string; icon: string; current: boolean; closable: boolean; dirty?: boolean; count?: number }
-// hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) can act. The Shell runs the pinned buttons (`pin`).
-// tabs: the workspace's tabs (app/workspace); without them the bar shows the Designer alone. toDesigner: shows the Designer,
-// over which the menu's windows open. mobileLabel: names the button that goes to the mobile screen, drawn only with a name.
-const props = withDefaults(defineProps<{ hasFlow?: boolean; tabs?: readonly TaskbarTab[]; toDesigner?: () => Promise<boolean>; mobileLabel?: string }>(), {
-  hasFlow: false, tabs: undefined, toDesigner: undefined, mobileLabel: undefined,
+// hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) and the menu's Git station can act. The Shell
+// runs the pinned buttons and the Git station (`pin`). gitStationOpen: the Git station window is open.
+// tabs: the workspace's tabs (app/workspace); without them the bar shows the Designer alone. screens: every tab the menu can
+// open, in menu order. toDesigner: shows the Designer, over which the menu's windows open. mobileLabel: names the button that
+// goes to the mobile screen, drawn only with a name.
+const props = withDefaults(defineProps<{ hasFlow?: boolean; gitStationOpen?: boolean; tabs?: readonly TaskbarTab[]; screens?: readonly Pick<TaskbarTab, 'key' | 'label' | 'icon'>[]; toDesigner?: () => Promise<boolean>; mobileLabel?: string }>(), {
+  hasFlow: false, gitStationOpen: false, tabs: undefined, screens: undefined, toDesigner: undefined, mobileLabel: undefined,
 })
-const emit = defineEmits<{ pin: [key: TaskbarPin]; tab: [key: string]; 'close-tab': [key: string]; 'view-mobile': [] }>()
+const emit = defineEmits<{ pin: [key: TaskbarPin | 'git-station']; tab: [key: string]; 'close-tab': [key: string]; 'view-mobile': [] }>()
 const { t } = useI18n()
 installAiManageMessages(useI18n({ useScope: 'global' }))
 const { user } = useCurrentUser()
@@ -193,55 +195,72 @@ async function toggle(which: 'menu' | 'overflow') {
   popupRoot.value?.querySelector<HTMLButtonElement>('button')?.focus()
 }
 function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
-// Menu cards open a window over the Designer instead of leaving the page. A card whose window
+// The menu: ten items in two groups, the same in every style. 「Screens」 show a workspace tab (opening it if needed), except
+// the Git station, which is a Designer window for now; 「Windows」 open a small window over the Designer. An item whose window
 // is already open (or minimized) brings that window back rather than opening a second one.
-// The board lists only what belongs to "me", one group per source screen; cards are added one at a time.
-// the AI group's three cards (My AI / Other settings / Policy) open ONE AI management window on their tab; when the
-// window is already open (or minimized) the card switches it to that tab and brings it to the front.
-type AiCardKey = 'my-ai' | 'ai-other' | 'ai-policy'
-// 「Preferences」 is the first card of My settings; it opens the Designer's Preferences window (the same one File › Preferences…
-// opens), not one of the windows this bar mounts — so it has no WindowKey.
-// 「기본」·「작업」·「테스트」 (My card management) and the theme / agents / account / security cards are the same: the App
-// mounts their windows, state (and tab) in core/overlay/settingsWindows.ts.
-type CardManageCardKey = 'card-basic' | 'card-work' | 'card-test'
-type CardKey = AiCardKey | CardManageCardKey | MeWindowKey | 'preferences'
-type WindowKey = 'ai'
-const AI_CARD_TABS: Record<AiCardKey, AiWindowTab> = { 'my-ai': 'ai', 'ai-other': 'other', 'ai-policy': 'policy' }
-const isAiCard = (key: CardKey): key is AiCardKey => key in AI_CARD_TABS
-const CARD_MANAGE_TABS: Record<CardManageCardKey, CardManageTab> = { 'card-basic': 'basic', 'card-work': 'work', 'card-test': 'test' }
-const isCardManageCard = (key: CardKey): key is CardManageCardKey => key in CARD_MANAGE_TABS
-const isMeCard = (key: CardKey): key is MeWindowKey => (ME_WINDOW_KEYS as readonly string[]).includes(key)
-// Each icon is a line path (MENU_CARD_ICONS), not a font symbol.
-const menuGroups: { key: string; label: string; icon: string; color: string; cards: { key: CardKey; icon: string; title: string; body: string }[] }[] = [
-  { key: 'ai', label: 'gui.taskbar.group_ai', icon: MENU_CARD_ICONS.ai, color: '#a78bfa', cards: [{ key: 'my-ai', icon: MENU_CARD_ICONS['my-ai'], title: 'gui.taskbar.my_ai', body: 'gui.taskbar.my_ai_desc' }, { key: 'ai-other', icon: MENU_CARD_ICONS['ai-other'], title: 'gui.aiManage.cards.other', body: 'gui.aiManage.cards.other_desc' }, { key: 'ai-policy', icon: MENU_CARD_ICONS['ai-policy'], title: 'gui.aiManage.cards.policy', body: 'gui.aiManage.cards.policy_desc' }] },
-  { key: 'cards', label: 'gui.taskbar.group_cards', icon: MENU_CARD_ICONS.cards, color: '#f0a23a', cards: [{ key: 'card-basic', icon: MENU_CARD_ICONS['card-basic'], title: 'gui.taskbar.card_basic', body: 'gui.taskbar.card_basic_desc' }, { key: 'card-work', icon: MENU_CARD_ICONS['card-work'], title: 'gui.taskbar.card_work', body: 'gui.taskbar.card_work_desc' }, { key: 'card-test', icon: MENU_CARD_ICONS['card-test'], title: 'gui.taskbar.card_test', body: 'gui.taskbar.card_test_desc' }] },
-  { key: 'settings', label: 'gui.taskbar.group_settings', icon: MENU_CARD_ICONS.settings, color: '#94a3b8', cards: [{ key: 'preferences', icon: MENU_CARD_ICONS.preferences, title: 'gui.taskbar.preferences', body: 'gui.taskbar.preferences_desc' }, { key: 'theme', icon: MENU_CARD_ICONS.theme, title: 'gui.taskbar.theme', body: 'gui.taskbar.style' }, { key: 'agents', icon: MENU_CARD_ICONS.agents, title: 'gui.taskbar.agents', body: 'gui.taskbar.agents_desc' }, { key: 'account', icon: MENU_CARD_ICONS.account, title: 'gui.taskbar.account', body: 'gui.taskbar.account_desc' }, { key: 'security', icon: MENU_CARD_ICONS.security, title: 'gui.taskbar.security', body: 'gui.taskbar.security_desc' }] },
-]
-const windows = reactive<Record<WindowKey, { open: boolean; minimized: boolean }>>({ ai: { open: false, minimized: false } })
+type ItemState = 'closed' | 'open' | 'minimized'
+interface MenuItem { key: string; name: string; icon: string; color: string; state: ItemState; disabled?: boolean; open: () => void | Promise<void> }
+interface MenuGroup { key: string; name: string; icon: string; color: string; items: MenuItem[] }
+const SCREEN_COLORS: Record<string, string> = { designer: '#4ba3ff', project: '#4ba3ff', ai: '#a78bfa' }
+const aiWindow = reactive({ open: false, minimized: false })
 const aiTab = ref<AiWindowTab>('ai')
-const windowRefs: Partial<Record<WindowKey, { bringToFront?: () => void } | null>> = {}
-function setWindowRef(key: WindowKey, el: unknown) { windowRefs[key] = el as { bringToFront?: () => void } | null }
-// An AI card shows the window's state only while the window is on its tab.
-function cardState(key: CardKey) {
-  if (key === 'preferences') return !preferencesWindowUi.open ? 'closed' : preferencesWindowUi.minimized ? 'minimized' : 'open'
-  // like the AI cards: a card shows the window's state only while the window is on its tab.
-  if (isCardManageCard(key)) return !cardManageWindowUi.open || cardManageWindowUi.tab !== CARD_MANAGE_TABS[key] ? 'closed' : cardManageWindowUi.minimized ? 'minimized' : 'open'
-  const win = isMeCard(key) ? meWindowsUi[key] : windows.ai
-  if (!win.open || (isAiCard(key) && AI_CARD_TABS[key] !== aiTab.value)) return 'closed'
-  return win.minimized ? 'minimized' : 'open'
+const aiWindowRef = ref<InstanceType<typeof AiManageWindow> | null>(null)
+function stateOf(win: { open: boolean; minimized: boolean }): ItemState { return !win.open ? 'closed' : win.minimized ? 'minimized' : 'open' }
+function openMyAi() {
+  aiTab.value = 'ai'
+  if (!aiWindow.open) { aiWindow.open = true; return }
+  aiWindow.minimized = false
+  aiWindowRef.value?.bringToFront()
 }
-async function openCard(key: CardKey) {
+// The windows are the Designer's, so its tab is shown first.
+function overDesigner(open: () => void) {
+  return async () => { if (!designerHidden() || !props.toDesigner || await props.toDesigner()) open() }
+}
+const screenItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = (props.screens ?? tabItems.value).map(({ key, label, icon }) => ({
+    key, name: label, icon, color: SCREEN_COLORS[key] ?? '#94a3b8',
+    state: tabItems.value.some(tab => tab.key === key) ? 'open' : 'closed',
+    open: () => emit('tab', key),
+  }))
+  // Before AI management, which follows the projects.
+  const at = items.findIndex(item => item.key === 'ai')
+  items.splice(at < 0 ? items.length : at, 0, {
+    key: 'git', name: t('gui.git.header.station'), icon: KIND_ICONS.git, color: '#f0a27a',
+    state: props.gitStationOpen ? 'open' : 'closed', disabled: !props.hasFlow, open: () => emit('pin', 'git-station'),
+  })
+  return items
+})
+const windowItems = computed<MenuItem[]>(() => [
+  { key: 'theme', name: t('gui.taskbar.theme'), icon: MENU_CARD_ICONS.theme, color: '#94a3b8', state: stateOf(meWindowsUi.theme), open: overDesigner(() => openMeWindow('theme')) },
+  { key: 'my-ai', name: t('gui.taskbar.my_ai'), icon: MENU_CARD_ICONS['my-ai'], color: '#a78bfa', state: stateOf(aiWindow), open: overDesigner(openMyAi) },
+  { key: 'agents', name: t('gui.taskbar.agents'), icon: MENU_CARD_ICONS.agents, color: '#94a3b8', state: stateOf(meWindowsUi.agents), open: overDesigner(() => openMeWindow('agents')) },
+  // Opens on the tab it was last on.
+  { key: 'cards', name: t('gui.taskbar.group_cards'), icon: MENU_CARD_ICONS.cards, color: '#f0a23a', state: stateOf(cardManageWindowUi), open: overDesigner(() => openCardManageWindow(cardManageWindowUi.tab)) },
+  { key: 'preferences', name: t('gui.taskbar.preferences'), icon: MENU_CARD_ICONS.preferences, color: '#94a3b8', state: stateOf(preferencesWindowUi), open: overDesigner(() => openPreferencesWindow()) },
+])
+const menuGroups = computed<MenuGroup[]>(() => [
+  { key: 'screens', name: t('gui.taskbar.group_screens'), icon: KIND_ICONS.window, color: '#4ba3ff', items: screenItems.value },
+  { key: 'windows', name: t('gui.taskbar.group_windows'), icon: MENU_CARD_ICONS.cards, color: '#f0a23a', items: windowItems.value },
+])
+// Left-to-right place of each dock tile, so the icons can rise one after another when the menu opens.
+const tileOrder = computed(() => new Map(menuGroups.value.flatMap(group => group.items).map((item, index) => [item.key, index])))
+function pressItem(item: MenuItem) {
+  if (item.disabled) return
   close()
-  // The windows are the Designer's, so its tab is shown first.
-  if (designerHidden() && props.toDesigner && !(await props.toDesigner())) return
-  // Opens the Preferences window, or brings the open (or minimized) one back to the front — never a second window.
-  if (key === 'preferences') { openPreferencesWindow(); return }
-  if (isCardManageCard(key)) { openCardManageWindow(CARD_MANAGE_TABS[key]); return }
-  if (isMeCard(key)) { openMeWindow(key); return }
-  aiTab.value = AI_CARD_TABS[key]
-  if (!windows.ai.open) { windows.ai.open = true; return }
-  windows.ai.minimized = false
-  windowRefs.ai?.bringToFront?.()
+  void item.open()
+}
+/** What an item's button carries in every style. An item that cannot act keeps its place in the arrow-key order. */
+function itemAttrs(item: MenuItem) {
+  return {
+    type: 'button' as const,
+    role: 'menuitem',
+    title: item.name,
+    style: { '--card-color': item.color, '--i': tileOrder.value.get(item.key) ?? 0 },
+    'data-card': item.key,
+    'data-card-state': item.state,
+    'aria-disabled': item.disabled ? ('true' as const) : undefined,
+    onClick: () => pressItem(item),
+  }
 }
 function outside(event: Event) {
   if (event.target instanceof Node && !root.value?.contains(event.target) && !popupRoot.value?.contains(event.target)) close()
@@ -285,9 +304,7 @@ function dockRowStep(buttons: HTMLButtonElement[], current: number, step: 1 | -1
 }
 // Classic sub-menus: which group's cards are open beside the first-level line, and where.
 const classicGroup = ref<string | null>(null)
-// Left-to-right place of each dock tile, so the icons can rise one after another when the menu opens.
-const tileOrder = new Map(menuGroups.flatMap(group => group.cards).map((card, index) => [card.key, index]))
-const classicSub = computed(() => menuGroups.find(group => group.key === classicGroup.value) ?? null)
+const classicSub = computed(() => menuGroups.value.find(group => group.key === classicGroup.value) ?? null)
 const classicSubRoot = ref<HTMLElement | null>(null)
 const classicSubPos = ref<Record<string, string>>({})
 const groupRefs: Record<string, HTMLButtonElement | null> = {}
@@ -337,7 +354,7 @@ function placeSub() {
 function classicKey(event: KeyboardEvent) {
   const active = document.activeElement as HTMLElement | null
   const inSub = !!(active && classicSubRoot.value?.contains(active))
-  const lines = menuGroups.map(group => groupRefs[group.key]).filter((el): el is HTMLButtonElement => !!el)
+  const lines = menuGroups.value.map(group => groupRefs[group.key]).filter((el): el is HTMLButtonElement => !!el)
   const buttons = inSub ? [...(classicSubRoot.value?.querySelectorAll<HTMLButtonElement>('button') ?? [])] : lines
   const current = buttons.indexOf(active as HTMLButtonElement)
   const line = !inSub ? lines[current] : null
@@ -434,19 +451,18 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .item-text b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .overflow-trigger { width: 74px; }
 .taskbar-popup { position: absolute; bottom: calc(100% + 8px); z-index: 100000; padding: 14px; border: 1px solid var(--fg2-line-strong); border-radius: 10px; background-color: var(--fg2-panel); box-shadow: var(--fg2-overlay-shadow); }
-/* Cards keep the canvas-card size on a column grid instead of stretching across the board; the board is three cards wide. */
-.menu-board { left: 10px; width: 576px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; min-height: 150px; box-sizing: border-box; background-image: radial-gradient(var(--fg2-line-strong) 1px, transparent 1px); background-size: 16px 16px; }
-.menu-group-label { display: flex; align-items: center; gap: 7px; margin: 12px 2px 8px; font-size: 12px; font-weight: 700; color: var(--fg2-text); }
-.menu-group-label:first-child { margin-top: 0; }
-.menu-group-label i { width: 8px; height: 8px; border-radius: 50%; background: var(--card-color, #94a3b8); flex: none; }
-.menu-group-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 174px)); gap: 12px; }
+/* FlowGate: the menu is a plain list, an icon and a name per line, with a rule between the two groups. */
+.menu-list { left: 10px; width: 252px; max-width: calc(100vw - 20px); max-height: calc(100vh - 70px); overflow-y: auto; box-sizing: border-box; padding: 6px; }
+.menu-separator { height: 1px; margin: 5px 4px; background: var(--fg2-line-strong); }
 .taskbar-popup button { display: block; padding: 12px 16px; border: 1px solid var(--fg2-line-strong); border-left: 4px solid var(--kind-color, #6478dc); border-radius: 6px; background: var(--fg2-panel); color: var(--fg2-text); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
-.taskbar-popup .menu-card { position: relative; display: flex; flex-direction: column; width: 100%; height: 92px; padding: 0; border: 1.5px solid var(--card-color, #94a3b8); border-radius: 7px; box-shadow: 0 6px 18px #0003; }
-.menu-card-heading { display: flex; align-items: center; width: 100%; height: 28px; padding: 0 9px; box-sizing: border-box; font-weight: 700; background: color-mix(in srgb, var(--card-color, #94a3b8) 16%, transparent); }
-.menu-card-body { padding: 8px 10px 0; line-height: 1.35; color: var(--fg2-muted); }
-/* A window that is open or minimized shows as one dot on its card, with no status wording. */
+.taskbar-popup .menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 33px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; }
+.menu-row .menu-glyph { width: 18px; height: 18px; color: var(--fg2-text-2); }
+.menu-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taskbar-popup [role="menuitem"][aria-disabled="true"] { cursor: default; }
+.taskbar-popup [role="menuitem"][aria-disabled="true"]:hover { border-color: transparent; background: transparent; }
+.taskbar-popup [role="menuitem"][aria-disabled="true"] > * { opacity: .42; }
+/* An open tab, or a window that is open or minimized, shows as one dot on its item, with no status wording. */
 .menu-card-dot { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #28b878; box-shadow: 0 0 6px #28b878; flex: none; }
-.card-port { position: absolute; right: -5px; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--fg2-panel); border: 1.5px solid var(--card-color, #94a3b8); }
 .overflow-list { right: 10px; width: min(360px, calc(100vw - 48px)); max-height: min(400px, 60vh); overflow: auto; }
 .overflow-list button { width: 100%; margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -510,6 +526,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .dock-tile-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 18px; font-size: 30px; color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--card-color, #94a3b8) 85%, #fff), color-mix(in srgb, var(--card-color, #94a3b8) 70%, #0a1a33)); box-shadow: 0 3px 8px #0005; transition: transform .22s cubic-bezier(.2, .9, .3, 1.4), box-shadow .22s ease; }
 .dock-tile:hover .dock-tile-icon, .dock-tile:focus-visible .dock-tile-icon { transform: translateY(-4px) scale(1.14); box-shadow: 0 8px 18px #0006; }
 .dock-tile:active .dock-tile-icon { transform: translateY(-1px) scale(.94); transition-duration: .08s; }
+.dock-tile[aria-disabled="true"] .dock-tile-icon { transform: none; box-shadow: 0 3px 8px #0005; }
 .dock-tile-name { max-width: 100%; font-size: 14px; line-height: 1.25; text-shadow: 0 1px 2px #000a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-tile .menu-card-dot { position: absolute; top: 6px; right: 20px; margin: 0; }
 @media (max-width: 720px) { .dock-grid-tiles { --dock-cols: 4; } }
@@ -533,14 +550,14 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
   .dock-tile:hover .dock-tile-icon, .dock-tile:focus-visible .dock-tile-icon, .dock-tile:active .dock-tile-icon,
   [data-taskbar-style="dock"] .taskbar-item > :is(svg, .item-icon) { transform: none !important; }
 }
-.start-box { left: 50%; transform: translateX(-50%); width: 440px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; padding: 18px 22px; }
+.start-box { left: 50%; transform: translateX(-50%); width: 480px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; padding: 18px 22px; }
 .start-group-label { margin: 14px 4px 8px; font-size: 12px; font-weight: 700; color: var(--fg2-text); }
 .start-group-label:first-child { margin-top: 0; }
-.start-group-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.start-group-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .taskbar-popup .start-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: center; }
 .taskbar-popup .start-tile:hover { background: color-mix(in srgb, var(--fg2-text) 8%, transparent); }
 .start-tile-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; font-size: 18px; color: var(--card-color, #94a3b8); background: color-mix(in srgb, var(--card-color, #94a3b8) 18%, var(--fg2-panel)); }
-.start-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow-wrap: anywhere; }
 .start-tile .menu-card-dot { position: absolute; top: 8px; right: 12px; margin: 0; }
 /* Classic: a deep navy bar where the [Menu] button and every item keep their names, aligned left. Plain gradients only. */
 .designer-taskbar[data-taskbar-style="classic"] { height: 44px; flex-basis: 44px; padding: 4px 8px; gap: 6px; border-top: 1px solid #3a5680; color: #e6eefb; background: linear-gradient(180deg, #24395a, #142338); }
@@ -574,16 +591,13 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .taskbar-popup .classic-card { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; box-sizing: border-box; padding: 6px 12px; border: 1px solid transparent; border-radius: 5px; color: #e6eefb; background: transparent; }
 .taskbar-popup .classic-card:hover, .taskbar-popup .classic-card:focus-visible { border-color: #4f86c9; background: rgba(79, 134, 201, .22); }
 .classic-card-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; font-size: 17px; color: #fff; background: color-mix(in srgb, var(--card-color, #94a3b8) 75%, #0b1626); }
-.classic-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.classic-card-text b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.classic-card-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 11px; color: #9db6d8; overflow: hidden; text-overflow: ellipsis; }
+.classic-card-name { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .classic-card .menu-card-dot { margin-left: auto; }
 .start-classic-side { flex: none; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
 .classic-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; font-weight: 800; color: #fff; background: #2c64a8; }
 .start-classic-side b { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Window-kind and pinned-button line icons (taskbarIcons.ts): strokes only, in the item's own colour. */
 .menu-glyph { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.menu-card-heading .menu-glyph { width: 14px; height: 14px; margin-right: 6px; }
 .item-glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .item-icon { position: relative; }
 /* Pinned buttons: one square icon button each, after [Menu]; a lit button (its window is open) gets a dot. */

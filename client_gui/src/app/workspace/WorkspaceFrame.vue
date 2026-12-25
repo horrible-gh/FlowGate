@@ -13,7 +13,9 @@
           :is="designerTaskbar"
           v-if="designerTaskbar"
           :has-flow="designerTaskbarPort.hasFlow"
+          :git-station-open="designerTaskbarPort.gitStationOpen"
           :tabs="barTabs"
+          :screens="screens"
           :to-designer="toDesigner"
           :mobile-label="mobileLabel"
           @pin="onPin"
@@ -34,7 +36,7 @@ import { uiZoom, zoomStyle } from '@/core/display/fontScale'
 import { DESIGNER_PANE, PaneScope, setPanes } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { designerTaskbar } from './designerParts'
-import { isTabKey, tabDef } from './tabs'
+import { isTabKey, tabDef, WORKSPACE_TABS } from './tabs'
 import type { Workspace } from './workspace'
 import WorkspacePane from './WorkspacePane.vue'
 
@@ -62,6 +64,9 @@ const barTabs = computed(() => props.workspace.tabs.value.map(({ key }) => {
   }
 }))
 
+// What the menu can open, in the order of the tab list.
+const screens = computed(() => WORKSPACE_TABS.map(({ key, label, icon }) => ({ key, label: String(t(label)), icon })))
+
 const toDesigner = () => props.workspace.openTab(DESIGNER_PANE)
 
 function onTab(key: string): void {
@@ -71,7 +76,7 @@ function onCloseTab(key: string): void {
   if (isTabKey(key)) void props.workspace.closeTab(key)
 }
 
-// The pinned buttons act on the Designer, so it is shown first.
+// The pinned buttons and the menu's Git station act on the Designer, so it is shown first.
 async function onPin(key: string): Promise<void> {
   if (await toDesigner()) designerTaskbarPort.pin?.(key)
 }

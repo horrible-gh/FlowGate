@@ -50,7 +50,7 @@ export const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
   },
   {
     key: 'settings',
-    label: 'gui.nav.settings.title',
+    label: 'gui.taskbar.settings',
     icon: 'M4 7h9 M17 7h3 M15 5v4 M4 12h3 M11 12h9 M9 10v4 M4 17h9 M17 17h3 M15 15v4',
     home: '/settings',
     accepts: under('/settings'),

@@ -59,35 +59,17 @@ export const MENU_ICON = 'M3 9.5h6v5H3z M15 4h6v5h-6z M15 15h6v5h-6z M9 12h3 M12
 // Designer: two cards with one link between them.
 export const CANVAS_ICON = 'M3 4.5h8v6H3z M13 13.5h8v6h-8z M7 10.5v6h6'
 
-// Menu groups and cards, in the same strokes as above (no font symbols, which take the look of the OS font).
+// Menu items, in the same strokes as above (no font symbols, which take the look of the OS font).
 export const MENU_CARD_ICONS = {
-  // a chip with pins
-  ai: 'M7 7h10v10H7z M10 3.5V7 M14 3.5V7 M10 17v3.5 M14 17v3.5 M3.5 10H7 M3.5 14H7 M17 10h3.5 M17 14h3.5',
   // a four-pointed spark
   'my-ai': KIND_ICONS.ai,
-  // AI management · Other settings: two sliders
-  'ai-other': KIND_ICONS.settings,
-  // AI management · Policy (Question and later policies): a speech balloon with two lines
-  'ai-policy': 'M4 5h16v11h-9l-4 4v-4H4z M8 9h8 M8 12h5',
   // My card management: two cards, one over the other
   cards: 'M4 8h12v12H4z M8 4h12v12h-4',
-  // My card management · Basic: a circular arrow (repeat) around a tally
-  'card-basic': 'M19 12a7 7 0 1 1-2.05-4.95 M19 4v3.5h-3.5 M10 9.5v5 M13 9.5v5',
-  // My card management · Work: a stopwatch
-  'card-work': `${ring(12, 13, 7.5)} M12 9v4l2.5 2 M10 3.5h4 M12 3.5v2`,
-  // My card management · Test: a flask
-  'card-test': KIND_ICONS.test,
   // Preferences: a gear — a ring with eight teeth
   preferences: `${ring(12, 12, 3)} M12 3v2.5 M12 18.5V21 M3 12h2.5 M18.5 12H21 M5.6 5.6l1.8 1.8 M16.6 16.6l1.8 1.8 M18.4 5.6l-1.8 1.8 M7.4 16.6l-1.8 1.8`,
-  // two sliders
-  settings: KIND_ICONS.settings,
   // a circle split down the middle, one half striped
   theme: `${ring(12, 12, 8)} M12 4v16 M12 8h3.5 M12 12h8 M12 16h3.5`,
   // a robot head
   agents: 'M6 8.5h12v10H6z M12 4.5v4 M9.5 12.5v1.5 M14.5 12.5v1.5 M3.5 12v3.5 M20.5 12v3.5',
-  // a person
-  account: `${ring(12, 8, 3.5)} M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5`,
-  // a shield with a check
-  security: 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z M9 12l2 2 4-4',
 } as const
 export type MenuIconKey = keyof typeof MENU_CARD_ICONS

@@ -140,7 +140,7 @@ const props = withDefaults(
      * Absent = the signed-in person's own `system.settings.manage` answer (`shared/permissions`, from /auth/me); the server checks it again.
      */
     isAdmin?: boolean
-    /** Raised by one each time the Designer asks for the Git station window (the taskbar's [Git]). */
+    /** Raised by one each time the Designer asks for the Git station window (the taskbar menu). */
     stationRequest?: number
   }>(),
   { active: true, readOnly: false, source: undefined, isAdmin: undefined, stationRequest: 0 },
@@ -155,6 +155,8 @@ const emit = defineEmits<{
   'git-activity': [flowId: string, activity: GitTabActivity | null]
   /** the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
   'git-conflict-change': [flowId: string]
+  /** the Git station window opened or closed. */
+  'station-open': [open: boolean]
 }>()
 
 const { t } = useI18n()
@@ -511,7 +513,8 @@ const stationOpen = ref(false)
 const stationRef = ref<InstanceType<typeof GitStationWindow> | null>(null)
 function openStation(): void { stationOpen.value = true; stationRef.value?.restore() }
 watch(() => props.projectId, () => { stationOpen.value = false })
-// The taskbar's [Git]: open (or bring back) the station window once per request, also the one that mounted the panel.
+watch(stationOpen, (open) => emit('station-open', open))
+// The taskbar menu's Git station: open (or bring back) the station window once per request, also the one that mounted the panel.
 watch(() => props.stationRequest, (count, old) => { if (count > 0 && count !== old) openStation() }, { immediate: true })
 const connectOpen = ref(false)
 const connectMinimized = ref(false)

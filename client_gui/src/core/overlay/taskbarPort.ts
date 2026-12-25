@@ -5,8 +5,10 @@ import { shallowReactive } from 'vue'
 export interface DesignerTaskbarPort {
   /** A Flow is open, so the pinned buttons about a Flow can act. */
   hasFlow: boolean
-  /** Runs a pinned button; null while no Designer is on the page. */
+  /** The Git station window is open (or minimized). */
+  gitStationOpen: boolean
+  /** Runs a pinned button, or the menu's Git station (`git-station`); null while no Designer is on the page. */
   pin: ((key: string) => void) | null
 }
 
-export const designerTaskbarPort = shallowReactive<DesignerTaskbarPort>({ hasFlow: false, pin: null })
+export const designerTaskbarPort = shallowReactive<DesignerTaskbarPort>({ hasFlow: false, gitStationOpen: false, pin: null })
