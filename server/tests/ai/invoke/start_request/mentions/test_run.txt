@@ -1,0 +1,48 @@
+## Document information
+---
+project: mentions
+module: none
+group: mentions.none.0001
+type: TS (test specification, test_contract_version: 2)
+title: TS document
+
+## Test card values
+---
+TS: mentions.none.0001.0002-TS
+How to run cases, record results and evidence, and handle remarks: GET http://testserver/flowgate/api/v1/help/items/cards/test
+Use the Bearer below. Only this TS is authorized.
+
+## Server assembled report contract
+Do NOT write or upload TSR markdown. Record results and evidence per case; the server assembles the report.
+A 409 report_server_generated is expected for any attempted TSR write: do not ask a question about it. Continue with the result entry and let the server assemble the report.
+Resolve open case remarks first, then record the Cases listed under "Cases you record". Never start or wait for a server run: FlowGate runs the code Cases itself.
+Completion means all case results are recorded and the server report is assembled, not a document submission.
+
+## AI/manual/external result entry
+---
+Read the approved TS. Verify ONLY the Cases listed under "Cases you record" and submit one result per Case ID. The EXPECTED result comes from the requirement, never from the current implementation.
+- `ai` Cases (AI check) are verified by you: follow the procedure against the actual behaviour or source, compare it with the expected result and check points, and attach the evidence you observed (log, structured output, file, url, screenshot).
+- Submit PASS/FAIL only for what you actually verified; otherwise BLOCKED (with the reason) or NOT_RUN.
+- A prose report alone is not a result submission. Record every Case you own with the result entry, with actual observations and evidence; use BLOCKED or NOT_RUN when verification could not be completed.
+- Never report PASS for a case you did not verify, and never weaken an expected result to match the actual one. Do not edit the TS in this step.
+- The automated Cases are NOT yours: their official result comes from the FlowGate server run only. An automated Case the server has no runner for stays NOT_RUN -- do not submit it either.
+
+Cases you record (attempt: the evidence attempt of the case):
+- TC-001 (manual, required, attempt 1): manual check
+
+Automated Cases -- server run only (do not submit):
+- (none)
+
+## Reference document
+---
+GET http://testserver/flowgate/api/v1/document/mentions.none.0001.0002-TS
+
+## Authorization
+---
+Authorization: Bearer <token>
+
+## 지금 할 일
+할 일: 승인된 TS의 실제 검증 결과를 등록한다
+완료 전: 검증을 끝까지 실행하고 실제 결과 확인
+제출·완료: 필요한 일을 마친 뒤 마지막에 한 번만 한다.
+마지막 형식: 실제 증거가 있는 case 결과 JSON 제출

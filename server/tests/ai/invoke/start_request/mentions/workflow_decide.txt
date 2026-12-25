@@ -1,0 +1,78 @@
+## Document information
+---
+project: mentions
+module: none
+group: 0001
+type: R
+type_detail: Requirements
+doc_number: R0002
+title: R document
+
+## Clarification guide
+---
+If anything is unclear, do NOT guess and do NOT proceed on assumptions.
+Register your question as document-bound query data (this is NOT a Q document):
+POST http://testserver/flowgate/api/v1/q/mentions.none.0001.0002-R/questions
+Authorization: Bearer <token>
+The question body format, an example and the transport rule are in the help item: GET http://testserver/flowgate/api/v1/help/items/question/register
+Before you register a Q, apply the user's question policy first (the policy block of the `notices` help item). If the policy says the AI decides, do not leave a Q: decide and go on.
+Search the past Q&A first and follow an existing answer to the same question: GET http://testserver/flowgate/api/v1/q/mentions.none.0001.0002-R/search?q=<keyword>&limit=10
+Handling the registration response (reused_answer, 409) and the search result format: GET http://testserver/flowgate/api/v1/help/items/question/precheck
+
+⚠️ Do NOT present choices or options to the user (no multiple-choice lists, no interactive selection prompts). This is an UNMANNED system: such prompts get no response and the run is force-terminated.
+For a definite answer, register a Q carrying the alternatives in its options array, and leave it as the next action instead of a choice.
+
+## Help
+---
+GET http://testserver/flowgate/api/v1/help/items/documents/unreadable
+GET http://testserver/flowgate/api/v1/help/items/question/register
+GET http://testserver/flowgate/api/v1/help/items/question/precheck
+GET http://testserver/flowgate/api/v1/help/items/submit/format
+Authorization: Bearer <token>
+
+[Bound Graph state read]
+GET http://testserver/flowgate/api/v2/ai/flows/{flow_id}/canvas
+GET http://testserver/flowgate/api/v2/ai/flows/{flow_id}/runs/current
+GET http://testserver/flowgate/api/v2/ai/flows/{flow_id}/nodes/{node_key}
+Done cards come as summaries (summary: true); read one card's detail with the nodes/{node_key} call (a card worker: its own card only, scope_limited: true).
+Use this run's existing worker/chat Bearer, never a user JWT. Only your bound group is readable; a card worker sees only its active node/attempt. Chat canvas defaults to latest; view=revision shows the execution definition. These read-only calls return stored state. Chat returns applied chat_mode. Failed edit_once yields read_only. Never log the Bearer.
+Canvas names: flow_name F77(name), nodes[].card_name F77-12(card title), card_ref (#12, full id). Say these to the user; API calls keep flow_id/node_key/doc_id. In replies, reports and review comments, name an instruction or report by its card in your language ("F12-3(작업 B)의 지시서", "F12-3(Task B)'s report"), never by a document number (0061-T, 0061-TR, T0061): the server rejects those. The Canvas card_documents (in a card run, also the 'card:' line under Document information) tell which card holds a document.
+
+## Remote project source CRUD
+---
+Do not edit the project source on disk directly — every source read and change goes through the tools below.
+Tools: read, grep, glob, stat, diff, log, show, merge_preview
+Authorization: Bearer <token>
+Per-tool detail: GET http://testserver/flowgate/api/v1/help/tools/{name}
+
+## Workflow decision instructions
+---
+Read and analyze the workflow-root document mentions.none.0001.0002-R.
+Choose the workflow sequence needed to address it, then submit the
+decision through the workflow decision API below. Do not edit the root document and
+do not create a report document. Report steps (NR/TR/TSR) are attached
+automatically to each N/T/TS step, so submit only the instruction and design
+steps. Valid type codes: GET http://testserver/flowgate/api/v1/help/items/documents/doc_type
+
+## Reference documents
+---
+Note: All GET requests require an Authorization: Bearer <token> header
+
+mentions.none.0001.0002-R: GET http://testserver/flowgate/api/v1/document/mentions.none.0001.0002-R
+
+## Workflow decision submission
+---
+Submit the workflow decision: POST http://testserver/flowgate/api/v1/workflow/decide
+Authorization: Bearer <token>
+
+The request body format and an example are in the help item: GET http://testserver/flowgate/api/v1/help/items/submit/format
+
+## Reminder
+---
+⚠️ Reminder: do NOT present choices and do NOT ask the user an interactive question. If a user decision is needed, register a Q with POST http://testserver/flowgate/api/v1/q/mentions.none.0001.0002-R/questions (alternatives go in its options array).
+
+## 지금 할 일
+할 일: 이 문서의 작업 순서를 결정한다
+완료 전: 필요한 참조와 실제 근거 확인
+제출·완료: 필요한 일을 마친 뒤 마지막에 한 번만 한다.
+마지막 형식: workflow 결정 JSON 계약 준수
