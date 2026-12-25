@@ -4,7 +4,7 @@
         "level": "debug"
     },
     "console": {
-        "level": "debug",
+        "level": "info",
         "format": "%(asctime)s[%(levelname)s]%(message)s"
     },
     "file_timed": {

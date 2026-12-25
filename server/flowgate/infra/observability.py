@@ -14,16 +14,21 @@ the SSE stream (``/api/v1/events/stream?token=<access JWT>``) means the access t
   replaces the VALUE of ``token`` / ``access_token`` / ``refresh_token`` query parameters with
   ``[redacted]`` before the line is formatted. It is installed at app import, after uvicorn has
   configured logging, so it covers ``stg.py`` and the plain ``uvicorn`` CLI alike. It also attaches
-  ``AgentClaimSummaryFilter``, which replaces the lines of empty Agent claims (204) with a count.
+  ``AgentClaimSummaryFilter``, which replaces the lines of empty Agent claims (204) with a count, and
+  ``AccessLogFileFilter``, which writes every remaining line to ``logs/default.log`` as DEBUG and leaves
+  only failed requests (4xx, 5xx) on the console.
 """
 from __future__ import annotations
 
 import contextvars
+import copy
 import logging
 import re
 import threading
 import time
 import uuid
+
+from flowgate.infra.process.route_logging import write_to_file_log
 
 REQUEST_ID_HEADER = "x-request-id"
 _INCOMING_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
@@ -213,10 +218,30 @@ class AgentClaimSummaryFilter(logging.Filter):
     def _log_summary(counts: dict[str, int], elapsed: float) -> None:
         try:
             clients = " ".join(f"{client}={count}" for client, count in sorted(counts.items()))
-            logging.getLogger("LogAssist.log").info(
+            logging.getLogger("LogAssist.log").debug(
                 f"agent_claim_idle seconds={elapsed:.0f} total={sum(counts.values())} {clients}")
         except Exception:  # noqa: BLE001 -- the summary must never break a request or another log line
             pass
+
+
+def _succeeded(record: logging.LogRecord) -> bool:
+    """True for the access line of an answer below 400; an unfamiliar record is not one."""
+    args = record.args
+    return isinstance(args, tuple) and len(args) == 5 and isinstance(args[4], int) and args[4] < 400
+
+
+class AccessLogFileFilter(logging.Filter):
+    """Write each access line to ``logs/default.log`` as DEBUG; the console keeps only what did not succeed.
+
+    uvicorn logs every request at INFO to its own console handler and to no file. The file gets a copy, so the
+    line a failed request leaves on the console stays as uvicorn wrote it.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        line = copy.copy(record)
+        line.levelno, line.levelname = logging.DEBUG, logging.getLevelName(logging.DEBUG)
+        write_to_file_log(line)
+        return not _succeeded(record)
 
 
 def _attach_once(logger: logging.Logger, kind: type[logging.Filter]) -> logging.Filter:
@@ -231,8 +256,12 @@ def _attach_once(logger: logging.Logger, kind: type[logging.Filter]) -> logging.
 
 
 def install_access_log_redaction(logger_name: str = "uvicorn.access") -> AccessLogTokenRedactionFilter:
-    """Attach the access log filters once (idempotent) and return the redaction filter."""
+    """Attach the access log filters once (idempotent) and return the redaction filter.
+
+    They run in this order: the file must get neither a token nor the lines of empty Agent claims.
+    """
     logger = logging.getLogger(logger_name)
     redaction = _attach_once(logger, AccessLogTokenRedactionFilter)
     _attach_once(logger, AgentClaimSummaryFilter)
+    _attach_once(logger, AccessLogFileFilter)
     return redaction
