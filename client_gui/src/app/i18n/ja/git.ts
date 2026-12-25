@@ -14,7 +14,7 @@ export default {
       delete_title: 'ブランチを削除', merge_running: 'マージ進行中',
       merge_stop: { choose: 'ブランチを選んでください', held: 'このブランチはマージ進行中', empty: 'マージするコミットがありません', behind: '先にベースを取得してください' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: 'コミット {n} 件を取得',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: '{branch} のコミット {n} 件を取得',
         created: '{name} を作成', deleted: '{name} を削除', imported: '{name} を取り込み', aborted: 'マージを中止', refreshed: '再読み込み完了', copied: '{sha} をコピー', conflicts: '競合 {n} 件',
       },
       failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。',

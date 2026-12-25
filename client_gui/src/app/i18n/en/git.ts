@@ -14,7 +14,7 @@ export default {
       delete_title: 'Delete branch', merge_running: 'Merge in progress',
       merge_stop: { choose: 'Choose the branches', held: 'This branch is being merged', empty: 'No commits to merge', behind: 'Fetch the base first' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · pushed', pushed: 'Pushed commits: {n}', fetched: 'Fetched commits: {n}',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · pushed', pushed: 'Pushed commits: {n}', fetched: 'Fetched {branch} commits: {n}',
         created: 'Created {name}', deleted: 'Deleted {name}', imported: 'Imported {name}', aborted: 'Merge aborted', refreshed: 'Refreshed', copied: 'Copied {sha}', conflicts: 'Conflicts: {n}',
       },
       failed: 'Could not complete. Please retry.', denied: 'Permission denied.',

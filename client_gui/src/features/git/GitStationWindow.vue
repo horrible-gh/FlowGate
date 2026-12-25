@@ -514,7 +514,7 @@ function showResult(request: StationRequest, before: StationBase | null, free: b
     const count = commitsSince(now, tip, before.tip)
     setFresh(tip)
     if (free) void reveal({ kind: 'branch', name: branch, remote: false })
-    if (count) say(done('fetched', { n: count }))
+    if (count) say(done('fetched', { branch, n: count }))
   }
 }
 /** Codes the server has more than one name for. */

@@ -14,7 +14,7 @@ export default {
       delete_title: '브랜치 지우기', merge_running: '합치기 진행 중',
       merge_stop: { choose: '브랜치를 고르세요', held: '이 브랜치는 합치기 진행 중', empty: '가져올 커밋이 없습니다', behind: '베이스를 먼저 받아오세요' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '커밋 {n}개 받아옴',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '{branch} 커밋 {n}개 받아옴',
         created: '{name} 만듦', deleted: '{name} 지움', imported: '{name} 가져옴', aborted: '합치기 그만둠', refreshed: '새로고침 완료', copied: '{sha} 복사', conflicts: '충돌 {n}개',
       },
       failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.',
