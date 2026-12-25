@@ -62,6 +62,7 @@ from flowgate.delivery.gate.merge import review as git
 from flowgate.flow.graph.model import line_model, subflow_lines
 from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.flow.graph.store import definition_store, line_store
+from flowgate.infra import log_counts
 from flowgate.infra.git.locks import manager as locks
 from flowgate.infra.git.worktree import service as worktree_names
 
@@ -550,6 +551,11 @@ def after_release(project_id: Optional[str], group_id: Optional[str], seen: set)
     return taken
 
 
+def _log_unregistered(status, count: int) -> None:
+    log.warning("effective_src_root: base tree for %d completed Flow(s) at the server start (%s, status=%s)", count,
+                git.SRC_ROOT_UNREGISTERED, status)
+
+
 def recover() -> list[str]:
     """Server start (``execution.recover``): the line cleanup of every Flow whose run is completed runs again, so a
     run's end that found G or M busy before a restart is settled with no later run. Returns the Flows taken. Never
@@ -562,12 +568,13 @@ def recover() -> list[str]:
             return taken
         rows = run_store._all("SELECT DISTINCT group_id FROM graph_runs WHERE active_group_id IS NOT NULL "
                               "AND status = 'idle' AND idle_reason = 'completed'", [])
-        for row in rows:
-            flow_id = row["group_id"]
-            project_id = (db_groups.get_by_id(flow_id) or {}).get("project_id")
-            if project_id:
-                end_of_run(project_id, flow_id)
-                taken.append(flow_id)
+        with log_counts.counting(git.SRC_ROOT_UNREGISTERED, _log_unregistered):
+            for row in rows:
+                flow_id = row["group_id"]
+                project_id = (db_groups.get_by_id(flow_id) or {}).get("project_id")
+                if project_id:
+                    end_of_run(project_id, flow_id)
+                    taken.append(flow_id)
     except Exception:  # noqa: BLE001 -- the server start goes on
         log.exception("line cleanup at the server start failed")
     return taken

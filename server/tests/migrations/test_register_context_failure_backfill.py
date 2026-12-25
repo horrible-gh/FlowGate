@@ -115,6 +115,18 @@ def test_row_the_table_would_refuse_is_dropped_and_the_others_are_kept():
     assert len(plan_all([run_row([incomplete, LEGACY])], set())) == 1
 
 
+@pytest.mark.parametrize("count,named", [
+    (1, "run0"), (5, "run0, run1, run2, run3, run4"), (6, "run0, run1, run2, run3, run4, ..."),
+])
+def test_runs_with_nothing_to_anchor_share_one_log_line(caplog, count, named):
+    rows = [run_row([LEGACY], run_id=f"run{number}", group_id=None) for number in range(count)]
+
+    assert len(plan_all([*rows, run_row([LEGACY], run_id="kept")], set())) == 1
+
+    assert [entry.getMessage() for entry in caplog.records if "register backfill" in entry.getMessage()] == [
+        f"register backfill: {count} run(s) have no project/group/doc to anchor: {named}"]
+
+
 # ── the run against the live database ───────────────────────────────────────────────────────────
 
 @pytest.fixture

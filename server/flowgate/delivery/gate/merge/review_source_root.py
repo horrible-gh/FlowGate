@@ -9,6 +9,7 @@ from flowgate.delivery.gate.merge.review import (
     SRC_ROOT_NO_GROUP, SRC_ROOT_NO_PROJECT_NAME, SRC_ROOT_NO_STATE, SRC_ROOT_UNREGISTERED, SRC_ROOT_WORKTREE,
     _last_line, _log, _project_name, db_git, src_root,
 )
+from flowgate.infra import log_counts
 from flowgate.infra.git.worktree.registry import read_worktrees
 
 
@@ -136,13 +137,15 @@ def effective_src_root_ex(
             )
             return None, SRC_ROOT_NO_STATE
         if not state.get("worktree_registered"):
-            _log.warning(
-                "effective_src_root: base tree for %s (%s, status=%s) — the worktree "
-                "was never registered or was released (merged/pushed cleanup)",
-                group_id,
-                SRC_ROOT_UNREGISTERED,
-                state.get("status"),
-            )
+            # The server start asks for every completed Flow and logs their number instead.
+            if not log_counts.counted(SRC_ROOT_UNREGISTERED, state.get("status")):
+                _log.warning(
+                    "effective_src_root: base tree for %s (%s, status=%s) — the worktree "
+                    "was never registered or was released (merged/pushed cleanup)",
+                    group_id,
+                    SRC_ROOT_UNREGISTERED,
+                    state.get("status"),
+                )
             return None, SRC_ROOT_UNREGISTERED
         branch = (state.get("branch") or "").strip()
         if not branch:
