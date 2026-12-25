@@ -26,6 +26,13 @@ export interface StationRef {
   kind: StationRefKind
   tip: string
   groupId: string | null
+  /** The branch its numbers are against; null for none. */
+  comparedTo: string | null
+  /** Against that branch; null when it cannot be measured. */
+  ahead: number | null
+  behind: number | null
+  /** It left before the project's base came to where it is, and is not in the first base. */
+  old: boolean
 }
 
 export interface StationFlow {
@@ -38,6 +45,9 @@ export interface StationFlow {
   /** null for a state this screen does not know. */
   state: StationFlowState | null
   archived: boolean
+  /** All of its work is in the branch it was started from. */
+  merged: boolean
+  old: boolean
 }
 
 export interface StationCommit {
@@ -52,7 +62,14 @@ export interface StationCommit {
 }
 
 export interface StationHistory {
+  /** The base the history was read for. */
   base: StationBase
+  /** The project's own base, which fetch and push work on. */
+  projectBase: StationBase
+  /** The base of a history that is read without naming one. */
+  defaultBase: string
+  /** The branches that can be the base. */
+  baseChoices: string[]
   refs: StationRef[]
   flows: StationFlow[]
   /** Children always before their parents. */
@@ -80,7 +97,8 @@ function toRef(raw: Record<string, unknown>): StationRef[] {
   const name = str(raw.name)
   const tip = str(raw.tip)
   const kind = oneOf(REF_KINDS, raw.kind)
-  return name && tip && kind ? [{ name, kind, tip, groupId: str(raw.group_id) }] : []
+  if (!name || !tip || !kind) return []
+  return [{ name, kind, tip, groupId: str(raw.group_id), comparedTo: str(raw.compared_to), ahead: int(raw.ahead), behind: int(raw.behind), old: flag(raw.old) }]
 }
 
 function toFlow(raw: Record<string, unknown>): StationFlow[] {
@@ -94,20 +112,27 @@ function toFlow(raw: Record<string, unknown>): StationFlow[] {
     workBase: str(raw.work_base),
     state: oneOf(FLOW_STATES, raw.state),
     archived: flag(raw.archived),
+    merged: flag(raw.merged),
+    old: flag(raw.old),
   }]
 }
 
+const toBase = (raw: Record<string, unknown>): StationBase => ({
+  branch: str(raw.branch) ?? '',
+  tip: str(raw.tip),
+  remoteTip: str(raw.remote_tip),
+  ahead: int(raw.ahead),
+  behind: int(raw.behind),
+})
+
 export function toStationHistory(raw: Record<string, unknown>): StationHistory {
-  const base = raw.base
-  if (!isRecord(base) || !Array.isArray(raw.commits)) throw new Error('invalid_history_response')
+  if (!isRecord(raw.base) || !Array.isArray(raw.commits)) throw new Error('invalid_history_response')
+  const base = toBase(raw.base)
   return {
-    base: {
-      branch: str(base.branch) ?? '',
-      tip: str(base.tip),
-      remoteTip: str(base.remote_tip),
-      ahead: int(base.ahead),
-      behind: int(base.behind),
-    },
+    base,
+    projectBase: isRecord(raw.project_base) ? toBase(raw.project_base) : base,
+    defaultBase: str(raw.default_base) ?? base.branch,
+    baseChoices: strings(raw.base_choices),
     refs: records(raw.refs).flatMap(toRef),
     flows: records(raw.flows).flatMap(toFlow),
     commits: records(raw.commits).flatMap(toCommit),

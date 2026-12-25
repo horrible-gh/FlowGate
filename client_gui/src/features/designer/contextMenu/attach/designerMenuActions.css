@@ -296,6 +296,31 @@
   margin: 0;
 }
 
+.dma-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 1px solid var(--fg2-line);
+  border-radius: var(--fg2-control-radius);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dma-sides > span {
+  overflow: hidden;
+  padding: 6px 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dma-sides > .is-old {
+  color: var(--fg2-blue);
+}
+
+.dma-sides > .is-new {
+  border-left: 1px solid var(--fg2-line);
+  color: var(--fg2-purple);
+}
+
 .dma-code {
   max-height: 52vh;
   overflow: auto;

@@ -72,6 +72,15 @@ describe('fetchFlowChangeSet', () => {
     expect(set.baseBranch).toBeNull()
   })
 
+  it('asks for the comparison with the parent branch and reports whether the Flow is all merged there', async () => {
+    const body = answer('feature/next')
+    const route = apiFake.on('GET /api/v1/projects/p/git/groups/g/changes', apiFake.ok({ data: { ...body.data, merged: true } }))
+    const set = await fetchFlowChangeSet('p', 'g', { against: 'work_base' })
+    await settle()
+    expect(route.requests[0]!.query).toEqual({ against: 'work_base' })
+    expect(set).toMatchObject({ baseBranch: 'feature/next', merged: true })
+  })
+
   it('normalizes errors for the Flow changes read', async () => {
     apiFake.on('GET /api/v1/projects/p/git/groups/g/changes', serverError())
     await expect(fetchFlowChangeSet('p', 'g', { base: 'v0.2' })).rejects.toThrow('Failed to load the Flow changes.')
@@ -92,6 +101,24 @@ describe('fetchFlowFileDiff', () => {
     expect(route.requests.map((r) => r.query)).toEqual([
       { path: 'src/a.ts', base: 'v0.2', ref: 'abc' },
       { path: 'src/a.ts' },
+    ])
+  })
+
+  it('passes the parent branch comparison, with merged only for a file of the merged list', async () => {
+    const side = { exists: true, binary: false, truncated: false, size: 1, content: 'x' }
+    const route = apiFake.on('GET /api/v1/projects/p/git/groups/g/diff', (request) => apiFake.ok({
+      data: {
+        group_id: 'g', branch: 'flow-1', commit: 'abc', base_branch: 'feature/next', merge_base: 'mb', path: 'src/a.ts', status: 'M',
+        old: side, new: side, merged: request.query.merged === 'true',
+      },
+    }))
+    const open = await fetchFlowFileDiff('p', 'g', 'src/a.ts', { against: 'work_base', merged: false })
+    const merged = await fetchFlowFileDiff('p', 'g', 'src/a.ts', { against: 'work_base', merged: true })
+    await settle()
+    expect([open.merged, merged.merged]).toEqual([false, true])
+    expect(route.requests.map((r) => r.query)).toEqual([
+      { path: 'src/a.ts', against: 'work_base' },
+      { path: 'src/a.ts', against: 'work_base', merged: 'true' },
     ])
   })
 })

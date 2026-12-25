@@ -48,6 +48,8 @@ export interface ShellServer {
   /** Answers the Flow file tree read with this reply instead of `fileNodes`. */
   fileTreeError: Reply | null
   changes: Array<{ path: string; status: string }>
+  /** The open Flow is all merged into its parent branch. */
+  merged: boolean
   diffBase: string | null
   diffError: Reply | null
   diffOld: string
@@ -67,6 +69,7 @@ export function serveShell(): ShellServer {
     fileNodes: SHELL_FILE_NODES,
     fileTreeError: null,
     changes: [],
+    merged: false,
     diffBase: null,
     diffError: null,
     diffOld: DIFF_OLD,
@@ -99,13 +102,14 @@ export function serveShell(): ShellServer {
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/changes', (request) => apiFake.ok({
     data: {
       group_id: decodeURIComponent(request.path.split('/')[7] ?? ''), branch: 'flow', commit: 'c0ffee',
-      base_branch: request.query.base ?? 'v0.2', changes: server.changes,
+      base_branch: request.query.base ?? 'v0.2', changes: server.changes, merged: server.merged,
     },
   }))
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/diff', (request) => server.diffError ?? apiFake.ok({
     data: {
       group_id: decodeURIComponent(request.path.split('/')[7] ?? ''), branch: 'flow', commit: 'c0ffee',
-      base_branch: server.diffBase ?? request.query.base, merge_base: 'b45e', path: request.query.path, status: 'M',
+      base_branch: server.diffBase ?? request.query.base ?? 'v0.2', merge_base: 'b45e', path: request.query.path, status: 'M',
+      merged: request.query.merged === 'true',
       old: { exists: true, binary: false, truncated: false, size: server.diffOld.length, content: server.diffOld },
       new: { exists: true, binary: false, truncated: false, size: server.diffNew.length, content: server.diffNew },
     },

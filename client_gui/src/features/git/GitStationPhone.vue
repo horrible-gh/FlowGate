@@ -4,7 +4,7 @@
       <button v-if="inside" type="button" class="phone-act" data-test="phone-back" @click="back"><GitIcon name="back" :size="16" />{{ word(trail.length ? 'back' : 'branches') }}</button>
       <template v-else>
         <span v-if="remote === false" class="phone-none" data-test="station-no-remote"><GitIcon name="cloud" :size="16" />{{ word('no_remote') }}</span>
-        <button v-for="{ op, title, count, blocked } in sync" :key="op" type="button" class="phone-act" :class="{ 'is-go': count && !blocked }" :disabled="busy || blocked" :title="title" :data-test="`station-${op}`" @click="emit('sync', op, $event.currentTarget as HTMLElement)"><GitIcon :name="OP_ICONS[op]" :size="16" />{{ word(op) }}<b v-if="count">{{ count }}</b></button>
+        <button v-for="{ op, name, title, count, blocked } in sync" :key="op" type="button" class="phone-act is-sync" :class="{ 'is-go': count && !blocked }" :disabled="busy || blocked" :title="title" :data-test="`station-${op}`" @click="emit('sync', op, $event.currentTarget as HTMLElement)"><GitIcon :name="OP_ICONS[op]" :size="16" /><span class="phone-act-name">{{ name }}</span> {{ word(op) }}<b v-if="count">{{ count }}</b></button>
         <button type="button" class="phone-act is-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="phone-refresh" @click="emit('refresh')"><GitIcon name="refresh" :size="18" /></button>
       </template>
     </div>
@@ -49,8 +49,8 @@ const props = defineProps<{
   merges: readonly StationMerge[]
   /** The merges a conflict holds. */
   stopped: readonly StationMerge[]
-  /** Fetch and push of the base, each with what is waiting for it. */
-  sync: readonly { op: BranchOp; title: string; count: number; blocked: boolean }[]
+  /** Fetch and push of the project's base, by its name, each with what is waiting for it. */
+  sync: readonly { op: BranchOp; name: string; title: string; count: number; blocked: boolean }[]
   /** The project has an origin; null while that is not known. */
   remote: boolean | null
   loading: boolean
@@ -151,13 +151,17 @@ watch([line, () => props.loadingMore, () => props.refreshing, () => props.histor
 
 <style scoped>
 .phone { box-sizing: border-box; height: 100%; padding-bottom: 20px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-control-radius); background: var(--fg2-inset-bg); overflow: hidden auto; }
-.phone-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); background: linear-gradient(var(--fg2-inset-bg), var(--fg2-inset-bg)), var(--fg2-panel); }
+.phone-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); background: linear-gradient(var(--fg2-inset-bg), var(--fg2-inset-bg)), var(--fg2-panel); }
 .phone-act { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 13px 0 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: none; color: var(--fg2-text-2); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .phone-act b { box-sizing: border-box; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: color-mix(in srgb, var(--fg2-bg) 40%, transparent); text-align: center; }
 .phone-act.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color: var(--fg2-on-blue, var(--fg2-text)); }
 .phone-act.is-go b { color: var(--fg2-text); }
 .phone-act.is-icon { width: 40px; padding: 0; border-color: transparent; }
 .phone-bar .phone-act.is-icon { margin-left: auto; }
+/* Both buttons with their numbers and the refresh beside them are one line of 360px; only a long name of the branch is cut. */
+.phone-act.is-sync { flex: 0 1 auto; gap: 4px; min-width: 0; padding: 0 9px 0 7px; }
+.phone-act.is-sync > * { flex: none; }
+.phone-act.is-sync > .phone-act-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .phone-act:disabled { opacity: var(--fg2-control-disabled-opacity-strong); cursor: default; }
 .phone-act:focus-visible, .phone-commits button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 .phone-none { display: inline-flex; align-items: center; gap: 6px; color: var(--fg2-muted); }

@@ -2,8 +2,8 @@
   <form
     ref="box"
     class="popup"
-    :class="{ 'is-menu': view.kind === 'menu', 'is-sheet': sheet }"
-    :role="view.kind === 'menu' ? 'menu' : 'dialog'"
+    :class="{ 'is-menu': isMenu, 'is-sheet': sheet }"
+    :role="isMenu ? 'menu' : 'dialog'"
     :aria-label="title"
     tabindex="-1"
     :style="sheet ? undefined : { left: `${spot.left}px`, top: `${spot.top}px` }"
@@ -23,6 +23,11 @@
           <GitIcon :name="OP_ICONS[op]" /><span>{{ labelOf(op) }}<small v-if="blocked && blocked !== 'no_commits'">{{ blockedText({ blocked, count: amount }, t, te) }}</small></span>
         </button>
       </template>
+    </template>
+    <template v-else-if="view.kind === 'base'">
+      <button v-for="item in history?.baseChoices ?? []" :key="item" type="button" role="menuitemradio" :class="{ 'is-current': item === history?.base.branch }" :aria-checked="item === history?.base.branch" :title="item" :data-base="item" @click="emit('base', item)">
+        <GitIcon :name="item === history?.base.branch ? 'ok' : 'git'" /><span class="popup-name">{{ item }}</span>
+      </button>
     </template>
     <template v-else>
       <header data-test="popup-head" @pointerdown="drag"><b>{{ title }}</b><button type="button" class="popup-icon" :title="word('close')" :aria-label="word('close')" data-test="popup-close" @click="emit('close')"><GitIcon name="x" /></button></header>
@@ -47,7 +52,7 @@
         </template>
 
         <template v-else-if="view.kind === 'push'">
-          <p class="popup-code">{{ t('gui.git.station.to_remote', { name: history?.base.branch ?? '' }) }}</p>
+          <p class="popup-code">{{ t('gui.git.station.to_remote', { name: history?.projectBase.branch ?? '' }) }}</p>
           <ul v-if="pushed.length" class="popup-list" tabindex="0" data-test="push-list"><li v-for="commit in pushed" :key="commit.sha" :title="commit.title">{{ commit.title }}</li></ul>
         </template>
 
@@ -97,6 +102,8 @@ const emit = defineEmits<{
   act: [op: StationOp, pick: StationPick]
   /** The menu put the commit's number on the clipboard; this is the number as it is shown. */
   copied: [sha: string]
+  /** A branch was chosen as the base. */
+  base: [name: string]
   run: [request: StationRequest]
   /** The two branches chosen for a merge. */
   ends: [ends: MergeEnds]
@@ -109,6 +116,10 @@ const SYNC: readonly StationOp[] = ['fetch', 'push']
 const { t, te } = useI18n({ useScope: 'global' })
 const word = (key: string): string => t(`gui.git.station.${key}`)
 
+const isMenu = computed(() => props.view.kind === 'menu' || props.view.kind === 'base')
+/** The name of the chosen base; the project's until the history is read. */
+const baseName = computed(() => props.history?.base.branch ?? baseOf(props.branches)?.name)
+
 // ── The menu ──
 const pickedCommit = computed(() => (props.view.kind === 'menu' && props.view.pick.kind !== 'branch' ? props.view.pick.sha ?? '' : ''))
 /** A line stands before the delete and before what is done with origin. */
@@ -116,10 +127,11 @@ const rows = computed(() => props.actions.map((action, at) => ({
   ...action,
   line: at > 0 && (action.op === 'delete' || (SYNC.includes(action.op) && !SYNC.includes(props.actions[at - 1]!.op))),
 })))
-const labelOf = (op: StationOp): string => (props.view.kind === 'menu' ? opLabel(op, props.view.pick, props.history, baseOf(props.branches)?.name, word) : '')
+const labelOf = (op: StationOp): string => (props.view.kind === 'menu' ? opLabel(op, props.view.pick, props.history, baseName.value, word) : '')
 
 const title = computed(() => {
   const { view } = props
+  if (view.kind === 'base') return word('base_branch')
   if (view.kind !== 'menu') {
     const kind = view.kind === 'refused' ? view.op : view.kind
     return word(kind === 'behind' ? 'fetch' : kind === 'delete' ? 'delete_title' : kind)
@@ -136,11 +148,13 @@ const target = ref(props.view.kind === 'merge' ? props.view.target : '')
 const push = ref(false)
 const sources = computed(() => props.branches
   .filter((branch) => (props.view.kind === 'merge' ? canMerge(branch) : branch.canBeSource))
-  .map((branch) => ({ name: branch.name, text: branch.kind === 'base' ? t('gui.git.station.base_mark', { name: branch.name }) : branch.name })))
+  .map((branch) => ({ name: branch.name, text: branch.name === baseName.value ? t('gui.git.station.base_mark', { name: branch.name }) : branch.name })))
 const isSource = (wanted: string): boolean => sources.value.some((item) => item.name === wanted)
 const count = computed(() => (props.view.kind === 'merge' && source.value && target.value ? commitsBetween(props.history, source.value, target.value) : null))
-/** The base's own commits that a push of the merge takes along. */
-const backlog = computed(() => (push.value && target.value === props.history?.base.branch ? props.history.base.ahead ?? 0 : 0))
+/** The chosen base or the project's, when the merge goes into one of them. */
+const into = computed(() => [props.history?.projectBase, props.history?.base].find((base) => base?.branch === target.value) ?? null)
+/** Its own commits that a push of the merge takes along. */
+const backlog = computed(() => (push.value ? into.value?.ahead ?? 0 : 0))
 if (props.view.kind === 'merge') watch([source, target], () => emit('ends', { source: source.value, target: target.value }), { immediate: true })
 const pushed = computed(() => {
   const { view, history } = props
@@ -158,18 +172,18 @@ const stop = computed(() => {
   if (!isSource(source.value) || !isSource(target.value)) return word('merge_stop.choose')
   if ([source.value, target.value].some((branch) => isMerging(props.merges, branch))) return word('merge_stop.held')
   if (count.value === 0) return word('merge_stop.empty')
-  // The server refuses a base that has parted from origin.
-  const base = props.history?.base
-  return props.remote && base?.branch === target.value && base.ahead && base.behind ? word('merge_stop.behind') : ''
+  // The server refuses a branch that has parted from origin. Only the project's base can be fetched.
+  if (!props.remote || !into.value?.ahead || !into.value.behind) return ''
+  return word(target.value === props.history?.projectBase.branch ? 'merge_stop.behind' : 'error.branch_merge_target_diverged')
 })
 /** What to know before it runs, in the place of the reason. */
 const note = computed(() => (props.view.kind === 'delete' && props.view.branch.hasRemote ? word('remote_stays') : ''))
 const submitOp = computed(() => {
   const { kind } = props.view
-  return kind === 'menu' || kind === 'behind' || kind === 'refused' ? null : kind
+  return kind === 'menu' || kind === 'base' || kind === 'behind' || kind === 'refused' ? null : kind
 })
 const submitText = computed(() => {
-  const ahead = props.history?.base.ahead
+  const ahead = props.history?.projectBase.ahead
   if (submitOp.value === 'push' && ahead) return t('gui.git.station.push_count', { n: ahead })
   return submitOp.value ? word(submitOp.value === 'create' ? 'make' : submitOp.value) : ''
 })
@@ -237,15 +251,15 @@ onMounted(() => {
     resized.observe(area)
   }
   // A confirmation takes the focus itself, so that Enter does not run it at once.
-  const first = ['menu', 'create', 'merge'].includes(props.view.kind) ? box.value?.querySelector<HTMLElement>('[role=menuitem]:not(:disabled), input, select') : null
+  const first = ['menu', 'base', 'create', 'merge'].includes(props.view.kind) ? box.value?.querySelector<HTMLElement>('[aria-checked=true]') ?? box.value?.querySelector<HTMLElement>('[role^=menuitem]:not(:disabled), input, select') : null
   ;(first ?? box.value)?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => { stopDrag?.(); resized?.disconnect() })
 watch([count, backlog, stop, pushed, () => props.actions, () => props.error, () => props.view], () => { void nextTick(fit) })
 /** Up and down go through the menu's rows. */
 function step(event: KeyboardEvent): void {
-  if (props.view.kind !== 'menu') return
-  const items = [...(box.value?.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled)') ?? [])]
+  if (!isMenu.value) return
+  const items = [...(box.value?.querySelectorAll<HTMLElement>('[role^=menuitem]:not(:disabled)') ?? [])]
   if (!items.length) return
   event.preventDefault()
   const at = items.findIndex((item) => item === event.target)
@@ -291,6 +305,8 @@ function step(event: KeyboardEvent): void {
 .popup.is-menu button :deep(.ui-btn-content) { gap: 10px; }
 .popup.is-menu button:hover:not(:disabled) { background: var(--fg2-splitter-hover-bg); }
 .popup.is-menu button.is-danger { color: var(--fg2-status-danger-fg); }
+.popup.is-menu button.is-current { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
+.popup-name { min-width: 0; overflow: hidden; font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .popup.is-menu small { display: block; }
 /* A field 44px high, the buttons with a 44px area. */
 html[data-device]:not([data-device='desktop']) .popup input[type='text'],

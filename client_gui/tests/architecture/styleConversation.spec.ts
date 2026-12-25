@@ -186,8 +186,8 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
 
   it('shows the base on the graph bar without its folder rather than a part of each, and a row of the graph in one colour', () => {
     expect(ruleViolations('GitStation.vue', git('GitStation.vue'), ruleFromSelector, [
-      { selector: '.station-base', has: ['flex:1 0 76px', 'min-width:76px', 'max-width:max-content', 'justify-items:end', 'overflow:hidden'] },
-      { selector: '.station-base-box', has: ['min-width:76px', 'max-width:100%'] },
+      { selector: '.station-base', has: ['flex:1 0 84px', 'min-width:84px', 'max-width:max-content', 'justify-items:end', 'overflow:hidden'] },
+      { selector: '.station-base-box', has: ['min-width:84px', 'max-width:100%'] },
       { selector: '.station-base-box.is-whole', has: ['width:max-content', 'max-width:none', 'visibility:hidden'] },
       { selector: '.station-base-text', has: ['min-width:0', 'text-overflow:ellipsis'] },
       { selector: '.station-band > span', has: ['monospace'] },

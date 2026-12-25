@@ -41,7 +41,7 @@ import Button from '../../components/ui/Button.vue'
 import CopyButton from '../../components/ui/CopyButton.vue'
 import GitIcon from './GitIcon.vue'
 import { GROUP_ICONS } from './GitStationBranches.vue'
-import { blockedText, groupOf, isMerging, OP_ICONS, type BranchGroup, type MenuPlace, type PickAction, type StationOp } from './stationBranches'
+import { blockedText, distanceOf, groupOf, isMerging, OP_ICONS, type BranchGroup, type Distance, type MenuPlace, type PickAction, type StationOp } from './stationBranches'
 import { flowNumber, flowTitle, pickedSha, reached, shortTime, STATE_COLORS, type StationPick } from './stationGraph'
 import type { StationBranch, StationCommit, StationFlow, StationFlowState, StationHistory, StationMerge } from './stationWire'
 
@@ -57,7 +57,7 @@ interface View {
   code: boolean
   state: StationFlowState | null
   rows: Row[]
-  /** The base and origin's base both have commits the other lacks. */
+  /** The project's base and origin's both have commits the other lacks. */
   fetchFirst?: boolean
   /** null while the pages read so far cannot tell. */
   commits: StationCommit[] | null
@@ -111,7 +111,7 @@ function commitsBeyond(tips: readonly string[], into: string | null | undefined)
 const broughtBy = (merge: StationCommit): StationCommit[] | null => commitsBeyond(merge.parents.slice(1), merge.parents[0])
 
 /** One row with the numbers above zero; none when both are zero or not measured. */
-function countRow(label: string, counts: { ahead: number | null; behind: number | null } | null | undefined): Row[] {
+function countRow(label: string, counts: Distance | null): Row[] {
   const value = [counts?.ahead && `↑ ${counts.ahead}`, counts?.behind && `↓ ${counts.behind}`].filter(Boolean).join(' \u00a0 ')
   return value ? [{ label, value }] : []
 }
@@ -123,24 +123,29 @@ function timeRow(label: string, sha: string | null): Row[] {
 function branchView(name: string, remote: boolean): View {
   const { history } = props
   const row = props.branches.find((item) => item.name === name && (item.kind === 'remote_only') === remote) ?? null
-  const isBase = !remote && (row ? row.kind === 'base' : history?.base.branch === name)
+  const isBase = !remote && (history ? history.base.branch === name : row?.kind === 'base')
   const tip = history && pickedSha(history, { kind: 'branch', name, remote })
-  const against = isBase ? countRow('against_remote', history?.base) : []
+  const distance = distanceOf(history, name, remote)
+  const counts = distance ? countRow(`against_${distance.against}`, distance) : []
+  const project = !remote && history?.projectBase.branch === name ? history.projectBase : null
   const onRemote = remote || (row?.hasRemote ?? !!history?.refs.some((ref) => ref.kind === 'remote' && ref.name === name))
   return {
-    group: row ? groupOf(row) : remote ? 'remote' : isBase ? 'base' : 'local',
+    group: row ? groupOf(row, history?.base.branch) : remote ? 'remote' : isBase ? 'base' : 'local',
     title: name,
     code: true,
     state: !remote && isMerging(props.merges, name) ? 'merging' : null,
     rows: [
-      ...(isBase ? [] : countRow('against_base', row)),
-      ...(against.length ? against : [{ label: 'on_remote', value: word(onRemote ? 'present' : 'absent') }]),
+      ...counts,
+      ...(counts.length && distance?.against === 'remote' ? [] : [{ label: 'on_remote', value: word(onRemote ? 'present' : 'absent') }]),
       ...timeRow('last_commit', tip),
     ],
-    fetchFirst: isBase && !!history?.base.ahead && !!history.base.behind,
+    fetchFirst: !!project?.ahead && !!project.behind,
     commits: isBase || !tip ? null : commitsBeyond([tip], history?.base.tip),
   }
 }
+
+/** The branch a merge went into, as its title has it; one into `main` has no such part. */
+const mergedInto = (merge: StationCommit | undefined): string | undefined => / into '(.+?)'/.exec(merge?.subject ?? '')?.[1]
 
 function flowView(flow: StationFlow, history: StationHistory, sha: string | undefined): View {
   const shown = { group: 'managed' as const, title: flowTitle(flow), code: false }
@@ -149,20 +154,22 @@ function flowView(flow: StationFlow, history: StationHistory, sha: string | unde
     return {
       ...shown,
       state: 'merged',
-      rows: [{ label: 'merged_into', value: history.base.branch, code: true }, ...timeRow('merged_at', sha)],
+      rows: [{ label: 'merged_into', value: mergedInto(merge) ?? flow.workBase ?? history.base.branch, code: true }, ...timeRow('merged_at', sha)],
       commits: merge ? broughtBy(merge) : null,
     }
   }
   const tip = pickedSha(history, { kind: 'flow', groupId: flow.groupId })
-  const start = history.refs.find((ref) => ref.kind !== 'remote' && ref.name === flow.workBase)?.tip ?? history.base.tip
+  const parent = history.refs.find((ref) => ref.kind !== 'remote' && ref.name === flow.workBase)?.tip
+  // Nothing is left to do on a merged Flow, unless its state needs a look.
+  const done = flow.merged && (flow.state === null || flow.state === 'waiting' || flow.state === 'working')
   return {
     ...shown,
-    state: flow.state,
+    state: done ? 'merged' : flow.state,
     rows: [
-      ...(flow.workBase ? [{ label: 'start_branch', value: flow.workBase, code: true }] : []),
-      ...countRow('against_base', props.branches.find((item) => item.name === flow.branch)),
+      ...(flow.workBase ? [{ label: 'parent_branch', value: flow.workBase, code: true }] : []),
+      ...(flow.merged || !flow.branch ? [] : countRow('beyond_parent', distanceOf(history, flow.branch))),
     ],
-    commits: tip ? commitsBeyond([tip], start) : null,
+    commits: tip ? commitsBeyond([tip], parent) : null,
   }
 }
 
