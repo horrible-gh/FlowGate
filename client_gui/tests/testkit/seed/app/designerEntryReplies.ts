@@ -115,6 +115,7 @@ export function serveDesignerProjectEntry(role: EntryRole): void {
     status: { enabled: true, base_branch: 'v0.2', base_branch_configured: true, slots: [] },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ ok: true, active: false }))
+  apiFake.on('GET /api/v1/ai-invoke/project-activity', apiFake.ok({ ok: true, flows: [] }))
 }
 
 /** Run src/app/main.ts for `/app<url>` with an empty `#app` host, as the browser loads the page. The app is taken down after the test. */

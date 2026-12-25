@@ -1,5 +1,4 @@
 import { computed, getCurrentInstance, onScopeDispose, reactive, watch } from 'vue'
-import { getRequest } from '@shared/api'
 import { useProjectStore } from '@/features/project'
 import { finishedRunFailed } from './runAssessment'
 
@@ -30,25 +29,28 @@ export function useFlowChatActivity(project: () => string | null | readonly stri
   const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
   const store = pinia ? useProjectStore(pinia) : null
   let disposed = false
+  const projectOf = (id: string) => id.split('.', 1)[0]!
   const reading = new Set<string>(), again = new Set<string>()
-  async function refresh(id: string) {
-    if (reading.has(id)) { again.add(id); return }
-    reading.add(id)
-    const pid = projectKey(), ticket = (tickets.get(id) ?? 0) + 1
-    tickets.set(id, ticket)
+  async function refresh(pid: string) {
+    if (!store) return
+    if (reading.has(pid)) { again.add(pid); return }
+    const asked = new Map(flows().filter(id => projectOf(id) === pid).map(id => [id, (tickets.get(id) ?? 0) + 1]))
+    if (!asked.size) return
+    reading.add(pid)
+    const key = projectKey()
+    for (const [id, ticket] of asked) tickets.set(id, ticket)
     try {
-      const { data } = await getRequest<{ chat_runs?: unknown[]; active?: boolean; doc_ref?: string }>(
-        '/api/v1/ai-invoke/active', { group_id: id })
-      if (disposed || projectKey() !== pid || tickets.get(id) !== ticket || !flows().includes(id)) return
-      active[id] = Array.isArray(data.chat_runs) ? data.chat_runs.length > 0
-        : data.active === true && typeof data.doc_ref === 'string' && data.doc_ref.endsWith('-CH')
+      const answer = await store.readProjectFlowActivity(pid)
+      if (disposed || projectKey() !== key) return
+      const open = new Set(flows()), chatting = new Set(answer.filter(flow => flow.chatRunning).map(flow => flow.groupId))
+      for (const [id, ticket] of asked) if (open.has(id) && tickets.get(id) === ticket) active[id] = chatting.has(id)
     } catch { /* A failed read is not evidence that a chat finished. */ }
     finally {
-      reading.delete(id)
-      if (again.delete(id) && !disposed && flows().includes(id)) void refresh(id)
+      reading.delete(pid)
+      if (again.delete(pid) && !disposed) void refresh(pid)
     }
   }
-  const refreshAll = () => { for (const id of flows()) void refresh(id) }
+  const refreshAll = () => { for (const pid of new Set(flows().map(projectOf))) void refresh(pid) }
   // a tab that stays open keeps its state; a closed one drops it whenever the tab list changes (another tab of
   // the same Project may stay open), and a read of it still under way is not taken — reopened, it shows no chat until
   // its new read answers.
@@ -73,19 +75,21 @@ export function useFlowChatActivity(project: () => string | null | readonly stri
           }
         }
         // Re-read all live CH runs: an old finish must never clear a newer run.
-        void refresh(id)
+        void refresh(projectOf(id))
       },
-      resync: refreshAll,
+      resync: () => { void refresh(pid) },
     }))
     cleanup(() => { for (const stop of stops) stop() })
-    refreshAll()
   }, { immediate: true })
-  watch(() => [...flows()], () => { dropClosed(); refreshAll() }, { immediate: true })
+  watch(() => [projectKey(), ...flows()], () => { dropClosed(); refreshAll() }, { immediate: true })
   watch(() => ({ ...pending }), refreshAll)
-  if (typeof window !== 'undefined') window.addEventListener('online', refreshAll)
+  const online = () => {
+    for (const pid of new Set(flows().map(projectOf))) if (!store?.isProjectStreamOpen(pid)) void refresh(pid)
+  }
+  if (typeof window !== 'undefined') window.addEventListener('online', online)
   onScopeDispose(() => {
     disposed = true
-    if (typeof window !== 'undefined') window.removeEventListener('online', refreshAll)
+    if (typeof window !== 'undefined') window.removeEventListener('online', online)
   })
   return computed(() => Object.fromEntries(flows().map(id => [id, active[id] === true || (pending[id] ?? 0) > 0])))
 }
