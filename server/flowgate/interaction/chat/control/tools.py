@@ -118,9 +118,10 @@ SUBFLOW_GUIDE = (
     "Subflow: cards item {kind:subflow} (optional label; no doc_type, roles or settings) puts a subflow card on the main "
     "canvas; the answer gives its start_node_key and end_node_key. `subflow`: \"<its node_key>\" places the cards inside "
     "it: no confirm card is added (gate true is refused), $end is its end card, several lines may run to $end without a "
-    "join card, and an empty subflow needs no `after`. Only the new cards get a position. 422 subflow_nested: no subflow "
-    "inside a subflow; 422 subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a "
-    "card after the subflow has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
+    "join card, and an empty subflow needs no `after`. Untidy cards inside are tidied together with the new ones, the end "
+    "card last (layout.tidied, layout.undo_id). 422 subflow_nested: no subflow inside a subflow; 422 "
+    "subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a card after the subflow "
+    "has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
     "deletes every card inside: first tell the user how many cards are inside and wait for a yes."
 )
 # Which canvas new cards go on. Like the card kinds below it also goes out in the place schema, which reaches the AI
@@ -229,7 +230,7 @@ PLACE_SCHEMA = {
                        "preference": {"type": "string", "enum": ["horizontal", "vertical", "auto"],
                                       "description": "Saved as the user's preference (\"from now on vertical\")."},
                        "tidy": {"type": "boolean",
-                                "description": "false: an untidy Flow is not tidied before placing (default true)."},
+                                "description": "false: untidy cards are not tidied (default true)."},
                        "wrap": {"type": "string", "enum": ["rieul", "z"],
                                 "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
                                                "or z."},

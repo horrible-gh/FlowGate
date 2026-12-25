@@ -2,7 +2,7 @@
 takes them out. How the arrows are led is tested with the Canvas's own move (``test_subflow_move_routes``)."""
 import pytest
 
-from flowgate.flow.graph.store import definition_store
+from flowgate.flow.graph.store import definition_store, layout_store
 from flowgate.interaction.chat.control import move_tools
 from testkit.seed import flow_graph
 from testkit.seed import flow_graph_release as states
@@ -32,6 +32,82 @@ def test_a_card_goes_in_and_comes_out_again(move, flow, admin_user):
     assert taken["subflow"] is None and taken["draft_version"] == put["draft_version"] + 1
     assert flow_graph.chart(flow, keys)[1] == {"start>end"} and any(
         "x" in arrow.split(">") for arrow in flow_graph.chart(flow, keys)[0])
+
+
+def put_at(flow_id, keys, user, **grid):
+    """Cards stored at ``alias=(column, line)``."""
+    for alias, (column, line) in grid.items():
+        layout_store.save_position(flow_id, keys[alias], 260.0 * column, 160.0 * line, user["user_id"])
+
+
+def grid(flow_id, keys, *aliases):
+    """``{alias: (columns, lines)}`` from the first of ``aliases``."""
+    at = layout_store.positions(flow_id)
+    x, y = at[keys[aliases[0]]]
+    return {alias: ((at[keys[alias]][0] - x) / 260, (at[keys[alias]][1] - y) / 160) for alias in aliases}
+
+
+@pytest.fixture
+def three_lines(flow, flow_id, admin_user):
+    """Three lines on the main canvas and, on the free line under them, the subflow card made for them."""
+    keys = flow_graph.drawn(flow, admin_user, ["r n s", "n a", "n b c", "n d e"])
+    put_at(flow_id, keys, admin_user, r=(0, 0), n=(1, 0), a=(2, 0), b=(2, 1), c=(3, 1), d=(2, 2), e=(3, 2), s=(2, 3),
+           start=(0, 2), end=(1, 2))
+    return keys
+
+
+def test_both_canvases_are_tidied_after_a_move(move, three_lines, flow_id):
+    keys = three_lines
+
+    answer = move(200, [keys[k] for k in "abcde"], keys["s"])
+
+    assert grid(flow_id, keys, "r", "n", "s") == {"r": (0, 0), "n": (1, 0), "s": (2, 0)}
+    inside = grid(flow_id, keys, "start", *"abcde", "end")
+    assert {alias: column for alias, (column, _line) in inside.items()} == {
+        "start": 0, "a": 1, "b": 1, "d": 1, "c": 2, "e": 2, "end": 3}
+    assert inside["b"][1] == inside["c"][1] == inside["end"][1] == 0
+    assert inside["d"][1] == inside["e"][1] and sorted(inside[k][1] for k in "abd") == [0, 1, 2]
+    assert set(answer["layout"]["tidied"]) == {keys["s"], keys["end"]}
+    at = layout_store.positions(flow_id)
+    assert {p["node_key"]: (p["x"], p["y"]) for p in answer["positions"]} == {keys[k]: at[keys[k]] for k in "abcde"}
+
+
+def test_the_tidy_of_a_move_is_put_back_on_both_canvases(move, worker_client, three_lines, flow_id):
+    keys = three_lines
+    before = layout_store.positions(flow_id)
+    answer = move(200, [keys[k] for k in "abcde"], keys["s"])
+
+    response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
+        "cards": [], "layout": {"undo_id": answer["layout"]["undo_id"]}})
+
+    assert response.status_code == 201, response.text
+    after = layout_store.positions(flow_id)
+    assert {k: after[keys[k]] for k in ("r", "n", "s", "start", "end")} == {
+        k: before[keys[k]] for k in ("r", "n", "s", "start", "end")}
+
+
+def test_the_place_a_card_left_is_closed_in_the_direction_of_the_flow(move, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r x s a b c"])
+    at = {alias: (0, line) for line, alias in enumerate(("r", "x", "s", "a", "b", "c"))}
+    put_at(flow_id, keys, admin_user, **at)
+
+    move(200, [keys["x"]], keys["s"])
+
+    assert grid(flow_id, keys, "r", "s", "a", "b", "c") == {
+        "r": (0, 0), "s": (0, 1), "a": (0, 2), "b": (0, 3), "c": (0, 4)}
+
+
+def test_a_tidy_canvas_keeps_its_places(move, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s a", "x"], ["start y end"])
+    put_at(flow_id, keys, admin_user, r=(0, 0), s=(1, 0), a=(2, 0), x=(1, 3), start=(0, 0), y=(1, 0), end=(2, 0))
+    before = layout_store.positions(flow_id)
+
+    answer = move(200, [keys["x"]], keys["s"])
+
+    after = layout_store.positions(flow_id)
+    assert answer["layout"] == {"tidied": [], "undo_id": None}
+    assert {alias: after[key] for alias, key in keys.items() if alias != "x"} == {
+        alias: before[key] for alias, key in keys.items() if alias != "x"}
 
 
 def test_what_may_not_move_is_refused_and_nothing_changes(move, flow, flow_id, admin_user):

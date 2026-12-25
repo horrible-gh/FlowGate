@@ -97,17 +97,64 @@ def test_two_lines_inside_ask_for_the_card_before(place, flow, admin_user):
     assert set(error["params"]["candidates"]) == {keys["a"], keys["c"]}
 
 
-def test_no_card_that_is_there_gets_another_place(client, place, flow, flow_id, admin_user):
+def in_a_row(at, *keys):
+    """Whether the cards stand on one line, each the same step to the right of the one before."""
+    x, y = at[keys[0]]
+    return [at[key] for key in keys] == [(x + 260 * i, y) for i in range(len(keys))]
+
+
+def test_the_end_card_stays_behind_the_cards_placed_inside(client, place, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"])
+    main = {key: places(client, flow_id, keys["s"])[keys[key]] for key in ("r", "s", "b")}
+
+    first = place(subflow=keys["s"], cards=[{"label": "One"}, {"label": "Two"}])
+    keys = named(keys, first, "one", "two")
+
+    assert in_a_row(places(client, flow_id, keys["s"]), *(keys[k] for k in ("start", "one", "two", "end")))
+    assert first["layout"]["tidied"] == [keys["end"]]
+
+    keys = named(keys, place(subflow=keys["s"], cards=[{"label": "Three"}]), "three")
+
+    after = places(client, flow_id, keys["s"])
+    assert in_a_row(after, *(keys[k] for k in ("start", "one", "two", "three", "end")))
+    assert {key: after[keys[key]] for key in main} == main
+
+
+def test_untidy_cards_inside_are_tidied_and_put_back(client, place, flow, flow_id, admin_user):
     keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start a c end"])
     layout_store.save_position(flow_id, keys["c"], 900.0, 777.0, admin_user["user_id"])
     before = places(client, flow_id, keys["s"])
 
     answer = place(subflow=keys["s"], cards=[{"label": "New"}])
 
+    keys = named(keys, answer, "n")
     after = places(client, flow_id, keys["s"])
-    new = answer["cards"][0]["node_key"]
-    assert {key: at for key, at in after.items() if key != new} == before
-    assert set(answer["layout"]["positions"]) == {new} and answer["layout"]["tidied"] == []
+    assert in_a_row(after, *(keys[k] for k in ("start", "a", "c", "n", "end")))
+    assert keys["c"] in answer["layout"]["tidied"] and keys["n"] not in answer["layout"]["tidied"]
+    assert answer["layout"]["positions"] == {keys["n"]: dict(zip("xy", after[keys["n"]]))}
+
+    place(cards=[], layout={"undo_id": answer["layout"]["undo_id"]})
+
+    back = places(client, flow_id, keys["s"])
+    assert {key: at for key, at in back.items() if key != keys["n"]} == before
+
+
+@pytest.mark.parametrize("new, layout", [
+    ({"label": "New"}, {**LAYOUT, "tidy": False}),
+    ({"label": "New", "x": 40, "y": 900}, LAYOUT),
+], ids=["a tidy is refused by the request", "the request says where the card goes"])
+def test_the_cards_inside_stay_when_the_request_decides_the_places(client, place, flow, flow_id, admin_user, new, layout):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start a c end"])
+    layout_store.save_position(flow_id, keys["c"], 900.0, 777.0, admin_user["user_id"])
+    before = places(client, flow_id, keys["s"])
+
+    answer = place(subflow=keys["s"], cards=[new], layout=layout)
+
+    after = places(client, flow_id, keys["s"])
+    placed = answer["cards"][0]["node_key"]
+    assert {key: at for key, at in after.items() if key != placed} == before
+    assert answer["layout"]["tidied"] == [] and answer["layout"]["undo_id"] is None
+    assert "x" not in new or after[placed] == (new["x"], new["y"])
 
 
 def test_what_no_canvas_takes_is_refused_and_nothing_is_saved(place, flow, flow_id, admin_user):
@@ -124,7 +171,7 @@ def test_what_no_canvas_takes_is_refused_and_nothing_is_saved(place, flow, flow_
                 {"subflow": s, "cards": new, "links": [{"source": keys["b"], "target": "card:0"}]}]
     assert {reason(**body)[0] for body in crossing} == {"subflow_link_crosses"}
     assert reason(subflow=s, cards=new, gate=True)[1] == [("gate", "not_applicable_inside_subflow")]
-    assert reason(subflow=s, cards=new, layout={"tidy": True})[1] == [("layout.tidy", "not_applicable_inside_subflow")]
+    assert reason(subflow=s, cards=new, layout={"wrap": "z"})[1] == [("layout.wrap", "not_applicable_inside_subflow")]
     assert reason(subflow=s, cards=new, after=keys["end"])[1] == [("after", "end_card_has_no_next_card")]
     assert reason(cards=[{"kind": "subflow", "doc_type": "T"}])[1] == [
         ("cards[0].doc_type", "not_applicable_to_subflow_card")]

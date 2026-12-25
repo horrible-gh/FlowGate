@@ -81,15 +81,13 @@ def parse_target(body: dict) -> Optional[str]:
 
 
 def _require_inside_fields(body: dict) -> None:
-    """Inside a subflow the lines run to its end card, so no confirm card is made, and only the new cards get a place:
-    ``gate`` true and a tidy or a wrap that is asked for are refused."""
+    """Inside a subflow the lines run to its end card, so no confirm card is made: ``gate`` true and a wrap that is asked
+    for are refused."""
     if body.get("gate") is True:
         raise _invalid("gate", "not_applicable_inside_subflow")
     layout = body.get("layout")
-    if isinstance(layout, dict):
-        for name in ("tidy", "wrap"):
-            if layout.get(name):
-                raise _invalid(f"layout.{name}", "not_applicable_inside_subflow")
+    if isinstance(layout, dict) and layout.get("wrap"):
+        raise _invalid("layout.wrap", "not_applicable_inside_subflow")
 
 
 def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[str], bool]:
@@ -200,7 +198,7 @@ def parse_layout(body: Any) -> dict:
     lays out this placement only where the account's preference would: after the request direction and the tidy
     Flow's own (``card_layout.resolve``).
 
-    ``tidy`` (false: an untidy Flow is not tidied first), ``wrap`` (z / rieul: the line wraps at the viewed
+    ``tidy`` (false: untidy cards are not tidied), ``wrap`` (z / rieul: the line wraps at the viewed
     Canvas width in that shape) and ``undo_id`` (alone, with no card: puts back the positions a tidy moved)."""
     raw = body.get("layout") if isinstance(body, dict) else None
     if raw is None:

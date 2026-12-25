@@ -62,7 +62,8 @@ from flowgate.flow.graph.model.run_request import parse_subflow
 from flowgate.flow.graph.read import context as graph_context
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store, run_store
 
-from flowgate.interaction.chat.control import card_role_store, placement, placement_roles, run_settings, topology
+from flowgate.interaction.chat.control import (
+    card_role_store, placement, placement_roles, run_settings, tidying, topology)
 
 # The place / layout request parsing lives in ``place_parse``. Every name this module used to define
 # there is re-exported here, so ``flowgate.interaction.chat.control.service`` keeps its API.
@@ -190,6 +191,18 @@ def _memory(name: str, *args, default=None):
         return default
 
 
+def layout_plan(user_id: Optional[str], edges: list, drawn: dict, wanted: dict,
+                fallback: Optional[str] = None) -> Optional[dict]:
+    """``card_tidy.plan`` for the cards of one canvas (``edges``, ``drawn``) with this account's preference, learned
+    moves and viewed width. None: nothing decides the direction."""
+    return card_tidy.plan(
+        card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
+        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", True),
+        linked=card_tidy.linked(edges, drawn),
+        samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
+        fallback=fallback)
+
+
 def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[str] = None) -> dict:
     """This placement's layout (``card_tidy.plan``, the same decision the context read reports). ``direction``: the
     request's ``layout.direction`` -> the tidy Flow's own (``card_tidy.judge``) -> the preference (the one the request
@@ -202,18 +215,12 @@ def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[s
     that already wraps keeps its shape and its longest line, the auto mode (or ``layout.wrap``) wraps at the Canvas
     width the user last looked at (``card_tidy.lane_of``).
 
-    All of it is judged on the canvas the cards go on (``target``: the inside of that subflow card), where only the new
-    cards get a place: that canvas is never tidied."""
+    All of it is judged on the canvas the cards go on (``target``: the inside of that subflow card)."""
     record, _canvas = _canvas_of(_definition(flow_id)[0], target)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])]
     drawn = _drawn(flow_id, record, target)
-    planned = card_tidy.plan(
-        card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
-        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", target is None),
-        linked=card_tidy.linked(edges, drawn),
-        samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
-        # no account to ask for (nor to save the answer in): horizontal
-        fallback=None if user_id else card_layout.HORIZONTAL)
+    # no account to ask for (nor to save the answer in): horizontal
+    planned = layout_plan(user_id, edges, drawn, wanted, None if user_id else card_layout.HORIZONTAL)
     if planned is None:
         raise GraphApiError(409, "layout_preference_required", {
             "flow_id": flow_id, "choices": list(card_layout.PREFERENCES), "next": LAYOUT_QUESTION})
@@ -366,17 +373,10 @@ def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict,
     key_set = set(keys)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])
              if e["source"] in key_set and e["target"] in key_set]
-    goal = card_tidy.tidy(keys, edges, drawn, plan["direction"], plan["step"], plan["wrap"],
-                          plan["lane"] or card_tidy.WRAP_COLUMNS)
-    moved = {k: p for k, p in goal.items()
-             if abs(p[0] - drawn[k][0]) >= 0.5 or abs(p[1] - drawn[k][1]) >= 0.5}
-    if not moved:
-        return {}
-    require_inside(flow_id, moved)
-    info["undo_id"] = layout_memory.save_undo(flow_id, user_id, {k: drawn[k] for k in moved})
-    info["moved"] = sorted(moved)
-    for key, (x, y) in moved.items():
-        layout_store.save_position(flow_id, key, x, y, user_id)
+    moved = tidying.moves(keys, edges, drawn, plan)
+    if moved:
+        info["undo_id"] = tidying.save(flow_id, user_id, moved, drawn)
+        info["moved"] = sorted(moved)
     return moved
 
 
@@ -440,7 +440,7 @@ def _scenario_of(flow_id: str, node_key: str) -> dict:
 def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, owner: Optional[dict] = None) -> dict:
     """Place the chat's work cards (and a confirm card when needed) on the Flow's draft. Nothing is confirmed or run.
     ``owner`` (``authz.owner``): the placing chat, recorded for each new work card. ``subflow`` in the body: the cards go
-    inside that subflow card, without a confirm card, and no card that is there gets another place."""
+    inside that subflow card, without a confirm card."""
     flow_id = group["group_id"]
     wanted = parse_layout(body)
     if "undo_id" in wanted:
@@ -560,7 +560,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                     tail_gate = chosen.before   # saved where it was placed; a wrap moves it to the chain's end
             edges_now = [(e["source"], e["target"]) for e in current.get("edges", [])]
             base = dict(drawn)
-            if plan["tidy"]:
+            if plan["tidy"] and target is None:
                 base.update(_tidy_first(flow_id, user_id, record, drawn, set(new), plan, tidied))
             planned = _wrap_plan(current, edges_now, base, new, plan, wrapped, tail_gate)
             if tail_gate is not None and tail_gate in planned:
@@ -572,6 +572,15 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                     layout_store.save_position_if_absent(flow_id, key, x, y)
             for key, (x, y) in at.items():
                 layout_store.save_position(flow_id, key, x, y, user_id)
+            if target is not None and wanted.get("tidy") is not False and not fixed:
+                # inside a subflow the new cards go before its end card, which then has to stand behind them: the
+                # canvas is tidied with the new cards in it. A position the request gave is kept, so nothing is then.
+                spots = {**base, **at}
+                moved = tidying.settle([n["node_key"] for n in current["nodes"] if n["node_key"] in spots], edges_now,
+                                       spots, plan, frame.start)
+                tidied["undo_id"] = tidying.save(flow_id, user_id, moved, spots)
+                tidied["moved"] = sorted(k for k in moved if k not in at)
+                at.update({k: p for k, p in moved.items() if k in at})
             laid_out.update(at)
             # the cards placed at a computed position, for the auto mode to learn from the user's moves
             before_of: dict = {}
