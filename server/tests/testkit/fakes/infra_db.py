@@ -168,10 +168,12 @@ def refuse_in_driver(store, statement: str, *args, times: "int | None" = None) -
     if engine is None:
         store._db = _WatchedBackend(store._db, refuse)
         return refused
-    from sqlalchemy import event
+
+    def do_execute(_cursor, sql, _parameters, _context):
+        refuse(sql)
 
     # Raised where the driver would raise it, so the engine wraps the error and has to unwrap it again.
-    event.listen(engine, "do_execute", lambda _cursor, sql, _parameters, _context: refuse(sql))
+    db.listen_until_test_end(engine, "do_execute", do_execute)
     return refused
 
 
@@ -205,6 +207,10 @@ class _MysqlRulesTransaction:
 
 
 def _from_mysql(sql: str, kind: str) -> str:
+    if sql.startswith("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'"):
+        return """SELECT 'innodb_snapshot_isolation' AS "Variable_name", 'ON' AS "Value" """
+    if sql.startswith("SET SESSION innodb_snapshot_isolation"):
+        return "SELECT 1"
     text = sql.replace("`", '"')
     if kind == "sqlite":
         text = text.removesuffix(" FOR UPDATE").replace("%s", "?").replace("%%", "%")

@@ -1,8 +1,10 @@
 from __future__ import annotations
 import hashlib,hmac,os,secrets
 from datetime import datetime,timezone,timedelta
+from functools import wraps
 import sqlalchemy as sa
 from flowgate.infra.db import tables
+from flowgate.infra.db.conflicts import run_again_when_lost
 from flowgate.infra.db.connection import FlowGateStore,get_store
 from flowgate.ai.providers.lifecycle import synchronized
 
@@ -122,6 +124,13 @@ def detail(r,at=None):
  "protocol_compatibility":r["protocol_compatibility"],"last_rejected_protocol_version":r["last_rejected_protocol_version"],
  "last_protocol_rejection_at":r["last_protocol_rejection_at"],"os":r["os"],"architecture":r["architecture"]}
 
+def _starts_over(operation):
+ """A lost MySQL/MariaDB transaction runs the whole operation again; a refusal (``AgentError``) is an answer."""
+ @wraps(operation)
+ def run(self,*args,**kwargs):
+  return run_again_when_lost(lambda: operation(self,*args,**kwargs),store=self.s,answers=(AgentError,))
+ return run
+
 class AgentService:
  def __init__(self,store=None,*,owner_user_id=ALL_OWNERS):
   self.s=store or get_store()
@@ -152,6 +161,7 @@ class AgentService:
    if workdir is not None: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(remote_workdir=workdir))
    if policy: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(policy))
   return self.get(aid)
+ @_starts_over
  def patch(self,aid,b):
   self.get(aid)
   self._personal_fields(b)
@@ -169,6 +179,7 @@ class AgentService:
    if "remote_workdir" in b: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(remote_workdir=_workdir(b["remote_workdir"])))
    if policy: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(policy))
   return self.get(aid)
+ @_starts_over
  def issue(self,aid):
   self.get(aid)
   raw=secret("enr_"); ts=now(); exp=ts+timedelta(seconds=ENROLLMENT_TTL)
@@ -180,6 +191,7 @@ class AgentService:
    self.s._execute(sa.insert(tables.agent_enrollments).values(
     enrollment_id="enr_"+secrets.token_urlsafe(20),agent_id=aid,token_digest=digest("enrollment",raw),pepper_id=pepper_id(),created_at=stamp(ts),expires_at=stamp(exp)))
   return {"agent_id":aid,"enrollment_token":raw,"expires_at":stamp(exp)}
+ @_starts_over
  def enroll(self,b):
   raw=secret("agc_"); d=digest("enrollment",b["enrollment_token"]); ts=stamp()
   with self.s.transaction():
@@ -205,6 +217,7 @@ class AgentService:
    owner=self.s._fetch_one(sa.select(_u.is_active).where(_u.user_id==r["owner_user_id"]))
    if not owner or not owner["is_active"]: raise AgentError(403,"agent_owner_inactive","Agent owner is inactive")
   return r
+ @_starts_over
  def heartbeat(self,raw,b,api_base=None):
   """``api_base``: the base this heartbeat reached the server on (routes: ``operator_base.base_of_request``).
   Kept as ``seen_api_base`` when it is not loopback and differs from the stored one."""
@@ -233,12 +246,14 @@ class AgentService:
     capacity=int(policy_row["max_concurrent_jobs"])
   if incompatible: raise AgentError(409,"protocol_incompatible","Unsupported Agent protocol version",{"received_version":b["protocol_version"],"supported_versions":SUPPORTED})
   return {"accepted":True,"agent_id":auth["agent_id"],"server_time":ts,"protocol_version":SUPPORTED[0],"heartbeat_interval_seconds":HEARTBEAT_INTERVAL,"online_ttl_seconds":ONLINE_TTL,"workspace_cleanup":policy,"max_concurrent_jobs":capacity}
+ @_starts_over
  def revoke(self,aid):
   self.get(aid); ts=stamp()
   with self.s.transaction():
    self.s._execute(sa.update(tables.agent_credentials).where(_c.agent_id==aid,_c.revoked_at.is_(None)).values(revoked_at=ts))
    self.s._execute(sa.update(tables.agent_enrollments).where(_e.agent_id==aid,_e.consumed_at.is_(None),_e.revoked_at.is_(None)).values(revoked_at=ts))
   return self.get(aid)
+ @_starts_over
  @synchronized
  def delete(self,aid):
   """Registration history does not block deletion. The row, its ID and

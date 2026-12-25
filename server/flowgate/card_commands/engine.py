@@ -8,6 +8,8 @@
 - ``working`` (the settlement): a Graph run whose command card still runs is not idle.
 - ``running_of_graph_run`` / ``ask_cancel`` / ``cancel_graph_run`` (the Graph run's Stop): the command runs it started
   are cancelled and waited for; ``run_ended`` lets a Stop that waits for one go on.
+- ``ask_cancel_card`` / ``cancel_asked`` (``graph_execution_hooks``, the card's discard): the command run the Graph run
+  started on that card is cancelled; one a person started goes on.
 - ``recover`` (server start): rows a dead server left running are closed as interrupted.
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Iterable, Optional
 
+from flowgate.infra.db.conflicts import locking_reads_see_latest
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.engine.run import command_node_service
@@ -30,12 +33,23 @@ def start_from_run(job: dict) -> None:
         service.start(job["flow_id"], job["node_key"], job.get("project_id"), service.TRIGGER_FLOW, None,
                       graph_run_id=job.get("run_id"))
     except Exception as exc:  # noqa: BLE001 - the card stays open, marked failed, and a person can run it again
-        if isinstance(exc, GraphApiError) and exc.code == service.CARD_NOT_OPEN:
+        refused = exc.code if isinstance(exc, GraphApiError) else None
+        if refused == service.CARD_NOT_OPEN:
             _log.info("command card not started, its run was stopped flow=%s node=%s", job["flow_id"], job["node_key"])
             return
-        _log.exception("command card start failed flow=%s node=%s", job.get("flow_id"), job.get("node_key"))
+        if refused == service.COMMANDS_RUNNING:
+            # The card stays open and working: the end of the commands going on completes or fails it (``run_ended``).
+            _log.info("command card not started, its commands already run flow=%s node=%s", job["flow_id"],
+                      job["node_key"])
+            return
+        code = command_node_service.FAILED_CODE
+        if refused == service.CARD_DISCARDED:
+            _log.info("command card not started, it was discarded flow=%s node=%s", job["flow_id"], job["node_key"])
+            code = command_node_service.INTERRUPTED_CODE
+        else:
+            _log.exception("command card start failed flow=%s node=%s", job.get("flow_id"), job.get("node_key"))
         try:
-            command_node_service.failed(job["run_id"], job["node_key"], job.get("project_id"))
+            command_node_service.failed(job["run_id"], job["node_key"], job.get("project_id"), code)
         except Exception:  # noqa: BLE001
             _log.exception("command card failure mark failed node=%s", job.get("node_key"))
 
@@ -84,6 +98,26 @@ def ask_cancel(graph_run_id: str) -> list[str]:
     from flowgate.infra.process import command_queue
     return [request_id for command_run_id in repository.running_of_graph_run(graph_run_id)
             for request_id in command_queue.ask_cancel_source(runner.source_ref(command_run_id))]
+
+
+def ask_cancel_card(flow_id: str, node_key: str) -> list[str]:
+    """Inside the transaction that discards the card: as ``ask_cancel``, for the command run a Graph run started on it.
+    The run itself is asked to end too (``repository.ask_to_end``), so no later command of its list starts, on whichever
+    server it goes on and also when the discard is cancelled at once. Returns the requests for ``cancel_asked``; none
+    for a run a person started."""
+    from flowgate.infra.process import command_queue
+    run = repository.running(flow_id, node_key)
+    if run is None or run["graph_run_id"] is None:
+        return []
+    with locking_reads_see_latest():        # the run saves its progress outside the guard, also since this read
+        repository.ask_to_end(run["command_run_id"])
+    return command_queue.ask_cancel_source(runner.source_ref(run["command_run_id"]))
+
+
+def cancel_asked(asked: Iterable[str]) -> None:
+    """After that commit, outside every guard: the workers of the requests ``asked`` to end are told now."""
+    from flowgate.infra.process import command_queue
+    command_queue.cancel_requests(asked)
 
 
 def cancel_graph_run(graph_run_id: str, asked: Iterable[str] = ()) -> None:

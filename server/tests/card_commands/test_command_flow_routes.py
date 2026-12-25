@@ -282,6 +282,34 @@ def test_failed_commands_leave_the_card_open_marked_as_failed(client, flow, flow
     assert row["status"] == "open" and "command_failed" in json.dumps(row), row
 
 
+@pytest.mark.parametrize("last, ends, reason, mark", [(OK, "succeeded", "completed", None),
+                                                      (FAIL, "failed", "error", "command_failed")],
+                         ids=["success", "failure"])
+def test_run_that_opens_a_card_whose_commands_a_person_runs_waits_for_their_end(client, flow, flow_id, admin_user,
+                                                                                worktree, command_controller,
+                                                                                finished_run, last, ends, reason, mark):
+    keys = card_commands.command_revision(flow, admin_user)
+    for name in ("ok.py", "fail.py", "hold.py"):
+        card_commands.write_script(worktree, name)
+    path = f"/api/v1/flows/{flow_id}/nodes/{keys['card']}"
+    assert client.put(f"{path}/commands", json={"commands": [HOLD, last]}).status_code == 200
+    assert client.post(f"{path}/command-runs").status_code == 202
+
+    started = client.post(f"/api/v1/flows/{flow_id}/runs", json={"revision_no": None})
+
+    assert started.status_code == 201, started.text
+    run_id, row = started.json()["run"]["run_id"], card_row(client, flow_id, keys)
+    assert row["status"] == "open" and "command_failed" not in json.dumps(row), row
+    assert status_of(run_id) == ("running", None)
+    card_commands.release_scripts(worktree)
+    run = finished_run(keys["card"])
+    assert (run["run_no"], run["trigger"], run["status"]) == (1, "manual", ends), run
+    wait.until(lambda: status_of(run_id) == ("idle", reason), timeout=30, message="the card was not settled")
+    if mark:
+        row = card_row(client, flow_id, keys)
+        assert row["status"] == "open" and mark in json.dumps(row), row
+
+
 def test_running_the_commands_again_clears_the_failure_and_completes_the_card(client, flow, flow_id, admin_user,
                                                                              worktree, command_controller,
                                                                              finished_run):

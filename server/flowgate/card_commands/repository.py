@@ -20,6 +20,8 @@ from flowgate.infra.db.connection import get_store
 COMMANDS_TABLE = "graph_node_commands"
 RUNS_TABLE = "graph_node_command_runs"
 RUNNING, SUCCEEDED, PARTIAL, FAILED, INTERRUPTED = "running", "succeeded", "partial", "failed", "interrupted"
+# ``stopped_at`` of a running row that was asked to end (``ask_to_end``): commands count from 1. ``_run`` hides it.
+_TO_END = 0
 
 _c = tables.graph_node_commands.c
 _r = tables.graph_node_command_runs.c
@@ -76,6 +78,8 @@ def _run(row) -> Optional[dict]:
         return None
     out = dict(row)
     out["results"] = _list(out.pop("results_json", None))
+    if out["stopped_at"] == _TO_END:
+        out["stopped_at"] = None
     return out
 
 
@@ -122,6 +126,20 @@ def save_progress(command_run_id: str, results: list, succeeded: int) -> None:
         sa.update(tables.graph_node_command_runs)
         .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING)
         .values(results_json=json.dumps(results, ensure_ascii=False), succeeded=succeeded))
+
+
+def ask_to_end(command_run_id: str) -> None:
+    """Inside the caller's Flow guard: the running run is to end. Kept on its own row until ``finish_run``, so the
+    server that runs the list reads it whichever server asked, also when the reason for it is taken back meanwhile."""
+    get_store()._execute(
+        sa.update(tables.graph_node_command_runs)
+        .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING).values(stopped_at=_TO_END))
+
+
+def asked_to_end(command_run_id: str) -> bool:
+    return get_store()._fetch_one(
+        sa.select(_r.command_run_id)
+        .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING, _r.stopped_at == _TO_END)) is not None
 
 
 def finish_run(command_run_id: str, status: str, results: list, succeeded: int, stopped_at: Optional[int]) -> None:
