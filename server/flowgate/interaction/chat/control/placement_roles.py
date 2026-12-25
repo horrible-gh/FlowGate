@@ -219,6 +219,9 @@ def group_values(ai_group_id: Any, doc_type: Optional[str], user_id: Optional[st
     return values
 
 
+# how a chat words what a card answer tells it: it repeated a setting's name (review_count) to the user
+PLAIN_WORDS = ("In your answer to the user say settings and results in plain words (\"no AI review\", \"reviewed twice\"): "
+               "never write a node_key, a field name such as review_count, or an error code.")
 OPTIONS_NEXT = ("Choose each card's instruction / execution / review AI yourself from `options` and send them as "
                 "`roles` of each card in the placement. Instruction: not_used when you write the card's instruction "
                 "yourself, else an AI. Review: preferably another AI than the execution. Use a role group "

@@ -124,7 +124,8 @@ def test_the_last_tidy_is_put_back_once(move, put_back, three_lines):
     assert (again.status_code, again.json()["error"]["code"]) == (409, "layout_undo_used")
     for refused in (none_yet, again):          # what the chat is told to say, with no id and no code to repeat
         error = refused.json()["error"]
-        assert "in plain words" in error["params"]["next"] and "undo_id" not in error["params"]
+        assert "in plain words only" in error["params"]["next"] and "undo_id" not in error["params"]
+        assert "no card moved" in error["params"]["next"] and "went back" not in error["params"]["next"]
         assert error["code"] not in error["message"] + error["params"]["next"]
 
 

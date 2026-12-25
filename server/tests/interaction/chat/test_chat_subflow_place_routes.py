@@ -276,8 +276,11 @@ def test_the_answers_name_the_cards_and_give_no_stored_undo_id(place, put, flow,
     new = placed_keys(answer)[0]
     assert answer["names"][new].endswith("(New)") and set(answer["names"]) == {keys["b"], new}
     assert set(back["names"]) == {*back["layout"]["restored"], *back["layout"]["moved"]} == {keys["b"], new}
-    told = back["next"]
-    assert told.index("layout.restored") < told.index("layout.moved did not go back") < told.index("error code")
+    came_back, made_room = back["facts"]
+    assert came_back == f"{back['names'][keys['b']]} is back at (780, 50), its place before the tidy."
+    assert made_room.startswith(f"{back['names'][new]} was placed with the tidy or later, so it had no place before")
+    assert "from (780, 0) to (780, 160)" in made_room
+    assert all("never write a node_key, a field name" in told["next"] for told in (answer, back))
 
 
 @pytest.mark.parametrize("asked", [True, False], ids=["the request gave its position", "a person moved it"])

@@ -24,10 +24,12 @@ NOT_ASKED_NEXT = ("Place again without layout.tidy. Only when the user asked in 
                   "message.")
 UNDO_REFUSED = {
     "layout_undo_unknown": ("There is no tidy to put back.",
-                            "Tell the user in plain words that this Flow has no tidy to put back."),
+                            "Tell the user in plain words only that this Flow has no tidy to put back and that no card "
+                            "moved. Nothing here tells who put a card where it stands, so do not say it."),
     "layout_undo_used": ("The tidy was already put back.",
-                         "Tell the user in plain words that the cards already went back to where they were before the "
-                         "latest tidy, so nothing changed now."),
+                         "Tell the user in plain words only that the latest tidy was already put back and that no card "
+                         "moved this time. Do not compare the cards with before the tidy: a card placed with the tidy or "
+                         "later had no place before it."),
 }
 NO_CODES = " Never write this error code or a field name in your answer."
 
@@ -95,6 +97,20 @@ def names(flow_id: str, nodes: Iterable[Mapping], keys: Iterable[str]) -> dict[s
             named |= {key: f"the {part} card of {named[frame.key]}"
                       for part, key in (("start", frame.start), ("end", frame.end)) if key}
     return {key: name for key, name in named.items() if name and key in wanted}
+
+
+def undo_facts(named: Mapping[str, str], restored: Mapping[str, Point], moved: Mapping[str, Point],
+               stood: Mapping[str, Point]) -> list[str]:
+    """What an undo did to each card, one sentence a card, for the chat to tell the user. ``moved``: cards placed with
+    the tidy or later, which stood at ``stood`` and made room."""
+    def spot(at: Point) -> str:
+        return f"({at[0]:g}, {at[1]:g})"
+
+    return [f"{named[key]} is back at {spot(at)}, its place before the tidy."
+            for key, at in restored.items() if key in named] + [
+        f"{named[key]} was placed with the tidy or later, so it had no place before the tidy. It moved from "
+        f"{spot(stood[key])} to {spot(at)}, a free place, because a card that came back needed the room."
+        for key, at in moved.items() if key in named]
 
 
 def undo_refused(status: int, code: str, flow_id: str) -> GraphApiError:

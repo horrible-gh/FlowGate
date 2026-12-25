@@ -83,14 +83,14 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
                     "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start: "
                     "each comes with its card scenario (`scenario_id`, `scenario_api`). Register its cases through the scenario API "
                     "(POST `scenario_api.cases`, see help cards/test), check them in the card's [Scenario] window, and never write the TS "
-                    "document or the old /documents/{ts_id}/test-spec routes (409 scenario_is_api_only). Then start the run (start_flow_run).")
+                    "document or the old /documents/{ts_id}/test-spec routes (409 scenario_is_api_only). Then start the run (start_flow_run). "
+                    + placement_roles.PLAIN_WORDS)
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
-NEXT_AFTER_UNDO = ("Tell the user by their `names` which cards went back to their old places (layout.restored). Cards in "
-                   "layout.moved did not go back: they are new cards moved to a free place because a card that came back "
-                   "needed the room; say so apart from the others. Never write a node_key, a field name or an error code "
-                   "in your answer.")
+NEXT_AFTER_UNDO = ("Tell the user what each line of `facts` says, in their language: that is all this undo did. A card "
+                   "placed with the tidy or later had no place before it, so never say that such a card went back or "
+                   "could not go back, or that every card stands as before the tidy. " + placement_roles.PLAIN_WORDS)
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
@@ -261,7 +261,8 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
     once, in the Flow guard. Cards a chat placed with that tidy or later stay, unless one overlaps another card of its
     canvas then: those of that canvas move together to free room (``card_layout.make_room``, answered in ``moved``).
     ``last``: the Flow's latest tidy, the only name a chat is told. The answer has no undo id and gives the cards'
-    ``names``. 404 ``layout_undo_unknown`` (not this Flow's, or no tidy yet), 409 ``layout_undo_used``."""
+    ``names`` and what happened to each as a sentence (``facts``). 404 ``layout_undo_unknown`` (not this Flow's, or no
+    tidy yet), 409 ``layout_undo_used``."""
     from flowgate.flow.graph.canvas.canvas import current_node_keys, drawn_positions
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     flow_id = group["group_id"]
@@ -269,7 +270,7 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         raise _invalid("layout.undo_id", "undo_alone")
     asked = wanted["undo_id"].strip()
 
-    def restore() -> tuple[dict, dict, dict]:
+    def restore() -> tuple[dict, dict, dict, dict]:
         graph_service.require_writable(flow_id)
         undo_id = (layout_memory.last_undo_id(flow_id) or asked) if asked == layout_memory.LAST_UNDO else asked
         row = layout_memory.undo_row(flow_id, undo_id)
@@ -289,8 +290,10 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
                 layout_store.save_position(flow_id, key, x, y, user_id)
                 restored[key] = (x, y)
         moved: dict = {}
+        stood: dict = {}
         if placed:
             for canvas, at in drawn_positions(flow_id, *placed).items():
+                stood.update(at)
                 moved.update(card_layout.make_room(at, placed[canvas], directions[canvas]))
         for key, (x, y) in moved.items():
             layout_store.save_position(flow_id, key, x, y, user_id)
@@ -299,13 +302,13 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         if restored or moved:
             publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
                                    actor_user_id=user_id, origin_client_id=None, node_keys=sorted({*restored, *moved}))
-        return tidying.names(flow_id, record.get("nodes", []), {*restored, *moved}), restored, moved
+        return tidying.names(flow_id, record.get("nodes", []), {*restored, *moved}), restored, moved, stood
 
     def points(at: dict) -> dict:
         return {k: {"x": x, "y": y} for k, (x, y) in at.items()}
 
-    names, restored, moved = with_flow_guard(flow_id, restore)
-    return {"flow_id": flow_id, "cards": [], "names": names,
+    names, restored, moved, stood = with_flow_guard(flow_id, restore)
+    return {"flow_id": flow_id, "cards": [], "names": names, "facts": tidying.undo_facts(names, restored, moved, stood),
             "layout": {"restored": points(restored), "moved": points(moved)}, "next": NEXT_AFTER_UNDO}
 
 

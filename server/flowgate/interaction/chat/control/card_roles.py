@@ -66,7 +66,7 @@ NEXT_AFTER_READ = ("To change a role or a run setting send PATCH (set_card_roles
                    "this settings_version (and context). Pick provider_id only from `options` and a setting value only "
                    "from its `choices` or documented seconds range.")
 NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only that read showing the new selection "
-                     "confirms the change. Tell the user what changed.")
+                     "confirms the change. Tell the user what changed. " + placement_roles.PLAIN_WORDS)
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
                 "run (-1 until done); time_limit_sec: 1800..14400 seconds (a new card: the user's own default, else 14400); "
                 "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (same, else 300). "
