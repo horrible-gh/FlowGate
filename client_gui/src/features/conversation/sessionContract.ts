@@ -43,6 +43,7 @@ export const FINAL_ACTIVITY_READ_ATTEMPTS = FINAL_TURN_READ_ATTEMPTS
 // T-A2 (NR ②): the shortest gap between two catch-ups started by coming back to the panel.
 export const REVISIT_CATCHUP_MIN_MS = 3000
 export const RUN_HISTORY_INITIAL_LIMIT = 20
+export const RUN_DETAILS_BATCH = 20
 export const RUN_HISTORY_MAX_LIMIT = 100 // server services/ai_invoke/runtime.py
 export const RUN_HISTORY_DETAIL_LIMIT = 50 // sequential reads: concurrency = 1
 // a run adopted before the server has registered it (409 right after the

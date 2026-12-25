@@ -311,21 +311,33 @@ export function onCapabilitiesInvalidated(listener: () => void): () => void {
 // The server sends no permission version, so a role change made by someone else cannot be seen by comparing
 // versions, and there is no age that is safe to wait out: whatever the person does first after the change must
 // already ask again. So EVERY request the person's screens send (the permission reads themselves excepted) starts a
-// round that asks for the answers on show again — the system block (/auth/me, through `onCapabilitiesRefresh`), the
-// project answers and the workspace answer — and so does every coming back to the window. There is no waiting
-// window: a change made just before the request is asked for by that very request. The answers on show stay until the
-// new ones are in, so nothing flashes; a grant turns the buttons on and a loss turns them off the moment the answer
-// lands. A button that is off for a refused action does not need to be pressed for this.
+// round that asks for the answers on show again — the system block (the /auth/me answer, through
+// `onCapabilitiesRefresh`), the project answers and the workspace answer, all in ONE request
+// (GET /api/v1/me/capabilities) whose parts are each taken the moment they arrive — and so does every coming back to
+// the window. There is no waiting window: a change made just before the request is asked for by that very request.
+// The answers on show stay until the new ones are in, so nothing flashes; a grant turns the buttons on and a loss turns
+// them off the moment the answer lands. A button that is off for a refused action does not need to be pressed for this.
 //
 // The load is kept down by three rules. (1) One round at a time: the requests that leave while a round is out share
 // it. (2) A request that leaves while a round is out, though, may have been sent after a change that round's reads
 // had already passed, so it queues exactly one more round, which starts when the running one ends (never more than
-// one running and one waiting, however many requests there are). (3) A round asks for the projects with ONE project
-// list read (its rows carry every project's block) and reads singly only a project the list did not carry.
+// one running and one waiting, however many requests there are). (3) A round asks for the projects with the project
+// list (its rows carry every project's block) and reads singly only a project the list did not carry.
+//
+// Every part of the answer has its own status. A part that is not a readable 200 is read again by its own route, and
+// a server that refuses or does not have the combined route is asked by the single routes for that round.
 
-const refreshListeners = new Set<() => void>()
-/** Called by every round (the system block is read again by currentUser); returns the remover. */
-export function onCapabilitiesRefresh(listener: () => void): () => void {
+/** What a round does with the /auth/me part of its answer. */
+export interface CapabilityRefreshReader {
+  /** Take the /auth/me body the round carried; false when it cannot be read. */
+  take: (body: unknown) => boolean
+  /** Read /auth/me itself. */
+  reread: () => void
+}
+
+const refreshListeners = new Set<() => CapabilityRefreshReader | null>()
+/** Called when a round starts; the listener returns its reader, or null when it needs no answer. Returns the remover. */
+export function onCapabilitiesRefresh(listener: () => CapabilityRefreshReader | null): () => void {
   refreshListeners.add(listener)
   return () => { refreshListeners.delete(listener) }
 }
@@ -333,38 +345,134 @@ export function onCapabilitiesRefresh(listener: () => void): () => void {
 let refreshPending: Promise<void> | null = null
 let refreshQueued = false
 
-/** The projects on show: one list read for all of them, then one read for each the list did not carry. */
+const readProjectsSingly = (ids: readonly string[]): Promise<void> =>
+  Promise.all(ids.map((id) => loadProjectCapabilities(id, { force: true }))).then(() => undefined)
+
+/** Take the project list rows for the projects on show; returns the ids the list did not carry. */
+function takeProjectRows(ids: readonly string[], raw: readonly unknown[], read: CapabilityRead): string[] {
+  const rows = raw.filter(isRecord)
+  setProjectCapabilityRows(rows, read)
+  const carried = new Set<string>()
+  for (const row of rows) {
+    const id = text(row.project_id)
+    if (id && parseCapabilities(row.capabilities)) carried.add(id)
+  }
+  return ids.filter((id) => !carried.has(id))
+}
+
+/** The projects on show by the single routes: one list read for all of them, then one read for each the list did not carry. */
 function refreshProjectAnswers(): Promise<void> {
   const ids = [...projects.keys()]
   if (ids.length === 0) return Promise.resolve()
-  const single = (list: readonly string[]) => Promise.all(list.map((id) => loadProjectCapabilities(id, { force: true }))).then(() => undefined)
-  if (ids.length === 1) return single(ids)
+  if (ids.length === 1) return readProjectsSingly(ids)
   const read = startCapabilityRead()
   return Promise.resolve(getRequest<{ projects?: unknown }>('/api/v1/projects', { status: 'active' }))
     .then((response): string[] => {
       if (!isCapabilityReadCurrent(read) || read.seq <= floor) return []
-      const rows = (Array.isArray(response.data?.projects) ? response.data.projects : []).filter(isRecord)
-      setProjectCapabilityRows(rows, read)
-      const carried = new Set<string>()
-      for (const row of rows) {
-        const id = text(row.project_id)
-        if (id && parseCapabilities(row.capabilities)) carried.add(id)
-      }
-      return ids.filter((id) => !carried.has(id))
+      return takeProjectRows(ids, Array.isArray(response.data?.projects) ? response.data.projects : [], read)
     })
     .catch((): string[] => ids)
-    .then(single)
+    .then(readProjectsSingly)
+}
+
+/** Every answer on show by the single routes. */
+function refreshBySingleReads(readers: readonly CapabilityRefreshReader[]): Promise<void> {
+  const reads: Promise<void>[] = [refreshProjectAnswers()]
+  if (workspaceListState.value === 'ready') reads.push(loadWorkspaceCapabilityList())
+  for (const reader of readers) reader.reread()
+  return Promise.all(reads).then(() => undefined)
+}
+
+/** The body of one part of the combined answer; undefined when the part is not a 200. */
+const partBody = (part: unknown): unknown => (isRecord(part) && part.status === 200 ? part.body : undefined)
+
+/** Hands over each part the moment its line is in: the server sends one part a line, in the order they are ready. */
+function onPartsArriving(take: (name: string, part: unknown) => void): (progress: { event?: { target?: unknown } }) => void {
+  let source: XMLHttpRequest | null = null
+  const readLines = () => {
+    if (source?.status !== 200) return
+    for (const line of source.responseText.split('\n').slice(0, -1)) {
+      let parts: unknown
+      try { parts = JSON.parse(`{${line.slice(1)}}`) } catch { continue }
+      if (isRecord(parts)) for (const [name, part] of Object.entries(parts)) take(name, part)
+    }
+  }
+  return (progress) => {
+    const target = progress.event?.target as XMLHttpRequest | null | undefined
+    if (!target) return
+    if (target !== source) {
+      source = target
+      // axios passes on at most three progress events a second; a part does not wait for that.
+      target.addEventListener('progress', readLines)
+    }
+    readLines()
+  }
+}
+
+/** One round: GET /api/v1/me/capabilities with the parts that are on show. */
+function readRound(): Promise<void> {
+  const ids = [...projects.keys()]
+  const withWorkspaces = workspaceListState.value === 'ready'
+  const readers = [...refreshListeners].flatMap((listener) => listener() ?? [])
+  if (readers.length === 0 && ids.length === 0 && !withWorkspaces) return Promise.resolve()
+  const params: Record<string, unknown> = {}
+  const read = startCapabilityRead()
+  const rereads: Promise<void>[] = []
+  /** The parts still out, each with what its body is for. */
+  const awaited = new Map<string, (body: unknown) => void>()
+  awaited.set('me', (body) => {
+    for (const reader of readers) if (!reader.take(body)) reader.reread()
+  })
+  if (ids.length === 1) {
+    params.capability_project = ids[0]
+    awaited.set('project', (body) => {
+      const block = isRecord(body) ? parseCapabilities(body.capabilities) : null
+      if (block) setProjectCapabilities(ids[0]!, block, read)
+      else rereads.push(readProjectsSingly(ids))
+    })
+  }
+  if (ids.length > 1) {
+    params.projects = true
+    awaited.set('projects', (body) => {
+      rereads.push(isRecord(body) && Array.isArray(body.projects)
+        ? readProjectsSingly(takeProjectRows(ids, body.projects, read))
+        : refreshProjectAnswers())
+    })
+  }
+  if (withWorkspaces) {
+    params.workspaces = true
+    awaited.set('workspaces', (body) => {
+      if (isRecord(body) && Array.isArray(body.workspaces)) setWorkspaceCapabilityList(body.workspaces, read)
+      else rereads.push(loadWorkspaceCapabilityList())
+    })
+  }
+  const take = (name: string, part: unknown) => {
+    const apply = awaited.get(name)
+    if (!apply) return
+    awaited.delete(name)
+    // The /auth/me readers check the session and the order themselves.
+    if (name === 'me' || (isCapabilityReadCurrent(read) && read.seq > floor)) apply(partBody(part))
+  }
+  const rereadsDone = () => Promise.all(rereads).then(() => undefined)
+  return Promise.resolve(getRequest<unknown>('/api/v1/me/capabilities', params, { onDownloadProgress: onPartsArriving(take) })).then(
+    (response) => {
+      const parts = isRecord(response.data) ? response.data : {}
+      for (const name of [...awaited.keys()]) take(name, parts[name])
+      return rereadsDone()
+    },
+    (error: unknown) => {
+      const status = (error as { response?: { status?: unknown } } | null)?.response?.status
+      if ((status !== 403 && status !== 404) || !isCapabilityReadCurrent(read)) return rereadsDone()
+      return refreshBySingleReads(readers)
+    },
+  )
 }
 
 /** Ask again for every answer on show, keeping them on screen until the new ones arrive. */
 export function refreshCapabilities(): Promise<void> {
   if (refreshPending) return refreshPending
   if (systemBlock.value === null && projects.size === 0 && workspaces.value.length === 0) return Promise.resolve()
-  const reads: Promise<void>[] = [refreshProjectAnswers()]
-  if (workspaceListState.value === 'ready') reads.push(loadWorkspaceCapabilityList())
-  for (const listener of refreshListeners) listener()
-  const request: Promise<void> = Promise.all(reads)
-    .then(() => undefined)
+  const request: Promise<void> = readRound()
     .finally(() => {
       if (refreshPending === request) refreshPending = null
       if (refreshQueued) {

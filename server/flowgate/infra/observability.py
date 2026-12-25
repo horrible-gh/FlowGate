@@ -13,13 +13,16 @@ the SSE stream (``/api/v1/events/stream?token=<access JWT>``) means the access t
 * ``install_access_log_redaction()`` attaches a filter to the ``uvicorn.access`` logger that
   replaces the VALUE of ``token`` / ``access_token`` / ``refresh_token`` query parameters with
   ``[redacted]`` before the line is formatted. It is installed at app import, after uvicorn has
-  configured logging, so it covers ``stg.py`` and the plain ``uvicorn`` CLI alike.
+  configured logging, so it covers ``stg.py`` and the plain ``uvicorn`` CLI alike. It also attaches
+  ``AgentClaimSummaryFilter``, which replaces the lines of empty Agent claims (204) with a count.
 """
 from __future__ import annotations
 
 import contextvars
 import logging
 import re
+import threading
+import time
 import uuid
 
 REQUEST_ID_HEADER = "x-request-id"
@@ -163,14 +166,73 @@ class AccessLogTokenRedactionFilter(logging.Filter):
         return True
 
 
-def install_access_log_redaction(logger_name: str = "uvicorn.access") -> AccessLogTokenRedactionFilter:
-    """Attach the redaction filter once (idempotent) and return it."""
-    logger = logging.getLogger(logger_name)
+_CLAIM_PATH = "/api/v1/agent/jobs/claim"
+CLAIM_SUMMARY_SECONDS = 300
+
+
+def _idle_claim_client(record: logging.LogRecord) -> str | None:
+    """The client host of an Agent ``claim`` answered 204, else None (an unfamiliar record included)."""
+    args = record.args
+    if not isinstance(args, tuple) or len(args) != 5:
+        return None
+    client, method, path, _http_version, status = args
+    if not isinstance(client, str) or not isinstance(path, str) or method != "POST" or status != 204:
+        return None
+    if not path.partition("?")[0].endswith(_CLAIM_PATH):
+        return None
+    return client.rpartition(":")[0] or None
+
+
+class AgentClaimSummaryFilter(logging.Filter):
+    """Drop the access lines of empty Agent claims and log their count per client instead."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._lock = threading.Lock()
+        self._started: float | None = None
+        self._counts: dict[str, int] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        client = _idle_claim_client(record)
+        if client is None:
+            return True
+        finished: dict[str, int] = {}
+        with self._lock:
+            now = time.monotonic()
+            if self._started is None:
+                self._started = now
+            elapsed = now - self._started
+            if elapsed >= CLAIM_SUMMARY_SECONDS:
+                finished, self._counts, self._started = self._counts, {}, now
+            self._counts[client] = self._counts.get(client, 0) + 1
+        if finished:
+            self._log_summary(finished, elapsed)
+        return False
+
+    @staticmethod
+    def _log_summary(counts: dict[str, int], elapsed: float) -> None:
+        try:
+            clients = " ".join(f"{client}={count}" for client, count in sorted(counts.items()))
+            logging.getLogger("LogAssist.log").info(
+                f"agent_claim_idle seconds={elapsed:.0f} total={sum(counts.values())} {clients}")
+        except Exception:  # noqa: BLE001 -- the summary must never break a request or another log line
+            pass
+
+
+def _attach_once(logger: logging.Logger, kind: type[logging.Filter]) -> logging.Filter:
     for existing in logger.filters:
         # By name, not isinstance: a test harness that re-imports this module must not stack a
         # second filter of a "different" class object on the process-wide logger.
-        if type(existing).__name__ == AccessLogTokenRedactionFilter.__name__:
+        if type(existing).__name__ == kind.__name__:
             return existing
-    flt = AccessLogTokenRedactionFilter()
+    flt = kind()
     logger.addFilter(flt)
     return flt
+
+
+def install_access_log_redaction(logger_name: str = "uvicorn.access") -> AccessLogTokenRedactionFilter:
+    """Attach the access log filters once (idempotent) and return the redaction filter."""
+    logger = logging.getLogger(logger_name)
+    redaction = _attach_once(logger, AccessLogTokenRedactionFilter)
+    _attach_once(logger, AgentClaimSummaryFilter)
+    return redaction

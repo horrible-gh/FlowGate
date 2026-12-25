@@ -34,6 +34,7 @@ from flowgate.delivery.gate.decisions.publish.git_refs import (  # noqa: F401 (r
     recovery_ref, holder_of, Slot, slot_of, _git, rev, commit_exists, is_ancestor, covers, create_ref,
     delete_ref, uncommitted, commits_between, commits_excluding, merge_of, parents,
 )
+from flowgate.infra.git.worktree.registry import read_worktrees
 
 _log = logging.getLogger(__name__)
 
@@ -437,21 +438,17 @@ def target_checkout(slot: Slot, branch: str, is_base: bool):
         on_branch = sym.returncode == 0 and (sym.stdout or "").strip() == ref
         return {"checkouts": 1, "head": head, "on_branch": on_branch,
                 "clean": not gs._dirty(slot.base_root, include_untracked=False)}
-    proc = _git(slot.base_root, ["worktree", "list", "--porcelain"])
+    proc, entries = read_worktrees(slot.base_root)
     if proc.returncode != 0:
         return READ_ERROR
     heads, clean = [], True
-    for block in (proc.stdout or "").replace("\r\n", "\n").split("\n\n"):
-        fields: dict = {}
-        for line in block.splitlines():
-            key, _, value = line.partition(" ")
-            fields[key] = value.strip()
-        if fields.get("branch") != ref or "prunable" in fields or not fields.get("worktree"):
+    for entry in entries:
+        if entry.branch != ref or entry.prunable:
             continue
-        path = Path(fields["worktree"])
+        path = Path(entry.path)
         if not path.is_dir():
             continue
-        heads.append(fields.get("HEAD"))
+        heads.append(entry.head)
         if gs._dirty(path, include_untracked=False):
             clean = False
     return {"checkouts": len(heads), "head": heads[0] if len(set(heads)) == 1 else None, "on_branch": True,

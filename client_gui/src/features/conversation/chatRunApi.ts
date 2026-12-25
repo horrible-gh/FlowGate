@@ -1,6 +1,6 @@
-import { getRequest, postRequest } from '@shared/api'
+import { getRequest, postRequest, reportForbidden } from '@shared/api'
 import { beginChatActivity } from './flowChatActivity'
-import { API, call, clientCheckFailure, nullableNumber, splitGroupId, textOrNull } from './apiRequest'
+import { API, call, clientCheckFailure, ConversationRequestError, nullableNumber, splitGroupId, textOrNull } from './apiRequest'
 import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationScope, ProviderList, ProviderOrigin, SourceAccessMode } from './types'
 
 // ── Providers ────────────────────────────────────────────────────────────────────────
@@ -98,16 +98,56 @@ export interface ChatRunState extends AiRunState {
   providerId?: string | null
 }
 
+interface RawRunDetail {
+  run_id?: string; status?: string; end_reason?: string | null; outcome?: string | null;
+  exit_code?: number | null; doc_ref?: string | null; action_scope?: string | null; group_id?: string | null;
+  finished_at?: string | null; fallback_history?: unknown; succeeded?: boolean | null; stop_code?: string | null;
+  api_turns_used?: number | null; provider_id?: string | null; last_message?: string | null;
+  started_at?: string | null; provider?: { id?: unknown; name?: unknown } | null; provider_name?: string | null;
+  requested_provider_id?: string | null; source_access?: string | null; command_access?: string | null;
+  remote_cli?: boolean | null
+}
+
+const runPath = (runId: string) => `${API}/ai-invoke/${encodeURIComponent(runId)}`
+
 export async function fetchRun(runId: string): Promise<ChatRunState> {
-  const data = await call(
-    () => getRequest<{ run_id?: string; status?: string; end_reason?: string | null; outcome?: string | null;
-      exit_code?: number | null; doc_ref?: string | null; action_scope?: string | null; group_id?: string | null;
-      finished_at?: string | null; fallback_history?: unknown; succeeded?: boolean | null; stop_code?: string | null;
-      api_turns_used?: number | null; provider_id?: string | null; last_message?: string | null;
-      started_at?: string | null; provider?: { id?: unknown; name?: unknown } | null; provider_name?: string | null;
-      requested_provider_id?: string | null; source_access?: string | null; command_access?: string | null;
-      remote_cli?: boolean | null }>(`${API}/ai-invoke/${encodeURIComponent(runId)}`),
-  )
+  return toChatRun(runId, await call(() => getRequest<RawRunDetail>(runPath(runId))))
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const isRunRefusal = (status: unknown): status is number =>
+  typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599 && ![502, 503, 504].includes(status)
+
+const LIVE_RUN_STATUSES = ['running', 'cancelling', 'pause_requested']
+
+const isRunDetail = (body: unknown, runId: string): body is RawRunDetail =>
+  isRecord(body) && body.run_id === runId && typeof body.status === 'string' &&
+  ['finished', ...LIVE_RUN_STATUSES].includes(body.status) &&
+  [body.doc_ref, body.action_scope, body.group_id].every((value) => value == null || typeof value === 'string')
+
+const isRefusalBody = (status: number, body: unknown): boolean =>
+  isRecord(body) ? body.detail != null || typeof body.code === 'string'
+    : status === 500 && typeof body === 'string' && body.trim() !== ''
+
+export async function fetchRunDetails(runIds: string[]): Promise<Map<string, ChatRunState | ConversationRequestError>> {
+  const query = runIds.map((runId) => `run_id=${encodeURIComponent(runId)}`).join('&')
+  const data = await call(() => getRequest<{ items?: unknown }>(`${API}/ai-invoke/runs/details?${query}`))
+  const answers = new Map<string, ChatRunState | ConversationRequestError>()
+  for (const item of Array.isArray(data?.items) ? data.items : []) {
+    if (!isRecord(item) || typeof item.run_id !== 'string') continue
+    const { run_id: runId, status, body } = item
+    if (!runIds.includes(runId) || answers.has(runId)) continue
+    if (status === 200 && isRunDetail(body, runId)) answers.set(runId, toChatRun(runId, body))
+    if (!isRunRefusal(status) || !isRefusalBody(status, body)) continue
+    if (status === 403) reportForbidden(runPath(runId), isRecord(body) ? body.detail : undefined)
+    answers.set(runId, new ConversationRequestError('', status, null))
+  }
+  return answers
+}
+
+function toChatRun(runId: string, data: RawRunDetail | null | undefined): ChatRunState {
   const endReason = data?.end_reason ?? null
   const failure = endReason === 'all_providers_failed' ? runFailure(data?.fallback_history) : null
   // D: a live detail names its AI in `provider` (null until it spawned one — then the pinned
@@ -125,7 +165,7 @@ export async function fetchRun(runId: string): Promise<ChatRunState> {
   return {
     runId: textOrNull(data?.run_id) ?? runId,
     status: data?.status === 'finished' ? 'finished' :
-      ['running', 'cancelling', 'pause_requested'].includes(data?.status ?? '') ? 'running' : 'unknown',
+      LIVE_RUN_STATUSES.includes(data?.status ?? '') ? 'running' : 'unknown',
     endReason, outcome: data?.outcome ?? null, exitCode: nullableNumber(data?.exit_code),
     succeeded: typeof data?.succeeded === 'boolean' ? data.succeeded : null,
     stopCode: textOrNull(data?.stop_code), apiTurnsUsed: nullableNumber(data?.api_turns_used),

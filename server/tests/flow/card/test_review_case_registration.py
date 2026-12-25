@@ -34,7 +34,7 @@ def reviewing(card, monkeypatch, api_client):
 
 def _register(client, card, label):
     return client.post(f"/api/v1/test-scenarios/{card.scenario['scenario_id']}/cases",
-                       json={"cases": [{"case_label": label, "title": label, **MANUAL}]})
+                       json={"cases": [{"case_label": label, "title": label, "retest_of": "none", **MANUAL}]})
 
 
 def _labels(card):

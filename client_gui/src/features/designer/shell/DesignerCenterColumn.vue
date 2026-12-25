@@ -249,12 +249,24 @@ function onSelectGateNode(event: Event): void {
   goToCard(flowId, nodeKey)
 }
 
+// the Git station's [Open in Designer] — show the Flow (opened when it is not); no card is selected.
+function onOpenFlow(event: Event): void {
+  const detail = (event as CustomEvent<{ flowId?: unknown; flowName?: unknown }>).detail ?? {}
+  const flowId = typeof detail.flowId === 'string' && detail.flowId ? detail.flowId : null
+  const projectId = props.center.state.projectId
+  if (!flowId || projectId === null) return
+  if (props.center.state.tabs.some((tab) => tab.flowId === flowId)) props.center.activateFlow(flowId)
+  else props.center.openFlow({ projectId, flowId, flowName: typeof detail.flowName === 'string' ? detail.flowName : flowId })
+}
+
 onMounted(() => {
   window.addEventListener('fg:open_card_merge', onOpenCardMerge)
+  window.addEventListener('fg:open_flow', onOpenFlow)
   window.addEventListener('fg:select_gate_node', onSelectGateNode)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('fg:open_card_merge', onOpenCardMerge)
+  window.removeEventListener('fg:open_flow', onOpenFlow)
   window.removeEventListener('fg:select_gate_node', onSelectGateNode)
 })
 

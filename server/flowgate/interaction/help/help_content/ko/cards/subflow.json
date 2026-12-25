@@ -2,7 +2,7 @@
   "locale": "ko",
   "title": "서브플로우",
   "summary": "여러 카드를 묶어 메인 캔버스에 카드 한 장으로 둡니다.",
-  "purpose": "메인 캔버스가 커졌을 때, 카드 묶음만 따로 실행할 때 씁니다. 서브플로우를 만들거나, 카드를 넣고 빼거나, 서브플로우를 삭제하기 전에 읽습니다.",
+  "purpose": "카드를 2장 이상 놓을 때(cards/place), 카드 묶음만 따로 실행할 때 씁니다. 서브플로우를 만들거나, 카드를 넣고 빼거나, 서브플로우를 삭제하기 전에 읽습니다.",
   "request": {
     "read": "{{route:cards.canvas}}?subflow={node_key}",
     "context": "{{route:cards.context}}?subflow={node_key}",

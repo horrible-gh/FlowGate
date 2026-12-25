@@ -6,6 +6,7 @@
   "request": {
     "context": "{{route:cards.context}}",
     "context_first": "카드를 놓기 전에 context를 먼저 읽습니다(조회 전용, 읽기 모드 채팅도 됨). 카드별 위치·앞뒤 카드·라인·실행 상태·폐기·삭제 가능 여부(deletable)와 문서 앞부분(진행 중·초안 카드처럼 요약되지 않은 카드만), flow.layout(tidy 정리 판정·direction 방향·wrap 줄바꿈 형태 z/rieul·preference 사용자 선호·next 다음 배치가 할 일)을 보고 after와 layout을 정합니다.",
+    "where": "카드를 2장 이상 놓을 때는 메인에 카드가 몇 장 있든 서브플로우를 만들어 앞뒤 카드와 잇고, 그 안에 놓습니다. 1장은 메인에 놓습니다. 단, 바로 앞 카드가 아직 끝나지 않은 서브플로우이고 이어지는 일이면 1장도 그 안에 놓습니다. 사용자가 서브플로우를 말하지 않아도 그렇게 하고, 놓을 곳을 말하면 그대로 따릅니다. 시작했거나 끝난 카드는 나중에 서브플로우로 옮길 수 없으므로 놓을 때 정합니다.",
     "route": "{{route:cards.place}}",
     "authorization": "Bearer {{token}}",
     "layout": "선택: `layout` 객체. direction(horizontal|vertical, 이번 배치만: \"이번엔 세로로\"), preference(horizontal|vertical|auto, 계정 선호로 저장: \"앞으로는 세로로\"), tidy(false면 정리하지 않고 이어 놓음), wrap(z|rieul 줄바꿈 형태), undo_id(직전 정리 되돌리기, cards 없이 단독). 좌표는 서버가 계산해 저장하며 카드에 x·y를 주면 그대로 씁니다. x, y는 0 이상이어야 하며 밖이면 거절됩니다(422).",

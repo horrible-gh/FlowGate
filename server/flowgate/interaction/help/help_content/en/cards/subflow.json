@@ -2,7 +2,7 @@
   "locale": "en",
   "title": "Subflow",
   "summary": "Groups cards and keeps them on the main canvas as one card.",
-  "purpose": "Use it when the main canvas has grown large, or to run one group of cards on its own. Read this before you create a subflow, move cards in or out, or delete a subflow.",
+  "purpose": "Use it when placing two or more cards (cards/place), or to run one group of cards on its own. Read this before you create a subflow, move cards in or out, or delete a subflow.",
   "request": {
     "read": "{{route:cards.canvas}}?subflow={node_key}",
     "context": "{{route:cards.context}}?subflow={node_key}",

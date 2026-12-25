@@ -93,6 +93,18 @@ describe('mobile tree row menus', () => {
     expect(shownItems().flatMap((item) => (item !== '|' && item.disabled ? [[item.key, item.reason]] : []))).toEqual([['flow.archive', reason]])
   })
 
+  it('a running Flow has its mark, and its row is still named by its number and name only', async () => {
+    server.runs = { 'p.ui.0002': 'running' }
+    const w = await mountPicker()
+    await treeRow(w, 'UI').get('.explorer-row').trigger('click')
+    await settle(3)
+    const canvas = treeRow(w, 'Canvas')
+    expect(canvas.get('[data-test="project-explorer-flow-run"]').attributes('data-run-status')).toBe('running')
+    expect(canvas.attributes('aria-label')).toBe('F2 Canvas')
+    expect(canvas.get('.explorer-row').attributes('title')).toBe('F2 Canvas')
+    expect(treeRow(w, 'Designer').find('[data-test="project-explorer-flow-activity"]').exists()).toBe(false)
+  })
+
   it('a Project known to have no Git shows no base branch item', async () => {
     const w = await mountPicker({ gitEnabled: false })
     await useProjectStore().loadWorkBaseOptions('p')

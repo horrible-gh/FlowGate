@@ -123,7 +123,17 @@ SUBFLOW_GUIDE = (
     "card after the subflow has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
     "deletes every card inside: first tell the user how many cards are inside and wait for a yes."
 )
-PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + SUBFLOW_GUIDE + " " + REQUIREMENT_GUIDE + " " + LAYOUT_GUIDE
+# Which canvas new cards go on. Like the card kinds below it also goes out in the place schema, which reaches the AI
+# even where the long description is replaced by its help pointer. The same rule is ``where`` in the cards/place help.
+WHERE_GUIDE = (
+    "Where to place: two or more cards go inside a new subflow, however many cards the main canvas has: first place "
+    "{kind:subflow} linked to the cards before and after it, then place the cards with `subflow` set to its node_key. "
+    "A single card goes on the main canvas; if the card right before it is a subflow that has not finished and the work "
+    "continues from it, the single card goes inside that subflow. Do so even when the user does not mention a subflow; "
+    "when the user says where to place them, follow that. A card that has started or finished cannot be moved into a "
+    "subflow later."
+)
+PLACE_DESCRIPTION += " " + " ".join((WHERE_GUIDE, TOPOLOGY_GUIDE, SUBFLOW_GUIDE, REQUIREMENT_GUIDE, LAYOUT_GUIDE))
 
 # One line per card kind a Flow can hold. It goes out in the place schema, which reaches the AI even where the long
 # description is replaced by its help pointer. A new kind needs a line here (test_help_card_coverage).
@@ -192,7 +202,8 @@ PLACE_SCHEMA = {
     "properties": {
         "flow_id": {"type": "string", "minLength": 1, "description": "This chat's Flow (its group id); defaults to it."},
         "cards": {
-            "type": "array", "minItems": 0, "maxItems": service.MAX_CARDS, "description": CARD_KIND_GUIDE,
+            "type": "array", "minItems": 0, "maxItems": service.MAX_CARDS,
+            "description": WHERE_GUIDE + " " + CARD_KIND_GUIDE,
             "items": {"type": "object", "properties": {
                 "label": {"type": "string", "minLength": 1, "description": "Card title shown on the canvas."},
                 "kind": {"type": "string", "enum": list(service.CARD_KINDS),
