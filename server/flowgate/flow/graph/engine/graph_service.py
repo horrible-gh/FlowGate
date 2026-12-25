@@ -43,7 +43,7 @@ from flowgate.flow.graph.store import assignment_store, definition_store, layout
 from flowgate.flow.card.identity import card_numbers
 
 from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
-from flowgate.flow.graph.canvas.canvas import follow_supersede
+from flowgate.flow.graph.canvas.canvas import drawn_positions, follow_supersede
 from flowgate.flow.graph.ports import card_document_ports, graph_validation_ports, run_state_ports
 from flowgate.flow.graph.engine import subflow_draft
 from flowgate.flow.graph.engine.engine_router import Ownership, block, confirm_block_reason, read_ownership, require_graph_editable
@@ -236,8 +236,26 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
     flow_id = group["group_id"]
     require_writable(flow_id)
     registered = registered_doc_types(group.get("project_id"))
-    return with_flow_guard(flow_id, lambda: save_in_guard(group, user_id, req, client_id, registered, locale,
-                                                          after_save, join_rule=join_rule))
+
+    def body() -> dict:
+        drawn = _drawn_inside(flow_id, req.canvas)
+        saved = save_in_guard(group, user_id, req, client_id, registered, locale, after_save, join_rule=join_rule)
+        for key in drawn.keys() - set(saved["removed_node_keys"]):
+            layout_store.save_position_if_absent(flow_id, key, *drawn[key])
+        return saved
+
+    return with_flow_guard(flow_id, body)
+
+
+def _drawn_inside(flow_id: str, canvas: Optional[str]) -> dict[str, tuple[float, float]]:
+    """Where the cards inside the subflow ``canvas`` are drawn now. A save of that inside stores these places for the
+    cards without one (the start and end card nobody moved), so a card or an arrow it adds does not move them. Empty for
+    the main canvas and for a subflow that is not there."""
+    if canvas in (None, dr.MAIN_CANVAS):
+        return {}
+    if definition_store.draft(flow_id) is None and not definition_store.latest_revision_no(flow_id):
+        return {}
+    return drawn_positions(flow_id, canvas)[canvas]
 
 
 def save_in_guard(group: dict, user_id: Optional[str], req: dr.DraftRequest, client_id: Optional[str],

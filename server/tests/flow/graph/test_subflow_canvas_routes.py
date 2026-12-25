@@ -2,6 +2,7 @@
 with ``subflow``) and ``PUT /flows/{flow_id}/canvas/layout`` for one canvas."""
 import pytest
 
+from flowgate.flow.graph.store import layout_store
 from testkit.seed import flow_graph
 from testkit.seed import flow_graph_release as states
 
@@ -119,6 +120,41 @@ def test_positions_of_one_canvas_leave_the_other_alone(client, flow, keys):
     assert main.json()["ignored"] == [{"node_key": keys["x"], "reason": "other_canvas"}]
     assert by_key(read(client, flow, subflow=keys["s"]))[keys["x"]]["position"] == {"x": 40, "y": 50, "source": "saved"}
     assert by_key(read(client, flow))[keys["b"]]["position"] == {"x": 700, "y": 80, "source": "saved"}
+
+
+def inside_places(client, flow, keys, *names):
+    shown = by_key(read(client, flow, subflow=keys["s"]))
+    return {name: (shown[keys[name]]["position"]["x"], shown[keys[name]]["position"]["y"]) for name in names}
+
+
+def test_a_card_or_an_arrow_added_inside_leaves_the_start_and_end_card_where_they_were(client, flow, keys):
+    before = inside_places(client, flow, keys, "start", "x", "y", "end")
+    draft_path = f"/api/v1/flows/{flow['group_id']}/graph/draft"
+    body = flow_graph.canvas_request(flow, keys["s"])
+    body["nodes"].append({"client_key": "tmp_z", "node_type": "custom", "label": "Card z"})
+    body["edges"].append({"client_key": "tmp_xz", "source": keys["x"], "target": "tmp_z"})
+    body["edges"].append({"client_key": "tmp_zend", "source": "tmp_z", "target": keys["end"]})
+
+    added = client.put(draft_path, json=body)
+
+    assert added.status_code == 200, added.json()
+    assert inside_places(client, flow, keys, "start", "x", "y", "end") == before
+    body = flow_graph.canvas_request(flow, keys["s"])
+    body["edges"].append({"client_key": "tmp_y", "source": keys["start"], "target": keys["y"]})
+    joined = client.put(draft_path, json=body)
+    assert joined.status_code == 200, joined.json()
+    assert inside_places(client, flow, keys, "start", "x", "y", "end") == before
+
+
+def test_a_card_removed_from_the_inside_keeps_no_place(client, flow, keys):
+    body = flow_graph.canvas_request(flow, keys["s"])
+    body["nodes"] = [node for node in body["nodes"] if node["node_key"] != keys["y"]]
+
+    saved = client.put(f"/api/v1/flows/{flow['group_id']}/graph/draft", json=body)
+
+    assert saved.status_code == 200, saved.json()
+    places = layout_store.positions(flow["group_id"])
+    assert keys["y"] not in places and {keys["start"], keys["end"]} <= set(places)
 
 
 def test_a_draft_save_of_one_canvas_keeps_the_positions_of_the_other(client, flow, keys):

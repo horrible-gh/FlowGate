@@ -151,6 +151,40 @@ describe('ProjectExplorer — subflows of a Flow', () => {
     expect(shown(w)).toEqual([['Payment', '0/3', null]])
   })
 
+  it('counts the cards again when the open inside is edited, and keeps the count while only its places change', async () => {
+    const stream = projectEventFrames()
+    serveTree(withSubflows(SUBFLOWS[1]))
+    const w = await mountOpen({ activeFlowId: FLOW })
+    const inside = (cards: number, done = 0) => ({
+      flowId: FLOW, rows: [{ nodeKey: 'gn_1', name: 'Payment', ref: '#4', cards, done, state: 'waiting' }], complete: false,
+    })
+    await w.setProps({ openSubflows: inside(1) })
+    expect(shown(w)).toEqual([['Payment', '0/1', null]])
+    stream.open()
+    const clock = fakeClock()
+    serveTree(withSubflows({ ...sub('gn_1', 4, 'Payment', 0, 'waiting'), cards: 2 }))
+    stream.emit('graph_canvas_changed', { groupId: FLOW, payload: { flow_id: FLOW, reason: 'draft', origin_client_id: CANVAS_CLIENT_ID } })
+    await clock.advance(1000)
+    expect(shown(w)).toEqual([['Payment', '0/2', null]])
+    await w.setProps({ openSubflows: inside(1) })
+    expect(shown(w)).toEqual([['Payment', '0/2', null]])
+    await w.setProps({ openSubflows: inside(2, 1) })
+    expect(shown(w)).toEqual([['Payment', '1/2', null]])
+  })
+
+  it('keeps the row of an open inside that the tree just read does not have yet', async () => {
+    const stream = projectEventFrames()
+    serveTree(withSubflows(SUBFLOWS[1]))
+    const w = await mountOpen({ activeFlowId: FLOW })
+    await w.setProps({ openSubflows: { flowId: FLOW, rows: [{ nodeKey: 'gn_9', name: 'New', ref: '#15', cards: 0, done: 0, state: 'waiting' }], complete: false } })
+    stream.open()
+    const clock = fakeClock()
+    stream.emit('graph_canvas_changed', { groupId: FLOW, payload: { flow_id: FLOW, reason: 'draft', origin_client_id: CANVAS_CLIENT_ID } })
+    await clock.advance(1000)
+    expect(treeReads()).toHaveLength(2)
+    expect(shown(w)).toEqual([['Payment', '1/3', '진행 중'], ['New', '0/0', null]])
+  })
+
   it('a card moved from the shown inside to another subflow changes that row too', async () => {
     const stream = projectEventFrames()
     serveTree(withSubflows(SUBFLOWS[1], SUBFLOWS[0]))

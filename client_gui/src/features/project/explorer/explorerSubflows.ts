@@ -1,5 +1,6 @@
 // The subflow rows under a Flow in the Project Explorer. The list is the group tree's (`subflows`); the Flow the Designer
-// has open tells its own first (its Graph follows every run event), so a card finished inside shows here at once. The
+// has open tells its own first (its Graph follows every run event), so a card finished inside shows here at once. An
+// inner Canvas does not count its cards again while it is edited, so a tree read after that is newer than its row. The
 // other Flows are read again with the tree on a run event or a Canvas change, once per burst.
 import { onScopeDispose, ref, watch } from 'vue'
 import { CANVAS_CLIENT_ID } from '@shared/canvasClient'
@@ -45,7 +46,12 @@ export function useExplorerSubflows(deps: {
 }) {
   const store = useProjectStore()
   const told = ref<Record<string, Pick<ExplorerOpenSubflows, 'rows' | 'complete'>>>({})
+  // An edit of the open Graph hands out the same rows again; only rows that changed are told.
+  let last = ''
   watch(deps.open, (open) => {
+    const now = JSON.stringify(open ?? null)
+    if (now === last) return
+    last = now
     if (!open) return
     const before = told.value[open.flowId]
     const next = before && !open.complete
@@ -54,11 +60,17 @@ export function useExplorerSubflows(deps: {
     told.value = { ...told.value, [open.flowId]: next }
   }, { immediate: true })
 
-  /** A tree just read is newer than all that was told before, except the rows the open Flow shows now. */
+  /**
+   * A tree just read is newer than all that was told before, except the rows the main Canvas of the open Flow shows
+   * now, and the row of an open inner Canvas that the tree does not have yet.
+   */
   function treeRead(): void {
     const open = deps.open()
-    told.value = open ? { [open.flowId]: { rows: open.rows, complete: open.complete } } : {}
+    const rows = !open || open.complete ? open?.rows ?? [] : open.rows.filter((row) => !listed(open.flowId, row.nodeKey))
+    told.value = open && (open.complete || rows.length > 0) ? { [open.flowId]: { rows, complete: open.complete } } : {}
   }
+  const listed = (flowId: string, nodeKey: string) => deps.live().some((pid) =>
+    deps.nodes(pid).some((node) => node.id === flowId && node.subflows?.some((row) => row.nodeKey === nodeKey)))
 
   /** The display tree with each Flow's subflow rows; a Flow without any stays as it is. */
   function apply(project: ExplorerProject): ExplorerProject {
