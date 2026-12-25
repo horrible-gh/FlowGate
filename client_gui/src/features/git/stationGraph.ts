@@ -175,6 +175,8 @@ export interface RowFit {
   more: number | null
   /** The most that the icons get where they lie over the end of the row; null where they have a place of their own. */
   acts: number | null
+  /** The most that a label gets where the icons lie over the end of the row, so that it ends before them; else null. */
+  label: number | null
 }
 
 /** The widths of a row's parts, without the gap before them; only `side` brings its own. */
@@ -198,7 +200,7 @@ export interface RowParts {
 }
 
 export const rowFit = (labels: number, marked: boolean): RowFit =>
-  ({ whole: true, labels, count: !marked, squeezed: false, time: !marked, title: marked ? TITLE_LEAST.short : TITLE_LEAST.full, tight: false, mark: null, more: null, acts: null })
+  ({ whole: true, labels, count: !marked, squeezed: false, time: !marked, title: marked ? TITLE_LEAST.short : TITLE_LEAST.full, tight: false, mark: null, more: null, acts: null, label: null })
 
 /** What the parts of `RowParts` still take when every one has given way, with the gaps before them. */
 export function leastRow(labels: number, marked: boolean): number {
@@ -250,6 +252,7 @@ export function fitRow({ room, closer, title, labels, more, side, acts, under, m
     fit.mark = null
     fit.more = null
     cutTexts()
+    fit.label = Math.min(...labels.slice(0, fit.labels).map(({ tail }) => tail), LABEL_LEAST + Math.max(0, -lack()))
   }
   return fit
 }

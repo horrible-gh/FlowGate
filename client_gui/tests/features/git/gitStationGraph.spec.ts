@@ -55,39 +55,61 @@ const laneSpaces = (w: Graph) => [...new Set(w.findAll('.graph-lines').map((line
 const titleLeast = (w: Graph, sha: string) => Number.parseInt(w.find<HTMLElement>(`[data-sha=${sha}] .graph-title`).element.style.minWidth, 10)
 /** Two icons, the most that a row has. */
 const TWO_ICONS = { actionsOf: (): PickAction[] => [{ op: 'merge', blocked: null }, { op: 'create', blocked: null }] }
-/** A merge being set up beside that many branches, with icons on every row; its base has a second label and is not pushed. */
-const merging = (branches: number, width: number, locale: 'ko' | 'en' | 'ja') => {
+/**
+ * A merge being set up beside that many branches, with icons on every row; its base has a second label and is not pushed.
+ * `names` are the labels of the commit to merge, the first one is picked.
+ */
+const merging = (branches: number, width: number, locale: 'ko' | 'en' | 'ja', names = ['feature/name-1']) => {
   const [commits, { refs }] = beside(branches)
   const base = { branch: 'main', tip: 'b2', remote_tip: 'b1', ahead: 1, behind: 0 }
-  return graphOf(commits, { base, refs: [...(refs as Raw[]), ref('release', 'local', null, 'b2')] }, { ends: { source: 'feature/name-1', target: 'main' }, ...TWO_ICONS }, width, locale)
+  const all = [...(refs as Raw[]).filter(({ tip }) => tip !== 't1'), ...names.map((name) => ref(name, 'local', null, 't1')), ref('release', 'local', null, 'b2')]
+  return graphOf(commits, { base, refs: all }, { ends: { source: names[0], target: 'main' }, ...TWO_ICONS }, width, locale)
 }
-/** The least that a row takes: its parts by their styles, a text by the guess the graph makes where it cannot measure. `kept` picks the parts. */
-function leastWidth(row: ReturnType<Graph['find']>, kept = (part: Element) => !(row.classes('is-over') && part.matches('.graph-side'))): number {
+type Row = ReturnType<Graph['find']>
+/**
+ * The parts of a row and what each takes in a graph of that width: at most the width it was given, else its own, a text
+ * by the guess the graph makes where it cannot measure. In a row too long the title gives way, then a squeezed label.
+ */
+function partsOf(row: Row, width: number): { part: Element; wide: number }[] {
   const has = (name: string) => row.classes(name)
   const text = (value: string) => [...value].reduce((sum, letter) => sum + (letter < '\u1100' ? 7.5 : 11), 0)
-  const parts = [...row.element.children].filter(kept).map((part) => {
-    const { minWidth, maxWidth } = (part as HTMLElement).style
+  const least = (part: Element) => Number.parseFloat((part as HTMLElement).style.minWidth || '46')
+  const own = (part: Element): number => {
     if (part.matches('.graph-lines')) return Number(part.getAttribute('width'))
-    if (minWidth || maxWidth) return Number.parseFloat(minWidth || maxWidth)
-    if (part.matches('.graph-label')) return has('is-squeezed') ? 46 : Math.min(156, Math.max(46, 31 + text(part.textContent!)))
+    if (part.matches('.graph-title')) return Math.max(least(part), text(part.textContent!))
+    if (part.matches('.graph-label')) return Math.min(156, Math.max(least(part), 31 + text(part.textContent!)))
     if (part.matches('.graph-side')) {
       const count = part.querySelector('.graph-commits')
       return Math.max(part.querySelector('.graph-time') ? 82 + (count ? 8 + text(count.textContent!) : 0) : 0, part.querySelectorAll('.graph-act').length * 31 - 3)
     }
     if (part.matches('.graph-end')) return 16 + text(part.textContent!)
     return part.matches('.graph-open') ? 20 : part.matches('.graph-up') ? 12 : text(part.textContent!)
-  })
-  const [gap, ends] = has('is-tight') ? [5, 16 + 2 * 3] : [8, 22]
-  return parts.reduce((sum, part) => sum + part, ends + gap * (parts.length - 1))
+  }
+  const parts = [...row.element.children].filter((part) => !(has('is-over') && part.matches('.graph-side')))
+    .map((part) => ({ part, wide: Math.min(own(part), Number.parseFloat((part as HTMLElement).style.maxWidth || 'Infinity')) }))
+  let lack = widthOf(row, parts) - width
+  for (const name of ['.graph-title', ...(has('is-squeezed') ? ['.graph-label'] : [])]) {
+    for (const item of parts.filter(({ part }) => part.matches(name))) {
+      const cut = Math.max(0, Math.min(lack, item.wide - least(item.part)))
+      item.wide -= cut
+      lack -= cut
+    }
+  }
+  return parts
 }
+/** Some parts of a row with the gaps between them and its two ends. */
+const widthOf = (row: Row, parts: { wide: number }[]): number =>
+  parts.reduce((sum, { wide }) => sum + wide, 22 + (row.classes('is-tight') ? 5 : 8) * (parts.length - 1))
+/** The least that a row takes in a graph of that width. */
+const leastWidth = (row: Row, width: number): number => widthOf(row, partsOf(row, width))
 /** Where the last label of a row ends and where the box of its icons begins, those that lie over the end of the row. */
-function labelAndIcons(row: ReturnType<Graph['find']>, width: number): [number, number] {
-  const upToLabel = (part: Element) => part.matches('.graph-lines, .graph-open, .graph-title, .graph-end, .graph-label')
+function labelAndIcons(row: Row, width: number): [number, number] {
+  const upToLabel = partsOf(row, width).filter(({ part }) => part.matches('.graph-lines, .graph-open, .graph-title, .graph-end, .graph-label'))
   const { maxWidth } = row.find<HTMLElement>('.graph-acts').element.style
-  return [leastWidth(row, upToLabel) - 4, width - Number.parseFloat(maxWidth)]
+  return [widthOf(row, upToLabel) - 4, width - Number.parseFloat(maxWidth)]
 }
 /** The width each icon over the end of a row is left with: the box holds its padding of 5px and 4px, and 3px between two icons. */
-function iconWidth(row: ReturnType<Graph['find']>): number {
+function iconWidth(row: Row): number {
   const count = row.findAll('.graph-acts .graph-act').length
   const inner = Number.parseFloat(row.find<HTMLElement>('.graph-acts').element.style.maxWidth) - 9
   return Math.min(28, (inner - 3 * (count - 1)) / count)
@@ -157,7 +179,7 @@ describe('Git station graph rows', () => {
       for (const row of ends) {
         expect(row.find('.graph-time').exists()).toBe(false)
         expect(row.findAll('.graph-side .graph-act')).toHaveLength(2)
-        expect(leastWidth(row)).toBeLessThanOrEqual(508)
+        expect(leastWidth(row, 508)).toBeLessThanOrEqual(508)
       }
       expect(w.findAll('.is-over')).toHaveLength(0)
       w.unmount()
@@ -174,6 +196,26 @@ describe('Git station graph rows', () => {
           const [label, icons] = labelAndIcons(row, 345)
           expect(icons).toBeGreaterThanOrEqual(label)
         }
+        w.unmount()
+      }
+    }
+  })
+
+  it('ends the label of the branch to merge before the icons, also where its commit has a second one', async () => {
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      for (const branches of [3, 10, 19]) {
+        const { w } = await merging(branches, 345, locale, ['hotfix/session', 'test/graph'])
+        const row = w.find('.is-over[data-sha=t1]')
+        expect(row.findAll('.graph-label').map((label) => label.text())).toEqual(['session'])
+        const [label, icons] = labelAndIcons(row, 345)
+        expect(icons).toBeGreaterThanOrEqual(label)
+        const { minWidth, maxWidth } = row.find<HTMLElement>('.graph-title').element.style
+        expect([minWidth, maxWidth]).toEqual(['60px', '60px'])
+        expect(leastWidth(row, 345)).toBeLessThanOrEqual(345)
+        const before = row.html()
+        await row.trigger('mouseenter')
+        await row.trigger('mouseover')
+        expect(row.html()).toBe(before)
         w.unmount()
       }
     }
@@ -199,7 +241,7 @@ describe('Git station graph rows', () => {
         expect(shown(w)).toContain('b2')
         expect(laneSpaces(w)).toHaveLength(1)
         for (const row of w.findAll('.graph-row')) {
-          expect(leastWidth(row)).toBeLessThanOrEqual(width)
+          expect(leastWidth(row, width)).toBeLessThanOrEqual(width)
           expect(titleLeast(w, row.attributes('data-sha')!)).toBeGreaterThanOrEqual(60)
           expect(row.findAll('.graph-label').length).toBe(row.attributes('data-sha') === 'b1' ? 0 : 1)
         }
