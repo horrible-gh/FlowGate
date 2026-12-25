@@ -116,6 +116,11 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Only a listed project mounts its section view, keyed by the project, so switching project
     unmounts the old view and its late answers are dropped. Reload repeats the list GET only;
     a selected project gone from the new list clears the selection (notice, back to the picker).
+  - In the workspace's Project tab the same screens sit in `components/ProjectTabShell.vue`: the projects as a list
+    (name search, Include inactive, Reload) instead of the settings navigation, and Open in Designer beside the
+    project's name (it closes no Flow tab; the project's open Flow tab, if any, becomes the active one, asked through
+    `core/overlay/taskbarPort.ts`). The dashboard and the Settings tab keep `SettingsShell`. Who may not open the project screens gets
+    the project window from the menu (`canOpenProjectSettings` in `access.ts`, used by `app/workspace/tabs.ts`).
   - General information (`ProjectGeneralReadView`): the list row's ID / name / description / active / modules;
     no request, no save.
   - Storage paths (`ProjectPathsReadView`): GET `/api/v1/projects/{id}/storage-root` only —

@@ -69,8 +69,12 @@ const screens = computed(() => WORKSPACE_TABS.map(({ key, label, icon }) => ({ k
 
 const toDesigner = () => props.workspace.openTab(DESIGNER_PANE)
 
-function onTab(key: string): void {
-  if (isTabKey(key)) void props.workspace.openTab(key)
+async function onTab(key: string): Promise<void> {
+  if (!isTabKey(key)) return
+  const { canOpen, instead } = tabDef(key)
+  const open = props.workspace.tabs.value.some((tab) => tab.key === key)
+  if (!open && instead && canOpen && !(await canOpen())) await onPin(instead)
+  else await props.workspace.openTab(key)
 }
 function onCloseTab(key: string): void {
   if (isTabKey(key)) void props.workspace.closeTab(key)
