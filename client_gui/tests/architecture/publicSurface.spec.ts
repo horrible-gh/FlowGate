@@ -54,8 +54,8 @@ describe('feature public surfaces', () => {
     expect(listDifference(runtimeExports(srcRoot, 'features/conversation/index.ts'), ['ConversationPanel', 'diffLines'])).toEqual([])
   })
 
-  it('exposes only the git panel at runtime', () => {
-    expect(listDifference(runtimeExports(srcRoot, 'features/git/index.ts'), ['DesignerGitPanel'])).toEqual([])
+  it('exposes only the git panel and the git station, bare and in its window, at runtime', () => {
+    expect(listDifference(runtimeExports(srcRoot, 'features/git/index.ts'), ['DesignerGitPanel', 'GitStation', 'GitStationWindow'])).toEqual([])
   })
 })
 

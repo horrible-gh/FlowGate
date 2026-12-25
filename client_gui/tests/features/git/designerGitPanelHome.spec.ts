@@ -75,16 +75,16 @@ describe('Git tab home', () => {
     expect(q('git-worktree')!.querySelector('input, select')).not.toBeNull()
   })
 
-  it('opens the Git station window for a request that came with the panel, and says when it opens and closes', async () => {
-    apiFake.on('GET /api/v1/projects/p/git/branches', apiFake.ok({ branches: [] }))
-    apiFake.on('GET /api/v1/projects/p/git/config', apiFake.ok({ ok: true, configured: false, config: null }))
-    apiFake.on('GET /api/v1/projects/p/git/history', apiFake.ok({ ok: true, base: { branch: 'main', tip: null }, refs: [], flows: [], commits: [], next_cursor: null }))
-    const wrapper = await mountWorktree(setup(), { stationRequest: 1 }, { window: false })
-    expect(q('git-station')).not.toBeNull()
-    expect(wrapper.emitted('station-open')).toEqual([[true]])
-    await clickEl(q('git-station')!.closest('.ui-modeless-panel')!.querySelector<HTMLElement>('[data-modeless-action="close"]'))
+  it('asks for the Git station, which is not its own, and reads again after the station has changed the repository', async () => {
+    const t = setup()
+    const wrapper = await mountWorktree(t, { refreshToken: 0 }, { window: false })
+    await clickEl(q('git-open-station'))
+    expect(wrapper.emitted('station')).toHaveLength(1)
     expect(q('git-station')).toBeNull()
-    expect(wrapper.emitted('station-open')).toEqual([[true], [false]])
+    const before = reads(t)
+    await wrapper.setProps({ refreshToken: 1 })
+    await settle()
+    expect(reads(t)[0]).toBeGreaterThan(before[0]!)
   })
 
   it('0 everywhere: numbers only, no repeated "nothing" lines, Diff still without a count', async () => {

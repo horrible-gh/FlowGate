@@ -280,7 +280,7 @@ function step(event: KeyboardEvent): void {
 .popup button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px 0 9px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: none; color: inherit; font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .popup button:disabled { opacity: var(--fg2-control-disabled-opacity-strong); cursor: default; }
 .popup button:focus-visible, .popup input:focus-visible, .popup select:focus-visible, .popup-list:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
-.popup button.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 70%, var(--fg2-bg)); color: var(--fg2-text); }
+.popup button.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 70%, var(--fg2-bg)); color: var(--fg2-on-blue, var(--fg2-text)); }
 .popup button.is-sure { border-color: var(--fg2-status-danger-fg); background: var(--fg2-status-danger-border); color: var(--fg2-text); }
 .popup button.popup-icon { width: 30px; height: 30px; padding: 0; border-color: transparent; }
 .popup button.popup-icon.is-boxed { border-color: var(--fg2-line-strong); background: var(--fg2-control-surface-flat); }

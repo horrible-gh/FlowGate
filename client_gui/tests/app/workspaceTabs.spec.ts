@@ -7,6 +7,7 @@ import { pointerFake } from '@testkit/browser/pointerFake'
 import { expectAppChrome, openShellAt, startShellSession, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
 import { apiFake } from '@testkit/network/apiFake'
 import { signedIn } from '@testkit/network/signedIn'
+import { MERGE, serveStation } from '@testkit/seed/features/git/stationScreen'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
@@ -105,6 +106,38 @@ describe('the workspace in the real App', () => {
     await press('theme')
     await waitUntil(() => document.querySelector('[data-test="me-theme-window"]'))
     expect(tabs(wrapper)).toEqual(['designer*', 'project', 'ai', 'settings'])
+  })
+
+  it('shows the Git station in its tab or in the small window, never in both, and keeps what is picked', async () => {
+    serveStation({ merges: [MERGE] })
+    const { wrapper, router } = await openDesigner()
+    // loaded on demand; the waits below count turns, not the time a module takes
+    await import('@/app/workspace/GitStationScreen.vue')
+    const open = async () => {
+      await wrapper.get('[data-test="designer-taskbar"] .menu-trigger').trigger('click')
+      return wrapper.get('[data-test="designer-taskbar"] [data-card="git"]')
+    }
+    expect((await open()).attributes('aria-disabled')).toBe('true')
+    await wrapper.get('[data-test="designer-taskbar"] .menu-trigger').trigger('click')
+
+    const { useProjectStore } = await import('@/features/project')
+    useProjectStore().restoreCurrentProject('p')
+    await settle(3)
+    await (await open()).trigger('click')
+    const picked = () => [...document.querySelectorAll('.branch-row.is-picked')].map((row) => row.getAttribute('data-branch'))
+    const inWindow = () => document.querySelector('.ui-modeless-panel [data-test="git-station"]') !== null
+    await waitUntil(() => picked()[0] === 'main')
+    expect([tabs(wrapper), inWindow()]).toEqual([['designer', 'git*'], false])
+    expect(wrapper.get(`${TAB}[data-tab="git"] .tab-count`).text()).toBe('1')
+    await wrapper.get('[data-branch="feat/topic"] .branch-pick').trigger('click')
+
+    await wrapper.get('[data-test="station-to-window"]').trigger('click')
+    await waitUntil(() => inWindow() && picked().length === 1)
+    expect([tabs(wrapper), picked(), router.currentRoute.value.path]).toEqual([['designer*'], ['feat/topic'], '/designer'])
+
+    document.querySelector<HTMLElement>('[data-test="station-to-tab"]')!.click()
+    await waitUntil(() => tabs(wrapper).length === 2 && picked().length === 1)
+    expect([tabs(wrapper), picked(), inWindow()]).toEqual([['designer', 'git*'], ['feat/topic'], false])
   })
 
   it('keeps the unsaved input of the Agent screen over a tab change, marks its tab, and asks before × and before the Designer closes', async () => {

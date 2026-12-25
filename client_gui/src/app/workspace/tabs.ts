@@ -1,10 +1,13 @@
 // The tabs of the workspace: the one place that says which tabs there are and what each of them is.
 // Adding a tab or changing one is done here; the store (workspace.ts), the frame and the taskbar only read this list.
 // The current address of an open tab is state, not a definition: `WorkspaceTab.route` in workspace.ts.
+import { KIND_ICONS } from '@/core/overlay/modelessRegistry'
 import { DESIGNER_PANE, paneHolds, SETTINGS_PANE } from '@/core/overlay/panes'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { canOpenProjectSettings } from '@/features/settings/routing'
+import { GIT_TAB, stationConflicts } from './gitStation'
 
-export type WorkspaceTabKey = 'designer' | 'project' | 'ai' | 'settings'
+export type WorkspaceTabKey = 'designer' | 'project' | 'git' | 'ai' | 'settings'
 
 export interface WorkspaceTabDef {
   key: WorkspaceTabKey
@@ -16,6 +19,8 @@ export interface WorkspaceTabDef {
   home: string
   /** Whether a screen address can be shown in this tab. An address goes to the first tab of the list that takes it. */
   accepts: (path: string) => boolean
+  /** The menu cannot open the tab now. */
+  disabled?: () => boolean
   /** Asked before the menu opens the tab; on `false` the Designer's pinned button `instead` (core/overlay/taskbarPort) acts. */
   canOpen?: () => Promise<boolean>
   instead?: string
@@ -47,7 +52,16 @@ export const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     canOpen: canOpenProjectSettings,
     instead: 'project',
   },
-  // The Git tab goes here.
+  {
+    key: GIT_TAB,
+    label: 'gui.git.station.title',
+    icon: KIND_ICONS.git,
+    // Outside the workspace this address keeps its own screen; the frame draws the station in the tab.
+    home: '/git',
+    accepts: under('/git'),
+    disabled: () => designerTaskbarPort.projectId === null,
+    count: () => stationConflicts.value,
+  },
   {
     key: 'ai',
     label: 'gui.nav.ai.title',

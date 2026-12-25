@@ -118,8 +118,8 @@
           :flow-running="flowRunning"
           :kind-choice="chatKindChoice"
           :file-refresh-token="fileRefreshToken"
-          :git-station-request="gitStationRequest"
-          @git-station-open="onGitStationOpen"
+          :git-refresh-token="gitRefreshToken"
+          @git-station="emit('git-station')"
           @update:tool="layout.activeRightTool = $event"
           @reveal="layout.rightCollapsed = false; layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
@@ -308,6 +308,8 @@ import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontSc
 const emit = defineEmits<{
   /** File › Designer Close: the App Shell leaves the Designer (this Shell owns no router). */
   'close-designer': []
+  /** The Git tool asked for the Git station, which the workspace shows as a window or a tab. */
+  'git-station': []
 }>()
 
 const projectStore = useProjectStore()
@@ -529,15 +531,14 @@ watch(explorerRequest, (request) => {
 // The taskbar is under every tab of the workspace, so it is not in this Shell (app/workspace); it reaches this through the port.
 // Its pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
-// The menu's Git station opens the Git part's own window; each request raises the count by one.
-const gitStationRequest = ref(0)
-function onGitStationOpen(open: boolean) { designerTaskbarPort.gitStationOpen = open }
+// The workspace's Git station has changed the repository: the Git tool reads it again.
+const gitRefreshToken = ref(0)
+function onGitChanged() { gitRefreshToken.value += 1 }
 function onTaskbarPin(pin: string) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
   else if (pin === 'files') onTopCommand('view.files')
-  else if (pin === 'git-station' && hasWorkTarget.value) gitStationRequest.value += 1
 }
 // "Open in Designer" of the Project tab: the store's active Project follows the active tab (followActiveTab), so the Project's
 // open Flow tab is activated. Without one the active Flow stays the work target, as on every other opening of a Project.
@@ -547,14 +548,17 @@ function onShowProject(pid: string) {
   if (tab) center.activateFlow(tab.flowId)
 }
 watch(hasWorkTarget, (has) => { designerTaskbarPort.hasFlow = has }, { immediate: true })
+watch(projectId, (pid) => { designerTaskbarPort.projectId = pid }, { immediate: true })
 designerTaskbarPort.pin = onTaskbarPin
 designerTaskbarPort.showProject = onShowProject
+designerTaskbarPort.gitChanged = onGitChanged
 onBeforeUnmount(() => {
   if (designerTaskbarPort.pin !== onTaskbarPin) return
   designerTaskbarPort.pin = null
   designerTaskbarPort.showProject = null
   designerTaskbarPort.hasFlow = false
-  designerTaskbarPort.gitStationOpen = false
+  designerTaskbarPort.projectId = null
+  designerTaskbarPort.gitChanged = null
 })
 
 function onTopCommand(command: DesignerTopCommand) {

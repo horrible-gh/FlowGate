@@ -154,7 +154,8 @@ watch([line, () => props.loadingMore, () => props.refreshing, () => props.histor
 .phone-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); background: linear-gradient(var(--fg2-inset-bg), var(--fg2-inset-bg)), var(--fg2-panel); }
 .phone-act { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 13px 0 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: none; color: var(--fg2-text-2); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .phone-act b { box-sizing: border-box; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: color-mix(in srgb, var(--fg2-bg) 40%, transparent); text-align: center; }
-.phone-act.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color: var(--fg2-text); }
+.phone-act.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color: var(--fg2-on-blue, var(--fg2-text)); }
+.phone-act.is-go b { color: var(--fg2-text); }
 .phone-act.is-icon { width: 40px; padding: 0; border-color: transparent; }
 .phone-bar .phone-act.is-icon { margin-left: auto; }
 .phone-act:disabled { opacity: var(--fg2-control-disabled-opacity-strong); cursor: default; }

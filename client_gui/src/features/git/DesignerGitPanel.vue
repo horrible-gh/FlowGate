@@ -14,19 +14,18 @@
         :refreshing="session.state.statusLoad === 'loading'"
         :notice="headerNotice"
         @refresh="refreshAll()"
-        @station="openStation"
+        @station="emit('station')"
       />
     </div>
     <GitStatusErrorCard v-if="statusReadFailed" :reason="statusReadReason" @retry="session.refresh()" />
     <GitUnlinkedCard v-else-if="unlinked" :disabled="readOnlyNow" @connect="openConnect" />
     <GitExceptionList :execution-active="worktree.state.execution?.status === 'running' || worktree.state.execution?.status === 'stopped'" v-if="!statusReadFailed && (!unlinked || gateOperations.operations.value.length)" />
     <GitAbortFailures v-if="!statusReadFailed && !unlinked" />
-    <GitWorktreePanel v-if="worktree.gateOpen.value" @settings="openConnect" @station="openStation" />
+    <GitWorktreePanel v-if="worktree.gateOpen.value" @settings="openConnect" @station="emit('station')" />
     <template v-for="win in session.state.windows" :key="win.id">
       <GitConflictWindow v-if="win.kind === 'conflict'" :win="win" />
       <GitPushErrorWindow v-else :win="win" :operation="win.id.startsWith('gate-job:') ? gateOperations.selected.value : null" />
     </template>
-    <GitStationWindow ref="stationRef" :open="stationOpen" :project-id="projectId" :read-only="readOnlyNow" @close="stationOpen = false" @changed="refreshAll()" />
     <GitConnectWindow
       v-model:minimized="connectMinimized"
       :open="connectOpen"
@@ -98,7 +97,6 @@ import GitConflictWindow from './GitConflictWindow.vue'
 import GitConnectWindow from './GitConnectWindow.vue'
 import GitExceptionList from './GitExceptionList.vue'
 import GitHeader from './GitHeader.vue'
-import GitStationWindow from './GitStationWindow.vue'
 import GitPushErrorWindow from './GitPushErrorWindow.vue'
 import GitStatusErrorCard from './GitStatusErrorCard.vue'
 import GitUnlinkedCard from './GitUnlinkedCard.vue'
@@ -140,10 +138,10 @@ const props = withDefaults(
      * Absent = the signed-in person's own `system.settings.manage` answer (`shared/permissions`, from /auth/me); the server checks it again.
      */
     isAdmin?: boolean
-    /** Raised by one each time the Designer asks for the Git station window (the taskbar menu). */
-    stationRequest?: number
+    /** Raised by one after the Git station has changed the repository: everything is read again. */
+    refreshToken?: number
   }>(),
-  { active: true, readOnly: false, source: undefined, isAdmin: undefined, stationRequest: 0 },
+  { active: true, readOnly: false, source: undefined, isAdmin: undefined, refreshToken: 0 },
 )
 
 const emit = defineEmits<{
@@ -155,8 +153,8 @@ const emit = defineEmits<{
   'git-activity': [flowId: string, activity: GitTabActivity | null]
   /** the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
   'git-conflict-change': [flowId: string]
-  /** the Git station window opened or closed. */
-  'station-open': [open: boolean]
+  /** the Git station is asked for; it is outside this panel. */
+  station: []
 }>()
 
 const { t } = useI18n()
@@ -509,13 +507,7 @@ const statusReadReason = computed(() => (staleUnlinked.value ? 'network' : sessi
 const unlinked = computed(
   () => !staleUnlinked.value && session.state.statusLoad === 'ready' && session.state.status?.enabled === false,
 )
-const stationOpen = ref(false)
-const stationRef = ref<InstanceType<typeof GitStationWindow> | null>(null)
-function openStation(): void { stationOpen.value = true; stationRef.value?.restore() }
-watch(() => props.projectId, () => { stationOpen.value = false })
-watch(stationOpen, (open) => emit('station-open', open))
-// The taskbar menu's Git station: open (or bring back) the station window once per request, also the one that mounted the panel.
-watch(() => props.stationRequest, (count, old) => { if (count > 0 && count !== old) openStation() }, { immediate: true })
+watch(() => props.refreshToken, () => { void refreshAll() })
 const connectOpen = ref(false)
 const connectMinimized = ref(false)
 const connectInitial = shallowRef<GitConnectInitial | null>(null)

@@ -21,9 +21,9 @@ export const MERGE = { merge_id: 31, source_branch: 'feat/topic', target_branch:
 
 export const config = (url: string): Reply => apiFake.ok({ ok: true, configured: true, config: { repo_url: url, enabled: true } })
 
-export interface StationSetup { settings?: Reply; base?: Raw; branches?: Raw[]; merges?: Raw[]; refused?: string[]; real?: boolean }
-/** Mounts the window over these answers; `real` keeps the shell around it. */
-export async function openStation({ settings = config('https://git.test/p.git'), base = {}, branches = BRANCHES, merges = [], refused = [], real = false }: StationSetup = {}) {
+export interface StationSetup { settings?: Reply; base?: Raw; branches?: Raw[]; merges?: Raw[]; refused?: string[]; real?: boolean; changed?: () => void }
+/** Answers what the station of any project reads. */
+export function serveStation({ settings = config('https://git.test/p.git'), base = {}, branches = BRANCHES, merges = [], refused = [] }: StationSetup = {}): void {
   apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({
     capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer', Object.fromEntries(refused.map((action) => [action, { reason: 'role_limit' }]))),
   }))
@@ -37,9 +37,13 @@ export async function openStation({ settings = config('https://git.test/p.git'),
     commits: [commit('t2', ['t1']), commit('t1', ['m1']), commit('m2', ['m1']), commit('m1', [])],
     next_cursor: null,
   }))
+}
+/** Mounts the window over these answers; `real` keeps the shell around it, drawn in <body>: find the station by its component. */
+export async function openStation(setup: StationSetup = {}) {
+  serveStation(setup)
   const { wrapper } = await mountApp(GitStationWindow, {
-    props: { open: true, projectId: 'p', readOnly: false },
-    stubs: real ? { teleport: true } : { ModelessShell: { template: '<div><slot name="header"/><slot/></div>' } },
+    props: { open: true, projectId: 'p', readOnly: false, changed: setup.changed },
+    stubs: setup.real ? {} : { ModelessShell: { template: '<div><slot name="header"/><slot/></div>' } },
   })
   await settle(3)
   return wrapper

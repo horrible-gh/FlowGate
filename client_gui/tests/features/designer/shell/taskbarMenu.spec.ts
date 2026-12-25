@@ -8,8 +8,8 @@ import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 
-const SCREENS = ['designer', 'project', 'ai', 'settings'].map((key) => ({ key, label: `tab ${key}`, icon: 'M4 5h16v14H4z' }))
-const TABS = [{ ...SCREENS[0]!, current: true, closable: false }, { ...SCREENS[3]!, current: false, closable: true }]
+const SCREENS = ['designer', 'project', 'git', 'ai', 'settings'].map((key) => ({ key, label: `tab ${key}`, icon: 'M4 5h16v14H4z' }))
+const TABS = [{ ...SCREENS[0]!, current: true, closable: false }, { ...SCREENS[4]!, current: false, closable: true }]
 const SCREEN_KEYS = ['designer', 'project', 'git', 'ai', 'settings']
 const WINDOW_KEYS = ['theme', 'my-ai', 'agents', 'cards', 'preferences']
 
@@ -60,18 +60,19 @@ describe('the taskbar menu', () => {
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
 
-  it('asks for the Git station with a Flow open, and leaves it unavailable without one', async () => {
-    const wrapper = await openMenu('flowgate', { hasFlow: false })
+  it('leaves a screen that cannot be opened unavailable, and marks one that is open as a window', async () => {
+    const withGit = (more: Record<string, unknown>) => SCREENS.map((screen) => (screen.key === 'git' ? { ...screen, ...more } : screen))
+    const wrapper = await openMenu('flowgate', { hasFlow: false, screens: withGit({ disabled: true }) })
     expect(item(wrapper, 'git').attributes('aria-disabled')).toBe('true')
     await item(wrapper, 'git').trigger('click')
-    expect(wrapper.emitted('pin')).toBeUndefined()
+    expect(wrapper.emitted('tab')).toBeUndefined()
     expect(wrapper.find('[role="menu"]').exists()).toBe(true)
 
-    await wrapper.setProps({ hasFlow: true, gitStationOpen: true })
+    await wrapper.setProps({ screens: withGit({ open: true }) })
     expect(item(wrapper, 'git').attributes('aria-disabled')).toBeUndefined()
     expect(item(wrapper, 'git').attributes('data-card-state')).toBe('open')
     await item(wrapper, 'git').trigger('click')
-    expect(wrapper.emitted('pin')).toEqual([['git-station']])
+    expect(wrapper.emitted('tab')).toEqual([['git']])
   })
 
   it('shows the Designer before it opens a window from another tab, and opens none when that is refused', async () => {
