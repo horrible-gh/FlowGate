@@ -18,6 +18,7 @@ import { useProjectStore } from '@/features/project'
 const OPTIONS_P = 'GET /api/v1/projects/p/git/work-base-options'
 const OPTIONS_Q = 'GET /api/v1/projects/q/git/work-base-options'
 const WORK_BASE = 'GET /api/v1/groups/p.m.1/work-base'
+const PERMISSION_PATHS = ['/auth/me', '/api/v1/me/capabilities']
 const WORK_BASE_PATH = /\/groups\/[^/]+\/work-base$/
 
 let store: ReturnType<typeof useProjectStore>
@@ -72,11 +73,11 @@ async function expectSharedUnchanged(seed: Seed, expectPermissionRefresh = false
   expect(apiFake.requests.length).toBe(sent)
   // No business-data reads other than work-base; a server 403 may refresh the signed-in actor.
   const requests = apiFake.requests.slice(seed.mark)
-  const auth = requests.filter((request) => request.path === '/auth/me')
+  const auth = requests.filter((request) => PERMISSION_PATHS.includes(request.path))
   if (expectPermissionRefresh) expect(auth.length).toBeGreaterThan(0)
   else expect(auth).toHaveLength(0)
   expect(auth.every((request) => request.method === 'GET')).toBe(true)
-  expect(requests.filter((request) => request.path !== '/auth/me').every((request) => WORK_BASE_PATH.test(request.path))).toBe(true)
+  expect(requests.filter((request) => !PERMISSION_PATHS.includes(request.path)).every((request) => WORK_BASE_PATH.test(request.path))).toBe(true)
 }
 
 describe('project store readFlowWorkBaseForDisplay', () => {

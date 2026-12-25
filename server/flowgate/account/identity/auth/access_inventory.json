@@ -224,6 +224,7 @@
   "GET /api/v1/me/ai-providers": "authenticated",
   "GET /api/v1/me/ai-roles": "authenticated",
   "GET /api/v1/me/backup-codes": "authenticated",
+  "GET /api/v1/me/capabilities": "authenticated",
   "GET /api/v1/me/card-run-defaults": "authenticated",
   "GET /api/v1/me/chat-settings": "authenticated",
   "GET /api/v1/me/policy-sections": "authenticated",

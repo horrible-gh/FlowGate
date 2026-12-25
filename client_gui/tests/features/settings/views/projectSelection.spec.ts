@@ -21,7 +21,7 @@ const ADMIN = { username: 'admin', email: 'admin@flowgate.local', isAdmin: true 
 
 let mark = 0
 /** The project-screen requests since the screen was opened (the capability probe is not one of them). */
-const requests = (): string[] => callLog().slice(mark).filter((call) => !['GET /auth/me', 'GET /api/v1/workspaces', 'GET /api/v1/projects?status=active'].includes(call))
+const requests = (): string[] => callLog().slice(mark).filter((call) => !['GET /auth/me', 'GET /api/v1/workspaces', 'GET /api/v1/projects?status=active'].includes(call) && !call.startsWith('GET /api/v1/me/capabilities'))
 
 async function open(url: string): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)

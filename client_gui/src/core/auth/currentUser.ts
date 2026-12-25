@@ -206,8 +206,8 @@ export function setCurrentUser(user: CurrentUser | null): void {
   status.value = 'ready'
 }
 
-// Permissions changed somewhere (a refusal, a request leaving after a while, coming back to the window, a role
-// change made here): ask /auth/me again without going back to `loading`, so no menu flashes away while the answer
+// Permissions changed somewhere (a refusal, a role change made here), or a permission round could not give the
+// /auth/me answer: ask /auth/me again without going back to `loading`, so no menu flashes away while the answer
 // is out. A failed read keeps what is shown; the next refusal, request or return asks again.
 async function refreshCurrentUser(): Promise<void> {
   if (status.value !== 'ready' || !current.value) return
@@ -221,7 +221,19 @@ async function refreshCurrentUser(): Promise<void> {
   }
 }
 onCapabilitiesInvalidated(() => { void refreshCurrentUser() })
-onCapabilitiesRefresh(() => { void refreshCurrentUser() })
+onCapabilitiesRefresh(() => {
+  if (status.value !== 'ready' || !current.value) return null
+  const read = startCapabilityRead()
+  const seq = ++latestRead
+  return {
+    take: (data) => {
+      if (isCapabilityReadCurrent(read) && seq === latestRead && !toCurrentUser(data)) return false
+      publish(read, seq, data, { keepWhenUnreadable: true })
+      return true
+    },
+    reread: () => { void refreshCurrentUser() },
+  }
+})
 
 export function useCurrentUser() {
   return { user: readonly(current), status: readonly(status) }
