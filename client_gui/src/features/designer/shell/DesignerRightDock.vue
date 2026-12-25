@@ -154,6 +154,7 @@
               :station-request="gitStationRequest"
               @git-activity="setGitTabActivity"
               @git-conflict-change="refreshFlowTabConflicts"
+              @station-open="emit('git-station-open', $event)"
             />
           </div>
         </Teleport>
@@ -279,7 +280,7 @@ const props = withDefaults(
     sourceLocked?: boolean
     /** Confirmed Flow run activity, separate from archive / unknown edit locks. */
     flowRunning?: boolean
-    /** Raised by one each time the Git station window is asked for (the taskbar's [Git]); handed to the Git part. */
+    /** Raised by one each time the Git station window is asked for (the taskbar menu); handed to the Git part, which is mounted for it. */
     gitStationRequest?: number
     /** the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
@@ -300,6 +301,8 @@ const emit = defineEmits<{
   reveal: [tool: DesignerRightDockTool]
   'palette-select': [definition: PaletteItemDefinition]
   'palette-drag-start': []
+  /** the Git station window opened or closed. */
+  'git-station-open': [open: boolean]
 }>()
 
 const { t } = useI18n()
@@ -650,6 +653,8 @@ watch(
   },
   { immediate: true },
 )
+// The Git station is the Git part's window, so asking for it mounts that part even when its tab was never shown.
+watch(() => props.gitStationRequest, (count) => { if (count > 0 && !props.unselected) mountedTools.git = true })
 
 // Context handed to the mounted parts: none while there is no work target. The parts
 // reset to their empty state and read nothing; the target's context arrives with the first choice.

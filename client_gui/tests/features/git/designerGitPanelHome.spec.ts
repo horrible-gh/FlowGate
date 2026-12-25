@@ -15,6 +15,7 @@ import {
   type WorktreeSetup,
 } from '@testkit/seed/features/git/worktreePanelScreen'
 import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/features/git/worktreeSourceFake'
+import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 
 const VIEWPORT = { width: window.innerWidth, height: window.innerHeight }
@@ -72,6 +73,16 @@ describe('Git tab home', () => {
     // No list, commit line, merge target, Diff body or detailed state in the tab.
     for (const sel of ['git-changes', 'git-commit-bar', 'git-apply', 'git-apply-info', 'git-status', 'git-window']) expect(q(sel), sel).toBeNull()
     expect(q('git-worktree')!.querySelector('input, select')).not.toBeNull()
+  })
+
+  it('opens the Git station window for a request that came with the panel, and says when it opens and closes', async () => {
+    apiFake.on('GET /api/v1/projects/p/git/branches', apiFake.ok({ branches: [] }))
+    const wrapper = await mountWorktree(setup(), { stationRequest: 1 }, { window: false })
+    expect(q('git-station')).not.toBeNull()
+    expect(wrapper.emitted('station-open')).toEqual([[true]])
+    await clickEl(q('git-station')!.closest('.ui-modeless-panel')!.querySelector<HTMLElement>('[data-modeless-action="close"]'))
+    expect(q('git-station')).toBeNull()
+    expect(wrapper.emitted('station-open')).toEqual([[true], [false]])
   })
 
   it('0 everywhere: numbers only, no repeated "nothing" lines, Diff still without a count', async () => {

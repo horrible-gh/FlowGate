@@ -113,6 +113,21 @@ describe('right Dock tabs', () => {
     expect(byTest(wrapper, 'designer-git-panel').attributes('data-active')).toBe('false')
   })
 
+  it('makes the Git part when the Git station is asked for, without showing its tab, and passes on that it opened', async () => {
+    const target = reactive<Record<string, unknown>>({ gitStationRequest: 0 })
+    const { wrapper } = await mountRightDock('conversation', target)
+    expect(wrapper.find('[data-test="designer-git-panel"]').exists()).toBe(false)
+
+    target.gitStationRequest = 1
+    await settle()
+    const git = byTest(wrapper, 'designer-git-panel')
+    expect(git.attributes('station-request')).toBe('1')
+    expect(byTest(wrapper, 'designer-right-dock').attributes('data-tool')).toBe('conversation')
+
+    await git.trigger('click')
+    expect(wrapper.findComponent(DesignerRightDock).emitted('git-station-open')).toEqual([[true]])
+  })
+
   it('hands the Conversation and Git parts the current Project and the active Flow', async () => {
     const target = reactive<Record<string, unknown>>({ activeFlow: DOCK_FLOW })
     const { wrapper } = await mountRightDock('conversation', target)

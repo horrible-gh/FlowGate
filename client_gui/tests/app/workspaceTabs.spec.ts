@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { loadRouteLocation } from 'vue-router'
 import { isPaneSwitch } from '@/core/overlay/panes'
 import { expectAppChrome, openShellAt, startShellSession, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
 import { settle } from '@testkit/time/settle'
@@ -56,6 +57,29 @@ describe('the workspace in the real App', () => {
     await settle(3)
     expect(wrapper.find(SHELL).exists()).toBe(false)
     expectAppChrome(wrapper)
+  })
+
+  it('opens the tabs from the menu, and a window of the menu over the Designer', async () => {
+    const { wrapper, router } = await openDesigner()
+    // as main.ts does before it mounts: the Project screen asks who is signed in
+    await (await import('@/core/auth/currentUser')).loadCurrentUser()
+    // the screens are loaded on demand; the waits below count turns, not the time a module takes
+    for (const path of ['/settings/project', '/ai', '/settings']) await loadRouteLocation(router.resolve(path))
+    const press = async (key: string) => {
+      await wrapper.get('[data-test="designer-taskbar"] .menu-trigger').trigger('click')
+      await wrapper.get(`[data-test="designer-taskbar"] [data-card="${key}"]`).trigger('click')
+    }
+    for (const [key, path] of [['project', '/settings/project'], ['ai', '/ai'], ['settings', '/settings'], ['designer', '/designer']] as const) {
+      await press(key)
+      await waitUntil(() => { expect(router.currentRoute.value.path).toBe(path) })
+    }
+    expect(tabs(wrapper)).toEqual(['designer*', 'project', 'ai', 'settings'])
+
+    await press('settings')
+    await waitUntil(() => router.currentRoute.value.path === '/settings')
+    await press('theme')
+    await waitUntil(() => document.querySelector('[data-test="me-theme-window"]'))
+    expect(tabs(wrapper)).toEqual(['designer*', 'project', 'ai', 'settings'])
   })
 
   it('brings back the Designer and the viewed tab after a refresh', async () => {
