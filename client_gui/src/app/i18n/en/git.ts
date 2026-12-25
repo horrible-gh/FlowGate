@@ -9,7 +9,7 @@ export default {
     station: {
       title: 'Git station', fill: 'Full screen', unfill: 'Original size',
       find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'Name', import: 'Import locally',
-      merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', swap: 'Swap', no_remote: 'No remote',
+      merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', base_branch: 'Base branch', old_branches: 'Older branches', swap: 'Swap', no_remote: 'No remote',
       to_remote: '{name} → remote', push_count: 'Push commits: {n}', conflicts: 'Merge conflicts: {n}', conflicts_unknown: 'Merge conflict', resize_left: 'Resize the left column', resize_right: 'Resize the right column',
       delete_title: 'Delete branch', merge_running: 'Merge in progress',
       merge_stop: { choose: 'Choose the branches', held: 'This branch is being merged', empty: 'No commits to merge', behind: 'Fetch the base first' },
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: 'Another folder is in its place.',
         branch_workspace_cleanup_failed: 'Could not clean up the work folder.',
       },
-      against_base: 'Against base', against_remote: 'Against remote', on_remote: 'Remote', present: 'Yes', absent: 'No', last_commit: 'Last commit',
-      start_branch: 'Start branch', merged_into: 'Merged into', merged_at: 'Merged at', when: 'Time', open_named: 'Open {name}',
+      against_base: 'vs base', against_remote: 'vs remote', against_parent: 'vs parent branch', beyond_parent: 'vs parent', on_remote: 'Remote', present: 'Yes', absent: 'No', last_commit: 'Last commit',
+      parent_branch: 'Parent branch', flows_merged: 'Merged', flows_old: 'Older Flows', merged_into: 'Merged into', merged_at: 'Merged at', when: 'Time', open_named: 'Open {name}',
       fetch_first: 'Fetch before you can push', commit_list: 'Commits',
     },
     header: {

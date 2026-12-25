@@ -29,7 +29,7 @@ export interface GraphLabel {
   flow: StationFlow | null
   /** The Flow's state, only one that a label marks. */
   state: StationFlowState | null
-  /** Origin's base, which stands elsewhere than the base here. */
+  /** Origin's side of the chosen base or of the project's, which stands elsewhere than the one here. */
   origin: boolean
 }
 
@@ -69,6 +69,14 @@ export interface StationGraph {
   lanes: number
   /** The row that shows a commit, also one folded into it; -1 while it is not read. */
   rowOf: (sha: string) => number
+  /** How many older branches there are beside the base, drawn or not. */
+  old: number
+  /** Their ends, also those not read yet. */
+  oldTips: string[]
+  /** The first row of one that is drawn, else -1. */
+  oldRow: number
+  /** The commit shows only once the older branches are drawn. */
+  inOld: (sha: string) => boolean
 }
 
 export const STATE_COLORS: Record<StationFlowState, string> = {
@@ -109,10 +117,10 @@ export function pickedSha(history: StationHistory, pick: StationPick | null): st
   return history.refs.find((ref) => ref.name === pick.name && (ref.kind === 'remote') === pick.remote)?.tip ?? null
 }
 
-/** The read commits that `tip` reaches, itself included. */
-export function reached(byId: ReadonlyMap<string, StationCommit>, tip: string | null): Set<string> {
+/** The read commits that the tips reach, themselves included. */
+export function reached(byId: ReadonlyMap<string, StationCommit>, ...tips: (string | null)[]): Set<string> {
   const seen = new Set<string>()
-  const open = tip ? [tip] : []
+  const open = tips.flatMap((tip) => tip ?? [])
   while (open.length) {
     const commit = byId.get(open.pop()!)
     if (!commit || seen.has(commit.sha)) continue
@@ -302,7 +310,22 @@ function readingOf(history: StationHistory): Reading {
   return { history, byId, line, mergeOf, inBase }
 }
 
-const isOrigin = (history: StationHistory, ref: StationRef): boolean => ref.kind === 'remote' && ref.name === history.base.branch
+const isOrigin = ({ base, projectBase }: StationHistory, ref: StationRef): boolean => ref.kind === 'remote' && (ref.name === base.branch || ref.name === projectBase.branch)
+
+/** Tells the refs of the Flows that are all in their start branch: these have neither a line nor a label. */
+function landedRefs({ flows }: StationHistory): (ref: StationRef) => boolean {
+  const landed = flows.filter((flow) => flow.merged)
+  const groups = new Set<string | null>(landed.map((flow) => flow.groupId))
+  const names = new Set<string | null>(landed.map((flow) => flow.branch))
+  return ({ kind, name, groupId }) => (kind === 'flow' || kind === 'remote') && (groups.has(groupId) || names.has(name))
+}
+
+/** The refs of the older branches that the base lacks. */
+function oldRefs({ history: { base, refs }, byId, inBase }: Reading): StationRef[] {
+  // Before the end of a branch is read, its numbers tell whether the base has it.
+  const has = (ref: StationRef): boolean => ref.tip === base.tip || (byId.has(ref.tip) ? inBase(ref.tip) : ref.comparedTo === base.branch && ref.ahead === 0)
+  return refs.filter((ref) => ref.old && !has(ref))
+}
 
 /** The refs that get a label. A branch that is here and on origin has one, unless origin's has commits the one here lacks. */
 function labelledRefs({ history, byId, inBase }: Reading): StationRef[] {
@@ -385,34 +408,91 @@ function foldedNodes({ history, byId, line, mergeOf, inBase }: Reading, refs: re
     }
     return seen
   }
-  const reach = new Map(refs.filter((ref) => byId.has(ref.tip) && !inBase(ref.tip)).map((ref) => [ref.tip, beside(ref.tip)]))
+  const tips = refs.filter((ref) => byId.has(ref.tip) && !inBase(ref.tip))
+  const sides = new Map(tips.map((ref) => [ref.tip, beside(ref.tip)]))
+  /** The branch a Flow was started from, where that has a line beside the base. */
+  function startOf(ref: StationRef): StationRef | null {
+    const name = flowOfRef(history, ref)?.workBase
+    if (!name || name === base.branch) return null
+    const own = tips.filter((other) => other.name === name)
+    return own.find((other) => other.kind !== 'remote') ?? own[0] ?? null
+  }
+  /** The end of that branch, or of the nearest one before it that ends elsewhere than the Flow. */
+  function upperOf(ref: StationRef): string | null {
+    const seen = new Set([ref])
+    let upper = startOf(ref)
+    // Start branches can form a circle.
+    while (upper && upper.tip === ref.tip && !seen.has(upper)) {
+      seen.add(upper)
+      upper = startOf(upper)
+    }
+    return upper && upper.tip !== ref.tip ? upper.tip : null
+  }
+  // A Flow without a commit of its own is a label on that line.
+  const drawn = tips.filter((ref) => !sides.get(upperOf(ref) ?? '')?.has(ref.tip))
+  const reach = new Map(drawn.map((ref) => [ref.tip, sides.get(ref.tip)!]))
+  /** The branch ends that the line of each one leads to. */
+  const leads = new Map<string, string[]>()
   for (const [tip, all] of reach) {
+    const here = drawn.filter((ref) => ref.tip === tip)
+    // A Flow that ends where its start branch does has no commit of its own: the line is that branch's.
+    const owners = here.filter((ref) => startOf(ref)?.tip !== tip)
+    const main = owners.find((ref) => flowOfRef(history, ref)) ?? owners[0] ?? here[0]
+    const flow = flowOfRef(history, main)
+    const start = upperOf(main)
+    const upperSide = start === null ? undefined : reach.get(start)
     // The branch ends this one stands on keep their own commits; the nearest ones get a line.
     const under = [...reach.keys()].filter((other) => other !== tip && all.has(other))
     const near = under.filter((other) => !under.some((upper) => upper !== other && reach.get(upper)!.has(other)))
-    const held = [...all].filter((sha) => !near.some((other) => reach.get(other)!.has(sha)))
+    const held = [...all].filter((sha) => (upperSide ? !upperSide.has(sha) : !near.some((other) => reach.get(other)!.has(sha))))
       .sort((a, b) => order.get(a)! - order.get(b)!).map((sha) => byId.get(sha)!)
-    const awaiting = held.flatMap((commit) => commit.parents).find((parent) => !byId.has(parent) && !awaited.has(parent)) ?? null
-    const here = refs.filter((ref) => ref.tip === tip)
-    const main = here.find((ref) => flowOfRef(history, ref)) ?? here[0]
-    const flow = flowOfRef(history, main)
-    const ends = [meets.get(tip) ?? [], near].flat()
+    // An unread parent of a commit on the upper line is on that line too.
+    const theirs = new Set([...(upperSide ?? [])].flatMap((sha) => byId.get(sha)!.parents))
+    const awaiting = held.flatMap((commit) => commit.parents).find((parent) => !byId.has(parent) && !awaited.has(parent) && !theirs.has(parent)) ?? null
+    const next = start !== null && upperSide ? [start] : near
+    leads.set(tip, next)
+    const ends = [upperSide ? [] : meets.get(tip) ?? [], next].flat()
     add({ commit: byId.get(tip)!, open: true, flow, branch: flow || isOrigin(history, main) ? null : main }, held, awaiting, { closed: ends, kept: [], ends: () => ends })
   }
-  return groups.sort(([a], [b]) => order.get(a.commit.sha)! - order.get(b.commit.sha)!).flat()
+
+  // A row stands above every row its line leads to, also above a start branch that has gone on since.
+  const places = new Map<string, number>()
+  function rowPlace(sha: string): number {
+    const known = places.get(sha)
+    if (known !== undefined) return known
+    const own = order.get(sha)!
+    // Set before the way down, so that a circle of start branches ends.
+    places.set(sha, own)
+    const place = Math.min(own, ...(leads.get(sha) ?? []).map((other) => rowPlace(other) - 0.5))
+    places.set(sha, place)
+    return place
+  }
+  return groups.sort(([{ commit: a }], [{ commit: b }]) => rowPlace(a.sha) - rowPlace(b.sha) || order.get(a.sha)! - order.get(b.sha)!).flat()
 }
 
 /** The states a label marks. */
 const MARKED: readonly (StationFlowState | null)[] = ['conflict', 'merging']
 
-export function buildGraph(history: StationHistory, mode: GraphMode, opened: ReadonlySet<string>): StationGraph {
+/** `withOld`: the older branches are drawn too. */
+export function buildGraph(history: StationHistory, mode: GraphMode, opened: ReadonlySet<string>, withOld = false): StationGraph {
   const { base } = history
   const reading = readingOf(history)
-  const refs = labelledRefs(reading)
-  const nodes = mode === 'flow' ? foldedNodes(reading, refs, opened) : history.commits.map((commit) => single(commit, commit.parents))
+  const isLanded = landedRefs(history)
+  const olds = oldRefs(reading)
+  const own = olds.filter((ref) => !isLanded(ref))
+  // Only what can be unfolded again is folded.
+  const folded = new Set(withOld || !own.length ? [] : olds)
+  const aside = reached(reading.byId, ...[...folded].map((ref) => ref.tip))
+  const refs = labelledRefs(reading).filter((ref) => !isLanded(ref) && !folded.has(ref))
+  function everyNode(): GraphNode[] {
+    const kept = reached(reading.byId, base.tip, base.remoteTip, ...history.refs.filter((ref) => !folded.has(ref)).map((ref) => ref.tip))
+    return history.commits.filter(({ sha }) => kept.has(sha) || !aside.has(sha)).map((commit) => single(commit, commit.parents))
+  }
+  const nodes = mode === 'flow' ? foldedNodes(reading, refs, opened) : everyNode()
 
-  // An opened row comes before its commits, so each of them ends up at its own row.
+  // An opened row comes before its commits, so each of them ends up at its own row; so does a branch end that another row holds too.
   const rowAt = new Map(nodes.flatMap((node, index) => node.holds.map((sha): [string, number] => [sha, index])))
+  nodes.forEach((node, index) => rowAt.set(node.commit.sha, index))
   const labels = nodes.map((): GraphLabel[] => [])
   for (const ref of refs) {
     const at = rowAt.get(ref.tip)
@@ -423,7 +503,7 @@ export function buildGraph(history: StationHistory, mode: GraphMode, opened: Rea
     const origin = isOrigin(history, ref)
     labels[at].push({
       name: ref.name, kind: ref.kind, flow, origin,
-      text: origin ? 'origin' : (flow && flowNumber(flow)) || ref.name,
+      text: origin ? (ref.name === base.branch ? 'origin' : `origin/${ref.name}`) : (flow && flowNumber(flow)) || ref.name,
       state: flow && MARKED.includes(flow.state) ? flow.state : null,
     })
   }
@@ -477,5 +557,15 @@ export function buildGraph(history: StationHistory, mode: GraphMode, opened: Rea
       unfetched: !node.child && onRemote.has(sha) && !onBase.has(sha),
     }
   })
-  return { rows, lanes: lanes.length, rowOf: (sha) => rowAt.get(sha) ?? -1 }
+  const oldTips = own.map((ref) => ref.tip)
+  const oldRows = folded.size ? [] : oldTips.flatMap((tip) => rowAt.get(tip) ?? [])
+  return {
+    rows,
+    lanes: lanes.length,
+    rowOf: (sha) => rowAt.get(sha) ?? -1,
+    old: new Set(own.map((ref) => ref.name)).size,
+    oldTips,
+    oldRow: oldRows.length ? Math.min(...oldRows) : -1,
+    inOld: (sha) => aside.has(sha) && !rowAt.has(sha),
+  }
 }

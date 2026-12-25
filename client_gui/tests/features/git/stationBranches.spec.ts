@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockedText, branchActions, branchGroups, commitsBetween, commitsSince, hasRemote, isStopped, nameError, opLabel, pickActions, syncActions, unpushedCommits, type PickScope, type StationRights } from '@/features/git/stationBranches'
+import { blockedText, branchActions, branchGroups, commitsBetween, commitsSince, distanceOf, hasRemote, isStopped, lacksLastCommits, nameError, opLabel, pickActions, syncActions, unpushedCommits, type GroupedBranches, type PickScope, type StationRights } from '@/features/git/stationBranches'
 import type { StationPick } from '@/features/git/stationGraph'
 import { toStationCatalog, toStationHistory, type StationBranch, type StationMerge } from '@/features/git/stationWire'
 
@@ -12,7 +12,7 @@ const ALL: StationRights = { edit: true, merge: true, fetch: true }
 const NONE: StationRights = { edit: false, merge: false, fetch: false }
 
 const ROWS: Raw[] = [
-  { name: 'topic', kind: 'local', can_be_create_source: true, can_delete: true, ahead_of_base: 2, behind_base: 3 },
+  { name: 'topic', kind: 'local', can_be_create_source: true, can_delete: true, ahead_of_base: 7, behind_base: 7 },
   { name: 'fg/flow/v1/3', kind: 'internal_slot', connected_group_id: 'g3' },
   { name: 'old', kind: 'remote_only', delete_blocked_reason: 'remote_only', has_remote_counterpart: true },
   { name: 'fg/flow/v1/8', kind: 'internal_slot', connected_group_id: 'g8' },
@@ -24,10 +24,13 @@ const FLOWS = [flow(3, 'conflict'), flow(8, 'working'), flow(9, 'failed', null)]
 const MERGE: StationMerge = { mergeId: 7, source: 'topic', target: 'main', state: 'conflict', conflicts: null }
 const named = (name: string): StationBranch => catalog(ROWS).branches.find((branch) => branch.name === name)!
 
+/** Every row of the groups, and the names in each of them. */
+const rowsOf = (groups: GroupedBranches[]) => groups.flatMap(({ parts }) => parts.flatMap(({ rows }) => rows))
+const names = (groups: GroupedBranches[]) => groups.map((group) => [group.group, rowsOf([group]).map((row) => row.name)])
+
 describe('station branch groups', () => {
   it('puts the branches in the base, ordinary, remote and managed groups, in that order', () => {
-    const groups = branchGroups(catalog(ROWS).branches, [], history({ flows: FLOWS }), '')
-    expect(groups.map(({ group, rows }) => [group, rows.map((row) => row.name)])).toEqual([
+    expect(names(branchGroups(catalog(ROWS).branches, [], history({ flows: FLOWS }), ''))).toEqual([
       ['base', ['main']],
       ['local', ['beside', 'topic']],
       ['remote', ['old']],
@@ -35,29 +38,74 @@ describe('station branch groups', () => {
     ])
   })
 
-  it('counts the base against origin and every other branch against the base', () => {
-    const [base, local] = branchGroups(catalog(ROWS).branches, [], history(), '')
-    expect(base.rows[0]).toMatchObject({ ahead: 5, behind: 1 })
-    expect(local.rows[1]).toMatchObject({ ahead: 2, behind: 3 })
+  it('has the chosen base alone in the first group, and the project base with the ordinary branches, the last commit first', () => {
+    const at = (sha: string, day: string): Raw => ({ sha, parents: [], committed_at: `2026-12-${day}T10:00:00+09:00` })
+    const read = history({
+      base: { branch: 'topic', tip: 't1' }, project_base: { branch: 'main', tip: 'm1' },
+      refs: [{ name: 'topic', kind: 'base', tip: 't1' }, { name: 'a', kind: 'local', tip: 'a1' }, { name: 'b', kind: 'local', tip: 'b1' }, { name: 'main', kind: 'local', tip: 'm1' }, { name: 'c', kind: 'local', tip: 'c1' }],
+      commits: [at('t1', '20'), at('a1', '03'), at('b1', '24'), at('m1', '10'), at('c1', '15')],
+    })
+    const { branches } = catalog(['a', 'b', 'c', 'topic', 'main'].map((name) => ({ name, kind: name === 'main' ? 'base' : 'local' })))
+    expect(names(branchGroups(branches, [], read, ''))).toEqual([['base', ['topic']], ['local', ['b', 'c', 'main', 'a']]])
+    expect(names(branchGroups(branches, [], null, ''))[0]).toEqual(['base', ['main']])
   })
 
-  it('has no numbers for a branch that is only on origin, whatever the server says', () => {
-    const { branches } = catalog(ROWS.map((row) => (row.kind === 'remote_only' ? { ...row, ahead_of_base: 4, behind_base: 6 } : row)))
-    expect(branches.filter((branch) => branch.ahead === 4)).toHaveLength(2)
-    const rows = branchGroups(branches, [], history(), '').flatMap((group) => group.rows)
-    const far = rows.filter((row) => row.branch?.kind === 'remote_only').map(({ name, ahead, behind }) => [name, ahead, behind])
-    expect(far).toEqual([['old', null, null], ['fg/flow/v1/5', null, null]])
+  it('lacks a last commit only for the order of two or more ordinary branches', () => {
+    const lacks = (...refs: [name: string, kind: string, tip: string][]) => lacksLastCommits(history({ refs: refs.map(([name, kind, tip]) => ({ name, kind, tip })), commits: [{ sha: 'a1', parents: [] }, { sha: 'b1', parents: [] }] }))
+    expect(lacks(['a', 'local', 'a1'], ['b', 'local', 'unread'])).toBe(true)
+    expect(lacks(['a', 'local', 'a1'], ['b', 'local', 'b1'])).toBe(false)
+    expect(lacks(['a', 'local', 'unread'])).toBe(false)
+    expect(lacks(['a', 'local', 'a1'], ['b', 'local', 'b1'], ['main', 'base', 'unread'], ['far', 'remote', 'unread'], ['fg/flow/v1/3', 'flow', 'unread'], ['fg/line/1', 'local', 'unread'])).toBe(false)
+  })
+
+  it('takes the numbers of the history: a Flow against its start branch, the two bases against origin, the others against the chosen base', () => {
+    const numbers = (name: string, kind: string, ahead: number, behind: number, against: string | null): Raw => ({ name, kind, tip: 'x', ahead, behind, compared_to: against })
+    const read = history({
+      base: { branch: 'next', tip: 'x' }, project_base: { branch: 'main', tip: 'x' }, flows: FLOWS,
+      refs: [
+        numbers('next', 'base', 1, 0, 'origin/next'), numbers('main', 'local', 0, 9, 'origin/main'), numbers('topic', 'local', 2, 3, 'next'),
+        numbers('fg/flow/v1/8', 'flow', 109, 47, 'main'), numbers('old', 'remote', 4, 6, 'next'), numbers('main', 'remote', 5, 5, 'origin/main'),
+      ],
+    })
+    const rows = rowsOf(branchGroups(catalog([...ROWS, { name: 'next', kind: 'local' }]).branches, [], read, ''))
+    expect(Object.fromEntries(rows.flatMap(({ name, distance }) => (distance ? [[name, Object.values(distance)]] : [])))).toEqual({
+      next: ['remote', 1, 0], main: ['remote', 0, 9], topic: ['base', 2, 3], 'fg/flow/v1/8': ['parent', 109, 47],
+    })
+    // The right column has those of a branch on origin too.
+    expect(['old', 'main', 'gone'].map((name) => distanceOf(read, name, true))).toEqual([{ against: 'base', ahead: 4, behind: 6 }, null, null])
+    expect(distanceOf(null, 'main')).toBeNull()
+  })
+
+  it('has the Flows under their start branches, the first base on top, with the merged ones apart and the older ones last', () => {
+    const from = (no: number, workBase: string, more: Raw = {}): Raw => ({ ...flow(no, 'working'), work_base: workBase, ...more })
+    const flows = [
+      from(3, 'main'), from(12, 'main'), from(4, 'next'), from(5, 'next', { merged: true }), from(8, 'next'), from(21, 'next', { merged: true, branch: '' }),
+      from(1, 'past', { old: true }), from(2, 'past', { old: true, merged: true, branch: 'plain_name' }), from(6, 'next', { branch: '' }),
+    ]
+    const slots = [1, 3, 4, 5, 8, 12].map((no): Raw => ({ name: `fg/flow/v1/${no}`, kind: 'internal_slot', connected_group_id: `g${no}` }))
+    const { branches } = catalog([...slots, { name: 'fg/line/1', kind: 'internal_slot' }, { name: 'plain_name', kind: 'local' }])
+    const parts = (search = '') => branchGroups(branches, [], history({ default_base: 'next', flows }), search)
+      .flatMap((group) => group.parts.map(({ kind, name, count, rows }) => [kind, name, count, rows.map((row) => row.flow?.flowNo ?? row.name)]))
+    expect(parts()).toEqual([
+      ['parent', 'next', 4, [8, 4]],
+      ['merged', 'next', 2, [21, 5]],
+      ['parent', 'main', 2, [12, 3]],
+      ['plain', '', 1, ['fg/line/1']],
+      ['old', '', 2, [2, 1]],
+    ])
+    expect(parts('F21')).toEqual([['parent', 'next', 1, []], ['merged', 'next', 1, [21]]])
+    expect(parts('work 2')).toEqual([['parent', 'next', 1, []], ['merged', 'next', 1, [21]], ['old', '', 1, [2]]])
   })
 
   it('marks a conflict, a failed creation and an open merge, and no working Flow', () => {
-    const rows = branchGroups(catalog(ROWS).branches, [MERGE], history({ flows: FLOWS }), '').flatMap((group) => group.rows)
+    const rows = rowsOf(branchGroups(catalog(ROWS).branches, [MERGE], history({ flows: FLOWS }), ''))
     expect(Object.fromEntries(rows.map((row) => [row.name, row.state]))).toEqual({
       main: 'merging', topic: 'merging', beside: null, old: null, g9: 'failed', 'fg/flow/v1/8': null, 'fg/flow/v1/3': 'conflict', 'fg/flow/v1/5': null,
     })
   })
 
   it('finds a Flow by its number and title and leaves out the empty groups', () => {
-    const find = (search: string) => branchGroups(catalog(ROWS).branches, [], history({ flows: FLOWS }), search).map(({ group, rows }) => [group, rows.length])
+    const find = (search: string) => branchGroups(catalog(ROWS).branches, [], history({ flows: FLOWS }), search).map(({ group, count }) => [group, count])
     expect(find('f8')).toEqual([['managed', 1]])
     expect(find('work 3')).toEqual([['managed', 1]])
     expect(find('TOP')).toEqual([['local', 1]])
@@ -65,7 +113,7 @@ describe('station branch groups', () => {
 })
 
 describe('station action names', () => {
-  it('names the Flow it opens, the start of a new branch and a merge into the base', () => {
+  it('names the Flow it opens, the start of a new branch, a merge into the base and the branch that is fetched or pushed', () => {
     const read = history({ flows: FLOWS, commits: [{ sha: 'c1', parents: [], kind: 'commit', group_id: 'g8' }] })
     const label = (op: Parameters<typeof opLabel>[0], pick: StationPick) => opLabel(op, pick, read, 'main', (key) => key)
     const main: StationPick = { kind: 'branch', name: 'main', remote: false }
@@ -73,6 +121,7 @@ describe('station action names', () => {
     expect([label('open_flow', { kind: 'flow', groupId: 'g3' }), label('open_flow', { kind: 'commit', sha: 'c1' })]).toEqual(['F3 open_flow', 'F8 open_flow'])
     expect([label('merge', main), label('merge', topic), label('merge', { ...main, remote: true })]).toEqual(['merge_here', 'merge', 'merge'])
     expect([label('create', topic), label('copy', { kind: 'commit', sha: 'c1' }), label('delete', topic)]).toEqual(['create_here', 'copy_commit', 'delete'])
+    expect([label('fetch', main), label('push', main)]).toEqual(['main fetch', 'main push'])
   })
 })
 
@@ -151,6 +200,12 @@ describe('station pick actions', () => {
     expect(ops({ kind: 'flow', groupId: 'g8', sha: 'x1' })).toEqual(['open_flow', 'copy'])
     expect(ops({ kind: 'commit', sha: 'x1' })).toEqual(['open_flow', 'copy'])
     expect(ops({ kind: 'commit', sha: 'x2' })).toEqual(['copy'])
+  })
+
+  it('has fetch and push on the base of the project alone, whichever base is chosen', () => {
+    const chosen = { history: history({ base: { branch: 'topic', tip: 't1' }, project_base: { branch: 'main', tip: 'm2', ahead: 1, behind: 0 } }) }
+    expect(ops(on('main'), chosen)).toEqual(['merge', 'create', 'fetch', 'push'])
+    expect(ops(on('topic'), chosen)).toEqual(['merge', 'create', 'delete'])
   })
 
   it('leaves out what the person has no permission for', () => {
