@@ -1,28 +1,14 @@
 // Test data and server replies of the notification routes: running and paused AI runs, the AI feed, the open
 // question snapshot, the waiting merges and the detail of one finished run.
-import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import { apiFake, type ReplyInput, type RouteHandle } from '@testkit/network/apiFake'
 
-/** The project the notifications are read for; its first Flow has a live run, its second a paused one. */
-export const alphaProject: ExplorerProject = {
-  id: 'project:p',
-  name: 'Alpha',
-  groups: [
-    {
-      id: 'module:p:m',
-      projectId: 'p',
-      name: 'M',
-      moduleName: 'm',
-      flows: [
-        { id: 'p.m.1', groupId: 'module:p:m', name: 'First Flow', number: '1' },
-        { id: 'p.m.2', groupId: 'module:p:m', name: 'Paused Flow', number: '2' },
-      ],
-    },
-  ],
-}
+/** The names the server puts on every item: the first Flow of the project `p`, and a Flow of another project. */
+export const alphaPlace = { project_id: 'p', project_name: 'Alpha', flow_title: 'First Flow' }
+export const betaPlace = { project_id: 'q', project_name: 'Beta', flow_title: 'Beta Flow' }
 
 /** One live run of the first Flow as the server lists it. */
 export const liveRun = {
+  ...alphaPlace,
   run_id: 'run/1',
   group_id: 'p.m.1',
   doc_ref: 'p.m.1.0001-T',
@@ -33,28 +19,25 @@ export const liveRun = {
   docs_reached_so_far: 2,
 }
 
-/** The run list: the live run, a run of another project's Flow, a finished run (not listed) and one paused Flow. */
+/** The run list: the live run, a finished run (not listed) and one paused Flow. */
 export const activeRunsBody = {
-  runs: [liveRun, { ...liveRun, run_id: 'foreign', group_id: 'other.m.1' }, { ...liveRun, run_id: 'finished', status: 'finished' }],
+  runs: [liveRun, { ...liveRun, run_id: 'finished', status: 'finished' }],
   paused: [
-    { group_id: 'p.m.2', doc_ref: 'p.m.2.0001-T', mode: 'continuous', docs_target: 3, docs_reached: 1, stop_reason: 'Waiting for an answer' },
+    { ...alphaPlace, flow_title: 'Paused Flow', group_id: 'p.m.2', doc_ref: 'p.m.2.0001-T', mode: 'continuous', docs_target: 3, docs_reached: 1, stop_reason: 'Waiting for an answer' },
   ],
 }
 
 export const noActiveRuns = { runs: [], paused: [] }
 
 /** A finished AI run as the feed lists it. */
-export const finishedAiRun = { run_id: 'done', doc_ref: 'p.m.1.0002-TR', doc_title: 'Report', succeeded: true, last_message_excerpt: 'Saved' }
+export const finishedAiRun = { project_id: 'p', project_name: 'Alpha', run_id: 'done', doc_ref: 'p.m.1.0002-TR', doc_title: 'Report', succeeded: true, last_message_excerpt: 'Saved' }
 
-export const feedBody = {
-  ai_invoke_runs: { items: [finishedAiRun] },
-  open_questions: { items: [{ doc_id: 'p.m.1.0001-T', title: 'Instruction', type_code: 'T' }] },
-}
+export const feedBody = { ai_invoke_runs: { items: [finishedAiRun] } }
 
-export const emptyFeedBody = { ai_invoke_runs: { items: [] }, open_questions: { items: [] } }
+export const emptyFeedBody = { ai_invoke_runs: { items: [] } }
 
 /** The row of the complete open-question snapshot. */
-export const openQuestionRow = { doc_id: 'p.m.1.0001-T', seq: 1, title: 'Instruction', type_code: 'T' }
+export const openQuestionRow = { ...alphaPlace, doc_id: 'p.m.1.0001-T', seq: 1, title: 'Instruction', type_code: 'T' }
 
 /** A finished run as the AI tab lists it (finished one minute before 2026-11-15T12:35:00Z). */
 export const aiRunRow = {
@@ -100,7 +83,7 @@ export function serveNotifications(replies: NotificationReplies = {}): Notificat
   return {
     detail,
     active: apiFake.on('GET /api/v1/ai-invoke/active-all', replies.active ?? apiFake.ok(activeRunsBody)),
-    feed: apiFake.on('GET /api/v1/projects/:id/notifications', replies.feed ?? apiFake.ok(feedBody)),
+    feed: apiFake.on('GET /api/v1/notifications', replies.feed ?? apiFake.ok(feedBody)),
     questions: apiFake.on('GET /api/v1/q', replies.questions ?? apiFake.ok({ items: [openQuestionRow] })),
     merges: apiFake.on('GET /api/v1/merge-items', replies.merges ?? apiFake.ok({ items: [] })),
   }

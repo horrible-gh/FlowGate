@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from fastapi import HTTPException
+from flowgate.account.identity.rbac import access
+from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.question.repository import questions as db_questions
 
 from flowgate.ai.invoke.engine import diagnostics
@@ -140,6 +143,39 @@ def _open_q_doc_ids(group_id: str) -> list[str]:
 def _run_group_id(run: dict) -> str | None:
     group_id = run.get("group_id")
     return group_id if isinstance(group_id, str) else None
+
+
+def _add_flow_names(user_id: str, items: list[dict]) -> None:
+    """Add ``project_id``, ``project_name`` and ``flow_title`` to every item, never read item by item.
+
+    A project-scoped run (``resolve_base_dirty``, a branch merge's ``resolve_conflict``) has the key
+    ``<project>.none.0000`` and no Flow row: its project name is read by ``project_id`` in a second
+    query, made only when such an item is listed, and its ``flow_title`` is null.
+
+    The list keeps the user's own runs even in a project they may no longer read; the names of
+    such a project and its Flow are null. A failed read leaves the names null as well.
+    """
+    if not items:
+        return
+    for item in items:
+        item["project_id"] = item.get("project_id") or str(item["group_id"] or "").split(".", 1)[0] or None
+    labels: dict[str, dict] = {}
+    names: dict[str, str] = {}
+    try:
+        labels = db_groups.flow_labels(
+            [item["group_id"] for item in items],
+            access.permitted_project_clause(user_id, access.READ_PERMISSION, "g.project_id"),
+        )
+        without_flow = [item["project_id"] for item in items if item["group_id"] not in labels]
+        if without_flow:
+            names = db_projects.names_by_id(
+                without_flow, access.permitted_project_clause(user_id, access.READ_PERMISSION, "p.project_id"))
+    except Exception:  # noqa: BLE001 — the names must not blank the widget
+        logger.warning("active-all names lookup failed for %s", user_id, exc_info=True)
+    for item in items:
+        label = labels.get(item["group_id"]) or {}
+        item["project_name"] = label.get("project_name") or names.get(item["project_id"])
+        item["flow_title"] = label.get("flow_title")
 
 
 def active_all(user_id: str) -> dict:
@@ -303,6 +339,7 @@ def active_all(user_id: str) -> dict:
             "resume_block_reason": resume_state["resume_block_reason"],
             "resume_provider_name": resume_state["resume_provider_name"],
         })
+    _add_flow_names(user_id, runs + paused)
     return {"ok": True, "runs": runs, "paused": paused}
 
 

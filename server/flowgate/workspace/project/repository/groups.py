@@ -11,6 +11,27 @@ def get_by_id(group_id: str) -> Optional[dict]:
     )
 
 
+def flow_labels(group_ids: list[str], access: tuple[str, list] = ("", [])) -> dict[str, dict]:
+    """``{group_id: {"project_id", "project_name", "flow_title"}}`` of the given Flows, in one read.
+
+    ``access`` limits the answer to readable projects: an SQL condition on ``g.project_id``
+    (``rbac.access.member_permission_clause``) with its parameters. A Flow that is missing or not
+    let through has no entry.
+    """
+    ids = list(dict.fromkeys(group_id for group_id in group_ids if group_id))
+    if not ids:
+        return {}
+    clause, params = access
+    marks = ", ".join("?" for _ in ids)
+    rows = get_store()._fetch_all(
+        "SELECT g.group_id, g.project_id, g.title, p.project_name FROM groups g "
+        f"LEFT JOIN projects p ON p.project_id = g.project_id WHERE g.group_id IN ({marks})" + clause,
+        [*ids, *params],
+    )
+    return {row["group_id"]: {"project_id": row["project_id"], "project_name": row["project_name"],
+                              "flow_title": row["title"] or row["group_id"]} for row in rows}
+
+
 def list_groups(
     project_id: str,
     module: str | None = None,

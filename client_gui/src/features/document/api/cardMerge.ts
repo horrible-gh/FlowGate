@@ -273,6 +273,8 @@ export async function cardMergeAct(flowId: string, nodeKey: string, request: Car
 
 /** One merge waiting somewhere (the notification list). */
 export interface CardMergeItem {
+  readonly projectId: string | null
+  readonly projectName: string | null
   readonly flowId: string
   readonly flowTitle: string | null
   readonly nodeKey: string
@@ -291,7 +293,8 @@ export function toCardMergeItems(raw: unknown): CardMergeItem[] {
     const nodeKey = text(row.node_key)
     const state = cardMergeStates.find((key) => key === row.state)
     if (!flowId || !nodeKey || !state || state === 'hidden') return []
-    return [{ flowId, flowTitle: text(row.flow_title), nodeKey, title: text(row.title) ?? nodeKey, state, blockedBy: card(row.blocked_by) }]
+    return [{ projectId: text(row.project_id), projectName: text(row.project_name), flowId, flowTitle: text(row.flow_title),
+      nodeKey, title: text(row.title) ?? nodeKey, state, blockedBy: card(row.blocked_by) }]
   })
 }
 

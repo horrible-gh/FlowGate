@@ -9,11 +9,11 @@
     <div class="designer-header-left">
       <div class="designer-header-brand" data-test="designer-header-brand">
         <span class="designer-header-logo" aria-hidden="true">FG</span>
-        <span class="designer-header-product" data-test="designer-header-product">{{ brandName }} <span>Designer</span></span>
+        <span class="designer-header-product" data-test="designer-header-product">{{ PRODUCT_NAME }} · <span>Designer</span></span>
       </div>
       <div class="designer-header-actions">
-        <!-- while an AI works in a Flow of the project (an open Flow's run read: its
-             executions, or an AI holding a card's question; any Flow: the project-wide read every viewer gets) the bell
+        <!-- while an AI works in a readable Flow of any project (an open Flow's run read: its
+             executions, or an AI holding a card's question; any Flow: the account-wide read) the bell
              carries a progress mark — a spinning arc beside the "New activity" colour, named in its label. -->
         <button
           type="button"
@@ -35,8 +35,8 @@
           </svg>
           <span v-if="activity.active" class="designer-header-progress" aria-hidden="true" data-test="designer-header-ai-progress" />
         </button>
-        <DesignerNotifications v-if="notificationsOpen" :project-id="notificationProjectId" :project="notificationProject" :anchor="notificationAnchor" :qa-responders="activity.qaResponders" @close="emit('close-notifications')" />
-        <NotificationAiDetailHost :project-id="notificationProjectId" />
+        <DesignerNotifications v-if="notificationsOpen" :project-id="notificationProjectId" :anchor="notificationAnchor" :qa-responders="activity.qaResponders" @close="emit('close-notifications')" />
+        <NotificationAiDetailHost />
       </div>
     </div>
 
@@ -88,7 +88,6 @@ import { mergeFlowAiActivity, NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from '@
 import { useProjectFlowActivity } from '@/features/notifications/useProjectFlowActivity'
 import DesignerNotifications from '@/features/notifications/DesignerNotifications.vue'
 import NotificationAiDetailHost from '@/features/notifications/NotificationAiDetailHost.vue'
-import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import { useI18n } from 'vue-i18n'
 import AccountMenu from '@/core/auth/AccountMenu.vue'
 import { PRODUCT_NAME } from '@shared/productName'
@@ -97,12 +96,11 @@ import LineIcon from '@/components/ui/LineIcon.vue'
 import { DESIGNER_LOCALES, type DesignerLocale, type DesignerSearchRequest, type DesignerTopCommand } from './designerTop'
 
 const props = withDefaults(
-  defineProps<{ projectName?: string | null; notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null; flowActivity?: FlowAiActivity }>(),
-  { projectName: null, notificationsOpen: false, notificationProjectId: null, notificationProject: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
+  // `notificationProjectId`: the open project, whose pushed events the bell hears; what it lists covers every project.
+  defineProps<{ notificationsOpen?: boolean; notificationProjectId?: string | null; flowActivity?: FlowAiActivity }>(),
+  { notificationsOpen: false, notificationProjectId: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
 )
-// the open tab's Project as `ToolHub · Designer`; with no Project the product name as before (`FlowGate Designer`).
-const brandName = computed(() => props.projectName ? `${props.projectName} ·` : PRODUCT_NAME)
-const badge = useNotificationBadge(() => props.notificationProjectId, () => props.notificationProject, () => props.notificationsOpen)
+const badge = useNotificationBadge(() => props.notificationProjectId, () => props.notificationsOpen)
 const notificationAnchor = ref<HTMLElement | null>(null)
 
 const emit = defineEmits<{
@@ -112,11 +110,10 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
-// the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
+// the open Flows' run reads (`flowActivity`) joined with the account-wide read, so a Flow this person has
 // not opened still shows its working AI and its "<card name> · Q Answer" rows (whoever may read the project sees them).
-const projectActivity = useProjectFlowActivity(() => props.notificationProjectId)
-const activity = computed(() => mergeFlowAiActivity(props.flowActivity, projectActivity.value,
-  new Map(props.notificationProject?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])))
+const readableActivity = useProjectFlowActivity(() => props.notificationProjectId)
+const activity = computed(() => mergeFlowAiActivity(props.flowActivity, readableActivity.value))
 // the bell's name says an AI works in a Flow while the progress mark shows.
 const bellLabel = computed(() => activity.value.active
   ? `${t('gui.designer.top.header.notifications')} · ${t('gui.designer.top.bell_ai_running')}`
