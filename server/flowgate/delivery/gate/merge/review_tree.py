@@ -333,7 +333,8 @@ def _group_merges(project_id: str, group_id: str, base_root: Path, base_branch: 
     Whose merge it is gets read exactly as the commit history reads it.
     """
     groups = {group["group_id"]: group for group in db_groups.get_groups_by_projects([project_id])}
-    names = history._FlowNames(project_id, db_git.list_states_of_project_any(project_id), groups)
+    _, _, project_base = history._branch_context(project_id)
+    names = history._FlowNames(project_id, db_git.list_states_of_project_any(project_id), groups, project_base)
     hidden = history._run_prefixes()
     listed = history._git_read(base_root, [
         "log", "--first-parent", "--merges", "--reverse", "--format=%H%x00%P%x00%s%x00", f"refs/heads/{base_branch}", "--",

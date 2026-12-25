@@ -179,7 +179,7 @@ describe('Git station base and the base of the project', () => {
     await press(w, '[data-test=station-fetch]')
     await settle(3)
     expect(sent('POST', '/fetch')).toHaveLength(1)
-    expect([toast(), picked(w), baseName(w)]).toEqual(['커밋 1개 받아옴', 'main', NEXT])
+    expect([toast(), picked(w), baseName(w)]).toEqual(['main 커밋 1개 받아옴', 'main', NEXT])
     expect(w.find('.graph-row.is-picked').attributes('data-sha')).toBe('m3')
   })
 

@@ -50,7 +50,7 @@ describe('Git station and origin', () => {
     apiFake.on('GET /api/v1/projects/:id/git/history', movedOn())
     await press(w, '[data-test=station-fetch]')
     await settle(3)
-    expect(toast()).toBe('커밋 1개 받아옴')
+    expect(toast()).toBe('main 커밋 1개 받아옴')
     expect(popup(w).exists()).toBe(false)
   })
 
