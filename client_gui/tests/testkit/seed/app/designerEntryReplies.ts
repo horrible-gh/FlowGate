@@ -115,6 +115,7 @@ export function serveDesignerProjectEntry(role: EntryRole): void {
     status: { enabled: true, base_branch: 'v0.2', base_branch_configured: true, slots: [] },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', apiFake.ok({ ok: true, active: false }))
+  apiFake.on('GET /api/v1/ai-invoke/project-activity', apiFake.ok({ ok: true, flows: [] }))
 }
 
 /** Run src/app/main.ts for `/app<url>` with an empty `#app` host, as the browser loads the page. The app is taken down after the test. */
@@ -134,9 +135,10 @@ export function readsOf(path: string, since = 0): number {
   return apiFake.requests.slice(since).filter((request) => request.method === 'GET' && request.path === path).length
 }
 
-/** The three permission-related reads the entry specs count. */
-export function permissionReads(since = 0): { me: number; uiSettings: number; workspaces: number } {
+/** The permission-related reads the entry specs count; `rounds` is the combined read of a permission round. */
+export function permissionReads(since = 0): { rounds: number; me: number; uiSettings: number; workspaces: number } {
   return {
+    rounds: readsOf('/api/v1/me/capabilities', since),
     me: readsOf('/auth/me', since),
     uiSettings: readsOf('/api/v1/me/ui-settings', since),
     workspaces: readsOf('/api/v1/workspaces', since),

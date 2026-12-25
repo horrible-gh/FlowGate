@@ -72,6 +72,7 @@ from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.delivery.gate.merge import review as git
 from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.infra import log_counts
 from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.delivery.gate.merge.branches import catalog as branches
@@ -536,6 +537,11 @@ def cleanup_ended(attempt_id):
     return False
 
 
+def _log_preserved(why, count):
+    log.warning("Graph attempt workspaces preserved by the clean-up of ended attempts: %d reason=%s detail=%s", count,
+                *why)
+
+
 def cleanup_finished():
     """server start, outside every guard: each attempt tree whose owner marker names an attempt that is
     invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
@@ -544,16 +550,17 @@ def cleanup_finished():
     base = git.get_storage_root() / "graph_attempts"
     if not base.is_dir():
         return
-    for directory in sorted(d for project in base.iterdir() if project.is_dir()
-                            for d in project.iterdir() if d.is_dir()):
-        try:
-            marker = merge_target.read_owner_marker(directory)
-            if not marker or marker.get("owner") != "graph_node_attempt" or not marker.get("attempt_id"):
-                continue
-            row = attempt(marker["attempt_id"])
-            if row and row["status"] == "invalidated":
-                cleanup(row["attempt_id"])
-            elif _finished(row):
-                cleanup_ended(row["attempt_id"])
-        except Exception:  # noqa: BLE001 — the next start tries again
-            log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)
+    with log_counts.counting(PRESERVED, _log_preserved):
+        for directory in sorted(d for project in base.iterdir() if project.is_dir()
+                                for d in project.iterdir() if d.is_dir()):
+            try:
+                marker = merge_target.read_owner_marker(directory)
+                if not marker or marker.get("owner") != "graph_node_attempt" or not marker.get("attempt_id"):
+                    continue
+                row = attempt(marker["attempt_id"])
+                if row and row["status"] == "invalidated":
+                    cleanup(row["attempt_id"])
+                elif _finished(row):
+                    cleanup_ended(row["attempt_id"])
+            except Exception:  # noqa: BLE001 — the next start tries again
+                log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)

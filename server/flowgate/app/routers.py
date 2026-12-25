@@ -36,6 +36,7 @@ from flowgate.workspace.project.modules.routes import router as _module_router
 from flowgate.app.http.legacy_misc_routes import router as _legacy_misc_router
 from flowgate.workspace.project.tree.routes import router as _tree_router
 from flowgate.app.http.client_report_routes import router as _client_report_router
+from flowgate.app.http.capability_routes import router as _capability_router
 from flowgate.workspace.project.tree.file_transfer_routes import router as _file_transfer_router
 from flowgate.workspace.project.projects.slug_routes import router as _slug_router
 from flowgate.workspace.project.dashboard.routes import router as _dashboard_router
@@ -139,6 +140,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_legacy_misc_router, prefix=f"{CONTEXT}", tags=["LegacyMisc"])
     app.include_router(_tree_router, prefix=f"{CONTEXT}", tags=["Tree"])
     app.include_router(_client_report_router, prefix=f"{CONTEXT}", tags=["Tree"])
+    app.include_router(_capability_router, prefix=f"{CONTEXT}", tags=["Capabilities"])
     app.include_router(_file_transfer_router, prefix=f"{CONTEXT}", tags=["FileTransfer"])
     app.include_router(_slug_router, prefix=f"{CONTEXT}", tags=["Slug"])
     app.include_router(_dashboard_router, prefix=f"{CONTEXT}", tags=["Dashboard"])

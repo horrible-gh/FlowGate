@@ -115,6 +115,7 @@ export function serveShell(): ShellServer {
     },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => apiFake.ok({ ok: true, active: false, group_id: request.query.group_id }))
+  apiFake.on('GET /api/v1/ai-invoke/project-activity', apiFake.ok({ ok: true, flows: [] }))
   apiFake.on('GET /api/v1/flows/:flow/canvas', (request) => apiFake.ok(server.canvas(decodeURIComponent(request.path.split('/')[4] ?? ''))))
   apiFake.on('GET /api/v1/flows/:flow/archive', apiFake.ok({ ok: true, archived: false, eligible: false, reason: 'run_not_completed' }))
   apiFake.on('PUT /api/v1/flows/:flow/canvas/layout', apiFake.ok({ ok: true, saved_positions: 1, viewport_saved: false, ignored: [] }))
