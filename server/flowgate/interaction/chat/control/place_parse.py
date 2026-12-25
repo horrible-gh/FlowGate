@@ -199,7 +199,8 @@ def parse_layout(body: Any) -> dict:
     Flow's own (``card_layout.resolve``).
 
     ``tidy`` (false: untidy cards are not tidied), ``wrap`` (z / rieul: the line wraps at the viewed
-    Canvas width in that shape) and ``undo_id`` (alone, with no card: puts back the positions a tidy moved)."""
+    Canvas width in that shape) and ``undo_id`` (alone, with no card: puts back the positions a tidy moved; ``last``:
+    the latest one)."""
     raw = body.get("layout") if isinstance(body, dict) else None
     if raw is None:
         return {}

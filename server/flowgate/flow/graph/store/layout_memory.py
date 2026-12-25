@@ -21,6 +21,7 @@ from flowgate.infra.db.connection import get_store
 
 _log = logging.getLogger(__name__)
 UNDO_PREFIX = "lu_"
+LAST_UNDO = "last"      # asked instead of an undo id: the Flow's latest tidy
 
 
 # ── undo ────────────────────────────────────────────────────────────────────
@@ -49,6 +50,13 @@ def undo_row(flow_id: str, undo_id: str) -> Optional[dict]:
     except ValueError:
         raw = {}
     return {"positions": {k: (float(v[0]), float(v[1])) for k, v in raw.items()}, "used": bool(row.get("used_at"))}
+
+
+def last_undo_id(flow_id: str) -> Optional[str]:
+    """The undo id of this Flow's latest tidy, used or not; None: no tidy yet."""
+    row = get_store()._fetch_one(
+        "SELECT undo_id FROM graph_layout_undo WHERE group_id = ? ORDER BY created_at DESC LIMIT 1", [flow_id])
+    return row["undo_id"] if row else None
 
 
 def mark_undo_used(undo_id: str) -> None:

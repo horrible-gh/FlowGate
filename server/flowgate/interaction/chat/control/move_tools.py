@@ -25,7 +25,7 @@ DESCRIPTION = (
     "puts main canvas cards inside; null takes cards of one subflow out to the main canvas. Only waiting cards move. "
     "The cards before and after a moved card are joined by the server. Untidy cards on the main canvas and inside the "
     "subflow are tidied: `layout.tidied` lists them and `layout.undo_id` puts them back (place_flow_cards with cards [] "
-    "and layout {undo_id}). Numbers, documents and settings go with the card. The answer lists `positions`, "
+    "and layout {undo_id}; undo_id \"last\" when you no longer have the id). Numbers, documents and settings go with the card. The answer lists `positions`, "
     "`added_edges`, `removed_edge_ids` and new join cards (`joins`). Refused, nothing changed: 422 subflow_nested (a subflow into a subflow), 422 "
     "subflow_card_fixed (a requirement, bug, start or end card), 404 subflow_not_found, 409 subflow_card_started "
     "(`reason`), 409 graph_run_locked (the Flow runs, is paused or is stopping)."
@@ -56,7 +56,7 @@ def _tidy_both(flow_id: str, user_id: str, record: dict, drawn: dict, answer: di
     for canvas, points in drawn.items():
         was = _arrows(record, subflow.canvas_keys(record["nodes"], canvas))
         judged = card_tidy.judge(was, points)
-        plan = service.layout_plan(user_id, was, points, {}, judged.direction or card_layout.HORIZONTAL)
+        plan = service.layout_plan(user_id, was, points, {}, judged.direction or card_layout.HORIZONTAL, canvas)
         on_canvas = subflow.canvas_keys(after["nodes"], canvas)
         keys = [n["node_key"] for n in after["nodes"] if n["node_key"] in on_canvas and n["node_key"] in saved]
         moved |= tidying.settle(keys, _arrows(after, on_canvas), {k: saved[k] for k in keys}, plan,

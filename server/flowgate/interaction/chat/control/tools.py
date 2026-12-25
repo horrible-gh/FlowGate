@@ -108,7 +108,8 @@ LAYOUT_GUIDE = (
     "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
     "answer's layout.tidied lists the moved cards and layout.undo_id puts them back -- send {\"cards\": [], "
-    "\"layout\": {\"undo_id\": \"<id>\"}} when the user wants the old places. layout.tidy false places without tidying. "
+    "\"layout\": {\"undo_id\": \"<id>\"}} when the user wants the old places; undo_id \"last\" is the Flow's latest tidy, "
+    "for when you no longer have the id. layout.tidy false places without tidying. "
     "Auto preference: a branching Flow grows as a tree, a chain wraps at the Canvas width the user last viewed (6 "
     "cards without one) in the ㄹ shape (layout.wrap rieul, default) or Z (layout.wrap z); a Flow that already wraps "
     "keeps its shape. Cards the user moves within an hour of your placement teach the auto mode their direction and "
@@ -235,7 +236,8 @@ PLACE_SCHEMA = {
                                 "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
                                                "or z."},
                        "undo_id": {"type": "string", "minLength": 1,
-                                   "description": "Alone with cards []: puts back the cards a tidy moved."}}},
+                                   "description": "Alone with cards []: puts back the cards a tidy moved. \"last\": "
+                                                  "the Flow's latest tidy, when you do not have its id."}}},
         "subflow": {"type": "string", "minLength": 1,
                     "description": "node_key of a subflow card: the cards go inside it (omitted: the main canvas)."},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},

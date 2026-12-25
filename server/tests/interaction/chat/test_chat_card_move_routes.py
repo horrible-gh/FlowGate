@@ -2,7 +2,8 @@
 takes them out. How the arrows are led is tested with the Canvas's own move (``test_subflow_move_routes``)."""
 import pytest
 
-from flowgate.flow.graph.store import definition_store, layout_store
+from flowgate.account.settings.repository import user_card_layout
+from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from flowgate.interaction.chat.control import move_tools
 from testkit.seed import flow_graph
 from testkit.seed import flow_graph_release as states
@@ -72,18 +73,52 @@ def test_both_canvases_are_tidied_after_a_move(move, three_lines, flow_id):
     assert {p["node_key"]: (p["x"], p["y"]) for p in answer["positions"]} == {keys[k]: at[keys[k]] for k in "abcde"}
 
 
-def test_the_tidy_of_a_move_is_put_back_on_both_canvases(move, worker_client, three_lines, flow_id):
+def test_a_line_moved_inside_does_not_wrap_on_a_narrow_canvas(move, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s", "r x y"])
+    user_card_layout.upsert(admin_user["user_id"], "auto")
+    layout_memory.save_width(admin_user["user_id"], 500)
+
+    move(200, [keys["x"], keys["y"]], keys["s"])
+
+    assert grid(flow_id, keys, "start", "x", "y", "end") == {
+        "start": (0, 0), "x": (1, 0), "y": (2, 0), "end": (3, 0)}
+
+
+@pytest.fixture
+def put_back(worker_client, flow_id):
+    def go(undo_id):
+        return worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
+            "cards": [], "layout": {"undo_id": undo_id}})
+
+    return go
+
+
+@pytest.mark.parametrize("named", ["by its id", "last"])
+def test_the_tidy_of_a_move_is_put_back_on_both_canvases(move, put_back, three_lines, flow_id, named):
     keys = three_lines
     before = layout_store.positions(flow_id)
     answer = move(200, [keys[k] for k in "abcde"], keys["s"])
+    undo_id = answer["layout"]["undo_id"]
 
-    response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
-        "cards": [], "layout": {"undo_id": answer["layout"]["undo_id"]}})
+    response = put_back("last" if named == "last" else undo_id)
 
     assert response.status_code == 201, response.text
+    assert response.json()["layout"]["undo_id"] == undo_id
     after = layout_store.positions(flow_id)
     assert {k: after[keys[k]] for k in ("r", "n", "s", "start", "end")} == {
         k: before[keys[k]] for k in ("r", "n", "s", "start", "end")}
+
+
+def test_the_last_tidy_is_put_back_once(move, put_back, three_lines):
+    keys = three_lines
+    none_yet = put_back("last")
+    move(200, [keys[k] for k in "abcde"], keys["s"])
+
+    assert put_back("last").status_code == 201
+    again = put_back("last")
+
+    assert (none_yet.status_code, none_yet.json()["error"]["code"]) == (404, "layout_undo_unknown")
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "layout_undo_used")
 
 
 def test_the_place_a_card_left_is_closed_in_the_direction_of_the_flow(move, flow, flow_id, admin_user):

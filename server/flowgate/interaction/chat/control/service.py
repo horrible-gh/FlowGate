@@ -192,15 +192,16 @@ def _memory(name: str, *args, default=None):
 
 
 def layout_plan(user_id: Optional[str], edges: list, drawn: dict, wanted: dict,
-                fallback: Optional[str] = None) -> Optional[dict]:
+                fallback: Optional[str] = None, target: Optional[str] = None) -> Optional[dict]:
     """``card_tidy.plan`` for the cards of one canvas (``edges``, ``drawn``) with this account's preference, learned
-    moves and viewed width. None: nothing decides the direction."""
+    moves and viewed width. ``target``: the subflow card they are inside, where no line wraps. None: nothing decides the
+    direction."""
     return card_tidy.plan(
         card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
         requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", True),
         linked=card_tidy.linked(edges, drawn),
         samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
-        fallback=fallback)
+        fallback=fallback, wraps=target is None)
 
 
 def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[str] = None) -> dict:
@@ -220,7 +221,7 @@ def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[s
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])]
     drawn = _drawn(flow_id, record, target)
     # no account to ask for (nor to save the answer in): horizontal
-    planned = layout_plan(user_id, edges, drawn, wanted, None if user_id else card_layout.HORIZONTAL)
+    planned = layout_plan(user_id, edges, drawn, wanted, None if user_id else card_layout.HORIZONTAL, target)
     if planned is None:
         raise GraphApiError(409, "layout_preference_required", {
             "flow_id": flow_id, "choices": list(card_layout.PREFERENCES), "next": LAYOUT_QUESTION})
@@ -233,17 +234,18 @@ def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
 
 def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -> dict:
     """``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
-    once, in the Flow guard. Cards placed with that tidy stay. 404 ``layout_undo_unknown`` (not this Flow's), 409
-    ``layout_undo_used``."""
+    once, in the Flow guard. Cards placed with that tidy stay. ``last``: the Flow's latest tidy, for a chat whose earlier
+    turn got the id. 404 ``layout_undo_unknown`` (not this Flow's, or no tidy yet), 409 ``layout_undo_used``."""
     from flowgate.flow.graph.canvas.canvas import current_node_keys
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     flow_id = group["group_id"]
     if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) != {"undo_id"}:
         raise _invalid("layout.undo_id", "undo_alone")
-    undo_id = wanted["undo_id"].strip()
+    asked = wanted["undo_id"].strip()
 
-    def restore() -> dict:
+    def restore() -> tuple[str, dict]:
         graph_service.require_writable(flow_id)
+        undo_id = (layout_memory.last_undo_id(flow_id) or asked) if asked == layout_memory.LAST_UNDO else asked
         row = layout_memory.undo_row(flow_id, undo_id)
         if row is None:
             raise GraphApiError(404, "layout_undo_unknown", {"flow_id": flow_id, "undo_id": undo_id})
@@ -259,9 +261,9 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         if restored:
             publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
                                    actor_user_id=user_id, origin_client_id=None, node_keys=sorted(restored))
-        return restored
+        return undo_id, restored
 
-    restored = with_flow_guard(flow_id, restore)
+    undo_id, restored = with_flow_guard(flow_id, restore)
     return {"flow_id": flow_id, "cards": [],
             "layout": {"undo_id": undo_id, "restored": {k: {"x": x, "y": y} for k, (x, y) in restored.items()}}}
 

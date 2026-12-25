@@ -1,7 +1,7 @@
 """POST /api/v2/chat/flows/{flow_id}/cards with a subflow: a subflow card on the main canvas, and cards inside one."""
 import pytest
 
-from flowgate.flow.graph.store import definition_store, layout_store
+from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from testkit.seed import flow_graph
 from testkit.seed import flow_graph_release as states
 
@@ -118,6 +118,23 @@ def test_the_end_card_stays_behind_the_cards_placed_inside(client, place, flow, 
     after = places(client, flow_id, keys["s"])
     assert in_a_row(after, *(keys[k] for k in ("start", "one", "two", "three", "end")))
     assert {key: after[keys[key]] for key in main} == main
+
+
+def test_a_line_inside_does_not_wrap_on_a_narrow_canvas(client, worker_client, place, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start a c end"])
+    layout_memory.save_width(admin_user["user_id"], 700)
+
+    answer = place(subflow=keys["s"], cards=[{"label": "New"}], layout={"preference": "auto"})
+
+    keys = named(keys, answer, "n")
+    assert in_a_row(places(client, flow_id, keys["s"]), *(keys[k] for k in ("start", "a", "c", "n", "end")))
+    assert answer["layout"]["wrap"] is None
+
+    def upcoming(**params):
+        return worker_client.get(f"/api/v2/ai/flows/{flow_id}/context", params=params).json()["flow"]["layout"]["next"]
+
+    assert upcoming(subflow=keys["s"])["wrap"] is None
+    assert upcoming()["wrap"] == "rieul"
 
 
 def test_untidy_cards_inside_are_tidied_and_put_back(client, place, flow, flow_id, admin_user):

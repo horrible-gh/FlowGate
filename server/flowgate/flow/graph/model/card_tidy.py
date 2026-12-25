@@ -445,7 +445,8 @@ def learned(samples: Sequence[tuple[str, float]]) -> Optional[tuple[str, float]]
 
 def plan(judged: Judgement, preference: Optional[str], *, requested: Optional[str] = None, wrap: Optional[str] = None,
          tidy: object = True, linked: bool = False, samples: Callable[[], Sequence] = lambda: (),
-         width: Callable[[], Optional[float]] = lambda: None, fallback: Optional[str] = None) -> Optional[dict]:
+         width: Callable[[], Optional[float]] = lambda: None, fallback: Optional[str] = None,
+         wraps: bool = True) -> Optional[dict]:
     """A placement's layout from the judgement of the cards drawn now (the chat placement and the context read both
     ask this). None: nothing decides the direction (the caller asks: 409
     ``layout_preference_required``).
@@ -457,7 +458,8 @@ def plan(judged: Judgement, preference: Optional[str], *, requested: Optional[st
     - ``step``: a tidy Flow laid out its own way keeps its gap, else the learned one.
     - ``wrap`` / ``lane``: a tidy Flow that already wraps keeps its shape and longest line; the auto mode (or a
       ``wrap`` asked) wraps in that shape (default ``DEFAULT_WRAP``) at ``width()``, the Canvas width the user last
-      looked at (``lane_of``)."""
+      looked at (``lane_of``). None with ``wraps`` False: the inside of a subflow, whose line runs from its start card
+      to its end card."""
     flow = judged.direction if judged.tidy else None
     auto = preference == AUTO and requested is None
     # the learned direction only where the preference decides (no tidy Flow direction); the wrap in any auto placement
@@ -472,9 +474,9 @@ def plan(judged: Judgement, preference: Optional[str], *, requested: Optional[st
     elif taught and taught[0] == direction:
         step = taught[1]
     shape, lane = None, 0
-    if own and judged.wrap:
+    if wraps and own and judged.wrap:
         shape, lane = judged.wrap, judged.lane
-    elif wrap or auto:
+    elif wraps and (wrap or auto):
         shape = wrap or DEFAULT_WRAP
         lane = lane_of(direction, width(), step)
     return {"direction": direction, "judged": judged, "tidy": not judged.tidy and linked and tidy is not False,
