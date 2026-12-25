@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-evaluation-panel">
+  <div class="ai-evaluation-panel" :class="{ 'is-compact': compact }">
     <div class="detail-head">
       <div>
         <div class="page-title">
@@ -132,7 +132,7 @@
                   <Badge v-if="item.lifecycle !== 'completed'" :tone="lifecycleTone(item.lifecycle)" size="sm">
                     {{ t(`gui.ai.evaluation.lifecycle_${item.lifecycle}`) }}
                   </Badge>
-                  <button v-if="(canManageSystem || item.can_cancel) && isActive(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
+                  <button v-if="!compact && canCancel(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
                     {{ t('gui.ai.evaluation.cancel') }}
                   </button>
                 </span>
@@ -196,6 +196,8 @@
       :open="!!detailId"
       :evaluation-id="detailId"
       :can-review="canManageSystem"
+      :cancellable="compact && !!detailItem && canCancel(detailItem)"
+      @cancel="cancelFromDetail"
       @close="detailId = null"
       @changed="onDetailChanged"
     />
@@ -232,6 +234,8 @@ import AiEvaluationStartModal from './AiEvaluationStartModal.vue'
 const props = defineProps<{
   providers: ProviderItem[]
   ownProviders?: ProviderItem[]
+  /** The phone: a row shows the AI, its score and its state; the other values and the cancel button are in the detail. */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ changed: [] }>()
@@ -312,6 +316,10 @@ function criterionScore(item: AiEvaluation, key: string): number | null {
 
 function isActive(item: AiEvaluation): boolean {
   return ACTIVE_EVALUATION_LIFECYCLES.includes(item.lifecycle)
+}
+
+function canCancel(item: AiEvaluation): boolean {
+  return (canManageSystem.value || !!item.can_cancel) && isActive(item)
 }
 
 function partyName(party: AiEvaluationParty): string {
@@ -521,6 +529,17 @@ async function cancel(item: AiEvaluation): Promise<void> {
 
 function openDetail(item: AiEvaluation): void {
   detailId.value = item.evaluation_id
+}
+
+const detailItem = computed(() =>
+  groups.value.flatMap((group) => group.evaluations).find((item) => item.evaluation_id === detailId.value) ?? null
+)
+
+// Back to the list, where the row's new state or the refusal shows.
+function cancelFromDetail(): void {
+  const item = detailItem.value
+  detailId.value = null
+  if (item) void cancel(item)
 }
 
 watch(filterTargetId, () => void reload(), { immediate: true })
