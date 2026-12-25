@@ -186,8 +186,10 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
 
   it('shows the base on the graph bar without its folder rather than a part of each, and a row of the graph in one colour', () => {
     expect(ruleViolations('GitStationWindow.vue', git('GitStationWindow.vue'), ruleFromSelector, [
-      { selector: '.station-base-text', has: ['flex-wrap:wrap-reverse', 'align-content:flex-end', 'height:16px', 'overflow:hidden'] },
-      { selector: '.station-base-text > span', has: ['max-width:100%', 'text-overflow:ellipsis'] },
+      { selector: '.station-base', has: ['flex:1 0 76px', 'min-width:76px', 'max-width:max-content', 'justify-items:end', 'overflow:hidden'] },
+      { selector: '.station-base-box', has: ['min-width:76px', 'max-width:100%'] },
+      { selector: '.station-base-box.is-whole', has: ['width:max-content', 'max-width:none', 'visibility:hidden'] },
+      { selector: '.station-base-text', has: ['min-width:0', 'text-overflow:ellipsis'] },
       { selector: '.station-band > span', has: ['monospace'] },
     ])).toEqual([])
     expect(ruleViolations('GitStationGraph.vue', git('GitStationGraph.vue'), ruleFromSelector, [
@@ -197,8 +199,15 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
       { selector: '.is-tight :is(.graph-lines, .graph-open)', has: ['margin-right: 3px'] },
       { selector: '.graph-end', has: ['box-sizing: border-box', 'overflow: hidden', 'text-overflow: ellipsis'] },
       { selector: '.graph-more-text', has: ['min-width: 0', 'text-overflow: ellipsis'] },
-      { selector: '.is-short .graph-side', has: ['position: absolute'], lacks: ['background'] },
-      { selector: '.is-short .graph-acts', has: ['linear-gradient(var(--row), var(--row)), var(--fg2-panel)'] },
+      { selector: '.is-over .graph-side', has: ['position: absolute'], lacks: ['background'] },
+      { selector: '.is-over .graph-acts', has: ['padding: 0 4px 0 5px', 'linear-gradient(var(--row), var(--row)), var(--fg2-panel)'], lacks: ['box-sizing'] },
+      { selector: '\n.graph-acts', has: ['gap: 3px'] },
+      { selector: '.graph .graph-act', has: ['width: 28px'] },
+      { selector: '.graph .is-over .graph-act', has: ['min-width: 0'] },
+    ])).toEqual([])
+    // The graph counts the padding of the icons into their greatest width.
+    expect(ruleViolations('theme.css', readSource(srcRoot, 'app/styles/theme.css'), ruleFromSelector, [
+      { selector: '*::after', has: ['box-sizing: border-box'] },
     ])).toEqual([])
   })
 

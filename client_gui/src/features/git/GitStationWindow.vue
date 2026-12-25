@@ -81,7 +81,10 @@
             <button type="button" class="station-side" :aria-expanded="side === 'left'" :title="word('branches')" :aria-label="word('branches')" data-test="station-left" @click="toggleSide('left')"><GitIcon name="git" /></button>
           </template>
           <template #sync>
-            <span v-if="base && remote !== false" class="station-base" :title="base.name" data-test="station-base"><GitIcon name="star" :size="13" /><span class="station-base-text"><span v-if="base.folder">{{ base.folder }}</span><span>{{ base.last }}</span></span></span>
+            <span v-if="baseName && remote !== false" ref="baseRoom" class="station-base" :title="baseName" data-test="station-base">
+              <span ref="baseWhole" class="station-base-box is-whole" aria-hidden="true"><GitIcon name="star" :size="13" /><span class="station-base-text" :data-text="baseName" /></span>
+              <span class="station-base-box"><GitIcon name="star" :size="13" /><span class="station-base-text">{{ baseCut ? baseName.slice(baseName.lastIndexOf('/') + 1) : baseName }}</span></span>
+            </span>
             <button v-for="{ op, title, count, blocked } in sync" :key="op" type="button" class="station-act" :class="{ 'is-go': count && !blocked }" :disabled="busy || blocked" :title="title" :data-test="`station-${op}`" @click="actOnBase(op, $event.currentTarget as HTMLElement)"><GitIcon :name="OP_ICONS[op]" />{{ word(op) }}<b v-if="count">{{ count }}</b></button>
             <span v-if="remote === false" class="station-none" data-test="station-no-remote"><GitIcon name="cloud" />{{ word('no_remote') }}</span>
           </template>
@@ -137,7 +140,7 @@ import GitStationDetail from './GitStationDetail.vue'
 import GitStationGraph from './GitStationGraph.vue'
 import GitStationPhone from './GitStationPhone.vue'
 import { abortStationMerge, createStationBranch, deleteStationBranch, fetchGitConfig, fetchStationBase, fetchStationBranches, fetchStationHistory, gitErrorOf, importStationBranch, mergeStationBranches, pushBranch } from './api'
-import { baseOf, blockedKey, commitsSince, followPointer, hasRemote, isStopped, OP_ICONS, pickActions, syncActions, zoomOf, type BranchOp, type BranchRow, type MenuPlace, type MergeEnds, type PickAction, type PopupPlace, type RemoteSetting, type StationOp, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
+import { baseOf, blockedText, commitsSince, followPointer, hasRemote, isStopped, OP_ICONS, pickActions, syncActions, zoomOf, type BranchOp, type BranchRow, type MenuPlace, type MergeEnds, type PickAction, type PopupPlace, type RemoteSetting, type StationOp, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
 import { pickedSha, type StationPick } from './stationGraph'
 import { joinHistory, type StationBase, type StationBranch, type StationFlow, type StationHistory, type StationMerge } from './stationWire'
 const props = defineProps<{ open: boolean; projectId: string | null; readOnly: boolean }>()
@@ -339,19 +342,13 @@ const busy = computed(() => !!props.projectId && running.value.has(props.project
 /** The project has an origin; null while that is not known. */
 const remote = computed(() => (hasRemote(configured.value, branches.value, history.value) ? true : configured.value === false ? false : null))
 /** Fetch and push on the bar, each with what is waiting for it. */
-const sync = computed(() => syncActions(history.value?.base ?? null, remote.value === true, rights.value).map(({ op, blocked }) => ({
+const sync = computed(() => syncActions(history.value?.base ?? null, remote.value === true, rights.value).map(({ op, blocked, count }) => ({
   op,
   blocked: blocked !== null,
   // Nothing to push is seen by itself; what keeps a push back is said.
-  title: blocked && blocked !== 'no_commits' ? t(blockedKey(blocked, te)) : word(op),
+  title: blocked && blocked !== 'no_commits' ? blockedText({ blocked, count }, t, te) : word(op),
   count: (op === 'fetch' ? history.value?.base.behind : history.value?.base.ahead) ?? 0,
 })))
-/** The base's name on the bar: the folders before its last part go first. */
-const base = computed(() => {
-  const name = history.value?.base.branch
-  const cut = (name?.lastIndexOf('/') ?? -1) + 1
-  return name ? { name, folder: name.slice(0, cut), last: name.slice(cut) } : null
-})
 const stopped = computed(() => merges.value.filter(isStopped))
 const actionsOf = computed(() => (picked: StationPick): PickAction[] => pickActions(picked, { branches: branches.value, merges: merges.value, history: history.value, remote: remote.value, rights: rights.value }))
 /** Where a new branch of the list starts at first: the base. */
@@ -600,6 +597,23 @@ async function seek(find: () => string | null): Promise<string | null> {
   }
 }
 
+// ── The base's name on the bar ──
+/** The base's name on the bar: without its folders where the whole name has no room. */
+const baseName = computed(() => history.value?.base.branch ?? '')
+/** What the bar leaves for the name, and an unseen box with the whole name: neither changes with what is shown. */
+const baseRoom = ref<HTMLElement | null>(null)
+const baseWhole = ref<HTMLElement | null>(null)
+const baseCut = ref(false)
+function measureBase(): void {
+  if (baseRoom.value && baseWhole.value) baseCut.value = baseWhole.value.getBoundingClientRect().width > baseRoom.value.getBoundingClientRect().width + 0.1
+}
+const baseResized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureBase)
+watch([baseRoom, baseWhole, baseName], () => {
+  baseResized?.disconnect()
+  for (const element of [baseRoom.value, baseWhole.value]) if (element) baseResized?.observe(element)
+  measureBase()
+}, { flush: 'post' })
+
 // ── What is picked ──
 const pick = shallowRef<StationPick | null>(null)
 const graph = ref<InstanceType<typeof GitStationGraph> | null>(null)
@@ -629,7 +643,7 @@ watch(() => [props.open, props.projectId], () => {
   history.value = null; reads.value = ''; historyError.value = ''; reading = null; toasts.value = []; setFresh(null)
   if (props.open) { fitOnOpen(); keepInside(); void load() }
 }, { immediate: true })
-onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListener('resize', keepInside); setFresh(null); stopResize?.(); resized?.disconnect() })
+onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListener('resize', keepInside); setFresh(null); stopResize?.(); resized?.disconnect(); baseResized?.disconnect() })
 </script>
 
 <style scoped>
@@ -651,11 +665,12 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
 .station-act.is-go { border-color:var(--fg2-blue); background:color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color:var(--fg2-text) }
 .station-act:disabled { opacity:var(--fg2-control-disabled-opacity-strong); cursor:default }
 .station-act:focus-visible { outline:2px solid var(--fg2-focus); outline-offset:-1px }
-.station-base { box-sizing:border-box; display:flex; flex:1 0 76px; align-items:center; width:76px; max-width:max-content; height:28px; padding:0 8px; border:1px solid var(--fg2-status-info-border); border-radius:var(--fg2-control-radius-sm); background:var(--fg2-status-info-bg); color:var(--fg2-status-info-fg); font-weight:650; white-space:nowrap }
-.station-base > :first-child { flex:none; margin-right:5px }
-/* One line of two: where the folder and the last part do not fit side by side, the last part alone is on the line that shows. */
-.station-base-text { display:flex; flex-wrap:wrap-reverse; align-content:flex-end; min-width:0; height:16px; line-height:16px; overflow:hidden }
-.station-base-text > span { max-width:100%; overflow:hidden; text-overflow:ellipsis }
+.station-base { display:grid; flex:1 0 76px; grid-template-columns:minmax(0, 1fr); justify-items:end; width:76px; min-width:76px; max-width:max-content; height:28px; overflow:hidden }
+.station-base-box { box-sizing:border-box; display:flex; grid-area:1 / 1; align-items:center; gap:5px; min-width:76px; max-width:100%; height:28px; padding:0 8px; border:1px solid var(--fg2-status-info-border); border-radius:var(--fg2-control-radius-sm); background:var(--fg2-status-info-bg); color:var(--fg2-status-info-fg); font-weight:650; white-space:nowrap }
+.station-base-box > :first-child { flex:none }
+.station-base-box.is-whole { justify-self:start; width:max-content; max-width:none; visibility:hidden }
+.station-base-text { min-width:0; overflow:hidden; text-overflow:ellipsis }
+.is-whole .station-base-text::before { content:attr(data-text) }
 .station-none { display:inline-flex; flex:none; align-items:center; gap:5px; color:var(--fg2-muted); white-space:nowrap }
 .station-band { box-sizing:border-box; display:flex; flex:none; align-items:center; gap:10px; height:44px; padding:0 14px; border-bottom:1px solid var(--fg2-status-danger-border); background:var(--fg2-status-danger-bg); color:var(--fg2-status-danger-fg) }
 .station-band b { flex:none; white-space:nowrap }

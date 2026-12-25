@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { branchActions, branchGroups, commitsBetween, commitsSince, hasRemote, isStopped, nameError, opLabel, pickActions, syncActions, unpushedCommits, type PickScope, type StationRights } from '@/features/git/stationBranches'
+import { blockedText, branchActions, branchGroups, commitsBetween, commitsSince, hasRemote, isStopped, nameError, opLabel, pickActions, syncActions, unpushedCommits, type PickScope, type StationRights } from '@/features/git/stationBranches'
 import type { StationPick } from '@/features/git/stationGraph'
 import { toStationCatalog, toStationHistory, type StationBranch, type StationMerge } from '@/features/git/stationWire'
 
@@ -97,6 +97,17 @@ describe('station branch actions', () => {
     expect(branchActions(named('main'), ALL).at(-1)).toEqual({ op: 'delete', blocked: 'branch_is_base' })
     expect(branchActions(named('beside'), ALL)).toEqual([{ op: 'delete', blocked: 'external_worktree' }])
     expect(branchActions(named('topic'), ALL).at(-1)).toEqual({ op: 'delete', blocked: null })
+  })
+
+  it('says how many commits keep a branch from being deleted, as far as the list knows', () => {
+    const held = (ahead: number | null): StationBranch => ({ ...named('topic'), canDelete: false, deleteBlocked: 'branch_unmerged_commits', ahead })
+    const last = (ahead: number | null) => branchActions(held(ahead), ALL).at(-1)!
+    expect(last(7)).toEqual({ op: 'delete', blocked: 'branch_unmerged_commits', count: 7 })
+    expect([last(null), last(0)]).toEqual(Array(2).fill({ op: 'delete', blocked: 'branch_unmerged_commits' }))
+    const said = (action: Parameters<typeof blockedText>[0]) =>
+      blockedText(action, (key, values) => [key.replace('gui.git.station.', ''), ...Object.values(values)].join(' '), (key) => !key.endsWith('.new'))
+    expect([said(last(7)), said(last(null))]).toEqual(['blocked.branch_unmerged_count 7', 'blocked.branch_unmerged_commits'])
+    expect(['behind', 'new', 'no_remote', 'merge_running', null].map((blocked) => said({ blocked }))).toEqual(['blocked.behind', 'blocked.unknown', 'no_remote', 'merge_running', ''])
   })
 
   it('goes by the settings for an origin, and by its branches only when the settings cannot be read', () => {

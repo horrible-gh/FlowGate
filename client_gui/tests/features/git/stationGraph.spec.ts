@@ -211,7 +211,7 @@ describe('Git station graph room', () => {
 
   it('hides the folders, then labels, then the count, before it squeezes the last label', () => {
     const labels = [{ whole: 120, tail: 70 }, { whole: 110, tail: 60 }]
-    const parts = { closer: 10, title: 150, labels, more: (drawn: number) => (drawn < 2 ? 32 : 0), side: (count: boolean) => (count ? 130 : 90), mark: 0 }
+    const parts = { closer: 10, title: 150, labels, more: (drawn: number) => (drawn < 2 ? 32 : 0), side: (count: boolean) => (count ? 130 : 90), acts: 0, under: 5, mark: 0 }
     const drawnIn = (room: number, more = {}) => Object.values(fitRow({ room, ...parts, ...more })).slice(0, 6)
     // The order of the values: whole, labels, count, squeezed, time, title.
     expect(drawnIn(526)).toEqual([true, 2, true, false, true, 104])
@@ -227,7 +227,7 @@ describe('Git station graph room', () => {
 
   it('closes the gaps, then cuts the mark of a merge, then the count of labels, and keeps the least title', () => {
     const labels = [{ whole: 120, tail: 70 }, { whole: 110, tail: 60 }]
-    const parts = { closer: 10, title: 150, labels, more: (drawn: number) => (drawn < 2 ? 32 : 0), side: () => 90, mark: 80 }
+    const parts = { closer: 10, title: 150, labels, more: (drawn: number) => (drawn < 2 ? 32 : 0), side: () => 90, acts: 0, under: 5, mark: 80 }
     const lastIn = (room: number, more = {}) => {
       const { title, tight, mark, more: count } = fitRow({ room, ...parts, ...more })
       return [title, tight, mark, count]
@@ -241,17 +241,37 @@ describe('Git station graph room', () => {
     expect(lastIn(137, { mark: 0 })).toEqual([60, true, null, 31])
   })
 
+  it('keeps a place for the icons without the time, and lays them over the end only when nothing else can give way', () => {
+    const labels = [{ whole: 120, tail: 70 }, { whole: 110, tail: 60 }]
+    const parts = { closer: 10, title: 150, labels, more: (drawn: number) => (drawn < 2 ? 32 : 0), side: () => 90, acts: 59, under: 22, mark: 80 }
+    const lastIn = (room: number, more = {}) => {
+      const { labels: drawn, tight, mark, more: count, acts } = fitRow({ room, ...parts, ...more })
+      return [drawn, tight, mark, count, acts]
+    }
+    // 60 + 88 + 78 + 68 for the title, the mark and the two labels, and 67 for the icons.
+    expect(lastIn(361)).toEqual([2, false, null, null, null])
+    expect(lastIn(360)).toEqual([1, false, null, null, null])
+    expect(lastIn(225)).toEqual([1, true, 26, 24, null])
+    // From here on the two texts get back what was kept for the icons.
+    expect(lastIn(224)).toEqual([1, true, 76, null, 59])
+    expect(lastIn(161)).toEqual([1, true, 26, 24, 46])
+    expect(lastIn(161, { acts: 0 })).toEqual([1, true, 26, 24, null])
+  })
+
   it('never makes a row wider than its room, down to the least that its parts keep', () => {
     const labels = [{ whole: 150, tail: 90 }, { whole: 156, tail: 156 }, { whole: 60, tail: 60 }]
     const more = (drawn: number) => (drawn < 3 ? 52 : 0)
     const closer = 10
-    for (const mark of [0, 104]) {
+    for (const [mark, acts, under] of [[0, 0, 5], [104, 0, 22], [0, 59, 5], [104, 59, 5], [104, 59, 22]]) {
       for (let room = leastRow(labels.length, mark > 0) - closer; room < 700; room += 1) {
-        const fit = fitRow({ room, closer, title: 300, labels, more, side: (count) => (count ? 140 : 95), mark })
+        const fit = fitRow({ room, closer, title: 300, labels, more, side: (count) => (count ? 140 : 95), acts, under, mark })
+        const wide = (parts: number[]) => parts.filter((part) => part > 0).reduce((sum, part) => sum + (fit.tight ? 5 : 8) + part, 0)
         const names = labels.slice(0, fit.labels).map((label) => (fit.squeezed ? 46 : fit.whole ? label.whole : label.tail))
-        const parts = [...names, fit.more ?? more(fit.labels), fit.mark ?? mark].filter((part) => part > 0)
-        const taken = parts.reduce((sum, part) => sum + (fit.tight ? 5 : 8) + part, fit.title) + (fit.time ? (fit.count ? 140 : 95) : 0)
-        expect(taken).toBeLessThanOrEqual(room + (fit.tight ? closer : 0))
+        const before = fit.title + wide([...names, fit.mark ?? mark])
+        const own = fit.time ? (fit.count ? 140 : 95) : fit.acts === null ? wide([acts]) : 0
+        const given = room + (fit.tight ? closer : 0)
+        expect(before + wide([fit.more ?? more(fit.labels)]) + own).toBeLessThanOrEqual(given)
+        expect(before + wide([fit.acts ?? 0]) - under).toBeLessThanOrEqual(given)
         expect(fit.title).toBeGreaterThanOrEqual(60)
         expect(fit.labels).toBeGreaterThan(0)
       }

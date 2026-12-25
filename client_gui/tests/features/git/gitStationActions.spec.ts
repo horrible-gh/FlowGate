@@ -169,13 +169,15 @@ describe('Git station actions', () => {
   })
 
   it('turns delete off in the menu with the reason of the server, also one it does not know', async () => {
-    const w = await openStation()
+    const ahead = branch('ahead', 'local', { can_delete: false, delete_blocked_reason: 'branch_unmerged_commits', ahead_of_base: 7 })
+    const w = await openStation({ branches: [...BRANCHES, ahead] })
     const reason = async (name: string) => {
       await menu(w, name)
       expect(w.find<HTMLButtonElement>('[data-popup=menu] [data-op=delete]').element.disabled).toBe(true)
       return w.find('[data-popup=menu] [data-op=delete] small').text()
     }
-    expect(await reason('held')).toBe('합치지 않은 커밋 있음')
+    expect(await reason('ahead')).toBe('병합 안 된 커밋 7개')
+    expect(await reason('held')).toBe('병합 안 된 커밋 있음')
     expect(await reason('odd')).toBe('지울 수 없음')
   })
 

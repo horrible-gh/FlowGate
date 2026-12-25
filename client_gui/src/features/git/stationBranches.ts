@@ -29,26 +29,34 @@ export type BranchOp = 'merge' | 'create' | 'import' | 'delete' | 'fetch' | 'pus
 
 export const OP_ICONS: Record<StationOp | 'abort', GitIconName> = { merge: 'merging', create: 'add', import: 'fetch', delete: 'trash', fetch: 'fetch', push: 'push', abort: 'x', open_flow: 'designer', copy: 'copy' }
 
-/** The text key of a reason; the plain one for a reason this screen does not know. */
-export function blockedKey(code: string, known: (key: string) => boolean): string {
-  // These two stand beside the `blocked` texts; the bar says the first one too.
-  if (code === 'no_remote' || code === 'merge_running') return `gui.git.station.${code}`
-  return known(`gui.git.station.blocked.${code}`) ? `gui.git.station.blocked.${code}` : 'gui.git.station.blocked.unknown'
+/** Why an action is off, or null for one that can run. */
+export interface Blocked {
+  /** A key of the `blocked` texts. */
+  blocked: string | null
+  /** How many commits it is about; left out while that is not known. */
+  count?: number
 }
 
-export interface BranchAction {
+const UNMERGED = 'branch_unmerged_commits'
+
+/** The reason as every place says it; the plain one for a reason this screen does not know. */
+export function blockedText({ blocked, count }: Blocked, say: (key: string, values: Record<string, unknown>) => string, known: (key: string) => boolean): string {
+  if (!blocked) return ''
+  // These two stand beside the `blocked` texts; the bar says the first one too.
+  if (blocked === 'no_remote' || blocked === 'merge_running') return say(`gui.git.station.${blocked}`, {})
+  if (blocked === UNMERGED && count) return say('gui.git.station.blocked.branch_unmerged_count', { n: count })
+  return say(known(`gui.git.station.blocked.${blocked}`) ? `gui.git.station.blocked.${blocked}` : 'gui.git.station.blocked.unknown', {})
+}
+
+export interface BranchAction extends Blocked {
   op: BranchOp
-  /** Why it is off (a key of the `blocked` texts), or null. */
-  blocked: string | null
 }
 
 /** What the graph, the lists and the small window offer for a pick. */
 export type StationOp = BranchOp | 'open_flow' | 'copy'
 
-export interface PickAction {
+export interface PickAction extends Blocked {
   op: StationOp
-  /** Why it is off (a key of the `blocked` texts), or null. */
-  blocked: string | null
 }
 
 /** Where a menu opens: the pressed element, or the pointer in viewport px. */
@@ -161,10 +169,11 @@ export function branchActions(branch: StationBranch, rights: StationRights): Bra
   const group = groupOf(branch)
   if (group === 'managed') return []
   if (group === 'remote') return rights.edit ? [{ op: 'import', blocked: null }] : []
+  const kept = branch.canDelete ? null : branch.deleteBlocked ?? 'unknown'
   return [
     ...(rights.merge && canMerge(branch) ? [{ op: 'merge' as const, blocked: null }] : []),
     ...(rights.edit && branch.canBeSource ? [{ op: 'create' as const, blocked: null }] : []),
-    ...(rights.edit ? [{ op: 'delete' as const, blocked: branch.canDelete ? null : branch.deleteBlocked ?? 'unknown' }] : []),
+    ...(rights.edit ? [{ op: 'delete' as const, blocked: kept, ...(kept === UNMERGED && branch.ahead ? { count: branch.ahead } : {}) }] : []),
   ]
 }
 
@@ -272,8 +281,8 @@ export function pickActions(pick: StationPick, { branches, merges, history, remo
   if (!branch) return []
   const held = isMerging(merges, branch.name)
   // The server's word for a branch in an open merge is `branch_in_use`; any other reason of it stays.
-  const own = branchActions(branch, rights).map(({ op, blocked }) => (
-    { op, blocked: held && (op === 'merge' || op === 'delete') && (!blocked || blocked === 'branch_in_use') ? 'merge_running' : blocked }))
+  const own = branchActions(branch, rights).map((action) => (
+    held && (action.op === 'merge' || action.op === 'delete') && (!action.blocked || action.blocked === 'branch_in_use') ? { op: action.op, blocked: 'merge_running' } : action))
   if (branch.kind !== 'base') return own
   const sync = syncActions(history?.base ?? null, remote !== null, rights).map(({ op, blocked }) => ({ op, blocked: remote ? blocked : 'no_remote' }))
   // The base is never deleted from here.
