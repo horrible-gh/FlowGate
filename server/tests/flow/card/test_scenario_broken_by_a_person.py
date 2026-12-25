@@ -41,7 +41,7 @@ def _current(client, scenario):
 def _passed(client, scenario, case_id):
     """The server's passing run of the code case on the current source, passed in a review; its run id."""
     source = service._measure_case(documents.get_by_id(scenario["anchor_doc_id"]), service.case_or_404(case_id),
-                                   {"actor_kind": "human"})
+                                   {"actor_kind": "human", "scenario_id": scenario["scenario_id"]})
     run, _ = scenario_store.insert_run(case_id, definition_version=1, actor_kind="server", state="done",
                                        outcome="pass", exit_code=0, finished_at=now_iso(), **source)
     reviewed = client.post(f"/api/v1/test-scenarios/{scenario['scenario_id']}/reviews", json={"results": [
