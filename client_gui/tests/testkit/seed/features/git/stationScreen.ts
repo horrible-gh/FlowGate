@@ -31,7 +31,7 @@ export function historyOf({ base = {}, ...more }: { base?: Raw } & Raw = {}): Ra
     default_base: main.branch,
     base_choices: [main.branch],
     refs: [
-      { name: 'main', kind: 'base', tip: 'm2', compared_to: 'main', ahead: 13, behind: 0, old: false },
+      { name: 'main', kind: 'base', tip: 'm2', compared_to: 'origin/main', ahead: main.ahead, behind: main.behind, old: false },
       { name: 'feat/topic', kind: 'local', tip: 't2', compared_to: 'main', ahead: 2, behind: 1, old: false },
     ],
     flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'working', archived: false, work_base: 'main', merged: false, old: false }],

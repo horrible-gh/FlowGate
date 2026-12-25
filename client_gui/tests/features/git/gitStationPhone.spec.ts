@@ -24,7 +24,7 @@ const COMMITS = [
   commit('x1', ['m1'], { landed_by: 'm2' }),
   commit('m1', []),
 ]
-const REFS = [{ name: 'main', kind: 'base', tip: 'm3' }, { name: 'feat/topic', kind: 'local', tip: 't2' }, { name: 'old', kind: 'remote', tip: 'm1' }]
+const REFS = [{ name: 'main', kind: 'base', tip: 'm3', compared_to: 'origin/main', ahead: 13, behind: 0 }, { name: 'feat/topic', kind: 'local', tip: 't2', compared_to: 'main', ahead: 2, behind: 2 }, { name: 'old', kind: 'remote', tip: 'm1' }]
 const page = (more: Raw = {}): Reply => apiFake.ok({
   ok: true, base: { branch: 'main', tip: 'm3', remote_tip: 'm1', ahead: 13, behind: 0 }, refs: REFS,
   flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'merged', archived: false, work_base: 'main' }],
@@ -82,10 +82,11 @@ describe('Git station on a phone', () => {
     const w = await open()
     expect(hasGraph(w)).toBe(false)
     expect(onList(w)).toBe(true)
-    expect(w.findAll('.phone-bar button').map((button) => button.text() || button.attributes('aria-label'))).toEqual(['받아오기', '푸시13', '새로고침'])
+    expect(w.findAll('.phone-bar button').map((button) => button.text() || button.attributes('aria-label'))).toEqual(['main 받아오기', 'main 푸시13', '새로고침'])
     expect(w.find('[data-test=station-push]').classes()).toContain('is-go')
     expect(w.find('[data-test=station-fetch]').classes()).not.toContain('is-go')
     expect(w.findAll('.branch-group').map((group) => group.attributes('data-group'))).toEqual(['base', 'local', 'remote', 'managed'])
+    expect(['main', 'feat/topic'].map((name) => w.find(`[data-branch="${name}"] small`).text())).toEqual(['↑13', '↑2 ↓2'])
     expect(w.findAll('.branch-more, .is-picked, [data-mode], [data-test=station-left], [data-test=station-right], [role=separator]')).toHaveLength(0)
     await press(w, '[data-test=phone-refresh]')
     expect(cursors()).toEqual([null, null])

@@ -185,7 +185,7 @@ describe('Git station actions', () => {
     const w = await openStation()
     await menu(w, 'main')
     expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'fetch', 'push'])
-    expect(w.findAll('[data-popup=menu] [role=menuitem]').map((row) => row.text())).toEqual(['여기로 합치기', '여기서 새 브랜치', '받아오기', '푸시'])
+    expect(w.findAll('[data-popup=menu] [role=menuitem]').map((row) => row.text())).toEqual(['여기로 합치기', '여기서 새 브랜치', 'main 받아오기', 'main 푸시'])
     expect(w.findAll('[data-popup=menu] > *').map((part) => part.element.tagName)).toEqual(['BUTTON', 'BUTTON', 'HR', 'BUTTON', 'BUTTON'])
     await press(w, '[data-popup=menu] [data-op=push]')
     expect(popup(w).attributes('data-popup')).toBe('push')

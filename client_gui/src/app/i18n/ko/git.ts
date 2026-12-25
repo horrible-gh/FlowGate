@@ -26,7 +26,7 @@ export default {
       create: '새 브랜치', make: '만들기', more: '더 보기', close: '닫기', source: '시작점', choose: '고르기',
       merge: '합치기', merge_from: '합칠 브랜치', merge_into: '받을 브랜치', commits: '커밋 {n}개', with_push: '푸시도 같이', backlog: '밀린 커밋 {n}개 포함',
       delete: '지우기', remote_stays: '원격에는 남습니다', push: '푸시', fetch: '받아오기', cannot_fetch: '받아올 수 없음', abort: '그만두기',
-      group: { base: '베이스', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
+      group: { base: '기준', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
       blocked: {
         branch_is_base: '베이스 브랜치',
         branch_is_internal_slot: '작업 폴더가 쓰는 브랜치',
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: '같은 자리에 다른 폴더가 있습니다.',
         branch_workspace_cleanup_failed: '작업 폴더를 정리하지 못했습니다.',
       },
-      against_base: '베이스보다', against_remote: '원격보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
-      start_branch: '시작 브랜치', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
+      against_base: '기준보다', against_remote: '원격보다', against_parent: '상위 브랜치보다', beyond_parent: '상위보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
+      parent_branch: '상위 브랜치', flows_merged: '합쳐짐', flows_old: '예전 Flow', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
       fetch_first: '먼저 받아와야 푸시할 수 있습니다', commit_list: '커밋',
     },
     header: {
