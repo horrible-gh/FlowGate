@@ -8,7 +8,7 @@
     </div>
     <!-- The bar and the windows it opens are the Designer's, and follow its font size, under every tab. -->
     <PaneScope :pane="DESIGNER_PANE">
-      <div class="workspace-bar" :style="zoomStyle(uiZoom)">
+      <div class="workspace-bar" data-workspace-bar :style="zoomStyle(uiZoom)">
         <component
           :is="designerTaskbar"
           v-if="designerTaskbar"

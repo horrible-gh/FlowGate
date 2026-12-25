@@ -11,7 +11,7 @@ import {
   type RouteLocationNormalized, type RouteLocationNormalizedLoaded, type RouteLocationRaw, type Router,
 } from 'vue-router'
 import { useDevice } from '@/core/device'
-import { DESIGNER_PANE, paneHolds, setPanes, setPaneStaysRule } from '@/core/overlay/panes'
+import { askPane, DESIGNER_PANE, paneHolds, setPanes, setPaneStaysRule } from '@/core/overlay/panes'
 import { readWorkspaceSession, saveWorkspaceSession } from './session'
 import { isTabKey, tabDef, WORKSPACE_TABS, type WorkspaceTabKey } from './tabs'
 
@@ -30,6 +30,11 @@ export interface Workspace {
   openTab: (key: WorkspaceTabKey) => Promise<boolean>
   /** Closes a tab; the shown one gives way to the tab right before it. Answers whether it is closed. */
   closeTab: (key: WorkspaceTabKey) => Promise<boolean>
+  /**
+   * Asks about the unsaved edits of every tab, each on its own screen, before something the router does not see (the
+   * mobile screen) replaces the workspace. `false`: the person stays on the tab that asked.
+   */
+  canLeave: () => Promise<boolean>
   /** Moves a tab that is not shown, leaving the address bar alone. */
   moveHidden: (key: WorkspaceTabKey, to: RouteLocationRaw) => Promise<void>
   /** Tells core/overlay/panes which panes there are (the frame calls it when it is mounted again). */
@@ -205,6 +210,20 @@ export function installWorkspace(router: Router): Workspace {
     return true
   }
 
+  async function canLeave(): Promise<boolean> {
+    const from = current.value
+    for (const { key } of tabs.value) {
+      if (!paneHolds(key)) continue
+      if (!(await openTab(key))) return false
+      await nextTick()
+      if (!(await askPane(key))) return false
+    }
+    // Ended while a question was open (signed out, for one): there is nothing left to replace.
+    if (!active.value) return false
+    await openTab(from)
+    return true
+  }
+
   async function moveHidden(key: WorkspaceTabKey, to: RouteLocationRaw): Promise<void> {
     const tab = find(key)
     if (!tab) return
@@ -216,7 +235,7 @@ export function installWorkspace(router: Router): Workspace {
     } catch { /* The tab stays where it is. */ }
   }
 
-  const workspace: Workspace = { active, current, tabs, openTab, closeTab, moveHidden, publish }
+  const workspace: Workspace = { active, current, tabs, openTab, closeTab, canLeave, moveHidden, publish }
   installed.set(router, workspace)
   // Installed on a router that is already somewhere.
   const at = router.currentRoute.value

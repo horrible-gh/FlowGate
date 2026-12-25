@@ -32,7 +32,21 @@
             <template #action><Button variant="secondary" @click="loadVars">{{ t('gui.common.retry') }}</Button></template>
           </ErrorState>
           <template v-else>
-            <div class="fgs-table-wrap">
+            <PhoneList v-if="phone" :items="vars.env_vars" :item-key="(row) => row.var_id" :name="(row) => row.name" :sub="(row) => (row.is_secret ? SECRET_MASK : row.value ?? '')" :empty="t('gui.settings.env.vars.empty')">
+              <template #detail="{ item: row }">
+                <dl class="fgs-kv" :data-var="row.var_id">
+                  <div class="span2"><dt>{{ t('gui.settings.env.vars.value') }}</dt><dd class="fgs-mono">{{ row.is_secret ? revealed[row.var_id] ?? SECRET_MASK : row.value }}</dd></div>
+                </dl>
+                <div class="env-phone-act">
+                  <button v-if="row.is_secret" type="button" class="fgs-btn" :disabled="revealing === row.var_id" :data-reveal="row.var_id" @click="toggleReveal(row)">
+                    {{ revealed[row.var_id] !== undefined ? t('gui.settings.env.vars.hide') : t('gui.settings.env.vars.reveal') }}
+                  </button>
+                  <button type="button" class="fgs-btn" :disabled="busy" :data-edit-var="row.var_id" @click="openVarEdit(row)">{{ t('gui.settings.env.edit') }}</button>
+                  <button type="button" class="fgs-btn danger" :disabled="busy" :data-delete-var="row.var_id" @click="askDeleteVar(row)">{{ t('gui.settings.env.delete') }}</button>
+                </div>
+              </template>
+            </PhoneList>
+            <div v-else class="fgs-table-wrap">
               <table class="fgs-t">
                 <thead>
                   <tr><th>{{ t('gui.settings.env.vars.name') }}</th><th>{{ t('gui.settings.env.vars.value') }}</th><th></th></tr>
@@ -76,7 +90,26 @@
             <template #action><Button variant="secondary" @click="loadPaths">{{ t('gui.common.retry') }}</Button></template>
           </ErrorState>
           <template v-else>
-            <div class="fgs-table-wrap env-paths">
+            <PhoneList
+              v-if="phone"
+              :items="paths.paths"
+              :item-key="(row) => row.path_id"
+              :name="(row) => row.dir"
+              :sub="(row) => (row.exists ? '' : t('gui.settings.env.path.missing'))"
+              :value="(row) => String(placeOf(row) + 1)"
+              :empty="t('gui.settings.env.path.empty')"
+            >
+              <template #detail="{ item: row }">
+                <p v-if="!row.exists" class="env-lead env-miss" data-testid="env-path-missing">{{ t('gui.settings.env.path.missing') }}</p>
+                <div class="env-phone-act" :data-path="row.path_id">
+                  <button type="button" class="fgs-btn" :disabled="busy || placeOf(row) === 0" :aria-label="t('gui.settings.env.path.up')" :data-up="row.path_id" @click="movePath(placeOf(row), -1)">↑</button>
+                  <span>{{ placeOf(row) + 1 }} / {{ paths.paths.length }}</span>
+                  <button type="button" class="fgs-btn" :disabled="busy || placeOf(row) === paths.paths.length - 1" :aria-label="t('gui.settings.env.path.down')" :data-down="row.path_id" @click="movePath(placeOf(row), 1)">↓</button>
+                  <button type="button" class="fgs-btn danger" :disabled="busy" :data-remove-path="row.path_id" @click="askRemovePath(row)">{{ t('gui.settings.env.path.remove') }}</button>
+                </div>
+              </template>
+            </PhoneList>
+            <div v-else class="fgs-table-wrap env-paths">
               <div v-for="(row, index) in paths.paths" :key="row.path_id" class="env-pl" :data-path="row.path_id">
                 <span class="env-no">{{ index + 1 }}</span>
                 <span class="env-dir fgs-mono">{{ row.dir }}</span>
@@ -106,6 +139,17 @@
           <ErrorState v-else-if="!commands" compact :title="t('gui.settings.errors.load_failed')" :message="commandsError" data-testid="env-commands-error">
             <template #action><Button variant="secondary" @click="loadCommands">{{ t('gui.common.retry') }}</Button></template>
           </ErrorState>
+          <PhoneList v-else-if="phone" :items="commands" :item-key="(row) => row.command_id" :name="(row) => row.name" :sub="(row) => row.template" :empty="t('gui.settings.env.commands.empty')">
+            <template #detail="{ item: row }">
+              <dl class="fgs-kv" :data-command="row.command_id">
+                <div class="span2"><dt>{{ t('gui.settings.env.commands.template') }}</dt><dd class="fgs-mono">{{ row.template }}</dd></div>
+              </dl>
+              <div class="env-phone-act">
+                <button type="button" class="fgs-btn" :disabled="busy" :data-edit-command="row.command_id" @click="openCommandEdit(row)">{{ t('gui.settings.env.edit') }}</button>
+                <button type="button" class="fgs-btn danger" :disabled="busy" :data-delete-command="row.command_id" @click="askDeleteCommand(row)">{{ t('gui.settings.env.delete') }}</button>
+              </div>
+            </template>
+          </PhoneList>
           <div v-else class="fgs-table-wrap">
             <table class="fgs-t">
               <thead>
@@ -136,7 +180,7 @@
     </section>
 
     <!-- Add variable / Modify: Name · Value · Secret value -->
-    <ModalShell :open="!!varForm" size="sm" :aria-label="varTitle" @close="closeVarForm">
+    <ModalShell :open="!!varForm" size="sm" phone-full :aria-label="varTitle" @close="closeVarForm">
       <template #header><h2 class="fgs-modal-title">{{ varTitle }}</h2></template>
       <div v-if="varForm" class="env-form" data-testid="env-var-form">
         <div class="fgs-formfield">
@@ -163,7 +207,7 @@
     </ModalShell>
 
     <!-- Add folder -->
-    <ModalShell :open="!!pathForm" size="sm" :aria-label="t('gui.settings.env.path.add_title')" @close="closePathForm">
+    <ModalShell :open="!!pathForm" size="sm" phone-full :aria-label="t('gui.settings.env.path.add_title')" @close="closePathForm">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.env.path.add_title') }}</h2></template>
       <div v-if="pathForm" class="fgs-formfield" data-testid="env-path-form">
         <label for="env-path-dir">{{ t('gui.settings.env.path.dir') }}</label>
@@ -179,7 +223,7 @@
     </ModalShell>
 
     <!-- Add command / Modify -->
-    <ModalShell :open="!!commandForm" size="sm" :aria-label="commandTitle" @close="closeCommandForm">
+    <ModalShell :open="!!commandForm" size="sm" phone-full :aria-label="commandTitle" @close="closeCommandForm">
       <template #header><h2 class="fgs-modal-title">{{ commandTitle }}</h2></template>
       <div v-if="commandForm" class="env-form" data-testid="env-command-form">
         <div class="fgs-formfield">
@@ -235,6 +279,8 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
 import SettingsIcon from '../SettingsIcon.vue'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSettingsToasts } from '../components/useSettingsToasts'
@@ -258,6 +304,7 @@ const CLI_KEYS = ['cli_env_passthrough'] as const
 
 const { t } = useI18n()
 const systemNav = useSystemNav()
+const phone = usePhoneFrame() !== null
 const startup = useSystemStartup()
 const auto = useAutoSettings()
 const { user } = useCurrentUser()
@@ -324,6 +371,7 @@ async function loadCommands() {
 }
 
 const sortPaths = (rows: SystemPath[]) => [...rows].sort((a, b) => a.position - b.position)
+const placeOf = (row: SystemPath) => paths.value?.paths.findIndex((item) => item.path_id === row.path_id) ?? -1
 
 onMounted(() => {
   if (!isAdmin.value) return
@@ -624,6 +672,7 @@ async function runPending() {
 .env-miss { color: #f2be55; font-size: 12px; white-space: nowrap; }
 .env-mv { display: inline-flex; gap: 4px; }
 .env-mv .fgs-btn { width: 30px; padding: 0; justify-content: center; }
+.env-phone-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .env-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 12px 2px 0; font-size: 12px; color: #94a8c0; }
 .env-quiet b { color: #b8cbe0; font-weight: 600; }
 .env-form { display: grid; gap: 14px; }

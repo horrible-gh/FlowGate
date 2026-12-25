@@ -32,6 +32,7 @@
 import { computed, ref, watch } from 'vue'
 import Toast, { type ToastTone } from './Toast.vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
+import { currentPane, DESIGNER_PANE } from '../../core/overlay/panes'
 // Shown over the Designer, the toasts follow its overall font size zoom (1 elsewhere).
 import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
 
@@ -86,7 +87,11 @@ const emit = defineEmits<{ dismiss: [id: string | number] }>()
 // ModalShell uses for `open` going false -> true.
 const positionStyle = computed((): Record<string, string> => {
   const position = props.position
-  if (!position) return {}
+  if (!position) {
+    // The workspace tabs beside the Designer have no header to stay under.
+    const headless = currentPane.value !== null && currentPane.value !== DESIGNER_PANE
+    return props.placement === 'top' && headless ? { top: '12px' } : {}
+  }
   const zoom = popupZoom()
   return {
     left: popupPx(position.left, zoom),

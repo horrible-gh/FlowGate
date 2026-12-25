@@ -3,7 +3,9 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { loadRouteLocation } from 'vue-router'
 import { isPaneSwitch } from '@/core/overlay/panes'
+import { pointerFake } from '@testkit/browser/pointerFake'
 import { expectAppChrome, openShellAt, startShellSession, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
+import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
@@ -23,6 +25,28 @@ async function openDesigner() {
   await waitForDesignerShell(opened.wrapper)
   await waitUntil(() => opened.wrapper.find(TAB).exists())
   return opened
+}
+
+const body = <T extends HTMLElement>(id: string) => document.querySelector<T>(`[data-testid="${id}"]`)
+
+/** The Designer with the Agent screen in the Settings tab, where the name of a new Agent is typed and not saved. */
+async function typeAgentName() {
+  apiFake.on('GET /api/v1/me/agents', apiFake.ok({ agents: [] }))
+  const { wrapper, router } = await openDesigner()
+  await (await import('@/core/auth/currentUser')).loadCurrentUser()
+  await loadRouteLocation(router.resolve('/settings/me/agents'))
+  await router.push('/settings/me/agents')
+  const pressTab = (key: string) => wrapper.get(`${TAB}[data-tab="${key}"]`).trigger('click')
+  const mark = () => wrapper.find(`${TAB}[data-tab="settings"] .tab-dirty`).exists()
+  await waitUntil(() => body<HTMLButtonElement>('agent-new')?.disabled === false)
+  expect(mark()).toBe(false)
+  body('agent-new')!.click()
+  await waitUntil(() => body('agent-name'))
+  const name = body<HTMLInputElement>('agent-name')!
+  name.value = 'build-pc'
+  name.dispatchEvent(new Event('input'))
+  await waitUntil(mark)
+  return { wrapper, router, pressTab, mark }
 }
 
 describe('the workspace in the real App', () => {
@@ -80,6 +104,62 @@ describe('the workspace in the real App', () => {
     await press('theme')
     await waitUntil(() => document.querySelector('[data-test="me-theme-window"]'))
     expect(tabs(wrapper)).toEqual(['designer*', 'project', 'ai', 'settings'])
+  })
+
+  it('keeps the unsaved input of the Agent screen over a tab change, marks its tab, and asks before × and before the Designer closes', async () => {
+    const { wrapper, router, pressTab, mark } = await typeAgentName()
+    const pressClose = () => wrapper.get('[data-test="taskbar-tab-close"][data-tab="settings"]').trigger('click')
+
+    await pressTab('designer')
+    await waitUntil(() => router.currentRoute.value.path === '/designer')
+    expect([body('leave-confirm'), mark()]).toEqual([null, true])
+
+    // × from another tab: its own screen is shown and asks; staying keeps the input
+    await pressClose()
+    await waitUntil(() => body('leave-confirm'))
+    expect(tabs(wrapper)).toEqual(['designer', 'settings*'])
+    body('leave-stay')!.click()
+    await waitUntil(() => !body('leave-confirm'))
+    expect(body<HTMLInputElement>('agent-name')!.value).toBe('build-pc')
+
+    // the Designer is closed from its own tab: asked as well, and discarding ends the workspace
+    await pressTab('designer')
+    await waitUntil(() => router.currentRoute.value.path === '/designer')
+    void router.push('/')
+    await waitUntil(() => body('leave-confirm'))
+    expect(tabs(wrapper)).toEqual(['designer', 'settings*'])
+    body('leave-discard')!.click()
+    await waitUntil(() => router.currentRoute.value.path === '/')
+    await settle(3)
+    expectAppChrome(wrapper)
+  })
+
+  it('asks before the mobile screen of a touch device takes the unsaved input away', async () => {
+    pointerFake('touch')
+    localStorage.setItem('fg_device_view', 'desktop')
+    const { wrapper, router, pressTab } = await typeAgentName()
+    const pressMobile = () => wrapper.get('[data-test="designer-taskbar"] [data-test="view-mobile"]').trigger('click')
+
+    // with the edit window open: staying keeps the PC screen and the input
+    await pressMobile()
+    await waitUntil(() => body('leave-confirm'))
+    expect(document.documentElement.dataset.device).toBe('desktop')
+    body('leave-stay')!.click()
+    await waitUntil(() => !body('leave-confirm'))
+    await settle(3)
+    expect([tabs(wrapper), localStorage.getItem('fg_device_view')]).toEqual([['designer', 'settings*'], 'desktop'])
+    expect(body<HTMLInputElement>('agent-name')!.value).toBe('build-pc')
+
+    // from another tab: the Settings tab is shown and asks; discarding goes to the mobile screen
+    await pressTab('designer')
+    await waitUntil(() => router.currentRoute.value.path === '/designer')
+    await pressMobile()
+    await waitUntil(() => body('leave-confirm'))
+    expect(tabs(wrapper)).toEqual(['designer', 'settings*'])
+    body('leave-discard')!.click()
+    await waitUntil(() => document.documentElement.dataset.device !== 'desktop')
+    await settle(3)
+    expect([router.currentRoute.value.path, wrapper.find('[data-test="workspace"]').exists(), body('agent-name')]).toEqual(['/designer', false, null])
   })
 
   it('brings back the Designer and the viewed tab after a refresh', async () => {

@@ -1,7 +1,7 @@
 // The tabs of the workspace: the one place that says which tabs there are and what each of them is.
 // Adding a tab or changing one is done here; the store (workspace.ts), the frame and the taskbar only read this list.
 // The current address of an open tab is state, not a definition: `WorkspaceTab.route` in workspace.ts.
-import { DESIGNER_PANE } from '@/core/overlay/panes'
+import { DESIGNER_PANE, paneHolds, SETTINGS_PANE } from '@/core/overlay/panes'
 
 export type WorkspaceTabKey = 'designer' | 'project' | 'ai' | 'settings'
 
@@ -49,11 +49,13 @@ export const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     accepts: under('/ai'),
   },
   {
-    key: 'settings',
+    key: SETTINGS_PANE,
     label: 'gui.taskbar.settings',
     icon: 'M4 7h9 M17 7h3 M15 5v4 M4 12h3 M11 12h9 M9 10v4 M4 17h9 M17 17h3 M15 15v4',
     home: '/settings',
     accepts: under('/settings'),
+    // The screens with unsaved edits hold the tab (features/settings useUnsavedLeaveGuard); × asks on their own screen.
+    dirty: () => paneHolds(SETTINGS_PANE),
   },
 ]
 
