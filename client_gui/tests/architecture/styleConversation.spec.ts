@@ -161,20 +161,22 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
     const graph = git('GitStationGraph.vue')
     const station = git('GitStationWindow.vue')
     const SIDES = '.station-columns .station-left,.station-columns .station-right'
+    const NARROW = '@container (width < 802px)'
     // Beside the side columns the bar goes on to another line instead of pushing a button out of the clipped window.
     expect(ruleViolations('GitStationGraph.vue', graph, ruleFromSelector, [
       { selector: '.graph-bar', has: ['flex-wrap: wrap', 'min-height: 50px'], lacks: [/[^-]height:/, 'overflow'] },
     ])).toEqual([])
-    // One line of buttons is lower in a small window; a second line still makes the bar higher.
-    expect(ruleViolations('GitStationGraph.vue low bar', blockFrom(graph, '@container (max-width: 800px)') ?? '', ruleFromSelector, [
-      { selector: '.graph-bar', has: ['min-height: 42px', 'padding: 4px 10px'], lacks: [/[^-]height:/] },
-    ])).toEqual([])
-    // Alone it keeps one line, where only the switch gets narrower. A phone has no graph.
-    expect(ruleViolations('GitStationGraph.vue one line', blockFrom(graph, 'so it keeps one line here: the view switch gives way first.') ?? '', ruleFromSelector, [
-      { selector: '.graph-bar', has: ['flex-wrap: nowrap'] },
+    // Alone it is lower and keeps one line, where only the switch gets narrower. A phone has no graph.
+    expect(ruleViolations('GitStationGraph.vue one line', blockFrom(graph, NARROW) ?? '', ruleFromSelector, [
+      { selector: '.graph-bar', has: ['flex-wrap: nowrap', 'min-height: 42px', 'padding: 4px 10px'], lacks: [/[^-]height:/] },
       { selector: '.graph-modes', has: ['flex: 0 1 auto', 'min-width: 0'] },
     ])).toEqual([])
-    expect(ruleViolations('GitStationWindow.vue', blockFrom(station, '@container (max-width: 760px)') ?? '', ruleFromSelector, [{ selector: SIDES, has: ['top:50px'] }])).toEqual([])
+    // The least three columns are 200 + 360 + 240px inside a border of 1px on each side.
+    expect(ruleViolations('GitStationWindow.vue', blockFrom(station, NARROW) ?? '', ruleFromSelector, [
+      { selector: '.station-columns', has: ['grid-template-columns:minmax(0, 1fr)'] },
+      { selector: SIDES, has: ['top:50px'] },
+    ])).toEqual([])
+    expect(textExpectationViolations('GitStationWindow.vue', station, { has: ['LEAST: Widths = { left: 200, right: 240 }', 'CENTER_LEAST = 360'], lacks: ['760px', '800px'] })).toEqual([])
     // What keeps a merge back is a warning; only a wrong name is an error.
     expect(ruleViolations('GitStationActions.vue', git('GitStationActions.vue'), ruleFromSelector, [
       { selector: '\n.popup-stop', has: ['var(--fg2-status-warning-fg)'] },
@@ -182,9 +184,27 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
     ])).toEqual([])
   })
 
+  it('shows the base on the graph bar without its folder rather than a part of each, and a row of the graph in one colour', () => {
+    expect(ruleViolations('GitStationWindow.vue', git('GitStationWindow.vue'), ruleFromSelector, [
+      { selector: '.station-base-text', has: ['flex-wrap:wrap-reverse', 'align-content:flex-end', 'height:16px', 'overflow:hidden'] },
+      { selector: '.station-base-text > span', has: ['max-width:100%', 'text-overflow:ellipsis'] },
+      { selector: '.station-band > span', has: ['monospace'] },
+    ])).toEqual([])
+    expect(ruleViolations('GitStationGraph.vue', git('GitStationGraph.vue'), ruleFromSelector, [
+      { selector: '.graph-scroll', has: ['overflow: hidden auto'] },
+      { selector: '.graph-row', has: ['background: var(--row)'] },
+      { selector: '.graph-row.is-tight', has: ['gap: 5px', 'padding-right: 4px'] },
+      { selector: '.is-tight :is(.graph-lines, .graph-open)', has: ['margin-right: 3px'] },
+      { selector: '.graph-end', has: ['box-sizing: border-box', 'overflow: hidden', 'text-overflow: ellipsis'] },
+      { selector: '.graph-more-text', has: ['min-width: 0', 'text-overflow: ellipsis'] },
+      { selector: '.is-short .graph-side', has: ['position: absolute'], lacks: ['background'] },
+      { selector: '.is-short .graph-acts', has: ['linear-gradient(var(--row), var(--row)), var(--fg2-panel)'] },
+    ])).toEqual([])
+  })
+
   it('gives the station on a phone the sizes of its design over the touch sizes', () => {
     expect(ruleViolations('GitStationPhone.vue', git('GitStationPhone.vue'), ruleFromSelector, [
-      { selector: '.phone-bar', has: ['position: sticky'] },
+      { selector: '.phone-bar', has: ['position: sticky', 'linear-gradient(var(--fg2-inset-bg), var(--fg2-inset-bg)), var(--fg2-panel)'] },
       { selector: '.phone-act', has: ['height: 40px'] },
       { selector: '.phone-commits button', has: ['min-height: 44px'] },
     ])).toEqual([])

@@ -19,9 +19,9 @@
               <template v-if="row.flow"><span class="branch-flow">{{ flowNumber(row.flow) }}</span><span class="branch-name">{{ row.flow.title || row.name }}</span></template>
               <span v-else class="branch-name is-code"><i>{{ folderOf(row.name) }}</i>{{ row.name.slice(folderOf(row.name).length) }}</span>
               <span v-if="row.state" class="branch-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" /></span>
-              <small v-else-if="group !== 'remote' && countsOf(row)" :title="group === 'base' ? word('against_remote') : undefined">{{ countsOf(row) }}</small>
+              <small v-else-if="countsOf(row)" :title="group === 'base' ? word('against_remote') : undefined">{{ countsOf(row) }}</small>
             </button>
-            <button v-if="hasActions(row)" type="button" class="branch-more" :disabled="busy" aria-haspopup="menu" :title="word('more')" :aria-label="word('more')" @click="openMenu(row, $event.currentTarget as HTMLElement)"><GitIcon name="more" /></button>
+            <button v-if="hasActions(row)" type="button" class="branch-more" :disabled="busy" aria-haspopup="menu" :title="word('row_actions')" :aria-label="word('row_actions')" @click="openMenu(row, $event.currentTarget as HTMLElement)"><GitIcon name="more" /></button>
           </div>
         </template>
       </section>

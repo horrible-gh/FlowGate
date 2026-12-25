@@ -7,7 +7,7 @@
       </div>
       <div v-if="buttons.length || hasMore" class="detail-actions">
         <template v-for="{ op, blocked } in buttons" :key="op">
-          <CopyButton v-if="op === 'copy'" v-slot="{ state }" :text="commit?.sha ?? ''" :label="word('copy')" :done-label="word('copied')" :failed-label="word('copy_failed')" :data-op="op"><GitIcon :name="OP_ICONS[op]" /><span aria-live="polite">{{ word(state === 'done' ? 'copied' : state === 'failed' ? 'copy_failed' : 'copy') }}</span></CopyButton>
+          <CopyButton v-if="op === 'copy'" v-slot="{ state }" :text="commit?.sha ?? ''" :label="word('copy')" :done-label="word('copy')" :failed-label="word('copy_failed')" :data-op="op" @copied="(done) => done && commit && emit('copied', commit.sha.slice(0, 7))"><GitIcon :name="OP_ICONS[op]" /><span aria-live="polite">{{ word(state === 'failed' ? 'copy_failed' : 'copy') }}</span></CopyButton>
           <Button v-else :variant="isMain(op) ? 'primary' : 'secondary'" :disabled="(busy && op !== 'open_flow') || blocked !== null" :title="blocked ? t(blockedKey(blocked, te)) : undefined" :data-op="op" @click="press(op, $event)"><GitIcon :name="OP_ICONS[op]" />{{ labelOf(op) }}</Button>
         </template>
         <Button v-if="hasMore" class="detail-more" :disabled="busy" aria-haspopup="menu" :title="word('more')" :aria-label="word('more')" data-test="detail-more" @click="openMenu"><GitIcon name="more" /></Button>
@@ -78,6 +78,8 @@ const emit = defineEmits<{
   pickMenu: [pick: StationPick, at: MenuPlace]
   /** A commit of the list was pressed. */
   pick: [pick: StationPick]
+  /** The commit's number was put on the clipboard; this is the number as it is shown. */
+  copied: [sha: string]
 }>()
 
 const { t, te } = useI18n({ useScope: 'global' })

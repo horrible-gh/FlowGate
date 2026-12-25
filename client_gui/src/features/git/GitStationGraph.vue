@@ -3,7 +3,7 @@
     <div class="graph-bar">
       <slot name="start" />
       <div class="graph-modes" role="group" :aria-label="word('graph')">
-        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item">{{ word(`mode_${item}`) }}</button>
+        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item"><span>{{ word(`mode_${item}`) }}</span></button>
       </div>
       <button type="button" class="graph-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-refresh" @click="emit('refresh')"><GitIcon name="refresh" /></button>
       <div class="graph-sync"><slot name="sync" /></div>
@@ -18,7 +18,7 @@
           v-for="{ row, index, pick: own, end, ops, fit, rest, restStates } in visible"
           :key="row.key"
           class="graph-row"
-          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-squeezed': fit.squeezed, 'is-short': !fit.time, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
           role="listitem"
           :data-sha="row.commit.sha"
           :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
@@ -40,30 +40,30 @@
             @click.stop="toggle(row)"
           >{{ row.expanded ? '▾' : '▸' }}</button>
           <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
-          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)">{{ titleOf(row) }}</button>
-          <span v-if="end" class="graph-end" :data-end="end">{{ word(end) }}</span>
+          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)" :style="{ minWidth: `${fit.title}px` }">{{ titleOf(row) }}</button>
+          <span v-if="end" class="graph-end" :data-end="end" :title="word(end)" :style="atMost(fit.mark)">{{ word(end) }}</span>
           <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
             <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
-            <span class="graph-label-text"><span class="graph-label-head">{{ headOf(label.text) }}</span><span class="graph-label-tail">{{ tailOf(label.text) }}</span></span>
+            <span class="graph-label-text">{{ fit.whole ? label.text : tailOf(label.text) }}</span>
             <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
           </button>
           <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" :size="16" /></span>
-          <span v-if="rest.length" class="graph-more" :title="rest.map(nameOf).join('\n')">
-            <span>{{ moreText(rest.length, fit.labels) }}</span>
+          <span v-if="rest.length" class="graph-more" :title="rest.map(nameOf).join('\n')" :style="atMost(fit.more)">
+            <span class="graph-more-text">{{ moreText(rest.length) }}</span>
             <span v-for="state in restStates" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="13" /></span>
           </span>
           <span class="graph-gap" />
           <span v-if="row.unpushed" class="graph-up" role="img" :title="word('unpushed')" :aria-label="word('unpushed')">↑</span>
           <span v-else-if="row.unfetched" class="graph-up is-down" role="img" :title="word('not_fetched')" :aria-label="word('not_fetched')">↓</span>
           <span class="graph-side">
-            <span class="graph-facts">
-              <span v-if="row.count && !end" class="graph-commits">{{ countText(row.count) }}</span>
+            <span v-if="fit.time" class="graph-facts">
+              <span v-if="row.count && fit.count" class="graph-commits">{{ countText(row.count) }}</span>
               <time class="graph-time" :datetime="row.commit.committedAt ?? undefined">{{ shortTime(row.commit.committedAt) }}</time>
             </span>
             <span v-if="ops.length" class="graph-acts">
               <template v-for="op in ops" :key="op">
-                <CopyButton v-if="op === 'copy'" v-slot="{ state }" class="graph-act" :text="row.commit.sha" :label="word('copy')" :done-label="word('copied')" :failed-label="word('copy_failed')" :name="word('copy')" :title="word('copy')" data-op="copy" @click.stop="emit('pick', own)"><GitIcon :name="state === 'done' ? 'ok' : state === 'failed' ? 'x' : OP_ICONS.copy" /></CopyButton>
-                <button v-else type="button" class="graph-act" :title="word(op)" :aria-label="word(op)" :data-op="op" @click.stop="act(op, own, $event)"><GitIcon :name="OP_ICONS[op]" /></button>
+                <CopyButton v-if="op === 'copy'" v-slot="{ state }" class="graph-act" :text="row.commit.sha" :label="opText(op, own)" :done-label="opText(op, own)" :failed-label="word('copy_failed')" :name="opText(op, own)" :title="opText(op, own)" data-op="copy" @click.stop="emit('pick', own)" @copied="(done) => done && emit('copied', row.commit.sha.slice(0, 7))"><GitIcon :name="state === 'failed' ? 'x' : OP_ICONS.copy" /></CopyButton>
+                <button v-else type="button" class="graph-act" :title="opText(op, own)" :aria-label="opText(op, own)" :data-op="op" @click.stop="act(op, own, $event)"><GitIcon :name="OP_ICONS[op]" /></button>
               </template>
             </span>
           </span>
@@ -77,12 +77,12 @@
 <script setup lang="ts">
 // The Git station's middle column: the project's commit history as a graph. The window reads the history and hands it
 // in; this part folds it, draws the rows near the visible ones and asks for the next page near the end.
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GitIcon from './GitIcon.vue'
 import CopyButton from '../../components/ui/CopyButton.vue'
-import { buildGraph, commitTitle, fitRow, flowTitle, pickedSha, rowPick, shortTime, STATE_COLORS, type GraphLabel, type GraphLine, type GraphMode, type GraphRow, type RowFit, type StationGraph, type StationPick } from './stationGraph'
-import { isMerging, OP_ICONS, type MenuPlace, type MergeEnds, type PickAction, type StationOp } from './stationBranches'
+import { buildGraph, commitTitle, fitRow, flowTitle, LABEL_LEAST, LABEL_MOST, laneGap, leastRow, PART_GAP, pickedSha, rowFit, rowPick, shortTime, STATE_COLORS, type GraphLabel, type GraphLine, type GraphMode, type GraphRow, type RowFit, type StationGraph, type StationPick } from './stationGraph'
+import { isMerging, OP_ICONS, opLabel, type MenuPlace, type MergeEnds, type PickAction, type StationOp } from './stationBranches'
 import { FLOW_STATES, type StationFlowState, type StationHistory, type StationMerge } from './stationWire'
 
 const props = withDefaults(defineProps<{
@@ -112,21 +112,19 @@ const emit = defineEmits<{
   pickAct: [op: StationOp, pick: StationPick, button: HTMLElement]
   /** A row or a label was right-clicked. */
   pickMenu: [pick: StationPick, at: MenuPlace]
+  /** A commit's number was put on the clipboard; this is the number as it is shown. */
+  copied: [sha: string]
 }>()
 
 const MODES: readonly GraphMode[] = ['flow', 'all']
 const ROW = 34
-const LANE = 15
 /** Rows drawn beyond the visible ones, on each side. */
 const AROUND = 12
 /** The next page is asked for this many rows before the end. */
 const AHEAD = 20
 const MAX_LABELS = 3
-/** The most each part of a row takes, by the styles below; `open` is the touch size. */
-const PART = { gap: 8, sides: 22, open: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, label: 156, labelLeast: 46, endSides: 16, up: 12, time: 82, act: 28, actGap: 3 }
-/** The least a title keeps while labels can still give way, and the same beside the mark of a merge being set up. */
-const TITLE_LEAST = 104
-const TITLE_LEAST_MARKED = 60
+/** What each part of a row takes, by the styles below. */
+const PART = { gap: PART_GAP.full, sides: 22, closeSides: 16, open: 20, openTouch: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, endSides: 16, up: 12, time: 82, act: 28, actGap: 3 }
 /** What a row offers only in its menu. */
 const MENU_ONLY: readonly StationOp[] = ['delete', 'fetch', 'push']
 const KIND_ICONS = { base: 'star', local: 'git', remote: 'cloud', flow: 'flow' } as const
@@ -187,7 +185,10 @@ function measure(): void {
 const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
 watch(scroller, (element) => {
   resized?.disconnect()
-  if (element) resized?.observe(element)
+  if (element) {
+    resized?.observe(element)
+    readFonts(element)
+  }
   measure()
 }, { flush: 'post' })
 onBeforeUnmount(() => resized?.disconnect())
@@ -199,10 +200,19 @@ watch(() => (nearEnd.value || lacking.value) && !!props.history?.nextCursor && !
   if (wanted) emit('more')
 }, { immediate: true, flush: 'post' })
 
-const laneX = (lane: number): number => 9 + lane * LANE
-/** The same in every row, so that all titles begin at one place. */
-const laneSpace = computed(() => graph.value.lanes * LANE + 6)
-const dotOf = (row: GraphRow): number => (row.commit.kind === 'internal_merge' && !row.open ? 3 : row.child || mode.value === 'all' ? 4 : 5)
+const gap = computed(() => laneGap(width.value, graph.value.lanes))
+const laneX = (lane: number): number => 9 + lane * gap.value
+/** The same in every row, so that all titles begin at one place. Lanes that would push a row out of the graph are cut off. */
+const laneSpace = computed(() => {
+  const all = Math.ceil(Math.max(graph.value.lanes * gap.value + 6, laneX(graph.value.lanes - 1) + 8))
+  if (!width.value) return all
+  const others = graph.value.rows.reduce((most, row, index) => {
+    const { full, closer } = fixedOf(row)
+    return Math.max(most, full - closer + leastRow(row.labels.length, endsAt.value.has(index)))
+  }, 0)
+  return Math.min(all, Math.max(laneX(0) + 8, Math.floor(width.value - others)))
+})
+const dotOf = (row: GraphRow): number => Math.min(gap.value / 2, row.commit.kind === 'internal_merge' && !row.open ? 3 : row.child || mode.value === 'all' ? 4 : 5)
 const colorOf = (lane: number): string => `var(--fg2-${lane === 0 ? COLORS[0] : COLORS[1 + ((lane - 1) % (COLORS.length - 1))]})`
 function pathOf({ part, from, to }: GraphLine): string {
   const [start, end] = part === 'in' ? [0, ROW / 2] : part === 'out' ? [ROW / 2, ROW] : [0, ROW]
@@ -218,39 +228,67 @@ function titleOf(row: GraphRow): string {
   return props.history && mode.value === 'flow' && !row.open && !row.child ? commitTitle(props.history, row.commit, merged) : row.commit.subject
 }
 const countText = (n: number): string => t('gui.git.station.row_commits', { n })
-const moreText = (n: number, drawn: number): string => t(`gui.git.station.${drawn ? 'more_labels' : 'only_labels'}`, { n })
+const moreText = (n: number): string => t('gui.git.station.more_labels', { n })
+const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, props.history, props.history?.base.branch, word)
 
-// A long name loses its folder first.
-const headOf = (text: string): string => text.slice(0, text.lastIndexOf('/') + 1)
+/** A name without its folder. */
 const tailOf = (text: string): string => text.slice(text.lastIndexOf('/') + 1)
 const nameOf = (label: GraphLabel): string => (label.origin ? `origin/${label.name}` : label.name)
 const hintOf = (label: GraphLabel): string => `${word(`group.${label.origin ? 'base' : label.kind === 'flow' ? 'managed' : label.kind}`)} · ${nameOf(label)}`
 
-/** The room a small text takes at most. */
-const textRoom = (text: string): number => [...text].reduce((sum, letter) => sum + (letter < '\u1100' ? 7.5 : 11), 0)
-/** The room a label needs to show the last part of its name. */
-const labelRoom = (label: GraphLabel): number =>
-  PART.gap + Math.max(PART.labelLeast, Math.min(PART.label, PART.labelSides + statesOf(label).length * PART.labelState + textRoom(tailOf(label.text))))
+// ── The widths of the texts in a row ──
+const LABEL_FONT = "ui-monospace, Consolas, 'Liberation Mono', monospace"
+const pen = typeof CanvasRenderingContext2D === 'undefined' ? null : document.createElement('canvas').getContext('2d')
+type RowText = 'title' | 'label' | 'end' | 'plain'
+const fonts = shallowRef<Record<RowText, string> | null>(null)
+function readFonts(element: HTMLElement): void {
+  const style = getComputedStyle(element)
+  const font = (weight: number, size: string, family = style.fontFamily): string => `${weight} ${style.getPropertyValue(`--fg2-fs-${size}`).trim()} ${family}`
+  fonts.value = { title: font(600, 'body'), label: font(600, 'xs', LABEL_FONT), end: font(750, 'xs'), plain: font(400, 'sub') }
+}
+/** The width of a text, rounded up; a generous guess where it cannot be measured. */
+function textWidth(text: string, as: RowText): number {
+  if (!pen || !fonts.value) return [...text].reduce((sum, letter) => sum + (letter < '\u1100' ? 7.5 : 11), 0)
+  pen.font = fonts.value[as]
+  return Math.ceil(pen.measureText(text).width) + 1
+}
+
+function labelRoom(label: GraphLabel): { whole: number; tail: number } {
+  const wide = (text: string): number => Math.max(LABEL_LEAST, PART.labelSides + statesOf(label).length * PART.labelState + textWidth(text, 'label'))
+  return { whole: wide(label.text), tail: Math.min(LABEL_MOST, wide(tailOf(label.text))) }
+}
+const touch = (): boolean => (document.documentElement.dataset.device ?? 'desktop') !== 'desktop'
+/** The parts of a row that never give way, besides the lanes: what they take with their gaps, and how much less with closer ones. */
+function fixedOf(row: GraphRow): { full: number; closer: number } {
+  const before = mode.value === 'flow' ? [touch() ? PART.openTouch : PART.open] : []
+  // The empty part between the two sides has a gap of its own.
+  const after = [0, ...(row.state ? [PART.state] : []), ...(row.unpushed || row.unfetched ? [PART.up] : [])]
+  return {
+    full: [...before, ...after].reduce((sum, part) => sum + part + PART.gap, PART.sides + PART.gap),
+    closer: PART.sides - PART.closeSides + after.length * (PART_GAP.full - PART_GAP.close),
+  }
+}
 function fitOf(row: GraphRow, end: End | undefined, acts: number): RowFit {
   const drawn = row.labels.slice(0, MAX_LABELS)
-  if (!width.value) return { labels: drawn.length, tight: false }
-  const facts = PART.time + (row.count && !end ? PART.gap + textRoom(countText(row.count)) : 0)
-  const parts = [
-    end ? TITLE_LEAST_MARKED : TITLE_LEAST,
-    // The empty part between the two sides has a gap of its own.
-    0,
-    Math.max(facts, acts * (PART.act + PART.actGap) - PART.actGap),
-    ...(mode.value === 'flow' ? [PART.open] : []),
-    ...(row.state ? [PART.state] : []),
-    ...(row.unpushed || row.unfetched ? [PART.up] : []),
-    ...(end ? [PART.endSides + textRoom(word(end))] : []),
-  ]
-  const used = parts.reduce((sum, part) => sum + PART.gap + part, PART.sides + laneSpace.value)
-  return fitRow(width.value - used, drawn.map(labelRoom), (shown) => {
-    const rest = row.labels.slice(shown)
-    return rest.length ? PART.gap + textRoom(moreText(rest.length, shown)) + statesIn(rest).length * PART.moreState : 0
-  }, end ? Infinity : PART.gap + PART.labelLeast)
+  if (!width.value) return rowFit(drawn.length, !!end)
+  const { full, closer } = fixedOf(row)
+  return fitRow({
+    room: width.value - laneSpace.value - full,
+    closer,
+    title: textWidth(titleOf(row), 'title'),
+    labels: drawn.map(labelRoom),
+    more: (shown) => {
+      const rest = row.labels.slice(shown)
+      return rest.length ? textWidth(moreText(rest.length), 'plain') + statesIn(rest).length * PART.moreState : 0
+    },
+    side: (count) => PART.gap + Math.max(
+      PART.time + (row.count && count ? PART.gap + textWidth(countText(row.count), 'plain') : 0),
+      acts * (PART.act + PART.actGap) - PART.actGap,
+    ),
+    mark: end ? PART.endSides + textWidth(word(end), 'end') : 0,
+  })
 }
+const atMost = (px: number | null): { maxWidth: string } | undefined => (px === null ? undefined : { maxWidth: `${px}px` })
 
 function toggle(row: GraphRow): void {
   const next = new Set(opened.value)
@@ -302,24 +340,26 @@ defineExpose({ goTo })
 .graph button { font: inherit; color: inherit; cursor: pointer; }
 .graph button:disabled { cursor: default; opacity: var(--fg2-control-disabled-opacity-strong); }
 .graph button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -1px; }
-.graph-modes { display: flex; flex: none; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
-.graph-modes button { height: 30px; padding: 0 9px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
+/* It gets a little narrower before a button goes on to the next line. */
+.graph-modes { display: flex; flex: 1000 1 150px; max-width: max-content; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
+.graph-modes button { min-width: 0; height: 30px; padding: 0 8px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
+.graph-modes span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .graph-modes button[aria-pressed='true'] { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
 .graph-icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: var(--fg2-control-radius); background: none; }
 .graph-icon:hover:not(:disabled) { background: var(--fg2-splitter-hover-bg); }
 .graph-note { margin: 0; padding: 10px 12px; color: var(--fg2-muted); }
 .graph-note.is-error { color: var(--fg2-status-danger-fg); }
-.graph-scroll { flex: 1; min-height: 0; padding: 6px 0 20px; overflow: auto; }
+.graph-scroll { flex: 1; min-height: 0; padding: 6px 0 20px; overflow: hidden auto; }
 .graph-rows { position: relative; }
-.graph-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 12px; cursor: pointer; white-space: nowrap; }
-.graph-row:hover { background: var(--fg2-splitter-hover-bg); }
-.graph-row.is-picked { background: var(--fg2-splitter-active-bg); }
-.graph-row.is-merge_from { background: var(--fg2-status-success-bg); box-shadow: inset 3px 0 var(--fg2-status-success-fg); }
-.graph-row.is-merge_into { background: var(--fg2-status-info-bg); box-shadow: inset 3px 0 var(--fg2-status-info-fg); }
+.graph-row { --row: transparent; position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 12px; background: var(--row); cursor: pointer; white-space: nowrap; }
+.graph-row:hover { --row: var(--fg2-splitter-hover-bg); }
+.graph-row.is-picked { --row: var(--fg2-splitter-active-bg); }
+.graph-row.is-merge_from { --row: var(--fg2-status-success-bg); box-shadow: inset 3px 0 var(--fg2-status-success-fg); }
+.graph-row.is-merge_into { --row: var(--fg2-status-info-bg); box-shadow: inset 3px 0 var(--fg2-status-info-fg); }
 .graph-row:has(.graph-title:focus-visible) { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 .graph-row.is-fresh { animation: graph-fresh 1.6s; }
 @keyframes graph-fresh { 0%, 60% { background: var(--fg2-splitter-active-bg); } }
-.graph-end { flex: none; padding: 1px 8px; border-radius: 6px; background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
+.graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
 .is-merge_into .graph-end { background: var(--fg2-status-info-fg); }
 .graph-lines { flex: none; }
 .is-dim .graph-lines > * { opacity: .38; }
@@ -329,22 +369,21 @@ defineExpose({ goTo })
 .graph .graph-open { color: var(--fg2-muted); }
 .graph button.graph-open:hover { background: var(--fg2-splitter-hover-bg); color: var(--fg2-text); }
 .graph-state { display: inline-flex; flex: none; }
-.graph-title { flex: 0 30 auto; min-width: 104px; height: 100%; padding: 0; border: 0; background: none; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.graph-title { flex: 0 30 auto; height: 100%; padding: 0; border: 0; background: none; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .graph .graph-title { font-size: var(--fg2-fs-body); font-weight: 600; }
 .graph .graph-title:focus-visible { outline: none; }
 .graph .is-child .graph-title, .graph .is-plain .graph-title { color: var(--fg2-text-2); font-weight: 400; }
 .graph .is-inner .graph-title { color: var(--fg2-muted-2); }
-.is-merge_from .graph-title, .is-merge_into .graph-title { min-width: 60px; }
-.graph-label { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: 6px; }
+.graph-label { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: 6px; }
 .graph .graph-label { background: var(--fg2-status-success-bg); color: var(--fg2-status-success-fg); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-fs-xs); }
 .graph .graph-label.is-base { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
-.graph .graph-label.is-flow { flex-shrink: 0; background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: color-mix(in srgb, var(--fg2-purple) 55%, var(--fg2-text)); font-weight: 600; }
+.graph .graph-label.is-flow { background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: color-mix(in srgb, var(--fg2-purple) 55%, var(--fg2-text)); font-weight: 600; }
 .graph .graph-label.is-remote { border-style: dashed; background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
 .graph-label:hover { filter: brightness(1.25); }
-.graph-label-text { display: flex; min-width: 0; overflow: hidden; }
-.graph-label-head, .graph-label-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.graph-label-head { flex-shrink: 10000; }
-.graph-more { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--fg2-text-2); }
+.is-squeezed .graph-label { flex-shrink: 1; }
+.graph-label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graph-more { display: inline-flex; flex: none; align-items: center; gap: 4px; overflow: hidden; color: var(--fg2-text-2); }
+.graph-more-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .graph-gap { flex: 1; }
 .graph-up { flex: none; color: var(--fg2-blue); font-size: var(--fg2-fs-body); font-weight: 800; }
 .graph-up.is-down { color: var(--fg2-text-2); }
@@ -358,20 +397,19 @@ defineExpose({ goTo })
 .graph-row:is(:hover, .is-picked, :focus-within) .graph-facts:not(:only-child) { visibility: hidden; }
 .graph .graph-act { display: inline-grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); color: var(--fg2-control-fg); }
 .graph .graph-act:hover { border-color: var(--fg2-control-hover-border); background: var(--fg2-splitter-hover-bg); }
-/* No room even without labels: the title gives way, and the time stays in view over the lines. */
-.is-tight .graph-title { min-width: 0; }
-.is-tight .graph-side { position: sticky; right: 0; background: var(--fg2-panel); }
+/* Without the time the icons lie over the end of the row, in its own colour. */
+.is-short .graph-side { position: absolute; top: 0; right: 0; bottom: 0; }
+.is-short .graph-acts { box-sizing: border-box; height: 100%; padding: 0 10px 0 8px; background: linear-gradient(var(--row), var(--row)), var(--fg2-panel); }
+/* The parts after the title stand closer; those before it stay, so that all titles begin at one place. */
+.graph-row.is-tight { gap: 5px; padding-right: 4px; }
+.is-tight :is(.graph-lines, .graph-open) { margin-right: 3px; }
 @media (prefers-reduced-motion: reduce) {
   .graph-row.is-fresh { animation: none; }
 }
-@container (max-width: 800px) {
-  .graph-bar { min-height: 42px; padding: 4px 10px; }
-}
 /* The side columns open below the bar, so it keeps one line here: the view switch gives way first. */
-@container (max-width: 760px) {
-  .graph-bar { flex-wrap: nowrap; }
+@container (width < 802px) {
+  .graph-bar { flex-wrap: nowrap; min-height: 42px; padding: 4px 10px; }
   .graph-modes { flex: 0 1 auto; min-width: 0; }
-  .graph-modes button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 /* 32px buttons with a 44px high area, like the other Git buttons. */
 html[data-device]:not([data-device='desktop']) .graph-icon { position: relative; width: 32px; height: 32px; }

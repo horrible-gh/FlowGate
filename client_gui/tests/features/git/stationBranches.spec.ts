@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { branchActions, branchGroups, commitsBetween, commitsSince, hasRemote, isStopped, nameError, pickActions, syncActions, unpushedCommits, type PickScope, type StationRights } from '@/features/git/stationBranches'
+import { branchActions, branchGroups, commitsBetween, commitsSince, hasRemote, isStopped, nameError, opLabel, pickActions, syncActions, unpushedCommits, type PickScope, type StationRights } from '@/features/git/stationBranches'
 import type { StationPick } from '@/features/git/stationGraph'
 import { toStationCatalog, toStationHistory, type StationBranch, type StationMerge } from '@/features/git/stationWire'
 
@@ -41,6 +41,14 @@ describe('station branch groups', () => {
     expect(local.rows[1]).toMatchObject({ ahead: 2, behind: 3 })
   })
 
+  it('has no numbers for a branch that is only on origin, whatever the server says', () => {
+    const { branches } = catalog(ROWS.map((row) => (row.kind === 'remote_only' ? { ...row, ahead_of_base: 4, behind_base: 6 } : row)))
+    expect(branches.filter((branch) => branch.ahead === 4)).toHaveLength(2)
+    const rows = branchGroups(branches, [], history(), '').flatMap((group) => group.rows)
+    const far = rows.filter((row) => row.branch?.kind === 'remote_only').map(({ name, ahead, behind }) => [name, ahead, behind])
+    expect(far).toEqual([['old', null, null], ['fg/flow/v1/5', null, null]])
+  })
+
   it('marks a conflict, a failed creation and an open merge, and no working Flow', () => {
     const rows = branchGroups(catalog(ROWS).branches, [MERGE], history({ flows: FLOWS }), '').flatMap((group) => group.rows)
     expect(Object.fromEntries(rows.map((row) => [row.name, row.state]))).toEqual({
@@ -53,6 +61,18 @@ describe('station branch groups', () => {
     expect(find('f8')).toEqual([['managed', 1]])
     expect(find('work 3')).toEqual([['managed', 1]])
     expect(find('TOP')).toEqual([['local', 1]])
+  })
+})
+
+describe('station action names', () => {
+  it('names the Flow it opens, the start of a new branch and a merge into the base', () => {
+    const read = history({ flows: FLOWS, commits: [{ sha: 'c1', parents: [], kind: 'commit', group_id: 'g8' }] })
+    const label = (op: Parameters<typeof opLabel>[0], pick: StationPick) => opLabel(op, pick, read, 'main', (key) => key)
+    const main: StationPick = { kind: 'branch', name: 'main', remote: false }
+    const topic: StationPick = { kind: 'branch', name: 'topic', remote: false }
+    expect([label('open_flow', { kind: 'flow', groupId: 'g3' }), label('open_flow', { kind: 'commit', sha: 'c1' })]).toEqual(['F3 open_flow', 'F8 open_flow'])
+    expect([label('merge', main), label('merge', topic), label('merge', { ...main, remote: true })]).toEqual(['merge_here', 'merge', 'merge'])
+    expect([label('create', topic), label('copy', { kind: 'commit', sha: 'c1' }), label('delete', topic)]).toEqual(['create_here', 'copy_commit', 'delete'])
   })
 })
 

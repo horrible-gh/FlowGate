@@ -133,6 +133,28 @@ def _ahead_behind(base_root: Path, base_branch: str, name: str) -> tuple[Optiona
         return None, None
 
 
+def _remote_ahead_behind(base_root: Path, base_oid: Optional[str]) -> dict[str, tuple[int, int]]:
+    """``{name: (ahead, behind)}`` of every ``origin`` branch against the base, read in one git call.
+
+    Empty when git cannot tell (one older than 2.41 does not know the field)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    if not base_oid:
+        return {}
+    proc = _gs._run_git(
+        ["for-each-ref", f"--format=%(refname)%00%(ahead-behind:{base_oid})%00", "refs/remotes/origin"],
+        cwd=base_root,
+    )
+    counts: dict[str, tuple[int, int]] = {}
+    if proc.returncode != 0:
+        return counts
+    for line in (proc.stdout or "").split("\n"):
+        ref, _, numbers = line.rstrip("\0").partition("\0")
+        pair = numbers.split()
+        if len(pair) == 2 and all(value.isdecimal() for value in pair):
+            counts[ref.removeprefix("refs/remotes/origin/")] = (int(pair[0]), int(pair[1]))
+    return counts
+
+
 def resolve_local_branch_ref(project_id: str, branch: str) -> tuple[Path, str]:
     """(base_root, commit) for an ordinary local branch. Pure read: no
     lock, no worktree, no DB write. Rejects anything that is not a real
@@ -291,13 +313,16 @@ def list_branches(project_id: str) -> dict:
             row["connected_group_id"] = owner.get("group_id")
         branches.append(row)
 
-    for name in sorted(remote_names - set(locals_by_name)):
+    remote_only = sorted(remote_names - set(locals_by_name))
+    remote_counts = _remote_ahead_behind(base_root, locals_by_name.get(base_branch)) if remote_only else {}
+    for name in remote_only:
+        ahead, behind = remote_counts.get(name, (None, None))
         branches.append({
             "name": name,
             "kind": "remote_only",
             "oid": None,
-            "ahead_of_base": None,
-            "behind_base": None,
+            "ahead_of_base": ahead,
+            "behind_base": behind,
             "can_delete": False,
             "delete_blocked_reason": "remote_only",
             "can_be_create_source": False,

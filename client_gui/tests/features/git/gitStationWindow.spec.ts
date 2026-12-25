@@ -61,7 +61,7 @@ async function open(props: Record<string, unknown> = {}) {
 }
 
 describe('Git station', () => {
-  it('loads only when opened, searches a hundred branches, and creates from the selected branch', async () => {
+  it('loads only when opened, searches a hundred branches, and creates from the base', async () => {
     serveStation()
     const w = await open({ open: false })
     await settle()
@@ -75,7 +75,7 @@ describe('Git station', () => {
     await create(w, 'new-branch')
     await settle(3)
     const creates = apiFake.requests.filter((r) => r.method === 'POST' && r.path === BRANCHES)
-    expect(creates.map((r) => r.body)).toContainEqual({ name: 'new-branch', source_branch: 'branch-99' })
+    expect(creates.map((r) => r.body)).toContainEqual({ name: 'new-branch', source_branch: 'branch-0' })
   })
 
   it('drops a late catalog after switching projects', async () => {

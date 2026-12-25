@@ -166,12 +166,14 @@ export function toStationMerge(raw: Record<string, unknown>): StationMerge[] {
   if (mergeId === null) return []
   const files = int(raw.file_count)
   const resolved = int(raw.resolved_count)
+  // The answer of a merge that has just stopped lists the files instead of counting them.
+  const listed = Array.isArray(raw.remaining_conflicts) ? raw.remaining_conflicts.length : null
   return [{
     mergeId,
     source: str(raw.source_branch) ?? '',
     target: str(raw.target_branch) ?? '',
     state: str(raw.state) ?? str(raw.status) ?? '',
-    conflicts: files === null || resolved === null ? null : files - resolved,
+    conflicts: files === null || resolved === null ? listed : files - resolved,
   }]
 }
 

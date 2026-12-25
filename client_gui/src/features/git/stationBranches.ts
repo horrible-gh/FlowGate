@@ -1,7 +1,7 @@
 // The branch side of the Git station: the groups of the branch list, what may be done with a branch, how many commits a
 // merge would bring, the small window's views, and following the pointer for what is dragged.
 import type { GitIconName } from './GitIcon.vue'
-import { reached, type StationPick } from './stationGraph'
+import { flowNumber, reached, type StationPick } from './stationGraph'
 import type { StationBase, StationBranch, StationCommit, StationFlow, StationFlowState, StationHistory, StationMerge } from './stationWire'
 
 export type BranchGroup = 'base' | 'local' | 'remote' | 'managed'
@@ -112,8 +112,8 @@ function rowOf(branch: StationBranch, merges: readonly StationMerge[], history: 
   const group = groupOf(branch)
   const flow = group === 'managed' ? history?.flows.find((item) => (branch.groupId ? item.groupId === branch.groupId : item.branch === branch.name)) ?? null : null
   const state = flow ? flow.state : (group === 'base' || group === 'local') && isMerging(merges, branch.name) ? 'merging' : null
-  // The base is counted against origin, every other branch against the base.
-  const counts = group === 'base' ? history?.base : branch
+  // The base is counted against origin, every other branch against the base. One on origin alone has no numbers in the list.
+  const counts = group === 'base' ? history?.base : branch.kind === 'remote_only' ? null : branch
   return { name: branch.name, branch, flow, state: MARKED.includes(state) ? state : null, ahead: counts?.ahead ?? null, behind: counts?.behind ?? null }
 }
 
@@ -242,12 +242,29 @@ export interface PickScope {
   rights: StationRights
 }
 
+/** The Flow a pick is, or the one its commit belongs to. */
+export function flowOfPick(pick: StationPick, history: StationHistory | null): StationFlow | null {
+  if (pick.kind === 'branch') return null
+  const groupId = pick.kind === 'flow' ? pick.groupId : history?.commits.find((commit) => commit.sha === pick.sha)?.groupId
+  return history?.flows.find((flow) => flow.groupId === groupId) ?? null
+}
+
+/** What an action of a pick is called, in the menu and on the icons of a row. `base` is the name of the base. */
+export function opLabel(op: StationOp, pick: StationPick, history: StationHistory | null, base: string | undefined, word: (key: string) => string): string {
+  if (op === 'open_flow') {
+    const flow = flowOfPick(pick, history)
+    return `${flow ? flowNumber(flow) : ''} ${word(op)}`.trim()
+  }
+  if (op === 'create') return word('create_here')
+  if (op === 'copy') return word('copy_commit')
+  return word(op === 'merge' && pick.kind === 'branch' && !pick.remote && pick.name === base ? 'merge_here' : op)
+}
+
 /** What may be done with a pick, in the order of the menu, without what the person has no permission for. */
 export function pickActions(pick: StationPick, { branches, merges, history, remote, rights }: PickScope): PickAction[] {
   if (pick.kind !== 'branch') {
-    const groupId = pick.kind === 'flow' ? pick.groupId : history?.commits.find((commit) => commit.sha === pick.sha)?.groupId
     return [
-      ...(history?.flows.some((flow) => flow.groupId === groupId) ? [{ op: 'open_flow' as const, blocked: null }] : []),
+      ...(flowOfPick(pick, history) ? [{ op: 'open_flow' as const, blocked: null }] : []),
       ...(pick.sha ? [{ op: 'copy' as const, blocked: null }] : []),
     ]
   }
