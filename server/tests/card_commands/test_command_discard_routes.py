@@ -11,6 +11,7 @@ from testkit.seed import card_commands, flow_graph
 
 HOLD = {"command": "python hold.py", "on_failure": "continue"}
 WRITE = {"command": "python write.py"}
+OK = {"command": "python ok.py"}
 
 
 @pytest.fixture
@@ -18,7 +19,7 @@ def started(client, flow, flow_id, admin_user, worktree):
     """``started(items, next_items)``: the revision ``R -> card -> next`` with these commands, and its run started."""
     def start(items, next_items=()):
         keys = card_commands.command_revision(flow, admin_user)
-        for name in ("hold.py", "write.py"):
+        for name in ("hold.py", "write.py", "ok.py"):
             card_commands.write_script(worktree, name)
         for key, commands in ((keys["card"], items), (keys["next"], list(next_items))):
             saved = client.put(f"/api/v1/flows/{flow_id}/nodes/{key}/commands", json={"commands": commands})
@@ -61,7 +62,7 @@ def ended(run):
 def test_discard_ends_the_running_command_and_the_flow_goes_on_without_the_card(client, worktree, command_controller,
                                                                                 started, discard, runs_of,
                                                                                 finished_run, flow, flow_id):
-    keys, run_id = started([HOLD, WRITE], [WRITE])
+    keys, run_id = started([HOLD, WRITE], [OK])
     request = running_request(runs_of, keys["card"])
 
     discard(keys["card"])
@@ -73,10 +74,11 @@ def test_discard_ends_the_running_command_and_the_flow_goes_on_without_the_card(
     with pytest.raises(GraphApiError) as refused:
         service.start(flow_id, keys["card"], flow["project_id"], service.TRIGGER_FLOW, None, graph_run_id=run_id)
     assert refused.value.code == "card_discarded" and len(runs_of(keys["card"])) == 1
-    assert client.post(f"/api/v1/flows/{flow_id}/nodes/{keys['next']}/command-runs").status_code == 202
+    # The discard opened the card below and started its commands by itself, once.
     assert finished_run(keys["next"])["status"] == "succeeded"
     wait.until(lambda: flow_graph.run_row(run_id)["idle_reason"] == "completed", timeout=30,
                message="the run did not end")
+    assert [run["trigger"] for run in runs_of(keys["next"])] == ["flow"]
 
 
 def test_discard_cancels_a_command_that_still_waits_in_the_queue(started, discard, runs_of, finished_run, worktree):

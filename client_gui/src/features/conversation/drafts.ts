@@ -79,14 +79,36 @@ export function loadDraft(target: DraftTarget | null): string {
   }
 }
 
-export function saveDraft(target: DraftTarget | null, value: string): void {
-  if (!target) return
+// Every window of a chat writes the one stored text, and the same words may be another window's draft. The stamp
+// beside the text is new on each save, so a window can tell the draft it wrote or read from a later one. A separate
+// key: the v0.1 text key keeps its format, and a text saved without a stamp has none (null).
+const stampKey = (target: DraftTarget) => `${draftKey(target)}.stamp`
+
+export function draftStamp(target: DraftTarget | null): string | null {
+  if (!target) return null
   try {
-    if (value === '') localStorage.removeItem(draftKey(target))
-    else localStorage.setItem(draftKey(target), value)
+    return localStorage.getItem(stampKey(target))
+  } catch {
+    return null
+  }
+}
+
+/** Saves the text ('' removes it) and returns its stamp. */
+export function saveDraft(target: DraftTarget | null, value: string): string | null {
+  if (!target) return null
+  const stamp = value === '' ? null : freshIntent()
+  try {
+    if (stamp === null) {
+      localStorage.removeItem(draftKey(target))
+      localStorage.removeItem(stampKey(target))
+    } else {
+      localStorage.setItem(draftKey(target), value)
+      localStorage.setItem(stampKey(target), stamp)
+    }
   } catch {
     /* best effort */
   }
+  return stamp
 }
 
 // the draft's attached message images are kept as their image ids only (the bytes live on the

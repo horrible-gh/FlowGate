@@ -214,6 +214,8 @@ def _from_mysql(sql: str, kind: str) -> str:
     text = sql.replace("`", '"')
     if kind == "sqlite":
         text = text.removesuffix(" FOR UPDATE").replace("%s", "?").replace("%%", "%")
+        text = text.replace("information_schema.tables WHERE table_name=",
+                            "sqlite_master WHERE type='table' AND name=")
     return text
 
 

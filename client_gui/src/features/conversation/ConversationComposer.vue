@@ -210,7 +210,7 @@ import ComposerToolsMenu from './ComposerToolsMenu.vue'
 import ComposerVoiceBar from './ComposerVoiceBar.vue'
 import ComposerVoiceNotice from './ComposerVoiceNotice.vue'
 import { createComposerImages, isImageFile } from './composerImages'
-import { draftKey, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { draftKey, draftStamp, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
 import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, SourceAccessMode } from './types'
@@ -301,10 +301,21 @@ let visibleOwner = currentOwner()
 const ownerRef = shallowRef<DraftOwner | null>(visibleOwner)
 const attach = createComposerImages(() => ownerRef.value)
 attach.restore(visibleOwner)
-const draft = ref(loadDraft(visibleOwner))
+// The stamp of the stored draft this window last read or wrote, per draft key: any other stamp is another window's draft.
+const stamps = new Map<string, string | null>()
+function readDraft(owner: DraftOwner | null): string {
+  if (owner) stamps.set(draftKey(owner), draftStamp(owner))
+  return loadDraft(owner)
+}
+function writeDraft(owner: DraftOwner, text: string): void {
+  stamps.set(draftKey(owner), saveDraft(owner, text))
+}
+const stampOf = (owner: DraftOwner) => stamps.get(draftKey(owner)) ?? null
+const draft = ref(readDraft(visibleOwner))
 const revisions = new Map<string, number>()
-// `draftBody` = what the input held at the press (the snapshot body also carries the quick messages sent with it).
-const pending = new Set<{ snapshot: DraftSendSnapshot; owners: DraftOwner[]; draftBody?: string }>()
+// `draftBody` = what the input held at the press (the snapshot body also carries the quick messages sent with it);
+// `stamps` = the stamp of the stored draft that goes with the send, per draft key.
+const pending = new Set<{ snapshot: DraftSendSnapshot; owners: DraftOwner[]; draftBody?: string; stamps?: Map<string, string | null> }>()
 const sameScope = (a: DraftOwner, b: DraftOwner) => a.userId === b.userId && a.projectId === b.projectId && a.groupId === b.groupId && a.intentId === b.intentId
 
 watch(
@@ -317,11 +328,12 @@ watch(
       visibleOwner && draftKey(visibleOwner) === draftKey(snapshot.owner))
     if (transfer && owner && visibleOwner && !loadDraft(owner)) {
       revisions.set(draftKey(owner), revisions.get(draftKey(visibleOwner)) ?? 0)
-      saveDraft(owner, draft.value)
+      writeDraft(owner, draft.value)
       attach.transfer(visibleOwner, owner)
       transfer.owners.push(owner)
+      transfer.stamps?.set(draftKey(owner), stampOf(owner))
     } else {
-      draft.value = loadDraft(owner)
+      draft.value = readDraft(owner)
     }
     visibleOwner = owner
     ownerRef.value = owner
@@ -377,7 +389,7 @@ function onInput(): void {
   if (owner) {
     const key = draftKey(owner)
     revisions.set(key, (revisions.get(key) ?? 0) + 1)
-    saveDraft(owner, draft.value)
+    writeDraft(owner, draft.value)
   }
   autoGrow()
 }
@@ -507,9 +519,10 @@ async function submit(): Promise<void> {
   // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.
   const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: quickSent.length ? outgoing : draftBody,
     revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}) }
-  const send = { snapshot, owners: [snapshot.owner], draftBody }
-  // Persist before the first await, even if this owner is hidden by the time it fails.
-  saveDraft(owner, draftBody)
+  // Persist before the first await, even if this owner is hidden by the time it fails. A draft another window
+  // stored since stays: it is that window's unsent text.
+  if (!loadDraft(owner) || draftStamp(owner) === stampOf(owner)) writeDraft(owner, draftBody)
+  const send = { snapshot, owners: [snapshot.owner], draftBody, stamps: new Map([[draftKey(owner), stampOf(owner)]]) }
   pending.add(send)
   let ok = false
   try {
@@ -524,8 +537,9 @@ async function submit(): Promise<void> {
   if (imageIds.length) attach.sent(send.owners, imageIds)
   for (const target of send.owners) {
     const key = draftKey(target)
-    if ((revisions.get(key) ?? 0) !== snapshot.revision || loadDraft(target) !== draftBody) continue
-    saveDraft(target, '')
+    if ((revisions.get(key) ?? 0) !== snapshot.revision) continue
+    // Every window of the chat writes this one stored draft: another window's stays in it, the same words included.
+    if (loadDraft(target) === draftBody && draftStamp(target) === (send.stamps.get(key) ?? null)) writeDraft(target, '')
     if (!visibleOwner || draftKey(visibleOwner) !== key || draft.value !== draftBody) continue
     draft.value = ''
     await nextTick()
