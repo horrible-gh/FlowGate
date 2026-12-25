@@ -23,7 +23,7 @@ const Host = defineComponent({ render: () => h(RouterView) })
 const ADMIN = { username: 'admin', email: 'admin@flowgate.local', isAdmin: true }
 
 let mark = 0
-const requests = (): string[] => callLog().slice(mark).filter((call) => !call.startsWith('GET /api/v1/projects?status=active') && call !== 'GET /auth/me' && call !== 'GET /api/v1/workspaces')
+const requests = (): string[] => callLog().slice(mark).filter((call) => !call.startsWith('GET /api/v1/projects?status=active') && call !== 'GET /auth/me' && !call.startsWith('GET /api/v1/me/capabilities') && call !== 'GET /api/v1/workspaces')
 
 async function open(url: string): Promise<VueWrapper> {
   window.history.replaceState({}, '', `/app${url}`)

@@ -106,16 +106,16 @@ describe('/app/designer with a project of the workspace opened', () => {
     expect(cards).toContain('me')
     expect(cards).toContain('project')
 
-    // After opening the project, /auth/me and workspaces are read once or twice each and ui-settings not again (it is read once
-    // on entry). The bell keeps its five-second read, but that is a background read and starts no permission round, so the
-    // last five seconds carry none of the three: nothing comes back on its own while the project stays open.
+    // After opening the project, the permission round (which carries /auth/me and the workspaces) is read once or twice, its
+    // single routes not at all, and ui-settings not again (it is read once on entry). The bell keeps its five-second read, but that is a background read and starts no permission round, so the
+    // last five seconds carry none of them: nothing comes back on its own while the project stays open.
     expect(bellReads).toBeGreaterThanOrEqual(2)
     expect(inWindow.uiSettings).toBe(0)
     expect(total.uiSettings).toBe(1)
-    expect(inWindow.me).toBeGreaterThanOrEqual(1)
-    expect(inWindow.me).toBeLessThanOrEqual(2)
-    expect(inWindow.workspaces).toBeGreaterThanOrEqual(1)
-    expect(inWindow.workspaces).toBeLessThanOrEqual(2)
-    expect(lastHalf).toEqual({ me: 0, uiSettings: 0, workspaces: 0 })
+    expect(inWindow.rounds).toBeGreaterThanOrEqual(1)
+    expect(inWindow.rounds).toBeLessThanOrEqual(2)
+    expect(inWindow.me).toBe(0)
+    expect(inWindow.workspaces).toBe(0)
+    expect(lastHalf).toEqual({ rounds: 0, me: 0, uiSettings: 0, workspaces: 0 })
   })
 })
