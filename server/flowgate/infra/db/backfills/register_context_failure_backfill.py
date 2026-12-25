@@ -54,6 +54,7 @@ _SELECT_EXISTING_FOR_IDS = (
 )
 _EXISTING_CHUNK_SIZE = 500
 _EXISTING_FULL_SCAN_THRESHOLD = 5000
+_NAMED_RUNS = 5  # of the runs one log line counts
 
 _LIVE_BOUNDARIES = ("register_dispatch", "inbox")
 
@@ -94,8 +95,10 @@ def _legacy_notes(element: dict) -> str:
                       ensure_ascii=False)
 
 
-def plan_rows(run_row: dict, existing: set[tuple[str, str]]) -> list[dict]:
-    """Rows for one ai_invoke_runs record. Returns [] for anything unusable."""
+def plan_rows(run_row: dict, existing: set[tuple[str, str]], unanchored: Optional[list[str]] = None) -> list[dict]:
+    """Rows for one ai_invoke_runs record. Returns [] for anything unusable.
+
+    A run with no project, group or document goes to ``unanchored`` when the caller gives it, else to the log."""
     run_id = _text(run_row.get("run_id"))
     if not run_id:
         return []
@@ -115,7 +118,10 @@ def plan_rows(run_row: dict, existing: set[tuple[str, str]]) -> list[dict]:
     group_run = _text(run_row.get("group_id"))
     doc_ref_run = _text(run_row.get("doc_ref"))
     if not (project_run and group_run and doc_ref_run):
-        logger.warning("register backfill: run %s has no project/group/doc to anchor", run_id)
+        if unanchored is None:
+            logger.warning("register backfill: run %s has no project/group/doc to anchor", run_id)
+        else:
+            unanchored.append(run_id)
         return []
 
     rows: list[dict] = []
@@ -187,9 +193,10 @@ def plan_rows(run_row: dict, existing: set[tuple[str, str]]) -> list[dict]:
 def plan_all(run_rows: list[dict], existing: set[tuple[str, str]]) -> list[list[Any]]:
     """Bound value lists for every backfillable element, skipping what cannot be stored."""
     bound: list[list[Any]] = []
+    unanchored: list[str] = []
     for run_row in run_rows:
         try:
-            rows = plan_rows(run_row, existing)
+            rows = plan_rows(run_row, existing, unanchored)
         except Exception:
             logger.warning("register backfill: run row skipped", exc_info=True)
             continue
@@ -198,6 +205,9 @@ def plan_all(run_rows: list[dict], existing: set[tuple[str, str]]) -> list[list[
                 bound.append(bind_row(row))
             except RegisterFailureError as exc:
                 logger.warning("register backfill: row refused (%s)", exc)
+    if unanchored:
+        logger.warning("register backfill: %d run(s) have no project/group/doc to anchor: %s%s", len(unanchored),
+                       ", ".join(unanchored[:_NAMED_RUNS]), ", ..." if len(unanchored) > _NAMED_RUNS else "")
     return bound
 
 
