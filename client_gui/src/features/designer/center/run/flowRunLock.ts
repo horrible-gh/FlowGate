@@ -26,6 +26,7 @@
 //   retired key; an unsaved one is a `tmp_` client key), so it gets nothing.
 import type { FlowGraph, FlowGraphEdge, FlowGraphNodeRun } from '../graph/flowGraph'
 import type { FlowRunInfo, FlowRunNodeInfo } from '../graph/flowGraphSource'
+import { subflowReach } from '../graph/subflow'
 
 /** Run statuses that lock editing (server `editing.LOCKED`). */
 export const RUN_LOCKED_STATUSES: readonly string[] = ['running', 'paused', 'stopping']
@@ -129,6 +130,8 @@ export function protectedNodeIds(graph: FlowGraph, run?: FlowRunInfo | null): Se
     const discarded = typeof nodeRun.discarded === 'boolean' ? nodeRun.discarded : graph.discards?.[id] === true
     if (PROTECTED_NODE_STATES.includes(nodeRun.status) && !discarded) out.add(id)
   }
+  // A subflow card has no node run: it is protected once the work inside has begun.
+  for (const node of graph.nodes) if (subflowReach(node.subflow?.state) !== 'waiting') out.add(node.id)
   return out
 }
 
@@ -142,6 +145,7 @@ export function activeNodeIds(graph: FlowGraph, run?: FlowRunInfo | null): Set<s
     const working = typeof nodeRun.nodeRunning === 'boolean' ? nodeRun.nodeRunning : ACTIVE_NODE_STATES.includes(nodeRun.status)
     if (working || executing || integrating) out.add(id)
   }
+  for (const node of graph.nodes) if (node.subflow?.state === 'running' || node.subflow?.state === 'merging') out.add(node.id)
   return out
 }
 

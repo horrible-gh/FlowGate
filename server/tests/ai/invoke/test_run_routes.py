@@ -1,6 +1,7 @@
 """Routes that read and control one run: detail, cancel, pause, card removal, run list, active state."""
 import pytest
 
+from flowgate.account.identity.users import admin as user_admin
 from testkit import seed, wait
 from testkit.seed import ai_invoke as invoke_seed
 
@@ -194,6 +195,50 @@ def test_active_state_refuses_bad_ids_outsiders_and_unknown_projects(api_client,
     assert bad.status_code == 404
     assert refused.status_code == 403
     assert unknown.status_code == 404
+
+
+def test_active_all_names_the_project_and_flow_of_each_item(client, body, flow, project, admin_user, provider,
+                                                            provider_process):
+    paused_flow = seed.flows.create_flow(project)
+    invoke_seed.pause_chain(seed.documents.create_document(paused_flow, admin_user, type_code="N"), admin_user)
+    provider_process.runs_until_cancelled()
+    started = client.post(START, json=body())
+    assert started.status_code == 200, started.json()
+    wait.until(lambda: provider_process.calls, timeout=10)
+
+    active = client.get("/api/v1/ai-invoke/active-all").json()
+
+    def names(items):
+        return [(item["group_id"], item["project_id"], item["project_name"], item["flow_title"]) for item in items]
+
+    assert names(active["runs"]) == [
+        (flow["group_id"], project["project_id"], project["project_name"], flow["title"])]
+    assert names(active["paused"]) == [
+        (paused_flow["group_id"], project["project_id"], project["project_name"], paused_flow["title"])]
+
+
+def test_active_all_keeps_an_item_of_a_lost_project_without_its_names(api_client, document, project, worker):
+    invoke_seed.pause_chain(document, worker)
+    user_admin.revoke_project_role(worker["user_id"], project["project_id"])
+
+    response = api_client(worker).get("/api/v1/ai-invoke/active-all")
+
+    assert response.status_code == 200
+    assert [(item["group_id"], item["project_name"], item["flow_title"]) for item in response.json()["paused"]] == [
+        (document["group_id"], None, None)]
+
+
+def test_active_all_names_the_project_of_a_run_without_a_flow(api_client, project, worker, project_run):
+    run_id = project_run(worker)
+    caller = api_client(worker)
+
+    def names():
+        return [(item["run_id"], item["project_id"], item["project_name"], item["flow_title"])
+                for item in caller.get("/api/v1/ai-invoke/active-all").json()["runs"]]
+
+    assert names() == [(run_id, project["project_id"], project["project_name"], None)]
+    user_admin.revoke_project_role(worker["user_id"], project["project_id"])
+    assert names() == [(run_id, project["project_id"], None, None)]
 
 
 def test_active_all_lists_only_the_callers_live_runs(api_client, client, body, provider, provider_process, worker):

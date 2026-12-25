@@ -41,12 +41,14 @@ class Card:
                                                            self.actor)
 
     def judge(self, case, verdict="pass"):
+        """The review AI's verdict on the case's run; on a case with no run it is given without one."""
+        run = self.runs.get(case["case_id"]) or {}
         service.record_reviews(self.scenario, [{"case_id": case["case_id"], "verdict": verdict,
-                                                "exec_id": self.runs[case["case_id"]]["exec_id"]}],
+                                                "exec_id": run.get("exec_id")}],
                                reviewer_kind="ai", reviewer_name="reviewer")
 
-    def in_review(self, author="ai"):
-        self.review = judged_review.review_of(self.flow, self.run, self.doc_id, author=author)
+    def in_review(self, author="ai", rounds=None):
+        self.review = judged_review.review_of(self.flow, self.run, self.doc_id, author=author, rounds=rounds)
         return self
 
     def submitted(self, verdict):
@@ -94,9 +96,10 @@ class Card:
         return assigned_base.rerequest_due(self.flow["group_id"], run, self.node_run, None) is not None
 
 
-def card_of(flow: dict, user: dict, after: int = 1) -> Card:
-    """The test card of ``flow`` in its running run with ``after`` work cards behind it, no case registered yet."""
-    return Card(flow, judged_review.card_run(flow, user, after), user)
+def card_of(flow: dict, user: dict, after: int = 1, *, followed: bool = True) -> Card:
+    """The test card of ``flow`` in its running run with ``after`` work cards behind it, no case registered yet;
+    ``followed`` False: no card after it."""
+    return Card(flow, judged_review.card_run(flow, user, after, followed=followed), user)
 
 
 def every_case_judged(card):
@@ -107,6 +110,14 @@ def every_case_judged(card):
     card.judge(first)
     card.judge(second, "fail")
     return SimpleNamespace(first=first, second=second)
+
+
+def a_fail_without_a_run(card):
+    """One case passed; the other was never run and the review AI gave it a fail."""
+    first, second = card.register("TC-001", "TC-002")
+    card.done(first)
+    card.judge(first)
+    card.judge(second, "fail")
 
 
 def one_case_left(card):

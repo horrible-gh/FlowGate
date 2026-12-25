@@ -60,7 +60,9 @@
       </InspectorHeader>
       <component :is="headerMemo?.headerPanel" v-if="headerMemo?.headerPanel" :target="target" />
       <template v-if="tabs.length">
+        <!-- A join card has its merge row only: no tab strip above it. -->
         <Tabs
+          v-if="!isJoin"
           class="designer-inspector-tabs"
           data-test="designer-inspector-tabs"
           :style="tabStripStyle"
@@ -69,7 +71,7 @@
           :aria-label="t('gui.designer.inspector.tabs_label')"
           @update:model-value="selectTab"
         />
-        <div ref="bodyElement" class="designer-inspector-body" role="tabpanel" data-test="designer-inspector-body" :data-tab="activeTab">
+        <div ref="bodyElement" class="designer-inspector-body" :role="isJoin ? undefined : 'tabpanel'" data-test="designer-inspector-body" :data-tab="activeTab">
           <div
             v-for="entry in tabContent"
             :key="entry.key"
@@ -121,7 +123,7 @@ import {
    resolveInspectorTab,
   type InspectorTabKey,
 } from './inspectorTabs'
-import { inspectorSettingsKind, toInspectorTarget, withWrittenCardLines, type NodeTitleSaveOutcome } from './inspectorTarget'
+import { inspectorSettingsKind, isJoinTarget, toInspectorTarget, withWrittenCardLines, type NodeTitleSaveOutcome } from './inspectorTarget'
 import {
   cardLinesWritten,
   forgetDocumentIo,
@@ -259,8 +261,10 @@ function chooseHeaderCardAction(key: 'discard' | 'discard_cancel') {
 const headerState = computed(() => contributions.value.find((entry) => entry.headerState && (!entry.headerStateApplies || (target.value && entry.headerStateApplies(target.value)))) ?? null)
 const headerMemo = computed(() => contributions.value.find((entry) => entry.headerMemo) ?? null)
 
+const isJoin = computed(() => isJoinTarget(target.value))
 const tabs = computed(() => {
   if (!target.value || props.unselected) return []
+  if (isJoin.value) return ['documents'] as InspectorTabKey[]
   // A Confirm card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
   if (inspectorSettingsKind(target.value) === 'check') return ['settings'] as InspectorTabKey[]
   // A command card (Run) has no run settings and no AI: the documents tab (its Command · Run log lines) and Q&A only.
@@ -320,7 +324,8 @@ const tabItems = computed<TabItem[]>(() =>
 const selectedTab = ref<InspectorTabKey>(DEFAULT_INSPECTOR_TAB)
 
 const activeTab = computed(() => resolveInspectorTab(selectedTab.value, tabs.value))
-watch(tabs, available => { selectedTab.value = resolveInspectorTab(selectedTab.value, available) })
+// A join card shows no tab strip, so passing over it keeps the tab picked before.
+watch(tabs, available => { if (!isJoin.value) selectedTab.value = resolveInspectorTab(selectedTab.value, available) })
 
 const tabContent = computed(() => {
   const entries = contributions.value.filter((entry) => entry.tab?.key === activeTab.value && tabVisible(entry))
@@ -330,6 +335,8 @@ const tabContent = computed(() => {
     : entries
 })
 const emptyTabMessage = computed(() => {
+  // A join card with nothing to merge yet is an empty area too.
+  if (isJoin.value) return ''
   // (CH): Q&A of a Node without a document is an empty
   // area — no "no linked document" sentence.
   if (!target.value?.docId && activeTab.value === 'qna') return ''

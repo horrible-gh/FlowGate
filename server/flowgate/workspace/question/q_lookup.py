@@ -187,9 +187,11 @@ def get_answers_for_document(doc_id: str) -> list[dict]:
     return [{"id": r["id"], "doc_id": doc_id, "Q": r["Q"], "A": r["A"]} for r in result]
 
 
-def open_item_snapshot(project_id: Optional[str] = None) -> list[dict]:
+def open_item_snapshot(
+    project_id: Optional[str] = None, access: tuple[str, list] = ("", [])
+) -> list[dict]:
     """Read the shared open-question row snapshot, including document title enrichment."""
-    return db_questions.list_open_items(project_id)
+    return db_questions.list_open_items(project_id, access)
 
 
 def project_open_items(rows: list[dict]) -> list[dict]:
@@ -206,9 +208,26 @@ def project_open_items(rows: list[dict]) -> list[dict]:
     return result
 
 
-def list_open_items(project_id: Optional[str] = None) -> list[dict]:
-    """Aggregate of 'open queries' (items being answered, the design). project_id=None → all."""
-    return project_open_items(open_item_snapshot(project_id))
+def list_open_items(
+    project_id: Optional[str] = None, access: tuple[str, list] = ("", [])
+) -> list[dict]:
+    """Aggregate of 'open queries' (items being answered, the design) with the names of their project and Flow.
+
+    project_id=None → every project ``access`` lets through (a condition on ``d.project_id``,
+    ``rbac.access.member_permission_clause``). ``body`` is the question text of an untitled
+    question and null for a titled one, whose title is enough to show it.
+    """
+    rows = open_item_snapshot(project_id, access)
+    return [
+        {
+            **item,
+            "body": None if row.get("title") else row.get("body"),
+            "project_id": row.get("project_id"),
+            "project_name": row.get("project_name"),
+            "flow_title": row.get("group_title") or row.get("group_id"),
+        }
+        for item, row in zip(project_open_items(rows), rows)
+    ]
 
 
 def qa_bundle_by_doc(doc_id: str) -> list[dict]:

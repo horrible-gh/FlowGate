@@ -6,6 +6,8 @@ as a whole; concurrent saves are refused by version (Q-13 provisional rule, S3-2
 Structure is not checked on save, only on validation / confirmation. The same unit brings the
 cards' documents in line with the draft (the earlier change the earlier implementation, ``card_document_ports.draft_saved``;
 the feature lives in ``flowgate.flow.card.documents``).
+A save may hold one canvas only (the main one, or the inside of a subflow card): ``subflow_draft`` puts the stored rest
+of the definition next to it before anything is judged.
 
 a Graph read tells whether each node's card is held (``hold`` on every node of the draft and the
 revisions, ``graph_execution_hooks`` ``held_nodes``; false for all when no handler is registered).
@@ -26,6 +28,7 @@ from flowgate.flow.graph.model import policies
 from flowgate.flow.graph.model.graph_model import (
     EDGE_ID_PREFIX,
     NODE_KEY_PREFIX,
+    SUBFLOW_NODE_TYPES,
     Graph,
     GraphEdge,
 )
@@ -40,8 +43,9 @@ from flowgate.flow.graph.store import assignment_store, definition_store, layout
 from flowgate.flow.card.identity import card_numbers
 
 from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
-from flowgate.flow.graph.canvas.canvas import follow_supersede
+from flowgate.flow.graph.canvas.canvas import drawn_positions, follow_supersede
 from flowgate.flow.graph.ports import card_document_ports, graph_validation_ports, run_state_ports
+from flowgate.flow.graph.engine import subflow_draft
 from flowgate.flow.graph.engine.engine_router import Ownership, block, confirm_block_reason, read_ownership, require_graph_editable
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import after_release, held_guard, with_flow_guard, with_read_snapshot
@@ -210,6 +214,7 @@ def _resolve(req: dr.DraftRequest, taken: set[str]) -> tuple[list[dict], list[di
         "node_key": n.node_key or key_map[n.client_key], "node_type": n.node_type, "doc_type": n.doc_type,
         "palette_item_id": n.palette_item_id, "label": n.label, "assignee_kind": n.assignee_kind,
         "assignee_user_id": n.assignee_user_id, "assignee_provider_id": n.assignee_provider_id,
+        **({"subflow_key": key_map.get(n.subflow_key, n.subflow_key)} if n.subflow_key is not None else {}),
     } for n in req.nodes]
     edges = [{
         "edge_id": e.edge_id or key_map[e.client_key], "source": key_map.get(e.source, e.source),
@@ -231,19 +236,43 @@ def save_draft(group: dict, user_id: str, req: dr.DraftRequest, client_id: Optio
     flow_id = group["group_id"]
     require_writable(flow_id)
     registered = registered_doc_types(group.get("project_id"))
-    def save_and_initialize() -> dict:
-        saved = write_draft(group, user_id, req, client_id, registered, locale, join_rule=join_rule)
-        issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
-        if issued:
-            from flowgate.flow.graph.ports import card_settings_ports
-            current = definition_store.draft(flow_id)
-            card_settings_ports.cards_created(group, user_id,
-                                             [node for node in current["nodes"] if node["node_key"] in issued])
-        if after_save is not None:
-            after_save(saved)
+
+    def body() -> dict:
+        drawn = _drawn_inside(flow_id, req.canvas)
+        saved = save_in_guard(group, user_id, req, client_id, registered, locale, after_save, join_rule=join_rule)
+        for key in drawn.keys() - set(saved["removed_node_keys"]):
+            layout_store.save_position_if_absent(flow_id, key, *drawn[key])
         return saved
 
-    return with_flow_guard(flow_id, save_and_initialize)
+    return with_flow_guard(flow_id, body)
+
+
+def _drawn_inside(flow_id: str, canvas: Optional[str]) -> dict[str, tuple[float, float]]:
+    """Where the cards inside the subflow ``canvas`` are drawn now. A save of that inside stores these places for the
+    cards without one (the start and end card nobody moved), so a card or an arrow it adds does not move them. Empty for
+    the main canvas and for a subflow that is not there."""
+    if canvas in (None, dr.MAIN_CANVAS):
+        return {}
+    if definition_store.draft(flow_id) is None and not definition_store.latest_revision_no(flow_id):
+        return {}
+    return drawn_positions(flow_id, canvas)[canvas]
+
+
+def save_in_guard(group: dict, user_id: Optional[str], req: dr.DraftRequest, client_id: Optional[str],
+                  registered: set[str], locale: Optional[str] = None, after_save=None, *,
+                  join_rule: bool = False) -> dict:
+    """``save_draft`` inside the caller's Flow guard: the draft and the settings of its new cards."""
+    saved = write_draft(group, user_id, req, client_id, registered, locale, join_rule=join_rule)
+    issued = {key for key in saved.get("key_map", {}).values() if key.startswith(NODE_KEY_PREFIX)}
+    if issued:
+        from flowgate.flow.graph.ports import card_settings_ports
+        current = definition_store.draft(group["group_id"])
+        card_settings_ports.cards_created(group, user_id,
+                                         [node for node in current["nodes"] if node["node_key"] in issued
+                                          and node["node_type"] not in SUBFLOW_NODE_TYPES])
+    if after_save is not None:
+        after_save(saved)
+    return saved
 
 
 def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, client_id: Optional[str],
@@ -261,9 +290,13 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
     assert held_guard() == ("flow", flow_id), "write_draft runs inside the Flow guard of its Flow"
     require_writable(flow_id)
 
-    def body() -> dict:
+    def body(req: dr.DraftRequest) -> dict:
         own = read_ownership(flow_id)
         require_graph_editable(flow_id, own)
+        current = definition_store.draft(flow_id)
+        latest_no = definition_store.latest_revision_no(flow_id)
+        latest = definition_store.revision(flow_id, latest_no) if latest_no else None
+        req = subflow_draft.widen(req, current, latest)
         live_delete = False
         try:
             run_state_ports.require_editable(flow_id)
@@ -278,18 +311,17 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             live_delete = run_state_ports.require_editable(
                 flow_id, candidate=({n.node_key for n in req.nodes},
                                     {e.edge_id for e in req.edges if e.edge_id is not None}, new_arrows)) is True
-        current = definition_store.draft(flow_id)
         if (current["draft_version"] if current else 0) != req.draft_version:
             raise version_conflict(flow_id, req.draft_version, current)
-        latest_no = definition_store.latest_revision_no(flow_id)
-        latest = definition_store.revision(flow_id, latest_no) if latest_no else None
         known_nodes = {n["node_key"] for rec in (current, latest) if rec for n in rec["nodes"]}
         known_edges = {e["edge_id"] for rec in (current, latest) if rec for e in rec["edges"]}
         errors = req.errors + dr.unknown_keys(req, known_nodes, known_edges) + dr.unknown_doc_types(req, registered)
         if errors:
             raise GraphApiError(422, "invalid_request", {"errors": dr.sort_errors(errors)})
+        subflow_draft.require_every_inner_card(flow_id, req, current, latest)
         taken = known_nodes | known_edges | layout_store.retired_keys(flow_id) | set(layout_store.positions(flow_id))
         nodes, edges, key_map = _resolve(req, taken)
+        subflows = subflow_draft.complete(flow_id, nodes, edges, key_map, taken, new_key)
         # A running / paused run takes a save that only deletes discarded cards (and their arrows).
         if live_delete:
             run_state_ports.require_editable(flow_id, (nodes, edges))
@@ -304,12 +336,15 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
         from flowgate.flow.graph.engine import line_service
         from flowgate.flow.graph.ports import graph_execution_hooks
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
-        line_service.require_live_ends(flow_id, nodes, edges, (current, latest), discarded)
+        planned = req.planned
+        replaces = {key_map[new]: old for new, old in planned.replaces.items()} if planned is not None else {}
+        if planned is None:     # the server's own edit of the canvases only leads arrows that were there another way
+            line_service.require_live_ends(flow_id, nodes, edges, (current, latest), discarded)
         run_state_ports.protect_definition(flow_id, nodes, edges, restore_missing=True)
         # card attach rule (requirement 3.5): next to the protected-card check, for a person and the AI alike.
         run_state_ports.protect_placement(flow_id, nodes, edges)
         if join_rule:
-            line_service.require_join_rule(flow_id, nodes, edges, (current, latest), discarded)
+            line_service.require_join_rule(flow_id, nodes, edges, (current, latest), discarded, replaces)
         if live_delete:
             issues, _ = check_draft(flow_id, own, {"nodes": nodes, "edges": edges})
             if issues:
@@ -324,7 +359,7 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
             raise version_conflict(flow_id, req.draft_version, current)
         definition_store.replace_draft_content(flow_id, nodes, edges)
         # The arrows this save connects get their connection order ("the arrow connected first" of a branch).
-        line_service.record_arrows(flow_id, nodes, edges, (current, latest), discarded, user_id)
+        line_service.record_arrows(flow_id, nodes, edges, (current, latest), discarded, user_id, replaces)
         # Card numbers: a new node key (a new or copied card) takes the Flow's next number in the same unit.
         card_numbers.assign(flow_id, [n["node_key"] for n in nodes])
         new_nodes, new_edges = {n["node_key"] for n in nodes}, {e["edge_id"] for e in edges}
@@ -365,9 +400,11 @@ def write_draft(group: dict, user_id: Optional[str], req: dr.DraftRequest, clien
                              latest_no if req.draft_version == 0 else (current or {}).get("base_revision_no"))
         return {"flow_id": flow_id, "draft_version": version, "key_map": key_map,
                 "removed_node_keys": removed_nodes, "removed_edge_ids": removed_edges,
-                "card_documents": card_documents}
+                "card_documents": card_documents,
+                # the start card, end card and the arrow between them inside each new subflow card
+                **({"subflows": subflows} if subflows else {})}
 
-    return body()
+    return body(req)
 
 
 def _adopt_when_idle(group: dict, user_id: Optional[str], draft_version: int,

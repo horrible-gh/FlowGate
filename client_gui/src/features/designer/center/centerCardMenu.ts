@@ -25,6 +25,7 @@ import { CLIENT_KEY_PREFIX } from './edit/draftModel'
 import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
 import { isOrphanEmptyDocument } from './graph/orphanDocument'
 import type { FlowGraphSource } from './graph/flowGraphSource'
+import { subflowRole } from './graph/subflow'
 import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
 import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
@@ -288,7 +289,8 @@ export function createCenterCards(deps: CenterCardDeps) {
   function cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[] {
     const graph = readyGraph(flowId)
     const node = graphNode(flowId, nodeId)
-    if (!graph || !node || isFlowReadOnly(flowId)) return []
+    // A subflow, its start and its end hold, rewind and discard nothing.
+    if (!graph || !node || subflowRole(node) !== null || isFlowReadOnly(flowId)) return []
     const { run, known, gateSource } = runStatus(flowId)
     const flowRun = state.runs[flowId]
     return flowCardMenu({

@@ -151,6 +151,8 @@
             :expanded-ids="expandedIds"
             :selection="selection"
             :active-flow-id="activeFlowId ?? null"
+            :active-subflow-key="activeSubflowKey"
+            :folded-flow-ids="foldedFlowIds"
             :label="t('gui.designer.project_explorer.title')"
             :menu="rowMenu"
             :activity-of="activityMarks ? flowActivity.markOf : undefined"
@@ -158,7 +160,9 @@
             @select-project="onSelectProject"
             @select-group="onSelectGroup($event, single.pid)"
             @select-flow="onSelectFlow($event, single.pid)"
-            @activate-flow="onActivateFlow($event, single.pid)"
+            @activate-flow="onActivateFlowRow($event, single.pid)"
+            @toggle-flow="toggleFlow"
+            @open-subflow="(flow, subflow) => onActivateFlow(flow, single!.pid, subflow)"
             @context="(event, row) => onContext(event, row, single!.pid)"
           />
           <EmptyState
@@ -178,14 +182,20 @@
           :expanded-ids="expandedIds"
           :selection="selection"
           :active-flow-id="activeFlowId ?? null"
+          :active-subflow-key="activeSubflowKey"
+          :folded-flow-ids="foldedFlowIds"
           :label="root.project.name"
           :active="root.pid === projectId"
           menu
+          :activity-of="activityMarks ? flowActivity.markOf : undefined"
+          announce-marks
           @toggle="toggle"
           @select-project="onSelectProject"
           @select-group="onSelectGroup($event, root.pid)"
           @select-flow="onSelectFlow($event, root.pid)"
-          @activate-flow="onActivateFlow($event, root.pid)"
+          @activate-flow="onActivateFlowRow($event, root.pid)"
+          @toggle-flow="toggleFlow"
+          @open-subflow="(flow, subflow) => onActivateFlow(flow, root.pid, subflow)"
           @context="(event, row) => onContext(event, row, root.pid)"
         >
           <template v-if="root.loaded && ((root.refreshError !== null && !offline) || (root.refreshing && reconnecting))" #notice>
@@ -257,10 +267,11 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
-import { useProjectStore, type CardRefMatch, type GroupTreeNode } from '@/features/project'
+import { useProjectStore, type CardRefMatch, type FlowSubflowSummary, type GroupTreeNode } from '@/features/project'
 import ProjectTree from './ProjectTree.vue'
 import { findFlowRefs } from '../cardRefApi'
 import { foldedProjectRoots } from './foldedProjectRoots'
+import { useExplorerSubflows } from './explorerSubflows'
 import { useProjectFlowActivity } from './useProjectFlowActivity'
 import {
   activeProjectFirst,
@@ -272,6 +283,7 @@ import {
   projectNodeId,
   type ExplorerFlow,
   type ExplorerGroup,
+  type ExplorerOpenSubflows,
   type ExplorerProject,
   type ExplorerRootRefresh,
   type ExplorerSelection,
@@ -290,6 +302,10 @@ const props = withDefaults(
     projectIds?: readonly string[] | null
     /** The Flow the Designer currently has open. Owned by the Designer, not by this part. */
     activeFlowId?: string | null
+    /** the subflow of that Flow whose inside the Designer shows; null = its main Canvas. */
+    activeSubflowKey?: string | null
+    /** the subflows of that Flow as its shown Graph tells them, ahead of the tree's own list. */
+    openSubflows?: ExplorerOpenSubflows | null
     /** Bump to force a refresh from the parent (e.g. a tree change event). */
     refreshToken?: number
     /** Show final-approved / discarded Flows too (the Dashboard's "show" variant). */
@@ -318,9 +334,10 @@ const props = withDefaults(
      * whether a card id (`F77-12`, `#12`) in the search also asks the server for that card and lists it above the
      * tree (its click / Enter opens the card in the Designer). false = the search stays a Flow search only: no card
      * lookup, no card results, no card open event (the mobile Flow picker, which has no Designer to open a card in).
+     * For the same reason no subflow rows either.
      */
     cardSearch?: boolean
-    /** run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
+    /** run / chat marks on the Flow rows of every open root. Off = no activity read, no event subscription. */
     activityMarks?: boolean
     /**
      * the rows' ⋯ goes up as `row-menu` instead of opening the Designer menu, which a right click no longer opens
@@ -332,6 +349,8 @@ const props = withDefaults(
     projectId: undefined,
     projectIds: undefined,
     activeFlowId: null,
+    activeSubflowKey: null,
+    openSubflows: null,
     refreshToken: 0,
     includeTerminal: false,
     toolsDisabled: false,
@@ -451,7 +470,8 @@ function projectNameOf(pid: string): string {
 /** The loaded display tree of an open Project (null before its first read). */
 function displayOf(pid: string): ExplorerProject | null {
   const root = roots[pid]
-  return root?.loaded ? buildExplorerProject(root.nodes, projectNodeId(pid), projectNameOf(pid)) : null
+  const project = root?.loaded ? buildExplorerProject(root.nodes, projectNodeId(pid), projectNameOf(pid)) : null
+  return project && subflows.apply(project)
 }
 
 const displays = computed(() => rootIds.value.map((pid) => ({ pid, project: displayOf(pid) })))
@@ -509,8 +529,6 @@ const shownRoots = computed<ShownRoot[]>(() => {
   }
   return isExplorerIdQuery(query.value) ? activeProjectFirst(list, (root) => root.pid, projectId.value) : list
 })
-
-const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
 // ── Card ids ─────────────────────────────
 // A card id is resolved by the server (the exact match of the document search); the tree itself only
@@ -618,6 +636,16 @@ function onSearchEnter(event: KeyboardEvent) {
   if (!located) return
   event.preventDefault()
   onActivateFlow(located.flow, located.pid)
+}
+
+// A Flow's subflow rows start open. Folding them is this part's own view state, apart from the open Groups the Designer
+// keeps for an F5.
+const foldedFlowIds = ref<ReadonlySet<string>>(new Set())
+
+function toggleFlow(flowId: string) {
+  const next = new Set(foldedFlowIds.value)
+  if (!next.delete(flowId)) next.add(flowId)
+  foldedFlowIds.value = next
 }
 
 // ── Expansion ────────────────────────────────────────────────────────────────
@@ -728,6 +756,8 @@ type ContextRowRef =
 interface ProjectContextMenu {
   project(event: MouseEvent, row: ContextRowRef, fallback?: HTMLElement | null, alive?: () => boolean,
     actions?: { refresh: () => void; close: () => void; newGroup?: () => void }): boolean
+  /** A subflow's row: the menu its card has on the Canvas (the Flow shown now only). */
+  subflow?(event: MouseEvent, row: { flowId: string; nodeKey: string }, fallback?: HTMLElement | null): boolean
 }
 const contextMenu = inject<ProjectContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 
@@ -751,11 +781,15 @@ function rowInTree(row: ContextRowRef): boolean {
  */
 function onContext(
   event: MouseEvent,
-  row: { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup },
+  row: { kind: 'project'; project: ExplorerProject; more?: boolean } | { kind: 'group'; group: ExplorerGroup } | { kind: 'flow'; flow: ExplorerFlow; group: ExplorerGroup } | { kind: 'subflow'; flow: ExplorerFlow; subflow: FlowSubflowSummary },
   pid: string,
 ) {
   if (!pid || (!props.rowMenu && !contextMenu)) return
   const fallback = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  if (row.kind === 'subflow') {
+    if (!props.rowMenu) contextMenu?.subflow?.(event, { flowId: row.flow.id, nodeKey: row.subflow.nodeKey }, fallback)
+    return
+  }
   const target: ContextRowRef = row.kind === 'project'
     ? { kind: 'project', projectId: pid, ...(row.more ? { more: true } : {}) }
     : row.kind === 'group'
@@ -789,9 +823,17 @@ function onContext(
 // Double click / Enter. The Flow is also selected (the user pointed at it), but whether it
 // becomes the ACTIVE Flow is the Designer's call — it answers through `activeFlowId`.
 // the Flow's own Project goes with it (CenterFlowOpenRequest.projectId).
-function onActivateFlow(flow: ExplorerFlow, pid: string) {
+// a subflow row opens the Flow on that subflow's inside.
+function onActivateFlow(flow: ExplorerFlow, pid: string, subflow?: FlowSubflowSummary) {
   selection.value = { kind: 'flow', id: flow.id }
-  emit('activate-flow', flowEvent(flow, pid))
+  emit('activate-flow', { ...flowEvent(flow, pid), ...(subflow ? { subflowKey: subflow.nodeKey, subflowName: subflow.name } : {}) })
+}
+
+/** The Flow row itself: from the inside of one of its subflows it goes back to the main Canvas. */
+function onActivateFlowRow(flow: ExplorerFlow, pid: string) {
+  selection.value = { kind: 'flow', id: flow.id }
+  const inside = flow.id === props.activeFlowId && props.activeSubflowKey
+  emit('activate-flow', { ...flowEvent(flow, pid), ...(inside ? { subflowKey: null } : {}) })
 }
 
 // ── Loading ──────────────────────────────────────────────────────────────────
@@ -829,6 +871,7 @@ async function load(pid: string, force: boolean) {
     const next = await projectStore.fetchGroupTree(pid, { force, includeTerminal: props.includeTerminal, includeArchived: includeArchived.value })
     if (roots[pid] !== root || seq !== root.seq) return
     root.nodes = next
+    subflows.treeRead()
     root.loaded = true
     root.error = null
     root.refreshError = null
@@ -850,6 +893,17 @@ async function load(pid: string, force: boolean) {
 // The roots that read their tree and follow their Project's connection: the open ones (a search can open one).
 // The one Project of one-Project mode always does, as before.
 const liveRootIds = computed(() => (multi.value ? rootIds.value.filter((pid) => isExpanded(projectNodeId(pid))) : rootIds.value))
+
+// Follows the same roots as the tree, and before the tree reads below.
+const flowActivity = useProjectFlowActivity(() => liveRootIds.value, () => props.activityMarks)
+
+const subflows = useExplorerSubflows({
+  shown: () => props.cardSearch,
+  open: () => props.openSubflows,
+  live: () => liveRootIds.value,
+  nodes: (pid) => roots[pid]?.nodes ?? [],
+  read: (pid) => refreshRoot(pid),
+})
 
 // A folded root reads nothing here; it reads fresh when it is opened.
 function refreshRoot(pid: string) {

@@ -14,11 +14,16 @@ import anyio.to_thread
 from fastapi import HTTPException, Request
 from fastapi.routing import APIRoute
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse
+from starlette.requests import ClientDisconnect
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Match, Mount, Route
 
 from flowgate.account.identity.auth.middleware import get_current_user, verify_token
 from flowgate.account.identity.rbac import access
+from flowgate.infra.observability import current_request_id
+from flowgate.infra.process import route_logging
+
+_log = route_logging.get_logger(__name__)
 
 INVENTORY = json.loads(Path(__file__).with_name("access_inventory.json").read_text(encoding="utf-8"))
 TARGETS = {
@@ -235,6 +240,12 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 if fastapi_reads_json(request.headers.get("content-type")):
                     try:
                         body = await request.json()
+                    except ClientDisconnect:
+                        # The body's target ids are unknown, so neither the access check nor the route may run.
+                        # Nobody receives this response; the middleware has to return one.
+                        _log.info("client disconnected before the request body was read: route=%s request_id=%s",
+                                  key or request.method, current_request_id())
+                        return Response(status_code=400)
                     except (ValueError, UnicodeDecodeError):
                         body = None
                     if isinstance(body, dict):

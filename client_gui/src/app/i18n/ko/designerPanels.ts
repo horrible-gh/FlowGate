@@ -160,22 +160,20 @@ export default {
       user: '사용자 {name}',
     },
     notifications: {
-      project_unknown: '현재 프로젝트의 Flow 목록을 확인할 수 없습니다. 프로젝트 탐색기를 불러온 뒤 다시 확인하세요.',
       tabs: {
         runs: '실행',
         ai: 'AI',
         questions: '질의응답',
       },
-      project_only: '현재 프로젝트 {name}의 작업입니다. 실행 숫자는 실행 중인 AI 작업만 셉니다.',
       empty_runs: '실행·대기·결과 회수 중인 작업이 없습니다.',
-      // a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
+      // a card result's merge waiting in a Flow (`open` names the row's icon button).
       merge: {
         needs_choice: '‘{title}’ 카드 병합 충돌 — 선택 필요',
         failed: '‘{title}’ 카드 병합 실패 — 선택 필요',
         waiting: '‘{title}’ 카드 병합 대기',
         waiting_for: '‘{title}’ 카드 병합 대기 (‘{blocked}’ 뒤)',
         catching_up: '‘{title}’ 카드 병합 진행 중',
-        open: '열기',
+        open: '병합 열기',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: '답변 중', starting: '답변 AI 시작 대기', retry_wait: '다시 시도 대기' },

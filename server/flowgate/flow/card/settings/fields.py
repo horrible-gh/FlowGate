@@ -66,6 +66,7 @@ from typing import Any, Callable, Iterable, Optional
 from flowgate.delivery.verify.runs import spec as _case_spec     # standard library only: no import cycle
 from flowgate.flow.card.documents.slots import (BRIEF_SETTING, CUSTOM_DOC_TYPES, PRE_APPROVAL_SETTING, brief_omitted,
                                                 instruction_and_report)
+from flowgate.flow.graph.model.graph_model import SUBFLOW_NODE_TYPES
 
 # the review loop a result writer's answered questions start (``question_wait``
 # ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
@@ -254,10 +255,16 @@ _FIELDS = {
 }
 
 
-# Hold (the node is not opened by a Graph run while on). Every card has it, whatever its kind (also a card
-# kind with no run settings), so it is not one of a kind's fields: no run plan hands it on, and its write rules are the
-# Graph run's (``settings.write`` -> ``flowgate.flow.graph.run.hold``), not the card settings lock.
+# Hold (the node is not opened by a Graph run while on). Every card that takes settings has it (``takes_hold``),
+# whatever its kind (also a card kind with no run settings), so it is not one of a kind's fields: no run plan hands it
+# on, and its write rules are the Graph run's (``settings.write`` -> ``flowgate.flow.graph.run.hold``), not the card
+# settings lock.
 HOLD = Field("hold", FLAG, False)
+
+
+def takes_hold(node_type: Optional[str]) -> bool:
+    """False for a subflow card and its start and end card: they have no settings at all."""
+    return node_type not in SUBFLOW_NODE_TYPES
 
 
 class InvalidValue(ValueError):
@@ -306,7 +313,7 @@ def after_exhausted_default(kind: Optional[str]) -> str:
 
 def field_of(kind: Optional[str], name: str) -> Optional[Field]:
     if name == HOLD.name:
-        return HOLD                                # every card
+        return HOLD                                # whatever the kind (``takes_hold`` tells which cards have it)
     return next((f for f in fields_of(kind) if f.name == name), None)
 
 
@@ -387,9 +394,9 @@ def choices_of(field: Field, repeat_choices: Iterable[int]) -> Optional[list]:
 
 
 def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defaults: Optional[dict] = None,
-         sources: Optional[dict] = None) -> dict:
-    """``field -> {value, stored, default, choices}`` in display order (shown value = stored, else default); 0061
-    the card's Hold last, for every card. A time field the card has not stored shows ``value`` null: its ``default``
+         sources: Optional[dict] = None, *, with_hold: bool = True) -> dict:
+    """``field -> {value, stored, default, choices}`` in display order (shown value = stored, else default);
+    the card's Hold last (``with_hold``: the card takes one). A time field the card has not stored shows ``value`` null: its ``default``
     (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use.
     A run count (``COUNT_FIELDS``) not stored shows the system's value it runs with; its ``default`` is the viewer's own.
     With ``sources`` (``field -> default | card``) a time field or run count also has ``source`` (null: nothing stored)."""
@@ -398,7 +405,7 @@ def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defau
     choices = tuple(repeat_choices)
     defaults = defaults or {}
     out = {}
-    for f in fields_of(kind) + (HOLD,):
+    for f in fields_of(kind) + ((HOLD,) if with_hold else ()):
         has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
         own = f.name in SOURCE_FIELDS
         default = defaults.get(SECONDS_DEFAULT_NAME.get(f.name, f.name), f.default) if own else f.default

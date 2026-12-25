@@ -29,6 +29,7 @@ import time
 import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from flowgate.workspace.project.repository import groups as db_groups
@@ -557,6 +558,34 @@ def changed_paths(repo: Path, before: str, after: str) -> list[str]:
     if done.returncode:
         raise SourceFingerprintError("revision_unavailable", "commits could not be compared")
     return [path for path in done.stdout.split("\0") if path]
+
+
+def uncommitted_paths(repo: Path) -> list[str]:
+    """The paths of the worktree ``repo`` that differ from its commit, new files included and files Git ignores left
+    out. Read only. Raises as ``changed_paths``."""
+    paths: list[str] = []
+    for args in (["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "HEAD", "--"],
+                 ["ls-files", "--others", "--exclude-standard", "-z", "--"]):
+        done = git_service._run_git(["--no-optional-locks", *args], cwd=repo, timeout=30)
+        if done.returncode:
+            raise SourceFingerprintError("revision_unavailable", "uncommitted files could not be listed")
+        paths += [path for path in done.stdout.split("\0") if path]
+    return paths
+
+
+def commit_at(repo: Path, at: datetime | None, branch: str | None = None) -> str | None:
+    """The commit ``branch`` (the one checked out in the worktree ``repo`` when None) was at, at the time ``at`` (now
+    when None): the newest one of its first-parent history committed by then. None when that history begins later. Read
+    only. Raises as ``changed_paths``."""
+    before = [] if at is None else [
+        "--before=" + at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")]
+    done = git_service._run_git(["log", "-1", "--first-parent", "--format=%H", *before,
+                                 "refs/heads/" + branch if branch else "HEAD", "--"], cwd=repo, timeout=30)
+    if done.returncode < 0:
+        raise SourceFingerprintError("build_timeout", "the history could not be read in time")
+    if done.returncode:
+        raise SourceFingerprintError("revision_unavailable", "the history could not be read")
+    return done.stdout.strip() or None
 
 
 def changed_since(root: Path, before: dict) -> list[str]:

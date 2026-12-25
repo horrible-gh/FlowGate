@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { flowNodeStateDisplay } from '../../palette/flowNodeKinds'
-import { cardStateReasonText, cardStateTitle, inspectorCardState, type InspectorTarget } from './inspectorTarget'
+import { cardStateReasonText, cardStateTitle, inspectorCardState, isJoinTarget, type InspectorTarget } from './inspectorTarget'
 
 export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -45,6 +45,14 @@ const STATE_BY_RUN: Readonly<Record<string, string>> = {
   rejected: 'blocked',
 }
 
+/** The merge states a join card's pill names instead of its card state (the Canvas card's integration marks). */
+const JOIN_MERGE_TONES: Readonly<Record<string, PillTone>> = {
+  pending: 'info',
+  integrating: 'info',
+  conflict: 'danger',
+  failed: 'danger',
+}
+
 /** The rejected values a Canvas `blocked` comes from (canvas_mapping.py `_STATE_BY_REVIEW` / `_STATE_BY_NODE_RUN`). */
 const REJECTED = 'rejected'
 
@@ -63,8 +71,13 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
   const { t, te } = useI18n()
 
   const state = computed(() => flowNodeStateDisplay(getTarget().canvasState))
+  /** A join card's merge under way or stopped: merging is its whole work, so it is its state. */
+  const joinMerge = computed(() => {
+    const status = getTarget().nodeRun?.integrationStatus ?? ''
+    return isJoinTarget(getTarget()) && status in JOIN_MERGE_TONES ? status : null
+  })
   // a Graph card with a run says what its Canvas card says (Working · Awaiting authoring · No result …).
-  const cardState = computed(() => inspectorCardState(getTarget()))
+  const cardState = computed(() => (joinMerge.value ? null : inspectorCardState(getTarget())))
 
   /** Display name of a server value, or null when it has none (an internal code never shows as text). */
   function displayOf(group: 'review_status' | 'run_status', value: string): string | null {
@@ -92,7 +105,11 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
     let label: string
     let tone: PillTone
     const card = cardState.value
-    if (card) {
+    const merge = joinMerge.value
+    if (merge) {
+      label = t(`gui.designer.center.integration.${merge}`)
+      tone = JOIN_MERGE_TONES[merge]
+    } else if (card) {
       // The card state leads (center/graph/cardStateView.ts — the run's own facts, never the Canvas `in_progress`).
       label = t(card.labelKey)
       tone = card.tone
@@ -121,7 +138,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
       // (B-5): the card state alone — a document's review state is no second state beside it
       // (pending_review / revised / approved stay in the tooltip, the documents tab and data-doc-status); Rejected stays.
       if (doc === REJECTED) subs.push(docText)
-    } else if (canvas) {
+    } else if (canvas && !merge) {
       if (doc && STATE_BY_REVIEW[doc] !== canvas.key) subs.push(docText)
       if (run && STATE_BY_RUN[run] !== canvas.key) subs.push(runText)
     } else if (doc && run && label === docText && STATE_BY_RUN[run] !== STATE_BY_REVIEW[doc]) {

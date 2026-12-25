@@ -11,7 +11,7 @@ from flowgate.flow.graph.run.execution import service as execution
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
 from testkit.fakes.flow_card_scenario import scenario_sources  # noqa: F401 -- fixture
 from testkit.fakes.judged_card import (
-    NOT_JUDGED, assert_approved, assert_not_approved, card_of, every_case_judged, one_case_left)
+    NOT_JUDGED, a_fail_without_a_run, assert_approved, assert_not_approved, card_of, every_case_judged, one_case_left)
 from testkit.seed import flow_graph, judged_review
 
 
@@ -42,6 +42,17 @@ def test_the_same_end_told_twice_approves_once(card):
     judged_review.loop_closed("retry_exhausted")
 
     card.run_ends()
+    card.run_ends()
+
+    assert_approved(card)
+
+
+def test_a_fail_given_without_a_run_is_a_verdict_here(card):
+    a_fail_without_a_run(card)
+    card.in_review()
+    run = judged_review.reviewer_ended(card.review)
+
+    assert checkpoint.recheck_review_hop_before_retry(run)["stop_detail"] == checkpoint.EVERY_CASE_JUDGED_STOP_DETAIL
     card.run_ends()
 
     assert_approved(card)
@@ -201,9 +212,10 @@ def test_a_card_of_a_stopped_run_is_not_approved(card, end):
     assert_not_approved(card)
 
 
-@pytest.mark.parametrize("verdict", ["issues", "hold"])
-def test_a_verdict_of_the_reviewer_stands(card, verdict):
-    every_case_judged(card)
+@pytest.mark.parametrize("cases, verdict", [(one_case_left, "issues"), (every_case_judged, "hold")],
+                         ids=["issues", "hold"])
+def test_a_review_that_ended_stands(card, cases, verdict):
+    cases(card)
     card.in_review()
     card.submitted(verdict)
     judged_review.loop_closed("retry_exhausted")

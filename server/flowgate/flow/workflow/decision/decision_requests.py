@@ -23,6 +23,21 @@ from flowgate.flow.workflow.decision.sequence_query import _normalized_sequence_
 from flowgate.flow.workflow.decision.advance import advance_workflow
 
 
+def _scenario_review_round(doc: dict, ai_run_id: Optional[str], loop_start: Optional[dict]) -> Optional[dict]:
+    """The round of the review count a test card's review is asked in (``review.review_round``), for its request to
+    say whether cases can still be registered. None: another document, a review outside a loop, or rows that cannot be
+    read (the server judges the registration itself)."""
+    from flowgate.ai.invoke.engine import review
+
+    if not ai_run_id or not review.scenario_anchor(doc):
+        return None
+    try:
+        return review.review_round(ai_run_id, doc["doc_id"], loop_start)
+    except Exception:  # noqa: BLE001
+        _log.warning("review round not read for %s", doc["doc_id"], exc_info=True)
+        return None
+
+
 def request_review(
     doc_id: str,
     issued_to: str,
@@ -33,6 +48,8 @@ def request_review(
     # cannot name its own run, and the group lease that run holds refuses every mutation
     # the reviewing worker attempts — including the verdict submission itself.
     ai_run_id: Optional[str] = None,
+    # the review loop as it starts (``review.loop_start``): a loop's first hop is asked before its row is stored.
+    loop_start: Optional[dict] = None,
 ) -> dict:
     """Issue a review-request token + mention for an existing document.
 
@@ -84,6 +101,7 @@ def request_review(
         group_recent_docs=group_recent_docs if group_recent_docs else None,
         ref_doc_ids=ref_doc_ids,
         locale=locale,
+        review_round=_scenario_review_round(doc, ai_run_id, loop_start),
     )
 
     return {

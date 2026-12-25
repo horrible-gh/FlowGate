@@ -4,9 +4,9 @@ Who may do what (5.1): a person or a chat follows its permission on the scenario
 execution AI token (``test_run``, or ``edit`` for its rework, bound to the anchor document) writes its own scenario's
 cases, runs, manual results and evidence; its review AI token (``review``) reads, registers and changes cases,
 records reviews and writes or
-resolves case remarks (a remark marks a case that is itself wrong, or one the review registered because the scenario
-lacked it: the execution AI fixes it or leaves it skipped with its reason). No card AI token removes a case (a person
-or a chat does). No token
+resolves case remarks (a remark tells the reason of a fail, on a case that is itself wrong too). It registers cases
+before the last review of the card's review count only (``CASE_REGISTRATION_CLOSED``): the execution AI runs them and
+the next review judges them. No card AI token removes a case (a person or a chat does). No token
 writes a code case result (a person may record one as broken), no AI token writes another card's scenario and no AI
 token secures a scenario.
 """
@@ -31,6 +31,7 @@ router = APIRouter(prefix="/api/v1", tags=["TestScenario"], route_class=FlowUplo
 _READ, _UPDATE, _RUN = run_routes._READ, run_routes._UPDATE, run_routes._RUN
 _VIEW, _WRITE = run_routes._VIEW, run_routes._WRITE
 EXECUTION_SCOPES, REVIEW_SCOPES = ("test_run", "edit"), ("review",)
+CASE_REGISTRATION_CLOSED = "case_registration_closed"
 
 
 def _bound(scopes: tuple) -> Callable[[dict, dict], bool]:
@@ -101,6 +102,17 @@ def _writable(auth: dict, operation: str = "test_run", **more) -> None:
         graph_source_hooks.require_writable(auth, operation, **more)
     except graph_source_hooks.GraphSourceError as exc:
         raise _Stop(JSONResponse(status_code=409, content={"ok": False, "error": exc.detail}))
+
+
+def _registration_open(auth: dict, doc: dict) -> None:
+    """The review AI registers no case in the last review of the card's review count: no review would judge it."""
+    from flowgate.flow.card.settings import test_cycle
+
+    if _review(auth, doc) and test_cycle.registration_closed(doc, auth.get("ai_run_id")):
+        raise _Stop(JSONResponse(status_code=409, content={
+            "error": CASE_REGISTRATION_CLOSED,
+            "message": "This is the last review of the card's review count: no case can be registered any more. "
+                       "Judge the cases the scenario has, then tell the end of the review."}))
 
 
 def _scenario(scenario_id: str) -> tuple[dict, dict]:
@@ -243,8 +255,9 @@ def post_cases(scenario_id: str, request: Request, body: dict = Body(...)):
         actor = _actor(auth, doc, need=_WRITE, permission=_UPDATE, card=_reader)
         _text_gate(request, auth, body)
         _writable(auth)
+        _registration_open(auth, doc)
         cases = service.register_cases(scenario, (body or {}).get("cases"), by=actor["name"],
-                                       idempotency_key=_key(request, body))
+                                       idempotency_key=_key(request, body), ask_retests=actor["kind"] == "ai")
         return JSONResponse(status_code=201, content={"ok": True, "cases": cases})
     return _answer(call)
 

@@ -13,6 +13,9 @@ export const FLOW_NODE_KINDS = [
   'exec',
   'design',
   'memo',
+  'subflow',
+  'subflow_start',
+  'subflow_end',
 ] as const
 
 export const FLOW_NODE_STATES = ['draft', 'in_progress', 'review', 'done', 'blocked'] as const
@@ -34,6 +37,9 @@ export interface FlowNodeStateDisplay {
   tone: FlowNodeStateTone
 }
 
+/** The one color of a subflow card, its start and its end. */
+export const SUBFLOW_ACCENT = '#b5d143'
+
 // Colors and glyphs follow 03-designer-shell. design / memo / unknown are not on its Canvas:
 // design takes the deck palette's purple, memo the deck's memo palette card, unknown the deck's
 // muted text color. Every design card (Canvas and Palette) uses this one
@@ -52,6 +58,10 @@ const KIND_TABLE: Record<FlowNodeKindKey, Omit<FlowNodeKindDisplay, 'key'>> = {
     accent: '#9b72ff',
   },
   memo: { icon: 'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5', accent: '#9aa8ba' },
+  // A subflow card (the Palette `layers` glyph) and the start / end cards of its inside: one color for the three.
+  subflow: { icon: 'M12 3l8 4-8 4-8-4 8-4Z M4 12l8 4 8-4M4 17l8 4 8-4', accent: SUBFLOW_ACCENT },
+  subflow_start: { icon: 'M4 4v16 M8 12h12 M15 7l5 5-5 5', accent: SUBFLOW_ACCENT },
+  subflow_end: { icon: 'M4 12h12 M11 7l5 5-5 5 M20 4v16', accent: SUBFLOW_ACCENT },
   unknown: { icon: 'M5 5h14v14H5z', accent: '#7f95ad' },
 }
 
@@ -146,6 +156,17 @@ export interface FlowNodeKindView extends FlowNodeKindDisplay {
 export function flowNodeKindView(kind: string, docType?: string | null): FlowNodeKindView {
   return { ...flowNodeKindDisplay(kind, docType), labelKey: flowNodeKindLabelKey(kind, docType) }
 }
+
+/**
+ * The join card (node type `join`): two lines meeting into one, with its own color and name. It is no work card kind,
+ * so it stays out of FLOW_NODE_KINDS. The Canvas card and the Inspector header both take this one display.
+ */
+export const JOIN_KIND_VIEW = {
+  key: 'join',
+  icon: 'M4 5c5 0 6 7 11 7h5 M4 19c5 0 6-7 11-7 M17 9l3 3-3 3',
+  accent: '#2dd4bf',
+  labelKey: 'gui.designer.lines.join_card',
+} as const
 
 /** null when the Node has no state or an unknown state key (the state is then omitted). */
 export function flowNodeStateDisplay(state: string | null | undefined): FlowNodeStateDisplay | null {

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Request
 
 from flowgate.flow.graph.model.run_request import (
     parse_command_request_id, parse_command_seq, parse_gate_decision, parse_gate_intent, parse_mode, parse_page, parse_reason, parse_start,
+    parse_subflow,
 )
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas import canvas as canvas_service
@@ -29,14 +30,15 @@ def post_flow_run(flow_id: str, request: Request, body: Any = Body(default=None)
         envelope.client_id_of(request)
         revision_no, errors = parse_start(body)
         mode, mode_errors = parse_mode(body)                    # step / full
+        subflow, subflow_errors = parse_subflow(body)           # only the cards inside this subflow
         command_request_id, cid_errors = parse_command_request_id(body)
-        errors = errors or mode_errors  # Preserve legacy validation precedence without an ID.
+        errors = errors or mode_errors or subflow_errors  # Preserve legacy validation precedence without an ID.
         errors = errors + [e for e in cid_errors if e not in errors]
         if errors:
             raise envelope.invalid(request, errors)
         group = canvas_service.load_flow(flow_id)
         envelope.authorize(user_id, group, "write")
-        result = run_service.start_run(group, user_id, revision_no, mode, command_request_id)
+        result = run_service.start_run(group, user_id, revision_no, mode, command_request_id, subflow=subflow)
         try:
             from flowgate.flow.graph.ports import first_names_hooks
             first_names_hooks.schedule(flow_id, user_id, result["run"]["revision_no"])
@@ -156,13 +158,14 @@ def _control(request: Request, run_id: str, body: Any, action, with_mode: bool =
     envelope.client_id_of(request)
     reason, errors = parse_reason(body)
     mode, mode_errors = parse_mode(body) if with_mode else (None, [])
-    errors = errors or mode_errors
+    subflow, subflow_errors = parse_subflow(body) if with_mode else (None, [])
+    errors = errors or mode_errors or subflow_errors
     if errors:
         raise envelope.invalid(request, errors)
     group = canvas_service.load_flow(run_service.run_flow_id(run_id))
     envelope.authorize(user_id, group, "write")
     if with_mode:
-        return action(group, run_id, reason, user_id, mode)
+        return action(group, run_id, reason, user_id, mode, subflow)
     return action(group, run_id, reason, user_id)
 
 
@@ -180,7 +183,8 @@ def post_run_stop(run_id: str, request: Request, body: Any = Body(default=None))
 
 @router.post("/runs/{run_id}/resume")
 def post_run_resume(run_id: str, request: Request, body: Any = Body(default=None)):
-    """A paused / idle run goes on; ``mode`` (step / full) makes it a new command."""
+    """A paused / idle run goes on; ``mode`` (step / full) makes it a new command, and so does ``subflow`` (the
+    command is then for the cards inside that subflow only)."""
     return envelope.run(request, lambda: _control(request, run_id, body, run_service.resume_run, with_mode=True))
 
 

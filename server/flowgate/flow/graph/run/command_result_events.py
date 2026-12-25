@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
+from flowgate.flow.graph.model.graph_model import SUBFLOW_FRAME_TYPES
 from flowgate.flow.graph.run import run_state as engine
 
 # The logger of ``command_result.py``, where this code lived: log records keep their logger name.
@@ -233,9 +234,14 @@ class _Titles:
         self.rows = node_rows
         self.titles = engine.node_titles(flow_id)
 
+    def node_type(self, key: Optional[str]) -> Optional[str]:
+        return (self.rows.get(key or "") or {}).get("node_type")
+
     def of(self, key: Optional[str]) -> dict:
+        """The start and end card of a subflow go by the subflow's title."""
         row = self.rows.get(key or "") or {}
-        title = (self.titles.get(key or "") or {}).get("title") or row.get("label") or row.get("doc_type") or key
+        named = row.get("subflow_key") if row.get("node_type") in SUBFLOW_FRAME_TYPES else key
+        title = (self.titles.get(named or "") or {}).get("title") or row.get("label") or row.get("doc_type") or key
         return {"title": title, "doc_type": row.get("doc_type")}
 
 

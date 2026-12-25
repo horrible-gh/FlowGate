@@ -22,10 +22,11 @@ def response(request, handler):
 def _get(request, flow_id, resource, node_key=None):
     raw = request.headers.get("Authorization", "")
     token = authz.verify(raw[7:].strip() if raw.startswith("Bearer ") else None)
-    allowed = {"view"} if resource in ("canvas", "node") else set()
+    allowed = {"canvas": {"view", "subflow"}, "context": {"subflow"}, "node": {"view"}}.get(resource, set())
     if set(request.query_params) - allowed or any(len(request.query_params.getlist(k)) > 1 for k in allowed):
         authz.refuse("invalid_request", 422)
-    return service.read(token, flow_id, resource, request.query_params.get("view"), node_key=node_key)
+    return service.read(token, flow_id, resource, request.query_params.get("view"), node_key=node_key,
+                        subflow=request.query_params.get("subflow"))
 
 
 @router.get("/flows/{flow_id}/canvas")
@@ -40,8 +41,8 @@ def current(flow_id: str, request: Request):
 
 @router.get("/flows/{flow_id}/context")
 def context(flow_id: str, request: Request):
-    """Every card of the bound Flow with its place, neighbours, run / discard state, delete answer and the
-    start of its documents, and the area of the Flow. Read only; a read-mode chat token may call it, as the canvas."""
+    """Every card of the main canvas (``subflow``: of the inside of that subflow card) with its place, neighbours,
+    run / discard state, delete answer and the start of its documents, and the area of the Flow. Read only; a read-mode chat token may call it, as the canvas."""
     return response(request, lambda: _get(request, flow_id, "context"))
 
 

@@ -38,6 +38,9 @@ Either way the card after a join card is handed each line's result documents (``
 documents of its AI start): for every arrow into the join card, its source's result document, or -- a source with none
 (a confirm card, another join card) -- that of the source's own predecessors.
 
+The end card of a subflow goes the same way: the lines inside the subflow are merged into the subflow's own line, which
+is its start card's. With one line only there is nothing to merge and it is done at once.
+
 A plain card that takes arrows of two lines (a Flow drawn before the join rule, requirement 3.4) is not a join card and
 keeps the old way: its inputs merged in its attempt worktree (``workspace._join``), a conflict recorded as
 ``join_input_conflict``.
@@ -54,7 +57,8 @@ from flowgate.delivery.gate.merge import review as git
 from flowgate.delivery.gate.merge import commit as git_commit, conflict
 from flowgate.delivery.gate.merge.branches import catalog as branches
 from flowgate.flow.graph.model.frontier import RunEvent
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
+from flowgate.flow.graph.model import subflow
+from flowgate.flow.graph.model.line_model import MERGING_TYPES
 from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.flow.graph.run.execution import fencing, lines, workspace
 from flowgate.flow.graph.run.result import merge as result_merge
@@ -85,12 +89,17 @@ def _record(group_id: str, revision_no) -> dict:
         return {}
 
 
+def _run_record(group_id: str, revision_no) -> dict:
+    """``_record`` with its subflows expanded: the arrows the run follows."""
+    return dict(subflow.expand(_record(group_id, revision_no)))
+
+
 def is_join(row: Optional[dict]) -> bool:
-    """The attempt ``row`` (``workspace.attempt``) is a join card's: its node is a join card in the attempt's revision.
-    Never raises (an unreadable revision is no join card)."""
+    """The attempt ``row`` (``workspace.attempt``) is a join card's or a subflow's end card's: its node is one of them
+    in the attempt's revision. Never raises (an unreadable revision is no join card)."""
     if not row or not row.get("group_id") or row.get("revision_no") is None or not row.get("node_key"):
         return False
-    return any(n.get("node_key") == row["node_key"] and n.get("node_type") == JOIN_NODE_TYPE
+    return any(n.get("node_key") == row["node_key"] and n.get("node_type") in MERGING_TYPES
                for n in _record(row["group_id"], row["revision_no"]).get("nodes") or [])
 
 
@@ -171,7 +180,7 @@ def _line_start(row: dict, found, own: int) -> Optional[str]:
     predecessor with none (a confirm card) handing on its own predecessors. No arrow carrying the line (only a
     line branched from it comes in): walked back from every arrow, past the cards of the lines merged here. None when
     none is found."""
-    _types, preds = _graph(_record(row["group_id"], row["revision_no"]))
+    _types, preds = _graph(_run_record(row["group_id"], row["revision_no"]))
     into = [(edge_id, source) for edge_id, source, node in found.edges if node == row["node_key"]]
     merged = {found.carried(source, row["node_key"], edge_id) for edge_id, source in into} - {own}
     sources = sorted({source for edge_id, source in into if found.carried(source, row["node_key"], edge_id) == own}) \
@@ -516,21 +525,22 @@ def _collect(preds: dict, docs: dict, key: str) -> list[str]:
 
 def line_documents(run_id: str, group_id: str, revision_no, node_key: str) -> list[str]:
     """The result documents of the lines the join card ``node_key`` brings together (``_collect``) in its run."""
-    _types, preds = _graph(_record(group_id, revision_no))
+    _types, preds = _graph(_run_record(group_id, revision_no))
     docs = {r["node_key"]: r.get("result_doc_id") for r in run_store.node_runs(run_id)}
     return _collect(preds, docs, node_key)
 
 
 def handed_documents(run_id: Optional[str], node_key: str) -> list[str]:
     """``graph_execution_hooks`` ``join_documents`` (the reference documents of a card's AI start): the line documents
-    of every join card right before ``node_key`` in its run's revision, each once; [] for none. Never raises."""
+    of every join card and subflow end card right before ``node_key`` in its run's revision, each once; [] for none.
+    The first card inside a subflow gets what a card in the subflow card's place would get. Never raises."""
     try:
         run = run_store.run_by_id(run_id) if run_id else None
         if not run:
             return []
-        record = _record(run["group_id"], run.get("revision_no"))
+        record = _run_record(run["group_id"], run.get("revision_no"))
         types, preds = _graph(record)
-        joins = [p for p in preds.get(node_key, ()) if types.get(p) == JOIN_NODE_TYPE]
+        joins = [p for p in subflow.before(node_key, types, preds) if types.get(p) in MERGING_TYPES]
         if not joins:
             return []
         docs = {r["node_key"]: r.get("result_doc_id") for r in run_store.node_runs(run_id)}

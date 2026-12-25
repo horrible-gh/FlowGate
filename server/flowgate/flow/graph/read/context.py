@@ -11,14 +11,18 @@ Flow's ``direction`` and ``layout`` block (``card_tidy.judge`` / ``card_tidy.pla
 as a chat placement). Both are judged on the definition those writes change (``edit_definition``: the draft, else the
 latest revision) and its drawn positions (``drawn_positions``), not on the viewed projection, so the answer here is
 what a placement or a delete then does.
+
+The read is one canvas: the main one, where a subflow is one card with ``cards`` / ``done`` / ``state``, or the inside of
+the subflow card that is asked for. The basis is narrowed to the same canvas.
 """
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Callable, Optional
 
 from flowgate.account.settings.repository import user_card_layout
-from flowgate.flow.graph.model import auto_layout, card_layout, card_tidy
+from flowgate.flow.graph.model import auto_layout, card_layout, card_tidy, subflow
+from flowgate.flow.graph.model.graph_model import SUBFLOW_FRAME_TYPES, SUBFLOW_NODE_TYPE, SUBFLOW_NODE_TYPES
 from flowgate.flow.graph.read import deletable, summary
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from flowgate.ai.prompt import display_names
@@ -147,17 +151,25 @@ def drawn_positions(flow_id: str, record: dict) -> dict:
     """Where the definition's cards are drawn now (saved, else auto positions as the Canvas draws them, each card on
     its line's row: the line numbers ``canvas._drawn_lines`` gives the Canvas)."""
     from flowgate.flow.graph.engine import line_service              # noqa: PLC0415 — as the chat placement read it
-    return card_layout.drawn_positions(record.get("nodes", []), record.get("edges", []),
-                                       layout_store.positions(flow_id),
+    saved = layout_store.positions(flow_id)
+    if any(n["node_type"] in SUBFLOW_NODE_TYPES for n in record.get("nodes", [])):
+        # a card of another canvas may stand on the same spot: it is no neighbour of these cards
+        keys = {n["node_key"] for n in record["nodes"]}
+        saved = {key: at for key, at in saved.items() if key in keys}
+    return card_layout.drawn_positions(record.get("nodes", []), record.get("edges", []), saved,
                                        definition_store.latest_revision_no(flow_id) is not None,
                                        line_service.lines_of(flow_id, record).line_of)
 
 
-def _basis(flow_id: str) -> Optional[tuple[list, dict]]:
+def _basis(flow_id: str, canvas: Optional[tuple] = None) -> Optional[tuple[list, dict]]:
     """``(arrows, drawn points)`` of ``edit_definition``, the placement's and the delete's basis; None when it cannot
-    be read (logged)."""
+    be read (logged). ``canvas``: ``(subflow_key,)`` keeps the cards of one canvas (None in it: the main one)."""
     try:
         record, _version = edit_definition(flow_id)
+        if canvas is not None and subflow.membership(record.get("nodes", [])):
+            keys = subflow.canvas_keys(record["nodes"], canvas[0])
+            record = {"nodes": [n for n in record["nodes"] if n["node_key"] in keys],
+                      "edges": [e for e in record["edges"] if e["source"] in keys and e["target"] in keys]}
         return list(record.get("edges", [])), drawn_positions(flow_id, record)
     except Exception:                                                 # noqa: BLE001 — one unreadable store never fails the read
         log.warning("context placement basis read failed: %s", flow_id, exc_info=True)
@@ -236,26 +248,50 @@ def _slots(nodes: list[dict], direction: Optional[str], box: Optional[dict]) -> 
     return out
 
 
+def _is_subflow(row: dict) -> bool:
+    return (row.get("graph_node") or {}).get("node_type") == SUBFLOW_NODE_TYPE
+
+
+def _judge(row: dict, discarded: dict, held: frozenset, history: dict, before=(), after=()) -> dict:
+    """The rule of the delete route (``deletable.judge``) on the facts of this read snapshot."""
+    graph_node, run, key = row["graph_node"], row.get("node_run"), row["node_key"]
+    return deletable.judge(
+        doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
+        status=run.get("status") if run else None, held=key in held, discarded=key in discarded,
+        history=history.get(key, ()),
+        written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
+        before=before, after=after, node_type=graph_node.get("node_type"))
+
+
+def _rows_inside(flow_id: str, every_row: list) -> dict[str, list]:
+    """``{subflow_key: [row]}`` of the cards inside each subflow card, without its start and end card, as the definition
+    a delete changes has them (``edit_definition``). ``every_row``: the cards of every canvas."""
+    members = subflow.membership(edit_definition(flow_id)[0].get("nodes", []))
+    out: dict[str, list] = {}
+    for row in every_row:
+        if row["node_key"] in members and (row.get("graph_node") or {}).get("node_type") not in SUBFLOW_FRAME_TYPES:
+            out.setdefault(members[row["node_key"]], []).append(row)
+    return out
+
+
 def card_entry(row: dict, docs_by_id: dict, allowed: set, discarded: dict, held: frozenset, history: dict,
-               neighbours: Optional[tuple[dict, dict, list]], with_documents: bool = True) -> dict:
+               neighbours: Optional[tuple[dict, dict, list]], with_documents: bool = True,
+               inside: Optional[list] = None) -> dict:
     """One card of the context read. ``neighbours``: ``(prev, next, link_edges)``; None (a card worker's own card)
     makes no neighbour key and judges no arrows, so no other card's node_key is computed. ``with_documents`` False
-    reads no document body (``documents`` None)."""
+    reads no document body (``documents`` None). ``inside``: the rows of the cards inside a subflow card."""
     key = row["node_key"]
     graph_node = row.get("graph_node") or {}
     position = row.get("position") or {"x": 0, "y": 0, "source": "auto"}
     run = row.get("node_run")
     is_discarded = key in discarded
     documents = _documents(row, docs_by_id, allowed) if with_documents else None
-    if graph_node:
-        # the same rule as the delete route (deletable.judge), on the facts of this read snapshot
+    if inside is not None:
+        judged = deletable.judge_subflow({
+            inner["node_key"]: _judge(inner, discarded, held, history)["reasons"] for inner in inside})
+    elif graph_node:
         before, after = deletable.neighbours(neighbours[2], key) if neighbours is not None else ([], [])
-        judged = deletable.judge(
-            doc_type=row.get("doc_type"), root_bound=bool(graph_node.get("root_bound")),
-            status=run.get("status") if run else None, held=key in held, discarded=is_discarded,
-            history=history.get(key, ()),
-            written_slots=[line.get("slot") for line in row.get("card_documents") or [] if line.get("has_body")],
-            before=before, after=after)
+        judged = _judge(row, discarded, held, history, before, after)
     else:
         judged = {"deletable": False, "refusal_code": None, "reasons": ["not_graph_card"], "candidates": []}
     card_ref = row.get("card_ref")
@@ -283,13 +319,14 @@ def card_entry(row: dict, docs_by_id: dict, allowed: set, discarded: dict, held:
         entry["join_card_needed"] = bool(row.get("join_card_needed"))
     entry.update({
         "state": row.get("state"),
+        **{name: row[name] for name in ("cards", "done") if name in row},       # a subflow card's progress
         "node_run": _node_run(run),
         "discarded": is_discarded,
         "discard_reason": discarded.get(key),
         "deletable": judged["deletable"],
         "delete_refusal": None if judged["deletable"] else {
             "code": judged["refusal_code"], "reasons": judged["reasons"],
-            **({"candidates": judged["candidates"]} if judged["candidates"] else {})},
+            **{name: judged[name] for name in ("candidates", "cards") if judged.get(name)}},
         "documents": documents,
     })
     return entry
@@ -307,8 +344,9 @@ def detail(scope, snap, allowed: set, raw: dict, row: dict) -> dict:
         nxt = [e["target"] for e in execution if e.get("source") == key and e.get("target") in keys]
         basis = _basis(flow_id)
         neighbours = ({key: prev}, {key: nxt}, basis[0] if basis is not None else execution)
-    return card_entry(row, snap.docs_by_id, allowed, _discarded(flow_id), _held(flow_id), _history(flow_id, key),
-                      neighbours)
+    inside = _rows_inside(flow_id, raw["nodes"]).get(key, []) if _is_subflow(row) and not scope.node_key else None
+    return card_entry(row, snap.docs_by_id, allowed, _discarded(flow_id), _held(flow_id),
+                      _history(flow_id, key if inside is None else None), neighbours, inside=inside)
 
 
 def _summary(card: dict) -> dict:
@@ -318,12 +356,13 @@ def _summary(card: dict) -> dict:
             "deletable": False, "summary": True}
 
 
-def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict:
+def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict, every_row: Callable[[], list]) -> dict:
+    """``every_row()``: the cards of every canvas in the same snapshot; read only when a subflow card is drawn."""
     flow_id = scope.flow_id
     discarded = _discarded(flow_id)
     held = _held(flow_id)
     history = _history(flow_id)
-    basis = _basis(flow_id)
+    basis = _basis(flow_id, ((raw.get("subflow") or {}).get("node_key"),))
     docs_by_id = snap.docs_by_id
     execution = [e for e in raw["edges"] if e.get("edge_class") == "execution"]
     keys = {n["node_key"] for n in raw["nodes"]}
@@ -336,8 +375,10 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
     # the arrows the delete joins around a card (its definition's), else the viewed ones
     link_edges = basis[0] if basis is not None else execution
     summarized = {row["node_key"] for row in raw["nodes"] if summary.is_summary(row, raw.get("run"), discarded, held)}
+    inside = _rows_inside(flow_id, every_row()) if any(_is_subflow(row) for row in raw["nodes"]) else {}
     cards = [card_entry(row, docs_by_id, allowed, discarded, held, history, (prev, nxt, link_edges),
-                        with_documents=row["node_key"] not in summarized)
+                        with_documents=row["node_key"] not in summarized,
+                        inside=inside.get(row["node_key"], []) if _is_subflow(row) else None)
              for row in raw["nodes"]]
     box = _bbox(cards)
     edges = [e for e in execution if e.get("source") in keys and e.get("target") in keys]
@@ -373,5 +414,6 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict) -> dict
         "lines": raw.get("lines"),
         "flow": flow,
         "run": raw.get("run"),
+        **({"subflow": raw["subflow"]} if raw.get("subflow") else {}),
     }
 

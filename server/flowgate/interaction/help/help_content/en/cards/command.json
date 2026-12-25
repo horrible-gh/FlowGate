@@ -1,0 +1,16 @@
+{
+  "locale": "en",
+  "title": "Command card",
+  "summary": "Runs its registered commands in order, without an AI.",
+  "purpose": "Read it when the canvas has a command card or the user asks for a card that runs commands.",
+  "request": {
+    "read": "{{route:cards.canvas}}",
+    "node": "{{route:cards.node}}",
+    "authorization": "Bearer {{token}}"
+  },
+  "behavior": "Up to 50 commands run from the top in the Flow's work folder. Each has its own folder, time limit (1..3600 seconds, default 300) and stop or continue on failure. No shell is used, so a pipe or `&&` reaches the program as plain text. It has no instruction, report, AI roles or review.",
+  "result": "The card completes and the next card opens when every command succeeds or only commands set to continue fail. When it stops on the way it does not complete.",
+  "limits": "A chat cannot place this card, register commands or run this card alone. Tell the user to drop it from the palette (Control › Run) and register the commands with Edit commands on the card.",
+  "response": "Its kind on the canvas is `exec`. commands gives the number of commands (count), the first command (first) and the last run (last_run). last_run has status, total, succeeded, stopped_at, started_at, finished_at and the like; command output is not sent. last_run is null when it never ran, and commands is null when it could not be read.",
+  "errors": "A place request that names a command card is refused with 422 invalid_request and places nothing. The addresses that register and run commands accept only a person's login, so do not call them."
+}

@@ -59,7 +59,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from flowgate.delivery.gate.merge import review as git
-from flowgate.flow.graph.model import line_model
+from flowgate.flow.graph.model import line_model, subflow_lines
 from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.flow.graph.store import definition_store, line_store
 from flowgate.infra.git.locks import manager as locks
@@ -100,10 +100,11 @@ def flow_branch(flow_id: str) -> str:
 
 def of_definition(flow_id: str, record: Optional[dict]) -> line_model.Lines:
     """The lines of a stored definition with the Flow's stored choices, pins and arrow connection order (as
-    ``line_service.lines_of``)."""
+    ``line_service.lines_of``), told with the cards a run has: ``record`` is the definition as stored, and its subflows
+    are expanded here (the start and end cards stand for the subflow card)."""
     record = record or {}
-    return line_model.compute(record.get("nodes") or [], record.get("edges") or [], line_store.mainlines(flow_id),
-                              line_store.pins(flow_id), line_store.edge_order(flow_id))
+    return subflow_lines.expanded(record.get("nodes") or [], record.get("edges") or [], line_store.mainlines(flow_id),
+                                  line_store.pins(flow_id), line_store.edge_order(flow_id))
 
 
 def planned(row: dict) -> tuple[int, Optional[str]]:
@@ -117,6 +118,13 @@ def planned(row: dict) -> tuple[int, Optional[str]]:
     if not number or number <= FIRST_LINE:
         return FIRST_LINE, None
     return int(number), lines.heads.get(number) or row["node_key"]
+
+
+def planned_branch(row: dict) -> Optional[str]:
+    """The line branch of the attempt's node (``planned``); None on line 1 or without a git branch."""
+    number, _head = planned(row)
+    flow_branch = _flow_branch(row["group_id"]) if number > FIRST_LINE else ""
+    return branch_of(flow_branch, number) if flow_branch else None
 
 
 def recorded(record: Optional[dict]) -> tuple[int, Optional[str]]:

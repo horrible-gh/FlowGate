@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import {
   FLOW_TAB_COMPACT_IDS_STORAGE_KEY,
   LEGACY_FLOW_TAB_COMPACT_STORAGE_KEY,
@@ -127,6 +128,39 @@ describe('Flow tab strip compact mode per tab', () => {
     expect(w.emitted('close')?.at(-1)).toEqual([B])
     await buttonOf(w, B).trigger('click')
     expect(w.emitted('activate')?.at(-1)).toEqual([B])
+  })
+
+  it('inside a subflow its name folds and unfolds the tab; the Flow name, number or short name only leaves', async () => {
+    const w = await mountCompact({ subflow: { title: '결제 화면' } })
+    const path = () => w.get('[data-test="designer-flow-tab-subflow"]')
+    const doubleClick = async (id: string, onFirst: Record<string, unknown> = {}) => {
+      const send = (type: string, detail: number) => buttonOf(w, id).element.dispatchEvent(new MouseEvent(type, { bubbles: true, detail }))
+      send('click', 1)
+      await w.setProps(onFirst)
+      send('click', 2)
+      send('dblclick', 2)
+      await nextTick()
+    }
+    await path().trigger('dblclick')
+    expect(compactIdsOf(w)).toEqual([A])
+    expect(path().text()).toContain('결제 화면')
+    expect(buttonOf(w, A).attributes('data-subflow-drop')).toBe('')
+    await path().trigger('dblclick')
+    expect(compactIdsOf(w)).toEqual([])
+    expect(w.emitted('open-main')).toBeUndefined()
+
+    await doubleClick(A, { subflow: null })
+    expect([w.emitted('open-main'), compactIdsOf(w)]).toEqual([[[A]], []])
+    // The main Canvas is shown now: the double click folds as ever.
+    await doubleClick(A)
+    expect(compactIdsOf(w)).toEqual([A])
+
+    // A tab without a number, folded; the double click that activates it does not leave the subflow it shows.
+    await doubleClick(L, { activeFlowId: L, subflow: { title: '결제 화면' } })
+    expect([w.emitted('open-main')!.length, compactIdsOf(w)]).toEqual([1, [A, L]])
+    expect(buttonOf(w, L).get('[data-test="designer-flow-tab-short"]').text()).toBe('아주 긴 새…')
+    await buttonOf(w, L).trigger('click')
+    expect(w.emitted('open-main')!.at(-1)).toEqual([L])
   })
 
   it('keeps a close button on the active tab and on folded tabs', async () => {

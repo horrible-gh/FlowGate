@@ -9,7 +9,7 @@ evidence whose run could not be told, which always keeps its ``legacy_tag``.
 
 Ids: ``tsn_`` scenario, ``tc_`` case, ``tcx_`` run, ``tce_`` evidence, ``tcrv_`` review, ``tsa_`` approval snapshot.
 JSON columns (``migrated_from``, ``source_revision``, ``basis_detail``, ``legacy_record``, ``legacy_tag``,
-``cases``) are written from Python values and read back as Python values.
+``cases``, ``judged_source``) are written from Python values and read back as Python values.
 """
 from __future__ import annotations
 
@@ -43,7 +43,8 @@ DEFINITION_FIELDS = (
     "content", "case_procedure", "expected", "check_method", "checker", "run_command", "run_cwd",
     "automation_ref", "timeout_sec", "input", "check_points", "test_assets",
 )
-_JSON_COLUMNS = ("migrated_from", "source_revision", "basis_detail", "legacy_record", "legacy_tag", "cases")
+_JSON_COLUMNS = ("migrated_from", "source_revision", "basis_detail", "legacy_record", "legacy_tag", "cases",
+                 "judged_source")
 _RUN_RESULT_FIELDS = (
     "outcome", "broken_reason", "skip_reason", "actual", "exit_code", "duration_ms", "output_tail",
     "source_commit", "source_dirty", "basis_id", "basis_detail", "finished_at",
@@ -209,15 +210,17 @@ def _version_row(case: dict, *, changed_by: Optional[str], changed_at: str, chan
 def insert_case(scenario_id: str, *, case_label: str, definition: dict, title: str = "",
                 category: Optional[str] = None, required: bool = True, order_no: int = 0,
                 created_by: Optional[str] = None, change_note: Optional[str] = None, source_revision: Any = None,
-                restored: bool = True, at: Optional[str] = None) -> dict:
+                restored: bool = True, at: Optional[str] = None, retest_of: Optional[str] = None) -> dict:
     """A new case at definition version 1, with its version row. :class:`DuplicateKey` when the label is taken in
-    the scenario (a removed case keeps its label). ``at``: the time to record instead of now (migration)."""
+    the scenario (a removed case keeps its label). ``at``: the time to record instead of now (migration).
+    ``retest_of``: the failed case it tests again."""
     now = at or now_iso()
     case = {
         "case_id": _new_id("tc_"), "scenario_id": scenario_id, "case_label": case_label, "order_no": int(order_no),
         "title": title or "", "category": category, **_definition(definition), "required": _flag(required),
         "definition_version": 1, "state": "active", "removed_at": None, "removed_by": None,
         "created_by": created_by, "created_at": now, "updated_by": created_by, "updated_at": now,
+        "retest_of": retest_of,
     }
     store = get_store()
     with store.transaction():
@@ -279,6 +282,13 @@ def update_case_display(case_id: str, *, title: Optional[str] = None, category: 
     return get_case(case_id)
 
 
+def set_case_retest(case_id: str, retest_of: Optional[str], *, updated_by: Optional[str] = None) -> Optional[dict]:
+    """The case it tests again (None: none); the definition version, the runs and the reviews stay."""
+    get_store()._execute_affected("UPDATE test_cases SET retest_of = ?, updated_by = ?, updated_at = ? WHERE case_id = ?",
+                                  [retest_of, updated_by, now_iso(), case_id])
+    return get_case(case_id)
+
+
 def set_case_state(case_id: str, state: str, *, by: Optional[str] = None, at: Optional[str] = None) -> Optional[dict]:
     """Remove a case (its row and history stay) or make a removed case active again."""
     _choice(state, CASE_STATES, "state")
@@ -303,6 +313,14 @@ def list_cases(scenario_id: str, *, include_removed: bool = False) -> list[dict]
     if not include_removed:
         sql += " AND state = 'active'"
     return _all(sql + " ORDER BY order_no ASC, case_label ASC", [scenario_id])
+
+
+def list_flow_cases(flow_id: str) -> list[dict]:
+    """The cases of every test card of the Flow, removed ones included: what tells which of them are the same case."""
+    return _all("SELECT c.case_id, c.scenario_id, c.case_label, c.title, c.state, c.retest_of, s.node_key, "
+                "s.title AS scenario_title FROM test_cases c "
+                "JOIN test_scenarios s ON s.scenario_id = c.scenario_id WHERE s.flow_id = ? "
+                "ORDER BY s.created_at ASC, c.scenario_id ASC, c.order_no ASC, c.case_label ASC", [flow_id])
 
 
 def get_case_version(case_id: str, definition_version: int) -> Optional[dict]:
@@ -387,6 +405,22 @@ def list_scenario_runs(scenario_id: str, *, state: Optional[str] = None) -> list
         sql += " AND state = ?"
         params.append(state)
     return _all(sql + " ORDER BY started_at ASC, exec_id ASC", params)
+
+
+def list_flow_run_results(flow_id: str) -> list[dict]:
+    """The runs of every test card of the Flow, oldest first, cancelled ones left out, without what they kept of
+    their source: ``{case_id, exec_id, started_at, finished_at, outcome}``."""
+    return _all("SELECT r.case_id, r.exec_id, r.started_at, r.finished_at, r.outcome FROM test_case_runs r "
+                "JOIN test_scenarios s ON s.scenario_id = r.scenario_id WHERE s.flow_id = ? AND r.state <> 'cancelled' "
+                "ORDER BY r.started_at ASC, r.exec_id ASC", [flow_id])
+
+
+def list_flow_reviews(flow_id: str) -> list[dict]:
+    """The verdicts on the cases of every test card of the Flow, oldest first, without what they kept of their source:
+    ``{review_id, case_id, exec_id, verdict, created_at}``."""
+    return _all("SELECT v.review_id, v.case_id, v.exec_id, v.verdict, v.created_at FROM test_case_reviews v "
+                "JOIN test_scenarios s ON s.scenario_id = v.scenario_id WHERE s.flow_id = ? "
+                "ORDER BY v.created_at ASC, v.review_id ASC", [flow_id])
 
 
 def work_digest(scenario_id: str) -> str:
@@ -532,8 +566,11 @@ def insert_request(scenario_id: str, operation: str, idempotency_key: str, *, re
 def insert_review(case_id: str, *, definition_version: int, verdict: str, reviewer_kind: str,
                   exec_id: Optional[str] = None, note: Optional[str] = None, reviewer_name: Optional[str] = None,
                   review_round_ref: Optional[str] = None, legacy_record: Any = None,
-                  at: Optional[str] = None) -> dict:
-    """One verdict on a case, added to its history. ``exec_id``: the run it judges (None: no run judged)."""
+                  at: Optional[str] = None, judged_source: Any = None) -> dict:
+    """One verdict on a case, added to its history. ``exec_id``: the run it judges (None: no run judged).
+    ``judged_source``: the source it was given on (None: not measured), ``{run_tree, flow_tree, attempt, line}``: the
+    tree the case runs on (None once its card ended) and the Flow's tree, each ``{commit, dirty, product_source}``,
+    whether the first is a card attempt's, and ``{branch, commit}`` of the card's line when it is not the Flow's."""
     _choice(verdict, VERDICTS, "verdict")
     _choice(reviewer_kind, REVIEWER_KINDS, "reviewer_kind")
     case = get_case(case_id)
@@ -546,7 +583,7 @@ def insert_review(case_id: str, *, definition_version: int, verdict: str, review
     row = {"review_id": _new_id("tcrv_"), "case_id": case_id, "scenario_id": case["scenario_id"],
            "exec_id": exec_id, "definition_version": int(definition_version), "verdict": verdict, "note": note,
            "reviewer_kind": reviewer_kind, "reviewer_name": reviewer_name, "review_round_ref": review_round_ref,
-           "legacy_record": _dump(legacy_record), "created_at": at or now_iso()}
+           "legacy_record": _dump(legacy_record), "created_at": at or now_iso(), "judged_source": _dump(judged_source)}
     store = get_store()
     with store.transaction():
         _insert("test_case_reviews", row, "fg_tcrv_ins")

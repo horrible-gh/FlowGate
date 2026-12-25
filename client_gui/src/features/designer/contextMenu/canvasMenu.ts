@@ -39,6 +39,10 @@ export interface CanvasAvailability {
   readonly lineEditable?: boolean
   /** copied cards can be pasted on this Flow now (the Flow copied from). */
   readonly canPaste?: boolean
+  /** the card is a subflow: its menu is Rename and Remove alone. */
+  readonly subflow?: { readonly rename: boolean; readonly remove: boolean }
+  /** the cards are inside a subflow: whether they may go out to the main Canvas now; absent on the main Canvas. */
+  readonly takeOut?: boolean
   /** the Flow is not read only (a multi-selection's settings, Hold and Discard go card by card). */
   readonly writable?: boolean
 }
@@ -89,11 +93,13 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
       a('canvas.paste', 'paste', '▣', !v.editable || !v.canPaste), a('canvas.selectAll', 'selectAll', '▢', !v.canSelectAll || !v.graphReady),
       s('canvas-arrange'), arrangeItem('canvas.arrange', 'arrangeLayout', arrange),
     ]
+  } else if (target.kind === 'node' && v.subflow) {
+    items = [a('subflow.rename', 'rename', '✎', !v.subflow.rename), s('subflow-remove'), a('subflow.remove', 'remove', '×', !v.subflow.remove, true)]
   } else if (target.kind === 'node') {
     items = [a('node.detail', 'detail', 'ⓘ'), s('node-copy'), a('node.copy', 'copy', '▣'), a('node.copyId', 'copyId', '#', !v.hasCardId), ...(runItems.length ? [s('node-run'), ...runItems.map((item) => ({
         ...a(item.command, '', RUN_ICONS[item.command], item.disabled, item.danger), label: item.label,
-      }))] : []), s('node-delete'),
-      { ...a('node.delete', 'delete', '×', !v.orphanDeletable && (v.discardedDelete?.disabled ?? (!v.editable || !v.structureEditable || !v.definitionExists)), true),
+      }))] : []), s('node-delete'), ...(v.takeOut === undefined ? [] : [a('node.takeOut', 'takeOut', '↗', !v.takeOut)]),
+      { ...a('node.delete', v.takeOut === undefined ? 'delete' : 'remove', '×', !v.orphanDeletable && (v.discardedDelete?.disabled ?? (!v.editable || !v.structureEditable || !v.definitionExists)), true),
         ...(v.discardedDelete?.linksFirst ? { hint: { key: 'linksFirst' } } : {}) }]
   } else if (target.kind === 'multi') {
     // Hold Settings / Hold Release / Discard… on every card of the selection (each card's own rule decides).
@@ -101,7 +107,8 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
       arrangeItem('multi.arrange', 'arrange', arrange), s('multi-run'),
       a('multi.holdSet', 'holdSet', RUN_ICONS['node.run.holdSet'], !v.writable), a('multi.holdRelease', 'holdRelease', RUN_ICONS['node.run.holdRelease'], !v.writable),
       a('multi.discard', 'discard', RUN_ICONS['node.run.discard'], !v.writable, true),
-      s('multi-delete'), a('multi.delete', 'delete', '×', !v.editable, true)]
+      s('multi-delete'), ...(v.takeOut === undefined ? [] : [a('multi.takeOut', 'takeOut', '↗', !v.takeOut)]),
+      a('multi.delete', v.takeOut === undefined ? 'delete' : 'remove', '×', !v.editable, true)]
   } else {
     // a branch arrow also offers "continue the original line" (which arrow keeps the source card's line).
     items = [

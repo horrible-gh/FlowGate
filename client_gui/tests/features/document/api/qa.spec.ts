@@ -19,6 +19,16 @@ describe('qaOpenItems', () => {
     expect(route.requests[0]!.query).toEqual({ project_id: 'p' })
   })
 
+  it('reads every readable project without a project id and keeps the names of each question', async () => {
+    const items = [{ ...question(1), project_id: 'p', project_name: 'Alpha', flow_title: 'First Flow' }]
+    const route = apiFake.on('GET /api/v1/q', apiFake.ok({ items }))
+
+    await expect(qaOpenItems(null)).resolves.toEqual(items)
+    await qaOpenItems(null, { background: true })
+
+    expect(route.requests.map((request) => request.query)).toEqual([{}, {}])
+  })
+
   it('propagates a snapshot failure instead of fabricating zero', async () => {
     apiFake.on('GET /api/v1/q', serverError())
 

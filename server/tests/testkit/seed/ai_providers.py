@@ -351,6 +351,13 @@ def remote_api_run(**fields) -> dict:
     return _run_row(**{"issued_to": None, **fields})
 
 
+def api_worker_run(**fields) -> dict:
+    """The run dict of a document run as the provider chain and the API tool loop read it (no document is bound)."""
+    return remote_api_run(**{
+        "raw_token": None, "doc_ref": None, "action_scope": "new", "mode": "single", "docs_target": 1,
+        "timeout_sec": 600, "fallback_history": [], "provider": None, "provider_id": None, **fields})
+
+
 def remote_cli_run(**fields) -> dict:
     """The run dict the invoke engine hands to ``remote.execute`` for a remote CLI attempt."""
     return _run_row(**{

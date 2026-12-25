@@ -169,6 +169,8 @@ export interface HarnessOptions {
   hold?: boolean
   server?: boolean
   saveDelay?: number
+  /** Further operations the source has when the session is made. */
+  source?: Partial<FlowGraphSource>
 }
 
 export async function mountHarness(options: HarnessOptions = {}) {
@@ -185,6 +187,7 @@ export async function mountHarness(options: HarnessOptions = {}) {
   apiFake.on('GET /api/v1/groups/:group/git/execution', apiFake.ok({ ok: true, result: {} }))
   prepareCanvasEnvironment()
   const { source, state } = makeSource(options.editable ?? true, options.hold ?? false, options.server ?? false)
+  Object.assign(source, options.source)
   const center = createDesignerCenterSession({
     source,
     // Saves wait unless a test lets them run (a save answered between two steps would re-key a restored card).

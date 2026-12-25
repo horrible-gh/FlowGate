@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.document.repository import documents as db_docs
 
 from flowgate.ai.invoke.engine.runtime import (
@@ -47,11 +48,12 @@ def build_auto_reject_reason(review: Optional[dict], slot: dict, api_base_url: O
     never come out blank. Over-length is trimmed from the TAIL: the heading and the first
     findings are the part a reworker needs, and the full set stays one GET away.
     """
-    lines = [REVIEW_REJECT_HEADING]
+    findings = _review_findings(review)
+    # a test card's scenario with cases left: the server's return, not a reviewer's rejection
+    lines = [ai_run_ports.CASES_LEFT_HEADING if cases_left(findings) else REVIEW_REJECT_HEADING]
     comment = (review or {}).get("comment")
     if comment and str(comment).strip():
         lines += ["", str(comment).strip()]
-    findings = _review_findings(review)
     shown = findings[:REVIEW_REASON_MAX_FINDINGS]
     if shown:
         lines.append("")
@@ -63,6 +65,12 @@ def build_auto_reject_reason(review: Optional[dict], slot: dict, api_base_url: O
     lines += ["", f"GET {(api_base_url or '').rstrip('/')}/document/{slot['doc_id']}/reviews"]
     text = "\n".join(lines)
     return text[:REVIEW_REASON_MAX_CHARS] if len(text) > REVIEW_REASON_MAX_CHARS else text
+
+
+def cases_left(findings: list) -> bool:
+    """The server's return of the cases left, which come first; the reviewer's questions may follow them."""
+    first = findings[0] if findings else None
+    return isinstance(first, dict) and first.get("cause") == ai_run_ports.CASES_LEFT
 
 
 def _review_already_rejected(
@@ -84,7 +92,7 @@ def _review_already_rejected(
     * items with NO `review_id` key at all are the pre-the earlier implementation shape, matched by their exact
       `reason` against the text this review would produce. `build_auto_reject_reason` is
       pure, so the same row always renders the same string, and a human-written reason
-      never equals one (every automatic reason opens with REVIEW_REJECT_HEADING).
+      never equals one (every automatic reason opens with a heading of its own).
     """
     review_key = _review_key((review or {}).get("id"))
     legacy_reason = None

@@ -138,6 +138,16 @@ def rejection_reason(item: dict) -> str:
     return (_review_text(row) if row else "") or stored or f"Automated review rejection (review_id: {key})"
 
 
+def returned_cases_left(item: dict) -> bool:
+    """Whether the rejection is the server's return of the cases a test card's review left to run, told by the
+    findings of its review row. A reason a person corrected is their own."""
+    from flowgate.ai.invoke.engine.oracle import review_findings
+    from flowgate.ai.invoke.engine.review_reject import cases_left
+
+    row = None if item.get("corrections") else _review_row(item.get("review_id"))
+    return row is not None and cases_left(review_findings(row))
+
+
 def _counted_rejections(doc: dict | None) -> list:
     """The items that are rejections: they name a review row or carry a reason."""
     return [item for item in parse_rejection_history((doc or {}).get("rejection_history"))

@@ -43,6 +43,32 @@ def test_an_invalidated_attempt_is_carried_on_by_the_attempt_its_card_was_starte
     assert graph_source_hooks.succeeding_attempt("att_missing") is None
 
 
+def _at(text):
+    return graph_source_hooks.moment(text)
+
+
+def test_whether_a_card_had_ended_at_a_time_is_read_from_its_attempts(graph_cards):  # noqa: F811
+    def held(attempt_id, opened, closed):
+        graph_cards.store._execute("UPDATE graph_node_attempts SET created_at = ?, ended_at = ? WHERE attempt_id = ?",
+                                   [opened, closed, attempt_id])
+
+    def ended(at):
+        return graph_source_hooks.card_ended_at(graph_cards.flow_id, graph_cards.keys["ts"], _at(at))
+
+    graph_cards.store._execute("DELETE FROM graph_node_attempts WHERE node_key = ?", [graph_cards.keys["ts"]])
+    assert ended("2026-03-01T00:00:00Z") is False                  # never opened
+    held(graph_cards.attempt("ts", status="ended", attempt_id="att_1", prepared=False), "2026-03-01T01:00:00Z",
+         str(int(_at("2026-03-01T02:00:00Z").timestamp() * 1000)))  # epoch milliseconds are read as well
+    held(graph_cards.attempt("ts", attempt_id="att_2", prepared=False), "2026-03-01T04:00:00Z", None)
+
+    assert [ended(f"2026-03-01T0{hour}:30:00Z") for hour in range(6)] == [False, False, True, True, False, False]
+
+
+@pytest.mark.parametrize("stored", [None, "", "soon", "2026-03-01T00:00:00", "9" * 30])
+def test_a_stored_time_that_cannot_be_read_is_none(stored):
+    assert graph_source_hooks.moment(stored) is None
+
+
 def test_an_attempt_or_card_with_no_record_has_no_status(graph_cards):  # noqa: F811
     assert graph_source_hooks.attempt_status("att_missing") is None
     assert graph_source_hooks.attempt_status(None) is None

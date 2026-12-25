@@ -28,6 +28,9 @@ canvas events are left for after the commit.
   deleted discarded cards alone. Any other new arrow is still 409 ``graph_run_locked``, and a refusal rolls the discard
   back with the rest.
 - Execute, edit and edit-once chats only; a reading-mode chat gets 403 ``chat_read_mode_forbidden`` (``discard_tools``).
+- A subflow card goes through ``remove_subflow`` with every card inside. The one rule above judges each of those cards,
+  and one that may not be deleted refuses it all. A running / paused Flow refuses it (409 ``graph_run_locked``): nothing
+  is discarded for it. The answer says how many cards went with it (``removed_card_count``).
 """
 from __future__ import annotations
 
@@ -37,9 +40,11 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
-from flowgate.flow.graph.engine import graph_service
+from flowgate.flow.graph.engine import graph_service, subflow_edit
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import draft_request as dr
+from flowgate.flow.graph.model import subflow
+from flowgate.flow.graph.model.graph_model import SUBFLOW_NODE_TYPE
 from flowgate.flow.graph.projection.flow_snapshot import registered_doc_types
 from flowgate.flow.graph.read import deletable
 from flowgate.flow.graph.run import discard, editing, hold
@@ -81,7 +86,7 @@ def started_reasons(flow_id: str, node: dict) -> list[str]:
     return deletable.judge(doc_type=node.get("doc_type"), root_bound=bool(node.get("root_bound")),
                            status=row.get("status") if row is not None else None, held=key in hold.held(flow_id),
                            discarded=discarded, history=deletable.progress_history(flow_id, key).get(key, ()),
-                           written_slots=written)["reasons"]
+                           written_slots=written, node_type=node.get("node_type"))["reasons"]
 
 
 def _reaches(edges: list, start: str, goal: str) -> bool:
@@ -131,7 +136,14 @@ def _draft_body(record: dict, version: int, node_key: str, kept: list, new: list
     nodes = [placement._wire_node(n) for n in record.get("nodes", []) if n["node_key"] != node_key]
     edges = [{"edge_id": e["edge_id"], "client_key": None, "source": e["source"], "target": e["target"],
               "condition": e.get("condition")} for e in kept] + new
-    return {"draft_version": version, "nodes": nodes, "edges": edges}
+    members = subflow.membership(record.get("nodes", []))
+    if node_key not in members:
+        return {"draft_version": version, "nodes": nodes, "edges": edges}
+    # a card inside a subflow: the save names that canvas and holds only its cards, the others stay as they are
+    inside = subflow.canvas_keys(record["nodes"], members[node_key]) - {node_key}
+    return {"draft_version": version, "canvas": members[node_key],
+            "nodes": [n for n in nodes if n["node_key"] in inside],
+            "edges": [e for e in edges if e["source"] in inside]}
 
 
 def _discard_first(group: dict, node_key: str, user_id: Optional[str], out: dict) -> bool:
@@ -156,10 +168,41 @@ def _discard_first(group: dict, node_key: str, user_id: Optional[str], out: dict
     return True
 
 
+def remove_subflow(caller, node_key: str, locale: Optional[str] = None) -> dict:
+    """The subflow card ``node_key`` with every card inside (``subflow_edit.remove_subflow``), each of them judged by
+    ``started_reasons`` in the same Flow guard. The start and end card are no cards of the chat's: they go with it and
+    ``removed_card_count`` leaves them out."""
+    discard_tools._writer(caller)
+    group, flow_id = caller.group, caller.group["group_id"]
+    gone: dict = {}
+
+    def judge(record: dict, frame: subflow.Frame) -> None:
+        inner = [n for n in record["nodes"] if n["node_key"] in set(frame.members) - {frame.start, frame.end}]
+        judged = deletable.judge_subflow({n["node_key"]: started_reasons(flow_id, n) for n in inner})
+        if not judged["deletable"]:
+            raise GraphApiError(409, STARTED, {
+                "flow_id": flow_id, "node_key": node_key, "node_keys": [c["node_key"] for c in judged["cards"]],
+                "reasons": judged["reasons"], "cards": judged["cards"]},
+                message="A card inside the subflow started or holds written documents: the subflow cannot be deleted.")
+        gone.update(label=_node(flow_id, record, frame.key).get("label"), removed_card_count=len(inner))
+
+    with editing.acting_as(editing.AI):
+        answer = subflow_edit.remove_subflow(group, caller.scope.user_id, None, node_key, None, locale, judge=judge)
+    return {**answer, "node_key": node_key, "deleted": True, **gone}
+
+
+def _is_subflow(flow_id: str, node_key: str) -> bool:
+    return any(n["node_key"] == node_key and n["node_type"] == SUBFLOW_NODE_TYPE
+               for n in service._definition(flow_id)[0].get("nodes", []))
+
+
 def change(caller, node_key: str, locale: Optional[str] = None) -> dict:
+    """The delete route: the card ``node_key``, or a subflow card with the cards inside (``remove_subflow``)."""
     discard_tools._writer(caller)
     group, user_id = caller.group, caller.scope.user_id
     flow_id = group["group_id"]
+    if _is_subflow(flow_id, node_key):          # a card never becomes one or stops being one
+        return remove_subflow(caller, node_key, locale)
     registered = registered_doc_types(group.get("project_id"))
     out: dict = {}
 

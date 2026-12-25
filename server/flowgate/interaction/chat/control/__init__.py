@@ -20,6 +20,8 @@ The chat keeps its direct source edits (turn 32: both paths stay); this package 
 - ``run_settings`` the earlier change (CH seq 15-17): the review count, restarts and time limit of a card the
                  chat placed (``settings`` of a placement and of the card role change; audit ``chat_card_setting_audit``,
                  migration 191) — nothing else of the card's settings
+- ``move_tools`` cards into a subflow and out of it (``POST .../flows/{flow_id}/nodes/move``, tool ``move_flow_cards``);
+                 a placement inside a subflow is the ``subflow`` field of ``service``
 
 The instruction of a placed card is written by the chat with the existing card document edit
 (``card_document_edit``: slot ``instruction``); a written instruction skips the instruction AI at run time

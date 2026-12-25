@@ -5,6 +5,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from flowgate.flow.graph.model.draft_request import parse_canvas
+
 LAYOUT_POSITIONS_MAX = 500
 # A node key is at most 120 characters (E-15 ``too_long``). The stored
 # column is wider (DB0010 DB-D06, 200); the public contract, not the column, is the limit.
@@ -16,6 +18,9 @@ class LayoutRequest:
     positions: list[dict] = field(default_factory=list)   # [{node_key, x, y}]
     viewport: Optional[dict] = None                         # {x, y, zoom[, width]} or None = unchanged
     errors: list[dict] = field(default_factory=list)        # [{field, reason}]
+    # ``main`` or a subflow card's node key: only cards of that canvas move, and a subflow canvas keeps its own
+    # viewport. None: every card, the viewport of the main canvas.
+    canvas: Optional[str] = None
 
     @property
     def only_empty(self) -> bool:
@@ -34,6 +39,9 @@ def parse_layout(body: Any) -> LayoutRequest:
     if not isinstance(body, dict):
         req.errors.append({"field": "body", "reason": "not_an_object"})
         return req
+    req.canvas, canvas_error = parse_canvas(body.get("canvas"))
+    if canvas_error:
+        req.errors.append({"field": "canvas", "reason": canvas_error})
     raw_positions = body.get("positions", [])
     if raw_positions is None:
         raw_positions = []

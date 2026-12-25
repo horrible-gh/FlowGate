@@ -294,6 +294,7 @@ export default {
       download: '画像をダウンロード',
       alt: '画像 {n}',
       open: '画像 {n}/{total} を拡大表示',
+      enlarge: '{name} を拡大表示',
       viewer: '画像の原本',
       prev: '前の画像',
       next: '次の画像',

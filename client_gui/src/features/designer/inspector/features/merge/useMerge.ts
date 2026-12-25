@@ -13,7 +13,7 @@ import {
   type CardMergeState,
 } from '@/features/document'
 import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
-import type { InspectorTarget } from '../../inspectorTarget'
+import { isJoinTarget, type InspectorTarget } from '../../inspectorTarget'
 import {
   OPEN_CARD_MERGE_EVENT,
   mergeCardKey,
@@ -65,7 +65,21 @@ function noteAiMerged(key: string, state: CardMergeState): void {
   if (state.autoResolve?.state === 'succeeded' && state.state === 'hidden') aiMerged.add(attemptKey(key, state.attemptId))
 }
 
-/** Row visibility supplier: merge work on the node run, or work this open tab showed (④), or a merge an AI resolved. */
+/** A join card whose merge is over: its row stays as done, for merging is all the card has to show. */
+function joinMerged(target: InspectorTarget | null): boolean {
+  if (!target || !isJoinTarget(target)) return false
+  if (target.nodeRun?.status === 'done') return true
+  // The merge state read last may be ahead of the Canvas run.
+  const read = lastStates.get(mergeCardKey(target.flowId, target.nodeId))
+  return read?.state === 'hidden' && !!read.attemptId && read.attemptId === target.nodeRun?.attemptId
+}
+
+/** The row opens the merge window: not for a join merged without a conflict (the window has nothing to show). */
+export function mergeRowOpenable(target: InspectorTarget): boolean {
+  return !joinMerged(target) || shownWork.has(mergeCardKey(target.flowId, target.nodeId)) || mergedByAi(target)
+}
+
+/** Row visibility supplier: merge work on the node run, work this open tab showed (④), a merge an AI resolved, or a join done. */
 export function useMergeRowVisible(target: Readonly<Ref<InspectorTarget | null>>): Readonly<Ref<boolean>> {
   // An integrated card is read once per attempt to learn whether an AI resolved its merge (the node run cannot tell).
   watch(
@@ -87,7 +101,7 @@ export function useMergeRowVisible(target: Readonly<Ref<InspectorTarget | null>>
     const key = keyOf(target.value)
     if (!key) return false
     if (shownWork.has(key)) return true
-    if (mergedByAi(target.value)) return true
+    if (mergedByAi(target.value) || joinMerged(target.value)) return true
     const read = lastStates.get(key)
     // A completed window may close before the Canvas run refresh arrives.
     if (read?.state === 'hidden' && read.attemptId && read.attemptId === target.value?.nodeRun?.attemptId) return false
@@ -102,6 +116,7 @@ export function useMergeRowTone(target: Readonly<Ref<InspectorTarget | null>>): 
     if (!key) return null
     const read = lastStates.get(key)
     if (read && shownWork.has(key)) return mergeToneOfState(read.state)
+    if (joinMerged(target.value)) return null
     return mergeToneOfStatus(target.value?.nodeRun?.integrationStatus)
   })
 }
@@ -322,7 +337,7 @@ export function useMerge(target: () => InspectorTarget | null, refresh?: () => v
 export function mergeRowState(target: InspectorTarget): string {
   const state = lastStates.get(mergeCardKey(target.flowId, target.nodeId))?.state
   if (state && shownWork.has(mergeCardKey(target.flowId, target.nodeId))) return state === 'hidden' ? 'merged' : state
-  if (mergedByAi(target)) return 'merged'
+  if (mergedByAi(target) || joinMerged(target)) return 'merged'
   return ({ pending: 'waiting', integrating: 'catching_up', conflict: 'needs_choice', failed: 'failed' } as Record<string, string>)[target.nodeRun?.integrationStatus ?? ''] ?? 'none'
 }
 
