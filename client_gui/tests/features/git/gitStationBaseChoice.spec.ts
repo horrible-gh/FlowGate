@@ -87,6 +87,15 @@ describe('Git station base', () => {
     expect(shown(w)).not.toContain('f1')
   })
 
+  it.each([['ko', '일반', '기준', '원격'], ['en', 'Ordinary', 'Base', 'Remote'], ['ja', '一般', '基準', 'リモート']] as const)('names only the chosen base as the base on the labels (%s)', async (locale, ordinary, chosen, remote) => {
+    const w = await open({}, { locale })
+    const titles = () => ['m2', 'v2', 'm3'].map((sha) => w.find(`[data-sha=${sha}] .graph-label`).attributes('title'))
+    expect(titles()).toEqual([`${ordinary} · main`, `${chosen} · ${NEXT}`, `${remote} · origin/main`])
+    apiFake.on(HISTORY, answer('main', { refs: REFS.map((ref) => (ref.kind === 'remote' ? ref : { ...ref, kind: ref.name === 'main' ? 'base' : 'local' })) }))
+    await choose(w, 'main')
+    expect(titles()).toEqual([`${chosen} · main`, `${ordinary} · ${NEXT}`, `${remote} · origin/main`])
+  })
+
   it('keeps the chosen base when it is read again and after an action', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/branches', apiFake.ok({}))
     const w = await open()

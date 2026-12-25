@@ -142,7 +142,7 @@ import GitStationDetail from './GitStationDetail.vue'
 import GitStationGraph from './GitStationGraph.vue'
 import GitStationPhone from './GitStationPhone.vue'
 import { abortStationMerge, createStationBranch, deleteStationBranch, fetchGitConfig, fetchStationBase, fetchStationBranches, fetchStationHistory, gitErrorOf, importStationBranch, mergeStationBranches, pushBranch } from './api'
-import { baseOf, blockedText, canMerge, commitsSince, followPointer, hasRemote, isStopped, OP_ICONS, pickActions, syncActions, zoomOf, type BranchOp, type BranchRow, type MenuPlace, type MergeEnds, type PickAction, type PopupPlace, type RemoteSetting, type StationOp, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
+import { baseOf, blockedText, canMerge, commitsSince, followPointer, hasRemote, isStopped, lacksLastCommits, OP_ICONS, pickActions, syncActions, zoomOf, type BranchOp, type BranchRow, type MenuPlace, type MergeEnds, type PickAction, type PopupPlace, type RemoteSetting, type StationOp, type StationPopup, type StationRequest, type StationRights } from './stationBranches'
 import { pickedSha, type StationPick } from './stationGraph'
 import { joinHistory, type StationBase, type StationBranch, type StationFlow, type StationHistory, type StationMerge } from './stationWire'
 const props = defineProps<{ open: boolean; projectId: string | null; readOnly: boolean }>()
@@ -187,8 +187,14 @@ const station = ref<HTMLElement | null>(null)
 const width = ref(window.innerWidth)
 const phone = computed(() => width.value <= PHONE_MOST)
 const pages = ref<InstanceType<typeof GitStationPhone> | null>(null)
-watch(phone, () => {
+watch(phone, (narrow) => {
   popup.value = null; side.value = undefined
+  // A phone cannot choose the base: it goes by the first one.
+  if (narrow && wantedBase !== null) {
+    wantedBase = null
+    another = true
+    void load()
+  }
   const { value: chosen } = pick
   if (!phone.value && chosen) void nextTick(() => reveal(chosen))
 })
@@ -639,6 +645,9 @@ async function readPage(project: string, at: number, cursor: string | null): Pro
 function readMore(): void {
   if (!reads.value && history.value?.nextCursor) void read(history.value.nextCursor)
 }
+/** The list needs more pages for the order of its ordinary branches. A failed one waits for the retry. */
+const unordered = computed(() => !!history.value?.nextCursor && lacksLastCommits(history.value))
+watch(() => unordered.value && !reads.value && !refreshing.value && !historyError.value, (wanted) => { if (wanted) readMore() }, { flush: 'post' })
 let seeking = 0
 /** Read on until the commit `find` names is there; null when it is nowhere in the history. */
 async function seek(find: () => string | null): Promise<string | null> {

@@ -239,7 +239,7 @@ const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, p
 /** A name without its folder. */
 const tailOf = (text: string): string => text.slice(text.lastIndexOf('/') + 1)
 const nameOf = (label: GraphLabel): string => (label.origin ? `origin/${label.name}` : label.name)
-const hintOf = (label: GraphLabel): string => `${word(`group.${label.origin ? 'base' : label.kind === 'flow' ? 'managed' : label.kind}`)} · ${nameOf(label)}`
+const hintOf = (label: GraphLabel): string => `${word(`group.${label.kind === 'flow' ? 'managed' : label.kind}`)} · ${nameOf(label)}`
 
 // ── The widths of the texts in a row ──
 const LABEL_FONT = "ui-monospace, Consolas, 'Liberation Mono', monospace"

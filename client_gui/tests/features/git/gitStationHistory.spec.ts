@@ -14,7 +14,10 @@ const HISTORY = '/api/v1/projects/p/git/history'
 const page = (commits: Raw[], more: Raw = {}): Reply => apiFake.ok({
   ok: true,
   base: { branch: 'main', tip: commits[0]?.sha ?? null, remote_tip: 'b1', ahead: 13, behind: 2 },
-  refs: [{ name: 'main', kind: 'base', tip: commits[0]?.sha, group_id: null }, { name: 'old', kind: 'local', tip: 'c250', group_id: null }],
+  refs: [
+    { name: 'main', kind: 'base', tip: commits[0]?.sha, group_id: null, compared_to: 'origin/main', ahead: 13, behind: 2 },
+    { name: 'old', kind: 'local', tip: 'c250', group_id: null, compared_to: 'main', ahead: 3, behind: 4 },
+  ],
   flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'merged', archived: false }],
   commits,
   next_cursor: null,
@@ -29,8 +32,8 @@ const branch = (name: string, kind: string): Raw => ({ name, kind, can_be_create
 
 beforeEach(() => resetCapabilities())
 
-async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' | 'en' | 'ja' } = {}) {
-  apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: [branch('main', 'base'), branch('old', 'local')], open_branch_merges: [] }))
+async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' | 'en' | 'ja'; branches?: Raw[] } = {}) {
+  apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: options.branches ?? [branch('main', 'base'), branch('old', 'local')], open_branch_merges: [] }))
   // Permissions of a second project are asked for with the whole list.
   apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] }))
   apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({ capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer') }))
@@ -106,6 +109,35 @@ describe('Git station graph', () => {
     expect(cursors()).toEqual([null, 'c1'])
     expect(w.find('.graph-row.is-picked').attributes('data-sha')).toBe('c250')
     expect(w.find('[data-test=station-detail]').text()).toContain('↑ 3')
+  })
+
+  describe('with an ordinary branch whose last commit is on a later page', () => {
+    const refs = [['main', 'base', 'c400'], ['old', 'local', 'c350'], ['new', 'local', 'n1']].map(([name, kind, tip]) => ({ name, kind, tip, group_id: null }))
+    const first = page(line(400, 300), { refs, next_cursor: 'c1' })
+    const rows = [branch('main', 'base'), branch('old', 'local'), branch('new', 'local')]
+    const order = (w: Wrapper) => w.findAll('[data-group=local] .branch-row').map((row) => row.attributes('data-branch'))
+    beforeEach(() => elementSize(HTMLElement.prototype, { height: 340 }))
+
+    it.each([1100, 360])('reads on until it is there, and no further, for the order of the list (%i px)', async (width) => {
+      viewportSize(width, 740)
+      const second = [commit('n1', ['c250'], { committed_at: '2026-12-25T10:00:00+09:00' }), ...line(299, 200)]
+      const w = await open([first, page(second, { refs, next_cursor: 'c2' }), page(line(199, 0), { refs })], { branches: rows })
+      await settle(5)
+      expect(cursors()).toEqual([null, 'c1'])
+      expect(order(w)).toEqual(['new', 'old'])
+    })
+
+    it('stops at a page that fails, and goes on with the retry', async () => {
+      const w = await open([first, serverError()], { branches: rows })
+      await settle(5)
+      expect(cursors()).toEqual([null, 'c1'])
+      expect(order(w)).toEqual(['old', 'new'])
+      apiFake.on('GET /api/v1/projects/:id/git/history', page([commit('n1', ['c250'], { committed_at: '2026-12-25T10:00:00+09:00' }), ...line(299, 0)], { refs }))
+      await w.find('[data-test=graph-retry]').trigger('click')
+      await settle(5)
+      expect(cursors()).toEqual([null, 'c1', 'c1'])
+      expect(order(w)).toEqual(['new', 'old'])
+    })
   })
 
   it('starts over when a branch moved between two pages, and stops when that never ends', async () => {

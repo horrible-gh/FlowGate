@@ -26,7 +26,7 @@ export default {
       create: '新しいブランチ', make: '作成', more: 'その他', close: '閉じる', source: '開始点', choose: '選択',
       merge: 'マージ', merge_from: 'マージするブランチ', merge_into: '受け取るブランチ', commits: 'コミット {n} 件', with_push: 'プッシュも行う', backlog: '未プッシュのコミット {n} 件を含む',
       delete: '削除', remote_stays: 'リモートには残ります', push: 'プッシュ', fetch: '取得', cannot_fetch: '取得できません', abort: '中止',
-      group: { base: 'ベース', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
+      group: { base: '基準', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
       blocked: {
         branch_is_base: 'ベースブランチ',
         branch_is_internal_slot: '作業フォルダーが使うブランチ',
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: '同じ場所に別のフォルダーがあります。',
         branch_workspace_cleanup_failed: '作業フォルダーを整理できませんでした。',
       },
-      against_base: 'ベースとの差', against_remote: 'リモートとの差', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
-      start_branch: '開始ブランチ', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
+      against_base: '基準より', against_remote: 'リモートより', against_parent: '上位ブランチより', beyond_parent: '上位より', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
+      parent_branch: '上位ブランチ', flows_merged: 'マージ済み', flows_old: '以前のFlow', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
       fetch_first: '先に取得しないとプッシュできません', commit_list: 'コミット',
     },
     header: {
