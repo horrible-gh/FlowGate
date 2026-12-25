@@ -64,6 +64,7 @@ export interface ConversationSource {
   startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
     sourceAccessMode?: SourceAccessMode): Promise<string | null>
   fetchRun(runId: string): Promise<AiRunState>
+  fetchRunDetails?(runIds: string[]): Promise<Map<string, AiRunState | api.ConversationRequestError>>
   listRuns(scope: ConversationScope, limit: number, cursor?: string, chatId?: string): Promise<AiRunList>
   cancelRun(runId: string): Promise<void>
   /**
@@ -110,6 +111,7 @@ export function createHttpConversationSource(): ConversationSource {
     listProviders: api.fetchProviders,
     startChatRun: api.startChatRun,
     fetchRun: api.fetchRun,
+    fetchRunDetails: api.fetchRunDetails,
     listRuns: api.fetchChatRuns,
     cancelRun: api.cancelRun,
     cancelChatStart: api.cancelChatStart,
