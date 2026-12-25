@@ -42,12 +42,15 @@ export function serveHttpPanel(): HttpServer {
   // Later routes win: the catch-all first, then the panel baseline, the general run route and the specific ones.
   apiFake.on('GET /api/v1/*', notFound())
   servePanelBaseline()
-  apiFake.on('GET /api/v1/ai-invoke/:run', (request): Reply => {
-    const base = { run_id: chatOf(request, 4), action_scope: 'chat', group_id: HTTP_GROUP }
+  const runDetail = (runId: string) => {
+    const base = { run_id: runId, action_scope: 'chat', group_id: HTTP_GROUP }
     // The live detail omits doc_ref and the terminal fields.
-    return apiFake.ok(server.run?.status === 'running' ? { ...base, status: 'running' }
-      : { ...base, doc_ref: HTTP_CHAT, status: 'finished', end_reason: 'exited', outcome: 'complete', exit_code: 0 })
-  })
+    return server.run?.status === 'running' ? { ...base, status: 'running' }
+      : { ...base, doc_ref: HTTP_CHAT, status: 'finished', end_reason: 'exited', outcome: 'complete', exit_code: 0 }
+  }
+  apiFake.on('GET /api/v1/ai-invoke/:run', (request): Reply => apiFake.ok(runDetail(chatOf(request, 4))))
+  apiFake.on('GET /api/v1/ai-invoke/runs/details', (request): Reply => apiFake.ok({ ok: true,
+    items: new URL(request.url).searchParams.getAll('run_id').map((runId) => ({ run_id: runId, status: 200, body: runDetail(runId) })) }))
   apiFake.on('GET /api/v1/ai-invoke/providers', apiFake.ok({ providers: [{ id: 'opus', name: 'Opus' }], default_provider_id: 'opus' }))
   apiFake.on('GET /api/v1/ai-invoke/active', () => apiFake.ok(server.run?.status === 'running'
     ? { active: true, run_id: server.run.id, status: 'running', doc_ref: HTTP_CHAT } : { active: false }))

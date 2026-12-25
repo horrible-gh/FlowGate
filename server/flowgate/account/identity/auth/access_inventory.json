@@ -88,6 +88,7 @@
   "GET /api/v1/ai-invoke/providers": "authenticated",
   "GET /api/v1/ai-invoke/rework-hint": "authenticated",
   "GET /api/v1/ai-invoke/runs": "authenticated",
+  "GET /api/v1/ai-invoke/runs/details": "authenticated",
   "GET /api/v1/ai-settings/cli-model-catalog": "authenticated",
   "GET /api/v1/attachment-requests": "authenticated",
   "GET /api/v1/attachment-requests/{request_id}": "authenticated",
