@@ -46,7 +46,7 @@
       ],
       "comment": "<optional overall comment>"
     },
-    "details": "トークンの操作に合う形式を使います。edit_reasonはrejectedまたはuser_commentです。editでは既存ヘッダーを保持し、現在のrevision_noをexpected_revisionに指定します。文書はcontentまたはトークンのscratch内の絶対doc_pathで送ります。ファイルでレビューする場合はverdict/findings/commentのJSONをdoc_pathで指定します。TRのcommit_messageはASCII英語1行、最大200文字です。有効な保存済みメッセージを保持するeditでは省略できます。submit/changed_filesを参照します。",
+    "details": "トークンの操作に合う形式を使います。edit_reasonはrejectedまたはuser_commentです。editでは既存ヘッダーを保持し、現在のrevision_noをexpected_revisionに指定します。文書はcontentまたはトークンのscratch内の絶対doc_pathで送ります。ファイルでレビューする場合はverdict/findings/commentのJSONをdoc_pathで指定します。テストカードのシナリオのreviewは検収が終わったという知らせです: verdictとfindingsは省略でき、pass・issuesを入れても結果はサーバーがケースの状態で決めます(cards/test を参照)。TRのcommit_messageはASCII英語1行、最大200文字です。有効な保存済みメッセージを保持するeditでは省略できます。submit/changed_filesを参照します。",
     "encoding": {
       "line": "{{probe}}",
       "reference": "conversation/encoding",

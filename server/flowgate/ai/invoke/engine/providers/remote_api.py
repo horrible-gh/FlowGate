@@ -227,8 +227,11 @@ class AgentTransport:
         self.on_job = on_job
         self.on_failure = on_failure
         self.calls = 0
+        # The Job of the current call, once it may exist. None: the call has none (yet).
+        self.job: Optional[dict] = None
 
     def __call__(self, url: str, headers: dict, body: dict, timeout: Optional[float], handle=None) -> dict:
+        self.job = None
         try:
             return self._post(url, headers, body, timeout, handle)
         except RemoteApiError as exc:
@@ -274,6 +277,7 @@ class AgentTransport:
     def _run_job(self, svc, owner, agent, url, headers, body, workdir, max_time, nonce,
                  job_id, attempt_id, info, handle) -> dict:
         from flowgate.ai.agents.registry import AgentError
+        enqueued = False
         try:
             svc.enqueue_remote_cli(
                 command_line=curl_command(agent.get("os")),
@@ -284,15 +288,36 @@ class AgentTransport:
                 ai_run_id=self.ai_run_id, graph_exec_id=self.graph_exec_id,
                 retrieval_owner=owner, ai_group_id=self.group_id, ai_token_id=self.token_id,
             )
+            enqueued = True
         except AgentError as exc:
             raise RemoteApiError(provider_remote.JOB_REFUSED, exc.code) from None
+        except Exception as exc:
+            # The driver's text may quote the row, which holds the key and the prompt: never log it.
+            logger.warning("remote API Job %s enqueue failed (%s, sqlstate %s)",
+                           job_id, type(exc).__name__, getattr(exc, "pgcode", None))
+        if not enqueued:
+            # The Job may have been stored before the error: name it and ask it to stop. Outside the
+            # handler, so that no error logged from here on carries the driver's text as its context.
+            self.job = info
+            if self.on_job is not None:
+                self.on_job(info)
+            provider_remote._cancel_quietly(svc, {"run_id": self.ai_run_id}, job_id, attempt_id)
+            raise RemoteApiError(provider_remote.JOB_REFUSED, "enqueue_failed")
+        self.job = info
         self.calls += 1
         if self.on_job is not None:
             self.on_job(info)
         try:
-            stop = self._watch(svc, job_id, attempt_id, info, handle, max_time)
             try:
-                result = svc.collect_ai_result(job_id, attempt_id, owner)
+                stop = self._watch(svc, job_id, attempt_id, info, handle, max_time)
+            except RemoteApiError:
+                raise
+            except Exception:
+                logger.warning("remote API Job %s watch failed", job_id, exc_info=True)
+                provider_remote._cancel_quietly(svc, {"run_id": self.ai_run_id}, job_id, attempt_id)
+                raise RemoteApiError(provider_remote.WATCH_LOST, "watch_failed") from None
+            try:
+                result = provider_remote._collect_result(svc, job_id, attempt_id, owner)
             except Exception:
                 logger.warning("remote API Job %s result retrieval failed", job_id, exc_info=True)
                 raise RemoteApiError(provider_remote.RESULT_LOST, "retrieval_failed") from None
@@ -307,21 +332,38 @@ class AgentTransport:
         return self._settle(url, result, nonce, stop, _header_secrets(headers))
 
     def _watch(self, svc, job_id: str, attempt_id: str, info: dict, handle, max_time: int) -> Optional[str]:
-        """Wait until the Job is terminal. Returns why it was asked to stop (None = it was not)."""
+        """Wait until the Job is terminal. Returns why it was asked to stop (None = it was not).
+
+        A round in which a queue call fails on a temporary database error is tried again
+        (``remote.FailureStreak``); the cancel check and both time limits still run in it."""
         from flowgate.ai.agents.jobs import (AI_CANCEL_GRACE_SECONDS, AI_CLAIM_WAIT_SECONDS,
                                              AI_START_WAIT_SECONDS, TERMINAL)
         started = time.monotonic()
         give_up = started + AI_CLAIM_WAIT_SECONDS + AI_START_WAIT_SECONDS + max_time + AGENT_MARGIN_SEC + WATCH_GRACE_SEC
         stop: Optional[str] = None
         stop_at = 0.0
+        cancel_sent = False
+        streak = provider_remote.FailureStreak()
         while True:
-            svc.advance_ai_jobs()
-            row = svc.get_ai_job(job_id, attempt_id)
-            if row.get("lease_owner_agent_id"):
-                info["claimed_agent_id"] = row["lease_owner_agent_id"]
-            info["status"] = row["status"]
-            if row["status"] in TERMINAL:
-                return stop
+            failure = row = None
+            try:
+                svc.advance_ai_jobs()
+            except Exception as exc:
+                if not provider_remote.is_tolerable_failure(exc):
+                    raise
+                failure = exc
+            try:
+                row = svc.get_ai_job(job_id, attempt_id)
+            except Exception as exc:
+                if not provider_remote.is_tolerable_failure(exc):
+                    raise
+                failure = exc
+            if row is not None:
+                if row.get("lease_owner_agent_id"):
+                    info["claimed_agent_id"] = row["lease_owner_agent_id"]
+                info["status"] = row["status"]
+                if row["status"] in TERMINAL:
+                    return stop
             now = time.monotonic()
             if stop is None:
                 if self._is_cancelled(handle):
@@ -330,11 +372,26 @@ class AgentTransport:
                     stop = "deadline"
                 if stop is not None:
                     stop_at = now
-                    svc.cancel_ai_job(job_id, attempt_id)
-                    continue
             elif now - stop_at > 2 * AI_CANCEL_GRACE_SECONDS + WATCH_GRACE_SEC:
                 raise RemoteApiError(provider_remote.UNCONFIRMED, "job_not_terminal_after_cancel")
-            time.sleep(POLL_SEC)
+            if stop is not None and not cancel_sent:
+                try:
+                    svc.cancel_ai_job(job_id, attempt_id)
+                except Exception as exc:
+                    if not provider_remote.is_tolerable_failure(exc):
+                        raise
+                    failure = exc
+                else:
+                    cancel_sent = True
+                    if failure is None:
+                        streak.reset()
+                        continue
+            if failure is not None:
+                delay = streak.failed(failure)
+            else:
+                streak.reset()
+                delay = POLL_SEC
+            time.sleep(delay)
 
     def _settle(self, url: str, result: dict, nonce: str, stop: Optional[str],
                 secrets_seen: tuple[str, ...]) -> dict:
@@ -426,12 +483,22 @@ def run_transport(provider: dict, run: dict) -> AgentTransport:
             return False
         return _absolute_remaining_sec(run) <= 0
 
+    def on_failure(exc: RemoteApiError) -> None:
+        from flowgate.ai.agents.jobs import AgentJobService
+        _final(run, provider, exc)
+        # ``info`` may still name the Job of an earlier call; only this call's own Job counts.
+        job = transport.job
+        if job is not None and not provider_remote._job_settled(
+                AgentJobService(), run, job["job_id"], job["attempt_id"], info):
+            # Only set here: the supervisor clears it once the Job is settled.
+            run["remote_job_active"] = True
+
     transport = AgentTransport(
         target_agent_id=bound["target_agent_id"], requester=bound["requester"],
         ai_run_id=str(run.get("run_id") or ""), project_id=run.get("project_id") or None,
         graph_exec_id=run.get("graph_exec_id"), group_id=run.get("group_id") or None,
         token_id=run.get("token_id") or None, cancelled=cancelled, on_job=on_job,
-        on_failure=lambda exc: _final(run, provider, exc),
+        on_failure=on_failure,
     )
     return transport
 

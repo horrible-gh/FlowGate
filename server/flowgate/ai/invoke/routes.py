@@ -616,6 +616,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 ref_doc_ids=None,
                 locale=locale,
                 ai_run_id=ai_run_id,
+                loop_start=getattr(_issue_review, "loop_start", None),
             )
             return {
                 "raw_token": issued["token"],

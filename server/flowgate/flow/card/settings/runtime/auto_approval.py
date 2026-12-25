@@ -249,7 +249,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
             return {**issued, "mention": mention}
         issued = workflow_decision_service.request_review(
             doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), ref_doc_ids=refs, locale=LOCALE,
-            ai_run_id=ai_run_id)
+            ai_run_id=ai_run_id, loop_start=getattr(_issue, "loop_start", None))
         from flowgate.flow.graph.ports import graph_execution_hooks
         live = ai_invoke_service.get_run_record(ai_run_id) if ai_run_id else None
         graph_execution_hooks.call("map_token", (live or {}).get("graph_exec_id") or graph_exec_id, issued["token_id"])
