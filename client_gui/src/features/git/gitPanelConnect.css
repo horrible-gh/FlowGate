@@ -56,7 +56,7 @@
   border: 1px solid var(--fg2-blue);
   border-radius: var(--fg2-control-radius-sm);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
   font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
@@ -215,7 +215,7 @@
 .gxc-foot-btn.primary {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 .gxc-foot-btn:hover:not(:disabled) {

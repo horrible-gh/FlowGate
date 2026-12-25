@@ -115,7 +115,7 @@
 .gw-act.primary {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 /* The `파일 관리` tab body (v27 `gw-dialog-stats` / `-search` / `-bulk` / `-files`): it takes the
@@ -182,7 +182,7 @@
 .gw-bulk-stage {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 .gw-bulk-unstage {

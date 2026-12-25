@@ -30,9 +30,10 @@
 
 <script setup lang="ts">
 // The workspace on screen: every open tab's screen, stacked with one shown, over the taskbar.
-import { computed, defineAsyncComponent, onBeforeUnmount } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+import { drawnModelessStyle } from '@/core/overlay/modelessRegistry'
 import { DESIGNER_PANE, PaneScope, setPanes } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { designerTaskbar } from './designerParts'
@@ -82,7 +83,16 @@ async function onPin(key: string): Promise<void> {
 }
 
 props.workspace.publish()
-onBeforeUnmount(() => setPanes(null))
+
+// The FlowGate theme's colours (theme.css) are on only while this frame is on screen in that theme. On <html>, because
+// windows and menus are teleported to <body>.
+const THEME_MARK = 'data-flowgate-theme'
+watch(() => drawnModelessStyle.value === 'flowgate', (on) => { document.documentElement.toggleAttribute(THEME_MARK, on) }, { immediate: true })
+
+onBeforeUnmount(() => {
+  setPanes(null)
+  document.documentElement.removeAttribute(THEME_MARK)
+})
 </script>
 
 <style scoped>

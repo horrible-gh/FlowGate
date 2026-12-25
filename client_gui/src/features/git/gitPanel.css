@@ -177,7 +177,7 @@
 .gx-btn.primary {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 .gx-btn.ai {

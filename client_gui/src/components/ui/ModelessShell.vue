@@ -4,7 +4,7 @@
       v-if="open"
       v-show="!(isMinimized && modelessTaskbarHeight > 0)"
       ref="panelRef"
-      :data-taskbar-style="modelessTaskbarHeight > 0 ? modelessStyle : undefined"
+      :data-taskbar-style="drawnModelessStyle"
       class="ui-modeless-panel"
       :class="{ 'is-minimized': isMinimized, 'is-fullscreen': fullscreen }"
       :style="[panelStyle, paneShown ? undefined : HIDDEN_PANE_STYLE]"
@@ -14,6 +14,7 @@
       @keydown.esc="onEscape"
     >
       <div class="ui-modeless-titlebar" :style="titleZoomStyle" @mousedown="onTitlebarMouseDown">
+        <svg v-if="drawnModelessStyle === 'flowgate'" class="ui-modeless-kind" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS[modelessKindOf({ kind, color: kindColor })]" /></svg>
         <span class="ui-modeless-title">
           <slot name="header">{{ title }}</slot>
         </span>
@@ -54,7 +55,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import i18n from '@shared/i18n'
 import IconButton from './IconButton.vue'
-import { modelessStyle, modelessTaskbarHeight, registerModeless, unregisterModeless, type ModelessKind } from '../../core/overlay/modelessRegistry'
+import { drawnModelessStyle, KIND_ICONS, modelessKindOf, modelessTaskbarHeight, registerModeless, unregisterModeless, type ModelessKind } from '../../core/overlay/modelessRegistry'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { useDevice } from '../../core/device'
@@ -393,13 +394,33 @@ defineExpose({ bringToFront, geometry, setGeometry })
   flex: none;
 }
 
-[data-taskbar-style="flowgate"] .ui-modeless-titlebar {
-  box-shadow: inset 0 3px 0 var(--modeless-kind-color);
-  background: color-mix(in srgb, var(--modeless-kind-color) 8%, var(--fg2-panel));
-}
-
 /* Window looks per taskbar style. Every look is drawn here in CSS with the app's own colours: no OS
    images, icons, fonts or exact OS colour values, and − / × keep the same place and order in every style. */
+
+/* FlowGate: the kind of window is the colour of the icon before its title. */
+.ui-modeless-panel[data-taskbar-style="flowgate"] {
+  background: var(--fg2-side);
+}
+
+[data-taskbar-style="flowgate"] .ui-modeless-titlebar {
+  background: var(--fg2-panel);
+}
+
+[data-taskbar-style="flowgate"] .ui-modeless-title {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.ui-modeless-kind {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--modeless-kind-color);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 /* Modern: flat title bar, rounder window, no kind stripe. */
 .ui-modeless-panel[data-taskbar-style="modern"] {
