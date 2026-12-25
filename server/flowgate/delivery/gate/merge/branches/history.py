@@ -2,11 +2,16 @@
 
 A pure read: the refs, one ``git log`` over their tips and the stored Flow rows. It takes no lock, writes nothing and
 never reaches the network. ``project_git_status`` is not used here because it repairs Flow states while it reads.
+
+Three branches matter: the project base (what fetch and push work on), the default base (the work base of the newest
+Flow) and the base the caller chose, whose first-parent line is the trunk of the graph.
 """
 from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -30,11 +35,13 @@ _STATES = {
 
 
 class _FlowNames:
-    """Which Flow a branch name stands for: the stored branches first, then the ``fg/flow/`` name itself."""
+    """Which Flow a branch name stands for (the stored branches first, then the ``fg/flow/`` name itself) and the
+    branch each Flow was started from."""
 
-    def __init__(self, project_id: str, rows: list[dict], groups: dict[str, dict]):
+    def __init__(self, project_id: str, rows: list[dict], groups: dict[str, dict], project_base: str):
         self._project_id = project_id
         self._groups = groups
+        self._project_base = project_base
         self._stored = {row["branch"]: row["group_id"] for row in rows if row.get("branch")}
 
     def is_flow(self, branch: str) -> bool:
@@ -50,32 +57,80 @@ class _FlowNames:
         return found if found in self._groups else None
 
 
-def read_history(project_id: str, limit: int = DEFAULT_LIMIT, cursor: Optional[str] = None) -> dict:
-    """One page of the history, children before their parents. ``cursor`` is an earlier page's ``next_cursor``."""
+    def work_base(self, group_id: str) -> str:
+        return self._groups[group_id].get("work_base_ref") or self._project_base
+
+    def work_bases(self) -> set[str]:
+        return {self.work_base(group_id) for group_id in self._groups}
+
+    def newest_work_base(self) -> str:
+        """The work base of the Flow made last; the project base without a Flow."""
+        def made(group_id: str) -> tuple[float, int]:
+            number = group_id.rsplit(".", 1)[-1]
+            created = datetime.fromisoformat(self._groups[group_id]["created_at"])   # stored with and without an offset
+            return created.timestamp(), int(number) if number.isdecimal() else 0
+        return self.work_base(max(self._groups, key=made)) if self._groups else self._project_base
+
+
+class _Reach:
+    """Which commits each branch tip reaches, from one pass over the commits however many branches there are.
+
+    Every commit gets a bit mask of the tips that reach it. Commits with the same mask are only counted, so comparing
+    two tips costs as much as there are different masks.
+    """
+
+    def __init__(self, commits: list[dict], tips: list[str]):
+        self._bits = {tip: 1 << index for index, tip in enumerate(dict.fromkeys(tips))}
+        self._masks = dict(self._bits)
+        self._counts: Counter[int] = Counter()
+        for commit in commits:   # children first: a mask is complete before it is handed to the parents
+            mask = self._masks.get(commit["sha"], 0)
+            self._counts[mask] += 1
+            for parent in commit["parents"]:
+                self._masks[parent] = self._masks.get(parent, 0) | mask
+
+    def contains(self, tip: str, sha: str) -> bool:
+        return bool(self._masks.get(sha, 0) & self._bits[tip])
+
+    def ahead_behind(self, tip: str, other: Optional[str]) -> tuple[Optional[int], Optional[int]]:
+        if other is None:
+            return None, None
+        ours, theirs = self._bits[tip], self._bits[other]
+        ahead = sum(count for mask, count in self._counts.items() if mask & ours and not mask & theirs)
+        behind = sum(count for mask, count in self._counts.items() if mask & theirs and not mask & ours)
+        return ahead, behind
+
+    def forked_before(self, tip: str, other: str, limit: str) -> bool:
+        """Whether ``tip`` and ``other`` parted at a real ancestor of ``limit``: they share commits, all of them are
+        in ``limit``, and ``limit`` itself is not shared."""
+        both = self._bits[tip] | self._bits[other]
+        shared = [mask for mask in self._counts if mask & both == both]
+        return (bool(shared) and all(mask & self._bits[limit] for mask in shared)
+                and self._masks[limit] & both != both)
+
+
+def read_history(project_id: str, limit: int = DEFAULT_LIMIT, cursor: Optional[str] = None,
+                 base: Optional[str] = None) -> dict:
+    """One page of the history, children before their parents. ``cursor`` is an earlier page's ``next_cursor``;
+    ``base`` is the local branch the graph is drawn around, the default base when it is left out."""
     from flowgate.delivery.gate.merge import review as _gs
-    _, base_root, base_branch = _branch_context(project_id)
+    _, base_root, project_base = _branch_context(project_id)
+    start, seen_digest = _decode_cursor(cursor) if cursor else (0, None)
     rows = _gs.db_git.list_states_of_project_any(project_id)
     groups = {group["group_id"]: group for group in _gs.db_groups.get_groups_by_projects([project_id])}
-    page = _history_page(base_root, base_branch, _FlowNames(project_id, rows, groups), groups, limit, cursor)
-    ahead, behind = _gs._base_ahead_behind(base_root, base_branch)
-    return {
-        "ok": True,
-        "base": {**page["base"], "ahead": ahead, "behind": behind},
-        "refs": page["refs"],
-        "flows": _flow_rows(rows, groups, base_branch),
-        "commits": page["commits"],
-        "next_cursor": page["next_cursor"],
-    }
+    names = _FlowNames(project_id, rows, groups, project_base)
 
-
-def _history_page(base_root: Path, base_branch: str, names: _FlowNames, groups: dict[str, dict], limit: int,
-                  cursor: Optional[str]) -> dict:
-    start, seen_digest = _decode_cursor(cursor) if cursor else (0, None)
     local, remote = _read_tips(base_root)
-    if base_branch not in local:
-        raise GitServiceError(409, "invalid_state", f"base branch '{base_branch}' has no local commit")
-    refs = _list_refs(base_branch, local, remote, names)
-    digest = _tips_digest(refs)
+    if project_base not in local:
+        raise GitServiceError(409, "invalid_state", f"base branch '{project_base}' has no local commit")
+    default_base = names.newest_work_base()
+    if default_base not in local:
+        default_base = project_base
+    chosen = base or default_base
+    if chosen not in local:
+        raise GitServiceError(404, "branch_not_found", "local branch was not found")
+    refs = _list_refs(chosen, local, remote, names)
+    digest = _tips_digest(refs)   # the chosen base is listed as such, so another base is another digest
     if seen_digest is not None and seen_digest != digest:
         raise GitServiceError(409, "history_moved", "a branch moved since the previous page was read")
 
@@ -83,11 +138,28 @@ def _history_page(base_root: Path, base_branch: str, names: _FlowNames, groups: 
     if start and start >= len(commits):
         raise _invalid_cursor()
     # Everything is derived from the first commit on, so a later page carries the same values as a full read.
-    _classify(commits, base_branch, refs, names, groups)
+    by_sha = {commit["sha"]: commit for commit in commits}
+    reach = _Reach(commits, [ref["tip"] for ref in refs])
+    _classify(commits, by_sha, refs, names)
+    _compare_refs(refs, chosen, project_base, local, remote, names, reach)
+    _mark_old_refs(refs, default_base, project_base, local, remote, names, reach)
+    old = {ref["name"] for ref in refs if ref["old"] and ref["kind"] != "remote"}
+
+    def base_row(branch: str) -> dict:
+        ahead, behind = reach.ahead_behind(local[branch], remote.get(branch))
+        return {"branch": branch, "tip": local[branch], "remote_tip": remote.get(branch), "ahead": ahead,
+                "behind": behind}
+
     end = start + limit
     return {
-        "base": {"branch": base_branch, "tip": local[base_branch], "remote_tip": remote.get(base_branch)},
+        "ok": True,
+        "base": base_row(chosen),
+        "project_base": base_row(project_base),
+        "default_base": default_base,
+        "base_choices": [project_base, *sorted(name for name in names.work_bases() - old - {project_base}
+                                               if name in local and not names.is_flow(name))],
         "refs": refs,
+        "flows": _mark_flows(_flow_rows(rows, groups, names), by_sha, local, old, default_base, project_base, reach),
         "commits": commits[start:end],
         "next_cursor": f"{end}.{digest}" if end < len(commits) else None,
     }
@@ -123,7 +195,8 @@ def _git_read(base_root: Path, args: list[str]) -> str:
 
 
 def _read_tips(base_root: Path) -> tuple[dict[str, str], dict[str, str]]:
-    """``({local branch: tip}, {origin branch without "origin/": tip})``."""
+    """``({local branch: tip}, {origin branch without "origin/": tip})`` without the branches card runs work on."""
+    hidden = _run_prefixes()
     local: dict[str, str] = {}
     remote: dict[str, str] = {}
     for line in _git_read(base_root, ["for-each-ref", _REF_FORMAT, "refs/heads", "refs/remotes/origin"]).split("\n"):
@@ -132,7 +205,7 @@ def _read_tips(base_root: Path) -> tuple[dict[str, str], dict[str, str]]:
             local[ref[len("refs/heads/"):]] = tip
         elif ref.startswith("refs/remotes/origin/") and ref != "refs/remotes/origin/HEAD":
             remote[ref[len("refs/remotes/origin/"):]] = tip
-    return local, remote
+    return tuple({name: tip for name, tip in tips.items() if not name.startswith(hidden)} for tips in (local, remote))
 
 
 def _run_prefixes() -> tuple[str, str]:
@@ -142,14 +215,13 @@ def _run_prefixes() -> tuple[str, str]:
 
 
 def _list_refs(base_branch: str, local: dict[str, str], remote: dict[str, str], names: _FlowNames) -> list[dict]:
-    hidden = _run_prefixes()
-    refs = [{"name": base_branch, "kind": "base", "tip": local[base_branch], "group_id": None}]
-    shown = [name for name in sorted(local) if name != base_branch and not name.startswith(hidden)]
+    refs = [{"name": base_branch, "kind": "base", "tip": local[base_branch], "group_id": names.group_id(base_branch)}]
+    shown = [name for name in sorted(local) if name != base_branch]
     for kind in ("local", "flow"):
         refs += [{"name": name, "kind": kind, "tip": local[name], "group_id": names.group_id(name)}
                  for name in shown if names.is_flow(name) == (kind == "flow")]
     refs += [{"name": name, "kind": "remote", "tip": remote[name], "group_id": names.group_id(name)}
-             for name in sorted(remote) if not name.startswith(hidden)]
+             for name in sorted(remote)]
     return refs
 
 
@@ -171,10 +243,8 @@ def _read_commits(base_root: Path, refs: list[dict]) -> list[dict]:
 
 # ── Merges and Flows ───────────────────────────────────────────
 
-def _classify(commits: list[dict], base_branch: str, refs: list[dict], names: _FlowNames,
-              groups: dict[str, dict]) -> None:
-    """Fill in ``kind``, ``landed_by`` and ``group_id`` of every commit."""
-    by_sha = {commit["sha"]: commit for commit in commits}
+def _classify(commits: list[dict], by_sha: dict[str, dict], refs: list[dict], names: _FlowNames) -> None:
+    """Fill in ``kind``, ``landed_by`` and ``group_id`` of every commit, seen from the chosen base (the first ref)."""
     mainline = _mainline(by_sha, refs[0]["tip"])
     position = {sha: index for index, sha in enumerate(mainline)}
     hidden = _run_prefixes()
@@ -190,14 +260,14 @@ def _classify(commits: list[dict], base_branch: str, refs: list[dict], names: _F
             by_sha[sha]["landed_by"] = mainline[index]
             by_sha[sha]["group_id"] = by_sha[mainline[index]]["group_id"]
     in_base = position.keys() | landed.keys()
-    for sha, group_id in _open_flow_commits(by_sha, in_base, base_branch, refs, groups).items():
+    for sha, group_id in _open_flow_commits(by_sha, in_base, refs, names).items():
         by_sha[sha]["group_id"] = group_id
 
 
-def _mainline(by_sha: dict[str, dict], tip: str) -> list[str]:
-    """The base's first-parent line, newest first."""
+def _mainline(by_sha: dict[str, dict], tip: Optional[str]) -> list[str]:
+    """The first-parent line of ``tip``, newest first."""
     line = []
-    sha: Optional[str] = tip
+    sha = tip
     while sha in by_sha:
         line.append(sha)
         sha = next(iter(by_sha[sha]["parents"]), None)
@@ -231,8 +301,8 @@ def _landed_positions(commits: list[dict], position: dict[str, int]) -> dict[str
     return landed
 
 
-def _open_flow_commits(by_sha: dict[str, dict], in_base, base_branch: str, refs: list[dict],
-                       groups: dict[str, dict]) -> dict[str, Optional[str]]:
+def _open_flow_commits(by_sha: dict[str, dict], in_base, refs: list[dict],
+                       names: _FlowNames) -> dict[str, Optional[str]]:
     """``{sha: group_id}`` of the commits only one Flow has: reached from its branch, not in the base and not in
     the branch the Flow was started from. A commit two Flows share maps to None."""
     def reach(tips: list[str], stop) -> set[str]:
@@ -251,7 +321,7 @@ def _open_flow_commits(by_sha: dict[str, dict], in_base, base_branch: str, refs:
         group_id = ref["group_id"]
         if group_id is None or ref["tip"] in in_base:
             continue
-        work_base = groups[group_id].get("work_base_ref") or base_branch
+        work_base = names.work_base(group_id)
         if work_base not in work_bases:
             work_bases[work_base] = reach([other["tip"] for other in refs if other["name"] == work_base], ())
         for sha in reach([ref["tip"]], work_bases[work_base]):
@@ -259,7 +329,7 @@ def _open_flow_commits(by_sha: dict[str, dict], in_base, base_branch: str, refs:
     return owners
 
 
-def _flow_rows(rows: list[dict], groups: dict[str, dict], base_branch: str) -> list[dict]:
+def _flow_rows(rows: list[dict], groups: dict[str, dict], names: _FlowNames) -> list[dict]:
     """The project's Flows with a stored Git row, in the state that row holds."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.status import update_conflict_sessions
@@ -281,7 +351,7 @@ def _flow_rows(rows: list[dict], groups: dict[str, dict], base_branch: str) -> l
             "branch": row.get("branch") or "",
             "state": state,
             "archived": group.get("archived_at") is not None,
-            "work_base": group.get("work_base_ref") or base_branch,
+            "work_base": names.work_base(group_id),
         })
     return flows
 
@@ -293,3 +363,54 @@ def _flow_state(row: dict, update_conflict: bool) -> str:
     if row.get("provision_error") and not row.get("worktree_registered"):
         return "failed"
     return _STATES.get(status, "working")
+
+
+# ── Comparisons ────────────────────────────────────────────────
+
+def _compare_refs(refs: list[dict], chosen: str, project_base: str, local: dict[str, str], remote: dict[str, str],
+                  names: _FlowNames, reach: _Reach) -> None:
+    """Fill in ``compared_to``, ``ahead`` and ``behind``. A Flow is measured against its own work base whatever base
+    was chosen; the project base and the chosen base against their origin; the rest against the chosen base."""
+    for ref in refs:
+        name = ref["name"]
+        if ref["group_id"] is not None:
+            against = names.work_base(ref["group_id"])
+            tip = local.get(against)
+        elif ref["kind"] != "remote" and name in (chosen, project_base):
+            tip = remote.get(name)
+            against = f"origin/{name}" if tip else None
+        else:
+            against, tip = chosen, local[chosen]
+        ahead, behind = reach.ahead_behind(ref["tip"], tip)
+        ref.update(compared_to=against, ahead=ahead, behind=behind)
+
+
+def _mark_old_refs(refs: list[dict], default_base: str, project_base: str, local: dict[str, str],
+                   remote: dict[str, str], names: _FlowNames, reach: _Reach) -> None:
+    """Fill in ``old``: not in the default base, and parted from it before the project base's tip."""
+    default_tip, limit = local[default_base], local[project_base]
+    if project_base in remote and reach.contains(remote[project_base], limit):
+        limit = remote[project_base]
+    for ref in refs:
+        current = (default_base == project_base or ref["name"] in (default_base, project_base)
+                   or (ref["group_id"] is not None and names.work_base(ref["group_id"]) == default_base))
+        ref["old"] = (not current and not reach.contains(default_tip, ref["tip"])
+                      and reach.forked_before(ref["tip"], default_tip, limit))
+
+
+def _mark_flows(flows: list[dict], by_sha: dict[str, dict], local: dict[str, str], old: set[str], default_base: str,
+                project_base: str, reach: _Reach) -> list[dict]:
+    """Fill in ``merged`` and ``old`` of the Flows; ``old`` names the old local branches."""
+    lines: dict[str, set[str]] = {}
+    for flow in flows:
+        work_base, tip = flow["work_base"], local.get(flow["branch"])
+        flow["merged"] = flow["state"] == "merged"
+        if tip is not None:
+            if work_base not in lines:
+                lines[work_base] = set(_mainline(by_sha, local.get(work_base)))
+            # A tip on the first-parent line is a Flow without a commit of its own, or one that was fast-forwarded.
+            flow["merged"] = (work_base in local and reach.contains(local[work_base], tip)
+                              and (tip not in lines[work_base] or flow["merged"]))
+        flow["old"] = (default_base != project_base and work_base != default_base
+                       and (flow["merged"] or tip is None or flow["branch"] in old))
+    return flows
