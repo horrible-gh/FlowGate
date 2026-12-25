@@ -4,7 +4,7 @@ from alembic import op
 from db_migration.statements import run_statements
 
 revision = '20261225_1525_c7d2'
-down_revision = '20261225_0735_a4c1'
+down_revision = '20261225_0850_85ea'
 rollback = "code_ok"
 
 # The source a verdict was given on. Empty for a verdict given before this column, or on a source that was not measured.
