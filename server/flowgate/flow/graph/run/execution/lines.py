@@ -119,6 +119,13 @@ def planned(row: dict) -> tuple[int, Optional[str]]:
     return int(number), lines.heads.get(number) or row["node_key"]
 
 
+def planned_branch(row: dict) -> Optional[str]:
+    """The line branch of the attempt's node (``planned``); None on line 1 or without a git branch."""
+    number, _head = planned(row)
+    flow_branch = _flow_branch(row["group_id"]) if number > FIRST_LINE else ""
+    return branch_of(flow_branch, number) if flow_branch else None
+
+
 def recorded(record: Optional[dict]) -> tuple[int, Optional[str]]:
     """``(line number, line branch)`` of an attempt's workspace record (``workspace._mode``); ``(1, None)`` for the Flow
     branch (line 1, or a record without line information)."""
