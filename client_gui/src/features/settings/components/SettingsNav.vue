@@ -1,5 +1,5 @@
 <template>
-  <nav class="subnav" :aria-label="t('gui.settings.title')">
+  <nav ref="nav" class="subnav" :class="{ 'in-tab': inTab }" :style="inTab ? { '--nav-bar': `${modelessTaskbarHeight}px` } : undefined" :aria-label="t('gui.settings.title')">
     <RouterLink to="/settings" class="nav-home" :class="{ active: !current }" :aria-current="current ? undefined : 'page'">
       <SettingsIcon name="home" size="sm" />{{ t('gui.settings.nav_home') }}
     </RouterLink>
@@ -16,6 +16,13 @@
     </div>
     <!-- A scope no menu offers (the retired Workspace views) still shows its own pages. -->
     <div v-if="current && !scopes.some((scope) => scope.key === current)" class="scope-pages"><slot /></div>
+    <template v-if="inTab">
+      <div class="nav-sep" />
+      <div class="nav-about" data-testid="settings-about">
+        <span>{{ t('gui.sidebar.version') }}<br />{{ t('gui.sidebar.build', { build: BUILD_STAMP }) }}</span>
+        <button type="button" data-testid="settings-notices" @click="openLicenseWindow(LICENSE_PROJECT_TAB)">{{ t('gui.licenses.nav_title') }}</button>
+      </div>
+    </template>
   </nav>
 </template>
 
@@ -25,9 +32,15 @@
 // administrators) as a heading with its reach, and under the scope being shown the page's own
 // sub-navigation (the `default` slot: SettingsSubnav, the project picker …). A scope heading opens
 // the first page of that scope. Nothing here loads data.
-import { computed } from 'vue'
+//
+// In the workspace's Settings tab the app's Sidebar is not on the page, so the version and the open-source notices
+// are at the end of this list, and the list scrolls on its own when the tab is too short for all of it.
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
+import { SETTINGS_PANE, usePane } from '@/core/overlay/panes'
+import { LICENSE_PROJECT_TAB, openLicenseWindow } from '@/features/licenses'
 import SettingsIcon from '../SettingsIcon.vue'
 import type { SettingsIconName } from '../icons'
 import { useSettingsMenu, type SettingsScopeKey } from '../settingsMenu'
@@ -39,6 +52,14 @@ defineProps<{
 
 const { t } = useI18n()
 const menu = useSettingsMenu()
+const BUILD_STAMP = __FG_GUI_BUILD__
+const inTab = usePane() === SETTINGS_PANE
+const nav = ref<HTMLElement | null>(null)
+
+// Every screen draws its own list, so a list that scrolls starts at its top: bring the screen's own line into view.
+onMounted(() => {
+  if (inTab) nav.value?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' })
+})
 
 const SCOPES: { key: SettingsScopeKey; icon: SettingsIconName }[] = [
   { key: 'me', icon: 'user' },
@@ -65,6 +86,48 @@ const scopes = computed(() =>
   padding: 10px;
   position: sticky;
   top: 0;
+}
+
+/* As tall as the tab at most, with the frame's 22px above and below. */
+.subnav.in-tab {
+  max-height: calc(100vh - var(--nav-bar) - 44px);
+  overflow-y: auto;
+}
+
+.nav-about {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 12px;
+  color: #70869f;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.nav-about span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nav-about button {
+  flex: none;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #54a2ff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nav-about button:hover {
+  text-decoration: underline;
+}
+
+.nav-about button:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 2px;
 }
 
 .nav-home {
@@ -163,6 +226,10 @@ const scopes = computed(() =>
 @media (max-width: 780px) {
   .subnav {
     position: static;
+  }
+
+  .subnav.in-tab {
+    max-height: none;
   }
 
   .scope-pages {

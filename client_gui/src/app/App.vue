@@ -11,7 +11,7 @@
             :workspace="workspace"
             :mobile-label="device.isTouchDevice.value ? shellText('view_mobile') : undefined"
             @close-designer="closeDesigner"
-            @view-mobile="device.setView('mobile')"
+            @view-mobile="viewMobile"
           />
           <RouterView v-else />
         </main>
@@ -130,6 +130,11 @@ async function openDesigner(): Promise<void> {
 
 function closeDesigner(): void {
   void router.push('/')
+}
+
+// The mobile frame replaces the workspace without a move, so no route guard asks about unsaved edits.
+async function viewMobile(): Promise<void> {
+  if (await workspace.canLeave()) device.setView('mobile')
 }
 </script>
 

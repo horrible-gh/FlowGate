@@ -61,4 +61,12 @@ provide(routerKey, paneRouter)
 .workspace-pane[data-pane='designer'] {
   overflow: hidden;
 }
+
+/* A settings screen scrolls in its own frame. Its side drawers are `position: fixed`: the layout containment places them
+   in the tab, so they end above the taskbar, and a closed one waiting beside the tab adds no sideways scroll. */
+.workspace-pane[data-pane='settings'] {
+  contain: layout;
+  overflow: hidden;
+  overflow: clip;
+}
 </style>
