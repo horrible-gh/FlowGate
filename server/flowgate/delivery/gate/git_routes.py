@@ -10,6 +10,7 @@ POST /api/v1/projects/{project_id}/git/branches
 DELETE /api/v1/projects/{project_id}/git/branches/{name:path}
 GET /api/v1/projects/{project_id}/git/branches/tree (checkout-free ordinary local branch)
 GET /api/v1/projects/{project_id}/git/branches/blob (checkout-free ordinary local branch)
+GET /api/v1/projects/{project_id}/git/history (commit graph, read-only pages)
 POST           /api/v1/projects/{project_id}/git/fetch        (0162 P §3-1)
 POST           /api/v1/projects/{project_id}/git/push         (0162 P §3-2)
 POST /api/v1/projects/{project_id}/git/cleanup
@@ -122,6 +123,7 @@ from flowgate.delivery.gate.git_routes_project import (
     BaseRemoveBody,
     post_git_base_remove,
 )
+from flowgate.delivery.gate.git_routes_history import get_git_history
 from flowgate.delivery.gate.git_routes_group import (
     get_group_branch_tree,
     get_group_review_package,

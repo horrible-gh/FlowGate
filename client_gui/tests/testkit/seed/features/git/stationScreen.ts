@@ -1,0 +1,69 @@
+// The Git station window over a project with one branch of each kind, and what the specs press, send and read there.
+import GitStationWindow from '@/features/git/GitStationWindow.vue'
+import { mountApp } from '@testkit/mount/mountApp'
+import { apiFake, type Reply } from '@testkit/network/apiFake'
+import { commit, type Raw } from '@testkit/seed/features/git/stationHistoryData'
+import { PROJECT_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
+import { settle } from '@testkit/time/settle'
+
+const GIT = '/api/v1/projects/p/git'
+export const branch = (name: string, kind: string, more: Raw = {}): Raw =>
+  ({ name, kind, can_be_create_source: kind === 'base' || kind === 'local', can_delete: kind === 'local', ahead_of_base: 0, behind_base: 0, ...more })
+export const BRANCHES = [
+  branch('main', 'base', { delete_blocked_reason: 'branch_is_base', has_remote_counterpart: true }),
+  branch('feat/topic', 'local', { ahead_of_base: 2, has_remote_counterpart: true }),
+  branch('held', 'local', { can_delete: false, delete_blocked_reason: 'branch_unmerged_commits' }),
+  branch('odd', 'local', { can_delete: false, delete_blocked_reason: 'something_new' }),
+  branch('old', 'remote_only'),
+  branch('fg/flow/v1/9', 'internal_slot', { connected_group_id: 'g9' }),
+]
+export const MERGE = { merge_id: 31, source_branch: 'feat/topic', target_branch: 'main', state: 'conflict' }
+
+export const config = (url: string): Reply => apiFake.ok({ ok: true, configured: true, config: { repo_url: url, enabled: true } })
+
+export interface StationSetup { settings?: Reply; base?: Raw; branches?: Raw[]; merges?: Raw[]; refused?: string[]; real?: boolean }
+/** Mounts the window over these answers; `real` keeps the shell around it. */
+export async function openStation({ settings = config('https://git.test/p.git'), base = {}, branches = BRANCHES, merges = [], refused = [], real = false }: StationSetup = {}) {
+  apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({
+    capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer', Object.fromEntries(refused.map((action) => [action, { reason: 'role_limit' }]))),
+  }))
+  apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches, open_branch_merges: merges }))
+  apiFake.on('GET /api/v1/projects/:id/git/config', settings)
+  apiFake.on('GET /api/v1/projects/:id/git/history', apiFake.ok({
+    ok: true,
+    base: { branch: 'main', tip: 'm2', remote_tip: 'm1', ahead: 13, behind: 0, ...base },
+    refs: [{ name: 'main', kind: 'base', tip: 'm2' }, { name: 'feat/topic', kind: 'local', tip: 't2' }],
+    flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'working', archived: false }],
+    commits: [commit('t2', ['t1']), commit('t1', ['m1']), commit('m2', ['m1']), commit('m1', [])],
+    next_cursor: null,
+  }))
+  const { wrapper } = await mountApp(GitStationWindow, {
+    props: { open: true, projectId: 'p', readOnly: false },
+    stubs: real ? { teleport: true } : { ModelessShell: { template: '<div><slot name="header"/><slot/></div>' } },
+  })
+  await settle(3)
+  return wrapper
+}
+export type StationScreen = Awaited<ReturnType<typeof openStation>>
+
+export const popup = (w: StationScreen) => w.find('[data-test=station-popup]')
+/** How often the branches were read. */
+export const reads = () => apiFake.requests.filter((r) => r.method === 'GET' && r.path === `${GIT}/branches`).length
+/** The bodies sent to a path of the project's Git. */
+export const sent = (method: string, path: string) => apiFake.requests.filter((r) => r.method === method && r.path === `${GIT}${path}`).map((r) => r.body)
+export const ops = (w: StationScreen, at = '[data-test=station-detail]') => w.findAll(`${at} [data-op]`).map((button) => button.attributes('data-op'))
+export async function press(w: StationScreen, selector: string) { await w.find(selector).trigger('click') }
+export async function submit(w: StationScreen) { await popup(w).trigger('submit'); await settle(3) }
+/** Pick a branch in the list and press one of its actions in the right column. */
+export async function act(w: StationScreen, name: string, op: string) {
+  await press(w, `[data-branch="${name}"] .branch-pick`)
+  await press(w, `[data-test=station-detail] [data-op=${op}]`)
+}
+/** Open the menu of a row in the branch list. */
+export async function menu(w: StationScreen, name: string) { await press(w, `[data-branch="${name}"] .branch-more`) }
+export const toast = () => document.querySelector('.ui-toast-content')?.textContent?.trim()
+/** The history after the base moved from m2 to m3. */
+export const movedOn = (): Reply => apiFake.ok({
+  ok: true, base: { branch: 'main', tip: 'm3', remote_tip: 'm3', ahead: 0, behind: 0 }, refs: [{ name: 'main', kind: 'base', tip: 'm3' }, { name: 'feat/topic', kind: 'local', tip: 't2' }],
+  flows: [], commits: [commit('m3', ['m2']), commit('m2', ['m1']), commit('t2', ['t1']), commit('t1', ['m1']), commit('m1', [])], next_cursor: null,
+})
