@@ -131,6 +131,7 @@ def test_only_the_first_resize_to_the_size_the_shell_has_shows_it_another_size(c
     created = open_session(cols=100, rows=30)
 
     with terminal.connect(client, created["ticket"]) as ws:
+        terminal.until(ws, "card_running")
         for _ in range(2):
             ws.send_json({"type": "resize", "cols": 100, "rows": 30})
         ws.send_json({"type": "input", "data": "x"})
