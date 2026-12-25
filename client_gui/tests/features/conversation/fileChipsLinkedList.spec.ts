@@ -1,6 +1,6 @@
 // the files an answer links, listed once more under it with [미리보기] (inline, text or image
 // only), [다운로드] (the original) and, from two files up, [모두 받기(ZIP)]. The name goes to the attachment window.
-import type { VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { downloadCapture, type DownloadCapture } from '@testkit/browser/downloadCapture'
 import { apiFake } from '@testkit/network/apiFake'
@@ -97,6 +97,31 @@ describe('the linked files under an answer', () => {
 
     await files(wrapper)[1].get('[data-test="tl-linked-preview"]').trigger('click')
     expect(wrapper.find('[data-test="tl-linked-preview-body"]').exists()).toBe(false)
+  })
+
+  it('opens a previewed image large with zoom, and returns to the preview when it closes', async () => {
+    const page = new DOMWrapper(document.body)
+    const wrapper = await mountMessage(turnOf('ai', BODY, LINKS))
+    await files(wrapper)[1].get('[data-test="tl-linked-preview"]').trigger('click')
+    await settle(3)
+    const small = wrapper.get('[data-test="tl-linked-preview-image"]')
+    const enlarge = wrapper.get<HTMLButtonElement>('[data-test="preview-image-enlarge"]')
+    expect(enlarge.attributes('aria-label')).toBe('shot.png 크게 보기')
+    expect(page.find('[data-test="tl-image-viewer"]').exists()).toBe(false)
+
+    enlarge.element.focus()
+    await enlarge.trigger('click')
+    await settle(3)
+    expect(page.get('[data-test="tl-image-full"]').attributes('src')).toBe(small.attributes('src'))
+    expect(page.get('[data-test="tl-image-download"]').attributes('download')).toBe('shot.png')
+    await page.get('[data-test="tl-image-viewer"]').trigger('wheel', { deltaY: -400 })
+    expect(page.get('[data-test="tl-image-full"]').classes()).toContain('tl-imgview-pic--zoomed')
+
+    await page.get('[data-test="tl-image-close"]').trigger('click')
+    await settle(3)
+    expect(page.find('[data-test="tl-image-viewer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="tl-linked-preview-image"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(enlarge.element)
   })
 
   it('says a file cannot be previewed without fetching it, and reports a failed read', async () => {
