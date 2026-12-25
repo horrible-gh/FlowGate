@@ -289,13 +289,25 @@ export function qaErrorOf(error: unknown): QaError {
   return { kind, status, code }
 }
 
-/** Complete project open-question snapshot; never use the truncated notification feed. */
-export interface QaOpenItem { doc_id: string; seq: number; title: string; type_code: string }
-/** `background`: a poll the person did not start (the designer bell); it does not start a permission round. */
-export async function qaOpenItems(projectId: string, options: { background?: boolean } = {}): Promise<QaOpenItem[]> {
+/** Complete open-question snapshot; never use the truncated notification feed. */
+export interface QaOpenItem {
+  doc_id: string
+  seq: number
+  title: string | null
+  /** The question text when it has no title; null when it has one. */
+  body?: string | null
+  type_code: string
+  project_id?: string | null
+  project_name?: string | null
+  flow_title?: string | null
+}
+/** `projectId` null: the questions of every project the person may read.
+ *  `background`: a poll the person did not start (the designer bell); it does not start a permission round. */
+export async function qaOpenItems(projectId: string | null, options: { background?: boolean } = {}): Promise<QaOpenItem[]> {
+  const params = projectId === null ? {} : { project_id: projectId }
   const response = await (options.background
-    ? getRequest<{ items: QaOpenItem[] }>(`${API}/q`, { project_id: projectId }, { background: true })
-    : getRequest<{ items: QaOpenItem[] }>(`${API}/q`, { project_id: projectId }))
+    ? getRequest<{ items: QaOpenItem[] }>(`${API}/q`, params, { background: true })
+    : getRequest<{ items: QaOpenItem[] }>(`${API}/q`, params))
   if (!Array.isArray(response.data.items)) throw new Error('Invalid open-question snapshot')
   return response.data.items
 }

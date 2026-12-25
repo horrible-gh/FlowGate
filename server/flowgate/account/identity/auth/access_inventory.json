@@ -235,6 +235,7 @@
   "GET /api/v1/modules": "authenticated",
   "GET /api/v1/modules/{module}/groups": "authenticated",
   "GET /api/v1/modules/{module}/groups/{group_id}/documents": "project:project.document.read",
+  "GET /api/v1/notifications": "authenticated",
   "GET /api/v1/project/{p}/source-path": "project:project.document.read",
   "GET /api/v1/projects": "authenticated",
   "GET /api/v1/projects/{project_id}/ai-connection-tests": "project:project.document.read",

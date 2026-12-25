@@ -17,7 +17,7 @@ const GRAPH = {
 } as unknown as FlowGraph
 
 /** A Center session of project `flowgate` with Flow f1 open and read; the reads of every other Flow wait. */
-async function openedCenter(): Promise<{ center: DesignerCenterSession; tabs: () => Array<{ flowId: string; name: string }> }> {
+async function openedCenter() {
   const { source, reads } = graphReadFake()
   const center = createDesignerCenterSession({ source })
   center.setProject('flowgate')
@@ -25,7 +25,7 @@ async function openedCenter(): Promise<{ center: DesignerCenterSession; tabs: ()
   await settle()
   reads[0].resolve(GRAPH)
   await settle()
-  return { center, tabs: () => center.state.tabs.map((tab) => ({ flowId: tab.flowId, name: tab.name })) }
+  return { center, reads, tabs: () => center.state.tabs.map((tab) => ({ flowId: tab.flowId, name: tab.name })) }
 }
 
 async function mountColumn(center: DesignerCenterSession) {
@@ -79,5 +79,20 @@ describe('the Center column turns "open this card merge" into one selection and 
     expect(tabs()).toEqual([{ flowId: 'f1', name: 'F1' }, { flowId: 'f9', name: 'Nine' }])
     // The card is selected only after the Flow has been read.
     expect(selectedOf(center, 'f9')).toEqual([])
+  })
+
+  it('opens the Flow in the project the request names and shows the merge there', async () => {
+    const { center, reads } = await openedCenter()
+    await mountColumn(center)
+    apiFake.on('GET /api/v1/flows/f9/nodes/gn_4/merge', mergeReply())
+    requestMerge({ projectId: 'other', flowId: 'f9', nodeKey: 'gn_4', flowName: 'Nine' })
+    await settle(4)
+    expect(center.state.tabs.map((tab) => [tab.flowId, tab.projectId])).toEqual([['f1', 'flowgate'], ['f9', 'other']])
+    // Another tab chosen before the Flow is read does not change the project of the waiting request.
+    center.activateFlow('f1')
+    reads.find((read) => read.flowId === 'f9')!.resolve({ ...GRAPH, flowId: 'f9' })
+    await settle(4)
+    expect(mergeWindows).toHaveLength(1)
+    expect(mergeWindows[0].target()).toMatchObject({ projectId: 'other', flowId: 'f9', nodeId: 'gn_4' })
   })
 })

@@ -315,6 +315,19 @@ def refuses(status, fields):
     return lambda agent, job: agent.report(job, status, **(fields(job) if callable(fields) else fields))
 
 
+def starts(started):
+    """A behaviour: start the Job and leave it running; the event ``started`` is set then."""
+    def behaviour(agent, job):
+        agent.begin(job)
+        started.set()
+    return behaviour
+
+
+def in_turn(*behaviours):
+    """A behaviour: the first Job gets the first of ``behaviours``, the second Job the second, and so on."""
+    return lambda agent, job: behaviours[len(agent.received) - 1](agent, job)
+
+
 def answers_http(status, body="", curl_exit=0):
     """A behaviour that plays ``curl``: the body plus the HTTP status marker the server asked for."""
     def behaviour(agent, job):
@@ -341,9 +354,14 @@ class AgentJobClock:
 
     def __init__(self):
         self.offset = timedelta(0)
+        self.stopped_at = None
 
     def now(self):
-        return datetime.now(timezone.utc) + self.offset
+        return (self.stopped_at or datetime.now(timezone.utc)) + self.offset
+
+    def stop(self) -> None:
+        """From now on only ``advance`` moves the time, so jobs can be created at the same moment."""
+        self.stopped_at = datetime.now(timezone.utc)
 
     def advance(self, seconds: float) -> None:
         self.offset += timedelta(seconds=seconds)

@@ -8,7 +8,7 @@
         <span class="notification-status" :class="TONES[state(item)]" :title="t(k(state(item)))" :data-state="state(item)" aria-hidden="true"><LineIcon :name="ICONS[state(item)]" /></span>
         <span class="notification-main">
           <span class="notification-title ai-title" :title="item.doc_ref || item.run_id">{{ title(item) }}</span>
-          <span class="notification-meta ai-summary" :title="item.last_message_excerpt || item.stop_code || item.outcome || undefined">{{ summary(item) || t(k(state(item))) }}</span>
+          <span class="notification-meta ai-summary" :title="item.last_message_excerpt || item.stop_code || item.outcome || undefined"><template v-if="item.project_name || item.project_id"><b class="notification-project" data-test="notification-project">{{ item.project_name || item.project_id }}</b> · </template>{{ summary(item) || t(k(state(item))) }}</span>
         </span>
         <time v-if="item.finished_at" :datetime="item.finished_at" :title="item.finished_at">{{ relativeNotificationTime(item.finished_at, locale) || t('gui.designer.top.notifications.unknown_time') }}</time>
       </button>

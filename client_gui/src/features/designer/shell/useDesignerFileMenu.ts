@@ -248,7 +248,6 @@ export function useDesignerFileMenu(deps: DesignerFileMenuDeps) {
     refreshExplorerRoot,
     refreshExplorerFor,
     requestExplorer,
-    explorerProject,
     flowCreateGroupId,
     flowCreateGroup,
     dialogProject,

@@ -29,7 +29,6 @@
     <DesignerTop
       :notifications-open="notificationsOpen"
       :notification-project-id="projectId"
-      :notification-project="notificationProject"
       :flow-activity="flowActivity"
       @close-notifications="notificationsOpen = false"
       :run-phase="runPhase"
@@ -371,7 +370,6 @@ const runRefusalText = computed(() => runRefusal.value
   : '')
 const PERMISSION_NOTE_ACTIONS = ['project.document.update', 'project.run', 'project.document.approve', 'project.git.write', 'project.git.merge'] as const
 const notificationsOpen = ref(false)
-const notificationProject = computed(() => projectId.value ? explorerProject(projectId.value) : null)
 watch([projectId, () => projectStore.designerSessionOwner], () => { notificationsOpen.value = false }, { flush: 'sync' })
 
 // The Project Explorer's Flow id is the v0.1 group id, which is exactly FlowRef.groupId of
@@ -482,7 +480,7 @@ const explorerExpanded = ref<readonly string[]>([])
 
 const {
   runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
-} = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
+} = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal, projectNameOf: (pid) => projectStore.projectNameOf(pid) })
 
 // the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a
 // window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
@@ -517,7 +515,7 @@ const explorerRefreshToken = ref(0)
 const fileRefreshToken = ref(0)
 
 const {
-  recent, explorerRequest, explorerRootRefresh, refreshExplorerRoot, refreshExplorerFor, requestExplorer, explorerProject,
+  recent, explorerRequest, explorerRootRefresh, refreshExplorerRoot, refreshExplorerFor, requestExplorer,
   flowCreateGroupId, flowCreateGroup, dialogProject, openFileDialog, onDialogProject,
   onActivateFlow, onGroupChosen, onFlowChosen, onGroupCreated, onFlowCreated, onOpenRecent,
   followRenamedFlowTabs, renameFlowTab,

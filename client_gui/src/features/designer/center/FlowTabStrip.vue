@@ -118,7 +118,7 @@
           data-test="designer-flow-tab-chat-end" :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span><!--
           the Flow number before the name, dim (`F77 ID`); none for an id without a group number. -->
         <span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-no">{{ flowLabel(tab.flowId) }}</span><span
-          v-if="sharedNumber.has(tab.flowId)" class="flow-tab-project" data-test="designer-flow-tab-project">{{ projectNameOf(tab) }}</span><template
+          v-if="projectNamed.has(tab.flowId)" class="flow-tab-project" data-test="designer-flow-tab-project">{{ projectNameOf(tab) }}</span><template
           v-if="!isCompactTab(tab.flowId)">{{ tab.name }}</template><template v-else><!--
           Numbers-only mode: no number → the name's first letters on screen; the full name stays for screen readers. -->
           <span v-if="!flowLabel(tab.flowId)" class="flow-tab-short" aria-hidden="true" data-test="designer-flow-tab-short">{{ shortTabName(tab.name) }}</span><span
@@ -230,7 +230,7 @@ import type { FlowTabConflict } from './flowTabConflicts'
 import { useProjectStore } from '@/features/project'
 import { flowLabel } from '@/features/project/cardIds'
 import { readCompactFlowIds, shortTabName, writeCompactFlowIds } from './flowTabCompact'
-import { sharedNumberFlowIds } from './flowTabs'
+import { projectNamedFlowIds } from './flowTabs'
 import type { GitTabActivity } from './gitTabActivity'
 import { wordsFor as terminalWordsFor } from '../flowTerminal/words'
 import { useFlowTabDrag } from './useFlowTabDrag'
@@ -336,8 +336,8 @@ function runStateOf(flowId: string): FlowTabRunState | null {
 
 const { conflictOf, conflictLabel, isArchived, runEndOf, gitOf, gitLabel, chatEndOf, isCheckTone, runEndLabel, hasEndMark } = useFlowTabMarks(props)
 
-// a Flow number open from two projects shows the project name after it.
-const sharedNumber = computed(() => sharedNumberFlowIds(props.tabs))
+// while the open tabs span two or more projects, every tab shows its project name after the Flow number.
+const projectNamed = computed(() => projectNamedFlowIds(props.tabs))
 
 function focusTab(flowId: string) {
   nextTick(() => buttonRefs.get(flowId)?.focus())
