@@ -34,14 +34,14 @@
        also on a card with nothing to press: head 32 + title 47 + footer 26 + border 3 = 108. The title stays where it
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
-    ref="cardEl"
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown', 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
     :data-discarded="data.discarded ? 'true' : undefined"
     :style="{ '--flow-node-accent': kind.accent }"
+    v-bind="subflowRoot"
     data-test="designer-canvas-node"
     :data-node-id="id"
-    :data-kind="data.join ? 'join' : kind.key"
+    :data-kind="kind.key"
     :data-line-no="data.line?.lineNo"
     :data-connectable="data.connectable ? 'true' : 'false'"
     :data-issue="data.issue ? 'true' : 'false'"
@@ -73,6 +73,13 @@
         @mouseenter="aiTipOpen = aiTip" @mouseleave="aiTipOpen = false" @focus="aiTipOpen = aiTip" @blur="aiTipOpen = false">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path :d="headerIcon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <!-- how far the inside of a subflow card is: an icon only, its name on hover. -->
+      <span v-if="subflowMark" class="flow-node-mark" :class="[`flow-node-mark--${subflowMark.tone}`, { 'is-spinning': subflowMark.spinning }]"
+        role="img" :aria-label="subflowMark.label" :title="subflowMark.label" data-test="designer-canvas-node-subflow-state" :data-state="data.subflow?.state">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="subflowMark.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </span>
       <AiUnavailableTip v-if="aiTip" :open="aiTipOpen" :anchor="stateBadge" :label="aiTipLabel" :reason="aiTipReason" :id="aiTipId" />
@@ -158,6 +165,9 @@
         :title="data.cardShort ? `${data.cardShort} · ${data.title}` : data.title"
         data-test="designer-canvas-node-title"
       >{{ data.title }}</p>
+      <div v-if="data.subflow?.role === 'card'" class="flow-node-progress" data-test="designer-canvas-node-progress">
+        <span class="flow-node-progress-track" aria-hidden="true"><i :style="{ width: subflowPercent }" /></span>{{ data.subflow.done }}/{{ data.subflow.cards }}
+      </div>
     </div>
     <div class="flow-node-footer" data-test="designer-canvas-node-footer">
       <div class="flow-node-documents">
@@ -170,6 +180,13 @@
           @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop
           @click.stop="openCommands">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="COMMAND_EDIT_ICON"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button v-if="data.subflow?.role === 'card'" type="button" class="flow-node-document nodrag nopan"
+          :title="t('gui.designer.center.subflow.open')" :aria-label="t('gui.designer.center.subflow.open')"
+          data-test="designer-canvas-node-open-subflow"
+          @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop @click.stop="emit('open-subflow', id)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
         <button v-for="doc in data.documents" :key="cardDocumentButtonKey(doc)" type="button"
@@ -219,36 +236,22 @@
       class="flow-node-handle"
       :class="{ 'is-connectable': data.connectable, 'flow-node-link': data.connectable, [`flow-node-link-${side.id}`]: data.connectable }"
     />
-    <!-- a discarded card takes no new arrow: its sides start none and, while one is dragged, the whole card refuses it
-         (FlowCanvas `is-connecting`); a tooltip below the card says why. -->
-    <template v-if="data.linkBlocked">
-      <span v-for="side in LINK_SIDES" :key="`blocked-${side.id}`" class="flow-node-blocked nodrag nopan" :class="`flow-node-link-${side.id}`"
-        aria-hidden="true" data-test="designer-canvas-node-link-blocked" @mouseenter="linkTipOpen = true" @mouseleave="linkTipOpen = false" />
-      <span class="flow-node-blocked-drop" aria-hidden="true" data-test="designer-canvas-node-drop-blocked"
-        @mouseenter="linkTipOpen = true" @mouseleave="linkTipOpen = false" />
-      <FloatingTip :open="linkTipOpen" :anchor="cardEl" data-test="designer-canvas-node-link-tip">{{ t('gui.designer.center.discard.link_blocked') }}</FloatingTip>
-    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import FloatingTip from '@/components/ui/FloatingTip.vue'
 import { useI18n } from 'vue-i18n'
 import { isDefaultCardTitle } from '../../cardDefaultTitle'
 import { Handle, Position } from '@vue-flow/core'
-import { FLOW_NODE_HOLD_ICON, HEADER_GLYPHS, flowNodeKindView, flowNodeStateDisplay, flowNodeHeaderIcon } from '@/features/palette/flowNodeKinds'
+import { FLOW_NODE_HOLD_ICON, HEADER_GLYPHS, JOIN_KIND_VIEW, flowNodeKindView, flowNodeStateDisplay, flowNodeHeaderIcon } from '@/features/palette/flowNodeKinds'
 import { openCommandCardWindow } from '../../inspector/features/commandCard/useCommandCardWindows'
 import type { FlowGateNodeData } from './vueFlowMapping'
 import { cardDocumentButtonKey, type CardDocumentButton, type CardDocumentOpen } from './cardDocumentButtons'
 import { aiUnavailableTipReason, cardStateTitle } from '../graph/cardStateView'
 import AiUnavailableTip from './AiUnavailableTip.vue'
 import { documentTitleShown } from '@/features/documentWindow/documentWindowModel'
-
-/** the join card's glyph (two lines meeting into one) and color. */
-const JOIN_CARD_ICON = 'M4 5c5 0 6 7 11 7h5 M4 19c5 0 6-7 11-7 M17 9l3 3-3 3'
-const JOIN_CARD_ACCENT = '#2dd4bf'
 
 const props = defineProps<{
   id: string
@@ -258,6 +261,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** the card's merge conflict was pressed (the Git tool panel resolves it). */
   conflict: [nodeId: string]
+  /** a subflow card's 「열기」. */
+  'open-subflow': [nodeId: string]
   approve: [nodeId: string]
   cancel: [nodeId: string, attemptId: string]
   'open-document': [document: CardDocumentOpen]
@@ -270,11 +275,6 @@ function confirmCancel() {
   cancelAttempt.value = null
   if (attempt && attempt === props.data.gateAttemptId && props.data.cancelable && !props.data.approving) emit('cancel', props.id, attempt)
 }
-
-/** The pointer is where a discarded card refuses an arrow. */
-const cardEl = ref<HTMLElement | null>(null)
-const linkTipOpen = ref(false)
-watch(() => props.data.linkBlocked, () => { linkTipOpen.value = false })
 
 /** The four start strips of a connectable card, one source handle per side. */
 const LINK_SIDES = [
@@ -308,6 +308,8 @@ const CARD_MARK_ICONS = {
   approve: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M8.5 12l2.5 2.5l4.5-5',
 } as const
 
+const SUBFLOW_RUNNING_ICON = 'M12 3a9 9 0 1 0 9 9'
+
 const { t } = useI18n()
 // whose turn heads the tooltip (the card state's own words), then each question as before.
 const QUESTION_TURN_LABELS = { ai_answering: 'answering_ai', awaiting_human: 'waiting_human_answer' } as const
@@ -334,10 +336,7 @@ function documentLabel(doc: CardDocumentButton): string {
 
 // the same kind display as the Inspector header (a B root is a bug).
 // a join card has its own glyph, color and name (it is no work card: no document, no AI).
-const kind = computed(() => {
-  const view = flowNodeKindView(props.data.kind, props.data.docType)
-  return props.data.join ? { ...view, icon: JOIN_CARD_ICON, accent: JOIN_CARD_ACCENT, labelKey: 'gui.designer.lines.join_card' } : view
-})
+const kind = computed(() => (props.data.join ? JOIN_KIND_VIEW : flowNodeKindView(props.data.kind, props.data.docType)))
 const kindLabelKey = computed(() => kind.value.labelKey)
 /** A command card's ✎ (a pencil, as the head row's Modified glyph) and its head-row run icons. */
 const COMMAND_EDIT_ICON = 'M4 16v4h4L20 8l-4-4L4 16z M13 7l4 4'
@@ -358,7 +357,39 @@ const commandRunTitle = computed(() => {
 function openCommands() {
   if (props.data.commandCardRef) openCommandCardWindow(props.data.commandCardRef, 'commands')
 }
-const state = computed(() => flowNodeStateDisplay(props.data.state))
+// A subflow card shows its own mark; its `state` is for its arrows only.
+const state = computed(() => (props.data.subflow ? null : flowNodeStateDisplay(props.data.state)))
+
+/** What a subflow card, its start and its end add to the card's root: their classes, and the card a drop goes into. */
+const subflowRoot = computed(() => {
+  const subflow = props.data.subflow
+  if (!subflow) return {}
+  const isCard = subflow.role === 'card'
+  return {
+    class: {
+      'has-conflict': subflow.state === 'conflict', 'is-subflow-kind': true, 'is-subflow': isCard,
+    },
+    'data-subflow-drop': isCard ? props.id : undefined,
+  }
+})
+
+/** A subflow card's state mark: icon, tone and name (a waiting one has none). */
+const SUBFLOW_MARKS = {
+  conflict: { icon: CARD_MARK_ICONS.conflict, tone: 'danger', spinning: false },
+  merging: { icon: SUBFLOW_RUNNING_ICON, tone: 'info', spinning: true },
+  intervention: { icon: HEADER_GLYPHS.intervention, tone: 'warning', spinning: false },
+  running: { icon: SUBFLOW_RUNNING_ICON, tone: 'info', spinning: true },
+  done: { icon: HEADER_GLYPHS.check, tone: 'success', spinning: false },
+} as const
+const subflowMark = computed(() => {
+  const state = props.data.subflow?.state
+  if (!state || !Object.prototype.hasOwnProperty.call(SUBFLOW_MARKS, state)) return null
+  return { ...SUBFLOW_MARKS[state as keyof typeof SUBFLOW_MARKS], label: t(`gui.designer.center.subflow.states.${state}`) }
+})
+const subflowPercent = computed(() => {
+  const { cards = 0, done = 0 } = props.data.subflow ?? {}
+  return `${cards > 0 ? Math.round((done / cards) * 100) : 0}%`
+})
 
 const headerState = computed(() => props.data.gateState ?? (props.data.cardState ? props.data.cardState.key === 'pending' ? null : props.data.cardState : state.value ? {
   ...state.value, labelKey: `gui.designer.center.node_states.${state.value.key}`, reason: null,
@@ -415,8 +446,8 @@ const integrationIcon = computed(() => props.data.integration === 'failed' ? CAR
   : props.data.integration === 'conflict' ? CARD_MARK_ICONS.conflict
     : props.data.integration === 'integrating' ? CARD_MARK_ICONS.integrating : CARD_MARK_ICONS.pending)
 
-const showConflict = computed(() => props.data.integration === 'conflict')
-const conflictTitle = computed(() => `${t('gui.designer.center.integration.conflict')} · ${t('gui.designer.center.integration.open_conflict')}`)
+const showConflict = computed(() => props.data.integration === 'conflict' || props.data.subflow?.state === 'conflict')
+const conflictTitle = computed(() => props.data.subflow ? t('gui.designer.center.integration.conflict') : `${t('gui.designer.center.integration.conflict')} · ${t('gui.designer.center.integration.open_conflict')}`)
 const showApprove = computed(() => props.data.gateState?.key === 'waiting_confirm' && props.data.approvable === true)
 const approveTitle = computed(() => {
   const label = t('gui.inspector.gateCard.confirm')

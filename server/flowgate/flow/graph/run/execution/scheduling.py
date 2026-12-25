@@ -126,7 +126,7 @@ def confirmed_inputs_ready(ctx, keys, state):
     latest = definition_store.latest_revision_no(ctx.flow_id)
     if latest is None or latest <= int(ctx.run["revision_no"]):
         return list(keys)
-    record = definition_store.revision(ctx.flow_id, latest)
+    record = definition_store.run_revision(ctx.flow_id, latest)
     if record is None:
         return []  # Cannot prove the inputs; preserve the result, defer openings.
     live = {n["node_key"] for n in record["nodes"]}

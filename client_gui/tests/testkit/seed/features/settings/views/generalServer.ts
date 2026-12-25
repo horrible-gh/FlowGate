@@ -24,7 +24,7 @@ export interface GeneralServer {
   stored: (key: string) => string | undefined
 }
 
-const ALLOW = new Set(['storage_root', 'log_level', 'ai_repeat_count_max', 'ai_title_provider', 'attach_upload_max_mb', 'scratch_ttl_value', 'scratch_ttl_unit', 'source_mode', 'flow_work_dir'])
+const ALLOW = new Set(['storage_root', 'log_level', 'ai_repeat_count_max', 'ai_title_provider', 'attach_upload_max_mb', 'scratch_ttl_value', 'scratch_ttl_unit', 'source_mode', 'flow_work_dir', 'test_image_format'])
 /** What a blank or missing flow_work_dir means; GET answers it in place of a blank stored value. */
 export const FLOW_WORK_DIR_DEFAULT = '${FLOWGATE_STORAGE_ROOT}/${FLOWGATE_FLOWS_BASE}/${FLOWGATE_GROUP}/${FLOWGATE_FLOW_NUMBER}/work'
 const MINUTES: Record<string, bigint> = { minute: 1n, hour: 60n, day: 1440n }
@@ -43,6 +43,7 @@ export function serveGeneral(): GeneralServer {
       scratch_ttl_value: { value: '7', type: 'integer' },
       source_mode: { value: 'remote', type: 'string' },
       storage_root: { value: '/data/stored-root', type: 'string' },
+      test_image_format: { value: 'png256_webp', type: 'string' },
       // Rows an older server stored for the removed verification system setting (ignored).
       verify_max_runs: { value: '3', type: 'integer' },
       verify_run_timeout_sec: { value: '180', type: 'integer' },
@@ -74,6 +75,9 @@ export function serveGeneral(): GeneralServer {
     const updates = { ...((request.body as { updates?: Record<string, string> } | null)?.updates ?? {}) }
     const bad = Object.keys(updates).filter((k) => !ALLOW.has(k))
     if (bad.length) return httpError(422, { detail: `Disallowed setting key(s): ${bad.join(', ')}` })
+    if ('test_image_format' in updates && !['png256_webp', 'webp', 'png256', 'original'].includes(updates.test_image_format)) {
+      return httpError(422, { detail: 'test_image_format must be one of: png256_webp, webp, png256, original' })
+    }
     if ('attach_upload_max_mb' in updates) {
       // The server corrects instead of refusing and stores a whole number: any number over 100 → 100 (100.5 too),
       // not a number, 0 and below, or a fraction within 1~100 → 1.

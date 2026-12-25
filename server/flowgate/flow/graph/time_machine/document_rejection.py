@@ -16,6 +16,7 @@ from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.engine.run import apply as run_apply
 from flowgate.flow.graph.canvas import canvas_events
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.model.graph_model import SUBFLOW_FRAME_TYPES
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.card.documents import decision_context as context, decision_repository as decisions_store
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
@@ -107,8 +108,9 @@ def assess(flow_id, node_key, docs, *, recovery_operation=None):
         live = [c for c in completions if c['node_key']==node_row['node_key']]
         graph = snapshot.revisions.get(snapshot.run['revision_no']) if snapshot.run else None
         gate = graph.node(node_row['node_key']) if graph else None
-        is_gate = gate is not None and gate.node_type == 'gate'
-        if node_row['status']=='done' and not node_row.get('root_bound') and not is_gate and not any(
+        # a confirm card and the start and end cards of a subflow have no document, so no completion either
+        without_document = gate is not None and gate.node_type in ('gate', *SUBFLOW_FRAME_TYPES)
+        if node_row['status']=='done' and not node_row.get('root_bound') and not without_document and not any(
                 c['status']=='applied' and c.get('applied_event_seq') is not None
                 and c['attempt_id']==current_id and c['result_doc_id']==node_row.get('result_doc_id') for c in live):
             reasons.append({'code':'completion_provenance_missing','node_key':node_row['node_key']})

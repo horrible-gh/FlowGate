@@ -34,6 +34,40 @@ def test_cli_passthrough_admits_named_variables_but_never_a_secret(store):
     assert env == {"MY_TOOL_HOME": "/opt/x"}
 
 
+def test_cli_policy_puts_the_folder_of_installed_packages_behind_python_path(store):
+    cli = process_runner.CHILD_ENV_POLICY_CLI
+    base = {"PATH": "/bin", "FLOWGATE_TOOLS_PYTHONPATH": "/data/tools/python"}
+
+    assert process_runner.child_env(None, policy=cli, base=base) == {"PATH": "/bin", "PYTHONPATH": "/data/tools/python"}
+    own = process_runner.child_env({"PYTHONPATH": "/work/lib"}, policy=cli, base=base)
+    assert own["PYTHONPATH"].split(os.pathsep) == ["/work/lib", "/data/tools/python"]
+    assert process_runner.child_env(None, policy=cli, base={**base, "FLOWGATE_TOOLS_PYTHONPATH": ""}) == {"PATH": "/bin"}
+
+
+@pytest.mark.parametrize("own_file", ["sitecustomize.py", "sitecustomize/__init__.py"])
+def test_cli_policy_puts_the_folder_in_front_of_another_sitecustomize_only(store, tmp_path, own_file):
+    plain, other = tmp_path / "plain", tmp_path / "other"
+    plain.mkdir()
+    (other / own_file).parent.mkdir(parents=True)
+    (other / own_file).write_text("", encoding="utf-8")
+    base = {"FLOWGATE_TOOLS_PYTHONPATH": "/data/tools/python"}
+
+    def entries(*own):
+        extra = {"PYTHONPATH": os.pathsep.join(map(str, own))}
+        env = process_runner.child_env(extra, policy=process_runner.CHILD_ENV_POLICY_CLI, base=base)
+        return env["PYTHONPATH"].split(os.pathsep)
+
+    assert entries(plain, other) == [str(plain), "/data/tools/python", str(other)]
+    assert entries(plain, "lib") == [str(plain), "/data/tools/python", "lib"]
+    assert entries(plain) == [str(plain), "/data/tools/python"]
+
+
+def test_default_policy_never_shows_the_folder_of_installed_packages(store):
+    base = {"PYTHONPATH": "/work/lib", "FLOWGATE_TOOLS_PYTHONPATH": "/data/tools/python"}
+
+    assert process_runner.child_env(None, base=base) == {"PYTHONPATH": "/work/lib"}
+
+
 def test_explicit_values_are_kept_unfiltered(store):
     base = {"PATH": "/bin", "Lang": "C"}
     extra = {"FLOWGATE_TOKEN": "t", "lang": "ko"}

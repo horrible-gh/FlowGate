@@ -19,7 +19,7 @@ from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
 from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-exported
     _attachment, _attachment_id, _attempt_id, _cases_of, _changed_since, _definition, _keep, _kept, _Lost,
-    _make_scenario, _reconcile, _Replay, _replayed, _result_fields, _run_ended, _running, _runs_of, _same_case,
+    _make_scenario, _reconcile, _Replay, _replayed, _result_fields, _retested, _run_ended, _running, _runs_of, _same_case,
     _scenario_line, _snapshot_case, _test_card, _written_document, anchor_of, approvals_view, BASIS_UNAVAILABLE,
     card_ended, card_node, case_history, case_or_404, CASE_RUN_STALE, case_states, CODE_CASE_SERVER_ONLY,
     current_review, DEFINITION_CHANGED, DISPLAY_FIELDS, ENGINE_JOB_LOST, engine_progress, ensure_scenario,
@@ -56,11 +56,11 @@ def register_cases(scenario: dict, items: list, *, by: Optional[str],
         existing = store.get_case_by_label(scenario["scenario_id"], label)
         if existing is not None and not _same_case(existing, item):
             raise refuse(409, "case_label_taken", case_label=label, case_id=existing["case_id"])
-        plan.append((label, item, existing, _definition(item)))
+        plan.append((label, item, existing, _definition(item), _retested(scenario, item)))
     out = []
     try:
         with get_store().transaction():
-            for label, item, existing, definition in plan:
+            for label, item, existing, definition, retested in plan:
                 if existing is not None:
                     out.append({**existing, "reused": True})
                     continue
@@ -69,7 +69,7 @@ def register_cases(scenario: dict, items: list, *, by: Optional[str],
                         scenario["scenario_id"], case_label=label, definition=definition,
                         title=item.get("title") or "", category=item.get("category"),
                         order_no=int(item.get("order_no") or 0), created_by=by,
-                        change_note=item.get("change_note")))
+                        change_note=item.get("change_note"), retest_of=retested))
                 except store.DuplicateKey:
                     raise refuse(409, "case_label_taken", case_label=label) from None
             if any(not row.get("reused") for row in out):
@@ -142,7 +142,7 @@ def reorder(scenario: dict, case_ids: list, *, by: Optional[str]) -> list[dict]:
 
 def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
     """A card AI starts no new run of a case whose pass / fail stands on the current definition and source: the new
-    run would take the verdict off the case. Once the source changed since the judged run it may run the case again.
+    run would take the verdict off the case. Once either changed since the judged run it may run the case again.
     A person or a chat always may."""
     reviewed = [case for case in cases if store.list_reviews(case["case_id"])]
     if not reviewed:
@@ -150,7 +150,8 @@ def _refuse_judged(scenario: dict, cases: list[dict]) -> None:
     states = case_states(scenario, reviewed, measure=True)
     judged = [case["case_id"] for case in reviewed if states[case["case_id"]]["run_state"] in ("done", "skipped")
               and states[case["case_id"]]["review_result"] in (REVIEW_PASS, REVIEW_FAIL)
-              and states[case["case_id"]]["basis_state"] != test_basis.STALE]
+              and states[case["case_id"]]["basis_state"] != test_basis.STALE
+              and not rerun_due(states[case["case_id"]])]
     if judged:
         raise refuse(409, CASE_ALREADY_JUDGED, case_ids=judged)
 

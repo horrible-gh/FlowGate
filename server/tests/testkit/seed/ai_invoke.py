@@ -91,6 +91,20 @@ def finished_review_loop(run: dict) -> dict:
     return latest
 
 
+def finished_run(document: dict, started_by: dict, **fields) -> dict:
+    """The stored record of a finished run ``started_by`` started on ``document``; ``fields`` override columns."""
+    from flowgate.ai.invoke.repository import ai_invoke_runs
+    from flowgate.infra.db.connection import now_iso
+
+    stamp = now_iso()
+    run_id = f"run-done-{next(_numbers)}"
+    ai_invoke_runs.upsert({
+        "run_id": run_id, "group_id": document["group_id"], "project_id": document["project_id"],
+        "doc_ref": document["doc_id"], "mode": "single", "outcome": "complete", "issued_to": started_by["user_id"],
+        "started_at": stamp, "finished_at": stamp, "created_at": stamp, "updated_at": stamp, **fields})
+    return ai_invoke_runs.get(run_id)
+
+
 def pause_chain(document: dict, paused_by: dict, *, target_seq: int = 1) -> dict:
     """A user pause row for ``document``'s Flow, as ``POST /ai-invoke/{run_id}/pause`` stores it."""
     from flowgate.ai.invoke.repository import ai_invoke_paused_chains

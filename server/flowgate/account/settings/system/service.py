@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from flowgate.account.settings.repository import system_settings as _db
 from flowgate.infra.db import connection as _connection
+from flowgate.account.settings.system import evidence_image_format as _evidence_image
 from flowgate.account.settings.system import scratch_retention as _scratch_retention
 from flowgate.ai.providers import execution_policy as _ai_execution_policy_service
 from flowgate.workspace.document.attachments import upload_limit as _attach_upload_limit
@@ -36,6 +37,7 @@ ALLOWLIST: set[str] = {
     "ai_repeat_count_max",
     _title_provider.KEY,
     _attach_upload_limit.SETTING_KEY,
+    _evidence_image.SETTING_KEY,
     _scratch_retention.VALUE_KEY,
     _scratch_retention.UNIT_KEY,
     FLOW_WORK_DIR_KEY,
@@ -61,6 +63,7 @@ _VALUE_TYPES: dict[str, str] = {
     "ai_repeat_count_max": "integer",
     _title_provider.KEY: "string",
     _attach_upload_limit.SETTING_KEY: "integer",
+    _evidence_image.SETTING_KEY: "string",
     _scratch_retention.VALUE_KEY: "integer",
     _scratch_retention.UNIT_KEY: "string",
     FLOW_WORK_DIR_KEY: "string",
@@ -89,6 +92,10 @@ def _apply_effective_defaults(row: dict | None) -> dict | None:
     if row.get("setting_key") == _title_provider.KEY:
         return {**row, "setting_value": _title_provider.unless_deleted(
             row.get("setting_value"), _title_provider.default_provider())}
+    if row.get("setting_key") == _evidence_image.SETTING_KEY and not _evidence_image.valid_format(
+        row.get("setting_value")
+    ):
+        return {**row, "setting_value": _evidence_image.DEFAULT_FORMAT}
     return row
 
 
@@ -98,6 +105,17 @@ def _attach_upload_default_row() -> dict:
         "setting_value": str(_attach_upload_limit.get_max_mb()),
         "value_type": "integer",
         "description": _attach_upload_limit.DESCRIPTION,
+        "updated_at": "",
+        "updated_by": None,
+    }
+
+
+def _test_image_default_row() -> dict:
+    return {
+        "setting_key": _evidence_image.SETTING_KEY,
+        "setting_value": _evidence_image.DEFAULT_FORMAT,
+        "value_type": "string",
+        "description": _evidence_image.DESCRIPTION,
         "updated_at": "",
         "updated_by": None,
     }
@@ -147,6 +165,8 @@ def get_all() -> list[dict]:
         })
     if not any(row.get("setting_key") == _attach_upload_limit.SETTING_KEY for row in rows):
         rows.append(_attach_upload_default_row())
+    if not any(row.get("setting_key") == _evidence_image.SETTING_KEY for row in rows):
+        rows.append(_test_image_default_row())
     for key, value, value_type, description in (
         (_scratch_retention.VALUE_KEY, _scratch_retention.DEFAULT_VALUE, "integer", "Scratch retention amount"),
         (_scratch_retention.UNIT_KEY, _scratch_retention.DEFAULT_UNIT, "string", "Scratch retention unit"),
@@ -190,6 +210,8 @@ def get_one(key: str) -> dict | None:
         }
     if row is None and key == _attach_upload_limit.SETTING_KEY:
         return _attach_upload_default_row()
+    if row is None and key == _evidence_image.SETTING_KEY:
+        return _test_image_default_row()
     if row is None and key == FLOW_WORK_DIR_KEY:
         return _flow_work_dir_default_row()
     if row is None and key in {_scratch_retention.VALUE_KEY, _scratch_retention.UNIT_KEY}:
@@ -219,6 +241,10 @@ def set_values(updates: dict[str, str | None], updated_by: str | None = None) ->
         updates["ai_repeat_count_max"]
     ):
         raise ValueError("ai_repeat_count_max must be an integer between 1 and 30")
+    if _evidence_image.SETTING_KEY in updates and not _evidence_image.valid_format(
+        updates[_evidence_image.SETTING_KEY]
+    ):
+        raise ValueError(f"{_evidence_image.SETTING_KEY} must be one of: {', '.join(_evidence_image.FORMATS)}")
     if _attach_upload_limit.SETTING_KEY in updates:
         # Never refused: above 100 -> 100, not an integer / 0 and below -> 1, and stored
         # canonical ("08" -> "8") so the screen's save check compares like with like.

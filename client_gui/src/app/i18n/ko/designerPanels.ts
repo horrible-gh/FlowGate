@@ -160,22 +160,20 @@ export default {
       user: '사용자 {name}',
     },
     notifications: {
-      project_unknown: '현재 프로젝트의 Flow 목록을 확인할 수 없습니다. 프로젝트 탐색기를 불러온 뒤 다시 확인하세요.',
       tabs: {
         runs: '실행',
         ai: 'AI',
         questions: '질의응답',
       },
-      project_only: '현재 프로젝트 {name}의 작업입니다. 실행 숫자는 실행 중인 AI 작업만 셉니다.',
       empty_runs: '실행·대기·결과 회수 중인 작업이 없습니다.',
-      // a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
+      // a card result's merge waiting in a Flow (`open` names the row's icon button).
       merge: {
         needs_choice: '‘{title}’ 카드 병합 충돌 — 선택 필요',
         failed: '‘{title}’ 카드 병합 실패 — 선택 필요',
         waiting: '‘{title}’ 카드 병합 대기',
         waiting_for: '‘{title}’ 카드 병합 대기 (‘{blocked}’ 뒤)',
         catching_up: '‘{title}’ 카드 병합 진행 중',
-        open: '열기',
+        open: '병합 열기',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: '답변 중', starting: '답변 AI 시작 대기', retry_wait: '다시 시도 대기' },
@@ -360,18 +358,6 @@ export default {
     run_pending: '멈춤 · 다음 카드 {n}개 대기',
     run_pending_keys: '다음으로 넘어갈 카드: {keys}',
     run_command_recovery: {
-      unconfirmed: "이전 실행 요청의 결과를 확인하지 못했습니다. 확인을 다시 시도하세요.",
-      stale: "오래된 미확인 요청입니다. 결과를 다시 확인하거나 이전 요청을 무효화하세요.",
-      legacy: "이전 결과를 확인할 수 없어 추가 실행이 될 수 있습니다.",
-      corrupt: "이전 요청 기록을 읽을 수 없습니다. 기록 폐기는 추가 실행을 일으킬 수 있습니다.",
-      storage_failed: "실행 요청 기록에 접근할 수 없습니다. 이전 결과를 확인한 후 다시 시도하세요.",
-      legacy_stale: "오래된 미확인 요청입니다. 이전 결과를 확인할 수 없어 추가 실행이 될 수 있습니다.",
-      confirmed: "이전 요청이 처리된 것으로 확인했습니다. 추가 실행하려면 다시 누르세요.",
-      flow_gone: "이 Flow를 찾을 수 없습니다.",
-      retry: "확인 다시 시도",
-      void: "이전 요청 무효화",
-      discard: "기록 폐기",
-      discard_warning: "이전 요청의 결과를 확인할 수 없습니다. 기록을 폐기하면 다음 실행이 추가 실행이 될 수 있습니다. 기록을 폐기할까요?",
       observation: "현재 실행 상태: {status} (이 요청의 결과인지는 확인되지 않음)",
     },
     run_request_actions: {
@@ -421,12 +407,12 @@ export default {
       graph_time_machine_in_progress: 'Graph Time Machine 작업이 끝나지 않았습니다.',
       graph_engine_owned: '이 흐름은 Graph 엔진이 담당합니다.',
       // run preparation failures that used to reach the toast with no reason.
-      run_command_storage_unavailable: '브라우저 저장소를 사용할 수 없어 실행 요청을 기록하지 못했습니다. 저장소 사용을 허용하거나 새로고침한 뒤 다시 시도하세요.',
-      run_command_record_corrupt: '이 흐름의 실행 요청 기록을 읽을 수 없습니다. 실행 요청 안내에서 기록을 정리한 뒤 다시 시도하세요.',
+      run_user_unknown: '로그인한 사용자를 확인하지 못했습니다. 새로고침하거나 다시 로그인한 뒤 시도하세요.',
       run_command_mode_requires_void: '확인되지 않은 이전 실행 요청과 실행 방식이 다릅니다. 이전 요청을 확인한 뒤 다시 시도하세요.',
       run_command_invalid_identity: '실행 요청 식별자를 만들지 못했습니다. 새로고침한 뒤 다시 시도하세요.',
       run_command_busy: '다른 탭에서 이 흐름의 실행 요청을 처리하고 있습니다. 그 탭의 결과를 확인한 뒤 다시 시도하세요.',
       run_command_unresolved: '결과를 확인하지 못한 이전 실행 요청이 많아 새 실행 요청을 보내지 않았습니다. 이전 요청이 확인되거나 무효화된 뒤 다시 시도하세요.',
+      run_server_no_answer: '10분 동안 서버의 응답을 받지 못했습니다.',
       internal_error: '서버에서 실행 요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.',
       client_error: '이 화면에서 실행 요청을 준비하지 못했습니다. 새로고침한 뒤 다시 시도하세요.',
       ai_setup_check_failed: 'AI 역할 설정을 확인하지 못했습니다. 잠시 후 다시 시도하세요.',

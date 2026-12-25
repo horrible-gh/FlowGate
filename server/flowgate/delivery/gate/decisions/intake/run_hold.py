@@ -79,8 +79,10 @@ def _intent_unchanged(ctx, decision: dict) -> bool:
         accepted = {key: payload.get(event_key, run.get(key)) for key, event_key in
                     (("run_mode", "mode"), ("step_node_keys", "step_node_keys"),
                      ("active_group_id", "active_group_id"))}
+        accepted["command_subflow"] = payload.get("subflow")
     if any(
-            accepted.get(key) != run.get(key) for key in ("run_mode", "step_node_keys", "active_group_id")):
+            accepted.get(key) != run.get(key)
+            for key in ("run_mode", "step_node_keys", "active_group_id", "command_subflow")):
         return False
     for event in legacy.run_store._all(
             sa.select(_ev.cause, _ev.payload_json)

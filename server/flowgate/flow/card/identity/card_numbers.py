@@ -11,6 +11,7 @@ number row per card (``graph_card_numbers``, keyed by Flow and node key, the num
   concurrent writer meanwhile keeps that number (``ON CONFLICT DO NOTHING``) and the reserved one is a gap.
 * The first ``assign`` of a Flow numbers the cards it already has, in the order they were made (the confirmed
   revisions oldest first, each in its stored order, then the draft), before the keys it was given.
+* The start and end card of a subflow take no number (``unnumbered``): they are left out of every ``assign``.
 
 The lookup reads the same rows: a typed id (``card_ids.parse``) -> the Flow(s) and card it names, with the
 card's representative document (its work instruction, else its requirement / bug document, else its first
@@ -27,7 +28,7 @@ import sqlalchemy as sa
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, in_transaction
 
-from flowgate.flow.card.identity import card_ids
+from flowgate.flow.card.identity import card_ids, unnumbered
 
 NUMBER_TABLE = "graph_card_numbers"
 COUNTER_TABLE = "graph_card_counters"
@@ -134,6 +135,9 @@ def assign(flow_id: str, keys: Iterable[str]) -> dict[str, int]:
         order = (history_keys(flow_id) + wanted) if _counter(flow_id) == 1 else wanted
         existing = numbers(flow_id)
         missing = [key for key in _dedupe(order) if key not in existing]
+        if missing:
+            without = unnumbered.keys(flow_id)
+            missing = [key for key in missing if key not in without]
         if not missing:
             return existing
         store._execute_affected(
@@ -175,7 +179,8 @@ def decorate(flow_id: str, nodes: list[dict]) -> Optional[dict]:
 def fill_missing(flow_id: str, nodes: list[dict]) -> None:
     """After a Canvas read: number the drawn cards that have none yet (a Flow made before card numbers, a v0.1
     slot, a free document), in drawn order after the Flow's own history, and put their ``card_ref`` on."""
-    missing = [n["node_key"] for n in nodes if n.get("card_ref") is None and n.get("node_key")]
+    missing = [n["node_key"] for n in nodes if n.get("card_ref") is None and n.get("node_key")
+               and (n.get("graph_node") or {}).get("node_type") not in unnumbered.NODE_TYPES]
     if not missing or not available() or in_transaction():
         return
     known = assign(flow_id, missing)

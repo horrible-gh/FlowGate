@@ -575,6 +575,15 @@ graph_revision_nodes = table("graph_revision_nodes", *map(column, (
 graph_revision_edges = table("graph_revision_edges", *map(column, (
     "group_id", "revision_no", "edge_id", "ordinal", "source_node_key", "target_node_key", "condition_json")))
 
+graph_draft_subflow_members = table("graph_draft_subflow_members", *map(column, (
+    "group_id", "node_key", "subflow_key")))
+
+graph_revision_subflow_members = table("graph_revision_subflow_members", *map(column, (
+    "group_id", "revision_no", "node_key", "subflow_key")))
+
+graph_subflow_viewports = table("graph_subflow_viewports", *map(column, (
+    "group_id", "user_id", "subflow_key", "x", "y", "zoom", "updated_at")))
+
 graph_retired_node_keys = table("graph_retired_node_keys", *map(column, (
     "group_id", "node_key", "reason", "retired_at")))
 
@@ -863,7 +872,7 @@ test_cases = table("test_cases", *map(column, (
     "case_id", "scenario_id", "case_label", "order_no", "title", "category", "content", "case_procedure", "expected",
     "check_method", "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points",
     "test_assets", "required", "definition_version", "state", "removed_at", "removed_by", "created_by", "created_at",
-    "updated_by", "updated_at")))
+    "updated_by", "updated_at", "retest_of")))
 
 test_case_versions = table("test_case_versions", *map(column, (
     "case_id", "definition_version", "title", "required", "content", "case_procedure", "expected", "check_method",

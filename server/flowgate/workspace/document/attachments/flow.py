@@ -24,7 +24,7 @@ from flowgate.flow.graph.canvas.flow_guard import run_in_document_guard
 from flowgate.workspace.document.attachments import service
 from flowgate.workspace.document.attachments.requests import service as requests
 from flowgate.workspace.document.attachments.constants import ATTACH_MAX_COUNT_PER_DOC
-from flowgate.workspace.document.attachments import upload_limit
+from flowgate.workspace.document.attachments import evidence_image, upload_limit
 from flowgate.workspace.document.attachments.errors import AttachmentError
 from flowgate.workspace.document.attachments.locator import resolve_attach_dir, resolve_registered_attachment, storage_relative
 from flowgate.workspace.document.attachments.naming import sanitize_attachment_name, resolve_content_type, rfc5987_disposition
@@ -181,6 +181,8 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
     if len(data) > limit_bytes:
         raise AttachmentError(413, "ATTACHMENT_TOO_LARGE", "Attachment exceeds the upload limit.",
                               filename=name, limit_bytes=limit_bytes)
+    if test_evidence is not None:
+        name, data = evidence_image.convert(name, data)  # system setting test_image_format, per call
     placed = {}
 
     def commit():
@@ -205,10 +207,12 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
             placed.update(backup=backup, dest=dest)
             final_name = existing["filename"]
         else:
+            # The images this one replaces leave right after it is stored: they take no place under the limit.
+            replaced = replaced_images(current, test_evidence, name) if test_evidence is not None else []
             if scenario_evidence:
-                scenario_evidence_limit(fresh, current, test_evidence)
+                scenario_evidence_limit(fresh, [r for r in current if r not in replaced], test_evidence)
             elif test_evidence is not None:
-                reused = evidence_reuse_or_limit(flow_id, fresh, current, test_evidence, data)
+                reused = evidence_reuse_or_limit(flow_id, fresh, current, test_evidence, data, len(replaced))
                 if reused:
                     return reused
             elif sum(1 for r in current if not r.get("test_evidence")) >= ATTACH_MAX_COUNT_PER_DOC:
@@ -255,8 +259,56 @@ def upload(flow_id, part, user, conflict="ask", expected_sha=None, attachment_ke
         if placed.get("temp"):
             placed["temp"].unlink(missing_ok=True)
         raise
+    if test_evidence is not None:
+        drop_replaced_images(flow_id, owner, test_evidence, name)
     emit(owner)
     return result
+
+
+def replaced_images(current, tag, name):
+    """The evidence images a new evidence image ``name`` tagged ``tag`` replaces: those of earlier runs of the same
+    case (a TS: of its earlier attempts). Images of the same run, other cases' files and text files stay."""
+    if not evidence_image.is_image(name):
+        return []
+    from flowgate.delivery.verify.repository import scenario_store
+    from flowgate.delivery.verify.runs import spec
+    images = [(r, spec.load_result_meta(r["test_evidence"])) for r in current
+              if r.get("test_evidence") and evidence_image.is_image(r["filename"])]
+    if "scenario_id" in tag:
+        runs = [run["exec_id"] for run in scenario_store.list_runs(tag["case_id"])]  # oldest first
+        earlier = set(runs[:runs.index(tag["exec_id"])]) if tag["exec_id"] in runs else set()
+        return [r for r, old in images if old.get("exec_id") in earlier]
+    return [r for r, old in images
+            if old.get("ts_doc_id") == tag["ts_doc_id"]
+            and spec.case_id_key(old.get("case_id") or "") == spec.case_id_key(tag["case_id"])
+            and int(old.get("attempt") or 1) < int(tag["attempt"] or 1)]
+
+
+def drop_replaced_images(flow_id, owner, tag, name):
+    """Deletes the images the stored evidence image replaces, for good: no copy goes to ``.history``. The new image is
+    already kept, so a failure here is logged and never fails the upload."""
+    import logging
+    logger = logging.getLogger(__name__)
+    dropped = []
+
+    def commit():
+        for row in replaced_images(rows(flow_id), tag, name):
+            _, path = resolve_registered_attachment(service.load_document(row["doc_id"]), row["filename"],
+                                                    require_file=False)
+            registry_delete(row["doc_id"], row["filename"])
+            dropped.append((row, path))
+
+    try:
+        run_in_document_guard(owner["doc_id"], commit)
+    except Exception:  # noqa: BLE001 -- rolled back: the earlier images stay, rows and files
+        logger.warning("earlier test evidence images not deleted: %s", flow_id, exc_info=True)
+        return
+    for row, path in dropped:
+        try:
+            scenario_evidence_removed(row["test_evidence"], row.get("id"))
+            path.unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001 -- the other images are still deleted
+            logger.warning("earlier test evidence image not fully deleted: %s", path, exc_info=True)
 
 
 SCENARIO_TAG_KEYS = ("scenario_id", "case_id", "exec_id", "kind")
@@ -298,8 +350,9 @@ def scenario_evidence_limit(doc, current, tag):
         reason="evidence_limit", limit=limit, scenario_id=tag["scenario_id"], removable=removable)
 
 
-def evidence_reuse_or_limit(flow_id, doc, current, tag, data):
-    """The same file already kept for this TS, case and kind is reused for this attempt; else the TS limit applies."""
+def evidence_reuse_or_limit(flow_id, doc, current, tag, data, leaving=0):
+    """The same file already kept for this TS, case and kind is reused for this attempt; else the TS limit applies.
+    ``leaving``: how many of the TS's files the new one replaces (``replaced_images``)."""
     from flowgate.delivery.verify.runs import spec
     mine = [(r, spec.load_result_meta(r.get("test_evidence"))) for r in current if r.get("test_evidence")]
     mine = [(r, old) for r, old in mine if old.get("ts_doc_id") == tag["ts_doc_id"]]
@@ -313,7 +366,7 @@ def evidence_reuse_or_limit(flow_id, doc, current, tag, data):
             return {"flow_id": flow_id, "filename": row["filename"], "key": row["key"],
                     "link": "fg-attachment:" + row["key"], "test_evidence": new_tag, "reused": True}
     limit = int(request_settings.effective(doc["project_id"])[EVIDENCE_LIMIT_KEY])
-    if len(mine) >= limit:
+    if len(mine) - leaving >= limit:
         from flowgate.delivery.verify.runs.evidence import ReportUnreadable, report_files
         try:
             report = report_files(service.load_document(tag["ts_doc_id"]), strict=True)
@@ -335,7 +388,7 @@ def remove(flow_id, attachment_key, user, expected_sha):
         row = find(flow_id, attachment_key)
         if not expected_sha or row["content_sha256"] != expected_sha:
             raise AttachmentError(409, "ATTACHMENT_CHANGED", "The file changed. Check it again.")
-        removed.update(test_evidence=row.get("test_evidence"), attachment_id=row.get("id"))
+        removed.update(test_evidence=row.get("test_evidence"), attachment_id=row.get("id"), filename=row["filename"])
         doc = service.load_document(row["doc_id"])
         _, path = resolve_registered_attachment(doc, row["filename"], require_file=False)
         if path.exists():
@@ -351,6 +404,12 @@ def remove(flow_id, attachment_key, user, expected_sha):
         if placed:
             os.replace(placed["backup"], placed["path"])
         raise
+    if placed and removed.get("test_evidence") and evidence_image.is_image(removed["filename"]):
+        try:
+            placed["backup"].unlink(missing_ok=True)  # a deleted test image is not kept in .history
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning("deleted test image left in .history: %s", placed["backup"])
     emit(owner)
     if removed.get("test_evidence"):
         scenario_evidence_removed(removed["test_evidence"], removed.get("attachment_id"))

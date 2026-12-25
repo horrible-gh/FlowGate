@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 import sqlalchemy as sa
 
 from flowgate.infra.db import tables
+from flowgate.flow.graph.model import subflow
+from flowgate.flow.graph.model.line_model import MERGING_TYPES
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.delivery.gate.merge import review as git
@@ -53,7 +55,7 @@ def _inputs(row):
     predecessor attempt (two may share a commit; each is recorded): each predecessor's ended attempt with a result
     commit; a predecessor with none (a gate, a document-only or never prepared attempt) hands on its own
     predecessors' results. [] -> the run base (``_run_base``)."""
-    record = definition_store.revision(row["group_id"], int(row["revision_no"])) or {"nodes": [], "edges": []}
+    record = definition_store.run_revision(row["group_id"], int(row["revision_no"])) or {"nodes": [], "edges": []}
     keys = {n["node_key"] for n in record["nodes"]}
     preds = {}
     for e in record["edges"]:
@@ -213,22 +215,24 @@ def _run_base(row, group_root, project_id=None):
 
 def _after_join(row, inputs, group_root, head=None):
     """the Flow branch HEAD (``head``, else read in ``group_root``) for a card on line 1 whose every
-    predecessor is a join card (a card after a done join), so what reached the Flow branch since the join is in its
-    input; None otherwise or when the HEAD lacks an input. An explicit retry's basis takes it too
-    (``recovery.basis.candidate``).
+    predecessor is a join card or a subflow's end card (a card after a done join), so what reached the Flow branch since
+    the join is in its input; None otherwise or when the HEAD lacks an input. An explicit retry's basis takes it too
+    (``recovery.basis.candidate``). A subflow's start card is seen through (``subflow.before``).
 
     A test card on line 1 takes it whatever its predecessors are, its first attempt and every later one alike (a rerun
     after its review rejected the report, a retry): it tests the Flow's code as it is now -- what reached the Flow branch
     after its predecessor ended (a chat's fix included) -- never its predecessor's older result again. It commits
     nothing (integration ``none``), so taking the HEAD adds no merge of its own."""
-    from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
-    record = definition_store.revision(row["group_id"], int(row["revision_no"])) or {}
+    record = definition_store.run_revision(row["group_id"], int(row["revision_no"])) or {}
     types = {n["node_key"]: n.get("node_type") for n in record.get("nodes") or []}
-    preds = {e["source"] for e in record.get("edges") or []
-             if e.get("target") == row["node_key"] and e.get("source") in types}
+    incoming: dict = {}
+    for e in record.get("edges") or []:
+        if e.get("source") in types and e.get("target") in types:
+            incoming.setdefault(e["target"], []).append(e["source"])
+    preds = subflow.before(row["node_key"], types, incoming)
     if not preds or lines.planned(row)[0] > lines.FIRST_LINE:
         return None
-    if any(types[p] != JOIN_NODE_TYPE for p in preds) and not _test_node(record, row["node_key"]):
+    if any(types[p] not in MERGING_TYPES for p in preds) and not _test_node(record, row["node_key"]):
         return None
     head = head or git._rev_parse(group_root, "HEAD^{commit}")
     if not head or any(git._is_ancestor(group_root, sha, head) is not True for _key, _attempt_id, sha in inputs):

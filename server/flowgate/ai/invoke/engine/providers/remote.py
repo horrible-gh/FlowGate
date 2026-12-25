@@ -62,6 +62,10 @@ REMOTE_POLL_SEC = 1.0
 # The progress watchdog samples the server-observable signals at the local watchdog's tick.
 REMOTE_PROGRESS_INTERVAL_SEC = STALL_POLL_INTERVAL_SEC
 REMOTE_COMMAND_FALLBACK = "remote_command_missing"
+# A temporary database error may hit this many rounds in a row before it ends the attempt;
+# the wait after the n-th one is n seconds, up to the maximum.
+REMOTE_FAILURE_LIMIT = 10
+REMOTE_FAILURE_WAIT_MAX_SEC = 5
 
 # Job creation is gated on the deployed Agent honouring the working-directory
 # contract (create the directory it is sent when missing, report a concrete cause when it
@@ -446,7 +450,7 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
             _cancel_quietly(svc, run, job_id, attempt_id)
             return _final(run, provider, WATCH_LOST, "watch_failed")
         try:
-            result = svc.collect_ai_result(job_id, attempt_id, owner)
+            result = _collect_result(svc, job_id, attempt_id, owner)
         except Exception:
             logger.warning("ai-invoke %s: remote Job result retrieval failed", run.get("run_id"), exc_info=True)
             return _final(run, provider, RESULT_LOST, "retrieval_failed")
@@ -603,41 +607,122 @@ def _confirm_no_progress(run: dict) -> bool:
         return True
 
 
+def is_tolerable_failure(exc: BaseException) -> bool:
+    """A database error that may be gone on the next try. An AgentError is the queue's own
+    answer, whatever caused it, and is never one."""
+    from flowgate.ai.agents.registry import AgentError
+    from flowgate.infra.db import resilience
+    from flowgate.infra.db.connection import is_transient_failure
+    if isinstance(exc, AgentError):
+        return False
+    return is_transient_failure(exc) or resilience.unavailable(exc)
+
+
+class FailureStreak:
+    """Counts the rounds of one polling loop that failed in a row.
+
+    ``failed(exc)`` returns the seconds to wait before the next round, or raises ``exc``
+    when it is not tolerable or REMOTE_FAILURE_LIMIT is reached. ``reset()`` belongs after
+    a round in which every call worked.
+    """
+
+    def __init__(self):
+        self.count = 0
+
+    def failed(self, exc: Exception) -> float:
+        if not is_tolerable_failure(exc):
+            raise exc
+        self.count += 1
+        if self.count >= REMOTE_FAILURE_LIMIT:
+            raise exc
+        delay = min(self.count, REMOTE_FAILURE_WAIT_MAX_SEC)
+        logger.warning("ai-invoke remote: temporary failure %d in a row (%s); next try in %ss",
+                       self.count, type(exc).__name__, delay)
+        return delay
+
+    def reset(self) -> None:
+        self.count = 0
+
+
+def _collect_result(svc, job_id: str, attempt_id: str, owner: str) -> dict:
+    streak = FailureStreak()
+    while True:
+        try:
+            return svc.collect_ai_result(job_id, attempt_id, owner)
+        except Exception as exc:
+            delay = streak.failed(exc)
+        time.sleep(delay)
+
+
 def _watch(svc, run: dict, job_id: str, attempt_id: str, info: dict) -> dict:
     """Wait for the Job to become terminal. Every stage is bounded by the queue limits.
 
     User cancel / Stop / lease loss (``cancel_event``), the absolute ceiling and the
     no-progress watchdog each turn into one Job cancel request; the watch then goes on
     until the Job is terminal, so the run's leases are held for the whole remote life.
+
+    A round in which a queue call fails on a temporary database error is tried again
+    (``FailureStreak``); the cancel checks still run in it.
     """
     from flowgate.ai.agents.jobs import TERMINAL
     cancel_sent = False
+    # Kept until the request got through: a watchdog verdict is only given once.
+    reason = None
     progress = _RemoteProgress(run)
+    streak = FailureStreak()
     while True:
-        svc.advance_ai_jobs()
-        row = svc.get_ai_job(job_id, attempt_id)
-        if row.get("lease_owner_agent_id"):
-            info["claimed_agent_id"] = row["lease_owner_agent_id"]
-        info["status"] = row["status"]
-        if row["status"] in TERMINAL:
-            return row
+        failure = row = None
+        try:
+            svc.advance_ai_jobs()
+        except Exception as exc:
+            if not is_tolerable_failure(exc):
+                raise
+            failure = exc
+        try:
+            row = svc.get_ai_job(job_id, attempt_id)
+        except Exception as exc:
+            if not is_tolerable_failure(exc):
+                raise
+            failure = exc
+        if row is not None:
+            if row.get("lease_owner_agent_id"):
+                info["claimed_agent_id"] = row["lease_owner_agent_id"]
+            info["status"] = row["status"]
+            if row["status"] in TERMINAL:
+                return row
         if not cancel_sent:
-            reason = None
-            if run["cancel_event"].is_set():
-                reason = "cancel"
-            elif _absolute_remaining_sec(run) <= 0:
-                _mark_watchdog(run, "absolute_cap")
-                reason = "absolute_cap"
-            elif progress.stalled(row["status"]) and _confirm_no_progress(run):
-                reason = "no_progress"
+            if reason is None:
+                if run["cancel_event"].is_set():
+                    reason = "cancel"
+                elif _absolute_remaining_sec(run) <= 0:
+                    _mark_watchdog(run, "absolute_cap")
+                    reason = "absolute_cap"
+                elif row is not None and progress.stalled(row["status"]) and _confirm_no_progress(run):
+                    reason = "no_progress"
             if reason is not None:
-                svc.cancel_ai_job(job_id, attempt_id)
-                info["cancel_reason"] = reason
-                cancel_sent = True
-                continue
-            run["cancel_event"].wait(REMOTE_POLL_SEC)
+                try:
+                    svc.cancel_ai_job(job_id, attempt_id)
+                except Exception as exc:
+                    if not is_tolerable_failure(exc):
+                        raise
+                    failure = exc
+                else:
+                    info["cancel_reason"] = reason
+                    cancel_sent = True
+                    if failure is None:
+                        streak.reset()
+                        continue
+        if failure is not None:
+            delay = streak.failed(failure)
         else:
-            time.sleep(REMOTE_POLL_SEC)
+            streak.reset()
+            delay = REMOTE_POLL_SEC
+        # Once there is a reason the event may be set: wait() would return at once and a
+        # cancel request that keeps failing would use up the streak in a moment.
+        if reason is not None:
+            time.sleep(delay)
+        else:
+            run["cancel_event"].wait(delay)
 
 
 def _settle(run, provider, kind, result, launched, role_invocations):

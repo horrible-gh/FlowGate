@@ -3,8 +3,10 @@ from datetime import datetime
 
 import pytest
 
+from flowgate.account.identity.users import admin as user_admin
 from flowgate.flow.workflow.pipeline import prompt_copy
 from testkit import seed
+from testkit.seed import ai_invoke as invoke_seed
 from testkit.seed import workspace_project as workflows
 
 
@@ -239,6 +241,86 @@ def test_notification_routes_without_credentials_are_refused(api_client, project
     seen = guest_client.post(f"/api/v1/projects/{pid}/notifications/seen")
 
     assert [feed.status_code, seen.status_code] == [401, 401]
+
+
+@pytest.fixture
+def other_project(admin_user):
+    return seed.projects.create_project(admin_user)
+
+
+def finished_run_in(project, author, started_by, **fields):
+    """A finished run of ``started_by`` on a new document of ``project``."""
+    document = seed.documents.create_document(seed.flows.create_flow(project), author, type_code="T",
+                                              title=f"Work of {project['project_id']}")
+    return invoke_seed.finished_run(document, started_by, **fields)
+
+
+def test_account_notifications_list_the_callers_finished_runs_of_every_project(client, admin_user, project,
+                                                                               other_project):
+    older = finished_run_in(project, admin_user, admin_user, finished_at="2026-12-01T01:00:00+00:00")
+    newer = finished_run_in(other_project, admin_user, admin_user, finished_at="2026-12-02T01:00:00+00:00")
+
+    response = client.get("/api/v1/notifications")
+    first = client.get("/api/v1/notifications", params={"limit": "1"}).json()["ai_invoke_runs"]
+
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert set(body) == {"ok", "generated_at", "ai_invoke_runs", "degraded_sections"}
+    assert body["ok"] is True and body["degraded_sections"] == []
+    page = body["ai_invoke_runs"]
+    assert (page["limit"], page["total"], page["has_more"]) == (50, 2, False)
+    assert [(item["run_id"], item["project_id"], item["project_name"]) for item in page["items"]] == [
+        (newer["run_id"], other_project["project_id"], other_project["project_name"]),
+        (older["run_id"], project["project_id"], project["project_name"])]
+    assert page["items"][1]["doc_title"] == f"Work of {project['project_id']}"
+    assert page["items"][1]["succeeded"] is True
+    assert [item["run_id"] for item in first["items"]] == [newer["run_id"]]
+    assert (first["limit"], first["total"], first["has_more"]) == (1, 2, True)
+
+
+def test_account_notifications_leave_out_the_runs_of_others_even_for_an_administrator(api_client, client, admin_user,
+                                                                                      project):
+    worker = seed.users.create_user(project_roles=[{"project_id": project["project_id"], "role_id": "role_worker"}])
+    run = finished_run_in(project, admin_user, worker)
+
+    admin = client.get("/api/v1/notifications").json()["ai_invoke_runs"]
+    own = api_client(worker).get("/api/v1/notifications").json()["ai_invoke_runs"]
+
+    assert (admin["total"], admin["items"]) == (0, [])
+    assert own["total"] == 1 and [item["run_id"] for item in own["items"]] == [run["run_id"]]
+
+
+def test_account_notifications_leave_out_a_project_the_caller_may_no_longer_read(api_client, admin_user, project,
+                                                                                 other_project):
+    worker = seed.users.create_user(project_roles=[
+        {"project_id": row["project_id"], "role_id": "role_worker"} for row in (project, other_project)])
+    kept = finished_run_in(project, admin_user, worker)
+    finished_run_in(other_project, admin_user, worker)
+    worker_client = api_client(worker)
+    before = worker_client.get("/api/v1/notifications").json()["ai_invoke_runs"]
+
+    user_admin.revoke_project_role(worker["user_id"], other_project["project_id"])
+    after = worker_client.get("/api/v1/notifications")
+
+    assert before["total"] == 2
+    page = after.json()["ai_invoke_runs"]
+    assert after.status_code == 200 and page["total"] == 1
+    assert [item["run_id"] for item in page["items"]] == [kept["run_id"]]
+    assert other_project["project_id"] not in {item["project_id"] for item in page["items"]}
+
+
+def test_account_notifications_without_credentials_are_refused(api_client):
+    response = api_client().get("/api/v1/notifications")
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("limit", ["0", "51", "many"])
+def test_account_notifications_with_an_out_of_range_limit_are_refused(client, limit):
+    response = client.get("/api/v1/notifications", params={"limit": limit})
+
+    assert response.status_code == 400
+    assert response.json()["ok"] is False
 
 
 def test_ai_overview_lists_its_three_sections(client, project):

@@ -255,7 +255,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
             return {**issued, "mention": mention}
         issued = workflow_decision_service.request_review(
             doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), ref_doc_ids=refs, locale=LOCALE,
-            ai_run_id=ai_run_id)
+            ai_run_id=ai_run_id, loop_start=_issue.loop_start)
         from flowgate.flow.graph.ports import graph_execution_hooks
         live = ai_invoke_service.get_run_record(ai_run_id) if ai_run_id else None
         graph_execution_hooks.call("map_token", (live or {}).get("graph_exec_id") or graph_exec_id, issued["token_id"])
@@ -268,6 +268,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
                 "scratch_dir": issued["scratch_dir"], "mention": mention}
 
     _issue.loop_stage = None                    # the loop sets the stage of its next hop here
+    _issue.loop_start = None                    # and where it started from here
     from flowgate.flow.graph.run.execution import service as execution
     try:
         submit_for_card_review(doc_id, issued_to)          # the card's review, never a refusal

@@ -73,11 +73,6 @@
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--flow-node-accent) 75%, transparent);
 }
 
-/* a discarded card refuses the arrow being dragged. */
-.flow-canvas.is-connecting :deep(.flow-node-blocked-drop) {
-  pointer-events: all;
-}
-
 /* the run lock's note, top left. */
 
 /* F116: a line focused by a click — the cards and arrows of the other lines fade (still there, still clickable). */

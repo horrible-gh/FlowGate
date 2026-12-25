@@ -7,6 +7,7 @@ import { toRunGateState } from '@/features/document/api/run'
 //
 //   command POST /api/v1/flows/{flow_id}/runs { revision_no: null, mode } -> 201 { run } (
 //            the earlier implementation step / full command — a new run of the latest revision, or the Flow's idle run going on)
+//            `subflow` (a subflow's node key) runs only the cards inside it; a run answers the `subflow` it is scoped to
 //   current  GET  /api/v1/flows/{flow_id}/runs/current                 -> { run | null }
 //   pause POST /api/v1/runs/{run_id}/pause { reason? } -> { run } (Pause: running -> paused)
 //   stop POST /api/v1/runs/{run_id}/stop { reason? } -> { run } (Stop: stopping, then idle)
@@ -26,10 +27,13 @@ import { toRunGateState } from '@/features/document/api/run'
 //
 // The run events (P0008 §8.2 `graph_run_status_changed` / `graph_node_state_changed`) are refresh
 // signals of the Canvas (flowCanvasEvents.ts), never state.
-import { getRequest, postRequest } from '@shared/api'
+import { getRequest, postRequest, reportRunStart } from '@shared/api'
+import type { RunStartReport } from '@shared/runStartReports'
 import { canvasHeaders, num, str, toQuestionState, toQuestionWait, toRaisedQuestions, toReportPolicy, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
 import { FlowGraphApiError, toGraphError, serverRequestIdOf } from './flowGraphApi'
 import type { FlowQaResponder, FlowRun, FlowRunNode, FlowRunTimeMachine, FlowRunTimeMachineRefusal } from './types'
+
+export type { RunStartReport }
 
 const rawList = (value: unknown): Raw[] => (Array.isArray(value) ? value.filter((v): v is Raw => !!v && typeof v === 'object') : [])
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
@@ -128,6 +132,7 @@ export function toFlowRun(raw: unknown): FlowRun | null {
     ...(run.viewer && typeof run.viewer === 'object' && typeof (run.viewer as Raw).can_approve === 'boolean'
       ? { viewerCanApprove: (run.viewer as Raw).can_approve as boolean }
       : {}),
+    ...(str(run.subflow) ? { subflow: str(run.subflow)! } : {}),
     // (W1): an automatic Q&A responder answers now — kept only when sent.
     ...(typeof run.qa_responding === 'boolean' ? { qaResponding: run.qa_responding } : {}),
     // the run's Q-answer AIs ("<card name> · Q Answer") — kept only when sent.
@@ -178,7 +183,9 @@ export interface RunCommandIdentity {
 }
 export type RunCommandLookup =
   | { kind: 'found'; runId: string; commandSeq: number; mode: FlowRunCommand | null; cause: 'user_start' | 'user_command' }
-  | { kind: 'not_found' | 'voided' | 'flow_gone' | 'legacy' | 'failed' }
+  | { kind: 'not_found' | 'voided' | 'flow_gone' | 'legacy' }
+  /** No verdict on the identity; `error` says why (no answer, a refusal, an unreadable answer). */
+  | { kind: 'failed'; error?: FlowGraphApiError }
 export type FlowRunAnswer = FlowRun & { command?: RunCommandIdentity }
 export const commandUuid = (v: unknown): v is string => typeof v === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)
@@ -196,20 +203,22 @@ async function readCommand(flowId: string, cid: string, voiding: boolean): Promi
   try {
     const response = voiding ? await postRequest<Raw>(`${path}/void`, {}, canvasHeaders()) : await getRequest<Raw>(path, {}, canvasHeaders())
     const d = response.data
-    if (!d || typeof d !== 'object' || ('voided' in d && typeof d.voided !== 'boolean') || ('found' in d && typeof d.found !== 'boolean')) return { kind: 'failed' }
+    const unreadable = (): RunCommandLookup => ({ kind: 'failed',
+      error: new FlowGraphApiError('The run command answer is unreadable.', 'run_response_unreadable', {}, response.status ?? 200, null, serverRequestIdOf(response)) })
+    if (!d || typeof d !== 'object' || ('voided' in d && typeof d.voided !== 'boolean') || ('found' in d && typeof d.found !== 'boolean')) return unreadable()
     if (d.voided === true && d.found !== true) return { kind: 'voided' }
     if (d.found === true && d.voided !== true && runIdentifier(d.run_id) && positiveSeq(d.command_seq)
       && (d.mode === null || d.mode === 'step' || d.mode === 'full') && ['user_start', 'user_command'].includes(d.cause)) {
       return { kind: 'found', runId: d.run_id, commandSeq: d.command_seq, mode: d.mode, cause: d.cause }
     }
-    return !voiding && d.found === false ? { kind: 'not_found' } : { kind: 'failed' }
+    return !voiding && d.found === false ? { kind: 'not_found' } : unreadable()
   } catch (error) {
     const response = (error as { response?: { status?: number; data?: Raw } })?.response
     const data = response?.data
     const enveloped = data?.ok === false && typeof data?.error?.code === 'string'
     if (enveloped && response?.status === 404 && data?.error?.code === 'flow_not_found') return { kind: 'flow_gone' }
     if ([404, 405].includes(response?.status ?? 0) && !enveloped) return { kind: 'legacy' }
-    return { kind: 'failed' }
+    return { kind: 'failed', error: toGraphError(error, 'Failed to check the run command.') }
   }
 }
 export const lookupFlowRunCommand = (flowId: string, cid: string) => readCommand(flowId, cid, false)
@@ -218,13 +227,18 @@ export const voidFlowRunCommand = (flowId: string, cid: string) => readCommand(f
 /** The server's step / full command. */
 export type FlowRunCommand = 'step' | 'full'
 
+/** Tells the server how a start that met trouble ended (its server log). Best effort: kept in the browser until it is taken. */
+export const reportFlowRunStart = (report: RunStartReport): void => { void reportRunStart(report) }
+
 /**
  * POST /api/v1/flows/{flowId}/runs — one step / full command. The server starts a run of the
  * latest revision, or lets the Flow's idle run go on with the command; nothing else is called after it.
  */
-export async function startFlowRun(flowId: string, mode: FlowRunCommand = 'full', commandRequestId?: string): Promise<FlowRunAnswer> {
+export async function startFlowRun(flowId: string, mode: FlowRunCommand = 'full', commandRequestId?: string, subflow?: string): Promise<FlowRunAnswer> {
   try {
-    const response = await postRequest<Raw>(flowRunsPath(flowId), { revision_no: null, mode, ...(commandRequestId ? { command_request_id: commandRequestId } : {}) }, canvasHeaders())
+    const response = await postRequest<Raw>(flowRunsPath(flowId), {
+      revision_no: null, mode, ...(commandRequestId ? { command_request_id: commandRequestId } : {}), ...(subflow ? { subflow } : {}),
+    }, canvasHeaders())
     const run = runOf(response.data, 'The run did not start.', response)
     const command = commandIdentityOf(response.data?.command)
     return command && (!commandRequestId || command.commandRequestId === commandRequestId.toLowerCase()) && command.runId === run.runId ? { ...run, command } : run

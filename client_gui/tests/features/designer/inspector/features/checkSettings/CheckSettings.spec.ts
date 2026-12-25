@@ -26,4 +26,11 @@ describe('CheckSettings', () => {
     expect(wrapper.get('[data-test="check-settings-auto-approve-value"]').attributes('disabled')).toBeDefined()
     expect(wrapper.findAll('[data-test="check-settings-target"] option').map((option) => option.text())).toEqual([])
   })
+
+  it('has no Git choice on a check card inside a subflow', async () => {
+    apiFake.on('GET /api/v1/*', apiFake.hold().reply)
+    const { wrapper } = await mountApp(CheckSettings, { props: { target: { ...GATE, insideSubflow: true as const } } })
+    expect(wrapper.find('[data-test="check-settings-auto-approve-value"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="check-settings-git"]').exists()).toBe(false)
+  })
 })

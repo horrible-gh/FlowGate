@@ -1,6 +1,6 @@
-"""What follows an exhausted review count on a card that stores no value of its own (F198): a test card stops, a work
-card is approved and goes on; a stored value always wins. A new card stores its creator's own default only when it is
-not the kind's system one."""
+"""What follows an exhausted review count on a card that stores no value of its own: a test card stops, a work card is
+approved and goes on; a stored value wins, but a test card with no card after it stops either way. A new card stores its
+creator's own default only when it is not the kind's system one."""
 import pytest
 
 from flowgate.ai.roles import card_init
@@ -13,15 +13,17 @@ TS = {"node_type": "document", "doc_type": "TS"}
 WORK = {"node_type": "document", "doc_type": "T"}
 
 
-@pytest.mark.parametrize("node, stored, expected", [
-    pytest.param(TS, {}, False, id="test-card-stops"),
-    pytest.param(TS, {"after_review_exhausted": "continue"}, True, id="test-card-stored-continue"),
-    pytest.param(WORK, {}, True, id="work-card-goes-on"),
-    pytest.param({"node_type": "custom"}, {}, True, id="custom-card-goes-on"),
-    pytest.param(WORK, {"after_review_exhausted": "stop"}, False, id="work-card-stored-stop"),
+@pytest.mark.parametrize("node, stored, next_card, expected", [
+    pytest.param(TS, {}, True, False, id="test-card-stops"),
+    pytest.param(TS, {"after_review_exhausted": "continue"}, True, True, id="test-card-stored-continue"),
+    pytest.param(TS, {"after_review_exhausted": "continue"}, False, False, id="last-test-card-stored-continue"),
+    pytest.param(WORK, {}, True, True, id="work-card-goes-on"),
+    pytest.param(WORK, {}, False, True, id="last-work-card-goes-on"),
+    pytest.param({"node_type": "custom"}, {}, True, True, id="custom-card-goes-on"),
+    pytest.param(WORK, {"after_review_exhausted": "stop"}, True, False, id="work-card-stored-stop"),
 ])
-def test_an_exhausted_review_count_follows_the_card_kinds_default(monkeypatch, node, stored, expected):
-    stored_card_values(monkeypatch, stored)
+def test_an_exhausted_review_count_follows_the_card_kinds_default(monkeypatch, node, stored, next_card, expected):
+    stored_card_values(monkeypatch, stored, next_card)
 
     assert exhaustion.eligible("flow", {**node, "node_key": "n1"}, LOOP) is expected
 

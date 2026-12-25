@@ -95,6 +95,8 @@ const emit = defineEmits<{
 // the Git panel's [Go to card] and the tab's own [‘…’ Go to card] send one window event; here the card's Flow is shown
 // (opened when it is not), the card selected and the Inspector asked for the tab. A Git session names its merge id
 // instead of a card: the card is the one whose node run's integration reason is that session (`merge_session:<id>`).
+// The bell lists the merges of every project, so its event names the Flow's project (`projectId`); without one the
+// Flow is the current project's.
 const pendingMerge = ref<{ flowId: string; nodeKey?: string; mergeId?: number } | null>(null)
 
 function cardOfMergeSession(flowId: string, mergeId: number): string | null {
@@ -107,13 +109,30 @@ function cardOfMergeSession(flowId: string, mergeId: number): string | null {
     const run = marks.get(item.id) as { integrationReason?: string | null } | undefined
     return (run && 'integrationReason' in run ? run.integrationReason : item.nodeRun?.integrationReason) === reason
   })
-  return node?.id ?? null
+  // a card of a Canvas not shown now: the run read tells of every card of the Flow.
+  return node?.id ?? props.center.runStatus?.(flowId)?.run?.nodeRuns?.find((run) => run.integrationReason === reason)?.nodeKey ?? null
+}
+
+/** A card not on the shown Canvas may be on another one of its Flow: looked for once per request, then shown there. */
+const soughtCards = new WeakSet<object>()
+function seekCard(request: object, flowId: string, nodeKey: string): void {
+  if (soughtCards.has(request)) return
+  soughtCards.add(request)
+  void props.center.showCard?.(flowId, nodeKey)
+}
+
+/** Selects a card of an open Flow, on whichever Canvas it is. */
+function goToCard(flowId: string, nodeKey: string): void {
+  const load = props.center.state.graphs?.[flowId]
+  if (props.center.showCard && !(load?.status === 'ready' && load.graph.nodes.some((node) => node.id === nodeKey))) {
+    void props.center.showCard(flowId, nodeKey).then((shown) => { if (!shown) props.center.selectNode(flowId, nodeKey) })
+  } else props.center.selectNode(flowId, nodeKey)
 }
 
 function onOpenCardMerge(event: Event): void {
-  const detail = (event as CustomEvent<{ flowId?: unknown; nodeKey?: unknown; mergeId?: unknown; flowName?: unknown }>).detail ?? {}
+  const detail = (event as CustomEvent<{ projectId?: unknown; flowId?: unknown; nodeKey?: unknown; mergeId?: unknown; flowName?: unknown }>).detail ?? {}
   const flowId = typeof detail.flowId === 'string' && detail.flowId ? detail.flowId : null
-  const projectId = props.center.state.projectId
+  const projectId = typeof detail.projectId === 'string' && detail.projectId ? detail.projectId : props.center.state.projectId
   if (!flowId || projectId === null) return
   if (props.center.state.tabs.some((tab) => tab.flowId === flowId)) props.center.activateFlow(flowId)
   else props.center.openFlow({ projectId, flowId, flowName: typeof detail.flowName === 'string' ? detail.flowName : flowId })
@@ -123,14 +142,19 @@ function onOpenCardMerge(event: Event): void {
 
 watchEffect(() => {
   const request = pendingMerge.value
-  const projectId = props.center.state.projectId
-  if (!request || projectId === null) return
+  if (!request) return
   const { flowId } = request
+  // The Flow's own project (its tab's), which another tab chosen meanwhile does not change.
+  const projectId = props.center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null
+  if (projectId === null) return
   const nodeId = request.nodeKey || (request.mergeId !== undefined ? cardOfMergeSession(flowId, request.mergeId) : null)
   const load = props.center.state.graphs?.[flowId]
   if (!nodeId || load?.status !== 'ready') return
   const node = load.graph.nodes.find(item => item.id === nodeId)
-  if (!node) return
+  if (!node) {
+    seekCard(request, flowId, nodeId)
+    return
+  }
   const initial = toInspectorTarget({ projectId, graph: load.graph as FlowGraph, node: node as FlowGraphNode })!
   props.center.selectNode(flowId, nodeId)
   openMergeWindow(() => {
@@ -222,7 +246,7 @@ function onSelectGateNode(event: Event): void {
   if (!flowId || !nodeKey || projectId === null) return
   if (props.center.state.tabs.some((tab) => tab.flowId === flowId)) props.center.activateFlow(flowId)
   else props.center.openFlow({ projectId, flowId, flowName: typeof detail.flowName === 'string' ? detail.flowName : flowId })
-  props.center.selectNode(flowId, nodeKey)
+  goToCard(flowId, nodeKey)
 }
 
 onMounted(() => {
@@ -256,8 +280,9 @@ watchEffect(() => {
   if (!request) return
   const load = props.center.state.graphs?.[request.flowId]
   if (!load || load.status === 'loading') return
-  if (load.status === 'ready' && load.graph.nodes.some((item) => item.id === request.nodeKey)) {
-    props.center.selectNode(request.flowId, request.nodeKey)
+  if (load.status === 'ready') {
+    if (load.graph.nodes.some((item) => item.id === request.nodeKey)) props.center.selectNode(request.flowId, request.nodeKey)
+    else seekCard(request, request.flowId, request.nodeKey)
   }
   pendingCard.value = null
 })
@@ -281,7 +306,7 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
   },
   host(intent: { readonly kind: string; readonly nodeId?: string; readonly tool?: string; readonly flowId?: string; readonly originClientId?: string }) {
     const flowId = props.center.state.activeFlowId
-    if (intent.kind === 'select-node' && flowId !== null && intent.nodeId) props.center.selectNode(flowId, intent.nodeId)
+    if (intent.kind === 'select-node' && flowId !== null && intent.nodeId) goToCard(flowId, intent.nodeId)
     else if (intent.kind === 'refresh-flow') {
       const readFlowId = intent.flowId ?? flowId
       if (readFlowId !== null) {

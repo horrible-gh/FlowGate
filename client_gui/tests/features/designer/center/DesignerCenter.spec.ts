@@ -136,6 +136,21 @@ describe('DesignerCenter — Flow Tabs', () => {
     expect(center.state.activeFlowId).toBe('b')
   })
 
+  it('shows the open subflow in the tab and nothing over the Canvas; the Flow name returns to the main Canvas', async () => {
+    const w = await mountCenter()
+    await openReady('a', 'Alpha')
+    center.openCanvas('a', 'gn_s', undefined, 'Payment')
+    await settle(4)
+    reads.at(-1)!.resolve(graphOf('a'))
+    await settle(4)
+    expect(tabs(w)[0]!.get('[data-test="designer-flow-tab-subflow"]').text()).toContain('Payment')
+    expect([...w.get('.designer-center-canvas-area').element.children].map((el) => el.getAttribute('data-test'))).toEqual(['designer-canvas'])
+    await tabButton(w, 'a').trigger('click')
+    await settle(4)
+    expect(center.activeSubflow.value).toBeNull()
+    expect(w.find('[data-test="designer-flow-tab-subflow"]').exists()).toBe(false)
+  })
+
   it('left / right arrows move to the previous / next tab with wrap-around, and focus follows', async () => {
     const w = await mountCenter()
     await openReady('a', 'Alpha')

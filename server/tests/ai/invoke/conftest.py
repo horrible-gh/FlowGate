@@ -75,10 +75,30 @@ def body(project, flow, document):
 
 
 @pytest.fixture
+def project_run(project, provider, provider_process):
+    """``project_run(user)``: ``user``'s live project-scoped run, keyed ``<project>.none.0000`` with no Flow row."""
+    def start(user):
+        provider_process.runs_until_cancelled()
+        started = ai_invoke_service.start_run(
+            project_id=project["project_id"], module=None, group_id=f"{project['project_id']}.none.0000",
+            doc_ref=project["project_id"], action_scope="resolve_base_dirty", mode="single",
+            continuation_target_seq=None, continuation_review_mode=False, continuation_instruction_mode=None,
+            continuation_locale=None, issued_to=user["user_id"],
+            api_base_url="http://testserver", mention_builder=lambda token, scratch: "Classify the changed files.")
+        wait.until(lambda: provider_process.calls, timeout=10)
+        return started["run_id"]
+    return start
+
+
+@pytest.fixture
 def finished():
-    """``finished(run_id)``: wait until the run has ended and return its detail."""
+    """``finished(run_id)``: wait until the run has ended and its record is stored, and return its detail."""
     def wait_for(run_id, timeout=15):
-        wait.until(lambda: not ai_invoke_service.is_run_live(run_id), timeout=timeout,
-                   message=f"run {run_id} did not end")
+        def stored():
+            # A run turns finished just before its record is saved, so "not live" alone is too early.
+            run = ai_invoke_service.get_run_record(run_id)
+            return run is None or (run.get("status") == "finished" and run.get("_record_persisted"))
+
+        wait.until(stored, timeout=timeout, message=f"run {run_id} did not end")
         return ai_invoke_service.get_run_detail(run_id)
     return wait_for

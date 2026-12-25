@@ -43,6 +43,25 @@ def get_by_id(project_id: str) -> Optional[dict]:
     return dict(row) if isinstance(row, dict) else row
 
 
+def names_by_id(project_ids: list[str], access: tuple[str, list] = ("", [])) -> dict[str, str]:
+    """``{project_id: project_name}`` of the given projects, in one read.
+
+    ``access`` limits the answer to readable projects: an SQL condition on ``p.project_id``
+    (``rbac.access.member_permission_clause``) with its parameters. A project that is missing or
+    not let through has no entry.
+    """
+    ids = list(dict.fromkeys(project_id for project_id in project_ids if project_id))
+    if not ids:
+        return {}
+    clause, params = access
+    marks = ", ".join("?" for _ in ids)
+    rows = get_store()._fetch_all(
+        f"SELECT p.project_id, p.project_name FROM projects p WHERE p.project_id IN ({marks})" + clause,
+        [*ids, *params],
+    )
+    return {row["project_id"]: row["project_name"] for row in rows}
+
+
 def list_projects(
     is_active: int | None = None,
     visible_clause: tuple[str, list] | None = None,

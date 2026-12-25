@@ -11,9 +11,11 @@ AI_RUN = "aiv_judged_review"
 PAST = "2020-01-01T00:00:00.000Z"
 
 
-def card_run(flow: dict, user: dict) -> dict:
-    """A requirement -> test card -> work card line in its running run, the test card open on its own attempt. Returns
-    ``{"run_id", "node_key", "attempt_id", "next_key"}``."""
+def card_run(flow: dict, user: dict, after: int = 1, *, followed: bool = True) -> dict:
+    """A requirement -> test card -> ``after`` work cards line in its running run, the test card open on its own
+    attempt; ``followed`` False: the test card is the last one (as ``after`` 0). Returns ``{"run_id", "node_key",
+    "attempt_id", "next_key", "after_keys"}`` (``next_key`` None when the test card is the last one)."""
+    after = after if followed else 0
     from flowgate.flow.graph.store import run_store
     from flowgate.infra.db.connection import get_store
     from testkit.seed import documents, flow_graph
@@ -21,23 +23,24 @@ def card_run(flow: dict, user: dict) -> dict:
     documents.create_document(flow, user, type_code="R", title="Requirement")
     person = flow_graph.human(user)
     card = {"alias": "ts", "node_type": "document", "doc_type": "TS", "label": "Test", "assignee": person}
-    after = {"alias": "t", "node_type": "document", "doc_type": "T", "label": "Work", "assignee": person}
-    keys = flow_graph.confirm(flow, user, [flow_graph.root("r"), card, after], [("r", "ts"), ("ts", "t")])["keys"]
+    line = ["r", "ts", *(f"t{number}" for number in range(after))]
+    works = [{"alias": alias, "node_type": "document", "doc_type": "T", "label": "Work", "assignee": person}
+             for alias in line[2:]]
+    nodes, edges = [flow_graph.root("r"), card, *works], list(zip(line, line[1:]))
+    keys = flow_graph.confirm(flow, user, nodes, edges)["keys"]
+    after_keys = [keys.get(alias) for alias in line[2:]]
     run_id = flow_graph.start(flow, user)["run_id"]
     get_store()._execute("UPDATE graph_runs SET status = 'running' WHERE run_id = ?", [run_id])
     return {"run_id": run_id, "node_key": keys["ts"], "attempt_id": run_store.active_attempt_id(run_id, keys["ts"]),
-            "next_key": keys["t"]}
+            "next_key": after_keys[0] if after_keys else None, "after_keys": after_keys}
 
 
-
-
-def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai") -> dict:
+def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai", rounds: int | None = None) -> dict:
     """The review AI at work on ``doc_id`` (the scenario's anchor, written by ``author``: ``ai`` or ``person``, whose
     review has one round and no rework AI, its loop row naming the reviewer in its place as the admission stores it):
-    the active assignment seq 1, its acquired execution, its loop in its first review and its AI run's record. Returns
-    ``{"exec_id", "token", "run_id", "ref", "flow_id"}``."""
-    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
-    from flowgate.ai.invoke.repository import ai_invoke_runs
+    the active assignment seq 1, its acquired execution, its loop in its first review and its AI run's record.
+    ``rounds``: the review count of an AI's result (3 without it). Returns ``{"exec_id", "token", "run_id", "ref",
+    "flow_id"}``."""
     from flowgate.ai.roles import assignment_store
     from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     from flowgate.flow.graph.run.execution import store as ledger
@@ -47,7 +50,7 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai") -> dict
     from testkit.seed.providers import register_provider
 
     reviewer = register_provider(name="Review AI")["id"]
-    rounds, reworker = (3, register_provider(name="Rework AI")["id"]) if author == "ai" else (1, None)
+    rounds, reworker = (rounds or 3, register_provider(name="Rework AI")["id"]) if author == "ai" else (1, None)
     documents.update(doc_id, {"doc_review_status": "pending_review"})
     judged_by_node(run, STAGE, doc_id)
     ref, stamp = (run["attempt_id"], STAGE, 1), now_iso()
@@ -62,6 +65,18 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai") -> dict
                              assignment=(STAGE, 1))
     assignment_store.set_intent(*ref, assignment_store.INTENT_EXECUTION, exec_id)
     token = ledger.acquire(exec_id, AI_RUN)
+    loop_of(flow, doc_id, rounds=rounds, reviewer=reviewer, reworker=reworker)
+    return {"exec_id": exec_id, "token": token, "run_id": AI_RUN, "ref": ref, "flow_id": flow["group_id"]}
+
+
+def loop_of(flow: dict, doc_id: str, *, rounds: int, reviewer: str = "prov_review",
+            reworker: str | None = "prov_rework") -> None:
+    """The review loop of ``doc_id`` in its first review, ``rounds`` its review count, and its AI run's record."""
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
+    from flowgate.ai.invoke.repository import ai_invoke_runs
+    from flowgate.infra.db.connection import now_iso
+
+    stamp = now_iso()
     loops.insert({
         "run_id": AI_RUN, "group_id": flow["group_id"], "doc_ref": doc_id, "review_count": rounds,
         "reviewer_provider_id": reviewer, "review_criteria": "document_type_default",
@@ -72,7 +87,6 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai") -> dict
         "run_id": AI_RUN, "group_id": flow["group_id"], "project_id": flow["project_id"], "doc_ref": doc_id,
         "mode": "single", "provider_id": None, "started_at": stamp, "finished_at": stamp, "created_at": stamp,
         "updated_at": stamp})
-    return {"exec_id": exec_id, "token": token, "run_id": AI_RUN, "ref": ref, "flow_id": flow["group_id"]}
 
 
 def _checkpoint(**updates) -> None:

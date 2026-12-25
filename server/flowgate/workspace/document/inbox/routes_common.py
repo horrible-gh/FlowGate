@@ -98,6 +98,24 @@ _DRY_RUN_COPY = {
 }
 
 
+# What the first end of a test card's review is answered with, once per round (``case_review_confirm``).
+_CASE_REVIEW_CONFIRM_COPY = {
+    "ko": {
+        "ask": "진짜 더 없지? 빠진 케이스가 있으면 지금 모두 등록해라. 없으면 다시 끝을 알려라.",
+        "last": " 케이스 등록은 이번이 마지막이다.",
+    },
+    "en": {
+        "ask": ("Is there really no case missing? If one is, register all of them now. If none is, tell the end "
+                "of the review again."),
+        "last": " This is the last time cases can be registered.",
+    },
+    "ja": {
+        "ask": ("本当にもうないか。抜けているケースがあれば今すべて登録する。なければもう一度終わりを知らせる。"),
+        "last": " ケースの登録は今回が最後である。",
+    },
+}
+
+
 def _maybe_dry_run(
     body: dict, token_rec: dict, would_register: dict, locale: str
 ) -> Optional[JSONResponse]:

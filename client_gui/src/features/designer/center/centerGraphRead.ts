@@ -9,6 +9,7 @@ import { pendingKey, readPending, writePending } from './edit/pendingDraft'
 import type { FlowGraph, FlowGraphTitleState } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import { takeTitleStates } from './graph/nodeTitle'
+import { canvasId, loadCanvasGraph } from './graph/subflow'
 import type { LayoutSaveQueue } from './layoutSaveQueue'
 import type { DesignerCenterState, FlowGraphLoad } from './centerSessionTypes'
 import { flowTabProject } from './flowTabs'
@@ -39,6 +40,12 @@ export interface CenterGraphReadDeps {
   readWhenSaved(flowId: string): void
   readRun(flowId: string): void
   keepShownSelection(flowId: string, graph: FlowGraph): void
+  /** The subflow whose inside the Flow shows (null: the main Canvas). */
+  subflowOf(flowId: string): string | null
+  /** The open inner Canvas was read. */
+  canvasRead(flowId: string, graph: FlowGraph): void
+  /** The server no longer has the open subflow. */
+  subflowGone(flowId: string): void
   forgetSignals(flowId: string): void
   markStale(flowId: string): void
 }
@@ -76,10 +83,13 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
     const movesAtStart = deps.moveCount(flowId)
     const holdWritesAtSend = deps.holdMark()
     const view = graphViews.get(flowId)
+    // Opening another Canvas starts a newer read, so an answer of this one is always for the Canvas shown.
+    const subflow = deps.subflowOf(flowId)
+    const copyKey = pendingKey(projectId, canvasId(flowId, subflow), 'canvas')
 
     let request: Promise<FlowGraph>
     try {
-      request = view ? source.loadGraph(projectId, flowId, view) : source.loadGraph(projectId, flowId)
+      request = loadCanvasGraph(source, projectId, flowId, view, subflow)
     } catch (error) {
       request = Promise.reject(error)
     }
@@ -87,6 +97,8 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
       (graph) => {
         if (!isCurrent()) return
         pendingReads.delete(flowId)
+        // the inside came from the stored draft (loadCanvasGraph): the Flow shows the draft from now on.
+        if (subflow !== null && graph.ownership === 'graph' && graph.viewMode === 'draft') graphViews.set(flowId, 'draft')
         // the read may predate a move made here or a save still waiting or
         // running — keep the shown Graph (with its local moves) and read again once the saves
         // settle. A Graph still loading (a reopened tab) shows this one meanwhile.
@@ -108,7 +120,8 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
           return position ? { ...node, ...position, positionSource: 'saved' as const } : node
         }) }
         const shown = takeTitleStates(source.saveDraft ? editableRevision(graph) ?? graph : graph, deps.titlesOf(flowId))
-        writePending(pendingKey(projectId, flowId, 'canvas'), shown)
+        writePending(copyKey, shown)
+        deps.canvasRead(flowId, shown)
         setShownLoad(flowId, { status: 'ready', graph: markRaw(shown) })
         deps.takeHolds(flowId, graph.holds, holdWritesAtSend, graph.discards)
         drafts.graphLoaded(flowId, shown)
@@ -133,10 +146,14 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
           readGraph(flowId, background)
           return
         }
-        if (keepShown && state.graphs[flowId]?.status === 'ready') return
         const failure = readFailure(error)
+        if (subflow !== null && failure.httpStatus === 404) {
+          deps.subflowGone(flowId)
+          return
+        }
+        if (keepShown && state.graphs[flowId]?.status === 'ready') return
         const cached = failure.network || (failure.httpStatus !== undefined && failure.httpStatus >= 500)
-          ? readPending<FlowGraph>(pendingKey(projectId, flowId, 'canvas')) : null
+          ? readPending<FlowGraph>(copyKey) : null
         if (cached?.flowId === flowId && Array.isArray(cached.nodes) && Array.isArray(cached.edges)) {
           const positions = deps.queue().positions(flowId)
           const shown = { ...cached, nodes: cached.nodes.map(node => ({ ...node, ...(positions.get(node.id) ?? {}) })) }

@@ -18,7 +18,8 @@ from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.account.identity.tokens import service as token_service
 
 from flowgate.workspace.document.inbox.routes_common import (
-    _DRY_RUN_COPY, _dryrun_max, _fail, _help_url, _token_scratch_dir, _truthy, validate_doc_path,
+    _CASE_REVIEW_CONFIRM_COPY, _DRY_RUN_COPY, _dryrun_max, _fail, _help_url, _token_scratch_dir, _truthy,
+    validate_doc_path,
 )
 from flowgate.workspace.document.inbox.routes_body import _submission_text
 from flowgate.workspace.document.inbox.routes_encoding import (
@@ -267,6 +268,66 @@ def _review_provenance(token_rec: dict, doc_id: str) -> dict[str, Any]:
         return {}
 
 
+_VERDICTS = ("pass", "issues", "hold")
+_VERDICT_REFUSED = "verdict must be one of: pass, issues, hold"
+
+
+def _verdict_left_out(verdict: Any) -> bool:
+    return verdict is None or verdict == ""
+
+
+def _ends_by_its_cases(doc_id: str) -> bool:
+    """``doc_id`` is a test card's scenario, kept by the scenario API or by its document: its review ends by its cases,
+    whatever verdict is sent (``_case_review_answer``)."""
+    from flowgate.delivery.verify.repository import scenario_store
+    from flowgate.delivery.verify.runs import spec_results
+
+    doc = db_docs.get_by_id(doc_id)
+    return spec_results.scenario_only(doc) or scenario_store.scenario_of_anchor(doc) is not None
+
+
+def _case_review_answer(doc: dict, verdict: Optional[str], ai_run_id: Optional[str], locale: str) -> dict:
+    """What the cases of the test scenario ``doc`` answer to the end of its review (through ``ai_run_ports``).
+
+    ``{"refused": response}``: a case has no verdict yet, the round's one question, or cases that cannot be read (the
+    card never moves on case results that could not be confirmed). ``{"verdict", "findings"}``: what the server stores
+    instead of what was sent; ``findings`` None keeps the ones sent. ``{}``: what was sent stands (a ``hold``, a TS on
+    no test card)."""
+    from flowgate.shared import ai_run_ports
+
+    if verdict == "hold":
+        return {}
+    try:
+        answer = ai_run_ports.case_review_end(doc, ai_run_id) or {}
+    except Exception:  # noqa: BLE001 — not confirmed: refused, the reviewer submits again
+        import logging
+        logging.getLogger(__name__).warning("case results not read for the review of %s", doc["doc_id"], exc_info=True)
+        answer = {"code": "case_reviews_unreadable", "cases": []}
+    code = answer.get("code")
+    if code is None:
+        return answer
+    if code == ai_run_ports.CASE_REVIEW_CONFIRM:
+        copy = _CASE_REVIEW_CONFIRM_COPY.get(locale) or _CASE_REVIEW_CONFIRM_COPY["ko"]
+        return {"refused": _fail(
+            409, copy["ask"] + (copy["last"] if answer["last_registration"] else ""),
+            error={"code": code, "details": {"last_registration": answer["last_registration"]}})}
+    url = answer.get("reviews") or f"/flowgate/api/v1/documents/{doc['doc_id']}/test-spec/case-reviews"
+    message = "The case results of this scenario could not be read; submit the verdict again."
+    if code == ai_run_ports.CASE_REVIEWS_MISSING:
+        item = '{"case_id", "exec_id", "verdict"}' if answer.get("reviews") else '{"case_id", "result"}'
+        message = (f"Write a result (pass / fail) for every case before the end of the review: POST {url} "
+                   f'{{"results": [{item}]}}. '
+                   + ("A case that is itself wrong is a fail with a remark. " if answer.get("reviews") else "")
+                   + "Cases without a result: " + ", ".join(case["case_id"] for case in answer["cases"]))
+    return {"refused": _fail(409, message, error={
+        "code": code, "details": {"cases": answer["cases"], "case_reviews": url}})}
+
+
+def _question_findings(findings: list) -> list:
+    """The findings sent that are declared as a question's (``"cause": "question"``)."""
+    return [item for item in findings if isinstance(item, dict) and item.get("cause") == "question"]
+
+
 def _handle_review_submission(request: Request, raw_token: str, body: dict) -> JSONResponse:
     """Store an AI review result for action: review (document_reviews child record).
 
@@ -274,6 +335,8 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
     Collection is automatic, while a person makes the approval or rejection decision.
     Payload: {project, doc_id, verdict(pass|issues|hold), findings:[{locus,note}], comment?}
     The server derives the finding count from findings; the AI does not provide the number.
+    On a test card's scenario the submission is the end of the review: ``pass``, ``issues`` and no verdict are the
+    same, and the server stores what the cases come to (step 5.93). ``hold`` stays a verdict.
     """
     from flowgate.workspace.document.repository import document_reviews as db_reviews
 
@@ -303,11 +366,16 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
         return _fail(400, "Required field missing: project")
     if not doc_id_raw:
         return _fail(400, "Required field missing: doc_id")
+    # Only the review of a test card's scenario may leave the verdict out; which document this is, is read once the
+    # token is bound to it. Until then the missing verdict stays the answer.
+    no_verdict: Optional[JSONResponse] = None
     if not external_source:
-        if verdict not in ("pass", "issues", "hold"):
-            return _fail(400, "verdict must be one of: pass, issues, hold")
+        if verdict not in _VERDICTS:
+            no_verdict = _fail(400, _VERDICT_REFUSED)
+            if not _verdict_left_out(verdict):
+                return no_verdict
         if not isinstance(findings, list):
-            return _fail(400, "findings must be a list")
+            return no_verdict or _fail(400, "findings must be a list")
     project = str(project)
     doc_id = str(doc_id_raw)
 
@@ -315,7 +383,7 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
     try:
         token_rec = token_service.verify(raw_token)
     except HTTPException as exc:
-        return _fail(exc.status_code, exc.detail)
+        return no_verdict or _fail(exc.status_code, exc.detail)
 
     # ── Step 3: Context binding (action, project, group, doc — in that order) ──
     # The scope guard is what stops an "edit" token from being replayed as a review (and,
@@ -331,7 +399,9 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
         token_rec=token_rec, target_doc_id=doc_id,
     )
     if binding_failure is not None:
-        return binding_failure
+        return no_verdict or binding_failure
+    if no_verdict is not None and not _ends_by_its_cases(doc_id):
+        return no_verdict
 
     # ── Step 3.5: load the verdict from its file / inline blob ──
     # Same three failure messages as _handle_new/_handle_edit, and the same two reusable
@@ -366,8 +436,8 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
         comment = body.get("comment")
         if findings is None:
             findings = []
-        if verdict not in ("pass", "issues", "hold"):
-            return _fail(400, "verdict must be one of: pass, issues, hold")
+        if verdict not in _VERDICTS and not (_verdict_left_out(verdict) and _ends_by_its_cases(doc_id)):
+            return _fail(400, _VERDICT_REFUSED)
         if not isinstance(findings, list):
             return _fail(400, "findings must be a list")
 
@@ -434,48 +504,16 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             error={"code": "invalid_content", "details": document_mentions.details(_review_numbers)},
         )
 
-    # ── Step 5.93: a test card's scenario is judged after a result for every case ──
-    # The review AI of a test card's own cycle writes each case's result (pass / fail) through
-    # case-reviews before its verdict; a pass / issues verdict with a case left without one is
-    # refused here, before the dry-run gate, so a dry-run answers what the real submission would.
-    # A hold is never refused. An unreadable check refuses too: the card never moves on a
-    # verdict whose case results could not be confirmed (``test_cycle.verdict_refusal``, through ``ai_run_ports``).
-    if str(doc.get("type_code") or "").upper() == "TS" and verdict in ("pass", "issues"):
-        from flowgate.shared import ai_run_ports
-        try:
-            _case_refusal = ai_run_ports.case_verdict_refusal(doc, verdict)
-        except Exception:  # noqa: BLE001 — not confirmed: refused, the reviewer submits again
-            import logging
-            logging.getLogger(__name__).warning("case results not read for the review of %s", doc_id, exc_info=True)
-            _case_refusal = {"code": "case_reviews_unreadable", "cases": []}
-        if _case_refusal is not None:
-            _case_url = _case_refusal.get("reviews") or f"/flowgate/api/v1/documents/{doc_id}/test-spec/case-reviews"
-            _case_body = (" {\"results\": [{\"case_id\", \"exec_id\", \"verdict\"}]}"
-                          if _case_refusal.get("reviews") else " {\"results\": [{\"case_id\", \"result\"}]}")
-            _case_messages = {
-                ai_run_ports.CASE_REVIEWS_MISSING: (
-                    "Write a result (pass / fail) for every case before the verdict: POST " + _case_url
-                    + _case_body + (". A case that is itself wrong takes a remark instead (POST "
-                                    "/flowgate/api/v1/test-cases/<case_id>/remarks). Cases with neither: "
-                                    if _case_refusal.get("reviews") else ". Cases without a result: ")
-                    + ", ".join(c["case_id"] for c in _case_refusal["cases"])),
-                ai_run_ports.CASE_REMARKS_OPEN: (
-                    "A pass verdict cannot stand while a case with no verdict has an open remark: "
-                    + ", ".join(c["case_id"] for c in _case_refusal["cases"])
-                    + ". Submit issues: the execution AI fixes those cases or skips them. Resolve a remark already "
-                    "answered first: PATCH "
-                    "/flowgate/api/v1/test-case-remarks/<remark_id> {\"state\": \"resolved\"}"),
-                ai_run_ports.NO_CASES: (
-                    "A pass verdict cannot stand over a scenario with no active case. Submit issues: the execution "
-                    "AI registers and runs the cases."),
-            }
-            return _fail(
-                409,
-                _case_messages.get(_case_refusal["code"],
-                                   "The case results of this scenario could not be read; submit the verdict again."),
-                error={"code": _case_refusal["code"],
-                       "details": {"cases": _case_refusal["cases"], "case_reviews": _case_url}},
-            )
+    # ── Step 5.93: a test card's scenario ends by its cases, not by the verdict sent ──
+    # Before the dry-run gate, so a dry-run answers what the real submission would. The cases left are always told and
+    # are a reason of their own, so the round counts; the reviewer's questions are kept after them.
+    if str(doc.get("type_code") or "").upper() == "TS":
+        ended = _case_review_answer(doc, verdict, token_rec.get("ai_run_id"), _locale)
+        if ended.get("refused") is not None:
+            return ended["refused"]
+        verdict = ended.get("verdict") or verdict
+        if ended.get("findings") is not None:
+            findings = [*ended["findings"], *_question_findings(findings)]
 
     # ── Step 5.95: provider provenance ──
     # The token binds this submission to a live run. Provider evidence is server-owned;
@@ -744,7 +782,8 @@ def _note_review_outcome(raw_token: str, body: dict, response: JSONResponse) -> 
     durable progress" (F192-23: a ``receipt_missing`` refusal read as a silent reviewer).
     The refusal's code and reason go onto the live run (``ai_run_ports.note_review_submission``
     -> ``runtime.record_review_submission_rejection``) for the stop texts to name; a stored
-    verdict clears it. Best effort: the answer to the caller never depends on this.
+    verdict clears it. The question a test card's review is answered with once (``case_review_confirm``) is no
+    refusal and is not noted. Best effort: the answer to the caller never depends on this.
     """
     status = int(getattr(response, "status_code", 0) or 0)
     dry_run = _truthy((body or {}).get("dry_run"))
@@ -770,6 +809,8 @@ def _note_review_outcome(raw_token: str, body: dict, response: JSONResponse) -> 
         if not isinstance(payload, dict):
             payload = {}
         error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+        if error.get("code") == ai_run_ports.CASE_REVIEW_CONFIRM:
+            return                                     # a question to the reviewer, no failed submission
         message = payload.get("error_message") or error.get("message") or payload.get("detail")
         ai_run_ports.note_review_submission(run_id, {
             "http_status": status,

@@ -16,10 +16,10 @@ import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
-// Where the login windows of Claude and Codex open and how big they are: under the row of the tool and as high as their
+// Where the login windows of Claude, Codex and Gemini open and how big they are: under the row of the tool and as high as their
 // content on a wide screen, the whole screen on a phone and in a narrow window.
 
-type Tool = 'claude' | 'codex'
+type Tool = 'claude' | 'codex' | 'gemini'
 
 const FRAME = 40
 const page = new DOMWrapper(document.body)
@@ -45,9 +45,9 @@ async function resizeScreen(width: number, height: number) {
   await settle(2)
 }
 
-/** The rows of Claude and Codex end 58 px apart, at 1100 px from the left. */
+/** The rows of the three end 58 px apart, at 1100 px from the left. */
 async function openScreen(claudeBottom = 352): Promise<VueWrapper> {
-  serveTools(toolsWire({ claude: installedCli('claude'), codex: installedCli('codex') }))
+  serveTools(toolsWire({ claude: installedCli('claude'), codex: installedCli('codex'), gemini: installedCli('gemini') }))
   apiFake.on(LOGIN_START, (request) => apiFake.ok(loginWire((request.body as { tool: Tool }).tool, 'waiting')))
   apiFake.on(LOGIN_CANCEL, apiFake.ok(loginWire('codex', 'cancelled')))
   await mountApp(ToolLoginWindows)
@@ -125,7 +125,7 @@ describe('on a wide screen', () => {
 describe('on a small screen', () => {
   const fills = (tool: Tool) => panel(tool).classList.contains('is-fullscreen')
 
-  it('fills a 390 px screen with either window, and goes under the row when the screen gets wide', async () => {
+  it('fills a 390 px screen with every window, and goes under the row when the screen gets wide', async () => {
     viewportSize(390, 844)
     const w = await openScreen()
     for (const tool of LOGIN_TOOLS) {

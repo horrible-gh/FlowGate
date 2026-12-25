@@ -227,15 +227,17 @@ def _version_row(case: dict, *, changed_by: Optional[str], changed_at: str, chan
 def insert_case(scenario_id: str, *, case_label: str, definition: dict, title: str = "",
                 category: Optional[str] = None, required: bool = True, order_no: int = 0,
                 created_by: Optional[str] = None, change_note: Optional[str] = None, source_revision: Any = None,
-                restored: bool = True, at: Optional[str] = None) -> dict:
+                restored: bool = True, at: Optional[str] = None, retest_of: Optional[str] = None) -> dict:
     """A new case at definition version 1, with its version row. :class:`DuplicateKey` when the label is taken in
-    the scenario (a removed case keeps its label). ``at``: the time to record instead of now (migration)."""
+    the scenario (a removed case keeps its label). ``at``: the time to record instead of now (migration).
+    ``retest_of``: the case of an earlier test card it runs again."""
     now = at or now_iso()
     case = {
         "case_id": _new_id("tc_"), "scenario_id": scenario_id, "case_label": case_label, "order_no": int(order_no),
         "title": title or "", "category": category, **_definition(definition), "required": _flag(required),
         "definition_version": 1, "state": "active", "removed_at": None, "removed_by": None,
         "created_by": created_by, "created_at": now, "updated_by": created_by, "updated_at": now,
+        "retest_of": retest_of,
     }
     store = get_store()
     with store.transaction():
@@ -324,6 +326,12 @@ def list_cases(scenario_id: str, *, include_removed: bool = False) -> list[dict]
     return _all(statement.order_by(_c.order_no, _c.case_label))
 
 
+def list_flow_cases(flow_id: str) -> list[dict]:
+    """The cases of every test card of the Flow, removed ones included: what tells which of them are the same case."""
+    return _all(sa.select(_c.case_id, _c.scenario_id, _c.case_label, _c.title, _c.state, _c.retest_of)
+                .join(tables.test_scenarios, _s.scenario_id == _c.scenario_id).where(_s.flow_id == flow_id))
+
+
 def get_case_version(case_id: str, definition_version: int) -> Optional[dict]:
     return _one(sa.select(tables.test_case_versions)
                 .where(_v.case_id == case_id, _v.definition_version == int(definition_version)))
@@ -403,6 +411,18 @@ def list_scenario_runs(scenario_id: str, *, state: Optional[str] = None) -> list
     if state is not None:
         statement = statement.where(_r.state == state)
     return _all(statement.order_by(_r.started_at, _r.exec_id))
+
+
+def list_flow_run_results(flow_id: str) -> list[dict]:
+    """The runs of every test card of the Flow, oldest first, cancelled ones left out, without what they kept of
+    their source: ``{case_id, exec_id, started_at, outcome, verdict}`` (``verdict``: the newest review's, or None)."""
+    verdicts = {row["exec_id"]: row["verdict"] for row in _all(
+        sa.select(_w.exec_id, _w.verdict).join(tables.test_scenarios, _s.scenario_id == _w.scenario_id)
+        .where(_s.flow_id == flow_id, _w.exec_id.is_not(None)).order_by(_w.created_at, _w.review_id))}
+    return [{**row, "verdict": verdicts.get(row["exec_id"])} for row in _all(
+        sa.select(_r.case_id, _r.exec_id, _r.started_at, _r.outcome)
+        .join(tables.test_scenarios, _s.scenario_id == _r.scenario_id)
+        .where(_s.flow_id == flow_id, _r.state != "cancelled").order_by(_r.started_at, _r.exec_id))]
 
 
 def work_digest(scenario_id: str) -> str:

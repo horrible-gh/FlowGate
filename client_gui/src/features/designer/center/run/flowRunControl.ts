@@ -55,14 +55,15 @@ import { cardApprovalFailureView, cardApprovalRefusalOf } from '../graph/cardSta
 import type { FlowRunError, FlowRunInfo } from '../graph/flowGraphSource'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import type { RunCommandLookup } from '@/features/project/flowRunApi'
-import { createRunCommandStore, STALE_AFTER_MS, type CommandFence, type RunCommandOrphan, type RunCommandScope, type RunCommandRecord } from './runCommandStore'
+import { createRunCommandStore, type CommandFence, type RunCommandScope, type RunCommandRecord } from './runCommandStore'
 import { createRunCommandLock } from './runCommandLock'
+import { dropCanvasCopies } from '../edit/pendingDraft'
 import { isRunLocked } from './flowRunLock'
 import { diagnosticId, safeErrorName, safeFlowLabel, recordRunFailureDiagnostic, runBlockageOf, type RunFailureDiagnostic } from './runFailureDiagnostic'
 import { randomUuid } from '@shared/utils/uuid'
-import type { FlowRunControl, FlowRunControlDeps, FlowRunFailure, FlowRunFailureContext, FlowRunFailureStage, FlowRunMode, FlowRunState, FlowTimeMachineOutcome, RunCommandRecovery } from './flowRunControlTypes'
+import type { FlowRunControl, FlowRunControlDeps, FlowRunFailure, FlowRunFailureContext, FlowRunFailureStage, FlowRunMode, FlowRunState, FlowTimeMachineOutcome } from './flowRunControlTypes'
 
-export type { FlowRunAction, FlowRunControl, FlowRunControlDeps, FlowRunFailure, FlowRunFailureContext, FlowRunFailureStage, FlowRunMode, FlowRunReadState, FlowRunState, FlowTimeMachineOutcome, RunCommandRecovery } from './flowRunControlTypes'
+export type { FlowRunAction, FlowRunControl, FlowRunControlDeps, FlowRunFailure, FlowRunFailureContext, FlowRunFailureStage, FlowRunMode, FlowRunReadState, FlowRunState, FlowTimeMachineOutcome } from './flowRunControlTypes'
 
 /** how soon a run read showing a requested AI execution is read again. */
 export const REQUESTED_REREAD_MS = 2000
@@ -71,9 +72,16 @@ export const REQUESTED_REREAD_MS = 2000
  * it takes the gate's no. Each wait is one answer the click would otherwise have dropped silently.
  */
 export const RUN_GATE_SETTLE_ATTEMPTS = 3
-/** 0156 T1 R4: first re-lookup of unresolved journaled identities; doubles up to ORPHAN_RECHECK_MAX_MS. */
+/** The first background look at identities the server has not settled; doubles up to ORPHAN_RECHECK_MAX_MS. */
 export const ORPHAN_RECHECK_MS = 15_000
 export const ORPHAN_RECHECK_MAX_MS = 300_000
+/** One start click goes on by itself while the server does not answer (a restart, a lost connection): up to this long. */
+export const RUN_ANSWER_LIMIT_MS = 10 * 60_000
+/** The wait before the next try; doubles up to RUN_RETRY_MAX_MS. */
+export const RUN_RETRY_MS = 1_000
+export const RUN_RETRY_MAX_MS = 10_000
+/** A server error (rolled back, not a restart) is tried this many times in all, then told. */
+export const RUN_SERVER_ERROR_TRIES = 3
 
 export const createFlowRunState = (): FlowRunState => ({
   run: null,
@@ -138,6 +146,43 @@ function aiSetupFailure(error: unknown): Error {
     typeof cause?.status === 'number' ? { status: cause.status } : {})
 }
 
+/** No verdict from the server: nothing answered, or a proxy answered for a server that is away. */
+function isUnanswered(error: unknown): boolean {
+  const e = error as { code?: unknown; status?: unknown } | null
+  if (!e || typeof e !== 'object' || !('status' in e)) return false
+  return e.code === 'run_response_unreadable' || e.status === null || [408, 502, 503, 504].includes(e.status as number)
+}
+
+/** The server itself failed (and rolled back). */
+function isServerError(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status
+  return typeof status === 'number' && status >= 500 && !isUnanswered(error)
+}
+
+/** The server said no. */
+function isRefusal(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408
+}
+
+/** One run button's request while it is answered. */
+interface RunRequest {
+  stage: FlowRunFailureStage
+  targetRunId: string | null
+  readonly alive: () => boolean
+  /** The sent identity (a start only). */
+  pending: RunCommandRecord | undefined
+  /** The server had taken an identity of this Flow: the click is that command. */
+  taken: boolean
+  /** The tries the server did not settle, and the last one's error. */
+  misses: number
+  lastMiss: unknown
+  /** Waits for the next try after this error; false when it is final (a refusal, the time limit, a closed tab). */
+  again(error: unknown): Promise<boolean>
+  /** Repeats a step that is safe to repeat until the server settles it. */
+  answered<T>(step: () => Promise<T>): Promise<T>
+}
+
 export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<string, FlowRunState>): FlowRunControl {
   const { source } = deps
   const currentUser = useCurrentUser()
@@ -145,12 +190,12 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
   // compare-and-set, localStorage only where IndexedDB is missing). Any context without Web Locks gets the lease — the
   // insecure LAN origin and a secure browser lacking the API alike; tests inject a lock or drive the waits with fake timers.
   const commandStore = deps.commandStore ?? (source.lookupCommand
-    ? createRunCommandStore(globalThis.navigator?.locks ? {} : { lock: createRunCommandLock() })
+    ? createRunCommandStore({ makeRoom: dropCanvasCopies, ...(globalThis.navigator?.locks ? {} : { lock: createRunCommandLock() }) })
     : undefined)
   const username = deps.username ?? (() => currentUser.user.value?.username ?? null)
   const commandTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const commandBackoff = new Map<string, number>()
-  const orphanBackoff = new Map<string, number>()
+  const now = () => commandStore?.now() ?? Date.now()
   const available = !!(source.loadRun && source.startRun && source.stopRun && source.resumeRun)
   // Latest read per Flow: an older read answering later is dropped, and an action outdates every read.
   const reads = new Map<string, number>()
@@ -208,7 +253,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
 
   function commandScope(projectId: string, flowId: string): RunCommandScope {
     const user = username()
-    if (!user) throw Object.assign(new Error(''), { code: 'run_command_storage_unavailable' })
+    if (!user) throw Object.assign(new Error(''), { code: 'run_user_unknown' })
     return { username: user, projectId, flowId }
   }
   function stopCommandTimer(flowId: string) {
@@ -216,187 +261,123 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     if (timer !== undefined) clearTimeout(timer)
     commandTimers.delete(flowId)
   }
-  function notice(flowId: string, key: RunCommandRecovery['key'], record?: RunCommandRecord) {
-    const state = stateOf(flowId)
-    const stale = !!record && commandStore!.now() - record.createdAt >= STALE_AFTER_MS
-    if ((key === 'corrupt' || key === 'storage_failed') && state.commandRecovery?.key !== key) {
-      const n = ++failures
-      state.error = failureOf('run', { code: key === 'corrupt' ? 'run_command_record_corrupt' : 'run_command_storage_unavailable' }, n, {
-        scope, publicationId: `${scope}:storage:${n}`, localRequestId: `${scope}:lookup:${++requests}`,
-        serverRequestId: null, action: 'start', mode: null, stage: 'command_lookup', projectId: deps.projectId(flowId) ?? '',
-        flowId, flowLabel: safeFlowLabel(deps.flowLabel?.(flowId)), targetRunId: null, baselineRunId: state.run?.runId ?? null,
-        outcome: 'failed', observation: { state: 'pending', runId: null, status: null },
-      })
-      diagnose(state.error)
-    }
-    state.commandRecovery = {
-      key: stale && key === 'unconfirmed' ? 'stale' : stale && key === 'legacy' ? 'legacy_stale' : key,
-      retry: () => recoverPending(flowId),
-      voidPrevious: stale ? () => recoverPending(flowId, true) : null,
-      discardCorrupt: key === 'corrupt' ? async () => {
-        const project = deps.projectId(flowId)
-        if (!project || !commandStore || state.action) return
-        const owner = commandScope(project, flowId)
-        await commandStore.withLock(owner, async () => {
-          commandStore.discardCorrupt(owner)
-          if (runs[flowId] === state) state.commandRecovery = undefined
-        })
-      } : null,
-    }
+  /** Drops a sent identity the server settled: taken, voided, refused at its first try, or its Flow is gone. */
+  function forgetCommand(owner: RunCommandScope, cid: string) {
+    commandStore!.clear(owner, cid)
+    commandStore!.dropOrphan(owner, cid)
   }
-  function waitForCommand(flowId: string, record: RunCommandRecord) {
+  /** The server took this identity: the Shell arms the result of that very command. */
+  function connectCommand(flowId: string, owner: RunCommandScope, cid: string, taken: Extract<RunCommandLookup, { kind: 'found' }>) {
+    const state = stateOf(flowId)
+    state.confirmedCommand = { commandRequestId: cid, runId: taken.runId, commandSeq: taken.commandSeq, replayed: true }
+    if (state.error?.commandRequestId === cid) state.error = null
+    forgetCommand(owner, cid)
+  }
+  /** Asks the server about one sent identity (`voiding`: voids it unless it was taken). No verdict rejects. */
+  async function askCommand(projectId: string, flowId: string, cid: string, voiding = false): Promise<Exclude<RunCommandLookup, { kind: 'failed' }>> {
+    const result = await (voiding ? source.voidCommand?.(projectId, flowId, cid) : source.lookupCommand?.(projectId, flowId, cid)) ?? { kind: 'legacy' as const }
+    if (result.kind === 'failed') throw result.error ?? Object.assign(new Error(''), { code: null, status: null })
+    return result
+  }
+  /** Looks the kept identities up again later, with no word on screen: 15 s, doubling to 5 min, until they are settled. */
+  function lookLater(flowId: string) {
     stopCommandTimer(flowId)
-    const age = commandStore!.now() - record.createdAt
-    const backoff = commandBackoff.get(flowId) ?? 15_000
-    const delay = age < STALE_AFTER_MS ? STALE_AFTER_MS - age : backoff
-    if (age >= STALE_AFTER_MS) commandBackoff.set(flowId, Math.min(300_000, backoff * 2))
+    const delay = commandBackoff.get(flowId) ?? ORPHAN_RECHECK_MS
+    commandBackoff.set(flowId, Math.min(ORPHAN_RECHECK_MAX_MS, delay * 2))
     commandTimers.set(flowId, setTimeout(() => {
       commandTimers.delete(flowId)
       void recoverPending(flowId)
     }, delay))
   }
-  function pendingFailure(flowId: string, record: RunCommandRecord) {
-    const state = stateOf(flowId)
-    if (state.error?.commandRequestId === record.commandRequestId) return
-    const n = ++failures
-    state.error = failureOf('run', null, n, {
-      scope, publicationId: `${scope}:pending:${record.commandRequestId}`, localRequestId: `${scope}:lookup:${++requests}`,
-      serverRequestId: null, action: 'start', mode: record.mode === 'step' ? 'next' : 'all', stage: 'command_lookup',
-      projectId: record.projectId, flowId, flowLabel: safeFlowLabel(deps.flowLabel?.(flowId)), targetRunId: null,
-      baselineRunId: state.run?.runId ?? null, commandRequestId: record.commandRequestId,
-      responseStatus: null, transport: 'no_response', outcome: 'unconfirmed',
-      observation: { state: 'read', runId: state.run?.runId ?? null, status: state.run?.status ?? null, lastEventSeq: state.run?.lastEventSeq ?? null },
-    })
-    diagnose(state.error)
-  }
-  function applyLookup(flowId: string, record: RunCommandRecord, result: RunCommandLookup): 'found' | 'cleared' | 'pending' {
-    const state = stateOf(flowId)
-    const current = commandStore!.read(record)
-    if (current.kind !== 'pending' || current.record.commandRequestId !== record.commandRequestId) return 'pending'
-    if (result.kind === 'found') {
-      // This signal is consumed synchronously by the Shell before the pending identity is cleared.
-      state.confirmedCommand = { commandRequestId: record.commandRequestId, runId: result.runId, commandSeq: result.commandSeq, replayed: true }
-      state.error = null
-      notice(flowId, 'confirmed')
-      commandStore!.clear(record, record.commandRequestId)
-      commandStore!.dropOrphan(record, record.commandRequestId)
-      stopCommandTimer(flowId)
-      commandBackoff.delete(flowId)
-      return 'found'
-    }
-    if (result.kind === 'voided' || result.kind === 'flow_gone') {
-      commandStore!.clear(record, record.commandRequestId)
-      commandStore!.dropOrphan(record, record.commandRequestId)
-      state.error = null
-      state.commandRecovery = undefined
-      if (result.kind === 'flow_gone') notice(flowId, 'flow_gone')
-      stopCommandTimer(flowId)
-      commandBackoff.delete(flowId)
-      return 'cleared'
-    }
-    commandStore!.retain(record, result.kind === 'legacy')
-    notice(flowId, result.kind === 'legacy' ? 'legacy' : 'unconfirmed', record)
-    pendingFailure(flowId, record)
-    waitForCommand(flowId, record)
-    return 'pending'
-  }
-  async function queryCommand(projectId: string, flowId: string, record: { commandRequestId: string }, voiding = false): Promise<RunCommandLookup> {
-    try {
-      return await (voiding ? source.voidCommand?.(projectId, flowId, record.commandRequestId)
-        : source.lookupCommand?.(projectId, flowId, record.commandRequestId)) ?? { kind: 'legacy' }
-    } catch { return { kind: 'failed' } }
+  /** Every sent identity of the Flow that is not settled yet: the pending record's and the journal's. */
+  function keptCommands(owner: RunCommandScope): string[] {
+    const primary = commandStore!.read(owner)
+    return [...new Set([...commandStore!.orphans(owner).map((orphan) => orphan.commandRequestId),
+      ...(primary.kind === 'pending' ? [primary.record.commandRequestId] : [])])]
   }
   /**
-   * 0156 T1 R4: journaled identities of the Flow other than the primary record's (that one has its own lookup): a tab
-   * whose record another tab replaced, an answer that never came. Looked up only — never resent; voided from here only by
-   * the explicit stale acknowledgement (`voiding`). found / voided / flow gone resolve and drop one; anything else
-   * (not_found, failed, legacy) leaves it unresolved, and no command may go until the server resolves it.
+   * The background look at what earlier clicks left: a taken command is connected, a settled one dropped. It never sends or
+   * voids and shows nothing; what stays open is looked up again later and settled by the next click at the latest.
    */
-  async function lookupOrphans(projectId: string, flowId: string, owner: RunCommandScope, alive: () => boolean, voiding = false): Promise<{ found: boolean; unresolved: RunCommandOrphan[]; legacy: boolean }> {
-    const outcome = { found: false, unresolved: [] as RunCommandOrphan[], legacy: false }
-    const primary = commandStore!.read(owner)
-    const skip = primary.kind === 'pending' ? primary.record.commandRequestId : null
-    const journal = commandStore!.orphans(owner).filter((orphan) => orphan.commandRequestId !== skip)
-    for (let i = 0; i < journal.length; i++) {
-      const orphan = journal[i]
-      const stale = commandStore!.now() - orphan.createdAt >= STALE_AFTER_MS
-      const result = await queryCommand(projectId, flowId, orphan, voiding && stale)
-      if (!alive()) return { ...outcome, unresolved: [...outcome.unresolved, ...journal.slice(i)] }
-      if (result.kind === 'found') {
-        const state = stateOf(flowId)
-        // Same signal as a found primary record: the Shell arms the result of the run that accepted it.
-        state.confirmedCommand = { commandRequestId: orphan.commandRequestId, runId: result.runId, commandSeq: result.commandSeq, replayed: true }
-        if (state.error?.commandRequestId === orphan.commandRequestId) state.error = null
-        if (!state.commandRecovery) notice(flowId, 'confirmed')
-        commandStore!.dropOrphan(owner, orphan.commandRequestId)
-        outcome.found = true
-      } else if (result.kind === 'voided' || result.kind === 'flow_gone') {
-        commandStore!.dropOrphan(owner, orphan.commandRequestId)
-      } else {
-        outcome.unresolved.push(orphan)
-        if (result.kind === 'legacy') outcome.legacy = true
-      }
-    }
-    if (!outcome.unresolved.length) orphanBackoff.delete(flowId)
-    return outcome
-  }
-  /** The oldest unresolved journaled identity, as the 0149 recovery notice and its pending failure show a record. */
-  function orphanRecord(owner: RunCommandScope, orphan: RunCommandOrphan, legacy: boolean): RunCommandRecord {
-    return { ...owner, v: 1, commandRequestId: orphan.commandRequestId, mode: orphan.mode, createdAt: orphan.createdAt, attempts: 1, state: legacy ? 'legacy_unconfirmed' : 'unconfirmed' }
-  }
-  /** Re-looks the Flow up (journal and primary record) soon: 15 s, doubling to 5 min, until the server resolves them. */
-  function waitForOrphans(flowId: string) {
-    stopCommandTimer(flowId)
-    const delay = orphanBackoff.get(flowId) ?? ORPHAN_RECHECK_MS
-    orphanBackoff.set(flowId, Math.min(ORPHAN_RECHECK_MAX_MS, delay * 2))
-    commandTimers.set(flowId, setTimeout(() => {
-      commandTimers.delete(flowId)
-      void recoverPending(flowId)
-    }, delay))
-  }
-  /** Unresolved journaled identities hold the Flow: recovery notice (retry; void once stale), pending failure, re-lookup. */
-  function holdForOrphans(flowId: string, owner: RunCommandScope, unresolved: RunCommandOrphan[], legacy: boolean) {
-    const record = orphanRecord(owner, unresolved[0], legacy)
-    notice(flowId, legacy ? 'legacy' : 'unconfirmed', record)
-    pendingFailure(flowId, record)
-    waitForOrphans(flowId)
-  }
-  async function recoverPending(flowId: string, voiding = false): Promise<void> {
+  async function recoverPending(flowId: string): Promise<void> {
     const projectId = deps.projectId(flowId)
     const state = runs[flowId]
-    if (!commandStore || !projectId || !state || state.action || !deps.isOpen(projectId, flowId)) return
+    if (!commandStore || !projectId || !state || !deps.isOpen(projectId, flowId)) return
     let owner: RunCommandScope
-    try { owner = commandScope(projectId, flowId) } catch { notice(flowId, 'storage_failed'); return }
+    try { owner = commandScope(projectId, flowId) } catch { return }
+    if (!keptCommands(owner).length) return
+    // A command of this tab is going: it settles them itself, and what it leaves is looked up after it.
+    if (state.action) { lookLater(flowId); return }
     const alive = () => deps.projectId(flowId) === projectId && username() === owner.username && deps.isOpen(projectId, flowId) && runs[flowId] === state && !state.action
-    await commandStore.withLock(owner, async () => {
-      if (state.action) return
-      const orphans = await lookupOrphans(projectId, flowId, owner, alive, voiding)
-      if (!alive()) return
-      const current = commandStore.read(owner)
-      if (current.kind === 'empty') {
-        if (orphans.unresolved.length) { holdForOrphans(flowId, owner, orphans.unresolved, orphans.legacy); return }
-        if (state.commandRecovery?.key !== 'confirmed') state.commandRecovery = undefined
-        return
+    try {
+      await commandStore.withLock(owner, async () => {
+        let open = false
+        for (const cid of keptCommands(owner)) {
+          if (!alive()) return
+          const result = await askCommand(projectId, flowId, cid).catch(() => null)
+          if (!alive()) return
+          if (result?.kind === 'found') connectCommand(flowId, owner, cid, result)
+          else if (result?.kind === 'voided' || result?.kind === 'flow_gone') forgetCommand(owner, cid)
+          else open = true
+        }
+        if (open) lookLater(flowId)
+        else { stopCommandTimer(flowId); commandBackoff.delete(flowId) }
+      })
+    } catch {
+      // Another tab holds the Flow's command lease, or the lookup failed: look again later.
+      if (runs[flowId] === state) lookLater(flowId)
+    }
+  }
+  /**
+   * What earlier clicks left never stops this one. An identity the server took is that command (true: this click is it);
+   * any other is voided on the server, so it can never run later. Only an undelivered request of the same command is kept:
+   * this click sends it, under its own identity. A record that cannot be read is dropped — the journal still names it.
+   */
+  async function settleEarlier(projectId: string, flowId: string, owner: RunCommandScope, mode: 'step' | 'full', subflow: string | undefined, request: RunRequest): Promise<boolean> {
+    const primary = commandStore!.read(owner)
+    if (primary.kind === 'corrupt') commandStore!.discardCorrupt(owner)
+    const resend = primary.kind === 'pending' && commandStore!.isSameCommand(primary.record, mode, subflow) ? primary.record.commandRequestId : null
+    let taken = false
+    for (const cid of keptCommands(owner)) {
+      const result = await request.answered(() => askCommand(projectId, flowId, cid, cid !== resend))
+      if (!request.alive()) return false
+      if (result.kind === 'found') {
+        connectCommand(flowId, owner, cid, result)
+        taken = true
+      } else if (result.kind === 'voided' || result.kind === 'flow_gone') forgetCommand(owner, cid)
+      // A server without the registry cannot void: the journal keeps the identity, the record makes way.
+      else if (cid !== resend) commandStore!.clear(owner, cid)
+    }
+    return taken
+  }
+  /**
+   * After the last try of a start failed: whether the server took the command after all. A refusal of the first try settles
+   * its identity; a refusal of a later try says nothing about the earlier ones, so the identity is voided (or found taken).
+   */
+  async function settleFailedStart(projectId: string, flowId: string, record: RunCommandRecord, request: RunRequest, error: unknown): Promise<boolean> {
+    const code = (error as { code?: unknown } | null)?.code
+    const conflict = code === 'command_request_conflict'
+    try {
+      if (code === 'command_request_voided' || (isRefusal(error) && !conflict && record.attempts === 1)) {
+        forgetCommand(record, record.commandRequestId)
+        return false
       }
-      if (current.kind !== 'pending') { notice(flowId, current.kind === 'corrupt' ? 'corrupt' : 'storage_failed'); return }
-      const result = await queryCommand(projectId, flowId, current.record, voiding)
-      if (!alive()) return
-      const applied = applyLookup(flowId, current.record, result)
-      // The primary record's notice stands while it is pending; otherwise an unresolved journaled identity is told.
-      if (orphans.unresolved.length) {
-        if (applied === 'pending') waitForOrphans(flowId)
-        else holdForOrphans(flowId, owner, orphans.unresolved, orphans.legacy)
+      commandStore!.retain(record)
+      if (isRefusal(error)) {
+        const result = await askCommand(projectId, flowId, record.commandRequestId, !conflict).catch(() => null)
+        if (!request.alive()) return false
+        if (result?.kind === 'found') {
+          connectCommand(flowId, record, record.commandRequestId, result)
+          return true
+        }
+        if (result?.kind === 'voided' || result?.kind === 'flow_gone') {
+          forgetCommand(record, record.commandRequestId)
+          return false
+        }
       }
-    }).catch((error) => {
-      if (runs[flowId] !== state) return
-      // Another tab holds the Flow's command lease: look again shortly instead of reporting a storage failure.
-      if ((error as { code?: unknown } | null)?.code === 'run_command_busy') {
-        stopCommandTimer(flowId)
-        commandTimers.set(flowId, setTimeout(() => { commandTimers.delete(flowId); void recoverPending(flowId, voiding) }, 2000))
-        return
-      }
-      notice(flowId, 'storage_failed')
-    })
+      lookLater(flowId)
+    } catch { /* The failure itself is still told. */ }
+    return false
   }
 
   function read(flowId: string, failure?: FlowRunFailure) {
@@ -430,8 +411,28 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     )
   }
 
+  /** Tells the server how a start that met trouble ended; a click the server settled at once is not told. */
+  function reportStart(id: string, projectId: string, flowId: string, mode: FlowRunMode, startedAt: number, request: RunRequest, ran: boolean, failure: FlowRunFailure | undefined) {
+    if (!source.reportRunStart || (!failure && request.misses === 0)) return
+    const last = (failure ?? request.lastMiss) as { code?: unknown; status?: unknown; serverRequestId?: unknown } | null
+    try {
+      source.reportRunStart({
+        id, projectId, flowId, mode: mode === 'next' ? 'step' : 'full',
+        commandRequestId: request.pending?.commandRequestId ?? null,
+        stage: failure?.stage ?? request.stage,
+        outcome: failure?.outcome ?? (ran ? 'recovered' : 'not_run'),
+        status: typeof last?.status === 'number' ? last.status : null,
+        code: diagnosticId(last?.code),
+        misses: request.misses,
+        elapsedMs: Math.max(0, now() - startedAt),
+        occurredAt: new Date(startedAt).toISOString(),
+        requestId: diagnosticId(last?.serverRequestId),
+      })
+    } catch { /* A report never breaks a command. */ }
+  }
+
   /** The context belongs to this opening of this Flow; late answers cannot migrate to a reopened tab. */
-  async function act(flowId: string, action: FlowRunMode | 'pause' | 'resume' | 'stop', body: (projectId: string, state: FlowRunState, request: {stage: FlowRunFailureStage; targetRunId: string | null; alive: () => boolean; pending?: RunCommandRecord; lookupOnly?: boolean; legacy?: boolean}) => Promise<boolean>) {
+  async function act(flowId: string, action: FlowRunMode | 'pause' | 'resume' | 'stop', body: (projectId: string, state: FlowRunState, request: RunRequest) => Promise<boolean>) {
     const projectId = deps.projectId(flowId)
     if (!available || projectId === null) return false
     const state = stateOf(flowId)
@@ -445,7 +446,25 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     const baseline = { state: state.readState === 'read' ? (state.run ? 'run' as const : 'none' as const) : 'unread' as const,
       runId: state.run?.runId ?? null, status: state.run?.status ?? null, lastEventSeq: state.run?.lastEventSeq ?? null }
     const flowLabel = safeFlowLabel(deps.flowLabel?.(flowId))
-    const request = { stage: (starting ? 'before_prepare' : 'target_read') as FlowRunFailureStage, targetRunId: null as string | null, alive, pending: undefined as RunCommandRecord | undefined, lookupOnly: false, legacy: false }
+    const startedAt = now()
+    let waits = 0
+    let serverErrors = 0
+    const request: RunRequest = {
+      stage: starting ? 'before_prepare' : 'target_read', targetRunId: null, alive, pending: undefined, taken: false, misses: 0, lastMiss: null,
+      async again(error) {
+        if (!isUnanswered(error) && !(isServerError(error) && ++serverErrors < RUN_SERVER_ERROR_TRIES)) return false
+        request.misses += 1
+        request.lastMiss = error
+        if (now() - startedAt >= RUN_ANSWER_LIMIT_MS) return false
+        await new Promise((done) => setTimeout(done, Math.min(RUN_RETRY_MAX_MS, RUN_RETRY_MS * 2 ** waits++)))
+        return alive()
+      },
+      async answered(step) {
+        for (;;) {
+          try { return await step() } catch (error) { if (!(await request.again(error))) throw error }
+        }
+      },
+    }
     state.action = action
     state.error = null
     reads.delete(flowId)
@@ -454,12 +473,13 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     try {
       ok = await body(projectId, state, request)
     } catch (error) {
-      if (alive()) {
+      if (alive() && request.pending && commandStore) request.taken = await settleFailedStart(projectId, flowId, request.pending, request, error)
+      if (alive() && !request.taken) {
         const refused = error as FlowRunError | null
         const status = typeof refused?.status === 'number' ? refused.status : null
         const sent = request.stage === 'start' || request.stage === 'pause' || request.stage === 'resume' || request.stage === 'stop'
-        // 0156 T1 R2: a code-less failure raised in this tab before anything was sent is `client_error` (failed), with
-        // its exception name kept for diagnosis. After sending, no answer stays unconfirmed (0149 recovery below).
+        // A code-less failure raised in this tab before anything was sent is `client_error` (failed), with its exception
+        // name kept for diagnosis. After sending, no answer stays unconfirmed.
         const client = isClientFailure(error)
         const clientError = client && !sent
         const outcome = clientError ? 'failed'
@@ -468,8 +488,10 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
           : request.stage === 'revision' || (status !== null && status >= 400 && status < 500) ? 'rejected' : 'failed'
         const named = error as { name?: unknown; errorName?: unknown; causeCode?: unknown } | null
         const errorName = safeErrorName(named?.errorName) ?? (client ? safeErrorName(named?.name) : null)
+        // The server stayed away for the whole wait: that is the reason to tell.
+        const away = request.misses > 0 && isUnanswered(error) && !refused?.code
         const n = ++failures
-        failure = failureOf('run', clientError ? { code: 'client_error' } : error, n, {
+        failure = failureOf('run', clientError ? { code: 'client_error' } : away ? { code: 'run_server_no_answer', status } : error, n, {
           scope, publicationId: `${scope}:failure:${n}`, localRequestId,
           serverRequestId: diagnosticId(refused?.serverRequestId),
           action: starting ? 'start' : action, mode: starting ? action : null,
@@ -482,35 +504,14 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         })
         state.error = failure
         diagnose(failure)
-        if (request.pending && commandStore) {
-          const record = request.pending
-          try {
-            if (refused?.code === 'command_request_voided' || (record.attempts === 1 && status !== null && status >= 400 && status < 500 && status !== 408 && refused?.code !== 'command_request_conflict')) {
-              commandStore.clear(record, record.commandRequestId)
-              commandStore.dropOrphan(record, record.commandRequestId)
-              state.commandRecovery = undefined
-              stopCommandTimer(flowId)
-            } else {
-              commandStore.retain(record, request.legacy)
-              notice(flowId, request.legacy ? 'legacy' : 'unconfirmed', record)
-              waitForCommand(flowId, record)
-              // A later 4xx never proves what happened to an earlier transmission.
-              if ((status !== null && status >= 400 && status < 500 && status !== 408) || refused?.code === 'command_request_conflict') {
-                const result = await queryCommand(projectId, flowId, record)
-                if (alive()) applyLookup(flowId, record, result)
-              }
-            }
-          } catch { notice(flowId, 'storage_failed') }
-        }
       }
     } finally {
       state.action = null
     }
     if (!alive()) return false
-    if (!request.lookupOnly) {
-      if (!ok) read(flowId, failure)
-      deps.refresh(flowId)
-    }
+    if (action === 'next' || action === 'all') reportStart(localRequestId, projectId, flowId, action, startedAt, request, ok || request.taken, failure)
+    if (!ok) read(flowId, failure)
+    deps.refresh(flowId)
     return ok
   }
 
@@ -519,7 +520,8 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     return state.run?.runId ?? (await source.loadRun!(projectId, flowId))?.runId ?? null
   }
 
-  function run(flowId: string, mode: FlowRunMode): Promise<boolean> {
+  function run(flowId: string, mode: FlowRunMode, subflow?: string): Promise<boolean> {
+    const scope: [] | [string] = subflow ? [subflow] : []
     return act(flowId, mode, async (projectId, state, request) => {
       /**
        * gui.0002 A: whether the command may go on now. A gate with no answer yet is not a no: an unconfirmed run status is
@@ -535,7 +537,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
           if (state.readState !== 'read') {
             const stage = request.stage
             request.stage = 'target_read'
-            const current = await source.loadRun!(projectId, flowId)
+            const current = await request.answered(() => source.loadRun!(projectId, flowId))
             if (!request.alive()) return false
             request.stage = stage
             state.run = current
@@ -547,55 +549,66 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
           if (!waited) return false
         }
       }
+      /**
+       * A preparation step (the AI role check, the draft save) may fail because the server is away without saying so. The
+       * run read tells: once it answers, the step is asked again — only one more time when its failure names no lost answer.
+       */
+      const prepared = async <T>(step: () => Promise<T>): Promise<T> => {
+        for (let repeated = false; ; repeated = true) {
+          try { return await step() } catch (error) {
+            const unanswered = isUnanswered(error)
+            if (isRefusal(error) || (repeated && !unanswered)) throw error
+            if (unanswered && !(await request.again(error))) throw error
+            try { await request.answered(() => source.loadRun!(projectId, flowId)) } catch { throw error }
+            if (!request.alive()) throw error
+          }
+        }
+      }
+      /**
+       * Sends the start until the server settles it. Each further try first asks whether the last one was taken after all,
+       * then sends the same identity again: the server runs one identity once. Null: it was taken (connected here).
+       */
+      const send = async (owner: RunCommandScope, fence: CommandFence, requestedMode: 'step' | 'full'): Promise<FlowRunInfo | null> => {
+        // The execution boundary: a holder that lost the cross-tab lease never sends. Nothing async between here and the POST.
+        await fence()
+        let record = commandStore!.sending(owner, requestedMode, ...scope)
+        for (;;) {
+          request.pending = record
+          request.stage = 'start'
+          try {
+            return await source.startRun!(projectId, flowId, requestedMode, record.commandRequestId, ...scope)
+          } catch (error) {
+            if (!(await request.again(error))) throw error
+            const known = await request.answered(() => askCommand(projectId, flowId, record.commandRequestId)).catch(() => null)
+            if (!request.alive()) throw error
+            if (known?.kind === 'found') {
+              connectCommand(flowId, owner, record.commandRequestId, known)
+              return null
+            }
+            if (known?.kind !== 'not_found') throw error
+            await fence()
+            record = commandStore!.resending(record)
+          }
+        }
+      }
       const execute = async (owner: RunCommandScope | null, fence: CommandFence) => {
         if (!request.alive()) return false
         const requestedMode = mode === 'next' ? 'step' : 'full'
         if (commandStore && owner) {
           request.stage = 'command_lookup'
-          // 0156 T1 R4: an accepted journaled identity of this Flow consumes this click too; an unresolved one holds every
-          // command (no new identity may go around an answer nobody knows yet) until the server resolves it.
-          const orphans = await lookupOrphans(projectId, flowId, owner, request.alive)
-          if (!request.alive()) return false
-          if (orphans.found) { request.lookupOnly = true; return false }
-          if (orphans.unresolved.length) {
-            // This click just looked them up: the periodic re-lookup starts over from its first interval.
-            orphanBackoff.delete(flowId)
-            holdForOrphans(flowId, owner, orphans.unresolved, orphans.legacy)
-            request.lookupOnly = true
-            return false
-          }
-          const current = commandStore.read(owner)
-          if (current.kind === 'corrupt' || current.kind === 'unavailable') {
-            notice(flowId, current.kind === 'corrupt' ? 'corrupt' : 'storage_failed')
-            request.lookupOnly = true
-            return false
-          }
-          if (current.kind === 'pending') {
-            const record = current.record
-            let result = await queryCommand(projectId, flowId, record)
-            if (!request.alive()) return false
-            if ((result.kind === 'not_found' || result.kind === 'legacy') && record.mode !== requestedMode) {
-              result = await queryCommand(projectId, flowId, record, true)
-              if (!request.alive()) return false
-            }
-            request.legacy = result.kind === 'legacy'
-            const applied = applyLookup(flowId, record, result)
-            if (applied === 'found' || result.kind === 'flow_gone' || (applied === 'pending' && !['not_found', 'legacy'].includes(result.kind))) {
-              request.lookupOnly = true
-              return false // found consumes this click, including when the run is running.
-            }
-            if (record.mode !== requestedMode && applied === 'pending') { request.lookupOnly = true; return false }
-          }
+          request.taken = await settleEarlier(projectId, flowId, owner, requestedMode, subflow, request)
+          // A taken command consumes this click, also when its run is running.
+          if (request.taken || !request.alive()) return false
         }
         // A locked run takes no command (its buttons are Pause / Resume / Stop); the draft is confirmed on an idle Flow only.
         if (isRunLocked(state.run)) return false
         request.stage = 'before_prepare'
         if (deps.beforePrepare) {
           let ready: boolean
-          // 0156 T1 R3: a failed AI role check is told as such (ai_setup_check_failed); a cancel (false) stays silent.
-          try { ready = await deps.beforePrepare(flowId, mode) } catch (error) { throw aiSetupFailure(error) }
+          // A failed AI role check is told as such (ai_setup_check_failed); a cancel (false) stays silent.
+          try { ready = await prepared(() => deps.beforePrepare!(flowId, mode)) } catch (error) { throw aiSetupFailure(error) }
           if (!ready) return false
-          // 0156 T1 R4: the AI setup modal can outlast the cross-tab lease (a backgrounded or frozen tab): still the holder?
+          // The AI setup modal can outlast the cross-tab lease (a backgrounded or frozen tab): still the holder?
           await fence()
         }
         if (!(await mayGo())) return false
@@ -604,7 +617,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         if (deps.hasDraftToConfirm?.(flowId) && deps.saveDraftBeforeCheck) {
           request.stage = 'save_draft'
           // a refused save rejects with its refusal and is told like a refused ▶ (stage save_draft).
-          if (!(await deps.saveDraftBeforeCheck(flowId))) return false
+          if (!(await prepared(() => deps.saveDraftBeforeCheck!(flowId)))) return false
           if (!(await mayGo())) return false
         }
         if (state.run?.status === 'idle' && source.checkRevisionAdoption) {
@@ -626,26 +639,28 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         if (!(await mayGo())) return false
         // One server call: the step / full command. Nothing is stopped from here after it (settles the step).
         if (!request.alive()) return false
+        let answer: FlowRunInfo
         if (commandStore && owner) {
-          // 0156 T1 R4: the execution boundary — a holder that lost the cross-tab lease (taken over after it ran out) never
-          // sends; a passed fence leaves the whole lease before anyone may take over. Nothing async between here and the POST.
-          await fence()
-          // Re-read immediately before sending; another tab may have resolved the prior record.
-          request.pending = commandStore.sending(owner, requestedMode)
-          state.commandRecovery = undefined
+          const taken = await send(owner, fence, requestedMode)
+          if (!request.alive()) return false
+          if (taken === null) {
+            request.taken = true
+            return false
+          }
+          answer = taken
+        } else {
+          // No identity to send again safely: one try.
+          request.stage = 'start'
+          answer = await (subflow ? source.startRun!(projectId, flowId, requestedMode, undefined, subflow) : source.startRun!(projectId, flowId, requestedMode))
+          if (!request.alive()) return false
         }
-        request.stage = 'start'
-        const answer = await (request.pending ? source.startRun!(projectId, flowId, requestedMode, request.pending.commandRequestId) : source.startRun!(projectId, flowId, requestedMode))
-        if (!request.alive()) return false
         state.run = answer
         state.readState = 'read'
         if (answer.command) state.confirmedCommand = answer.command
-        if (request.pending && commandStore) {
-          commandStore.clear(request.pending, request.pending.commandRequestId)
-          commandStore.dropOrphan(request.pending, request.pending.commandRequestId)
+        if (request.pending && owner) {
+          forgetCommand(owner, request.pending.commandRequestId)
           stopCommandTimer(flowId)
           commandBackoff.delete(flowId)
-          state.commandRecovery = undefined
         }
         return true
       }
@@ -762,14 +777,12 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
       dropReread(flowId)
       stopCommandTimer(flowId)
       commandBackoff.delete(flowId)
-      orphanBackoff.delete(flowId)
       delete runs[flowId]
     },
     clear: () => {
       reads.clear()
       for (const flowId of [...commandTimers.keys()]) stopCommandTimer(flowId)
       commandBackoff.clear()
-      orphanBackoff.clear()
       for (const flowId of [...rereads.keys()]) dropReread(flowId)
       for (const flowId of Object.keys(runs)) delete runs[flowId]
     },

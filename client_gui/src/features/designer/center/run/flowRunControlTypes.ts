@@ -23,13 +23,6 @@ export type FlowTimeMachineOutcome =
 
 export type FlowRunFailureStage = 'command_lookup' | 'before_prepare' | 'save_draft' | 'revision' | 'prepare' | 'start' | 'target_read' | 'pause' | 'resume' | 'stop'
 
-export interface RunCommandRecovery {
-  readonly key: 'unconfirmed' | 'stale' | 'legacy' | 'corrupt' | 'storage_failed' | 'confirmed' | 'flow_gone' | 'legacy_stale'
-  readonly retry: () => Promise<void>
-  readonly voidPrevious: (() => Promise<void>) | null
-  readonly discardCorrupt: (() => Promise<void>) | null
-}
-
 export interface FlowRunFailureContext {
   readonly responseStatus?: number | null
   readonly transport?: 'no_response' | 'http_error' | 'unreadable_2xx'
@@ -83,7 +76,6 @@ export type FlowRunReadState = 'unread' | 'reading' | 'read' | 'failed'
 export interface FlowRunState {
   /** Only a command block or registry found writes this signal. The Shell arms its result directly. */
   confirmedCommand?: RunCommandIdentity
-  commandRecovery?: RunCommandRecovery
   /** The Flow's run as last read (running / paused / stopping / idle), or null. */
   run: FlowRunInfo | null
   /** whether `run` is the confirmed run (`read`) — null then means no run. */
@@ -138,8 +130,12 @@ export interface FlowRunControl {
    * it unconfirmed (`readState` `failed`).
    */
   read(flowId: string): void
-  /** Next Step / Run All: one step / full command on an idle Flow. Resolves whether the server took it. */
-  run(flowId: string, mode: FlowRunMode): Promise<boolean>
+  /**
+   * Next Step / Run All: one step / full command on an idle Flow. Resolves whether the server took it. While the server does
+   * not answer, the one click goes on by itself (RUN_ANSWER_LIMIT_MS) and the server still runs it once; what earlier clicks
+   * left never stops it. `subflow`: the command runs only the inside of that subflow.
+   */
+  run(flowId: string, mode: FlowRunMode, subflow?: string): Promise<boolean>
   /** Pause: running -> paused. Resolves whether it paused. */
   pause(flowId: string): Promise<boolean>
   /** Resume: the paused run goes on with its own command. Resolves whether it went on. */

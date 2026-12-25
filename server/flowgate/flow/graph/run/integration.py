@@ -47,7 +47,7 @@ def register_ai_run_ports() -> None:
     ai_run_ports.register(ai_run_ports.NOTE_TEST_RECORD, _note_test_record)
     ai_run_ports.register(ai_run_ports.NOTE_REVIEW_SUBMISSION, _note_review_submission)
     ai_run_ports.register(ai_run_ports.SCENARIO_ONLY, _scenario_only)
-    ai_run_ports.register(ai_run_ports.CASE_VERDICT_REFUSAL, _case_verdict_refusal)
+    ai_run_ports.register(ai_run_ports.CASE_REVIEW_END, _case_review_end)
     ai_run_ports.register(ai_run_ports.ON_TEST_CARD, _on_test_card)
     ai_run_ports.register(ai_run_ports.API_ONLY_REFUSAL, _api_only_refusal)
     ai_run_ports.register(ai_run_ports.NEW_SCENARIO_REFUSAL, _new_scenario_refusal)
@@ -104,9 +104,9 @@ def _scenario_only(doc):
     return test_cycle.scenario_only(doc)
 
 
-def _case_verdict_refusal(doc, verdict):
+def _case_review_end(doc, ai_run_id):
     from flowgate.flow.card.settings import test_cycle
-    return test_cycle.verdict_refusal(doc, verdict)
+    return test_cycle.review_end(doc, ai_run_id)
 
 
 def _on_test_card(doc):

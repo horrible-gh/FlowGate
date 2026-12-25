@@ -5,7 +5,7 @@
 // passes the server source (serverFlowGraphSource.ts). A server source goes
 // through the features/project public surface (store loaders), never @shared/api or axios
 // directly (structure.0024).
-import type { RunCommandIdentity, RunCommandLookup } from '@/features/project/flowRunApi'
+import type { RunCommandIdentity, RunCommandLookup, RunStartReport } from '@/features/project/flowRunApi'
 import type { CardRunFacts } from './cardStateView'
 import type { RoleRunFields } from '@/features/project'
 import type { FlowGraph, FlowGraphCardDocument, FlowGraphNodeDefinition, FlowGraphTitleState, FlowGraphViewport } from './flowGraph'
@@ -51,8 +51,28 @@ export interface FlowDraftContent {
     readonly assignee: FlowGraphNodeDefinition['assignee']
     /** A new card that takes over the discard of the card stored under this key. */
     readonly discardedFrom?: string
+    /** Only in a save of the whole definition: the subflow the card is inside of, null for the main Canvas. */
+    readonly subflowKey?: string | null
   }>
   readonly edges: ReadonlyArray<{ readonly key: string; readonly isNew: boolean; readonly source: string; readonly target: string }>
+}
+
+/** The definition an edit starts from now (the stored draft, else the latest revision), every Canvas of the Flow. */
+export interface FlowWholeDefinition {
+  /** The draft version an edit replaces; 0 = no stored draft. */
+  readonly version: number
+  readonly nodes: ReadonlyArray<{
+    readonly key: string
+    readonly nodeType: string
+    readonly docType: string | null
+    readonly paletteItemId: string | null
+    readonly label: string
+    readonly assignee: FlowGraphNodeDefinition['assignee']
+    /** The subflow the card is inside of; null on the main Canvas. */
+    readonly subflowKey: string | null
+    readonly discarded?: boolean
+  }>
+  readonly edges: ReadonlyArray<{ readonly key: string; readonly source: string; readonly target: string }>
 }
 
 export interface FlowDraftSaveResult {
@@ -232,18 +252,37 @@ export interface FlowGraphSource {
    * Reads the Graph of one Flow. Rejects with an Error whose `message` is safe to show to the
    * user when the Graph cannot be read. `view` ('draft' | 'revision' | 'latest') picks the definition a
    * Graph Flow shows; omitted, the source's default. With the card Holds (`holds`) when the
-   * source keeps Holds.
+   * source keeps Holds. `subflow`: the inside of that subflow card; omitted, the main Canvas.
    */
-  loadGraph(projectId: string, flowId: string, view?: string): Promise<FlowGraph>
-  /** Stores a layout change. Absent = the source keeps no layout (moves stay on screen only). */
-  saveLayout?(projectId: string, flowId: string, change: FlowLayoutChange): Promise<FlowLayoutSaveResult>
+  loadGraph(projectId: string, flowId: string, view?: string, subflow?: string): Promise<FlowGraph>
+  /**
+   * Stores a layout change. Absent = the source keeps no layout (moves stay on screen only). `subflow`: the change is
+   * of the inside of that subflow card; omitted, of the main Canvas.
+   */
+  saveLayout?(projectId: string, flowId: string, change: FlowLayoutChange, subflow?: string): Promise<FlowLayoutSaveResult>
   /**
    * Starts reporting the project's Graph changes made elsewhere; returns the stop. Changes this
    * screen made itself are not reported. Absent = the source reports nothing.
    */
   watchChanges?(projectId: string, handlers: FlowGraphChangeHandlers): () => void
-  /** S3: replaces the Flow's draft (`version` = the one replaced, 0 = none). */
-  saveDraft?(projectId: string, flowId: string, version: number, content: FlowDraftContent): Promise<FlowDraftSaveResult>
+  /**
+   * S3: replaces the Flow's draft (`version` = the one replaced, 0 = none). `content` is one Canvas: the inside of
+   * `subflow`, or the main Canvas when omitted; the cards of the Flow's other Canvases stay.
+   */
+  saveDraft?(projectId: string, flowId: string, version: number, content: FlowDraftContent, subflow?: string): Promise<FlowDraftSaveResult>
+  /** The whole definition an edit of several Canvases starts from. Absent = no such edit. */
+  loadWhole?(projectId: string, flowId: string): Promise<FlowWholeDefinition>
+  /** Replaces the whole definition, every Canvas at once (`content` nodes name theirs with `subflowKey`). */
+  saveWhole?(projectId: string, flowId: string, version: number, content: FlowDraftContent): Promise<FlowDraftSaveResult>
+  /**
+   * Cards of the main Canvas go into a subflow, or (`subflow` null) cards inside one come out. The source ties the
+   * arrows and places the cards that moved.
+   */
+  moveCards?(projectId: string, flowId: string, version: number, cards: readonly string[], subflow: string | null): Promise<void>
+  /** Removes a subflow with every card inside; the cards before and after it are joined. */
+  removeSubflow?(projectId: string, flowId: string, version: number, nodeKey: string): Promise<void>
+  /** Which Canvas of the Flow holds the card, or null when the Flow has no such card. Absent = one Canvas only. */
+  findCard?(projectId: string, flowId: string, nodeKey: string): Promise<{ readonly subflowKey: string | null } | null>
   /** Checks the saved draft without changing anything. */
   validateDraft?(projectId: string, flowId: string, version: number): Promise<FlowDraftCheck>
   /** S4: confirms the saved draft as the next revision; resolves its number. */
@@ -259,9 +298,12 @@ export interface FlowGraphSource {
   /** Read-only assessment of the saved draft or newer confirmed revision; null means allowed, an Error means refused.
    * Rejection means the check failed and the command retains its existing fallback. */
   checkRevisionAdoption?(projectId: string, flowId: string): Promise<FlowRunError | null>
-  startRun?(projectId: string, flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunInfo>
+  /** `subflow`: only the cards inside that subflow are run. */
+  startRun?(projectId: string, flowId: string, mode?: FlowRunCommand, commandRequestId?: string, subflow?: string): Promise<FlowRunInfo>
   lookupCommand?(projectId: string, flowId: string, cid: string): Promise<RunCommandLookup>
   voidCommand?(projectId: string, flowId: string, cid: string): Promise<RunCommandLookup>
+  /** Tells the server's log how a start that met trouble ended. Absent = nobody is told. */
+  reportRunStart?(report: RunStartReport): void
   /** Stop — the run is stopping, then idle (stopped) once its AI processes ended. */
   stopRun?(projectId: string, runId: string): Promise<FlowRunInfo>
   /** Resumes a paused run with its own command. */
@@ -272,7 +314,7 @@ export interface FlowGraphSource {
    * the Graph as loadGraph reads it but with nothing left out (no collapse) — the
    * input of auto-layout when the shown Graph left Nodes out. Absent = loadGraph leaves nothing out.
    */
-  loadLayoutGraph?(projectId: string, flowId: string, view?: string): Promise<FlowGraph>
+  loadLayoutGraph?(projectId: string, flowId: string, view?: string, subflow?: string): Promise<FlowGraph>
   /** one document's supersede link (a v0.1 sequence root's chain). Absent = none read. */
   readDocumentLink?(projectId: string, docId: string): Promise<FlowDocumentLink>
   /**

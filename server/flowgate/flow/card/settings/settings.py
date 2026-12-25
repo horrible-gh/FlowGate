@@ -15,7 +15,8 @@ answer what a node's AI start takes from its card.
   result; 409 ``node_settings_locked``). Waiting (ready, a person's writing, AI setup needed / unavailable, a question,
   an approval), done and error cards take their settings whatever the run's status — all three roles ``not_used``
   too. An unfinished Time Machine operation still refuses (``editing.require_settings_editable``).
-- Hold (``hold``: true / false or null) is written through the same PATCH for every card, with the Graph
+- Hold (``hold``: true / false or null) is written through the same PATCH for every card but a subflow card and its
+  start and end card (they have no settings: 422 ``not_a_setting_of_this_card``), with the Graph
   run's rules instead of the lock above (``flowgate.flow.graph.run.hold``): refused while a run is stopping or a gate's
   Git work is live (409 ``graph_run_locked``), setting refused on a node done in the Flow's run (409 ``graph_hold_done_node``),
   allowed on an open / in-review node (it bounds the opening only). a release with a run settles it in the same
@@ -80,6 +81,8 @@ MERGE_TARGET_FIELD = "merge_target"
 PUSH_FIELD = "push"
 LEGACY_MERGE_TARGET = "legacy_merge_target"
 ORIGIN = fields.MERGE_TARGET_REMOTES[0]
+# The check card settings that make its confirm touch Git (never on a card inside a subflow).
+_GIT_FIELDS = frozenset({"merge_mode", MERGE_TARGET_FIELD, fields.MERGE_TARGET_BRANCH.name, PUSH_FIELD, "keep_branch"})
 # The test card's times a running test run reads (D9: locked while one runs).
 TEST_TIME_FIELDS = frozenset(fields.time_fields(fields.TEST))
 # The detail keys a merge target refusal may carry to the screen: names and counts, never a path, URL or diagnostic.
@@ -138,16 +141,37 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
                "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer),
                                      run_defaults.shown(viewer),
                                      {name: row["source"] for name, row in
-                                      repository.sources(flow_id, node["node_key"]).items()})}
+                                      repository.sources(flow_id, node["node_key"]).items()},
+                                     with_hold=fields.takes_hold(node.get("node_type")))}
     if kind == fields.CHECK:
         payload["lock_reason"] = reason
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
+        if _inside_subflow(flow_id, node):
+            payload["git_apply_allowed"] = False                  # its confirm uses none of the Git settings shown
     if applicable_roles(kind):
         payload["ai_roles"] = card_roles.card_role_view(flow_id, node, kind, viewer, project_id, stored)
     if kind == fields.TEST:
         from flowgate.flow.card.settings import brief_stage  # noqa: PLC0415
         payload["brief"] = brief_stage.view(flow_id, node, stored)
     return payload
+
+
+def _inside_subflow(flow_id: str, node: dict) -> bool:
+    """The card is inside a subflow in the definition it is read from: the draft, else the latest revision."""
+    from flowgate.flow.graph.store import definition_store, subflow_store  # noqa: PLC0415
+    if node["in_draft"]:
+        return node["node_key"] in subflow_store.draft_members(flow_id)
+    latest = definition_store.latest_revision_no(flow_id)
+    return latest is not None and subflow_store.subflow_of(flow_id, latest, node["node_key"]) is not None
+
+
+def _refuse_git_inside(flow_id: str, node: dict, name: str, value: Any) -> None:
+    """A check card inside a subflow only passes or rejects: no Git setting is turned on there. Turning one off, or
+    keeping the result waiting (``hold``), goes through."""
+    if name not in _GIT_FIELDS or value in (None, False, "hold") or not _inside_subflow(flow_id, node):
+        return
+    raise flow_access.GraphApiError(409, "subflow_gate_git_not_allowed", {
+        "flow_id": flow_id, "node_key": node["node_key"], "field": name})
 
 
 def _with_merge_targets(group: dict, payload: dict, refresh: bool = False, *, keep: bool = False) -> dict:
@@ -231,9 +255,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         applicable = (card_roles.ROLE_FIELDS.get(name) in applicable_roles(kind)
                       if name in card_roles.NEW_FIELDS else field is not None)
         if not applicable:
-            raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
-                {"field": "field", "reason": "not_a_setting_of_this_card", "card_kind": kind}]},
-                message="This card has no such setting.")
+            raise _not_a_setting(kind)
         if kind != fields.CHECK and (run_reads.node_running(flow_id, node_key) or (
                 test_time and kind == fields.TEST and run_reads.test_run_active(flow_id, node_key))):
             raise flow_access.GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
@@ -263,6 +285,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": "ai_not_selectable", "cause": "not_selectable"}]},
                     message="The value does not fit this setting.")
+            if kind == fields.CHECK:
+                _refuse_git_inside(flow_id, node, name, checked)
             clamped = field.kind == "seconds" and checked != value
             if field.kind == fields.LOCAL_BRANCH:
                 _check_merge_target(group, node_key, checked)
@@ -298,6 +322,12 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         from flowgate.flow.graph.engine.run import service as run_service  # noqa: PLC0415 — the run stack on use
         run_service.run_jobs(jobs)
     return _with_merge_targets(group, answer, keep=keep_merge_targets and name != fields.MERGE_TARGET_BRANCH.name)
+
+
+def _not_a_setting(kind: Optional[str]) -> flow_access.GraphApiError:
+    return flow_access.GraphApiError(422, "invalid_request", {"errors": [
+        {"field": "field", "reason": "not_a_setting_of_this_card", "card_kind": kind}]},
+        message="This card has no such setting.")
 
 
 def _check_merge_target(group: dict, node_key: str, branch: str) -> None:
@@ -352,7 +382,8 @@ def _push_on(flow_id: str, node_key: str, user_id: Optional[str]) -> bool:
 
 def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str], jobs: list) -> dict:
     """inside the Flow guard: Hold on (true) / off (false or null: the default, no row). Not the card
-    settings lock — the Graph run's rules (``hold.require_settable``): any card, also one open / in review.
+    settings lock — the Graph run's rules (``hold.require_settable``): any card that takes settings
+    (``fields.takes_hold``), also one open / in review.
     ``jobs``: the release's post-commit jobs, run by the caller after the guard."""
     flow_id = group["group_id"]
     if value is not None and not isinstance(value, bool):
@@ -361,6 +392,8 @@ def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str], 
     on = value is True
     hold.require_settable(flow_id, node_key, on)
     node = _card(flow_id, node_key)
+    if not fields.takes_hold(node.get("node_type")):
+        raise _not_a_setting(fields.card_kind(node.get("node_type"), node.get("doc_type")))
     before = repository.values(flow_id, node_key).get(fields.HOLD.name) is True
     if on:
         repository.put(flow_id, node_key, fields.HOLD.name, True, user_id)

@@ -195,7 +195,7 @@ def test_a_renewed_lease_keeps_a_started_job_running_past_the_first_expiry(agent
 @pytest.mark.parametrize("state", ["CLAIMED", "STARTED"])
 def test_a_renewal_in_the_moment_of_the_last_one_keeps_the_lease_under_mysql_rules(
         store, agent, agent_job_clock, state):
-    agent_job_clock.stand_still()
+    agent_job_clock.stop()
     job = reach(agent, state)
     lease = (agent["credential"], job["job_id"], job["attempt_id"], job["lease_token"])
 
@@ -208,7 +208,7 @@ def test_a_renewal_in_the_moment_of_the_last_one_keeps_the_lease_under_mysql_rul
 
 
 def test_a_renewal_that_finds_the_lease_with_another_owner_is_refused_under_mysql_rules(store, agent, agent_job_clock):
-    agent_job_clock.stand_still()
+    agent_job_clock.stop()
     job = reach(agent, "STARTED")
 
     with infra_db.mysql_rules(store):

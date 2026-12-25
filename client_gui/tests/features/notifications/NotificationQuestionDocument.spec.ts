@@ -22,7 +22,7 @@ const AI_REQUEST = `POST /api/v1/q/${encodeURIComponent(QUESTION_DOC_ID)}/items/
 async function openRow(locale: 'ko' | 'en' | 'ja' = 'ko'): Promise<{ wrapper: VueWrapper; events: EventSourceFake }> {
   const events = eventSourceFake()
   const { wrapper } = await mountApp(NotificationQuestionDocument, {
-    props: { target: questionTarget, rows: [questionRow], flowName: 'Flow Alpha', refreshKey: 0 },
+    props: { target: questionTarget, rows: [questionRow], flowName: 'Flow Alpha', projectName: 'Alpha', refreshKey: 0, openProjectId: 'p' },
     locale,
   })
   await settle(2)
@@ -39,6 +39,7 @@ describe('question notification row', () => {
     const { wrapper: w } = await openRow(locale)
     expect(w.text()).toContain('Q7 Stored question body')
     expect(w.text()).toContain('Flow Alpha · Actual document title')
+    expect(w.get('.notification-meta').text()).toMatch(/^Alpha · /)
     expect(w.text()).not.toContain(questionRow.title)
     const buttons = actions(w)
     expect(buttons).toHaveLength(3)

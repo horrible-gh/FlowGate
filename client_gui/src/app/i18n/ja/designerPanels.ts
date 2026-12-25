@@ -151,22 +151,20 @@ export default {
       user: 'ユーザー {name}',
     },
     notifications: {
-      project_unknown: '現在のプロジェクトのフロー一覧を確認できません。プロジェクトエクスプローラーを読み込んでから再度確認してください。',
       tabs: {
         runs: '実行',
         ai: 'AI',
         questions: '質疑応答',
       },
-      project_only: 'プロジェクト {name} のタスクです。実行数は実行中のAIタスクのみです。',
       empty_runs: '実行・待機・結果回収中のタスクはありません。',
-      // a card result's merge waiting in a Flow (its 'merge · conflict' tab opens from [Open]).
+      // a card result's merge waiting in a Flow (`open` names the row's icon button).
       merge: {
         needs_choice: '「{title}」カードのマージ競合 — 選択が必要',
         failed: '「{title}」カードのマージ失敗 — 選択が必要',
         waiting: '「{title}」カードのマージ待ち',
         waiting_for: '「{title}」カードのマージ待ち (「{blocked}」の後)',
         catching_up: '「{title}」カードのマージ進行中',
-        open: '開く',
+        open: 'マージを開く',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: '回答中', starting: '回答AIの開始待ち', retry_wait: '再試行待ち' },
@@ -351,18 +349,6 @@ export default {
     run_pending: '停止中 · 次のカード {n} 件待ち',
     run_pending_keys: '次に進むカード: {keys}',
     run_command_recovery: {
-      unconfirmed: "前の実行要求の結果を確認できません。確認を再試行してください。",
-      stale: "古い未確認の要求があります。再確認するか、前の要求を無効化してください。",
-      legacy: "前の結果を確認できないため、追加実行になる可能性があります。",
-      corrupt: "前の要求記録を読めません。破棄すると追加実行になる可能性があります。",
-      storage_failed: "実行要求の記録にアクセスできません。前の結果を確認してから再試行してください。",
-      legacy_stale: "古い未確認の要求です。前の結果を確認できないため、追加実行になる可能性があります。",
-      confirmed: "前の要求が受理されたことを確認しました。追加実行する場合はもう一度押してください。",
-      flow_gone: "このフローが見つかりません。",
-      retry: "確認を再試行",
-      void: "前の要求を無効化",
-      discard: "記録を破棄",
-      discard_warning: "前の結果を確認できません。記録を破棄すると、次の操作で追加実行になる可能性があります。破棄しますか？",
       observation: "現在の実行状態: {status}（この要求の結果かは未確認）",
     },
     run_request_actions: {
@@ -412,12 +398,12 @@ export default {
       graph_time_machine_in_progress: 'Graph Time Machine の操作が完了していません。',
       graph_engine_owned: 'このフローは Graph エンジンの担当です。',
       // R2/R3/R4 — run preparation failures that used to reach the toast with no reason.
-      run_command_storage_unavailable: 'ブラウザのストレージを使えないため、実行要求を記録できませんでした。ストレージを許可するか再読み込みしてから再試行してください。',
-      run_command_record_corrupt: 'このフローの実行要求の記録を読み取れません。実行要求の案内で記録を整理してから再試行してください。',
+      run_user_unknown: 'ログイン中のユーザーを確認できませんでした。再読み込みするか、ログインし直してから再試行してください。',
       run_command_mode_requires_void: '未確認の以前の実行要求と実行方式が異なります。以前の要求を確認してから再試行してください。',
       run_command_invalid_identity: '実行要求の識別子を作成できませんでした。再読み込みしてから再試行してください。',
       run_command_busy: '別のタブでこのフローの実行要求を処理しています。そのタブの結果を確認してから再試行してください。',
       run_command_unresolved: '結果を確認できていない以前の実行要求が多いため、新しい実行要求を送信しませんでした。以前の要求が確認または無効化されてから再試行してください。',
+      run_server_no_answer: 'サーバーから10分間応答がありませんでした。',
       internal_error: 'サーバーで実行要求を処理できませんでした。しばらくしてから再試行してください。',
       client_error: 'この画面で実行要求を準備できませんでした。再読み込みしてから再試行してください。',
       ai_setup_check_failed: 'AI ロール設定を確認できませんでした。しばらくしてから再試行してください。',

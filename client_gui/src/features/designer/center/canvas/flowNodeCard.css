@@ -465,22 +465,6 @@
   pointer-events: none;
 }
 
-/* a discarded card's sides, where a connectable card starts an arrow: no strip, no arrow. While an arrow is dragged the
-   whole card refuses it, over its buttons too (flowCanvas.css). */
-.flow-node-blocked {
-  position: absolute;
-  z-index: 2;
-  cursor: not-allowed;
-}
-
-.flow-node-blocked-drop {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  cursor: not-allowed;
-}
-
 .flow-node-card.has-issue {
   outline: 2px solid #ff9d51;
   outline-offset: 2px;
@@ -521,4 +505,46 @@
 
 .flow-node-card.is-join .flow-node-head {
   padding-left: 16px;
+}
+
+/* The three subflow kinds are light: their glyph is drawn dark. */
+.flow-node-card.is-subflow-kind .flow-node-icon {
+  color: #14200a;
+}
+
+/* Cards dragged over a subflow card: it takes them, or it does not. */
+.flow-node-card.is-subflow[data-drop-state='ok'] {
+  box-shadow: 0 0 0 3px #b5d143, 0 0 30px color-mix(in srgb, #b5d143 45%, transparent), 0 8px 22px rgba(0, 0, 0, 0.47);
+}
+
+.flow-node-card.is-subflow[data-drop-state='no'] {
+  box-shadow: 0 0 0 3px #ff6478, 0 8px 22px rgba(0, 0, 0, 0.47);
+}
+
+.flow-node-mark--success { color: #22c98c; }
+
+.flow-node-progress {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  margin-top: 1px;
+  color: var(--fg2-muted, #9ab5d2);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.flow-node-progress-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(154, 181, 210, 0.16);
+}
+
+.flow-node-progress-track i {
+  display: block;
+  height: 100%;
+  background: var(--flow-node-accent);
 }

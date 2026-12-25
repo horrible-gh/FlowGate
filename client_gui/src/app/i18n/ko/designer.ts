@@ -89,7 +89,6 @@ export default {
       running: '폐기하는 중…',
       failed: '폐기하지 못했습니다.',
       cancel_failed: '폐기를 취소하지 못했습니다.',
-      link_blocked: '폐기된 카드에는 선을 이을 수 없습니다',
       refusals: {
         graph_discard_done_node: '완료된 카드는 폐기할 수 없습니다. 「여기부터 되돌리기」를 쓰세요.',
         graph_run_locked: '실행을 멈추는 중이라 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도하세요.',
@@ -174,7 +173,27 @@ export default {
       exec: '실행',
       design: '설계',
       memo: '메모',
+      subflow: '서브플로우',
+      subflow_start: '시작',
+      subflow_end: '종료',
       unknown: '노드',
+    },
+    // a subflow card, its inner Canvas and its row in the project tree.
+    subflow: {
+      new_title: '새 서브플로우',
+      open: '열기',
+      rename: '서브플로우 이름 변경',
+      remove: '제거',
+      remove_cards: '카드 {count}장도 함께 삭제',
+      cancel: '취소',
+      save: '이름 변경',
+      states: {
+        running: '진행 중',
+        merging: '합류 중',
+        conflict: '충돌',
+        intervention: '개입 필요',
+        done: '완료',
+      },
     },
     node_states: {
       draft: '작성 중',

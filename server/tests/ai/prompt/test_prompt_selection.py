@@ -12,7 +12,7 @@ from flowgate.interaction.help import visibility
 from testkit import questions, seed
 
 BASE = "http://testserver/flowgate/api/v1"
-WRITE_TOOLS = {"place_flow_cards", "start_flow_run", "set_card_roles", "revise_card_document",
+WRITE_TOOLS = {"place_flow_cards", "move_flow_cards", "start_flow_run", "set_card_roles", "revise_card_document",
                "revise_document_by_id", "create_new_document", "retry_flow_card", "restart_flow_run"}
 TOOL_NAMES = sorted(WRITE_TOOLS | {"read_flow_recovery_basis", "answer_card_question", "list_card_questions",
                                    "get_ai_options", "get_card_roles", "read_card_document",
@@ -66,7 +66,8 @@ def test_a_conversation_takes_no_question_so_the_chat_stays_answered(flow, conve
     (selection.ChatSituation(True, False, False),
      {"get_ai_options", "get_card_roles", "read_card_document", "read_document_by_id", "list_card_questions",
       "read_flow_canvas", "request_attachment_upload", "discard_flow_card", "run_command", "place_flow_cards",
-      "start_flow_run", "set_card_roles", "revise_card_document", "revise_document_by_id", "create_new_document"}),
+      "move_flow_cards", "start_flow_run", "set_card_roles", "revise_card_document", "revise_document_by_id",
+      "create_new_document"}),
     (selection.ChatSituation(True, True, True), set(TOOL_NAMES)),
 ])
 def test_tool_visibility_follows_write_grant_and_stored_state(situation, expected):
@@ -87,7 +88,7 @@ def test_selection_copies_descriptors_and_never_touches_handlers():
     ("place_flow_cards", "cards/place"), ("start_flow_run", "cards/run"), ("set_card_roles", "cards/roles"),
     ("revise_card_document", "documents/edit"), ("revise_document_by_id", "documents/edit_by_id"),
     ("create_new_document", "documents/edit_by_id"), ("retry_flow_card", "conversation/recovery"),
-    ("restart_flow_run", "conversation/recovery"),
+    ("restart_flow_run", "conversation/recovery"), ("move_flow_cards", "cards/subflow"),
 ])
 def test_write_tool_points_at_its_help_leaf_instead_of_carrying_the_contract(name, leaf):
     tool = next(t for t in selection.select_chat_guidance(tools(), selection.ChatSituation(True, True, True))

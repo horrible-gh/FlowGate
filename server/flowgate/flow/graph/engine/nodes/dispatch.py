@@ -81,7 +81,7 @@ import sqlalchemy as sa
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
-from flowgate.flow.graph.model.graph_model import run_doc_type
+from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE, run_doc_type
 from flowgate.flow.graph.store import run_store
 from flowgate.account.identity.tokens import service as token_service
 
@@ -274,7 +274,8 @@ def dispatch_join(ctx, row: dict) -> None:
     """join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
     requests its merge -- the incoming line branches into its own line, or, without git, its end at once -- through
     the run's execution port (``graph_execution_hooks`` ``join_open``: ``run.result.join.open_join``, in this guard;
-    the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged."""
+    the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged. A subflow's end
+    card merges the lines inside the subflow the same way."""
     graph_execution_hooks.call("join_open", ctx, row)
     return None
 
@@ -292,7 +293,7 @@ def dispatch_exec(ctx, row: dict) -> dict:
 
 _EXECUTORS: dict[str, Callable[[Any, dict], Optional[dict]]] = {
     "document": dispatch_document, "custom": dispatch_custom, "gate": dispatch_gate, "exec": dispatch_exec,
-    "join": dispatch_join,
+    "join": dispatch_join, SUBFLOW_END_NODE_TYPE: dispatch_join,
 }
 
 

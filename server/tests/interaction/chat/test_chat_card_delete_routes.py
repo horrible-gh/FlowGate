@@ -1,6 +1,8 @@
 """DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}: a chat deletes a card nobody used from its Flow's draft."""
 import pytest
 
+from testkit.seed import flow_graph
+
 
 @pytest.fixture
 def laid(worker_client, flow_id, root_doc):
@@ -56,6 +58,48 @@ def test_a_card_that_started_cannot_be_deleted(client, worker_client, flow_id, l
     canvas = client.get(f"/api/v1/flows/{flow_id}/canvas")
     assert canvas.status_code == 200, canvas.text
     assert laid_key in {node["node_key"] for node in canvas.json()["nodes"]}
+
+
+def test_a_card_inside_a_subflow_is_deleted_and_the_main_canvas_stays(client, worker_client, flow, admin_user):
+    keys = flow_graph.with_subflow(flow, admin_user)
+
+    def drawn(**canvas) -> tuple[set, set]:
+        response = client.get(f"/api/v1/flows/{flow['group_id']}/canvas", params={"view": "draft", **canvas})
+        assert response.status_code == 200, response.text
+        return ({node["node_key"] for node in response.json()["nodes"]},
+                {(edge["source"], edge["target"]) for edge in response.json()["edges"]})
+
+    main = drawn()
+    assert keys["x"] in drawn(subflow=keys["s"])[0]
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow['group_id']}/nodes/{keys['x']}")
+
+    assert response.status_code == 200, response.text
+    assert drawn() == main
+    assert {(keys["r"], keys["s"]), (keys["s"], keys["b"])} <= main[1]
+    assert drawn(subflow=keys["s"]) == ({keys["start"], keys["end"]}, {(keys["start"], keys["end"])})
+
+
+def test_a_subflow_is_deleted_with_the_cards_inside_and_their_number(worker_client, flow, admin_user):
+    keys = flow_graph.with_subflow(flow, admin_user, inner=("x", "y"), loose=("z",))
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow['group_id']}/nodes/{keys['s']}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["deleted"], body["node_key"], body["label"]) == (True, keys["s"], "Subflow s")
+    assert body["removed_card_count"] == 3 and len(body["removed_node_keys"]) == 6
+    assert flow_graph.chart(flow, keys) == ({"r>b"}, set())
+
+
+@pytest.mark.parametrize("name", ["start", "end"])
+def test_the_start_and_end_card_of_a_subflow_cannot_be_deleted(worker_client, flow, admin_user, name):
+    keys = flow_graph.with_subflow(flow, admin_user)
+
+    response = worker_client.delete(f"/api/v2/chat/flows/{flow['group_id']}/nodes/{keys[name]}")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["params"]["reasons"] == ["subflow_card"]
 
 
 def test_an_unknown_card_is_not_found(worker_client, flow_id, laid):

@@ -14,7 +14,9 @@ router = APIRouter(prefix="/api/v1", tags=["GraphCanvas"])
 
 
 @router.get("/flows/{flow_id}/canvas")
-def get_flow_canvas(flow_id: str, request: Request, view: Optional[str] = None, collapse: Optional[str] = None):
+def get_flow_canvas(flow_id: str, request: Request, view: Optional[str] = None, collapse: Optional[str] = None,
+                    subflow: Optional[str] = None):
+    """The main canvas, or with ``subflow`` (a subflow card's node key) the cards inside it."""
     def handle() -> dict:
         user_id = envelope.authenticate(request)
         client_id = envelope.client_id_of(request)
@@ -25,7 +27,8 @@ def get_flow_canvas(flow_id: str, request: Request, view: Optional[str] = None, 
         from flowgate.account.identity.repository.users import get_by_id
         from flowgate.account.identity.rbac import capabilities
 
-        canvas = canvas_service.read_canvas(group, user_id, view=view, collapse=collapse, client_id=client_id)
+        canvas = canvas_service.read_canvas(group, user_id, view=view, collapse=collapse, client_id=client_id,
+                                            subflow=subflow)
         user = get_by_id(user_id)
         if user and group.get("project_id"):
             canvas["capabilities"] = capabilities.project(user, group)

@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.account.identity.rbac import access
 from flowgate.ai.invoke.repository import ai_invoke_runs as db_ai_invoke_runs
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.workspace.document.repository import documents as db_documents
@@ -359,6 +360,41 @@ def get_notification_feed(
         "recent_activities": feed,
         "ai_invoke_runs": ai_runs,
         "open_questions": open_questions,
+        "degraded_sections": degraded_sections,
+    }
+
+
+def get_account_notification_feed(user: dict, limit: int) -> dict:
+    """The finished AI runs ``user`` started, newest first, over every project they may read.
+
+    An administrator gets their own runs only, like anyone else. A failed read answers an empty
+    list named in ``degraded_sections``, as the project feed does.
+    """
+    degraded_sections: list[str] = []
+    try:
+        rows, total = db_ai_invoke_runs.list_finished_by_issuer_for_notifications(
+            user["user_id"], limit,
+            access.member_permission_clause(user, access.READ_PERMISSION, "r.project_id"),
+        )
+        items = [
+            {**_ai_run_item(row), "project_id": row["project_id"], "project_name": row["project_name"]}
+            for row in rows
+        ]
+    except Exception:  # noqa: BLE001 -- the bell keeps its other sections
+        _log.exception("account notification AI runs degraded user=%s", user.get("user_id"))
+        degraded_sections.append("ai_runs")
+        items, total = [], 0
+    return {
+        "ok": True,
+        "generated_at": datetime.now(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z"),
+        "ai_invoke_runs": {
+            "limit": limit,
+            "total": total,
+            "has_more": total > len(items),
+            "items": items,
+        },
         "degraded_sections": degraded_sections,
     }
 

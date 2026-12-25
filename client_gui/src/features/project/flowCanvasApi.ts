@@ -33,6 +33,7 @@ import type {
   FlowCanvasOwnership,
   FlowCanvasRun,
   FlowCanvasSlot,
+  FlowCanvasSubflow,
   FlowCanvasTitleState,
   FlowCanvasView,
   FlowCanvasViewport,
@@ -41,6 +42,7 @@ import type {
   FlowGraphAssignee,
   FlowQuestionState,
   FlowRaisedQuestion,
+  FlowSubflowProgress,
 } from './types'
 
 export type Raw = Record<string, any>
@@ -292,8 +294,34 @@ function toGraphBlock(raw: Raw | null | undefined): FlowCanvasGraphBlock {
   }
 }
 
+/** The Canvas a save names (`canvas`): a subflow's node key, or `main`; nothing when the caller named none. */
+export function canvasName(subflowKey: string | null | undefined): { canvas?: string } {
+  return subflowKey === undefined ? {} : { canvas: subflowKey ?? 'main' }
+}
+
+/** `cards` / `done` / `state` of a subflow -> FlowSubflowProgress, or null (not a subflow, or an older answer). */
+export function toSubflowProgress(raw: Raw | null | undefined): FlowSubflowProgress | null {
+  const cards = count(raw?.cards)
+  if (!raw || cards === null) return null
+  return { cards, done: Math.min(cards, count(raw.done) ?? 0), state: str(raw.state) ?? 'waiting' }
+}
+
+function toSubflow(raw: Raw | null | undefined): FlowCanvasSubflow | null {
+  const nodeKey = str(raw?.node_key)
+  if (!raw || !nodeKey) return null
+  return {
+    nodeKey,
+    cardRef: toCardRef(raw.card_ref),
+    title: str(raw.title) ?? '',
+    startNodeKey: str(raw.start_node_key),
+    endNodeKey: str(raw.end_node_key),
+    ...(toSubflowProgress(raw) ?? { cards: 0, done: 0, state: 'waiting' }),
+  }
+}
+
 function toNode(raw: Raw): FlowCanvasNode {
   const position = raw.position ?? {}
+  const subflow = raw.kind === 'subflow' ? toSubflowProgress(raw) : null
   const nodeRun = toNodeRun(raw.node_run)
   return {
     nodeKey: String(raw.node_key),
@@ -312,6 +340,7 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...(nodeRun ? { nodeRun } : {}),
     // Only a Graph / draft node carries its card lines (absent on document and sequence nodes).
     ...(Array.isArray(raw.card_documents) ? { cardDocuments: toCardDocuments(raw.card_documents) } : {}),
+    ...(subflow ? { subflow } : {}),
     // kept only when sent (an older server sends none: no title edit, no version compare).
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
     // the card's display ids, kept only when sent (null = no number yet).
@@ -404,6 +433,7 @@ export function toFlowCanvas(raw: Raw): FlowCanvas {
   const ownership = raw.ownership ?? {}
   const identity = raw.identity ?? {}
   const collapsed = raw.collapsed ?? {}
+  const subflow = toSubflow(raw.subflow)
   return {
     flowId: String(raw.flow_id),
     projectId: str(raw.project_id),
@@ -429,6 +459,7 @@ export function toFlowCanvas(raw: Raw): FlowCanvas {
     ...('run' in raw ? { run: toRun(raw.run) } : {}),
     // the lines of the drawn definition, kept only when sent.
     ...('lines' in raw ? { lines: toLines(raw.lines) } : {}),
+    ...(subflow ? { subflow } : {}),
   }
 }
 
@@ -514,12 +545,16 @@ export function answeredCanvasDraft(flowId: string, draftVersion: number): void 
 /**
  * GET /api/v1/flows/{flowId}/canvas — the Flow's Canvas graph. `view` (`draft` | `revision`)
  * picks the Graph definition of a Graph Flow; omitted, the server picks (P0008 §3). `collapse`:
- * the collapse groups (P0008 §2.5, e.g. `conversation`) whose free documents the server leaves out.
+ * the collapse groups (P0008 §2.5, e.g. `conversation`) whose free documents the server leaves out. `subflow`: the
+ * inside of that subflow card instead of the main Canvas (404 `subflow_not_found` when it is gone).
  */
-export async function fetchFlowCanvas(flowId: string, view?: string, collapse: readonly string[] = []): Promise<FlowCanvas> {
+export async function fetchFlowCanvas(
+  flowId: string, view?: string, collapse: readonly string[] = [], subflow?: string | null,
+): Promise<FlowCanvas> {
   const params: Record<string, string> = {}
   if (view) params.view = view
   if (collapse.length) params.collapse = collapse.join(',')
+  if (subflow) params.subflow = subflow
   try {
     const response = await getRequest<Raw>(canvasPath(flowId), params, canvasHeaders())
     return toFlowCanvas(response.data ?? {})
@@ -577,6 +612,7 @@ export async function saveFlowCanvasLayout(flowId: string, input: FlowCanvasLayo
             ...(input.viewport.width && input.viewport.width > 0 ? { width: input.viewport.width } : {}),
           }
         : null,
+      ...canvasName(input.subflowKey),
     }, canvasHeaders())
     const data = response.data ?? {}
     return {

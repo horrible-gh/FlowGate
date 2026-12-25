@@ -111,8 +111,9 @@ def _matched(update, rows) -> int:
 
 
 def _normalize(row: Optional[dict]) -> Optional[dict]:
-    """a run row as its state now reads — a legacy status as its new one, no mode as ``full`` and the step
-    targets as a list (None for a full command)."""
+    """a run row as its state now reads — a legacy status as its new one, no mode as ``full``, the step
+    targets as a list (None for a full command) and the subflow the command is for (``command_subflow``, None: the whole
+    Flow; ``command_json``)."""
     if row is None:
         return None
     if row.get("status") in _LEGACY_STATUS:
@@ -121,8 +122,20 @@ def _normalize(row: Optional[dict]) -> Optional[dict]:
         row["idle_reason"] = row.get("idle_reason") or reason
     row["run_mode"] = row.get("run_mode") or MODE_FULL
     raw = row.get("step_node_keys")
-    row["step_node_keys"] = [str(k) for k in json.loads(raw)] if raw else None
+    keys, row["command_subflow"] = json.loads(raw) if raw else None, None
+    if isinstance(keys, dict):
+        keys, row["command_subflow"] = keys.get("cards"), keys.get("subflow")
+    row["step_node_keys"] = [str(k) for k in keys] if keys is not None else None
     return row
+
+
+def command_json(step_node_keys: Optional[list[str]], subflow_key: Optional[str]) -> Optional[str]:
+    """What ``step_node_keys`` stores for a command: a step's targets as a list as before, and for a command given for
+    one subflow an object that names it too (``{"subflow": key, "cards": targets or null}``)."""
+    keys = list(step_node_keys) if step_node_keys is not None else None
+    if subflow_key is not None:
+        return json.dumps({"subflow": subflow_key, "cards": keys})
+    return json.dumps(keys) if keys is not None else None
 
 
 def completed(run: Optional[dict]) -> bool:
@@ -253,11 +266,12 @@ def set_idle_reason(run_id: str, idle_reason: str) -> int:
                      .values(idle_reason=idle_reason, updated_at=utc_now_ms()))
 
 
-def set_run_command(run_id: str, mode: str, step_node_keys: Optional[list[str]]) -> int:
-    """the command a running run goes on with — ``mode`` and a step's targets (None: no step targets
-    yet / a full command). The same command again, in the millisecond of the run's last write (its resume), changes
-    nothing: the run is matched, not counted."""
-    keys = json.dumps(list(step_node_keys)) if step_node_keys is not None else None
+def set_run_command(run_id: str, mode: str, step_node_keys: Optional[list[str]],
+                    subflow_key: Optional[str] = None) -> int:
+    """the command a running run goes on with — ``mode``, a step's targets (None: no step targets
+    yet / a full command) and the subflow it is for (None: the whole Flow). The same command again, in the
+    millisecond of the run's last write (its resume), changes nothing: the run is matched, not counted."""
+    keys = command_json(step_node_keys, subflow_key)
     held = (_equals(_r.run_id, run_id), _r.status == "running")
     return _matched(sa.update(tables.graph_runs).where(*held)
                     .values(run_mode=mode, step_node_keys=keys, updated_at=utc_now_ms()),

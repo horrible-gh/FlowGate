@@ -27,6 +27,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
 from flowgate.flow.graph.run.editing import PROTECTED, _unresolved_gates
@@ -44,6 +45,7 @@ def _protected_keys(flow_id: str, run: dict, before: dict) -> set[str]:
     old = {n["node_key"]: n for n in before["nodes"]}
     rows = run_store.node_runs(run["run_id"])
     keys = {r["node_key"] for r in rows if r["status"] in PROTECTED}
+    keys |= subflow.entered(before["nodes"], keys)
     keys |= _unresolved_gates(flow_id, old, rows)
     return {k for k in keys if k in old}
 
@@ -54,7 +56,8 @@ def restored(flow_id: str, nodes: list[dict], edges: list[dict],
 
     A protected card already there keeps its place (its definition replaced when it differs); a missing one is
     appended. Its input edges are exactly the revision's: other edges into it are dropped, a missing one is appended
-    with its source card (appended from the revision when the definition lost it too). ``added``: the node keys
+    with its source card (appended from the revision when the definition lost it too). A card put back inside a subflow
+    brings the subflow card and its start and end card when the definition lost them. ``added``: the node keys
     appended. Nothing changes without a current run."""
     nodes, edges = list(nodes), list(edges)
     run = run if run is not None else run_store.current_run(flow_id)
@@ -96,6 +99,8 @@ def restored(flow_id: str, nodes: list[dict], edges: list[dict],
         if e["edge_id"] in wanted and e["edge_id"] not in kept:
             add(e["source"])
             out_edges.append(dict(e))
+    for key in subflow.missing_frames(out_nodes, before["nodes"]):     # a card put back inside a subflow needs it
+        add(key)
     return out_nodes, out_edges, added
 
 

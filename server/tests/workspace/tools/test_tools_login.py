@@ -1,12 +1,13 @@
-"""The login API of the tools screen: who may use it, both logins, refusals, and what ends a login."""
+"""The login API of the tools screen: who may use it, the three logins, refusals, and what ends a login."""
 import os
 import stat
 from pathlib import Path
 
 import pytest
 
+from flowgate.infra.process import process_runner
 from testkit import wait
-from testkit.fakes.tools_login import GOOD_CODE, LINK, NEW_TOKEN, USER_CODE
+from testkit.fakes.tools_login import CALLBACK, GOOD_CODE, LINK, NEW_TOKEN, USER_CODE
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the fake commands are shell scripts")
 
@@ -30,7 +31,7 @@ def ready(client, tool: str) -> dict:
 def install(server, logins, tool: str) -> None:
     """FlowGate has installed ``tool``, and it can sign in."""
     server.world.install(tool)
-    logins.command(tool, server.world.tools_dir / tool / "node_modules" / ".bin" / tool)
+    logins.command(tool, server.world.engine._managed_exe(server.world.tools_dir, tool))
 
 
 def refused(response) -> tuple:
@@ -86,6 +87,24 @@ def test_codex_is_signed_in_with_a_one_time_code_into_the_folder_of_the_runs(ser
     assert NEW_TOKEN["codex"] in (folder / "auth.json").read_text() and server_logins.real_files() == {}
 
 
+def test_gemini_is_signed_in_in_the_environment_and_the_home_of_an_ai_run(server_logins, client, monkeypatch):
+    server_logins.command("gemini")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nowhere")
+    monkeypatch.setenv("XDG_DATA_HOME", str(server_logins.folder / "data-home"))
+    of_a_run = process_runner.child_env(policy=process_runner.CHILD_ENV_POLICY_CLI)
+
+    login = ready(client, "gemini")
+    assert (login["url"], login["user_code"]) == (LINK["gemini"], None)
+    sent = client.post(f"/api/v1/system/tools/logins/{login['id']}/code", json={"code": CALLBACK})
+
+    assert (sent.status_code, sent.json()["error"]) == (200, None)
+    assert reach(client, login, "done", "failed")["state"] == "done"
+    assert server_logins.token("gemini") == NEW_TOKEN["gemini"]
+    for call in server_logins.calls():
+        assert (call["home"], call["data"]) == (of_a_run["HOME"], of_a_run["XDG_DATA_HOME"])
+        assert set(of_a_run) <= set(call["env"]) and "DBUS_SESSION_BUS_ADDRESS" not in call["env"]
+
+
 def test_command_gets_the_environment_of_an_ai_run_with_the_node_of_the_installer(tools_server, server_logins, client):
     tools_server.world.system("node", "v16.20.0")
     tools_server.world.system_npm()
@@ -100,7 +119,7 @@ def test_command_gets_the_environment_of_an_ai_run_with_the_node_of_the_installe
 
 
 def test_login_that_cannot_start_is_refused(tools_server, server_logins, client):
-    unknown = client.post("/api/v1/system/tools/logins", json={"tool": "gemini"})
+    unknown = client.post("/api/v1/system/tools/logins", json={"tool": "git"})
     missing = client.post("/api/v1/system/tools/logins", json={"tool": "codex"})
     tools_server.world.server.hold_at = 50
     client.post("/api/v1/system/tools/installs", json={"tools": ["node"]})
@@ -155,19 +174,20 @@ def test_login_can_be_cancelled(server_logins, client):
     assert server_logins.real_files() == before and server_logins.own_folders() == []
 
 
+@pytest.mark.parametrize("tool", ["claude", "gemini"])
 @pytest.mark.parametrize("change", ["remove", "reinstall"])
-def test_removing_or_reinstalling_a_tool_cancels_its_login_only(tools_server, server_logins, client, change):
-    install(tools_server, server_logins, "claude")
+def test_removing_or_reinstalling_a_tool_cancels_its_login_only(tools_server, server_logins, client, change, tool):
+    install(tools_server, server_logins, tool)
     server_logins.command("codex")
-    claude, codex = ready(client, "claude"), ready(client, "codex")
+    changed, codex = ready(client, tool), ready(client, "codex")
 
     if change == "remove":
-        response = client.delete("/api/v1/system/tools/claude")
+        response = client.delete(f"/api/v1/system/tools/{tool}")
     else:
-        response = client.post("/api/v1/system/tools/installs", json={"tools": ["claude"], "reinstall": True})
+        response = client.post("/api/v1/system/tools/installs", json={"tools": [tool], "reinstall": True})
 
     assert response.status_code == 200
-    states = [client.get(f"/api/v1/system/tools/logins/{login['id']}").json()["state"] for login in (claude, codex)]
+    states = [client.get(f"/api/v1/system/tools/logins/{login['id']}").json()["state"] for login in (changed, codex)]
     assert states == ["cancelled", "waiting"]
 
 
@@ -232,6 +252,50 @@ def test_server_starts_without_the_folders(tools_server, server_logins, client, 
     tools_server.restart()
 
     assert client.get("/api/v1/system/tools").json()["startup_errors"] == []
+
+
+def test_start_in_a_container_keeps_the_gemini_folder_on_the_data_volume(tools_server, server_logins):
+    tools_server.enter_container()
+
+    for _ in range(2):
+        tools_server.restart()
+
+    link, kept = server_logins.home / ".gemini", tools_server.world.data_dir / "ai-login" / "gemini"
+    assert link.is_symlink() and link.resolve() == kept.resolve()
+    assert stat.S_IMODE(kept.stat().st_mode) == 0o700
+
+
+def test_start_in_a_container_closes_a_kept_gemini_folder_to_others(tools_server, server_logins):
+    kept = tools_server.world.data_dir / "ai-login" / "gemini"
+    kept.mkdir(parents=True)
+    (kept / "token").write_text("old", encoding="utf-8")
+    kept.chmod(0o755)
+    tools_server.enter_container()
+
+    tools_server.restart()
+
+    assert (server_logins.home / ".gemini" / "token").read_text(encoding="utf-8") == "old"
+    assert stat.S_IMODE(kept.stat().st_mode) == 0o700
+
+
+def test_start_in_a_container_leaves_a_gemini_folder_alone(tools_server, server_logins):
+    server_logins.sign_in_before("gemini")
+    tools_server.enter_container()
+
+    tools_server.restart()
+
+    assert not (server_logins.home / ".gemini").is_symlink() and server_logins.token("gemini") == "old"
+    assert not (tools_server.world.data_dir / "ai-login").exists()
+
+
+def test_server_in_a_container_starts_when_the_gemini_folder_cannot_be_kept(tools_server, server_logins, client):
+    tools_server.enter_container()
+    (tools_server.world.data_dir / "ai-login").touch()
+
+    tools_server.restart()
+
+    assert client.get("/api/v1/system/tools").json()["startup_errors"] == []
+    assert list(server_logins.home.iterdir()) == []
 
 
 def test_stop_of_the_server_ends_the_logins(tools_server, server_logins, client):

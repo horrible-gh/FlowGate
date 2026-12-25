@@ -211,6 +211,11 @@ def _revision():
     return revision
 
 
+def _subflow_tree():
+    from flowgate.flow.graph.canvas import subflow_tree
+    return subflow_tree
+
+
 def _draft_restore():
     from flowgate.flow.graph.run.recovery import draft_restore
     return draft_restore

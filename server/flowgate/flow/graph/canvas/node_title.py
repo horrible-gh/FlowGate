@@ -8,7 +8,8 @@ guard the final disposal judgement (the DC discard row, read without failing ope
 its kind, the editable judgement and the running lock the card settings use (``card_settings_ports.node_running``),
 then one write and, after the commit, ``graph_canvas_changed`` (``title``) for that one card. A refusal writes
 nothing and sends nothing. Every Graph / draft node may take a title (Custom included); a free document or a
-v0.1 slot cannot (``node_title_not_supported``). A Graph node in neither the draft nor the latest revision is not
+v0.1 slot cannot (``node_title_not_supported``), nor can the start or end card of a subflow (the subflow's title is
+theirs). A Graph node in neither the draft nor the latest revision is not
 found, even while a run's pinned (older) revision still draws it (2.7 step 2, the plan).
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import sqlalchemy as sa
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model import canvas_mapping as cm
+from flowgate.flow.graph.model.graph_model import SUBFLOW_FRAME_TYPES
 from flowgate.flow.graph.projection.graph_projector import VIEW_ORIGIN, title_state_block
 from flowgate.flow.graph.store import definition_store, title_store
 
@@ -87,6 +89,8 @@ def save_human_title(group: dict, node_key: str, raw_title: str, user_id: str, c
             if node_key in free_node_keys(flow_id):               # a free document / v0.1 slot of the Canvas
                 raise _refused(422, "node_title_not_supported", node_key)
             raise _refused(404, "node_not_found", node_key)       # no card, or one only a run's pinned revision draws
+        if row["node_type"] in SUBFLOW_FRAME_TYPES:
+            raise _refused(422, "node_title_not_supported", node_key)
         if not cm.editable_for(own.state, VIEW_ORIGIN[view])["move"]:
             raise _refused(409, "node_title_not_editable", node_key)
         if card_settings_ports.node_running(flow_id, node_key):

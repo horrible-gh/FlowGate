@@ -20,8 +20,6 @@ cards are put back by ``adopt_revision`` (the command) or ``release_cards`` (the
 under the exclusive Stop gate their entry took (``release_due`` -> ``command_fence``); without that gate the refusal
 is told as before.
 """
-import json
-
 import sqlalchemy as sa
 
 from flowgate.infra.db import tables
@@ -308,7 +306,7 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
         sa.update(tables.graph_runs).where(this_run, _r.revision_no == old_no)
         .values(revision_no=latest, policy_source=snapshot["source"], policy_set_id=snapshot["set_id"],
                 policy_set_version=snapshot["set_version"], policy_digest=snapshot["digest"],
-                step_node_keys=None if step is None else json.dumps(step), updated_at=now))
+                step_node_keys=run_store.command_json(step, run.get("command_subflow")), updated_at=now))
     if moved != 1:
         raise AssertionError("revision adoption missed its run")
     if judge_idle:

@@ -14,6 +14,10 @@ records it through here:
   dropped all the same, so a refill of the step cannot open it either). the earlier change the earlier implementation (NR): also
   the cards whose result review the command requested again (``rerequested``) — in review, so never in the
   decision's openings; without them a step that only re-requested would store no targets and settle ``no_targets``.
+- a command may be for the cards inside one subflow only (``subflow_key``, stored with the step targets as the run's
+  ``command_subflow``): it opens those cards alone (``frontier.RunState.command_range``), and what follows the subflow
+  waits for the next command. The start card of a subflow is done as it opens, so a step's targets also hold what
+  opens right behind it (``frontier.opened_through``).
 - ``rerequest_review`` (``graph_execution_hooks`` ``rerequest_review``): inside an explicit
   step / full command's Flow guard, a card in review whose ``needs_intervention`` is a review loop's spent budget is
   requested again as its result review's next assignment (``card_settings.assigned_review.rerequest_review_locked``,
@@ -51,12 +55,13 @@ def command_of(run: dict, mode: Optional[str]) -> Optional[str]:
     return None
 
 
-def record_command(ctx, mode: str) -> None:
+def record_command(ctx, mode: str, subflow_key: Optional[str] = None) -> None:
+    """``subflow_key``: the subflow whose cards the command is for; None: the whole Flow."""
     from flowgate.flow.graph.time_machine import rejection_store
     rejection_store.release_for_command(ctx.flow_id)
-    if engine.set_run_command(ctx.run_id, mode, None) != 1:
+    if engine.set_run_command(ctx.run_id, mode, None, subflow_key) != 1:
         raise AssertionError("command missed its run")
-    ctx.run["run_mode"], ctx.run["step_node_keys"] = mode, None
+    ctx.run.update(run_mode=mode, step_node_keys=None, command_subflow=subflow_key)
 
 
 def record_step_targets(ctx, mode: str, decision, rerequested=()) -> None:
@@ -65,8 +70,9 @@ def record_step_targets(ctx, mode: str, decision, rerequested=()) -> None:
         return
     from flowgate.flow.graph.run import hold
     from flowgate.flow.graph.run import discard
-    keys = sorted((set(decision.open) | set(rerequested or ())) - hold.held(ctx.flow_id) - discard.discarded(ctx.flow_id))
-    if engine.set_run_command(ctx.run_id, engine.MODE_STEP, keys) != 1:
+    opened = set(decision.open) | set(engine.opened_through(ctx, decision))
+    keys = sorted((opened | set(rerequested or ())) - hold.held(ctx.flow_id) - discard.discarded(ctx.flow_id))
+    if engine.set_run_command(ctx.run_id, engine.MODE_STEP, keys, ctx.run.get("command_subflow")) != 1:
         raise AssertionError("step command missed its run")
     ctx.run["step_node_keys"] = keys
 

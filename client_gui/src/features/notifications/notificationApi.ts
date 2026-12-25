@@ -12,9 +12,16 @@ export interface InvokeRun {
   reached: number
   target: number
   reason: string | null
+  /** The project and Flow of the run; the names are null when the server gave none. */
+  projectId: string | null
+  projectName: string | null
+  flowTitle: string | null
 }
 export interface AiNotification {
   run_id: string
+  /** The account feed names the project of each run; the feed of one project does not. */
+  project_id?: string | null
+  project_name?: string | null
   doc_ref?: string | null
   doc_title?: string | null
   succeeded?: boolean | null
@@ -34,9 +41,19 @@ export interface NotificationFeed {
   open_questions: NotificationPage<QuestionNotification>
   degraded_sections?: string[]
 }
+/** The finished AI runs the signed-in person started, over every project they may read. */
+export interface AccountNotificationFeed {
+  generated_at?: string
+  ai_invoke_runs: NotificationPage<AiNotification>
+  degraded_sections?: string[]
+}
 const record = (v: unknown): Record<string, unknown> => v && typeof v === 'object' ? v as Record<string, unknown> : {}
 const str = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null
 const count = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0
+/** The project and Flow names the server puts on every item of the bell. */
+interface FlowNames { readonly projectId: string | null; readonly projectName: string | null; readonly flowTitle: string | null }
+const flowNames = (row: Record<string, unknown>): FlowNames =>
+  ({ projectId: str(row.project_id), projectName: str(row.project_name), flowTitle: str(row.flow_title) })
 
 /** active-all includes durable finished review cards too; those belong in the AI feed. */
 export function normalizeActiveRuns(payload: unknown): InvokeRun[] {
@@ -53,7 +70,7 @@ export function normalizeActiveRuns(payload: unknown): InvokeRun[] {
       mode: str(run.mode) ?? 'unknown',
       provider: str(record(run.provider).name),
       reached: count(chained ? run.chain_docs_reached : run.docs_reached_so_far),
-      target: count(chained ? run.chain_docs_target : run.docs_target), reason: null })
+      target: count(chained ? run.chain_docs_target : run.docs_target), reason: null, ...flowNames(run) })
   }
   for (const value of Array.isArray(data.paused) ? data.paused : []) {
     const run = record(value), groupId = str(run.group_id)
@@ -63,7 +80,7 @@ export function normalizeActiveRuns(payload: unknown): InvokeRun[] {
       phase: 'paused', mode: str(run.mode) ?? 'continuous', provider: str(run.resume_provider_name),
       reached: count(chained ? run.chain_docs_reached : run.docs_reached),
       target: count(chained ? run.chain_docs_target : run.docs_target),
-      reason: str(run.stop_reason) ?? str(run.stop_code) })
+      reason: str(run.stop_reason) ?? str(run.stop_code), ...flowNames(run) })
   }
   return rows
 }
@@ -77,15 +94,20 @@ export async function fetchNotificationFeed(projectId: string, options: Notifica
   const path = `/api/v1/projects/${encodeURIComponent(projectId)}/notifications`
   return (await (options.background ? getRequest<NotificationFeed>(path, { limit: 50 }, { background: true }) : getRequest<NotificationFeed>(path, { limit: 50 }))).data
 }
+export async function fetchAccountNotificationFeed(options: NotificationReadOptions = {}): Promise<AccountNotificationFeed> {
+  const path = '/api/v1/notifications'
+  return (await (options.background ? getRequest<AccountNotificationFeed>(path, { limit: 50 }, { background: true }) : getRequest<AccountNotificationFeed>(path, { limit: 50 }))).data
+}
 /**
  * the AI activity inside a project's Flows that every viewer of the project sees
- * (`GET /api/v1/ai-invoke/flow-activity?project_id=`, the project's read permission), not only who started it:
+ * (`GET /api/v1/ai-invoke/flow-activity?project_id=`, the project's read permission), not only who started it
+ * (without `project_id`: the Flows of every project the person may read):
  * - `flows`: each Flow with a live AI run of any kind and how many (`group_id`, `ai_runs`) — the bell's progress mark;
  * - `responders`: each live automatic Q&A responder with the card whose question it answers — the run tab's
  *   "<card name> · Q Answer" rows (state `answering`: a live responder run).
  */
-export interface ProjectFlowActivityFlow { readonly flowId: string; readonly aiRuns: number }
-export interface ProjectQaResponder {
+export interface ProjectFlowActivityFlow extends FlowNames { readonly flowId: string; readonly aiRuns: number }
+export interface ProjectQaResponder extends FlowNames {
   readonly flowId: string
   readonly label: string
   readonly nodeKey: string
@@ -107,7 +129,7 @@ export function normalizeFlowActivity(payload: unknown): ProjectFlowActivity {
   const flows: ProjectFlowActivityFlow[] = []
   for (const value of Array.isArray(data.flows) ? data.flows : []) {
     const flow = record(value), flowId = str(flow.group_id)
-    if (flowId && count(flow.ai_runs) > 0) flows.push({ flowId, aiRuns: count(flow.ai_runs) })
+    if (flowId && count(flow.ai_runs) > 0) flows.push({ flowId, aiRuns: count(flow.ai_runs), ...flowNames(flow) })
   }
   const responders: ProjectQaResponder[] = []
   for (const value of Array.isArray(data.runs) ? data.runs : []) {
@@ -117,13 +139,14 @@ export function normalizeFlowActivity(payload: unknown): ProjectFlowActivity {
     const cardName = str(run.card_name) ?? str(run.node_key) ?? str(run.doc_ref) ?? runId
     responders.push({ flowId, label: qaResponderLabel(cardName), nodeKey: str(run.node_key) ?? '', cardName,
       itemId: null, seq: int(run.item_seq), docId: str(run.doc_ref), responderRunId: runId,
-      providerId: null, state: 'answering' })
+      providerId: null, state: 'answering', ...flowNames(run) })
   }
   return { flows, responders }
 }
-export async function fetchFlowActivity(projectId: string, options: NotificationReadOptions = {}): Promise<ProjectFlowActivity> {
+/** `projectId` null: every project the person may read. */
+export async function fetchFlowActivity(projectId: string | null, options: NotificationReadOptions = {}): Promise<ProjectFlowActivity> {
   const path = '/api/v1/ai-invoke/flow-activity'
-  const params = { project_id: projectId }
+  const params = projectId === null ? {} : { project_id: projectId }
   return normalizeFlowActivity((await (options.background ? getRequest<unknown>(path, params, { background: true }) : getRequest<unknown>(path, params))).data)
 }
 export async function cancelInvokeRun(runId: string): Promise<void> {

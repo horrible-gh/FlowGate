@@ -7,7 +7,7 @@ from flowgate.card_commands import runner, service
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.infra.process import command_queue, command_runs as queue_rows
 from testkit import wait
-from testkit.seed import card_commands, flow_graph
+from testkit.seed import card_commands, flow_graph, flow_graph_work
 
 HOLD = {"command": "python hold.py", "on_failure": "continue"}
 WRITE = {"command": "python write.py"}
@@ -194,6 +194,18 @@ def test_discard_leaves_another_cards_commands_and_the_ones_a_person_started_alo
     card_commands.release_scripts(worktree)
     assert finished_run(keys["next"])["status"] == "succeeded"
     assert finished_run(keys["card"])["status"] == "succeeded"
+
+
+def test_discarding_a_subflow_ends_the_commands_of_the_cards_inside_it_only(flow, admin_user, discard, tmp_path):
+    work = flow_graph_work.begin(flow, admin_user, ["r s b"], ["start x end"])
+    waiting = {alias: card_commands.queue_request(
+        card_commands.left_running(flow, work.keys[alias], graph_run_id=work.run_id)["command_run_id"], tmp_path)
+        for alias in ("x", "b")}
+
+    discard(work.keys["s"])
+
+    now = {alias: card_commands.request_of(request["run_id"])["status"] for alias, request in waiting.items()}
+    assert now == {"x": "cancelled", "b": waiting["b"]["status"]}
 
 
 def test_discard_that_is_cancelled_at_once_still_ends_the_command_list(worktree, command_controller, started, discard,

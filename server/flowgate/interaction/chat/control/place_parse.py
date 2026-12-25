@@ -1,4 +1,4 @@
-"""Chat card control: parsing a place request (cards, join cards, positions) and its layout options.
+"""Chat card control: parsing a place request (cards, join and subflow cards, positions) and its layout options.
 
 Split out of ``service``; ``service`` re-exports every name defined here.
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, LABEL_MAX_LEN
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, LABEL_MAX_LEN, SUBFLOW_NODE_TYPE
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.node_title_names import PALETTE_KEY_OF_DOC_TYPE, PALETTE_NAMES
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES, ROOT_PALETTE_IDS
@@ -33,36 +33,69 @@ def _invalid(field: str, reason: str) -> GraphApiError:
 JOIN_KIND = "join"
 JOIN_PALETTE_ID = "join"
 JOIN_NAMES = {"ko": "합류", "en": "Join", "ja": "合流"}
+# a subflow card (``kind`` ``subflow``) takes the same fields; the draft save gives it its start and end card.
+SUBFLOW_KIND = "subflow"
+SUBFLOW_PALETTE_ID = "subflow"
+SUBFLOW_NAMES = {"ko": "서브플로우", "en": "Subflow", "ja": "サブフロー"}
+# kind -> (node type, palette item, default names): the cards with no document, no AI role and no run setting.
+CARD_KINDS = {JOIN_KIND: (JOIN_NODE_TYPE, JOIN_PALETTE_ID, JOIN_NAMES),
+              SUBFLOW_KIND: (SUBFLOW_NODE_TYPE, SUBFLOW_PALETTE_ID, SUBFLOW_NAMES)}
 
 
 def is_join_card(card: dict) -> bool:
     return card.get("node_type") == JOIN_NODE_TYPE
 
 
-def _join_card(item: dict, i: int, locale: Optional[str]) -> dict:
-    """A ``cards[i]`` item with ``kind``: only ``join`` (a join card, requirement 3.3), with an optional label and
-    nothing else (it has no document type, AI roles or run settings)."""
-    if item.get("kind") != JOIN_KIND:
-        raise _invalid(f"cards[{i}].kind", "not_one_of:" + JOIN_KIND)
+def is_subflow_card(card: dict) -> bool:
+    return card.get("node_type") == SUBFLOW_NODE_TYPE
+
+
+def _kind_card(item: dict, i: int, locale: Optional[str]) -> dict:
+    """A ``cards[i]`` item with ``kind`` (``CARD_KINDS``), with an optional label and nothing else (it has no document
+    type, AI roles or run settings)."""
+    kind = item.get("kind")
+    if not isinstance(kind, str) or kind not in CARD_KINDS:
+        raise _invalid(f"cards[{i}].kind", "not_one_of:" + ",".join(CARD_KINDS))
+    node_type, palette, names = CARD_KINDS[kind]
     for name in ("doc_type", "roles", "settings"):
         if name in item:
-            raise _invalid(f"cards[{i}].{name}", "not_applicable_to_join_card")
+            raise _invalid(f"cards[{i}].{name}", f"not_applicable_to_{kind}_card")
     label = item.get("label")
     if label is None:
-        label = JOIN_NAMES[_locale(locale)]
+        label = names[_locale(locale)]
     if not isinstance(label, str) or not label.strip() or len(label) > LABEL_MAX_LEN:
         raise _invalid(f"cards[{i}].label", "label_length")
-    return {"node_type": JOIN_NODE_TYPE, "doc_type": None, "label": label.strip(), "palette_item_id": JOIN_PALETTE_ID}
+    return {"node_type": node_type, "doc_type": None, "label": label.strip(), "palette_item_id": palette}
 
 
 def _locale(locale: Optional[str]) -> str:
     return locale if locale in ("ko", "ja", "en") else "ko"
 
 
+def parse_target(body: dict) -> Optional[str]:
+    """``subflow``: the subflow card the new cards go inside of; None (also null): the main canvas."""
+    target = body.get("subflow")
+    if target is not None and (not isinstance(target, str) or not target):
+        raise _invalid("subflow", "not_a_node_key")
+    return target
+
+
+def _require_inside_fields(body: dict) -> None:
+    """Inside a subflow the lines run to its end card, so no confirm card is made, and only the new cards get a place:
+    ``gate`` true and a tidy or a wrap that is asked for are refused."""
+    if body.get("gate") is True:
+        raise _invalid("gate", "not_applicable_inside_subflow")
+    layout = body.get("layout")
+    if isinstance(layout, dict):
+        for name in ("tidy", "wrap"):
+            if layout.get(name):
+                raise _invalid(f"layout.{name}", "not_applicable_inside_subflow")
+
+
 def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[str], bool]:
     if not isinstance(body, dict):
         raise _invalid("body", "not_an_object")
-    unknown = set(body) - {"cards", "after", "gate", "links", "join", "layout"}
+    unknown = set(body) - {"cards", "after", "gate", "links", "join", "layout", "subflow"}
     if unknown:
         raise _invalid(sorted(unknown)[0], "unknown_field")
     raw = body.get("cards")
@@ -76,7 +109,7 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
             raise _invalid(f"cards[{i}]", "only_label_doc_type_roles_and_settings")
         at = _card_at(item, i)
         if "kind" in item:
-            card = _join_card(item, i, locale)                  # a join card where the lines meet
+            card = _kind_card(item, i, locale)
             if at is not None:
                 card["at"] = at
             cards.append(card)
@@ -109,7 +142,7 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
         for field in ("roles", "settings"):            # x / y: where the start card is drawn
             if field in raw[0]:
                 raise _invalid(f"cards[0].{field}", "not_applicable_to_requirement")
-        for field in ("after", "links", "join"):
+        for field in ("after", "links", "join", "subflow"):
             if field in body:
                 raise _invalid(field, "not_applicable_to_requirement")
         if "gate" in body and body["gate"] is not False:
@@ -118,9 +151,12 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
     after = body.get("after")
     if after is not None and (not isinstance(after, str) or not after):
         raise _invalid("after", "not_a_node_key")
-    gate = body.get("gate", True)
+    inside = parse_target(body) is not None
+    gate = body.get("gate", not inside)
     if not isinstance(gate, bool):
         raise _invalid("gate", "not_a_boolean")
+    if inside:
+        _require_inside_fields(body)
     topology.parse(body, len(cards))
     return cards, after, gate
 

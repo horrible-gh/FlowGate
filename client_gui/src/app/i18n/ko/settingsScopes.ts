@@ -159,6 +159,16 @@ export default {
       title: '첨부 올리기 한도',
       label: '파일당 최대 크기 (MB)',
     },
+    test_image: {
+      title: '테스트 이미지',
+      label: '저장 방식',
+      formats: {
+        png256_webp: 'PNG 256색 + WebP',
+        webp: '무손실 WebP',
+        png256: 'PNG 256색',
+        original: '원본 그대로',
+      },
+    },
     flow_work: {
       title: 'work 경로',
       label: 'work 폴더',

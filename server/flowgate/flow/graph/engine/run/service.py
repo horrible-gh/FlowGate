@@ -65,6 +65,7 @@ unknown ownership detail preserves a true lock and never aborts the read.
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Iterable, Optional
@@ -82,7 +83,7 @@ from flowgate.flow.graph.model.root_binding import bindable_starts
 
 from flowgate.flow.graph.ports import card_settings_ports, run_state_ports
 from flowgate.flow.graph.engine.nodes import approval as node_approval, dispatch as node_dispatch
-from flowgate.flow.graph.engine.run import result_binder
+from flowgate.flow.graph.engine.run import result_binder, subflow_command
 from flowgate.flow.graph.engine.engine_router import Ownership, read_ownership
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -149,13 +150,14 @@ def _missing(ctx: RunContext, entries: dict, extra: frozenset = frozenset()) -> 
 
 
 def start_run(group: dict, user_id: str, revision_no: Optional[int], mode: Optional[str] = None,
-              command_request_id: Optional[str] = None, *, recovery=None) -> dict:
+              command_request_id: Optional[str] = None, *, recovery=None, subflow: Optional[str] = None) -> dict:
     """``POST /flows/{flow_id}/runs`` -> 201 ``{"run": …}``.
 
     the step / full command (``mode``; a new run: ``full`` when not given). The Flow's paused or idle run
     goes on with the command instead of a second run (as ``resume`` with a mode; with no mode, its own command). A
     running run, or a requested revision other than the run's or latest, stays 409 ``run_already_active``.
-    the guarded command adopts the latest confirmed revision only when no attempt is active."""
+    the guarded command adopts the latest confirmed revision only when no attempt is active.
+    ``subflow`` (a subflow card's node key): the command is for the cards inside it only (``subflow_command``)."""
     flow_id, project_id = group["group_id"], group.get("project_id")
     require_writable(flow_id)
     _restore_check_once()
@@ -172,7 +174,7 @@ def start_run(group: dict, user_id: str, revision_no: Optional[int], mode: Optio
                 params = {"flow_id": flow_id, "command_request_id": command_request_id}
                 if prior["state"] == "void":
                     raise GraphApiError(409, "command_request_voided", params)
-                if prior["mode"] != mode or prior["actor_user_id"] != user_id:
+                if prior["mode"] != mode or prior["actor_user_id"] != user_id or not _same_scope(prior, mode, subflow):
                     raise GraphApiError(409, "command_request_conflict", params)
                 return {"run": run_payload(prior["run_id"], with_nodes=True),
                         "command": _command_identity(prior, replayed=True)}
@@ -192,7 +194,7 @@ def start_run(group: dict, user_id: str, revision_no: Optional[int], mode: Optio
                 raise GraphApiError(409, "run_already_active",
                                     {"flow_id": flow_id, "run_id": active["run_id"], "status": active["status"]})
             _hold_flow(active)
-            command_seq = _go_on(group, active, user_id, mode, "user_command", None, jobs)
+            command_seq = _go_on(group, active, user_id, mode, "user_command", None, jobs, subflow)
             if recovery is not None:
                 recovery.continued(active)
             result = {"run": run_payload(active["run_id"], with_nodes=True)}
@@ -218,6 +220,9 @@ def start_run(group: dict, user_id: str, revision_no: Optional[int], mode: Optio
         ctx = load_context(run, project_id, user_id, jobs)
         if recovery is not None:
             recovery.created(ctx)
+        if subflow is not None:
+            subflow_command.require_ready(ctx, subflow)
+            run_state_ports.record_command(ctx, command, subflow)
         command_seq = emit_run_status(ctx, None, "running", "user_start")
         try:
             _take_root_binding(ctx, policies, root)
@@ -241,6 +246,15 @@ def start_run(group: dict, user_id: str, revision_no: Optional[int], mode: Optio
         result = with_flow_guard(flow_id, body)
     run_jobs(jobs)
     return answer_after_jobs(result, project_id, jobs, with_nodes=True)
+
+
+def _same_scope(prior: dict, mode: Optional[str], subflow: Optional[str]) -> bool:
+    """A repeated command request names what the accepted one was for (its run status event tells it). One that names
+    neither a mode nor a subflow took the run's last command."""
+    if mode is None and subflow is None:
+        return True
+    told = next((e for e in run_store.events(prior["run_id"]) if int(e["event_seq"]) == int(prior["command_seq"])), {})
+    return json.loads(told.get("payload_json") or "{}").get("subflow") == subflow
 
 
 def _command_identity(row: dict, *, replayed: bool) -> dict:
@@ -300,11 +314,13 @@ def _command_fence(flow_id: str):
 
 
 def _go_on(group: dict, run: dict, user_id: str, mode: Optional[str], cause: str, reason: Optional[str],
-           jobs: list) -> int:
+           jobs: list, subflow: Optional[str] = None) -> int:
     """A paused or idle run goes on: reconcile -> running (its new command recorded first,
     so the run status event tells it) -> re-dispatch -> drain -> run candidates. The command is
     ``run_state_ports.command_of``'s: a new one (``mode`` given, or an idle run) or, for a paused run with no mode,
-    its own (a step keeps its targets). Inside the run's Flow guard; ownership and the Flow checked by the caller."""
+    its own (a step keeps its targets). Inside the run's Flow guard; ownership and the Flow checked by the caller.
+    ``subflow``: the command is for the cards of that subflow only; with neither ``mode`` nor ``subflow`` the last
+    command goes on for what it was for (``subflow_command.scope_of``)."""
     from flowgate.flow.graph.run.recovery.store import refuse_pending
     refuse_pending(group["group_id"])
     run_id, from_status = run["run_id"], run["status"]
@@ -315,12 +331,16 @@ def _go_on(group: dict, run: dict, user_id: str, mode: Optional[str], cause: str
     missing = _missing(ctx, entries)                                             # 4 (defence)
     if missing:
         raise _undecided(run["group_id"], int(run["revision_no"]), missing)
+    scope = subflow_command.scope_of(run, mode, subflow)
+    if scope is not None:
+        subflow_command.require_ready(ctx, scope)
+    ctx.run["command_subflow"] = scope                                           # judged below, stored with the command
     if not adopted and from_status == run_store.IDLE and run.get("idle_reason") == "completed":
         # a completed definition only acknowledges the command. Do not reconcile,
         # re-dispatch, settle/cleanup or reapply a gate's already recorded result.
         return emit_run_status(ctx, run_store.IDLE, run_store.IDLE, cause, reason)
     command = run_state_ports.command_of(run, mode)                              # None: the paused command goes on
-    if adopted and command is None:
+    if (adopted or subflow is not None) and command is None:
         command = run.get("run_mode") or MODE_FULL
     try:
         from flowgate.flow.graph.ports import graph_execution_hooks
@@ -354,10 +374,10 @@ def _go_on(group: dict, run: dict, user_id: str, mode: Optional[str], cause: str
             raise AssertionError("resume missed its run")
         ctx.run["idle_reason"] = None
         if command is not None:
-            run_state_ports.record_command(ctx, command)
+            run_state_ports.record_command(ctx, command, scope)
             if command == MODE_STEP and repaired:
                 targets = sorted(initial_targets | repaired)
-                if run_store.set_run_command(run_id, MODE_STEP, targets) != 1:
+                if run_store.set_run_command(run_id, MODE_STEP, targets, scope) != 1:
                     raise AssertionError("completion repair missed its step")
                 ctx.run["step_node_keys"] = targets
         command_seq = emit_run_status(ctx, from_status, run_store.RUNNING, cause, reason)
@@ -383,6 +403,8 @@ def go_on_command(ctx: RunContext, command: Optional[str], policies) -> None:
     run_id = ctx.run_id
     _take_root_binding(ctx, policies)
     for row in run_store.node_runs(run_id):                                      # 5-3 re-dispatch
+        if not subflow_command.in_command(ctx, row["node_key"]):
+            continue                                                             # a command for one subflow only
         if row["status"] == "review" and node_dispatch.report_rerun(ctx, row):
             # A TEST card whose server report was rejected — nobody can rewrite that report, so the command
             # runs the test again: the attempt is replaced (its scenario and report stay the card's) and the new
@@ -419,7 +441,8 @@ def _rerequest_reviews(ctx: RunContext) -> list[str]:
     it (NR). No handler: none. The node stays in review; nothing else of the run changes here."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     return [row["node_key"] for row in run_store.node_runs(ctx.run_id)
-            if row["status"] in ("open", "review") and graph_execution_hooks.call("rerequest_review", ctx, row)]
+            if row["status"] in ("open", "review") and subflow_command.in_command(ctx, row["node_key"])
+            and graph_execution_hooks.call("rerequest_review", ctx, row)]
 
 
 def _refuse_time_machine(flow_id: str) -> None:
@@ -561,11 +584,12 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> d
     return run_state_ports.stop(group, run_id, reason, user_id)
 
 
-def resume_run(group: dict, run_id: str, reason: Optional[str], user_id: str, mode: Optional[str] = None) -> dict:
+def resume_run(group: dict, run_id: str, reason: Optional[str], user_id: str, mode: Optional[str] = None,
+               subflow: Optional[str] = None) -> dict:
     """``POST /runs/{run_id}/resume``: a paused or idle run goes on (``_go_on``) — with ``mode`` a new step / full
     command, without it a paused run's own command (an idle run: its last command). A running run is 409
     ``run_not_stopped`` (the code kept for the existing clients); a run that does not hold its Flow and may not take
-    it back is 409 ``run_already_active`` (``_hold_flow``)."""
+    it back is 409 ``run_already_active`` (``_hold_flow``). ``subflow`` as in ``start_run``."""
     require_writable(group["group_id"])
     _restore_check_once()
 
@@ -583,7 +607,7 @@ def resume_run(group: dict, run_id: str, reason: Optional[str], user_id: str, mo
             raise _ownership_error(run["group_id"], own)
         _refuse_time_machine(run["group_id"])                                     # 
         _hold_flow(run)                                                           # one run per Flow
-        _go_on(group, run, user_id, mode, "user_resume", reason, jobs)            # 3~5
+        _go_on(group, run, user_id, mode, "user_resume", reason, jobs, subflow)   # 3~5
         return {"run": run_payload(run_id, with_nodes=False)}
 
     return _guarded_run(run_id, body_of, command=True, project_id=group.get("project_id"))

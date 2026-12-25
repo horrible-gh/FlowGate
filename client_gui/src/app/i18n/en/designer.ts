@@ -89,7 +89,6 @@ export default {
       running: 'Discarding…',
       failed: 'Could not discard the card.',
       cancel_failed: 'Could not undo the discard.',
-      link_blocked: 'An arrow cannot be drawn to or from a discarded card',
       refusals: {
         graph_discard_done_node: 'A done card cannot be discarded. Use "Rewind from here".',
         graph_run_locked: 'The run is stopping; try again in a moment.',
@@ -174,7 +173,27 @@ export default {
       exec: 'Run',
       design: 'Design',
       memo: 'Memo',
+      subflow: 'Subflow',
+      subflow_start: 'Start',
+      subflow_end: 'End',
       unknown: 'Node',
+    },
+    // a subflow card, its inner Canvas and its row in the project tree.
+    subflow: {
+      new_title: 'New subflow',
+      open: 'Open',
+      rename: 'Rename subflow',
+      remove: 'Remove',
+      remove_cards: 'Also deletes the cards inside: {count}',
+      cancel: 'Cancel',
+      save: 'Rename',
+      states: {
+        running: 'In progress',
+        merging: 'Merging',
+        conflict: 'Conflict',
+        intervention: 'Needs intervention',
+        done: 'Done',
+      },
     },
     node_states: {
       draft: 'Draft',

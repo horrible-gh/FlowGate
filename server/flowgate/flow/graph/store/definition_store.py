@@ -3,6 +3,7 @@
 DB0010 T07~T12 (migration 142_graph_definitions.sql), queries §4.3 Q-R5 / Q-R6 / Q-R6b / Q-W7 /
 Q-W8 ①~③⑦. A draft is replaced as a whole on every save; a revision row and its nodes / edges are
 inserted once and never updated or deleted here (DB0010 I-05). Coordinates are not stored here.
+Which subflow a card is inside of is stored by ``subflow_store``; every read and write here carries it along.
 """
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ import sqlalchemy as sa
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
+from flowgate.flow.graph.model import subflow
+from flowgate.flow.graph.store import subflow_store
 from flowgate.flow.graph.store.layout_store import utc_now_ms
 
 DEFINITION_TABLE = "graph_drafts"
@@ -82,7 +85,9 @@ def draft(flow_id: str) -> Optional[dict]:
         sa.select(*(_dn[name] for name in _NODE_COLUMNS)).where(_dn.group_id == flow_id).order_by(_dn.ordinal))
     edges = store._fetch_all(
         sa.select(*(_de[name] for name in _EDGE_COLUMNS)).where(_de.group_id == flow_id).order_by(_de.ordinal))
-    return {**head, "nodes": [_node(dict(r)) for r in nodes or []], "edges": [_edge(dict(r)) for r in edges or []]}
+    return {**head, "nodes": subflow_store.attach([_node(dict(r)) for r in nodes or []],
+                                                  subflow_store.draft_members(flow_id)),
+            "edges": [_edge(dict(r)) for r in edges or []]}
 
 
 def create_draft(flow_id: str, base_revision_no: Optional[int], by: Optional[str]) -> int:
@@ -105,6 +110,7 @@ def bump_draft(flow_id: str, expected_version: int, by: Optional[str]) -> int:
 def replace_draft_content(flow_id: str, nodes: list[dict], edges: list[dict]) -> None:
     """Q-W7 tail: the draft's nodes and edges replaced as a whole, ordinal = request order."""
     store = get_store()
+    subflow_store.clear_draft(flow_id)
     store._execute(sa.delete(tables.graph_draft_edges).where(_de.group_id == flow_id))
     store._execute(sa.delete(tables.graph_draft_nodes).where(_dn.group_id == flow_id))
     for ordinal, n in enumerate(nodes):
@@ -119,6 +125,7 @@ def replace_draft_content(flow_id: str, nodes: list[dict], edges: list[dict]) ->
             group_id=flow_id, edge_id=e["edge_id"], ordinal=ordinal, source_node_key=e["source"],
             target_node_key=e["target"],
             condition_json=None if condition is None else json.dumps(condition, ensure_ascii=False, sort_keys=True)))
+    subflow_store.write_draft(flow_id, nodes)
 
 
 def rebase_draft(flow_id: str, draft_version: int, base_revision_no: int) -> int:
@@ -162,6 +169,7 @@ def _instant(value: Any) -> Optional[str]:
 def delete_draft(flow_id: str) -> None:
     """Q-W8 ⑦: nodes and edges go with it (CASCADE, and explicitly for FK-off SQLite connections)."""
     store = get_store()
+    subflow_store.clear_draft(flow_id)
     store._execute(sa.delete(tables.graph_draft_edges).where(_de.group_id == flow_id))
     store._execute(sa.delete(tables.graph_draft_nodes).where(_dn.group_id == flow_id))
     store._execute(sa.delete(tables.graph_drafts).where(_of_flow(flow_id)))
@@ -195,8 +203,16 @@ def revision(flow_id: str, revision_no: int) -> Optional[dict]:
     edges = store._fetch_all(
         sa.select(*(_re[name] for name in _EDGE_COLUMNS))
         .where(_re.group_id == flow_id, _re.revision_no == revision_no).order_by(_re.ordinal))
-    return {**dict(head), "nodes": [_node(dict(r)) for r in nodes or []],
+    return {**dict(head), "nodes": subflow_store.attach([_node(dict(r)) for r in nodes or []],
+                                                        subflow_store.revision_members(flow_id, revision_no)),
             "edges": [_edge(dict(r)) for r in edges or []]}
+
+
+def run_revision(flow_id: str, revision_no: int) -> Optional[dict]:
+    """``revision`` as a run takes it: its subflows expanded (``model.subflow.expand``), so the cards inside a subflow
+    are ordinary cards and the subflow card is gone. The same as ``revision`` when it has no subflow."""
+    record = revision(flow_id, revision_no)
+    return dict(subflow.expand(record)) if record is not None else None
 
 
 def insert_revision_from_draft(flow_id: str, revision_no: int, draft_version: int,
@@ -224,6 +240,7 @@ def insert_revision_from_draft(flow_id: str, revision_no: int, draft_version: in
         f"SELECT group_id, ?, {edge_columns} FROM graph_draft_edges WHERE group_id = ?",
         [revision_no, flow_id],
     )
+    subflow_store.copy_draft_to_revision(flow_id, revision_no)
     return now
 
 

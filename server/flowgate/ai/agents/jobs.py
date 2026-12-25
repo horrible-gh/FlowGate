@@ -15,8 +15,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import random
 import secrets
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -37,14 +39,19 @@ LEASE_TTL_SECONDS = 90
 RENEW_AFTER_SECONDS = 30
 OUTPUT_LIMIT_BYTES = 1024 * 1024
 TERMINAL = frozenset({"DONE", "FAILED", "CANCELLED", "TIMED_OUT", "REJECTED"})
-# How often one job operation may run when MySQL/MariaDB gives its transaction up, the first time included.
+# How often one job operation may run when the database server ends its transaction, the first time included,
+# and the random pause between two runs, so that the same rivals do not meet again at once.
 JOB_TRANSACTION_ATTEMPTS = 5
+JOB_TRANSACTION_PAUSE_SECONDS = (0.05, 0.2)
 
 # AI-run Job stage limits (DEFERRED -> the earlier implementation). They are derived from the Agent
 # heartbeat/online window (agent_registry: heartbeat 30s, online TTL 90s) and the lease
 # above: an online Agent polls well inside AI_CLAIM_WAIT_SECONDS, a claimed Job must be
 # STARTED inside one lease, and a cancel request is seen on the next renew.
 AI_CLAIM_WAIT_SECONDS = 120
+# A Job waiting for a free slot has its wait stamped again at most this often. It has to stay well below
+# AI_CLAIM_WAIT_SECONDS: the rest is the time left to claim the Job once a slot is free.
+CAPACITY_WAIT_STAMP_SECONDS = 30
 AI_START_WAIT_SECONDS = LEASE_TTL_SECONDS
 AI_RUN_GRACE_SECONDS = 60
 AI_CANCEL_GRACE_SECONDS = LEASE_TTL_SECONDS
@@ -166,18 +173,18 @@ def _conflict(code, message):
 
 
 def _run_again_when_lost(operation):
-    """Run a job operation again from its start when MySQL/MariaDB gave its transaction up.
+    """Run a job operation again from its start when the database server ended its transaction.
 
-    Agents, the run that waits for a Job and the supervisor change the same rows at the same time, and
-    MySQL/MariaDB may end one of them (deadlock, lock wait, "Record has changed since last read"). The
-    whole operation runs again, because its decisions rest on rows read before. It may do nothing outside its
-    transaction that must not happen twice. Inside a caller's transaction there is one attempt: that
-    transaction is lost as a whole, so only its owner can run it again. A refusal (``AgentError``) is an answer.
-    The other databases have one attempt: their error goes to the caller at once.
+    Agents, the run that waits for a Job and the supervisor change the same rows at the same time, and the
+    server may end one of them (a deadlock; on MySQL/MariaDB also a lock wait or "Record has changed since last
+    read"). The whole operation runs again, because its decisions rest on rows read before. It may do nothing
+    outside its transaction that must not happen twice. Inside a caller's transaction there is one attempt: that
+    transaction is lost as a whole, so only its owner can run it again. SQLite has one attempt too. A refusal
+    (``AgentError``) is an answer.
     """
     @wraps(operation)
     def run(self, *args, **kwargs):
-        starts_over = self.s.dialect == dialect.MYSQL and not in_transaction()
+        starts_over = self.s.dialect != dialect.SQLITE and not in_transaction()
         attempts = JOB_TRANSACTION_ATTEMPTS if starts_over else 1
         for attempt in range(1, attempts + 1):
             try:
@@ -189,6 +196,7 @@ def _run_again_when_lost(operation):
                     raise
                 _log.info("agent job %s runs again after a lost transaction (%d of %d)",
                           operation.__name__, attempt, attempts)
+            time.sleep(random.uniform(*JOB_TRANSACTION_PAUSE_SECONDS))
     return run
 
 
@@ -382,12 +390,15 @@ class AgentJobService:
         claim_cut = _stamp(now - timedelta(seconds=AI_CLAIM_WAIT_SECONDS))
         start_cut = _stamp(now - timedelta(seconds=AI_START_WAIT_SECONDS))
         cancel_cut = _stamp(now - timedelta(seconds=AI_CANCEL_GRACE_SECONDS))
+        stamp_cut = _stamp(now - timedelta(seconds=CAPACITY_WAIT_STAMP_SECONDS))
         # One conditional update per Job so each carries its own claim_wait_cause; the
         # status='NEW' condition still lets exactly one of this, cancel and claim win.
         facts = {}
+        # Every pass locks the waiting rows in the order claim() takes its candidates.
         for row in self.s._fetch_all(
             sa.select(_j.job_id, _j.attempt_id, _j.target_agent_id, _j.created_at, _j.capacity_wait_at)
-            .where(_j.ai_run_id.is_not(None), _j.status == "NEW"),
+            .where(_j.ai_run_id.is_not(None), _j.status == "NEW")
+            .order_by(_j.created_at, _j.job_id, _j.attempt_id),
         ):
             aid = row.get("target_agent_id")
             agent = _agent_row(self.s, aid, at=now) if aid else None
@@ -396,10 +407,13 @@ class AgentJobService:
                 if info["online_status"] == "online" and info["running_jobs"] >= info["max_concurrent_jobs"]:
                     # Capacity is ordinary queueing, not a broken claim connection. Keep
                     # the creation order and grant a fresh claim window when slots free.
-                    self.s._execute_affected(
-                        sa.update(tables.agent_jobs)
-                        .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"], _j.status == "NEW")
-                        .values(capacity_wait_at=ts))
+                    stamped = row.get("capacity_wait_at")
+                    if not stamped or str(stamped) <= stamp_cut:
+                        self.s._execute_affected(
+                            sa.update(tables.agent_jobs)
+                            .where(_j.job_id == row["job_id"], _j.attempt_id == row["attempt_id"], _j.status == "NEW",
+                                   sa.or_(_j.capacity_wait_at.is_(None), _j.capacity_wait_at <= stamp_cut))
+                            .values(capacity_wait_at=ts))
                     continue
             if str(row.get("capacity_wait_at") or row["created_at"]) > claim_cut:
                 continue
@@ -419,7 +433,8 @@ class AgentJobService:
             .values(cancel_requested=True, cancel_requested_at=ts, updated_at=ts))
         for row in self.s._fetch_all(
             sa.select(_j.job_id, _j.attempt_id, _j.started_at, _j.timeout_seconds)
-            .where(_j.ai_run_id.is_not(None), _j.status == "STARTED", _NOT_CANCEL_REQUESTED, _LIMITED_TIMEOUT),
+            .where(_j.ai_run_id.is_not(None), _j.status == "STARTED", _NOT_CANCEL_REQUESTED, _LIMITED_TIMEOUT)
+            .order_by(_j.created_at, _j.job_id, _j.attempt_id),
         ):
             try:
                 started = datetime.fromisoformat(str(row["started_at"]).replace("Z", "+00:00"))
@@ -624,7 +639,8 @@ class AgentJobService:
                 sa.select(_j.job_id, _j.attempt_id, _j.status, _j.retrieval_owner, _j.retrieval_state,
                           _j.retrieval_deadline_at)
                 .where(_j.ai_run_id.is_not(None),
-                       sa.or_(_j.status.in_(_ACTIVE), _j.retrieval_state == RETRIEVAL_PENDING)))
+                       sa.or_(_j.status.in_(_ACTIVE), _j.retrieval_state == RETRIEVAL_PENDING))
+                .order_by(_j.created_at, _j.job_id, _j.attempt_id))
             for row in rows:
                 owner = row.get("retrieval_owner")
                 pending = row.get("retrieval_state") == RETRIEVAL_PENDING

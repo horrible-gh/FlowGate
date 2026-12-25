@@ -3,6 +3,10 @@
 ``parse_draft`` checks everything the request alone can tell. Two checks need the Flow's
 stored state and are added by the service inside the Flow guard with the same error shape:
 ``not_in_draft_or_revision`` (``unknown_keys``) and ``invalid_doc_type`` (``unknown_doc_types``).
+
+``canvas`` names the canvas the request holds: ``main``, or the node key of a subflow card for the cards inside it.
+Without it the request is the whole definition. ``subflow_key`` of a node names the subflow card a new card goes into.
+What both mean for the stored definition is decided in ``engine.subflow_draft``.
 """
 from __future__ import annotations
 
@@ -18,7 +22,10 @@ from flowgate.flow.graph.model.graph_model import (
     NODE_KEY_MAX_LEN,
     NODE_TYPES,
     PALETTE_ITEM_ID_MAX_LEN,
+    SUBFLOW_NODE_TYPES,
 )
+
+MAIN_CANVAS = "main"
 
 
 @dataclass
@@ -35,6 +42,8 @@ class NodeInput:
     assignee_provider_id: Optional[str] = None
     # A new card an undo brings back: the key it had before, whose discard it takes over (``discard.carry``).
     discarded_from: Optional[str] = None
+    subflow_key: Optional[str] = None      # the subflow card this card is inside of (a node key or a client key)
+    stored: bool = False                   # a card of another canvas, put in from the stored definition
 
     @property
     def ref(self) -> str:
@@ -51,12 +60,21 @@ class EdgeInput:
     condition: Any = None
 
 
+@dataclass(frozen=True)
+class CanvasEdit:
+    """What only the server's own edits do (``engine.subflow_edit``); no request body can ask for it."""
+    canvases: dict      # node key -> the subflow card it is inside of after the save (None: the main canvas)
+    replaces: dict      # client key of a new arrow -> the stored arrow whose place in the connection order it takes
+
+
 @dataclass
 class DraftRequest:
     draft_version: Optional[int] = None
     nodes: list[NodeInput] = field(default_factory=list)
     edges: list[EdgeInput] = field(default_factory=list)
     errors: list[dict] = field(default_factory=list)
+    canvas: Optional[str] = None           # MAIN_CANVAS, a subflow card's node key, or None (the whole definition)
+    planned: Optional[CanvasEdit] = None   # set by the server's own edits only, never read from a body
 
 
 def _err(errors: list[dict], f: str, reason: str) -> None:
@@ -123,6 +141,17 @@ def _assignee(errors, raw: Any, f: str) -> tuple[Optional[str], Optional[str], O
     return kind, (ref if kind == "human" else None), (ref if kind == "ai" else None)
 
 
+def parse_canvas(value: Any) -> tuple[Optional[str], Optional[str]]:
+    """``(canvas, reason it is refused)`` of a save request's ``canvas``."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str) or not value:
+        return None, "not_a_string"
+    if len(value) > NODE_KEY_MAX_LEN:
+        return None, "too_long"
+    return value, None
+
+
 def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
     f = f"nodes[{i}]"
     if not isinstance(raw, dict):
@@ -136,7 +165,7 @@ def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
     doc_type = raw.get("doc_type")
     if node_type == "document" and (not isinstance(doc_type, str) or not doc_type.strip()):
         _err(errors, f"{f}.doc_type", "required_for_document_node")
-    elif node_type in ("gate", "custom", "exec", JOIN_NODE_TYPE) and doc_type is not None:
+    elif node_type in ("gate", "custom", "exec", JOIN_NODE_TYPE, *SUBFLOW_NODE_TYPES) and doc_type is not None:
         _err(errors, f"{f}.doc_type", "must_be_null_for_non_document")
     palette = raw.get("palette_item_id")
     if palette is not None and (not isinstance(palette, str) or len(palette) > PALETTE_ITEM_ID_MAX_LEN):
@@ -145,6 +174,9 @@ def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
     if not isinstance(label, str) or not label.strip() or len(label) > LABEL_MAX_LEN:
         _err(errors, f"{f}.label", "label_length")
     kind, user, provider = _assignee(errors, raw.get("assignee"), f"{f}.assignee")
+    if node_type in SUBFLOW_NODE_TYPES and raw.get("assignee") is not None:
+        _err(errors, f"{f}.assignee", "must_be_null_for_subflow_node")
+    subflow_key = _key(errors, raw, f, "subflow_key")
     discarded_from = _key(errors, raw, f, "discarded_from")
     if discarded_from is not None and client is None:
         _err(errors, f"{f}.discarded_from", "must_be_null_with_existing_key")
@@ -155,6 +187,7 @@ def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
         doc_type=doc_type.strip().upper() if node_type == "document" else None,
         palette_item_id=palette, label=label, assignee_kind=kind,
         assignee_user_id=user, assignee_provider_id=provider, discarded_from=discarded_from,
+        subflow_key=subflow_key,
     )
 
 
@@ -181,6 +214,9 @@ def parse_draft(body: Any) -> DraftRequest:
     req.errors.extend(errors)
     if not isinstance(body, dict):
         return req
+    req.canvas, canvas_error = parse_canvas(body.get("canvas"))
+    if canvas_error:
+        _err(req.errors, "canvas", canvas_error)
     raw_nodes, raw_edges = body.get("nodes"), body.get("edges")
     for name, raw, limit in (("nodes", raw_nodes, DRAFT_NODES_MAX), ("edges", raw_edges, DRAFT_EDGES_MAX)):
         if not isinstance(raw, list):
@@ -240,7 +276,7 @@ def unknown_doc_types(req: DraftRequest, registered: Iterable[str]) -> list[dict
     known = {str(t).upper() for t in registered}
     return [
         {"field": f"nodes[{n.index}].doc_type", "reason": "invalid_doc_type"}
-        for n in req.nodes if n.node_type == "document" and n.doc_type not in known
+        for n in req.nodes if n.node_type == "document" and n.doc_type not in known and not n.stored
     ]
 
 

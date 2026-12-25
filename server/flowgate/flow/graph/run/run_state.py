@@ -20,9 +20,11 @@ from __future__ import annotations
 import sqlalchemy as sa
 
 from flowgate.infra.db import tables
+from flowgate.flow.graph.model import frontier
 from flowgate.flow.graph.model.frontier import (
-    MODE_FULL, MODE_STEP, Decision, command_candidates, run_candidates,
+    MODE_FULL, MODE_STEP, Decision, command_candidates, run_candidates, virtual,
 )
+from flowgate.flow.graph.model.graph_model import SUBFLOW_START_NODE_TYPE
 from flowgate.flow.graph.model.run_policies import (
     PolicySnapshotUnavailable, PolicyUndecided, policies_of,
 )
@@ -39,7 +41,7 @@ __all__ = ["MODE_FULL", "MODE_STEP", "RUNNING", "PAUSED", "IDLE", "GATE_NODE_TYP
            "Decision", "PolicySnapshotUnavailable", "PolicyUndecided", "apply_decision", "command_candidates",
            "emit_run_status", "read_run_state", "node_runs", "completion_policy", "refusal", "awaiting_approval",
            "intervention", "NEEDS_INTERVENTION", "SYSTEM_ERROR",
-           "set_run_status", "set_idle_reason", "set_run_command", "GraphApiError", "active_run", "load_context",
+           "set_run_status", "set_idle_reason", "set_run_command", "opened_through", "GraphApiError", "active_run", "load_context",
            "emit_node_state", "run_candidates", "publish_canvas_changed", "RUN_STATUS_EVENT", "NODE_STATE_EVENT",
            "run_by_id", "run_events", "node_titles", "ai_run_row", "execution_anchors", "question_responder_state"]
 
@@ -86,8 +88,17 @@ def set_idle_reason(run_id: str, idle_reason: str) -> int:
     return run_store.set_idle_reason(run_id, idle_reason)
 
 
-def set_run_command(run_id: str, mode: str, step_node_keys) -> int:
-    return run_store.set_run_command(run_id, mode, step_node_keys)
+def set_run_command(run_id: str, mode: str, step_node_keys, subflow_key=None) -> int:
+    return run_store.set_run_command(run_id, mode, step_node_keys, subflow_key)
+
+
+def opened_through(ctx, decision) -> list[str]:
+    """The cards that open in the same step as ``decision``'s because it opens the start card of a subflow."""
+    if not any((ctx.node_rows.get(key) or {}).get("node_type") == SUBFLOW_START_NODE_TYPE for key in decision.open):
+        return []
+    return frontier.opened_through(ctx.revision, virtual(read_run_state(ctx), Decision(
+        node_transitions=decision.node_transitions, propagation_done=decision.propagation_done)),
+        decision.open, policies_of(run_store.policy_entries(ctx.run_id)))
 
 
 def run_by_id(run_id: str):

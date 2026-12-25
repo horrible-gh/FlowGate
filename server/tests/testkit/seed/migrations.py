@@ -7,6 +7,7 @@ rules allow it (``testkit`` is exempt), and the test files stay free of SQL writ
 
 - :func:`migration_files`, :func:`index_clashes`, :func:`declared_tables`: static reading of
   ``sql/migrations/<engine>/*.sql``.
+- :func:`installed_tables`: the same reading, followed by the revisions that come after those files.
 - :class:`Scratch` / :func:`open_scratch`: one empty scratch database of the engine under test
   (SQLite file, or a scratch database on the ``--db`` PostgreSQL / MySQL server) and plain DB-API
   access to read and seed it. ``install`` makes it a new installation; ``apply_old_files`` makes it a
@@ -28,7 +29,9 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
+from alembic.script import ScriptDirectory
 
+from db_migration.revisions import alembic_config
 from testkit import db as testdb
 from tools import legacy_sql
 
@@ -131,19 +134,34 @@ def declared_tables(dialect: str) -> set[str]:
     """Tables the engine's files leave behind, read from the CREATE / DROP / RENAME statements."""
     live: set[str] = set()
     for path in migration_files(dialect):
-        body = without_strings(without_comments(path.read_text(encoding="utf-8")))
-        for match in _TABLE_STATEMENT.finditer(body):
-            if match.group("create"):
-                live.add(match.group("create").lower())
-            elif match.group("drop"):
-                live.discard(match.group("drop").lower())
-            elif match.group("alter"):
-                live.discard(match.group("alter").lower())
-                live.add(match.group("alter_to").lower())
-            else:
-                live.discard(match.group("rename").lower())
-                live.add(match.group("rename_to").lower())
+        _follow_tables(live, path.read_text(encoding="utf-8"))
     return live
+
+
+def installed_tables(dialect: str) -> set[str]:
+    """Tables a new installation ends with: what the files leave behind, changed by every later revision."""
+    live = declared_tables(dialect)
+    script = ScriptDirectory.from_config(alembic_config())
+    for step in reversed(list(script.walk_revisions())):
+        if step.down_revision is not None:   # the baseline is the files themselves
+            for statement in getattr(step.module, dialect):
+                _follow_tables(live, statement)
+    return live
+
+
+def _follow_tables(live: set[str], sql: str) -> None:
+    """Apply the CREATE / DROP / RENAME statements of ``sql`` to the table names in ``live``."""
+    for match in _TABLE_STATEMENT.finditer(without_strings(without_comments(sql))):
+        if match.group("create"):
+            live.add(match.group("create").lower())
+        elif match.group("drop"):
+            live.discard(match.group("drop").lower())
+        elif match.group("alter"):
+            live.discard(match.group("alter").lower())
+            live.add(match.group("alter_to").lower())
+        else:
+            live.discard(match.group("rename").lower())
+            live.add(match.group("rename_to").lower())
 
 
 def previous_release_directory(dialect: str, workdir: Path) -> Path:

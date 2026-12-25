@@ -36,13 +36,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Mapping, Optional
 
-from flowgate.flow.graph.model.graph_model import ROOT_DOC_TYPES, Graph, GraphEdge
+from flowgate.flow.graph.model.graph_model import (
+    ROOT_DOC_TYPES, SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES, SUBFLOW_START_NODE_TYPE, Graph, GraphEdge,
+)
 from flowgate.flow.graph.model.run_policies import required_policies
 from flowgate.flow.graph.model.run_scope_ports import run_scope
 
 # ``commands_succeeded``: every command of a command card (node type ``exec``) ended with success.
+# ``subflow_entered``: the start card of a subflow opened; it does no work, so it is done in the same step.
+SUBFLOW_ENTERED = "subflow_entered"
+JOIN_MERGED = "join_merged"
 NODE_EVENTS = ("result_submitted", "revised", "review_approved", "review_rejected", "gate_confirmed", "gate_rejected",
-               "join_merged", "commands_succeeded")
+               JOIN_MERGED, "commands_succeeded", SUBFLOW_ENTERED)
 CONTROL_EVENTS = ("start", "resume", "command")
 MODE_STEP, MODE_FULL = "step", "full"
 RUN_MODES = (MODE_STEP, MODE_FULL)
@@ -61,9 +66,10 @@ _TRANSITIONS = {
     # A join card is done once its incoming lines are merged into its own line (``run.result.join``)
     ("open", "join_merged"): "done",
     ("open", "commands_succeeded"): "done",
+    ("open", SUBFLOW_ENTERED): "done",
 }
 _OUTCOME = {"review_approved": "approved", "gate_confirmed": "approved", "join_merged": "approved",
-            "commands_succeeded": "approved",
+            "commands_succeeded": "approved", SUBFLOW_ENTERED: "approved",
             "review_rejected": "rejected", "gate_rejected": "rejected"}
 
 
@@ -99,17 +105,29 @@ class RunState:
     # Discarded cards — never opened (they are in ``held`` too) and never waited for themselves: a card behind one
     # waits for the cards before it instead (``waited_for``), and a discarded run target counts as finished.
     discarded: frozenset = frozenset()
+    # The cards a command given for one subflow may open; None: a command for the whole Flow.
+    command_range: Optional[frozenset] = None
+    # End cards of subflows with a discarded card inside -> the cards inside they wait for besides their arrows.
+    end_waits: Mapping[str, frozenset] = field(default_factory=dict)
 
     def node(self, key: str) -> Optional[NodeRun]:
         return self.node_runs.get(key)
 
     def in_command(self, key: str) -> bool:
-        """may the current command open ``key``? A step opens only its targets."""
+        """may the current command open ``key``? A step opens only its targets, a command for one subflow only the
+        cards inside it."""
+        if self.command_range is not None and key not in self.command_range:
+            return False
         return self.mode != MODE_STEP or self.step_targets is None or key in self.step_targets
 
     def done(self, key: str) -> bool:
         node = self.node_runs.get(key)
         return node is not None and node.status == "done"
+
+    def finished(self, key: str) -> bool:
+        """``key`` is done or discarded: nothing is left to do in it. The cards before a discarded one may still be
+        at work, so what one card waits for is asked with ``waited_for``."""
+        return key in self.discarded or self.done(key)
 
     def open_nodes(self) -> list[str]:
         return sorted(k for k, n in self.node_runs.items() if n.status == "open")
@@ -181,7 +199,7 @@ def virtual(s: RunState, d: Decision) -> RunState:
     status = "idle" if d.run_transition == "completed" else s.status
     return RunState(status, nodes, [p for p in s.pending if p not in done],
                     s.open_decided | frozenset(d.open), s.has_active_attempts, s.mode, s.step_targets, s.held,
-                    s.approval_wakes, s.discarded)
+                    s.approval_wakes, s.discarded, s.command_range, s.end_waits)
 
 
 def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
@@ -201,7 +219,7 @@ def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
         if event.doc_id is None or event.doc_id != nr.result_doc_id:
             return "invalid"
         return nr.result_doc_id
-    if event.kind in ("gate_confirmed", "gate_rejected", "join_merged", "commands_succeeded"):
+    if event.kind in ("gate_confirmed", "gate_rejected", JOIN_MERGED, "commands_succeeded", SUBFLOW_ENTERED):
         return nr.result_doc_id
     return "invalid"
 
@@ -259,13 +277,32 @@ def resolve_control(revision: Graph, s: RunState, event: RunEvent, policies: Map
     opens), ``resume`` goes on with the paused one. Each drains what waits, then opens the run candidates."""
     d = Decision()
     if event.kind == "start":
-        d.open += openable_only(s, policies["start_node"].select(revision, s))
+        d.open += [key for key in openable_only(s, policies["start_node"].select(revision, s)) if s.in_command(key)]
     elif event.kind not in ("resume", "command"):
         raise ProgrammingError(f"unknown control event {event.kind}")
     d.add(drain_pending(revision, virtual(s, d), policies))
     d.open += command_candidates(revision, virtual(s, d))
     d.add(completion_check(revision, virtual(s, d), policies))
     return d
+
+
+def opened_through(revision: Graph, s: RunState, opened, policies: Mapping[str, Any]) -> list[str]:
+    """The cards that open with ``opened`` because the start card of a subflow among them is done at once: what
+    follows the start card and, when that is the end card (no card inside to run, whether the arrow start -> end is
+    drawn or stands in for the cards left out), what follows the end card too. ``s`` is the state before ``opened``
+    open. A step counts them as opened by itself, so a subflow takes no step of its own."""
+    types = {n.key: n.node_type for n in revision.nodes}
+    s = virtual(replace(s, step_targets=None), Decision(open=list(opened)))
+    out: list[str] = []
+    queue = [key for key in opened if types.get(key) == SUBFLOW_START_NODE_TYPE]
+    while queue:
+        key = queue.pop(0)
+        kind = JOIN_MERGED if types.get(key) == SUBFLOW_END_NODE_TYPE else SUBFLOW_ENTERED
+        d = resolve_node_event(revision, s, RunEvent(kind, key), policies, defer=False)
+        s = virtual(s, d)
+        out += d.open
+        queue += [k for k in d.open if types.get(k) in SUBFLOW_FRAME_TYPES]
+    return out
 
 
 def drain_pending(revision: Graph, s: RunState, policies: Mapping[str, Any]) -> Decision:
@@ -373,6 +410,8 @@ def propagate(revision: Graph, s: RunState, node: str, outcome: str, policies: M
             if "join" in needed and len(states) >= 2 and policies["join"].openable(target, states) != "open":
                 continue
             candidates.append(target)
+        # the card before a discarded one leads to no opening by its arrow: the end card may have waited for it
+        candidates += [end for end, waits in s.end_waits.items() if node in waits and end not in candidates]
         if "parallelism" in needed:
             candidates = list(policies["parallelism"].admit(candidates, s.open_nodes()))
         d.open += openable_only(s, candidates)
@@ -391,12 +430,13 @@ def propagate(revision: Graph, s: RunState, node: str, outcome: str, policies: M
 
 def openable_only(s: RunState, nodes) -> list[str]:
     """Only ``pending`` nodes not already chosen are opened; order kept, no repeats. a held
-    node (``RunState.held``) is never opened."""
+    node (``RunState.held``) is never opened, an end card not before the cards inside it waits for
+    (``RunState.end_waits``)."""
     out: list[str] = []
     for key in nodes:
         nr = s.node(key)
         if nr is not None and nr.status == "pending" and key not in s.open_decided and key not in out \
-                and key not in s.held:
+                and key not in s.held and all(s.finished(k) for k in s.end_waits.get(key, ())):
             out.append(key)
     return out
 

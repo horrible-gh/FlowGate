@@ -44,6 +44,26 @@ export interface FlowCanvasSlot {
   sourceWpCardId: string | null
 }
 
+/**
+ * How far a subflow is, as the server computed it: `cards` counts the inner cards (the start, the end and discarded
+ * cards left out), `done` those finished. `state` is an open key: `waiting` | `running` | `intervention` | `merging` |
+ * `conflict` | `done`.
+ */
+export interface FlowSubflowProgress {
+  cards: number
+  done: number
+  state: string
+}
+
+/** The open inner Canvas (`subflow`), sent only when one was asked for. */
+export interface FlowCanvasSubflow extends FlowSubflowProgress {
+  nodeKey: string
+  cardRef: FlowCardRef | null
+  title: string
+  startNodeKey: string | null
+  endNodeKey: string | null
+}
+
 export interface FlowCanvasNode {
   /** Node identity (P0008 §1.6): opaque, stable across reads and v0.1 edits. */
   nodeKey: string
@@ -63,6 +83,8 @@ export interface FlowCanvasNode {
   nodeRun?: FlowCanvasNodeRun | null
   /** the card's document lines (`card_documents`) of a Graph / draft node; absent elsewhere. */
   cardDocuments?: FlowCanvasCardDocument[]
+  /** a subflow card's progress (`cards`, `done`, `state`); absent on every other node. */
+  subflow?: FlowSubflowProgress
   /**
    * the node's card title state; null on a v0.1 free document / slot node
    * and a v0.1 Flow. Absent when an older server sent none — read as null: its title cannot be edited and no version is
@@ -402,12 +424,16 @@ export interface FlowCanvas {
   run?: FlowCanvasRun | null
   /** the lines of the drawn definition — null when no Graph definition is drawn; absent = not sent. */
   lines?: FlowCanvasLines | null
+  /** the subflow this read shows the inside of; absent on the main Canvas. */
+  subflow?: FlowCanvasSubflow
 }
 
 /** PUT /api/v1/flows/{flowId}/canvas/layout input. `viewport: null` = unchanged. */
 export interface FlowCanvasLayoutInput {
   positions: Array<{ nodeKey: string; x: number; y: number }>
   viewport: FlowCanvasViewport | null
+  /** The Canvas saved: the node key of the subflow it is the inside of, null for the main one. Absent = not named. */
+  subflowKey?: string | null
 }
 
 export interface FlowCanvasLayoutResult {
@@ -432,6 +458,11 @@ export interface FlowGraphDraftNodeInput {
   assignee: FlowGraphAssignee | null
   /** A new card that takes over the discard of the deleted card this key was. */
   discardedFrom?: string
+  /**
+   * Only in a save of the whole definition: the subflow a card is inside of (a node key, or the client key of a subflow of
+   * the same request), null for the main Canvas. A stored card keeps its Canvas.
+   */
+  subflowKey?: string | null
 }
 
 /** P0008 §5.1 edge; source / target are node keys or client keys of the same request. */
@@ -447,6 +478,23 @@ export interface FlowGraphDraftInput {
   draftVersion: number
   nodes: FlowGraphDraftNodeInput[]
   edges: FlowGraphDraftEdgeInput[]
+  /**
+   * The Canvas these cards are of: a subflow's node key, null for the main one; the server keeps the other cards.
+   * Absent: the whole definition, every Canvas at once.
+   */
+  subflowKey?: string | null
+}
+
+/** What an edit of two Canvases at once changed (cards moved between them, a subflow removed). */
+export interface FlowSubflowEditResult {
+  draftVersion: number
+  /** The cards moved, or every card taken away (the subflow, its start, its end and the cards inside). */
+  nodeKeys: string[]
+  /** The join cards the server put where lines meet. */
+  joins: string[]
+  positions: Array<{ nodeKey: string; x: number; y: number }>
+  addedEdges: FlowGraphDefinitionEdge[]
+  removedEdgeIds: string[]
 }
 
 export interface FlowGraphDraftSaveResult {
@@ -494,6 +542,8 @@ export interface FlowGraphDefinitionNode {
   hold?: boolean
   /** the card is discarded (`discarded`); absent = not told. */
   discarded?: boolean
+  /** the node key of the subflow the card is inside of; absent on a card of the main Canvas. */
+  subflowKey?: string
 }
 
 export interface FlowGraphDefinitionEdge {

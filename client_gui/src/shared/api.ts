@@ -1,4 +1,5 @@
 import { flushTreeReports, newTreeReportId, reportTreeFailure } from './treeReadReports'
+import { addRunStartReport, flushRunStartReports, type RunStartReport } from './runStartReports'
 import axios, {
   AxiosError,
   type AxiosInstance,
@@ -154,12 +155,22 @@ function reportOwner(): string {
   } catch { return '' }
 }
 // Bare transport: a diagnostic failure must not refresh auth, redirect, retry or emit diagnostics.
-const sendTreeReportFor = (owner: string) => async (report: import('./treeReadReports').TreeReport) => {
+const sendClientReport = async (owner: string, kind: 'tree-read-failed' | 'run-start-trouble', report: unknown) => {
   if (!owner || owner !== reportOwner()) throw new Error('report owner changed')
-  return axios.post(`${getBaseUrl()}/api/v1/client-reports/tree-read-failed`, report, {
+  return axios.post(`${getBaseUrl()}/api/v1/client-reports/${kind}`, report, {
     headers: { Authorization: `Bearer ${window.__accessToken__ || sessionStorage.getItem('fg_access_token') || ''}` },
     timeout: 10_000,
   })
+}
+const sendTreeReportFor = (owner: string) => (report: import('./treeReadReports').TreeReport) => sendClientReport(owner, 'tree-read-failed', report)
+const sendRunStartReportFor = (owner: string) => (body: Record<string, unknown>) => sendClientReport(owner, 'run-start-trouble', body)
+export const reportRunStart = (report: RunStartReport) => {
+  const owner = reportOwner()
+  return addRunStartReport(owner, report, sendRunStartReportFor(owner))
+}
+export const flushPendingRunStartReports = () => {
+  const owner = reportOwner()
+  return flushRunStartReports(owner, sendRunStartReportFor(owner))
 }
 export const flushPendingTreeReports = () => {
   const owner = reportOwner()
@@ -812,8 +823,8 @@ export const patchRequest = async <T>(path: string, data: unknown, config?: Axio
 export const putRequest = async <T>(path: string, data: unknown, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> =>
   config ? api.put<T>(path, data, config) : api.put<T>(path, data)
 
-export const deleteRequest = async <T>(path: string): Promise<AxiosResponse<T>> =>
-  api.delete<T>(path)
+export const deleteRequest = async <T>(path: string, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> =>
+  config ? api.delete<T>(path, config) : api.delete<T>(path)
 
 export const postFormRequest = async <T>(path: string, formData: FormData): Promise<AxiosResponse<T>> =>
   api.post<T>(path, formData, {

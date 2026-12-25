@@ -141,6 +141,8 @@ _CLI_ENV_PREFIXES = ("LC_",)
 # Operator escape hatch for a host-specific variable a CLI needs: a comma-separated list
 # of names, read from the real OS environment only. It can never re-admit a server secret.
 CLI_ENV_PASSTHROUGH_VAR = "FLOWGATE_CLI_ENV_PASSTHROUGH"
+# The folder for PYTHONPATH that shows the Python packages FlowGate installed; set by the server itself.
+TOOLS_PYTHONPATH_VAR = "FLOWGATE_TOOLS_PYTHONPATH"
 
 
 def _is_server_secret(upper_key: str) -> bool:
@@ -179,6 +181,9 @@ def child_env(
     spellings merged into one key. With nothing registered (or the lookup failing) the
     result is the filtered inheritance plus `extra` alone, identical to the pre-registration
     behaviour.
+
+    Under the "cli" policy the folder in TOOLS_PYTHONPATH_VAR of `base` joins whatever
+    PYTHONPATH the result has (_add_python_path). Tests, gates and command runs never get it.
     """
     if policy not in (CHILD_ENV_POLICY_CLI, CHILD_ENV_POLICY_DEFAULT):
         raise ValueError(f"unknown child env policy: {policy!r}")
@@ -196,7 +201,25 @@ def child_env(
         env.update(extra)
     if registered_dirs:
         _prepend_path(env, registered_dirs)
+    if policy == CHILD_ENV_POLICY_CLI and base.get(TOOLS_PYTHONPATH_VAR):
+        _add_python_path(env, base[TOOLS_PYTHONPATH_VAR])
     return env
+
+
+def _add_python_path(env: dict[str, str], folder: str) -> None:
+    """Put `folder` behind the PYTHONPATH of `env`, but in front of an entry with its own sitecustomize.
+
+    Python runs only the first sitecustomize it finds. The one in `folder` runs the one it hides, so
+    both run. An entry relative to the unknown working directory of the child may have one too. `folder`
+    holds no package, so its place never decides which package is imported.
+    """
+    key = next((name for name in env if name.upper() == "PYTHONPATH"), "PYTHONPATH")
+    # An empty entry would stand for the working directory.
+    entries = env[key].split(os.pathsep) if env.get(key) else []
+    place = next((index for index, entry in enumerate(entries)
+                  if not os.path.isabs(entry) or any(Path(entry).glob("sitecustomize*"))), len(entries))
+    entries.insert(place, folder)
+    env[key] = os.pathsep.join(entries)
 
 
 def _overlay(env: dict[str, str], values: dict[str, str]) -> None:

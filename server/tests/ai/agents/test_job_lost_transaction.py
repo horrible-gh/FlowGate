@@ -106,9 +106,9 @@ def test_there_is_one_attempt_when_starting_over_cannot_help(store, agent, error
 
 
 @pytest.mark.parametrize("error", [("database is locked",), CHANGED], ids=["locked", "changed"])
-def test_another_database_raises_the_first_error_at_once(store, agent, error):
-    if db.db_kind() == "mysql":
-        pytest.skip("MySQL and MariaDB start over")
+def test_sqlite_raises_the_first_error_at_once(store, agent, error):
+    if db.db_kind() != "sqlite":
+        pytest.skip("a server database starts over")
     queued = agent_seed.enqueue(agent["agent_id"], run_id="run_elsewhere")
     refused = infra_db.refuse_in_driver(store, WRITE, *error, times=1)
 

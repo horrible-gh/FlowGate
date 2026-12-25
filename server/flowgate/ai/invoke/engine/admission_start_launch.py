@@ -66,7 +66,8 @@ def _start_issue_token(
     continuation_target_seq, continuation_review_mode, continuation_instruction_mode,
     continuation_auto_approve_item_seqs, continuation_locale, document_review_loop, review_intent,
     issue_builder, mention_builder, graph_exec_id, project_scoped, read_chat, run_id, lease,
-    admission_identity, graph_execution_hooks, initial_stage=None, card_read=False, client_source_access_mode=None,
+    admission_identity, graph_execution_hooks, initial_stage=None, graph_loop_state=None, card_read=False,
+    client_source_access_mode=None,
     chat_followup=False,
     **_rest,
 ) -> dict:
@@ -113,6 +114,9 @@ def _start_issue_token(
             # a loop that starts_with_rework must mint an edit-scoped token on its very first hop,
             # not a review-scoped one. See the matching comment on ai_invoke_routes._issue_review.
             issue_builder.loop_stage = initial_stage
+            # the loop's row is written after this request: the review request reads its round from here
+            issue_builder.loop_start = review.loop_start(
+                run_id, document_review_loop, (graph_loop_state or {}).get("review_run_ids"))
         if issue_builder is not None:
             # hand the run identity to the builder so the token it mints carries
             # ai_run_id. the review measured 1,346 continuous tokens with an EMPTY ai_run_id — every

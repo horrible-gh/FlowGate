@@ -29,27 +29,31 @@
   td:first-child { color: #656d76; width: 40%; }
   code, pre { font-family: ui-monospace, monospace; font-size: 13px; }
   pre { background: #f6f8fa; padding: 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
-  .warn { color: #9a6700; }
-  .group { font-size: 13px; font-weight: 600; margin: 16px 0 4px; }
-  .tools td { word-break: normal; overflow-wrap: anywhere; }
-  .tools td:first-child { width: 70px; }
-  .tools td:last-child { width: 1%; white-space: nowrap; text-align: right; }
-  .tools .hint { margin: 2px 0 0; }
-  .tools pre { margin: 6px 0; max-height: 220px; overflow: auto; }
-  .tools button { margin: 0 0 0 4px; padding: 4px 10px; font-size: 13px; }
-  .tools button.link { margin: 0; padding: 0; background: none; color: #1f6feb; }
-  .tools button[aria-pressed="true"] { background: #1f6feb; color: #fff; }
+  .tools { margin: 0 0 4px; border-top: 1px solid #eaeef2; font-size: 14px; }
+  .tool { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 0 4px; border-bottom: 1px solid #eaeef2; }
+  .pick { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; margin: 0; cursor: pointer; }
+  .pick.off { cursor: default; color: #656d76; }
+  .pick input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: #1f6feb; }
+  .pick .ok { text-align: center; }
+  .state { font-size: 13px; color: #656d76; white-space: nowrap; }
+  .state.error { color: #cf222e; }
+  .tools button { margin: 0; padding: 4px 10px; font-size: 13px; }
+  .tool > button { margin-left: 12px; }
+  .tools button.link { padding: 0; background: none; color: #1f6feb; }
+  .detail { grid-column: 1 / -1; padding: 0 0 10px 30px; font-size: 13px; }
+  .detail pre { margin: 6px 0 0; max-height: 220px; overflow: auto; }
+  .guide { position: absolute; z-index: 2; right: 0; top: calc(100% + 6px); box-sizing: border-box; width: 340px; max-width: 100%; padding: 14px 16px; border: 1px solid #d0d7de; border-radius: 8px; background: #fff; box-shadow: 0 10px 28px rgba(31, 35, 40, .2); font-size: 13px; line-height: 1.5; }
+  .guide p, .guide pre { margin: 0 0 12px; }
+  .guide p:last-child { margin: 0; }
+  .guide div { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  .guide a { margin-right: auto; color: #1f6feb; }
+  #tools-msg:empty { margin: 0; }
+  #step-6 .nav span { display: flex; gap: 8px; }
+  @media (max-width: 560px) { #step-6 .nav button { padding: 8px 13px; font-size: 15px; } }
   /* Too narrow for the buttons beside the text: they get a line of their own. */
   @media (max-width: 640px) {
-    .tools tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid #eaeef2; }
-    .tools td { border-bottom: 0; }
-    .tools td:nth-child(2) { flex: 1; min-width: 0; }
-    .tools td:last-child { flex: 0 0 100%; box-sizing: border-box; width: auto; white-space: normal; }
-    .tools td:last-child:empty { display: none; }
-    .tools td:last-child button { margin-bottom: 4px; }
+    .tool > button { grid-column: 1 / -1; justify-self: end; margin: 0 0 8px; }
   }
-  .bar { height: 6px; margin: 6px 0; background: #eaeef2; border-radius: 3px; overflow: hidden; }
-  .bar div { height: 100%; background: #1f6feb; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -138,16 +142,9 @@
 
   <section id="step-6" hidden>
     <h2>6. 도구</h2>
-    <p class="hint">FlowGate가 쓰는 프로그램을 이 서버에 설치합니다. 설치 위치: <code id="tools-place"></code></p>
-    <div id="tools-list" hidden>
-      <div class="group">필수</div>
-      <table class="tools" id="tools-required"></table>
-      <div class="group">AI 도구</div>
-      <table class="tools" id="tools-ai"></table>
-    </div>
-    <p class="hint">로그인과 연결 테스트는 설치를 마친 뒤 설정 › 시스템 › 도구 설치에서 합니다. 건너뛴 항목도 거기서 설치할 수 있습니다.</p>
+    <div class="tools" id="tools-list" hidden></div>
     <p id="tools-msg" class="msg" role="status"></p>
-    <div class="nav"><button type="button" class="secondary" id="tools-back" data-back>이전</button><span><button type="button" id="tools-install" disabled>선택한 항목 설치</button> <button type="button" class="secondary" id="tools-next">다음</button></span></div>
+    <div class="nav"><button type="button" class="secondary" id="tools-back" data-back>이전</button><span><button type="button" id="tools-install" disabled>설치 (0)</button><button type="button" class="secondary" id="tools-next">다음</button></span></div>
   </section>
 
   <section id="step-7" hidden>
@@ -216,6 +213,8 @@
     write_failed: '파일을 쓸 수 없습니다.',
     install_failed: '설치 중 오류가 났습니다.',
     interrupted: '서버가 다시 시작되어 설치가 멈췄습니다.',
+    pip_failed: '파이썬 패키지를 설치하지 못했습니다.',
+    system_packages_required: '시스템 라이브러리가 필요합니다.',
     in_use: '사용 중입니다.',
   };
   const FIELD_LABELS = { DB_PASSWORD: 'DB 비밀번호', DB_USER: 'DB 사용자', DB_HOST: 'DB 호스트', DB_PATH: 'DB 파일 경로', DB_DATABASE: 'DB 이름', DB_SCHEMA: '스키마', ALLOWED_ORIGIN: '서비스 URL' };
@@ -443,10 +442,8 @@
   });
 
   // ── 6. tools ──
-  const TOOL_NAMES = { git: 'Git', node: 'Node.js', claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
-  const TOOL_USES = { git: '카드 실행(워크트리·브랜치·머지)에 필요합니다', node: '아래 AI 도구를 설치·실행하는 데 필요합니다' };
-  const ARCHIVE_STAGES = [['waiting', '대기'], ['download', '내려받기'], ['verify', '확인'], ['extract', '풀기'], ['test', '시험']];
-  const PACKAGE_STAGES = [['waiting', '대기'], ['install', '설치'], ['test', '시험']];
+  const TOOL_NAMES = { git: 'Git', node: 'Node.js', claude: 'Claude', codex: 'Codex', gemini: 'Gemini', excel: '엑셀', libreoffice: 'LibreOffice', browser: '브라우저' };
+  const OFF_AT_FIRST = ['gemini', 'libreoffice', 'browser'];
   let tools = null;         // state of the data folder chosen in step 3; null until it is read
   let toolsFolder = '';
   let toolsLoading = false;
@@ -456,14 +453,18 @@
   let toolChoice = {};      // tool -> 'install' | 'skip', in that folder
   let toolLogs = {};        // tool -> last log lines of its last try
   const openLogs = new Set();
+  let openGuide = '';       // the tool whose guide is open
 
   const toolsMsg = $('tools-msg');
   const toolsRunning = () => !!toolJob && toolJob.state === 'running';
+  // The part of the running job that still has to install this tool.
+  const openItem = (t) => (toolsRunning() ? toolJob.items : []).find((item) => item.tool === t.tool && (item.state === 'waiting' || item.state === 'running'));
   const toolsQuery = () => '?storage_dir=' + encodeURIComponent(serverBody().storage_dir);
   const present = (t) => t.state === 'installed' || t.state === 'system';
-  const wanted = (t) => toolChoice[t.tool] || (t.skipped ? 'skip' : 'install');
+  const wanted = (t) => toolChoice[t.tool] || (t.skipped || OFF_AT_FIRST.includes(t.tool) ? 'skip' : 'install');
   function needsNode(t) {
     if ((t.tool !== 'claude' && t.tool !== 'codex') || present(t)) return false;
+    if (t.guide && t.guide.reason === 'needs_node') return true;
     const node = tools.tools.find((other) => other.tool === 'node');
     return !present(node) && choiceOf(node) !== 'install';
   }
@@ -472,7 +473,7 @@
     if (needsNode(t)) return 'skip';
     return wanted(t) === 'install' && !t.can_install ? null : wanted(t);
   }
-  const missingTools = (choice) => tools.tools.filter((t) => t.tool !== 'gemini' && !present(t) && choiceOf(t) === choice);
+  const missingTools = (choice) => tools.tools.filter((t) => !present(t) && choiceOf(t) === choice);
 
   function el(tag, cls, ...children) {
     const node = document.createElement(tag);
@@ -488,119 +489,161 @@
     button.addEventListener('click', onClick);
     return button;
   }
+  const byKey = (key) => document.querySelector('#step-6 [data-key="' + key + '"]');
 
-  function drawProgress(item, status) {
-    const title = el('div', '', el('b', '', '설치 중'));
-    status.append(title);
-    if (item.total) {
-      const mb = (bytes) => ((bytes || 0) / 1e6).toFixed(1);
-      title.append(' · ' + mb(item.received) + ' / ' + mb(item.total) + ' MB');
-      const done = el('div');
-      done.style.width = Math.round((item.received || 0) / item.total * 100) + '%';
-      status.append(el('div', 'bar', done));
-    }
-    const stages = item.total || item.tool === 'node' ? ARCHIVE_STAGES : PACKAGE_STAGES;
-    const at = stages.findIndex(([key]) => key === item.stage);
-    const line = el('div', 'hint');
-    stages.forEach(([, label], i) => line.append(i ? ' · ' : '', i < at ? '✓ ' + label : i === at ? el('b', '', label) : label));
-    status.append(line);
+  function drawMark() {
+    const mark = el('span', 'ok', '✔');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', '설치됨');
+    return mark;
   }
-  function drawFailure(t, status, actions, busy) {
-    const reason = el('div', 'hint', ERRORS[t.error] || t.error);
+  function drawBox(t, off) {
+    const box = el('input');
+    box.type = 'checkbox';
+    box.id = 'pick-' + t.tool;
+    box.disabled = off;
+    box.dataset.key = box.id;
+    box.addEventListener('change', () => { toolChoice[t.tool] = box.checked ? 'install' : 'skip'; renderTools(); });
+    return box;
+  }
+  // The check mark (a tool that is there) or the checkbox, the name, and the text at the right.
+  function drawLine(t, state, { there = false, off = there, failed = false }) {
+    return el(there ? 'div' : 'label', off ? 'pick off' : 'pick', there ? drawMark() : drawBox(t, off),
+      el('span', '', TOOL_NAMES[t.tool]), el('span', failed ? 'state error' : 'state', state));
+  }
+  function progressOf(item) {
+    if (item.state === 'waiting') return '대기';
+    if (item.stage !== 'download' || !item.total) return '설치 중';
+    return '내려받기 ' + Math.floor((item.received || 0) * 100 / item.total) + '%';
+  }
+  function drawFailure(t) {
     const log = toolLogs[t.tool] || [];
-    status.append(el('div', 'error', '✖ 설치하지 못했습니다'), reason);
-    if (log.length) {
-      reason.append(' · ', toolButton('자세히', 'log-' + t.tool, () => {
-        if (!openLogs.delete(t.tool)) openLogs.add(t.tool);
-        renderTools();
-      }, false, 'link'));
-      if (openLogs.has(t.tool)) status.append(el('pre', '', log.join('\n')));
-    }
-    if (t.can_install) actions.append(toolButton('다시 시도', 'retry-' + t.tool, () => startTools([t.tool], []), busy));
+    const detail = el('div', 'detail', ERRORS[t.error] || t.error);
+    if (!log.length) return detail;
+    const open = openLogs.has(t.tool);
+    const button = toolButton('자세히', 'log-' + t.tool, () => {
+      if (!openLogs.delete(t.tool)) openLogs.add(t.tool);
+      renderTools();
+    }, false, 'link');
+    button.setAttribute('aria-expanded', String(open));
+    detail.append(' ', button);
+    if (open) detail.append(el('pre', '', log.join('\n')));
+    return detail;
   }
-  function drawChoice(t, actions) {
-    for (const [choice, text] of [['install', '설치'], ['skip', '건너뛰기']]) {
-      const button = toolButton(text, choice + '-' + t.tool, () => { toolChoice[t.tool] = choice; renderTools(); },
-        choice === 'install' && (!t.can_install || needsNode(t)));
-      button.setAttribute('aria-pressed', String(choiceOf(t) === choice));
-      actions.append(button);
-    }
+  function drawGuideButton(t) {
+    const button = toolButton('안내', 'guide-' + t.tool, () => {
+      openGuide = openGuide === t.tool ? '' : t.tool;
+      renderTools();
+    });
+    button.setAttribute('aria-label', TOOL_NAMES[t.tool] + ' 설치 안내');
+    button.setAttribute('aria-expanded', String(openGuide === t.tool));
+    return button;
   }
-  function drawTool(t, status, actions, busy) {
-    const item = toolsRunning() ? toolJob.items.find((other) => other.tool === t.tool) : null;
-    if (t.tool === 'gemini') {
-      status.append(t.state === 'system' ? el('span', 'ok', '있음') : '직접 설치해야 합니다');
-      return;
+  function guideText(t) {
+    if (t.guide.reason === 'by_hand') return '이 서버에는 자동으로 설치할 수 없습니다. 직접 설치한 뒤 다시 확인하세요.';
+    if (t.guide.reason === 'needs_admin') return '관리자 권한이 필요합니다. 서버에서 실행하세요.';
+    const instead = { gemini: ' Claude나 Codex를 쓰세요.', browser: ' Debian이나 Ubuntu 서버가 필요합니다.' };
+    return t.guide.server + '에서는 쓸 수 없습니다.' + (instead[t.tool] || '');
+  }
+  function drawGuide(t) {
+    const { reason, command, url } = t.guide;
+    const box = el('div', 'guide', el('p', '', guideText(t)));
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', TOOL_NAMES[t.tool] + ' 설치 안내');
+    if (reason !== 'by_hand' && reason !== 'needs_admin') return box;
+    const actions = el('div');
+    if (command) {
+      box.append(el('pre', '', command));
+      actions.append(toolButton('복사', 'copy-' + t.tool, () => copyText(command)));
+    } else if (url) {
+      const link = el('a', '', TOOL_NAMES[t.tool] + ' 내려받기');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.dataset.key = 'link-' + t.tool;
+      actions.append(link);
     }
-    if (item && item.state === 'running') {
-      drawProgress(item, status);
-      actions.append(toolButton('취소', 'cancel', cancelTools, !toolJob.cancellable));
-      return;
+    actions.append(toolButton('다시 확인', 'recheck-' + t.tool, () => loadTools(true)));
+    box.append(actions);
+    return box;
+  }
+  // The parts of a row: the line, its button, the failure, the open guide. A missing part is null.
+  function drawTool(t, busy) {
+    const item = openItem(t);
+    if (item) {
+      const cancel = item.state === 'running' ? toolButton('취소', 'cancel-' + t.tool, cancelTools, !toolJob.cancellable) : null;
+      return [drawLine(t, progressOf(item), { off: true }), cancel, null, null];
     }
-    if (item && item.state === 'waiting') { status.append(el('span', 'hint', '대기 중')); return; }
-    if (present(t)) {
-      status.append(el('span', 'ok', t.managed ? '✔ 설치함' : '✔'), ' ' + (t.version || ''));
-      if (t.error) drawFailure(t, status, actions, busy);
-      return;
-    }
-    if (needsNode(t)) status.append('Node가 필요합니다');
-    else if (t.error) drawFailure(t, status, actions, busy);
-    else if (busy && choiceOf(t) === 'skip') status.append(el('span', 'hint', '건너뜀'));
-    else {
-      status.append(el('span', 'error', '✖ 없음'));
-      if (TOOL_USES[t.tool]) status.append(el('div', 'hint', TOOL_USES[t.tool]));
-    }
-    if (t.tool === 'git' && choiceOf(t) === 'skip') status.append(el('div', 'warn', '⚠ 카드를 실행할 수 없습니다'));
-    if (busy) return;
-    if (t.tool === 'git' && !t.can_install) {
-      if (t.manual_command) {
-        status.append(el('pre', '', t.manual_command));
-        actions.append(toolButton('복사', 'copy', () => copyText(t.manual_command)));
-      } else status.append(el('div', '', '배포판의 패키지 관리자로 git을 설치하세요'));
-      actions.append(toolButton('다시 확인', 'recheck', loadTools));
-    }
-    if (needsNode(t) || !t.error || !t.can_install) drawChoice(t, actions);
+    if (present(t)) return [drawLine(t, t.version || '', { there: true }), null, null, null];
+    if (needsNode(t)) return [drawLine(t, 'Node.js 필요', { off: true }), null, null, null];
+    if (t.guide) return [drawLine(t, '', { off: true }), drawGuideButton(t), null, openGuide === t.tool ? drawGuide(t) : null];
+    if (t.error) return [drawLine(t, '설치 실패', { off: busy, failed: true }), null, drawFailure(t), null];
+    return [drawLine(t, t.tool === 'browser' ? '약 700MB' : '', { off: busy }), null, null, null];
+  }
+  function noPart() {
+    const node = el('span');
+    node.hidden = true;
+    return node;
   }
   function renderTools() {
     const busy = toolsRunning() || toolsStarting;
-    const focused = document.activeElement && document.activeElement.dataset.key;
+    const focused = document.activeElement;
+    const focusedRow = focused && focused.closest('.tool');
+    if (tools && !tools.tools.some((t) => t.tool === openGuide && t.guide)) openGuide = '';
     $('tools-list').hidden = !tools;
-    $('tools-place').textContent = tools ? tools.tools_dir : '';
     for (const t of tools ? tools.tools : []) {
       let row = $('tool-' + t.tool);
       if (!row) {
-        row = $(t.tool === 'git' ? 'tools-required' : 'tools-ai').insertRow();
+        row = el('div', 'tool', noPart(), noPart(), noPart(), noPart());
         row.id = 'tool-' + t.tool;
-        row.append(el('td', '', TOOL_NAMES[t.tool]), el('td'), el('td'));
+        row.tabIndex = -1;
+        $('tools-list').append(row);
       }
-      const cells = [el('td'), el('td')];
-      drawTool(t, cells[0], cells[1], busy);
-      // An unchanged cell stays, so that a click or a selection survives the polling.
-      cells.forEach((cell, i) => { if (!cell.isEqualNode(row.cells[i + 1])) row.cells[i + 1].replaceWith(cell); });
+      // An unchanged part stays, so that a click or a selection survives the polling.
+      drawTool(t, busy).forEach((drawn, i) => {
+        const part = drawn || noPart();
+        if (!part.isEqualNode(row.children[i])) row.children[i].replaceWith(part);
+      });
+      // isEqualNode does not compare whether a box is checked.
+      const box = $('pick-' + t.tool);
+      if (box) box.checked = !!openItem(t) || choiceOf(t) === 'install';
     }
     const count = tools ? missingTools('install').length : 0;
-    $('tools-install').textContent = toolsRunning() ? '설치 중…' : '선택한 항목 설치 (' + count + ')';
+    $('tools-install').textContent = toolsRunning() ? '설치 중' : '설치 (' + count + ')';
     $('tools-install').disabled = busy || !count;
     $('tools-back').disabled = busy;
-    $('tools-next').disabled = !tools && toolsLoading;
-    if (focused) {
-      const again = document.querySelector('#step-6 [data-key="' + focused + '"]');
-      if (again) again.focus();
+    $('tools-next').disabled = busy || (!tools && toolsLoading);
+    if (focusedRow && document.activeElement !== focused) {
+      const again = byKey(focused.dataset.key);
+      (again && !again.disabled ? again : focusedRow).focus({ preventScroll: true });
     }
   }
+  document.addEventListener('pointerdown', (e) => {
+    if (!openGuide || e.target.closest('.guide') || e.target.closest('[data-key="guide-' + openGuide + '"]')) return;
+    openGuide = '';
+    renderTools();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !openGuide) return;
+    const key = 'guide-' + openGuide;
+    openGuide = '';
+    renderTools();
+    byKey(key).focus();
+  });
 
   function openTools() {
     tools = null;
     toolJob = null;
+    openGuide = '';
     toolsMsg.classList.remove('error');
     toolsMsg.textContent = '확인 중…';
     loadTools();
   }
-  async function loadTools() {
+  async function loadTools(recheck = false) {
     const seq = ++toolsSeq;
     toolsLoading = true;
     renderTools();
-    const data = await call('GET', '/tools' + toolsQuery());
+    const data = await call('GET', '/tools' + toolsQuery() + (recheck ? '&recheck=true' : ''));
     if (seq !== toolsSeq) return;
     toolsLoading = false;
     if (data.ok) {
@@ -662,18 +705,19 @@
   }
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return; } catch (e) { /* not available over plain http */ }
+    const focused = document.activeElement;
     const area = document.createElement('textarea');
     area.value = text;
     document.body.appendChild(area);
     area.select();
     document.execCommand('copy');
     area.remove();
+    if (focused) focused.focus();
   }
   $('tools-install').addEventListener('click', () => {
     startTools(missingTools('install').map((t) => t.tool), missingTools('skip').map((t) => t.tool));
   });
   $('tools-next').addEventListener('click', async () => {
-    if (toolsRunning() || toolsStarting) { fail(toolsMsg, { message: ERRORS.tools_installing }); return; }
     const skipped = tools ? missingTools('skip').filter((t) => !t.skipped).map((t) => t.tool) : [];
     if (skipped.length) await sendTools([], skipped);       // only recorded; a failure does not hold up the wizard
     buildSummary();
@@ -681,7 +725,7 @@
   });
   function toolsSummary() {
     return tools.tools.map((t) => (t.tool === 'node' ? 'Node' : TOOL_NAMES[t.tool])
-      + (present(t) ? ' ✔' : t.tool === 'gemini' || choiceOf(t) === 'skip' ? ' 건너뜀' : ' ✖')).join(' · ');
+      + (present(t) ? ' ✔' : choiceOf(t) === 'skip' ? ' 건너뜀' : ' ✖')).join(' · ');
   }
 
   // ── 7. confirm & install ──
