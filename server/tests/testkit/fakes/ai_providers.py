@@ -354,9 +354,14 @@ class AgentJobClock:
 
     def __init__(self):
         self.offset = timedelta(0)
+        self.stopped_at = None
 
     def now(self):
-        return datetime.now(timezone.utc) + self.offset
+        return (self.stopped_at or datetime.now(timezone.utc)) + self.offset
+
+    def stop(self) -> None:
+        """From now on only ``advance`` moves the time, so jobs can be created at the same moment."""
+        self.stopped_at = datetime.now(timezone.utc)
 
     def advance(self, seconds: float) -> None:
         self.offset += timedelta(seconds=seconds)
