@@ -56,15 +56,21 @@ function installRoutes() {
   apiFake.on('POST /api/v1/documents/*', apiFake.ok({}))
   apiFake.on('GET /api/v1/chat-activity/*', (request) => apiFake.ok({ commands: request.path.endsWith(A) ? raw.commands : [], changes: [] }))
   // Registered before the exact routes below, so those win for their own paths (a later reply for a route wins).
-  apiFake.on('GET /api/v1/ai-invoke/*', (request) => {
-    const run = raw.runs.find((r) => request.path.endsWith('/' + String(r.run_id)))
-    if (!run) return httpError(404, { detail: 'not found' })
+  const runDetail = (runId: string): { status: number; body: unknown } => {
+    const run = raw.runs.find((r) => String(r.run_id) === runId)
+    if (!run) return { status: 404, body: { detail: 'not found' } }
     // A running detail has no doc_ref; it does carry `provider` and the applied `source_access`.
-    return apiFake.ok(isLive(run.status)
+    return { status: 200, body: isLive(run.status)
       ? { run_id: run.run_id, status: run.status, action_scope: 'chat', group_id: run.group_id,
           provider: (run as { provider?: unknown }).provider ?? null, source_access: (run as { source_access?: unknown }).source_access ?? null }
-      : run)
+      : run }
+  }
+  apiFake.on('GET /api/v1/ai-invoke/*', (request) => {
+    const { status, body } = runDetail(request.path.split('/').at(-1)!)
+    return status === 200 ? apiFake.ok(body) : httpError(status, body)
   })
+  apiFake.on('GET /api/v1/ai-invoke/runs/details', (request) => apiFake.ok({ ok: true,
+    items: new URL(request.url).searchParams.getAll('run_id').map((runId) => ({ run_id: runId, ...runDetail(runId) })) }))
   apiFake.on('GET /api/v1/ai-invoke/providers', apiFake.ok({ providers: [{ id: 'fixture', name: 'isolated provider' }] }))
   apiFake.on('POST /api/v1/ai-invoke/*', apiFake.ok({}))
   apiFake.on('GET /api/v1/ai-invoke/active', () => {
