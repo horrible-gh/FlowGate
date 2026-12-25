@@ -63,21 +63,21 @@
 /* 0068 v16 mockup: the git mark on #15253b and a small outlined refresh button. */
 .gx-header .gx-header-icon {
   border-radius: 6px;
-  background: #15253b;
-  color: #9fb3c8;
+  background: var(--fg2-btn, #15253b);
+  color: var(--fg2-theme-muted, #9fb3c8);
 }
 
 .gx-header .gx-header-refresh.ui-icon-btn {
   width: 24px;
   height: 24px;
-  border: 1px solid #2a3a52;
+  border: 1px solid var(--fg2-theme-line-strong, #2a3a52);
   border-radius: 6px;
   background: transparent;
-  color: #d6e3f2;
+  color: var(--fg2-theme-text-2, #d6e3f2);
 }
 
 .gx-header .gx-header-refresh.ui-icon-btn:not(:disabled):hover {
-  border-color: #4ba3ff;
+  border-color: var(--fg2-accent, #4ba3ff);
 }
 
 .gx-exceptions {

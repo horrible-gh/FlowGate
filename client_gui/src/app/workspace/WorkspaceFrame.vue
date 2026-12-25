@@ -2,18 +2,31 @@
   <div class="workspace-frame" data-test="workspace">
     <div class="workspace-panes">
       <WorkspacePane v-for="tab in workspace.tabs.value" :key="tab.key" v-slot="{ component }" :tab="tab" :workspace="workspace" :shown="tab.key === workspace.current.value">
-        <component :is="component" @close-designer="emit('close-designer')" />
+        <GitStationScreen v-if="tab.key === GIT_TAB" :project-id="designerTaskbarPort.projectId" :start="station.pick.value" :changed="onStationChanged" @pick="station.pick.value = $event" @to-window="station.toWindow()" @open-flow="openFlow" />
+        <component :is="component" v-else @close-designer="emit('close-designer')" @git-station="openStation" />
         <SettingsWindows v-if="tab.key === DESIGNER_PANE" />
       </WorkspacePane>
     </div>
     <!-- The bar and the windows it opens are the Designer's, and follow its font size, under every tab. -->
     <PaneScope :pane="DESIGNER_PANE">
+      <GitStationWindow
+        v-if="stationUsed"
+        ref="stationWindow"
+        :open="station.windowOpen.value"
+        :project-id="designerTaskbarPort.projectId"
+        :read-only="false"
+        can-tab
+        :start="station.pick.value"
+        :changed="onStationChanged"
+        @pick="station.pick.value = $event"
+        @to-tab="workspace.openTab(GIT_TAB)"
+        @close="station.closeWindow()"
+      />
       <div class="workspace-bar" data-workspace-bar :style="zoomStyle(uiZoom)">
         <component
           :is="designerTaskbar"
           v-if="designerTaskbar"
           :has-flow="designerTaskbarPort.hasFlow"
-          :git-station-open="designerTaskbarPort.gitStationOpen"
           :tabs="barTabs"
           :screens="screens"
           :to-designer="toDesigner"
@@ -30,13 +43,14 @@
 
 <script setup lang="ts">
 // The workspace on screen: every open tab's screen, stacked with one shown, over the taskbar.
-import { computed, defineAsyncComponent, onBeforeUnmount, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
 import { drawnModelessStyle } from '@/core/overlay/modelessRegistry'
 import { DESIGNER_PANE, PaneScope, setPanes } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { designerTaskbar } from './designerParts'
+import { GIT_TAB, useGitStation } from './gitStation'
 import { isTabKey, tabDef, WORKSPACE_TABS } from './tabs'
 import type { Workspace } from './workspace'
 import WorkspacePane from './WorkspacePane.vue'
@@ -48,8 +62,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'close-designer': []; 'view-mobile': [] }>()
 
-
 const SettingsWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.SettingsWindows))
+// The Git station comes with the Designer, not before it.
+const GitStationWindow = defineAsyncComponent(() => import('@/features/git').then((m) => m.GitStationWindow))
+const GitStationScreen = defineAsyncComponent(() => import('./GitStationScreen.vue'))
 
 const { t } = useI18n()
 const barTabs = computed(() => props.workspace.tabs.value.map(({ key }) => {
@@ -66,7 +82,13 @@ const barTabs = computed(() => props.workspace.tabs.value.map(({ key }) => {
 }))
 
 // What the menu can open, in the order of the tab list.
-const screens = computed(() => WORKSPACE_TABS.map(({ key, label, icon }) => ({ key, label: String(t(label)), icon })))
+const screens = computed(() => WORKSPACE_TABS.map(({ key, label, icon, disabled }) => ({
+  key,
+  label: String(t(label)),
+  icon,
+  open: key === GIT_TAB && station.windowOpen.value,
+  disabled: !props.workspace.tabs.value.some((tab) => tab.key === key) && (disabled?.() ?? false),
+})))
 
 const toDesigner = () => props.workspace.openTab(DESIGNER_PANE)
 
@@ -81,9 +103,24 @@ function onCloseTab(key: string): void {
   if (isTabKey(key)) void props.workspace.closeTab(key)
 }
 
-// The pinned buttons and the menu's Git station act on the Designer, so it is shown first.
+// The pinned buttons act on the Designer, so it is shown first.
 async function onPin(key: string): Promise<void> {
   if (await toDesigner()) designerTaskbarPort.pin?.(key)
+}
+
+// The Git station: a window over the Designer or a tab, never both.
+const station = useGitStation(props.workspace)
+const stationWindow = ref<{ restore: () => void } | null>(null)
+/** Made for the first opening; from then on the window keeps its place and size. */
+const stationUsed = ref(false)
+watch(station.windowOpen, (open) => { if (open) stationUsed.value = true }, { flush: 'sync' })
+async function openStation(): Promise<void> {
+  if (await station.open()) stationWindow.value?.restore()
+}
+const onStationChanged = () => designerTaskbarPort.gitChanged?.()
+/** The tab's [Open in Designer]. */
+async function openFlow(flow: { flowId: string; flowName: string }): Promise<void> {
+  if (await toDesigner()) window.dispatchEvent(new CustomEvent('fg:open_flow', { detail: flow }))
 }
 
 props.workspace.publish()

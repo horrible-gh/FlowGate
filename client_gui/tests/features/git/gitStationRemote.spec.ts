@@ -15,7 +15,8 @@ beforeEach(() => resetCapabilities())
 describe('Git station and origin', () => {
   it('pushes the base after showing which commits go, and not while origin is ahead', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/push', refuse('push_rejected'))
-    const w = await openStation()
+    let changes = 0
+    const w = await openStation({ changed: () => { changes += 1 } })
     expect(w.find('[data-test=station-push]').text()).toBe('푸시13')
     expect(w.find('[data-test=station-base]').attributes('title')).toBe('main')
     await press(w, '[data-test=station-push]')
@@ -28,7 +29,7 @@ describe('Git station and origin', () => {
     expect(sent('POST', '/push')).toEqual([{}])
     expect(w.find('[data-test=popup-error]').text()).not.toBe('')
     expect(reads()).toBe(before + 1)
-    expect(w.emitted('changed')).toHaveLength(1)
+    expect(changes).toBe(1)
     w.unmount()
     const behind = await openStation({ base: { behind: 2 } })
     expect(behind.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(true)

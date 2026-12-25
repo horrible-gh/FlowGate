@@ -110,7 +110,7 @@
 
 .gw-merge-switch input:checked + .gw-merge-switch-track::after {
   transform: translateX(19px);
-  background: #fff;
+  background: var(--fg2-on-blue, #fff);
 }
 
 .gw-merge-switch input:focus-visible + .gw-merge-switch-track {

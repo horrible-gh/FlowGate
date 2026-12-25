@@ -151,10 +151,10 @@
               :project-id="partProjectId"
               :flow="partFlow"
               :active="partActive('git')"
-              :station-request="gitStationRequest"
+              :refresh-token="gitRefreshToken"
               @git-activity="setGitTabActivity"
               @git-conflict-change="refreshFlowTabConflicts"
-              @station-open="emit('git-station-open', $event)"
+              @station="emit('git-station')"
             />
           </div>
         </Teleport>
@@ -282,8 +282,8 @@ const props = withDefaults(
     sourceLocked?: boolean
     /** Confirmed Flow run activity, separate from archive / unknown edit locks. */
     flowRunning?: boolean
-    /** Raised by one each time the Git station window is asked for (the taskbar menu); handed to the Git part, which is mounted for it. */
-    gitStationRequest?: number
+    /** bumped to make the Git tool read again after the Git station has changed the repository. */
+    gitRefreshToken?: number
     /** the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
     /** bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
@@ -291,7 +291,7 @@ const props = withDefaults(
   }>(),
   {
     tools: () => DESIGNER_RIGHT_TOOLS, unselected: false, selectedPaletteId: null, insideSubflow: false, sourceLocked: false, flowRunning: false,
-    gitStationRequest: 0, kindChoice: undefined, fileRefreshToken: 0,
+    gitRefreshToken: 0, kindChoice: undefined, fileRefreshToken: 0,
   },
 )
 
@@ -303,8 +303,8 @@ const emit = defineEmits<{
   reveal: [tool: DesignerRightDockTool]
   'palette-select': [definition: PaletteItemDefinition]
   'palette-drag-start': []
-  /** the Git station window opened or closed. */
-  'git-station-open': [open: boolean]
+  /** the Git tool asked for the Git station. */
+  'git-station': []
 }>()
 
 const { t } = useI18n()
@@ -655,8 +655,6 @@ watch(
   },
   { immediate: true },
 )
-// The Git station is the Git part's window, so asking for it mounts that part even when its tab was never shown.
-watch(() => props.gitStationRequest, (count) => { if (count > 0 && !props.unselected) mountedTools.git = true })
 
 // Context handed to the mounted parts: none while there is no work target. The parts
 // reset to their empty state and read nothing; the target's context arrives with the first choice.

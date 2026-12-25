@@ -89,15 +89,16 @@ import {
 } from '@/core/overlay/settingsWindows'
 
 interface TaskbarTab { key: string; label: string; icon: string; current: boolean; closable: boolean; dirty?: boolean; count?: number }
-// hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) and the menu's Git station can act. The Shell
-// runs the pinned buttons and the Git station (`pin`). gitStationOpen: the Git station window is open.
+interface TaskbarScreen { key: string; label: string; icon: string; open?: boolean; disabled?: boolean }
+// hasFlow: a Flow is open, so the Flow buttons (attachments, terminal, files) can act. The Shell runs the pinned buttons (`pin`).
 // tabs: the workspace's tabs (app/workspace); without them the bar shows the Designer alone. screens: every tab the menu can
-// open, in menu order. toDesigner: shows the Designer, over which the menu's windows open. mobileLabel: names the button that
-// goes to the mobile screen, drawn only with a name.
-const props = withDefaults(defineProps<{ hasFlow?: boolean; gitStationOpen?: boolean; tabs?: readonly TaskbarTab[]; screens?: readonly Pick<TaskbarTab, 'key' | 'label' | 'icon'>[]; toDesigner?: () => Promise<boolean>; mobileLabel?: string }>(), {
-  hasFlow: false, gitStationOpen: false, tabs: undefined, screens: undefined, toDesigner: undefined, mobileLabel: undefined,
+// open, in menu order; `open`: it is open as a window instead, `disabled`: it cannot be opened now.
+// toDesigner: shows the Designer, over which the menu's windows open. mobileLabel: names the button that goes to the mobile
+// screen, drawn only with a name.
+const props = withDefaults(defineProps<{ hasFlow?: boolean; tabs?: readonly TaskbarTab[]; screens?: readonly TaskbarScreen[]; toDesigner?: () => Promise<boolean>; mobileLabel?: string }>(), {
+  hasFlow: false, tabs: undefined, screens: undefined, toDesigner: undefined, mobileLabel: undefined,
 })
-const emit = defineEmits<{ pin: [key: TaskbarPin | 'git-station']; tab: [key: string]; 'close-tab': [key: string]; 'view-mobile': [] }>()
+const emit = defineEmits<{ pin: [key: TaskbarPin]; tab: [key: string]; 'close-tab': [key: string]; 'view-mobile': [] }>()
 const { t } = useI18n()
 installAiManageMessages(useI18n({ useScope: 'global' }))
 const { user } = useCurrentUser()
@@ -195,13 +196,12 @@ async function toggle(which: 'menu' | 'overflow') {
   popupRoot.value?.querySelector<HTMLButtonElement>('button')?.focus()
 }
 function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
-// The menu: ten items in two groups, the same in every style. 「Screens」 show a workspace tab (opening it if needed), except
-// the Git station, which is a Designer window for now; 「Windows」 open a small window over the Designer. An item whose window
-// is already open (or minimized) brings that window back rather than opening a second one.
+// The menu: ten items in two groups, the same in every style. 「Screens」 show a workspace tab (opening it if needed); 「Windows」 open a
+// small window over the Designer. An item whose window is already open (or minimized) brings that window back rather than opening a second one.
 type ItemState = 'closed' | 'open' | 'minimized'
 interface MenuItem { key: string; name: string; icon: string; color: string; state: ItemState; disabled?: boolean; open: () => void | Promise<void> }
 interface MenuGroup { key: string; name: string; icon: string; color: string; items: MenuItem[] }
-const SCREEN_COLORS: Record<string, string> = { designer: '#4ba3ff', project: '#4ba3ff', ai: '#a78bfa' }
+const SCREEN_COLORS: Record<string, string> = { designer: '#4ba3ff', project: '#4ba3ff', git: '#f0a27a', ai: '#a78bfa' }
 const aiWindow = reactive({ open: false, minimized: false })
 const aiTab = ref<AiWindowTab>('ai')
 const aiWindowRef = ref<InstanceType<typeof AiManageWindow> | null>(null)
@@ -216,20 +216,12 @@ function openMyAi() {
 function overDesigner(open: () => void) {
   return async () => { if (!designerHidden() || !props.toDesigner || await props.toDesigner()) open() }
 }
-const screenItems = computed<MenuItem[]>(() => {
-  const items: MenuItem[] = (props.screens ?? tabItems.value).map(({ key, label, icon }) => ({
-    key, name: label, icon, color: SCREEN_COLORS[key] ?? '#94a3b8',
-    state: tabItems.value.some(tab => tab.key === key) ? 'open' : 'closed',
-    open: () => emit('tab', key),
-  }))
-  // Before AI management, which follows the projects.
-  const at = items.findIndex(item => item.key === 'ai')
-  items.splice(at < 0 ? items.length : at, 0, {
-    key: 'git', name: t('gui.git.header.station'), icon: KIND_ICONS.git, color: '#f0a27a',
-    state: props.gitStationOpen ? 'open' : 'closed', disabled: !props.hasFlow, open: () => emit('pin', 'git-station'),
-  })
-  return items
-})
+const screenItems = computed<MenuItem[]>(() => (props.screens ?? tabItems.value as readonly TaskbarScreen[]).map(({ key, label, icon, open, disabled }) => ({
+  key, name: label, icon, color: SCREEN_COLORS[key] ?? '#94a3b8',
+  state: open || tabItems.value.some(tab => tab.key === key) ? 'open' : 'closed',
+  disabled,
+  open: () => emit('tab', key),
+})))
 const windowItems = computed<MenuItem[]>(() => [
   { key: 'theme', name: t('gui.taskbar.theme'), icon: MENU_CARD_ICONS.theme, color: '#94a3b8', state: stateOf(meWindowsUi.theme), open: overDesigner(() => openMeWindow('theme')) },
   { key: 'my-ai', name: t('gui.taskbar.my_ai'), icon: MENU_CARD_ICONS['my-ai'], color: '#a78bfa', state: stateOf(aiWindow), open: overDesigner(openMyAi) },
