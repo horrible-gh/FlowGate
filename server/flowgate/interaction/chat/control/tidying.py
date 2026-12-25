@@ -2,19 +2,26 @@
 subflow, and on both canvases after a move between them.
 
 The judgement and the new points are ``card_tidy``'s. Here they are compared with where the cards stand, saved, and the
-points the cards had are kept, so ``layout.undo_id`` of a placement puts them back. Runs in the caller's Flow guard. A
+points the cards had are kept, so ``layout.undo_id`` ``last`` puts them back. Runs in the caller's Flow guard. A
 person's own edit on the Canvas never comes here: it moves no other card.
 """
 from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional
 
+from flowgate.ai.prompt import display_names
+from flowgate.flow.card.identity import card_ids, card_numbers
+from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import card_layout, card_tidy
 from flowgate.flow.graph.store import layout_memory, layout_store
+from flowgate.workspace.conversation.repository import conversation_turns
 
 from flowgate.interaction.chat.control.place_parse import require_inside
 
 Point = tuple[float, float]
+NOT_ASKED_NEXT = ("Place again without layout.tidy. Only when the user asked in this chat not to tidy, or to leave the "
+                  "cards where they are, send layout.tidy false with layout.user_words: those words copied from their "
+                  "message.")
 
 
 def moves(keys: Iterable[str], edges: Iterable[tuple[str, str]], at: Mapping[str, Point], plan: Mapping,
@@ -48,18 +55,43 @@ def settle(keys: Iterable[str], edges: Iterable[tuple[str, str]], at: Mapping[st
     edges = list(edges)
     if not card_tidy.linked(edges, at):
         return {}
-    if card_tidy.judge(edges, at).tidy and not _leaves_a_hole(added, at, plan):
+    judged = card_tidy.judge(edges, at)
+    # Inside a subflow no line wraps: an end card still beside the start card only looks like a wrapped line.
+    wrapped = first is not None and judged.wrap is not None
+    if judged.tidy and not wrapped and not _leaves_a_hole(added, at, plan):
         return {}
     return moves(keys, edges, at, plan, first)
 
 
 def save(flow_id: str, user_id: Optional[str], moved: Mapping[str, Point],
          before: Mapping[str, Point]) -> Optional[str]:
-    """Save the points of ``moved``; the undo id that holds the ones they had (``before``). None: nothing moved."""
+    """Save the points of ``moved`` and keep the ones they had (``before``) for an undo. Answers how a chat names that
+    undo: ``last``, never the stored id, which a chat would repeat to the user. None: nothing moved."""
     if not moved:
         return None
     require_inside(flow_id, dict(moved))
-    undo_id = layout_memory.save_undo(flow_id, user_id, {k: before[k] for k in moved})
+    layout_memory.save_undo(flow_id, user_id, {k: before[k] for k in moved})
     for key, (x, y) in moved.items():
         layout_store.save_position(flow_id, key, x, y, user_id)
-    return undo_id
+    return layout_memory.LAST_UNDO
+
+
+def names(flow_id: str, nodes: Iterable[Mapping], keys: Iterable[str]) -> dict[str, str]:
+    """``{node_key: "F77-12(card title)"}`` of the numbered cards among ``keys``: what the user reads for each."""
+    wanted, numbers = set(keys), card_numbers.numbers(flow_id)
+    named = {n["node_key"]: display_names.card_name(card_ids.card_ref(flow_id, numbers.get(n["node_key"])), n.get("label"))
+             for n in nodes if n["node_key"] in wanted}
+    return {key: name for key, name in named.items() if name}
+
+
+def require_asked(flow_id: str, chat_doc_id: Optional[str], words: Optional[str]) -> None:
+    """``layout.tidy`` false needs the user's own words for it (``layout.user_words``), found in a message of theirs in
+    this chat. Else 422 ``layout_tidy_not_asked`` and nothing is placed."""
+    said = " ".join((words or "").split())
+    if said and chat_doc_id and any(
+            said in " ".join(str(turn.get("body") or "").split())
+            for turn in conversation_turns.list_turns(chat_doc_id)
+            if turn.get("speaker") == "user" and not turn.get("deleted_at")):
+        return
+    raise GraphApiError(422, "layout_tidy_not_asked", {"flow_id": flow_id, "next": NOT_ASKED_NEXT},
+                        message="Cards are tidied unless the user asked not to.")

@@ -94,17 +94,17 @@ def put_back(worker_client, flow_id):
     return go
 
 
-@pytest.mark.parametrize("named", ["by its id", "last"])
+@pytest.mark.parametrize("named", ["by its stored id", "last"])
 def test_the_tidy_of_a_move_is_put_back_on_both_canvases(move, put_back, three_lines, flow_id, named):
     keys = three_lines
     before = layout_store.positions(flow_id)
     answer = move(200, [keys[k] for k in "abcde"], keys["s"])
-    undo_id = answer["layout"]["undo_id"]
+    assert answer["layout"]["undo_id"] == "last"
+    assert {keys[k] for k in "abcde"} <= set(answer["names"]) and not {keys["start"], keys["end"]} & set(answer["names"])
 
-    response = put_back("last" if named == "last" else undo_id)
+    response = put_back("last" if named == "last" else layout_memory.last_undo_id(flow_id))
 
     assert response.status_code == 201, response.text
-    assert response.json()["layout"]["undo_id"] == undo_id
     after = layout_store.positions(flow_id)
     assert {k: after[keys[k]] for k in ("r", "n", "s", "start", "end")} == {
         k: before[keys[k]] for k in ("r", "n", "s", "start", "end")}

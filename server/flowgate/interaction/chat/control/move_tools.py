@@ -24,8 +24,9 @@ DESCRIPTION = (
     "Move cards of this chat's Flow into a subflow or out of it (edit mode only). `subflow`: the subflow card's node_key "
     "puts main canvas cards inside; null takes cards of one subflow out to the main canvas. Only waiting cards move. "
     "The cards before and after a moved card are joined by the server. Untidy cards on the main canvas and inside the "
-    "subflow are tidied: `layout.tidied` lists them and `layout.undo_id` puts them back (place_flow_cards with cards [] "
-    "and layout {undo_id}; undo_id \"last\" when you no longer have the id). Numbers, documents and settings go with the card. The answer lists `positions`, "
+    "subflow are tidied: `layout.tidied` lists them; place_flow_cards with cards [] and layout {\"undo_id\": \"last\"} puts "
+    "them back. `names` is what to call each card in your answer to the user, never its node_key. Numbers, documents and "
+    "settings go with the card. The answer lists `positions`, "
     "`added_edges`, `removed_edge_ids` and new join cards (`joins`). Refused, nothing changed: 422 subflow_nested (a subflow into a subflow), 422 "
     "subflow_card_fixed (a requirement, bug, start or end card), 404 subflow_not_found, 409 subflow_card_started "
     "(`reason`), 409 graph_run_locked (the Flow runs, is paused or is stopping)."
@@ -47,7 +48,7 @@ SCHEMA = {
 
 def _tidy_both(flow_id: str, user_id: str, record: dict, drawn: dict, answer: dict) -> dict:
     """In the move's guard: each canvas the move touched is tidied when the move left it untidy, in the direction it had
-    before the move. One undo id holds the places of both, the moved cards included."""
+    before the move. One undo holds the places of both, the moved cards included."""
     after = definition_store.draft(flow_id)
     saved = layout_store.positions(flow_id)
     added = [(e["source"], e["target"]) for e in answer["added_edges"]]
@@ -64,7 +65,7 @@ def _tidy_both(flow_id: str, user_id: str, record: dict, drawn: dict, answer: di
     undo_id = tidying.save(flow_id, user_id, moved, saved)
     placed = [at["node_key"] for at in answer["positions"]]
     spots = {**saved, **moved}
-    return {**answer,
+    return {**answer, "names": tidying.names(flow_id, after["nodes"], {*placed, *moved}),
             "positions": [{"node_key": key, "x": spots[key][0], "y": spots[key][1]} for key in placed],
             "layout": {"tidied": sorted(set(moved) - set(placed)), "undo_id": undo_id}}
 

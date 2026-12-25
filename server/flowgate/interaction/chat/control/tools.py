@@ -107,11 +107,12 @@ LAYOUT_GUIDE = (
     "card's x, y. "
     "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
-    "answer's layout.tidied lists the moved cards and layout.undo_id puts them back -- send {\"cards\": [], "
-    "\"layout\": {\"undo_id\": \"<id>\"}} when the user wants the old places; undo_id \"last\" is the Flow's latest tidy, "
-    "for when you no longer have the id. layout.tidy false places without tidying: send it only when the user asks not to "
-    "tidy or to leave the cards where they are. That a person moved a card, or that a tidy was put back before, is no "
-    "reason to send it. "
+    "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\"}} when the user "
+    "wants the old places: it puts the Flow's latest tidy back. `names` is what to call each card in your answer to the "
+    "user, never its node_key. layout.tidy false places without tidying, only when the user asks not to tidy or to leave "
+    "the cards where they are: send their words with it, copied from their message, as layout.user_words (422 "
+    "layout_tidy_not_asked without them). That a person moved a card, or that a tidy was put back before, is no reason "
+    "to send it. "
     "Auto preference: a branching Flow grows as a tree, a chain wraps at the Canvas width the user last viewed (6 "
     "cards without one) in the ㄹ shape (layout.wrap rieul, default) or Z (layout.wrap z); a Flow that already wraps "
     "keeps its shape. Cards the user moves within an hour of your placement teach the auto mode their direction and "
@@ -122,7 +123,7 @@ SUBFLOW_GUIDE = (
     "canvas; the answer gives its start_node_key and end_node_key. `subflow`: \"<its node_key>\" places the cards inside "
     "it: no confirm card is added (gate true is refused), $end is its end card, several lines may run to $end without a "
     "join card, and an empty subflow needs no `after`. Untidy cards inside are tidied together with the new ones, the end "
-    "card last (layout.tidied, layout.undo_id). 422 subflow_nested: no subflow inside a subflow; 422 "
+    "card last (layout.tidied). 422 subflow_nested: no subflow inside a subflow; 422 "
     "subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a card after the subflow "
     "has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
     "deletes every card inside: first tell the user how many cards are inside and wait for a yes."
@@ -234,13 +235,16 @@ PLACE_SCHEMA = {
                                       "description": "Saved as the user's preference (\"from now on vertical\")."},
                        "tidy": {"type": "boolean",
                                 "description": "false: untidy cards are not tidied (default true). Only when the user "
-                                               "asks not to tidy."},
+                                               "asks not to tidy, with user_words."},
+                       "user_words": {"type": "string", "minLength": 1,
+                                      "description": "With tidy false: the user's words asking not to tidy, copied from "
+                                                     "their message in this chat."},
                        "wrap": {"type": "string", "enum": ["rieul", "z"],
                                 "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
                                                "or z."},
                        "undo_id": {"type": "string", "minLength": 1,
-                                   "description": "Alone with cards []: puts back the cards a tidy moved. \"last\": "
-                                                  "the Flow's latest tidy, when you do not have its id."}}},
+                                   "description": "Alone with cards []: \"last\" puts back the cards the Flow's latest "
+                                                  "tidy moved."}}},
         "subflow": {"type": "string", "minLength": 1,
                     "description": "node_key of a subflow card: the cards go inside it (omitted: the main canvas)."},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},

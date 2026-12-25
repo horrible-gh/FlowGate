@@ -87,6 +87,7 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
+NEXT_AFTER_UNDO = "Tell the user which cards went back by their `names`; never write a node_key in your answer."
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
@@ -256,8 +257,8 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
     """``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
     once, in the Flow guard. Cards a chat placed with that tidy or later stay, unless one overlaps another card of its
     canvas then: those of that canvas move together to free room (``card_layout.make_room``, answered in ``moved``).
-    ``last``: the Flow's latest tidy, for a chat whose earlier turn got the id. 404 ``layout_undo_unknown`` (not this
-    Flow's, or no tidy yet), 409 ``layout_undo_used``."""
+    ``last``: the Flow's latest tidy, the only name a chat is told. The answer has no undo id and gives the cards'
+    ``names``. 404 ``layout_undo_unknown`` (not this Flow's, or no tidy yet), 409 ``layout_undo_used``."""
     from flowgate.flow.graph.canvas.canvas import current_node_keys, drawn_positions
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     flow_id = group["group_id"]
@@ -265,7 +266,7 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         raise _invalid("layout.undo_id", "undo_alone")
     asked = wanted["undo_id"].strip()
 
-    def restore() -> tuple[str, dict, dict]:
+    def restore() -> tuple[dict, dict, dict]:
         graph_service.require_writable(flow_id)
         undo_id = (layout_memory.last_undo_id(flow_id) or asked) if asked == layout_memory.LAST_UNDO else asked
         row = layout_memory.undo_row(flow_id, undo_id)
@@ -295,14 +296,14 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         if restored or moved:
             publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
                                    actor_user_id=user_id, origin_client_id=None, node_keys=sorted({*restored, *moved}))
-        return undo_id, restored, moved
+        return tidying.names(flow_id, record.get("nodes", []), {*restored, *moved}), restored, moved
 
     def points(at: dict) -> dict:
         return {k: {"x": x, "y": y} for k, (x, y) in at.items()}
 
-    undo_id, restored, moved = with_flow_guard(flow_id, restore)
-    return {"flow_id": flow_id, "cards": [],
-            "layout": {"undo_id": undo_id, "restored": points(restored), "moved": points(moved)}}
+    names, restored, moved = with_flow_guard(flow_id, restore)
+    return {"flow_id": flow_id, "cards": [], "names": names,
+            "layout": {"restored": points(restored), "moved": points(moved)}, "next": NEXT_AFTER_UNDO}
 
 
 def _tail_gate(record: dict, node_key: str) -> bool:
@@ -484,6 +485,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     wanted = parse_layout(body)
     if "undo_id" in wanted:
         return undo_layout(group, user_id, body, wanted)        # put a tidy back, nothing placed
+    if wanted.get("tidy") is False:
+        tidying.require_asked(flow_id, (owner or {}).get("chat_doc_id"), wanted.get("user_words"))
     cards, after, want_gate = parse_place(body, locale)
     if cards and cards[0]["doc_type"] in ROOT_DOC_TYPES:
         from flowgate.interaction.chat.control import requirement
@@ -697,6 +700,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             "after": key_map.get(chosen.anchor, chosen.anchor), "root": start_card,
             **({"subflow": target} if target is not None else {}),
             "cards": placed, "gate": gate, "defaults_used": defaults,
+            "names": tidying.names(flow_id, _definition(flow_id)[0].get("nodes", []),
+                                   {*laid_out, *tidied.get("moved", [])}),
             "layout": {"direction": direction, "preference": wanted.get("preference") or layout_preference(user_id),
                        "positions": {key: {"x": x, "y": y} for key, (x, y) in laid_out.items()},
                        # the tidy judgement before this placement, the tidy it caused (undo_id puts it
