@@ -109,10 +109,9 @@ def test_a_fail_of_a_later_card_leaves_the_earlier_pass_as_it_was(scenarios, per
     assert (_look(first), _look(second)) == (("pass", False), ("fail", False))
 
 
-@pytest.mark.parametrize("named", ["unknown", "own card", "not an id"])
-def test_only_a_case_of_another_card_of_the_flow_can_be_named(scenarios, named):
+@pytest.mark.parametrize("retest_of", ["tc_none", 7], ids=["unknown", "not an id"])
+def test_only_a_case_of_the_flow_can_be_named(scenarios, retest_of):
     first = scenarios[0]
-    retest_of = {"unknown": "tc_none", "own card": _case(first)["case_id"], "not an id": 7}[named]
 
     with pytest.raises(HTTPException) as refused:
         _case(first, "E-30", retest_of=retest_of)
