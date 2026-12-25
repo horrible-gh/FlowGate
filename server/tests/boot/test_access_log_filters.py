@@ -1,14 +1,18 @@
-"""Filters of the access log: empty Agent claims become one summary line, query tokens are hidden."""
+"""Filters of the access log: empty Agent claims become one summary line, query tokens are hidden, and requests that
+succeeded go to the log file only."""
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
-from flowgate.infra.observability import AgentClaimSummaryFilter, install_access_log_redaction
+from flowgate.infra.observability import AccessLogFileFilter, AgentClaimSummaryFilter, install_access_log_redaction
 from testkit.fakes.access_log import claim_clock  # noqa: F401  (fixture)
 
 CLAIM = "/api/v1/agent/jobs/claim"
 FORMAT = '%s - "%s %s HTTP/%s" %d'
+LOGGER_JSON = Path(__file__).resolve().parents[2] / "logger.json"
 
 
 def record(*args):
@@ -20,16 +24,31 @@ def answered(status, path=CLAIM, method="POST", client="10.0.0.1:50000"):
 
 
 @pytest.fixture
+def file_lines(tmp_path):
+    """Reads what a file handler of ``LogAssist.log`` got, as "[LEVEL]message" lines."""
+    path = tmp_path / "default.log"
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setLevel(logging.DEBUG)
+    handler.setFormatter(logging.Formatter("[%(levelname)s]%(message)s"))
+    logger = logging.getLogger("LogAssist.log")
+    logger.addHandler(handler)
+    yield lambda: path.read_text("utf-8").splitlines()
+    logger.removeHandler(handler)
+    handler.close()
+
+
+@pytest.fixture
 def summaries(caplog):
-    """The messages of ``LogAssist.log``, read at its own logger."""
+    """The DEBUG messages of ``LogAssist.log``, read at its own logger."""
     messages = []
 
     class Collect(logging.Handler):
         def emit(self, entry):
-            messages.append(entry.getMessage())
+            if entry.levelno == logging.DEBUG:
+                messages.append(entry.getMessage())
 
     logger, handler = logging.getLogger("LogAssist.log"), Collect()
-    caplog.set_level(logging.INFO, logger=logger.name)
+    caplog.set_level(logging.DEBUG, logger=logger.name)
     logger.addHandler(handler)
     yield messages
     logger.removeHandler(handler)
@@ -74,20 +93,53 @@ def test_the_first_empty_claim_after_the_interval_logs_one_summary(claim_clock, 
     assert summaries[1].endswith("agent_claim_idle seconds=300 total=2 10.0.0.1=1 10.0.0.2=1")
 
 
-def test_installing_twice_attaches_each_filter_once_and_hides_the_token(caplog):
+@pytest.mark.parametrize("status", [200, 204, 304])
+def test_a_request_that_succeeded_goes_to_the_file_only(status, file_lines):
+    assert AccessLogFileFilter().filter(answered(status, "/api/v1/projects", "GET")) is False
+    assert file_lines() == [f'[DEBUG]10.0.0.1:50000 - "GET /api/v1/projects HTTP/1.1" {status}']
+
+
+@pytest.mark.parametrize("status", [400, 404, 500, 503])
+def test_a_failed_request_stays_on_the_console_unchanged_and_goes_to_the_file(status, file_lines):
+    failed = answered(status, "/api/v1/projects", "GET")
+
+    assert AccessLogFileFilter().filter(failed) is True
+    assert (failed.levelno, failed.levelname) == (logging.INFO, "INFO")
+    assert file_lines() == [f'[DEBUG]10.0.0.1:50000 - "GET /api/v1/projects HTTP/1.1" {status}']
+
+
+@pytest.mark.parametrize("unfamiliar", [
+    logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, "plain text", (), None),
+    logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, "%s %s", ("GET", 200), None),
+], ids=["no-args", "two-args"])
+def test_an_unfamiliar_record_stays_on_the_console(unfamiliar, file_lines):
+    assert AccessLogFileFilter().filter(unfamiliar) is True
+    assert file_lines() == [f"[DEBUG]{unfamiliar.getMessage()}"]
+
+
+def test_the_console_starts_at_info_and_the_file_at_debug():
+    levels = json.loads(LOGGER_JSON.read_text("utf-8"))
+
+    assert levels["console"]["level"] == "info"
+    assert levels["base"]["level"] == levels["file_timed"]["level"] == "debug"
+
+
+def test_installing_twice_attaches_each_filter_once_and_hides_the_token(caplog, file_lines):
     logger = logging.getLogger("access-log-filters-test")
     caplog.set_level(logging.INFO, logger=logger.name)
 
     first = install_access_log_redaction(logger.name)
     second = install_access_log_redaction(logger.name)
-    logger.info(FORMAT, "10.0.0.1:50000", "GET", "/api/v1/events/stream?token=raw-value&last=1", "1.1", 200)
+    for status in (200, 401):
+        logger.info(FORMAT, "10.0.0.1:50000", "GET", "/api/v1/events/stream?token=raw-value&last=1", "1.1", status)
     logger.info(FORMAT, "10.0.0.1:50000", "POST", CLAIM, "1.1", 204)
 
     assert second is first
-    assert sorted(type(item).__name__ for item in logger.filters) == [
-        "AccessLogTokenRedactionFilter", "AgentClaimSummaryFilter"]
-    assert [entry.getMessage() for entry in caplog.records if entry.name == logger.name] == [
-        '10.0.0.1:50000 - "GET /api/v1/events/stream?token=[redacted]&last=1 HTTP/1.1" 200']
+    assert [type(item).__name__ for item in logger.filters] == [
+        "AccessLogTokenRedactionFilter", "AgentClaimSummaryFilter", "AccessLogFileFilter"]
+    line = '10.0.0.1:50000 - "GET /api/v1/events/stream?token=[redacted]&last=1 HTTP/1.1"'
+    assert [entry.getMessage() for entry in caplog.records if entry.name == logger.name] == [f"{line} 401"]
+    assert file_lines() == [f"[DEBUG]{line} 200", f"[DEBUG]{line} 401"]
 
 
 def test_claims_of_many_threads_are_all_counted(claim_clock, summaries):  # noqa: F811
@@ -112,7 +164,7 @@ def test_a_summary_that_cannot_be_logged_changes_no_other_record(claim_clock, ca
             raise RuntimeError("injected")
 
     claims, logger, handler = AgentClaimSummaryFilter(), logging.getLogger("LogAssist.log"), Refuse()
-    caplog.set_level(logging.INFO, logger=logger.name)
+    caplog.set_level(logging.DEBUG, logger=logger.name)
     logger.addHandler(handler)
     try:
         claims.filter(answered(204))
