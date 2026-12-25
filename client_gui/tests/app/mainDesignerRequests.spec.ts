@@ -12,7 +12,7 @@ import { waitUntil } from '@testkit/time/waitUntil'
 const $ = (selector: string) => document.querySelector(selector)
 
 describe('entering /app/designer through the app entry point', () => {
-  it.each(ENTRY_ROLES)('reads /auth/me, ui-settings and workspaces only once or twice each in ten seconds as %s', async (role) => {
+  it.each(ENTRY_ROLES)('reads /auth/me, ui-settings, workspaces and the permission round only once or twice each in ten seconds as %s', async (role) => {
     const clock = fakeClock()
     serveDesignerEntry(role)
 

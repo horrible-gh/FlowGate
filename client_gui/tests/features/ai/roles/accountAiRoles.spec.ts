@@ -27,7 +27,7 @@ describe('the account AI roles API and shared controls', () => {
     apiFake.on(`GET ${ROLES_PATH}`, apiFake.ok(accountRaw()))
     const answer = await getMyAiRoles()
     await settle()
-    expect(apiFake.sequence().filter(request => request !== 'GET /auth/me')).toEqual([`GET ${ROLES_PATH}`])
+    expect(apiFake.sequence().filter(request => request !== 'GET /api/v1/me/capabilities')).toEqual([`GET ${ROLES_PATH}`])
     expect(answer).toMatchObject({ setupCompleted: false, selectableCount: 1, roles: { instruction: { state: 'unset', value: null } }, options: [{ id: 'a', name: 'None' }] })
   })
 
@@ -46,7 +46,7 @@ describe('the account AI roles API and shared controls', () => {
     }))
     const answer = await applyFirstAiRoleSetup('f', 'req', { ...notUsed, execution: { kind: 'assigned', providerId: 'a' } })
     await settle()
-    expect(apiFake.sequence().filter(request => request !== 'GET /auth/me')).toEqual(['POST /api/v1/flows/f/ai-roles/first-setup'])
+    expect(apiFake.sequence().filter(request => request !== 'GET /api/v1/me/capabilities')).toEqual(['POST /api/v1/flows/f/ai-roles/first-setup'])
     expect(apiFake.requests[0].body).toEqual({
       request_id: 'req',
       roles: { instruction: { kind: 'not_used' }, execution: { kind: 'assigned', provider_id: 'a' }, review: { kind: 'not_used' } },
