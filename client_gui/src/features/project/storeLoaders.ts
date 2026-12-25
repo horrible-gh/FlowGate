@@ -117,7 +117,11 @@ export function loadSourceFileText(projectId: string, groupId: string, path: str
   return fetchSourceFileText(projectId, groupId, path)
 }
 
-export function loadFlowChanges(projectId: string, groupId: string, options: { base?: string } = {}): Promise<FlowChangeSet> {
+export function loadFlowChanges(
+  projectId: string,
+  groupId: string,
+  options: { base?: string; against?: 'work_base' } = {},
+): Promise<FlowChangeSet> {
   return fetchFlowChangeSet(projectId, groupId, options)
 }
 
@@ -125,7 +129,7 @@ export function loadFlowFileDiff(
   projectId: string,
   groupId: string,
   path: string,
-  options: { base?: string; ref?: string } = {},
+  options: { base?: string; ref?: string; against?: 'work_base'; merged?: boolean } = {},
 ): Promise<FlowFileDiff> {
   return fetchFlowFileDiff(projectId, groupId, path, options)
 }

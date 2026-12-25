@@ -14,16 +14,20 @@ import { toStatusMap, type ChangeState } from './fileExplorerModel'
 // features/project store. Nothing here talks to the server directly:
 //   tree      -> loadFlowFileTree     (Flow worktree, untracked included)
 //   Base/slot -> loadProjectGitStatus (project Base branch + writable slot)
-//   changes   -> loadFlowChanges      (merge-base..worktree, '?' = new, compared against
-//                                      the project Base passed as `base`)
+//   changes   -> loadFlowChanges      (merge-base..worktree, '?' = new, compared with the Flow's
+//                                      parent branch; once all merged, what the Flow brought in)
 //   AI        -> loadFlowAiActivity   (an AI run owns the Flow's group)
 //
-// Base branch contract: the comparison base is read from the project's
-// Git status, never assumed — there is no default branch name anywhere in this feature.
-// The change set is requested against that Base explicitly, so a Flow whose group is pinned
-// to another work base is still listed against the project Base. When the Base cannot be
-// established, or the answer does not name it (a server that ignores `base`), the change
-// state becomes `unresolved` and the UI must not present it as a comparison result.
+// Base branch contract: the server compares with the Flow's own work base and names it in the answer;
+// there is no default branch name anywhere in this feature. When the project has no Base, or the
+// answer names no branch, the change state becomes `unresolved` and the UI must not present it as a
+// comparison result.
+
+/** The server's code of a refused read (`loadError` keeps the transport error as `cause`). */
+function refusalCode(error: unknown): string | undefined {
+  const cause = (error as { cause?: { response?: { data?: { error?: { code?: string } } } } } | null)?.cause
+  return cause?.response?.data?.error?.code
+}
 
 export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<FlowRef | null>) {
   const projectStore = useProjectStore()
@@ -36,7 +40,6 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
   const error = ref(false)
   const refreshError = ref(false)
   const changes = ref<ChangeState>({ kind: 'idle' })
-  const projectBaseBranch = ref<string | null>(null)
   const slotWritable = ref(false)
   // `aiActivityKnown=false` (the lookup failed) locks mutation just like a running AI does:
   // write access has to be proven for the current scope, never assumed.
@@ -69,7 +72,6 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
     slotWritable.value = false
     aiBusy.value = false
     aiActivityKnown.value = false
-    projectBaseBranch.value = null
   }
 
   async function loadChanges(
@@ -80,35 +82,24 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
   ) {
     if (changes.value.kind !== 'ready') changes.value = { kind: 'loading' }
     if (statusResult.status === 'rejected') {
-      projectBaseBranch.value = null
-      changes.value = { kind: 'unresolved', reason: 'base_unavailable', expected: null, actual: null }
+      changes.value = { kind: 'unresolved', reason: 'base_unavailable' }
       return
     }
-    const projectBase = statusResult.value?.baseBranch ?? null
-    projectBaseBranch.value = projectBase
-    if (!projectBase) {
-      changes.value = { kind: 'unresolved', reason: 'base_unconfigured', expected: null, actual: null }
+    if (!statusResult.value?.baseBranch) {
+      changes.value = { kind: 'unresolved', reason: 'base_unconfigured' }
       return
     }
     try {
-      const set = await projectStore.loadFlowChanges(pid, gid, { base: projectBase })
+      const set = await projectStore.loadFlowChanges(pid, gid, { against: 'work_base' })
       if (stale()) return
-      const actual = set.baseBranch
-      if (!actual) {
-        changes.value = { kind: 'unresolved', reason: 'base_unknown', expected: projectBase, actual: null }
-        return
-      }
-      // The project Base is the single comparison standard (D §12). A server that does not
-      // know `base` answers against the group's own work base, so never trust an answer
-      // that names another branch.
-      if (actual !== projectBase) {
-        changes.value = { kind: 'unresolved', reason: 'base_mismatch', expected: projectBase, actual }
-        return
-      }
-      changes.value = { kind: 'ready', baseBranch: actual, statuses: toStatusMap(set.changes) }
-    } catch {
+      changes.value = set.baseBranch
+        ? { kind: 'ready', basis: { base: set.baseBranch, merged: set.merged === true }, statuses: toStatusMap(set.changes) }
+        : { kind: 'unresolved', reason: 'base_unknown' }
+    } catch (failure) {
       if (stale()) return
-      changes.value = { kind: 'error' }
+      changes.value = refusalCode(failure) === 'base_not_found'
+        ? { kind: 'unresolved', reason: 'base_unknown' }
+        : { kind: 'error' }
     }
   }
 
@@ -222,6 +213,6 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
 
   return {
     nodes, branch, commit, loading, error, refreshError, changes,
-    projectBaseBranch, slotWritable, aiBusy, aiActivityKnown, reading, reload,
+    slotWritable, aiBusy, aiActivityKnown, reading, reload,
   }
 }

@@ -66,8 +66,8 @@
           <FileTree
             v-else
             :nodes="visible.nodes"
-            :statuses="statuses"
-            :expanded-paths="expandedPaths"
+            :statuses="shownStatuses"
+            :expanded-paths="openPaths"
             :reveal-ids="visible.reveal"
             :selected-path="selected"
             :label="t('gui.designer.file_explorer.tree_label')"
@@ -86,6 +86,7 @@
       :key="viewer.key"
       :project-id="viewer.projectId"
       :group-id="viewer.groupId"
+      :flow-name="viewer.flowName"
       :path="viewer.path"
       :version="viewer.version"
       :index="viewer.index"
@@ -102,8 +103,11 @@
 // Opening a file (double click / Enter, or `openPath` from the host) shows it in a read-only
 // viewer window (FileViewerWindow); a changed file (M / A / D) opens the Designer's existing
 // Git › Confirm changes diff instead, through the context menu the Designer provides (none elsewhere).
-// Which of the two a file needs is known only once the project Base comparison has answered, so
-// an open asked before that waits for it, and one whose comparison failed opens nothing.
+// Which of the two a file needs is known only once the comparison with the Flow's parent branch has answered,
+// so an open asked before that waits for it, and one whose comparison failed opens nothing.
+//
+// A Flow all merged into its parent branch differs from it in nothing: All shows no badge and opens every file in the
+// viewer, and Merged (in Changed's place) lists what the Flow brought in, compared from before its merges.
 //
 // Project context comes from the `projectId` prop, or — when the prop is omitted — the
 // current Project of features/project. The active Flow is always handed in by the host
@@ -121,6 +125,7 @@
 import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore, type FlowFileNode, type FlowRef } from '@/features/project'
+import { flowLabel } from '@/features/project/cardIds'
 import Alert from '../../components/ui/Alert.vue'
 import Button from '../../components/ui/Button.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
@@ -135,7 +140,7 @@ import { useFlowFileExplorer } from './useFlowFileExplorer'
 import { useRequestRecovery } from '@shared/requestRecovery'
 import {
   changedViewNodes, normalizePath, searchNodes, statusOf,
-  type ChangeStatus, type DesignerFileIntent, type ExplorerFilter,
+  type ChangeBasis, type ChangeStatus, type DesignerFileIntent, type ExplorerFilter,
 } from './fileExplorerModel'
 
 const props = withDefaults(defineProps<{
@@ -191,6 +196,8 @@ const filter = ref<ExplorerFilter>('all')
 const query = ref('')
 const searchOpen = ref(false)
 const expandedPaths = ref<Set<string>>(new Set())
+// Changed / Merged opens with every folder unfolded and keeps the ones the user folded.
+const collapsedPaths = ref<Set<string>>(new Set())
 const selected = ref<string | null>(props.selectedPath ? normalizePath(props.selectedPath) : null)
 
 watch(() => props.selectedPath, (path) => {
@@ -203,12 +210,21 @@ const canMutate = computed(() => !props.readonly && slotWritable.value && aiActi
 const statuses = computed<Record<string, ChangeStatus> | null>(() =>
   changes.value.kind === 'ready' ? changes.value.statuses : null,
 )
+const basis = computed<ChangeBasis | null>(() => (changes.value.kind === 'ready' ? changes.value.basis : null))
+/** The statuses of the shown view: All has none for a merged Flow. */
+const shownStatuses = computed(() => (filter.value === 'all' && basis.value?.merged ? null : statuses.value))
 
 const visible = computed(() => {
   const base = filter.value === 'changed' && statuses.value
     ? changedViewNodes(nodes.value, statuses.value)
     : nodes.value
   return searchNodes(base, query.value)
+})
+
+const openPaths = computed(() => {
+  if (filter.value !== 'changed') return expandedPaths.value
+  const folders = visible.value.nodes.filter((node) => node.type === 'folder').map((node) => normalizePath(node.path))
+  return new Set(folders.filter((path) => !collapsedPaths.value.has(path)))
 })
 
 const emptyMessage = computed(() => {
@@ -221,11 +237,7 @@ const emptyMessage = computed(() => {
 
 const unresolvedDetail = computed(() => {
   const state = changes.value
-  if (state.kind !== 'unresolved') return undefined
-  return t(`gui.designer.file_explorer.base_reason.${state.reason}`, {
-    expected: state.expected ?? '-',
-    actual: state.actual ?? '-',
-  })
+  return state.kind === 'unresolved' ? t(`gui.designer.file_explorer.base_reason.${state.reason}`) : undefined
 })
 
 function intent(node: FlowFileNode): DesignerFileIntent {
@@ -240,10 +252,11 @@ function intent(node: FlowFileNode): DesignerFileIntent {
 
 function toggleFolder(node: FlowFileNode) {
   const path = normalizePath(node.path)
-  const next = new Set(expandedPaths.value)
+  const paths = filter.value === 'changed' ? collapsedPaths : expandedPaths
+  const next = new Set(paths.value)
   if (next.has(path)) next.delete(path)
   else next.add(path)
-  expandedPaths.value = next
+  paths.value = next
 }
 
 function selectNode(node: FlowFileNode) {
@@ -262,7 +275,7 @@ function openDiffNode(node: FlowFileNode, status: ChangeStatus) {
   // Only reachable from a row that has a status, i.e. while the comparison is `ready`.
   if (changes.value.kind !== 'ready') return
   selected.value = normalizePath(node.path)
-  emit('open-diff', { ...intent(node), status, baseBranch: changes.value.baseBranch })
+  emit('open-diff', { ...intent(node), status, baseBranch: changes.value.basis.base })
   showChanges(node, status)
 }
 
@@ -304,11 +317,11 @@ function openDecision(): 'go' | 'wait' | 'blocked' | 'drop' {
   return 'blocked'
 }
 
-/** Opens a shown file whose change status is known: Confirm changes when it differs from the Base, else the viewer. */
+/** Opens a shown file whose change status is known: Confirm changes when the view marks it changed, else the viewer. */
 function openKnown(path: string): boolean {
   const node = shownFile(path)
   if (!node) return false
-  const status = statusOf(statuses.value, path)
+  const status = statusOf(shownStatuses.value, path)
   if (status) openDiffNode(node, status)
   else openNode(node)
   return true
@@ -355,10 +368,17 @@ watch([changes, reading], settlePendingOpen)
 
 // ── read-only viewer windows ──────────────────────────────────────────────────────────────────
 
-interface OpenChange { base: string; status: ChangeStatus }
+type OpenChange = ChangeBasis & { status: ChangeStatus }
 interface OpenViewer {
-  key: string; projectId: string; groupId: string; path: string; version: number; index: number; change: OpenChange | null
+  key: string; projectId: string; groupId: string; flowName: string; path: string; version: number; index: number
+  change: OpenChange | null
 }
+/** The open Flow as a comparison names it: `FNumber(Flow name)`. */
+const flowName = computed(() => {
+  const label = flowLabel(props.flow?.groupId)
+  const name = props.flow?.name ?? ''
+  return label ? `${label}(${name})` : name
+})
 const viewers = ref<OpenViewer[]>([])
 let viewerIndex = 0
 
@@ -372,7 +392,11 @@ function openViewer(node: FlowFileNode, change: OpenChange | null = null) {
   if (open) {
     open.version += 1
     open.change = change
-  } else viewers.value = [...viewers.value, { key, projectId, groupId, path, version: 0, index: viewerIndex++, change }]
+  } else {
+    viewers.value = [...viewers.value, {
+      key, projectId, groupId, flowName: flowName.value, path, version: 0, index: viewerIndex++, change,
+    }]
+  }
 }
 
 function closeViewer(key: string) {
@@ -380,6 +404,9 @@ function closeViewer(key: string) {
 }
 
 // ── the Designer context menu ───────────────────────────────────────────
+
+/** What Confirm changes compares on (the shown list's) and the Flow's name in it. */
+type FileCompare = ChangeBasis & { flow: string }
 
 /** The Designer context menu's File Explorer side, provided by the Designer Shell; null elsewhere. */
 interface FileContextMenu {
@@ -396,25 +423,30 @@ interface FileContextMenu {
       hasChanges?: boolean
     } | null
     expand?: () => boolean
+    compare?: () => FileCompare | null
     fallback?: HTMLElement | null
   }): boolean
-  /** Git › Confirm changes of one file against the project Base; `alive` is asked again right before the read. */
-  fileChanges?(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
+  /** Git › Confirm changes of one file on the list's comparison; `alive` is asked again right before the read. */
+  fileChanges?(target: { projectId: string; flowId: string; path: string; compare: FileCompare }, alive: () => boolean): boolean
 }
 const contextMenu = inject<FileContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
+
+const fileCompare = (): FileCompare | null => (basis.value ? { ...basis.value, flow: flowName.value } : null)
 
 function showChanges(node: FlowFileNode, status: ChangeStatus) {
   const projectId = resolvedProjectId.value
   const flowId = props.flow?.groupId
-  if (!projectId || !flowId) return
+  const compare = fileCompare()
+  if (!projectId || !flowId || !compare) return
   // Outside the Designer (the mobile screen) the change view is a window of this explorer.
   if (!contextMenu) {
-    if (changes.value.kind === 'ready') openViewer(node, { base: changes.value.baseBranch, status })
+    openViewer(node, { base: compare.base, merged: compare.merged, status })
     return
   }
   if (!contextMenu.fileChanges) return
   const path = normalizePath(node.path)
-  contextMenu.fileChanges({ projectId, flowId, path }, () => props.flow?.groupId === flowId && !!statusOf(statuses.value, path))
+  contextMenu.fileChanges({ projectId, flowId, path, compare }, () => props.flow?.groupId === flowId && !!statusOf(statuses.value, path)
+    && basis.value?.base === compare.base && basis.value.merged === compare.merged)
 }
 
 /** The node as the tree shows it now (a refresh may have removed it), by path and type. */
@@ -427,13 +459,13 @@ function menuAvailability(path: string, type: FlowFileNode['type']) {
   const node = shownNode(path, type)
   if (!node) return null
   return {
-    expanded: expandedPaths.value.has(path) || visible.value.reveal.has(node.id),
+    expanded: openPaths.value.has(path) || visible.value.reveal.has(node.id),
     canMutate: canMutate.value,
     // A path the Flow deleted and committed is shown as a read-only virtual node (changedViewNodes).
     virtualDeleted: !nodes.value.some((real) => real.id === node.id),
     canRead: node.permissions.includes('read'),
     git: changes.value.kind === 'ready' ? 'linked' as const : 'unavailable' as const,
-    hasChanges: !!statusOf(statuses.value, path),
+    hasChanges: !!statusOf(shownStatuses.value, path),
   }
 }
 
@@ -445,17 +477,18 @@ function openContextMenu(event: MouseEvent, node: FlowFileNode) {
   const scope = { projectId, flowId, path, commit: commit.value }
   const target = node.type === 'folder'
     ? { ...scope, kind: 'folder' as const, root: false }
-    : { ...scope, kind: 'file' as const, change: statusOf(statuses.value, path) }
+    : { ...scope, kind: 'file' as const, change: statusOf(shownStatuses.value, path) }
   const fallback = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   contextMenu.file(event, {
     target,
     available: () => (props.flow?.groupId === flowId ? menuAvailability(path, node.type) : null),
     expand: () => {
       const shown = shownNode(path, 'folder')
-      if (!shown || expandedPaths.value.has(path) || visible.value.reveal.has(shown.id)) return false
+      if (!shown || openPaths.value.has(path) || visible.value.reveal.has(shown.id)) return false
       toggleFolder(shown)
       return true
     },
+    compare: fileCompare,
     fallback,
   })
 }
@@ -480,6 +513,7 @@ watch(
   (next, prev) => {
     if (prev && (next[0] !== prev[0] || next[1] !== prev[1])) {
       expandedPaths.value = new Set()
+      collapsedPaths.value = new Set()
       query.value = ''
       searchOpen.value = false
       pendingOpen.value = null

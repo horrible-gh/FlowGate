@@ -21,7 +21,24 @@ export type MenuActionTarget =
     readonly path: string
     readonly root: boolean
   }
-  | { readonly kind: 'file.download' | 'file.git.changes' | 'file.delete'; readonly projectId: string; readonly flowId: string; readonly path: string }
+  | { readonly kind: 'file.download' | 'file.delete'; readonly projectId: string; readonly flowId: string; readonly path: string }
+  | {
+    readonly kind: 'file.git.changes'
+    readonly projectId: string
+    readonly flowId: string
+    readonly path: string
+    /** null = the File Explorer had no comparison when it was asked. */
+    readonly compare: MenuActionCompare | null
+  }
+
+/** The File Explorer's comparison a diff is read on, and the Flow's name as its right side. */
+export interface MenuActionCompare {
+  /** The Flow's parent branch. */
+  readonly base: string
+  /** The list was what the Flow's merges brought into it. */
+  readonly merged: boolean
+  readonly flow: string
+}
 
 /** Why a command did not happen: the server's refusal (features/project) or what the window found first. */
 export type MenuActionRefusalReason =
@@ -56,8 +73,6 @@ export interface MenuActionDiffSide {
   readonly content: string | null
 }
 export interface MenuActionDiff {
-  /** The project Base the diff was asked against and answered for. */
-  readonly base: string
   readonly status: 'M' | 'A' | 'D'
   readonly old: MenuActionDiffSide
   readonly new: MenuActionDiffSide
@@ -113,8 +128,8 @@ export interface MenuSourceServerDeps {
   readonly fileNames: (projectId: string, flowId: string, path: string) => Promise<MenuActionResult<readonly string[]>>
   readonly upload: (projectId: string, flowId: string, targetPath: string, files: readonly File[]) => Promise<MenuActionResult<MenuActionUpload>>
   readonly remove: (projectId: string, flowId: string, kind: 'folder' | 'file', path: string) => Promise<MenuActionResult>
-  /** One file of the Flow's worktree against the project Base (read from the project's Git status, named in the diff). */
-  readonly fileDiff: (projectId: string, flowId: string, path: string) => Promise<MenuActionResult<MenuActionDiff>>
+  /** One file of the Flow against its parent branch, on the File Explorer's comparison (checked in the answer). */
+  readonly fileDiff: (projectId: string, flowId: string, path: string, compare: MenuActionCompare | null) => Promise<MenuActionResult<MenuActionDiff>>
 }
 
 /** The existing server paths the Designer Shell lends (features/project store → the v0.1 contracts). */

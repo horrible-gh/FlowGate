@@ -81,6 +81,12 @@ async function toggleSearch() {
 </script>
 
 <style scoped>
+/* The filter in the slot shortens its branch name by this width. */
+.dfx-toolbar-wrap {
+  flex: none;
+  container-type: inline-size;
+}
+
 .dfx-toolbar {
   display: flex;
   align-items: center;

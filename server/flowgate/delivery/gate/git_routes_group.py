@@ -73,15 +73,17 @@ def get_group_branch_changes(
     project_id: str,
     group_id: str,
     base: str | None = None,
+    against: str | None = None,
     user=Depends(require_permission("project.git.read", "project_id")),
 ):
     """Tracked paths changed from the base branch through the group worktree.
 
-    ``base`` compares against that local branch instead
-    of the group's own work base — the Designer passes the project Base here.
+    ``base`` compares against that local branch instead of the group's recorded floor.
+    ``against=work_base`` compares against the group's own work base where the two parted;
+    once everything is merged there, it lists the files the group brought in (``merged``).
     """
     try:
-        return git_service.read_group_changes(project_id, group_id, base_ref=base)
+        return git_service.read_group_changes(project_id, group_id, base_ref=base, against=against)
     except GitServiceError as exc:
         return _guard(exc)
 
@@ -110,16 +112,20 @@ def get_group_file_diff(
     path: str,
     ref: str | None = None,
     base: str | None = None,
+    against: str | None = None,
+    merged: bool = False,
     user=Depends(require_permission("project.git.read", "project_id")),
 ):
     """Old/new content of one group-branch file.
 
     merge-base blob vs the group worktree (checkout-free fallback: the branch
-    commit's blob). ``ref`` pins the commit like the blob endpoint does; ``base``
-    is the same explicit comparison branch ``/changes`` accepts.
+    commit's blob). ``ref`` pins the commit like the blob endpoint does; ``base`` and
+    ``against`` are the comparison ``/changes`` accepts, and ``merged`` with ``against``
+    reads the file the way the merged list compares it.
     """
     try:
-        return git_service.read_group_file_diff(project_id, group_id, path, ref, base_ref=base)
+        return git_service.read_group_file_diff(
+            project_id, group_id, path, ref, base_ref=base, against=against, merged=merged)
     except GitServiceError as exc:
         return _guard(exc)
 
