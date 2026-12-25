@@ -12,6 +12,12 @@ const centerFiles = () => readFolder(srcRoot, CENTER, { extensions: /./ })
 
 const CENTER_FILES = [
   'DesignerCenter.vue',
+  'SubflowCardDialog.vue',
+  'canvas/dropTarget.ts',
+  'centerSubflowEdit.ts',
+  'edit/innerConnections.ts',
+  'edit/subflowSteps.ts',
+  'graph/flowOutline.ts',
   'FlowTabStrip.vue',
   'canvas/FlowCanvas.vue',
   'canvas/FlowEdgePath.vue',
@@ -53,6 +59,7 @@ const CENTER_FILES = [
   'canvas/flowNodeCard.css',
   'canvas/gateHeaderState.ts',
   'centerArchive.ts',
+  'centerCanvases.ts',
   'centerCardMenu.ts',
   'centerGraphRead.ts',
   'centerLayout.ts',
@@ -71,6 +78,7 @@ const CENTER_FILES = [
   'graph/commandCardView.ts',
   'graph/instructionVisibility.ts',
   'graph/revisionView.ts',
+  'graph/subflow.ts',
   'graph/testCardLines.ts',
   'run/GraphTimeMachineDialog.vue',
   'run/completedCommandAck.ts',
@@ -89,8 +97,8 @@ const CENTER_FILES = [
 // The model, rules and session of the center: the files that no screen and no vue flow may reach.
 const PURE_FILES = [
   'graph/cardStateView.ts', 'graph/commandCardView.ts', 'graph/edgeProgress.ts', 'graph/fixtureFlowGraphSource.ts',
-  'graph/flowGraph.ts', 'graph/flowGraphSource.ts', 'graph/instructionVisibility.ts', 'graph/nodeTitle.ts', 'graph/orphanDocument.ts', 'graph/revisionView.ts',
-  'graph/serverFlowGraphSource.ts', 'graph/testCardLines.ts', 'flowTabs.ts', 'canvasView.ts', 'designerCenterSession.ts', 'layoutSaveQueue.ts',
+  'graph/flowGraph.ts', 'graph/flowGraphSource.ts', 'graph/flowOutline.ts', 'graph/instructionVisibility.ts', 'graph/nodeTitle.ts', 'graph/orphanDocument.ts', 'graph/revisionView.ts',
+  'graph/serverFlowGraphSource.ts', 'graph/subflow.ts', 'graph/testCardLines.ts', 'flowTabs.ts', 'canvasView.ts', 'designerCenterSession.ts', 'layoutSaveQueue.ts',
 ]
 
 // Files added for the server graph and the edit commands, kept small.

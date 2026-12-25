@@ -115,6 +115,18 @@ def _locked(lease: dict) -> MutationPolicyError:
     )
 
 
+def _keep_execution(run_id: str, group_id: str, operation: str) -> None:
+    """The heartbeat of the worker's Graph execution; 403 when it no longer owns one."""
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    try:
+        graph_execution_hooks.call("heartbeat", run_id)
+    except graph_execution_hooks.ExecutionLeaseLost as exc:
+        raise MutationPolicyError(
+            403, "GRAPH_EXECUTION_LEASE_LOST", "This worker no longer owns its Graph execution.",
+            group_id=group_id, run_id=run_id, operation=operation,
+        ) from exc
+
+
 def assert_group_mutation_allowed(
     group_id: Optional[str], principal: MutationPrincipal, operation: str,
 ) -> Optional[dict]:
@@ -125,14 +137,7 @@ def assert_group_mutation_allowed(
     if lease is None:
         # Graph workers own an execution lease, not a group lease.
         if principal.kind == "worker" and principal.group_id == group_id and principal.run_id:
-            from flowgate.flow.graph.ports import graph_execution_hooks
-            try:
-                graph_execution_hooks.call("heartbeat", str(principal.run_id))
-            except graph_execution_hooks.ExecutionLeaseLost as exc:
-                raise MutationPolicyError(
-                    403, "GRAPH_EXECUTION_LEASE_LOST", "This worker no longer owns its Graph execution.",
-                    group_id=group_id, run_id=principal.run_id, operation=operation,
-                ) from exc
+            _keep_execution(str(principal.run_id), group_id, operation)
         return None
     if principal.kind == "system":
         return lease
@@ -157,14 +162,7 @@ def assert_group_mutation_allowed(
             operation=operation,
         )
     db_leases.heartbeat(group_id, str(lease["run_id"]))
-    from flowgate.flow.graph.ports import graph_execution_hooks
-    try:
-        graph_execution_hooks.call("heartbeat", str(lease["run_id"]))
-    except graph_execution_hooks.ExecutionLeaseLost as exc:
-        raise MutationPolicyError(
-            403, "GRAPH_EXECUTION_LEASE_LOST", "This worker no longer owns its Graph execution.",
-            group_id=group_id, run_id=lease["run_id"], operation=operation,
-        ) from exc
+    _keep_execution(str(lease["run_id"]), group_id, operation)
     return lease
 
 

@@ -32,11 +32,11 @@ def test_latest_schema_holds_the_core_tables(latest_database):
     assert sorted(set(CORE_TABLES) - tables) == []
 
 
-def test_latest_schema_matches_the_tables_the_files_declare_without_the_retired_ones(latest_database):
-    declared = migration_seed.declared_tables(latest_database.kind)
+def test_latest_schema_matches_the_tables_the_files_and_revisions_declare_without_the_retired_ones(latest_database):
+    installed = migration_seed.installed_tables(latest_database.kind)
 
-    assert set(RETIRED_ROWS) <= declared
-    assert set(latest_database.schema()["tables"]) - {"migrations", "alembic_version"} == declared - set(RETIRED_ROWS)
+    assert set(RETIRED_ROWS) <= migration_seed.declared_tables(latest_database.kind) - installed
+    assert set(latest_database.schema()["tables"]) - {"migrations", "alembic_version"} == installed
 
 
 def test_latest_schema_has_no_row_that_breaks_a_foreign_key(latest_database):

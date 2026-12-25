@@ -27,8 +27,12 @@ export const COMMANDS = [
 /** `group.delete` (an empty Group only; never a Flow, document or run) as well. */
 /** `edge.continueLine` (the arrow menu's "continue the original line") is outside the 40 too. */
 /** `project.refresh` / `project.close` (a Project root's ⋯ menu) as well. */
+/** a subflow card's menu (Rename / Remove) and an inner card's Move out to main as well. */
 /** a multi-selection's Hold Settings / Hold Release / Discard… as well. */
-export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine' | 'project.refresh' | 'project.close' | 'multi.holdSet' | 'multi.holdRelease' | 'multi.discard'
+export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine' | 'project.refresh' | 'project.close' | 'multi.holdSet' | 'multi.holdRelease' | 'multi.discard' | SubflowMenuCommand
+/** The subflow items of the Canvas menu, outside the mockup's 40. */
+export const SUBFLOW_COMMANDS = ['subflow.rename', 'subflow.remove', 'node.takeOut', 'multi.takeOut'] as const
+export type SubflowMenuCommand = typeof SUBFLOW_COMMANDS[number]
 /** follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
 export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',

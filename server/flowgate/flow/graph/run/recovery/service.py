@@ -130,7 +130,7 @@ def retry(group, user_id, node_key, body, recheck):
             run_store.set_run_status(run["run_id"], run["status"], "running")
             run_store.set_run_command(run["run_id"], "step", [node_key])
             run_apply.emit_run_status(ctx, run["status"], "running", "explicit_retry")
-            ctx.run.update(status="running", run_mode="step", step_node_keys=[node_key])
+            ctx.run.update(status="running", run_mode="step", step_node_keys=[node_key], command_subflow=None)
         dispatch = node_dispatch.dispatch(ctx, node_key)
         if run_store.open_node_run(run["run_id"], node_key, dispatch) != 1:
             raise RuntimeError("recovery opening missed its node")

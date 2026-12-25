@@ -70,6 +70,7 @@ def to_graph_node(row: dict) -> GraphNode:
         key=row["node_key"], node_type=row["node_type"], doc_type=row.get("doc_type"), label=row["label"],
         palette_item_id=row.get("palette_item_id"), assignee_kind=row.get("assignee_kind"),
         assignee_user_id=row.get("assignee_user_id"), assignee_provider_id=row.get("assignee_provider_id"),
+        subflow_key=row.get("subflow_key"),
     )
 
 

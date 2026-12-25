@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from flowgate.flow.card.settings import repository
 from flowgate.workspace.document.workflow import process
 from testkit.fakes.flow_card import card_flow, card_project, outsider, viewer  # noqa: F401  (fixtures)
 from testkit.seed import flow_graph
@@ -181,6 +182,49 @@ def test_hold_is_set_and_released(client, path):
                                              "choices": [True, False]}
     assert released.status_code == 200, released.text
     assert released.json()["fields"]["hold"]["stored"] is False
+
+
+@pytest.mark.parametrize("node", [
+    flow_graph.root("n"), flow_graph.gate("n"), flow_graph.join("n"),
+    {"alias": "n", "node_type": "exec", "label": "Command"}], ids=["requirement", "confirm", "join", "command"])
+def test_hold_is_a_setting_of_every_other_card_type(client, card_flow, admin_user, node):
+    path = settings_path(card_flow, flow_graph.save_draft(card_flow, admin_user, [node])["keys"]["n"])
+
+    shown = client.get(path).json()["fields"]["hold"]
+    held = client.patch(path, json={"field": "hold", "value": True})
+    released = client.patch(path, json={"field": "hold", "value": False})
+
+    assert shown["value"] is False
+    assert held.status_code == 200 and held.json()["fields"]["hold"]["value"] is True, held.text
+    assert released.status_code == 200 and released.json()["fields"]["hold"]["stored"] is False, released.text
+
+
+@pytest.mark.parametrize("alias", ["s", "start", "end"])
+def test_a_subflow_its_start_and_its_end_have_no_settings(client, card_flow, admin_user, alias):
+    keys = flow_graph.with_subflow(card_flow, admin_user)
+    path = settings_path(card_flow, keys[alias])
+    before = client.get(path).json()
+
+    refused = [client.patch(path, json={"field": "hold", "value": value}) for value in (True, False, None)]
+    refused.append(client.patch(path, json={"field": "instruction", "value": "omit"}))
+
+    assert before["fields"] == {}
+    for response in refused:
+        assert response.status_code == 422, response.text
+        assert reasons_of(response) == {("field", "not_a_setting_of_this_card")}
+    after = client.get(path).json()
+    assert (after["fields"], after["settings_version"]) == ({}, before["settings_version"])
+    assert repository.values(card_flow["group_id"], keys[alias]) == {}
+
+
+def test_a_card_inside_a_subflow_is_held_and_released(client, card_flow, admin_user):
+    path = settings_path(card_flow, flow_graph.with_subflow(card_flow, admin_user)["x"])
+
+    held = client.patch(path, json={"field": "hold", "value": True})
+    released = client.patch(path, json={"field": "hold", "value": None})
+
+    assert held.status_code == 200 and held.json()["fields"]["hold"]["value"] is True, held.text
+    assert released.status_code == 200 and released.json()["fields"]["hold"]["stored"] is False, released.text
 
 
 def test_settings_of_an_unknown_card_or_flow_are_not_found(client, card_flow, keys):

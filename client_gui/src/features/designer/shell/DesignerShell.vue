@@ -72,6 +72,8 @@
         <DesignerLeftDock
           :project-id="projectId"
           :active-flow="activeFlowRef"
+          :active-subflow-key="center.activeSubflow.value?.key ?? null"
+          :open-subflows="center.shownSubflows.value"
           :mode="shownLeft"
           :modes="leftModes"
           :collapsed="leftFolded(layout)"
@@ -111,6 +113,7 @@
           :collapsed="rightFolded(layout)"
           :unselected="!hasWorkTarget"
           :selected-palette-id="selectedPalette?.itemId ?? null"
+          :inside-subflow="center.activeSubflow.value !== null"
           :source-locked="sourceLocked"
           :flow-running="flowRunning"
           :kind-choice="chatKindChoice"
@@ -409,7 +412,7 @@ function onCanvasPlace(flowId: string, x: number, y: number) {
   if (center.dropOnCanvas(flowId, transfer, x, y)) selectedPalette.value = null
 }
 
-watch(() => center.state.activeFlowId, () => { selectedPalette.value = null })
+watch([() => center.state.activeFlowId, () => center.activeSubflow.value?.key], () => { selectedPalette.value = null })
 watch(() => center.state.activeFlowId, setCardManageFlow, { immediate: true })
 onBeforeUnmount(closeSettingsWindows)
 

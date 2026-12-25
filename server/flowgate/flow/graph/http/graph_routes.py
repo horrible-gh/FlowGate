@@ -10,7 +10,7 @@ from flowgate.flow.graph.model.draft_request import parse_draft, parse_version, 
 from flowgate.flow.graph.canvas import canvas as canvas_service, node_title
 from flowgate.flow.graph.canvas import flow_archive  # imported at start: its archive job settle hook is installed then
 from flowgate.flow.graph.engine.nodes import confirm as confirm_service
-from flowgate.flow.graph.engine import graph_service
+from flowgate.flow.graph.engine import graph_service, subflow_edit
 
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.graph.http.graph_messages import fill_issue_messages
@@ -110,6 +110,37 @@ def put_flow_graph_draft(flow_id: str, request: Request, body: Any = Body(defaul
         envelope.authorize(user_id, group, "write")
         # A person's Canvas save is a placement: a new arrow that feeds a plain card from two lines is refused.
         return graph_service.save_draft(group, user_id, req, client_id, envelope.locale_of(request), join_rule=True)
+
+    return envelope.run(request, handle)
+
+
+@router.post("/flows/{flow_id}/graph/draft/move")
+def post_flow_graph_move(flow_id: str, request: Request, body: Any = Body(default=None)):
+    """Cards into a subflow, or out of it: ``{"draft_version", "cards": [node_key], "subflow": node_key | null}``."""
+    def handle() -> dict:
+        user_id, client_id = envelope.authenticate(request), envelope.client_id_of(request)
+        version, cards, subflow_key, errors = subflow_edit.parse_move(body)
+        if errors:
+            raise envelope.invalid(request, errors)
+        group = canvas_service.load_flow(flow_id)
+        envelope.authorize(user_id, group, "write")
+        return subflow_edit.move_cards(group, user_id, version, cards, subflow_key, client_id,
+                                       envelope.locale_of(request))
+
+    return envelope.run(request, handle)
+
+
+@router.delete("/flows/{flow_id}/graph/subflows/{node_key}")
+def delete_flow_graph_subflow(flow_id: str, node_key: str, request: Request):
+    """A subflow card with every card inside (``?draft_version=``)."""
+    def handle() -> dict:
+        user_id, client_id = envelope.authenticate(request), envelope.client_id_of(request)
+        version, errors = subflow_edit.parse_query_version(request.query_params.get("draft_version"))
+        if errors:
+            raise envelope.invalid(request, errors)
+        group = canvas_service.load_flow(flow_id)
+        envelope.authorize(user_id, group, "write")
+        return subflow_edit.remove_subflow(group, user_id, version, node_key, client_id, envelope.locale_of(request))
 
     return envelope.run(request, handle)
 

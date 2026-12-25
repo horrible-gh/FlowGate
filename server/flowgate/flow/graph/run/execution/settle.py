@@ -83,7 +83,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.run.execution import scheduling
 
@@ -117,8 +117,16 @@ def _node_type(ctx, key: str) -> Optional[str]:
 def _join_card(ctx, key: str) -> bool:
     """A join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
     an integration (working while pending / integrating, ``merge_conflict`` once it conflicts or fails), never a failed
-    dispatch, an intervention or a confirm wait."""
-    return _node_type(ctx, key) == JOIN_NODE_TYPE
+    dispatch, an intervention or a confirm wait. So does a subflow's end card, and its start card does no work at all."""
+    return _node_type(ctx, key) in (JOIN_NODE_TYPE, *SUBFLOW_FRAME_TYPES)
+
+
+def _subflow_command_ended(ctx, state) -> bool:
+    """The run's command was for the cards of one subflow only, and its end card is done."""
+    scope = ctx.run.get("command_subflow")
+    return scope is not None and any(
+        row.get("subflow_key") == scope and row.get("node_type") == SUBFLOW_END_NODE_TYPE and state.finished(key)
+        for key, row in ctx.node_rows.items())
 
 
 def _gate_reserved(ctx) -> dict:
@@ -470,6 +478,8 @@ def idle_reason(ctx, rows: list[dict], state) -> str:
         return IDLE_HOLD                                     # 
     if ctx.run.get("run_mode") == engine.MODE_STEP and ctx.run.get("step_node_keys"):
         return IDLE_STEP_DONE                                # the step's targets were opened and it ended normally
+    if _subflow_command_ended(ctx, state):
+        return IDLE_STEP_DONE                                # the subflow it was for is done; the rest waits
     if any(_orphaned_review_loop(ctx, row) for row in rows):
         return IDLE_NEEDS_INTERVENTION
     return IDLE_NO_TARGETS
