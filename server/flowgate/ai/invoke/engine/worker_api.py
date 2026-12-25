@@ -325,7 +325,9 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                     trace["startup_attempt"] = startup_attempt
                     trace["startup_result"] = "failed"
                     trace["detail"] = detail
-                    retryable = provider_api._is_transient_startup_transport_error(exc)
+                    # The Agent leg is final, whatever error lies under it (``__context__``).
+                    retryable = (not isinstance(exc, provider_remote_api.RemoteApiError)
+                                 and provider_api._is_transient_startup_transport_error(exc))
                     retries_used = startup_attempt - 1
                     if retryable and retries_used < API_STARTUP_TRANSPORT_MAX_RETRIES:
                         run["startup_retry_count"] = retries_used + 1
@@ -356,6 +358,11 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                     "ai-invoke %s: api transport error after first turn: %s",
                     run["run_id"], exc,
                 )
+                if isinstance(exc, provider_remote_api.RemoteApiError):
+                    run["api_turns_used"] = turn
+                    run["last_message"] = oracle_module._truncate_front(last_text)
+                    run["last_message_received"] = bool(last_text)
+                    return "spawn_failed", detail
                 break
 
         if model_call_failed:

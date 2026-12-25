@@ -129,6 +129,16 @@ def pool_timeout():
     return PoolTimeoutError("no free connection")
 
 
+class RowRefusedError(Exception):
+    """A PostgreSQL check violation: the driver's text quotes the row that was refused."""
+
+    pgcode = "23514"
+
+
+def row_refused(content):
+    return RowRefusedError(f"new row violates check constraint\nDETAIL:  Failing row contains ({content}).")
+
+
 class ScriptedErrors:
     """``errors[name]`` holds what each call of ``name`` raises in turn (None = it works); later calls work."""
 
@@ -224,3 +234,79 @@ def flaky_queue(monkeypatch):
         return script
 
     return install
+
+
+# ── The model calls of a remote API connection ──────────────────────────────────────────────────
+
+class ApiWatch:
+    """Runs ``AgentTransport._watch`` on a scripted Job.
+
+    Its clock is ``watchdog.now``; each wait moves it by what was asked, or by ``wait_takes`` seconds when set.
+    """
+
+    def __init__(self, watchdog, waits):
+        self.watchdog, self.waits, self.wait_takes = watchdog, waits, None
+
+    def sleep(self, seconds):
+        self.waits.sleep(seconds)
+        self.watchdog.now += seconds if self.wait_takes is None else self.wait_takes
+
+    def run(self, jobs, cancelled=False):
+        """``(stop, info)`` of the watch of a 10 second call; ``cancelled``: its caller has cancelled it."""
+        from flowgate.ai.invoke.engine.providers.remote_api import AgentTransport
+
+        info = {}
+        transport = AgentTransport(target_agent_id="agt-1", requester=None, ai_run_id="r-1",
+                                   cancelled=lambda: cancelled)
+        return transport._watch(jobs, "job-1", "att-1", info, None, 10), info
+
+
+@pytest.fixture
+def api_watch(watchdog, waits, monkeypatch):
+    from flowgate.ai.invoke.engine.providers import remote_api
+
+    driver = ApiWatch(watchdog, waits)
+    monkeypatch.setattr(remote_api, "time", SimpleNamespace(sleep=driver.sleep, monotonic=lambda: watchdog.now))
+    return driver
+
+
+@pytest.fixture
+def api_waits(waits, monkeypatch):
+    """``waits`` that also records the waits of the remote API watch, on the real clock."""
+    import time
+
+    from flowgate.ai.invoke.engine.providers import remote_api
+
+    monkeypatch.setattr(remote_api, "time", SimpleNamespace(sleep=waits.sleep, monotonic=time.monotonic))
+    return waits
+
+
+@pytest.fixture
+def lost_watch(flaky_queue):
+    """``lost_watch(job)``: stage updates fail from the ``job``-th Job on, and only while ``when()`` is true.
+
+    ``errors`` are the failures of other queue calls, as in ``flaky_queue``.
+    """
+    def install(job=1, when=lambda: True, error=deadlock, **errors):
+        def updates():
+            while True:
+                yield error() if script.count("enqueue_remote_cli") >= job and when() else None
+
+        script = flaky_queue(enqueue_remote_cli=[], advance_ai_jobs=updates(), **errors)
+        return script
+
+    return install
+
+
+@pytest.fixture
+def enqueue_answer_lost(monkeypatch):
+    """The queue stores each new Job, but the database connection is lost before the caller hears of it."""
+    from flowgate.ai.agents.jobs import AgentJobService
+
+    enqueue = AgentJobService.enqueue_remote_cli
+
+    def stored_then_lost(service, **fields):
+        enqueue(service, **fields)
+        raise lost_connection()
+
+    monkeypatch.setattr(AgentJobService, "enqueue_remote_cli", stored_then_lost)
