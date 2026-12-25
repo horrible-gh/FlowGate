@@ -78,6 +78,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { designerHidden } from '@/core/overlay/panes'
 import {
   DESIGNER_SEARCH_EXAMPLES,
   DESIGNER_SEARCH_SCOPES,
@@ -134,7 +135,7 @@ function submit() {
 }
 
 function onDocumentPointerDown(event: Event) {
-  if (open.value && root.value && !root.value.contains(event.target as Node)) open.value = false
+  if (open.value && !designerHidden() && root.value && !root.value.contains(event.target as Node)) open.value = false
 }
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))

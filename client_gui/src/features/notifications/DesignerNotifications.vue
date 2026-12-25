@@ -40,6 +40,7 @@ import { cardMergeItems, qaOpenItems, qaRead, type CardMergeItem, type QaOpenIte
 import { countLabel, notificationCounts } from './notificationCounts'
 import type { QaResponderRow } from './flowAiActivity'
 import { zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 const displayQuestions = ref<QaOpenItem[]>([])
 const questions = ref<QaOpenItem[] | null>(null), questionsError = ref(false), refreshKey = ref(0)
 const props = withDefaults(defineProps<{ projectId: string | null; project: ExplorerProject | null; anchor: HTMLElement | null; qaResponders?: readonly QaResponderRow[] }>(), { qaResponders: () => [] })
@@ -145,10 +146,10 @@ function inModeless(target: EventTarget | null): boolean {
   return !!element?.closest('.ui-modeless-panel')
 }
 function escape(event: KeyboardEvent) {
-  if (event.key === 'Escape' && !inModeless(event.target)) { event.preventDefault(); close(true) }
+  if (event.key === 'Escape' && !designerHidden() && !inModeless(event.target)) { event.preventDefault(); close(true) }
 }
 function outside(event: PointerEvent) {
-  if (event.target instanceof Node && !inModeless(event.target) && !panel.value?.contains(event.target) && !props.anchor?.contains(event.target)) close()
+  if (event.target instanceof Node && !designerHidden() && !inModeless(event.target) && !panel.value?.contains(event.target) && !props.anchor?.contains(event.target)) close()
 }
 function place() {
   const rect = props.anchor?.getBoundingClientRect()

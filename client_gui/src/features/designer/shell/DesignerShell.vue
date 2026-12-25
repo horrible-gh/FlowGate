@@ -123,7 +123,6 @@
         />
       </template>
     </DesignerBody>
-    <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
     <!-- the four dialogs are on dialogProject (their 「Project」 field), not only the active tab's. -->
     <DesignerOpenDialog
@@ -245,8 +244,7 @@ import { AiRoleSetupModeless } from '@/features/ai'
 import { RunResultDetailWindow, RunResultWindow } from '@/features/ai'
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import DesignerTaskbar from './DesignerTaskbar.vue'
-import type { TaskbarPin } from './taskbarIcons'
+
 import { useProjectStore, useProjectTreeCommands } from '@/features/project'
 import ToastHost from '../../../components/ui/ToastHost.vue'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.vue'
@@ -297,6 +295,7 @@ import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
 import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { loadFontScale } from '@/core/display/fontScaleSettings'
 import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
 import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
@@ -524,14 +523,22 @@ watch(explorerRequest, (request) => {
   if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
 }, { flush: 'sync' })
 
-// The taskbar's pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
+// The taskbar is under every tab of the workspace, so it is not in this Shell (app/workspace); it reaches this through the port.
+// Its pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
-function onTaskbarPin(pin: TaskbarPin) {
+function onTaskbarPin(pin: string) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
   else if (pin === 'files') onTopCommand('view.files')
 }
+watch(hasWorkTarget, (has) => { designerTaskbarPort.hasFlow = has }, { immediate: true })
+designerTaskbarPort.pin = onTaskbarPin
+onBeforeUnmount(() => {
+  if (designerTaskbarPort.pin !== onTaskbarPin) return
+  designerTaskbarPort.pin = null
+  designerTaskbarPort.hasFlow = false
+})
 
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
@@ -843,8 +850,8 @@ const contextMenu = useDesignerContextMenu({
 </script>
 
 <style scoped>
-/* Fills main.gui-route-content, which is the whole viewport on the Designer route (App.vue
-   renders no Topbar / Sidebar there), and never scrolls itself; each area scrolls inside. */
+/* Fills its tab of the workspace, the whole viewport above the taskbar (app/workspace), and never scrolls
+   itself; each area scrolls inside. */
 .designer-shell {
   display: flex;
   flex-direction: column;

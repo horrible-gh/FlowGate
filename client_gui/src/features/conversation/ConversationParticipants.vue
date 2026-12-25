@@ -102,6 +102,7 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref
 import { useI18n } from 'vue-i18n'
 import type { ConversationParticipant } from './types'
 import { zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 
 const props = defineProps<{ participants: readonly ConversationParticipant[] }>()
 const { t, locale } = useI18n()
@@ -189,7 +190,7 @@ function closeList(restoreFocus = false): void {
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (listOpen.value && !rootEl.value?.contains(event.target as Node)) closeList()
+  if (listOpen.value && !designerHidden() && !rootEl.value?.contains(event.target as Node)) closeList()
 }
 
 function onFocusOut(event: FocusEvent): void {

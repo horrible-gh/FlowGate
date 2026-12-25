@@ -14,6 +14,8 @@ export interface ModelessEntry {
   // A short mark (e.g. a document number) that tells apart windows of the same kind on the taskbar.
   badge?: string
   minimized: boolean
+  /** Its workspace tab is not the shown one, so neither the window nor its taskbar item is drawn. */
+  hidden?: boolean
   restore: () => void
 }
 export function modelessKindOf(entry: Pick<ModelessEntry, 'kind' | 'color'>): ModelessKind {
@@ -49,11 +51,27 @@ export const modelessStyle = ref<TaskbarStyle>('flowgate')
 // Classic shows names: the menu button and the designer item take about 250px, each window 180px plus a gap.
 // Pinned buttons are icon-only in every style (pin = one button plus its gap); with pins a separator follows them.
 // Below TASKBAR_COMPACT_WIDTH the [Menu] shows its icon only and the designer item is hidden (compact fixed width).
+// The fixed width holds the Designer's tab; every tab beside it takes `tab`. Where the tabs show icons only
+// (`taskbarTabsIconOnly`) every tab, the Designer's too once it has company, takes one icon button.
 export const TASKBAR_COMPACT_WIDTH = 640
-const CAPACITY: Record<TaskbarStyle, [fixed: number, item: number, more: number, pin: number, compact: number]> = { flowgate: [260, 226, 80, 46, 90], modern: [120, 48, 52, 48, 80], dock: [160, 48, 52, 48, 110], classic: [250, 186, 80, 42, 90] }
-export function taskbarCapacity(width: number, count: number, style: TaskbarStyle = 'flowgate', pins = 0): number {
-  const [fixed, item, more, pin, compact] = CAPACITY[style] ?? CAPACITY.flowgate
-  const room = Math.max(0, width - (width < TASKBAR_COMPACT_WIDTH ? compact : fixed) - (pins > 0 ? pins * pin + 16 : 0))
+export const TASKBAR_CLASSIC_TAB_NAMES_WIDTH = 1240
+const TAB_ICON = 46
+const CAPACITY: Record<TaskbarStyle, [fixed: number, item: number, more: number, pin: number, compact: number, tab: number]> = { flowgate: [260, 226, 80, 46, 90, 130], modern: [120, 48, 52, 48, 80, 48], dock: [160, 48, 52, 48, 110, 48], classic: [250, 186, 80, 42, 90, 140] }
+export function taskbarTabsIconOnly(width: number, style: TaskbarStyle): boolean {
+  if (style === 'modern' || style === 'dock' || width < TASKBAR_COMPACT_WIDTH) return true
+  return style === 'classic' && width <= TASKBAR_CLASSIC_TAB_NAMES_WIDTH
+}
+/** The width left for the minimized windows beside the [Menu], the pinned buttons and the tabs; below 0 those alone do not fit. */
+export function taskbarRoom(width: number, style: TaskbarStyle = 'flowgate', pins = 0, tabs = 1): number {
+  const [fixed, , , pin, compact, tab] = CAPACITY[style] ?? CAPACITY.flowgate
+  const narrow = width < TASKBAR_COMPACT_WIDTH
+  const beside = Math.max(0, tabs - 1)
+  const tabRoom = narrow ? (beside ? tabs * TAB_ICON : 0) : beside * (taskbarTabsIconOnly(width, style) ? Math.min(tab, TAB_ICON + 2) : tab)
+  return width - (narrow ? compact : fixed) - tabRoom - (pins > 0 ? pins * pin + 16 : 0)
+}
+export function taskbarCapacity(width: number, count: number, style: TaskbarStyle = 'flowgate', pins = 0, tabs = 1): number {
+  const [, item, more] = CAPACITY[style] ?? CAPACITY.flowgate
+  const room = Math.max(0, taskbarRoom(width, style, pins, tabs))
   if (count * item <= room) return count
   return Math.max(0, Math.floor((room - more) / item))
 }

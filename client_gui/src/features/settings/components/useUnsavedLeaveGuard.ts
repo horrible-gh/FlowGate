@@ -1,12 +1,15 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { holdPane, paneStays, usePane } from '@/core/overlay/panes'
 import { currentSettingsAccess } from '../access'
 
 // Unsaved changes guard, shared by the settings screens that edit something
 // (System › General and System Agent). While `unsaved()` holds:
 //
 // - leaving by the app (another route) is held and `open` asks first; `answer(false)` keeps the
-//   screen, `answer(true)` lets the move go — nothing is saved or re-sent either way;
+//   screen, `answer(true)` lets the move go — nothing is saved or re-sent either way; a move to
+//   another workspace tab keeps this screen as it is, so it does not ask, and the workspace asks
+//   `holdPane` before it closes a screen in the background;
 // - a refresh / tab close gets the browser's own question (beforeunload).
 //
 // It never holds the screen once the session or the administrator role is gone (sign-out, a lost
@@ -41,7 +44,9 @@ export function useUnsavedLeaveGuard(unsaved: () => boolean) {
     })
   }
 
-  onBeforeRouteLeave((_to, from) => (holds(from) ? ask() : true))
+  const pane = usePane()
+  const releasePane = pane === null ? null : holdPane(pane, () => holds(route))
+  onBeforeRouteLeave((to, from) => (holds(from) && !paneStays(pane, to) ? ask() : true))
 
   // The session or the role went away while the question is open: let the move go at once.
   watch(() => currentSettingsAccess(route).kind, (kind) => {
@@ -59,6 +64,7 @@ export function useUnsavedLeaveGuard(unsaved: () => boolean) {
   })
 
   onBeforeUnmount(() => {
+    releasePane?.()
     window.removeEventListener('beforeunload', onBeforeUnload)
     answer(true) // the view is going anyway (e.g. the layout hid it); never leave a move hanging
   })

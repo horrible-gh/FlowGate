@@ -1,4 +1,4 @@
-import { DOMWrapper } from '@vue/test-utils'
+import { DOMWrapper, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { graphCanvasBody } from '@testkit/seed/features/designer/center/canvas/approvalCanvasReplies'
@@ -7,6 +7,8 @@ import { activateCanvas, mountDesignerShell } from '@testkit/seed/features/desig
 import { prepareShell } from '@testkit/seed/features/designer/shell/shellScreenSetup'
 import { basePrefs, defaults } from '@testkit/seed/features/settings/cardManage'
 import { settle } from '@testkit/time/settle'
+import i18n from '@shared/i18n'
+import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
 
 /** A test card's settings: the work card's, without the maximum verification count. */
 function testCardRaw() {
@@ -37,13 +39,15 @@ function expectTab(tab: string, field: string) {
 
 describe('card management in the Designer shell', () => {
   it('switches the same window from the taskbar and restores a minimized window on the chosen tab', async () => {
-    const shell = await mountDesignerShell()
+    await mountDesignerShell()
+    // The workspace draws the taskbar under the Shell.
+    const bar = mount(DesignerTaskbar, { global: { plugins: [i18n] }, attachTo: document.body })
     async function openCard(tab: string, minimizedTab?: string) {
-      await shell.get('.menu-trigger').trigger('click')
+      await bar.get('.menu-trigger').trigger('click')
       if (minimizedTab) {
-        expect(shell.get(`[data-card="card-${minimizedTab}"]`).attributes('data-card-state')).toBe('minimized')
+        expect(bar.get(`[data-card="card-${minimizedTab}"]`).attributes('data-card-state')).toBe('minimized')
       }
-      await shell.get(`[data-card="card-${tab}"]`).trigger('click')
+      await bar.get(`[data-card="card-${tab}"]`).trigger('click')
       await settle(3)
     }
     await openCard('basic')

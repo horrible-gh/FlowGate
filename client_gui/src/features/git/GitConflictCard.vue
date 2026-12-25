@@ -137,6 +137,7 @@ import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
 import { useI18n } from 'vue-i18n'
 import { useDevice } from '@/core/device'
 import { zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 import GitFileRow from './GitFileRow.vue'
 import GitReapproveBlock from './GitReapproveBlock.vue'
 import { useAbortMergeConfirm } from './abortMerge'
@@ -334,11 +335,11 @@ function start(): void {
 // Outside click / Escape close the popover; it is anchored to its button, not a modal.
 function onDocumentDown(event: MouseEvent): void {
   const node = event.target as Node | null
-  if (!node || picker.value?.contains(node) || pickButton.value?.contains(node)) return
+  if (designerHidden() || !node || picker.value?.contains(node) || pickButton.value?.contains(node)) return
   closePicker()
 }
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closePicker()
+  if (event.key === 'Escape' && !designerHidden()) closePicker()
 }
 watch(pickerOpen, (open) => {
   if (open) {

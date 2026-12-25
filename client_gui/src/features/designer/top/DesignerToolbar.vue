@@ -236,6 +236,7 @@ import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { rightDockTools } from '../shell/rightDockTools'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 import {
   ALL_MENU_TARGETS,
   DESIGNER_LAYOUT_GROUPS,
@@ -406,7 +407,7 @@ function chooseArrange(command: DesignerTopCommand) {
 }
 
 function onDocumentPointerDown(event: Event) {
-  if (arrangeOpen.value && arrangeRoot.value && !arrangeRoot.value.contains(event.target as Node)) closeArrange()
+  if (arrangeOpen.value && !designerHidden() && arrangeRoot.value && !arrangeRoot.value.contains(event.target as Node)) closeArrange()
 }
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))

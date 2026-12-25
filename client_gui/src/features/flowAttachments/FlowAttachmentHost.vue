@@ -39,6 +39,7 @@ import { connectReadOnly, enqueueUpload } from './operations'
 import { flowAttachmentUi } from './state'
 import { wordsFor, type DropBlock } from './words'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+import { closeWithPane, designerHidden } from '@/core/overlay/panes'
 
 // the drop card carries the Designer's All font size zoom (the full-screen overlay around it does not).
 const dropZoom = computed(() => zoomStyle(uiZoom.value))
@@ -128,7 +129,8 @@ interface DropTarget { id: string; projectId: string; title: string }
 type DropState = { kind: 'ok' | 'pending' } | { kind: 'blocked'; reason: DropBlock }
 const dropping = ref<DropState | null>(null)
 const blockedReason = computed(() => dropping.value?.kind === 'blocked' ? dropping.value.reason : null)
-const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+// Over another tab of the workspace a dragged file is that tab's business.
+const hasFiles = (event: DragEvent) => !designerHidden() && Array.from(event.dataTransfer?.types ?? []).includes('Files')
 function dropState(): DropState {
   const id = props.flowId
   if (!id || !props.projectId) return { kind: 'blocked', reason: 'noFlow' }
@@ -192,6 +194,7 @@ function notify(reason: DropBlock) {
 }
 function dismissToast(id: string | number) { toasts.value = toasts.value.filter(item => item.id !== id) }
 function hide() { dropping.value = null }
+closeWithPane(hide)
 const unregisterFocus = registerAttachmentFocus(focusFile)
 const disconnectReadOnly = connectReadOnly((projectId, flowId) => projectId === props.projectId ? props.isArchived?.(flowId) ?? null : null)
 onMounted(() => {

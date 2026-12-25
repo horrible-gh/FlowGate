@@ -6,8 +6,8 @@ import { realRoots } from '@testkit/rules/sourceFiles'
 const { srcRoot } = realRoots
 const DESIGNER = 'features/designer/index.ts'
 const API_AREAS = documentApiAreas(srcRoot)
-// The designer surface is the two explorers and the shell; every other runtime export is listed as unexpected.
-const designerSurface = (): string[] => listDifference(runtimeExports(srcRoot, DESIGNER), ['DesignerFileExplorer', 'DesignerShell', 'ProjectExplorer'])
+// The designer surface is the two explorers, the shell and the taskbar the workspace draws under its tabs; every other runtime export is listed as unexpected.
+const designerSurface = (): string[] => listDifference(runtimeExports(srcRoot, DESIGNER), ['DesignerFileExplorer', 'DesignerShell', 'DesignerTaskbar', 'ProjectExplorer'])
 
 // Established singular names and constants are listed one by one, so an area is never an open prefix bypass.
 const ESTABLISHED_NAMES: Record<string, readonly string[]> = {
@@ -29,7 +29,7 @@ describe('feature public surfaces', () => {
     expect(splitViolations(designerSurface(), /^unexpected: MergeWindows$/).known).toEqual([])
   })
 
-  it('exposes the explorers and the shell of the designer at runtime and nothing else', () => {
+  it('exposes the explorers, the shell and the taskbar of the designer at runtime and nothing else', () => {
     expect(splitViolations(designerSurface(), /^unexpected: MergeWindows$/).rest).toEqual([])
   })
 

@@ -86,6 +86,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { designerHidden } from '@/core/overlay/panes'
 import LineIcon from '../../components/ui/LineIcon.vue'
 import { chatListDate } from './timeline'
 import type { ChatSummary } from './types'
@@ -176,11 +177,11 @@ function metaOf(chat: ChatSummary): string {
 }
 
 function onDocPointer(event: PointerEvent): void {
-  if (listOpen.value && rootEl.value && !rootEl.value.contains(event.target as Node)) listOpen.value = false
+  if (listOpen.value && !designerHidden() && rootEl.value && !rootEl.value.contains(event.target as Node)) listOpen.value = false
 }
 
 function onDocKey(event: KeyboardEvent): void {
-  if (listOpen.value && event.key === 'Escape') listOpen.value = false
+  if (listOpen.value && !designerHidden() && event.key === 'Escape') listOpen.value = false
 }
 
 onMounted(() => {

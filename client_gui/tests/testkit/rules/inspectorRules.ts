@@ -80,7 +80,7 @@ const FEATURE_RULES: readonly { kind: string; file: RegExp; rule: ImportRule }[]
     body: BODY_IO,
   } },
   { kind: 'composable', file: /^use[A-Z][A-Za-z]*\.ts$/, rule: {
-    allowed: [/^vue$/, OWN, /^\.\.\/\.\.\/(inspectorTarget|inspectorHost|openDocument|useInspectorResource)$/, /^@\/core\/auth\/currentUser$/, /^@\/features\/document$/],
+    allowed: [/^vue$/, OWN, /^\.\.\/\.\.\/(inspectorTarget|inspectorHost|openDocument|useInspectorResource)$/, /^@\/core\/auth\/currentUser$/, /^@\/core\/overlay\/panes$/, /^@\/features\/document$/],
     forbidden: /^@shared\/|^pinia$|^axios$|^vue-router$/,
     body: /\baxios\b|defineStore|localStorage|sessionStorage/,
   } },

@@ -57,6 +57,7 @@ import { contextMenuMessages } from './messages'
 import { menuPosition, submenuPosition } from './position'
 import { isRelayedPress } from './gesture'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+import { closeWithPane } from '../../../core/overlay/panes'
 
 const props = defineProps<{ host: DesignerMenuHost }>()
 const emit = defineEmits<{ request: [request: CommandRequest]; open: [generation: number]; close: [generation: number] }>()
@@ -195,6 +196,7 @@ function onEscape(event: KeyboardEvent) {
   props.host.close()
 }
 function onResize() { props.host.close() }
+closeWithPane(() => { if (session.value) props.host.close() })
 onMounted(() => {
   document.addEventListener('pointerdown', onOutside, true)
   document.addEventListener('mousedown', onOutside, true)

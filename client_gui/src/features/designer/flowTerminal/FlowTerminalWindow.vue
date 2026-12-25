@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
-    <section v-show="visible && !designer && !onTaskbar" ref="root" class="ft-window" :class="{ focused, minimized }" :style="placeStyle"
-      tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-terminal-window" :data-flow-id="flowId"
+    <section v-show="visible && !designer && !onTaskbar" ref="root" class="ft-window" :class="{ focused, minimized }" :style="[placeStyle, designerHidden() ? HIDDEN_PANE_STYLE : undefined]"
+      :inert="designerHidden() || undefined" tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-terminal-window" :data-flow-id="flowId"
       :data-minimized="minimized ? 'true' : undefined" @pointerdown="emit('focus')">
       <header class="ft-head" :style="chromeZoom" @pointerdown="startDrag" @dblclick="toggleMinimize">
         <span class="ft-head-square" aria-hidden="true">&gt;_</span>
@@ -107,6 +107,7 @@ import type { Terminal } from '@xterm/xterm'
 import type { FitAddon } from '@xterm/addon-fit'
 import Button from '@/components/ui/Button.vue'
 import { modelessTaskbarHeight, registerModeless, unregisterModeless } from '@/core/overlay/modelessRegistry'
+import { designerHidden, HIDDEN_PANE_STYLE } from '@/core/overlay/panes'
 import { closeTerminalSession, endedShellOf, openFailureOf, openTerminalSession, terminalSocketUrl, type TerminalSession } from './api'
 import { terminalClientId } from './clientId'
 import { inputFrame, parseServerMessage, resizeFrame, type EndReason, type ServerMessage } from './protocol'
@@ -183,7 +184,7 @@ function reveal() {
 watchEffect(() => {
   if (!props.visible || props.designer) { unregisterModeless(registryId); return }
   registerModeless({ id: registryId, title: `${w.value.title} · ${props.title}`, color: TASKBAR_COLOR, kind: 'terminal',
-    minimized: minimized.value, restore: () => { emit('focus'); reveal() } })
+    minimized: minimized.value, hidden: designerHidden(), restore: () => { emit('focus'); reveal() } })
 })
 
 /* ── the session ── */
