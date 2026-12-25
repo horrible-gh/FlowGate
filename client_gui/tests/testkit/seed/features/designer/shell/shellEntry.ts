@@ -40,11 +40,13 @@ export async function remountShell(previous: VueWrapper): Promise<VueWrapper> {
 }
 
 // Reads the shell makes on entry before any Flow is open: the project tree and the header's badge reads (active runs, AI
-// activity, open questions, saved settings), and the permission reads that every project on show starts.
+// activity, open questions, saved settings), the activity read behind the tree's marks, and the permission reads that every
+// project on show starts.
 const ENTRY_READS: readonly RegExp[] = [
   /\/groups\/tree$/,
   /^\/api\/v1\/ai-invoke\/active-all$/,
   /^\/api\/v1\/ai-invoke\/flow-activity$/,
+  /^\/api\/v1\/ai-invoke\/project-activity$/,
   /^\/api\/v1\/q$/,
   /^\/api\/v1\/notifications$/,
   /^\/api\/v1\/me\/ui-settings$/,

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DesignerFileExplorer, ProjectExplorer } from '@/features/designer'
-import { activateCanvas, byTest, isShown, mountDesignerShell } from '@testkit/seed/features/designer/shell/designerShellScreen'
+import { useProjectStore } from '@/features/project'
+import { apiFake } from '@testkit/network/apiFake'
+import {
+  activateCanvas, byTest, explorerRow, isShown, mountDesignerShell, shellProject,
+} from '@testkit/seed/features/designer/shell/designerShellScreen'
 import {
   groupTreeReads,
   openFileToolAsTab,
@@ -102,5 +106,28 @@ describe('DesignerShell left Dock', () => {
     expect(dock.text()).not.toContain('탐색기')
     // The Explorer does not repeat the title as a row of its own.
     expect(wrapper.find('.project-explorer-title').exists()).toBe(false)
+  })
+
+  it('draws the run and chat marks on the Flow rows of every open Project', async () => {
+    apiFake.on('GET /api/v1/ai-invoke/project-activity', (request) => apiFake.ok({
+      ok: true,
+      flows: request.query.project_id === 'p'
+        ? [{ group_id: 'p.ui.0002', run_status: 'running', chat_running: true }]
+        : [{ group_id: 'q.m.0001', run_status: 'paused', chat_running: false }],
+    }))
+    const wrapper = await mountDesignerShell()
+    await explorerRow(wrapper, 'UI 개선').trigger('click')
+    await settle(3)
+    const canvasRun = () => explorerRow(wrapper, 'Canvas').find('[data-test="project-explorer-flow-run"]')
+    expect(canvasRun().attributes('data-run-status')).toBe('running')
+    expect(explorerRow(wrapper, 'Canvas').find('[data-test="project-explorer-flow-chat"]').exists()).toBe(true)
+    expect(explorerRow(wrapper, 'Designer v0.2').find('[data-test="project-explorer-flow-activity"]').exists()).toBe(false)
+
+    useProjectStore().setCurrentProject(shellProject('q', 'Beta'))
+    await settle(6)
+    await explorerRow(wrapper, 'm').trigger('click')
+    await settle(3)
+    expect(explorerRow(wrapper, 'Beta Flow').find('[data-test="project-explorer-flow-run"]').attributes('data-run-status')).toBe('paused')
+    expect(canvasRun().attributes('data-run-status')).toBe('running')
   })
 })
