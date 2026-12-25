@@ -1,5 +1,5 @@
 <template>
-  <ModalShell :open="true" tab-only surface-class="agent-settings-dialog" :aria-label="title" @close="emit('close')">
+  <ModalShell :open="true" tab-only phone-full surface-class="agent-settings-dialog" :aria-label="title" @close="emit('close')">
     <template #header="{ titleId }">
       <header class="agent-dialog-head">
         <span class="agent-dialog-symbol" aria-hidden="true"><SettingsIcon name="bot" /></span>

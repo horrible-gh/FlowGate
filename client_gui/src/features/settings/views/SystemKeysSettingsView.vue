@@ -43,7 +43,7 @@
     </section>
 
     <!-- Key replacement: generated, or typed (never shown again) -->
-    <ModalShell :open="keyOpen !== ''" size="sm" :aria-label="keyTitle" @close="closeKey">
+    <ModalShell :open="keyOpen !== ''" size="sm" phone-full :aria-label="keyTitle" @close="closeKey">
       <div class="dlg" data-testid="key-dialog">
         <div class="dlg-h">{{ keyTitle }}</div>
         <div class="dlg-radio">

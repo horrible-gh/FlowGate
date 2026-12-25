@@ -11,8 +11,12 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   navigation without `SettingsShell`. System's pages are listed under Operations / Execution resources.
 
 - Routes: every `/app/settings` screen is a lazily loaded child of `SettingsLayout`
-  (`routing.ts`, registered in `app/router/index.ts`). The layout shows a neutral loading state
-  while `/auth/me` is still out and mounts no settings view until then.
+  (`routing.ts`, listed in `app/router/settingsRoutes.ts`, registered in `app/router/index.ts`). The layout shows a
+  neutral loading state while `/auth/me` is still out and mounts no settings view until then.
+- Phone: More › Settings (`app/mobile/panes/more/settings`) opens the same screens with a router of its own over the
+  same table. Its frame (`components/phoneFrame.ts`) makes `SettingsShell` leave out the navigation and the screens draw
+  their wide tables as `components/PhoneList.vue`; `ModalShell phone-full` puts the add / edit windows over the whole
+  screen. A new screen with a wide table needs a phone list too.
 - Access (`access.ts`): each screen that needs a permission names it (system actions such as `system.user.read`, or
   `project.settings.read` in some visible project for the project screens) and is shown only when the server's
   capabilities (`shared/permissions`, from /auth/me and the project list) allow it; anyone else is replaced onto the

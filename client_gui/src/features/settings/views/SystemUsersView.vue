@@ -97,7 +97,18 @@
             <button type="button" class="fgs-chip warn" :class="{ on: tfaMissingOnly }" data-testid="chip-2fa" @click="tfaMissingOnly = !tfaMissingOnly"><SettingsIcon name="shieldno" size="sm" />{{ t('gui.settings.users.tfa_missing_short') }}</button>
           </div>
 
-          <div class="fgs-dtable" style="--cols: minmax(140px, 1.7fr) 110px 90px 100px 110px 24px">
+          <PhoneList
+            v-if="phone"
+            :items="usersPage"
+            :item-key="(row) => row.user_id"
+            :name="(row) => row.username"
+            :sub="(row) => row.email ?? ''"
+            :value="(row) => t(`gui.settings.state.${row.state}`)"
+            :dim="(row) => row.state === 'disabled'"
+            :empty="t('gui.settings.no_match')"
+            @select="openDrawer"
+          />
+          <div v-else class="fgs-dtable" style="--cols: minmax(140px, 1.7fr) 110px 90px 100px 110px 24px">
             <div class="fgs-dtr head">
               <div>{{ t('gui.settings.users.col_user') }}</div>
               <div>{{ t('gui.settings.users.col_permission') }}</div>
@@ -149,9 +160,10 @@
       </div>
     </section>
 
-    <!-- User details drawer -->
+    <!-- User details drawer. On the phone it is over the whole screen, so it leaves the pane it was opened in. -->
+    <Teleport to="body" :disabled="!phone">
     <div class="drawerback" :class="{ on: !!selected }" @click="closeDrawer" />
-    <aside class="drawer" :class="{ on: !!selected }" :aria-hidden="!selected" :aria-label="t('gui.settings.users.detail_aria')" data-testid="user-drawer">
+    <aside class="drawer" :class="{ on: !!selected, 'is-phone': phone }" :aria-hidden="!selected" :aria-label="t('gui.settings.users.detail_aria')" data-testid="user-drawer">
       <template v-if="selected">
         <div class="dr-hd">
           <div class="fgs-av lg">{{ initials(selected.username) }}</div>
@@ -271,6 +283,7 @@
         </div>
       </template>
     </aside>
+    </Teleport>
 
     <!-- Confirmation: display the result as an icon chip -->
     <ModalShell :open="!!pending" size="sm" :aria-label="pending?.title" @close="pending = null">
@@ -290,7 +303,7 @@
     </ModalShell>
 
     <!-- Create user -->
-    <ModalShell :open="createOpen" size="sm" :aria-label="t('gui.settings.users.create')" @close="createOpen = false">
+    <ModalShell :open="createOpen" size="sm" phone-full :aria-label="t('gui.settings.users.create')" @close="createOpen = false">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.users.create') }}</h2></template>
       <div class="fgs-formfield">
         <span class="label">{{ t('gui.settings.users.auth_source') }}</span>
@@ -379,6 +392,8 @@ import ToastHost from '@/components/ui/ToastHost.vue'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import { copyToClipboard } from '@/core/interaction/clipboard'
 import SettingsIcon from '../SettingsIcon.vue'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSettingsToasts } from '../components/useSettingsToasts'
@@ -406,6 +421,7 @@ const isOsUser = (row: SystemUser | null | undefined) => row?.auth_source === 'o
 
 const { t, te, locale } = useI18n()
 const route = useRoute()
+const phone = usePhoneFrame() !== null
 // Shown under Manage > Users (/settings/manage/users); the old system address redirects here.
 const manageNav = useManageNav()
 const { user: me } = useCurrentUser()

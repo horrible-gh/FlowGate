@@ -25,7 +25,7 @@
       </button>
     </div>
 
-    <ModalShell :open="open" size="md" close-on-backdrop :aria-label="t('gui.settings.run.unblock.title')" @close="open = false">
+    <ModalShell :open="open" size="md" phone-full close-on-backdrop :aria-label="t('gui.settings.run.unblock.title')" @close="open = false">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.run.unblock.title') }}</h2></template>
       <div class="sur-body" data-testid="unblock-dialog">
         <p class="sur-lead" data-testid="unblock-not-listed">{{ t('gui.settings.run.unblock.not_listed') }}</p>
@@ -69,11 +69,13 @@
             {{ needle ? t('gui.settings.run.unblock.empty_search') : t('gui.settings.run.unblock.empty_open') }}
           </p>
         </div>
-        <small v-if="problem" class="sur-problem" role="alert">{{ problem }}</small>
+      </div>
+      <template #footer>
+        <small v-if="problem" class="sur-problem sur-foot-problem" role="alert">{{ problem }}</small>
         <div class="fgs-modal-actions sur-actions">
           <button type="button" class="fgs-btn pri" data-testid="unblock-close" @click="open = false">{{ t('gui.common.close') }}</button>
         </div>
-      </div>
+      </template>
     </ModalShell>
   </div>
 </template>
@@ -218,5 +220,15 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 .sur-name:disabled { border-style: dashed; background: transparent; color: #6f839b; cursor: not-allowed; }
 .sur-group.locked { border-style: dashed; }
 .sur-empty { margin: 24px 0; text-align: center; color: #7f95ad; font-size: 13px; }
-.sur-actions { padding-left: 0; padding-right: 0; }
+/* The footer is outside the padded body: on the PC the button keeps the place it had at the end of the body. */
+.sur-foot-problem { padding: 6px 46px 0; }
+.sur-actions { padding: 20px 46px 22px; }
+
+/* On a phone the names scroll with the whole middle, not in a box of their own, above the footer that stays. */
+.is-phone-full .sur-body { padding: 8px 0 12px; }
+.is-phone-full .sur-bar { flex-wrap: wrap; }
+.is-phone-full .sur-search { flex-basis: 160px; }
+.is-phone-full .sur-list { height: auto; overflow: visible; padding-right: 0; }
+.is-phone-full .sur-foot-problem { padding: 8px 16px 0; }
+.is-phone-full .sur-actions { padding: 12px 16px; }
 </style>
