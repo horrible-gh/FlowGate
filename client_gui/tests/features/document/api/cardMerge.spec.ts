@@ -45,13 +45,13 @@ describe('card merge wire', () => {
 
   it('reads the merge items, dropping hidden and malformed rows', async () => {
     const route = apiFake.on('GET /api/v1/merge-items', apiFake.ok({ items: [
-      { flow_id: 'f', flow_title: 'F', node_key: 'n4', title: 'Four', state: 'needs_choice', blocked_by: null },
+      { project_id: 'p', project_name: 'Alpha', flow_id: 'f', flow_title: 'F', node_key: 'n4', title: 'Four', state: 'needs_choice', blocked_by: null },
       { flow_id: 'f', node_key: 'n2', title: 'Two', state: 'waiting', blocked_by: { node_key: 'n4', title: 'Four' } },
       { flow_id: 'f', node_key: 'n9', state: 'hidden' }, { node_key: 'x', state: 'failed' },
     ] }))
     await expect(cardMergeItems()).resolves.toEqual([
-      { flowId: 'f', flowTitle: 'F', nodeKey: 'n4', title: 'Four', state: 'needs_choice', blockedBy: null },
-      { flowId: 'f', flowTitle: null, nodeKey: 'n2', title: 'Two', state: 'waiting', blockedBy: { nodeKey: 'n4', title: 'Four', why: null } },
+      { projectId: 'p', projectName: 'Alpha', flowId: 'f', flowTitle: 'F', nodeKey: 'n4', title: 'Four', state: 'needs_choice', blockedBy: null },
+      { projectId: null, projectName: null, flowId: 'f', flowTitle: null, nodeKey: 'n2', title: 'Two', state: 'waiting', blockedBy: { nodeKey: 'n4', title: 'Four', why: null } },
     ])
     expect(route.requests[0]!.path).toBe('/api/v1/merge-items')
   })

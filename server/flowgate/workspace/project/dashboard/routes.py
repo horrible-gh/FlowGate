@@ -14,6 +14,7 @@ from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.workspace.project.dashboard.service import (
     DashboardDataError,
+    get_account_notification_feed,
     get_dashboard_summary,
     get_notification_feed,
 )
@@ -142,6 +143,19 @@ def _authorize_project(project_id: str, current_user: dict) -> tuple[str | None,
             "Insufficient permissions for this operation (project.document.read required)",
         )
     return user_id, None
+
+
+@router.get("/notifications")
+def account_notifications(
+    limit: str = "50",
+    current_user: dict = Depends(_dashboard_current_user),
+):
+    """The bell's finished AI runs of the signed-in account, over every project it may read."""
+    try:
+        parsed_limit = _limit(limit, "limit")
+    except ValueError as exc:
+        return _fail(400, str(exc))
+    return JSONResponse(content=get_account_notification_feed(current_user, parsed_limit), headers=_NO_STORE)
 
 
 @router.get("/projects/{project_id}/notifications")

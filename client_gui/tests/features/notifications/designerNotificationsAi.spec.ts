@@ -35,7 +35,7 @@ describe('notification AI tab', () => {
     expect(w.findAll('[data-test="notification-ai"]')).toHaveLength(6)
     await w.get('[data-test="notification-ai-more"]').trigger('click')
 
-    apiFake.on('GET /api/v1/projects/:id/notifications', apiFake.ok(feedBody))
+    apiFake.on('GET /api/v1/notifications', apiFake.ok(feedBody))
     sendProjectEvent(events, 'group_view_refresh')
     await settle(2)
     expect(w.find('[data-test="notification-truncated"]').exists()).toBe(false)
@@ -44,7 +44,7 @@ describe('notification AI tab', () => {
 
   it('opens the AI detail and keeps the document link of the basic result', async () => {
     serveNotifications()
-    await mountApp(NotificationAiDetailHost, { props: { projectId: 'p' } })
+    await mountApp(NotificationAiDetailHost)
     const { wrapper: w } = await openNotifications()
     await w.get('#notification-tab-ai').trigger('click')
     expect(w.get('[data-test="notification-ai"]').text()).toContain('Saved')
@@ -62,7 +62,7 @@ describe('notification AI tab', () => {
 
   it('keeps the popover and the detail window when the window is pressed; an outside press closes only the popover', async () => {
     serveNotifications()
-    const { wrapper: host } = await mountApp(NotificationAiDetailHost, { props: { projectId: 'p' } })
+    const { wrapper: host } = await mountApp(NotificationAiDetailHost)
     const { wrapper: w } = await openNotifications()
     await w.get('#notification-tab-ai').trigger('click')
     await w.get('[data-test="notification-ai"] .ai-detail').trigger('click')

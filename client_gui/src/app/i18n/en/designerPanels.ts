@@ -152,22 +152,20 @@ export default {
       user: 'User {name}',
     },
     notifications: {
-      project_unknown: 'The current project’s Flow list is unavailable. Load the project explorer and try again.',
       tabs: {
         runs: 'Runs',
         ai: 'AI',
         questions: 'Q&A',
       },
-      project_only: 'Tasks in project {name}. The run count includes only executing AI jobs.',
       empty_runs: 'No executing, waiting or retrieving tasks.',
-      // a card result's merge waiting in a Flow (its 'merge · conflict' tab opens from [Open]).
+      // a card result's merge waiting in a Flow (`open` names the row's icon button).
       merge: {
         needs_choice: 'The \'{title}\' card\'s merge conflict — a choice is needed',
         failed: 'The \'{title}\' card\'s merge failed — a choice is needed',
         waiting: 'The \'{title}\' card waits to merge',
         waiting_for: 'The \'{title}\' card waits to merge (behind \'{blocked}\')',
         catching_up: 'The \'{title}\' card\'s merge is in progress',
-        open: 'Open',
+        open: 'Open merge',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
       qa_states: { answering: 'Answering', starting: 'Waiting for the answering AI to start', retry_wait: 'Waiting to retry' },

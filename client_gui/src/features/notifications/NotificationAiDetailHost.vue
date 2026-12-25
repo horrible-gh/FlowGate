@@ -3,14 +3,15 @@
 </template>
 <script setup lang="ts">
 // draws the AI notification 「상세보기」 window apart from the notification popover
-// (see aiNotificationDetailWindow.ts), so closing the popover never closes the window. A project switch or the
-// header going away closes it: the run belongs to the project it was opened from.
+// (see aiNotificationDetailWindow.ts), so closing the popover never closes the window. The bell lists the runs of
+// every project, so a project switch keeps the window too; the header going away or another person closes it.
 import { computed, onBeforeUnmount, watch } from 'vue'
+import { useCurrentUser } from '@/core/auth/currentUser'
 import { openDocumentWindow } from '@/features/documentWindow/documentWindows'
 import NotificationAiDetail from './NotificationAiDetail.vue'
 import { aiNotificationDetail, closeAiNotificationDetail } from './aiNotificationDetailWindow'
-const props = withDefaults(defineProps<{ projectId?: string | null }>(), { projectId: null })
+const { user } = useCurrentUser()
 const item = computed(() => aiNotificationDetail.value)
-watch(() => props.projectId, () => closeAiNotificationDetail())
+watch(() => user.value?.username ?? null, () => closeAiNotificationDetail())
 onBeforeUnmount(closeAiNotificationDetail)
 </script>

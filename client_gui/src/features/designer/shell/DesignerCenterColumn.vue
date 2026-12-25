@@ -95,6 +95,8 @@ const emit = defineEmits<{
 // the Git panel's [Go to card] and the tab's own [‘…’ Go to card] send one window event; here the card's Flow is shown
 // (opened when it is not), the card selected and the Inspector asked for the tab. A Git session names its merge id
 // instead of a card: the card is the one whose node run's integration reason is that session (`merge_session:<id>`).
+// The bell lists the merges of every project, so its event names the Flow's project (`projectId`); without one the
+// Flow is the current project's.
 const pendingMerge = ref<{ flowId: string; nodeKey?: string; mergeId?: number } | null>(null)
 
 function cardOfMergeSession(flowId: string, mergeId: number): string | null {
@@ -111,9 +113,9 @@ function cardOfMergeSession(flowId: string, mergeId: number): string | null {
 }
 
 function onOpenCardMerge(event: Event): void {
-  const detail = (event as CustomEvent<{ flowId?: unknown; nodeKey?: unknown; mergeId?: unknown; flowName?: unknown }>).detail ?? {}
+  const detail = (event as CustomEvent<{ projectId?: unknown; flowId?: unknown; nodeKey?: unknown; mergeId?: unknown; flowName?: unknown }>).detail ?? {}
   const flowId = typeof detail.flowId === 'string' && detail.flowId ? detail.flowId : null
-  const projectId = props.center.state.projectId
+  const projectId = typeof detail.projectId === 'string' && detail.projectId ? detail.projectId : props.center.state.projectId
   if (!flowId || projectId === null) return
   if (props.center.state.tabs.some((tab) => tab.flowId === flowId)) props.center.activateFlow(flowId)
   else props.center.openFlow({ projectId, flowId, flowName: typeof detail.flowName === 'string' ? detail.flowName : flowId })
@@ -123,9 +125,11 @@ function onOpenCardMerge(event: Event): void {
 
 watchEffect(() => {
   const request = pendingMerge.value
-  const projectId = props.center.state.projectId
-  if (!request || projectId === null) return
+  if (!request) return
   const { flowId } = request
+  // The Flow's own project (its tab's), which another tab chosen meanwhile does not change.
+  const projectId = props.center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null
+  if (projectId === null) return
   const nodeId = request.nodeKey || (request.mergeId !== undefined ? cardOfMergeSession(flowId, request.mergeId) : null)
   const load = props.center.state.graphs?.[flowId]
   if (!nodeId || load?.status !== 'ready') return
