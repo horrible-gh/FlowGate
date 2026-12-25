@@ -136,21 +136,95 @@ export function rowPick({ commit: { sha }, flow, branch, open }: GraphRow): Stat
   return branch ? { kind: 'branch', name: branch.name, remote: branch.kind === 'remote' } : { kind: 'commit', sha }
 }
 
-/** What a row leaves out so that its time stays in view. */
-export interface RowFit {
-  /** How many labels it draws; the rest are counted. */
-  labels: number
-  /** Even without labels the title has less than its least width. */
-  tight: boolean
+/** The widest and the narrowest a label gets. */
+export const LABEL_MOST = 156
+export const LABEL_LEAST = 46
+/** Between the parts after the title: normally, and once a row has nothing else left to give. */
+export const PART_GAP = { full: 8, close: 5 }
+/** The least a title keeps: normally, without the count of commits, and beside the mark of a merge or without the time. */
+const TITLE_LEAST = { full: 104, uncounted: 90, short: 60 }
+/** The least that the mark of a merge and the count of the labels left out keep. */
+const MARK_LEAST = 26
+const MORE_LEAST = 24
+const LANE = 15
+const LANE_LEAST = 6
+
+/** The px between two lanes: narrower once the lanes would take more than a fifth of the graph. `width` is 0 until it is measured. */
+export function laneGap(width: number, lanes: number): number {
+  const room = width / 5
+  if (!width || lanes < 2 || lanes * LANE + 6 <= room) return LANE
+  return Math.min(LANE, Math.max(LANE_LEAST, Math.floor(((room - 18) / (lanes - 1)) * 10) / 10))
 }
 
-/** Labels go first, then the title. `room` is what the other parts leave, `more` what the count of the left out labels takes, `last` the least a single label takes. */
-export function fitRow(room: number, labels: readonly number[], more: (shown: number) => number, last: number): RowFit {
-  for (let shown = labels.length; shown >= 0; shown -= 1) {
-    const taken = shown === 1 ? Math.min(labels[0], last) : labels.slice(0, shown).reduce((sum, label) => sum + label, 0)
-    if (taken + more(shown) <= room) return { labels: shown, tight: false }
+/** What a row draws in the room it has. */
+export interface RowFit {
+  /** The labels show their whole names, not only the last part. */
+  whole: boolean
+  /** How many labels it draws; the rest are counted. */
+  labels: number
+  count: boolean
+  /** The labels get narrower. */
+  squeezed: boolean
+  time: boolean
+  /** The least width of the title. */
+  title: number
+  /** The gaps after the title and the right end are closer. */
+  tight: boolean
+  /** The most that the mark of a merge and the count of the labels left out get; null for their own widths. */
+  mark: number | null
+  more: number | null
+}
+
+/** The widths of a row's parts, without the gap before them; only `side` brings its own. */
+export interface RowParts {
+  /** What the parts that never give way leave. */
+  room: number
+  /** What those parts leave besides, once the gaps are closer. */
+  closer: number
+  title: number
+  labels: readonly { whole: number; tail: number }[]
+  /** The count of the labels left out when this many are drawn; 0 when none are. */
+  more: (drawn: number) => number
+  /** The right end, with the count of commits or without. */
+  side: (count: boolean) => number
+  /** The mark of a merge being set up; 0 without one. */
+  mark: number
+}
+
+export const rowFit = (labels: number, marked: boolean): RowFit =>
+  ({ whole: true, labels, count: !marked, squeezed: false, time: !marked, title: marked ? TITLE_LEAST.short : TITLE_LEAST.full, tight: false, mark: null, more: null })
+
+/** What the parts of `RowParts` still take when every one has given way, with the gaps before them. */
+export function leastRow(labels: number, marked: boolean): number {
+  const others = [...(labels ? [LABEL_LEAST] : []), ...(labels > 1 ? [MORE_LEAST] : []), ...(marked ? [MARK_LEAST] : [])]
+  return others.reduce((sum, part) => sum + PART_GAP.close + part, TITLE_LEAST.short)
+}
+
+/** The parts give way one after another until the row fits; the title keeps its least and one label always stays. */
+export function fitRow({ room, closer, title, labels, more, side, mark }: RowParts): RowFit {
+  const marked = mark > 0
+  const fit = rowFit(labels.length, marked)
+  /** The px the row lacks. */
+  const lack = (least = fit.title): number => {
+    const names = labels.slice(0, fit.labels).map(({ whole, tail }) => (fit.squeezed ? LABEL_LEAST : fit.whole ? whole : tail))
+    const parts = [...names, fit.more ?? more(fit.labels), fit.mark ?? mark].filter((part) => part > 0)
+    const gap = fit.tight ? PART_GAP.close : PART_GAP.full
+    return parts.reduce((sum, part) => sum + gap + part, least) + (fit.time ? side(fit.count) : 0) - room - (fit.tight ? closer : 0)
   }
-  return { labels: 0, tight: true }
+  const over = (least?: number): boolean => lack(least) > 0
+  if (labels.some(({ whole }) => whole > LABEL_MOST) || over(Math.max(fit.title, title))) fit.whole = false
+  while (fit.labels > 1 && over()) fit.labels -= 1
+  if (!marked && over()) {
+    fit.count = false
+    fit.title = TITLE_LEAST.uncounted
+  }
+  if (over()) fit.squeezed = true
+  if (over()) fit.time = false
+  if (over()) fit.title = TITLE_LEAST.short
+  if (over()) fit.tight = true
+  if (marked && over()) fit.mark = Math.max(MARK_LEAST, mark - lack())
+  if (more(fit.labels) && over()) fit.more = Math.max(MORE_LEAST, more(fit.labels) - lack())
+  return fit
 }
 
 /** A row before its lanes and labels are known. */

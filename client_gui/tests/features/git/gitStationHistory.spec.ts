@@ -1,28 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import GitStationGraph from '@/features/git/GitStationGraph.vue'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
-import type { PickAction, StationOp } from '@/features/git/stationBranches'
-import type { StationPick } from '@/features/git/stationGraph'
-import { toStationHistory, toStationMerge } from '@/features/git/stationWire'
-import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { elementSize } from '@testkit/browser/elementSize'
 import { viewportSize } from '@testkit/browser/viewportSize'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake, type Reply } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
+import { commit, MERGED, type Raw } from '@testkit/seed/features/git/stationHistoryData'
 import { PROJECT_ACTIONS, resetCapabilities, wireBlock } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
 
 // The Git station window's graph, its right column and the window itself.
 const HISTORY = '/api/v1/projects/p/git/history'
-type Raw = Record<string, unknown>
-const commit = (sha: string, parents: string[], more: Raw = {}): Raw =>
-  ({ sha, parents, subject: `do ${sha}`, author: 'Kim', committed_at: '2026-12-24T10:00:00+09:00', kind: 'commit', landed_by: null, group_id: null, ...more })
-const MERGED = [
-  commit('b2', ['b1', 'f1'], { kind: 'flow_merge', group_id: 'g9' }),
-  commit('f1', ['b1'], { landed_by: 'b2', group_id: 'g9' }),
-  commit('b1', []),
-]
 const page = (commits: Raw[], more: Raw = {}): Reply => apiFake.ok({
   ok: true,
   base: { branch: 'main', tip: commits[0]?.sha ?? null, remote_tip: 'b1', ahead: 13, behind: 2 },
@@ -37,36 +25,12 @@ const line = (from: number, to: number): Raw[] => Array.from({ length: from - to
 /** The base of a history that begins at c300, the same on every page of it. */
 const LINE_BASE = { base: { branch: 'main', tip: 'c300', remote_tip: 'b1', ahead: 13, behind: 2 }, refs: [{ name: 'main', kind: 'base', tip: 'c300', group_id: null }] }
 const moved = (): Reply => apiFake.ok({ ok: false, error: { code: 'history_moved' } }, 409)
-const ref = (name: string, kind = 'local', group: string | null = null, tip = 'c1'): Raw => ({ name, kind, tip, group_id: group })
-const flow = (no: number, state: string): Raw => ({ group_id: `g${no}`, flow_no: no, title: `Flow ${no}`, branch: `fg/flow/v1/${no}`, state, archived: false })
-const TWO = [commit('c1', ['c0']), commit('c0', [])]
-const TWO_BASE = { base: { branch: 'main', tip: 'c1', remote_tip: 'b1', ahead: 13, behind: 2 } }
-/** Nine labels on one commit: a Flow in conflict and an ordinary branch in an open merge among them. */
-const CROWD = {
-  refs: [ref('main', 'base'), ref('one'), ref('two'), ref('topic'), ref('fg/flow/v1/3', 'flow', 'g3'), ref('fg/flow/v1/4', 'flow', 'g4'), ref('fg/flow/v1/5', 'flow', 'g5'), ref('plain'), ref('far', 'remote')],
-  flows: [flow(3, 'working'), flow(4, 'conflict'), flow(5, 'working')],
-}
-const TOPIC_MERGE = { merge_id: 7, source_branch: 'topic', target_branch: 'elsewhere', state: 'conflict' }
-const TIME = /^\d{2}-\d{2} \d{2}:\d{2}$/
-/** A Flow at work and fix/ci (t3, t2, t1) beside a base that merged fix/old. */
-const BRANCHED = [
-  commit('u1', ['b2'], { group_id: 'g17' }),
-  commit('t3', ['t2']), commit('t2', ['t1']), commit('t1', ['b2']),
-  commit('m1', ['b2', 'x1'], { kind: 'branch_merge', subject: "Merge branch 'fix/old' into main" }),
-  commit('x1', ['b2'], { landed_by: 'm1' }),
-  ...MERGED,
-]
-const BRANCHED_REFS = {
-  base: { branch: 'main', tip: 'm1', remote_tip: 'm1', ahead: 0, behind: 0 },
-  refs: [ref('main', 'base', null, 'm1'), ref('fix/ci', 'local', null, 't3'), ref('fg/flow/v1/17', 'flow', 'g17', 'u1')],
-  flows: [flow(17, 'working'), flow(9, 'merged')],
-}
 const branch = (name: string, kind: string): Raw => ({ name, kind, can_be_create_source: true, ahead_of_base: 3, behind_base: 4 })
 
 beforeEach(() => resetCapabilities())
 
-async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' | 'en' | 'ja'; merges?: Raw[] } = {}) {
-  apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: [branch('main', 'base'), branch('old', 'local')], open_branch_merges: options.merges ?? [] }))
+async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' | 'en' | 'ja' } = {}) {
+  apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches: [branch('main', 'base'), branch('old', 'local')], open_branch_merges: [] }))
   // Permissions of a second project are asked for with the whole list.
   apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] }))
   apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({ capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer') }))
@@ -79,14 +43,6 @@ async function open(replies: Reply[], options: { real?: boolean; locale?: 'ko' |
   })
   await settle(3)
   return wrapper
-}
-/** The graph alone, with what the window would hand in. */
-async function graphOf(commits: Raw[], more: Raw = {}, props: Raw = {}, width = 1100) {
-  elementSize(HTMLElement.prototype, { width, height: 340 })
-  const history = toStationHistory({ base: { branch: 'main', tip: 'b2', remote_tip: null, ahead: null, behind: null }, refs: [], flows: [], commits, next_cursor: null, ...more })
-  const { wrapper: w } = await mountApp(GitStationGraph, { props: { history, pick: null, merges: [], ends: null, refreshing: false, loadingMore: false, error: '', ...props } })
-  await settle()
-  return { w, emitted: (name: string) => w.emitted(name) }
 }
 type Wrapper = Awaited<ReturnType<typeof open>>
 const shown = (w: Wrapper) => w.findAll('.graph-row').map((row) => row.attributes('data-sha'))
@@ -199,147 +155,10 @@ describe('Git station graph', () => {
     expect(shown(w)).toEqual(['new'])
   })
 
-  it('counts the labels left out, with a conflict and an open merge among them, and names them', async () => {
-    const w = await open([page(TWO, CROWD)], { merges: [TOPIC_MERGE] })
-    const row = w.find('[data-sha=c1]')
-    const more = row.find('.graph-more')
-    expect(row.findAll('.graph-label').map((label) => label.text())).toEqual(['main', 'one', 'two'])
-    expect(more.text()).toBe('외 6개')
-    const icons = more.findAll('[role=img]')
-    expect(icons.map((icon) => icon.attributes('aria-label'))).toEqual(['충돌', '합치는 중'])
-    expect(icons.map((icon) => icon.attributes('title'))).toEqual(['충돌', '합치는 중'])
-    expect(icons.map((icon) => icon.find('svg').attributes('data-icon'))).toEqual(['conflict', 'merging'])
-    expect(more.attributes('title')?.split('\n')).toEqual(['topic', 'fg/flow/v1/3', 'fg/flow/v1/4', 'fg/flow/v1/5', 'plain', 'far'])
-  })
-
-  it('draws fewer labels, then a shorter title, in a narrower graph and keeps the states and the time', async () => {
-    const seen = async (width: number) => {
-      const { w } = await graphOf(TWO, { ...TWO_BASE, ...CROWD }, { merges: toStationMerge(TOPIC_MERGE) }, width)
-      expect(w.findAll('.graph-row')).toHaveLength(2)
-      for (const row of w.findAll('.graph-row')) expect(row.find('.graph-time').text()).toMatch(TIME)
-      const row = w.find('[data-sha=c1]')
-      const labels = row.findAll('.graph-label').length
-      expect(row.find('.graph-more').text()).toBe(labels ? `외 ${9 - labels}개` : '브랜치 9개')
-      expect(row.findAll('.graph-more [role=img]')).toHaveLength(2)
-      const result = { labels, tight: row.classes('is-tight') }
-      w.unmount()
-      return result
-    }
-    expect(await seen(1400)).toEqual({ labels: 3, tight: false })
-    expect(await seen(500)).toEqual({ labels: 1, tight: false })
-    expect(await seen(420)).toEqual({ labels: 0, tight: false })
-    expect(await seen(330)).toEqual({ labels: 0, tight: true })
-  })
-
-  it('marks the two rows of a merge being set up and keeps their time in a narrow graph', async () => {
-    const { w } = await graphOf(TWO, { ...TWO_BASE, refs: [ref('main', 'base'), ref('old', 'local', null, 'c0')] }, { ends: { source: 'old', target: 'main' } }, 330)
-    expect(w.findAll('.graph-row').map((row) => row.find('[data-end]').attributes('data-end'))).toEqual(['merge_into', 'merge_from'])
-    expect(w.find('[data-sha=c1]').classes()).toContain('is-merge_into')
-    expect(w.find('[data-sha=c1] .graph-up').exists()).toBe(true)
-    for (const row of w.findAll('.graph-row')) {
-      expect(row.find('.graph-time').text()).toMatch(TIME)
-      expect(row.find('.graph-more').text()).toBe('브랜치 1개')
-    }
-  })
-
-  it('begins every title at one place, also with many branches in a narrow column', async () => {
-    const { w } = await graphOf([...[1, 2, 3, 4, 5].map((no) => commit(`t${no}`, ['b1'])), ...MERGED], { refs: [ref('main', 'base', null, 'b2'), ...[1, 2, 3, 4, 5].map((no) => ref(`x/${no}`, 'local', null, `t${no}`))] }, {}, 272)
-    expect(shown(w)).toEqual(['t1', 't2', 't3', 't4', 't5', 'b2', 'b1'])
-    expect(new Set(w.findAll('.graph-lines').map((lines) => lines.attributes('width')))).toEqual(new Set(['96']))
-    expect(w.findAll('.graph-open')).toHaveLength(7)
-    for (const row of w.findAll('.graph-row')) expect(row.find('.graph-time').text()).toMatch(TIME)
-  })
-
-  it('folds a branch into one row: title, label, count and time, without an author', async () => {
-    const { w } = await graphOf(BRANCHED, BRANCHED_REFS)
-    expect(shown(w)).toEqual(['u1', 't3', 'm1', 'b2', 'b1'])
-    const parts = (sha: string) => w.findAll(`[data-sha=${sha}] > *`).map((part) => part.classes()[0])
-    expect(parts('t3')).toEqual(['graph-lines', 'graph-open', 'graph-title', 'graph-label', 'graph-gap', 'graph-side'])
-    expect(parts('u1')).toEqual(['graph-lines', 'graph-open', 'graph-title', 'graph-state', 'graph-gap', 'graph-side'])
-    expect(w.find('[data-sha=t3] .graph-title').text()).toBe('do t3')
-    expect(w.find('[data-sha=t3] .graph-commits').text()).toBe('커밋 3')
-    expect(w.find('[data-sha=t3] .graph-label').attributes('title')).toBe('일반 · fix/ci')
-    expect(w.find('[data-sha=t3] .graph-label [data-icon]').attributes('data-icon')).toBe('git')
-    expect(w.find('[data-sha=u1] .graph-title').text()).toBe('F17 Flow 17')
-    expect(w.find('[data-sha=u1] .graph-state').attributes('aria-label')).toBe('작업 중')
-    expect(w.find('[data-sha=m1] .graph-title').text()).toBe('fix/old 병합')
-    expect(w.findAll('[data-sha=m1] .graph-state, [data-sha=b2] .graph-state')).toHaveLength(0)
-    expect(w.text()).not.toContain('Kim')
-    await w.find('[data-sha=t3] .graph-open').trigger('click')
-    expect(shown(w)).toEqual(['u1', 't3', 't2', 't1', 'm1', 'b2', 'b1'])
-    await w.find('[data-mode=all]').trigger('click')
-    expect(w.find('[data-sha=m1] .graph-title').text()).toBe("Merge branch 'fix/old' into main")
-  })
-
-  it('offers the icons of what can be done now, and copies in place', async () => {
-    const clipboard = clipboardFake()
-    const asked: unknown[] = []
-    const action = (op: StationOp, blocked: string | null = null): PickAction => ({ op, blocked })
-    const { w, emitted } = await graphOf(BRANCHED, BRANCHED_REFS, {
-      actionsOf: (pick: StationPick) => {
-        asked.push(pick)
-        return pick.kind === 'branch' ? [action('merge'), action('create', 'busy'), action('delete'), action('fetch'), action('push')] : [action('open_flow'), action('copy')]
-      },
-    })
-    const ops = (sha: string) => w.findAll(`[data-sha=${sha}] [data-op]`).map((button) => button.attributes('data-op'))
-    const branch = { kind: 'branch', name: 'fix/ci', remote: false }
-    expect(ops('t3')).toEqual(['merge'])
-    expect(ops('u1')).toEqual(['open_flow', 'copy'])
-    expect(asked).toContainEqual(branch)
-    const merge = w.find('[data-sha=t3] [data-op=merge]')
-    expect([merge.attributes('title'), merge.attributes('aria-label')]).toEqual(['합치기', '합치기'])
-    await merge.trigger('click')
-    expect(emitted('pick')).toEqual([[branch]])
-    expect(emitted('pickAct')).toEqual([['merge', branch, merge.element]])
-    await w.find('[data-sha=b1] [data-op=copy]').trigger('click')
-    await settle()
-    expect(clipboard.writes).toEqual(['b1'])
-    expect(w.find('[data-sha=b1] [data-op=copy] [data-icon]').attributes('data-icon')).toBe('ok')
-    expect(emitted('pick')).toEqual([[branch], [{ kind: 'commit', sha: 'b1' }]])
-    expect(emitted('pickAct')).toHaveLength(1)
-  })
-
-  it('picks a row or a label and opens its menu at the pointer on a right click', async () => {
-    const { w, emitted } = await graphOf(BRANCHED, BRANCHED_REFS)
-    await w.find('[data-sha=u1]').trigger('contextmenu', { clientX: 40, clientY: 50 })
-    await w.find('[data-sha=m1] .graph-label').trigger('contextmenu', { clientX: 60, clientY: 70 })
-    const flowPick = { kind: 'flow', groupId: 'g17' }
-    const base = { kind: 'branch', name: 'main', remote: false }
-    expect(emitted('pick')).toEqual([[flowPick], [base]])
-    expect(emitted('pickMenu')).toEqual([[flowPick, { x: 40, y: 50 }], [base, { x: 60, y: 70 }]])
-    await w.find('[data-sha=t3] .graph-label').trigger('click')
-    expect(emitted('pick')).toHaveLength(3)
-    expect(emitted('pickMenu')).toHaveLength(2)
-  })
-
-  it('leaves only the line of the picked branch strong, and all of them for the base', async () => {
-    const { w } = await graphOf(BRANCHED, BRANCHED_REFS, { pick: { kind: 'branch', name: 'fix/ci', remote: false } })
-    expect(w.find('.graph-rows').classes()).toContain('is-dim')
-    expect(w.findAll('[data-sha=t3] .is-own').length).toBeGreaterThan(1)
-    expect(w.findAll('[data-sha=u1] .is-own')).toHaveLength(0)
-    await w.setProps({ pick: { kind: 'branch', name: 'main', remote: false } })
-    expect(w.find('.graph-rows').classes()).not.toContain('is-dim')
-    expect(w.findAll('.is-own')).toHaveLength(0)
-  })
-
-  it('marks a commit that was not fetched and flashes a new one once', async () => {
-    const { w } = await graphOf([commit('o1', ['b2']), ...MERGED], {
-      base: { branch: 'main', tip: 'b2', remote_tip: 'o1', ahead: 0, behind: 1 },
-      refs: [ref('main', 'base', null, 'b2'), ref('main', 'remote', null, 'o1')],
-    }, { fresh: 'f1' })
-    const mark = w.find('[data-sha=o1] .graph-up')
-    expect([mark.text(), mark.attributes('title')]).toEqual(['↓', '아직 안 받아옴'])
-    expect(w.find('[data-sha=o1] .graph-label').text()).toBe('origin')
-    expect(w.findAll('.graph-up')).toHaveLength(1)
-    expect(w.findAll('.is-fresh').map((row) => row.attributes('data-sha'))).toEqual(['b2'])
-    await w.find('.is-fresh').trigger('animationend')
-    expect(w.find('.is-fresh').exists()).toBe(false)
-  })
-
   it('has its texts in Japanese', async () => {
     const w = await open([page(MERGED)], { locale: 'ja' })
     expect(w.text()).toContain('Git ステーション')
-    expect(w.find('[data-mode=all]').text()).toBe('すべてのコミット')
+    expect(w.findAll('[data-mode]').map((button) => button.text())).toEqual(['Flow 別', '全コミット'])
   })
 })
 
@@ -361,6 +180,32 @@ describe('Git station window', () => {
     await w.setProps({ open: true })
     await settle(3)
     expect(panel().classes()).not.toContain('is-fullscreen')
+  })
+
+  it('comes back into a screen that has become smaller, and is left alone while it still fits or fills it', async () => {
+    viewportSize(1400, 900)
+    const w = await open([page(MERGED)], { real: true })
+    const place = () => {
+      const { style } = w.find<HTMLElement>('.ui-modeless-panel').element
+      return [style.left, style.top, style.width, style.height].map((value) => Number.parseInt(value, 10))
+    }
+    const narrow = async (width: number, height: number) => {
+      viewportSize(width, height)
+      window.dispatchEvent(new Event('resize'))
+      await settle()
+    }
+    const first = place()
+    expect(first.slice(2)).toEqual([1100, 700])
+    await narrow(1350, 880)
+    expect(place()).toEqual(first)
+    await narrow(1150, 740)
+    expect(place()).toEqual([50, 40, 1100, 700])
+    await narrow(800, 500)
+    expect(place()).toEqual([0, 0, 800, 500])
+    await w.find('[data-test=station-fill]').trigger('click')
+    await narrow(700, 450)
+    await w.find('[data-test=station-fill]').trigger('click')
+    expect(place()).toEqual([0, 0, 700, 450])
   })
 
   it('opens the side columns by their buttons', async () => {

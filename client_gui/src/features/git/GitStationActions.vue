@@ -16,8 +16,8 @@
     <template v-if="view.kind === 'menu'">
       <template v-for="{ op, blocked, line } in rows" :key="op">
         <hr v-if="line" />
-        <CopyButton v-if="op === 'copy'" role="menuitem" data-op="copy" :text="pickedCommit" :label="word('copy_commit')" :done-label="word('copied')" :failed-label="word('copy_failed')" @copied="(done) => done && emit('copied', pickedCommit.slice(0, 7))">
-          <template #default="{ state }"><GitIcon name="copy" /><span aria-live="polite">{{ word(state === 'failed' ? 'copy_failed' : 'copy_commit') }}</span></template>
+        <CopyButton v-if="op === 'copy'" role="menuitem" data-op="copy" :text="pickedCommit" :label="labelOf(op)" :done-label="labelOf(op)" :failed-label="word('copy_failed')" @copied="(done) => done && emit('copied', pickedCommit.slice(0, 7))">
+          <template #default="{ state }"><GitIcon name="copy" /><span aria-live="polite">{{ state === 'failed' ? word('copy_failed') : labelOf(op) }}</span></template>
         </CopyButton>
         <button v-else type="button" role="menuitem" :class="{ 'is-danger': op === 'delete' }" :disabled="(busy && op !== 'open_flow') || blocked !== null" :data-op="op" @click="emit('act', op, view.pick)">
           <GitIcon :name="OP_ICONS[op]" /><span>{{ labelOf(op) }}<small v-if="blocked && blocked !== 'no_commits'">{{ blockedText(blocked) }}</small></span>
@@ -72,8 +72,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CopyButton from '../../components/ui/CopyButton.vue'
 import GitIcon from './GitIcon.vue'
-import { baseOf, blockedKey, canMerge, commitsBetween, followPointer, isMerging, nameError, OP_ICONS, unpushedCommits, zoomOf, type MergeEnds, type PickAction, type PopupPlace, type StationOp, type StationPopup, type StationRequest } from './stationBranches'
-import { commitTitle, flowNumber, flowTitle, type StationPick } from './stationGraph'
+import { baseOf, blockedKey, canMerge, commitsBetween, flowOfPick, followPointer, isMerging, nameError, OP_ICONS, opLabel, unpushedCommits, zoomOf, type MergeEnds, type PickAction, type PopupPlace, type StationOp, type StationPopup, type StationRequest } from './stationBranches'
+import { commitTitle, flowTitle, type StationPick } from './stationGraph'
 import type { StationBranch, StationHistory, StationMerge } from './stationWire'
 
 const props = defineProps<{
@@ -112,25 +112,12 @@ const blockedText = (code: string): string => t(blockedKey(code, te))
 
 // ── The menu ──
 const pickedCommit = computed(() => (props.view.kind === 'menu' && props.view.pick.kind !== 'branch' ? props.view.pick.sha ?? '' : ''))
-const pickedFlow = computed(() => {
-  const { view, history } = props
-  if (view.kind !== 'menu' || view.pick.kind === 'branch') return null
-  const { pick } = view
-  const groupId = pick.kind === 'flow' ? pick.groupId : history?.commits.find((commit) => commit.sha === pick.sha)?.groupId
-  return history?.flows.find((flow) => flow.groupId === groupId) ?? null
-})
 /** A line stands before the delete and before what is done with origin. */
 const rows = computed(() => props.actions.map((action, at) => ({
   ...action,
   line: at > 0 && (action.op === 'delete' || (SYNC.includes(action.op) && !SYNC.includes(props.actions[at - 1]!.op))),
 })))
-function labelOf(op: StationOp): string {
-  const { view } = props
-  if (op === 'open_flow') return `${pickedFlow.value ? flowNumber(pickedFlow.value) : ''} ${word(op)}`.trim()
-  if (op === 'create') return word('create_here')
-  const onBase = view.kind === 'menu' && view.pick.kind === 'branch' && !view.pick.remote && view.pick.name === baseOf(props.branches)?.name
-  return word(op === 'merge' && onBase ? 'merge_here' : op)
-}
+const labelOf = (op: StationOp): string => (props.view.kind === 'menu' ? opLabel(op, props.view.pick, props.history, baseOf(props.branches)?.name, word) : '')
 
 const title = computed(() => {
   const { view } = props
@@ -139,7 +126,8 @@ const title = computed(() => {
     return word(kind === 'behind' ? 'fetch' : kind === 'delete' ? 'delete_title' : kind)
   }
   if (view.pick.kind === 'branch') return view.pick.name
-  return view.pick.kind === 'flow' && pickedFlow.value ? flowTitle(pickedFlow.value) : pickedCommit.value.slice(0, 7)
+  const flow = view.pick.kind === 'flow' ? flowOfPick(view.pick, props.history) : null
+  return flow ? flowTitle(flow) : pickedCommit.value.slice(0, 7)
 })
 
 // ── What is asked ──

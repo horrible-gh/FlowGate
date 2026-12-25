@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import GitStationWindow from '@/features/git/GitStationWindow.vue'
+import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { elementSize } from '@testkit/browser/elementSize'
 import { resizeObserverFake, type ResizeObserverFake } from '@testkit/browser/resizeObserverFake'
 import { viewportSize } from '@testkit/browser/viewportSize'
@@ -303,6 +304,16 @@ describe('Git station on a phone', () => {
     await submit(w)
     expect(sent('POST', '/merge/31/abort')).toHaveLength(1)
     expect(w.find('[data-test=station-band]').exists()).toBe(false)
+  })
+
+  it('says that the number of a commit was copied', async () => {
+    const clipboard = clipboardFake()
+    const w = await open()
+    await choose(w, 'main')
+    await press(w, '[data-commit=m1]')
+    await press(w, '[data-test=phone-page] [data-op=copy]')
+    expect(clipboard.writes).toEqual(['m1'])
+    expect(document.querySelector('.ui-toast-content')?.textContent?.trim()).toBe('m1 복사')
   })
 
   it('says that the history failed and reads it again on request', async () => {

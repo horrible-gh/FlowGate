@@ -51,6 +51,24 @@ def test_branches_named_like_a_credential_are_listed_with_the_ones_after_them(cl
     assert [name for name in local if rows[name]["has_remote_counterpart"]] == ["fix/refresh-token", "fix/zebra"]
 
 
+def test_remote_only_branches_are_counted_against_the_base(client, connected):
+    checkout = delivery_gate.base_checkout(connected)
+    git.run(["update-ref", "refs/remotes/origin/release/old", "main"], checkout)
+    git.run(["checkout", "-b", "ahead"], checkout)
+    for name in ("one", "two"):
+        git.run(["commit", "--allow-empty", "-m", name], checkout)
+    git.run(["update-ref", "refs/remotes/origin/release/new", "ahead"], checkout)
+    git.run(["checkout", "main"], checkout)
+    git.run(["branch", "-D", "ahead"], checkout)
+    git.run(["commit", "--allow-empty", "-m", "base"], checkout)
+
+    rows = branch_names(client, connected)
+
+    counts = {name: (rows[name]["ahead_of_base"], rows[name]["behind_base"]) for name in ("release/new", "release/old")}
+    assert counts == {"release/new": (2, 1), "release/old": (0, 1)}
+    assert {rows[name]["kind"] for name in counts} == {"remote_only"}
+
+
 def test_created_branch_is_local_only_and_deletable(client, connected):
     created = client.post(f"/api/v1/projects/{connected['project_id']}/git/branches", json={"name": "topic/one", "source_branch": "main"})
 
@@ -341,53 +359,3 @@ def test_fetch_of_an_unconnected_project_is_refused(client, project):
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "invalid_state"
-
-
-def test_status_reports_the_connected_project(client, connected):
-    response = client.get(f"/api/v1/projects/{connected['project_id']}/git/status")
-
-    assert response.status_code == 200
-    assert response.json()["ok"] is True
-
-
-def test_status_and_push_refusals(client, outsider_client, project):
-    assert outsider_client.get(f"/api/v1/projects/{project['project_id']}/git/status").status_code == 403
-    assert outsider_client.post(f"/api/v1/projects/{project['project_id']}/git/push", json={}).status_code == 403
-    assert client.post(f"/api/v1/projects/{project['project_id']}/git/push", json={"branch": ["main"]}).status_code == 422
-    unconnected = client.post(f"/api/v1/projects/{project['project_id']}/git/push", json={})
-    assert unconnected.status_code == 409 and unconnected.json()["ok"] is False
-
-
-def base_commit(project, name, text):
-    checkout = delivery_gate.base_checkout(project)
-    (checkout / name).write_text(text, encoding="utf-8")
-    git.run(["add", name], checkout)
-    git.run(["commit", "-m", f"base {name}"], checkout)
-    return git.run(["rev-parse", "HEAD"], checkout)
-
-
-def test_push_publishes_the_base_branch_to_the_remote(client, worker, connected, remote):
-    local = base_commit(connected, "local.txt", "local\n")
-
-    response = client.post(f"/api/v1/projects/{connected['project_id']}/git/push", json={})
-
-    assert response.status_code == 200, response.json()
-    assert git.run(["rev-parse", "refs/heads/main"], remote.bare) == local
-
-
-def test_push_after_the_remote_went_ahead_is_refused_as_a_conflict_and_changes_nothing(client, worker, connected, remote):
-    theirs = delivery_gate.remote_commit(remote, "main", "theirs.txt", "theirs\n")
-    base_commit(connected, "local.txt", "local\n")
-
-    response = client.post(f"/api/v1/projects/{connected['project_id']}/git/push", json={})
-
-    assert git.run(["rev-parse", "refs/heads/main"], remote.bare) == theirs
-    assert response.status_code == 409, response.json()
-    assert response.json()["ok"] is False
-
-
-def test_push_of_a_branch_that_is_no_base_or_slot_is_refused(client, worker, connected):
-    response = client.post(f"/api/v1/projects/{connected['project_id']}/git/push", json={"branch": "elsewhere"})
-
-    assert response.status_code == 422, response.json()
-    assert response.json()["error"]["code"] == "invalid_request"

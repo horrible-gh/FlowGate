@@ -18,7 +18,7 @@
       <GitStationBranches class="is-phone" :branches="branches" :merges="merges" :history="history" :pick="null" :loading="loading" :error="listError" :can-create="canCreate" :busy="busy" @choose="emit('choose', $event)" @create="emit('create', $event)" />
     </div>
     <div v-if="inside" class="phone-page" data-test="phone-page">
-      <GitStationDetail class="is-phone" :pick="pick" :history="history" :branches="branches" :merges="merges" :busy="busy" :actions-of="actionsOf" @pick="emit('pick', $event)" @pick-act="(...sent) => emit('pickAct', ...sent)" @pick-menu="(...sent) => emit('pickMenu', ...sent)" />
+      <GitStationDetail class="is-phone" :pick="pick" :history="history" :branches="branches" :merges="merges" :busy="busy" :actions-of="actionsOf" @pick="emit('pick', $event)" @pick-act="(...sent) => emit('pickAct', ...sent)" @pick-menu="(...sent) => emit('pickMenu', ...sent)" @copied="emit('copied', $event)" />
       <template v-if="line.length">
         <h4>{{ word('commit_list') }}</h4>
         <div class="phone-commits" data-test="phone-commits">
@@ -76,6 +76,7 @@ const emit = defineEmits<{
   pick: [pick: StationPick]
   pickAct: [op: StationOp, pick: StationPick, button: HTMLElement]
   pickMenu: [pick: StationPick, at: MenuPlace]
+  copied: [sha: string]
   /** One page back, to this pick; without one, to the list. */
   back: [pick?: StationPick]
 }>()
@@ -150,7 +151,7 @@ watch([line, () => props.loadingMore, () => props.refreshing, () => props.histor
 
 <style scoped>
 .phone { box-sizing: border-box; height: 100%; padding-bottom: 20px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-control-radius); background: var(--fg2-inset-bg); overflow: hidden auto; }
-.phone-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); background: var(--fg2-inset-bg); }
+.phone-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); background: linear-gradient(var(--fg2-inset-bg), var(--fg2-inset-bg)), var(--fg2-panel); }
 .phone-act { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 13px 0 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: none; color: var(--fg2-text-2); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .phone-act b { box-sizing: border-box; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: color-mix(in srgb, var(--fg2-bg) 40%, transparent); text-align: center; }
 .phone-act.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color: var(--fg2-text); }
