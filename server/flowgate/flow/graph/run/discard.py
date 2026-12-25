@@ -21,7 +21,8 @@ person's "Undo discard" clears it again.
 - Allowed while the card runs or waits for review: ``discard`` asks every live AI execution of the card's active
   attempt to end (``requested`` -> ``cancelled``, ``running`` -> ``cancel_requested_at``, then the existing process kill
   outside the guard) and settles the run again in the same guard (``settle.settle_run``): a running run opens what the
-  card was blocking, an idle run judges its reason again (``completed`` when it was the last one).
+  card was blocking, an idle run judges its reason again (``completed`` when it was the last one). The work of the
+  opened cards starts after the commit (``jobs``); nothing starts when the discard is rolled back.
 - A command card's commands that a run started end the same way: asked to end in the discard's transaction (a waiting
   one never starts, ``ask_cancel_card_commands``), their processes after it. The command run ends ``interrupted``. The
   commands a person started on the card go on.
@@ -234,11 +235,12 @@ def _put_back(ctx, run: dict, node_keys: frozenset, released: Optional[list]) ->
 
 def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, reason: Optional[str],
            actor: Optional[str], released: Optional[list] = None,
-           commands: Optional[list] = None) -> tuple[bool, list[str]]:
+           commands: Optional[list] = None, jobs: Optional[list] = None) -> tuple[bool, list[str]]:
     """Inside the Flow guard: discard (``on``) / cancel the discard of one card. Answers ``(changed, ai runs to kill
     after the guard)``. The caller checked the card exists. ``released`` (a list): filled with the attempts a cancel
     invalidated (``_put_back``), whose worktrees the caller removes after the guard. ``commands`` (a list): filled with
-    the command requests a discard asked to end, for ``cancel_commands`` after the guard."""
+    the command requests a discard asked to end, for ``cancel_commands`` after the guard. ``jobs`` (a list): filled with
+    the starts the settled run asks for, for ``run_service.run_jobs`` after the guard."""
     run = require_changeable(flow_id, node_key, on)
     before = repository.values(flow_id, node_key).get(FIELD) is True
     were = discarded(flow_id)
@@ -279,12 +281,16 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
     if not on:
         _put_back(ctx, run, frozenset(turned), released)
     from flowgate.flow.graph.run.execution import settle
+    started: list = []
     try:
-        settle.settle_run(engine.load_context(engine.run_by_id(run["run_id"]) or run, project_id, actor))
+        settle.settle_run(engine.load_context(engine.run_by_id(run["run_id"]) or run, project_id, actor, started))
     except engine.GraphApiError:
         raise
     except Exception:  # noqa: BLE001 — the discard stands; the next settlement opens what it unblocked
         log.warning("card discard could not settle run %s", run["run_id"], exc_info=True)
+    else:
+        if jobs is not None:
+            jobs.extend(started)
     return True, to_kill
 
 
@@ -322,8 +328,10 @@ def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[s
                                             message="The card does not exist in this flow.")
         released: list = []
         commands: list = []
-        changed, to_kill = change(flow_id, group.get("project_id"), node_key, on, text, user_id, released, commands)
-        out["kill"], out["released"], out["commands"] = to_kill, released, commands
+        jobs: list = []
+        changed, to_kill = change(flow_id, group.get("project_id"), node_key, on, text, user_id, released, commands,
+                                  jobs)
+        out["kill"], out["released"], out["commands"], out["jobs"] = to_kill, released, commands, jobs
         return {"flow_id": flow_id, "node_key": node_key, "changed": changed, **state_of(flow_id, node_key)}
 
     if on:
@@ -336,4 +344,6 @@ def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[s
         release.cleanup(out.get("released"))
     kill(out.get("kill"))
     cancel_commands(out.get("commands"))
+    from flowgate.flow.graph.engine.run import service as run_service
+    run_service.run_jobs(out.get("jobs") or [])
     return answer

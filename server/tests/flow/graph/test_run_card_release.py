@@ -147,6 +147,23 @@ def test_cancelled_discard_leaves_a_card_whose_result_is_being_merged(client, fl
     assert states.attempt(attempt_id) == ("active", None)
 
 
+def test_cancelled_discard_of_a_running_flow_starts_the_ai_of_the_card_it_opens_again(client, flow, admin_user,
+                                                                                      ai_starts):
+    flow_graph.assign_ai_roles(admin_user, seed.providers.register_provider())
+    seed.documents.create_document(flow, admin_user, type_code="R", title="Requirement")
+    cards = [{"alias": alias, "node_type": "document", "doc_type": "T", "label": f"T {alias}"} for alias in ("a", "b")]
+    k = flow_graph.confirm(flow, admin_user, [flow_graph.root("r"), *cards], [("r", "a"), ("r", "b")])["keys"]
+    run_id = flow_graph.start(flow, admin_user)["run_id"]                 # both at work, so the run goes on without a
+    assert client.post(discard_path(flow, k["a"])).status_code == 200
+    before = ai_starts.node_keys.count(k["a"])
+
+    response = client.delete(discard_path(flow, k["a"]))
+
+    assert response.status_code == 200, response.text
+    assert flow_graph.node_states(run_id)[k["a"]] == "open"
+    assert ai_starts.node_keys.count(k["a"]) > before
+
+
 def test_only_a_started_card_nothing_works_on_is_releasable(flow, three):
     run_id, k = three
     flow_id = flow["group_id"]

@@ -96,8 +96,10 @@ def ask_cancel(graph_run_id: str) -> list[str]:
     """Inside the Stop's first transaction: the commands registered for the Graph run's command runs end or are asked to
     end with the Stop's own commit, so none starts after it. Returns the requests for ``cancel_graph_run``."""
     from flowgate.infra.process import command_queue
-    return [request_id for command_run_id in repository.running_of_graph_run(graph_run_id)
-            for request_id in command_queue.ask_cancel_source(runner.source_ref(command_run_id))]
+    # The queue's workers claim the requests outside this transaction, also since its first read.
+    with locking_reads_see_latest():
+        return [request_id for command_run_id in repository.running_of_graph_run(graph_run_id)
+                for request_id in command_queue.ask_cancel_source(runner.source_ref(command_run_id))]
 
 
 def ask_cancel_card(flow_id: str, node_key: str) -> list[str]:
@@ -109,9 +111,10 @@ def ask_cancel_card(flow_id: str, node_key: str) -> list[str]:
     run = repository.running(flow_id, node_key)
     if run is None or run["graph_run_id"] is None:
         return []
-    with locking_reads_see_latest():        # the run saves its progress outside the guard, also since this read
+    # The run saves its progress and its commands are claimed outside the guard, also since this read.
+    with locking_reads_see_latest():
         repository.ask_to_end(run["command_run_id"])
-    return command_queue.ask_cancel_source(runner.source_ref(run["command_run_id"]))
+        return command_queue.ask_cancel_source(runner.source_ref(run["command_run_id"]))
 
 
 def cancel_asked(asked: Iterable[str]) -> None:
