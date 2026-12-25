@@ -311,10 +311,7 @@ def ai_run_targets(run_id, *, live_only=False):
     from flowgate.ai.invoke import service as ai_invoke_service
     row = ai_invoke_service.get_run_record(run_id)
     if not row and not live_only:
-        from flowgate.ai.invoke.repository import ai_invoke_runs
-        from flowgate.infra.db.connection import get_store
-        with get_store().transaction():
-            row = ai_invoke_runs.get(run_id)
+        row = ai_invoke_service.get_stored_run(run_id)
     if not row:
         raise HTTPException(404, "Resource not found")
     targets = next(([(k, row[k])] for k in ("project_id", "group_id", "doc_ref") if row.get(k)), [])

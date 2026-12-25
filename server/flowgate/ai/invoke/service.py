@@ -26,6 +26,16 @@ from flowgate.ai.invoke.engine.facade import *  # noqa: F401,F403  (inventory: f
 _admission_start_run = start_run
 
 
+def get_stored_run(run_id: str) -> dict | None:
+    """The run's database row, for a run that is no longer in memory (e.g. after a restart)."""
+    from flowgate.ai.invoke.repository import ai_invoke_runs
+    from flowgate.infra.db.connection import get_store
+    # The transaction rolls back on lookup failure, so a PostgreSQL connection cannot
+    # return to the pool in aborted state.
+    with get_store().transaction():
+        return ai_invoke_runs.get(run_id)
+
+
 def _rollback_partial_group_admission(kwargs: dict, active_before: dict | None,
                                       expected_run_id: str | None) -> None:
     """Best-effort cleanup for a start_run exception before a usable run exists.
