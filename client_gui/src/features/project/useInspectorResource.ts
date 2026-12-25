@@ -71,6 +71,8 @@ export interface InspectorEventsOptions {
   matches?: InspectorEventMatch
   /** Treat a reconnect as a change (default true). */
   resync?: boolean
+  /** Whether the project's events are heard now (default: always). While false there is no subscription. */
+  listen?: () => boolean
   /** A matching event (coalesced) or a reconnect arrived. */
   changed(): void
 }
@@ -100,7 +102,7 @@ export function useInspectorEvents(scope: () => InspectorEventScope | null, opti
 
   // The scope is read when a frame arrives, so a Node change inside the project keeps the subscription.
   watch(
-    () => scope()?.projectId ?? null,
+    () => ((options.listen?.() ?? true) ? scope()?.projectId ?? null : null),
     (projectId, _previous, onCleanup) => {
       if (subscribe === null || projectId === null) return
       onCleanup(
@@ -136,6 +138,8 @@ export interface InspectorResourceOptions<T> {
   /** Server events after which the resource is read again. */
   events: readonly string[]
   matches?: InspectorEventMatch
+  /** Whether the events are heard now (default: always); while false only `reload` and a new target read again. */
+  listen?: () => boolean
   /**
    * What the key reads, without its context. A new key of the same identity keeps the shown data (stale) while
    * it is read again; a new identity drops it. Without it every new key drops the data.
@@ -221,7 +225,7 @@ export function useInspectorResource<T>(options: InspectorResourceOptions<T>): I
     status.value = 'ready'
   }
 
-  useInspectorEvents(options.target, { events: options.events, matches: options.matches, changed: () => void reload() })
+  useInspectorEvents(options.target, { events: options.events, matches: options.matches, listen: options.listen, changed: () => void reload() })
 
   onScopeDispose(() => {
     latest++

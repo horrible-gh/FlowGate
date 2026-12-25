@@ -37,3 +37,37 @@ describe('the Flow tab', () => {
     expect(local.attributes('title')).toBe('새 플로우')
   })
 })
+
+describe('the project name on the Flow tabs', () => {
+  const alpha = { flowId: 'p.ui.0001', name: 'Designer', projectId: 'p' }
+  const alphaToo = { flowId: 'p.ui.0002', name: 'Canvas', projectId: 'p' }
+  const beta = { flowId: 'q.m.0003', name: 'Beta Flow', projectId: 'q' }
+  const mountTabs = (open: readonly Record<string, string>[]) =>
+    mountApp(FlowTabStrip, { props: { tabs: open, activeFlowId: alpha.flowId } }).then(({ wrapper }) => wrapper)
+  const projectNames = (w: VueWrapper) => w.findAll('[data-test="designer-flow-tab-project"]').map((el) => el.text())
+
+  it('is on every tab, between the number and the name, while two projects are open under different numbers', async () => {
+    const w = await mountTabs([alpha, alphaToo, beta])
+    expect(projectNames(w)).toEqual(['p', 'p', 'q'])
+    const kids = [...button(w, beta.flowId).element.children].map((el) => el.getAttribute('data-test'))
+    expect(kids).toEqual(['designer-flow-tab-no', 'designer-flow-tab-project'])
+    expect(button(w, beta.flowId).text()).toBe('F3qBeta Flow')
+  })
+
+  it('is on no tab while one project is open', async () => {
+    expect(projectNames(await mountTabs([alpha, alphaToo]))).toEqual([])
+  })
+
+  it('leaves every tab when the last tab of the other project closes', async () => {
+    const w = await mountTabs([alpha, alphaToo, beta])
+    expect(projectNames(w)).toHaveLength(3)
+    await w.setProps({ tabs: [alpha, alphaToo] })
+    expect(projectNames(w)).toEqual([])
+  })
+
+  it('is not on a tab without a project', async () => {
+    const w = await mountTabs([alpha, beta, { flowId: 'local-draft', name: 'Draft' }])
+    expect(projectNames(w)).toEqual(['p', 'q'])
+    expect(button(w, 'local-draft').text()).toBe('Draft')
+  })
+})

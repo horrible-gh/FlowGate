@@ -32,6 +32,7 @@ import {
   getCurrentInstance,
   reactive,
   ref,
+  shallowReactive,
   shallowRef,
   watch,
   type ComputedRef,
@@ -120,6 +121,11 @@ export interface QnaOptions {
    * answer, the lock shown being the last one while it is read again. Kept by the document's shared state for its windows.
    */
   readonly writable?: QnaFlowWritable
+  /**
+   * Whether this consumer needs the project's events now (default: always). The document's shared state hears them
+   * while any of its consumers does; a consumer that does not reads again with `reload`.
+   */
+  readonly listen?: () => boolean
 }
 
 export interface QnaFailure {
@@ -169,14 +175,17 @@ export interface QnaState {
 
 function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, writable: () => QnaFlowWritable | null = () => options.writable ?? null): QnaState {
   const qnaWritable = (flowId: string) => writable()?.(flowId) ?? true
+  const { listen } = options
   const thread = useInspectorResource<QaThread>({
     target,
+    listen,
     read: qaRead,
     events: QNA_EVENTS,
     matches: options.history?.() === true ? undefined : qnaCardMatches(target),
   })
   const activityGuard = useInspectorResource<QnaActivityGuard>({
     target,
+    listen,
     read: async () => {
       const flowId = target()?.flowId
       if (!flowId) throw new Error('no target Flow')
@@ -187,6 +196,7 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
   })
   const documentGuard = useInspectorResource<QnaDocumentGuard>({
     target,
+    listen,
     read: async (docId) => {
       const document = await reviewDocumentRead(docId)
       return { groupDisposed: document.groupDisposed, superseded: document.record.supersededBy !== null }
@@ -203,6 +213,7 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
     },
     read: settingsChoicesRead,
     events: [],
+    listen,
   })
   useAiProvidersChanged(() => { void choices.reload() })
 
@@ -409,6 +420,8 @@ interface SharedQna {
   readonly target: ShallowRef<QnaTarget | null>
   readonly scope: EffectScope
   users: number
+  /** Whether each of its consumers needs the project's events now. */
+  readonly listeners: Set<() => boolean>
   /** The archive check the latest consumer gave (the Inspector tab's), or null. */
   writable: QnaFlowWritable | null
 }
@@ -433,6 +446,7 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
   }
   const shared = entries
   const own = `own:${++unshared}`
+  const listen = () => options.listen?.() ?? true
   const keyOf = () => {
     const current = target()
     if (!current?.docId) return own
@@ -446,17 +460,21 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
       if (!entry) {
         const selected = shallowRef(target())
         const scope = effectScope(true)
-        const created: SharedQna = { state: null as unknown as QnaState, target: selected, scope, users: 0, writable: options.writable ?? null }
-        created.state = inResourceContext(() => scope.run(() => createQna(() => selected.value, options, () => created.writable))!)
+        const listeners = shallowReactive(new Set([listen]))
+        const created: SharedQna = { state: null as unknown as QnaState, target: selected, scope, users: 0, listeners, writable: options.writable ?? null }
+        const sharedOptions = { ...options, listen: () => [...listeners].some((wanted) => wanted()) }
+        created.state = inResourceContext(() => scope.run(() => createQna(() => selected.value, sharedOptions, () => created.writable))!)
         entry = created
         shared.set(key, entry)
       }
       const mine = entry
       mine.users++
+      mine.listeners.add(listen)
       if (options.writable) mine.writable = options.writable
       mine.target.value = target()
       current.value = mine
       onCleanup(() => {
+        mine.listeners.delete(listen)
         if (--mine.users > 0) return
         mine.scope.stop()
         if (shared.get(key) === mine) shared.delete(key)
@@ -506,7 +524,7 @@ interface QnaThreads {
  * The questions of several documents of the target's card, read together and again on the Q&A events of the card.
  * The key names the target's document first, so a document joining or leaving the card keeps what is shown.
  */
-function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly string[]): InspectorResource<QnaThreads> {
+function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly string[], listen?: () => boolean): InspectorResource<QnaThreads> {
   const resource: InspectorResource<QnaThreads> = useInspectorResource<QnaThreads>({
     target: () => {
       const current = target()
@@ -532,6 +550,7 @@ function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly st
       return { threads, error }
     },
     events: QNA_EVENTS,
+    listen,
     matches: qnaCardMatches(target),
     identity: (key) => key.split('\n', 1)[0] ?? '',
   })
@@ -554,7 +573,7 @@ export function useCardQna(target: () => QnaTarget | null, options: QnaOptions =
   const own = useQna(target, options)
   const documents = computed(() => (options.history?.() === true ? [] : qnaCardDocuments(target())))
   const others = computed(() => documents.value.filter((document) => document.docId !== target()?.docId))
-  const threads = useQnaThreads(target, () => others.value.map((document) => document.docId))
+  const threads = useQnaThreads(target, () => others.value.map((document) => document.docId), options.listen)
   const waiting = computed(() => others.value.length > 0 && threads.data.value === null)
 
   const errorKey = computed(() => {

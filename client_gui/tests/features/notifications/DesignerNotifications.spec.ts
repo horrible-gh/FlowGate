@@ -4,7 +4,7 @@ import { apiFake } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
 import { settle } from '@testkit/time/settle'
 import {
-  alphaProject,
+  betaPlace,
   emptyFeedBody,
   feedBody,
   finishedAiRun,
@@ -77,15 +77,36 @@ describe('notification popover tabs', () => {
     expect(w.get('[data-test="notification-question"] span').text()).toBe('T')
   })
 
-  it('distinguishes an unknown project tree from a successful empty list and recovers when loaded', async () => {
-    serveNotifications()
-    const { wrapper: w } = await openNotifications({ project: null })
-    expect(w.text()).toContain('Flow 목록을 확인할 수 없습니다')
-    expect(w.text()).not.toContain('실행·대기·결과 회수 중인 작업이 없습니다.')
-    expect(w.findAll('[data-test="notification-run"]')).toHaveLength(0)
-    await w.setProps({ project: alphaProject })
-    expect(w.findAll('[data-test="notification-run"]')).toHaveLength(2)
-    expect(w.text()).not.toContain('Flow 목록을 확인할 수 없습니다')
+  it('lists the items of every project together, each row naming its project first', async () => {
+    serveNotifications({
+      active: apiFake.ok({ runs: [liveRun, { ...liveRun, ...betaPlace, run_id: 'beta', group_id: 'q.m.1' }], paused: [] }),
+      merges: apiFake.ok({ items: [{ ...betaPlace, flow_id: 'q.m.1', node_key: 'gn_1', title: 'Card', state: 'waiting' }] }),
+      feed: apiFake.ok({ ai_invoke_runs: { items: [finishedAiRun, { ...finishedAiRun, run_id: 'beta-done', project_id: 'q', project_name: 'Beta' }] } }),
+    })
+    const qaResponders = [{ key: 'q', flowId: 'q.m.1', flowName: 'Beta Flow', projectId: 'q', projectName: 'Beta', label: 'Card · Q', nodeKey: 'gn_1',
+      cardName: 'Card', itemId: 1, seq: 1, docId: null, responderRunId: 'r', providerId: null, state: 'answering' }]
+    const { wrapper: w } = await openNotifications({ qaResponders })
+    const secondLines = (row: string) => w.findAll(`[data-test="${row}"] .notification-meta`).map((line) => line.text())
+    expect(w.findAll('[data-test="notification-run"] .notification-title').map((title) => title.text())).toEqual(['First Flow', 'Beta Flow'])
+    expect(secondLines('notification-run').map((line) => line.split(' · ')[0])).toEqual(['Alpha', 'Beta'])
+    expect(secondLines('notification-merge')).toEqual(['Beta · ‘Card’ 카드 병합 대기'])
+    expect(secondLines('notification-qa-responder')).toEqual(['Beta · Beta Flow · 답변 중 · Q1'])
+    expect(w.text()).not.toContain('현재 프로젝트')
+    await w.get('#notification-tab-ai').trigger('click')
+    expect(secondLines('notification-ai')).toEqual(['Alpha · Saved', 'Beta · Saved'])
+    expect(w.findAll('b.notification-project').map((name) => name.text())).toEqual(['Alpha', 'Beta'])
+  })
+
+  it('opens a merge row in the project of the row', async () => {
+    serveNotifications({ merges: apiFake.ok({ items: [{ ...betaPlace, flow_id: 'q.m.1', node_key: 'gn_1', title: 'Card', state: 'needs_choice' }] }) })
+    const { wrapper: w } = await openNotifications()
+    const details: unknown[] = []
+    const listener = (event: Event) => { details.push((event as CustomEvent).detail) }
+    window.addEventListener('fg:open_card_merge', listener)
+    await w.get('[data-test="notification-merge-open"]').trigger('click')
+    window.removeEventListener('fg:open_card_merge', listener)
+    expect(details).toEqual([{ projectId: 'q', flowId: 'q.m.1', nodeKey: 'gn_1', flowName: 'Beta Flow' }])
+    expect(w.emitted('close')).toHaveLength(1)
   })
 
   it('keeps the successful feed usable when the run endpoint fails', async () => {
@@ -97,7 +118,7 @@ describe('notification popover tabs', () => {
     expect(w.find('[data-test="notification-ai"]').exists()).toBe(true)
   })
 
-  it('uses the complete Q snapshot even when the question feed is degraded', async () => {
+  it('keeps the AI list when another section of the feed is degraded', async () => {
     serveNotifications({ feed: apiFake.ok({ ...feedBody, degraded_sections: ['open_questions'] }) })
     const { wrapper: w } = await openNotifications()
     await w.get('#notification-tab-questions').trigger('click')
@@ -117,10 +138,15 @@ describe('notification popover tabs', () => {
     expect(w.text()).toContain('답변 대기 질문이 없습니다.')
   })
 
-  it('does not request global runs with no project', async () => {
-    const { wrapper: w } = await openNotifications({ projectId: null, project: null })
-    expect(apiFake.requests).toEqual([])
-    expect(w.text()).toContain('프로젝트를 열어')
+  it('lists everything with no project open, without a project event stream', async () => {
+    serveNotifications()
+    const { wrapper: w, events } = await openNotifications({ projectId: null })
+    expect(w.findAll('[data-test="notification-run"]')).toHaveLength(2)
+    expect(w.text()).not.toContain('프로젝트를 열어')
+    expect(events.connections).toHaveLength(0)
+    expect(apiFake.requests.find((request) => request.path === '/api/v1/q')!.query).toEqual({})
+    await w.get('#notification-tab-ai').trigger('click')
+    expect(w.findAll('[data-test="notification-ai"]')).toHaveLength(1)
   })
 
   it('supports arrow tab navigation, Escape focus return, outside dismissal and anchor toggle', async () => {

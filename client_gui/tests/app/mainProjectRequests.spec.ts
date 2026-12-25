@@ -58,7 +58,7 @@ describe('/app/designer with a project of the workspace opened', () => {
     const inWindow = permissionReads(opened)
     const lastHalf = permissionReads(middle)
     const total = permissionReads()
-    const bellReads = readsOf(`/api/v1/projects/${ENTRY_PROJECT}/notifications`, opened)
+    const bellReads = readsOf('/api/v1/notifications', opened)
 
     // The screen after ten seconds in the project, read before the settings overview replaces it.
     const inProject = {

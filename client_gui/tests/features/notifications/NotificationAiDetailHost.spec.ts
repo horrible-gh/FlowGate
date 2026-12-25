@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { setCurrentUser } from '@/core/auth/currentUser'
 import { documentWindowList } from '@/features/documentWindow/documentWindows'
 import { aiNotificationDetail } from '@/features/notifications/aiNotificationDetailWindow'
 import { apiFake } from '@testkit/network/apiFake'
@@ -30,7 +31,9 @@ describe('AI notification detail window', () => {
     expect(documentWindowList().map((win) => win.docId)).toEqual([aiRunRow.doc_ref])
   })
 
-  it('keeps the detail when the tab goes away and closes it on a project switch or its close button', async () => {
+  it('keeps the detail when the tab goes away and closes it for another person or on its close button', async () => {
+    setCurrentUser({ username: 'first', email: null, isAdmin: false })
+    onTestFinished(() => { setCurrentUser(null) })
     apiFake.on('GET /api/v1/ai-invoke/:id', apiFake.ok(aiRunDetail))
     const w = await mountAiScreen([aiRunRow])
     await w.get('.ai-detail').trigger('click')
@@ -38,7 +41,7 @@ describe('AI notification detail window', () => {
 
     await w.setProps({ items: [] })
     expect(document.querySelector(DETAIL)).not.toBeNull()
-    await w.setProps({ projectId: 'other' })
+    setCurrentUser({ username: 'second', email: null, isAdmin: false })
     await settle()
     expect(document.querySelector(DETAIL)).toBeNull()
     expect(aiNotificationDetail.value).toBeNull()

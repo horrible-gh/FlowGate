@@ -7,7 +7,8 @@ import type { FlowQaResponder } from '@/features/project/types'
 //   a progress mark; nothing is stored and no read of its own is made.
 // - `qaResponders`: the Q-answer AIs as the run tab lists them, "<card name> · Q Answer" (the server's label) with their
 //   Flow, one row per question, in the open tabs' order.
-// The Flows not open in this Designer come from the project-wide read (`mergeFlowAiActivity`, `useProjectFlowActivity`).
+// The Flows not open in this Designer come from the read over every readable project (`mergeFlowAiActivity`,
+// `useProjectFlowActivity`).
 
 /** what this reads of a Flow's run (FlowRunInfo fits). */
 export interface FlowActivityRun {
@@ -20,6 +21,8 @@ export interface FlowActivityRun {
 export interface FlowActivityEntry {
   readonly flowId: string
   readonly flowName: string
+  readonly projectId?: string | null
+  readonly projectName?: string | null
   readonly run: FlowActivityRun | null | undefined
 }
 
@@ -29,6 +32,8 @@ export interface QaResponderRow extends FlowQaResponder {
   readonly key: string
   readonly flowId: string
   readonly flowName: string
+  readonly projectId: string | null
+  readonly projectName: string | null
 }
 
 export interface FlowAiActivity {
@@ -55,38 +60,42 @@ export function flowAiActivity(entries: readonly FlowActivityEntry[]): FlowAiAct
       const key = `${entry.flowId}:${responder.itemId ?? `${responder.nodeKey}:${responder.seq ?? ''}`}`
       if (seen.has(key)) continue
       seen.add(key)
-      rows.push({ ...responder, key, flowId: entry.flowId, flowName: entry.flowName })
+      rows.push({ ...responder, key, flowId: entry.flowId, flowName: entry.flowName,
+        projectId: entry.projectId ?? null, projectName: entry.projectName ?? null })
     }
   }
   return active ? { active, qaResponders: rows } : NO_FLOW_AI_ACTIVITY
 }
 
-/** what `mergeFlowAiActivity` reads of the project-wide activity (notificationApi `ProjectFlowActivity` fits). */
+/** what `mergeFlowAiActivity` reads of the account-wide activity (notificationApi `ProjectFlowActivity` fits). */
 export interface ProjectActivityFacts {
   readonly flows: readonly { readonly flowId: string; readonly aiRuns: number }[]
-  readonly responders: readonly (FlowQaResponder & { readonly flowId: string })[]
+  readonly responders: readonly (FlowQaResponder & {
+    readonly flowId: string
+    readonly flowTitle: string | null
+    readonly projectId: string | null
+    readonly projectName: string | null
+  })[]
 }
 
 /**
- * the bell's activity for the whole project: the open Flows' run reads (`open`, which
- * also tell a responder about to start or waiting for its retry) joined with the project-wide read every viewer of the
- * project gets (`/ai-invoke/flow-activity`, `project`), so a Flow nobody opened in this Designer still shows its working
- * AI and its "<card name> · Q Answer" rows. Only the project's Flows (`flowNames`, the Explorer's tree) count; a responder
+ * the bell's activity over every project the person may read: the open Flows' run reads (`open`, which
+ * also tell a responder about to start or waiting for its retry) joined with the account-wide read
+ * (`/ai-invoke/flow-activity`, `readable`), so a Flow nobody opened in this Designer still shows its working
+ * AI and its "<card name> · Q Answer" rows. The server names each row's Flow and project; a responder
  * already listed by an open Flow's run read (same Flow and responder run, or same card and question) is listed once.
  */
-export function mergeFlowAiActivity(open: FlowAiActivity, project: ProjectActivityFacts | null | undefined,
-  flowNames: ReadonlyMap<string, string>): FlowAiActivity {
-  if (!project) return open
+export function mergeFlowAiActivity(open: FlowAiActivity, readable: ProjectActivityFacts | null | undefined): FlowAiActivity {
+  if (!readable) return open
   const rows: QaResponderRow[] = [...open.qaResponders]
   const known = (flowId: string, responder: FlowQaResponder) => rows.some((row) => row.flowId === flowId && (
     (!!responder.responderRunId && row.responderRunId === responder.responderRunId)
     || (!!responder.nodeKey && row.nodeKey === responder.nodeKey && responder.seq !== null && row.seq === responder.seq)))
-  for (const responder of project.responders) {
-    const flowName = flowNames.get(responder.flowId)
-    if (flowName === undefined || known(responder.flowId, responder)) continue
-    const { flowId, ...fields } = responder
-    rows.push({ ...fields, key: `${flowId}:run:${responder.responderRunId ?? `${responder.nodeKey}:${responder.seq ?? ''}`}`, flowId, flowName })
+  for (const responder of readable.responders) {
+    if (known(responder.flowId, responder)) continue
+    const { flowId, flowTitle, ...fields } = responder
+    rows.push({ ...fields, key: `${flowId}:run:${responder.responderRunId ?? `${responder.nodeKey}:${responder.seq ?? ''}`}`, flowId, flowName: flowTitle ?? flowId })
   }
-  const active = open.active || rows.length > 0 || project.flows.some((flow) => flow.aiRuns > 0 && flowNames.has(flow.flowId))
+  const active = open.active || rows.length > 0 || readable.flows.some((flow) => flow.aiRuns > 0)
   return active ? { active, qaResponders: rows } : NO_FLOW_AI_ACTIVITY
 }
