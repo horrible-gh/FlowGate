@@ -1,12 +1,16 @@
 """Run numbers: one counter per UTC day, its limit, its activation, and the statements MySQL/MariaDB receive for it."""
 import re
+from contextlib import nullcontext
 from datetime import datetime, timezone
 
 import pytest
 
 from flowgate.ai.invoke.repository import ai_run_identity
+from flowgate.infra.db import conflicts
+from testkit import db
 from testkit.fakes import infra_db
 
+CHANGED = (1020, "Record has changed since last read in table 'ai_run_id_counters'")
 DAY = datetime(2026, 1, 5, 12, tzinfo=timezone.utc)
 NEXT_DAY = datetime(2026, 1, 6, 12, tzinfo=timezone.utc)
 
@@ -53,6 +57,35 @@ def test_a_day_without_a_number_left_is_refused_and_keeps_its_counter(sent, acti
         with pytest.raises(RuntimeError, match="ai_run_id_exhausted"):
             ai_run_identity.allocate(at=DAY)
     assert ai_run_identity.allocate(at=NEXT_DAY) == "aiv2_20260106_000001"
+
+
+def test_an_allocation_mysql_gave_up_starts_over_and_hands_its_number_out_once(store, activate_from):
+    activate_from(5)
+
+    with infra_db.mysql_rules(store):
+        refused = infra_db.refuse_in_driver(store, "UPDATE ai_run_id_counters", *CHANGED, times=2)
+        issued = [ai_run_identity.allocate(at=DAY) for _ in range(3)]
+
+    assert len(refused) == 2
+    assert issued == ["aiv2_20260105_000006", "aiv2_20260105_000007", "aiv2_20260105_000008"]
+
+
+@pytest.mark.parametrize("mysql, error, attempts", [
+    (True, CHANGED, conflicts.TRANSACTION_ATTEMPTS), (True, (1064, "Record of another error"), 1), (False, CHANGED, 1),
+], ids=["conflict-that-stays", "another-error", "another-database"])
+def test_an_allocation_is_tried_a_limited_number_of_times(store, activate_from, mysql, error, attempts):
+    if not mysql and db.db_kind() == "mysql":
+        pytest.skip("MySQL and MariaDB start over")
+    activate_from(5)
+
+    with infra_db.mysql_rules(store) if mysql else nullcontext():
+        statement = "UPDATE ai_run_id_counters" if mysql else "INSERT"
+        refused = infra_db.refuse_in_driver(store, statement, *error, times=attempts)
+        with pytest.raises(Exception, match="Record "):
+            ai_run_identity.allocate(at=DAY)
+
+    assert len(refused) == attempts
+    assert ai_run_identity.allocate(at=DAY) == "aiv2_20260105_000006"
 
 
 def test_mysql_gets_the_day_column_quoted(store, activate_from):

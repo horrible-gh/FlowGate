@@ -13,7 +13,7 @@ from flowgate.account.identity.rbac import role as role_service
 from flowgate.account.identity.auth.backup_codes import count_unused, generate_codes, store_codes
 from flowgate.account.identity.auth.password import hash_password
 from flowgate.account.identity.repository import users as _db_users
-from flowgate.account.identity.repository.users import UsernameAlreadyExists  # noqa: F401 - re-exported
+from flowgate.account.identity.repository.users import EmailAlreadyExists, UsernameAlreadyExists  # noqa: F401 - re-exported
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 

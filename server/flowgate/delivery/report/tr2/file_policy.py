@@ -13,7 +13,6 @@ from flowgate.delivery.report.repository import tr2_approval_attempts as db_atte
 from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
 from flowgate.delivery.report.repository import tr_history_recovery as db_recovery
 from flowgate.delivery.report.tr2 import service as tr2_service
-from flowgate.delivery.gate.merge import review as git_service
 from flowgate.infra.git.locks import manager as lock_manager
 from flowgate.infra.storage.safe_path import (
     MutationPathAliasError,

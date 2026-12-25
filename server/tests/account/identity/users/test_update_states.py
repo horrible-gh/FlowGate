@@ -85,14 +85,34 @@ def test_rename_to_a_taken_username_is_a_conflict_and_changes_nothing(client, us
     assert (stored["username"], stored["email"]) == (user["username"], user["email"])
 
 
-def test_a_taken_address_sent_with_the_own_username_is_not_reported_as_a_taken_username(client, user):
+@pytest.mark.parametrize("fields", [{}, {"username": "renamed.person"}, {"is_active": 0}, {"role_id": "role_admin"}],
+                         ids=["alone", "new-name", "disable", "role"])
+def test_a_change_to_a_taken_address_is_a_conflict_and_changes_nothing(client, user, fields):
+    other = seed.users.create_user()
+    before = client.get(f"/api/v1/users/{user['user_id']}").json()
+
+    response = client.patch(f"/api/v1/users/{user['user_id']}", json={"email": other["email"], **fields})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": {"code": "email_already_exists"}}
+    assert client.get(f"/api/v1/users/{user['user_id']}").json() == before
+
+
+def test_a_change_to_a_taken_username_and_a_taken_address_names_the_username(client, user):
     other = seed.users.create_user()
 
     response = client.patch(f"/api/v1/users/{user['user_id']}",
-                            json={"username": user["username"], "email": other["email"]})
+                            json={"username": other["username"], "email": other["email"]})
 
-    assert response.status_code >= 400 and "username_already_exists" not in response.text
-    assert client.get(f"/api/v1/users/{user['user_id']}").json()["email"] == user["email"]
+    assert response.status_code == 409
+    assert response.json() == {"detail": {"code": "username_already_exists"}}
+
+
+def test_the_own_address_can_be_sent_again(client, user):
+    response = client.patch(f"/api/v1/users/{user['user_id']}",
+                            json={"username": user["username"], "email": user["email"]})
+
+    assert response.status_code == 200 and response.json()["email"] == user["email"]
 
 
 def test_patch_with_an_unknown_activity_value_is_refused(client, user):

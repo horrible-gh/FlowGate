@@ -19,6 +19,10 @@ class UsernameAlreadyExists(Exception):
     """The requested username is already reserved by another user."""
 
 
+class EmailAlreadyExists(Exception):
+    """The requested email address already belongs to another user."""
+
+
 def public_email(value):
     """Hide the internal no-email marker at every public response boundary."""
     return None if str(value).startswith("os-no-email:") else value
@@ -101,20 +105,25 @@ def list_users(is_active: int | None = None, limit: int = 100, offset: int = 0) 
     return store._fetch_all(sa.select(tables.users).limit(limit).offset(offset))
 
 
-def _write_username(store, statement, user_id: str, username: str) -> None:
-    """Run the INSERT or UPDATE that gives ``user_id`` the name ``username``.
+def _write_identity(store, statement, user_id: str, *, username: Optional[str] = None,
+                    email: Optional[str] = None) -> None:
+    """Run the INSERT or UPDATE that gives ``user_id`` the name ``username`` and / or the address ``email``.
 
     The statement runs under a savepoint: when a unique key refuses it, the caller's transaction can still be read
     (PostgreSQL otherwise refuses every statement after a failed one). ``UsernameAlreadyExists`` when another user holds
-    the name; any other refusal, a taken email address for one, is raised as it came.
+    the name, else ``EmailAlreadyExists`` when another user holds the address; any other refusal is raised as it came.
     """
     with store.transaction():
         try:
-            isolated_read(lambda: store._execute(statement), "fg_username_write")
+            isolated_read(lambda: store._execute(statement), "fg_user_identity_write")
         except Exception as exc:
-            holder = get_by_username(username) if is_unique_violation(exc) else None
-            if holder and holder["user_id"] != user_id:
-                raise UsernameAlreadyExists() from None
+            if not is_unique_violation(exc):
+                raise
+            for value, holder_of, refusal in ((username, get_by_username, UsernameAlreadyExists),
+                                              (email, get_by_email, EmailAlreadyExists)):
+                holder = holder_of(value) if value is not None else None
+                if holder and holder["user_id"] != user_id:
+                    raise refusal() from None
             raise
 
 
@@ -135,7 +144,8 @@ def create(data: dict[str, Any]) -> dict:
         "auth_source": data.get("auth_source", "local"),
         "display_name": data.get("display_name"),
     }
-    _write_username(store, sa.insert(tables.users).values(row), row["user_id"], row["username"])
+    _write_identity(store, sa.insert(tables.users).values(row), row["user_id"],
+                    username=row["username"], email=row["email"])
     _invalidate_auth_cache(row["user_id"])
     return get_by_id(row["user_id"])  # type: ignore[return-value]
 
@@ -150,8 +160,8 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
     if versioned:
         updates["authz_version"] = _u.authz_version + 1
     statement = sa.update(tables.users).where(_u.user_id == user_id).values(updates)
-    if "username" in updates:
-        _write_username(store, statement, user_id, updates["username"])
+    if "username" in updates or "email" in updates:
+        _write_identity(store, statement, user_id, username=updates.get("username"), email=updates.get("email"))
     else:
         store._execute(statement)
     if versioned:

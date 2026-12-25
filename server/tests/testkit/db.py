@@ -197,6 +197,13 @@ def parse_dsn(kind: str, raw: str) -> dict:
             "password": unquote(parts.password or ""), "database": database}
 
 
+def server_host() -> "str | None":
+    """The host of the PostgreSQL / MySQL server of this run; None on SQLite."""
+    kind = db_kind()
+    dsn = os.environ.get(DB_DSN_ENV[kind]) if kind != "sqlite" else None
+    return parse_dsn(kind, dsn)["host"] if dsn else None
+
+
 def _close_backend(backend) -> None:
     """Give the connections back; the wrapper types name this differently."""
     for name in ("close_all", "close_pool", "close", "dispose"):
@@ -460,6 +467,25 @@ def db_path(request, tmp_path) -> Path:
     return path
 
 
+_test_listeners: list[tuple] = []
+
+
+def listen_until_test_end(engine, event_name: str, listener) -> None:
+    """``event.listen`` for one test: ``_bound`` takes the listener off again. On MySQL the next test gets the same
+    engine, so a listener that stays would act there too."""
+    from sqlalchemy import event
+
+    event.listen(engine, event_name, listener)
+    _test_listeners.append((engine, event_name, listener))
+
+
+def _remove_test_listeners() -> None:
+    from sqlalchemy import event
+
+    while _test_listeners:
+        event.remove(*_test_listeners.pop())
+
+
 @contextmanager
 def _bound(backend, patch):
     """A real ``FlowGateStore`` on ``backend``; ``get_store()`` returns it everywhere until ``patch`` is undone."""
@@ -474,6 +500,7 @@ def _bound(backend, patch):
     try:
         yield bound
     finally:
+        _remove_test_listeners()
         ai_lifecycle.drain()
         _reset_process_state()
 

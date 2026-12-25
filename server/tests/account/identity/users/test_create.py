@@ -95,34 +95,37 @@ def test_create_with_a_taken_username_is_a_conflict_without_database_text(client
     assert user_total(client) == before
 
 
-def test_create_with_a_taken_address_is_not_reported_as_a_taken_username(client, user):
+@pytest.mark.parametrize("taken,code", [(("email",), "email_already_exists"),
+                                        (("username", "email"), "username_already_exists")], ids=["address", "both"])
+def test_create_with_a_taken_address_is_a_conflict_and_a_taken_username_is_named_first(client, user, taken, code):
     before = user_total(client)
 
-    response = client.post("/api/v1/users", json=new_user(email=user["email"]))
+    response = client.post("/api/v1/users", json=new_user(**{field: user[field] for field in taken}))
 
-    assert response.status_code >= 400 and "username_already_exists" not in response.text
-    assert not any(text in response.text for text in ("duplicate key value", "UNIQUE constraint", "DETAIL:"))
+    assert response.status_code == 409
+    assert response.json() == {"detail": {"code": code}}
     assert user_total(client) == before
 
 
-@pytest.mark.parametrize("write", ["create", "rename"])
-def test_a_refused_username_leaves_the_callers_transaction_usable(store, user, write):
+@pytest.mark.parametrize("field,refusal", [("username", "UsernameAlreadyExists"), ("email", "EmailAlreadyExists")])
+@pytest.mark.parametrize("write", ["create", "change"])
+def test_a_refused_name_or_address_leaves_the_callers_transaction_usable(store, user, write, field, refusal):
     from flowgate.account.identity.repository import users
 
     other = seed.users.create_user()
-    row = {"user_id": "usr_refused", "username": user["username"], "email": "refused@example.test", "password": "!"}
+    row = {"user_id": "usr_refused", "username": "refused.person", "email": "refused@example.test", "password": "!"}
 
     with store.transaction():
-        with pytest.raises(users.UsernameAlreadyExists):
+        with pytest.raises(getattr(users, refusal)):
             if write == "create":
-                users.create(row)
+                users.create({**row, field: user[field]})
             else:
-                users.update(other["user_id"], {"username": user["username"]})
+                users.update(other["user_id"], {field: user[field]})
         users.update(user["user_id"], {"display_name": "Written afterwards"})
 
     assert users.get_by_id(user["user_id"])["display_name"] == "Written afterwards"
     assert users.get_by_id("usr_refused") is None
-    assert users.get_by_id(other["user_id"])["username"] == other["username"]
+    assert users.get_by_id(other["user_id"])[field] == other[field]
 
 
 @pytest.mark.parametrize("changes", [{"role_id": "role_owner"}, {"unknown_field": 1}], ids=["unknown-role", "extra-field"])

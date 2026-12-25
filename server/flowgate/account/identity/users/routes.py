@@ -26,6 +26,7 @@ from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.account.identity.rbac.decorators import _has_permission, require_permission
 from flowgate.account.identity.users.admin import (
     create_user,
+    EmailAlreadyExists,
     get_backup_code_status,
     get_user,
     get_user_project_roles,
@@ -107,6 +108,8 @@ def create_user_endpoint(
             return row
     except UsernameAlreadyExists:
         raise HTTPException(status_code=409, detail={"code": "username_already_exists"}) from None
+    except EmailAlreadyExists:
+        raise HTTPException(status_code=409, detail={"code": "email_already_exists"}) from None
     except WorkspaceError as exc:
         raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
 
@@ -154,6 +157,8 @@ def update_user_endpoint(
             return row
     except UsernameAlreadyExists:
         raise HTTPException(status_code=409, detail={"code": "username_already_exists"}) from None
+    except EmailAlreadyExists:
+        raise HTTPException(status_code=409, detail={"code": "email_already_exists"}) from None
     except system_users.SystemUserError as exc:
         raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
 

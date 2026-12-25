@@ -23,6 +23,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
+from flowgate.infra.db.conflicts import run_again_when_lost
 from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.infra.db import dialect, tables
 
@@ -123,12 +124,20 @@ def initialize(*, scratch_roots=(), all_issuers_stopped: bool = True) -> dict[st
 
 
 def allocate(*, at: datetime | None = None) -> str:
-    """Return only after the reservation commits. Every failed admission burns its ID."""
+    """Return only after the reservation commits. Every failed admission burns its ID.
+
+    On MySQL/MariaDB an allocation whose transaction was given up runs again from its start: nothing of the lost
+    one was stored, so its serial was not handed out.
+    """
     _standalone()
     stamp = at or datetime.now(timezone.utc)
     if stamp.tzinfo is None:
         raise ValueError("ai_run_allocation_requires_aware_time")
     day = stamp.astimezone(timezone.utc).strftime("%Y%m%d")
+    return run_again_when_lost(lambda: _allocate_on(day))
+
+
+def _allocate_on(day: str) -> str:
     store = get_store()
     _activate_if_needed(store)
     with store.transaction():

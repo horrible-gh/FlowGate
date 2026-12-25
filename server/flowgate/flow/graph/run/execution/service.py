@@ -770,6 +770,9 @@ _ACTIONS = {
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
     "start_node_commands": lambda job: _command_cards().start_from_run(job),
     "command_card_wire": lambda flow_id, node_key: _command_cards().wire(flow_id, node_key),
+    # a discarded card's commands: asked to end inside the discard's transaction, their workers told after it
+    "ask_cancel_card_commands": lambda flow_id, node_key: _command_cards().ask_cancel_card(flow_id, node_key),
+    "cancel_card_commands": lambda asked: _command_cards().cancel_asked(asked),
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)
