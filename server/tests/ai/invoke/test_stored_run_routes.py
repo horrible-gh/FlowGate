@@ -3,6 +3,7 @@ import pytest
 
 from flowgate.ai.invoke import service as ai_invoke_service
 from testkit import ai_lifecycle, seed
+from testkit.fakes import infra_db
 from testkit.seed import ai_invoke as invoke_seed
 
 START = "/api/v1/ai-invoke/start"
@@ -73,3 +74,14 @@ def test_pause_and_cancel_do_not_find_the_run_whoever_asks(api_client, stored_ru
 
             assert response.status_code == 404
             assert response.json() == {"detail": "Resource not found"}
+
+
+def test_a_failed_lookup_leaves_the_next_one_working(client, store, document, admin_user):
+    stored_run = invoke_seed.finished_run(document, admin_user)["run_id"]
+    lookups = infra_db.lose_transaction(store, "FROM ai_invoke_runs WHERE run_id", times=1)
+
+    failed = client.get(f"/api/v1/ai-invoke/{stored_run}")
+    read = client.get(f"/api/v1/ai-invoke/{stored_run}")
+
+    assert lookups.lost == 1 and failed.status_code in (500, 503)
+    assert read.status_code == 200 and read.json()["run_id"] == stored_run

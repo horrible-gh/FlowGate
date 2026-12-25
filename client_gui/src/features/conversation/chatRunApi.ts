@@ -1,5 +1,4 @@
-import { getRequest, postRequest } from '@shared/api'
-import { reportForbidden } from '@shared/permissions/forbidden'
+import { getRequest, postRequest, reportForbidden } from '@shared/api'
 import { beginChatActivity } from './flowChatActivity'
 import { API, call, clientCheckFailure, ConversationRequestError, nullableNumber, splitGroupId, textOrNull } from './apiRequest'
 import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationScope, ProviderList, ProviderOrigin, SourceAccessMode } from './types'

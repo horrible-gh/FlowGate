@@ -1,10 +1,13 @@
 """GET /ai-invoke/runs/details: many runs in one request, each item as the run's own route answers it."""
 import logging
+import sqlite3
 
 import pytest
 
-from testkit import seed
+from testkit import ai_lifecycle, seed
+from testkit.fakes.run_detail import failing_run_detail  # noqa: F401  (fixture)
 from testkit.seed import ai_invoke as invoke_seed
+from testkit.seed import help as help_seed
 
 START = "/api/v1/ai-invoke/start"
 LOGGER = "flowgate.ai.invoke.routes"
@@ -13,10 +16,11 @@ UNKNOWN = "run-does-not-exist"
 
 @pytest.fixture
 def run_id(client, body, provider, provider_process, finished):
-    """A run of ``document`` that has finished."""
+    """A run of ``document`` that has finished; its end-of-run work, which still changes the detail, is over."""
     started = client.post(START, json=body())
     assert started.status_code == 200, started.json()
     finished(started.json()["run_id"])
+    ai_lifecycle.drain()
     return started.json()["run_id"]
 
 
@@ -82,3 +86,37 @@ def test_a_caller_who_is_not_signed_in_is_refused(api_client):
     response = api_client().get("/api/v1/ai-invoke/runs/details", params={"run_id": [UNKNOWN]})
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("error, status, text", [
+    (RuntimeError("injected"), 500, "Internal Server Error"),
+    (sqlite3.OperationalError("injected"), 503, "Service Temporarily Unavailable"),
+], ids=["error", "database-lost"])
+def test_a_run_that_cannot_be_read_fails_alone(
+        client, document, admin_user, failing_run_detail, error, status, text):  # noqa: F811
+    readable, broken = (invoke_seed.finished_run(document, admin_user)["run_id"] for _ in range(2))
+    failing_run_detail(broken, error)
+
+    response = client.get("/api/v1/ai-invoke/runs/details", params={"run_id": [broken, readable]})
+    single = client.get(f"/api/v1/ai-invoke/{broken}")
+
+    assert response.status_code == 200
+    failed, read = response.json()["items"]
+    assert (single.status_code, single.text) == (status, text)
+    assert failed == {"run_id": broken, "status": status, "body": text}
+    assert read["status"] == 200 and read["body"]["run_id"] == readable
+
+
+def test_worker_and_chat_tokens_are_refused_as_the_single_route_refuses_them(
+        api_client, storage_root, flow, document, admin_user):
+    stored = invoke_seed.finished_run(document, admin_user)["run_id"]
+
+    for token in (seed.tokens.issue_worker_token(document, admin_user)["raw_token"],
+                  help_seed.chat_token(flow, admin_user)):
+        caller = api_client(token=token)
+        batch = caller.get("/api/v1/ai-invoke/runs/details", params={"run_id": [stored]})
+        single = caller.get(f"/api/v1/ai-invoke/{stored}")
+
+        assert batch.status_code == single.status_code == 403
+        assert batch.json() == single.json()
+        assert batch.json()["code"] == "user_session_required"

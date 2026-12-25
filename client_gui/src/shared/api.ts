@@ -54,6 +54,8 @@ export {
 } from './apiRefreshLock'
 export type { SharedRefreshResult } from './apiRefreshLock'
 export { GIT_APPROVAL_TIMEOUT_MS } from './apiTimeouts'
+// For the API files that find a 403 inside a combined answer: it is reported like the 403 of a request of its own.
+export { reportForbidden } from './permissions/forbidden'
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean

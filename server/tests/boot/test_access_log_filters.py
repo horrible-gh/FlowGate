@@ -1,5 +1,6 @@
 """Filters of the access log: empty Agent claims become one summary line, query tokens are hidden."""
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -87,3 +88,39 @@ def test_installing_twice_attaches_each_filter_once_and_hides_the_token(caplog):
         "AccessLogTokenRedactionFilter", "AgentClaimSummaryFilter"]
     assert [entry.getMessage() for entry in caplog.records if entry.name == logger.name] == [
         '10.0.0.1:50000 - "GET /api/v1/events/stream?token=[redacted]&last=1 HTTP/1.1" 200']
+
+
+def test_claims_of_many_threads_are_all_counted(claim_clock, summaries):  # noqa: F811
+    claims = AgentClaimSummaryFilter()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        kept = list(pool.map(lambda n: claims.filter(answered(204, client=f"10.0.0.{n % 2}:50000")), range(2000)))
+
+    claim_clock(300)
+    claims.filter(answered(204))
+
+    assert not any(kept)
+    assert len(summaries) == 1
+    assert summaries[0].endswith("agent_claim_idle seconds=300 total=2000 10.0.0.0=1000 10.0.0.1=1000")
+
+
+def test_a_summary_that_cannot_be_logged_changes_no_other_record(claim_clock, caplog):  # noqa: F811
+    refused = []
+
+    class Refuse(logging.Handler):
+        def emit(self, entry):
+            refused.append(entry.getMessage())
+            raise RuntimeError("injected")
+
+    claims, logger, handler = AgentClaimSummaryFilter(), logging.getLogger("LogAssist.log"), Refuse()
+    caplog.set_level(logging.INFO, logger=logger.name)
+    logger.addHandler(handler)
+    try:
+        claims.filter(answered(204))
+        claim_clock(300)
+        dropped = claims.filter(answered(204))
+        kept = claims.filter(answered(200))
+    finally:
+        logger.removeHandler(handler)
+
+    assert len(refused) == 1 and "agent_claim_idle" in refused[0]
+    assert dropped is False and kept is True
