@@ -8,10 +8,13 @@ Paused runs start existing requests only; idle/stopping runs start nothing.
 """
 from __future__ import annotations
 
+import contextlib
 import heapq
 import threading
 from contextvars import ContextVar
 
+# the execution whose requester starts it next (``started_by_requester``)
+_requester_starts = ContextVar("graph_requester_starts", default=None)
 _admission_owner = ContextVar("graph_admission_owner", default=None)
 # CH: the thread whose ``admission`` span is open. Only a claim made inside that span is marked
 # ``starting`` (below), because only that span's end clears the mark; a bare ``admit`` (tests, tools) marks nothing.
@@ -151,13 +154,25 @@ def can_open(ctx):
     return ctx.run["status"] == "running" and available(ctx.run_id, ctx.flow_id, reserve=True) > 0
 
 
+@contextlib.contextmanager
+def started_by_requester(exec_id):
+    """While this thread runs the starts queued along with the request of ``exec_id``: a refill inside them does not
+    replay that execution, whose requester starts it next (a replay would own it and refuse the requester's start)."""
+    marker = _requester_starts.set(exec_id)
+    try:
+        yield
+    finally:
+        _requester_starts.reset(marker)
+
+
 def queue_requests(ctx):
     if ctx.run["status"] not in ("running", "paused"):
         return
     from flowgate.flow.graph.run.execution.service import replay
+    own = _requester_starts.get()
     # Jobs execute after commit. Admission CAS suppresses duplicate queued callbacks.
     for row in requests(ctx.run_id)[:available(ctx.run_id, ctx.flow_id)]:
-        if not row.get("ai_run_id"):
+        if not row.get("ai_run_id") and (own is None or row["exec_id"] != own):
             ctx.jobs.append(lambda row=row: replay(row))
 
 

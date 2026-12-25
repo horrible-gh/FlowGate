@@ -22,7 +22,7 @@ import { beginChatActivity } from './flowChatActivity'
 import { isDefaultChatTitle } from '@/app/i18n/defaultTitles'
 import { subscribeProjectEvents } from '../project/projectEvents'
 import { computed, reactive, readonly, ref, watch, getCurrentScope, onScopeDispose, type ComputedRef, type Ref } from 'vue'
-import { draftIntent, draftCreateIntent, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { draftIntent, draftCreateIntent, draftStamp, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
 import { ConversationRequestError } from './api'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ConversationSession, SendTarget, StartStopState } from './conversationSession'
@@ -59,9 +59,11 @@ export interface ChatStartOptions {
   source: ConversationSource
   /** The provisional title a new chat is created with. */
   defaultTitle: () => string
+  /** The stamp of the stored draft this window's composer last read or wrote. Absent: the stored one is this window's. */
+  seenDraftStamp?: (owner: DraftOwner) => string | null
 }
 
-export function createChatStart({ session, source, defaultTitle }: ChatStartOptions): ChatStart {
+export function createChatStart({ session, source, defaultTitle, seenDraftStamp = draftStamp }: ChatStartOptions): ChatStart {
   const state = session.state
   const draftTitle = ref<string | null>(null)
   const draftIntentId = ref<string | null>(null)
@@ -258,9 +260,11 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       const retrySnapshot: DraftSendSnapshot | undefined = item.images?.length || item.audio
         ? { owner, body: item.body, revision: 0, ...(item.images?.length ? { images: [...item.images] } : {}), ...(item.audio ? { audio: item.audio } : {}) }
         : undefined
+      const seen = seenDraftStamp(owner)
       const ok = await send(item.body, retrySnapshot)
-      // The composer still holds the text of a failed first send; once accepted it is not left to be sent again.
-      if (ok && loadDraft(owner).trim() === item.body) saveDraft(owner, '')
+      // The composer still holds the text of a failed first send; once accepted it is not left to be sent again. The
+      // same words another window saved are its draft and stay.
+      if (ok && loadDraft(owner).trim() === item.body && draftStamp(owner) === seen) saveDraft(owner, '')
       return ok
     }
     const chatId = state.activeChatId

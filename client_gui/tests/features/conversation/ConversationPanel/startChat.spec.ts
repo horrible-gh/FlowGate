@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { draftIntent, draftKey, draftUserId, loadDraft, saveDraft, type DraftOwner } from '@/features/conversation/drafts'
 import { conversationRequestError, conversationTurn } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { callsOf, mountPanel, PANEL_SCOPE } from '@testkit/seed/features/conversation/panelMount'
 import { deferred } from '@testkit/time/deferred'
@@ -134,6 +135,65 @@ describe('starting a chat from the composer', () => {
     expect(find('conv-input').attributes('disabled')).toBeDefined()
     expect(find('conv-title-input').attributes('disabled')).toBeDefined()
   })
+})
+
+describe('retrying a first message whose chat could not be created', () => {
+  /** The panel after a first send of 'hello' whose create failed, and the owner of its stored draft. */
+  async function failedCreate() {
+    const panel = await mountPanel({}, {}, {}, (fake) => {
+      fake.once('createChat', async () => { throw conversationRequestError(503, 'down') })
+    })
+    const scope = { userId: draftUserId(), ...PANEL_SCOPE }
+    const owner: DraftOwner = { ...scope, intentId: draftIntent(scope), chatId: null }
+    await panel.find('conv-input').setValue('hello')
+    await panel.find('conv-composer').trigger('submit')
+    await settle()
+    expect(loadDraft(owner)).toBe('hello')
+    return { panel, owner }
+  }
+
+  async function retry(panel: Awaited<ReturnType<typeof mountPanel>>) {
+    await panel.find('tl-retry').trigger('click')
+    await settle()
+    expect(callsOf(panel.calls, 'postTurn')).toHaveLength(1)
+    return (panel.find('conv-input').element as HTMLTextAreaElement).value
+  }
+
+  it('leaves the text neither in the input nor in the store', async () => {
+    const { panel, owner } = await failedCreate()
+    expect(await retry(panel)).toBe('')
+    expect(loadDraft(owner)).toBe('')
+  })
+
+  it('leaves the same text another window saved later in the store', async () => {
+    const { panel, owner } = await failedCreate()
+    saveDraft(owner, 'hello')
+    expect(await retry(panel)).toBe('')
+    expect(loadDraft(owner)).toBe('hello')
+  })
+
+  it('leaves the same text another window saves while the retry is under way in the store', async () => {
+    const { panel, owner } = await failedCreate()
+    const chat = deferred<{ id: string; title: string; updatedAt: null }>()
+    panel.once('createChat', () => chat.promise)
+    await panel.find('tl-retry').trigger('click')
+    saveDraft(owner, 'hello')
+    chat.resolve({ id: FIRST_NEW, title: 'new', updatedAt: null })
+    await settle()
+    expect(callsOf(panel.calls, 'postTurn')).toHaveLength(1)
+    expect(loadDraft(owner)).toBe('hello')
+  })
+
+  it.each([['with its stamp', false], ['saved without a stamp', true]])(
+    'after a reload leaves the text %s neither in the input nor in the store', async (_case, unstamped) => {
+      const { panel, owner } = await failedCreate()
+      panel.wrapper.unmount()
+      if (unstamped) localStorage.removeItem(`${draftKey(owner)}.stamp`)
+      const reloaded = await mountPanel()
+      expect((reloaded.find('conv-input').element as HTMLTextAreaElement).value).toBe('hello')
+      expect(await retry(reloaded)).toBe('')
+      expect(loadDraft(owner)).toBe('')
+    })
 })
 
 describe('starting a chat while an AI call is in flight or the Flow is gone', () => {

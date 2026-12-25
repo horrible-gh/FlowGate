@@ -556,7 +556,7 @@ const compact = computed(() => device.kind.value === 'phone-landscape')
 const toolsOpen = ref(false)
 watch(compact, () => { toolsOpen.value = false })
 
-defineExpose({ focus: () => inputEl.value?.focus() })
+defineExpose({ focus: () => inputEl.value?.focus(), draftStampOf: stampOf })
 </script>
 
 <style scoped src="./conversationComposer.css"></style>

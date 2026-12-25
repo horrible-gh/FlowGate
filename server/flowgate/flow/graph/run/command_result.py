@@ -19,7 +19,8 @@ read from what the run already records — every existing trace stays.
 - Its nodes: every node a node event of the command moved (the root binding's input completion is no work and not
   counted), every node its stage events or role invocation records name. Each node's outcome is judged at the command's
   end: ``done``, ``failed`` (a failure of this command and the node not done), ``waiting`` (open / in review), ``running``
-  (the command has not ended), ``pending``.
+  (the command has not ended), ``pending``. A card discarded now and not done is ``discarded`` whatever the command left
+  it as: it is counted nowhere and its failures (the discard ends its work) fail nothing; its messages stay.
 - Its role invocation records: a record is the command's by the run event its request was made at — the run's
   ``last_event_seq`` the execution ledger stored with the request (``run_event_seq``), else the stage assignment event
   of the record's attempt / stage / seq — inside the command's event range: never by a rounded time. Only a record
@@ -58,6 +59,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from flowgate.ai.roles import record_store
+from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.graph.run import run_state as engine
 
 # Moved out of this module; re-exported so ``command_result.<name>`` keeps working for callers.
@@ -507,10 +509,14 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
                     pass
 
     failed_keys = {f["node_key"] for f in failures if f["node_key"]}
+    discarded = {key for key in graph_execution_hooks.call("discarded_nodes", run["group_id"]) or ()
+                 if "done" not in (status_at.get(key), (rows.get(key) or {}).get("status"))}
     nodes = []
     for key in touched:
         status = status_at.get(key) or (rows.get(key) or {}).get("status")
-        if status == "done":
+        if key in discarded:
+            outcome = "discarded"
+        elif status == "done":
             outcome = "done"
         elif key in failed_keys or status == "rejected":
             outcome = "failed"
@@ -534,11 +540,22 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
                       "reason": reason, "detail": detail})
 
     counted = [n for n in nodes if n["outcome"] == "failed"]
+    of_discarded = [f for f in failures if f["node_key"] in discarded]
+    failures = [f for f in failures if f["node_key"] not in discarded]
+    run_failed = idle_reason in FAILED_IDLE_REASONS
+    if run_failed and discarded:
+        # The reason told at the command's end may be the discarded cards' own. An idle run is judged again without
+        # them; what an earlier command's run was told is the failure of its cards when it is one of these two reasons.
+        if latest and not win.cut and run.get("status") == engine.IDLE:
+            idle_reason = run.get("idle_reason")
+            run_failed = idle_reason in FAILED_IDLE_REASONS
+        elif of_discarded and not failures:
+            run_failed = idle_reason not in ("error", "blocked_rejected")
     if end is None:
         state = STATE_RUNNING
     elif win.ended_by == "superseded":
         state = STATE_SUPERSEDED
-    elif counted or idle_reason in FAILED_IDLE_REASONS:
+    elif counted or run_failed:
         state = STATE_FAILED
     elif idle_reason == COMPLETED_REASON:
         state = STATE_COMPLETED

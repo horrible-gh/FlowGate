@@ -23,7 +23,18 @@ _r = tables.graph_runs.c
 _n = tables.graph_node_runs.c
 
 
-def request_write(job):
+def _settle_idle(run, project_id, jobs):
+    """An idle run whose card was asked to work goes on again. ``jobs`` (a list) is filled with the starts of other
+    cards this settlement queued, once it succeeded: they run after the commit, outside the Flow guard."""
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    started: list = []
+    run_apply.settle_run(run_apply.load_context(run, project_id, None, started))
+    jobs.extend(started)
+
+
+def request_write(job, jobs):
+    """``jobs`` (a list): filled with the starts an idle run's settlement queued; the caller runs them after its commit,
+    behind the start of ``job`` itself (which is never among them)."""
     # Called inside the transaction opening the node or advancing its instruction stage.
     attempt = run_store.active_attempt_id(job["run_id"], job["node_key"])
     if not attempt:
@@ -62,8 +73,7 @@ def request_write(job):
                                           assignment=(ref["stage"], ref["seq"]) if ref else None)
     run = run_store.run_by_id(job["run_id"])
     if run and run["status"] == "idle":
-        from flowgate.flow.graph.engine.run import apply as run_apply
-        run_apply.settle_run(run_apply.load_context(run, job.get("project_id"), None))
+        _settle_idle(run, job.get("project_id"), jobs)
     return job["graph_exec_id"]
 
 
@@ -99,9 +109,10 @@ def _attempt_for_document(flow_id, doc_id):
         .limit(1))
 
 
-def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, operation, statuses, assignment=None,
+def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, operation, statuses, jobs, assignment=None,
                      reworked=False):
     """The guarded body of a document's hop / loop request (``_request_document``), inside the caller's Flow guard.
+    ``jobs`` (a list): as ``request_write``'s.
     ``reworked`` (``_loop_start``): the document leaves ``rejected`` with the request, in the same transaction."""
     attempt = _attempt_for_document(flow_id, doc_id)
     if not attempt:
@@ -159,9 +170,7 @@ def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, opera
     # An explicit review may start while its card was idle awaiting a person.
     run = run_store.run_by_id(attempt["run_id"])
     if run and run["status"] == "idle":
-        from flowgate.flow.graph.engine.run import apply as run_apply
-        ctx = run_apply.load_context(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), None)
-        run_apply.settle_run(ctx)
+        _settle_idle(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), jobs)
     return result
 
 
@@ -181,8 +190,15 @@ def _request_document(flow_id, doc_id, kind, payload, existing=None, attempt_id=
     if attempt_id and attempt["attempt_id"] != attempt_id:
         raise fencing.refuse(attempt_id, operation, "attempt_superseded", active_attempt_id=attempt["attempt_id"])
     fencing.require(attempt["attempt_id"], operation, statuses=statuses)
-    return fencing.guarded(flow_id, lambda: _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id,
-                                                             operation, statuses, reworked=reworked))
+    jobs: list = []
+    exec_id = fencing.guarded(flow_id, lambda: _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id,
+                                                                operation, statuses, jobs, reworked=reworked))
+    if jobs:
+        from flowgate.flow.graph.engine.run import service as run_service
+        # The caller starts this execution itself once it has its id.
+        with scheduling.started_by_requester(exec_id):
+            run_service.run_jobs(jobs)
+    return exec_id
 
 
 def request_hop(flow_id, bundle, gate, kind):
@@ -249,14 +265,15 @@ def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, 
         "basis": basis, "node_key": node_key}, existing, attempt_id, reworked=reworked)
 
 
-def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, *, assignment_ref,
+def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, *, assignment_ref, jobs,
                         origin=None, statuses="writable", attempt_id=None):
     """(L-2): ``request_loop`` inside the caller's Flow guard (the review assignment's own
     transaction) — no guard of its own, no AI start: the same judgements (``fencing.check``, the Time Machine refusal,
     the pending instruction writer's cancel, the idle run's settlement) and a ledger request carrying the assignment
     (its columns, and ``assignment_ref`` / ``invocation_origin`` at the top of the request). ``statuses``:
     ``writable`` (an AI run's end) or ``idle_excepted`` (a person's held step, Q439). A refusal raises; the caller rolls
-    its savepoint back."""
+    its savepoint back. ``jobs`` (a list): filled with the starts an idle run's settlement queued; the caller runs them
+    after its commit, behind the loop's own start, and drops them with a savepoint it rolls back."""
     from flowgate.flow.graph.canvas.flow_guard import held_guard
     if held_guard() != ("flow", flow_id):
         raise RuntimeError("request_loop_locked runs inside its Flow guard")
@@ -267,7 +284,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
     if origin is not None:
         payload["invocation_origin"] = dict(origin)
     chosen = fencing.IDLE_EXCEPTED if statuses == "idle_excepted" else fencing.WRITABLE
-    return _guarded_request(flow_id, doc_id, kind, payload, None, attempt_id, "hop_" + kind, chosen,
+    return _guarded_request(flow_id, doc_id, kind, payload, None, attempt_id, "hop_" + kind, chosen, jobs,
                             assignment=(assignment_ref["stage"], assignment_ref["seq"]), reworked=reworked)
 
 
