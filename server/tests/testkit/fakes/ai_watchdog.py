@@ -1,5 +1,7 @@
 """Controllable observations for the real local and remote progress watchdogs."""
+import sqlite3
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -103,3 +105,122 @@ class Watchdog:
 @pytest.fixture
 def watchdog(monkeypatch):
     return Watchdog(monkeypatch)
+
+
+# ── Queue calls of a remote CLI attempt that fail in the database ───────────────────────────────
+
+class DeadlockError(Exception):
+    """What ``is_transient_failure`` reads from a PostgreSQL deadlock victim's driver error."""
+
+    pgcode = "40P01"
+
+
+def deadlock():
+    return DeadlockError("deadlock detected")
+
+
+def lost_connection():
+    return sqlite3.OperationalError("server closed the connection unexpectedly")
+
+
+def pool_timeout():
+    from flowgate.infra.db.sqlalchemy_db import PoolTimeoutError
+
+    return PoolTimeoutError("no free connection")
+
+
+class ScriptedErrors:
+    """``errors[name]`` holds what each call of ``name`` raises in turn (None = it works); later calls work."""
+
+    def __init__(self, **errors):
+        self.errors = {name: iter(planned) for name, planned in errors.items()}
+        self.calls = []
+
+    def called(self, name):
+        self.calls.append(name)
+        error = next(self.errors.get(name, iter(())), None)
+        if error is not None:
+            raise error
+
+    def count(self, name):
+        return self.calls.count(name)
+
+
+class FlakyJobs(ScriptedErrors):
+    """A remote Job for ``_watch``: ``reads`` are the ``(time, status)`` of its successful state reads.
+
+    The last one repeats; once a cancel request got through, the Job reads as CANCELLED.
+    """
+
+    def __init__(self, watchdog, reads, **errors):
+        super().__init__(**errors)
+        self.watchdog, self.reads, self.cancelled = watchdog, list(reads), False
+
+    def advance_ai_jobs(self):
+        self.called("advance_ai_jobs")
+
+    def get_ai_job(self, job_id, attempt_id):
+        self.called("get_ai_job")
+        self.watchdog.now, status = self.reads.pop(0) if len(self.reads) > 1 else self.reads[0]
+        return {"status": "CANCELLED" if self.cancelled else status}
+
+    def cancel_ai_job(self, job_id, attempt_id):
+        self.called("cancel_ai_job")
+        self.cancelled = True
+
+
+class RecordedWaits:
+    """Records how long the remote watch asked to wait, and really waits a moment only."""
+
+    MOMENT = 0.001
+
+    def __init__(self):
+        self.asked = []
+
+    def sleep(self, seconds):
+        self.asked.append(("sleep", seconds))
+        threading.Event().wait(min(seconds, self.MOMENT))
+
+    def event(self, is_set=False, set_by_wait=False):
+        """A ``cancel_event`` whose waits are recorded too; ``set_by_wait``: the user cancels during the first."""
+        waits = self
+
+        class RecordedEvent(threading.Event):
+            def wait(self, timeout=None):
+                waits.asked.append(("event", timeout))
+                if set_by_wait:
+                    self.set()
+                return super().wait(min(timeout, waits.MOMENT))
+
+        event = RecordedEvent()
+        if is_set:
+            event.set()
+        return event
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    import time
+
+    from flowgate.ai.invoke.engine.providers import remote
+
+    recorded = RecordedWaits()
+    monkeypatch.setattr(remote, "time", SimpleNamespace(sleep=recorded.sleep, monotonic=time.monotonic))
+    return recorded
+
+
+@pytest.fixture
+def flaky_queue(monkeypatch):
+    """``flaky_queue(name=errors)``: those calls of the real Agent job queue fail first, then reach it."""
+    from flowgate.ai.agents.jobs import AgentJobService
+
+    def install(**errors):
+        script = ScriptedErrors(**errors)
+        for name in errors:
+            def call(service, *args, _name=name, _real=getattr(AgentJobService, name), **kwargs):
+                script.called(_name)
+                return _real(service, *args, **kwargs)
+            monkeypatch.setattr(AgentJobService, name, call)
+        return script
+
+    return install
