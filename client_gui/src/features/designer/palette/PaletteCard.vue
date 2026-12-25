@@ -132,7 +132,7 @@ const iconPath = computed(() => paletteIconPath(props.item.icon))
 :where(:root[data-flowgate-theme]) .palette-card::before { display: none; }
 :where(:root[data-flowgate-theme]) .palette-card:hover { border-color: var(--fg2-field-line); background: var(--fg2-hover); }
 :where(:root[data-flowgate-theme]) .palette-card.is-selected,
-:where(:root[data-flowgate-theme]) .palette-card.is-selected:hover { border-color: var(--fg2-accent); background: var(--fg2-selected); box-shadow: none; }
+:where(:root[data-flowgate-theme]) .palette-card.is-selected:hover { border-color: var(--fg2-accent, #6eb4ff); background: var(--fg2-selected); box-shadow: none; }
 :where(:root[data-flowgate-theme]) .palette-card-icon { border-color: transparent; border-radius: 8px; background: color-mix(in srgb, var(--palette-accent) 20%, transparent); }
 :where(:root[data-flowgate-theme]) .palette-card-label { color: var(--fg2-text); }
 </style>

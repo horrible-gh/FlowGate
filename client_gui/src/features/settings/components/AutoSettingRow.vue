@@ -309,14 +309,14 @@ function reset() {
 /* Every line of a screen keeps the same control column (the screen sets --asr-ctl), so inputs line up. */
 .asr-group { display: inline-flex; align-items: center; gap: 8px; width: var(--asr-ctl, auto); }
 .asr-slot { width: 34px; display: inline-flex; justify-content: flex-end; flex: none; }
-.asr-reset { min-width: 30px; padding: 5px 0; justify-content: center; font-size: 14px; }
+.asr-reset { min-width: 30px; padding: 5px 0; justify-content: center; font-size: var(--fg2-theme-fs-body, 14px); }
 .fgs-row-ctrl .fgs-input.asr-num { width: 96px; text-align: right; }
 .fgs-row-ctrl .fgs-input.asr-unit { width: 84px; }
 .fgs-row-ctrl .fgs-input.asr-select { width: var(--asr-select, 110px); }
 .fgs-row-ctrl .fgs-input.asr-mid { width: 180px; }
-.asr-unit-text { width: 84px; color: #94a8c0; font-size: 12.5px; }
-.fgs-input.bad { border-color: #a94242; }
+.asr-unit-text { width: 84px; color: var(--fg2-theme-muted, #94a8c0); font-size: var(--fg2-theme-fs-body, 12.5px); }
+.fgs-input.bad { border-color: var(--fg2-theme-danger, #a94242); }
 .asr-tag { margin-left: 4px; font-weight: 600; }
-.asr-note { color: #f2be55 !important; }
+.asr-note { color: var(--fg2-theme-warn, #f2be55) !important; }
 .fgs-row-label small.fgs-error { color: var(--fg2-status-danger-fg, #ff8c94); }
 </style>

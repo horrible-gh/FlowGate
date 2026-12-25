@@ -491,12 +491,12 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 [data-taskbar-style="flowgate"] :is(.tab-item, .minimized-item) { height: auto; border-radius: 0 0 8px 8px; }
 [data-taskbar-style="flowgate"]:not(.tabs-icon-only) .tab-item { padding: 0 15px; }
 [data-taskbar-style="flowgate"]:not(.tabs-icon-only) .is-closable .tab-item { gap: 8px; padding-right: 34px; }
-[data-taskbar-style="flowgate"] .tab-item.is-current { color: var(--fg2-text); background: var(--fg2-selected); box-shadow: inset 0 2px 0 var(--fg2-accent); font-weight: 650; }
+[data-taskbar-style="flowgate"] .tab-item.is-current { color: var(--fg2-text); background: var(--fg2-selected); box-shadow: inset 0 2px 0 var(--fg2-accent, #6eb4ff); font-weight: 650; }
 [data-taskbar-style="flowgate"] .minimized-item { width: 220px; }
 [data-taskbar-style="flowgate"] .item-text b { font-size: 13px; font-weight: inherit; }
 [data-taskbar-style="flowgate"] .item-icon { width: 18px; height: 18px; border-radius: 0; color: inherit; background: none; }
 [data-taskbar-style="flowgate"] .item-icon .item-glyph { width: 18px; height: 18px; }
-[data-taskbar-style="flowgate"] .minimized-item .item-icon { color: var(--kind-color, var(--fg2-accent)); }
+[data-taskbar-style="flowgate"] .minimized-item .item-icon { color: var(--kind-color, var(--fg2-accent, #6eb4ff)); }
 [data-taskbar-style="flowgate"]:not(.tabs-icon-only) .tab-close { right: 8px; width: 22px; height: 22px; margin-top: -11px; border-radius: 6px; }
 [data-taskbar-style="flowgate"].tabs-icon-only .tab-close { top: 2px; right: -1px; }
 [data-taskbar-style="flowgate"] .tab-count { font-size: 11px; box-shadow: 0 0 0 1.5px var(--fg2-bar); }
@@ -514,7 +514,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .menu-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-taskbar-style="flowgate"] .overflow-list { right: 8px; }
 [data-taskbar-style="flowgate"] .overflow-list button { margin: 0; }
-[data-taskbar-style="flowgate"] .overflow-list .menu-glyph { margin-right: 10px; vertical-align: -4px; color: var(--kind-color, var(--fg2-accent)); }
+[data-taskbar-style="flowgate"] .overflow-list .menu-glyph { margin-right: 10px; vertical-align: -4px; color: var(--kind-color, var(--fg2-accent, #6eb4ff)); }
 
 /* Modern: a flat bar whose icon-only items gather in the middle; names show on hover (title). */
 .designer-taskbar[data-taskbar-style="modern"] { justify-content: center; gap: 4px; background: color-mix(in srgb, var(--fg2-panel) 88%, var(--fg2-bg)); border-top-color: var(--fg2-line); }

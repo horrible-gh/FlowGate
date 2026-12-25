@@ -263,8 +263,8 @@ onMounted(async () => {
 }
 
 .proj-pick label[for] {
-  font-size: 10.5px;
-  color: #647e99;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
+  color: var(--fg2-theme-muted, #647e99);
   font-weight: 800;
   letter-spacing: 0.5px;
 }
@@ -278,7 +278,7 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #9db0c4;
+  color: var(--fg2-theme-muted, #9db0c4);
   font-size: 12px;
 }
 

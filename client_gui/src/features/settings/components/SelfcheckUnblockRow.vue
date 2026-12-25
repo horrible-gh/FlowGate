@@ -189,37 +189,37 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 <style scoped>
 .sur-ctrl { flex-wrap: nowrap; max-width: none; }
 .sur-slot { width: 34px; display: inline-flex; justify-content: flex-end; flex: none; }
-.sur-reset { min-width: 30px; padding: 5px 0; justify-content: center; font-size: 14px; }
+.sur-reset { min-width: 30px; padding: 5px 0; justify-content: center; font-size: var(--fg2-theme-fs-body, 14px); }
 .sur-open { min-width: var(--asr-ctl, 188px); justify-content: flex-end; gap: 5px; white-space: nowrap; }
-.sur-n { color: #74e1c5; font-weight: 650; }
-.sur-none, .sur-pick { color: #94a8c0; }
-.sur-fetch { color: #ecc77e; }
+.sur-n { color: var(--fg2-theme-ok, #74e1c5); font-weight: 650; }
+.sur-none, .sur-pick { color: var(--fg2-theme-muted, #94a8c0); }
+.sur-fetch { color: var(--fg2-theme-warn, #ecc77e); }
 .fgs-row-label small.fgs-error, .sur-problem { color: var(--fg2-status-danger-fg, #ff8c94); }
 
 .sur-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 22px 0; }
-.sur-lead { margin: 0; padding: 8px 11px; border: 1px solid #2b5a86; border-radius: 8px; background: #10283f; color: #d5e8fb; font-size: 13px; }
-.sur-sub { margin: 0; color: #94a8c0; font-size: 12px; line-height: 1.45; }
+.sur-lead { margin: 0; padding: 8px 11px; border: 1px solid var(--fg2-theme-info-line, #2b5a86); border-radius: 8px; background: var(--fg2-theme-panel, #10283f); color: var(--fg2-theme-text, #d5e8fb); font-size: 13px; }
+.sur-sub { margin: 0; color: var(--fg2-theme-muted, #94a8c0); font-size: 12px; line-height: 1.45; }
 .sur-bar { display: flex; align-items: center; gap: 10px; }
-.sur-tabs { display: inline-flex; border: 1px solid #2b415a; border-radius: 8px; overflow: hidden; flex: none; }
-.sur-tab { padding: 6px 12px; border: 0; background: transparent; color: #94a8c0; font: inherit; font-size: 12.5px; cursor: pointer; }
-.sur-tab + .sur-tab { border-left: 1px solid #2b415a; }
-.sur-tab.on { background: #18426d; color: #fff; font-weight: 650; }
+.sur-tabs { display: inline-flex; border: 1px solid var(--fg2-theme-line-strong, #2b415a); border-radius: 8px; overflow: hidden; flex: none; }
+.sur-tab { padding: 6px 12px; border: 0; background: transparent; color: var(--fg2-theme-muted, #94a8c0); font: inherit; font-size: var(--fg2-theme-fs-body, 12.5px); cursor: pointer; }
+.sur-tab + .sur-tab { border-left: 1px solid var(--fg2-theme-line-strong, #2b415a); }
+.sur-tab.on { background: var(--fg2-selected, #18426d); color: var(--fg2-theme-text, #fff); font-weight: 650; }
 .sur-search { flex: 1 1 auto; min-width: 0; }
 .sur-list { height: min(46vh, 420px); overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 9px; }
-.sur-group { padding: 8px 10px 9px; border: 1px solid #223850; border-radius: 9px; background: #0b1c2e; }
+.sur-group { padding: 8px 10px 9px; border: 1px solid var(--fg2-theme-line-strong, #223850); border-radius: var(--fg2-theme-r, 9px); background: var(--fg2-theme-panel, #0b1c2e); }
 .sur-ghead { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-bottom: 6px; }
-.sur-ghead strong { font-size: 12.5px; color: #ebf3fe; }
-.sur-gcount { color: #7f95ad; font-size: 12px; }
+.sur-ghead strong { font-size: var(--fg2-theme-fs-body, 12.5px); color: var(--fg2-theme-text, #ebf3fe); }
+.sur-gcount { color: var(--fg2-theme-muted, #7f95ad); font-size: 12px; }
 .sur-bulk { margin-left: auto; min-height: 26px; padding: 3px 9px; }
 .sur-names { display: flex; flex-wrap: wrap; gap: 5px; }
-.sur-name { padding: 3px 9px; border: 1px solid #2b415a; border-radius: 13px; background: #0d1d30; color: #c3d3e6; cursor: pointer;
+.sur-name { padding: 3px 9px; border: 1px solid var(--fg2-theme-line-strong, #2b415a); border-radius: 13px; background: var(--fg2-btn, #0d1d30); color: var(--fg2-theme-text-2, #c3d3e6); cursor: pointer;
   font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace; }
-.sur-name:hover:not(:disabled) { border-color: #5681b1; background: #15304d; }
-.sur-name.on { border-color: #19665c; background: #0d3735; color: #74e1c5; }
-.sur-name.on.fetch { border-color: #68512c; background: #382e1f; color: #ecc77e; }
-.sur-name:disabled { border-style: dashed; background: transparent; color: #6f839b; cursor: not-allowed; }
-.sur-group.locked { border-style: dashed; }
-.sur-empty { margin: 24px 0; text-align: center; color: #7f95ad; font-size: 13px; }
+.sur-name:hover:not(:disabled) { border-color: var(--fg2-field-line, #5681b1); background: var(--fg2-hover, #15304d); }
+.sur-name.on { border-color: var(--fg2-theme-ok-line, #19665c); background: var(--fg2-theme-ok-bg, #0d3735); color: var(--fg2-theme-ok, #74e1c5); }
+.sur-name.on.fetch { border-color: var(--fg2-theme-warn-line, #68512c); background: var(--fg2-theme-warn-bg, #382e1f); color: var(--fg2-theme-warn, #ecc77e); }
+.sur-name:disabled { border-style: var(--fg2-theme-solid, dashed); background: transparent; color: var(--fg2-theme-muted, #6f839b); cursor: not-allowed; }
+.sur-group.locked { border-style: var(--fg2-theme-solid, dashed); }
+.sur-empty { margin: 24px 0; text-align: center; color: var(--fg2-theme-muted, #7f95ad); font-size: 13px; }
 /* The footer is outside the padded body: on the PC the button keeps the place it had at the end of the body. */
 .sur-foot-problem { padding: 6px 46px 0; }
 .sur-actions { padding: 20px 46px 22px; }
@@ -231,4 +231,7 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 .is-phone-full .sur-list { height: auto; overflow: visible; padding-right: 0; }
 .is-phone-full .sur-foot-problem { padding: 8px 16px 0; }
 .is-phone-full .sur-actions { padding: 12px 16px; }
+
+/* FlowGate theme only (theme.css). */
+:where(:root[data-flowgate-theme]) .sur-tab.on { box-shadow: inset 0 -2px 0 var(--fg2-accent, #6eb4ff); }
 </style>

@@ -146,16 +146,19 @@ async function saveKey() {
 </script>
 
 <style scoped>
-.fgs-btn.warn { background: #6b4a12; border-color: #b78528; color: #fff3d6; }
-.fgs-btn.warn:hover:not(:disabled) { background: #815a17; }
+.fgs-btn.warn { background: var(--fg2-theme-warn-bg, #6b4a12); border-color: var(--fg2-theme-warn-line, #b78528); color: var(--fg2-theme-warn, #fff3d6); }
+.fgs-btn.warn:hover:not(:disabled) { background: var(--fg2-theme-warn-bg, #815a17); }
 .key-tag { margin-left: 6px; font-weight: 600; }
-.key-set { color: #7ee2b0; }
-.key-missing { color: #f3c66b; }
-.key-pending { color: #f2be55; }
+.key-set { color: var(--fg2-theme-ok, #7ee2b0); }
+.key-missing { color: var(--fg2-theme-warn, #f3c66b); }
+.key-pending { color: var(--fg2-theme-warn, #f2be55); }
 .dlg { display: grid; gap: 12px; padding: 6px 2px 2px; font-size: 13px; }
-.dlg-h { font-size: 15px; font-weight: 700; }
-.dlg-box { padding: 9px 12px; border-radius: 9px; background: #0b1c2e; border: 1px solid #22364d; color: #b7c8dc; font-size: 12.5px; }
+.dlg-h { font-size: var(--fg2-theme-fs-title, 15px); font-weight: 700; }
+.dlg-box { padding: 9px 12px; border-radius: var(--fg2-theme-r, 9px); background: var(--fg2-side, #0b1c2e); border: 1px solid var(--fg2-theme-line-strong, #22364d); color: var(--fg2-theme-text-2, #b7c8dc); font-size: var(--fg2-theme-fs-body, 12.5px); }
 .dlg-radio { display: grid; gap: 10px; }
 .dlg-radio label { display: flex; align-items: center; gap: 8px; }
 .dlg-radio .fgs-input { flex: 1; }
+
+/* FlowGate theme only (theme.css). */
+:where(:root[data-flowgate-theme]) .fgs-btn.warn:hover:not(:disabled) { border-color: var(--fg2-theme-warn); }
 </style>

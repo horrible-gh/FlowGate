@@ -104,7 +104,7 @@ const shown = computed(() =>
 
 .desc,
 .mods {
-  color: #9fb3c9;
+  color: var(--fg2-theme-muted, #9fb3c9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

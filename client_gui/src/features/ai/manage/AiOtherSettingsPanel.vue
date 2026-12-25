@@ -139,7 +139,7 @@ void load()
 <style scoped>
 .ai-other-settings { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .panel-state { display: flex; align-items: center; justify-content: center; min-height: 160px; }
-.os-table { display: flex; flex-direction: column; border: 1px solid var(--fg2-line); border-radius: 10px; background: #0d1b2b; overflow: hidden; }
+.os-table { display: flex; flex-direction: column; border: 1px solid var(--fg2-line); border-radius: var(--fg2-theme-r-box, 10px); background: var(--fg2-theme-panel, #0d1b2b); overflow: hidden; }
 .os-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(170px, 260px); align-items: center; gap: 12px 16px; padding: 12px 18px; }
 .os-row + .os-row { border-top: 1px solid var(--fg2-line); }
 .os-cell { display: flex; align-items: center; min-width: 0; }

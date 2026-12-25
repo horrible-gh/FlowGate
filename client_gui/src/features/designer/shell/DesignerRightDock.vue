@@ -1006,7 +1006,7 @@ const subscribeChatEvents = projectStore
 :where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab) { height: 44px; border-color: transparent; border-radius: 0; background: transparent; }
 :where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab:hover:not(:disabled)) { background: var(--fg2-hover); }
 :where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active),
-:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active:hover:not(:disabled)) { border-color: transparent; background: linear-gradient(var(--fg2-accent), var(--fg2-accent)) left bottom / 100% 2px no-repeat var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active:hover:not(:disabled)) { border-color: transparent; background: linear-gradient(var(--fg2-accent, #6eb4ff), var(--fg2-accent, #6eb4ff)) left bottom / 100% 2px no-repeat var(--fg2-selected); }
 :where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active) .designer-right-tab-icon { filter: none; }
 :where(:root[data-flowgate-theme]) .designer-right-tab-close { border-radius: 8px; }
 :where(:root[data-flowgate-theme]) .designer-right-drag-ghost { border-radius: 8px; background: var(--fg2-panel); }
