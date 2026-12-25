@@ -87,7 +87,10 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
-NEXT_AFTER_UNDO = "Tell the user which cards went back by their `names`; never write a node_key in your answer."
+NEXT_AFTER_UNDO = ("Tell the user by their `names` which cards went back to their old places (layout.restored). Cards in "
+                   "layout.moved did not go back: they are new cards moved to a free place because a card that came back "
+                   "needed the room; say so apart from the others. Never write a node_key, a field name or an error code "
+                   "in your answer.")
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
@@ -271,9 +274,9 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         undo_id = (layout_memory.last_undo_id(flow_id) or asked) if asked == layout_memory.LAST_UNDO else asked
         row = layout_memory.undo_row(flow_id, undo_id)
         if row is None:
-            raise GraphApiError(404, "layout_undo_unknown", {"flow_id": flow_id, "undo_id": undo_id})
+            raise tidying.undo_refused(404, "layout_undo_unknown", flow_id)
         if row["used"]:
-            raise GraphApiError(409, "layout_undo_used", {"flow_id": flow_id, "undo_id": undo_id})
+            raise tidying.undo_refused(409, "layout_undo_used", flow_id)
         keys = current_node_keys(flow_id)
         record = _definition(flow_id)[0]
         placed = _placed_since(flow_id, record, row)

@@ -122,6 +122,10 @@ def test_the_last_tidy_is_put_back_once(move, put_back, three_lines):
 
     assert (none_yet.status_code, none_yet.json()["error"]["code"]) == (404, "layout_undo_unknown")
     assert (again.status_code, again.json()["error"]["code"]) == (409, "layout_undo_used")
+    for refused in (none_yet, again):          # what the chat is told to say, with no id and no code to repeat
+        error = refused.json()["error"]
+        assert "in plain words" in error["params"]["next"] and "undo_id" not in error["params"]
+        assert error["code"] not in error["message"] + error["params"]["next"]
 
 
 def test_the_place_a_card_left_is_closed_in_the_direction_of_the_flow(move, flow, flow_id, admin_user):

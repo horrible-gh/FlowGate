@@ -276,6 +276,8 @@ def test_the_answers_name_the_cards_and_give_no_stored_undo_id(place, put, flow,
     new = placed_keys(answer)[0]
     assert answer["names"][new].endswith("(New)") and set(answer["names"]) == {keys["b"], new}
     assert set(back["names"]) == {*back["layout"]["restored"], *back["layout"]["moved"]} == {keys["b"], new}
+    told = back["next"]
+    assert told.index("layout.restored") < told.index("layout.moved did not go back") < told.index("error code")
 
 
 @pytest.mark.parametrize("asked", [True, False], ids=["the request gave its position", "a person moved it"])

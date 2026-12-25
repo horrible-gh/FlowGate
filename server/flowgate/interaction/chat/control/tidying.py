@@ -22,6 +22,14 @@ Point = tuple[float, float]
 NOT_ASKED_NEXT = ("Place again without layout.tidy. Only when the user asked in this chat not to tidy, or to leave the "
                   "cards where they are, send layout.tidy false with layout.user_words: those words copied from their "
                   "message.")
+UNDO_REFUSED = {
+    "layout_undo_unknown": ("There is no tidy to put back.",
+                            "Tell the user in plain words that this Flow has no tidy to put back."),
+    "layout_undo_used": ("The tidy was already put back.",
+                         "Tell the user in plain words that the cards already went back to where they were before the "
+                         "latest tidy, so nothing changed now."),
+}
+NO_CODES = " Never write this error code or a field name in your answer."
 
 
 def moves(keys: Iterable[str], edges: Iterable[tuple[str, str]], at: Mapping[str, Point], plan: Mapping,
@@ -87,6 +95,12 @@ def names(flow_id: str, nodes: Iterable[Mapping], keys: Iterable[str]) -> dict[s
             named |= {key: f"the {part} card of {named[frame.key]}"
                       for part, key in (("start", frame.start), ("end", frame.end)) if key}
     return {key: name for key, name in named.items() if name and key in wanted}
+
+
+def undo_refused(status: int, code: str, flow_id: str) -> GraphApiError:
+    """The refusal of an undo, with what the chat tells the user. It gives no stored undo id."""
+    message, tell = UNDO_REFUSED[code]
+    return GraphApiError(status, code, {"flow_id": flow_id, "next": tell + NO_CODES}, message=message)
 
 
 def require_asked(flow_id: str, chat_doc_id: Optional[str], words: Optional[str]) -> None:

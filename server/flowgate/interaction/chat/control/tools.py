@@ -109,9 +109,11 @@ LAYOUT_GUIDE = (
     "card's x, y. "
     "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
-    "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\"}} when the user "
-    "wants the old places: it puts the Flow's latest tidy back. `names` is what to call each card in your answer to the "
-    "user, never its node_key. layout.tidy false places without tidying, only when the user asks not to tidy or to leave "
+    "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\"}} only when the "
+    "user asks for the old places, never on your own: it puts the Flow's latest tidy back (layout.restored: the cards "
+    "that went back; layout.moved: new cards that made room for them, which did not go back). `names` is what to call "
+    "each card in your answer to the user, never its node_key; when an undo is refused, say why in plain words, without "
+    "the error code. layout.tidy false places without tidying, only when the user asks not to tidy or to leave "
     "the cards where they are: send their words with it, copied from their message, as layout.user_words (422 "
     "layout_tidy_not_asked without them). That a person moved a card, or that a tidy was put back before, is no reason "
     "to send it. "
@@ -134,12 +136,13 @@ SUBFLOW_GUIDE = (
 # Which canvas new cards go on. Like the card kinds below it also goes out in the place schema, which reaches the AI
 # even where the long description is replaced by its help pointer. The same rule is ``where`` in the cards/place help.
 WHERE_GUIDE = (
-    "Where to place: two or more cards go inside a new subflow, however many cards the main canvas has: first place "
+    "Where to place: the user's word comes first. When the user says where the cards go, follow that for all of them, "
+    "however many: cards asked for on the main canvas go straight on it, with no subflow. Only when the user does not "
+    "say where: two or more cards go inside a new subflow, however many cards the main canvas has: first place "
     "{kind:subflow} linked to the cards before and after it, then place the cards with `subflow` set to its node_key. "
     "A single card goes on the main canvas; if the card right before it is a subflow that has not finished and the work "
-    "continues from it, the single card goes inside that subflow. Do so even when the user does not mention a subflow; "
-    "when the user says where to place them, follow that. A card that has started or finished cannot be moved into a "
-    "subflow later."
+    "continues from it, the single card goes inside that subflow. A card that has started or finished cannot be moved "
+    "into a subflow later."
 )
 PLACE_DESCRIPTION += " " + " ".join((WHERE_GUIDE, TOPOLOGY_GUIDE, SUBFLOW_GUIDE, REQUIREMENT_GUIDE, LAYOUT_GUIDE))
 
