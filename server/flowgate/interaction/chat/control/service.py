@@ -224,18 +224,39 @@ def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
     """This placement's direction (``_plan``)."""
     return _plan(flow_id, user_id, wanted)["direction"]
 
+
+def _placed_since(flow_id: str, record: dict, undo: dict) -> dict[Optional[str], list[str]]:
+    """``{canvas: [node_key]}`` (None: the main one) of the cards a chat placed with the tidy ``undo`` or later that
+    still stand where it put them. A card the undo puts back is none of them."""
+    marks = layout_memory.placed_since(flow_id, undo["created_at"])
+    saved = layout_store.positions(flow_id)
+    out: dict[Optional[str], list[str]] = {}
+    for node in record.get("nodes", []):
+        key = node["node_key"]
+        if key in marks and key not in undo["positions"] and saved.get(key) == marks[key]:
+            out.setdefault(node.get("subflow_key"), []).append(key)
+    return out
+
+
+def _drawn_direction(record: dict, canvas: Optional[str], at: dict) -> Optional[str]:
+    """The direction most arrows of one canvas run in, its cards drawn ``at``."""
+    edges = _canvas_of(record, canvas)[0].get("edges", [])
+    return card_tidy.judge([(e["source"], e["target"]) for e in edges], at).direction
+
+
 def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -> dict:
     """``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
-    once, in the Flow guard. Cards placed with that tidy stay. 404 ``layout_undo_unknown`` (not this Flow's), 409
-    ``layout_undo_used``."""
-    from flowgate.flow.graph.canvas.canvas import current_node_keys
+    once, in the Flow guard. Cards a chat placed with that tidy or later stay, unless one overlaps another card of its
+    canvas then: those of that canvas move together to free room (``card_layout.make_room``, answered in ``moved``).
+    404 ``layout_undo_unknown`` (not this Flow's), 409 ``layout_undo_used``."""
+    from flowgate.flow.graph.canvas.canvas import current_node_keys, drawn_positions
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     flow_id = group["group_id"]
     if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) != {"undo_id"}:
         raise _invalid("layout.undo_id", "undo_alone")
     undo_id = wanted["undo_id"].strip()
 
-    def restore() -> dict:
+    def restore() -> tuple[dict, dict]:
         graph_service.require_writable(flow_id)
         row = layout_memory.undo_row(flow_id, undo_id)
         if row is None:
@@ -243,20 +264,35 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         if row["used"]:
             raise GraphApiError(409, "layout_undo_used", {"flow_id": flow_id, "undo_id": undo_id})
         keys = current_node_keys(flow_id)
+        record = _definition(flow_id)[0]
+        placed = _placed_since(flow_id, record, row)
+        # the direction the chat laid them out in, read while the tidy still stands
+        directions = {canvas: _drawn_direction(record, canvas, at)
+                      for canvas, at in drawn_positions(flow_id, *placed).items()} if placed else {}
         restored = {}
         for key, (x, y) in row["positions"].items():
             if key in keys:
                 layout_store.save_position(flow_id, key, x, y, user_id)
                 restored[key] = (x, y)
+        moved: dict = {}
+        if placed:
+            for canvas, at in drawn_positions(flow_id, *placed).items():
+                moved.update(card_layout.make_room(at, placed[canvas], directions[canvas]))
+        for key, (x, y) in moved.items():
+            layout_store.save_position(flow_id, key, x, y, user_id)
+        layout_memory.move_marks(flow_id, moved)
         layout_memory.mark_undo_used(undo_id)
-        if restored:
+        if restored or moved:
             publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
-                                   actor_user_id=user_id, origin_client_id=None, node_keys=sorted(restored))
-        return restored
+                                   actor_user_id=user_id, origin_client_id=None, node_keys=sorted({*restored, *moved}))
+        return restored, moved
 
-    restored = with_flow_guard(flow_id, restore)
+    def points(at: dict) -> dict:
+        return {k: {"x": x, "y": y} for k, (x, y) in at.items()}
+
+    restored, moved = with_flow_guard(flow_id, restore)
     return {"flow_id": flow_id, "cards": [],
-            "layout": {"undo_id": undo_id, "restored": {k: {"x": x, "y": y} for k, (x, y) in restored.items()}}}
+            "layout": {"undo_id": undo_id, "restored": points(restored), "moved": points(moved)}}
 
 
 def _tail_gate(record: dict, node_key: str) -> bool:

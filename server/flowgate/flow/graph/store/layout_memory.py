@@ -39,16 +39,18 @@ def save_undo(flow_id: str, user_id: Optional[str], before: Mapping[str, tuple[f
 
 
 def undo_row(flow_id: str, undo_id: str) -> Optional[dict]:
-    """``{positions: {node_key: (x, y)}, used: bool}`` of this Flow's undo id; None: unknown here."""
+    """``{positions: {node_key: (x, y)}, used: bool, created_at}`` of this Flow's undo id; None: unknown here."""
     row = get_store()._fetch_one(
-        "SELECT positions, used_at FROM graph_layout_undo WHERE undo_id = ? AND group_id = ?", [undo_id, flow_id])
+        "SELECT positions, created_at, used_at FROM graph_layout_undo WHERE undo_id = ? AND group_id = ?",
+        [undo_id, flow_id])
     if not row:
         return None
     try:
         raw = json.loads(row["positions"] or "{}")
     except ValueError:
         raw = {}
-    return {"positions": {k: (float(v[0]), float(v[1])) for k, v in raw.items()}, "used": bool(row.get("used_at"))}
+    return {"positions": {k: (float(v[0]), float(v[1])) for k, v in raw.items()}, "used": bool(row.get("used_at")),
+            "created_at": row["created_at"]}
 
 
 def mark_undo_used(undo_id: str) -> None:
@@ -71,6 +73,20 @@ def mark_placed(flow_id: str, user_id: Optional[str], placed: Mapping[str, tuple
             "sample_direction = NULL, sample_gap = NULL, moved_at = NULL",
             [flow_id, key, user_id, anchor, float(x), float(y), now],
         )
+
+
+def placed_since(flow_id: str, since: str) -> dict[str, tuple[float, float]]:
+    """``{node_key: (x, y)}`` where a chat put its cards at ``since`` (``utc_now_ms``) or later."""
+    rows = get_store()._fetch_all(
+        "SELECT node_key, x, y FROM chat_card_layout_marks WHERE group_id = ? AND placed_at >= ?", [flow_id, since])
+    return {r["node_key"]: (float(r["x"]), float(r["y"])) for r in rows or []}
+
+
+def move_marks(flow_id: str, moved: Mapping[str, tuple[float, float]]) -> None:
+    """The server moved these placed cards itself: they still stand where the chat put them, not where a person did."""
+    for key, (x, y) in moved.items():
+        get_store()._execute("UPDATE chat_card_layout_marks SET x = ?, y = ? WHERE group_id = ? AND node_key = ?",
+                             [float(x), float(y), flow_id, key])
 
 
 def _age_sec(stamp: Optional[str], now: datetime) -> Optional[float]:

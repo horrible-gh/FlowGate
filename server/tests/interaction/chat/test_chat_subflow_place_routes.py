@@ -1,4 +1,5 @@
-"""POST /api/v2/chat/flows/{flow_id}/cards with a subflow: a subflow card on the main canvas, and cards inside one."""
+"""POST /api/v2/chat/flows/{flow_id}/cards with a subflow: a subflow card on the main canvas, and cards inside one.
+Where the cards are drawn on both canvases, also after ``layout.undo_id`` put a tidy back."""
 import pytest
 
 from flowgate.flow.graph.store import definition_store, layout_store
@@ -108,6 +109,107 @@ def test_no_card_that_is_there_gets_another_place(client, place, flow, flow_id, 
     new = answer["cards"][0]["node_key"]
     assert {key: at for key, at in after.items() if key != new} == before
     assert set(answer["layout"]["positions"]) == {new} and answer["layout"]["tidied"] == []
+
+
+@pytest.fixture
+def put(flow_id, admin_user):
+    """``put(keys, r=(0, 0))``: the cards are drawn there, as after a person moved them."""
+    def go(keys, **at):
+        for alias, (x, y) in at.items():
+            layout_store.save_position(flow_id, keys[alias], x, y, admin_user["user_id"])
+
+    return go
+
+
+@pytest.fixture
+def undo(place):
+    """``undo(answer)`` puts back the tidy of a placement: ``(restored, moved)`` as ``{node_key: (x, y)}``."""
+    def go(answer):
+        layout = place(cards=[], layout={"undo_id": answer["layout"]["undo_id"]})["layout"]
+        return tuple({key: (at["x"], at["y"]) for key, at in layout[name].items()} for name in ("restored", "moved"))
+
+    return go
+
+
+def placed_keys(answer):
+    return [card["node_key"] for card in answer["cards"]]
+
+
+@pytest.mark.parametrize("gap", [100, 104, 107])
+def test_a_card_placed_without_a_tidy_keeps_the_drawn_height_away(client, place, put, flow, flow_id, admin_user, gap):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b", "z"])
+    put(keys, r=(0, 0), s=(260, 0), b=(520, 0), z=(780, gap))
+
+    answer = place(cards=[{"label": "New"}], after=keys["b"], gate=False, layout={**LAYOUT, "tidy": False})
+
+    assert places(client, flow_id, keys["s"])[placed_keys(answer)[0]] == (780, 320)
+
+
+@pytest.mark.parametrize("direction, s, before, moved", [
+    ("horizontal", (260, 0), (780, 50), [(780, 160), (1040, 160)]),
+    ("vertical", (0, 160), (50, 480), [(260, 480), (260, 640)]),
+    ("horizontal", (260, 0), (520, 50), []),
+], ids=["horizontal", "vertical", "nothing overlaps"])
+def test_an_undo_moves_the_placed_line_off_the_card_that_came_back(client, place, put, undo, flow, flow_id, admin_user,
+                                                                   direction, s, before, moved):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"])
+    put(keys, r=(0, 0), s=s, b=before)
+    answer = place(cards=[{"label": "One"}, {"label": "Two"}], after=keys["b"], gate=False,
+                   layout={"direction": direction})
+    new = placed_keys(answer)
+    drawn = places(client, flow_id, keys["s"])
+    arrows = flow_graph.chart(flow, keys)
+
+    result = undo(answer)
+
+    assert result == ({keys["b"]: before}, dict(zip(new, moved)))
+    now, expected = places(client, flow_id, keys["s"]), {**drawn, **result[0], **result[1]}
+    cards = [*keys.values(), *new]          # a document nobody placed is drawn wherever the cards leave room
+    assert {key: now[key] for key in cards} == {key: expected[key] for key in cards}
+    assert flow_graph.chart(flow, keys) == arrows
+
+
+@pytest.mark.parametrize("asked", [True, False], ids=["the request gave its position", "a person moved it"])
+def test_an_undo_leaves_a_card_whose_place_was_chosen(client, place, put, undo, flow, flow_id, admin_user, asked):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"])
+    put(keys, r=(0, 0), s=(260, 0), b=(780, 50))
+    answer = place(cards=[{"label": "New", **({"x": 790, "y": 10} if asked else {})}], after=keys["b"], gate=False)
+    keys = named(keys, answer, "n")
+    if not asked:
+        put(keys, n=(790, 10))
+
+    assert undo(answer) == ({keys["b"]: (780, 50)}, {})
+    assert places(client, flow_id, keys["s"])[keys["n"]] == (790, 10)
+
+
+def test_an_undo_makes_room_inside_a_subflow_only_where_the_card_is_now(client, place, put, undo, worker_client, flow,
+                                                                        flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s x b"])
+    put(keys, r=(0, 0), s=(260, 0), x=(520, 50), b=(780, 0), start=(0, 0), end=(1040, 0))
+    answer = place(cards=[{"label": "Main"}], after=keys["b"], gate=False)
+    into = worker_client.post(f"/api/v2/chat/flows/{flow_id}/nodes/move", json={"cards": [keys["x"]], "subflow": keys["s"]})
+    assert into.status_code == 200, into.text
+    inside = placed_keys(place(subflow=keys["s"], cards=[{"label": "Inside"}]))[0]
+    drawn = places(client, flow_id, keys["s"])
+    assert drawn[inside] == (520, 0)
+
+    assert undo(answer) == ({keys["x"]: (520, 50)}, {inside: (520, 160)})
+    now = places(client, flow_id, keys["s"])
+    assert (now[keys["x"]], now[inside]) == ((520, 50), (520, 160))
+    assert now[placed_keys(answer)[0]] == drawn[placed_keys(answer)[0]]
+
+
+def test_a_card_an_undo_moved_makes_room_again_for_an_earlier_one(place, put, undo, flow, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"])
+    put(keys, r=(0, 0), s=(260, 0), b=(1040, 200))
+    first = place(cards=[{"label": "One"}], after=keys["b"], gate=False)
+    keys = named(keys, first, "one")
+    put(keys, one=(1040, 50))
+    second = place(cards=[{"label": "Two"}], after=keys["one"], gate=False)
+    two = placed_keys(second)[0]
+
+    assert undo(second) == ({keys["one"]: (1040, 50)}, {two: (1040, 160)})
+    assert undo(first) == ({keys["b"]: (1040, 200)}, {two: (1040, 320)})
 
 
 def test_what_no_canvas_takes_is_refused_and_nothing_is_saved(place, flow, flow_id, admin_user):
