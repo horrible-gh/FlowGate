@@ -105,13 +105,14 @@ def test_only_a_pass_that_counts_now_is_after_a_fix(client, scenario, case, pers
     assert (one["review_result"], one["passed_after_fix"]) == _look(scenario) == ("pass", True)
 
 
-def test_a_fail_given_without_a_run_has_no_source_to_compare(scenario, case, person, scenario_repo_sources):  # noqa: F811
+def test_a_fail_given_without_a_run_is_compared_by_the_source_it_was_given_on(
+        scenario, case, person, scenario_repo_sources):  # noqa: F811
     root = scenario_repo_sources().group
     _review(scenario, case, None, "fail")
     _change(root, CODE)
     _run(scenario, case, person, PASS, "pass")
 
-    assert _look(scenario) == ("pass", False)
+    assert _look(scenario) == ("pass", True)
 
 
 def _failed_before_fingerprints(case, commit, dirty=False):

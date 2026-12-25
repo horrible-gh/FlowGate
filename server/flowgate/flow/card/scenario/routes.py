@@ -257,7 +257,7 @@ def post_cases(scenario_id: str, request: Request, body: dict = Body(...)):
         _writable(auth)
         _registration_open(auth, doc)
         cases = service.register_cases(scenario, (body or {}).get("cases"), by=actor["name"],
-                                       idempotency_key=_key(request, body))
+                                       idempotency_key=_key(request, body), ask_retests=actor["kind"] == "ai")
         return JSONResponse(status_code=201, content={"ok": True, "cases": cases})
     return _answer(call)
 

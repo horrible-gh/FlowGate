@@ -365,6 +365,7 @@ def worktree(doc: dict) -> Path:
 # is no such fact -- a fetch may bring the missing one -- and is never kept here.
 _PRODUCT_MEMO: dict[tuple[str, str], str] = {}
 _COMMITS_MEMO: dict[tuple[str, str, str], bool] = {}
+_BRANCH_MEMO: dict[tuple, str] = {}                     # the commit a branch was at, by the time asked for
 _PRODUCT_GUARD = threading.Lock()
 _PRODUCT_LIMIT = 512
 _COMMIT_ID = re.compile(r"[0-9a-f]{7,64}")
@@ -416,7 +417,16 @@ def product_changed(doc: dict, before: dict, after: dict, *, untold: set | None 
         return first.get("fingerprint") != second.get("fingerprint")
     pair = (_clean_commit(before), _clean_commit(after))
     if None in pair:
-        return None
+        # uncommitted work: what it was is not known, only whether it reached the product (``source_now``)
+        reached = [False if commit else _binding_of(run).get("product_uncommitted")
+                   for commit, run in zip(pair, (before, after))]
+        if None in reached or all(reached):
+            return None
+        if any(reached):
+            return True
+        pair = tuple(str(run.get("source_commit") or "").strip().lower() for run in (before, after))
+        if not all(map(_COMMIT_ID.fullmatch, pair)):
+            return None
     if pair[0] == pair[1]:
         return False
     key = (str(doc.get("project_id")), *pair)
@@ -430,8 +440,45 @@ def product_changed(doc: dict, before: dict, after: dict, *, untold: set | None 
         if untold is not None:
             untold.add(key)
         return None
-    return _keep_fact(_COMMITS_MEMO, key, any(
-        not source_fingerprint.excluded(path) and asset_kind(path) is None for path in paths))
+    return _keep_fact(_COMMITS_MEMO, key, _reach_product(paths))
+
+
+def _reach_product(paths: list[str]) -> bool:
+    return any(not source_fingerprint.excluded(path) and asset_kind(path) is None for path in paths)
+
+
+def branch_commit(doc: dict, at: datetime | None = None, *, branch: str | None = None,
+                  untold: set | None = None) -> str | None:
+    """The commit a branch (the one of the TS's Group when None) was at, at the time ``at`` (now when None); None when
+    it cannot be told (asked again next time; ``untold`` as in ``product_changed``)."""
+    key = (str(doc.get("project_id")), str(doc.get("group_id")), branch, at and at.astimezone(timezone.utc).isoformat())
+    if at is not None and key in _BRANCH_MEMO:
+        return _BRANCH_MEMO[key]
+    if untold is not None and key in untold:
+        return None
+    try:
+        commit = source_fingerprint.commit_at(worktree(doc), at, branch)
+    except Exception:  # noqa: BLE001 -- as in ``product_changed``
+        commit = None
+    if commit is None:
+        if untold is not None:
+            untold.add(key)
+        return None
+    return commit if at is None else _keep_fact(_BRANCH_MEMO, key, commit)
+
+
+def source_now(doc: dict, source: Path | None = None) -> dict | None:
+    """What ``source`` (the TS's Group worktree when None) holds now, as a verdict keeps it: ``{commit, dirty,
+    product_source, product_uncommitted}`` (the last: whether its uncommitted work, files Git ignores left out, reaches
+    more than the tests). None when it cannot be measured."""
+    try:
+        live = _measured_source(doc, MEMO_REFRESH, source)
+        dirty = bool(live["source_dirty"])
+        uncommitted = dirty and _reach_product(source_fingerprint.uncommitted_paths(source or worktree(doc)))
+        return {"commit": live["source_revision"], "dirty": dirty, "product_source": product_source(live),
+                "product_uncommitted": uncommitted}
+    except Exception:  # noqa: BLE001 -- a verdict is taken without its source
+        return None
 
 
 def measure_run(doc: dict, cases: list[dict], target: Path, *, run_id: str | None = None,
