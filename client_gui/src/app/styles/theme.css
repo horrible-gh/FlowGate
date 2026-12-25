@@ -121,6 +121,8 @@
  *   --fg2-btn         button background             --fg2-hover       under the pointer
  *   --fg2-selected    the selected item             --fg2-accent      accent blue: lines, focus, marks
  *   --fg2-on-blue     text on a --fg2-blue background
+ * For a size, a corner or a colour whose name every theme has, add `:where(:root[data-flowgate-theme]) .x { ... }` after the
+ * component's own rules: it weighs no more than `.x`, so the state rules above it still win where they did.
  * The rest have a name already: background --fg2-bg, panel --fg2-panel, faint line --fg2-line, border --fg2-line-strong,
  * text --fg2-text / --fg2-text-2 / --fg2-muted, success / warning / danger --fg2-status-*-fg, violet --fg2-violet. */
 :root[data-flowgate-theme] {
@@ -157,6 +159,11 @@
   --fg2-control-fg: #b9cde0;
   --fg2-control-hover-border: #36536d;
   --fg2-pop-surface: #0e1f31;
+  /* Three corners only: buttons and fields 8px, windows and panels 12px, pills. */
+  --fg2-control-radius-sm: 8px;
+  --fg2-control-radius-lg: 8px;
+  --fg2-inset-radius: 8px;
+  --fg2-pop-radius: 12px;
   --fg2-inset-bg: #0b1826;
 
   --fg2-status-info-fg: #6eb4ff;

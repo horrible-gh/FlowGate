@@ -162,4 +162,9 @@ const rowColor = computed(() => props.project.color ?? FALLBACK_COLOR)
   align-self: center;
   margin-right: 10px;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .project-row { background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .project-row.is-selected { background: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .project-row-name { font-size: 13px; }
 </style>

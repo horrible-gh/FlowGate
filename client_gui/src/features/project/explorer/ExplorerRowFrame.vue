@@ -157,7 +157,7 @@ function focusParentRow(el: HTMLElement) {
 }
 
 .explorer-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--fg2-hover, rgba(255, 255, 255, 0.05));
   color: var(--fg2-text);
 }
 
@@ -168,12 +168,12 @@ function focusParentRow(el: HTMLElement) {
    - both:     the accent tint and bar with the neutral highlight layered on top.
    Hover never overrides either, and keyboard focus is the separate outline above. */
 .explorer-row.is-selected {
-  background: var(--fg2-line);
+  background: var(--fg2-selected, var(--fg2-line));
   color: var(--fg2-text);
 }
 
 .explorer-row.is-active {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   box-shadow: inset 2px 0 0 var(--fg2-blue);
   color: var(--fg2-text);
   font-weight: 650;
@@ -202,4 +202,9 @@ function focusParentRow(el: HTMLElement) {
   margin: 0;
   padding: 0;
 }
+
+/* FlowGate theme (theme.css): both states have the one selected background; the open Flow keeps its weight and its blue
+   icon (FlowRow), without the bar. */
+:where(:root[data-flowgate-theme]) .explorer-row.is-active { box-shadow: none; }
+:where(:root[data-flowgate-theme]) .explorer-row.is-selected.is-active { background: var(--fg2-selected); }
 </style>

@@ -370,4 +370,7 @@ const timeMachineNumbers = computed(() => {
   flex: 1 1 0;
   min-height: 30%;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .designer-center-canvas-area :deep(.ui-error-state-title) { font-size: 13px; }
 </style>

@@ -151,9 +151,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: #0d1d31;
+  background: var(--fg2-field, #0d1d31);
   color: var(--fg2-muted);
   box-sizing: border-box;
 }
@@ -171,9 +171,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   gap: 4px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid #2c5277;
+  border: 1px solid var(--fg2-selected, #2c5277);
   border-radius: var(--fg2-control-radius-pill);
-  background: #112944;
+  background: var(--fg2-selected, #112944);
   color: #a9d2f7;
   font: inherit;
   font-size: 11px;
@@ -203,7 +203,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   left: 0;
   z-index: 10;
   padding: 10px;
-  border: 1px solid #31577f;
+  border: 1px solid var(--fg2-field-line, #31577f);
   border-radius: var(--fg2-control-radius-lg);
   background: #0c1c2e;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
@@ -233,7 +233,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   padding: 0 10px;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius-pill);
-  background: #10223a;
+  background: var(--fg2-btn, #10223a);
   color: #91a8bf;
   font: inherit;
   font-size: 11px;
@@ -241,8 +241,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 }
 
 .global-search-scope.is-on {
-  border-color: #3277d4;
-  background: #15345a;
+  border-color: var(--fg2-accent, #3277d4);
+  background: var(--fg2-selected, #15345a);
   color: #d8ebff;
 }
 
@@ -259,7 +259,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   overflow: hidden;
   border: 1px solid #203a56;
   border-radius: 6px;
-  background: #0d1d31;
+  background: var(--fg2-btn, #0d1d31);
   color: #9fb3c8;
   font: inherit;
   font-size: 11px;
@@ -270,8 +270,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 }
 
 .global-search-example:hover {
-  border-color: #315b82;
-  background: #112941;
+  border-color: var(--fg2-field-line, #315b82);
+  background: var(--fg2-hover, #112941);
   color: #e0edf8;
 }
 
@@ -287,4 +287,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
 }
+
+/* FlowGate theme (theme.css): its sizes, corners and the colours whose names every theme has. */
+:where(:root[data-flowgate-theme]) .global-search-chip { color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .global-search-input { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .global-search-input::placeholder { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .global-search-pop { border-radius: 12px; background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .global-search-title { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .global-search-scope { color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .global-search-scope.is-on { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .global-search-example { border-color: var(--fg2-line-strong); border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .global-search-example:hover { border-color: var(--fg2-field-line); color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .global-search-help { color: var(--fg2-muted); font-size: 11px; }
 </style>

@@ -685,7 +685,7 @@ const subscribeChatEvents = projectStore
   min-height: 0;
   overflow: hidden;
   border-left: 1px solid var(--fg2-line-strong);
-  background: var(--fg2-panel);
+  background: var(--fg2-side, var(--fg2-panel));
 }
 
 .designer-right-header {
@@ -997,4 +997,18 @@ const subscribeChatEvents = projectStore
   border-style: dashed;
   background: var(--fg2-panel);
 }
+
+/* FlowGate theme (theme.css): flat tabs as high as their row (44px, as before), the shown one with the selected background
+   and a 2px line on its bottom edge (a background: the drop line is the box shadow). The gaps stay, so no tab moves sideways and the drop line keeps its place. */
+:where(:root[data-flowgate-theme]) .designer-right-dock { border-left-color: var(--fg2-line); }
+:where(:root[data-flowgate-theme]) .designer-right-header { background: var(--fg2-bar); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs { padding: 0; }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab) { height: 44px; border-color: transparent; border-radius: 0; background: transparent; }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab:hover:not(:disabled)) { background: var(--fg2-hover); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active),
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active:hover:not(:disabled)) { border-color: transparent; background: linear-gradient(var(--fg2-accent), var(--fg2-accent)) left bottom / 100% 2px no-repeat var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active) .designer-right-tab-icon { filter: none; }
+:where(:root[data-flowgate-theme]) .designer-right-tab-close { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .designer-right-drag-ghost { border-radius: 8px; background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .designer-right-drag-ghost.is-outside { border-style: solid; }
 </style>
