@@ -12,10 +12,10 @@ from typing import Iterable, Mapping, Optional
 from flowgate.ai.prompt import display_names
 from flowgate.flow.card.identity import card_ids, card_numbers
 from flowgate.flow.graph.engine.errors import GraphApiError
-from flowgate.flow.graph.model import card_layout, card_tidy
+from flowgate.flow.graph.model import card_layout, card_tidy, subflow
 from flowgate.flow.graph.store import layout_memory, layout_store
-from flowgate.workspace.conversation.repository import conversation_turns
 
+from flowgate.interaction.chat.control import asked
 from flowgate.interaction.chat.control.place_parse import require_inside
 
 Point = tuple[float, float]
@@ -77,21 +77,22 @@ def save(flow_id: str, user_id: Optional[str], moved: Mapping[str, Point],
 
 
 def names(flow_id: str, nodes: Iterable[Mapping], keys: Iterable[str]) -> dict[str, str]:
-    """``{node_key: "F77-12(card title)"}`` of the numbered cards among ``keys``: what the user reads for each."""
-    wanted, numbers = set(keys), card_numbers.numbers(flow_id)
+    """``{node_key: "F77-12(card title)"}`` of the cards ``keys``: what the user reads for each. The start and end card
+    of a subflow have no number and are named by their subflow card (``the end card of F77-8(Login)``)."""
+    nodes, wanted, numbers = list(nodes), set(keys), card_numbers.numbers(flow_id)
     named = {n["node_key"]: display_names.card_name(card_ids.card_ref(flow_id, numbers.get(n["node_key"])), n.get("label"))
-             for n in nodes if n["node_key"] in wanted}
-    return {key: name for key, name in named.items() if name}
+             for n in nodes}
+    for frame in subflow.frames(nodes).values():
+        if named[frame.key]:
+            named |= {key: f"the {part} card of {named[frame.key]}"
+                      for part, key in (("start", frame.start), ("end", frame.end)) if key}
+    return {key: name for key, name in named.items() if name and key in wanted}
 
 
 def require_asked(flow_id: str, chat_doc_id: Optional[str], words: Optional[str]) -> None:
     """``layout.tidy`` false needs the user's own words for it (``layout.user_words``), found in a message of theirs in
     this chat. Else 422 ``layout_tidy_not_asked`` and nothing is placed."""
-    said = " ".join((words or "").split())
-    if said and chat_doc_id and any(
-            said in " ".join(str(turn.get("body") or "").split())
-            for turn in conversation_turns.list_turns(chat_doc_id)
-            if turn.get("speaker") == "user" and not turn.get("deleted_at")):
+    if asked.said(chat_doc_id, words):
         return
     raise GraphApiError(422, "layout_tidy_not_asked", {"flow_id": flow_id, "next": NOT_ASKED_NEXT},
                         message="Cards are tidied unless the user asked not to.")

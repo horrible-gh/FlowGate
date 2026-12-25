@@ -103,7 +103,9 @@ LAYOUT_GUIDE = (
     "(horizontal|vertical, this placement only: \"vertical this time\") -> the Flow's own direction -> the user's "
     "preference. layout.preference (horizontal|vertical|auto) saves the user's preference (\"from now on vertical\"). "
     "409 layout_preference_required: ask the user once (horizontal / vertical / auto) and place again with "
-    "layout.preference. A card's x and y (both) place it exactly there. The answer's layout.positions gives each new "
+    "layout.preference. A card's x and y (both) place it exactly there: send them "
+    "only when the user said where the cards go or in what shape; without them the server finds a free place, so no "
+    "card ever has to be deleted to make room. The answer's layout.positions gives each new "
     "card's x, y. "
     "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
@@ -126,7 +128,8 @@ SUBFLOW_GUIDE = (
     "card last (layout.tidied). 422 subflow_nested: no subflow inside a subflow; 422 "
     "subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a card after the subflow "
     "has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
-    "deletes every card inside: first tell the user how many cards are inside and wait for a yes."
+    "deletes every card inside: first tell the user how many cards are inside and wait for a yes; send that answer as "
+    "user_words."
 )
 # Which canvas new cards go on. Like the card kinds below it also goes out in the place schema, which reaches the AI
 # even where the long description is replaced by its help pointer. The same rule is ``where`` in the cards/place help.
@@ -221,8 +224,8 @@ PLACE_SCHEMA = {
                 "roles": {**_ROLES_OBJECT, "description": "The card's AI per role, chosen by you (omitted roles take "
                                                           "the defaults)."},
                 "settings": _SETTINGS_OBJECT,
-                "x": {"type": "number", "description": "With y: the card's Canvas position (omit both: the server "
-                                                       "computes it)."},
+                "x": {"type": "number", "description": "With y: the card's Canvas position. Only when the user said "
+                                                       "where; omit both: the server finds a free place."},
                 "y": {"type": "number", "description": "With x: the card's Canvas position."}},
                 "additionalProperties": False},
         },

@@ -100,11 +100,13 @@ def test_the_tidy_of_a_move_is_put_back_on_both_canvases(move, put_back, three_l
     before = layout_store.positions(flow_id)
     answer = move(200, [keys[k] for k in "abcde"], keys["s"])
     assert answer["layout"]["undo_id"] == "last"
-    assert {keys[k] for k in "abcde"} <= set(answer["names"]) and not {keys["start"], keys["end"]} & set(answer["names"])
+    assert {keys[k] for k in "abcde"} <= set(answer["names"])
+    assert answer["names"][keys["end"]] == f"the end card of {answer['names'][keys['s']]}"
 
     response = put_back("last" if named == "last" else layout_memory.last_undo_id(flow_id))
 
     assert response.status_code == 201, response.text
+    assert set(response.json()["layout"]["restored"]) <= set(response.json()["names"])
     after = layout_store.positions(flow_id)
     assert {k: after[keys[k]] for k in ("r", "n", "s", "start", "end")} == {
         k: before[keys[k]] for k in ("r", "n", "s", "start", "end")}

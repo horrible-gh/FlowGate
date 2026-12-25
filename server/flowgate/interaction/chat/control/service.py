@@ -341,10 +341,10 @@ def _instruction_line(flow_id: str, node_key: str, slot: str = cs.INSTRUCTION) -
 
 
 def _record_owner(flow_id: str, node_keys: list[str], owner: Optional[dict]) -> bool:
-    """the placing chat of each new work card (``card_role_store.chat_placed_cards``), recorded
-    after the draft save committed. Only the work cards: the start card and the confirm card have no AI roles, so the
-    chat card role API never needs them. A failed record is logged and the placement stands: the cards then have no
-    owner and the chat role API refuses them (fail closed), the user's card settings screen still sets their AI."""
+    """the placing chat of each new card (``card_role_store.chat_placed_cards``), recorded after the draft save
+    committed: the chat card role API and the chat's card delete ask it. Not the start card, which a chat never deletes.
+    A failed record is logged and the placement stands: the cards then have no owner, the chat role API refuses them and
+    a delete needs the user's words (fail closed), the user's card settings screen still sets their AI."""
     if not owner or not node_keys:
         return False
     try:
@@ -680,7 +680,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                        "settings": _settings_summary(flow_id, key, card["doc_type"]),
                        **(_scenario_of(flow_id, key) if card["doc_type"] == "TS" else {})})
     work = [card for card in placed if "roles" in card]             # a join card and a subflow card have no AI roles
-    _record_owner(flow_id, [card["node_key"] for card in work], owner)
+    _record_owner(flow_id, [card["node_key"] for card in placed]
+                  + ([key_map[placement.CLIENT_GATE]] if chosen.new_gate else []), owner)
     defaults = placement_roles.defaults_used({c["node_key"]: c["roles"] for c in work})
     gate = None
     if chosen.before is not None and any(n["node_key"] == chosen.before and placement.is_gate(n)
