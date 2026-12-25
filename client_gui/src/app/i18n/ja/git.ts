@@ -9,7 +9,7 @@ export default {
     station: {
       title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ',
       find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '名前', import: 'ローカルに取り込む',
-      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (ベース)', swap: '入れ替え', no_remote: 'リモートなし',
+      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (基準)', base_branch: '基準ブランチ', old_branches: '以前のブランチ', swap: '入れ替え', no_remote: 'リモートなし',
       to_remote: '{name} → リモート', push_count: 'コミット {n} 件をプッシュ', conflicts: 'マージ競合 {n}', conflicts_unknown: 'マージ競合', resize_left: '左の列の幅を調節', resize_right: '右の列の幅を調節',
       delete_title: 'ブランチを削除', merge_running: 'マージ進行中',
       merge_stop: { choose: 'ブランチを選んでください', held: 'このブランチはマージ進行中', empty: 'マージするコミットがありません', behind: '先にベースを取得してください' },

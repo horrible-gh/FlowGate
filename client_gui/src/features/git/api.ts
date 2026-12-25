@@ -138,9 +138,9 @@ export async function fetchStationBase(projectId: string): Promise<StationFetch>
   const { result } = await call<Envelope & { result?: Record<string, unknown> }>(() => postRequest(`${projectGit(projectId)}/fetch`, {}))
   return { advanced: flag(result?.advanced), ahead: int(result?.ahead_count), behind: int(result?.behind_count) }
 }
-/** One page of the commit history; `cursor` is the `nextCursor` of the page before it. */
-export async function fetchStationHistory(projectId: string, cursor: string | null): Promise<StationHistory> {
-  const data = await call<Envelope & Record<string, unknown>>(() => getRequest(`${projectGit(projectId)}/history`, { limit: 500, ...(cursor ? { cursor } : {}) }))
+/** One page of the commit history on a base, null for the first one; `cursor` is the `nextCursor` of the page before it. */
+export async function fetchStationHistory(projectId: string, base: string | null, cursor: string | null): Promise<StationHistory> {
+  const data = await call<Envelope & Record<string, unknown>>(() => getRequest(`${projectGit(projectId)}/history`, { limit: 500, ...(base ? { base } : {}), ...(cursor ? { cursor } : {}) }))
   return toStationHistory(data)
 }
 

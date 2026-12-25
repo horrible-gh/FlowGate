@@ -71,6 +71,7 @@
       </div>
       <p v-if="loadingMore" class="graph-note" role="status">{{ word('loading') }}</p>
     </div>
+    <button v-if="graph.old" type="button" class="graph-old" :aria-expanded="withOld" data-test="graph-old" @click="toggleOld"><span aria-hidden="true">{{ withOld ? '▾' : '▸' }}</span>{{ word('old_branches') }} <b>{{ graph.old }}</b></button>
   </section>
 </template>
 
@@ -107,6 +108,8 @@ const emit = defineEmits<{
   retry: []
   /** An opened merge holds a commit that has not been read yet. */
   need: [sha: string]
+  /** The older branches were unfolded; these are their ends. */
+  old: [tips: string[]]
   pick: [pick: StationPick]
   /** An icon of a row was pressed. */
   pickAct: [op: StationOp, pick: StationPick, button: HTMLElement]
@@ -135,13 +138,15 @@ const word = (key: string): string => t(`gui.git.station.${key}`)
 
 const mode = ref<GraphMode>('flow')
 const opened = ref<ReadonlySet<string>>(new Set())
+/** The older branches are drawn. */
+const withOld = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 const top = ref(0)
 const height = ref(0)
 /** 0 until it is measured. */
 const width = ref(0)
 
-const graph = computed((): StationGraph => (props.history ? buildGraph(props.history, mode.value, opened.value) : { rows: [], lanes: 1, rowOf: () => -1 }))
+const graph = computed((): StationGraph => (props.history ? buildGraph(props.history, mode.value, opened.value, withOld.value) : { rows: [], lanes: 1, rowOf: () => -1, old: 0, oldTips: [], oldRow: -1, inOld: () => false }))
 const pickedRow = computed(() => {
   const sha = props.history && pickedSha(props.history, props.pick)
   return sha ? graph.value.rowOf(sha) : -1
@@ -202,7 +207,7 @@ watch(() => (nearEnd.value || lacking.value) && !!props.history?.nextCursor && !
 
 const gap = computed(() => laneGap(width.value, graph.value.lanes))
 const laneX = (lane: number): number => 9 + lane * gap.value
-/** The same in every row, so that all titles begin at one place. Lanes that would push a row out of the graph are cut off. */
+/** The same in every row, so that all titles begin at one place. Lanes that go past a fifth of the graph, or would push a row out of it, are cut off. */
 const laneSpace = computed(() => {
   const all = Math.ceil(Math.max(graph.value.lanes * gap.value + 6, laneX(graph.value.lanes - 1) + 8))
   if (!width.value) return all
@@ -210,7 +215,7 @@ const laneSpace = computed(() => {
     const { full, closer } = fixedOf(row)
     return Math.max(most, full - closer + leastRow(row.labels.length, endsAt.value.has(index)))
   }, 0)
-  return Math.min(all, Math.max(laneX(0) + 8, Math.floor(width.value - others)))
+  return Math.min(all, Math.max(laneX(0) + 8, Math.floor(Math.min(width.value / 5, width.value - others))))
 })
 const dotOf = (row: GraphRow): number => Math.min(gap.value / 2, row.commit.kind === 'internal_merge' && !row.open ? 3 : row.child || mode.value === 'all' ? 4 : 5)
 const colorOf = (lane: number): string => `var(--fg2-${lane === 0 ? COLORS[0] : COLORS[1 + ((lane - 1) % (COLORS.length - 1))]})`
@@ -326,15 +331,36 @@ function act(op: StationOp, pick: StationPick, event: MouseEvent): void {
   emit('pickAct', op, pick, event.currentTarget as HTMLElement)
 }
 
-/** Bring the row that shows a commit to the middle of the view. */
-async function goTo(sha: string): Promise<void> {
-  await nextTick()
-  const at = graph.value.rowOf(sha)
-  if (at < 0 || !scroller.value) return
-  scroller.value.scrollTop = Math.max(0, at * ROW - (scroller.value.clientHeight - ROW) / 2)
+function scrollRows(px: number): void {
+  if (!scroller.value) return
+  scroller.value.scrollTop = Math.max(0, px)
   measure()
 }
-defineExpose({ goTo })
+/** Bring the row that shows a commit to the middle of the view, with the older branches when only they have it. */
+async function goTo(sha: string): Promise<void> {
+  await nextTick()
+  if (graph.value.inOld(sha)) {
+    withOld.value = true
+    await nextTick()
+  }
+  const at = graph.value.rowOf(sha)
+  if (at >= 0 && scroller.value) scrollRows(at * ROW - (scroller.value.clientHeight - ROW) / 2)
+}
+function toggleOld(): void {
+  withOld.value = !withOld.value
+  if (withOld.value) emit('old', graph.value.oldTips)
+}
+/** Bring the first older branch to the top of the view. */
+async function goToOld(): Promise<void> {
+  await nextTick()
+  if (graph.value.oldRow >= 0) scrollRows(graph.value.oldRow * ROW)
+}
+/** Close every row and go to the top. */
+function startOver(): void {
+  opened.value = new Set()
+  scrollRows(0)
+}
+defineExpose({ goTo, goToOld, startOver })
 </script>
 
 <style scoped>
@@ -347,7 +373,7 @@ defineExpose({ goTo })
 .graph button:disabled { cursor: default; opacity: var(--fg2-control-disabled-opacity-strong); }
 .graph button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -1px; }
 /* It gets a little narrower before a button goes on to the next line. */
-.graph-modes { display: flex; flex: 1000 1 150px; max-width: max-content; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
+.graph-modes { display: flex; flex: 1000 1 120px; max-width: max-content; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
 .graph-modes button { min-width: 0; height: 30px; padding: 0 8px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
 .graph-modes span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .graph-modes button[aria-pressed='true'] { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
@@ -356,6 +382,10 @@ defineExpose({ goTo })
 .graph-note { margin: 0; padding: 10px 12px; color: var(--fg2-muted); }
 .graph-note.is-error { color: var(--fg2-status-danger-fg); }
 .graph-scroll { flex: 1; min-height: 0; padding: 6px 0 20px; overflow: hidden auto; }
+/* Below the rows, where it stays while they are scrolled. */
+.graph .graph-old { display: flex; flex: none; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-top: 1px solid var(--fg2-line); background: var(--fg2-inset-bg); color: var(--fg2-muted); text-align: left; }
+.graph .graph-old:hover { background: var(--fg2-splitter-hover-bg); color: var(--fg2-text); }
+.graph .graph-old b { font-weight: 600; }
 .graph-rows { position: relative; }
 .graph-row { --row: transparent; position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 12px; background: var(--row); cursor: pointer; white-space: nowrap; }
 .graph-row:hover { --row: var(--fg2-splitter-hover-bg); }
@@ -426,4 +456,5 @@ html[data-device]:not([data-device='desktop']) .graph-modes button { position: r
 html[data-device]:not([data-device='desktop']) .graph-modes button::after { content: ''; position: absolute; inset: -6px 0; }
 html[data-device]:not([data-device='desktop']) .graph-open { width: 32px; height: 34px; }
 html[data-device]:not([data-device='desktop']) .graph-act { height: 32px; }
+html[data-device]:not([data-device='desktop']) .graph .graph-old { height: 44px; }
 </style>

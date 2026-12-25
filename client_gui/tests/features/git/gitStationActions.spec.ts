@@ -15,7 +15,7 @@ describe('Git station actions', () => {
     await press(w, '[data-branch="feat/topic"] .branch-pick')
     await press(w, '[data-test=station-new]')
     expect(popup(w).find('label').text()).toBe('이름')
-    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main (베이스)', 'feat/topic', 'held', 'odd'])
+    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main (기준)', 'feat/topic', 'held', 'odd'])
     expect(w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled).toBe(true)
     await w.find('[data-test=branch-name]').setValue(' next ')
     const before = reads()
