@@ -9,12 +9,12 @@ export default {
     station: {
       title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ',
       find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '名前', import: 'ローカルに取り込む',
-      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (ベース)', swap: '入れ替え', no_remote: 'リモートなし',
+      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (基準)', base_branch: '基準ブランチ', old_branches: '以前のブランチ', swap: '入れ替え', no_remote: 'リモートなし',
       to_remote: '{name} → リモート', push_count: 'コミット {n} 件をプッシュ', conflicts: 'マージ競合 {n}', conflicts_unknown: 'マージ競合', resize_left: '左の列の幅を調節', resize_right: '右の列の幅を調節',
       delete_title: 'ブランチを削除', merge_running: 'マージ進行中',
       merge_stop: { choose: 'ブランチを選んでください', held: 'このブランチはマージ進行中', empty: 'マージするコミットがありません', behind: '先にベースを取得してください' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: 'コミット {n} 件を取得',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: '{branch} のコミット {n} 件を取得',
         created: '{name} を作成', deleted: '{name} を削除', imported: '{name} を取り込み', aborted: 'マージを中止', refreshed: '再読み込み完了', copied: '{sha} をコピー', conflicts: '競合 {n} 件',
       },
       failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。',
@@ -26,7 +26,7 @@ export default {
       create: '新しいブランチ', make: '作成', more: 'その他', close: '閉じる', source: '開始点', choose: '選択',
       merge: 'マージ', merge_from: 'マージするブランチ', merge_into: '受け取るブランチ', commits: 'コミット {n} 件', with_push: 'プッシュも行う', backlog: '未プッシュのコミット {n} 件を含む',
       delete: '削除', remote_stays: 'リモートには残ります', push: 'プッシュ', fetch: '取得', cannot_fetch: '取得できません', abort: '中止',
-      group: { base: 'ベース', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
+      group: { base: '基準', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
       blocked: {
         branch_is_base: 'ベースブランチ',
         branch_is_internal_slot: '作業フォルダーが使うブランチ',
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: '同じ場所に別のフォルダーがあります。',
         branch_workspace_cleanup_failed: '作業フォルダーを整理できませんでした。',
       },
-      against_base: 'ベースとの差', against_remote: 'リモートとの差', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
-      start_branch: '開始ブランチ', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
+      against_base: '基準より', against_remote: 'リモートより', against_parent: '上位ブランチより', beyond_parent: '上位より', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
+      parent_branch: '上位ブランチ', flows_merged: 'マージ済み', flows_old: '以前のFlow', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
       fetch_first: '先に取得しないとプッシュできません', commit_list: 'コミット',
     },
     header: {

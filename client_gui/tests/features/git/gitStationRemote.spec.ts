@@ -16,8 +16,7 @@ describe('Git station and origin', () => {
   it('pushes the base after showing which commits go, and not while origin is ahead', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/push', refuse('push_rejected'))
     const w = await openStation()
-    expect(w.find('[data-test=station-push]').text()).toBe('푸시13')
-    expect(w.find('[data-test=station-base]').attributes('title')).toBe('main')
+    expect(w.find('[data-test=station-push]').text()).toBe('main푸시13')
     await press(w, '[data-test=station-push]')
     expect(popup(w).text()).toContain('main → 원격')
     expect(w.findAll('[data-test=push-list] li').map((row) => row.text())).toEqual(['do m2'])
@@ -35,14 +34,14 @@ describe('Git station and origin', () => {
     expect(behind.find('[data-test=station-push]').attributes('title')).toBe('먼저 받아오기')
     await menu(behind, 'main')
     expect(behind.find('[data-popup=menu] [data-op=push] small').text()).toBe('먼저 받아오기')
-    expect(behind.find('[data-test=station-fetch]').text()).toBe('받아오기2')
+    expect(behind.find('[data-test=station-fetch]').text()).toBe('main받아오기2')
   })
 
   it('fetches at once, says how many commits came, and nothing when none did', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/fetch', apiFake.ok({ ok: true, result: { fetched: true, advanced: true, base_branch: 'main', ahead_count: 0, behind_count: 0 } }))
     const w = await openStation({ base: { ahead: 0 } })
-    expect(w.find('[data-test=station-fetch]').text()).toBe('받아오기')
-    expect(w.find('[data-test=station-push]').text()).toBe('푸시')
+    expect(w.find('[data-test=station-fetch]').text()).toBe('main받아오기')
+    expect(w.find('[data-test=station-push]').text()).toBe('main푸시')
     expect(w.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(true)
     await press(w, '[data-test=station-fetch]')
     await settle(3)
@@ -51,7 +50,7 @@ describe('Git station and origin', () => {
     apiFake.on('GET /api/v1/projects/:id/git/history', movedOn())
     await press(w, '[data-test=station-fetch]')
     await settle(3)
-    expect(toast()).toBe('커밋 1개 받아옴')
+    expect(toast()).toBe('main 커밋 1개 받아옴')
     expect(popup(w).exists()).toBe(false)
   })
 
@@ -75,12 +74,13 @@ describe('Git station and origin', () => {
     expect(popup(w).text()).toContain('대기 중')
   })
 
-  it('has no fetch and no push without a remote', async () => {
+  it('has no fetch and no push without a remote, but its base', async () => {
     const w = await openStation({ ...UNREAD, settings: config('') })
     expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
     expect(w.find('[data-test=station-push]').exists()).toBe(false)
     expect(w.find('[data-test=station-no-remote]').text()).toBe('원격 없음')
-    expect(w.find('[data-test=station-base]').exists()).toBe(false)
+    await press(w, '[data-test=station-base-pick]')
+    expect(w.findAll('[data-popup=base] [data-base]').map((row) => row.text())).toEqual(['main'])
     await menu(w, 'main')
     expect(w.findAll('[data-popup=menu] small').map((reason) => reason.text())).toEqual(['원격 없음', '원격 없음'])
     await act(w, 'topic', 'merge')

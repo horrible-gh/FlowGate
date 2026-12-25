@@ -77,7 +77,7 @@ import type {
   ProjectTarget,
 } from '../types'
 import DesignerMenuActions, { type DesignerMenuActionsHandle } from './DesignerMenuActions.vue'
-import type { DesignerMenuServerDeps, MenuActionTarget, PendingMenuAction } from './menuActions'
+import type { DesignerMenuServerDeps, MenuActionCompare, MenuActionTarget, PendingMenuAction } from './menuActions'
 export type { DesignerMenuServerDeps } from './menuActions'
 
 /** The injection key the five areas use (`inject(Symbol.for('flowgate.designer.contextMenu'), null)`). */
@@ -129,6 +129,8 @@ export interface FileMenuEntry {
   readonly available: () => FileAvailability | null
   /** Unfolds the folder through the explorer's own expansion; whether it did. */
   readonly expand?: () => boolean
+  /** The comparison the explorer's change list was made on now; null without one. */
+  readonly compare?: () => MenuActionCompare | null
   readonly fallback?: HTMLElement | null
 }
 
@@ -164,7 +166,7 @@ export interface DesignerContextMenuApi {
   project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean, actions?: ProjectRootActions): boolean
   file(event: MouseEvent, entry: FileMenuEntry): boolean
   /** Git › Confirm changes of a changed file opened from the File Explorer (no menu); false without the server paths. */
-  fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
+  fileChanges(target: { projectId: string; flowId: string; path: string; compare: MenuActionCompare }, alive: () => boolean): boolean
   tab(event: MouseEvent, flowId: string | null, fallback?: HTMLElement | null): boolean
   canvas(event: MouseEvent, entry: CanvasMenuEntry): boolean
   /** A subflow's row in the project tree: its card's menu, while the Flow shows its main Canvas. */
@@ -366,20 +368,22 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
           projectId: scope.projectId, flowId: scope.flowId, path: scope.path, root: scope.root,
         }, recheck)
       } else if (scope.kind === 'file' && request.command.startsWith('file.')) {
-        openAction({
-          kind: request.command as 'file.download' | 'file.git.changes' | 'file.delete',
-          projectId: scope.projectId, flowId: scope.flowId, path: scope.path,
-        }, recheck)
+        const node = { projectId: scope.projectId, flowId: scope.flowId, path: scope.path }
+        openAction(request.command === 'file.git.changes'
+          ? { kind: 'file.git.changes', ...node, compare: entry.compare?.() ?? null }
+          : { kind: request.command as 'file.download' | 'file.delete', ...node }, recheck)
       }
     }, entry.fallback)
   }
 
-  function fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean {
+  function fileChanges(
+    target: { projectId: string; flowId: string; path: string; compare: MenuActionCompare }, alive: () => boolean,
+  ): boolean {
     if (!deps.server) return false
     const flowAt = center.state.activeFlowId
     const valid = () => deps.projectId() === target.projectId && center.state.activeFlowId === flowAt && alive()
     if (!valid()) return false
-    openAction({ kind: 'file.git.changes', projectId: target.projectId, flowId: target.flowId, path: target.path }, valid)
+    openAction({ kind: 'file.git.changes', projectId: target.projectId, flowId: target.flowId, path: target.path, compare: target.compare }, valid)
     return true
   }
 

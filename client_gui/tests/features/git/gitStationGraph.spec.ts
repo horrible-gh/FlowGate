@@ -221,17 +221,23 @@ describe('Git station graph rows', () => {
     }
   })
 
-  it('leaves the icons over the end of a row their full width until many lanes take the room', async () => {
-    const seen = async (branches: number) => {
+  it('leaves the icons over the end of a row their full width with any number of lanes', async () => {
+    for (const branches of [3, 11, 12, 19]) {
       const { w } = await merging(branches, 345, 'ja')
-      const result = w.findAll('.is-over').map((row) => [row.attributes('data-sha'), iconWidth(row)])
+      expect(w.findAll('.is-over').map(iconWidth).every((wide) => wide === 28)).toBe(true)
       w.unmount()
-      return result
     }
-    expect(await seen(3)).toEqual([['b2', 28]])
-    expect(await seen(11)).toEqual([['t1', 28], ['b2', 28]])
-    expect(await seen(12)).toEqual([['t1', 27], ['b2', 27]])
-    expect(await seen(19)).toEqual([['t1', 21.5], ['b2', 21.5]])
+  })
+
+  it('gives the lanes a fifth of the graph at most and cuts off the rest, so that a wider graph leaves its titles more', async () => {
+    const rest: number[] = []
+    for (const [width, most] of [[360, 72], [508, 101], [700, 140], [1100, 220]]) {
+      const { w } = await graphOf(...beside(40), {}, width)
+      expect(laneSpaces(w)).toEqual([most])
+      rest.push(width - most)
+      w.unmount()
+    }
+    expect(rest).toEqual([...rest].sort((a, b) => a - b))
   })
 
   it('never lets a row leave a graph of 350px, in any language and with any number of lanes', async () => {

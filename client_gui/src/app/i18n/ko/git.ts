@@ -9,12 +9,12 @@ export default {
     station: {
       title: 'Git 스테이션', fill: '꽉 차게', unfill: '원래 크기로',
       find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '이름', import: '로컬로 가져오기',
-      merge_here: '여기로 합치기', create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (베이스)', swap: '서로 바꾸기', no_remote: '원격 없음',
+      merge_here: '여기로 합치기', create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (기준)', base_branch: '기준 브랜치', old_branches: '예전 브랜치', swap: '서로 바꾸기', no_remote: '원격 없음',
       to_remote: '{name} → 원격', push_count: '커밋 {n}개 푸시', conflicts: '합치기 충돌 {n}', conflicts_unknown: '합치기 충돌', resize_left: '왼쪽 칸 폭 조절', resize_right: '오른쪽 칸 폭 조절',
       delete_title: '브랜치 지우기', merge_running: '합치기 진행 중',
       merge_stop: { choose: '브랜치를 고르세요', held: '이 브랜치는 합치기 진행 중', empty: '가져올 커밋이 없습니다', behind: '베이스를 먼저 받아오세요' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '커밋 {n}개 받아옴',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '{branch} 커밋 {n}개 받아옴',
         created: '{name} 만듦', deleted: '{name} 지움', imported: '{name} 가져옴', aborted: '합치기 그만둠', refreshed: '새로고침 완료', copied: '{sha} 복사', conflicts: '충돌 {n}개',
       },
       failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.',
@@ -26,7 +26,7 @@ export default {
       create: '새 브랜치', make: '만들기', more: '더 보기', close: '닫기', source: '시작점', choose: '고르기',
       merge: '합치기', merge_from: '합칠 브랜치', merge_into: '받을 브랜치', commits: '커밋 {n}개', with_push: '푸시도 같이', backlog: '밀린 커밋 {n}개 포함',
       delete: '지우기', remote_stays: '원격에는 남습니다', push: '푸시', fetch: '받아오기', cannot_fetch: '받아올 수 없음', abort: '그만두기',
-      group: { base: '베이스', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
+      group: { base: '기준', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
       blocked: {
         branch_is_base: '베이스 브랜치',
         branch_is_internal_slot: '작업 폴더가 쓰는 브랜치',
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: '같은 자리에 다른 폴더가 있습니다.',
         branch_workspace_cleanup_failed: '작업 폴더를 정리하지 못했습니다.',
       },
-      against_base: '베이스보다', against_remote: '원격보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
-      start_branch: '시작 브랜치', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
+      against_base: '기준보다', against_remote: '원격보다', against_parent: '상위 브랜치보다', beyond_parent: '상위보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
+      parent_branch: '상위 브랜치', flows_merged: '합쳐짐', flows_old: '예전 Flow', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
       fetch_first: '먼저 받아와야 푸시할 수 있습니다', commit_list: '커밋',
     },
     header: {
