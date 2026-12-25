@@ -63,6 +63,7 @@
         :root-refresh="explorerRootRefresh"
         :refresh-token="refreshToken"
         :restore-error="restoreError"
+        activity-marks
         @activate-flow="emit('activate-flow', $event)"
         @update:selection="emit('update:selection', $event)"
         @update:expanded="emit('update:expanded', $event)"
