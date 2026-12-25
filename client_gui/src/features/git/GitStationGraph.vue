@@ -18,7 +18,7 @@
           v-for="{ row, index, pick: own, end, ops, fit, rest, restStates } in visible"
           :key="row.key"
           class="graph-row"
-          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-squeezed': fit.squeezed, 'is-short': !fit.time, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-squeezed': fit.squeezed, 'is-over': fit.acts !== null, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
           role="listitem"
           :data-sha="row.commit.sha"
           :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
@@ -55,12 +55,12 @@
           <span class="graph-gap" />
           <span v-if="row.unpushed" class="graph-up" role="img" :title="word('unpushed')" :aria-label="word('unpushed')">↑</span>
           <span v-else-if="row.unfetched" class="graph-up is-down" role="img" :title="word('not_fetched')" :aria-label="word('not_fetched')">↓</span>
-          <span class="graph-side">
+          <span v-if="fit.time || ops.length" class="graph-side">
             <span v-if="fit.time" class="graph-facts">
               <span v-if="row.count && fit.count" class="graph-commits">{{ countText(row.count) }}</span>
               <time class="graph-time" :datetime="row.commit.committedAt ?? undefined">{{ shortTime(row.commit.committedAt) }}</time>
             </span>
-            <span v-if="ops.length" class="graph-acts">
+            <span v-if="ops.length" class="graph-acts" :style="atMost(fit.acts, PART.actSides)">
               <template v-for="op in ops" :key="op">
                 <CopyButton v-if="op === 'copy'" v-slot="{ state }" class="graph-act" :text="row.commit.sha" :label="opText(op, own)" :done-label="opText(op, own)" :failed-label="word('copy_failed')" :name="opText(op, own)" :title="opText(op, own)" data-op="copy" @click.stop="emit('pick', own)" @copied="(done) => done && emit('copied', row.commit.sha.slice(0, 7))"><GitIcon :name="state === 'failed' ? 'x' : OP_ICONS.copy" /></CopyButton>
                 <button v-else type="button" class="graph-act" :title="opText(op, own)" :aria-label="opText(op, own)" :data-op="op" @click.stop="act(op, own, $event)"><GitIcon :name="OP_ICONS[op]" /></button>
@@ -124,7 +124,7 @@ const AROUND = 12
 const AHEAD = 20
 const MAX_LABELS = 3
 /** What each part of a row takes, by the styles below. */
-const PART = { gap: PART_GAP.full, sides: 22, closeSides: 16, open: 20, openTouch: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, endSides: 16, up: 12, time: 82, act: 28, actGap: 3 }
+const PART = { gap: PART_GAP.full, sides: 22, closeSides: 16, open: 20, openTouch: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, endSides: 16, up: 12, time: 82, act: 28, actGap: 3, actSides: 9 }
 /** What a row offers only in its menu. */
 const MENU_ONLY: readonly StationOp[] = ['delete', 'fetch', 'push']
 const KIND_ICONS = { base: 'star', local: 'git', remote: 'cloud', flow: 'flow' } as const
@@ -258,20 +258,26 @@ function labelRoom(label: GraphLabel): { whole: number; tail: number } {
   return { whole: wide(label.text), tail: Math.min(LABEL_MOST, wide(tailOf(label.text))) }
 }
 const touch = (): boolean => (document.documentElement.dataset.device ?? 'desktop') !== 'desktop'
-/** The parts of a row that never give way, besides the lanes: what they take with their gaps, and how much less with closer ones. */
-function fixedOf(row: GraphRow): { full: number; closer: number } {
+/**
+ * The parts of a row that never give way, besides the lanes: what they take with their gaps, how much less with closer
+ * ones, and what of that the icons may lie over.
+ */
+function fixedOf(row: GraphRow): { full: number; closer: number; under: number } {
   const before = mode.value === 'flow' ? [touch() ? PART.openTouch : PART.open] : []
   // The empty part between the two sides has a gap of its own.
-  const after = [0, ...(row.state ? [PART.state] : []), ...(row.unpushed || row.unfetched ? [PART.up] : [])]
+  const end = [0, ...(row.unpushed || row.unfetched ? [PART.up] : [])]
+  const after = [...(row.state ? [PART.state] : []), ...end]
   return {
+    under: end.reduce((sum, part) => sum + part + PART_GAP.close, 0),
     full: [...before, ...after].reduce((sum, part) => sum + part + PART.gap, PART.sides + PART.gap),
     closer: PART.sides - PART.closeSides + after.length * (PART_GAP.full - PART_GAP.close),
   }
 }
-function fitOf(row: GraphRow, end: End | undefined, acts: number): RowFit {
+function fitOf(row: GraphRow, end: End | undefined, icons: number): RowFit {
   const drawn = row.labels.slice(0, MAX_LABELS)
   if (!width.value) return rowFit(drawn.length, !!end)
-  const { full, closer } = fixedOf(row)
+  const { full, closer, under } = fixedOf(row)
+  const acts = icons && icons * (PART.act + PART.actGap) - PART.actGap
   return fitRow({
     room: width.value - laneSpace.value - full,
     closer,
@@ -281,14 +287,14 @@ function fitOf(row: GraphRow, end: End | undefined, acts: number): RowFit {
       const rest = row.labels.slice(shown)
       return rest.length ? textWidth(moreText(rest.length), 'plain') + statesIn(rest).length * PART.moreState : 0
     },
-    side: (count) => PART.gap + Math.max(
-      PART.time + (row.count && count ? PART.gap + textWidth(countText(row.count), 'plain') : 0),
-      acts * (PART.act + PART.actGap) - PART.actGap,
-    ),
+    side: (count) => PART.gap + Math.max(PART.time + (row.count && count ? PART.gap + textWidth(countText(row.count), 'plain') : 0), acts),
+    acts,
+    under,
     mark: end ? PART.endSides + textWidth(word(end), 'end') : 0,
   })
 }
-const atMost = (px: number | null): { maxWidth: string } | undefined => (px === null ? undefined : { maxWidth: `${px}px` })
+/** `sides` is the padding that `px` leaves out: a width holds the padding too. */
+const atMost = (px: number | null, sides = 0): { maxWidth: string } | undefined => (px === null ? undefined : { maxWidth: `${px + sides}px` })
 
 function toggle(row: GraphRow): void {
   const next = new Set(opened.value)
@@ -387,7 +393,7 @@ defineExpose({ goTo })
 .graph-gap { flex: 1; }
 .graph-up { flex: none; color: var(--fg2-blue); font-size: var(--fg2-fs-body); font-weight: 800; }
 .graph-up.is-down { color: var(--fg2-text-2); }
-/* The icons take the place of the count and the time, and the wider of the two keeps it. */
+/* The icons take the place of the count and the time, and the wider of the two keeps it. Without the time it is theirs. */
 .graph-side { display: inline-grid; flex: none; align-items: center; justify-items: end; color: var(--fg2-muted); }
 .graph-facts, .graph-acts { display: flex; grid-area: 1 / 1; align-items: center; }
 .graph-facts { gap: 8px; }
@@ -397,9 +403,10 @@ defineExpose({ goTo })
 .graph-row:is(:hover, .is-picked, :focus-within) .graph-facts:not(:only-child) { visibility: hidden; }
 .graph .graph-act { display: inline-grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); color: var(--fg2-control-fg); }
 .graph .graph-act:hover { border-color: var(--fg2-control-hover-border); background: var(--fg2-splitter-hover-bg); }
-/* Without the time the icons lie over the end of the row, in its own colour. */
-.is-short .graph-side { position: absolute; top: 0; right: 0; bottom: 0; }
-.is-short .graph-acts { box-sizing: border-box; height: 100%; padding: 0 10px 0 8px; background: linear-gradient(var(--row), var(--row)), var(--fg2-panel); }
+/* Where a row has no place for them the icons lie over its end, in its own colour; they get narrower before they reach a label. */
+.is-over .graph-side { position: absolute; top: 0; right: 0; bottom: 0; }
+.is-over .graph-acts { height: 100%; padding: 0 4px 0 5px; background: linear-gradient(var(--row), var(--row)), var(--fg2-panel); }
+.graph .is-over .graph-act { min-width: 0; overflow: hidden; }
 /* The parts after the title stand closer; those before it stay, so that all titles begin at one place. */
 .graph-row.is-tight { gap: 5px; padding-right: 4px; }
 .is-tight :is(.graph-lines, .graph-open) { margin-right: 3px; }

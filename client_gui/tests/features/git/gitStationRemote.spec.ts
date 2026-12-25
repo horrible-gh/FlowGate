@@ -32,7 +32,9 @@ describe('Git station and origin', () => {
     w.unmount()
     const behind = await openStation({ base: { behind: 2 } })
     expect(behind.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(true)
-    expect(behind.find('[data-test=station-push]').attributes('title')).toBe('받아올 커밋 있음')
+    expect(behind.find('[data-test=station-push]').attributes('title')).toBe('먼저 받아오기')
+    await menu(behind, 'main')
+    expect(behind.find('[data-popup=menu] [data-op=push] small').text()).toBe('먼저 받아오기')
     expect(behind.find('[data-test=station-fetch]').text()).toBe('받아오기2')
   })
 

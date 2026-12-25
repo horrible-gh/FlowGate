@@ -173,6 +173,8 @@ export interface RowFit {
   /** The most that the mark of a merge and the count of the labels left out get; null for their own widths. */
   mark: number | null
   more: number | null
+  /** The most that the icons get where they lie over the end of the row; null where they have a place of their own. */
+  acts: number | null
 }
 
 /** The widths of a row's parts, without the gap before them; only `side` brings its own. */
@@ -185,14 +187,18 @@ export interface RowParts {
   labels: readonly { whole: number; tail: number }[]
   /** The count of the labels left out when this many are drawn; 0 when none are. */
   more: (drawn: number) => number
-  /** The right end, with the count of commits or without. */
+  /** The right end with the time, with the count of commits or without. */
   side: (count: boolean) => number
+  /** The icons, which are the right end without the time; 0 without any. */
+  acts: number
+  /** What the icons may lie over besides the count of the labels left out, with the closer gaps. */
+  under: number
   /** The mark of a merge being set up; 0 without one. */
   mark: number
 }
 
 export const rowFit = (labels: number, marked: boolean): RowFit =>
-  ({ whole: true, labels, count: !marked, squeezed: false, time: !marked, title: marked ? TITLE_LEAST.short : TITLE_LEAST.full, tight: false, mark: null, more: null })
+  ({ whole: true, labels, count: !marked, squeezed: false, time: !marked, title: marked ? TITLE_LEAST.short : TITLE_LEAST.full, tight: false, mark: null, more: null, acts: null })
 
 /** What the parts of `RowParts` still take when every one has given way, with the gaps before them. */
 export function leastRow(labels: number, marked: boolean): number {
@@ -200,18 +206,33 @@ export function leastRow(labels: number, marked: boolean): number {
   return others.reduce((sum, part) => sum + PART_GAP.close + part, TITLE_LEAST.short)
 }
 
-/** The parts give way one after another until the row fits; the title keeps its least and one label always stays. */
-export function fitRow({ room, closer, title, labels, more, side, mark }: RowParts): RowFit {
+/**
+ * The parts give way one after another until the row fits; the title keeps its least and one label always stays.
+ * The icons have a place of their own, seen or not. Only where all that is not enough do they lie over the end of the
+ * row, and never over a label.
+ */
+export function fitRow({ room, closer, title, labels, more, side, acts, under, mark }: RowParts): RowFit {
   const marked = mark > 0
   const fit = rowFit(labels.length, marked)
-  /** The px the row lacks. */
-  const lack = (least = fit.title): number => {
+  /** Some parts, each with the gap before it. */
+  const taken = (...parts: number[]): number =>
+    parts.reduce((sum, part) => (part > 0 ? sum + (fit.tight ? PART_GAP.close : PART_GAP.full) + part : sum), 0)
+  /** The px the row lacks up to its last label. */
+  const lackBefore = (least = fit.title): number => {
     const names = labels.slice(0, fit.labels).map(({ whole, tail }) => (fit.squeezed ? LABEL_LEAST : fit.whole ? whole : tail))
-    const parts = [...names, fit.more ?? more(fit.labels), fit.mark ?? mark].filter((part) => part > 0)
-    const gap = fit.tight ? PART_GAP.close : PART_GAP.full
-    return parts.reduce((sum, part) => sum + gap + part, least) + (fit.time ? side(fit.count) : 0) - room - (fit.tight ? closer : 0)
+    return least + taken(...names, fit.mark ?? mark) - room - (fit.tight ? closer : 0)
+  }
+  /** The px the row lacks. */
+  const lack = (least?: number): number => {
+    const rest = taken(fit.more ?? more(fit.labels))
+    if (fit.acts !== null) return lackBefore(least) + Math.max(rest, taken(fit.acts) - under)
+    return lackBefore(least) + rest + (fit.time ? side(fit.count) : taken(acts))
   }
   const over = (least?: number): boolean => lack(least) > 0
+  function cutTexts(): void {
+    if (marked && over()) fit.mark = Math.max(MARK_LEAST, mark - lack())
+    if (more(fit.labels) && over()) fit.more = Math.max(MORE_LEAST, more(fit.labels) - lack())
+  }
   if (labels.some(({ whole }) => whole > LABEL_MOST) || over(Math.max(fit.title, title))) fit.whole = false
   while (fit.labels > 1 && over()) fit.labels -= 1
   if (!marked && over()) {
@@ -222,8 +243,14 @@ export function fitRow({ room, closer, title, labels, more, side, mark }: RowPar
   if (over()) fit.time = false
   if (over()) fit.title = TITLE_LEAST.short
   if (over()) fit.tight = true
-  if (marked && over()) fit.mark = Math.max(MARK_LEAST, mark - lack())
-  if (more(fit.labels) && over()) fit.more = Math.max(MORE_LEAST, more(fit.labels) - lack())
+  cutTexts()
+  if (acts && over()) {
+    fit.acts = Math.max(0, Math.min(acts, under - lackBefore() - PART_GAP.close))
+    // The place that was kept for the icons goes back to the two texts.
+    fit.mark = null
+    fit.more = null
+    cutTexts()
+  }
   return fit
 }
 

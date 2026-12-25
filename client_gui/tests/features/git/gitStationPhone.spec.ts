@@ -286,6 +286,15 @@ describe('Git station on a phone', () => {
     expect(w.find('[data-branch="feat/topic"]').exists()).toBe(false)
   })
 
+  it('says in the menu of a page how many commits keep the branch from being deleted', async () => {
+    const w = await open()
+    serveBranches([...BRANCHES, branch('ahead', 'local', { can_delete: false, delete_blocked_reason: 'branch_unmerged_commits', ahead_of_base: 7 })])
+    await press(w, '[data-test=phone-refresh]')
+    await choose(w, 'ahead')
+    await press(w, '[data-test=detail-more]')
+    expect(w.find('[data-popup=menu] [data-op=delete] small').text()).toBe('병합 안 된 커밋 7개')
+  })
+
   it('has no page to go back to for the remote branch it imported', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/branches/import', apiFake.ok({}))
     const w = await open()

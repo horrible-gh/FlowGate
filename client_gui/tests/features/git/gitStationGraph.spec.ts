@@ -53,27 +53,44 @@ type Graph = Awaited<ReturnType<typeof graphOf>>['w']
 const shown = (w: Graph) => w.findAll('.graph-row').map((row) => row.attributes('data-sha'))
 const laneSpaces = (w: Graph) => [...new Set(w.findAll('.graph-lines').map((lines) => Number(lines.attributes('width'))))]
 const titleLeast = (w: Graph, sha: string) => Number.parseInt(w.find<HTMLElement>(`[data-sha=${sha}] .graph-title`).element.style.minWidth, 10)
-/** A merge being set up beside that many branches; its base has a second label and is not pushed. */
+/** Two icons, the most that a row has. */
+const TWO_ICONS = { actionsOf: (): PickAction[] => [{ op: 'merge', blocked: null }, { op: 'create', blocked: null }] }
+/** A merge being set up beside that many branches, with icons on every row; its base has a second label and is not pushed. */
 const merging = (branches: number, width: number, locale: 'ko' | 'en' | 'ja') => {
   const [commits, { refs }] = beside(branches)
   const base = { branch: 'main', tip: 'b2', remote_tip: 'b1', ahead: 1, behind: 0 }
-  return graphOf(commits, { base, refs: [...(refs as Raw[]), ref('release', 'local', null, 'b2')] }, { ends: { source: 'feature/name-1', target: 'main' } }, width, locale)
+  return graphOf(commits, { base, refs: [...(refs as Raw[]), ref('release', 'local', null, 'b2')] }, { ends: { source: 'feature/name-1', target: 'main' }, ...TWO_ICONS }, width, locale)
 }
-/** The least that a row takes: its parts by their styles, a text by the guess the graph makes where it cannot measure. */
-function leastWidth(row: ReturnType<Graph['find']>): number {
+/** The least that a row takes: its parts by their styles, a text by the guess the graph makes where it cannot measure. `kept` picks the parts. */
+function leastWidth(row: ReturnType<Graph['find']>, kept = (part: Element) => !(row.classes('is-over') && part.matches('.graph-side'))): number {
   const has = (name: string) => row.classes(name)
   const text = (value: string) => [...value].reduce((sum, letter) => sum + (letter < '\u1100' ? 7.5 : 11), 0)
-  const parts = [...row.element.children].filter((part) => !(has('is-short') && part.matches('.graph-side'))).map((part) => {
+  const parts = [...row.element.children].filter(kept).map((part) => {
     const { minWidth, maxWidth } = (part as HTMLElement).style
     if (part.matches('.graph-lines')) return Number(part.getAttribute('width'))
     if (minWidth || maxWidth) return Number.parseFloat(minWidth || maxWidth)
     if (part.matches('.graph-label')) return has('is-squeezed') ? 46 : Math.min(156, Math.max(46, 31 + text(part.textContent!)))
-    if (part.matches('.graph-side')) return 82 + (part.querySelector('.graph-commits') ? 8 + text(part.querySelector('.graph-commits')!.textContent!) : 0)
+    if (part.matches('.graph-side')) {
+      const count = part.querySelector('.graph-commits')
+      return Math.max(part.querySelector('.graph-time') ? 82 + (count ? 8 + text(count.textContent!) : 0) : 0, part.querySelectorAll('.graph-act').length * 31 - 3)
+    }
     if (part.matches('.graph-end')) return 16 + text(part.textContent!)
     return part.matches('.graph-open') ? 20 : part.matches('.graph-up') ? 12 : text(part.textContent!)
   })
   const [gap, ends] = has('is-tight') ? [5, 16 + 2 * 3] : [8, 22]
   return parts.reduce((sum, part) => sum + part, ends + gap * (parts.length - 1))
+}
+/** Where the last label of a row ends and where the box of its icons begins, those that lie over the end of the row. */
+function labelAndIcons(row: ReturnType<Graph['find']>, width: number): [number, number] {
+  const upToLabel = (part: Element) => part.matches('.graph-lines, .graph-open, .graph-title, .graph-end, .graph-label')
+  const { maxWidth } = row.find<HTMLElement>('.graph-acts').element.style
+  return [leastWidth(row, upToLabel) - 4, width - Number.parseFloat(maxWidth)]
+}
+/** The width each icon over the end of a row is left with: the box holds its padding of 5px and 4px, and 3px between two icons. */
+function iconWidth(row: ReturnType<Graph['find']>): number {
+  const count = row.findAll('.graph-acts .graph-act').length
+  const inner = Number.parseFloat(row.find<HTMLElement>('.graph-acts').element.style.maxWidth) - 9
+  return Math.min(28, (inner - 3 * (count - 1)) / count)
 }
 
 describe('Git station graph rows', () => {
@@ -114,7 +131,7 @@ describe('Git station graph rows', () => {
     expect(w.findAll('.graph-row').map((row) => row.find('[data-end]').attributes('data-end'))).toEqual(['merge_into', 'merge_from'])
     expect(w.find('[data-sha=c1]').classes()).toContain('is-merge_into')
     expect(w.find('[data-sha=c1] .graph-up').exists()).toBe(true)
-    expect(w.findAll('.graph-time, .graph-commits, .graph-more')).toHaveLength(0)
+    expect(w.findAll('.graph-time, .graph-commits, .graph-more, .graph-side')).toHaveLength(0)
     expect(w.findAll('.graph-label').map((label) => label.text())).toEqual(['main', 'old'])
     expect(['c1', 'c0'].map((sha) => titleLeast(w, sha))).toEqual([60, 60])
   })
@@ -130,6 +147,49 @@ describe('Git station graph rows', () => {
     }
     expect(await seen('ja')).toEqual([[66], 60, 60, '受け取るブランチ', '受け取るブランチ', '39.5px', '他 1 件', ''])
     expect(await seen('en')).toEqual([[66], 60, 60, 'Receiving branch', 'Receiving branch', '39px', '1 more', ''])
+  })
+
+  it('keeps a place for the icons in every row of eleven lanes in the first window, also where the time is hidden', async () => {
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      const { w } = await merging(10, 508, locale)
+      const ends = w.findAll('.graph-row').filter((row) => row.find('[data-end]').exists())
+      expect(ends.map((row) => row.attributes('data-sha'))).toEqual(['t1', 'b2'])
+      for (const row of ends) {
+        expect(row.find('.graph-time').exists()).toBe(false)
+        expect(row.findAll('.graph-side .graph-act')).toHaveLength(2)
+        expect(leastWidth(row)).toBeLessThanOrEqual(508)
+      }
+      expect(w.findAll('.is-over')).toHaveLength(0)
+      w.unmount()
+    }
+  })
+
+  it('lays the icons over the end of a row only in a narrow graph, and never over a label', async () => {
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      for (const branches of [3, 10, 19]) {
+        const { w } = await merging(branches, 345, locale)
+        const over = w.findAll('.is-over')
+        expect(over.map((row) => row.attributes('data-sha'))).toContain('b2')
+        for (const row of over) {
+          const [label, icons] = labelAndIcons(row, 345)
+          expect(icons).toBeGreaterThanOrEqual(label)
+        }
+        w.unmount()
+      }
+    }
+  })
+
+  it('leaves the icons over the end of a row their full width until many lanes take the room', async () => {
+    const seen = async (branches: number) => {
+      const { w } = await merging(branches, 345, 'ja')
+      const result = w.findAll('.is-over').map((row) => [row.attributes('data-sha'), iconWidth(row)])
+      w.unmount()
+      return result
+    }
+    expect(await seen(3)).toEqual([['b2', 28]])
+    expect(await seen(11)).toEqual([['t1', 28], ['b2', 28]])
+    expect(await seen(12)).toEqual([['t1', 27], ['b2', 27]])
+    expect(await seen(19)).toEqual([['t1', 21.5], ['b2', 21.5]])
   })
 
   it('never lets a row leave a graph of 350px, in any language and with any number of lanes', async () => {
@@ -234,6 +294,16 @@ describe('Git station graph rows', () => {
     expect(w.find('[data-sha=b1] [data-op=copy] [data-icon]').attributes('data-icon')).toBe('x')
     expect(emitted('pick')?.slice(0, 2)).toEqual([[branch], [{ kind: 'commit', sha: 'b1' }]])
     expect(emitted('pickAct')).toHaveLength(1)
+  })
+
+  it('calls the two views by short names', async () => {
+    const names = async (locale: 'ko' | 'en' | 'ja') => {
+      const { w } = await graphOf(TWO, TWO_BASE, {}, 508, locale)
+      const found = w.findAll('.graph-modes button').map((button) => button.text())
+      w.unmount()
+      return found
+    }
+    expect([await names('ko'), await names('en'), await names('ja')]).toEqual([['Flow로 접기', '모든 커밋'], ['By Flow', 'All commits'], ['Flow 別', '全コミット']])
   })
 
   it('picks a row or a label and opens its menu at the pointer on a right click', async () => {

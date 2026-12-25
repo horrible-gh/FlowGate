@@ -14,13 +14,13 @@
     @keydown.down="step"
   >
     <template v-if="view.kind === 'menu'">
-      <template v-for="{ op, blocked, line } in rows" :key="op">
+      <template v-for="{ op, blocked, count: amount, line } in rows" :key="op">
         <hr v-if="line" />
         <CopyButton v-if="op === 'copy'" role="menuitem" data-op="copy" :text="pickedCommit" :label="labelOf(op)" :done-label="labelOf(op)" :failed-label="word('copy_failed')" @copied="(done) => done && emit('copied', pickedCommit.slice(0, 7))">
           <template #default="{ state }"><GitIcon name="copy" /><span aria-live="polite">{{ state === 'failed' ? word('copy_failed') : labelOf(op) }}</span></template>
         </CopyButton>
         <button v-else type="button" role="menuitem" :class="{ 'is-danger': op === 'delete' }" :disabled="(busy && op !== 'open_flow') || blocked !== null" :data-op="op" @click="emit('act', op, view.pick)">
-          <GitIcon :name="OP_ICONS[op]" /><span>{{ labelOf(op) }}<small v-if="blocked && blocked !== 'no_commits'">{{ blockedText(blocked) }}</small></span>
+          <GitIcon :name="OP_ICONS[op]" /><span>{{ labelOf(op) }}<small v-if="blocked && blocked !== 'no_commits'">{{ blockedText({ blocked, count: amount }, t, te) }}</small></span>
         </button>
       </template>
     </template>
@@ -72,7 +72,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CopyButton from '../../components/ui/CopyButton.vue'
 import GitIcon from './GitIcon.vue'
-import { baseOf, blockedKey, canMerge, commitsBetween, flowOfPick, followPointer, isMerging, nameError, OP_ICONS, opLabel, unpushedCommits, zoomOf, type MergeEnds, type PickAction, type PopupPlace, type StationOp, type StationPopup, type StationRequest } from './stationBranches'
+import { baseOf, blockedText, canMerge, commitsBetween, flowOfPick, followPointer, isMerging, nameError, OP_ICONS, opLabel, unpushedCommits, zoomOf, type MergeEnds, type PickAction, type PopupPlace, type StationOp, type StationPopup, type StationRequest } from './stationBranches'
 import { commitTitle, flowTitle, type StationPick } from './stationGraph'
 import type { StationBranch, StationHistory, StationMerge } from './stationWire'
 
@@ -108,7 +108,6 @@ const SYNC: readonly StationOp[] = ['fetch', 'push']
 
 const { t, te } = useI18n({ useScope: 'global' })
 const word = (key: string): string => t(`gui.git.station.${key}`)
-const blockedText = (code: string): string => t(blockedKey(code, te))
 
 // ── The menu ──
 const pickedCommit = computed(() => (props.view.kind === 'menu' && props.view.pick.kind !== 'branch' ? props.view.pick.sha ?? '' : ''))

@@ -6,9 +6,9 @@
         <h3 :class="{ 'detail-code': view.code }">{{ view.title }}</h3>
       </div>
       <div v-if="buttons.length || hasMore" class="detail-actions">
-        <template v-for="{ op, blocked } in buttons" :key="op">
+        <template v-for="{ op, blocked, count } in buttons" :key="op">
           <CopyButton v-if="op === 'copy'" v-slot="{ state }" :text="commit?.sha ?? ''" :label="word('copy')" :done-label="word('copy')" :failed-label="word('copy_failed')" :data-op="op" @copied="(done) => done && commit && emit('copied', commit.sha.slice(0, 7))"><GitIcon :name="OP_ICONS[op]" /><span aria-live="polite">{{ word(state === 'failed' ? 'copy_failed' : 'copy') }}</span></CopyButton>
-          <Button v-else :variant="isMain(op) ? 'primary' : 'secondary'" :disabled="(busy && op !== 'open_flow') || blocked !== null" :title="blocked ? t(blockedKey(blocked, te)) : undefined" :data-op="op" @click="press(op, $event)"><GitIcon :name="OP_ICONS[op]" />{{ labelOf(op) }}</Button>
+          <Button v-else :variant="isMain(op) ? 'primary' : 'secondary'" :disabled="(busy && op !== 'open_flow') || blocked !== null" :title="blockedText({ blocked, count }, t, te) || undefined" :data-op="op" @click="press(op, $event)"><GitIcon :name="OP_ICONS[op]" />{{ labelOf(op) }}</Button>
         </template>
         <Button v-if="hasMore" class="detail-more" :disabled="busy" aria-haspopup="menu" :title="word('more')" :aria-label="word('more')" data-test="detail-more" @click="openMenu"><GitIcon name="more" /></Button>
       </div>
@@ -41,7 +41,7 @@ import Button from '../../components/ui/Button.vue'
 import CopyButton from '../../components/ui/CopyButton.vue'
 import GitIcon from './GitIcon.vue'
 import { GROUP_ICONS } from './GitStationBranches.vue'
-import { blockedKey, groupOf, isMerging, OP_ICONS, type BranchGroup, type MenuPlace, type PickAction, type StationOp } from './stationBranches'
+import { blockedText, groupOf, isMerging, OP_ICONS, type BranchGroup, type MenuPlace, type PickAction, type StationOp } from './stationBranches'
 import { flowNumber, flowTitle, pickedSha, reached, shortTime, STATE_COLORS, type StationPick } from './stationGraph'
 import type { StationBranch, StationCommit, StationFlow, StationFlowState, StationHistory, StationMerge } from './stationWire'
 

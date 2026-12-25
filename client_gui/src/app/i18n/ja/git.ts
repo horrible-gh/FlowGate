@@ -38,11 +38,12 @@ export default {
         branch_worktree_state_unknown: '作業フォルダーの状態が不明',
         branch_not_found: 'ブランチがありません',
         branch_unmerged_commits: '未マージのコミットあり',
+        branch_unmerged_count: '未マージのコミット {n}件',
         internal_attempt: '作業試行ブランチ',
         external_worktree: '別の作業フォルダーのブランチ',
         remote_only: 'リモートのみ',
         unknown: '削除できません',
-        behind: '取得するコミットあり',
+        behind: '先に取得',
       },
       error: {
         branch_name_exists: '同じ名前のブランチがあります。',
