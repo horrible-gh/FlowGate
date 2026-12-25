@@ -261,12 +261,21 @@ def open_cases_of(monkeypatch, rows, *, meta, judged=None, raised=False):
     return [(c["case_id"], c.get("reason")) for c in test_cycle.open_cases({"doc_id": "ts"})]
 
 
-def verdict_refusal_of(monkeypatch, rows, verdict, *, own_cycle=True):
-    """What ``verdict_refusal`` answers for ``verdict`` over the case rows ``rows``."""
+def document_review(monkeypatch, rows, *, own_cycle=True):
+    """A TS of the document era whose document keeps the case rows ``rows``, run on the source ``B1`` that is the
+    source now; ``own_cycle`` False: a TS outside the test card's own cycle."""
+    record = {"run_id": "r1", "result_meta": json.dumps({"test_basis": {"basis_id": "B1"}})}
     monkeypatch.setattr(test_cycle, "scenario_only", lambda doc: own_cycle)
-    monkeypatch.setattr(test_cycle, "scenario_of", lambda doc: None)            # a TS of the document era
-    monkeypatch.setattr(spec_results, "current_case_rows", lambda doc, parsed=None: ({"run_id": "r1"}, rows))
-    return test_cycle.verdict_refusal({"doc_id": "ts", "type_code": "TS", "group_id": "flow"}, verdict)
+    monkeypatch.setattr(test_cycle, "scenario_of", lambda doc: None)
+    monkeypatch.setattr(spec_results, "current_case_rows", lambda doc, parsed=None: (record, rows))
+    monkeypatch.setattr(test_basis, "verdict",
+                        lambda doc, basis, cases=None, **kw: {"state": test_basis.VALID, "live_basis_id": "B1"})
+
+
+def review_end_of(monkeypatch, rows, *, own_cycle=True):
+    """What the end of a review of such a TS (``document_review``) comes to."""
+    document_review(monkeypatch, rows, own_cycle=own_cycle)
+    return test_cycle.review_end({"doc_id": "ts", "type_code": "TS", "group_id": "flow"}, None)
 
 
 def review_submission_route(monkeypatch, rows):
@@ -295,17 +304,15 @@ def review_submission_route(monkeypatch, rows):
         raise AssertionError("a refused verdict records nothing")
 
     monkeypatch.setattr(routes_review, "_review_provenance", recorded)
-    monkeypatch.setattr(test_cycle, "scenario_only", lambda d: True)
-    monkeypatch.setattr(test_cycle, "scenario_of", lambda d: None)
-    monkeypatch.setattr(spec_results, "current_case_rows", lambda d, parsed=None: ({"run_id": "r1"}, rows))
-    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_VERDICT_REFUSAL,
-                        run_integration._case_verdict_refusal)
+    document_review(monkeypatch, rows)
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.SCENARIO_ONLY, run_integration._scenario_only)
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_REVIEW_END, run_integration._case_review_end)
     return routes_review
 
 
 def review_run(monkeypatch, doc, run_id):
-    """A live review run ``run_id`` of ``doc`` (the inbox registers its verdicts under ``run_id``) with the test card's
-    case results check wired; returns ``token(issued_to)``, which issues a new review token of the run for ``doc`` (as
+    """A live review run ``run_id`` of ``doc`` (the inbox registers its verdicts under ``run_id``) with the end of a
+    test card's review wired; returns ``token(issued_to)``, which issues a new review token of the run for ``doc`` (as
     a stage retry does) and returns its raw value."""
     key = "FLOWGATE_AGENT_PEPPER_ID"        # the inbox's imports may mirror it into the environment: put back after
     monkeypatch.setenv(key, os.environ.get(key, ""))
@@ -319,8 +326,8 @@ def review_run(monkeypatch, doc, run_id):
     monkeypatch.setitem(runtime._svc()._runs, run_id, {
         "run_id": run_id, "group_id": doc["group_id"], "status": "running", "doc_ref": doc["doc_id"],
         "action_scope": "review"})
-    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_VERDICT_REFUSAL,
-                        run_integration._case_verdict_refusal)
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.SCENARIO_ONLY, run_integration._scenario_only)
+    monkeypatch.setitem(ai_run_ports._handlers, ai_run_ports.CASE_REVIEW_END, run_integration._case_review_end)
 
     def token(issued_to):
         return token_service.issue(project=doc["project_id"], group_id=doc["group_id"], action_scope="review",

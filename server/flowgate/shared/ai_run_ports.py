@@ -13,23 +13,27 @@ COMMAND_ACCESS = "command_access"
 NOTE_TEST_RECORD = "note_test_record"
 NOTE_REVIEW_SUBMISSION = "note_review_submission"
 SCENARIO_ONLY = "scenario_only"
-CASE_VERDICT_REFUSAL = "case_verdict_refusal"
+CASE_REVIEW_END = "case_review_end"
 ON_TEST_CARD = "on_test_card"
 API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 SOURCE_CHANGES = "source_changes"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
-              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_VERDICT_REFUSAL,
+              NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES)
 
 # the error code of an ``api_only_refusal`` / ``new_scenario_refusal`` answer: a test card's TS goes through the
 # scenario API only
 SCENARIO_API_ONLY = "scenario_is_api_only"
 
-# the codes of a ``case_verdict_refusal`` answer
-CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case of the scenario has no result written
-CASE_REMARKS_OPEN = "case_remarks_open"            # a pass verdict while a case with no verdict has an open remark
-NO_CASES = "scenario_no_cases"                     # a scenario with no active case: never a result, never a pass
+# the codes of a ``case_review_end`` answer
+CASE_REVIEWS_MISSING = "case_reviews_missing"      # a case that ran or was skipped has no verdict written
+CASE_REVIEW_CONFIRM = "case_review_confirm"        # the round's one question whether a case is missing
+NO_CASES = "scenario_no_cases"                     # the self-check's entry for a scenario with no active case
+
+# the ``cause`` of a finding the server wrote for a case left to run, and the heading of the text it is told in
+CASES_LEFT = "cases_left"
+CASES_LEFT_HEADING = "## Cases left to run"
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -104,9 +108,10 @@ def scenario_only(doc: Optional[dict]) -> bool:
     return bool(_call(SCENARIO_ONLY, doc))
 
 
-def case_verdict_refusal(doc: Optional[dict], verdict: Optional[str]) -> Optional[dict]:
-    """Why the review verdict ``verdict`` on the test card's scenario ``doc`` is refused, or None."""
-    return _call(CASE_VERDICT_REFUSAL, doc, verdict)
+def case_review_end(doc: Optional[dict], ai_run_id: Optional[str]) -> Optional[dict]:
+    """What the end of a review of the test card's scenario ``doc`` comes to by its cases: a refusal or a question
+    (``code``), or the ``verdict`` and ``findings`` to store. None: ``doc`` is no such scenario."""
+    return _call(CASE_REVIEW_END, doc, ai_run_id)
 
 
 def on_test_card(doc: Optional[dict]) -> bool:

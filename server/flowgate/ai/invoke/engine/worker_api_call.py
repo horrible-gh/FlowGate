@@ -11,7 +11,8 @@ from flowgate.ai.invoke.engine.worker_api_setup import (
 from flowgate.ai.invoke.engine.worker_tools import (
     chat_command_service, _api_trace_turn, _chat_model_call, _chat_tool_definitions,
 )
-from flowgate.ai.invoke.engine.providers import api as provider_api
+from flowgate.ai.invoke.engine import oracle as oracle_module
+from flowgate.ai.invoke.engine.providers import api as provider_api, remote_api as provider_remote_api
 from flowgate.ai.invoke.engine.runtime import (
     API_CALL_MAX_TIMEOUT_SEC, API_CONFLICT_MAX_TOKENS, API_STARTUP_TRANSPORT_BACKOFF_SEC,
     API_STARTUP_TRANSPORT_MAX_RETRIES, _DECIDE_TOOL_DESC, _DECIDE_TOOL_NAME, _DECIDE_TOOL_SCHEMA,
@@ -131,7 +132,9 @@ def call_model(
                 this_turn.trace["startup_attempt"] = startup_attempt
                 this_turn.trace["startup_result"] = "failed"
                 this_turn.trace["detail"] = detail
-                retryable = provider_api._is_transient_startup_transport_error(exc)
+                # The Agent leg is final, whatever error lies under it (``__context__``).
+                retryable = (not isinstance(exc, provider_remote_api.RemoteApiError)
+                             and provider_api._is_transient_startup_transport_error(exc))
                 retries_used = startup_attempt - 1
                 if retryable and retries_used < API_STARTUP_TRANSPORT_MAX_RETRIES:
                     run["startup_retry_count"] = retries_used + 1
@@ -162,4 +165,9 @@ def call_model(
                 "ai-invoke %s: api transport error after first turn: %s",
                 run["run_id"], exc,
             )
+            if isinstance(exc, provider_remote_api.RemoteApiError):
+                run["api_turns_used"] = state.turn
+                run["last_message"] = oracle_module._truncate_front(state.last_text)
+                run["last_message_received"] = bool(state.last_text)
+                return return_now("spawn_failed", detail)
             return END_LOOP
