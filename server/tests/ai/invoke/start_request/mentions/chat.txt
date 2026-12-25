@@ -1,0 +1,45 @@
+## What to do now
+Task: Answer the last user message
+Before completion: No additional prerequisites
+Submit/complete: once, at the end, after the required work.
+Final format: Follow the turn body/based_on_seq contract / Keep the assigned probe on the last line of submitted body/content
+
+## Mode: Read
+Read source and documents. Only when something this message asked for could not be done in this mode, state what remains and the mode it needs in one line. Do not repeat what an earlier reply already told the user.
+Posting one reply turn to this conversation (POST http://testserver/flowgate/api/v1/conversation/mentions.none.0001.0002-CH/turn) is required in every mode and is not a document edit. FlowGate API calls for reading and submission do not count as command execution.
+You may start, stop, and upload to external test or preview servers identified by the user in this conversation, even in this mode. Do not edit source or documents in this repository.
+
+## Values for this call
+Authorization: Bearer <token>
+Flow: F1(Start flow) · flow_id mentions.none.0001
+Conversation: mentions.none.0001.0002-CH · Start reading after_seq=0
+Window end: through_seq=0
+idempotency_key: <token-id>
+display_name: Invoke AI
+Workspace: <scratch>
+probe: fg-probe:<probe>-𠮷
+
+## Help
+GET http://testserver/flowgate/api/v1/help (Index; help/items/{name}[/{child}])
+Read first: notices, conversation/read, conversation/turn, conversation/encoding
+When needed: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request
+Card discard or its cancel: not in reading mode; tell the user to use the card menu (Discard…) or switch to execute or edit mode.
+No kind change (R/B) in reading mode.
+
+## Test evidence delete request
+---
+To delete test evidence files of this chat's Flow, ask a person to approve the deletion. The answer comes
+at once with pending requests: do not wait for the decision and do not resend the same files — continue
+your work and mention the request in your reply. Nothing is deleted until a person approves it in the
+chat; the decision may come after this run ends. Reading mode can request too.
+
+POST http://testserver/flowgate/api/v1/evidence-delete-requests
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"items": [{"ts_doc_id": "<TS doc_id>", "key": "<evidence key>"}], "note": "why"}
+
+items: 1 to 100 files (a test card's file: ts_doc_id = the scenario's anchor_doc_id, key = the file's
+evidence_id or its key in the Flow's attachment list); note: at most 500 characters.
+A direct evidence DELETE from a chat is 403 chat_evidence_delete_forbidden: ask with this request.
+GET http://testserver/flowgate/api/v1/help/items/cards/test

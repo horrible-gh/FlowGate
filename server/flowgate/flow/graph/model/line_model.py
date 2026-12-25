@@ -18,6 +18,8 @@ A line is the run of cards one branch keeps. The server computes it from the arr
   lowest.
 - A card with arrows of two or more lines is a join. Only a join card (``JOIN_NODE_TYPE``) may take them
   (requirement 3.4); any other card (a confirm card included) is a violation the Canvas marks "use a join card".
+- The end card of a subflow takes several lines as a join card does, but it is always on the line of its subflow's
+  start card, however many lines reach it: what follows the subflow goes on where the subflow came in.
 - A pinned line (``pins``: line number -> the line's first card) keeps its number: while the card is in the definition
   it is on that line whatever the arrows say (also with no arrow left), an arrow other than the "continue the line"
   one that reaches it carries that number, and the number is never handed to another line, also after the card is
@@ -35,9 +37,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping, Optional
 
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, SUBFLOW_END_NODE_TYPE, SUBFLOW_START_NODE_TYPE
 
 FIRST_LINE = 1
+MERGING_TYPES = (JOIN_NODE_TYPE, SUBFLOW_END_NODE_TYPE)     # the cards that may take arrows of two or more lines
 
 
 def line_suffix(line_no: Optional[int]) -> Optional[str]:
@@ -60,6 +63,7 @@ class Lines:
     violations: list = field(default_factory=list)       # [{node_key, lines, edge_ids}] plain cards fed by 2+ lines
     edges: list = field(default_factory=list)            # [(edge_id, source, target)] the live edges, connection order
     edge_line: dict = field(default_factory=dict)        # edge id (or (source, target)) -> the line the arrow carries
+    aliases: dict = field(default_factory=dict)          # subflow card -> its start card, which stands for it
 
     def carried(self, source: str, target: str, edge_id=None) -> Optional[int]:
         """The line an arrow carries (``edge_id`` given, else the first arrow ``source`` -> ``target``)."""
@@ -81,7 +85,8 @@ class Lines:
         number = self.line_of.get(key)
         if number is None:
             return None
-        return {"line_no": number, "suffix": line_suffix(number), "head": self.heads.get(number) == key,
+        return {"line_no": number, "suffix": line_suffix(number),
+                "head": self.heads.get(number) == self.aliases.get(key, key),
                 "pinned": number in self.pinned}
 
     def as_wire(self) -> dict:
@@ -103,7 +108,8 @@ class Lines:
 
 def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Mapping[str, str]] = None,
             pins: Optional[Mapping[int, str]] = None, order: Optional[Mapping[str, int]] = None) -> Lines:
-    """``nodes``: ``{node_key, node_type}`` in stored order; ``edges``: ``{edge_id, source, target}`` in stored order;
+    """``nodes``: ``{node_key, node_type}`` in stored order (``subflow_key`` on a card inside a subflow; a definition
+    with subflow cards goes through ``subflow_lines.compute``); ``edges``: ``{edge_id, source, target}`` in stored order;
     ``mainlines``: branch card -> the target of its "continue the line" arrow; ``pins``: line number -> first card;
     ``order``: edge id -> connection sequence (the arrows connected first come first)."""
     node_list = [n for n in nodes]
@@ -119,7 +125,11 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
     mainlines = dict(mainlines or {})
     pins = {int(k): v for k, v in (pins or {}).items()}
     pinned_line_of = {head: number for number, head in pins.items()
-                      if head in key_set and types.get(head) != JOIN_NODE_TYPE}
+                      if head in key_set and types.get(head) not in MERGING_TYPES}
+    start_cards = {n.get("subflow_key"): n["node_key"] for n in node_list
+                   if n.get("node_type") == SUBFLOW_START_NODE_TYPE}
+    start_of_end = {n["node_key"]: start_cards.get(n.get("subflow_key")) for n in node_list
+                    if n.get("node_type") == SUBFLOW_END_NODE_TYPE}
     out_edges: dict[str, list] = {k: [] for k in keys}
     in_edges: dict[str, list] = {k: [] for k in keys}
     for edge_id, source, target in live:
@@ -161,6 +171,8 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
         return chain
 
     def fed_line(key: str):
+        if line_of.get(start_of_end.get(key)) is not None:
+            return line_of[start_of_end[key]]
         if not fed[key]:
             return new_line
         numbers = set(fed[key])
@@ -211,7 +223,7 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
             if target == main and not main_used:
                 main_used = True
                 carried = line_of[key]
-                if types.get(key) == JOIN_NODE_TYPE:
+                if types.get(key) in MERGING_TYPES:
                     after_join[target] += 1
                 if pinned_line_of.get(target, carried) != carried:
                     parent.setdefault(pinned_line_of[target], carried)
@@ -252,7 +264,7 @@ def compute(nodes: Iterable[dict], edges: Iterable[dict], mainlines: Optional[Ma
     for key in keys:
         incoming = sorted({result.edge_line[_edge_ref(e, s, key)] for e, s in in_edges[key]
                            if result.edge_line.get(_edge_ref(e, s, key)) is not None})
-        if len(incoming) >= 2 and types.get(key) != JOIN_NODE_TYPE:
+        if len(incoming) >= 2 and types.get(key) not in MERGING_TYPES:
             result.violations.append({"node_key": key, "lines": incoming,
                                       "edge_ids": [e for e, _s in in_edges[key]]})
     return result

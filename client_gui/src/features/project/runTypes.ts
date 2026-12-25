@@ -69,6 +69,8 @@ export interface FlowRun {
   status: string
   /** the run's last command, `step` | `full` (open key), or null when not sent. */
   mode: string | null
+  /** The node key of the subflow the command runs the inside of; absent = the whole Flow. */
+  subflow?: string
   /**
    * why an idle run is idle — `completed` | `no_targets` | `waiting_approval` |
    * `blocked_rejected` | `error` | `stopped` | `merge_conflict` | `hold` | `step_done` (open key) — or null.

@@ -76,7 +76,9 @@ def archive_eligibility(flow_id: str) -> dict:
         reason = cleanup.activity_blocker(flow_id, None)
     else:
         rows = decisions.decisions_of_run(flow_id, run["run_id"])
-        completed = bool(run_store.completed(run) and any(row["status"] == decisions.SUCCEEDED for row in rows))
+        from flowgate.delivery.gate.decisions import engine_access  # noqa: PLC0415 — it reads the canvas
+        completed = bool(run_store.completed(run) and any(
+            row["status"] == decisions.SUCCEEDED for row in engine_access.main_decisions(flow_id, rows)))
         if any(row["status"] in decisions.RESERVING for row in rows):
             return {"eligible": False, "reason": "gate_job_unfinished", "completed": completed}
         reason = cleanup.activity_blocker(flow_id, run["run_id"])

@@ -1,6 +1,6 @@
 """Submission checks of the inbound endpoint: the localized refusal copies, the design template check, the
 TR scope summary, the origin provider name, disposed groups and full-body edits, the context-binding check,
-the change summary and the rejected-resubmission ids.
+the change summary, the rejected-resubmission ids and the TS specification check.
 
 Split out of ``routes.py``, which re-exports every name defined here.
 """
@@ -503,4 +503,61 @@ def _attach_rejection_response(
         revision_no=revision_no,
         review_id=review_id,
         rejection_id=rejection_id,
+    )
+
+
+def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = None, *,
+                                card_scenario: bool = False) -> Optional[JSONResponse]:
+    """400 for a TS body with no case a run can take, else None.
+
+    A specification TS (test_contract_version: 2) must validate. A TS without the marker (legacy
+    executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
+    pass here as "legacy" and leave a scenario of zero cases. The refusal names each problem (case and field)
+    and the TS authoring help, so the writer can fix it and send it again.
+
+    ``existing``: the body an edit replaces (None: a new document, or not read). The TS help keeps the legacy
+    grammar "only when revising an existing legacy executable TS"; a description or an empty body has no marker either,
+    so a writer took it for a legacy TS and wrote legacy cases a card's approval and test run never take. A legacy
+    body now replaces only a legacy body that holds cases; anything else is written as a specification.
+
+    ``card_scenario``: the document is a TEST card's scenario line. The card's approval and its test run take a
+    specification only, so a legacy body is refused there whatever it replaces -- a legacy scenario with cases was
+    saved again as legacy, passed its review and was then refused by the approval on every run."""
+    from flowgate.delivery.verify.runs import spec as test_spec_service
+
+    text = raw or ""
+    legacy_text = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
+    if legacy_text and (card_scenario or (existing is not None and not (
+            test_spec_service.detect_contract_version(existing) == test_spec_service.CONTRACT_LEGACY
+            and test_spec_service.has_cases(existing)))):
+        return _fail(
+            400,
+            ("A test card's scenario is saved as a specification only" if card_scenario else
+             "TS is not a legacy executable TS") + ", so it cannot be written in the legacy grammar: write it as a "
+            f"specification ({test_spec_service.CONTRACT_KEY}: {test_spec_service.CONTRACT_SPEC} in the frontmatter, "
+            f"a '## {test_spec_service.SPEC_SECTION_NAMES[0]}' section and one or more '### TC-001: <title>' cases).",
+            help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
+            error={
+                "code": "invalid_spec",
+                "details": {"reason": "invalid_spec", "errors": [
+                    {"code": "legacy_not_revisable",
+                     "message": ("A test card's scenario is a specification (test_contract_version: 2), never a "
+                                 "legacy executable TS." if card_scenario else
+                                 "Only a legacy executable TS with test cases is revised in the legacy grammar.")}]},
+            },
+        )
+    errors = test_spec_service.case_errors(text)
+    if not errors:
+        return None
+    legacy = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
+    head = ("TS has no test case" if legacy
+            else "Specification TS (test_contract_version: 2) is invalid")
+    return _fail(
+        400,
+        head + ": " + "; ".join(err["message"] for err in errors[:10]),
+        help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
+        error={
+            "code": "invalid_spec",
+            "details": {"reason": "invalid_spec", "errors": errors[:50]},
+        },
     )

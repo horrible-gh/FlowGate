@@ -58,6 +58,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from flowgate.ai.roles import record_store
+from flowgate.flow.graph.model.graph_model import SUBFLOW_FRAME_TYPES, SUBFLOW_START_NODE_TYPE
 from flowgate.flow.graph.run import run_state as engine
 
 # Moved out of this module; re-exported so ``command_result.<name>`` keeps working for callers.
@@ -379,6 +380,10 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
             key = event.get("node_key")
             if event.get("cause") == ROOT_BOUND_CAUSE:
                 continue
+            # A subflow's start card is done as soon as the run enters it and bears the subflow's name: telling it
+            # would tell the subflow done while its cards still work. The end card tells the subflow's own end.
+            if titles.node_type(key) == SUBFLOW_START_NODE_TYPE:
+                continue
             touch(key)
             if event.get("to_status") == "done":
                 done_in_command.add(key)
@@ -579,7 +584,9 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
         "continues": continues,
         "state": state, "run_status": run.get("status"), "idle_reason": idle_reason,
         "next_state": idle_reason if end is not None else run.get("status"),
-        "counts": {"done": len([n for n in nodes if n["outcome"] == "done"]), "failed": len(counted),
+        # a subflow that ended is told in ``nodes`` but is no card's work: only the cards inside count as done
+        "counts": {"done": len([n for n in nodes if n["outcome"] == "done"
+                                and titles.node_type(n["node_key"]) not in SUBFLOW_FRAME_TYPES]), "failed": len(counted),
                    "waiting": len([n for n in nodes if n["outcome"] == "waiting"])},
         "nodes": nodes, "failure": first_failure if state == STATE_FAILED else None,
         "failures": failures, "blocking": blocking, "roles": roles, "message_count": len(messages), "messages": messages,

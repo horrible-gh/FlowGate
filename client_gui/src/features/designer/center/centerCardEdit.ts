@@ -12,6 +12,7 @@ import { CLIENT_KEY_PREFIX, type DraftNode } from './edit/draftModel'
 import type { DraftController } from './edit/draftController'
 import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
+import { subflowRole } from './graph/subflow'
 import type { FlowRunMarks } from './run/flowRunLock'
 import { MULTI_CARD_SETTINGS_FIELDS, type CardEditTally, type DesignerCenterState, type MultiCardSettingsValues } from './centerSessionTypes'
 
@@ -50,8 +51,9 @@ const PASTE_OFFSET = 40
 const COPIED_FIELDS: readonly string[] = [...new Set(Object.values(CARD_SETTINGS_FIELDS).flat())]
 const ROLES = ['instruction', 'execution', 'review'] as const
 
+// The three subflow cards are neither copied nor deleted with other cards: they stand for a whole inner Canvas.
 const copyable = (node: FlowGraphNode) =>
-  !!node.definition && node.kind !== 'requirement' && node.definition.docType !== 'R'
+  !!node.definition && subflowRole(node) === null && node.kind !== 'requirement' && node.definition.docType !== 'R'
 
 /** The card's own values (its AI roles and the run settings it keeps), never its Hold / Discard. */
 function copiedSettings(node: SettingsNode): SettingWrite[] {
@@ -160,7 +162,7 @@ export function createCenterCardEdit(deps: CenterCardEditDeps) {
     const marks = runMarks(flowId)
     const deletable = !graph || marks.lock !== null ? [] : ids.filter((id) => {
       const node = graph.nodes.find((candidate) => candidate.id === id)
-      return !!node?.definition && node.structureEditable === true && !marks.protectedNodeIds.has(id)
+      return !!node?.definition && subflowRole(node) === null && node.structureEditable === true && !marks.protectedNodeIds.has(id)
         && marks.nodeRuns.get(id)?.status !== 'running'
     })
     const done = deletable.length ? drafts.removeNodes(flowId, deletable, (id) => cardDiscarded(flowId, id)).length : 0
@@ -185,7 +187,7 @@ export function createCenterCardEdit(deps: CenterCardEditDeps) {
 
   /** The values onto one card; false when it takes none of them (a run, its lock, a refusal). */
   async function writeCard(flowId: string, nodeKey: string, writes: readonly SettingWrite[]): Promise<boolean> {
-    if (!stored(flowId, nodeKey)) return false
+    if (!stored(flowId, nodeKey) || subflowRole(graphNode(flowId, nodeKey)) !== null) return false
     try {
       let node = await settingsNodeRead(flowId, nodeKey)
       if (node.locked || node.nodeRunning || node.settingsEditable === false) return false

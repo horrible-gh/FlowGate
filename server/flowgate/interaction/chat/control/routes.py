@@ -148,6 +148,19 @@ async def post_flow_restart(flow_id: str, request: Request):
     return await run_in_threadpool(response, request, handle)
 
 
+# cards into a subflow or out of it (``move_tools``): edit mode only, as the other card writes above.
+
+@router.post("/flows/{flow_id}/nodes/move")
+async def post_card_move(flow_id: str, request: Request):
+    raw = await request.body()
+
+    def handle():
+        from flowgate.interaction.chat.control import move_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
+        return move_tools.change(caller, _body(raw), _locale(request))
+    return await run_in_threadpool(response, request, handle)
+
+
 # the card discard (``discard_tools``): execute / edit / edit-once chats with the Flow's write permission; a
 # reading-mode chat is refused (403 chat_read_mode_forbidden) and the card stays as it is.
 

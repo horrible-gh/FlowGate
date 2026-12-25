@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 
 from flowgate.delivery.gate.repository import git_integration
+from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import Graph, GraphEdge
 from flowgate.flow.graph.projection.graph_projector import to_graph_node
 from flowgate.flow.graph.store import definition_store, run_store
@@ -124,8 +125,12 @@ def read_snapshot(flow_id: str) -> Snapshot:
         attempt["workspace_prepared"] = (
             True if attempt["attempt_id"] in prepared else False if readable else None)
     for number in sorted({run["revision_no"], *(a["revision_no"] for a in snapshot.attempts)}):
-        record = definition_store.revision(flow_id, number)
-        if record is not None:
+        stored = definition_store.revision(flow_id, number)
+        if stored is not None:
+            record = subflow.expand(stored)                  # the graph the run took
+            if number == run["revision_no"]:
+                snapshot.subflow_starts = {key: frame.start for key, frame in subflow.frames(stored["nodes"]).items()
+                                           if frame.whole}
             snapshot.revisions[number] = Graph(
                 nodes=tuple(to_graph_node(n) for n in record["nodes"]),
                 edges=tuple(GraphEdge(e["edge_id"], e["source"], e["target"], e.get("condition"))

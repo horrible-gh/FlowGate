@@ -31,7 +31,7 @@ describe('the 11 kinds against the mockup menu definitions', () => {
     ['canvas', [['＋ 카드 추가 ›', C], '|', '▣ 붙여넣기', '▢ 전체 선택', '|', '≡ 정렬 · 배치']],
     ['node', ['ⓘ 상세 보기', '|', '▣ 복사', '|', '× 삭제!']],
     ['multi', ['⚙ 공통설정 편집', '|', '▣ 복사', '≡ 정렬', '|', '× 삭제!']],
-    ['edge', ['⌁ 연결 해제!']],
+    ['edge', ['⌁ 연결 끊기!']],
     ['palette', ['＋ 카드 추가']],
   ]
   const PLANNED = new Set(['group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',

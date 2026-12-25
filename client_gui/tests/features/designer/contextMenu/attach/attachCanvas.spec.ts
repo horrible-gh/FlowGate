@@ -14,7 +14,7 @@ import {
 } from '@testkit/seed/features/designer/contextMenu/menuDom'
 
 describe('Designer context menu: Canvas', () => {
-  it('blank Canvas: the mockup menu with add card (9 built-in cards), paste (no clipboard), select all and alignment; opening changes nothing', async () => {
+  it('blank Canvas: the mockup menu with add card (every built-in card), paste (no clipboard), select all and alignment; opening changes nothing', async () => {
     const { w, center } = await mountHarness()
     const before = invariants(center)
     const event = rightClick(pane(w), 120, 90)
@@ -26,7 +26,7 @@ describe('Designer context menu: Canvas', () => {
     expect(menuEl()!.querySelectorAll('[data-level="0"] [role="separator"]')).toHaveLength(2)
     hover(item('canvas.addCard'))
     await settle(2)
-    expect(itemTexts(1)).toEqual(['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인', '실행', '합류'].map((label) => `＋ ${label}`))
+    expect(itemTexts(1)).toEqual(['기본 설계', '프로토콜', '로직', 'DB설계', '조사', '작업', '테스트', '확인', '실행', '합류', '서브플로우'].map((label) => `＋ ${label}`))
     expect(invariants(center)).toBe(before)
   })
 
@@ -178,10 +178,72 @@ describe('Designer context menu: Canvas', () => {
     const { w, center } = await mountHarness()
     rightClick(line(w, 'ge_bc'))
     await settle(2)
-    expect(itemTexts()).toEqual(['⌁ 연결 해제'])
+    expect(itemTexts()).toEqual(['⌁ 연결 끊기'])
     item('edge.disconnect').click()
     await settle(2)
     expect(graphOf(center).edges.map((edge) => edge.id)).toEqual(['ge_ab'])
+  })
+
+  it('a subflow has Rename and Remove alone, its start none, and a card inside goes out to the main Canvas', async () => {
+    const never = () => new Promise<never>(() => {})
+    const { w, center, source } = await mountHarness({ source: { loadWhole: never, saveWhole: never, moveCards: never, removeSubflow: never } })
+    const base = draftGraph('f1')
+    const as = (index: number, id: string, nodeType: string) => {
+      const node = base.nodes[index]!
+      return { ...node, id, kind: nodeType === 'document' ? 'task' : nodeType, structureEditable: true, definition: { ...node.definition!, nodeType, docType: null } }
+    }
+    const show = async (graph: object) => {
+      source.loadGraph = async () => ({ ...base, ...graph }) as typeof base
+      center.refreshFlow('f1')
+      await settle(4)
+    }
+    await show({ nodes: [as(0, 'gn_s', 'subflow')], edges: [] })
+    rightClick(card(w, 'gn_s'))
+    await settle(2)
+    expect(itemTexts()).toEqual(['✎ 이름 변경', '× 제거'])
+    expect(states().at(-1)).toEqual(['subflow.remove', 'false', ''])
+    await closeWithEscape()
+    await show({ nodes: [as(0, 'gn_in', 'subflow_start'), as(1, 'gn_x', 'document')], edges: [], subflow: { nodeKey: 'gn_s', title: 'S', state: 'waiting', cards: 1, done: 0 } })
+    rightClick(card(w, 'gn_in'))
+    await settle(2)
+    expect(menuEl()).toBeNull()
+    rightClick(card(w, 'gn_x'))
+    await settle(2)
+    expect(itemTexts().slice(-2)).toEqual(['↗ 메인으로 꺼내기', '× 제거'])
+  })
+
+  it('takes a selection with the start and the end out to the main Canvas without those two', async () => {
+    const never = () => new Promise<never>(() => {})
+    const asked: unknown[] = []
+    const base = draftGraph('f1')
+    const as = (index: number, id: string, nodeType: string) => {
+      const node = base.nodes[index]!
+      return { ...node, id, state: 'waiting', kind: nodeType === 'document' ? 'task' : nodeType, structureEditable: true, definition: { ...node.definition!, nodeType, docType: null } }
+    }
+    const { w, center, source } = await mountHarness({ source: {
+      loadWhole: async () => ({ version: 1, nodes: [], edges: [] }), saveWhole: never, removeSubflow: never,
+      moveCards: (_p, _f, _version, keys, to) => { asked.push([keys, to]); return never() },
+    } })
+    source.loadGraph = async () => ({
+      ...base, nodes: [as(0, 'gn_in', 'subflow_start'), as(1, 'gn_x', 'document'), as(2, 'gn_y', 'document'), as(3, 'gn_out', 'subflow_end')], edges: [],
+      subflow: { nodeKey: 'gn_s', title: 'S', state: 'waiting', cards: 2, done: 0 },
+    }) as unknown as typeof base
+    center.openCanvas('f1', 'gn_s', undefined, 'S')
+    await settle(4)
+    const menuOf = async (nodeIds: string[], at: string) => {
+      center.selectNodes('f1', nodeIds)
+      await settle(2)
+      rightClick(card(w, at))
+      await settle(2)
+      return item('multi.takeOut')
+    }
+    expect((await menuOf(['gn_in', 'gn_out'], 'gn_in')).getAttribute('aria-disabled')).toBe('true')
+    await closeWithEscape()
+    const takeOut = await menuOf(['gn_in', 'gn_x', 'gn_y', 'gn_out'], 'gn_in')
+    expect(takeOut.getAttribute('aria-disabled')).toBe('false')
+    takeOut.click()
+    await settle(8)
+    expect(asked).toEqual([[['gn_x', 'gn_y'], null]])
   })
 
   it('a not editable Canvas: add card shows disabled and runs nothing', async () => {

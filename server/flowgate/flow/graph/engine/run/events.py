@@ -34,13 +34,16 @@ AUTO_CAUSES = ("completed", "run_idle", "work_resumed")
 def run_status_payload(run: dict, seq: int, from_status: Optional[str], to_status: str, cause: str,
                        actor_user_id: Optional[str], reason: Optional[str]) -> dict:
     """with the run's command ``mode`` and, going idle, its ``idle_reason``. A command that
-    changes the mode is stored on ``run`` before its event is made, so the event tells the command it goes on with."""
+    changes the mode is stored on ``run`` before its event is made, so the event tells the command it goes on with.
+    ``subflow`` only when the command is for the cards of one subflow (its node key)."""
+    scope = run.get("command_subflow")
     return {
         "flow_id": run["group_id"], "run_id": run["run_id"], "revision_no": run["revision_no"],
         "event_seq": seq, "from": from_status, "to": to_status, "cause": cause,
         "actor_user_id": actor_user_id if cause not in AUTO_CAUSES else None, "reason": reason,
         "step_node_keys": run.get("step_node_keys"), "active_group_id": run.get("active_group_id"),
         "mode": run.get("run_mode") or "full", "idle_reason": run.get("idle_reason") if to_status == "idle" else None,
+        **({"subflow": scope} if scope is not None else {}),
     }
 
 

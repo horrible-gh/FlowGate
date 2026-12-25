@@ -169,6 +169,9 @@ def _command_review_row(flow_id: str, run_row: dict, row: dict) -> None:
                 return None                     # its stopped verdict has not been consumed yet
             if current_run.get("run_mode") == "step" and key not in (current_run.get("step_node_keys") or ()):
                 return None                     # held integration / a selection that did not take this card
+            scope = current_run.get("command_subflow")
+            if scope is not None and node.get("subflow_key") != scope:
+                return None                     # the command is for the cards of one subflow only
             nxt, inserted = sa.restart_review_stage(flow_id, cur, sa.mark(doc))
             if not inserted:
                 return None
