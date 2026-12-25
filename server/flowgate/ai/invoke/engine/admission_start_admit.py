@@ -350,7 +350,8 @@ def _start_acquire_lease(
     read_chat = False
     # card_read: an edit / edit-once / execute chat call taken as a read chat because a card holds the Flow
     # (token_service.resolve_chat_call_access, the same judgement as the token issue). It takes the conversation
-    # lease, a read token and no command access. The wake-up call of card_followup is refused instead and retries.
+    # lease, a read token and no command access. The wake-up call of card_followup asking for more than reading is
+    # refused instead and retries.
     card_read = False
     if action_scope == "chat" and not graph_exec_id and not chat_followup:
         # This conversation's run was cancelled and is still being cleaned up. Its lease is held until the
@@ -366,7 +367,7 @@ def _start_acquire_lease(
             token_service.CARD_RUN_REFUSE if chat_followup else token_service.CARD_RUN_DOWNGRADE,
             continuation_locale,
             # A call the screen showed narrower is admitted narrower (a read one as a plain read chat).
-            client_mode=None if chat_followup else client_source_access_mode)
+            client_mode=client_source_access_mode)
         read_chat = source_access == "read" and not deferred
     if not project_scoped:
         _refuse_frozen_group(group_id)

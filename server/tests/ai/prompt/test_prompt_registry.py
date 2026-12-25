@@ -234,8 +234,8 @@ def test_current_mode_edit_once_adds_its_one_invocation_note_only_there():
     once = chat_mode.current_mode_section(source_access="read_write", one_shot_claimed=True, locale="en")
     plain = chat_mode.current_mode_section(source_access="read_write", locale="en")
 
-    assert once.endswith("returns to read mode when the work is over.")
-    assert "Editing is allowed for this invocation" in once and "Editing is allowed for this invocation" not in plain
+    assert once.endswith("after it the mode is read, also for the call made when cards you ran stop.")
+    assert "Editing is allowed for this one answer only" in once and "Editing is allowed for this one" not in plain
     assert chat_mode.current_mode_section(source_access="read", command_access="execute").endswith(
         chat_mode.EXECUTE_MODE_NOTE)
 

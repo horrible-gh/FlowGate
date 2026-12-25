@@ -184,6 +184,8 @@ export interface SessionProvidersMembers {
   settledMode: (scope: ConversationScope | null) => SourceAccessMode | null
   /** A mode save the user pressed starts; the function returned ends it with its answer (null: failed). */
   beginModeSave: (scope: ConversationScope) => (saved: ChatSettings | null) => void
+  /** Reads the Flow's mode again after the server said it changed, and shows it. */
+  refreshSourceMode: () => Promise<void>
 }
 
 export interface SessionChatListMembers {

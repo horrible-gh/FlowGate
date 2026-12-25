@@ -281,7 +281,7 @@ export default {
         read_only: 'AI はソースを読み取るだけで、コマンドは実行しません',
         execute: 'AI はテスト・ビルドなどのコマンドを実行できますが、ソースや文書は変更しません',
         edit: 'AI がソースを変更できます',
-        edit_once: 'この作業が終わるまでソースを変更できます',
+        edit_once: '今回の回答1回だけソースを変更できます',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'このフローの Graph 実行中（実行中・一時停止中・停止中）または実行状態の確認前は、読み取りモードへの切り替えのみ可能です',
