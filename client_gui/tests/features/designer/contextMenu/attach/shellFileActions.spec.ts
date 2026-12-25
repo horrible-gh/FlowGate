@@ -1,6 +1,6 @@
 /**
  * The file commands of the File Explorer in the real Designer Shell, on the open Flow's worktree: Download file, Delete
- * file and Git › Review changes (the diff against the project Base) through their windows, the requests they send and
+ * file and Git › Review changes (the diff against the Flow's parent branch) through their windows, the requests they send and
  * the refusals they show.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -27,6 +27,7 @@ beforeEach(() => {
 
 const DIFF_ROUTE = /\/git\/groups\/p\.ui\.0002\/diff$/
 const diffReads = () => apiFake.requests.filter((request) => request.method === 'GET' && DIFF_ROUTE.test(request.path))
+const sideNames = () => Array.from(q('dma-diff-sides')?.children ?? []).map((side) => side.textContent)
 const lineKinds = () => Array.from(document.querySelectorAll<HTMLElement>('[data-test="dma-diff-lines"] [data-kind]')).map((line) => line.dataset.kind)
 
 describe('File Explorer file commands in the Shell: download and delete', () => {
@@ -106,7 +107,7 @@ describe('File Explorer file commands in the Shell: download and delete', () => 
 })
 
 describe('File Explorer file commands in the Shell: Review changes', () => {
-  it('Review changes of a changed file shows the diff against the named project Base, read with base; an unchanged file keeps it disabled', async () => {
+  it('Review changes of a changed file shows the diff between the parent branch and the Flow; an unchanged file keeps it disabled', async () => {
     server.changes = [{ path: 'src/app.ts', status: 'M' }]
     const w = await openFileExplorer()
     await openGitMenu(w, 'src/util.ts')
@@ -115,10 +116,23 @@ describe('File Explorer file commands in the Shell: Review changes', () => {
     expect(states(1)).toEqual([['file.git.changes', 'false', ''], ['file.git.revert', 'true', '미구현'], ['file.git.history', 'true', '미구현']])
     await choose('file.git.changes', 1)
     expect(dialog()?.dataset.kind).toBe('file.git.changes')
-    expect(diffReads().map((request) => request.query)).toEqual([{ path: 'src/app.ts', base: 'v0.2' }])
-    expect(q('dma-fact-base')!.textContent).toContain('프로젝트 Base v0.2')
+    expect(diffReads().map((request) => request.query)).toEqual([{ path: 'src/app.ts', against: 'work_base' }])
+    expect(sideNames()).toEqual(['v0.2', 'F2(Canvas)'])
     expect(lineKinds()).toEqual(['del', 'add', 'context'])
     expect(mutations()).toEqual([])
+  })
+
+  it('Review changes of a merged Flow is offered in Merged only and shows the file from before the merge', async () => {
+    server.changes = [{ path: 'src/app.ts', status: 'M' }]
+    server.merged = true
+    const w = await openFileExplorer()
+    await openGitMenu(w)
+    expect(states(1)[0]).toEqual(['file.git.changes', 'true', ''])
+    await w.get('[data-test="dfx-filter-changed"]').trigger('click')
+    await flush()
+    await openDiff(w)
+    expect(diffReads().map((request) => request.query)).toEqual([{ path: 'src/app.ts', against: 'work_base', merged: 'true' }])
+    expect(sideNames()).toEqual(['v0.2 · 합치기 전', 'F2(Canvas)'])
   })
 
   it('a diff answered for another base is not shown as a comparison', async () => {

@@ -232,6 +232,9 @@ export interface FlowChangeSet {
   // how many uncommitted tool artifacts the server left out of the list
   // (their paths are not kept). Left out when the server does not send the list.
   toolArtifactCount?: number
+  // Only answered to `against`: the Flow is all merged into its parent branch, so `changes` are the
+  // files it brought in.
+  merged?: boolean
 }
 
 export interface FlowDiffSide {
@@ -252,6 +255,8 @@ export interface FlowFileDiff {
   status: 'M' | 'A' | 'D'
   old: FlowDiffSide
   new: FlowDiffSide
+  // Only answered to `against`: whether the file was compared the way the merged list is.
+  merged?: boolean
 }
 
 /** Whether an AI run currently owns the Flow's group. */
