@@ -1,5 +1,5 @@
 <template>
-  <nav ref="nav" class="subnav" :class="{ 'in-tab': inTab }" :style="inTab ? { '--nav-bar': `${modelessTaskbarHeight}px` } : undefined" :aria-label="t('gui.settings.title')">
+  <nav class="subnav" :class="{ 'in-tab': inTab }" :aria-label="t('gui.settings.title')">
     <RouterLink to="/settings" class="nav-home" :class="{ active: !current }" :aria-current="current ? undefined : 'page'">
       <SettingsIcon name="home" size="sm" />{{ t('gui.settings.nav_home') }}
     </RouterLink>
@@ -34,11 +34,10 @@
 // the first page of that scope. Nothing here loads data.
 //
 // In the workspace's Settings tab the app's Sidebar is not on the page, so the version and the open-source notices
-// are at the end of this list, and the list scrolls on its own when the tab is too short for all of it.
-import { computed, onMounted, ref } from 'vue'
+// are at the end of this list. The list has no scroll of its own there: it scrolls with the page.
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
 import { SETTINGS_PANE, usePane } from '@/core/overlay/panes'
 import { LICENSE_PROJECT_TAB, openLicenseWindow } from '@/features/licenses'
 import SettingsIcon from '../SettingsIcon.vue'
@@ -54,12 +53,6 @@ const { t } = useI18n()
 const menu = useSettingsMenu()
 const BUILD_STAMP = __FG_GUI_BUILD__
 const inTab = usePane() === SETTINGS_PANE
-const nav = ref<HTMLElement | null>(null)
-
-// Every screen draws its own list, so a list that scrolls starts at its top: bring the screen's own line into view.
-onMounted(() => {
-  if (inTab) nav.value?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' })
-})
 
 const SCOPES: { key: SettingsScopeKey; icon: SettingsIconName }[] = [
   { key: 'me', icon: 'user' },
@@ -88,10 +81,9 @@ const scopes = computed(() =>
   top: 0;
 }
 
-/* As tall as the tab at most, with the frame's 22px above and 48px below: the list alone never makes the page scroll. */
+/* One scroll for the whole tab: a list taller than the tab is reached by scrolling the page, so it does not stick. */
 .subnav.in-tab {
-  max-height: calc(100vh - var(--nav-bar) - 70px);
-  overflow-y: auto;
+  position: static;
 }
 
 .nav-about {
@@ -226,10 +218,6 @@ const scopes = computed(() =>
 @media (max-width: 780px) {
   .subnav {
     position: static;
-  }
-
-  .subnav.in-tab {
-    max-height: none;
   }
 
   .scope-pages {

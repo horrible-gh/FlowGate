@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { PaneScope } from '@/core/overlay/panes'
 import { closeLicenseWindow, LICENSE_PROJECT_TAB, licenseWindowState } from '@/features/licenses'
 import SettingsNav from '@/features/settings/components/SettingsNav.vue'
+import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 import { mountApp } from '@testkit/mount/mountApp'
 
 const ABOUT = '[data-testid="settings-about"]'
@@ -24,5 +25,14 @@ describe('the version and the open-source notices of the settings list', () => {
     const project = await mountIn('project')
     expect(project.wrapper.find('.nav-home').exists()).toBe(true)
     expect(project.wrapper.find(ABOUT).exists()).toBe(false)
+  })
+})
+
+describe('the settings list in the Settings tab', () => {
+  it('leaves the page at its top when a screen opens', async () => {
+    const scroll = scrollIntoViewCapture()
+    const { wrapper } = await mountIn('settings')
+    expect(wrapper.get('.nav-home').attributes('aria-current')).toBe('page')
+    expect(scroll.calls).toEqual([])
   })
 })
