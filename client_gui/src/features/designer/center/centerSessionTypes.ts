@@ -11,6 +11,7 @@ import type { DraftEditState } from './edit/draftController'
 import type { CanvasNodeSpec } from './edit/draftModel'
 import type { NodePlacement } from './edit/editHistory'
 import type { FlowGraph, FlowGraphNode, FlowGraphSelection } from './graph/flowGraph'
+import type { ShownSubflow } from './graph/subflow'
 import type { FlowGraphSource, FlowRunInfo } from './graph/flowGraphSource'
 import type { NodeTitleSaveOutcome } from './graph/nodeTitle'
 import type { FlowRunMode, FlowRunState, FlowTimeMachineOutcome } from './run/flowRunControl'
@@ -138,6 +139,21 @@ export interface CenterFlowOpenRequest {
   flowName: string
 }
 
+/** The subflow whose inner Canvas a Flow shows. */
+export interface OpenSubflow {
+  readonly key: string
+  title: string
+}
+
+/** The open window of a subflow card: its removal with the cards inside (`count`), or its name. */
+export interface SubflowDialog {
+  readonly kind: 'remove' | 'rename'
+  readonly flowId: string
+  readonly nodeKey: string
+  readonly count: number
+  readonly title: string
+}
+
 export interface DesignerCenterState {
   /** the active tab's project; with no active tab, the one setProject gave. */
   projectId: string | null
@@ -147,6 +163,8 @@ export interface DesignerCenterState {
   graphs: Record<string, FlowGraphLoad>
   /** Keyed by Flow id, one entry per open tab. */
   views: Record<string, CanvasViewState>
+  /** per open Flow, the subflow whose inside is shown and its name; absent = the main Canvas. */
+  canvases?: Record<string, OpenSubflow>
   /** S3: draft editing state per open Flow with an editable / existing draft. */
   edits: Record<string, DraftEditState>
   /** the server run per open Flow whose run was read or acted on. */
@@ -166,6 +184,8 @@ export interface DesignerCenterState {
   cardEditTally?: CardEditTally | null
   /** the open shared settings window, or null. */
   multiSettings?: MultiCardSettingsDialog | null
+  /** the open window of a subflow card, or null. */
+  subflowDialog?: SubflowDialog | null
 }
 
 export interface DesignerCenterSession {
@@ -232,6 +252,20 @@ export interface DesignerCenterSession {
   readonly selectMode: ComputedRef<boolean>
   /** Turns [선택] mode on / off; off drops every Selection of more than one Node (and nothing else). */
   setSelectMode(on: boolean): void
+  /** the subflow whose inside the active Flow shows; null = the main Canvas. */
+  readonly activeSubflow: ComputedRef<DeepReadonly<OpenSubflow> | null>
+  /** the active Flow's subflows as its shown Graph tells them; null while no Graph is shown. */
+  readonly shownSubflows: ComputedRef<{ flowId: string; rows: ShownSubflow[]; complete: boolean } | null>
+  /**
+   * Shows the inside of a subflow card (`subflowKey` null: the main Canvas) and, when given, selects a card there. Each
+   * Canvas keeps its own Viewport and Selection. A card not stored yet opens once its save is answered. False when the
+   * Flow is not open.
+   */
+  openCanvas(flowId: string, subflowKey: string | null, selectNodeId?: string, title?: string): boolean
+  /** The card inside the subflow whose merge the run tells to be in conflict (its end card too), or null. */
+  subflowConflict(flowId: string, subflowKey: string): Promise<string | null>
+  /** Selects a card on whichever Canvas of the Flow it is, opening that Canvas. False when it was not found. */
+  showCard(flowId: string, nodeKey: string): Promise<boolean>
   /** Records the Viewport the Canvas (or the Minimap / a later Toolbar) reports. */
   recordViewport(flowId: string, viewport: CanvasViewport): void
   /** the shown Canvas reports its area size (when shown and on every resize). */
@@ -275,8 +309,21 @@ export interface DesignerCenterSession {
   /** Whether the draft would take an edge source -> target (pre-check, the server decides). */
   checkConnection(flowId: string, source: string, target: string): ConnectionCheck
   connectNodes(flowId: string, source: string, target: string): boolean
+  /** Deletes a card. A subflow goes with the cards inside: with any there it is asked about first (`subflowDialog`). */
   removeNode(flowId: string, nodeId: string): boolean
   removeEdge(flowId: string, edgeId: string): boolean
+  // subflow cards (centerSubflowEdit.ts).
+  /** Whether the shown cards may go into that subflow now, or (`subflow` null) out of the open one. */
+  canMoveCards(flowId: string, nodeIds: readonly string[], subflow: string | null): boolean
+  /** Moves them there; the server ties the arrows and places them. False when they may not go. */
+  moveCards(flowId: string, nodeIds: readonly string[], subflow: string | null): boolean
+  /** What the menu of a subflow card offers now; null when the card is none of the active main Canvas. */
+  subflowMenu(flowId: string, nodeId: string): { readonly rename: boolean; readonly remove: boolean } | null
+  askSubflowRename(flowId: string, nodeId: string): boolean
+  readonly subflowDialog: ComputedRef<DeepReadonly<SubflowDialog> | null>
+  /** Answers the open window: removes the subflow, or gives it the name typed. */
+  confirmSubflowDialog(title?: string): void
+  closeSubflowDialog(): void
   /** Takes back the Flow's last structure edit or card move (one history). */
   undoEdit(flowId: string): boolean
   /** takes back the last undo of the Flow's structure edits / card moves. */
@@ -307,6 +354,8 @@ export interface DesignerCenterSession {
   readonly activeRun: ComputedRef<DeepReadonly<FlowRunState> | null>
   /** Next Step (`next`) / Run All (`all`): confirms the draft (idle only), then one step / full command. */
   runFlow(flowId: string, mode: FlowRunMode): Promise<boolean>
+  /** The active Flow shows the inside of a subflow that cannot be run now: Next Step / Run All run only that inside. */
+  readonly activeRunShut: ComputedRef<boolean>
   /**
    * a v0.1 (sequence) Flow has no Graph run — its Next Step / Run All go to the
    * existing v0.1 single run of its work documents (run/v01RunControl.ts). Whether the Flow is one, and its command.
@@ -345,6 +394,8 @@ export interface DesignerCenterSession {
   // a card's context menu (run/flowCardMenu.ts).
   /** The items of the card's context menu now (empty: none). */
   cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[]
+  /** Whether the shown card is a subflow, or the start / end of an inner Canvas: none takes a work card's commands. */
+  isSubflowCard(flowId: string, nodeId: string): boolean
   /** the card is an orphan empty document card whose Delete is on now (the server's document delete). */
   orphanDeletable(flowId: string, nodeId: string): boolean
   /** deletes that card's document and reads the Flow again; whether it was deleted. */

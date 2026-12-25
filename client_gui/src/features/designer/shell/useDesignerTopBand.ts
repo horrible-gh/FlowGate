@@ -48,10 +48,12 @@ export interface DesignerTopBandDeps {
   readonly explorerSelection: Ref<ExplorerSelection>
   /** The server's "no" for [실행] in this project (null: allowed, or not answered yet). */
   readonly runRefusal: ComputedRef<unknown>
+  /** A project's display name, or null while it is not known (the bell's rows name their project). */
+  readonly projectNameOf: (projectId: string) => string | null
 }
 
 export function useDesignerTopBand(deps: DesignerTopBandDeps) {
-  const { center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal } = deps
+  const { center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal, projectNameOf } = deps
   // the run buttons follow the server run of the open Flow (the Center
   // session's): its phase decides which two show; while a command is answered every run button waits (`runBusy`).
   // the phase and the band follow the session's confirmed run status (the run read, else the Canvas read's);
@@ -68,7 +70,8 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   // the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
   // and the run tab's "<card name> · Q Answer" rows. A sample source (no server run) tells none.
   const flowActivity = computed(() => (center.canRun
-    ? flowAiActivity(center.state.tabs.map((tab) => ({ flowId: tab.flowId, flowName: tab.name, run: center.runStatus(tab.flowId).run })))
+    ? flowAiActivity(center.state.tabs.map((tab) => ({ flowId: tab.flowId, flowName: tab.name,
+      projectId: tab.projectId, projectName: projectNameOf(tab.projectId), run: center.runStatus(tab.flowId).run })))
     : NO_FLOW_AI_ACTIVITY))
   // WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — and while
   // its run status is not confirmed (the session's `unknown` lock). Messages, viewing, panning and zooming go on.
@@ -134,6 +137,8 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runRefused: runRefusal.value !== null,
     // an AI holds a question of the open Flow's idle / paused run — Next Step / Run All / Resume wait.
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
+    // Next Step / Run All run the shown subflow alone, and it cannot be run now.
+    runShut: center.activeRunShut?.value === true,
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,
     canPaste: center.state.activeFlowId !== null && center.canPaste(center.state.activeFlowId),

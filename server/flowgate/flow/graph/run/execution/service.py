@@ -24,7 +24,7 @@ from flowgate.flow.graph.run.execution.service_requests import (
     request_result_recovery, request_write,
 )
 from flowgate.flow.graph.run.execution.service_reopen import (
-    _discard, _draft_restore, _reopen_refusal, _revision, answer_rework_only, command_fence, loop_state,
+    _discard, _draft_restore, _reopen_refusal, _revision, _subflow_tree, answer_rework_only, command_fence, loop_state,
     reopen_attempt, reopen_due, validate_write,
 )
 from flowgate.flow.graph.run.execution.service_writes import (
@@ -42,7 +42,7 @@ def register():
     from flowgate.flow.graph.run.execution import lines
     graph_source_hooks.register(workspace.source_root, workspace.mutation, fencing.require_token,
                                 workspace.prepare_attempt, judged_handler=workspace.judged_source,
-                                stopped_handler=lines.stopped_root)
+                                stopped_handler=lines.stopped_root, line_handler=lines.planned_branch)
 
 
 def _lock(run):
@@ -810,6 +810,8 @@ _ACTIONS = {
     "chat_run_locked": editing.chat_run_locked,
     "chat_source_refusal": editing.chat_source_refusal,
     "chat_read_observation": editing.chat_read_observation,
+    # the subflow cards of a project's Flows with their counts and state, for the project tree.
+    "subflow_tree": lambda project_id, flow_ids: _subflow_tree().of_project(project_id, flow_ids),
     # a card whose run state changed is put back into the Flow's draft when a save left it out.
     "node_state_changed": lambda ctx, node_key, to_status: _draft_restore().on_node_state(ctx, node_key, to_status),
 }

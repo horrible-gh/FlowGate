@@ -15,7 +15,16 @@ JOIN_NODE_TYPE = "join"
 # "exec" is the command card: a person registers commands on it and the server runs them when the card opens (no AI,
 # no document).
 COMMAND_NODE_TYPE = "exec"
-NODE_TYPES = ("document", "gate", "custom", COMMAND_NODE_TYPE, JOIN_NODE_TYPE)
+# A subflow card stands on the main canvas for the cards inside it. Those cards are stored in the same definition and
+# name the subflow card they belong to (``GraphNode.subflow_key``); ``model.subflow`` turns both into the run graph.
+# The start and end cards are always inside and mark where the arrows of the subflow card go in and come out.
+# None of the three has a document, an assignee or settings.
+SUBFLOW_NODE_TYPE = "subflow"
+SUBFLOW_START_NODE_TYPE = "subflow_start"
+SUBFLOW_END_NODE_TYPE = "subflow_end"
+SUBFLOW_FRAME_TYPES = (SUBFLOW_START_NODE_TYPE, SUBFLOW_END_NODE_TYPE)
+SUBFLOW_NODE_TYPES = (SUBFLOW_NODE_TYPE, *SUBFLOW_FRAME_TYPES)
+NODE_TYPES = ("document", "gate", "custom", COMMAND_NODE_TYPE, JOIN_NODE_TYPE, *SUBFLOW_NODE_TYPES)
 # S3-5 / the Palette's document types and the root types.
 PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "T", "TS"})
 ROOT_DOC_TYPES = frozenset({"R", "B"})
@@ -46,6 +55,7 @@ class GraphNode:
     assignee_kind: Optional[str] = None
     assignee_user_id: Optional[str] = None
     assignee_provider_id: Optional[str] = None
+    subflow_key: Optional[str] = None               # the subflow card this card is inside of; None on the main canvas
 
     def assignee(self) -> Optional[dict]:
         if self.assignee_kind is None:
@@ -53,8 +63,8 @@ class GraphNode:
         return {"kind": self.assignee_kind, "provider_id": self.assignee_provider_id, "user_id": self.assignee_user_id}
 
     def as_wire(self) -> dict:
-        """node shape."""
-        return {
+        """node shape; ``subflow_key`` only on a card inside a subflow."""
+        wire = {
             "node_key": self.key,
             "node_type": self.node_type,
             "doc_type": self.doc_type,
@@ -62,6 +72,9 @@ class GraphNode:
             "label": self.label,
             "assignee": self.assignee(),
         }
+        if self.subflow_key is not None:
+            wire["subflow_key"] = self.subflow_key
+        return wire
 
 
 @dataclass(frozen=True)
@@ -115,7 +128,8 @@ def run_doc_type(node_type: Optional[str], doc_type: Optional[str]) -> Optional[
 
 
 def node_kind(node: GraphNode, kind_for_type) -> str:
-    """document -> kind of its doc_type, gate -> approval, join -> join, custom -> its Palette id."""
+    """document -> kind of its doc_type, gate -> approval, join and the subflow kinds -> themselves, custom -> its
+    Palette id."""
     if node.node_type == "document":
         return kind_for_type(node.doc_type)
     if node.node_type == "gate":
@@ -124,4 +138,6 @@ def node_kind(node: GraphNode, kind_for_type) -> str:
         return "join"
     if node.node_type == COMMAND_NODE_TYPE:
         return "exec"
+    if node.node_type in SUBFLOW_NODE_TYPES:
+        return node.node_type
     return node.palette_item_id or "unknown"

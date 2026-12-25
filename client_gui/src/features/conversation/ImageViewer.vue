@@ -13,7 +13,9 @@
       role="dialog"
       aria-modal="true"
       :aria-label="t('gui.conversation.image.viewer')"
-      @click.self="emit('close')"
+      @pointerdown="backdropPress = $event.target === $event.currentTarget"
+      @pointerup="backdropPress = backdropPress && $event.target === $event.currentTarget"
+      @click.self="backdropPress && emit('close')"
       @wheel="onWheel"
     >
       <a
@@ -120,6 +122,9 @@ function panEnd(event: PointerEvent): void {
   dragFrom = null
   ;(event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId)
 }
+// A drag between the picture and the backdrop also ends in a click on the backdrop (their common ancestor),
+// so the backdrop closes the viewer only when the press both starts and ends on it.
+const backdropPress = ref(false)
 // Another picture starts fitted again.
 watch(() => props.index, resetZoom)
 

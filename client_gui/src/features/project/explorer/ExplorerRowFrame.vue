@@ -50,12 +50,14 @@ import { computed } from 'vue'
 
 const props = defineProps<{
   rowId: string
-  /** aria-level: 1 = Project, 2 = Group, 3 = Flow. Also drives the indentation. */
+  /** aria-level: 1 = Project, 2 = Group, 3 = Flow, 4 = Subflow. Also drives the indentation. */
   level: number
   label: string
   /** The row's hover text when it says more than `label` (a Group's module key). */
   tooltip?: string
   expandable: boolean
+  /** Only the caret and Left / Right fold it: the row's click and double click are select and activate (a Flow row). */
+  caretOnly?: boolean
   expanded: boolean
   selected: boolean
   active?: boolean
@@ -85,11 +87,11 @@ const indent = computed(() => 6 + (props.level - 1) * INDENT_STEP)
 function onRowClick(e: MouseEvent) {
   if (e.detail > 1) return
   emit('select')
-  if (props.expandable) emit('toggle')
+  if (props.expandable && !props.caretOnly) emit('toggle')
 }
 
 function onRowDblclick() {
-  if (props.expandable) return
+  if (props.expandable && !props.caretOnly) return
   emit('activate')
 }
 

@@ -1,12 +1,12 @@
 <template>
-  <!-- 0016-CH (mockup basodrr4 option B) card row: [state icon] [Q# question / state · type · Flow · document] [time / actions].
+  <!-- 0016-CH (mockup basodrr4 option B) card row: [state icon] [Q# question / project · state · type · Flow · document] [time / actions].
        The three actions are line icons (open window, answer, ask an AI) in place of the ↗ ✎ 🤖 glyphs. -->
   <li v-for="row in rows" :key="row.seq" class="question-row notification-card" data-test="notification-question" :data-state="itemOf(row.seq) ? stateOf(itemOf(row.seq)!) : 'loading'">
     <template v-if="itemOf(row.seq)">
       <span class="notification-status" :class="STATE_TONES[stateOf(itemOf(row.seq)!)]" aria-hidden="true"><LineIcon :name="STATE_ICONS[stateOf(itemOf(row.seq)!)]" /></span>
       <div class="notification-main">
         <strong class="question-content"><span class="question-seq">Q{{ row.seq }}</span>{{ ' ' + (itemOf(row.seq)!.title || itemOf(row.seq)!.body) }}</strong>
-        <span class="notification-meta"><span class="question-state" :class="`is-${stateOf(itemOf(row.seq)!)}`" data-test="question-state">{{ stateLabel(itemOf(row.seq)!) }}</span><span class="question-dot" aria-hidden="true">·</span><span :title="target.docId || ''">{{ typeLabel(row.type_code) }} · {{ flowName }} · {{ target.title }}</span></span>
+        <span class="notification-meta"><b class="notification-project" data-test="notification-project">{{ projectName }}</b> · <span class="question-state" :class="`is-${stateOf(itemOf(row.seq)!)}`" data-test="question-state">{{ stateLabel(itemOf(row.seq)!) }}</span><span class="question-dot" aria-hidden="true">·</span><span :title="target.docId || ''">{{ typeLabel(row.type_code) }} · {{ flowName }} · {{ target.title }}</span></span>
       </div>
       <div class="notification-side">
         <time v-if="itemOf(row.seq)!.createdAt" :datetime="itemOf(row.seq)!.createdAt!">{{ relativeNotificationTime(itemOf(row.seq)!.createdAt!, locale) }}</time>
@@ -28,8 +28,8 @@
       <span class="notification-status" aria-hidden="true"><LineIcon :name="errorKey || items !== null ? 'alert' : 'loader'" /></span>
       <div class="notification-main">
         <strong class="notification-title">Q{{ row.seq }} · {{ row.title }}</strong>
-        <p v-if="errorKey || items !== null" class="notification-reason" role="alert">{{ errorKey ? t(k(errorKey)) : t(n('load_error')) }}</p>
-        <span v-else class="notification-meta">{{ t(n('loading')) }}</span>
+        <p v-if="errorKey || items !== null" class="notification-reason" role="alert"><b class="notification-project" data-test="notification-project">{{ projectName }}</b> · {{ errorKey ? t(k(errorKey)) : t(n('load_error')) }}</p>
+        <span v-else class="notification-meta"><b class="notification-project" data-test="notification-project">{{ projectName }}</b> · {{ t(n('loading')) }}</span>
       </div>
       <div class="notification-side">
         <button v-if="errorKey || items !== null" type="button" class="question-retry" @click="reload">{{ t(n('refresh')) }}</button>
@@ -50,9 +50,11 @@ import { openQnaWindow } from '@/features/qna/useQnaWindows'
 import { installQnaMessages } from '@/features/qna/messages'
 import { relativeNotificationTime } from './notificationAiModel'
 import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
-const props = defineProps<{ target: QnaTarget & { readonly docType: string | null }; rows: QaOpenItem[]; flowName: string; refreshKey: number }>()
-const body = useInspectorResource({ target: () => props.target, read: documentContentRead, events: ['document_explorer_refresh'] })
-const metadata = useInspectorResource({ target: () => props.target, read: documentRead, events: ['document_explorer_refresh'] })
+const props = defineProps<{ target: QnaTarget & { readonly docType: string | null }; rows: QaOpenItem[]; flowName: string; projectName: string; refreshKey: number; openProjectId: string | null }>()
+// Only the open project's events are heard: a question of another project is read again with each poll (`refreshKey`).
+const listen = () => props.target.projectId === props.openProjectId
+const body = useInspectorResource({ target: () => props.target, read: documentContentRead, events: ['document_explorer_refresh'], listen })
+const metadata = useInspectorResource({ target: () => props.target, read: documentRead, events: ['document_explorer_refresh'], listen })
 const documentTitle = computed(() => metadata.status.value === 'error' ? props.target.docId ?? '' : metadata.data.value?.title || props.target.docId || '')
 const target = computed(() => ({ ...props.target, title: documentTitle.value, cardDocuments: [{ slot: 'notification', docId: props.target.docId, docType: props.target.docType, author: null, title: documentTitle.value, status: null, docReviewStatus: null, hasBody: body.status.value !== 'error' && body.data.value?.missing === false && !!body.data.value.content.trim(), bodyState: body.data.value?.reason ?? null }] }))
 const { t, te, locale } = useI18n()
@@ -64,7 +66,7 @@ const ACTION_ICONS: readonly LineIconName[] = ['external', 'pencil', 'bot']
 type RowState = 'waiting' | 'running' | 'done'
 const STATE_ICONS: Record<RowState, LineIconName> = { waiting: 'help-circle', running: 'loader', done: 'check-circle' }
 const STATE_TONES: Record<RowState, string> = { waiting: 'is-wait', running: 'is-run', done: 'is-ok' }
-const { items, availability, providers, defaultProviderId, requesting, awaiting, aiFailure, requestAi, errorKey, reload } = useQna(() => target.value)
+const { items, availability, providers, defaultProviderId, requesting, awaiting, aiFailure, requestAi, errorKey, reload } = useQna(() => target.value, { listen })
 const expanded = ref<number | null>(null), picked = ref('')
 const validPick = computed(() => providers.value.some(p => p.id === picked.value))
 watch([providers, defaultProviderId], () => { if (!validPick.value) picked.value = defaultProviderId.value ?? providers.value[0]?.id ?? '' }, { immediate: true })

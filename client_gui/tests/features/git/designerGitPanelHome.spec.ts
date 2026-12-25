@@ -77,6 +77,8 @@ describe('Git tab home', () => {
 
   it('opens the Git station window for a request that came with the panel, and says when it opens and closes', async () => {
     apiFake.on('GET /api/v1/projects/p/git/branches', apiFake.ok({ branches: [] }))
+    apiFake.on('GET /api/v1/projects/p/git/config', apiFake.ok({ ok: true, configured: false, config: null }))
+    apiFake.on('GET /api/v1/projects/p/git/history', apiFake.ok({ ok: true, base: { branch: 'main', tip: null }, refs: [], flows: [], commits: [], next_cursor: null }))
     const wrapper = await mountWorktree(setup(), { stationRequest: 1 }, { window: false })
     expect(q('git-station')).not.toBeNull()
     expect(wrapper.emitted('station-open')).toEqual([[true]])

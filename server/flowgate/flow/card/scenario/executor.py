@@ -116,8 +116,10 @@ def _prepare(doc: dict, job: dict, cases: list[dict]) -> tuple[dict, Path, Path,
                     raise ValueError("basis_capture_failed:" + exc.code) from exc
             run_basis = test_basis.measure_run(doc, cases, root, run_id=job["run_id"],
                                                **({"source": source} if source is not None else {}))
+            run_basis["binding"]["line"] = service.line_now(
+                store.get_scenario(str(_meta(job).get("scenario_id") or "")), doc)
             if source is not None:
-                run_basis["binding"].update(execution_token_id=token_id)
+                run_basis["binding"].update(execution_token_id=token_id, flow_tree=test_basis.source_now(doc))
         finally:
             if lock is not None:
                 lock_manager.release(*lock)

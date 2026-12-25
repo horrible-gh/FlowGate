@@ -17,7 +17,8 @@ import LogAssist.log as perf_log
 from flowgate.workspace.document.workflow.process_groups import _GROUP_DISCARD_TYPE
 
 
-def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *, include_archived: bool = False) -> dict:
+def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *, include_archived: bool = False,
+                   stages: list[str] | None = None) -> dict:
     """Return the project's document tree.
 
     Following the prototype document-explorer structure, return the
@@ -59,8 +60,8 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
                 continue
             archive_hidden.add(gid)
             stack.extend(children.get(gid, ()))
-    if visible_group_ids is not None:
-        perf_log.debug(f"group_tree_fast stage=groups_modules project_id={project_id} elapsed_ms={(time.perf_counter() - _tree_started) * 1000:.3f}")
+    if stages is not None:
+        stages.append(f"groups_modules_ms={(time.perf_counter() - _tree_started) * 1000:.3f}")
     _stage_started = time.perf_counter()
 
     # this tree used to issue one documents query per group
@@ -83,7 +84,8 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
         all_tree_docs = [dict(d) for d in db.get_docs_for_hidden_tree(project_id, visible_group_ids)]
         groups = [g for g in groups if dict(g)["group_id"] in visible_group_ids]
         group_ids = [dict(g)["group_id"] for g in groups]
-        perf_log.debug(f"group_tree_fast stage=visible_docs project_id={project_id} rows={len(all_tree_docs)} elapsed_ms={(time.perf_counter() - _stage_started) * 1000:.3f}")
+        if stages is not None:
+            stages.append(f"visible_docs_ms={(time.perf_counter() - _stage_started) * 1000:.3f} visible_docs_rows={len(all_tree_docs)}")
     groups = [g for g in groups if dict(g)["group_id"] not in archive_hidden]
     group_ids = [dict(g)["group_id"] for g in groups]
     all_tree_docs = [d for d in all_tree_docs if d.get("group_id") not in archive_hidden]
@@ -97,8 +99,8 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
             )
     except Exception:
         memo_files = {}
-    if visible_group_ids is not None:
-        perf_log.debug(f"group_tree_fast stage=memo_map project_id={project_id} rows={len(memo_files)} elapsed_ms={(time.perf_counter() - _stage_started) * 1000:.3f}")
+    if stages is not None:
+        stages.append(f"memo_map_ms={(time.perf_counter() - _stage_started) * 1000:.3f} memo_map_rows={len(memo_files)}")
     _stage_started = time.perf_counter()
 
     def _by_doc_id_desc(rows: list[dict]) -> list[dict]:
@@ -125,8 +127,8 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
         _by_doc_id_desc(orphan_docs),
         key=lambda d: (d.get("module") is not None, d.get("module") or ""),
     )
-    if visible_group_ids is not None:
-        perf_log.debug(f"group_tree_fast stage=grouping_sort project_id={project_id} elapsed_ms={(time.perf_counter() - _stage_started) * 1000:.3f}")
+    if stages is not None:
+        stages.append(f"grouping_sort_ms={(time.perf_counter() - _stage_started) * 1000:.3f}")
     _stage_started = time.perf_counter()
 
     # Fixed column names from the main DB schema
@@ -286,6 +288,10 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
     except Exception:
         pass  # Defensive handling for missing tables, etc.
 
+    # The subflow cards of the shown Flows. A Flow without one has no ``subflows`` key.
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    subflows = graph_execution_hooks.call("subflow_tree", project_id, group_ids) or {}
+
     for group_row in groups:
         group = dict(group_row)
         group_id = group["group_id"]
@@ -307,6 +313,8 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
             "archived_by": group.get("archived_by"),
             "archive_restored_at": group.get("archive_restored_at"),
         }
+        if subflows.get(group_id):
+            group_node["subflows"] = subflows[group_id]
         nodes.append(group_node)
 
         docs = docs_by_group.get(group_id, [])
@@ -354,57 +362,59 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
             nodes.append(orphan_nodes[orphan_id])
         nodes.append(_build_doc_node(doc, orphan_id))
 
-    if visible_group_ids is not None:
-        perf_log.debug(f"group_tree_fast stage=node_assembly project_id={project_id} nodes={len(nodes)} elapsed_ms={(time.perf_counter() - _stage_started) * 1000:.3f}")
+    if stages is not None:
+        stages.append(f"node_assembly_ms={(time.perf_counter() - _stage_started) * 1000:.3f} nodes={len(nodes)}")
     return {"nodes": nodes}
 
 
 def get_hidden_group_tree(project_id: str, *, include_archived: bool = False) -> dict:
     """Build the legacy-pruned tree without materializing terminal documents."""
     started = time.perf_counter()
-    groups_started = time.perf_counter()
-    groups = [dict(row) for row in db.get_groups_by_projects([project_id])]
-    perf_log.debug(f"group_tree_fast stage=groups_for_closure project_id={project_id} rows={len(groups)} elapsed_ms={(time.perf_counter() - groups_started) * 1000:.3f}")
-    terminal_started = time.perf_counter()
-    terminal = db.get_terminal_group_ids(project_id)
-    # Restoring explicitly re-shows a completed Flow, even with include_terminal=false.
-    # Discarded groups keep their original visibility semantics.
-    restored = {g["group_id"] for g in groups if g.get("archive_restored_at") and not g.get("archived_at")}
-    archived = {g["group_id"] for g in groups if g.get("archived_at")}
-    if restored or (include_archived and archived):
-        from flowgate.infra.db.connection import get_store
-        discarded = {r["group_id"] for r in get_store()._fetch_all(
-            "SELECT DISTINCT group_id FROM documents WHERE project_id = ? AND type_code = 'DC'", [project_id])}
-        terminal -= (restored | (archived if include_archived else set())) - discarded
-    if not include_archived:
-        terminal |= archived
-    perf_log.debug(f"group_tree_fast stage=terminal_markers project_id={project_id} rows={len(terminal)} elapsed_ms={(time.perf_counter() - terminal_started) * 1000:.3f}")
-    closure_started = time.perf_counter()
-    children: dict[str, list[str]] = {}
-    for group in groups:
-        parent_id = group.get("parent_id")
-        if parent_id:
-            children.setdefault(parent_id, []).append(group["group_id"])
-    hidden: set[str] = set()
-    stack = list(terminal)
-    while stack:
-        group_id = stack.pop()
-        if group_id in hidden:
-            continue
-        hidden.add(group_id)
-        stack.extend(children.get(group_id, ()))
-    visible = {group["group_id"] for group in groups} - hidden
-    perf_log.debug(f"group_tree_fast stage=closure project_id={project_id} hidden_groups={len(hidden)} visible_groups={len(visible)} elapsed_ms={(time.perf_counter() - closure_started) * 1000:.3f}")
-    finalization_started = time.perf_counter()
-    result = (get_group_tree(project_id, visible_group_ids=visible, include_archived=True)
-              if include_archived else get_group_tree(project_id, visible_group_ids=visible))
-    perf_log.debug(f"group_tree_fast stage=finalization project_id={project_id} output_nodes={len(result.get('nodes') or [])} elapsed_ms={(time.perf_counter() - finalization_started) * 1000:.3f}")
-    perf_log.debug(
-        f"group_tree_fast project_id={project_id} include_terminal=false groups={len(groups)} "
-        f"visible_groups={len(visible)} output_nodes={len(result.get('nodes') or [])} "
-        f"elapsed_ms={(time.perf_counter() - started) * 1000:.3f}"
-    )
-    return result
+    stages: list[str] = []
+    try:
+        groups_started = time.perf_counter()
+        groups = [dict(row) for row in db.get_groups_by_projects([project_id])]
+        stages.append(f"groups_for_closure_ms={(time.perf_counter() - groups_started) * 1000:.3f} groups={len(groups)}")
+        terminal_started = time.perf_counter()
+        terminal = db.get_terminal_group_ids(project_id)
+        # Restoring explicitly re-shows a completed Flow, even with include_terminal=false.
+        # Discarded groups keep their original visibility semantics.
+        restored = {g["group_id"] for g in groups if g.get("archive_restored_at") and not g.get("archived_at")}
+        archived = {g["group_id"] for g in groups if g.get("archived_at")}
+        if restored or (include_archived and archived):
+            from flowgate.infra.db.connection import get_store
+            discarded = {r["group_id"] for r in get_store()._fetch_all(
+                "SELECT DISTINCT group_id FROM documents WHERE project_id = ? AND type_code = 'DC'", [project_id])}
+            terminal -= (restored | (archived if include_archived else set())) - discarded
+        if not include_archived:
+            terminal |= archived
+        stages.append(f"terminal_markers_ms={(time.perf_counter() - terminal_started) * 1000:.3f} terminal_rows={len(terminal)}")
+        closure_started = time.perf_counter()
+        children: dict[str, list[str]] = {}
+        for group in groups:
+            parent_id = group.get("parent_id")
+            if parent_id:
+                children.setdefault(parent_id, []).append(group["group_id"])
+        hidden: set[str] = set()
+        stack = list(terminal)
+        while stack:
+            group_id = stack.pop()
+            if group_id in hidden:
+                continue
+            hidden.add(group_id)
+            stack.extend(children.get(group_id, ()))
+        visible = {group["group_id"] for group in groups} - hidden
+        stages.append(f"closure_ms={(time.perf_counter() - closure_started) * 1000:.3f} hidden_groups={len(hidden)} visible_groups={len(visible)}")
+        finalization_started = time.perf_counter()
+        result = (get_group_tree(project_id, visible_group_ids=visible, include_archived=True, stages=stages)
+                  if include_archived else get_group_tree(project_id, visible_group_ids=visible, stages=stages))
+        stages.append(f"finalization_ms={(time.perf_counter() - finalization_started) * 1000:.3f} output_nodes={len(result.get('nodes') or [])}")
+        return result
+    finally:
+        perf_log.debug(
+            f"group_tree_fast project_id={project_id} include_terminal=false {' '.join(stages)} "
+            f"elapsed_ms={(time.perf_counter() - started) * 1000:.3f}"
+        )
 
 
 def get_group_tree_overview_summary(project_id: str) -> dict:

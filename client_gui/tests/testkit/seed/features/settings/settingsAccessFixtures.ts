@@ -113,7 +113,7 @@ export function requestLines(): string[] {
     .filter((r) => !(r.method === 'GET' && r.path === '/api/v1/projects' && r.query.status === 'active'))
     .map((r) => `${r.method} ${r.path}${Object.keys(r.query).length ? `?${new URLSearchParams(r.query).toString()}` : ''}`)
 }
-export const settingsRequests = () => requestLines().filter((r) => r !== 'GET /auth/me')
+export const settingsRequests = () => requestLines().filter((r) => r !== 'GET /auth/me' && !r.startsWith('GET /api/v1/me/capabilities'))
 
 export async function waitForRoute(fullPath: string): Promise<void> {
   await waitUntil(() => router.currentRoute.value.fullPath === fullPath)

@@ -134,8 +134,45 @@ def test_flow_activity_counts_the_live_runs_of_each_flow(client, body, flow, pro
 
     assert idle.status_code == 200 and idle.json() == {"ok": True, "runs": [], "flows": []}
     assert busy.status_code == 200
-    assert busy.json()["flows"] == [{"group_id": flow["group_id"], "ai_runs": 1}]
+    assert busy.json()["flows"] == [{"group_id": flow["group_id"], "ai_runs": 1, "project_id": project["project_id"],
+                                     "project_name": project["project_name"], "flow_title": flow["title"]}]
     assert busy.json()["runs"] == []
+
+
+def test_flow_activity_without_a_project_covers_the_readable_projects_only(api_client, client, body, flow, project,
+                                                                           provider, provider_process, viewer,
+                                                                           outsider):
+    provider_process.runs_until_cancelled()
+    started = client.post(START, json=body())
+    assert started.status_code == 200, started.json()
+    wait.until(lambda: provider_process.calls, timeout=10)
+
+    admin = client.get("/api/v1/ai-invoke/flow-activity")
+    reader = api_client(viewer).get("/api/v1/ai-invoke/flow-activity")
+    stranger = api_client(outsider).get("/api/v1/ai-invoke/flow-activity")
+
+    named = {"group_id": flow["group_id"], "ai_runs": 1, "project_id": project["project_id"],
+             "project_name": project["project_name"], "flow_title": flow["title"]}
+    assert admin.status_code == 200 and named in admin.json()["flows"]
+    assert reader.status_code == 200 and reader.json() == {"ok": True, "runs": [], "flows": [named]}
+    assert stranger.status_code == 200 and stranger.json() == {"ok": True, "runs": [], "flows": []}
+    assert api_client().get("/api/v1/ai-invoke/flow-activity").status_code == 401
+
+
+def test_flow_activity_names_the_project_of_a_run_without_a_flow(api_client, project, admin_user, viewer, outsider,
+                                                                 project_run):
+    project_run(admin_user)
+    key = f"{project['project_id']}.none.0000"
+    named = {"group_id": key, "ai_runs": 1, "project_id": project["project_id"],
+             "project_name": project["project_name"], "flow_title": key}
+
+    of_project = api_client(viewer).get(f"/api/v1/ai-invoke/flow-activity?project_id={project['project_id']}")
+    of_reader = api_client(viewer).get("/api/v1/ai-invoke/flow-activity")
+    of_stranger = api_client(outsider).get("/api/v1/ai-invoke/flow-activity")
+
+    assert of_project.json() == {"ok": True, "runs": [], "flows": [named]}
+    assert of_reader.json() == {"ok": True, "runs": [], "flows": [named]}
+    assert of_stranger.json() == {"ok": True, "runs": [], "flows": []}
 
 
 def test_flow_activity_refuses_bad_ids_outsiders_and_unknown_projects(api_client, client, project, outsider):

@@ -114,7 +114,7 @@
       <div v-if="mountedTools.palette" v-show="!unselected && shownTool === 'palette' && !inWindow('palette')" class="designer-right-pane" :style="areaZoomStyle('panel')" data-test="designer-right-pane-palette">
         <Teleport :to="windowTargets.palette ?? 'body'" :disabled="!teleported('palette')">
           <div :ref="toolRefs.palette" class="designer-right-tool" data-test="designer-right-tool-palette">
-            <PalettePanel :selected-item-id="selectedPaletteId" @select="emit('palette-select', $event)" @drag-start="emit('palette-drag-start')" />
+            <PalettePanel :selected-item-id="selectedPaletteId" :inside-subflow="insideSubflow" @select="emit('palette-select', $event)" @drag-start="emit('palette-drag-start')" />
           </div>
         </Teleport>
       </div>
@@ -274,6 +274,8 @@ const props = withDefaults(
     tools?: readonly DesignerRightDockTool[]
     collapsed: boolean
     selectedPaletteId?: string | null
+    /** the inside of a subflow is shown (the Palette offers no subflow card there). */
+    insideSubflow?: boolean
     /** No work target yet: tabs unavailable, no part shown. */
     unselected?: boolean
     /** the open Flow's Graph run locks the Conversation's source access mode. */
@@ -288,7 +290,7 @@ const props = withDefaults(
     fileRefreshToken?: number
   }>(),
   {
-    tools: () => DESIGNER_RIGHT_TOOLS, unselected: false, selectedPaletteId: null, sourceLocked: false, flowRunning: false,
+    tools: () => DESIGNER_RIGHT_TOOLS, unselected: false, selectedPaletteId: null, insideSubflow: false, sourceLocked: false, flowRunning: false,
     gitStationRequest: 0, kindChoice: undefined, fileRefreshToken: 0,
   },
 )

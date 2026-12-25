@@ -9,7 +9,8 @@
     :style="{ '--palette-accent': item.accent }"
     :title="label"
     :aria-pressed="selected"
-    draggable="true"
+    :disabled="disabled"
+    :draggable="disabled ? 'false' : 'true'"
     data-test="designer-palette-item"
     :data-item-id="item.id"
     :data-node-kind="item.nodeKind"
@@ -35,6 +36,8 @@ const props = defineProps<{
   item: PaletteItem
   label: string
   selected: boolean
+  /** The shown Canvas takes no such card. */
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -96,6 +99,12 @@ const iconPath = computed(() => paletteIconPath(props.item.icon))
 .palette-card.is-selected {
   border-color: color-mix(in srgb, var(--palette-accent) 70%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--palette-accent) 40%, transparent) inset;
+}
+
+.palette-card:disabled {
+  opacity: 0.42;
+  cursor: default;
+  transform: none;
 }
 
 .palette-card-icon {

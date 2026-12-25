@@ -39,6 +39,15 @@ def test_a_new_card_takes_the_next_number_and_a_removed_one_keeps_its_own(card_f
     assert numbers[keys["a"]] == 1
 
 
+def test_the_start_and_end_card_of_a_subflow_take_no_number(card_flow, admin_user):
+    keys = flow_graph.with_subflow(card_flow, admin_user)
+
+    numbers = card_numbers.assign(card_flow["group_id"], [keys["start"], keys["end"], keys["x"]])
+
+    assert sorted(numbers) == sorted(keys[name] for name in ("r", "s", "b", "x"))
+    assert sorted(numbers.values()) == [1, 2, 3, 4]
+
+
 def test_history_keys_list_each_card_once_in_the_order_it_was_made(card_flow, admin_user, keys):
     flow_graph.save_draft(card_flow, admin_user, [flow_graph.kept(flow_graph.card("b"), keys["b"]),
                                                  flow_graph.kept(flow_graph.card("a"), keys["a"])])

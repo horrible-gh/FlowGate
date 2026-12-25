@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import json
 
-from flowgate.interaction.chat.control import authz, card_roles, kind_tools, placement_roles, routes, service
+from flowgate.interaction.chat.control import (
+    authz, card_roles, kind_tools, move_tools, placement_roles, routes, service)
 
 PLACE_TOOL = "place_flow_cards"
 START_TOOL = "start_flow_run"
@@ -113,7 +114,47 @@ LAYOUT_GUIDE = (
     "keeps its shape. Cards the user moves within an hour of your placement teach the auto mode their direction and "
     "gap (two moves or more). layout.judgement tells whether the Flow was tidy (direction, wrap)."
 )
-PLACE_DESCRIPTION += " " + TOPOLOGY_GUIDE + " " + REQUIREMENT_GUIDE + " " + LAYOUT_GUIDE
+SUBFLOW_GUIDE = (
+    "Subflow: cards item {kind:subflow} (optional label; no doc_type, roles or settings) puts a subflow card on the main "
+    "canvas; the answer gives its start_node_key and end_node_key. `subflow`: \"<its node_key>\" places the cards inside "
+    "it: no confirm card is added (gate true is refused), $end is its end card, several lines may run to $end without a "
+    "join card, and an empty subflow needs no `after`. Only the new cards get a position. 422 subflow_nested: no subflow "
+    "inside a subflow; 422 subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a "
+    "card after the subflow has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
+    "deletes every card inside: first tell the user how many cards are inside and wait for a yes."
+)
+# Which canvas new cards go on. Like the card kinds below it also goes out in the place schema, which reaches the AI
+# even where the long description is replaced by its help pointer. The same rule is ``where`` in the cards/place help.
+WHERE_GUIDE = (
+    "Where to place: two or more cards go inside a new subflow, however many cards the main canvas has: first place "
+    "{kind:subflow} linked to the cards before and after it, then place the cards with `subflow` set to its node_key. "
+    "A single card goes on the main canvas; if the card right before it is a subflow that has not finished and the work "
+    "continues from it, the single card goes inside that subflow. Do so even when the user does not mention a subflow; "
+    "when the user says where to place them, follow that. A card that has started or finished cannot be moved into a "
+    "subflow later."
+)
+PLACE_DESCRIPTION += " " + " ".join((WHERE_GUIDE, TOPOLOGY_GUIDE, SUBFLOW_GUIDE, REQUIREMENT_GUIDE, LAYOUT_GUIDE))
+
+# One line per card kind a Flow can hold. It goes out in the place schema, which reaches the AI even where the long
+# description is replaced by its help pointer. A new kind needs a line here (test_help_card_coverage).
+CARD_KIND_NOTES = {
+    "T": "work card",
+    "TS": "test card: runs the cases of its scenario",
+    "N": "research card",
+    "D": "basic design card",
+    "P": "protocol design card",
+    "L": "logic design card",
+    "DB": "DB design card",
+    "R": "requirement: the start card of an empty Flow, placed alone",
+    "B": "bug: the start card of an empty Flow, placed alone",
+    "join": "join card: merges lines with no AI",
+    "subflow": "subflow: a card that groups cards on its own canvas",
+    "gate": "confirm card: a person passes it, there is no rejection; added by `gate`, not placed by name",
+    "exec": "command card: runs registered commands with no AI; it cannot be placed here, tell the user to drop it "
+            "from the palette",
+    "custom": "a card the user added to the palette; it cannot be placed here",
+}
+CARD_KIND_GUIDE = "Card kinds on a canvas. " + " ".join(f"`{kind}` {note}." for kind, note in CARD_KIND_NOTES.items())
 
 START_DESCRIPTION = (
     "Start this chat's Flow (edit mode only): the draft is confirmed as a new revision and the run starts in full "
@@ -123,7 +164,8 @@ START_DESCRIPTION = (
     "the card has no AI for that role; ai_setup_required / ai_unavailable; needs_intervention): tell the user. "
     "The answer's `followup.wakes` says whether this chat is called again when the run stops (card follow-up); "
     "if false, tell the user and ask them to message you when it is done. Either way end your answer right after "
-    "the start: while this chat call runs, the cards cannot start their AI."
+    "the start: while this chat call runs, the cards cannot start their AI. `subflow` runs only that subflow and does "
+    "not start the next main card."
 )
 
 _ROLE_VALUE = {
@@ -161,11 +203,12 @@ PLACE_SCHEMA = {
         "flow_id": {"type": "string", "minLength": 1, "description": "This chat's Flow (its group id); defaults to it."},
         "cards": {
             "type": "array", "minItems": 0, "maxItems": service.MAX_CARDS,
+            "description": WHERE_GUIDE + " " + CARD_KIND_GUIDE,
             "items": {"type": "object", "properties": {
                 "label": {"type": "string", "minLength": 1, "description": "Card title shown on the canvas."},
-                "kind": {"type": "string", "enum": ["join"],
-                         "description": "join: a join card where two lines meet (merges them, no AI); only label "
-                                        "with it."},
+                "kind": {"type": "string", "enum": list(service.CARD_KINDS),
+                         "description": "join: a join card where two lines meet (merges them, no AI); subflow: a card "
+                                        "that holds cards of its own; only label with either."},
                 "doc_type": {"type": "string", "enum": list(service.WORK_TYPES) + list(service.ROOT_DOC_TYPES),
                              "description": "T work (default), TS test, N research, D basic design, P protocol, "
                                             "L logic, DB DB design; R requirement or B bug: the start card of an "
@@ -192,6 +235,8 @@ PLACE_SCHEMA = {
                                                "or z."},
                        "undo_id": {"type": "string", "minLength": 1,
                                    "description": "Alone with cards []: puts back the cards a tidy moved."}}},
+        "subflow": {"type": "string", "minLength": 1,
+                    "description": "node_key of a subflow card: the cards go inside it (omitted: the main canvas)."},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},
         "gate": {"type": "boolean", "description": "End in a new confirm card when needed (default true)."},
         "join": {"type": "string", "minLength": 1,
@@ -259,6 +304,10 @@ START_SCHEMA = {
     "properties": {
         "flow_id": {"type": "string", "minLength": 1, "description": "This chat's Flow (its group id); defaults to it."},
         "expected_context": {"type": "object", "description": "Context from read_flow_recovery_basis; changed inputs refuse the start."},
+        "subflow": {"type": "string", "minLength": 1,
+                    "description": "node_key of a subflow card: run only that subflow; the next main card does not "
+                                   "start. 409 subflow_not_ready: reason cards_not_done (node_keys: cards before it "
+                                   "that have not finished) or not_connected (no arrow leads to it)."},
         "allow_instruction_ai": {"type": "boolean",
                                  "description": "Let the instruction AI write empty instructions (default false)."},
     },
@@ -412,6 +461,9 @@ def contract_place(api_base, raw_token):
         "document (answer `root`). The answer gives each card's node_key and its instruction line: write the",
         "instruction with the card document edit (POST .../nodes/{node_key}/slots/instruction/document/revisions;",
         "content without front matter keeps the document's current front matter).",
+        SUBFLOW_GUIDE.replace(move_tools.TOOL, "the POST below"),
+        f"POST {base}/api/v2/chat/flows/{{flow_id}}/nodes/move",
+        '{"cards": ["<node_key>"], "subflow": "<subflow node_key, or null: out to the main canvas>"}',
         LAYOUT_GUIDE,
         ""
     ])
@@ -428,6 +480,8 @@ def contract_run(api_base, raw_token):
         "are refused (409 chat_run_instruction_missing) unless allow_instruction_ai is true. `waiting` lists cards",
         "that already wait and why (manual_write_wait = no AI on that card role); runs/current node_runs carry the",
         "same wait_reason / intervention later.",
+        '{"subflow": "<subflow node_key>"} runs only that subflow and does not start the next main card (409',
+        "subflow_not_ready: reason cards_not_done or not_connected).",
         ""
     ])
 
@@ -482,6 +536,7 @@ def descriptors():
     return [
         {"name": PLACE_TOOL, "description": PLACE_DESCRIPTION, "schema": PLACE_SCHEMA, "handler": place_call,
          "cli_mention": cli_mention, "prompt_hint": PROMPT_HINT},
+        *move_tools.descriptors(),
         {"name": START_TOOL, "description": START_DESCRIPTION, "schema": START_SCHEMA, "handler": start_call},
         {"name": GET_ROLES_TOOL, "description": GET_ROLES_DESCRIPTION, "schema": GET_ROLES_SCHEMA,
          "handler": get_roles_call},

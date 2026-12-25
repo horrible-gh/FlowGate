@@ -17,7 +17,9 @@ import { fileTreeReads, openFileToolAsTab, prepareShell } from '@testkit/seed/fe
 import { settle } from '@testkit/time/settle'
 
 // The reads the permission round makes after a request left (the shared api layer runs for real here).
-const PERMISSION_READS = ['/api/v1/me/ui-settings', '/auth/me', '/api/v1/workspaces', '/api/v1/projects']
+const PERMISSION_READS = ['/api/v1/me/ui-settings', '/auth/me', '/api/v1/me/capabilities', '/api/v1/workspaces', '/api/v1/projects']
+// The bell's reads over every readable project; they need no open project.
+const BELL_READS = ['/api/v1/ai-invoke/active-all', '/api/v1/ai-invoke/flow-activity', '/api/v1/q', '/api/v1/notifications']
 
 beforeEach(() => {
   prepareShell()
@@ -72,8 +74,9 @@ describe('DesignerShell active Flow', () => {
     expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBe('p.ui.0002')
     await doubleClick(wrapper, 'm')
     await doubleClick(wrapper, 'Beta Flow')
-    expect(tabNames(wrapper)).toEqual(['F2Canvas', 'F1Beta Flow'])
-    expect(activeTab(wrapper).text()).toBe('F1Beta Flow')
+    // Tabs of two projects are open: each shows its project name between the number and the name.
+    expect(tabNames(wrapper)).toEqual(['F2AlphaCanvas', 'F1BetaBeta Flow'])
+    expect(activeTab(wrapper).text()).toBe('F1BetaBeta Flow')
     expect(wrapper.findComponent(DesignerFileExplorer).props('flow')).toEqual({ groupId: 'q.m.0001', name: 'Beta Flow' })
     expect(wrapper.findComponent(ProjectExplorer).props('projectId')).toBe('q')
     expect(wrapper.findComponent(ProjectExplorer).props('activeFlowId')).toBe('q.m.0001')
@@ -88,9 +91,9 @@ describe('DesignerShell active Flow', () => {
     // The File tool, shown as a tab of the right Dock, says there is no Flow.
     await openFileToolAsTab(wrapper)
     expect(wrapper.find('[data-test="designer-right-file-no-flow"]').exists()).toBe(true)
-    // Entry reads preferences and access capabilities, but no Project work data.
+    // Entry reads preferences, access capabilities and the bell, but no Project work data.
     const reads = apiFake.requests.filter((request) => request.method === 'GET').map((request) => request.path)
-    expect(reads.filter((path) => !PERMISSION_READS.includes(path) && !/^\/api\/v1\/projects\/[^/]+\/capabilities$/.test(path))).toEqual([])
+    expect(reads.filter((path) => ![...PERMISSION_READS, ...BELL_READS].includes(path) && !/^\/api\/v1\/projects\/[^/]+\/capabilities$/.test(path))).toEqual([])
   })
 
   it.fails('product bug: the Window menu File row opens the File tool, which says there is no Flow', async () => {

@@ -12,6 +12,9 @@ A confirm fixes the gate card's settings as they are (the settings snapshot and 
 - merge goes into the group's work base branch (stored at the group's creation, else the project's base branch),
   never a branch guessed from ``origin``; a work base that is missing or is the group's own branch is refused.
   The target branch's name and its SHA of the moment are recorded; commit records the group branch and its HEAD.
+- A gate inside a subflow only passes or rejects: whatever Git settings it has stored (every new gate has one, and a
+  gate may come from the main canvas with its own), none of them is effective and its confirm never touches Git. Turning
+  one on there is refused where it is written (``card.settings.settings.write``).
 
 The group result itself (the frozen SHA) is taken later by the job under the group's Git lock, not here:
 these checks only read local refs and the remote's presence - no lock, no network.
@@ -41,9 +44,10 @@ def settings_of(flow_id: str, node_key: str) -> tuple[dict, int]:
     return shown, repository.settings_version(flow_id, node_key)
 
 
-def effective(shown: dict) -> dict:
-    """What the settings make a confirm do (hold / unset: no remote, push or keep branch)."""
-    mode = shown.get("merge_mode")
+def effective(shown: dict, inside_subflow: bool = False) -> dict:
+    """What the settings make a confirm do (hold / unset, or a gate inside a subflow: no remote, push or keep
+    branch)."""
+    mode = None if inside_subflow else shown.get("merge_mode")
     git = mode in GIT_MODES
     return {"merge_mode": mode if git else (mode or None), "git_apply": git, "archive": False,
             "merge_target": shown.get("merge_target") if git else None,
@@ -56,12 +60,13 @@ def _refuse(code: str, flow_id: str, node_key: str, reason: str, **extra: Any) -
     return legacy.GraphApiError(409, code, {"flow_id": flow_id, "node_key": node_key, "reason": reason, **extra})
 
 
-def plan(project_id: Optional[str], flow_id: str, node_key: str) -> dict:
+def plan(project_id: Optional[str], flow_id: str, node_key: str, inside_subflow: bool = False) -> dict:
     """The confirm's plan, or a 409 (``gate_settings_invalid`` / ``gate_git_unavailable``) with nothing written:
     ``{"settings": shown, "settings_version", "effective", "needs_work", "target_remote", "target_branch",
-    "target_sha", "group_branch", "group_head"}``. ``needs_work`` is a Git apply or an archive (a job is accepted)."""
+    "target_sha", "group_branch", "group_head"}``. ``needs_work`` is a Git apply or an archive (a job is accepted).
+    ``inside_subflow``: the run's revision has the gate inside a subflow; its Git settings stay stored, unused."""
     shown, version = settings_of(flow_id, node_key)
-    eff = effective(shown)
+    eff = effective(shown, inside_subflow)
     out = {"settings": shown, "settings_version": version, "effective": eff,
            "needs_work": eff["git_apply"] or eff["archive"], "target_remote": None, "target_branch": None,
            "target_sha": None, "group_branch": None, "group_head": None}

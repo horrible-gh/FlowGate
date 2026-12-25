@@ -14,11 +14,16 @@ import anyio.to_thread
 from fastapi import HTTPException, Request
 from fastapi.routing import APIRoute
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse
+from starlette.requests import ClientDisconnect
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Match, Mount, Route
 
 from flowgate.account.identity.auth.middleware import get_current_user, verify_token
 from flowgate.account.identity.rbac import access
+from flowgate.infra.observability import current_request_id
+from flowgate.infra.process import route_logging
+
+_log = route_logging.get_logger(__name__)
 
 INVENTORY = json.loads(Path(__file__).with_name("access_inventory.json").read_text(encoding="utf-8"))
 TARGETS = {
@@ -235,6 +240,12 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 if fastapi_reads_json(request.headers.get("content-type")):
                     try:
                         body = await request.json()
+                    except ClientDisconnect:
+                        # The body's target ids are unknown, so neither the access check nor the route may run.
+                        # Nobody receives this response; the middleware has to return one.
+                        _log.info("client disconnected before the request body was read: route=%s request_id=%s",
+                                  key or request.method, current_request_id())
+                        return Response(status_code=400)
                     except (ValueError, UnicodeDecodeError):
                         body = None
                     if isinstance(body, dict):
@@ -292,12 +303,18 @@ def indirect_targets(path, params, context):
                 raise HTTPException(403, "Resource has no project")
             return targets
     if relative.startswith("/api/v1/ai-invoke/") and params.get("run_id"):
-        from flowgate.ai.invoke import service as ai_invoke_service
-        row = ai_invoke_service.get_run_record(params["run_id"])
-        if not row:
-            raise HTTPException(404, "Resource not found")
-        targets = next(([(k, row[k])] for k in ("project_id", "group_id", "doc_ref") if row.get(k)), [])
-        if not targets:
-            raise HTTPException(403, "Resource has no project")
-        return targets
+        return ai_run_targets(params["run_id"], live_only=relative.endswith(("/pause", "/cancel")))
     return []
+
+
+def ai_run_targets(run_id, *, live_only=False):
+    from flowgate.ai.invoke import service as ai_invoke_service
+    row = ai_invoke_service.get_run_record(run_id)
+    if not row and not live_only:
+        row = ai_invoke_service.get_stored_run(run_id)
+    if not row:
+        raise HTTPException(404, "Resource not found")
+    targets = next(([(k, row[k])] for k in ("project_id", "group_id", "doc_ref") if row.get(k)), [])
+    if not targets:
+        raise HTTPException(403, "Resource has no project")
+    return targets

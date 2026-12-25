@@ -1,0 +1,103 @@
+## User message
+---
+Keep both lines.
+
+## Document information
+---
+project: mentions
+group: mentions.none.0001
+type: git_conflict
+merge_id: 1
+
+## Git conflict auto-resolve task
+---
+Two branches changed the same lines. Resolve every conflict so that BOTH sides' intent survives — carry over each side's behaviour change, not each side's text. Keeping both blocks verbatim is a resolution only when the two are genuinely independent; when they are two versions of the same thing, merge them into the one version that does what both authors wanted. The `base` block in a zdiff3 chunk is the common ancestor: read it to see what each side actually changed.
+Before you decide a chunk, read the whole file and the surrounding code with the read/grep/glob/diff/log/show tools — a chunk resolved correctly in isolation can still leave a name undefined, an import dropped or a branch unreachable.
+Do not ask the user to choose chunks. Produce each resolved file -- its complete contents, or every one of its chunks resolved -- with all conflict markers removed, then call the bound resolve endpoint.
+Your call ends at `resolved_pending_review`, not at a commit: a person reads the whole candidate diff and presses the approve button. Leave the tree in the state you would want them to read, and say in your final message which chunks you were unsure about — an honest doubt is cheaper for them than a confident wrong merge.
+
+## Bound resolve endpoint
+---
+POST http://testserver/flowgate/api/v1/groups/mentions.none.0001/git/merge/1/resolve-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "files": [
+    {"path": "<project-source-root relative path>", "content": "<complete resolved file content>"}
+  ],
+  "complete": true
+}
+
+Instead of `content`, a file may carry `chunks`: one object for every chunk of that file, with `chunk` (its number in the conflict session below) and `content` (the lines that replace its whole marker block). The server rebuilds the file from them and checks it exactly like `content`.
+
+The bearer token is bound to exactly this group_id and merge_id. Other git/config/finalize endpoints are not authorized.
+
+For a target-side move, use companion_candidates from the conflict payload. On the original file send companion_files: [{path, content}] with the moved file in full, preserving the incoming chunk there, and supersede side=ours with a reason. Unrelated paths are rejected.
+
+## Superset declaration (`supersede`)
+---
+A chunk resolved to exactly one side's text, where BOTH sides changed it, is rejected with 422 `conflict_side_dropped` (the response lists every such file, chunk and line range). Normally the fix is to merge both sides' changes into that chunk.
+Only when the side you kept ALREADY contains the other side's changes (each line the other side added over `base` is still there verbatim, or was changed in the same place) may you declare it on that file. The same holds when the kept side restructured the code (a function split or rewritten) so the other side's lines no longer fit in place: every line the other side added must then still be somewhere in the file you submit - moved into the new structure, or reworded there - and a line that has no counterpart anywhere in the file must be added back before you declare:
+
+{"path": "...", "content": "...", "supersede": {"side": "ours|theirs", "reason": "<why the kept side contains the other side>"}}
+
+The server checks the evidence and rejects a false declaration with 422 `conflict_supersede_invalid` (declared side not the one kept, a line of the other side removed outright, fewer lines kept than changed, or no rejected chunk in that file). A declared merge is never auto-approved: a person reads the replaced lines before approving. Do not invent lines to make a one-side resolution look merged.
+
+## Reading the conflicts
+---
+`files` lists every file that still has conflicts. For each chunk, `start_line`/`end_line` are the 1-based lines of its `<<<<<<<` and `>>>>>>>` markers in the conflicted file as it is now.
+The chunk text is included below.
+- A chunk and its surroundings: POST http://testserver/flowgate/api/v1/remote/read {"path": "<path>", "start_line": <max(1, start_line - 40)>, "end_line": <end_line + 40>} with the bearer token below. This reads the conflicted file itself, which is not your working directory's copy.
+- Remote write, patch and remove are not available to this run. The bound resolve endpoint is the only way to change a file, and it validates every chunk.
+- Build each resolved file with a script in your scratch directory (FLOWGATE_SCRATCH): fetch the conflicted file, replace each chunk, and let the script JSON-encode the request body. Do not type a large file into JSON by hand; sending `chunks` instead of `content` keeps the body to the resolved chunks. You may send files one at a time with "complete": false and set "complete": true on the last. Each accepted call answers with `remaining_conflicts`.
+- `resolved_files` need nothing from you. `eol_only` means both sides differed only in CRLF/LF and the file was already merged on normalised line endings.
+
+## Remote project source CRUD
+---
+Do not edit the project source on disk directly — every source read and change goes through the tools below.
+Tools: read, grep, glob, stat, diff, log, show, merge_preview
+Authorization: Bearer <token>
+Per-tool detail: GET http://testserver/flowgate/api/v1/help/tools/{name}
+
+## Conflict session
+---
+```json
+{
+  "group_id": "mentions.none.0001",
+  "merge_id": 1,
+  "kind": "graph_attempt_merge",
+  "branch": "fg/flow/none/0001",
+  "base_branch": "main",
+  "tr_conflict": {"doc_id":"","doc_code":"","target_sha":"<sha>","subject":"Merge card result","review_state":"open"},
+  "refs": null,
+  "chunk_text": "inline",
+  "files": [
+    {
+      "path": "shared.txt",
+      "conflict_count": 1,
+      "chunks": [
+        {
+          "ours_label": "HEAD",
+          "theirs_label": "card-result",
+          "start_line": 1,
+          "end_line": 5,
+          "ours": [
+            "flow"
+          ],
+          "base": [],
+          "theirs": [
+            "card"
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+## 지금 할 일
+할 일: 지정된 병합 충돌을 해결한다
+완료 전: 필요한 참조와 실제 근거 확인
+제출·완료: 필요한 일을 마친 뒤 마지막에 한 번만 한다.
+마지막 형식: 지정된 충돌 해결 JSON 계약 준수

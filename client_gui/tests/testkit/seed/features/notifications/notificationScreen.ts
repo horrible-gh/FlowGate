@@ -12,7 +12,6 @@ import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSou
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
-import { alphaProject } from '@testkit/seed/features/notifications/notificationReplies'
 
 /** Stands in for a question document row: one list line with a marker and the title of the first question. */
 export const questionRowStub = defineComponent({
@@ -30,16 +29,21 @@ export interface OpenedNotifications {
 }
 
 /**
- * Open the popover for the project `p` and wait for its first read. The project event stream is faked, so
- * `events.latest()` is the stream the popover subscribed to.
+ * Open the popover while the project `p` is open and wait for its first read. The project event stream is faked, so
+ * `events.latest()` is the stream the popover subscribed to. The question rows are stand-ins that read and subscribe to
+ * nothing; `realQuestionRows` draws the real ones (serve their documents with `serveQuestionDocument`).
  */
-export async function openNotifications(props: Record<string, unknown> = {}, locale: 'ko' | 'en' | 'ja' = 'ko'): Promise<OpenedNotifications> {
+export async function openNotifications(
+  props: Record<string, unknown> = {},
+  locale: 'ko' | 'en' | 'ja' = 'ko',
+  { realQuestionRows = false }: { realQuestionRows?: boolean } = {},
+): Promise<OpenedNotifications> {
   const events = eventSourceFake()
   const anchor = document.createElement('button')
   document.body.append(anchor)
   const { wrapper } = await mountApp(DesignerNotifications, {
-    props: { projectId: 'p', project: alphaProject, anchor, ...props },
-    stubs: { NotificationQuestionDocument: questionRowStub },
+    props: { projectId: 'p', anchor, ...props },
+    stubs: realQuestionRows ? {} : { NotificationQuestionDocument: questionRowStub },
     locale,
   })
   await settle(2)
@@ -66,11 +70,11 @@ export function resetNotificationScreens(): void {
 /** The AI tab and the detail window host side by side, as the Designer header draws them. */
 export async function mountAiScreen(items: AiNotification[], locale: 'ko' | 'en' | 'ja' = 'ko'): Promise<VueWrapper> {
   const Screen = defineComponent({
-    props: { items: { type: Array, default: () => [] }, projectId: { type: String, default: 'p' } },
+    props: { items: { type: Array, default: () => [] } },
     setup(props) {
       return () => [
         h(NotificationAiTab, { items: props.items as AiNotification[] }),
-        h(NotificationAiDetailHost, { projectId: props.projectId }),
+        h(NotificationAiDetailHost),
       ]
     },
   })

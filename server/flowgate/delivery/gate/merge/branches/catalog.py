@@ -133,6 +133,28 @@ def _ahead_behind(base_root: Path, base_branch: str, name: str) -> tuple[Optiona
         return None, None
 
 
+def _remote_ahead_behind(base_root: Path, base_oid: Optional[str]) -> dict[str, tuple[int, int]]:
+    """``{name: (ahead, behind)}`` of every ``origin`` branch against the base, read in one git call.
+
+    Empty when git cannot tell (one older than 2.41 does not know the field)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    if not base_oid:
+        return {}
+    proc = _gs._run_git(
+        ["for-each-ref", f"--format=%(refname)%00%(ahead-behind:{base_oid})%00", "refs/remotes/origin"],
+        cwd=base_root,
+    )
+    counts: dict[str, tuple[int, int]] = {}
+    if proc.returncode != 0:
+        return counts
+    for line in (proc.stdout or "").split("\n"):
+        ref, _, numbers = line.rstrip("\0").partition("\0")
+        pair = numbers.split()
+        if len(pair) == 2 and all(value.isdecimal() for value in pair):
+            counts[ref.removeprefix("refs/remotes/origin/")] = (int(pair[0]), int(pair[1]))
+    return counts
+
+
 def resolve_local_branch_ref(project_id: str, branch: str) -> tuple[Path, str]:
     """(base_root, commit) for an ordinary local branch. Pure read: no
     lock, no worktree, no DB write. Rejects anything that is not a real
@@ -230,30 +252,25 @@ def list_branches(project_id: str) -> dict:
     """Return local branches plus read-only remote-only tracking refs."""
     from flowgate.delivery.gate.merge import review as _gs
     cfg, base_root, base_branch = _branch_context(project_id)
-    local_proc = _gs._run_git(
-        ["for-each-ref", "--format=%(refname:short)%09%(objectname)", "refs/heads"],
+    # NUL after every field: ``_run_git`` masks "token <word>" across blanks and line ends, so a
+    # branch name ending in "token", "basic" or "bearer" would swallow whatever follows it.
+    proc = _gs._run_git(
+        ["for-each-ref", "--format=%(objectname)%00%(refname)%00", "refs/heads", "refs/remotes/origin"],
         cwd=base_root,
     )
-    remote_proc = _gs._run_git(
-        ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],
-        cwd=base_root,
-    )
-    if local_proc.returncode != 0 or remote_proc.returncode != 0:
-        diagnostic = _one_line(local_proc.stderr or remote_proc.stderr)
+    if proc.returncode != 0:
         raise GitServiceError(
-            500, "branch_catalog_failed", "Git could not list branches", diagnostic=diagnostic
+            500, "branch_catalog_failed", "Git could not list branches", diagnostic=_one_line(proc.stderr)
         )
 
     locals_by_name: dict[str, str] = {}
-    for line in (local_proc.stdout or "").splitlines():
-        name, separator, oid = line.partition("\t")
-        if name and separator:
-            locals_by_name[name] = oid
-    remote_names = {
-        ref[len("origin/"):]
-        for ref in (remote_proc.stdout or "").splitlines()
-        if ref.startswith("origin/") and ref != "origin/HEAD"
-    }
+    remote_names: set[str] = set()
+    for line in (proc.stdout or "").split("\n"):
+        oid, _, ref = line.rstrip("\0").partition("\0")
+        if ref.startswith("refs/heads/"):
+            locals_by_name[ref[len("refs/heads/"):]] = oid
+        elif ref.startswith("refs/remotes/origin/") and ref != "refs/remotes/origin/HEAD":
+            remote_names.add(ref[len("refs/remotes/origin/"):])
 
     # One registry probe per catalog load. Reuse it for every local branch instead
     # of spawning `git worktree list` once per row.
@@ -296,13 +313,16 @@ def list_branches(project_id: str) -> dict:
             row["connected_group_id"] = owner.get("group_id")
         branches.append(row)
 
-    for name in sorted(remote_names - set(locals_by_name)):
+    remote_only = sorted(remote_names - set(locals_by_name))
+    remote_counts = _remote_ahead_behind(base_root, locals_by_name.get(base_branch)) if remote_only else {}
+    for name in remote_only:
+        ahead, behind = remote_counts.get(name, (None, None))
         branches.append({
             "name": name,
             "kind": "remote_only",
             "oid": None,
-            "ahead_of_base": None,
-            "behind_base": None,
+            "ahead_of_base": ahead,
+            "behind_base": behind,
             "can_delete": False,
             "delete_blocked_reason": "remote_only",
             "can_be_create_source": False,

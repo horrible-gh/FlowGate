@@ -330,13 +330,13 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
   }
   /**
    * What earlier clicks left never stops this one. An identity the server took is that command (true: this click is it);
-   * any other is voided on the server, so it can never run later. Only an undelivered request of the same mode is kept:
+   * any other is voided on the server, so it can never run later. Only an undelivered request of the same command is kept:
    * this click sends it, under its own identity. A record that cannot be read is dropped — the journal still names it.
    */
-  async function settleEarlier(projectId: string, flowId: string, owner: RunCommandScope, mode: 'step' | 'full', request: RunRequest): Promise<boolean> {
+  async function settleEarlier(projectId: string, flowId: string, owner: RunCommandScope, mode: 'step' | 'full', subflow: string | undefined, request: RunRequest): Promise<boolean> {
     const primary = commandStore!.read(owner)
     if (primary.kind === 'corrupt') commandStore!.discardCorrupt(owner)
-    const resend = primary.kind === 'pending' && primary.record.mode === mode ? primary.record.commandRequestId : null
+    const resend = primary.kind === 'pending' && commandStore!.isSameCommand(primary.record, mode, subflow) ? primary.record.commandRequestId : null
     let taken = false
     for (const cid of keptCommands(owner)) {
       const result = await request.answered(() => askCommand(projectId, flowId, cid, cid !== resend))
@@ -520,7 +520,8 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
     return state.run?.runId ?? (await source.loadRun!(projectId, flowId))?.runId ?? null
   }
 
-  function run(flowId: string, mode: FlowRunMode): Promise<boolean> {
+  function run(flowId: string, mode: FlowRunMode, subflow?: string): Promise<boolean> {
+    const scope: [] | [string] = subflow ? [subflow] : []
     return act(flowId, mode, async (projectId, state, request) => {
       /**
        * gui.0002 A: whether the command may go on now. A gate with no answer yet is not a no: an unconfirmed run status is
@@ -570,12 +571,12 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
       const send = async (owner: RunCommandScope, fence: CommandFence, requestedMode: 'step' | 'full'): Promise<FlowRunInfo | null> => {
         // The execution boundary: a holder that lost the cross-tab lease never sends. Nothing async between here and the POST.
         await fence()
-        let record = commandStore!.sending(owner, requestedMode)
+        let record = commandStore!.sending(owner, requestedMode, ...scope)
         for (;;) {
           request.pending = record
           request.stage = 'start'
           try {
-            return await source.startRun!(projectId, flowId, requestedMode, record.commandRequestId)
+            return await source.startRun!(projectId, flowId, requestedMode, record.commandRequestId, ...scope)
           } catch (error) {
             if (!(await request.again(error))) throw error
             const known = await request.answered(() => askCommand(projectId, flowId, record.commandRequestId)).catch(() => null)
@@ -595,7 +596,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         const requestedMode = mode === 'next' ? 'step' : 'full'
         if (commandStore && owner) {
           request.stage = 'command_lookup'
-          request.taken = await settleEarlier(projectId, flowId, owner, requestedMode, request)
+          request.taken = await settleEarlier(projectId, flowId, owner, requestedMode, subflow, request)
           // A taken command consumes this click, also when its run is running.
           if (request.taken || !request.alive()) return false
         }
@@ -650,7 +651,7 @@ export function createFlowRunControl(deps: FlowRunControlDeps, runs: Record<stri
         } else {
           // No identity to send again safely: one try.
           request.stage = 'start'
-          answer = await source.startRun!(projectId, flowId, requestedMode)
+          answer = await (subflow ? source.startRun!(projectId, flowId, requestedMode, undefined, subflow) : source.startRun!(projectId, flowId, requestedMode))
           if (!request.alive()) return false
         }
         state.run = answer

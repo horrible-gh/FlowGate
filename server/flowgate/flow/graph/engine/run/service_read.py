@@ -57,6 +57,8 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
         "pending_node_keys": sorted({p["node_key"] for p in pending}),
         "mode": run.get("run_mode") or MODE_FULL, "idle_reason": idle_reason_read(run),        # T-2
     }
+    if run.get("command_subflow") is not None:
+        out["subflow"] = run["command_subflow"]              # the command is for the cards of this subflow only
     # (W1): a run whose card's question an AI holds now. Idle as before, and running / paused too (the band's
     # "Running · Answering Q"; ``settle.working`` keeps such a running run from going idle).
     responding = (qa_responding_nodes(run_id, run["group_id"], rows)

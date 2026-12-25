@@ -507,6 +507,48 @@
   padding-left: 16px;
 }
 
+/* The three subflow kinds are light: their glyph is drawn dark. */
+.flow-node-card.is-subflow-kind .flow-node-icon {
+  color: #14200a;
+}
+
+/* Cards dragged over a subflow card: it takes them, or it does not. */
+.flow-node-card.is-subflow[data-drop-state='ok'] {
+  box-shadow: 0 0 0 3px #b5d143, 0 0 30px color-mix(in srgb, #b5d143 45%, transparent), 0 8px 22px rgba(0, 0, 0, 0.47);
+}
+
+.flow-node-card.is-subflow[data-drop-state='no'] {
+  box-shadow: 0 0 0 3px #ff6478, 0 8px 22px rgba(0, 0, 0, 0.47);
+}
+
+.flow-node-mark--success { color: #22c98c; }
+
+.flow-node-progress {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  margin-top: 1px;
+  color: var(--fg2-muted, #9ab5d2);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.flow-node-progress-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(154, 181, 210, 0.16);
+}
+
+.flow-node-progress-track i {
+  display: block;
+  height: 100%;
+  background: var(--flow-node-accent);
+}
+
 /* FlowGate theme (theme.css): a flat card on the panel colour. The kind's colour is on the icon and a faint frame; the
    selected card has the selected background and a blue frame; no state glows. The card stays 176x108: the frame is 1px
    instead of 1.5px, so the title cell takes the pixel left over. Later rules win over earlier ones on purpose:
@@ -551,3 +593,4 @@
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty { border-style: solid; border-color: transparent; color: var(--fg2-muted); }
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
 :where(:root[data-flowgate-theme]) .flow-node-action { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .flow-node-card.is-subflow-kind .flow-node-icon { color: var(--flow-node-accent); }

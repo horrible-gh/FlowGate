@@ -7,7 +7,7 @@ import { readonly, shallowRef } from 'vue'
 import { allocateOverlayZIndex } from '../../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../../core/overlay/focusReturn'
 import { makeMenu, snapshot } from './model'
-import { CARD_RUN_COMMANDS, COMMANDS, type MenuModel, type Point } from './types'
+import { CARD_RUN_COMMANDS, COMMANDS, SUBFLOW_COMMANDS, type MenuModel, type Point } from './types'
 
 export interface MenuSession {
   readonly generation: number
@@ -35,7 +35,7 @@ export function createDesignerMenuHost() {
     open(model: MenuModel, position: Point, fallbackFocus: HTMLElement | null = null): number | null {
       // Every command outside the mockup's 40 must be listed here, or the host drops the item the area built
       // (`edge.continueLine` was missing, so a branch arrow showed only "disconnect").
-      const saved = makeMenu(model.target, model.items, [...COMMANDS, ...CARD_RUN_COMMANDS, 'flow.baseBranch', 'flow.archive', 'flow.restore', 'node.copyId', 'group.archive', 'group.restore', 'group.delete', 'edge.continueLine', 'project.refresh', 'project.close'])
+      const saved = makeMenu(model.target, model.items, [...COMMANDS, ...CARD_RUN_COMMANDS, ...SUBFLOW_COMMANDS, 'flow.baseBranch', 'flow.archive', 'flow.restore', 'node.copyId', 'group.archive', 'group.restore', 'group.delete', 'edge.continueLine', 'project.refresh', 'project.close'])
       if (!saved.items.some((item) => item.kind !== 'separator')) { close(); return null }
       // A replacement must not capture the old menu button as its return target.
       const focused = captureFocusedElement()

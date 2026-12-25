@@ -1,0 +1,86 @@
+## Document information
+---
+project: mentions
+module: none
+group: 0001
+type: R
+type_detail: Requirements
+doc_number: R0002
+title: R document
+
+## Clarification guide
+---
+If anything is unclear, do NOT guess and do NOT proceed on assumptions.
+Register your question as document-bound query data (this is NOT a Q document):
+POST http://testserver/flowgate/api/v1/q/mentions.none.0001.0002-R/questions
+Authorization: Bearer <token>
+The question body format, an example and the transport rule are in the help item: GET http://testserver/flowgate/api/v1/help/items/question/register
+Before you register a Q, apply the user's question policy first (the policy block of the `notices` help item). If the policy says the AI decides, do not leave a Q: decide and go on.
+Search the past Q&A first and follow an existing answer to the same question: GET http://testserver/flowgate/api/v1/q/mentions.none.0001.0002-R/search?q=<keyword>&limit=10
+Handling the registration response (reused_answer, 409) and the search result format: GET http://testserver/flowgate/api/v1/help/items/question/precheck
+
+⚠️ Do NOT present choices or options to the user (no multiple-choice lists, no interactive selection prompts). This is an UNMANNED system: such prompts get no response and the run is force-terminated.
+For a definite answer, register a Q carrying the alternatives in its options array, and leave it as the next action instead of a choice.
+
+## Help
+---
+GET http://testserver/flowgate/api/v1/help/items/documents/doc_type
+GET http://testserver/flowgate/api/v1/help/items/question/register
+GET http://testserver/flowgate/api/v1/help/items/question/precheck
+GET http://testserver/flowgate/api/v1/help/items/submit/format
+Authorization: Bearer <token>
+
+[Bound Graph state read]
+GET http://testserver/flowgate/api/v2/ai/flows/{flow_id}/canvas
+GET http://testserver/flowgate/api/v2/ai/flows/{flow_id}/runs/current
+GET http://testserver/flowgate/api/v2/ai/flows/{flow_id}/nodes/{node_key}
+Done cards come as summaries (summary: true); read one card's detail with the nodes/{node_key} call (a card worker: its own card only, scope_limited: true).
+Use this run's existing worker/chat Bearer, never a user JWT. Only your bound group is readable; a card worker sees only its active node/attempt. Chat canvas defaults to latest; view=revision shows the execution definition. These read-only calls return stored state. Chat returns applied chat_mode. Failed edit_once yields read_only. Never log the Bearer.
+Canvas names: flow_name F77(name), nodes[].card_name F77-12(card title), card_ref (#12, full id). Say these to the user; API calls keep flow_id/node_key/doc_id. In replies, reports and review comments, name an instruction or report by its card in your language ("F12-3(작업 B)의 지시서", "F12-3(Task B)'s report"), never by a document number (0061-T, 0061-TR, T0061): the server rejects those. The Canvas card_documents (in a card run, also the 'card:' line under Document information) tell which card holds a document.
+
+## Sequence edit instructions
+---
+The workflow for mentions.none.0001.0002-R is already decided. Edit ONLY the pending (not-yet-started)
+tail of its sequence — add, remove, or reorder pending steps to match what the work now
+needs. Locked steps (done / in progress) are immutable and preserved automatically.
+Submit the FULL replacement pending list (not a diff) through the PATCH below. Report
+steps (NR/TR/TSR) are attached automatically to each N/T/TS step, so submit only the
+instruction and design steps. Do NOT edit the root document. Valid type codes:
+GET http://testserver/flowgate/api/v1/help/items/documents/doc_type
+You may not empty a decided workflow that has no locked
+step — an empty pending list in that case is rejected (invalid_sequence_empty).
+When you send an existing row back, keep the item_id you received; never put an item_id on a new row. Rows in the Locked list (protected) are never changed or removed — the server keeps them even if you omit them, and if you do send one it must carry its item_id and unchanged values. An NR/TR/TSR row with no item_id and no instruction right before it is refused with protected_row_echo_ambiguous (409) while a protected row of that type exists. An item_id the sequence no longer has is sequence_item_stale (409): re-read the sequence.
+
+## Current sequence
+---
+Locked steps — already done or in progress; you CANNOT change these, they are
+preserved server-side no matter what you submit:
+  (none)
+
+Pending steps — the editable tail; your submission REPLACES exactly this list:
+  1. [D] Design 1 (item_id=1)
+  2. [D] Design 2 (item_id=2)
+
+## Reference documents
+---
+Note: All GET requests require an Authorization: Bearer <token> header
+
+mentions.none.0001.0002-R: GET http://testserver/flowgate/api/v1/document/mentions.none.0001.0002-R
+Current sequence: GET http://testserver/flowgate/api/v1/workflow/sequence?doc_id=mentions.none.0001.0002-R
+
+## Sequence edit submission
+---
+Submit the sequence edit: PATCH http://testserver/flowgate/api/v1/workflow/sequence
+Authorization: Bearer <token>
+
+The request body format and an example are in the help item: GET http://testserver/flowgate/api/v1/help/items/submit/format
+
+## Reminder
+---
+⚠️ Reminder: do NOT present choices and do NOT ask the user an interactive question. If a user decision is needed, register a Q with POST http://testserver/flowgate/api/v1/q/mentions.none.0001.0002-R/questions (alternatives go in its options array).
+
+## 지금 할 일
+할 일: 대기 중인 작업 순서를 수정한다
+완료 전: 보호된 항목과 기존 완료 계약 확인
+제출·완료: 필요한 일을 마친 뒤 마지막에 한 번만 한다.
+마지막 형식: workflow/sequence PATCH 계약 준수

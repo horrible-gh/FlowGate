@@ -6,6 +6,8 @@ from flowgate.flow.card.document_edit.chat.adapter import tool_result_limit, suc
 from flowgate.flow.graph.read import authz, routes, service
 
 TOOLS = {"read_flow_canvas": "canvas", "read_flow_current_run": "current"}
+CANVAS_NOTES = (" A subflow card (kind subflow) comes as one card with cards, done and state; read the cards inside "
+                "with `subflow`. A command card (kind exec) carries commands: count, first, last_run.")
 
 
 def _result(handler):
@@ -21,10 +23,11 @@ def call(run, ctx, name):
                 raise chat_errors.call_identity_unavailable()
             call_ledger.require_tool_call_id(record)
             inp = record.input_copy()
-            allowed = {"flow_id", "view"} if TOOLS[name] == "canvas" else {"flow_id"}
+            allowed = {"flow_id", "view", "subflow"} if TOOLS[name] == "canvas" else {"flow_id"}
             if not isinstance(inp, dict) or set(inp) - allowed:
                 authz.refuse("invalid_request", 422)
-            body = success_body(service.read(token, inp.get("flow_id"), TOOLS[name], inp.get("view"), current))
+            body = success_body(service.read(token, inp.get("flow_id"), TOOLS[name], inp.get("view"), current,
+                                             subflow=inp.get("subflow")))
             if serialized_length(body) > tool_result_limit():
                 authz.refuse("result_too_large", 413)
             return body
@@ -49,8 +52,12 @@ def descriptors():
         props = {"flow_id": {"type": "string", "minLength": 1}}
         if resource == "canvas":
             props["view"] = {"type": "string", "enum": ["revision", "latest"]}
+            props["subflow"] = {"type": "string", "minLength": 1,
+                                "description": "node_key of a subflow card: read the cards inside it instead of the "
+                                               "main canvas, where a subflow is one card."}
         tool = {"name": name, "description": "Read stored " + resource + " state of this chat's bound group only. "
-                "This tool is read-only. The response includes the applied chat_mode. A 413 requires the CLI read path.",
+                "This tool is read-only. The response includes the applied chat_mode. A 413 requires the CLI read path."
+                + (CANVAS_NOTES if resource == "canvas" else ""),
                 "schema": {"type": "object", "properties": props, "required": ["flow_id"], "additionalProperties": False},
                 "handler": stub, "own_validation": True, "completion": False,
                 "call_handler": lambda run, ctx, name=name: call(run, ctx, name)}

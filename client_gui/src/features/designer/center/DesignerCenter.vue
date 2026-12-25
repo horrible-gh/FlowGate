@@ -38,6 +38,8 @@
       :chat-ends="tabChatEnds"
       :conflicts="tabConflictMarks"
       :git-activity="gitTabActivity"
+      :subflow="subflow"
+      @open-main="center.openCanvas($event, null)"
       @activate="center.activateFlow"
       @close="center.closeFlow"
       @reorder="center.moveFlow"
@@ -64,7 +66,8 @@
         </ErrorState>
         <FlowCanvas
           v-else
-          :key="activeTab.flowId"
+          :key="shownCanvas"
+          :canvas-key="shownCanvas"
           :flow-id="activeTab.flowId"
           :flow-name="activeTab.name"
           :graph="load.graph"
@@ -82,6 +85,8 @@
           @canvas-resize="center.recordCanvasSize($event)"
           @node-sizes="center.recordNodeSizes(activeTab.flowId, $event)"
           @nodes-move="center.moveNodes(activeTab.flowId, $event)"
+          :can-drop="(nodeIds: string[], to: string | null) => center.canMoveCards(activeTab!.flowId, nodeIds, to)"
+          @nodes-drop="center.moveCards(activeTab.flowId, $event.nodeIds, $event.subflow)"
           :editable="load.graph.draft?.editable === true && marks.lock === null"
           :marks="marks"
           :can-connect="(source: string, target: string) => center.checkConnection(activeTab!.flowId, source, target).ok"
@@ -100,7 +105,8 @@
           @open-document="emit('open-document', activeTab.flowId, $event)"
           @node-approve="center.approveNode(activeTab.flowId, $event)"
           @node-cancel="(nodeId, attemptId) => activeTab && center.cancelGateNode(activeTab.flowId, nodeId, attemptId)"
-          @node-conflict="openCardMerge(activeTab.flowId, $event)"
+          @node-conflict="onNodeConflict(activeTab.flowId, $event)"
+          @open-subflow="center.openCanvas(activeTab.flowId, $event)"
           :card-menu="cardMenuOf"
           :holds="holds"
           :discards="discards"
@@ -128,6 +134,11 @@
       @apply="(values) => center.applyMultiSettings(values)"
       @close="center.closeMultiSettings()"
     />
+    <SubflowCardDialog
+      :dialog="center.subflowDialog?.value ?? null"
+      @confirm="(name?: string) => center.confirmSubflowDialog(name)"
+      @close="center.closeSubflowDialog()"
+    />
   </div>
 </template>
 
@@ -147,11 +158,13 @@ import { useFlowTabConflicts } from './flowTabConflicts'
 import { useFlowTabMarks, type FlowTabChatEnd, type FlowTabRunEnd, type FlowTabRunFacts } from './flowTabMarks'
 import { gitTabActivity, observeGitTabActivity, pruneGitTabActivity, setActiveGitTab } from './gitTabActivity'
 import { cardNodeRun } from './graph/cardStateView'
-import type { FlowGraphNodeRun } from './graph/flowGraph'
+import type { FlowGraphNode, FlowGraphNodeRun } from './graph/flowGraph'
+import { canvasId, subflowRole } from './graph/subflow'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 import MultiCardSettingsDialog from './run/MultiCardSettingsDialog.vue'
+import SubflowCardDialog from './SubflowCardDialog.vue'
 import { areaZoomStyle, unzoomStyle } from '@/core/display/fontScale'
 
 const props = withDefaults(defineProps<{
@@ -176,6 +189,10 @@ const load = props.center.activeGraphLoad
 const view = props.center.activeView
 const edit = props.center.activeEdit
 const marks = props.center.activeRunMarks
+/** the subflow whose inside the active Flow shows, or null (the main Canvas). */
+const subflow = computed(() => props.center.activeSubflow?.value ?? null)
+/** each Canvas of a Flow is its own instance, so none takes over another's place and zoom. */
+const shownCanvas = computed(() => canvasId(activeTab.value?.flowId ?? '', subflow.value?.key))
 /** the active Flow's card context menu (the session's rules) and the item chosen in it. */
 function cardMenuOf(nodeId: string) {
   return activeTab.value ? props.center.cardMenu(activeTab.value.flowId, nodeId) : []
@@ -187,6 +204,22 @@ function cardMenuOf(nodeId: string) {
  */
 function openCardMerge(flowId: string, nodeKey: string) {
   window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId, nodeKey } }))
+}
+
+/**
+ * a card's merge conflict was pressed. A subflow card stands for the cards inside: the one in conflict is opened (its
+ * Canvas with it), or the inside alone while no card there says so.
+ */
+async function onNodeConflict(flowId: string, nodeKey: string) {
+  const load = props.center.state.graphs[flowId]
+  const node = load?.status === 'ready' ? load.graph.nodes.find((candidate) => candidate.id === nodeKey) : undefined
+  if (subflowRole(node as FlowGraphNode | undefined) !== 'card') {
+    openCardMerge(flowId, nodeKey)
+    return
+  }
+  const inside = await props.center.subflowConflict(flowId, nodeKey)
+  if (inside) openCardMerge(flowId, inside)
+  else props.center.openCanvas(flowId, nodeKey)
 }
 
 /**
@@ -228,6 +261,7 @@ const tabConflicts = computed(() => {
     conflicts[tab.flowId] = graph.graph.nodes.some((node) => {
       const runNode = marks.nodeRuns.get(node.id)
       const current = cardNodeRun(node.nodeRun as FlowGraphNodeRun | null | undefined, runNode)
+      if (node.subflow?.state === 'conflict') return true
       if (node.definition?.nodeType === 'gate' && gateHeaderState(current?.gate, current).key === 'conflict_review') return true
       return (runNode && 'integrationStatus' in runNode ? runNode.integrationStatus : node.nodeRun?.integrationStatus) === 'conflict'
     })

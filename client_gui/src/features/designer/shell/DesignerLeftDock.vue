@@ -56,11 +56,14 @@
         :project-id="projectId"
         :project-ids="projectStore.openProjectIds"
         :active-flow-id="activeFlow?.groupId ?? null"
+        :active-subflow-key="activeSubflowKey"
+        :open-subflows="openSubflows"
         :tools-disabled="unselected"
         :request="explorerRequest"
         :root-refresh="explorerRootRefresh"
         :refresh-token="refreshToken"
         :restore-error="restoreError"
+        activity-marks
         @activate-flow="emit('activate-flow', $event)"
         @update:selection="emit('update:selection', $event)"
         @update:expanded="emit('update:expanded', $event)"
@@ -84,7 +87,7 @@ import { useProjectStore, type CreatedGroup, type FlowRef } from '@/features/pro
 import IconButton from '../../../components/ui/IconButton.vue'
 import ProjectExplorer from '@/features/project/explorer/ProjectExplorer.vue'
 import type {
-  ExplorerRootRefresh, ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent,
+  ExplorerOpenSubflows, ExplorerRootRefresh, ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent,
 } from '@/features/project/explorer/projectExplorerTree'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import ExplorerModeTabs from './ExplorerModeTabs.vue'
@@ -95,6 +98,10 @@ const props = withDefaults(
   defineProps<{
     projectId: string | null
     activeFlow: FlowRef | null
+    /** the subflow of the active Flow whose inside is shown (null: the main Canvas). */
+    activeSubflowKey?: string | null
+    /** the active Flow's subflows as its shown Graph tells them. */
+    openSubflows?: ExplorerOpenSubflows | null
     mode: DesignerLeftMode
     collapsed: boolean
     /** No work target yet: navigation chrome unavailable, tree still usable. */
@@ -110,7 +117,7 @@ const props = withDefaults(
     /** the F5 restore's failed tree read, shown with the Project Explorer's retry. */
     restoreError?: string | null
   }>(),
-  { unselected: false, modes: () => DESIGNER_LEFT_MODES, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, restoreError: null },
+  { activeSubflowKey: null, openSubflows: null, unselected: false, modes: () => DESIGNER_LEFT_MODES, explorerRequest: null, explorerRootRefresh: null, refreshToken: 0, restoreError: null },
 )
 
 const emit = defineEmits<{

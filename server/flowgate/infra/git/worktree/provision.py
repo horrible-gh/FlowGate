@@ -61,6 +61,7 @@ from flowgate.delivery.gate.jobs import runner as runner
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
 from flowgate.infra.git.credentials import GitServiceError, _scrub
+from flowgate.infra.git.worktree.registry import read_worktrees
 
 _log = logging.getLogger(__name__)
 
@@ -150,29 +151,20 @@ def _rev(repo: Path, ref: str):
 def _registration(s: _Slot):
     """The 2.23 observation of P: (registered, branch ref) or _READ_ERROR. A prunable
     entry is git's own "stale", so it counts as not registered."""
-    proc = _git(s.base_root, ["worktree", "list", "--porcelain"])
+    proc, entries = read_worktrees(s.base_root)
     if proc.returncode != 0:
         return _READ_ERROR
     try:
         want = s.wt_path.resolve()
     except OSError:
         return _READ_ERROR
-    entries, cur = [], None
-    for line in (proc.stdout or "").splitlines():
-        if line.startswith("worktree "):
-            cur = {"path": line[len("worktree "):].strip(), "branch": None, "prunable": False}
-            entries.append(cur)
-        elif cur is not None and line.startswith("branch "):
-            cur["branch"] = line[len("branch "):].strip()
-        elif cur is not None and line.startswith("prunable"):
-            cur["prunable"] = True
     for e in entries:
         try:
-            same = Path(e["path"]).resolve() == want
+            same = Path(e.path).resolve() == want
         except OSError:
             same = False
-        if same and not e["prunable"]:
-            return True, e["branch"]
+        if same and not e.prunable:
+            return True, e.branch
     return False, None
 
 

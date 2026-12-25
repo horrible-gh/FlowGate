@@ -1,8 +1,7 @@
 <template>
-  <p class="notification-context">{{ t('gui.designer.top.notifications.project_only', { name: projectName }) }}</p>
   <p v-if="!rows.length && !mergeItems.length && !qaRows.length" class="notification-note">{{ t('gui.designer.top.notifications.empty_runs') }}</p>
   <!-- (mockup v7 item 3): card result merges — a red-framed row with the conflict mark when a person
-       must choose, a blue hourglass while it waits (a spinner while it catches up); [Open] opens the card's 'Merge · Conflict' tab. -->
+       must choose, a blue hourglass while it waits (a spinner while it catches up); the open button shows the card's merge window. -->
   <ul v-if="mergeItems.length" class="notification-list" data-test="notification-merges">
     <li v-for="item in mergeItems" :key="`${item.flowId}:${item.nodeKey}`" class="notification-card notification-merge" :class="{ 'is-choice': choice(item) }" data-test="notification-merge" :data-state="item.state">
       <span class="notification-status" :class="[choice(item) ? 'is-fail' : 'is-run', { 'is-spinning': item.state === 'catching_up' }]" aria-hidden="true">
@@ -10,14 +9,16 @@
       </span>
       <div class="notification-main">
         <strong class="notification-title" :title="item.flowName">{{ item.flowName }}</strong>
-        <span class="notification-meta" data-test="notification-merge-text">{{ mergeText(item) }}</span>
+        <span class="notification-meta"><template v-if="item.projectName || item.projectId"><b class="notification-project" data-test="notification-project">{{ item.projectName || item.projectId }}</b> · </template><span data-test="notification-merge-text">{{ mergeText(item) }}</span></span>
       </div>
       <div class="notification-side">
-        <button type="button" class="notification-merge-open" data-test="notification-merge-open" @click="emit('open-merge', item)">{{ t('gui.designer.top.notifications.merge.open') }}</button>
+        <div class="notification-row-actions">
+          <button type="button" class="notification-icon-btn" :aria-label="t('gui.designer.top.notifications.merge.open')" :title="t('gui.designer.top.notifications.merge.open')" data-test="notification-merge-open" @click="emit('open-merge', item)"><LineIcon name="external" /></button>
+        </div>
       </div>
     </li>
   </ul>
-  <!-- the open Flows' Q-answer AIs, "<card name> · Q Answer" (the server's label) with the Flow and
+  <!-- the Q-answer AIs of every readable Flow, "<card name> · Q Answer" (the server's label) with the Flow and
        where the answer is (Answering / Answer AI Waiting to start / Waiting to retry). Shown to whoever reads the Flow's run; [Document] opens the
        question's document. No stop here: Stop of the run stops the answering AI and hands the question to a person (Q-7). -->
   <ul v-if="qaRows.length" class="notification-list" data-test="notification-qa-responders">
@@ -25,7 +26,7 @@
       <span class="notification-status" :class="row.state === 'answering' ? 'is-run' : 'is-wait'" aria-hidden="true"><LineIcon :name="row.state === 'answering' ? 'loader' : 'play'" /></span>
       <div class="notification-main">
         <strong class="notification-title" :title="row.label" data-test="notification-qa-responder-label">{{ row.label }}</strong>
-        <span class="notification-meta"><span>{{ row.flowName }}</span> · <span data-test="notification-qa-responder-state">{{ qaState(row.state) }}</span><template v-if="row.seq !== null"> · <span>Q{{ row.seq }}</span></template></span>
+        <span class="notification-meta"><template v-if="row.projectName || row.projectId"><b class="notification-project" data-test="notification-project">{{ row.projectName || row.projectId }}</b> · </template><span>{{ row.flowName }}</span> · <span data-test="notification-qa-responder-state">{{ qaState(row.state) }}</span><template v-if="row.seq !== null"> · <span>Q{{ row.seq }}</span></template></span>
       </div>
       <div class="notification-side">
         <div class="notification-row-actions">
@@ -35,12 +36,12 @@
     </li>
   </ul>
   <ul v-if="rows.length" class="notification-list">
-    <!-- card row: [phase icon] [Flow / phase · progress · mode · AI (reason)] [open · stop]. -->
+    <!-- card row: [phase icon] [Flow / project · phase · progress · mode · AI (reason)] [open · stop]. -->
     <li v-for="run in rows" :key="run.key" class="notification-card" data-test="notification-run" :data-phase="run.phase">
       <span class="notification-status" :class="phaseTone(run.phase)" :title="label('phases', run.phase)" aria-hidden="true"><LineIcon :name="phaseIcon(run.phase)" /></span>
       <div class="notification-main">
         <strong class="notification-title" :title="run.flowName">{{ run.flowName }}</strong>
-        <span class="notification-meta"><span>{{ label('phases', run.phase) }}</span><template v-if="run.mode === 'continuous' || run.target > 1"> · <span>{{ run.reached }} / {{ run.target || '—' }}</span></template> · <span>{{ label('modes', run.mode) }} · {{ run.provider || '—' }}</span></span>
+        <span class="notification-meta"><template v-if="run.projectName || run.projectId"><b class="notification-project" data-test="notification-project">{{ run.projectName || run.projectId }}</b> · </template><span>{{ label('phases', run.phase) }}</span><template v-if="run.mode === 'continuous' || run.target > 1"> · <span>{{ run.reached }} / {{ run.target || '—' }}</span></template> · <span>{{ label('modes', run.mode) }} · {{ run.provider || '—' }}</span></span>
         <p v-if="run.reason" class="notification-reason">{{ run.reason }}</p>
       </div>
       <div class="notification-side">
@@ -59,7 +60,7 @@ import type { CardMergeItem } from '@/features/document'
 import type { InvokeRun } from './notificationApi'
 import type { QaResponderRow } from './flowAiActivity'
 type MergeRow = CardMergeItem & { flowName: string }
-withDefaults(defineProps<{ rows: (InvokeRun & { flowName: string })[]; projectName: string; busy: string[]; mergeItems?: MergeRow[]; qaRows?: readonly QaResponderRow[] }>(), { mergeItems: () => [], qaRows: () => [] })
+withDefaults(defineProps<{ rows: (InvokeRun & { flowName: string })[]; busy: string[]; mergeItems?: MergeRow[]; qaRows?: readonly QaResponderRow[] }>(), { mergeItems: () => [], qaRows: () => [] })
 const emit = defineEmits<{ 'open-document': [id: string]; stop: [run: InvokeRun]; 'open-merge': [item: MergeRow] }>()
 const { t, te } = useI18n()
 /** The mockup's marks: conflict (red), hourglass (waiting), spinner (catching up), merge-cross (failed). */
@@ -104,13 +105,8 @@ function phaseIcon(phase: string): LineIconName {
 </script>
 
 <style scoped>
-/* merge rows — red frame when a person must choose; a text [열기] button. */
+/* merge rows — red frame when a person must choose. */
 .notification-list .notification-card.notification-merge.is-choice { border-color: var(--fg2-theme-danger-line, rgba(255, 100, 120, 0.55)); }
 .notification-status.is-spinning svg { animation: notification-merge-spin 1s linear infinite; }
 @keyframes notification-merge-spin { to { transform: rotate(360deg); } }
-.notification-merge-open {
-  height: 24px; padding: 0 8px; border: 1px solid var(--fg2-theme-line-strong, #2b4566); border-radius: var(--fg2-theme-r, 7px); background: var(--fg2-btn, #13263d); color: var(--fg2-theme-text, #dbe8f6);
-  font: inherit; font-size: var(--fg2-theme-fs-sub, 11.5px); font-weight: 700; white-space: nowrap; cursor: pointer;
-}
-.notification-merge-open:hover { filter: brightness(1.15); }
 </style>

@@ -13,8 +13,8 @@
 
       <!-- #2: the approved Git box (flowgate_git_settings_mockup.html). Its box, rows and
            target area are styled here only (scoped below); the shared block/row/segment and both switches (Toggle) are
-           unchanged. -->
-      <InspectorBlock :title="t(k('git.title'))" class="inspector-check-settings-git" data-test="check-settings-git">
+           unchanged. A Confirm card inside a subflow has none of it: a person only passes or rejects there. -->
+      <InspectorBlock v-if="!target.insideSubflow" :title="t(k('git.title'))" class="inspector-check-settings-git" data-test="check-settings-git">
         <InspectorControlRow :label="t(k('git.scope'))" :hint="reasonText">
           <InspectorSegment
             class="inspector-check-settings-scope"

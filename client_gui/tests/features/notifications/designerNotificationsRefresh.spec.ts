@@ -4,9 +4,6 @@ import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import {
   activeRunsBody,
-  alphaProject,
-  emptyFeedBody,
-  feedBody,
   noActiveRuns,
   serveNotifications,
 } from '@testkit/seed/features/notifications/notificationReplies'
@@ -84,18 +81,14 @@ describe('notification refresh', () => {
     expect(readCount()).toBe(READS_PER_REFRESH)
   })
 
-  it('discards the previous project response and stops subscriptions on unmount', async () => {
-    const old = apiFake.hold()
+  it('keeps the lists over a project switch, follows the open project only and stops its subscription on unmount', async () => {
     serveNotifications()
-    apiFake.on('GET /api/v1/projects/:id/notifications', (request) => (request.path.includes('/projects/p/') ? old.reply : apiFake.ok(emptyFeedBody)))
     const { wrapper: w, events } = await openNotifications()
-    await w.setProps({ projectId: 'other', project: { ...alphaProject, id: 'project:other', name: 'Other', groups: [] } })
+    const before = readCount()
+    await w.setProps({ projectId: 'other' })
     await settle(2)
-    old.release(apiFake.ok(feedBody))
-    await settle(2)
-    expect(w.findAll('[data-test="notification-run"]')).toHaveLength(0)
-    await w.get('#notification-tab-ai').trigger('click')
-    expect(w.find('[data-test="notification-ai"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="notification-run"]')).toHaveLength(2)
+    expect(readCount()).toBe(before)
     expect(events.connections.map((connection) => connection.closed)).toEqual([true, false])
 
     w.unmount()

@@ -364,6 +364,11 @@
     "path": "/flows/{flow_id}/nodes/{node_key}",
     "api": "v2/chat"
   },
+  "cards.move": {
+    "method": "POST",
+    "path": "/flows/{flow_id}/nodes/move",
+    "api": "v2/chat"
+  },
   "test.run_all": {
     "method": "POST",
     "path": "/documents/{ts_id}/test-spec/runs",

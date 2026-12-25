@@ -226,8 +226,8 @@ def test_choice_on_a_deferred_conflict_waits_while_the_merge_cannot_be_taken(cli
     assert state["session"] is None
 
 
-def test_merge_items_list_the_waiting_cards_of_readable_flows_only(api_client, client, card_flow, admin_user, viewer,
-                                                                   outsider, held):
+def test_merge_items_list_the_waiting_cards_of_readable_flows_only(api_client, client, card_project, card_flow,
+                                                                   admin_user, viewer, outsider, held):
     mine = working(card_flow, admin_user)
     flow_card.merge_state(card_flow, mine, "failed", "verification_failed")
     other_flow = seed.flows.create_flow(seed.projects.create_project(admin_user))
@@ -244,4 +244,6 @@ def test_merge_items_list_the_waiting_cards_of_readable_flows_only(api_client, c
     assert reader.status_code == 200, reader.text
     assert [(item["flow_id"], item["node_key"], item["reason"]) for item in reader.json()["items"]] == [
         (card_flow["group_id"], mine, "verification_failed")]
+    assert [(item["project_id"], item["project_name"], item["flow_title"]) for item in reader.json()["items"]] == [
+        (card_project["project_id"], card_project["project_name"], card_flow["title"])]
     assert stranger.status_code == 200 and stranger.json()["items"] == []

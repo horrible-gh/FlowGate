@@ -133,9 +133,9 @@ export interface FlowRunControl {
   /**
    * Next Step / Run All: one step / full command on an idle Flow. Resolves whether the server took it. While the server does
    * not answer, the one click goes on by itself (RUN_ANSWER_LIMIT_MS) and the server still runs it once; what earlier clicks
-   * left never stops it.
+   * left never stops it. `subflow`: the command runs only the inside of that subflow.
    */
-  run(flowId: string, mode: FlowRunMode): Promise<boolean>
+  run(flowId: string, mode: FlowRunMode, subflow?: string): Promise<boolean>
   /** Pause: running -> paused. Resolves whether it paused. */
   pause(flowId: string): Promise<boolean>
   /** Resume: the paused run goes on with its own command. Resolves whether it went on. */

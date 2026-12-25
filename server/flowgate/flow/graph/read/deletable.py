@@ -10,21 +10,27 @@ Flow guard) and hands them over, so both answer the same ``deletable`` and the s
   written body, and not a start card (R / B).
 - Refused (``chat_card_started``, the 409 of the delete) with every reason found:
   - ``requirement_card``: a start card (R / B, or the card bound to the Flow's root);
+  - ``subflow_card``: the start or end card inside a subflow (they go with it);
   - ``node_status:<status>``: the current run's node run is past ``pending`` (open, review, done, rejected, ...);
   - ``earlier_node_status:<status>`` / ``attempt_history:<status>`` / ``event_history:<status>``: it went forward
     once and was put back to pending (a Stop, a cancelled discard, a take-back: ``progress_history``);
   - ``held``: paused;
   - ``<slot>_has_body``: a written line;
   - ``discarded_after_start``: a discarded card that had started.
+- A subflow card goes with every card inside (``judge_subflow``): refused with the reasons of each card inside that may
+  not be deleted. Its arrows never refuse it, the delete leads them on. Only the cards inside are judged here: the
+  delete itself also refuses a Flow that runs or is paused (409 ``graph_run_locked``) and a subflow whose start or end
+  card is protected or whose next card has started (409 ``subflow_card_started``), and ``deletable`` may be true then.
 - Refused for its arrows (``chat_card_delete_ambiguous``, the delete's other 409), only when nothing above refuses it:
   ``several_before_and_after`` -- several cards before it and several after it (``neighbours`` of the definition the
   delete changes), with the pairs to join first as ``candidates``.
 """
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from typing import Iterable, Mapping, Optional
 
 from flowgate.flow.card.documents import slots as cs
+from flowgate.flow.graph.model.graph_model import SUBFLOW_NODE_TYPES
 from flowgate.flow.graph.store import run_store
 
 REFUSAL_CODE = "chat_card_started"          # the HTTP code the delete answers (409) for every refusal below
@@ -35,6 +41,7 @@ NEVER_STARTED = frozenset({"pending"})
 BODY_SLOTS = (cs.INSTRUCTION, cs.BRIEF, cs.SCENARIO, cs.REPORT, cs.PLAN)
 
 REASON_REQUIREMENT = "requirement_card"
+REASON_SUBFLOW = "subflow_card"
 REASON_HELD = "held"
 REASON_DISCARDED_STARTED = "discarded_after_start"
 
@@ -82,7 +89,7 @@ def links_ambiguous(before: list, after: list) -> bool:
 
 def judge(*, doc_type: Optional[str], root_bound: bool = False, status: Optional[str] = None, held: bool = False,
           discarded: bool = False, history: Iterable[str] = (), written_slots: Iterable[str] = (),
-          before: Iterable[str] = (), after: Iterable[str] = ()) -> dict:
+          before: Iterable[str] = (), after: Iterable[str] = (), node_type: Optional[str] = None) -> dict:
     """``{"deletable": bool, "refusal_code": str | None, "reasons": [str], "candidates": [{source, target}]}``.
 
     ``status``: the current run's node run status (None: no node run); ``history``: this card's
@@ -91,6 +98,8 @@ def judge(*, doc_type: Optional[str], root_bound: bool = False, status: Optional
     reasons: list[str] = []
     if root_bound or str(doc_type or "").strip().upper() in ROOT_DOC_TYPES:
         reasons.append(REASON_REQUIREMENT)
+    if node_type in SUBFLOW_NODE_TYPES:
+        reasons.append(REASON_SUBFLOW)
     started = status is not None and status not in NEVER_STARTED
     if started:
         reasons.append(f"node_status:{status}")
@@ -108,3 +117,12 @@ def judge(*, doc_type: Optional[str], root_bound: bool = False, status: Optional
         return {"deletable": False, "refusal_code": AMBIGUOUS_CODE, "reasons": [REASON_LINKS],
                 "candidates": [{"source": p, "target": s} for p in before for s in after]}
     return {"deletable": True, "refusal_code": None, "reasons": [], "candidates": []}
+
+
+def judge_subflow(inside: Mapping[str, Iterable[str]]) -> dict:
+    """``judge``'s answer for a subflow card, with ``cards``: the cards inside that refuse it. ``inside``: ``{node_key:
+    the reasons judge found}`` of the cards inside, without the start and end card."""
+    cards = [{"node_key": key, "reasons": list(reasons)} for key, reasons in inside.items() if reasons]
+    return {"deletable": not cards, "refusal_code": REFUSAL_CODE if cards else None,
+            "reasons": sorted({reason for card in cards for reason in card["reasons"]}), "candidates": [],
+            "cards": cards}
