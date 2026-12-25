@@ -214,12 +214,14 @@ def list_open_items(
     """Aggregate of 'open queries' (items being answered, the design) with the names of their project and Flow.
 
     project_id=None → every project ``access`` lets through (a condition on ``d.project_id``,
-    ``rbac.access.member_permission_clause``).
+    ``rbac.access.member_permission_clause``). ``body`` is the question text of an untitled
+    question and null for a titled one, whose title is enough to show it.
     """
     rows = open_item_snapshot(project_id, access)
     return [
         {
             **item,
+            "body": None if row.get("title") else row.get("body"),
             "project_id": row.get("project_id"),
             "project_name": row.get("project_name"),
             "flow_title": row.get("group_title") or row.get("group_id"),

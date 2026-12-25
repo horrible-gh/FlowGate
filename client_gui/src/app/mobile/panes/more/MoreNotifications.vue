@@ -75,7 +75,7 @@
             <button type="button" class="mnoti-row" :disabled="!row.known" data-test="notification-question" @click="openFlow(row)">
               <span class="mnoti-icon" :class="row.answered ? 'is-ok' : 'is-wait'" aria-hidden="true"><LineIcon :name="row.answered ? 'check-circle' : 'help-circle'" /></span>
               <span class="mnoti-main">
-                <strong class="mnoti-title mnoti-clamp"><span class="mnoti-seq">Q{{ row.seq }}</span>{{ ' ' + row.title }}</strong>
+                <strong class="mnoti-title mnoti-clamp"><span class="mnoti-seq">Q{{ row.seq }}</span>{{ ' ' + (row.title || row.body || '') }}</strong>
                 <span class="mnoti-meta"><b class="mnoti-project">{{ row.projectName }}</b> · {{ typeLabel(row.type_code) }} · {{ row.flowName }}</span>
               </span>
             </button>

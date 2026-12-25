@@ -293,7 +293,9 @@ export function qaErrorOf(error: unknown): QaError {
 export interface QaOpenItem {
   doc_id: string
   seq: number
-  title: string
+  title: string | null
+  /** The question text when it has no title; null when it has one. */
+  body?: string | null
   type_code: string
   project_id?: string | null
   project_name?: string | null
