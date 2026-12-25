@@ -1,4 +1,4 @@
-import type { VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
 import { attachmentFileKey } from '@/features/attachmentRequests/registeredFile'
@@ -66,6 +66,23 @@ describe('an approved request row keeps preview and download', () => {
     await settle()
     expect(apiFake.sequence()).toEqual([`GET /api/v1/documents/${TARGET_DOC}/attachments/shot.png`])
     expect(find('ar-preview-image').attributes('src')).toBe('blob:http://localhost/1')
+  })
+
+  it('opens the image preview large under its registered name, and closes back to the row', async () => {
+    const page = new DOMWrapper(document.body)
+    downloadCapture()
+    apiFake.on(FILE_ROUTE, apiFake.ok(new Blob(['x'], { type: 'image/png' })))
+    await mountItem(approved({ filename: 'shot.png', final_filename: 'shot (2).png', content_type: 'image/png', preview: 'image' }))
+    await find('ar-preview').trigger('click')
+    await settle()
+    await find('preview-image-enlarge').trigger('click')
+    await settle()
+    expect(page.get('[data-test="tl-image-full"]').attributes('src')).toBe(find('ar-preview-image').attributes('src'))
+    expect(page.get('[data-test="tl-image-download"]').attributes('download')).toBe('shot (2).png')
+    await page.get('[data-test="tl-image-viewer"]').trigger('click')
+    await settle()
+    expect(page.find('[data-test="tl-image-viewer"]').exists()).toBe(false)
+    expect(find('ar-preview-image').exists()).toBe(true)
   })
 
   it('says it cannot be previewed (download only) for a file the server will not read inline', async () => {

@@ -102,7 +102,7 @@
       <p v-if="previewState === 'loading'" class="ar-muted">{{ t('gui.attachment_request.preview.loading') }}</p>
       <p v-else-if="previewState === 'failed'" class="ar-error">{{ t('gui.attachment_request.preview.failed') }}</p>
       <template v-else-if="preview">
-        <img v-if="preview.kind === 'image' && imageUrl" :src="imageUrl" :alt="current.filename" class="ar-image" data-test="ar-preview-image" />
+        <PreviewImage v-if="preview.kind === 'image' && imageUrl" :src="imageUrl" :name="registered?.name ?? current.filename" :max-height="300" data-test="ar-preview-image" />
         <p v-else-if="preview.kind === 'binary'" class="ar-muted" data-test="ar-preview-binary">{{ t('gui.attachment_request.preview.binary') }}</p>
         <template v-else-if="preview.kind === 'text'">
           <!-- Text only, never rendered as HTML. -->
@@ -118,6 +118,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
+import PreviewImage from '@/features/conversation/PreviewImage.vue'
 import {
   attachmentRequestApprove,
   attachmentRequestContent,
@@ -476,9 +477,5 @@ onBeforeUnmount(dropImage)
   word-break: break-word;
   font-size: 12px;
   color: var(--fg2-control-fg);
-}
-.ar-image {
-  max-width: 100%;
-  max-height: 300px;
 }
 </style>
