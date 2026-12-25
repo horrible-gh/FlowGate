@@ -891,7 +891,7 @@ test_case_evidence = table("test_case_evidence", *map(column, (
 
 test_case_reviews = table("test_case_reviews", *map(column, (
     "review_id", "case_id", "scenario_id", "exec_id", "definition_version", "verdict", "note", "reviewer_kind",
-    "reviewer_name", "review_round_ref", "legacy_record", "created_at")))
+    "reviewer_name", "review_round_ref", "legacy_record", "created_at", "judged_source")))
 
 test_scenario_requests = table("test_scenario_requests", *map(column, (
     "scenario_id", "operation", "idempotency_key", "request_sha256", "result", "created_at")))

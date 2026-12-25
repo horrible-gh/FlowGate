@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Optional
 
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.infra.git.worktree.registry import read_worktrees
 
 from flowgate.delivery.gate.merge.finalize.target import (
     MergeTargetContext, OWNER_MARKER, OWN_ABSENT, OWN_MISMATCH, OWN_OWNED, OWN_STALE,
@@ -75,30 +76,27 @@ def _attached_tree(tree: Path, branch: str, base_root: Path) -> bool:
         head = _gs._run_git(["symbolic-ref", "-q", "HEAD"], cwd=tree)
         if head.returncode != 0 or (head.stdout or "").strip() != f"refs/heads/{branch}":
             return False
-        own = _gs._run_git(["rev-parse", "--show-toplevel", "--git-common-dir"], cwd=tree)
+        # One value per call: ``_run_git`` masks the line after a folder name ending in "token", "basic" or "bearer".
+        top = _gs._run_git(["rev-parse", "--show-toplevel"], cwd=tree)
+        own = _gs._run_git(["rev-parse", "--git-common-dir"], cwd=tree)
         base = _gs._run_git(["rev-parse", "--git-common-dir"], cwd=base_root)
-        if own.returncode != 0 or base.returncode != 0:
+        if top.returncode != 0 or own.returncode != 0 or base.returncode != 0:
             return False
-        lines = [line.strip() for line in (own.stdout or "").splitlines() if line.strip()]
-        if len(lines) < 2 or Path(lines[0]).resolve() != tree.resolve():
+        if Path((top.stdout or "").strip()).resolve() != tree.resolve():
             return False
-        return (tree / lines[1]).resolve() == (base_root / (base.stdout or "").strip()).resolve()
+        return (tree / (own.stdout or "").strip()).resolve() == (base_root / (base.stdout or "").strip()).resolve()
     except Exception:  # noqa: BLE001 -- unprovable is "not reusable", never an error
         return False
 
 
 def _registered_worktree(tree: Path, base_root: Path) -> bool:
     """``git worktree list`` of the base repository names ``tree`` itself (read-only; ``False`` when unprovable)."""
-    from flowgate.delivery.gate.merge import review as _gs
     try:
-        proc = _gs._run_git(["worktree", "list", "--porcelain"], cwd=base_root)
+        proc, entries = read_worktrees(base_root)
         if proc.returncode != 0:
             return False
         target = tree.resolve()
-        return any(
-            Path(line[len("worktree "):].strip()).resolve() == target
-            for line in (proc.stdout or "").splitlines() if line.startswith("worktree ")
-        )
+        return any(Path(entry.path).resolve() == target for entry in entries)
     except Exception:  # noqa: BLE001 -- unprovable is "not registered"
         return False
 

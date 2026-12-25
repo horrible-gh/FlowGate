@@ -59,6 +59,7 @@
           :active="flow.id === activeFlowId && !activeSubflowKey"
           :expanded="!foldedFlowIds?.has(flow.id)"
           :activity="activityOf?.(flow.id) ?? null"
+          :announce-marks="announceMarks"
 
           @select="emit('select-flow', $event)"
           @activate="emit('activate-flow', $event)"
@@ -111,6 +112,8 @@ const props = defineProps<{
   menu?: boolean
   /** a Flow's run / chat marks; absent = no marks. */
   activityOf?: (flowId: string) => FlowActivityMark | null
+  /** a marked Flow row also says its marks in its accessible name. */
+  announceMarks?: boolean
 }>()
 
 const emit = defineEmits<{

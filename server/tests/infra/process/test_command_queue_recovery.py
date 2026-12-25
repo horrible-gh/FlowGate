@@ -14,7 +14,7 @@ from flowgate.infra import db  # noqa: F401  (loaded first: some flowgate module
 from flowgate.delivery.report.self_check import proof
 from flowgate.infra.process import command_limits, command_queue, command_runs
 from testkit.fakes import infra_db
-from testkit.fakes.infra_process import command_settings, held  # noqa: F401
+from testkit.fakes.infra_process import command_settings, held, provable_tree  # noqa: F401
 from testkit.seed import infra_process as seed
 
 pytestmark = pytest.mark.skipif(not (sys.platform.startswith("linux") and os.path.isdir("/proc")),
@@ -45,8 +45,8 @@ def stamp_spawn(row, claim):
     ("foreign", True, "held", "running", None),
     ("unknown", False, "held", "running", None),
 ])
-def test_lapsed_claim_is_settled_by_its_owner_server_and_its_spawn_stamp(store, tmp_path, kind, stamped, decision,
-                                                                         status, error_code):
+def test_lapsed_claim_is_settled_by_its_owner_server_and_its_spawn_stamp(store, provable_tree, tmp_path, kind, stamped,
+                                                                         decision, status, error_code):
     claim = seed.owner(kind)
     row = seed.claimed_run("ai", claim, tmp_path)
     if stamped:
@@ -84,7 +84,7 @@ def test_request_queued_before_a_restart_is_started_by_the_new_controller(store,
     assert done["status"] == "completed" and "late" in done["stdout_tail"]
 
 
-def test_stamped_request_is_not_queued_or_started_again(store, tmp_path):
+def test_stamped_request_is_not_queued_or_started_again(store, provable_tree, tmp_path):
     claim = seed.owner("dead")
     row = seed.claimed_run("ai", claim, tmp_path)
     stamp_spawn(row, claim)
@@ -94,7 +94,7 @@ def test_stamped_request_is_not_queued_or_started_again(store, tmp_path):
 
 
 @pytest.mark.parametrize("stamped", [False, True])
-def test_cancel_asked_before_recovery_ends_the_request_cancelled(store, tmp_path, stamped):
+def test_cancel_asked_before_recovery_ends_the_request_cancelled(store, provable_tree, tmp_path, stamped):
     claim = seed.owner("dead")
     row = seed.claimed_run("ai", claim, tmp_path)
     if stamped:

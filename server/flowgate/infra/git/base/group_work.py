@@ -207,8 +207,10 @@ def local_branch_refs(base_root) -> dict:
     answers ``heads/main`` once a tag ``main`` exists, which is no branch name."""
     from flowgate.delivery.gate.merge import review as _gs
 
+    # NUL after every field: ``_run_git`` masks "token <word>" across blanks and line ends, so a
+    # branch name ending in "token", "basic" or "bearer" would swallow whatever follows it.
     proc = _gs._run_git(
-        ["for-each-ref", "--format=%(objectname)%09%(objecttype)%09%(refname)", "refs/heads"],
+        ["for-each-ref", "--format=%(objectname)%00%(objecttype)%00%(refname)%00", "refs/heads"],
         cwd=base_root,
     )
     if proc.returncode != 0:
@@ -219,11 +221,11 @@ def local_branch_refs(base_root) -> dict:
             diagnostic=" ".join((proc.stderr or "").split()),
         )
     refs = {}
-    for line in (proc.stdout or "").splitlines():
-        parts = line.split("	", 2)
-        refname = parts[2].strip() if len(parts) == 3 else ""
-        if refname.startswith("refs/heads/") and refname != "refs/heads/":
-            refs[refname[len("refs/heads/"):]] = (parts[0].strip(), parts[1].strip())
+    for line in (proc.stdout or "").split("\n"):
+        parts = line.split("\0")
+        refname = parts[2] if len(parts) == 4 else ""
+        if refname.startswith("refs/heads/"):
+            refs[refname[len("refs/heads/"):]] = (parts[0], parts[1])
     return refs
 
 
@@ -252,13 +254,13 @@ def list_group_work_base_options(project_id: str) -> dict:
             "project Git checkout is not available for group work-base validation",
         )
     local = local_branch_refs(base_root)
-    proc = _gs._run_git(["for-each-ref", "--format=%(refname)%09%(symref)", "refs/remotes/origin/"], cwd=base_root)
+    proc = _gs._run_git(["for-each-ref", "--format=%(refname)%00%(symref)%00", "refs/remotes/origin/"], cwd=base_root)
     if proc.returncode != 0:
         raise GitServiceError(500, "group_work_base_options_failed", "Git could not list remote branches")
     # Symbolic origin/HEAD is never a selectable branch.
     remote = set()
-    for line in (proc.stdout or "").splitlines():
-        ref, _, symbolic = line.partition("\t")
+    for line in (proc.stdout or "").split("\n"):
+        ref, _, symbolic = line.rstrip("\0").partition("\0")
         if ref.startswith("refs/remotes/origin/") and not symbolic and ref != "refs/remotes/origin/HEAD":
             remote.add(ref[len("refs/remotes/origin/"):])
     names = sorted(set(local) | remote)

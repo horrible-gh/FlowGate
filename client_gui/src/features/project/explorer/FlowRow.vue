@@ -12,7 +12,8 @@
     :class="{ 'is-archived': flow.archived }"
     :row-id="flow.id"
     :level="3"
-    :label="flow.label ? `${flow.label} ${flow.name}` : flow.name"
+    :label="label"
+    :tooltip="fullName"
     :expandable="!!flow.subflows?.length"
     caret-only
     :expanded="expanded === true"
@@ -32,7 +33,7 @@
     >{{ flow.label }}</span>
     <span class="row-label" data-test="project-explorer-label">{{ flow.name }}</span>
     <span v-if="flow.archived" class="row-archived" data-test="project-explorer-archived">{{ t('gui.designer.project_explorer.archived') }}</span>
-    <!-- the tab's run / chat marks at the line's right end (mobile tree only). -->
+    <!-- the tab's run / chat marks at the line's right end. -->
     <span v-if="activity" class="row-activity" data-test="project-explorer-flow-activity">
       <FlowRunMark v-if="activity.run" :state="activity.run" data-test="project-explorer-flow-run" :data-run-status="activity.run" />
       <FlowChatMark v-if="activity.chat" data-test="project-explorer-flow-chat" />
@@ -56,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ExplorerIcon from '@/components/explorer/ExplorerIcon.vue'
 import FlowChatMark from '@/components/flow/FlowChatMark.vue'
@@ -64,7 +66,7 @@ import ExplorerRowFrame from './ExplorerRowFrame.vue'
 import type { ExplorerFlow } from './projectExplorerTree'
 import type { FlowActivityMark } from './useProjectFlowActivity'
 
-defineProps<{
+const props = defineProps<{
   flow: ExplorerFlow
   selected: boolean
   active: boolean
@@ -74,6 +76,8 @@ defineProps<{
   labelWidth?: number
   /** the Flow's run / chat marks; null / absent = none. */
   activity?: FlowActivityMark | null
+  /** say the marks in the row's accessible name, which otherwise hides their own names. */
+  announceMarks?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -85,6 +89,16 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const fullName = computed(() => (props.flow.label ? `${props.flow.label} ${props.flow.name}` : props.flow.name))
+const label = computed(() => {
+  const mark = props.announceMarks ? props.activity : null
+  return [
+    fullName.value,
+    ...(mark?.run ? [t(`gui.designer.center.tab_run.${mark.run}`)] : []),
+    ...(mark?.chat ? [t('gui.designer.center.tab_chat')] : []),
+  ].join(', ')
+})
 </script>
 
 <style scoped>

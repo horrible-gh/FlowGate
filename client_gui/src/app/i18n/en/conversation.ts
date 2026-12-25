@@ -294,6 +294,7 @@ export default {
       download: 'Download image',
       alt: 'Image {n}',
       open: 'View image {n} of {total} large',
+      enlarge: 'View {name} large',
       viewer: 'Original image',
       prev: 'Previous image',
       next: 'Next image',

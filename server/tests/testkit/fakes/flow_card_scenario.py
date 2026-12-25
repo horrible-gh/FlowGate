@@ -357,6 +357,8 @@ def scenario_repo_sources(monkeypatch, tmp_path):
     ``sources.end(attempt_id, commit)`` ends the attempt on the commit it left: its tree is refused from then on
     (``attempt_not_active``), it is judged on that commit (``CommitTree`` in the Group's repository) and its record
     says it ended (``graph_source_hooks.attempt_status``).
+    ``sources.card``: the scenario card's record (``status``: ``graph_source_hooks.card_status``; ``ended_at``: when it
+    ended, None while it did not; ``lines``: the line branch of each card that has one, by its node key).
     ``sources.git(path, *args)`` runs git in a checkout. The attempt hooks are stand-ins; scanning, hashing, the memos
     and the verdicts are real."""
     from types import SimpleNamespace
@@ -371,6 +373,7 @@ def scenario_repo_sources(monkeypatch, tmp_path):
     trees: dict = {}
     bound: dict = {}
     ended: dict = {}
+    card: dict = {"status": None, "ended_at": None, "lines": {}}
 
     def git(path, *args):
         return _git_in(path)(*args)
@@ -405,9 +408,12 @@ def scenario_repo_sources(monkeypatch, tmp_path):
          "input_source": None} if attempt_of(token) else None))
     monkeypatch.setattr(graph_source_hooks, "attempt_status", lambda attempt_id: (
         "ended" if attempt_id in ended else "active" if attempt_id in trees else None))
-    monkeypatch.setattr(graph_source_hooks, "card_status", lambda flow_id, node_key: None)
+    monkeypatch.setattr(graph_source_hooks, "card_status", lambda flow_id, node_key: card["status"])
+    monkeypatch.setattr(graph_source_hooks, "card_ended_at", lambda flow_id, node_key, at: (
+        card["ended_at"] is not None and at > card["ended_at"]))
+    monkeypatch.setattr(graph_source_hooks, "card_line", lambda flow_id, node_key: card["lines"].get(node_key))
     yield lambda: SimpleNamespace(group=group, git=git, attempt=attempt, bind=bound.__setitem__,
-                                  end=ended.__setitem__)
+                                  end=ended.__setitem__, card=card)
     source_fingerprint.forget()
 
 

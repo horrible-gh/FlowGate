@@ -55,7 +55,7 @@ def register():
     from flowgate.flow.graph.run.execution import lines
     graph_source_hooks.register(workspace.source_root, workspace.mutation, fencing.require_token,
                                 workspace.prepare_attempt, judged_handler=workspace.judged_source,
-                                stopped_handler=lines.stopped_root)
+                                stopped_handler=lines.stopped_root, line_handler=lines.planned_branch)
 
 
 def _lock(run):

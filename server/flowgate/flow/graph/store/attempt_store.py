@@ -75,6 +75,38 @@ def card_status(flow_id, node_key):
     return rows[0]["status"] if rows else None
 
 
+def card_attempt_times(flow_id, node_key):
+    """``status``, ``created_at`` and ``ended_at`` of every attempt of the card; none for a card never opened."""
+    if not flow_id or not node_key or not _attempts_kept():
+        return []
+    return run_store._all(
+        sa.select(_a.status, _a.created_at, _a.ended_at)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id, _a.node_key == node_key))
+
+
+def last_attempt_node(flow_id, node_key):
+    """``node_key``, ``revision_no`` and ``group_id`` of the card's last attempt, None for a card never opened."""
+    if not flow_id or not node_key or not _attempts_kept():
+        return None
+    return run_store._one(
+        sa.select(_a.node_key, _a.revision_no, _r.group_id)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id, _a.node_key == node_key)
+        .order_by(_a.created_at.desc(), _a.attempt_id.desc()))
+
+
+def open_attempt(flow_id, node_key):
+    """``attempt_id`` and ``input_commit`` of the card's open attempt, None when none is open."""
+    if not flow_id or not node_key or not _attempts_kept():
+        return None
+    return run_store._one(
+        sa.select(_a.attempt_id, _a.input_commit)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id, _a.node_key == node_key, _a.status == run_store.ATTEMPT_ACTIVE)
+        .order_by(_a.created_at.desc(), _a.attempt_id.desc()))
+
+
 def attempt_input(attempt_id):
     """The attempt's ``input_commit`` and ``input_source``, None for no such attempt."""
     return run_store._one(sa.select(_a.input_commit, _a.input_source).where(_a.attempt_id == attempt_id))
