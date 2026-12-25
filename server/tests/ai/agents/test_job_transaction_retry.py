@@ -87,7 +87,7 @@ def test_a_report_that_lost_its_transaction_keeps_the_output(store, service, age
 
 
 @pytest.mark.parametrize("statement,call,answer", [
-    ("INSERT INTO agent_jobs", lambda service, agent, queued, done: service.enqueue_remote_cli(
+    ("agent_jobs(job_id,attempt_id,execution_type", lambda service, agent, queued, done: service.enqueue_remote_cli(
         command_line="echo ok", stdin_text="", cwd="work", timeout_seconds=1,
         target_agent_id=agent["agent_id"])["created"], True),
     ("SET stdout=NULL", lambda service, agent, queued, done: service.advance_ai_jobs(), None),
