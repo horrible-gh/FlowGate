@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { baseLine, buildGraph, commitTitle, fitRow, laneGap, leastRow, pickedSha, rowPick, shortTime, type GraphRow, type StationGraph } from '@/features/git/stationGraph'
 import { joinHistory, toStationHistory, type StationHistory } from '@/features/git/stationWire'
+import { links } from '@testkit/seed/features/git/stationHistoryData'
 
 // The folded rows, the order, the lines and the page edge of the Git station graph.
 type Raw = Record<string, unknown>
@@ -51,16 +52,6 @@ const rowOf = (graph: StationGraph, sha: string) => graph.rows.find((row) => row
 const texts = (row: GraphRow) => row.labels.map((label) => label.text)
 const closed = (more: Raw = {}) => buildGraph(history(more), 'flow', new Set())
 
-/** Follow every line down from the dot it leaves to the dot it reaches; `broken` when it stops between two rows. */
-function links(graph: StationGraph): string[] {
-  return graph.rows.flatMap((row, at) => row.lines.filter((line) => line.part === 'out').map((line) => {
-    for (const below of graph.rows.slice(at + 1)) {
-      if (below.lines.some((item) => item.part === 'in' && item.from === line.to)) return `${row.commit.sha}>${below.commit.sha}`
-      if (!below.lines.some((item) => item.part === 'pass' && item.from === line.to)) return `${row.commit.sha}>broken`
-    }
-    return `${row.commit.sha}>below`
-  }))
-}
 
 describe('Git station graph, folded', () => {
   it('has one row for each commit of the base line and for each branch beside it, with every line whole', () => {

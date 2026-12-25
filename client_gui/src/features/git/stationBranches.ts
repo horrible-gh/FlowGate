@@ -80,6 +80,8 @@ export interface MergeEnds {
 /** What the small window beside a pressed button shows. */
 export type StationPopup =
   | { kind: 'menu'; pick: StationPick }
+  /** The branches that can be the base. */
+  | { kind: 'base' }
   | { kind: 'create'; from: string }
   | ({ kind: 'merge' } & MergeEnds)
   | { kind: 'delete'; branch: StationBranch }
@@ -121,7 +123,7 @@ function rowOf(branch: StationBranch, merges: readonly StationMerge[], history: 
   const flow = group === 'managed' ? history?.flows.find((item) => (branch.groupId ? item.groupId === branch.groupId : item.branch === branch.name)) ?? null : null
   const state = flow ? flow.state : (group === 'base' || group === 'local') && isMerging(merges, branch.name) ? 'merging' : null
   // The base is counted against origin, every other branch against the base. One on origin alone has no numbers in the list.
-  const counts = group === 'base' ? history?.base : branch.kind === 'remote_only' ? null : branch
+  const counts = group === 'base' ? history?.projectBase : branch.kind === 'remote_only' ? null : branch
   return { name: branch.name, branch, flow, state: MARKED.includes(state) ? state : null, ahead: counts?.ahead ?? null, behind: counts?.behind ?? null }
 }
 
@@ -152,10 +154,10 @@ export type RemoteSetting = boolean | 'unread' | 'failed'
 /** The project has an origin. The settings decide; the branches of origin, which outlive a removed address, only when the settings cannot be read. */
 export function hasRemote(setting: RemoteSetting, branches: readonly StationBranch[], history: StationHistory | null): boolean {
   if (setting !== 'failed') return setting === true
-  return !!history?.base.remoteTip || !!history?.refs.some((ref) => ref.kind === 'remote') || branches.some((branch) => branch.hasRemote)
+  return !!history?.projectBase.remoteTip || !!history?.refs.some((ref) => ref.kind === 'remote') || branches.some((branch) => branch.hasRemote)
 }
 
-/** Fetch and push of the base; none without an origin. */
+/** Fetch and push of the project's base; none without an origin. */
 export function syncActions(base: StationBase | null, remote: boolean, rights: StationRights): BranchAction[] {
   if (!remote || !base) return []
   return [
@@ -203,13 +205,13 @@ export function commitsSince(history: StationHistory | null, from: string | null
   return seen.size
 }
 
-/** The commits of the base's own line that origin does not have, the newest first: what a push takes along. */
+/** The commits of the project base's own line that origin does not have, the newest first: what a push takes along. */
 export function unpushedCommits(history: StationHistory | null): StationCommit[] {
-  if (!history?.base.remoteTip) return []
+  if (!history?.projectBase.remoteTip) return []
   const byId = new Map(history.commits.map((commit) => [commit.sha, commit]))
-  const sent = reached(byId, history.base.remoteTip)
+  const sent = reached(byId, history.projectBase.remoteTip)
   const list: StationCommit[] = []
-  for (let commit = byId.get(history.base.tip ?? ''); commit && !sent.has(commit.sha); commit = byId.get(commit.parents[0] ?? '')) list.push(commit)
+  for (let commit = byId.get(history.projectBase.tip ?? ''); commit && !sent.has(commit.sha); commit = byId.get(commit.parents[0] ?? '')) list.push(commit)
   return list
 }
 
@@ -258,7 +260,7 @@ export function flowOfPick(pick: StationPick, history: StationHistory | null): S
   return history?.flows.find((flow) => flow.groupId === groupId) ?? null
 }
 
-/** What an action of a pick is called, in the menu and on the icons of a row. `base` is the name of the base. */
+/** What an action of a pick is called, in the menu and on the icons of a row. `base` is the name of the chosen base. */
 export function opLabel(op: StationOp, pick: StationPick, history: StationHistory | null, base: string | undefined, word: (key: string) => string): string {
   if (op === 'open_flow') {
     const flow = flowOfPick(pick, history)
@@ -284,7 +286,7 @@ export function pickActions(pick: StationPick, { branches, merges, history, remo
   const own = branchActions(branch, rights).map((action) => (
     held && (action.op === 'merge' || action.op === 'delete') && (!action.blocked || action.blocked === 'branch_in_use') ? { op: action.op, blocked: 'merge_running' } : action))
   if (branch.kind !== 'base') return own
-  const sync = syncActions(history?.base ?? null, remote !== null, rights).map(({ op, blocked }) => ({ op, blocked: remote ? blocked : 'no_remote' }))
+  const sync = syncActions(history?.projectBase ?? null, remote !== null, rights).map(({ op, blocked }) => ({ op, blocked: remote ? blocked : 'no_remote' }))
   // The base is never deleted from here.
   return [...own.filter(({ op }) => op !== 'delete'), ...sync]
 }

@@ -9,7 +9,7 @@ export default {
     station: {
       title: 'Git station', fill: 'Full screen', unfill: 'Original size',
       find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'Name', import: 'Import locally',
-      merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', swap: 'Swap', no_remote: 'No remote',
+      merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', base_branch: 'Base branch', old_branches: 'Older branches', swap: 'Swap', no_remote: 'No remote',
       to_remote: '{name} → remote', push_count: 'Push commits: {n}', conflicts: 'Merge conflicts: {n}', conflicts_unknown: 'Merge conflict', resize_left: 'Resize the left column', resize_right: 'Resize the right column',
       delete_title: 'Delete branch', merge_running: 'Merge in progress',
       merge_stop: { choose: 'Choose the branches', held: 'This branch is being merged', empty: 'No commits to merge', behind: 'Fetch the base first' },
