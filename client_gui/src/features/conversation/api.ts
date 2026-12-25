@@ -67,6 +67,7 @@ export {
   fetchFlowRunStatus,
   fetchProviders,
   fetchRun,
+  fetchRunDetails,
   startChatRun,
 } from './chatRunApi'
 export type { ChatRunState, ChatStartCancel } from './chatRunApi'

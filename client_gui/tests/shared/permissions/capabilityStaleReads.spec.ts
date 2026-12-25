@@ -4,6 +4,7 @@ import { setCurrentUser, loadCurrentUser, useCurrentUser } from '@/core/auth/cur
 import { fetchActiveProjects } from '@/features/project/api'
 import {
   ensureWorkspaceCapabilityList,
+  invalidateCapabilities,
   loadProjectCapabilities,
   newProjectDecision,
   parseCapabilities,
@@ -65,9 +66,9 @@ describe('a read that left before sign-out or an account switch fills nothing', 
     setSystemCapabilities(parseCapabilities(nobodySystem()))
     const answer = apiFake.hold()
     apiFake.on(ME, answer.reply, never())
-    void refreshCapabilities() // currentUser re-reads /auth/me behind the signal
+    void refreshCapabilities() // the round carries the /auth/me answer to currentUser
     await settle()
-    expect(apiFake.sequence()).toEqual(['GET /auth/me'])
+    expect(apiFake.sequence()).toEqual(['GET /api/v1/me/capabilities'])
     setCurrentUser({ username: 'bob', email: null, isAdmin: false }) // another person signs in on this screen
     expect(systemCan('system.settings.manage')).toBe(false)
     answer.release(apiFake.ok(authMeBody('alice', adminSystem()))) // alice's answer comes late
@@ -76,18 +77,17 @@ describe('a read that left before sign-out or an account switch fills nothing', 
     expect(systemCan('system.settings.manage')).toBe(false) // alice's administrator block did not come back
   })
 
-  it('keeps the newer answer when two /auth/me reads arrive in the wrong order', async () => {
+  it('keeps the newer answer when a round and a later /auth/me read arrive in the wrong order', async () => {
     setCurrentUser(alice)
     setSystemCapabilities(parseCapabilities(nobodySystem()))
     const older = apiFake.hold()
     const newer = apiFake.hold()
     apiFake.on(ME, older.reply, newer.reply, never())
-    void refreshCapabilities()
+    void refreshCapabilities() // the round, still out
     await settle()
-    await startFreshReads()
-    void refreshCapabilities()
+    invalidateCapabilities() // currentUser reads /auth/me itself
     await settle()
-    expect(apiFake.sequence()).toEqual(['GET /auth/me', 'POST /api/v1/other', 'GET /auth/me'])
+    expect(apiFake.sequence()).toEqual(['GET /api/v1/me/capabilities', 'GET /auth/me'])
     newer.release(apiFake.ok(authMeBody('alice', adminSystem())))
     await settle()
     expect(systemCan('system.settings.manage')).toBe(true)
