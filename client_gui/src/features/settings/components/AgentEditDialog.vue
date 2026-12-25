@@ -202,7 +202,7 @@ async function copy() {
    narrow number inputs with units, cleanup hours inside its sentence, change count in the footer). */
 .ui-modal-surface.agent-settings-dialog { max-width: 520px; border-radius: 14px; }
 .agent-settings-dialog .agent-dialog-head { display: flex; gap: 14px; align-items: flex-start; padding: 20px 20px 18px 24px; border-bottom: 1px solid var(--fg2-line); }
-.agent-settings-dialog .agent-dialog-symbol { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border: 1px solid var(--fg2-line-strong); border-radius: 10px; color: var(--fg2-accent); background: rgba(75, 163, 255, 0.06); }
+.agent-settings-dialog .agent-dialog-symbol { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border: 1px solid var(--fg2-line-strong); border-radius: 10px; color: var(--fg2-accent, currentColor); background: rgba(75, 163, 255, 0.06); }
 .agent-settings-dialog .agent-dialog-titles { flex: 1; min-width: 0; }
 .agent-settings-dialog .agent-dialog-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .agent-settings-dialog .agent-dialog-title h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
@@ -225,7 +225,7 @@ async function copy() {
 .agent-settings-dialog .agent-field { display: grid; gap: 7px; min-width: 0; }
 .agent-settings-dialog .agent-field > label, .agent-settings-dialog .agent-row-t { display: block; font-size: 12.5px; font-weight: 650; color: #dbe7f5; }
 .agent-settings-dialog .agent-tip { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 6px; border: 1px solid var(--fg2-line-strong); border-radius: 50%; font-size: 10px; font-weight: 700; color: var(--fg2-muted); vertical-align: 1px; cursor: help; }
-.agent-settings-dialog .agent-tip:focus-visible { outline: 2px solid var(--fg2-accent); outline-offset: 1px; }
+.agent-settings-dialog .agent-tip:focus-visible { outline: 2px solid var(--fg2-accent, transparent); outline-offset: 1px; }
 .agent-settings-dialog .agent-req { margin-left: 2px; color: var(--fg2-status-danger-fg); }
 .agent-settings-dialog .agent-help { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--fg2-muted); }
 .agent-settings-dialog .agent-help.is-error { color: var(--fg2-status-danger-fg); }

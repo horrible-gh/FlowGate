@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="designer-taskbar" :class="{ 'is-compact': compact, 'tabs-icon-only': tabsIconOnly }" :data-taskbar-style="modelessStyle" data-test="designer-taskbar" :aria-label="t('gui.taskbar.label')">
+  <div ref="root" class="designer-taskbar" :class="{ 'is-compact': compact, 'tabs-icon-only': tabsIconOnly, 'is-waiting': !drawnModelessStyle }" :data-taskbar-style="drawnModelessStyle" data-test="designer-taskbar" :aria-label="t('gui.taskbar.label')">
     <div class="taskbar-group">
     <button ref="menuTrigger" class="taskbar-item menu-trigger" type="button" :aria-expanded="popup === 'menu'" aria-haspopup="menu" :aria-label="t('gui.taskbar.menu')" :title="iconOnly || compact ? undefined : t('gui.taskbar.menu')" v-on="iconOnly || compact ? tipFor(t('gui.taskbar.menu')) : {}" @click="toggle('menu')"><svg v-if="modelessStyle === 'modern'" class="node-menu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 12h3m0 0V6h3m-3 6v6h3"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="MENU_ICON" /></svg><span class="item-label">{{ t('gui.taskbar.menu') }}</span></button>
     <!-- Pinned buttons: icon-only in every style, the name shows at once above the button on hover or focus. -->
@@ -8,7 +8,7 @@
     <template v-if="tabsShown">
       <span class="taskbar-separator pins-separator" aria-hidden="true" />
       <span v-for="tab in tabItems" :key="tab.key" class="tab-slot" :class="{ 'is-closable': tab.closable }" data-pane-switch>
-        <button type="button" class="taskbar-item tab-item" :class="{ 'designer-item': tab.key === DESIGNER_PANE, 'is-current': tab.current }" data-test="taskbar-tab" :data-tab="tab.key" :aria-pressed="tab.current" :aria-label="tab.label" :title="tabsIconOnly ? undefined : tab.label" v-on="tabsIconOnly ? tipFor(tab.label) : {}" @click="pressTab(tab.key)"><span class="item-icon"><svg class="item-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="tab.icon" /></svg><em v-if="tab.count" class="tab-count">{{ tab.count }}</em><u v-if="tab.dirty" class="tab-dirty" aria-hidden="true" /></span><span class="item-text"><small v-if="tab.key === DESIGNER_PANE">{{ t('gui.taskbar.screen') }}</small><b>{{ tab.label }}</b></span><i v-if="tab.current && !tab.closable" /></button>
+        <button type="button" class="taskbar-item tab-item" :class="{ 'is-current': tab.current }" data-test="taskbar-tab" :data-tab="tab.key" :aria-pressed="tab.current" :aria-label="tab.label" :title="tabsIconOnly ? undefined : tab.label" v-on="tabsIconOnly ? tipFor(tab.label) : {}" @click="pressTab(tab.key)"><span class="item-icon"><svg class="item-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="tab.icon" /></svg><em v-if="tab.count" class="tab-count">{{ tab.count }}</em><u v-if="tab.dirty" class="tab-dirty" aria-hidden="true" /></span><span class="item-text"><b>{{ tab.label }}</b></span></button>
         <button v-if="tab.closable" type="button" class="tab-close" data-test="taskbar-tab-close" :data-tab="tab.key" :aria-label="t('gui.taskbar.close_tab', { name: tab.label })" @click="closeTab(tab.key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18" /></svg></button>
       </span>
     </template>
@@ -62,7 +62,7 @@
           </div>
         </template>
       </template>
-      <button v-for="entry in popup === 'overflow' ? overflow : []" :key="entry.id" type="button" role="menuitem" :title="entry.title" :style="{ '--kind-color': entry.color }" @click="restore(entry)">{{ entry.title }}</button>
+      <button v-for="entry in popup === 'overflow' ? overflow : []" :key="entry.id" type="button" role="menuitem" :title="entry.title" :style="{ '--kind-color': entry.color }" @click="restore(entry)"><svg v-if="modelessStyle === 'flowgate'" class="menu-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS[kindOf(entry)]" /></svg>{{ entry.title }}</button>
     </div>
     </Transition>
     <AiManageWindow ref="aiWindowRef" v-model:tab="aiTab" :open="aiWindow.open" v-model:minimized="aiWindow.minimized" @close="aiWindow.open = false" />
@@ -76,7 +76,7 @@ import { getRequest } from '@shared/api'
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import { AiManageWindow, installAiManageMessages, type AiWindowTab } from '@/features/ai'
-import { modelessWindows, modelessStyle, modelessKindOf, normalizeTaskbarStyle, TASKBAR_STYLE_FIELD, TASKBAR_COMPACT_WIDTH, setModelessTaskbar, removeModelessTaskbar, taskbarCapacity, taskbarTabsIconOnly, type ModelessEntry } from '@/core/overlay/modelessRegistry'
+import { modelessWindows, modelessStyle, modelessStyleReady, drawnModelessStyle, modelessKindOf, normalizeTaskbarStyle, TASKBAR_STYLE_FIELD, TASKBAR_COMPACT_WIDTH, setModelessTaskbar, removeModelessTaskbar, taskbarCapacity, taskbarTabsIconOnly, type ModelessEntry } from '@/core/overlay/modelessRegistry'
 import { designerHidden, DESIGNER_PANE } from '@/core/overlay/panes'
 import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
@@ -382,17 +382,27 @@ function measure() {
   setModelessTaskbar(id, root.value?.getBoundingClientRect().height || 50)
 }
 let readSeq = 0
+// Until the saved style is known the bar only keeps its place, so FlowGate never shows before another saved style. The wait
+// is the Designer body's (useDockSizes): a failed or slow read draws the default, and a late answer is still applied.
+const STYLE_WAIT_MS = 1500
+let styleWait: ReturnType<typeof setTimeout> | undefined
+function drawStyle() { clearTimeout(styleWait); styleWait = undefined; modelessStyleReady.value = true }
 // Watch the person's name, not the user object: /auth/me is read again after requests (permission refresh) and each
 // answer used to arrive as a new object, so this re-ran, reset the style to 'flowgate' and fired another request —
 // a loop that made the taskbar flicker between the saved style and the default. The style goes back to the default
 // only on sign-out or an account switch; a first read keeps what is shown until the saved style arrives.
 watch(() => user.value?.username ?? null, async (name, previous) => {
   const seq = ++readSeq
-  if (previous !== undefined && previous !== name) modelessStyle.value = 'flowgate'
+  if (previous !== undefined && previous !== name) { modelessStyle.value = 'flowgate'; modelessStyleReady.value = false }
+  clearTimeout(styleWait)
+  if (!modelessStyleReady.value) styleWait = setTimeout(drawStyle, STYLE_WAIT_MS)
+  const before = modelessStyle.value
   try {
     const { data } = await getRequest<UiSettingsResponse>(UI_SETTINGS_PATH)
-    if (seq === readSeq) modelessStyle.value = normalizeTaskbarStyle(data.settings?.[TASKBAR_STYLE_FIELD])
+    // A theme picked while the answer was on its way stays.
+    if (seq === readSeq && modelessStyle.value === before) modelessStyle.value = normalizeTaskbarStyle(data.settings?.[TASKBAR_STYLE_FIELD])
   } catch { /* The taskbar remains usable with the default if the settings read fails. */ }
+  if (seq === readSeq) drawStyle()
 }, { immediate: true })
 onMounted(() => {
   measure()
@@ -405,6 +415,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   readSeq++
+  clearTimeout(styleWait)
   cancelHover()
   observer?.disconnect()
   removeModelessTaskbar(id)
@@ -417,18 +428,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.designer-taskbar { position: relative; display: flex; align-items: center; gap: 6px; height: 50px; flex: 0 0 50px; box-sizing: border-box; padding: 6px 10px; border-top: 1px solid var(--fg2-line-strong); background: var(--fg2-panel); color: var(--fg2-text); }
-.taskbar-item { height: 40px; flex: none; box-sizing: border-box; border: 1px solid var(--fg2-line-strong); border-left: 4px solid var(--kind-color, #6478dc); border-radius: 6px; background: var(--fg2-panel); color: inherit; padding: 0 12px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.taskbar-item:hover, .taskbar-popup button:hover { background: var(--fg2-bg); }
+/* Shared by the four styles: places, sizes and states. How a style looks is in its own block below; a value here is one
+   that at least two styles use, so changing it changes them all. */
+.designer-taskbar { position: relative; display: flex; align-items: center; gap: 6px; height: 50px; flex: 0 0 50px; box-sizing: border-box; padding: 6px 10px; border-top: 1px solid transparent; color: var(--fg2-text); }
+/* The saved style is still being read: the bar keeps its place and draws nothing. */
+.designer-taskbar.is-waiting { visibility: hidden; }
+.taskbar-item { height: 40px; flex: none; box-sizing: border-box; color: inherit; padding: 0 12px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.taskbar-popup button:hover { background: var(--fg2-bg); }
 button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-offset: 2px; }
-.menu-trigger { width: 80px; height: 38px; display: flex; align-items: center; gap: 7px; border: 1px dashed var(--fg2-accent, #3b82f6); border-radius: 8px; background: color-mix(in srgb, var(--fg2-accent, #3b82f6) 10%, var(--fg2-panel)); }
+.menu-trigger { display: flex; align-items: center; gap: 7px; }
 .menu-trigger svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 /* A workspace tab. Names give way (…) before anything runs over; the shown one is lit. */
 .tab-slot { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 44px; }
 .tab-item { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
-.designer-item { width: 130px; }
 .is-closable .tab-item { gap: 6px; padding: 0 28px 0 8px; }
-.tab-item.is-current { border-color: #4ba3ff; background: linear-gradient(90deg, color-mix(in srgb, #4ba3ff 16%, var(--fg2-panel)), var(--fg2-panel) 70%); box-shadow: 0 0 0 1px #4ba3ff40; }
 .tab-close { position: absolute; right: 5px; top: 50%; display: grid; place-items: center; width: 20px; height: 20px; margin-top: -10px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; opacity: .7; cursor: pointer; }
 .tab-close svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .tab-close:hover, .tab-close:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }
@@ -437,27 +450,19 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 /* Icons only: the name is the tip, and × is a small round mark at the corner on hover or focus. */
 .tabs-icon-only .tab-slot { flex: none; min-width: 0; }
 .tabs-icon-only .tab-item { width: 40px; padding: 0; justify-content: center; }
-.tabs-icon-only .tab-item :is(.item-text, i) { display: none; }
+.tabs-icon-only .tab-item .item-text { display: none; }
 .tabs-icon-only .tab-close { right: -3px; top: -5px; z-index: 3; width: 18px; height: 18px; margin: 0; border: 1px solid #4a6078; border-radius: 50%; background: #22344a; color: #fff; opacity: 0; pointer-events: none; }
 .tabs-icon-only .tab-close svg { width: 9px; height: 9px; }
 .tabs-icon-only .tab-slot:is(:hover, :has(:focus-visible)) .tab-close { opacity: 1; pointer-events: auto; }
 .tabs-icon-only .tab-close:hover { border-color: #a14450; background: #7a2b35; }
-.tab-item i { width: 6px; height: 6px; border-radius: 50%; background: #28b878; box-shadow: 0 0 6px #28b878; flex: none; margin-left: auto; }
 .taskbar-separator { width: 1px; height: 24px; background: var(--fg2-line-strong); margin: 0 4px; flex: none; }
-.minimized-item { width: 220px; border-style: dashed; border-left-style: solid; display: flex; align-items: center; gap: 8px; background: transparent; }
+.minimized-item { display: flex; align-items: center; gap: 8px; }
 .item-icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--kind-color, #4ba3ff) 20%, var(--fg2-panel)); color: var(--kind-color, #4ba3ff); }
 .item-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.item-text small { font-size: 9.5px; font-weight: 700; color: var(--kind-color, #4ba3ff); }
 .item-text b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .overflow-trigger { width: 74px; }
 .taskbar-popup { position: absolute; bottom: calc(100% + 8px); z-index: 100000; padding: 14px; border: 1px solid var(--fg2-line-strong); border-radius: 10px; background-color: var(--fg2-panel); box-shadow: var(--fg2-overlay-shadow); }
-/* FlowGate: the menu is a plain list, an icon and a name per line, with a rule between the two groups. */
-.menu-list { left: 10px; width: 252px; max-width: calc(100vw - 20px); max-height: calc(100vh - 70px); overflow-y: auto; box-sizing: border-box; padding: 6px; }
-.menu-separator { height: 1px; margin: 5px 4px; background: var(--fg2-line-strong); }
 .taskbar-popup button { display: block; padding: 12px 16px; border: 1px solid var(--fg2-line-strong); border-left: 4px solid var(--kind-color, #6478dc); border-radius: 6px; background: var(--fg2-panel); color: var(--fg2-text); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
-.taskbar-popup .menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 33px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; }
-.menu-row .menu-glyph { width: 18px; height: 18px; color: var(--fg2-text-2); }
-.menu-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taskbar-popup [role="menuitem"][aria-disabled="true"] { cursor: default; }
 .taskbar-popup [role="menuitem"][aria-disabled="true"]:hover { border-color: transparent; background: transparent; }
 .taskbar-popup [role="menuitem"][aria-disabled="true"] > * { opacity: .42; }
@@ -465,6 +470,51 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .menu-card-dot { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #28b878; box-shadow: 0 0 6px #28b878; flex: none; }
 .overflow-list { right: 10px; width: min(360px, calc(100vw - 48px)); max-height: min(400px, 60vh); overflow: auto; }
 .overflow-list button { width: 100%; margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* FlowGate: a low flat bar. The shown tab has the selected background and a 2px line on its top edge; nothing is dashed,
+   striped or glowing. The colours are the theme's own (theme.css). */
+.designer-taskbar[data-taskbar-style="flowgate"] { align-items: stretch; gap: 2px; height: 46px; flex-basis: 46px; padding: 0 8px; border-top-color: var(--fg2-line-strong); background: var(--fg2-bar); }
+[data-taskbar-style="flowgate"] .taskbar-item { border: 0; border-radius: 8px; color: var(--fg2-text-2); background: transparent; font-size: 13px; }
+[data-taskbar-style="flowgate"] .taskbar-item:hover { color: var(--fg2-text); background: var(--fg2-hover); }
+[data-taskbar-style="flowgate"] :is(.taskbar-item, .tab-close):focus-visible { outline-offset: -2px; }
+/* [Menu], the pinned buttons and +n: 34px squares in the middle of the bar. */
+[data-taskbar-style="flowgate"] :is(.menu-trigger, .pin-item, .overflow-trigger) { align-self: center; height: 34px; }
+[data-taskbar-style="flowgate"] .menu-trigger { width: 34px; padding: 0; justify-content: center; }
+[data-taskbar-style="flowgate"] .menu-trigger svg { width: 18px; height: 18px; }
+[data-taskbar-style="flowgate"] .item-label { display: none; }
+[data-taskbar-style="flowgate"] .taskbar-item.pin-item { width: 34px; border: 0; border-radius: 8px; }
+[data-taskbar-style="flowgate"] .menu-trigger[aria-expanded="true"], [data-taskbar-style="flowgate"] .overflow-trigger[aria-expanded="true"], [data-taskbar-style="flowgate"] .pin-item.is-on { color: var(--fg2-text); background: var(--fg2-selected); }
+[data-taskbar-style="flowgate"] .overflow-trigger { text-align: center; }
+[data-taskbar-style="flowgate"] .taskbar-separator { height: auto; margin: 11px 6px; }
+/* Tabs and minimized windows fill the bar's height. */
+[data-taskbar-style="flowgate"] .tab-slot { align-items: stretch; }
+[data-taskbar-style="flowgate"] :is(.tab-item, .minimized-item) { height: auto; border-radius: 0 0 8px 8px; }
+[data-taskbar-style="flowgate"]:not(.tabs-icon-only) .tab-item { padding: 0 15px; }
+[data-taskbar-style="flowgate"]:not(.tabs-icon-only) .is-closable .tab-item { gap: 8px; padding-right: 34px; }
+[data-taskbar-style="flowgate"] .tab-item.is-current { color: var(--fg2-text); background: var(--fg2-selected); box-shadow: inset 0 2px 0 var(--fg2-accent); font-weight: 650; }
+[data-taskbar-style="flowgate"] .minimized-item { width: 220px; }
+[data-taskbar-style="flowgate"] .item-text b { font-size: 13px; font-weight: inherit; }
+[data-taskbar-style="flowgate"] .item-icon { width: 18px; height: 18px; border-radius: 0; color: inherit; background: none; }
+[data-taskbar-style="flowgate"] .item-icon .item-glyph { width: 18px; height: 18px; }
+[data-taskbar-style="flowgate"] .minimized-item .item-icon { color: var(--kind-color, var(--fg2-accent)); }
+[data-taskbar-style="flowgate"]:not(.tabs-icon-only) .tab-close { right: 8px; width: 22px; height: 22px; margin-top: -11px; border-radius: 6px; }
+[data-taskbar-style="flowgate"].tabs-icon-only .tab-close { top: 2px; right: -1px; }
+[data-taskbar-style="flowgate"] .tab-count { font-size: 11px; box-shadow: 0 0 0 1.5px var(--fg2-bar); }
+[data-taskbar-style="flowgate"] .tab-dirty { background: var(--fg2-status-warning-fg); box-shadow: 0 0 0 1.5px var(--fg2-bar); }
+[data-taskbar-style="flowgate"] :is(.pin-dot, .menu-card-dot) { background: var(--fg2-status-success-fg); box-shadow: none; }
+/* The menu is a plain list, an icon and a name per line, with a rule between the two groups; +n opens the same list. */
+[data-taskbar-style="flowgate"] .taskbar-popup { bottom: calc(100% + 6px); padding: 6px; border-radius: 12px; }
+[data-taskbar-style="flowgate"] .taskbar-popup button { min-height: 33px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; }
+[data-taskbar-style="flowgate"] .taskbar-popup button:hover { background: var(--fg2-hover); }
+[data-taskbar-style="flowgate"] .taskbar-popup button:focus-visible { outline-offset: -2px; }
+[data-taskbar-style="flowgate"] .taskbar-popup .menu-glyph { width: 18px; height: 18px; color: var(--fg2-text-2); }
+.menu-list { left: 8px; width: 252px; max-width: calc(100vw - 16px); max-height: calc(100vh - 70px); overflow-y: auto; box-sizing: border-box; }
+.menu-separator { height: 1px; margin: 5px 4px; background: var(--fg2-line-strong); }
+.taskbar-popup .menu-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+.menu-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-taskbar-style="flowgate"] .overflow-list { right: 8px; }
+[data-taskbar-style="flowgate"] .overflow-list button { margin: 0; }
+[data-taskbar-style="flowgate"] .overflow-list .menu-glyph { margin-right: 10px; vertical-align: -4px; color: var(--kind-color, var(--fg2-accent)); }
 
 /* Modern: a flat bar whose icon-only items gather in the middle; names show on hover (title). */
 .designer-taskbar[data-taskbar-style="modern"] { justify-content: center; gap: 4px; background: color-mix(in srgb, var(--fg2-panel) 88%, var(--fg2-bg)); border-top-color: var(--fg2-line); }
@@ -568,7 +618,6 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 [data-taskbar-style="classic"]:not(.tabs-icon-only) .tab-item { width: auto; padding: 0 14px 0 9px; }
 [data-taskbar-style="classic"]:not(.tabs-icon-only) .is-closable .tab-item { gap: 8px; padding-right: 30px; }
 [data-taskbar-style="classic"] .tab-item.is-current { border-color: #5d8fd0; background: rgba(93, 143, 208, .24); box-shadow: inset 0 -2px 0 #5d8fd0; }
-[data-taskbar-style="classic"] .item-text small, [data-taskbar-style="classic"] .tab-item i { display: none; }
 [data-taskbar-style="classic"] .item-icon { width: 20px; height: 20px; border-radius: 4px; font-size: 12px; }
 [data-taskbar-style="classic"] .tab-item .item-icon { color: #b3d2ff; background: #1b3354; }
 [data-taskbar-style="classic"] .minimized-item { width: 180px; opacity: .72; }
@@ -596,7 +645,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .start-classic-side { flex: none; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
 .classic-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; font-weight: 800; color: #fff; background: #2c64a8; }
 .start-classic-side b { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Window-kind and pinned-button line icons (taskbarIcons.ts): strokes only, in the item's own colour. */
+/* Window-kind and pinned-button line icons (modelessRegistry.ts, taskbarIcons.ts): strokes only, in the item's own colour. */
 .menu-glyph { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .item-glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .item-icon { position: relative; }
@@ -605,7 +654,6 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .pin-item .item-glyph { width: 18px; height: 18px; }
 .pin-item.is-on { border-color: var(--fg2-accent, #3b82f6); color: var(--fg2-accent, #3b82f6); }
 .pin-item[aria-disabled="true"] { opacity: .4; cursor: default; }
-[data-taskbar-style="flowgate"] .pin-item:hover:not([aria-disabled="true"]) { background: var(--fg2-bg); }
 .taskbar-item.pin-item[aria-disabled="true"]:hover { background: transparent; }
 /* The way to the mobile screen, at the very end of the bar. */
 .mobile-item { margin-left: auto; }
