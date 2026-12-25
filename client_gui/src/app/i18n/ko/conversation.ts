@@ -294,6 +294,7 @@ export default {
       download: '이미지 다운로드',
       alt: '이미지 {n}',
       open: '이미지 {n}/{total} 크게 보기',
+      enlarge: '{name} 크게 보기',
       viewer: '이미지 원본 보기',
       prev: '이전 이미지',
       next: '다음 이미지',

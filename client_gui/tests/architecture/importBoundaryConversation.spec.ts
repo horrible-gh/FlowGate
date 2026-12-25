@@ -38,6 +38,8 @@ const PART_FILES = [
   'TimelineImages.vue',
   // The files an answer links (preview, download, ZIP) and the attachment chip module.
   'TimelineLinkedFiles.vue', 'attachmentLinks.ts',
+  // The image of a file preview, pressed to open it large (linked files, file requests, attachment requests).
+  'PreviewImage.vue',
   // The card kind choice marker and its button row under the latest AI answer.
   'kindChoice.ts', 'TimelineMessage.vue',
   // A message's menu (context checkpoint: from this message, from the next, clear).

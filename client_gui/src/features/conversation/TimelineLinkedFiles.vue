@@ -48,7 +48,7 @@
         <p v-if="preview.state === 'loading'" class="tl-lf-muted">{{ t('gui.conversation.message.file.preview_loading') }}</p>
         <p v-else-if="preview.state === 'failed'" class="tl-lf-error" role="alert">{{ t('gui.conversation.message.file.preview_failed') }}</p>
         <p v-else-if="preview.state === 'none'" class="tl-lf-muted" data-test="tl-linked-preview-none">{{ t('gui.conversation.message.file.preview_none') }}</p>
-        <img v-else-if="preview.state === 'image'" :src="preview.url" :alt="file.name" class="tl-lf-image" data-test="tl-linked-preview-image" />
+        <PreviewImage v-else-if="preview.state === 'image'" :src="preview.url" :name="file.name" :max-height="260" data-test="tl-linked-preview-image" />
         <!-- Text only, never rendered as HTML. -->
         <pre v-else-if="preview.state === 'text'" class="tl-lf-text" data-test="tl-linked-preview-text">{{ preview.text }}</pre>
       </div>
@@ -61,6 +61,7 @@
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '../../components/ui/Button.vue'
+import PreviewImage from './PreviewImage.vue'
 import { formatFileSize, isImageName, previewKindOf, readBlobText, useAttachmentLinkActions, type LinkedFile } from './attachmentLinks'
 
 const props = defineProps<{ files: LinkedFile[] }>()
@@ -250,13 +251,6 @@ onBeforeUnmount(closePreview)
   margin: 0;
   font-size: 11px;
   color: var(--fg2-status-danger-fg);
-}
-
-.tl-lf-image {
-  display: block;
-  max-width: 100%;
-  max-height: 260px;
-  border-radius: var(--fg2-control-radius-sm);
 }
 
 .tl-lf-text {
