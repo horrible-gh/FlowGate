@@ -1,7 +1,6 @@
 // Flow Tabs rules as pure functions over an immutable
 // tab state. No Vue, no screen: the Center session holds the state and applies these.
 import type { FlowRef } from '@/features/project'
-import { flowLabel } from '@/features/project/cardIds'
 
 export interface FlowTab {
   readonly flowId: string
@@ -37,14 +36,11 @@ export function flowTabProject(state: FlowTabsState, flowId: string): string | n
   return findFlowTab(state, flowId)?.projectId ?? null
 }
 
-/** the open tabs whose Flow number is open from another project too. */
-export function sharedNumberFlowIds(tabs: readonly { readonly flowId: string; readonly projectId?: string }[]): Set<string> {
-  const projects = new Map<string, Set<string>>()
-  for (const tab of tabs) {
-    const label = flowLabel(tab.flowId)
-    if (label && tab.projectId) projects.set(label, (projects.get(label) ?? new Set<string>()).add(tab.projectId))
-  }
-  return new Set(tabs.filter((tab) => (projects.get(flowLabel(tab.flowId) ?? '')?.size ?? 0) > 1).map((tab) => tab.flowId))
+/** the open tabs that show their project name: all of them while two or more projects are open, else none (a tab without a project never counts). */
+export function projectNamedFlowIds(tabs: readonly { readonly flowId: string; readonly projectId?: string }[]): Set<string> {
+  const known = tabs.filter((tab) => tab.projectId)
+  const projects = new Set(known.map((tab) => tab.projectId))
+  return new Set(projects.size > 1 ? known.map((tab) => tab.flowId) : [])
 }
 
 /**

@@ -554,6 +554,30 @@ def list_finished_for_notifications(project_id: str, limit: int) -> tuple[list[d
     return [_row_to_payload(row) for row in rows], int(count["cnt"] if count else 0)
 
 
+def list_finished_by_issuer_for_notifications(
+    user_id: str, limit: int, access: tuple[str, list]
+) -> tuple[list[dict], int]:
+    """The newest finished runs ``user_id`` started, over every project, and how many there are.
+
+    ``access`` is the read condition on ``r.project_id`` (``rbac.access.member_permission_clause``), so a run of a
+    project the user may no longer read is neither listed nor counted.
+    """
+    clause, params = access
+    source = (
+        " FROM ai_invoke_runs r JOIN projects p ON p.project_id = r.project_id "
+        "LEFT JOIN documents d ON d.doc_id = r.doc_ref AND d.project_id = r.project_id "
+        "WHERE r.issued_to = ? AND r.finished_at IS NOT NULL" + clause
+    )
+    store = get_store()
+    rows = store._fetch_all(
+        "SELECT r.*, d.title AS doc_title, d.type_code AS doc_type_code, p.project_name" + source
+        + " ORDER BY r.finished_at DESC, r.run_id DESC LIMIT ?",
+        [user_id, *params, limit],
+    )
+    count = store._fetch_one("SELECT COUNT(*) AS cnt" + source, [user_id, *params])
+    return [_row_to_payload(row) for row in rows], int(count["cnt"] if count else 0)
+
+
 def count_by_group(group_id: str) -> int:
     row = get_store()._fetch_one(
         "SELECT COUNT(*) AS cnt FROM ai_invoke_runs WHERE group_id = ?", [group_id]

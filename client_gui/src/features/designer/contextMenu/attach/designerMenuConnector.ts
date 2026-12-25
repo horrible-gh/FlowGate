@@ -49,6 +49,8 @@ import {
   DEFAULT_PALETTE_ITEMS,
   JOIN_CARD_LABEL_KEY,
   JOIN_PALETTE_ITEM,
+  SUBFLOW_CARD_LABEL_KEY,
+  SUBFLOW_PALETTE_ITEM,
   PALETTE_DRAG_MIME,
   paletteItemDefinition,
   type PaletteItemDefinition,
@@ -62,6 +64,7 @@ import { createDesignerMenuHost, type DesignerMenuHost } from '../host'
 import { paletteMenu } from '../paletteMenu'
 import { isUngroupedBucket, projectTreeMenu } from '../projectTreeMenu'
 import { flowArchiveReason } from '../../archive/flowArchiveReason'
+import { SUBFLOW_COMMANDS } from '../types'
 import type {
   CanvasTarget,
   CardRunCommand,
@@ -133,6 +136,8 @@ export interface CanvasMenuEntry {
   readonly flowId: string
   readonly kind: 'canvas' | 'node' | 'edge'
   readonly nodeId?: string
+  /** The card's own menu whatever is selected (a subflow's row in the project tree). */
+  readonly alone?: boolean
   readonly edgeId?: string
   /** Blank Canvas: the Graph point under the pointer (where Add card puts the card). */
   readonly canvas?: Point
@@ -162,6 +167,8 @@ export interface DesignerContextMenuApi {
   fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
   tab(event: MouseEvent, flowId: string | null, fallback?: HTMLElement | null): boolean
   canvas(event: MouseEvent, entry: CanvasMenuEntry): boolean
+  /** A subflow's row in the project tree: its card's menu, while the Flow shows its main Canvas. */
+  subflow(event: MouseEvent, row: { readonly flowId: string; readonly nodeKey: string }, fallback?: HTMLElement | null): boolean
   /** Installs the right-button gesture guard on the Canvas root; returns its disposer. */
   guardCanvas(element: HTMLElement): () => void
   palette(event: MouseEvent, entry: PaletteMenuEntry): boolean
@@ -416,10 +423,11 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   }
 
   function cardDefinitions(): PaletteItemDefinition[] {
-    // the join card follows the default items (the Canvas menu is where it is placed).
+    // the join card and, on the main Canvas, the subflow card follow the default items.
     return [
       ...DEFAULT_PALETTE_ITEMS.map((item) => paletteItemDefinition(item, t(`gui.designer.palette.items.${item.labelKey}`))),
       paletteItemDefinition(JOIN_PALETTE_ITEM, t(JOIN_CARD_LABEL_KEY)),
+      ...(center.activeSubflow?.value ? [] : [paletteItemDefinition(SUBFLOW_PALETTE_ITEM, t(SUBFLOW_CARD_LABEL_KEY))]),
     ]
   }
 
@@ -447,7 +455,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     })
   }
 
-  const CANVAS_CONNECTED: readonly MenuItemCommand[] = Object.freeze([...connected, ...Object.values(RUN_COMMANDS), 'edge.continueLine' as const])
+  const CANVAS_CONNECTED: readonly MenuItemCommand[] = Object.freeze([...connected, ...Object.values(RUN_COMMANDS), 'edge.continueLine' as const, ...SUBFLOW_COMMANDS])
 
   /** The Canvas menu of the entry from the state of now (the card kind from the selection of now). */
   function buildCanvas(entry: CanvasMenuEntry, screen: Point): MenuModel | null {
@@ -469,7 +477,13 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     if (entry.kind === 'node') {
       const node = entry.nodeId ? graph.nodes.find((candidate) => candidate.id === entry.nodeId) : undefined
       if (!node) return null
-      target = canvasNodeTarget(entry.flowId, node.id, view.selectedNodeIds)
+      target = canvasNodeTarget(entry.flowId, node.id, entry.alone ? [] : view.selectedNodeIds)
+      // A subflow, its start and its end take none of a work card's commands; the subflow has its own two.
+      if (target.kind === 'node' && center.isSubflowCard(entry.flowId, node.id)) {
+        const subflow = center.subflowMenu(entry.flowId, node.id)
+        return subflow && canvasMenu({ target, available: { editable, subflow }, connected: CANVAS_CONNECTED })
+      }
+      const leaving = target.kind === 'multi' ? target.selectedNodeIds : [node.id]
       const discardedDelete = center.cardDiscarded(entry.flowId, node.id)
         ? center.cardMenu(entry.flowId, node.id).find((item: FlowCardMenuItem) => item.key === 'delete') : undefined
       // A card of a multi-selection takes no single card command, its run menu included (§3.6); its menu is the
@@ -484,6 +498,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
           discardedDelete: discardedDelete && { disabled: discardedDelete.disabled, linksFirst: discardedDelete.reason === 'links_first' },
           hasCardId: cardCopyId(node.cardRef, node.document?.docId) !== null,
           writable: !center.isFlowReadOnly(entry.flowId),
+          ...(graph.subflow ? { takeOut: center.canMoveCards(entry.flowId, leaving, null) } : {}),
         },
         connected: CANVAS_CONNECTED,
         runItems: target.kind === 'node' ? runItems(entry.flowId, node.id) : [],
@@ -533,6 +548,12 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         // an orphan empty document card deletes its document (not a draft edit); the other cards as before.
         if (center.orphanDeletable(scope.flowId, scope.nodeId)) void center.deleteOrphanDocument(scope.flowId, scope.nodeId)
         else center.removeNode(scope.flowId, scope.nodeId)
+      } else if (request.command === 'subflow.remove' && scope.kind === 'node') {
+        center.removeNode(scope.flowId, scope.nodeId)
+      } else if (request.command === 'subflow.rename' && scope.kind === 'node') {
+        center.askSubflowRename(scope.flowId, scope.nodeId)
+      } else if (request.command === 'node.takeOut' && scope.kind === 'node') {
+        center.moveCards(scope.flowId, [scope.nodeId], null)
       } else if (request.command === 'edge.disconnect' && scope.kind === 'edge') {
         center.removeEdge(scope.flowId, scope.edgeId)
       } else if (request.command === 'edge.continueLine' && scope.kind === 'edge') {
@@ -556,6 +577,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         // the selection seen at open (alive checked it is still the one).
         const ids = scope.selectedNodeIds
         if (request.command === 'multi.copy') center.copyNodes(scope.flowId, ids)
+        else if (request.command === 'multi.takeOut') center.moveCards(scope.flowId, ids, null)
         else if (request.command === 'multi.delete') center.removeNodes(scope.flowId, ids)
         else if (request.command === 'multi.editSettings') center.openMultiSettings(scope.flowId, ids)
         else if (request.command === 'multi.holdSet' || request.command === 'multi.holdRelease') void center.holdNodes(scope.flowId, ids, request.command === 'multi.holdSet')
@@ -563,6 +585,9 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       }
     }, entry.fallback)
   }
+
+  const subflow: DesignerContextMenuApi['subflow'] = (event, row, fallback) =>
+    canvas(event, { flowId: row.flowId, kind: 'node', nodeId: row.nodeKey, alone: true, fallback })
 
   /** The Canvas root keeps the disposer and releases the guard when it unmounts. */
   function guardCanvas(element: HTMLElement): () => void {
@@ -618,7 +643,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     pending.value = null
   })
 
-  const api: DesignerContextMenuApi = { project, file, fileChanges, tab, canvas, guardCanvas, palette }
+  const api: DesignerContextMenuApi = { project, file, fileChanges, tab, canvas, subflow, guardCanvas, palette }
   provide(DESIGNER_CONTEXT_MENU, api)
   /** the 2-B windows the Shell mounts (`<component:is="dialogs":actions="actions" />`) and their state. */
   const actions: DesignerMenuActionsHandle | null = deps.server ? {

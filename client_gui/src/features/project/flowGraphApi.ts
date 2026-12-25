@@ -7,10 +7,11 @@
 // `error.code` / `error.params` (P0008 §1.3), `message` is safe to show. The Designer branches on
 // `code` only (draft_version_conflict, graph_validation_failed, flow_owned_by_v01, ...).
 
-import { getRequest, postRequest, putRequest } from '@shared/api'
+import { deleteRequest, getRequest, postRequest, putRequest } from '@shared/api'
 import {
   answeredCanvasDraft,
   canvasHeaders,
+  canvasName,
   markUnansweredCanvasWrite,
   num,
   str,
@@ -29,6 +30,7 @@ import type {
   FlowGraphDraftSaveResult,
   FlowGraphIssue,
   FlowGraphValidation,
+  FlowSubflowEditResult,
 } from './types'
 
 /** Only correlation IDs supplied by the server; a Canvas client ID is never a request ID. */
@@ -101,6 +103,8 @@ function toDefinitionNode(raw: Raw): FlowGraphDefinitionNode {
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
     // whether the card is discarded (absent = not told).
     ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),
+    // the subflow the card is inside of (absent = the main Canvas).
+    ...(str(raw.subflow_key) ? { subflowKey: str(raw.subflow_key)! } : {}),
   }
 }
 
@@ -151,10 +155,12 @@ export async function saveFlowGraphDraft(flowId: string, input: FlowGraphDraftIn
         label: n.label,
         assignee: n.assignee ? { kind: n.assignee.kind, user_id: n.assignee.userId, provider_id: n.assignee.providerId } : null,
         ...(n.discardedFrom ? { discarded_from: n.discardedFrom } : {}),
+        ...(n.subflowKey !== undefined ? { subflow_key: n.subflowKey } : {}),
       })),
       edges: input.edges.map((e) => ({
         edge_id: e.edgeId, client_key: e.clientKey, source: e.source, target: e.target, condition: null,
       })),
+      ...canvasName(input.subflowKey),
     }, canvasHeaders())
     const data = response.data ?? {}
     const keyMap: Record<string, string> = {}
@@ -174,11 +180,59 @@ export async function saveFlowGraphDraft(flowId: string, input: FlowGraphDraftIn
       ...(cardDocuments ? { cardDocuments } : {}),
     }
   } catch (error) {
-    // no answer (e.g. the 30 s timeout) — the server may still store this draft (as the next version).
-    if ((wrapError(error, '') as Error & { network?: boolean }).network) {
-      markUnansweredCanvasWrite(flowId, { kind: 'draft', draftVersion: input.draftVersion + 1 })
-    }
-    throw toGraphError(error, 'Failed to save the flow graph draft.')
+    throw draftWriteError(flowId, input.draftVersion, error, 'Failed to save the flow graph draft.')
+  }
+}
+
+function toSubflowEdit(flowId: string, data: Raw, nodeKeys: unknown): FlowSubflowEditResult {
+  const draftVersion = num(data.draft_version) ?? 0
+  answeredCanvasDraft(flowId, draftVersion)
+  return {
+    draftVersion,
+    nodeKeys: strings(nodeKeys),
+    joins: strings(data.joins),
+    positions: Array.isArray(data.positions)
+      ? data.positions.map((at: Raw) => ({ nodeKey: String(at.node_key), x: num(at.x) ?? 0, y: num(at.y) ?? 0 }))
+      : [],
+    addedEdges: Array.isArray(data.added_edges) ? data.added_edges.map(toDefinitionEdge) : [],
+    removedEdgeIds: strings(data.removed_edge_ids),
+  }
+}
+
+/** A refused draft write; one without an answer (e.g. the 30 s timeout) may still be stored, as the next version. */
+function draftWriteError(flowId: string, draftVersion: number, error: unknown, fallback: string): FlowGraphApiError {
+  if ((wrapError(error, '') as Error & { network?: boolean }).network) {
+    markUnansweredCanvasWrite(flowId, { kind: 'draft', draftVersion: draftVersion + 1 })
+  }
+  return toGraphError(error, fallback)
+}
+
+/**
+ * POST /api/v1/flows/{flowId}/graph/draft/move — cards of the main Canvas go into a subflow, or (`subflow` null) cards
+ * inside one come out. The server ties the arrows of both Canvases and places the cards that moved.
+ */
+export async function moveFlowCards(
+  flowId: string, draftVersion: number, cards: readonly string[], subflow: string | null,
+): Promise<FlowSubflowEditResult> {
+  try {
+    const response = await postRequest<Raw>(
+      `${graphPath(flowId)}/draft/move`, { draft_version: draftVersion, cards: [...cards], subflow }, canvasHeaders(),
+    )
+    return toSubflowEdit(flowId, response.data ?? {}, response.data?.moved)
+  } catch (error) {
+    throw draftWriteError(flowId, draftVersion, error, 'Failed to move the cards.')
+  }
+}
+
+/** DELETE /api/v1/flows/{flowId}/graph/subflows/{nodeKey} — the subflow goes with every card inside. */
+export async function removeFlowSubflow(flowId: string, draftVersion: number, nodeKey: string): Promise<FlowSubflowEditResult> {
+  try {
+    const response = await deleteRequest<Raw>(
+      `${graphPath(flowId)}/subflows/${encodeURIComponent(nodeKey)}?draft_version=${draftVersion}`, canvasHeaders(),
+    )
+    return toSubflowEdit(flowId, response.data ?? {}, response.data?.removed_node_keys)
+  } catch (error) {
+    throw draftWriteError(flowId, draftVersion, error, 'Failed to remove the subflow.')
   }
 }
 

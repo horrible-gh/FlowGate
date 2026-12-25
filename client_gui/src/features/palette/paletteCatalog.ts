@@ -14,7 +14,7 @@
 // definition contract holds them (the per-user UI settings are a closed field list), so the
 // Palette only emits them and whoever mounts it may keep them (PalettePanel v-model).
 
-import { flowNodeKindDisplay, type FlowNodeKindKey } from './flowNodeKinds'
+import { SUBFLOW_ACCENT, flowNodeKindDisplay, type FlowNodeKindKey } from './flowNodeKinds'
 import { DEFAULT_PALETTE_ICON, isPaletteIconChoice, type PaletteIconKey } from './paletteIcons'
 
 export const PALETTE_CATEGORIES = ['design', 'workflow', 'control'] as const
@@ -121,6 +121,25 @@ export const JOIN_PALETTE_ITEM: BuiltinPaletteItem = {
 
 /** the i18n key of the join card's name. */
 export const JOIN_CARD_LABEL_KEY = 'gui.designer.lines.join_card'
+
+/**
+ * the subflow card (node type `subflow`, no document) — placed on the main Canvas only; its inside has its own start and
+ * end. Shown next to the join card, which it is kept like (not one of DEFAULT_PALETTE_ITEMS).
+ */
+export const SUBFLOW_PALETTE_ITEM: BuiltinPaletteItem = {
+  id: 'subflow',
+  category: 'control',
+  nodeKind: 'subflow',
+  docType: null,
+  icon: 'layers',
+  accent: SUBFLOW_ACCENT,
+  custom: false,
+  labelKey: 'subflow',
+}
+
+/** the i18n keys of the subflow card's name and of the title a new one is given. */
+export const SUBFLOW_CARD_LABEL_KEY = 'gui.designer.center.node_kinds.subflow'
+export const NEW_SUBFLOW_TITLE_KEY = 'gui.designer.center.subflow.new_title'
 
 export function isPaletteCategory(value: string): value is PaletteCategoryKey {
   return (PALETTE_CATEGORIES as readonly string[]).includes(value)
@@ -270,6 +289,7 @@ export function placedPaletteDefinition(
 ): PaletteItemDefinition {
   if (definition.custom) return definition
   if (definition.itemId === JOIN_PALETTE_ITEM.id) return { ...definition, label: translate(JOIN_CARD_LABEL_KEY) }
+  if (definition.itemId === SUBFLOW_PALETTE_ITEM.id) return { ...definition, label: translate(NEW_SUBFLOW_TITLE_KEY) }
   const item = DEFAULT_PALETTE_ITEMS.find((candidate) => candidate.id === definition.itemId)
   return item ? { ...definition, label: translate(`gui.designer.palette.items.${item.labelKey}`) } : definition
 }
@@ -280,7 +300,7 @@ export function placedPaletteDefinition(
  * custom node. The node kind for drawing is the item's own kind key.
  */
 export function paletteNodeSpec(definition: PaletteItemDefinition): {
-  nodeType: 'document' | 'gate' | 'custom' | 'exec' | 'join'
+  nodeType: 'document' | 'gate' | 'custom' | 'exec' | 'join' | 'subflow'
   docType: string | null
   paletteItemId: string
   label: string
@@ -289,7 +309,8 @@ export function paletteNodeSpec(definition: PaletteItemDefinition): {
   // the join card is a node of its own type (no document, no settings).
   const nodeType = definition.docType ? 'document' : definition.custom ? 'custom'
     : definition.itemId === COMMAND_PALETTE_ITEM_ID ? 'exec'
-    : definition.itemId === JOIN_PALETTE_ITEM.id ? 'join' : 'gate'
+    : definition.itemId === JOIN_PALETTE_ITEM.id ? 'join'
+    : definition.itemId === SUBFLOW_PALETTE_ITEM.id ? 'subflow' : 'gate'
   return {
     nodeType,
     docType: nodeType === 'document' ? definition.docType : null,

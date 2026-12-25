@@ -95,8 +95,8 @@ def releasable(flow_id: str, run, *, run_statuses=IDLE_ONLY) -> frozenset:
 
 
 def downstream(flow_id: str, run: dict, node_key: str) -> set:
-    """The cards below ``node_key`` in the run's own revision (never the mutable draft)."""
-    record = definition_store.revision(flow_id, int(run["revision_no"])) or {"nodes": [], "edges": []}
+    """The cards below ``node_key`` in the run's own revision (never the mutable draft), its subflows expanded."""
+    record = definition_store.run_revision(flow_id, int(run["revision_no"])) or {"nodes": [], "edges": []}
     present = {n["node_key"] for n in record["nodes"]}
     nexts: dict = {}
     for e in record["edges"]:

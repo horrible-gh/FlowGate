@@ -55,6 +55,11 @@ describe('designerTop menu model: work target', () => {
     expect(commands.filter((command) => !isMenuCommandEnabled(command, 'running'))).toEqual(['run.next', 'run.all', 'run.rerun', 'run.validate'])
   })
 
+  it('a subflow that cannot be run now shuts Next Step and Run All alone', () => {
+    const shut = { project: true, group: true, flow: true, runShut: true }
+    expect(commands.filter((command) => !isMenuCommandEnabled(command, 'idle', shut))).toEqual(['run.next', 'run.all', 'run.stop', 'run.rerun'])
+  })
+
   it('submenus: recent Project always, recent Group / Flow with the Project context, density with the open Flow', () => {
     const subs = DESIGNER_MENUS.flatMap((menu) => menu.entries).filter(
       (entry): entry is DesignerMenuEntry => entry.kind === 'recent' || entry.kind === 'density',

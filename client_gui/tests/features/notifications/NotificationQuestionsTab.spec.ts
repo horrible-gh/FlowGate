@@ -4,7 +4,7 @@ import { closeAllQnaWindows, qnaWindowDocuments } from '@/features/qna/useQnaWin
 import { eventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
-import { alphaProject } from '@testkit/seed/features/notifications/notificationReplies'
+import { alphaPlace, betaPlace } from '@testkit/seed/features/notifications/notificationReplies'
 import { questionItem, questionRow, serveQuestionDocument } from '@testkit/seed/features/notifications/questionReplies'
 
 beforeEach(() => {
@@ -16,7 +16,7 @@ describe('question notification list', () => {
   it('names one document for several of its questions, including an untitled one, and follows a rename', async () => {
     const server = serveQuestionDocument({ items: [questionItem(42, 7), questionItem(43, 8, { title: 'Second question' })] })
     const { wrapper: w } = await mountApp(NotificationQuestionsTab, {
-      props: { items: [questionRow, { ...questionRow, seq: 8, title: '' }], projectId: 'p', project: alphaProject, refreshKey: 0 },
+      props: { items: [{ ...questionRow, ...alphaPlace }, { ...questionRow, ...alphaPlace, seq: 8, title: '' }], refreshKey: 0, openProjectId: 'p' },
     })
     await settle(2)
 
@@ -36,5 +36,17 @@ describe('question notification list', () => {
     await w.setProps({ refreshKey: 1 })
     await settle(2)
     expect(w.text().match(/First Flow · Renamed document/g)).toHaveLength(2)
+  })
+
+  it('names and answers each question in its own project', async () => {
+    serveQuestionDocument()
+    const { wrapper: w } = await mountApp(NotificationQuestionsTab, {
+      props: { items: [{ ...questionRow, ...alphaPlace }, { ...questionRow, ...betaPlace, doc_id: 'q.m.1.0001-T' }], refreshKey: 0, openProjectId: 'p' },
+    })
+    await settle(2)
+
+    expect(w.findAll('[data-test="notification-project"]').map((name) => name.text())).toEqual(['Alpha', 'Beta'])
+    await w.findAll('[data-test="notification-question"]')[1]!.get('.question-actions button').trigger('click')
+    expect(qnaWindowDocuments.value.map((opened) => opened.target.projectId)).toEqual(['q'])
   })
 })

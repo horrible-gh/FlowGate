@@ -148,6 +148,67 @@ _MESSAGES = {
         "ko": "실행 중인 카드의 제목은 바꿀 수 없습니다.", "en": "The title of a running card cannot be changed.",
         "ja": "実行中のカードのタイトルは変更できません。",
     },
+    # Subflow cards.
+    "subflow_not_found": {
+        "ko": "서브플로우를 찾을 수 없습니다.", "en": "The subflow could not be found.",
+        "ja": "サブフローが見つかりません。",
+    },
+    "subflow_not_ready": {
+        "ko": "앞 카드가 끝나지 않았거나 요구 카드에서 이어지지 않아 이 서브플로우만 실행할 수 없습니다.",
+        "en": "This subflow cannot run by itself yet: a card before it is not done, or no arrow leads to it from the "
+              "requirement.",
+        "ja": "前のカードが終わっていないか、要求カードからつながっていないため、このサブフローだけを実行できません。",
+    },
+    "subflow_nested": {
+        "ko": "서브플로우 안에는 서브플로우를 놓을 수 없습니다.", "en": "A subflow cannot be placed inside a subflow.",
+        "ja": "サブフローの中にサブフローは置けません。",
+    },
+    "subflow_link_crosses": {
+        "ko": "메인의 카드와 서브플로우 안의 카드는 직접 이을 수 없습니다. 서브플로우 카드에 이으세요.",
+        "en": "A card on the main canvas cannot be connected to a card inside a subflow. Connect it to the subflow card.",
+        "ja": "メインのカードとサブフロー内のカードは直接つなげません。サブフローカードにつないでください。",
+    },
+    "subflow_incomplete": {
+        "ko": "서브플로우 카드와 그 시작 카드, 종료 카드는 따로 뺄 수 없습니다.",
+        "en": "A subflow card and its start and end cards cannot be removed separately.",
+        "ja": "サブフローカードとその開始カード、終了カードは個別に外せません。",
+    },
+    "subflow_canvas_required": {
+        "ko": "서브플로우 안의 카드가 빠져 있어 저장하지 않았습니다. 화면을 새로 고친 뒤 다시 저장하세요.",
+        "en": "Not saved: the cards inside a subflow are missing. Refresh the page and save again.",
+        "ja": "サブフロー内のカードが抜けているため保存しませんでした。画面を更新してからもう一度保存してください。",
+    },
+    "subflow_card_started": {
+        "ko": "이미 진행된 카드가 있어 서브플로우를 바꿀 수 없습니다.",
+        "en": "The subflow cannot be changed because a card has already started.",
+        "ja": "すでに進行したカードがあるため、サブフローを変更できません。",
+    },
+    "subflow_card_fixed": {
+        "ko": "요구·버그 카드와 서브플로우의 시작·종료 카드는 옮길 수 없습니다.",
+        "en": "A requirement or bug card and the start and end cards of a subflow cannot be moved.",
+        "ja": "要求・バグカードとサブフローの開始・終了カードは移動できません。",
+    },
+    "subflow_card_not_discardable": {
+        "ko": "서브플로우의 시작·종료 카드는 따로 폐기할 수 없습니다. 서브플로우 카드를 폐기하세요.",
+        "en": "The start and end cards of a subflow cannot be discarded separately. Discard the subflow card.",
+        "ja": "サブフローの開始・終了カードは個別に破棄できません。サブフローカードを破棄してください。",
+    },
+    "subflow_discarded": {
+        "ko": "서브플로우가 폐기되어 있어 안쪽 카드만 바꿀 수 없습니다. 서브플로우 카드의 폐기를 먼저 취소하세요.",
+        "en": "The subflow is discarded, so a card inside it cannot be changed alone. Undo the discard of the subflow "
+              "card first.",
+        "ja": "サブフローが破棄されているため、中のカードだけを変更できません。先にサブフローカードの破棄を取り消してください。",
+    },
+    "subflow_gate_git_not_allowed": {
+        "ko": "서브플로우 안의 확인 카드는 통과만 합니다. 병합·커밋·push 설정은 켤 수 없습니다.",
+        "en": "A confirm card inside a subflow can only be passed. Merge, commit and push cannot be turned on.",
+        "ja": "サブフロー内の確認カードは通過だけを行います。マージ・コミット・push の設定はオンにできません。",
+    },
+    "subflow_merging": {
+        "ko": "서브플로우의 종료 카드가 결과를 합치는 중이라 지금은 폐기할 수 없습니다.",
+        "en": "The end card of the subflow is merging its results, so the subflow cannot be discarded now.",
+        "ja": "サブフローの終了カードが結果をまとめているため、今は破棄できません。",
+    },
     # Lines and placement rules.
     "graph_anchor_closed": {
         "ko": "이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: {cards}",

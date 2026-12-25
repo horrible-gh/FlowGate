@@ -1,0 +1,28 @@
+## Failure-origin review
+---
+Classify which side violates the original requirement; do not merely choose the fastest way to make tests green. Use exactly one canonical classification: product_defect, test_defect, or hold.
+
+- run_id: trun_<date>_000001
+- TS doc/revision: mentions.none.0001.0002-TS / 0
+- case_no: None
+- case_title: None
+- assert_mode: None
+- expected: None
+- actual: None
+- exit_code: None
+- output_tail: None
+- requirement: None
+- related_T_TR: None
+
+## Submit
+---
+POST http://testserver/flowgate/api/v1/inbox
+Authorization: Bearer <token>
+
+{"action":"failure_origin_review","project":"mentions","doc_id":"mentions.none.0001.0002-TS","run_id":"trun_<date>_000001","classification":"product_defect","findings":[],"comment":""}
+
+## 지금 할 일
+할 일: 시험 실패의 원인을 분류한다
+완료 전: 필요한 참조와 실제 근거 확인
+제출·완료: 필요한 일을 마친 뒤 마지막에 한 번만 한다.
+마지막 형식: product_defect/test_defect/hold 분류 JSON 제출

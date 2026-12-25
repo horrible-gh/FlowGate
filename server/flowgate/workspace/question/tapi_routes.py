@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from flowgate.account.identity.auth.middleware import get_current_user, verify_token
+from flowgate.account.identity.rbac import access as project_access
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.ai.invoke import text_guard as ai_text_guard
@@ -743,14 +744,18 @@ def post_request_ai_answer(
 
 @router.get("/q")
 def get_open_queries(
-    project_id: Optional[str] = Query(None, description="Project ID (omit = all projects)"),
+    project_id: Optional[str] = Query(None, description="Project ID (omit = every project the caller may read)"),
     current_user: dict = Depends(get_current_user),
 ):
     """List of queries awaiting an answer (parent document ID + Q number + title)."""
     user_id: str = current_user["user_id"]
-    if project_id and not has_permission(user_id, project_id, "project.document.read"):
-        return _fail(403, "Insufficient permissions for this operation (project.document.read required)")
-    items = q_service.list_open_items(project_id=project_id)
+    if project_id:
+        if not has_permission(user_id, project_id, "project.document.read"):
+            return _fail(403, "Insufficient permissions for this operation (project.document.read required)")
+        items = q_service.list_open_items(project_id=project_id)
+    else:
+        items = q_service.list_open_items(access=project_access.member_permission_clause(
+            current_user, project_access.READ_PERMISSION, "d.project_id"))
     return JSONResponse(content={"ok": True, "items": items})
 
 

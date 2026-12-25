@@ -26,16 +26,22 @@
 // (CH contract C): card moves (`recordMove`) share the Flow's undo / redo with
 // the structure edits; a stepped move goes back through the host's `placeNodes` (Graph + layout save). A
 // Flow whose Graph is no editable draft keeps a moves-only history (an editor without save).
+//
+// Each Canvas of a Flow has its own undo / redo, kept while another Canvas is shown (`leave`) and gone once the draft was
+// changed elsewhere, its tab is closed, or an edit of two Canvases changed what the other ones go back to.
+import { SUBFLOW_NODE_TYPE, canvasId, loadCanvasGraph } from '../graph/subflow'
 import { pendingKey } from './pendingDraft'
 import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftCheck, FlowDraftSaveResult, FlowGraphSource } from '../graph/flowGraphSource'
 import { checkConnection, type ConnectionCheck } from './connectionRules'
 import { planCardRemoval } from './cardRemoval'
+import { cutBy, innerFrame, planAfterCut, planAfterRemoval, planFirstPlaced, planInnerConnect, type InnerRules } from './innerConnections'
 import { createDraftActions } from './draftActions'
 import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel, type DraftNode } from './draftModel'
 import { PLACEMENT_REFUSALS, createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
-import type { NodeMove, NodePlacement } from './editHistory'
-import type { EditCommand } from './graphEditCommands'
+import { createCanvasHistories, type HistoryStack, type HistoryStacks, type NodeMove, type NodePlacement } from './editHistory'
+import { applyCommands, type EditCommand } from './graphEditCommands'
+import type { SubflowStep } from './subflowSteps'
 
 export type DraftAction = 'validate' | 'confirm'
 
@@ -58,6 +64,8 @@ export interface DraftEditState {
 export interface DraftHost {
   readonly source: FlowGraphSource
   canWrite?(flowId: string): boolean
+  /** An edit of two Canvases is on its way: nothing else changes the draft until the Flow is read again. */
+  held?(flowId: string): boolean
   projectId(flowId: string): string | null
   /** The ready Graph of an open Flow, else null. */
   graph(flowId: string): FlowGraph | null
@@ -68,8 +76,15 @@ export interface DraftHost {
   queuePosition(flowId: string, nodeId: string, x: number, y: number): void
   /** puts cards where an undone / redone move has them; whether any card went. */
   placeNodes(flowId: string, placements: readonly NodePlacement[]): boolean
-  /** Stores positions of new nodes whose editor was stopped (the tab / project may be gone). */
-  keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>): void
+  /** The subflow whose inside the Flow shows now (null / absent: the main Canvas). */
+  subflowOf?(flowId: string): string | null
+  /**
+   * Stores positions of new nodes whose editor was stopped (the tab / project may be gone, another Canvas of the Flow
+   * may be shown). `subflow`: the Canvas they are of (null: the main one).
+   */
+  keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>, subflow: string | null): void
+  /** A stopped editor's save answered keys (the Flow may show another Canvas by now, or be closed). */
+  stoppedKeys?(projectId: string, flowId: string, keyMap: Readonly<Record<string, string>>): void
   /** Reads the Flow again once its saves settled (layout and draft). */
   reread(flowId: string): void
   /** a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
@@ -81,6 +96,10 @@ export interface DraftHost {
   readDrop?(transfer: Pick<DataTransfer, 'getData'>): CanvasNodeSpec | null
   /** Whether a shown card is discarded. */
   cardDiscarded?(flowId: string, nodeId: string): boolean
+  /** Whether the work of a shown card is through or under way: it takes no other arrow in. */
+  nodeProtected?(flowId: string, nodeId: string): boolean
+  /** A stepped edit of two Canvases: the server makes it, and the opposite entry is recorded when it is done. */
+  stepSubflow?(flowId: string, step: SubflowStep, from: HistoryStack): boolean
   delayMs?: number
 }
 
@@ -95,6 +114,28 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
   // Flows whose carried edits were not stored yet (a second refusal drops them).
   const carried = new Map<string, DraftModel>()
   const carriedOnce = new Set<string>()
+  // The Flows whose next read is the one after our own edit of two Canvases: it keeps the undo / redo.
+  const ownRead = new Set<string>()
+  // The Flows whose next read keeps the undo / redo too when the draft is still as our own edits left it.
+  const sameRead = new Set<string>()
+  const histories = createCanvasHistories()
+  // By canvasId: the last cards inside a subflow whose arrow to the end a person cut.
+  const cuts = new Map<string, ReadonlySet<string>>()
+  const shownCanvas = (flowId: string) => canvasId(flowId, host.subflowOf?.(flowId))
+
+  function setCut(canvas: string, change: (keys: string[]) => string[]) {
+    cuts.set(canvas, new Set(change([...cuts.get(canvas) ?? []])))
+  }
+
+  function innerRules(flowId: string, editor: DraftEditor): InnerRules {
+    const end = innerFrame(editor.model())?.end
+    return {
+      cut: cuts.get(shownCanvas(flowId)) ?? new Set(),
+      discarded: (key) => host.cardDiscarded?.(flowId, key) === true,
+      newKey: () => editor.newKey(),
+      closed: !!end && host.nodeProtected?.(flowId, end) === true,
+    }
+  }
 
   function stateOf(flowId: string): DraftEditState {
     if (!edits[flowId]) edits[flowId] = { status: 'idle', errorCode: null, canUndo: false, canRedo: false, action: null, check: null, notice: null }
@@ -173,33 +214,44 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     if (graph) host.setGraph(flowId, withCardDocuments(graph, lines))
   }
 
-  function keepStoppedPositions(pid: string, flowId: string, editor: DraftEditor, keyMap: Readonly<Record<string, string>>) {
+  function keepStoppedPositions(pid: string, flowId: string, editor: DraftEditor, keyMap: Readonly<Record<string, string>>, subflow: string | null) {
+    host.stoppedKeys?.(pid, flowId, keyMap)
     const positions = stopped.get(editor)?.positions
     const kept = Object.entries(keyMap).flatMap(([tmp, nodeId]) => (positions?.has(tmp) ? [{ nodeId, ...positions.get(tmp)! }] : []))
-    if (kept.length) host.keepPositions?.(pid, flowId, kept)
+    if (kept.length) host.keepPositions?.(pid, flowId, kept, subflow)
   }
 
-  function openEditor(flowId: string, pid: string, model: DraftModel, version: number): DraftEditor {
-    const storageKey = pendingKey(pid, flowId, 'draft')
+  function openEditor(flowId: string, pid: string, model: DraftModel, version: number, history?: HistoryStacks): DraftEditor {
+    // The Canvas this editor edits, whatever the Flow shows when a save goes out or is answered.
+    const subflow = host.subflowOf?.(flowId) ?? null
+    const draftKey = () => pendingKey(pid, canvasId(flowId, subflow), 'draft')
+    const storageKey = draftKey()
     const editor: DraftEditor = createDraftEditor(model, version, {
       storageKey,
+      history,
       recover: async () => {
-        const graph = await host.source.loadGraph(pid, flowId)
+        const graph = await loadCanvasGraph(host.source, pid, flowId, undefined, subflow)
         const editable = editableRevision(graph) ?? graph
         if (!editable.draft?.editable) throw new Error('Draft is not editable')
         return { model: draftFromGraph(editable), version: editable.draft.version }
       },
-      onRecovered: () => show(flowId, editor),
-      save: (v, content) => host.canWrite?.(flowId) === false || storageKey !== pendingKey(pid, flowId, 'draft')
+      onRecovered: () => {
+        histories.drop(flowId)
+        show(flowId, editor)
+      },
+      save: (v, content) => host.canWrite?.(flowId) === false || storageKey !== draftKey()
         ? Promise.reject(Object.assign(new Error('Flow is read only'), { code: 'flow_archived' }))
-        : host.source.saveDraft!(pid, flowId, v, content),
+        : subflow ? host.source.saveDraft!(pid, flowId, v, content, subflow) : host.source.saveDraft!(pid, flowId, v, content),
       onKeys: (keyMap) => {
+        const canvas = canvasId(flowId, subflow)
+        if (cuts.has(canvas)) setCut(canvas, (keys) => keys.map((key) => keyMap[key] ?? key))
         if (editors.get(flowId) === editor) onKeys(flowId, keyMap)
-        else keepStoppedPositions(pid, flowId, editor, keyMap)
+        else keepStoppedPositions(pid, flowId, editor, keyMap, subflow)
       },
       onSaved: (result) => {
         carried.delete(flowId)
         carriedOnce.delete(flowId)
+        histories.stored(flowId, result.version)
         if (editors.get(flowId) === editor) {
           if (result.cardDocuments) showLines(flowId, result.cardDocuments)
           host.refreshLines?.(flowId)
@@ -207,6 +259,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
       },
       discarded: (key) => host.cardDiscarded?.(flowId, key) === true,
       onMove: (placements) => editors.get(flowId) === editor && host.placeNodes(flowId, placements),
+      onSubflow: (step, from) => editors.get(flowId) === editor && host.stepSubflow?.(flowId, step, from) === true,
       onChange: () => {
         if (editors.get(flowId) === editor) mirror(flowId)
         else if (!editor.busy() && stopped.delete(editor)) host.settled?.(flowId)
@@ -251,8 +304,11 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     const existing = editors.get(flowId)
     const kept = carried.get(flowId)
     carried.delete(flowId)
+    const own = ownRead.delete(flowId)
+    const again = sameRead.delete(flowId)
     if (!editable) {
       stop(flowId)
+      histories.drop(flowId)
       keepMoves(flowId)
       mirror(flowId)
       return
@@ -260,8 +316,16 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     moveOnly.delete(flowId)
     const model = draftFromGraph(graph)
     const version = graph.draft!.version
-    if (existing) existing.reset(model, version)
-    else editors.set(flowId, openEditor(flowId, pid, model, version))
+    // The save sent on leaving another Canvas still runs: the read after it tells whether the draft is as we left it.
+    const waiting = !existing && busy(flowId)
+    if (own) histories.stored(flowId, version)
+    const same = waiting || histories.unchanged(flowId, version)
+    if (existing) existing.reset(model, version, own || (again && same))
+    else {
+      const history = histories.take(flowId, shownCanvas(flowId))
+      editors.set(flowId, openEditor(flowId, pid, model, version, history))
+      if (history) sameRead.add(flowId)
+    }
     const opened = editors.get(flowId)
     if (opened?.busy()) {
       const positions = new Map(opened.model().nodes.map(node => [node.key, node]))
@@ -276,8 +340,10 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     mirror(flowId)
   }
 
+  const closedNow = (flowId: string) => host.canWrite?.(flowId) === false || host.held?.(flowId) === true
+
   function run(flowId: string, command: EditCommand, undoable = true): boolean {
-    if (host.canWrite?.(flowId) === false) return false
+    if (closedNow(flowId)) return false
     const editor = editors.get(flowId)
     if (!editor || !editor.apply(command, undoable)) return false
     const state = stateOf(flowId)
@@ -290,7 +356,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
 
   /** several commands as one edit (one undo entry). */
   function runAll(flowId: string, commands: readonly EditCommand[]): boolean {
-    if (host.canWrite?.(flowId) === false) return false
+    if (closedNow(flowId)) return false
     const editor = editors.get(flowId)
     if (!editor || !editor.applyAll(commands)) return false
     const state = stateOf(flowId)
@@ -306,7 +372,9 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     const editor = editors.get(flowId)
     if (!editor) return []
     const { commands, removed } = planCardRemoval(editor.model(), nodeIds, discarded, () => editor.newKey())
-    return removed.length && runAll(flowId, commands) ? removed : []
+    const edited = applyCommands(editor.model(), commands)
+    const last = edited ? planAfterRemoval(editor.model(), edited, innerRules(flowId, editor)) : []
+    return removed.length && runAll(flowId, [...commands, ...last]) ? removed : []
   }
 
   /**
@@ -321,43 +389,67 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     const editor = editors.get(flowId)
     if (!editor || !nodes.length) return null
     const keys: Record<string, string> = {}
-    const commands: EditCommand[] = nodes.map(({ from, node }) => {
+    const placed: DraftNode[] = nodes.map(({ from, node }) => {
       keys[from] = editor.newKey()
-      return { type: 'add_node', node: { ...node, key: keys[from], isNew: true } }
+      return { ...node, key: keys[from], isNew: true }
     })
-    for (const edge of edges) {
-      if (keys[edge.source] && keys[edge.target] && edge.source !== edge.target) {
-        commands.push({ type: 'connect', edge: { key: editor.newKey(), isNew: true, source: keys[edge.source], target: keys[edge.target] } })
-      }
-    }
-    return runAll(flowId, commands) ? keys : null
+    const links = edges.filter((edge) => keys[edge.source] && keys[edge.target] && edge.source !== edge.target)
+      .map((edge) => ({ key: editor.newKey(), isNew: true, source: keys[edge.source], target: keys[edge.target] }))
+    return runAll(flowId, [
+      ...placed.map((node): EditCommand => ({ type: 'add_node', node })),
+      ...links.map((edge): EditCommand => ({ type: 'connect', edge })),
+      ...planFirstPlaced(editor.model(), placed, links, innerRules(flowId, editor)),
+    ]) ? keys : null
   }
 
   function addNode(flowId: string, spec: CanvasNodeSpec, x: number, y: number, undoable = true): boolean {
     const editor = editors.get(flowId)
     if (!editor || !Number.isFinite(x) || !Number.isFinite(y)) return false
-    return run(flowId, { type: 'add_node', node: { ...spec, key: editor.newKey(), isNew: true, assignee: null, x, y } }, undoable)
+    const node: DraftNode = { ...spec, key: editor.newKey(), isNew: true, assignee: null, x, y }
+    const first = planFirstPlaced(editor.model(), [node], [], innerRules(flowId, editor))
+    return first.length ? runAll(flowId, [{ type: 'add_node', node }, ...first]) : run(flowId, { type: 'add_node', node }, undoable)
   }
 
   function drop(flowId: string, transfer: Pick<DataTransfer, 'getData'>, x: number, y: number): boolean {
     const spec = editors.has(flowId) && host.readDrop ? host.readDrop(transfer) : null
-    return !!spec && addNode(flowId, spec, x, y)
+    if (spec?.nodeType !== SUBFLOW_NODE_TYPE) return !!spec && addNode(flowId, spec, x, y)
+    // A subflow goes on the main Canvas only (one level). Its save makes the inside, which only its own removal takes
+    // away, so placing it is not offered to undo.
+    return !host.subflowOf?.(flowId) && addNode(flowId, spec, x, y, false)
   }
 
   function check(flowId: string, source: string, target: string): ConnectionCheck {
     const editor = editors.get(flowId)
-    return editor ? checkConnection(editor.model(), source, target) : { ok: false, reason: 'not_editable' }
+    if (!editor) return { ok: false, reason: 'not_editable' }
+    const checked = checkConnection(editor.model(), source, target)
+    // The arrow to an end whose work is through stays, so the card it comes from goes on to nothing else.
+    const end = innerFrame(editor.model())?.end
+    const held = checked.ok && !!end && editor.model().edges.some((edge) => edge.source === source && edge.target === end)
+      && host.nodeProtected?.(flowId, end) === true
+    return held ? { ok: false, reason: 'protected' } : checked
   }
 
   function connect(flowId: string, source: string, target: string): boolean {
     const editor = editors.get(flowId)
     if (!editor || !check(flowId, source, target).ok) return false
-    return run(flowId, { type: 'connect', edge: { key: editor.newKey(), isNew: true, source, target } })
+    if (!runAll(flowId, planInnerConnect(editor.model(), source, target, innerRules(flowId, editor)))) return false
+    const canvas = shownCanvas(flowId)
+    if (cuts.has(canvas)) setCut(canvas, (keys) => keys.filter((key) => key !== source))
+    return true
+  }
+
+  function removeEdge(flowId: string, edgeId: string): boolean {
+    const editor = editors.get(flowId)
+    if (!editor) return false
+    const cut = cutBy(editor.model(), edgeId)
+    if (!runAll(flowId, [{ type: 'disconnect', key: edgeId }, ...planAfterCut(editor.model(), edgeId, innerRules(flowId, editor))])) return false
+    if (cut) setCut(shownCanvas(flowId), (keys) => [...keys, cut])
+    return true
   }
 
   function stepHistory(flowId: string, move: 'undo' | 'redo'): boolean {
     const editor = historyOf(flowId)
-    if (!editor || !editor[move]()) return false // undo / redo of the structure edits and moves
+    if (!editor || host.held?.(flowId) || !editor[move]()) return false // undo / redo of the structure edits and moves
     stateOf(flowId).check = null
     if (editors.get(flowId) === editor) show(flowId, editor)
     mirror(flowId)
@@ -382,13 +474,27 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     host, stateOf, editor: (flowId) => editors.get(flowId), stop, tidy: dropSelfEdges,
   })
 
-  /** A tab closed / the project changed: send what waits, forget the Flow. */
-  function close(flowId: string) {
+  function end(flowId: string) {
     stop(flowId)
+    sameRead.delete(flowId)
     moveOnly.delete(flowId)
     carried.delete(flowId)
     carriedOnce.delete(flowId)
     delete edits[flowId]
+  }
+
+  /** Another Canvas of the Flow is opened: send what waits, keep the undo / redo of this one for when it is shown again. */
+  function leave(flowId: string) {
+    const editor = editors.get(flowId)
+    if (editor) histories.keep(flowId, shownCanvas(flowId), editor.history())
+    end(flowId)
+  }
+
+  /** A tab closed / the project changed: send what waits, forget the Flow. */
+  function close(flowId: string) {
+    end(flowId)
+    ownRead.delete(flowId)
+    histories.forget(flowId)
   }
 
   return {
@@ -397,10 +503,23 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     drop,
     check,
     connect,
-    removeNode: (flowId: string, nodeId: string) => run(flowId, { type: 'remove_node', key: nodeId }),
+    removeNode: (flowId: string, nodeId: string) => removeNodes(flowId, [nodeId]).length === 1,
     removeNodes,
     paste,
-    removeEdge: (flowId: string, edgeId: string) => run(flowId, { type: 'disconnect', key: edgeId }),
+    removeEdge,
+    /** Whether the Flow's edits are stored now (sent first); false when it has no draft or its save was refused. */
+    settled: (flowId: string) => editors.get(flowId)?.settled() ?? Promise.resolve(false),
+    /** An edit of two Canvases was made by the server: one undo entry, and the read after it keeps the history. */
+    recordSubflow(flowId: string, step: SubflowStep, onto: 'new' | HistoryStack, renamed: Readonly<Record<string, string>> = {}) {
+      const editor = editors.get(flowId)
+      if (!editor) return
+      editor.renameKeys(renamed)
+      editor.recordSubflow(step, onto)
+      histories.drop(flowId) // what the other Canvases go back to is not there any more
+      ownRead.add(flowId)
+    },
+    /** An edit of two Canvases ended, made or not: the read after it keeps the history unless the draft was changed. */
+    keepHistory: (flowId: string) => { sameRead.add(flowId) },
     /** The Flow's editor has something saved or being saved (Run confirms it first). */
     drawn: (flowId: string) => !!editors.get(flowId) && (editors.get(flowId)!.version() > 0 || editors.get(flowId)!.busy()),
     undo: (flowId: string) => stepHistory(flowId, 'undo'), redo: (flowId: string) => stepHistory(flowId, 'redo'),
@@ -424,6 +543,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     },
     /** Reads the Flow again (after a refused save: the stored draft replaces the local edits). */
     reload: (flowId: string) => host.reread(flowId),
+    leave,
     close,
     closeAll() {
       for (const flowId of new Set([...editors.keys(), ...Object.keys(edits)])) close(flowId)

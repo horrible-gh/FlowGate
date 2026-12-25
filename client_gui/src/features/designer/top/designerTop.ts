@@ -541,6 +541,8 @@ export interface DesignerMenuTargets {
   runRefused?: boolean
   /** an AI holds a card's question of the open Flow's idle or paused run (`runCommandHold`): Next Step / Run All / Resume wait. */
   runHold?: boolean
+  /** the shown inside of a subflow has nothing that can be run now: Next Step / Run All are off. */
+  runShut?: boolean
 }
 
 export const ALL_MENU_TARGETS: DesignerMenuTargets = Object.freeze({ project: true, group: true, flow: true })
@@ -601,6 +603,7 @@ export function isMenuCommandEnabled(
   if (cmd.startsWith('run.')) {
     if (targets.runRefused === true && cmd !== 'run.stop') return false
     if (cmd === 'run.stop' && runPhase === 'stopping' && targets.runStopRetry !== true) return false
+    if (targets.runShut === true && (cmd === 'run.next' || cmd === 'run.all')) return false
     if (targets.runHold === true && HELD_RUN_COMMANDS.has(cmd)) return false             
     return targets.runBusy !== true && targets.runUnknown !== true && isRunCommandEnabled(cmd, runPhase)
   }

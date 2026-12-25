@@ -32,9 +32,11 @@ _log = logging.getLogger(__name__)
 
 
 def archiving_actor(flow_id: str, run_id: str) -> Optional[str]:
-    """The person of the run's latest succeeded confirm whose frozen settings ask for archive, or None."""
+    """The person of the run's latest succeeded confirm whose frozen settings ask for archive, or None. A confirm
+    inside a subflow is none of the Flow's."""
+    from flowgate.delivery.gate.decisions import engine_access
     found = None
-    for row in repo.decisions_of_run(flow_id, run_id):
+    for row in engine_access.main_decisions(flow_id, repo.decisions_of_run(flow_id, run_id)):
         if row.get("decision") != repo.CONFIRM or row.get("status") != repo.SUCCEEDED:
             continue
         effective = (row.get("settings") or {}).get("effective") or {}

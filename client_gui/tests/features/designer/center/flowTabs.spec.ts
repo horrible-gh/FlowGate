@@ -8,6 +8,7 @@ import {
   adjacentFlowTabId,
   closeFlowTab,
   openFlowTab,
+  projectNamedFlowIds,
   type FlowTabsState,
 } from '@/features/designer/center/flowTabs'
 
@@ -113,6 +114,35 @@ describe('adjacentFlowTabId', () => {
     expect(adjacentFlowTabId(state, 'a', -1)).toBe('c')
     expect(adjacentFlowTabId(state, 'b', -1)).toBe('a')
     expect(adjacentFlowTabId(state, 'zzz', 1)).toBeNull()
+  })
+})
+
+describe('projectNamedFlowIds', () => {
+  const twoProjects = [
+    { flowId: 'p.ui.0001', projectId: 'p' },
+    { flowId: 'p.ui.0002', projectId: 'p' },
+    { flowId: 'q.m.0003', projectId: 'q' },
+  ]
+
+  it('names every tab while two projects are open, whatever their Flow numbers', () => {
+    expect([...projectNamedFlowIds(twoProjects)]).toEqual(['p.ui.0001', 'p.ui.0002', 'q.m.0003'])
+  })
+
+  it('names no tab while one project is open', () => {
+    expect(projectNamedFlowIds(twoProjects.slice(0, 2)).size).toBe(0)
+    expect(projectNamedFlowIds([]).size).toBe(0)
+  })
+
+  it('names no tab once the last tab of the other project closes', () => {
+    const open = twoProjects.reduce((state, tab) => openFlowTab(state, tab.flowId, tab.flowId, tab.projectId).state, EMPTY_FLOW_TABS)
+    expect(projectNamedFlowIds(open.tabs).size).toBe(3)
+    expect(projectNamedFlowIds(closeFlowTab(open, 'q.m.0003').tabs).size).toBe(0)
+  })
+
+  it('neither counts nor names a tab without a project', () => {
+    const unknown = { flowId: 'local-draft' }
+    expect(projectNamedFlowIds([twoProjects[0], unknown]).size).toBe(0)
+    expect([...projectNamedFlowIds([...twoProjects, unknown])]).toEqual(['p.ui.0001', 'p.ui.0002', 'q.m.0003'])
   })
 })
 

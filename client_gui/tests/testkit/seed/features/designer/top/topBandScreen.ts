@@ -34,7 +34,7 @@ export function prepareTopBand(replies: ShellProjectReplies = {}): PhaseRunRepli
     return apiFake.ok({ ...flowCanvasBody(flowId, 'graph'), run: run ? { ...run, node_runs: [] } : null })
   })
   apiFake.on('GET /api/v1/me/ai-roles', apiFake.ok(accountRaw(true)))
-  apiFake.on('GET /api/v1/projects/:project/notifications', apiFake.ok(emptyFeedBody))
+  apiFake.on('GET /api/v1/notifications', apiFake.ok(emptyFeedBody))
   apiFake.on('GET /api/v1/merge-items', apiFake.ok({ items: [] }))
   return runs
 }

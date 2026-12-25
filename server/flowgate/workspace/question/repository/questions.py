@@ -110,11 +110,16 @@ def insert_container_for_doc(
     )
 
 
-def list_open_items(project_id: Optional[str] = None) -> list[dict]:
+def list_open_items(
+    project_id: Optional[str] = None, access: tuple[str, list] = ("", [])
+) -> list[dict]:
     """List unanswered items across documents (aggregates 'open queries', the design).
 
-    project_id=None → all projects; otherwise scoped to that project.
-    Each row: {doc_id, seq, title, type_code}. type_code is the host document's
+    project_id=None → all projects; otherwise scoped to that project. ``access`` limits the
+    rows to readable projects: an SQL condition on ``d.project_id``
+    (``rbac.access.member_permission_clause``) with its parameters.
+    Each row: {doc_id, seq, title, type_code} plus the document's project and Flow
+    (project_id, project_name, group_id, group_title). type_code is the host document's
     type (so the dashboard can open the real document, not a Q-tree viewer).
 
     Exclusions mirror the dashboard's terminal-group definition
@@ -127,7 +132,9 @@ def list_open_items(project_id: Optional[str] = None) -> list[dict]:
     non-root child doc (e.g. a T/N whose review is merely 'approved') inside an
     already-completed group.
     """
+    clause, params = access
     store = get_store()
     return store._fetch_all(
-        store._sql("questions.list_open_items_by_project"), [project_id, project_id]
+        store._sql("questions.list_open_items_by_project").format(access_clause=clause),
+        [project_id, project_id, *params],
     )
