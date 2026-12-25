@@ -223,16 +223,16 @@ defineExpose({ open, close, toggle })
 
 <style scoped>
 .fa-drop-overlay { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; box-sizing: border-box;
-  background: rgba(5, 17, 31, .73); border: 4px dashed #4dacff; backdrop-filter: blur(3px); }
+  background: rgba(5, 17, 31, .73); border: 4px var(--fg2-theme-solid, dashed) var(--fg2-accent, #4dacff); backdrop-filter: blur(3px); }
 .fa-drop-card { width: min(540px, calc(100vw - 48px)); box-sizing: border-box; padding: 38px 36px; display: flex; flex-direction: column; align-items: center;
-  gap: 14px; text-align: center; border: 1px solid #5aaff0; border-radius: 14px; background: #102c47; box-shadow: 0 16px 60px #000c; color: #eaf6ff; pointer-events: none; }
-.fa-drop-symbol { width: 60px; height: 60px; display: grid; place-items: center; border: 1px solid #358bd4; border-radius: 16px; background: #184a76; color: #8cdaff; }
-.fa-drop-card strong { font-size: 20px; }
-.fa-drop-target { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid #3f8fc9; border-radius: 8px; background: #153d60; color: #dbf0ff; font-size: 13px; }
-.fa-drop-target :deep(.fa-icon) { color: #63d5c1; }
-.fa-drop-note { color: #a9cbe6; font-size: 12px; }
-.fa-drop-overlay.blocked { pointer-events: none; background: rgba(24, 10, 14, .62); border-color: #e2707c; }
-.fa-drop-overlay.blocked .fa-drop-card { border-color: #e2707c; background: #2c1820; }
-.fa-drop-overlay.blocked .fa-drop-symbol { border-color: #c4505e; background: #4a1f29; color: #ffb3bb; }
+  gap: 14px; text-align: center; border: 1px solid var(--fg2-accent, #5aaff0); border-radius: var(--fg2-theme-r-box, 14px); background: var(--fg2-theme-panel, #102c47); box-shadow: 0 16px 60px #000c; color: var(--fg2-theme-text, #eaf6ff); pointer-events: none; }
+.fa-drop-symbol { width: 60px; height: 60px; display: grid; place-items: center; border: 1px solid var(--fg2-accent, #358bd4); border-radius: var(--fg2-theme-r-box, 16px); background: var(--fg2-theme-info-bg, #184a76); color: var(--fg2-accent, #8cdaff); }
+.fa-drop-card strong { font-size: var(--fg2-theme-fs-title, 20px); }
+.fa-drop-target { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid var(--fg2-theme-line-strong, #3f8fc9); border-radius: 8px; background: var(--fg2-btn, #153d60); color: var(--fg2-theme-text, #dbf0ff); font-size: 13px; }
+.fa-drop-target :deep(.fa-icon) { color: var(--fg2-theme-ok, #63d5c1); }
+.fa-drop-note { color: var(--fg2-theme-text-2, #a9cbe6); font-size: 12px; }
+.fa-drop-overlay.blocked { pointer-events: none; background: rgba(24, 10, 14, .62); border-color: var(--fg2-theme-danger, #e2707c); }
+.fa-drop-overlay.blocked .fa-drop-card { border-color: var(--fg2-theme-danger-line, #e2707c); background: var(--fg2-theme-panel, #2c1820); }
+.fa-drop-overlay.blocked .fa-drop-symbol { border-color: var(--fg2-theme-danger-line, #c4505e); background: var(--fg2-theme-danger-bg, #4a1f29); color: var(--fg2-theme-danger, #ffb3bb); }
 </style>
 

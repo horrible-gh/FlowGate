@@ -282,7 +282,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
 }
 
@@ -383,7 +383,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
   padding: 4px 10px;
   color: var(--fg2-muted);
   background: var(--fg2-control-surface-flat);
-  border-block: 1px dashed var(--fg2-line-strong);
+  border-block: 1px var(--fg2-theme-solid, dashed) var(--fg2-line-strong);
   font-style: italic;
   user-select: none;
   /* The lines scroll sideways; the note stays where the viewer's own width is. */

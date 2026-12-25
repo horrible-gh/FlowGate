@@ -105,12 +105,12 @@ function phaseIcon(phase: string): LineIconName {
 
 <style scoped>
 /* merge rows — red frame when a person must choose; a text [열기] button. */
-.notification-list .notification-card.notification-merge.is-choice { border-color: rgba(255, 100, 120, 0.55); }
+.notification-list .notification-card.notification-merge.is-choice { border-color: var(--fg2-theme-danger-line, rgba(255, 100, 120, 0.55)); }
 .notification-status.is-spinning svg { animation: notification-merge-spin 1s linear infinite; }
 @keyframes notification-merge-spin { to { transform: rotate(360deg); } }
 .notification-merge-open {
-  height: 24px; padding: 0 8px; border: 1px solid #2b4566; border-radius: 7px; background: #13263d; color: #dbe8f6;
-  font: inherit; font-size: 11.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  height: 24px; padding: 0 8px; border: 1px solid var(--fg2-theme-line-strong, #2b4566); border-radius: var(--fg2-theme-r, 7px); background: var(--fg2-btn, #13263d); color: var(--fg2-theme-text, #dbe8f6);
+  font: inherit; font-size: var(--fg2-theme-fs-sub, 11.5px); font-weight: 700; white-space: nowrap; cursor: pointer;
 }
 .notification-merge-open:hover { filter: brightness(1.15); }
 </style>

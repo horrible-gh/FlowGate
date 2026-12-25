@@ -534,7 +534,7 @@ defineExpose({ session })
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--fg2-bg);
+  background: var(--fg2-side, var(--fg2-bg));
   color: var(--fg2-text);
   font-family: var(--fg2-font);
 }

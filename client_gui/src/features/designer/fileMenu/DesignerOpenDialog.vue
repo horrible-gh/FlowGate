@@ -266,7 +266,7 @@ const groups = computed<ExplorerGroup[]>(() => {
 .dod-item:hover,
 .dod-item:focus-visible {
   outline: 0;
-  background: var(--fg2-line);
+  background: var(--fg2-hover, var(--fg2-line));
   color: var(--fg2-text);
 }
 

@@ -92,12 +92,12 @@ async function activate(item: QnaItemView, index: number) {
 .question-state.is-running { color: var(--fg2-blue); }
 .question-state.is-done { color: var(--fg2-cyan); }
 .question-dot { margin: 0 5px; }
-.question-actions .is-on { border-color: rgba(124, 192, 255, 0.45); color: var(--fg2-text); }
+.question-actions .is-on { border-color: var(--fg2-accent, rgba(124, 192, 255, 0.45)); color: var(--fg2-text); }
 /* The ask-an-AI line opens under the row, across the card. */
 .question-ai { display: flex; flex-wrap: wrap; align-items: center; grid-column: 1 / -1; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-inset-radius); background: var(--fg2-inset-bg); }
 .question-ai-icon { color: var(--fg2-text-3); }
-.question-ai select { flex: 1 1 140px; min-width: 0; max-width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); color: var(--fg2-text); font-size: var(--fg2-fs-sub); }
+.question-ai select { flex: 1 1 140px; min-width: 0; max-width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--fg2-field-line, var(--fg2-line-strong)); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-field, var(--fg2-control-surface-flat)); color: var(--fg2-text); font-size: var(--fg2-fs-sub); }
 .question-ai-request, .question-retry { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); background: var(--fg2-control-surface-flat); color: var(--fg2-text); font-size: var(--fg2-fs-sub); font-weight: 600; }
-.question-ai-request:not(:disabled) { border-color: var(--fg2-blue); background: var(--fg2-blue); color: #04121f; }
+.question-ai-request:not(:disabled) { border-color: var(--fg2-blue); background: var(--fg2-blue); color: var(--fg2-on-blue, #04121f); }
 .question-ai-failure { width: 100%; margin: 0; color: var(--fg2-status-danger-fg); font-size: var(--fg2-fs-sub); }
 </style>

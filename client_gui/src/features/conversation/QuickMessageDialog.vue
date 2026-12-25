@@ -159,7 +159,7 @@ async function submit(): Promise<void> {
 .qm-dialog-title {
   margin: 0;
   padding: 20px 24px 8px;
-  font-size: 18px;
+  font-size: var(--fg2-theme-fs-title, 18px);
   font-weight: 700;
   color: var(--fg2-text);
 }
@@ -179,20 +179,20 @@ async function submit(): Promise<void> {
 }
 
 .qm-label {
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   font-weight: 650;
   color: var(--fg2-text-2);
 }
 
 .qm-problem {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   color: var(--fg2-status-danger-fg);
 }
 
 .qm-field .qm-input,
 .qm-field .qm-textarea {
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
 }
 
 .qm-field .qm-textarea {
@@ -218,7 +218,7 @@ async function submit(): Promise<void> {
   background: transparent;
   color: var(--fg2-muted);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   cursor: pointer;
 }
 
@@ -231,6 +231,8 @@ async function submit(): Promise<void> {
   border-color: var(--fg2-status-danger-fg);
   color: var(--fg2-status-danger-fg);
 }
+
+:where(:root[data-flowgate-theme]) .qm-kind[aria-checked='true'] { background: var(--fg2-selected); }
 
 .qm-kind:focus-visible {
   outline: 2px solid var(--fg2-focus);

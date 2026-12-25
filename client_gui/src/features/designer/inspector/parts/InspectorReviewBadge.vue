@@ -49,11 +49,11 @@ const title = computed(() => t(`gui.designer.inspector.review.${props.state}`, {
   height: 26px;
   min-width: 26px;
   padding: 0 7px;
-  border: 1px solid #246c53;
-  border-radius: 6px;
-  background: #0d2b22;
-  color: #72e4b8;
-  font-size: 11.5px;
+  border: 1px solid var(--fg2-theme-ok-line, #246c53);
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-ok-bg, #0d2b22);
+  color: var(--fg2-theme-ok, #72e4b8);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -70,20 +70,20 @@ const title = computed(() => t(`gui.designer.inspector.review.${props.state}`, {
 }
 
 .inspector-review-badge--warn {
-  border-color: #7b5a17;
-  background: #3b2a0d;
-  color: #ffc75d;
+  border-color: var(--fg2-theme-warn-line, #7b5a17);
+  background: var(--fg2-theme-warn-bg, #3b2a0d);
+  color: var(--fg2-theme-warn, #ffc75d);
 }
 
 .inspector-review-badge--run {
-  border-color: #5e4b9e;
-  background: #201a3c;
-  color: #c9b6ff;
+  border-color: var(--fg2-theme-violet-line, #5e4b9e);
+  background: var(--fg2-theme-violet-bg, #201a3c);
+  color: var(--fg2-theme-violet, #c9b6ff);
 }
 
 .inspector-review-badge--limit {
-  border-color: #71313d;
-  background: #3a1c24;
-  color: #ff9eae;
+  border-color: var(--fg2-theme-danger-line, #71313d);
+  background: var(--fg2-theme-danger-bg, #3a1c24);
+  color: var(--fg2-theme-danger, #ff9eae);
 }
 </style>
