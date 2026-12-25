@@ -19,6 +19,9 @@
       <div class="fv-path" :title="path" data-test="file-viewer-path">
         <StatusBadge v-if="change" :status="change.status" class="fv-status" />{{ path }}
       </div>
+      <div v-if="change && state !== 'loading' && state !== 'error'" class="fv-sides" data-test="file-change-sides">
+        <span class="fv-side-old" :title="oldName">{{ oldName }}</span><span class="fv-side-new" :title="flowName">{{ flowName }}</span>
+      </div>
       <LoadingState v-if="state === 'loading'" size="sm" :label="t('gui.designer.file_explorer.viewer_loading')" />
       <ErrorState v-else-if="state === 'error'" compact :title="t('gui.designer.file_explorer.viewer_failed')" data-test="file-viewer-error">
         <template #action>
@@ -58,8 +61,8 @@
 // --fg2-blue (title bar stripe and taskbar item). The file's size is asked first (HEAD, Content-Length) and a file above
 // MAX_BYTES shows its notice without its body ever being requested.
 //
-// With `change` it shows the file's lines against the project Base instead (outside the Designer, which has its own Modify
-// Confirm): the same window, the diff read with the Base the change list used and kept only if the answer names that Base.
+// With `change` it shows the file's lines against the Flow's parent branch instead (outside the Designer, which has its own
+// Modify Confirm): the same window, the diff read on the change list's comparison and kept only if the answer names the same.
 // Its lines are the changed ones with a few lines around them (fileChangeRows): the page limit counts those rows and
 // "더 보기" shows the next page, so a change far down a long file is never left out. A comparison without an added or
 // removed line says what really differs (an empty file added / deleted, only a newline or line endings) instead of
@@ -83,7 +86,7 @@ import {
   type ChangeOutcome,
   type ChangeRow,
 } from './fileChangeRows'
-import type { ChangeStatus } from './fileExplorerModel'
+import type { ChangeBasis, ChangeStatus } from './fileExplorerModel'
 import StatusBadge from './StatusBadge.vue'
 
 const props = withDefaults(defineProps<{
@@ -92,8 +95,10 @@ const props = withDefaults(defineProps<{
   path: string
   version?: number
   index?: number
-  change?: { base: string; status: ChangeStatus } | null
-}>(), { version: 0, index: 0, change: null })
+  change?: (ChangeBasis & { status: ChangeStatus }) | null
+  /** The Flow's side of a change. */
+  flowName?: string
+}>(), { version: 0, index: 0, change: null, flowName: '' })
 const emit = defineEmits<{ close: [] }>()
 
 // A larger file is not read at all (checked by size before the body); MAX_CHARS still guards a file that grew in between.
@@ -157,6 +162,11 @@ const hiddenChanges = computed(() => hiddenRows.value.filter(isCountedChange).le
 let seq = 0
 
 const name = computed(() => props.path.split('/').pop() || props.path)
+const oldName = computed(() => {
+  if (!props.change) return ''
+  const { base, merged } = props.change
+  return merged ? t('gui.designer.file_explorer.before_merge', { branch: base }) : base
+})
 const gutter = computed(() => {
   const count = text.value.split('\n').length - (text.value.endsWith('\n') ? 1 : 0)
   return Array.from({ length: Math.max(count, 1) }, (_, i) => i + 1).join('\n')
@@ -198,10 +208,10 @@ const notice = computed(() => {
   return t(`gui.designer.file_explorer.viewer_${s}`)
 })
 
-async function loadChange(mine: number, change: { base: string }) {
-  const diff = await projectStore.loadFlowFileDiff(props.projectId, props.groupId, props.path, { base: change.base })
+async function loadChange(mine: number, change: ChangeBasis) {
+  const diff = await projectStore.loadFlowFileDiff(props.projectId, props.groupId, props.path, { against: 'work_base', merged: change.merged })
   if (mine !== seq) return
-  if (diff.baseBranch !== change.base) state.value = 'error'
+  if (diff.baseBranch !== change.base || (diff.merged === true) !== change.merged) state.value = 'error'
   else if (diff.old.binary || diff.new.binary) state.value = 'binary'
   else if (diff.old.truncated || diff.new.truncated) state.value = 'too_large'
   else {
@@ -247,7 +257,7 @@ async function load() {
   }
 }
 
-watch(() => [props.projectId, props.groupId, props.path, props.version, props.change?.base], async () => {
+watch(() => [props.projectId, props.groupId, props.path, props.version, props.change?.base, props.change?.merged], async () => {
   minimized.value = false
   void load()
   await nextTick()
@@ -331,6 +341,32 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
 
 .fv-status {
   margin-right: 6px;
+}
+
+.fv-sides {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 1px solid var(--fg2-line);
+  border-radius: var(--fg2-control-radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fv-sides > span {
+  overflow: hidden;
+  padding: 5px 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fv-side-old {
+  color: var(--fg2-blue);
+}
+
+.fv-side-new {
+  border-left: 1px solid var(--fg2-line);
+  color: var(--fg2-purple);
 }
 
 .fv-lines {

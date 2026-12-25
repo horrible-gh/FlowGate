@@ -27,12 +27,14 @@ const COMMITS = [
   commit('m1', ['m0']),
   commit('m0', []),
 ]
-const flow = (no: number, state: string, workBase: string): Raw => ({ group_id: `g${no}`, flow_no: no, title: `Work ${no}`, branch: `fg/flow/v1/${no}`, state, archived: false, work_base: workBase })
+const flow = (no: number, state: string, workBase: string, more: Raw = {}): Raw => ({ group_id: `g${no}`, flow_no: no, title: `Work ${no}`, branch: `fg/flow/v1/${no}`, state, archived: false, work_base: workBase, ...more })
+/** A branch of the history with its numbers. */
+const at = (name: string, kind: string, tip: string, against: string, ahead: number, behind: number, more: Raw = {}): Raw => ({ name, kind, tip, compared_to: against, ahead, behind, ...more })
 const HISTORY = {
   base: { branch: 'main', tip: 'm3', remote_tip: 'm1', ahead: 13, behind: 0 },
   refs: [
-    { name: 'main', kind: 'base', tip: 'm3' }, { name: 'fix/topic', kind: 'local', tip: 't2' }, { name: 'same', kind: 'local', tip: 'm3' },
-    { name: 'fg/flow/v1/17', kind: 'flow', tip: 'w2', group_id: 'g17' }, { name: 'far', kind: 'remote', tip: 't1' },
+    at('main', 'base', 'm3', 'origin/main', 13, 0), at('fix/topic', 'local', 't2', 'main', 3, 1), at('same', 'local', 'm3', 'main', 0, 0),
+    at('fg/flow/v1/17', 'flow', 'w2', 'fix/topic', 2, 0, { group_id: 'g17' }), at('far', 'remote', 't1', 'main', 0, 0),
   ],
   flows: [flow(9, 'working', 'main'), flow(17, 'waiting', 'fix/topic')],
   commits: COMMITS,
@@ -41,7 +43,7 @@ const HISTORY = {
 const CATALOG = {
   branches: [
     { name: 'main', kind: 'base', can_be_create_source: true, has_remote_counterpart: true },
-    { name: 'fix/topic', kind: 'local', can_be_create_source: true, ahead_of_base: 3, behind_base: 1, has_remote_counterpart: false },
+    { name: 'fix/topic', kind: 'local', can_be_create_source: true, ahead_of_base: 70, behind_base: 70, has_remote_counterpart: false },
     { name: 'same', kind: 'local', can_be_create_source: true, ahead_of_base: 0, behind_base: 0, has_remote_counterpart: true },
     { name: 'fg/flow/v1/17', kind: 'internal_slot', ahead_of_base: 2, behind_base: 0, connected_group_id: 'g17' },
     { name: 'far', kind: 'remote_only', ahead_of_base: null, behind_base: null, has_remote_counterpart: true },
@@ -68,7 +70,7 @@ describe('Git station right column', () => {
   it('tells an ordinary branch by its kind, its distance, its remote, its last commit and its own commits', async () => {
     const w = await show(branch('fix/topic'))
     expect([kind(w), w.find('h3').text()]).toEqual(['일반', 'fix/topic'])
-    expect(lines(w)).toEqual(['베이스보다: ↑ 3 ↓ 1', '원격: 없음', '마지막 커밋: 12-24 15:20'])
+    expect(lines(w)).toEqual(['기준보다: ↑ 3 ↓ 1', '원격: 없음', '마지막 커밋: 12-24 15:20'])
     expect(w.find('h4').text()).toBe('커밋 2')
     expect(listed(w)).toEqual(['t2', 't1'])
     await w.find('[data-commit=t1]').trigger('click')
@@ -87,13 +89,25 @@ describe('Git station right column', () => {
 
   it('measures the base against origin and says when it has to fetch first', async () => {
     const base = async (ahead: number, behind: number) => {
-      const w = await show(branch('main'), { history: { base: { ...HISTORY.base, ahead, behind } } })
-      expect([kind(w), listed(w)]).toEqual(['베이스', []])
+      const w = await show(branch('main'), { history: { base: { ...HISTORY.base, ahead, behind }, refs: [at('main', 'base', 'm3', 'origin/main', ahead, behind)] } })
+      expect([kind(w), listed(w)]).toEqual(['기준', []])
       return [lines(w)[0], w.find('[data-test=fetch-first]').exists()]
     }
     expect(await base(13, 2)).toEqual(['원격보다: ↑ 13 ↓ 2', true])
     expect(await base(13, 0)).toEqual(['원격보다: ↑ 13', false])
     expect(await base(0, 0)).toEqual(['원격: 있음', false])
+  })
+
+  it('measures the project base against origin and the others against the chosen base, also when that is another branch', async () => {
+    const history = {
+      base: { branch: 'fix/topic', tip: 't2', remote_tip: null, ahead: null, behind: null }, project_base: { ...HISTORY.base, ahead: 4, behind: 2 },
+      refs: [at('fix/topic', 'base', 't2', 'origin/fix/topic', 0, 0), at('main', 'local', 'm3', 'origin/main', 4, 2), at('same', 'local', 'm3', 'fix/topic', 5, 0)],
+    }
+    const main = await show(branch('main'), { history })
+    expect([kind(main), lines(main)[0], main.find('[data-test=fetch-first]').exists()]).toEqual(['일반', '원격보다: ↑ 4 ↓ 2', true])
+    const chosen = await show(branch('fix/topic'), { history })
+    expect([kind(chosen), lines(chosen)[0], listed(chosen)]).toEqual(['기준', '원격: 없음', []])
+    expect(lines(await show(branch('same'), { history }))[0]).toBe('기준보다: ↑ 5')
   })
 
   it('shows a remote branch without origin/ and with one button', async () => {
@@ -125,10 +139,33 @@ describe('Git station right column', () => {
     const pick: StationPick = { kind: 'flow', groupId: 'g17' }
     const w = await show(pick, { actionsOf: offer('open_flow') })
     expect([kind(w), w.find('h3').text(), buttons(w)]).toEqual(['FlowGate 관리', 'F17 Work 17', ['디자이너에서 열기']])
-    expect(lines(w)).toEqual(['상태: 병합 대기', '시작 브랜치: fix/topic', '베이스보다: ↑ 2'])
+    expect(lines(w)).toEqual(['상태: 병합 대기', '상위 브랜치: fix/topic', '상위보다: ↑ 2'])
     expect(listed(w)).toEqual(['w2', 'w1'])
     await w.find('[data-op=open_flow]').trigger('click')
     expect(w.emitted('pickAct')).toEqual([['open_flow', pick, w.find('[data-op=open_flow]').element]])
+  })
+
+  it('counts and lists nothing of a Flow that is all in its start branch, and calls it merged unless its state needs a look', async () => {
+    const merged = async (state: string) => {
+      const refs = [...HISTORY.refs.slice(0, 3), at('fg/flow/v1/17', 'flow', 't1', 'fix/topic', 0, 1, { group_id: 'g17' })]
+      const w = await show({ kind: 'flow', groupId: 'g17' }, { history: { flows: [flow(17, state, 'fix/topic', { merged: true })], refs } })
+      expect(listed(w)).toEqual([])
+      return lines(w)
+    }
+    expect(await merged('working')).toEqual(['상태: 병합됨', '상위 브랜치: fix/topic'])
+    expect(await merged('conflict')).toEqual(['상태: 충돌', '상위 브랜치: fix/topic'])
+  })
+
+  it('lists no commits of a Flow whose start branch is not here', async () => {
+    const w = await show({ kind: 'flow', groupId: 'g17' }, { history: { flows: [flow(17, 'working', 'gone')] } })
+    expect(lines(w)[1]).toBe('상위 브랜치: gone')
+    expect(listed(w)).toEqual([])
+  })
+
+  it('names the branch a Flow was merged into by the title of the merge', async () => {
+    const commits = COMMITS.map((item) => (item.sha === 'm3' ? { ...item, subject: "Merge branch 'fg/flow/v1/9' into 'past/v1'" } : item))
+    const w = await show({ kind: 'flow', groupId: 'g9', sha: 'm3' }, { history: { commits } })
+    expect(lines(w)[1]).toBe('합친 곳: past/v1')
   })
 
   it('shows a Flow picked on its merge as merged, with what came in then', async () => {
@@ -165,7 +202,7 @@ describe('Git station right column', () => {
 
   it('leaves out a time and a list it cannot tell yet, until the commits are read', async () => {
     const w = await show(branch('fix/topic'), { history: { commits: COMMITS.slice(0, 3), next_cursor: 'c1' } })
-    expect(lines(w)).toEqual(['베이스보다: ↑ 3 ↓ 1', '원격: 없음', '마지막 커밋: 12-24 15:20'])
+    expect(lines(w)).toEqual(['기준보다: ↑ 3 ↓ 1', '원격: 없음', '마지막 커밋: 12-24 15:20'])
     expect(w.find('h4').exists()).toBe(false)
     const unread = await show(branch('main'), { history: { commits: COMMITS.slice(0, 3), next_cursor: 'c1' } })
     expect(lines(unread)).toEqual(['원격보다: ↑ 13'])

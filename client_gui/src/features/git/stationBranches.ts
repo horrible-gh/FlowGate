@@ -7,15 +7,47 @@ import type { StationBase, StationBranch, StationCommit, StationFlow, StationFlo
 export type BranchGroup = 'base' | 'local' | 'remote' | 'managed'
 export const BRANCH_GROUPS: readonly BranchGroup[] = ['base', 'local', 'remote', 'managed']
 
+/** What the numbers of a branch are against: the branch its Flow was started from, the chosen base, or its own side on origin. */
+export type Against = 'parent' | 'base' | 'remote'
+
+export interface Distance {
+  against: Against
+  /** null when it is not measured. */
+  ahead: number | null
+  behind: number | null
+}
+
 export interface BranchRow {
   name: string
-  /** null for a Flow whose branch was never made. */
+  /** null for a Flow without a branch: it was never made, or is gone. */
   branch: StationBranch | null
   flow: StationFlow | null
   /** Only the states the list marks. */
   state: StationFlowState | null
-  ahead: number | null
-  behind: number | null
+  /** null for one the history has no numbers of. */
+  distance: Distance | null
+}
+
+/** `parent`: the Flows started from one branch. `merged`: those of them that are all in it. `old`: the older Flows. `plain` has no name of its own. */
+export type PartKind = 'plain' | 'parent' | 'merged' | 'old'
+
+/** A run of rows in a group. */
+export interface BranchPart {
+  key: string
+  kind: PartKind
+  /** The branch the Flows were started from; '' for a part that is not about one. */
+  name: string
+  /** The part this one folds away with. */
+  within: string | null
+  /** With the rows of the parts that fold away with it. */
+  count: number
+  rows: BranchRow[]
+}
+
+export interface GroupedBranches {
+  group: BranchGroup
+  count: number
+  parts: BranchPart[]
 }
 
 /** What the person may do in this project, one permission each. */
@@ -80,6 +112,8 @@ export interface MergeEnds {
 /** What the small window beside a pressed button shows. */
 export type StationPopup =
   | { kind: 'menu'; pick: StationPick }
+  /** The branches that can be the base. */
+  | { kind: 'base' }
   | { kind: 'create'; from: string }
   | ({ kind: 'merge' } & MergeEnds)
   | { kind: 'delete'; branch: StationBranch }
@@ -105,8 +139,9 @@ export const isStopped = (merge: StationMerge): boolean => STOPPED.includes(merg
 
 export const isMerging = (merges: readonly StationMerge[], name: string): boolean => merges.some((merge) => merge.source === name || merge.target === name)
 
-export function groupOf(branch: StationBranch): BranchGroup {
-  if (branch.kind === 'base') return 'base'
+/** `base` is the name of the chosen base; without it the project's own stands there. */
+export function groupOf(branch: StationBranch, base?: string): BranchGroup {
+  if (base === undefined ? branch.kind === 'base' : branch.name === base && branch.kind !== 'remote_only') return 'base'
   if (branch.name.startsWith('fg/') || branch.kind.startsWith('internal_')) return 'managed'
   return branch.kind === 'remote_only' ? 'remote' : 'local'
 }
@@ -116,33 +151,90 @@ export const canMerge = (branch: StationBranch): boolean => branch.canBeSource &
 
 export const baseOf = (branches: readonly StationBranch[]): StationBranch | null => branches.find((branch) => branch.kind === 'base') ?? null
 
-function rowOf(branch: StationBranch, merges: readonly StationMerge[], history: StationHistory | null): BranchRow {
-  const group = groupOf(branch)
-  const flow = group === 'managed' ? history?.flows.find((item) => (branch.groupId ? item.groupId === branch.groupId : item.branch === branch.name)) ?? null : null
+/** The numbers of a branch as the history has them, or null. One on origin has them only against the chosen base. */
+export function distanceOf(history: StationHistory | null, name: string, remote = false): Distance | null {
+  const ref = history?.refs.find((item) => item.name === name && (item.kind === 'remote') === remote)
+  if (!history || !ref) return null
+  const { base, projectBase } = history
+  if (remote && ref.comparedTo !== base.branch) return null
+  const against = remote ? 'base' : ref.kind === 'flow' ? 'parent' : name === base.branch || name === projectBase.branch ? 'remote' : 'base'
+  return { against, ahead: ref.ahead, behind: ref.behind }
+}
+
+const marked = (state: StationFlowState | null): StationFlowState | null => (MARKED.includes(state) ? state : null)
+
+function rowOf(branch: StationBranch, merges: readonly StationMerge[], history: StationHistory | null): { group: BranchGroup; row: BranchRow } {
+  const plain = groupOf(branch, history?.base.branch)
+  // The branch of a Flow may have an ordinary name.
+  const flow = plain === 'managed' || plain === 'local'
+    ? history?.flows.find((item) => (branch.groupId ? item.groupId === branch.groupId : item.branch === branch.name)) ?? null
+    : null
+  const group = flow ? 'managed' : plain
   const state = flow ? flow.state : (group === 'base' || group === 'local') && isMerging(merges, branch.name) ? 'merging' : null
-  // The base is counted against origin, every other branch against the base. One on origin alone has no numbers in the list.
-  const counts = group === 'base' ? history?.base : branch.kind === 'remote_only' ? null : branch
-  return { name: branch.name, branch, flow, state: MARKED.includes(state) ? state : null, ahead: counts?.ahead ?? null, behind: counts?.behind ?? null }
+  const distance = branch.kind === 'remote_only' ? null : distanceOf(history, branch.name)
+  return { group, row: { name: branch.name, branch, flow, state: marked(state), distance } }
+}
+
+/** The Flows under the branch each was started from, the first base's on top, and the older ones last. */
+function managedParts(rows: readonly BranchRow[], history: StationHistory | null): BranchPart[] {
+  const plain: BranchRow[] = []
+  const old: BranchRow[] = []
+  const parents = new Map<string, BranchRow[]>()
+  for (const row of rows) {
+    const parent = row.flow && (row.flow.workBase ?? history?.projectBase.branch)
+    if (row.flow?.old) old.push(row)
+    else if (!parent) plain.push(row)
+    else parents.set(parent, [...(parents.get(parent) ?? []), row])
+  }
+  const first = history?.defaultBase
+  const names = [...parents.keys()].sort((a, b) => Number(b === first) - Number(a === first) || a.localeCompare(b))
+  const parts = names.flatMap((name): BranchPart[] => {
+    const own = parents.get(name)!
+    const merged = own.filter((row) => row.flow?.merged)
+    const key = `parent ${name}`
+    return [
+      { key, kind: 'parent', name, within: null, count: own.length, rows: own.filter((row) => !row.flow?.merged) },
+      { key: `merged ${name}`, kind: 'merged', name, within: key, count: merged.length, rows: merged },
+    ]
+  })
+  parts.push(
+    { key: 'plain', kind: 'plain', name: '', within: null, count: plain.length, rows: plain },
+    { key: 'old', kind: 'old', name: '', within: null, count: old.length, rows: old },
+  )
+  return parts.filter((part) => part.count > 0)
+}
+
+/** The ordinary branches stand by their last commits, and the pages read so far lack one of these. */
+export function lacksLastCommits({ refs, commits }: StationHistory): boolean {
+  const tips = refs.filter(({ kind, name }) => kind === 'local' && !name.startsWith('fg/')).map(({ tip }) => tip)
+  const read = new Set(commits.map(({ sha }) => sha))
+  return tips.length > 1 && tips.some((tip) => !read.has(tip))
 }
 
 /** The groups that hold a branch the search finds, in their fixed order. */
 export function branchGroups(
   branches: readonly StationBranch[], merges: readonly StationMerge[], history: StationHistory | null, search: string,
-): Array<{ group: BranchGroup; rows: BranchRow[] }> {
-  const rows = branches.map((branch) => ({ group: groupOf(branch), row: rowOf(branch, merges, history) }))
-  const shown = new Set(rows.map(({ row }) => row.flow?.groupId))
+): GroupedBranches[] {
+  const all = branches.map((branch) => rowOf(branch, merges, history))
+  const shown = new Set(all.map(({ row }) => row.flow?.groupId))
   for (const flow of history?.flows ?? []) {
-    if (flow.state === 'failed' && !shown.has(flow.groupId)) {
-      rows.push({ group: 'managed', row: { name: flow.branch ?? flow.groupId, branch: null, flow, state: 'failed', ahead: null, behind: null } })
+    // Without a branch only a Flow that failed or is done has a row.
+    if (!shown.has(flow.groupId) && (flow.state === 'failed' || flow.merged || flow.old)) {
+      all.push({ group: 'managed', row: { name: flow.branch ?? flow.groupId, branch: null, flow, state: marked(flow.state), distance: null } })
     }
   }
   const wanted = search.trim().toLowerCase()
   const found = ({ name, flow }: BranchRow): boolean => `${name} ${flow ? `F${flow.flowNo ?? ''} ${flow.title}` : ''}`.toLowerCase().includes(wanted)
-  return BRANCH_GROUPS.flatMap((group) => {
-    const own = rows.filter((item) => item.group === group && found(item.row)).map((item) => item.row)
-    // The newest Flow first; every other branch by its name.
-    own.sort((a, b) => (b.flow?.flowNo ?? -1) - (a.flow?.flowNo ?? -1) || a.name.localeCompare(b.name))
-    return own.length ? [{ group, rows: own }] : []
+  const times = new Map((history?.commits ?? []).map((commit) => [commit.sha, Date.parse(commit.committedAt ?? '') || 0]))
+  const tips = new Map((history?.refs ?? []).filter((ref) => ref.kind !== 'remote').map((ref) => [ref.name, ref.tip]))
+  /** When the branch got its last commit; 0 while that is not read. */
+  const lastOf = ({ name }: BranchRow): number => times.get(tips.get(name) ?? '') ?? 0
+  return BRANCH_GROUPS.flatMap((group): GroupedBranches[] => {
+    const rows = all.filter((item) => item.group === group && found(item.row)).map((item) => item.row)
+    if (!rows.length) return []
+    rows.sort((a, b) => (group === 'local' ? lastOf(b) - lastOf(a) : (b.flow?.flowNo ?? -1) - (a.flow?.flowNo ?? -1)) || a.name.localeCompare(b.name))
+    const parts: BranchPart[] = group === 'managed' ? managedParts(rows, history) : [{ key: 'plain', kind: 'plain', name: '', within: null, count: rows.length, rows }]
+    return [{ group, count: rows.length, parts }]
   })
 }
 
@@ -152,10 +244,10 @@ export type RemoteSetting = boolean | 'unread' | 'failed'
 /** The project has an origin. The settings decide; the branches of origin, which outlive a removed address, only when the settings cannot be read. */
 export function hasRemote(setting: RemoteSetting, branches: readonly StationBranch[], history: StationHistory | null): boolean {
   if (setting !== 'failed') return setting === true
-  return !!history?.base.remoteTip || !!history?.refs.some((ref) => ref.kind === 'remote') || branches.some((branch) => branch.hasRemote)
+  return !!history?.projectBase.remoteTip || !!history?.refs.some((ref) => ref.kind === 'remote') || branches.some((branch) => branch.hasRemote)
 }
 
-/** Fetch and push of the base; none without an origin. */
+/** Fetch and push of the project's base; none without an origin. */
 export function syncActions(base: StationBase | null, remote: boolean, rights: StationRights): BranchAction[] {
   if (!remote || !base) return []
   return [
@@ -203,13 +295,13 @@ export function commitsSince(history: StationHistory | null, from: string | null
   return seen.size
 }
 
-/** The commits of the base's own line that origin does not have, the newest first: what a push takes along. */
+/** The commits of the project base's own line that origin does not have, the newest first: what a push takes along. */
 export function unpushedCommits(history: StationHistory | null): StationCommit[] {
-  if (!history?.base.remoteTip) return []
+  if (!history?.projectBase.remoteTip) return []
   const byId = new Map(history.commits.map((commit) => [commit.sha, commit]))
-  const sent = reached(byId, history.base.remoteTip)
+  const sent = reached(byId, history.projectBase.remoteTip)
   const list: StationCommit[] = []
-  for (let commit = byId.get(history.base.tip ?? ''); commit && !sent.has(commit.sha); commit = byId.get(commit.parents[0] ?? '')) list.push(commit)
+  for (let commit = byId.get(history.projectBase.tip ?? ''); commit && !sent.has(commit.sha); commit = byId.get(commit.parents[0] ?? '')) list.push(commit)
   return list
 }
 
@@ -258,7 +350,7 @@ export function flowOfPick(pick: StationPick, history: StationHistory | null): S
   return history?.flows.find((flow) => flow.groupId === groupId) ?? null
 }
 
-/** What an action of a pick is called, in the menu and on the icons of a row. `base` is the name of the base. */
+/** What an action of a pick is called, in the menu and on the icons of a row. `base` is the name of the chosen base. */
 export function opLabel(op: StationOp, pick: StationPick, history: StationHistory | null, base: string | undefined, word: (key: string) => string): string {
   if (op === 'open_flow') {
     const flow = flowOfPick(pick, history)
@@ -266,6 +358,8 @@ export function opLabel(op: StationOp, pick: StationPick, history: StationHistor
   }
   if (op === 'create') return word('create_here')
   if (op === 'copy') return word('copy_commit')
+  // Both work on the project's base, whichever base is chosen.
+  if ((op === 'fetch' || op === 'push') && pick.kind === 'branch') return `${pick.name} ${word(op)}`
   return word(op === 'merge' && pick.kind === 'branch' && !pick.remote && pick.name === base ? 'merge_here' : op)
 }
 
@@ -284,7 +378,7 @@ export function pickActions(pick: StationPick, { branches, merges, history, remo
   const own = branchActions(branch, rights).map((action) => (
     held && (action.op === 'merge' || action.op === 'delete') && (!action.blocked || action.blocked === 'branch_in_use') ? { op: action.op, blocked: 'merge_running' } : action))
   if (branch.kind !== 'base') return own
-  const sync = syncActions(history?.base ?? null, remote !== null, rights).map(({ op, blocked }) => ({ op, blocked: remote ? blocked : 'no_remote' }))
+  const sync = syncActions(history?.projectBase ?? null, remote !== null, rights).map(({ op, blocked }) => ({ op, blocked: remote ? blocked : 'no_remote' }))
   // The base is never deleted from here.
   return [...own.filter(({ op }) => op !== 'delete'), ...sync]
 }

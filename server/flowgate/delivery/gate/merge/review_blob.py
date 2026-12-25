@@ -14,7 +14,8 @@ from flowgate.delivery.gate.merge.review_diff_side import (
     _diff_side_missing, _diff_status,
 )
 from flowgate.delivery.gate.merge.review_tree import (
-    _compare_base_merge_base, _group_untracked_visible, _group_worktree_path,
+    _compare_base_merge_base, _group_merges, _group_untracked_visible, _group_worktree_path, _merged_file_spans,
+    _requested_base, _validate_compare_base,
 )
 
 
@@ -116,9 +117,29 @@ def read_group_blob(
     }}
 
 
+def _read_merged_file_diff(project_id: str, group_id: str, path: str, base_ref: str) -> dict:
+    """One file of the list ``read_group_changes`` gives a merged group: before the first merge that changed the file
+    against after the last one that did."""
+    normalized = path.replace("\\", "/")
+    base_root, branch, _ = resolve_group_ref(project_id, group_id)
+    base_branch = _validate_compare_base(base_root, base_ref)
+    spans = _merged_file_spans(base_root, _group_merges(project_id, group_id, base_root, base_branch))
+    if normalized not in spans:
+        raise GitServiceError(404, "not_found", f"path '{path}' not found")
+    before, after = spans[normalized]
+    old = _diff_side_from_commit(base_root, before, normalized)
+    new = _diff_side_from_commit(base_root, after, normalized)
+    return {"ok": True, "data": {
+        "group_id": group_id, "branch": branch, "base_branch": base_branch,
+        "work_base_ref": base_branch, "scope_base_sha": before,
+        "commit": after, "merge_base": before, "path": path,
+        "status": _diff_status(old, new, path), "old": old, "new": new, "merged": True,
+    }}
+
+
 def read_group_file_diff(
     project_id: str, group_id: str, path: str, ref: Optional[str] = None,
-    base_ref: Optional[str] = None,
+    base_ref: Optional[str] = None, against: Optional[str] = None, merged: bool = False,
 ) -> dict:
     """old (scope-floor blob) / new (group worktree, else branch commit) content.
 
@@ -129,11 +150,15 @@ def read_group_file_diff(
     back to the branch commit's blob for a finalized group whose worktree is gone.
     ``ref`` pins the commit exactly as ``read_group_blob`` does. ``base_ref`` is the
     same explicit comparison branch ``read_group_changes`` accepts, so a file opened
-    from a Project-Base change list is diffed against that same merge-base."""
+    from a Project-Base change list is diffed against that same merge-base. So is
+    ``against``; with it, ``merged`` reads a file of the merged list."""
+    base_ref = _requested_base(project_id, group_id, base_ref, against)
     _validate_blob_path(path)
     normalized = path.replace("\\", "/")
     if _is_hidden_source_path(normalized):
         raise GitServiceError(404, "not_found", f"path '{path}' not found")
+    if merged and against is not None and base_ref is not None:
+        return _read_merged_file_diff(project_id, group_id, path, base_ref)
     base_root, branch, head_commit = resolve_group_ref(project_id, group_id)
     commit = head_commit
     if ref:
@@ -167,4 +192,5 @@ def read_group_file_diff(
         "work_base_ref": floor["work_base_ref"], "scope_base_sha": merge_base,
         "commit": commit, "merge_base": merge_base, "path": path,
         "status": _diff_status(old, new, path), "old": old, "new": new,
+        **({} if against is None else {"merged": False}),
     }}

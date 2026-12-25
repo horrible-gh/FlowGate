@@ -232,8 +232,8 @@
 //
 // the context menu's 11 existing server commands run through the
 // features/project store (the v0.1 contracts; no new API): Group / Flow Rename, Flow Delete = the existing dispose (DC),
-// and the open Flow worktree's New folder / New file / Download / Upload / Delete / Review changes (with the project Base read from the
-// project's Git status). After a success the existing refresh paths show it: the Project Explorer re-reads its tree
+// and the open Flow worktree's New folder / New file / Download / Upload / Delete / Review changes (on the File Explorer's
+// comparison with the Flow's parent branch). After a success the existing refresh paths show it: the Project Explorer re-reads its tree
 // (refreshToken), the recent lists keep the new name (a disposed Flow leaves them), an open tab takes the new name
 // through the Center's open path (the active tab stays), a disposed Flow's tab closes through the Center's close, and
 // the File Explorer re-reads (its refreshToken). A refusal changes nothing; the window shows it.
@@ -779,20 +779,15 @@ const menuServer: DesignerMenuServerDeps = {
     if (result.ok) fileRefreshToken.value += 1
     return result
   },
-  // The comparison standard is the project Base (as the File Explorer's change list): read, sent, and checked in the answer.
-  fileDiff: async (pid, flowId, path) => {
-    let base: string | null = null
-    try {
-      base = (await projectStore.loadProjectGitStatus(pid))?.baseBranch ?? null
-    } catch {
-      base = null
-    }
-    if (!base) return { ok: false, refusal: { reason: 'base_unavailable', status: null, code: null } }
-    const compareBase = base
-    const read = await attempt(() => projectStore.loadFlowFileDiff(pid, flowId, path, { base: compareBase }))
+  // Read on the comparison of the File Explorer's change list (the Flow's parent branch) and checked in the answer.
+  fileDiff: async (pid, flowId, path, compare) => {
+    if (!compare) return { ok: false, refusal: { reason: 'base_unavailable', status: null, code: null } }
+    const read = await attempt(() => projectStore.loadFlowFileDiff(pid, flowId, path, { against: 'work_base', merged: compare.merged }))
     if (!read.ok) return read
-    if (read.value.baseBranch !== compareBase) return { ok: false, refusal: { reason: 'base_mismatch', status: null, code: null } }
-    return { ok: true, value: { base: compareBase, status: read.value.status, old: read.value.old, new: read.value.new } }
+    if (read.value.baseBranch !== compare.base || (read.value.merged === true) !== compare.merged) {
+      return { ok: false, refusal: { reason: 'base_mismatch', status: null, code: null } }
+    }
+    return { ok: true, value: { status: read.value.status, old: read.value.old, new: read.value.new } }
   },
   notify: menuToast,
 }

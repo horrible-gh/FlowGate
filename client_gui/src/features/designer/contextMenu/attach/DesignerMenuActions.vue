@@ -3,7 +3,7 @@
        look of the v0.2 dialogs (ModalShell, the File menu dialogs' layout): name input for Rename / New folder / New file,
        the Flow Delete (dispose, DC) confirmation with its required reason and danger look, the delete confirmation that
        names the target and its scope, the upload with its overwrite check and result, the folder download notice, and
-       the Confirm changes diff against the project Base. A window only names what the menu saw; right before it runs it asks
+       the Confirm changes diff against the Flow's parent branch. A window only names what the menu saw; right before it runs it asks
        the menu to build the item again from now, and a refusal of the server stays in the window (nothing changes).
        every window but Confirm changes takes the Group archive's look. The confirms (Group
        Archive / Delete, Delete flow, Delete file, Delete folder) lead with the large badge above the title; the input windows (Name
@@ -198,6 +198,9 @@
         <template v-else-if="shown.kind === 'file.git.changes'">
           <p v-if="diffLoading" class="dma-hint" data-test="dma-diff-loading">{{ t('diff.loading') }}</p>
           <template v-else-if="diff">
+            <div v-if="shown.compare" class="dma-sides" data-test="dma-diff-sides">
+              <span class="is-old" :title="oldName">{{ oldName }}</span><span class="is-new" :title="shown.compare.flow">{{ shown.compare.flow }}</span>
+            </div>
             <p v-if="diffUnavailable" class="dma-hint" data-test="dma-diff-unavailable">{{ diffUnavailable }}</p>
             <p v-else-if="!rows.length" class="dma-hint" data-test="dma-diff-same">{{ t('diff.same') }}</p>
             <template v-else>
@@ -463,7 +466,14 @@ const submitLabel = computed(() => {
   }
 })
 
-/** What the window names: the right-clicked target as the menu saw it (and the base of a diff). */
+/** The left side of a diff: the Flow's parent branch, from before the Flow's merges for a file of the merged list. */
+const oldName = computed(() => {
+  const compare = shown.value?.kind === 'file.git.changes' ? shown.value.compare : null
+  if (!compare) return ''
+  return compare.merged ? t('diff.beforeMerge', { base: compare.base }) : compare.base
+})
+
+/** What the window names: the right-clicked target as the menu saw it (and the status of a diff). */
 const facts = computed(() => {
   const target = shown.value
   if (!target) return []
@@ -479,7 +489,6 @@ const facts = computed(() => {
   if (target.kind === 'file.git.changes') {
     const rows = [{ key: 'target', label: t('target'), value: target.path }]
     if (diff.value) {
-      rows.push({ key: 'base', label: t('diff.base'), value: t('diff.baseValue', { base: diff.value.base }) })
       rows.push({ key: 'status', label: t('diff.statusLabel'), value: t(`diff.status.${diff.value.status}`) })
     }
     return rows
@@ -636,7 +645,7 @@ async function readDiff() {
   const mine = ++diffSeq
   refusal.value = null
   diffLoading.value = true
-  const answer = (await props.actions.server.fileDiff?.(target.projectId, target.flowId, target.path)) ?? NOT_LENT
+  const answer = (await props.actions.server.fileDiff?.(target.projectId, target.flowId, target.path, target.compare)) ?? NOT_LENT
   if (win !== windowSeq || mine !== diffSeq) return
   diffLoading.value = false
   rowLimit.value = DIFF_PAGE_ROWS

@@ -76,7 +76,7 @@ const ko = {
     irreversible: '이 작업은 되돌릴 수 없습니다.',
   },
   diff: {
-    title: '수정 확인', base: '비교 기준', statusLabel: '상태', baseValue: '프로젝트 Base {base}', loading: '읽는 중…', same: '차이 없음',
+    title: '수정 확인', statusLabel: '상태', beforeMerge: '{base} · 합치기 전', loading: '읽는 중…', same: '차이 없음',
     binary: '이진 파일이라 비교하지 않습니다.', tooLarge: '파일이 커서 비교하지 않습니다.', retry: '다시 읽기',
     counts: '추가 {add}줄 · 삭제 {del}줄', gap: '같은 줄 {n}개', noEol: '파일 끝 개행 없음', crlf: 'CRLF',
     partial: '표시할 줄이 많아 {shown} / {total}행까지만 보입니다.', more: '더 보기',
@@ -158,7 +158,7 @@ const en: Messages = {
     irreversible: 'This cannot be undone.',
   },
   diff: {
-    title: 'View changes', base: 'Compared with', statusLabel: 'Status', baseValue: 'Project Base {base}', loading: 'Reading…', same: 'No difference',
+    title: 'View changes', statusLabel: 'Status', beforeMerge: '{base} · before merge', loading: 'Reading…', same: 'No difference',
     binary: 'Binary file: not compared.', tooLarge: 'File too large: not compared.', retry: 'Read again',
     counts: '{add} added · {del} removed', gap: '{n} unchanged lines', noEol: 'No newline at end of file', crlf: 'CRLF',
     partial: 'Too many lines: showing {shown} of {total} rows.', more: 'Show more',
@@ -237,7 +237,7 @@ const ja: Messages = {
     irreversible: 'この操作は元に戻せません。',
   },
   diff: {
-    title: '変更を確認', base: '比較基準', statusLabel: '状態', baseValue: 'プロジェクトBase {base}', loading: '読み込み中…', same: '差分なし',
+    title: '変更を確認', statusLabel: '状態', beforeMerge: '{base} · マージ前', loading: '読み込み中…', same: '差分なし',
     binary: 'バイナリファイルのため比較しません。', tooLarge: 'ファイルが大きいため比較しません。', retry: '再読み込み',
     counts: '追加 {add}行 · 削除 {del}行', gap: '同じ行 {n}行', noEol: 'ファイル末尾に改行なし', crlf: 'CRLF',
     partial: '表示する行が多いため {shown} / {total}行までを表示しています。', more: 'さらに表示',
