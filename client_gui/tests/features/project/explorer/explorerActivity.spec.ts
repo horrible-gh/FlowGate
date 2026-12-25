@@ -1,4 +1,4 @@
-/** The mobile project tree's run / chat marks (the explorer's activityMarks), driven through the project event stream. */
+/** The project tree's run / chat marks (the explorer's activityMarks), driven through the project event stream. */
 import { describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { beginChatActivity } from '@/features/conversation/flowChatActivity'
@@ -100,7 +100,51 @@ describe('ProjectExplorer — Flow activity marks', () => {
     expect(flowRow(w, 'p.ui.0010').find('[data-test="project-explorer-flow-chat"]').exists()).toBe(false)
   })
 
-  it('off (the PC Designer): no activity read, no activity subscription, no marks', async () => {
+  it('one Project: a marked row is still named by its number and name only', async () => {
+    const w = await mountTree({ activityMarks: true })
+    for (const [id, name] of [['p.ui.0001', 'F1 Designer'], ['p.ui.0002', 'F2 Canvas']]) {
+      const row = flowRow(w, id)
+      expect(row.find('[data-test="project-explorer-flow-activity"]').exists()).toBe(true)
+      expect(row.attributes('aria-label')).toBe(name)
+      expect(row.find('.explorer-row').attributes('title')).toBe(name)
+    }
+  })
+
+  it('one Project: a folded root still reads once per event and shows the new mark when opened again', async () => {
+    const stream = projectEventFrames()
+    const w = await mountTree({ activityMarks: true })
+    stream.open()
+    await settle(3)
+    const root = () => w.find('[data-test="project-explorer-project"] .explorer-row')
+    await root().trigger('click')
+    await settle(3)
+    expect(flowRow(w, 'p.ui.0001').exists()).toBe(false)
+
+    const before = activityRequests().length
+    activity = () => answer([{ group_id: 'p.ui.0001', run_status: 'stopping', chat_running: false }])
+    stream.emit('graph_run_status_changed', { groupId: 'p.ui.0001' })
+    await settle(3)
+    expect(activityRequests().length - before).toBe(1)
+
+    await root().trigger('click')
+    await settle(3)
+    expect(activityRequests().length - before).toBe(1)
+    expect(flowRow(w, 'p.ui.0001').find('[data-test="project-explorer-flow-run"]').attributes('data-run-status')).toBe('stopping')
+  })
+
+  it('one Project: a chat of another Project starting and ending reads once each', async () => {
+    await mountTree({ activityMarks: true })
+    const before = activityRequests().length
+    const finish = beginChatActivity('q.ui.0001')
+    await settle(3)
+    expect(activityRequests().length - before).toBe(1)
+    finish()
+    await settle(3)
+    expect(activityRequests().length - before).toBe(2)
+    expect(activityRequests().every((request) => request.query.project_id === 'p')).toBe(true)
+  })
+
+  it('off (the default): no activity read, no activity subscription, no marks', async () => {
     const stream = projectEventFrames()
     const w = await mountTree({})
     expect(activityRequests()).toHaveLength(0)

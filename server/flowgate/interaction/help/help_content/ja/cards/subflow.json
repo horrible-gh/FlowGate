@@ -2,7 +2,7 @@
   "locale": "ja",
   "title": "サブフロー",
   "summary": "複数のカードをまとめ、メインキャンバスに1枚のカードとして置きます。",
-  "purpose": "メインキャンバスが大きくなったとき、カードのまとまりだけを実行するときに使います。サブフローを作る、カードを出し入れする、サブフローを削除する前に読みます。",
+  "purpose": "カードを2枚以上置くとき（cards/place）、カードのまとまりだけを実行するときに使います。サブフローを作る、カードを出し入れする、サブフローを削除する前に読みます。",
   "request": {
     "read": "{{route:cards.canvas}}?subflow={node_key}",
     "context": "{{route:cards.context}}?subflow={node_key}",

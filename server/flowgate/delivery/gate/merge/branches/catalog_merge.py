@@ -8,6 +8,7 @@ import ``catalog`` (that would add an import cycle).
 """
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from dataclasses import dataclass
@@ -15,11 +16,14 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.infra.git.worktree.registry import read_worktrees
 from flowgate.delivery.gate.merge.branches.catalog_names import (
     _branch_context,
     _one_line,
     _validate_merge_branch,
 )
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -106,16 +110,12 @@ def _validate_worktree_git_metadata(
             "branch_merge_worktree_identity_mismatch",
             "worktree does not share common Git directory with project base repository",
         )
-    proc_list = _gs._run_git(["worktree", "list", "--porcelain"], cwd=base_root)
+    proc_list, entries = read_worktrees(base_root)
     if proc_list.returncode != 0:
         raise GitServiceError(
             409, "branch_merge_worktree_identity_mismatch", "failed to list repository worktrees"
         )
-    reg_wts = {
-        os.path.normcase(str(Path(line[len("worktree "):].strip()).resolve()))
-        for line in proc_list.stdout.splitlines()
-        if line.startswith("worktree ")
-    }
+    reg_wts = {os.path.normcase(str(Path(entry.path).resolve())) for entry in entries}
     if os.path.normcase(str(wt_path.resolve())) not in reg_wts:
         raise GitServiceError(
             409,
@@ -476,6 +476,24 @@ def merge_no_ff(merge_root: Path, source_head: str, message: str,
     return files
 
 
+def _sync_pushed_base(project_id: str, base_branch: str, merge_root: Path, commit: str, merge_id: int) -> None:
+    """Fast-forward the local base to ``commit``, which origin already has.
+
+    A base checkout that another merge holds, that is on another branch or that Git will not
+    fast-forward stays as it is: the merge is done, so this is logged and never raised."""
+    from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    try:
+        _gs.guard_base_free(project_id)
+        merge_target.raise_if_base_checkout_off_branch(project_id, base_branch)
+    except GitServiceError as exc:
+        _log.warning("branch merge %s: base checkout not moved to %s: %s", merge_id, commit, exc.code)
+        return
+    branch_merge._apply_local_target(project_id, {"target_is_base": True}, merge_root, commit,
+                                     required=False, merge_id=merge_id)
+
+
 def run_merge(
     project_id: str, source_ep: MergeEndpointIdentity, target_ep: MergeEndpointIdentity,
     push: bool, *, holder: str, requested_by: Optional[str] = None,
@@ -661,6 +679,8 @@ def run_merge(
                     "the base checkout could not fast-forward to the merge result",
                     diagnostic=_one_line(applied.stderr),
                 )
+        elif is_base_target:
+            _sync_pushed_base(project_id, base_branch, merge_root, target_after, ctx.merge_id)
         branch_merge.complete_clean(ctx, merge_commit=target_after, pushed=push)
         prepared = False
         if ctx.managed_workspace and ctx.workspace_dir and merge_target.read_owner_marker(ctx.workspace_dir) is not None:

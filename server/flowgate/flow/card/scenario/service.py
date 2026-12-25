@@ -17,7 +17,7 @@ from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
 from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-exported
-    _attachment, _attachment_id, _attempt_id, _cases_of, _changed_since, _definition, _keep, _kept, _Lost,
+    _ask_retests, _attachment, _attachment_id, _attempt_id, _cases_of, _changed_since, _definition, _keep, _kept, _Lost,
     _make_scenario, _reconcile, _Replay, _replayed, _result_fields, _retested, _run_ended, _running, _runs_of, _same_case,
     _scenario_line, _snapshot_case, _test_card, _written_document, anchor_of, approvals_view, BASIS_UNAVAILABLE,
     card_ended, card_node, case_history, case_or_404, CASE_RUN_STALE, case_states, CODE_CASE_SERVER_ONLY,
@@ -25,22 +25,25 @@ from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-expor
     ensure_scenario_held, evidence_file, EXEC_KIND, EXEC_REQUIRED, GUIDE, KEY_CONFLICT, latest_run, list_remarks,
     NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, pass_kept, preview_evidence,
     record_approval, refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, rerun_due,
-    RERUN_SOURCE, RERUN_UNVERIFIABLE, RESULT_STATES, REVIEW_FAIL, REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS,
-    REVIEW_WAITING, run_basis_verdict, RUN_IN_PROGRESS, RUN_NOT_YOURS, run_or_404, runnable,
+    RERUN_SOURCE, RERUN_UNVERIFIABLE, RESULT_STATES, RETEST_ANSWER_REQUIRED, RETEST_NONE, REVIEW_FAIL,
+    REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS, REVIEW_WAITING, run_basis_verdict, RUN_IN_PROGRESS, RUN_NOT_YOURS,
+    run_or_404, runnable,
     scenario_document_written, scenario_or_404, scenario_view, spec_case, STALE_RUN, summary, unresolved_legacy,
     window_states)
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.workspace.document.repository import documents as db_docs
 
 CASE_ALREADY_JUDGED = "case_already_judged"    # a card AI's run of a case whose verdict still stands
 
 
 def register_cases(scenario: dict, items: list, *, by: Optional[str],
-                   idempotency_key: Optional[str] = None) -> list[dict]:
+                   idempotency_key: Optional[str] = None, ask_retests: bool = False) -> list[dict]:
     """Register cases (several at once). A request sent again with its idempotency key gets the cases it stored,
     as they are now (also after they were changed); the key on another request is refused. Without a key, a label
     already registered with the same definition and title is returned as it is; with another, the request is refused
-    and nothing is stored."""
+    and nothing is stored. ``ask_retests``: the caller has to say which failed case each new case tests again
+    (``_ask_retests``)."""
     if not isinstance(items, list) or not items:
         raise refuse(422, "cases_required")
     sha = request_sha({"cases": items})
@@ -56,6 +59,8 @@ def register_cases(scenario: dict, items: list, *, by: Optional[str],
         if existing is not None and not _same_case(existing, item):
             raise refuse(409, "case_label_taken", case_label=label, case_id=existing["case_id"])
         plan.append((label, item, existing, _definition(item), _retested(scenario, item)))
+    if ask_retests:
+        _ask_retests(scenario, [(label, item) for label, item, existing, _, _ in plan if existing is None])
     out = []
     try:
         with get_store().transaction():
@@ -82,15 +87,19 @@ def register_cases(scenario: dict, items: list, *, by: Optional[str],
 
 def update_case(case: dict, body: dict, *, by: Optional[str]) -> dict:
     """Change a case. Definition fields need ``expected_definition_version`` (a concurrent change is refused) and
-    raise the version; display fields keep it. No case can be made optional: ``required`` is an unknown field."""
+    raise the version; display fields and ``retest_of`` (``_retested``; empty: none) keep it. No case can be made
+    optional: ``required`` is an unknown field."""
     if case["state"] != "active":
         raise refuse(409, "case_removed", case_id=case["case_id"])
     raw = {("case_procedure" if key == "procedure" else key): value for key, value in body.items()}
     definition_change = {key: raw[key] for key in store.DEFINITION_FIELDS if key in raw}
     unknown = set(raw) - set(store.DEFINITION_FIELDS) - set(DISPLAY_FIELDS) - {
-        "expected_definition_version", "change_note"}
+        "expected_definition_version", "change_note", "retest_of"}
     if unknown:
         raise refuse(422, "unknown_field", fields=sorted(unknown))
+    linked = case.get("retest_of") or None
+    retest_of = _retested(scenario_or_404(case["scenario_id"]), {**case, "retest_of": raw["retest_of"]},
+                          case["case_id"]) if "retest_of" in raw else linked
     with get_store().transaction():
         if definition_change:
             expected = raw.get("expected_definition_version")
@@ -109,7 +118,9 @@ def update_case(case: dict, body: dict, *, by: Optional[str]) -> dict:
         display = {key: raw[key] for key in DISPLAY_FIELDS if key in raw}
         if display:
             store.update_case_display(case["case_id"], updated_by=by, **display)
-        if definition_change or display:
+        if retest_of != linked:
+            store.set_case_retest(case["case_id"], retest_of, updated_by=by)
+        if definition_change or display or retest_of != linked:
             store.bump_change_seq(case["scenario_id"])
     return store.get_case(case["case_id"])
 
@@ -371,7 +382,8 @@ def _measure_case(doc: dict, case: dict, run: dict) -> dict:
         except Exception as exc:  # noqa: BLE001 -- a lost attempt tree fails closed
             raise _unavailable(test_basis.UNVERIFIABLE, [
                 test_basis.REASON_UNMEASURABLE + ":execution_source_unavailable"]) from exc
-        extra = {"execution_token_id": token["token_id"], "group_case_basis_id": group["live"]["basis_id"]}
+        extra = {"execution_token_id": token["token_id"], "group_case_basis_id": group["live"]["basis_id"],
+                 "flow_tree": test_basis.source_now(doc)}
     elif group["live"] is None:
         if not group["no_worktree"]:
             raise _unavailable(group["state"], group["reasons"])
@@ -382,7 +394,8 @@ def _measure_case(doc: dict, case: dict, run: dict) -> dict:
     detail = {key: value for key, value in live.items() if key != "probe"}
     detail["binding"] = {"git_revision": probe.get("source_revision"), "source_dirty": probe.get("source_dirty"),
                          "measured_at": now_iso(), "submission": "manual", "project_id": doc.get("project_id"),
-                         "group_id": doc.get("group_id"), "product_source": probe.get("product_source"), **extra}
+                         "group_id": doc.get("group_id"), "product_source": probe.get("product_source"),
+                         "line": line_now(store.get_scenario(run["scenario_id"]), doc), **extra}
     return {"basis_id": live["basis_id"], "basis_detail": detail, "source_commit": probe.get("source_revision"),
             "source_dirty": probe.get("source_dirty")}
 
@@ -514,7 +527,8 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
     current definition (``stale_run`` otherwise); a case with no such run takes a 「no run」 fail with no run
     (``exec_required`` when it has one). A verdict keeps no note (one sent is dropped): a fail's reason is a remark
     on the case. Nothing is judged while a case runs, and a run is judged only while it stands for the source
-    measured now (``case_run_stale``: the source changed or cannot be measured)."""
+    measured now (``case_run_stale``: the source changed or cannot be measured). Each verdict keeps the source it was
+    given on (``_judged_sources``)."""
     if not isinstance(items, list) or not items:
         raise refuse(422, "results_required")
     plan = []
@@ -544,15 +558,64 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
                 raise refuse(422, "no_run_verdict_fail_only", case_id=case["case_id"])
         plan.append((case, verdict, exec_id or None, latest if exec_id else None))
     _judge_sources(scenario, [(case, run) for case, _, _, run in plan if run is not None])
-    plan = [item[:3] for item in plan]
+    sources = _judged_sources(scenario, [run for *_, run in plan])
     out = []
     with get_store().transaction():
-        for case, verdict, exec_id in plan:
+        for (case, verdict, exec_id, _run), judged_source in zip(plan, sources):
             out.append(store.insert_review(case["case_id"], definition_version=case["definition_version"],
                                            verdict=verdict, reviewer_kind=reviewer_kind, exec_id=exec_id,
                                            note=None, reviewer_name=reviewer_name,
-                                           review_round_ref=review_round_ref))
+                                           review_round_ref=review_round_ref, judged_source=judged_source))
     return out
+
+
+def _judged_sources(scenario: dict, runs: list[Optional[dict]]) -> list[Optional[dict]]:
+    """The source each verdict is given on now (``scenario_store.insert_review``), for the run it judges or None. What
+    cannot be measured is left empty and refuses no verdict."""
+    doc = db_docs.get_by_id(scenario["anchor_doc_id"])
+    flow_tree = test_basis.source_now(doc) if doc else None
+    if flow_tree is None:
+        return [None] * len(runs)
+    ended = card_ended(scenario)
+    line = line_now(scenario, doc)
+    trees: dict = {}
+
+    def attempt_tree(run: Optional[dict]) -> Optional[dict]:
+        token_id = _token_of(run) if run else None
+        if token_id not in trees:
+            try:
+                root = (test_basis.run_tree(doc, run["basis_detail"], graph_source_hooks.judged_source) if run else
+                        graph_source_hooks.open_card_source(scenario["flow_id"], scenario["node_key"],
+                                                            project_id=doc["project_id"]))
+                trees[token_id] = root and test_basis.source_now(doc, root)
+            except Exception:  # noqa: BLE001 -- a tree that cannot be found is not measured
+                trees[token_id] = None
+        return trees[token_id]
+
+    def judged(run: Optional[dict]) -> dict:
+        if ended if run is None else _run_ended(run, ended):
+            return {"run_tree": None, "flow_tree": flow_tree, "attempt": False}
+        if run is not None and not _token_of(run):
+            return {"run_tree": flow_tree, "flow_tree": flow_tree, "attempt": False}
+        tree = attempt_tree(run)
+        return {"run_tree": tree, "flow_tree": flow_tree, "attempt": tree is not None}
+
+    return [{**judged(run), "line": line} for run in runs]
+
+
+def line_now(scenario: Optional[dict], doc: dict) -> Optional[dict]:
+    """``{branch, commit}`` of the line the scenario's card is on, now; None on the Flow's own branch or when it cannot
+    be told: kept with a run and a verdict, as the branch goes once its line is joined."""
+    try:
+        branch = scenario and graph_source_hooks.card_line(scenario["flow_id"], scenario["node_key"])
+    except Exception:  # noqa: BLE001 -- no run and no verdict is refused for want of it
+        return None
+    return {"branch": branch, "commit": test_basis.branch_commit(doc, branch=branch)} if branch else None
+
+
+def _token_of(run: dict) -> Optional[str]:
+    """The card token of the attempt whose tree the run was made on; None for a run made on the Flow's tree."""
+    return ((run.get("basis_detail") or {}).get("binding") or {}).get("execution_token_id")
 
 
 def _judge_sources(scenario: dict, pairs: list[tuple[dict, dict]]) -> None:

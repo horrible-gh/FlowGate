@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.infra.git.worktree.registry import read_worktrees
 
 
 def _one_line(value: str) -> str:
@@ -216,28 +217,12 @@ def _registered_worktrees_for_delete(base_root: Path) -> Optional[list[dict]]:
     semantics exclude prunable entries. Git still pins a branch until the stale
     registration is pruned, so delete protection must keep prunable records.
     """
-    from flowgate.delivery.gate.merge import review as _gs
-
-    proc = _gs._run_git(["worktree", "list", "--porcelain"], cwd=base_root)
+    proc, entries = read_worktrees(base_root)
     if proc.returncode != 0:
         return None
-
-    records: list[dict] = []
-    current: dict = {}
-    for line in [*(proc.stdout or "").splitlines(), ""]:
-        if not line:
-            if current.get("path"):
-                records.append({
-                    "path": current.get("path"),
-                    "branch": current.get("branch"),
-                    "prunable": bool(current.get("prunable")),
-                })
-            current = {}
-            continue
-        if line.startswith("worktree "):
-            current["path"] = line[len("worktree "):].strip()
-        elif line.startswith("branch refs/heads/"):
-            current["branch"] = line[len("branch refs/heads/"):].strip()
-        elif line == "prunable" or line.startswith("prunable "):
-            current["prunable"] = True
-    return records
+    heads = "refs/heads/"
+    return [{
+        "path": entry.path,
+        "branch": entry.branch[len(heads):] if entry.branch and entry.branch.startswith(heads) else None,
+        "prunable": entry.prunable,
+    } for entry in entries]

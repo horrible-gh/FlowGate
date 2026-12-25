@@ -365,12 +365,13 @@ def _target_candidates(project_id: str, cfg: dict, base_root: Optional[Path], wo
     base_branch = merge_target.project_base_branch(cfg)
     if base_root is None or not (base_root / ".git").exists():
         return []
-    proc = gs._run_git(["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"],
+    proc = gs._run_git(["for-each-ref", "--format=%(refname)%00", "refs/heads", "refs/remotes/origin"],
                        cwd=base_root)
     if proc.returncode != 0:
         return []
     local, remote = [], []
-    for ref in (proc.stdout or "").split():
+    for line in (proc.stdout or "").split("\n"):
+        ref = line.rstrip("\0")
         if ref.startswith("refs/heads/"):
             local.append(ref[len("refs/heads/"):])
         elif ref.startswith("refs/remotes/origin/") and ref != "refs/remotes/origin/HEAD":

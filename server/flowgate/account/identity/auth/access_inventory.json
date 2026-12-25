@@ -269,6 +269,7 @@
   "GET /api/v1/projects/{project_id}/git/groups/{group_id}/diff": "project:project.document.read",
   "GET /api/v1/projects/{project_id}/git/groups/{group_id}/review-package": "project:project.document.read",
   "GET /api/v1/projects/{project_id}/git/groups/{group_id}/tree": "project:project.document.read",
+  "GET /api/v1/projects/{project_id}/git/history": "project:project.document.read",
   "GET /api/v1/projects/{project_id}/git/merge": "project:project.document.read",
   "GET /api/v1/projects/{project_id}/git/merge-abort-failures": "project:project.document.read",
   "GET /api/v1/projects/{project_id}/git/merge/{merge_id}": "project:project.document.read",

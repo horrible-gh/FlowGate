@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from flowgate.infra.db.connection import get_store
@@ -16,6 +17,7 @@ _fence_handler = None
 _prepare_handler = None
 _judged_handler = None
 _stopped_handler = None
+_line_handler = None
 _session = threading.local()
 
 
@@ -36,15 +38,19 @@ class GraphAttemptInactive(GraphSourceError, ExecutionLeaseLost):
 
 
 def register(handler, mutation_handler, fence_handler=None, prepare_handler=None, judged_handler=None,
-             stopped_handler=None):
+             stopped_handler=None, line_handler=None):
     global _handler, _mutation_handler, _fence_handler, _prepare_handler, _judged_handler, _stopped_handler
+    global _line_handler
     _handler, _mutation_handler, _fence_handler = handler, mutation_handler, fence_handler
     _prepare_handler, _judged_handler, _stopped_handler = prepare_handler, judged_handler, stopped_handler
+    _line_handler = line_handler
 
 
 def unregister():
     global _handler, _mutation_handler, _fence_handler, _prepare_handler, _judged_handler, _stopped_handler
+    global _line_handler
     _handler = _mutation_handler = _fence_handler = _prepare_handler = _judged_handler = _stopped_handler = None
+    _line_handler = None
 
 
 def binding(token):
@@ -167,6 +173,63 @@ def card_status(flow_id, node_key):
     if any(row["status"] == run_store.ATTEMPT_ACTIVE for row in rows):
         return run_store.ATTEMPT_ACTIVE
     return rows[0]["status"] if rows else None
+
+
+def moment(value):
+    """A stored time as an aware ``datetime``: epoch milliseconds (an attempt's) or ISO 8601 with a zone. None when it
+    cannot be read."""
+    text = str(value or "").strip()
+    try:
+        if text.isdigit():
+            return datetime.fromtimestamp(int(text) / 1000, tz=timezone.utc)
+        found = datetime.fromisoformat(text)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return found if found.tzinfo is not None else None
+
+
+def card_ended_at(flow_id, node_key, at):
+    """Read only, from the records: whether the card had ended at the time ``at`` (an aware ``datetime``) -- one of its
+    attempts had ended by then and none was open. False for a card never opened."""
+    if not flow_id or not node_key or not _attempts_kept():
+        return False
+    ended = False
+    for row in run_store._all(
+            "SELECT a.status, a.created_at, a.ended_at FROM graph_node_attempts a JOIN graph_runs r "
+            "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ?", [flow_id, node_key]):
+        opened, closed = moment(row["created_at"]), moment(row["ended_at"])
+        if opened is not None and opened > at + timedelta(seconds=1):      # a verdict's time has whole seconds only
+            continue
+        if row["status"] == run_store.ATTEMPT_ACTIVE or (closed is not None and at <= closed):
+            return False
+        ended = ended or row["status"] == run_store.ATTEMPT_ENDED
+    return ended
+
+
+def card_line(flow_id, node_key):
+    """Read only: the branch of the line the card's last attempt is on (line 2 or later); None on the Flow's own branch
+    and for a card never opened."""
+    if _line_handler is None or not flow_id or not node_key or not _attempts_kept():
+        return None
+    row = run_store._one(
+        "SELECT a.node_key, a.revision_no, r.group_id FROM graph_node_attempts a JOIN graph_runs r "
+        "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ? ORDER BY a.created_at DESC, a.attempt_id DESC",
+        [flow_id, node_key])
+    return _line_handler(row) if row else None
+
+
+def open_card_source(flow_id, node_key, *, project_id):
+    """Read only: the tree of the card's open attempt; None when none is open or it has no tree yet. Raises as
+    ``judged_source``."""
+    if _judged_handler is None or not flow_id or not node_key or not _attempts_kept():
+        return None
+    row = run_store._one(
+        "SELECT a.attempt_id, a.input_commit FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
+        "WHERE r.group_id = ? AND a.node_key = ? AND a.status = ? ORDER BY a.created_at DESC, a.attempt_id DESC",
+        [flow_id, node_key, run_store.ATTEMPT_ACTIVE])
+    if not row or not row["input_commit"]:
+        return None
+    return _judged_handler(row["attempt_id"], project_id=project_id, group_id=flow_id, locale="ko", ended_only=False)
 
 
 def attempt_scope(token, *, project_id=None, group_id=None):

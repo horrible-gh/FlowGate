@@ -233,6 +233,31 @@ describe('the detail window of a file request', () => {
     expect(at(detail(), 'frw-preview-text').text()).toBe('third')
   })
 
+  it('opens an image preview large, and Escape closes only the large view', async () => {
+    apiFake.on(EVIDENCE_PREVIEW, apiFake.ok({ kind: 'image', src: 'data:image/png;base64,eA==' }))
+    const panel = await mountRequests([evidences([evidence(1)])])
+    await openList(panel)
+    await openDetail('e1')
+    await press(at(detail(), 'preview-image-enlarge'))
+    expect(inPage('tl-image-full').map((node) => node.attributes('src'))).toEqual(['data:image/png;base64,eA=='])
+    expect(inPage('tl-image-download')[0]!.attributes('download')).toBe('shot-1.png')
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle(2)
+    expect(inPage('tl-image-viewer')).toHaveLength(0)
+    expect(inPage('frw-preview-image')).toHaveLength(1)
+  })
+
+  it('closes the large view when the file is gone', async () => {
+    apiFake.on(EVIDENCE_PREVIEW, apiFake.ok({ kind: 'image', src: 'data:image/png;base64,eA==' }))
+    const panel = await mountRequests([evidences([evidence(1)])])
+    await openList(panel)
+    await openDetail('e1')
+    await press(at(detail(), 'preview-image-enlarge'))
+    expect(inPage('tl-image-viewer')).toHaveLength(1)
+    await serverHas(panel, evidences([evidence(1, { status: 'deleted' })]))
+    expect(inPage('tl-image-viewer')).toHaveLength(0)
+  })
+
   it('reads the preview of an approved upload from the attachment it became, whatever the staged copy answers', async () => {
     const staged = apiFake.hold()
     const approved = (n: number) => upload(n, { status: 'approved', final_doc_id: 'doc-1', final_filename: `file-${n}.md` })

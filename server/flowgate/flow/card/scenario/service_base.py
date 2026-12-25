@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
+from flowgate.flow.card.identity import card_ids, card_numbers
 from flowgate.flow.card.scenario import after_fix
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db.connection import get_store
@@ -33,6 +34,8 @@ CODE_CASE_SERVER_ONLY = "code_case_server_only"
 STALE_RUN, EXEC_REQUIRED, RUN_IN_PROGRESS = "stale_run", "exec_required", "run_in_progress"
 CASE_RUN_STALE, RUN_NOT_YOURS, KEY_CONFLICT = "case_run_stale", "run_not_yours", "idempotency_key_conflict"
 BASIS_UNAVAILABLE = "basis_unavailable"
+RETEST_ANSWER_REQUIRED = "retest_answer_required"
+RETEST_NONE = "none"                      # ``retest_of`` of a new case that tests no failed case again
 # a code case run that ended without its output file, and the run of an engine job that ended without it
 OUTPUT_EVIDENCE_MISSING, ENGINE_JOB_LOST, DEFINITION_CHANGED = (
     "output_evidence_missing", "engine_job_lost", "definition_changed")
@@ -259,19 +262,41 @@ def _same_case(case: dict, item: dict) -> bool:
     wanted = _definition(item)
     return (all(case.get(key) == wanted[key] for key in store.DEFINITION_FIELDS)
             and case.get("title") == (item.get("title") or "")
-            and (case.get("retest_of") or None) == (item.get("retest_of") or None))
+            and (not item.get("retest_of") or (case.get("retest_of") or RETEST_NONE) == item["retest_of"]))
 
 
-def _retested(scenario: dict, item: dict) -> Optional[str]:
-    """The case an item names as the one it runs again (``retest_of``): one of another test card of the same Flow."""
-    case_id = item.get("retest_of") or None
-    if case_id is None:
+def _retested(scenario: dict, item: dict, case_id: Optional[str] = None) -> Optional[str]:
+    """The case an item names as the one it tests again (``retest_of``): another case of the same Flow, of the same
+    test card too; ``RETEST_NONE`` names none. ``case_id``: the item's own case, which it cannot name."""
+    named = item.get("retest_of") or None
+    if named in (None, RETEST_NONE):
         return None
-    case = store.get_case(case_id) if isinstance(case_id, str) else None
+    case = store.get_case(named) if isinstance(named, str) and named != case_id else None
     home = store.get_scenario(case["scenario_id"]) if case else None
-    if home is None or home["flow_id"] != scenario["flow_id"] or home["scenario_id"] == scenario["scenario_id"]:
+    if home is None or home["flow_id"] != scenario["flow_id"]:
         raise refuse(422, "invalid_case", field="retest_of", case_label=item["case_label"])
-    return case_id
+    return named
+
+
+def _ask_retests(scenario: dict, items: list[tuple[str, dict]]) -> None:
+    """New cases that do not say which failed case they test again are refused while the Flow has failed cases that did
+    not pass since (``retest_answer_required``), unless a case of another test card has their label and title."""
+    silent = [(label, item.get("title") or "") for label, item in items if not item.get("retest_of")]
+    labels, failed = after_fix.unanswered(scenario, silent) if silent else ([], [])
+    if not labels:
+        return
+    numbers = card_numbers.numbers(scenario["flow_id"])
+
+    def card(case: dict) -> str:
+        ref = card_ids.card_ref(scenario["flow_id"], numbers.get(case["node_key"]))
+        return f"{ref['short']}({case['scenario_title']})" if ref else case["scenario_title"] or ""
+
+    raise refuse(409, RETEST_ANSWER_REQUIRED, case_labels=labels, failed_cases=[
+        {"case_id": case["case_id"], "card": card(case), "case_label": case["case_label"], "title": case["title"]}
+        for case in failed],
+        message="These cases of the Flow failed and did not pass since. Nothing was registered. Send the request again "
+                "with `retest_of` on each case of `case_labels`: the `case_id` of the failed case it tests again (the "
+                f"same one on each case it is split into), or \"{RETEST_NONE}\" when it tests none of them again.")
 
 
 def _cases_of(result: dict) -> list[dict]:
@@ -479,8 +504,8 @@ def window_states(scenario: dict, cases: list[dict]) -> dict:
         _reconcile(case)
     states = case_states(scenario, cases, refresh=not any(_running(case) for case in every))
     fixed = after_fix.passed_after_fix(scenario, db_docs.get_by_id(scenario["anchor_doc_id"]), {
-        case_id: state["exec_id"] for case_id, state in states.items()
-        if state["review_result"] == REVIEW_PASS and state["exec_id"]})
+        case_id: state["review"] for case_id, state in states.items()
+        if state["review_result"] == REVIEW_PASS and state["review"]})
     for case_id, state in states.items():
         state["passed_after_fix"] = case_id in fixed
     return states

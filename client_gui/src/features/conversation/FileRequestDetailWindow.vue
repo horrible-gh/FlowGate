@@ -56,7 +56,7 @@
           <div class="frw-head">{{ t(`${group.texts}.actions.preview`) }}</div>
           <p v-if="preview.state === 'loading'" class="frw-muted">{{ t(`${group.texts}.preview.loading`) }}</p>
           <p v-else-if="preview.state === 'failed'" class="frw-error" data-test="frw-preview-failed">{{ t(`${group.texts}.preview.failed`) }}</p>
-          <img v-else-if="preview.state === 'image'" class="frw-image" :src="preview.src" :alt="request.filename" data-test="frw-preview-image" />
+          <PreviewImage v-else-if="preview.state === 'image'" :src="preview.src" :name="fileName" data-test="frw-preview-image" />
           <template v-else-if="preview.state === 'text'">
             <!-- Text only, never rendered as HTML. -->
             <pre class="frw-text" data-test="frw-preview-text">{{ preview.text }}</pre>
@@ -79,6 +79,7 @@ import { useI18n } from 'vue-i18n'
 import ModelessShell from '../../components/ui/ModelessShell.vue'
 import CommandIconButton from './CommandIconButton.vue'
 import FileRequestDecision from './FileRequestDecision.vue'
+import PreviewImage from './PreviewImage.vue'
 import type { FileRequestGroup } from './fileRequestGroup'
 import { FILE_REQUEST_COLORS, formatFileSize, isRegistered, isWaiting, ownerName, statusKey } from './fileRequests'
 import type { FileRequest, FileRequestApproval } from './types'
@@ -139,6 +140,8 @@ const fileSource = computed(() => {
   if (!downloadable.value) return null
   return isRegistered(props.request) ? `${props.request.finalDocId}/${props.request.finalFilename}` : 'request'
 })
+/** The name the file is saved under: an approved upload's is the attachment's. */
+const fileName = computed(() => (isRegistered(props.request) ? props.request.finalFilename : null) ?? props.request.filename)
 const loaded = shallowRef<Preview | null>(null)
 const preview = computed(() => (downloadable.value ? loaded.value : null))
 let previewed = 0
@@ -281,10 +284,6 @@ onBeforeUnmount(dropPreview)
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.frw-image {
-  max-width: 100%;
 }
 
 .frw-foot {

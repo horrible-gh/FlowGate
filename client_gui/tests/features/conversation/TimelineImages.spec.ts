@@ -35,6 +35,13 @@ async function mountMessage(t: ConversationTurn) {
 const thumbs = (w: VueWrapper) => w.findAll('[data-test="tl-image"]')
 const viewer = () => document.body.querySelector('[data-test="tl-image-viewer"]')
 const byTest = (name: string) => document.body.querySelector(`[data-test="${name}"]`)
+/** A mouse press from one element to another, as the browser reports it: the click goes to their common ancestor. */
+function press(from: Element, to: Element = from) {
+  from.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+  to.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+  const target = from.contains(to) ? from : to.contains(from) ? to : from.parentElement!
+  target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
 
 describe('message thumbnails', () => {
   it('shows one thumbnail per image under the text, fetched with the session and shown from blob addresses', async () => {
@@ -141,10 +148,27 @@ describe('original view', () => {
     expect(viewer()).toBeNull()
     await thumbs(w)[0].trigger('click')
     await settle()
-    ;(byTest('tl-image-full') as HTMLElement).click()
+    press(byTest('tl-image-full')!)
     await settle()
     expect(viewer()).not.toBeNull()
-    ;(viewer() as HTMLElement).click()
+    press(viewer()!)
+    await settle()
+    expect(viewer()).toBeNull()
+  })
+
+  it('stays open when a drag crosses between the picture and the backdrop', async () => {
+    serveImages()
+    const w = await mountMessage(turn('user', [image(1)]))
+    await settle()
+    await thumbs(w)[0].trigger('click')
+    await settle()
+    press(byTest('tl-image-full')!, viewer()!)
+    await settle()
+    expect(viewer()).not.toBeNull()
+    press(viewer()!, byTest('tl-image-full')!)
+    await settle()
+    expect(viewer()).not.toBeNull()
+    press(viewer()!)
     await settle()
     expect(viewer()).toBeNull()
   })
