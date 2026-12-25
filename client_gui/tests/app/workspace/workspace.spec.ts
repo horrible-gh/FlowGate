@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { defineComponent } from 'vue'
+import { computed, defineComponent, ref } from 'vue'
 import { createRouter, createWebHistory, type Router } from 'vue-router'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { currentPane, holdPane, isPaneShown, paneStays } from '@/core/overlay/panes'
+import { tabDef } from '@/app/workspace/tabs'
 import { installWorkspace, type Workspace } from '@/app/workspace/workspace'
 
 const Screen = defineComponent({ render: () => null })
@@ -99,5 +100,54 @@ describe('workspace tabs', () => {
     expect(page.keys()).toEqual([])
     stop()
     release()
+  })
+
+  it('shows the Settings tab closed from another tab while it has unsaved edits, and closes it once they are gone', async () => {
+    const page = await open()
+    await page.router.push('/settings')
+    let unsaved = true
+    const release = holdPane('settings', () => unsaved)
+    await page.workspace.openTab('designer')
+    const stop = page.router.beforeEach((to) => !(unsaved && page.workspace.current.value === 'settings' && !paneStays('settings', to)))
+    expect(await page.workspace.closeTab('settings')).toBe(false)
+    expect([page.workspace.current.value, page.keys()]).toEqual(['settings', ['designer', 'settings']])
+    unsaved = false
+    expect(await page.workspace.closeTab('settings')).toBe(true)
+    expect(page.keys()).toEqual(['designer'])
+    stop()
+    release()
+  })
+
+  it('has the tab with unsaved edits ask before the workspace is replaced, and goes back to the shown tab when they may go', async () => {
+    const page = await open()
+    await page.router.push('/settings')
+    await page.workspace.openTab('designer')
+    expect(await page.workspace.canLeave()).toBe(true)
+    let unsaved = true
+    let answer = false
+    const askedOn: string[] = []
+    const release = holdPane('settings', () => unsaved, async () => { askedOn.push(page.workspace.current.value); return answer })
+    expect(await page.workspace.canLeave()).toBe(false)
+    expect(page.workspace.current.value).toBe('settings')
+    await page.workspace.openTab('designer')
+    answer = true
+    expect(await page.workspace.canLeave()).toBe(true)
+    expect([page.workspace.current.value, page.keys(), askedOn]).toEqual(['designer', ['designer', 'settings'], ['settings', 'settings']])
+    unsaved = false
+    expect(await page.workspace.canLeave()).toBe(true)
+    expect(askedOn).toHaveLength(2)
+    release()
+  })
+
+  it('marks the Settings tab while one of its screens has unsaved edits', () => {
+    const marked = computed(() => tabDef('settings').dirty?.() ?? false)
+    expect(marked.value).toBe(false)
+    const unsaved = ref(false)
+    const release = holdPane('settings', () => unsaved.value)
+    expect(marked.value).toBe(false)
+    unsaved.value = true
+    expect(marked.value).toBe(true)
+    release()
+    expect(marked.value).toBe(false)
   })
 })

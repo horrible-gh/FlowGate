@@ -4,7 +4,7 @@
       v-if="open"
       ref="overlayRef"
       class="ui-modal-overlay"
-      :style="[{ zIndex: overlayZIndex }, paneShown ? undefined : HIDDEN_PANE_STYLE]"
+      :style="[{ zIndex: overlayZIndex }, overTab ? { bottom: `${modelessTaskbarHeight}px` } : undefined, paneShown ? undefined : HIDDEN_PANE_STYLE]"
       :inert="!paneShown || undefined"
       @mousedown="onOverlayMouseDown"
       @mouseup="onOverlayMouseUp"
@@ -49,7 +49,8 @@ import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusRe
 import { lockBodyScroll, unlockBodyScroll } from '../../core/overlay/scrollLock'
 import { isTopmostModal, nextModalInstanceId, popOpenModal, pushOpenModal } from '../../core/overlay/modalStack'
 import { popupZoom, zoomStyle } from '../../core/display/fontScale'
-import { currentPane, HIDDEN_PANE_STYLE, isPaneShown, usePane } from '../../core/overlay/panes'
+import { modelessTaskbarHeight } from '../../core/overlay/modelessRegistry'
+import { currentPane, DESIGNER_PANE, HIDDEN_PANE_STYLE, isPaneShown, isWorkspaceBar, usePane } from '../../core/overlay/panes'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
 export type ModalCloseReason = 'escape' | 'backdrop'
@@ -62,6 +63,8 @@ const props = withDefaults(
     surfaceClass?: string
     closeOnEscape?: boolean
     closeOnBackdrop?: boolean
+    /** In a workspace tab beside the Designer, cover that tab only: the taskbar stays in use. No effect elsewhere. */
+    tabOnly?: boolean
     /** `alertdialog` for AlertDialog; every other caller keeps `dialog`. */
     role?: 'dialog' | 'alertdialog'
     ariaLabel?: string
@@ -73,6 +76,7 @@ const props = withDefaults(
     surfaceClass: undefined,
     closeOnEscape: true,
     closeOnBackdrop: false,
+    tabOnly: false,
     role: 'dialog',
     ariaLabel: undefined,
     ariaLabelledby: undefined,
@@ -94,6 +98,7 @@ const overlayZIndex = ref(0)
 const ownPane = usePane()
 const pane = ref<string | null>(ownPane ?? currentPane.value)
 const paneShown = computed(() => isPaneShown(pane.value))
+const overTab = computed(() => props.tabOnly && ownPane !== null && ownPane !== DESIGNER_PANE)
 // A real second counter tick, not `overlayZIndex + 1`: the latter only reserves a value
 // one-above without ever telling the shared counter it was used, so the very next
 // unrelated allocation (e.g. a ContextMenu opened from inside this modal)
@@ -102,6 +107,7 @@ const surfaceZIndex = ref(0)
 // Opened from the Designer, the dialog follows its overall font size zoom (1 elsewhere). It stays centred
 // by the overlay (which is not zoomed); its height cap is divided by the zoom so it still fits the browser window.
 const surfaceStyle = computed(() => {
+  if (overTab.value) return { zIndex: surfaceZIndex.value, maxHeight: `calc(100vh - ${48 + modelessTaskbarHeight.value}px)` }
   const zoom = popupZoom()
   const zoomed = zoomStyle(zoom)
   return 'zoom' in zoomed
@@ -195,6 +201,7 @@ function onDocumentFocusIn(event: FocusEvent): void {
   const target = event.target
   if (target instanceof Node && root.contains(target)) return
   if (target instanceof Node && isOwnedChildOverlay(target)) return
+  if (overTab.value && isWorkspaceBar(target)) return
   const fallback = focusableElementsIn(root)[0] ?? root
   try {
     fallback.focus()

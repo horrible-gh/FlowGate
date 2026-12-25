@@ -3,9 +3,10 @@
 // teleported to <body>, listeners on the document — read here whether the screen they belong to is the shown one.
 // Pure state: no router, no API. Without a workspace (a plain page, the mobile frame, a part mounted alone) every pane
 // counts as shown.
-import { defineComponent, inject, provide, ref, watch, type InjectionKey } from 'vue'
+import { defineComponent, inject, provide, ref, shallowReactive, watch, type InjectionKey } from 'vue'
 
 export const DESIGNER_PANE = 'designer'
+export const SETTINGS_PANE = 'settings'
 
 /** The pane on screen, or null with no workspace. */
 export const currentPane = ref<string | null>(null)
@@ -34,6 +35,11 @@ export function designerHidden(): boolean {
  */
 export function isPaneSwitch(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-pane-switch]') !== null
+}
+
+/** Whether a target is in the workspace's bar (marked `data-workspace-bar`), which a dialog of one tab may leave in use. */
+export function isWorkspaceBar(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-workspace-bar]') !== null
 }
 
 const PANE_KEY: InjectionKey<string> = Symbol('workspace-pane')
@@ -67,17 +73,29 @@ export const HIDDEN_PANE_STYLE = Object.freeze({ visibility: 'hidden', opacity: 
 
 /* ── unsaved edits of a pane ── */
 
-const holds = new Map<symbol, { pane: string; holds: () => boolean }>()
+// Reactive, so the mark on the tab follows a screen that comes or goes as well as its edits.
+const holds = shallowReactive(new Map<symbol, { pane: string; holds: () => boolean; ask: () => Promise<boolean> }>())
 
-/** `check` answers whether the pane still has unsaved edits; the returned function takes it away again. */
-export function holdPane(pane: string, check: () => boolean): () => void {
+/**
+ * `check` answers whether the pane still has unsaved edits, `ask` puts the question about them (`true` lets them go);
+ * without `ask` they are kept. The returned function takes it away again.
+ */
+export function holdPane(pane: string, check: () => boolean, ask: () => Promise<boolean> = async () => false): () => void {
   const id = Symbol(pane)
-  holds.set(id, { pane, holds: check })
+  holds.set(id, { pane, holds: check, ask })
   return () => { holds.delete(id) }
 }
 
 export function paneHolds(pane: string): boolean {
   return [...holds.values()].some((entry) => entry.pane === pane && entry.holds())
+}
+
+/** Has a pane ask about its unsaved edits when no router move does; answers whether they may go. */
+export async function askPane(pane: string): Promise<boolean> {
+  for (const entry of [...holds.values()]) {
+    if (entry.pane === pane && entry.holds() && !(await entry.ask())) return false
+  }
+  return true
 }
 
 type StaysRule = (pane: string, to: { path: string; fullPath: string }) => boolean

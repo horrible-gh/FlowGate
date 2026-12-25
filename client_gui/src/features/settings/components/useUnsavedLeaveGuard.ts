@@ -9,7 +9,8 @@ import { currentSettingsAccess } from '../access'
 // - leaving by the app (another route) is held and `open` asks first; `answer(false)` keeps the
 //   screen, `answer(true)` lets the move go — nothing is saved or re-sent either way; a move to
 //   another workspace tab keeps this screen as it is, so it does not ask, and the workspace asks
-//   `holdPane` before it closes a screen in the background;
+//   `holdPane` before it closes a screen in the background and to mark the tab as unsaved, and has it ask before
+//   the mobile screen replaces the workspace (no route changes then);
 // - a refresh / tab close gets the browser's own question (beforeunload).
 //
 // It never holds the screen once the session or the administrator role is gone (sign-out, a lost
@@ -45,7 +46,7 @@ export function useUnsavedLeaveGuard(unsaved: () => boolean) {
   }
 
   const pane = usePane()
-  const releasePane = pane === null ? null : holdPane(pane, () => holds(route))
+  const releasePane = pane === null ? null : holdPane(pane, () => holds(route), ask)
   onBeforeRouteLeave((to, from) => (holds(from) && !paneStays(pane, to) ? ask() : true))
 
   // The session or the role went away while the question is open: let the move go at once.

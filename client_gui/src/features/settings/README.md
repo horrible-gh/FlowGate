@@ -58,7 +58,9 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     the value the line compares with, so the same input can be sent again); a confirmed save shows the stored value,
     also when the server corrected the input back to the value it had before.
   - No unsaved-change question on this screen (v02test.0186 F186-8): every line saves when it is left. The guard
-    (`components/useUnsavedLeaveGuard.ts`) stays on System Agent.
+    (`components/useUnsavedLeaveGuard.ts`) stays on System Agent. In the workspace's Settings tab another tab is no
+    leaving: the edits stay and the tab is marked; ×, another settings screen, closing the Designer and the taskbar's
+    mobile screen button (touch devices) ask.
 - System › System Agent (`SystemAgentSettingsView`; flowgate.v02.0076 T#4, D §2.6), administrators
   only, on the single `/api/v1/system/agents` family (`api/v1/agent_routes.py`, the one the old
   `client/src/settings` AgentsView used):
