@@ -258,6 +258,18 @@ describe('Git station graph room', () => {
     expect(lastIn(161, { acts: 0 })).toEqual([1, true, 26, 24, null])
   })
 
+  it('gives the label only what is left before the icons that lie over the end, and never more than its own width', () => {
+    const labels = [{ whole: 120, tail: 70 }, { whole: 110, tail: 60 }]
+    const labelIn = (room: number, count = 32) => {
+      const { label, more } = fitRow({ room, closer: 10, title: 150, labels, more: (drawn) => (drawn < 2 ? count : 0), side: () => 90, acts: 59, under: 22, mark: 0 })
+      return [label, more]
+    }
+    // 60 + 51 + 29 for the title, the label and the count, and 64 for the icons, less the 10 of the closer gaps.
+    expect([194, 193, 167, 166, 150, 143, 130].map((room) => labelIn(room)[0])).toEqual([null, 70, 70, 69, 53, 46, 46])
+    // A long count of the labels left out stays in the row too.
+    expect([labelIn(160, 52), labelIn(150, 52)]).toEqual([[48, null], [46, 44]])
+  })
+
   it('never makes a row wider than its room, down to the least that its parts keep', () => {
     const labels = [{ whole: 150, tail: 90 }, { whole: 156, tail: 156 }, { whole: 60, tail: 60 }]
     const more = (drawn: number) => (drawn < 3 ? 52 : 0)
@@ -266,7 +278,7 @@ describe('Git station graph room', () => {
       for (let room = leastRow(labels.length, mark > 0) - closer; room < 700; room += 1) {
         const fit = fitRow({ room, closer, title: 300, labels, more, side: (count) => (count ? 140 : 95), acts, under, mark })
         const wide = (parts: number[]) => parts.filter((part) => part > 0).reduce((sum, part) => sum + (fit.tight ? 5 : 8) + part, 0)
-        const names = labels.slice(0, fit.labels).map((label) => (fit.squeezed ? 46 : fit.whole ? label.whole : label.tail))
+        const names = labels.slice(0, fit.labels).map((label) => fit.label ?? (fit.squeezed ? 46 : fit.whole ? label.whole : label.tail))
         const before = fit.title + wide([...names, fit.mark ?? mark])
         const own = fit.time ? (fit.count ? 140 : 95) : fit.acts === null ? wide([acts]) : 0
         const given = room + (fit.tight ? closer : 0)
@@ -274,6 +286,8 @@ describe('Git station graph room', () => {
         expect(before + wide([fit.acts ?? 0]) - under).toBeLessThanOrEqual(given)
         expect(fit.title).toBeGreaterThanOrEqual(60)
         expect(fit.labels).toBeGreaterThan(0)
+        expect(fit.label === null).toBe(fit.acts === null)
+        expect(fit.label ?? 46).toBeGreaterThanOrEqual(46)
       }
     }
   })

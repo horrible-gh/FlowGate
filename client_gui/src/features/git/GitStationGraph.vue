@@ -40,9 +40,9 @@
             @click.stop="toggle(row)"
           >{{ row.expanded ? '▾' : '▸' }}</button>
           <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
-          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)" :style="{ minWidth: `${fit.title}px` }">{{ titleOf(row) }}</button>
+          <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)" :style="[{ minWidth: `${fit.title}px` }, atMost(fit.acts === null ? null : fit.title)]">{{ titleOf(row) }}</button>
           <span v-if="end" class="graph-end" :data-end="end" :title="word(end)" :style="atMost(fit.mark)">{{ word(end) }}</span>
-          <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
+          <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" :style="atMost(fit.label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
             <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
             <span class="graph-label-text">{{ fit.whole ? label.text : tailOf(label.text) }}</span>
             <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
