@@ -1,5 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { popupPx, popupZoom, zoomStyle } from '@/core/display/fontScale'
+import { closeWithPane } from '@/core/overlay/panes'
 
 export function useSettingsGearWindow() {
   /** The one ⚙ window open now (its AI role), or null; a card opens with none. */
@@ -34,6 +35,7 @@ export function useSettingsGearWindow() {
   function onKey(event: KeyboardEvent) {
     if (event.key === 'Escape') gearOpen.value = null
   }
+  closeWithPane(() => { if (gearOpen.value !== null) closeGear() })
 
   /**
    * where the open window goes. It is drawn on the page's top layer (Teleport to body, position: fixed), placed

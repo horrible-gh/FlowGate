@@ -7,7 +7,8 @@
       :data-taskbar-style="modelessTaskbarHeight > 0 ? modelessStyle : undefined"
       class="ui-modeless-panel"
       :class="{ 'is-minimized': isMinimized, 'is-fullscreen': fullscreen }"
-      :style="panelStyle"
+      :style="[panelStyle, paneShown ? undefined : HIDDEN_PANE_STYLE]"
+      :inert="!paneShown || undefined"
       tabindex="-1"
       @mousedown="bringToFront"
       @keydown.esc="onEscape"
@@ -58,6 +59,7 @@ import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { useDevice } from '../../core/device'
 import { areaZoom, uiZoom, zoomStyle, type FontScaleRegion } from '../../core/display/fontScale'
+import { currentPane, DESIGNER_PANE, HIDDEN_PANE_STYLE, isPaneShown, usePane } from '../../core/overlay/panes'
 
 const props = withDefaults(
   defineProps<{
@@ -133,8 +135,15 @@ const minimizeName = computed(() => props.minimizeLabel ?? controlName('gui.comm
 const restoreName = computed(() => props.restoreLabel ?? controlName('gui.common.restore', 'Restore'))
 const closeName = computed(() => props.closeLabel ?? controlName('gui.common.close', 'Close'))
 
-const titleZoomStyle = computed(() => zoomStyle(uiZoom.value))
-const bodyZoomStyle = computed(() => zoomStyle(uiZoom.value * (props.fontArea ? areaZoom(props.fontArea) : 1)))
+// The workspace tab the window belongs to: the one it is mounted in, else (a window the App mounts) the one it was
+// opened or last asked for in. Over any other tab it is not drawn, and is the same again on return. Only the
+// Designer's windows follow the Designer's font size.
+const ownPane = usePane()
+const pane = ref<string | null>(ownPane ?? currentPane.value)
+const paneShown = computed(() => isPaneShown(pane.value))
+const zoom = computed(() => (pane.value === null || pane.value === DESIGNER_PANE ? uiZoom.value : 1))
+const titleZoomStyle = computed(() => zoomStyle(zoom.value))
+const bodyZoomStyle = computed(() => zoomStyle(zoom.value * (props.fontArea ? areaZoom(props.fontArea) : 1)))
 
 const panelRef = ref<HTMLElement | null>(null)
 const registryId = Symbol('modeless')
@@ -176,7 +185,7 @@ function setMinimized(value: boolean): void {
 watchEffect(() => {
   if (!props.open) { unregisterModeless(registryId); return }
   registerModeless({ id: registryId, title: props.title || headerTitle.value || 'Window',
-    color: props.kindColor, kind: props.kind, badge: props.badge, minimized: isMinimized.value, restore: () => {
+    color: props.kindColor, kind: props.kind, badge: props.badge, minimized: isMinimized.value, hidden: !paneShown.value, restore: () => {
       setMinimized(false)
       bringToFront()
       void nextTick(() => panelRef.value?.focus({ preventScroll: true }))
@@ -212,6 +221,7 @@ const panelStyle = computed(() => fullscreen.value ? { '--modeless-kind-color': 
 }))
 
 function bringToFront(): void {
+  pane.value = ownPane ?? currentPane.value
   zIndex.value = allocateOverlayZIndex()
 }
 
@@ -304,7 +314,7 @@ watch(
     if (isOpen && !wasOpen) {
       if (wasOpen === false) setMinimized(false)
       triggerElement = captureFocusedElement()
-      zIndex.value = allocateOverlayZIndex()
+      bringToFront()
       // `initialX`/`initialY` are the caller's values, unchecked against the current
       // viewport — clamp immediately on open, not just once a drag/resize happens,
       // otherwise a panel opened with an off-screen initial position is invisible from

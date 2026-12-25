@@ -14,8 +14,8 @@ describe('DesignerShell containers', () => {
     const shell = byTest(wrapper, 'designer-shell').element
     const child = (element: Element, test: string) => element.querySelector(`:scope > [data-test="${test}"]`)
 
-    // The taskbar sits under the Body; parts without a data-test (hosts of windows) draw no element of their own.
-    expect(dataTests(shell).filter((name) => name !== null)).toEqual(['designer-top', 'designer-body', 'designer-taskbar'])
+    // Parts without a data-test (hosts of windows) draw no element of their own.
+    expect(dataTests(shell).filter((name) => name !== null)).toEqual(['designer-top', 'designer-body'])
     const body = child(shell, 'designer-body')!
     // a resize handle on each Dock ↔ Center line.
     expect(dataTests(body)).toEqual([

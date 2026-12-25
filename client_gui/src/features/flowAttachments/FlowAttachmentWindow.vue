@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
-    <section ref="root" class="fa-window" :class="{ focused, 'not-current': !current }" :style="placeStyle"
-      tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-attachment-window" :data-flow-id="flowId"
+    <section ref="root" class="fa-window" :class="{ focused, 'not-current': !current }" :style="[placeStyle, designerHidden() ? HIDDEN_PANE_STYLE : undefined]"
+      :inert="designerHidden() || undefined" tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-attachment-window" :data-flow-id="flowId"
       @pointerdown="emit('focus')" @keydown="keyDown">
       <header class="fa-head" :style="chromeZoom" @pointerdown="startDrag">
         <span class="fa-head-square"><FaIcon name="clip" /></span>
@@ -162,6 +162,7 @@ import { FOCUS_HIGHLIGHT_MS } from './focus'
 import { ORIGIN_FILTERS, SORT_KEYS, countByOrigin, matchesOrigin, rangeKeys, readSort, sortFiles, writeSort, type OriginFilter, type SortKey } from './listView'
 import { initialRect } from './placement'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+import { designerHidden, HIDDEN_PANE_STYLE } from '@/core/overlay/panes'
 import Button from '@/components/ui/Button.vue'
 import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentRequestItem.vue'
 import { toAttachmentRequest, type AttachmentRequest } from '@/features/document'

@@ -45,6 +45,8 @@ const ALLOWED_IMPORTS = [
   /^@\/features\/conversation$/,
   // Who the person is (administrator or not), for the forced cleanup only they may see.
   /^@\/core\/auth\/currentUser$/,
+  // Whether the Designer is the shown tab of the workspace (its document listeners).
+  /^@\/core\/overlay\/panes$/,
   /^@shared\/api$/,
   /^@shared\/gitErrors$/,
   // The server's capabilities (read-only turns on a refused git write).

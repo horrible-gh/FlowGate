@@ -4,7 +4,8 @@
       v-if="open"
       ref="overlayRef"
       class="ui-modal-overlay"
-      :style="{ zIndex: overlayZIndex }"
+      :style="[{ zIndex: overlayZIndex }, paneShown ? undefined : HIDDEN_PANE_STYLE]"
+      :inert="!paneShown || undefined"
       @mousedown="onOverlayMouseDown"
       @mouseup="onOverlayMouseUp"
     >
@@ -48,6 +49,7 @@ import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusRe
 import { lockBodyScroll, unlockBodyScroll } from '../../core/overlay/scrollLock'
 import { isTopmostModal, nextModalInstanceId, popOpenModal, pushOpenModal } from '../../core/overlay/modalStack'
 import { popupZoom, zoomStyle } from '../../core/display/fontScale'
+import { currentPane, HIDDEN_PANE_STYLE, isPaneShown, usePane } from '../../core/overlay/panes'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
 export type ModalCloseReason = 'escape' | 'backdrop'
@@ -87,6 +89,11 @@ const descriptionId = `${instanceId}-description`
 const overlayRef = ref<HTMLElement | null>(null)
 const surfaceRef = ref<HTMLElement | null>(null)
 const overlayZIndex = ref(0)
+// The workspace tab the dialog belongs to (as ModelessShell). Over another tab it is neither drawn nor blocking: it leaves
+// the modal stack, the scroll lock and the document's keys, and takes them back when its tab is shown.
+const ownPane = usePane()
+const pane = ref<string | null>(ownPane ?? currentPane.value)
+const paneShown = computed(() => isPaneShown(pane.value))
 // A real second counter tick, not `overlayZIndex + 1`: the latter only reserves a value
 // one-above without ever telling the shared counter it was used, so the very next
 // unrelated allocation (e.g. a ContextMenu opened from inside this modal)
@@ -247,25 +254,47 @@ function detachListeners(): void {
   listenersAttached = false
 }
 
+let blocking = false
+
+function block(): void {
+  if (blocking) return
+  blocking = true
+  pushOpenModal(instanceId)
+  lockBodyScroll()
+  attachListeners()
+}
+
+function unblock(): void {
+  if (!blocking) return
+  blocking = false
+  detachListeners()
+  popOpenModal(instanceId)
+  unlockBodyScroll()
+}
+
+watch(paneShown, (shown) => {
+  if (!props.open) return
+  if (!shown) { unblock(); return }
+  block()
+  void nextTick(applyInitialFocus)
+})
+
 watch(
   () => props.open,
   (isOpen, wasOpen) => {
     if (isOpen && !wasOpen) {
       triggerElement = captureFocusedElement()
+      pane.value = ownPane ?? currentPane.value
       overlayZIndex.value = allocateOverlayZIndex()
       surfaceZIndex.value = allocateOverlayZIndex()
-      pushOpenModal(instanceId)
-      lockBodyScroll()
-      attachListeners()
+      if (paneShown.value) block()
       void nextTick(() => {
         refreshAriaTargets()
-        applyInitialFocus()
+        if (paneShown.value) applyInitialFocus()
       })
     } else if (!isOpen && wasOpen) {
-      detachListeners()
-      popOpenModal(instanceId)
-      unlockBodyScroll()
-      returnFocusTo(triggerElement)
+      unblock()
+      if (paneShown.value) returnFocusTo(triggerElement)
       triggerElement = null
     }
   },
@@ -273,10 +302,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  if (!props.open) return
-  detachListeners()
-  popOpenModal(instanceId)
-  unlockBodyScroll()
+  unblock()
 })
 </script>
 

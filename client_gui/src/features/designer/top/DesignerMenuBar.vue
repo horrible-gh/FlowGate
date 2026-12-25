@@ -180,6 +180,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { designerHidden } from '@/core/overlay/panes'
 import {
   ALL_MENU_TARGETS,
   DESIGNER_LAYOUT_GROUPS,
@@ -340,7 +341,7 @@ function closeSubmenu() {
 }
 
 function onDocumentPointerDown(event: Event) {
-  if (openKey.value !== null && root.value && !root.value.contains(event.target as Node)) closeAll()
+  if (openKey.value !== null && !designerHidden() && root.value && !root.value.contains(event.target as Node)) closeAll()
 }
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))

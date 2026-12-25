@@ -1,0 +1,106 @@
+<template>
+  <div class="workspace-frame" data-test="workspace">
+    <div class="workspace-panes">
+      <WorkspacePane v-for="tab in workspace.tabs.value" :key="tab.key" v-slot="{ component }" :tab="tab" :workspace="workspace" :shown="tab.key === workspace.current.value">
+        <component :is="component" @close-designer="emit('close-designer')" />
+        <SettingsWindows v-if="tab.key === DESIGNER_PANE" />
+      </WorkspacePane>
+    </div>
+    <!-- The bar and the windows it opens are the Designer's, and follow its font size, under every tab. -->
+    <PaneScope :pane="DESIGNER_PANE">
+      <div class="workspace-bar" :style="zoomStyle(uiZoom)">
+        <component
+          :is="designerTaskbar"
+          v-if="designerTaskbar"
+          :has-flow="designerTaskbarPort.hasFlow"
+          :tabs="barTabs"
+          :to-designer="toDesigner"
+          :mobile-label="mobileLabel"
+          @pin="onPin"
+          @tab="onTab"
+          @close-tab="onCloseTab"
+          @view-mobile="emit('view-mobile')"
+        />
+      </div>
+    </PaneScope>
+  </div>
+</template>
+
+<script setup lang="ts">
+// The workspace on screen: every open tab's screen, stacked with one shown, over the taskbar.
+import { computed, defineAsyncComponent, onBeforeUnmount } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+import { DESIGNER_PANE, PaneScope, setPanes } from '@/core/overlay/panes'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
+import { designerTaskbar } from './designerParts'
+import { isTabKey, tabDef } from './tabs'
+import type { Workspace } from './workspace'
+import WorkspacePane from './WorkspacePane.vue'
+
+const props = defineProps<{
+  workspace: Workspace
+  /** Name of the button that goes to the mobile screen; without one the button is not drawn. */
+  mobileLabel?: string
+}>()
+const emit = defineEmits<{ 'close-designer': []; 'view-mobile': [] }>()
+
+
+const SettingsWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.SettingsWindows))
+
+const { t } = useI18n()
+const barTabs = computed(() => props.workspace.tabs.value.map(({ key }) => {
+  const def = tabDef(key)
+  return {
+    key,
+    label: String(t(def.label)),
+    icon: def.icon,
+    current: key === props.workspace.current.value,
+    closable: key !== DESIGNER_PANE,
+    dirty: def.dirty?.() ?? false,
+    count: def.count?.() ?? 0,
+  }
+}))
+
+const toDesigner = () => props.workspace.openTab(DESIGNER_PANE)
+
+function onTab(key: string): void {
+  if (isTabKey(key)) void props.workspace.openTab(key)
+}
+function onCloseTab(key: string): void {
+  if (isTabKey(key)) void props.workspace.closeTab(key)
+}
+
+// The pinned buttons act on the Designer, so it is shown first.
+async function onPin(key: string): Promise<void> {
+  if (await toDesigner()) designerTaskbarPort.pin?.(key)
+}
+
+props.workspace.publish()
+onBeforeUnmount(() => setPanes(null))
+</script>
+
+<style scoped>
+.workspace-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--fg2-text);
+  font-family: var(--fg2-font);
+}
+
+.workspace-panes {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-bar {
+  flex: none;
+  min-width: 0;
+}
+</style>
