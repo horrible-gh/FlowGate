@@ -358,7 +358,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   padding: 0 14px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--fg2-line);
-  background: #0b182a;
+  background: var(--fg2-bar, #0b182a);
 }
 
 .designer-menu-wrap {
@@ -382,7 +382,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 
 .designer-menu-title:hover,
 .designer-menu-title.is-open {
-  background: #152945;
+  background: var(--fg2-selected, #152945);
   color: #fff;
 }
 
@@ -394,7 +394,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   min-width: 220px;
   padding: 6px;
   box-sizing: border-box;
-  border: 1px solid #31516f;
+  border: 1px solid var(--fg2-field-line, #31516f);
   border-radius: 8px;
   background: #0c1a2b;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
@@ -427,7 +427,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 .designer-menu-item:hover:not(:disabled),
 .designer-menu-item:focus-visible {
   outline: 0;
-  background: #15304d;
+  background: var(--fg2-hover, #15304d);
   color: #fff;
 }
 
@@ -440,7 +440,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 .designer-menu-mark {
   flex: none;
   width: 13px;
-  color: #76b9ff;
+  color: var(--fg2-accent, #76b9ff);
   text-align: center;
 }
 
@@ -463,4 +463,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
 }
+
+/* FlowGate theme (theme.css): its corners and the colours whose names every theme has. */
+:where(:root[data-flowgate-theme]) .designer-menu-title { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-menu-title:hover,
+:where(:root[data-flowgate-theme]) .designer-menu-title.is-open { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-menu-pop { border-radius: 12px; background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .designer-menu-item { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-menu-item:hover:not(:disabled),
+:where(:root[data-flowgate-theme]) .designer-menu-item:focus-visible { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-menu-item:disabled { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-menu-arrow { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-menu-sep { background: var(--fg2-line-strong); }
 </style>

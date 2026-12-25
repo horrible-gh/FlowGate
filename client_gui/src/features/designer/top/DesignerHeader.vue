@@ -148,7 +148,7 @@ function setLocale(code: DesignerLocale) {
   padding: 0 16px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--fg2-line);
-  background: #0a1729;
+  background: var(--fg2-bar, #0a1729);
 }
 
 .designer-header-left,
@@ -197,7 +197,7 @@ function setLocale(code: DesignerLocale) {
 
 .designer-header-product span {
   margin-left: 5px;
-  color: #65a4ff;
+  color: var(--fg2-accent, #65a4ff);
   font-weight: 600;
 }
 
@@ -217,9 +217,9 @@ function setLocale(code: DesignerLocale) {
   gap: 7px;
   height: 34px;
   padding: 0 11px;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: #10213a;
+  background: var(--fg2-btn, #10213a);
   color: #d6e3f1;
   font: inherit;
   font-size: 12px;
@@ -228,7 +228,7 @@ function setLocale(code: DesignerLocale) {
 }
 
 .designer-header-btn:hover {
-  background: #142946;
+  background: var(--fg2-hover, #142946);
 }
 
 .designer-header-btn.is-icon {
@@ -248,7 +248,7 @@ function setLocale(code: DesignerLocale) {
   width: 9px;
   height: 9px;
   box-sizing: border-box;
-  border: 2px solid rgba(75, 163, 255, 0.25);
+  border: 2px solid color-mix(in srgb, var(--fg2-accent, #4ba3ff) 25%, transparent);
   border-top-color: var(--fg2-blue);
   border-radius: 50%;
   animation: designer-header-progress-spin 0.9s linear infinite;
@@ -274,7 +274,7 @@ function setLocale(code: DesignerLocale) {
   flex: none;
   height: 34px;
   overflow: hidden;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
 }
 
@@ -282,7 +282,7 @@ function setLocale(code: DesignerLocale) {
   width: 38px;
   border: 0;
   border-right: 1px solid var(--fg2-line);
-  background: #0c1b2f;
+  background: var(--fg2-btn, #0c1b2f);
   color: #899db5;
   font: inherit;
   font-size: 11px;
@@ -294,7 +294,7 @@ function setLocale(code: DesignerLocale) {
 }
 
 .designer-header-locale button.is-on {
-  background: #142d4c;
+  background: var(--fg2-selected, #142d4c);
   color: #fff;
   font-weight: 700;
 }
@@ -365,4 +365,14 @@ function setLocale(code: DesignerLocale) {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 2px;
 }
+
+/* FlowGate theme (theme.css): its sizes, corners and the colours whose names every theme has. */
+:where(:root[data-flowgate-theme]) .designer-header-logo { border-radius: 8px; box-shadow: none; }
+:where(:root[data-flowgate-theme]) .designer-header-product { font-size: 16px; }
+:where(:root[data-flowgate-theme]) .designer-header-btn { color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-header-btn:hover { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-header-btn.has-unseen { color: var(--fg2-status-warning-fg); }
+:where(:root[data-flowgate-theme]) .designer-header-locale button { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-header-locale button.is-on { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-header-avatar { background: color-mix(in srgb, var(--fg2-accent) 40%, var(--fg2-btn)); }
 </style>

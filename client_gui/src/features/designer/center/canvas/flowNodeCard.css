@@ -506,3 +506,48 @@
 .flow-node-card.is-join .flow-node-head {
   padding-left: 16px;
 }
+
+/* FlowGate theme (theme.css): a flat card on the panel colour. The kind's colour is on the icon and a faint frame; the
+   selected card has the selected background and a blue frame; no state glows. The card stays 176x108: the frame is 1px
+   instead of 1.5px, so the title cell takes the pixel left over. Later rules win over earlier ones on purpose:
+   join, discarded, then selected. */
+:where(:root[data-flowgate-theme]) .flow-node-card {
+  border: 1px solid color-mix(in srgb, var(--flow-node-accent) 42%, var(--fg2-line-strong));
+  border-radius: 12px;
+  background: var(--fg2-panel);
+  box-shadow: none;
+}
+:where(:root[data-flowgate-theme]) .flow-node-body { height: 48px; }
+:where(:root[data-flowgate-theme]) .flow-node-card:hover:not(.is-selected) {
+  border-color: color-mix(in srgb, var(--flow-node-accent) 80%, var(--fg2-line-strong));
+  box-shadow: none;
+}
+:where(:root[data-flowgate-theme]) .flow-node-card.is-join {
+  border: 1px solid color-mix(in srgb, var(--flow-node-accent) 42%, var(--fg2-line-strong));
+  border-radius: 26px;
+  background: var(--fg2-panel);
+}
+:where(:root[data-flowgate-theme]) .flow-node-card.is-discarded { border-style: solid; border-color: var(--fg2-line-strong); background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .flow-node-card.is-selected { border-color: var(--fg2-accent); background: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .flow-node-card.is-selected:not(.has-conflict) { box-shadow: 0 0 0 1px var(--fg2-accent); }
+:where(:root[data-flowgate-theme]) .flow-node-card.has-conflict,
+:where(:root[data-flowgate-theme]) .flow-node-card.has-conflict:hover:not(.is-selected) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg2-status-danger-fg) 35%, transparent); }
+:where(:root[data-flowgate-theme]) .flow-node-card.has-issue { outline-color: var(--fg2-status-warning-fg); }
+
+:where(:root[data-flowgate-theme]) .flow-node-head { border-bottom-color: transparent; background: transparent; }
+:where(:root[data-flowgate-theme]) .flow-node-icon { border-radius: 8px; background: color-mix(in srgb, var(--flow-node-accent) 20%, transparent); color: var(--flow-node-accent); }
+:where(:root[data-flowgate-theme]) .flow-node-kind { color: var(--fg2-text-2); font-size: 11px; }
+:where(:root[data-flowgate-theme]) .flow-node-no { padding: 0; border-color: transparent; background: none; color: var(--fg2-muted); font-size: 11px; }
+:where(:root[data-flowgate-theme]) .flow-node-card.is-selected .flow-node-no { color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .flow-node-state { color: var(--fg2-muted); font-size: 11px; }
+:where(:root[data-flowgate-theme]) .flow-node-state.is-icon.flow-node-state--success { color: var(--fg2-status-success-fg); }
+:where(:root[data-flowgate-theme]) .flow-node-question { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .flow-node-question.is-ai { outline: 1px solid var(--fg2-status-info-fg); box-shadow: none; animation: none; }
+:where(:root[data-flowgate-theme]) .flow-node-discarded { border-radius: 999px; }
+
+:where(:root[data-flowgate-theme]) .flow-node-footer { border-top-color: transparent; background: transparent; }
+:where(:root[data-flowgate-theme]) .flow-node-document { border-color: transparent; border-radius: 8px; background: none; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .flow-node-document:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .flow-node-document.is-empty { border-style: solid; border-color: transparent; color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .flow-node-document.is-empty:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .flow-node-action { border-radius: 8px; }
