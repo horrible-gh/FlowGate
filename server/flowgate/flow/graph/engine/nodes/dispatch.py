@@ -240,9 +240,17 @@ def dispatch_document(ctx, row: dict) -> dict:
         stage = INSTRUCTION_STAGE if plan.get("instruction") else RESULT_STAGE
         run_store.set_stage(ctx.run_id, row["node_key"], stage)
         job = _ai_job(ctx, row, plan, provider, issued_to, token, stage)
-        graph_execution_hooks.call("request_write", job)
-        ctx.jobs.append(lambda: start_ai(job))
+        _request_write(job, ctx.jobs)
     return {"token_issued": True, "mention_id": None, "issued_to": shown}
+
+
+def _request_write(job: dict, jobs: list) -> None:
+    """The write's ledger request; its AI start, then the starts an idle run's settlement queued with it, join ``jobs``
+    for after the commit."""
+    started: list = []
+    graph_execution_hooks.call("request_write", job, started)
+    jobs.append(lambda: start_ai(job))          # first: a settlement of the others finds it started
+    jobs.extend(started)
 
 
 def _ai_job(ctx, row: dict, plan: dict, provider: Optional[str], issued_to: str, token: dict, stage: str,
@@ -536,8 +544,7 @@ def start_result_stage(flow_id: str, run_id: str, node_key: str, instruction_doc
             run_apply.fill_line(ctx, node_key, instruction_doc_id)   # its line, also after a lost contact
         job = _ai_job(ctx, node, plan, provider, issued_to, {"token_id": tokens[0] if tokens else None},
                       RESULT_STAGE, [instruction_doc_id] if instruction_doc_id else None)
-        graph_execution_hooks.call("request_write", job)
-        jobs.append(lambda: start_ai(job))
+        _request_write(job, jobs)
 
     with_flow_guard(flow_id, body)
     if defer is not None:
@@ -596,8 +603,7 @@ def retry_result_stage(flow_id: str, run_id: str, node_key: str, issued_to: str,
         job["result_retry"] = True  # L-3: the legacy origin names a stage retry too.
         if assigned:
             job.update(assignment_ref=assigned["assignment_ref"], invocation_origin=assigned["invocation_origin"])
-        graph_execution_hooks.call("request_write", job)
-        jobs.append(lambda: start_ai(job))
+        _request_write(job, jobs)
 
     with_flow_guard(flow_id, body)
     if defer is not None:
@@ -665,8 +671,7 @@ def retry_instruction_stage(flow_id: str, run_id: str, node_key: str, issued_to:
             job.update(provider_id=assigned["provider_id"], assignment_ref=assigned["assignment_ref"],
                        invocation_origin=assigned["invocation_origin"],
                        instruction={**stage, "provider_id": assigned["provider_id"]})
-        graph_execution_hooks.call("request_write", job)
-        jobs.append(lambda: start_ai(job))
+        _request_write(job, jobs)
 
     with_flow_guard(flow_id, body)
     if defer is not None:

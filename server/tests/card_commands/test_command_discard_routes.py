@@ -79,6 +79,12 @@ def test_discard_ends_the_running_command_and_the_flow_goes_on_without_the_card(
     wait.until(lambda: flow_graph.run_row(run_id)["idle_reason"] == "completed", timeout=30,
                message="the run did not end")
     assert [run["trigger"] for run in runs_of(keys["next"])] == ["flow"]
+    # The commands the discard ended are no failure of the run's command.
+    result = client.get(f"/api/v1/runs/{run_id}/command-result").json()["command_result"]
+    assert {node["node_key"]: node["outcome"] for node in result["nodes"]} == {
+        keys["card"]: "discarded", keys["next"]: "done"}, result["failures"]
+    assert result["counts"] == {"done": 1, "failed": 0, "waiting": 0}
+    assert (result["state"], result["failure"]) == ("completed", None)
 
 
 def test_discard_cancels_a_command_that_still_waits_in_the_queue(started, discard, runs_of, finished_run, worktree):

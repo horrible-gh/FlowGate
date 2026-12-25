@@ -156,6 +156,24 @@ def chat_session(card_flow, admin_user, chat_runs):
 
 
 @pytest.fixture
+def broken_settlement(monkeypatch):
+    """``broken_settlement()``: from then on a settlement of a run does its work and then fails, so the savepoint or the
+    Flow guard it runs in rolls back."""
+    from flowgate.flow.graph.engine.run import apply
+
+    real = apply.settle_run
+
+    def install():
+        def settle(ctx):
+            real(ctx)
+            raise RuntimeError("settlement failed")
+
+        monkeypatch.setattr(apply, "settle_run", settle)
+
+    return install
+
+
+@pytest.fixture
 def fail_orphan_draft_scan(monkeypatch):
     """Install a failing orphan-draft scan after the caller has prepared its Flow."""
     from flowgate.flow.card.documents import lines

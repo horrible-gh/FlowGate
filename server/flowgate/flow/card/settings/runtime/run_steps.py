@@ -167,10 +167,16 @@ def ai_job(ctx, node: dict, provider_id: Optional[str], issued_to: str, token: d
     return node_dispatch._ai_job(ctx, node, plan, provider_id, issued_to, token, stage, ref_doc_ids)
 
 
-def request_write(job: dict) -> Optional[str]:
+def request_write(job: dict, jobs: list) -> Optional[str]:
+    """The write's ledger request, its own start and the starts an idle run's settlement queued with it: ``jobs`` is the
+    guarded step's post-commit list."""
     from flowgate.flow.graph.ports import graph_execution_hooks  # noqa: PLC0415
 
-    return graph_execution_hooks.call("request_write", job)
+    started: list = []
+    exec_id = graph_execution_hooks.call("request_write", job, started)
+    jobs.append(lambda: start_ai(job))          # first: a settlement of the others finds it started
+    jobs.extend(started)
+    return exec_id
 
 
 def start_ai(job: dict) -> None:
