@@ -1,5 +1,5 @@
 <template>
-  <SettingsShell scope="project">
+  <component :is="shell" v-bind="shellProps">
     <template #nav>
       <SettingsSubnav :items="sectionNav" :active="section ?? ''">
         <template #head>
@@ -40,7 +40,7 @@
       </div>
 
       <div class="fgs-panel-body">
-        <LoadingState v-if="loading" :label="t('gui.common.loading')" data-testid="projects-loading" />
+        <LoadingState v-if="loading || opening" :label="t('gui.common.loading')" data-testid="projects-loading" />
         <ErrorState v-else-if="error" :title="errorTitle(error)" :message="error.message" data-testid="projects-error">
           <template #action>
             <Button variant="secondary" data-testid="projects-retry" @click="refresh">{{ t('gui.common.retry') }}</Button>
@@ -78,7 +78,7 @@
     <RouterView v-else v-slot="{ Component }">
       <component :is="Component" :key="selected.project_id" :project="selected" />
     </RouterView>
-  </SettingsShell>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -110,10 +110,17 @@
 // - A token gone while this screen stays (found by any project view, before a request, on an answer
 //   or on the periodic check) drops the list, the picker and the section view together, with a
 //   notice; Reload / Retry / choosing a project then sends nothing (useLiveRequests).
-import { computed, onMounted, ref } from 'vue'
+// - In the workspace's Project tab the same body sits in ../components/ProjectTabShell: the projects as a list instead of
+//   the settings navigation. The tab opens on the project the Designer shows, and "Open in Designer" is the project
+//   store's own open (File › Recent project), the project's open Flow tab activated, and a move to the Designer tab.
+//   Everywhere else — the dashboard and the Settings tab — the frame is SettingsShell, as before.
+import { computed, onMounted, ref, type Component } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCurrentUser } from '@/core/auth/currentUser'
+import { usePane } from '@/core/overlay/panes'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
+import { useProjectStore } from '@/features/project'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -121,6 +128,7 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
 import AllProjectsTable from '../components/AllProjectsTable.vue'
+import ProjectTabShell from '../components/ProjectTabShell.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
@@ -152,8 +160,13 @@ const { projects, loading, error, lost, load } = useProjectList()
 const { user } = useCurrentUser()
 const accessLists = useAccessLists()
 
+// The Designer's projects, read only in the Project tab (the workspace names its panes after its tabs).
+const projectStore = usePane() === 'project' ? useProjectStore() : null
+
 const includeInactive = ref(false)
 const removedId = ref<string | null>(null)
+/** The tab is on its way to the project the Designer shows, so the selection screen is not drawn in between. */
+const opening = ref(false)
 
 const routeProjectId = computed(() => {
   const id = route.params.projectId
@@ -221,8 +234,43 @@ async function refresh() {
   }
 }
 
-onMounted(() => {
-  void load()
+/**
+ * "Open in Designer": an open project is only switched to; no Flow tab is closed. The open signal goes first, so the
+ * Explorer selects the project when its Flow tab becomes the active one.
+ */
+async function openInDesigner() {
+  const project = selected.value
+  if (!projectStore || !project?.is_active) return
+  projectStore.openRecentProject({ id: project.project_id, name: project.project_name })
+  designerTaskbarPort.showProject?.(project.project_id)
+  // Not moved: the one-shot open signal must not reach a later, unrelated Designer entry (as App.vue does).
+  if (await router.push('/designer')) projectStore.takeExplicitOpen()
+}
+
+const shell: Component = projectStore ? ProjectTabShell : SettingsShell
+const shellProps = computed<Record<string, unknown>>(() => projectStore
+  ? {
+      projects: options.value,
+      selected: selected.value,
+      sections: sectionNav.value,
+      section: section.value,
+      includeInactive: includeInactive.value,
+      inactiveCount: inactiveCount.value,
+      loading: loading.value,
+      onChoose: choose,
+      onRefresh: refresh,
+      onOpen: openInDesigner,
+      'onUpdate:includeInactive': (value: boolean) => { includeInactive.value = value },
+    }
+  : { scope: 'project' })
+
+onMounted(async () => {
+  const shownInDesigner = routeProjectId.value ? null : projectStore?.currentProjectId ?? null
+  opening.value = shownInDesigner !== null
+  await load()
+  const project = projects.value?.find((p) => p.project_id === shownInDesigner)
+  if (project && !routeProjectId.value) await router.replace(projectPath(project))
+  opening.value = false
 })
 </script>
 
