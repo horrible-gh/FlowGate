@@ -447,6 +447,10 @@ onMounted(load)
   opacity: 0.6;
 }
 
+:where(:root[data-flowgate-theme]) .workspace-card.disabled {
+  opacity: 0.85;
+}
+
 .card-top {
   display: flex;
   align-items: center;

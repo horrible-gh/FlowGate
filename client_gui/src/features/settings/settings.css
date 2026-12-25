@@ -698,6 +698,8 @@ table.fgs-t { width: 100%; border-collapse: collapse; text-align: left; }
 :where(:root[data-flowgate-theme]) .fgs-state.ok::before,
 :where(:root[data-flowgate-theme]) .fgs-autosave .fgs-dot { box-shadow: none; }
 :where(:root[data-flowgate-theme]) .fgs-btn.pri:hover:not(:disabled) { filter: brightness(1.06); }
+/* A row that is off is muted text, not a faded row: it can still be opened, so it has to be readable. */
+:where(:root[data-flowgate-theme]) .fgs-dtr.row.dim { opacity: 1; color: var(--fg2-muted); }
 /* A tinted chip on the selected row's fill would leave its text too faint. */
 :where(:root[data-flowgate-theme]) .fgs-dtr.row.sel :is(.fgs-pill, .fgs-badge),
 :where(:root[data-flowgate-theme]) .fgs-t tbody tr.sel :is(.fgs-pill, .fgs-badge) { background: var(--fg2-panel); }

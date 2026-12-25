@@ -172,7 +172,7 @@ describe('the workspace in the real App', () => {
     pointerFake('touch')
     localStorage.setItem('fg_device_view', 'desktop')
     const { wrapper, router, pressTab } = await typeAgentName()
-    const pressMobile = () => wrapper.get('[data-test="designer-taskbar"] [data-test="view-mobile"]').trigger('click')
+    const pressMobile = () => wrapper.get('[data-test="designer-taskbar"] > [data-test="view-mobile"]').trigger('click')
 
     // with the edit window open: staying keeps the PC screen and the input
     await pressMobile()

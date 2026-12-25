@@ -427,7 +427,15 @@
 
 /* ── Policy: fills the height left; on a very low screen the body scrolls instead of squeezing the editor. ── */
 .more-manage.is-ai .ai-policy {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
   min-height: 340px;
+}
+
+.more-manage.is-ai .ai-policy .qp-check-hint {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .more-manage.is-ai .ai-policy .qp-head,

@@ -88,9 +88,9 @@ const scopes = computed(() =>
   top: 0;
 }
 
-/* As tall as the tab at most, with the frame's 22px above and below. */
+/* As tall as the tab at most, with the frame's 22px above and 48px below: the list alone never makes the page scroll. */
 .subnav.in-tab {
-  max-height: calc(100vh - var(--nav-bar) - 44px);
+  max-height: calc(100vh - var(--nav-bar) - 70px);
   overflow-y: auto;
 }
 

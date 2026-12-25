@@ -254,7 +254,7 @@ onBeforeUnmount(() => { epoch++ })
 
 <style scoped>
 .role-profile-settings { min-width: 0; }
-.role-grid-wrap { border: 1px solid var(--fg2-theme-line-strong, #2a4863); border-radius: var(--fg2-theme-r-box, 10px); overflow-x: auto; background: var(--fg2-theme-panel, #0b1e31); }
+.role-grid-wrap { container-type: inline-size; border: 1px solid var(--fg2-theme-line-strong, #2a4863); border-radius: var(--fg2-theme-r-box, 10px); overflow-x: auto; background: var(--fg2-theme-panel, #0b1e31); }
 .role-matrix { min-width: 880px; }
 .role-matrix.is-compact { min-width: 0; }
 .role-detail-title { margin: 0; padding: 18px 22px 8px; font-size: var(--fg2-theme-fs-title, 17px); }
@@ -280,6 +280,11 @@ select:disabled { opacity: .65; }
 .remove-kind { margin-left: auto; width: 23px; height: 23px; border: 1px solid transparent; background: transparent; border-radius: var(--fg2-theme-r, 6px); color: var(--fg2-theme-muted, #6986a2); opacity: 0; padding: 0; cursor: pointer; }
 .role-matrix-row:hover .remove-kind, .remove-kind:focus-visible { opacity: 1; }
 .remove-kind:hover { background: var(--fg2-theme-danger-bg, #422839); border-color: var(--fg2-theme-danger, #9a4c5b); color: var(--fg2-theme-danger, #ffb0bb); }
+/* Narrower than its columns ask for: they give way, so the add button and the last column stay in sight. */
+@container (max-width: 880px) {
+  .role-matrix:not(.is-compact) { min-width: 620px; }
+  .role-matrix-head, .role-matrix-row { grid-template-columns: 104px repeat(3, minmax(0, 1fr)) minmax(92px, 0.7fr); gap: 8px; padding: 0 12px; }
+}
 .matrix-error { margin-bottom: 10px; color: var(--fg2-theme-danger, #fca5a5); font-size: 12px; }
 .matrix-error button { margin-left: 8px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: var(--fg2-theme-r, 4px); }
 @media (hover: none) { .remove-kind { opacity: 1; } }

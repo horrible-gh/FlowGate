@@ -128,8 +128,8 @@
               <div class="fgs-who">
                 <div class="fgs-av">{{ initials(row.username) }}</div>
                 <div>
-                  <b>{{ row.username }}<span v-if="isOsUser(row)" class="fgs-pill os-badge" data-testid="user-os-badge" :title="t('gui.settings.users.auth_os')">{{ t('gui.settings.users.os_badge') }}</span></b>
-                  <span>{{ row.email }}</span>
+                  <b :title="row.username">{{ row.username }}<span v-if="isOsUser(row)" class="fgs-pill os-badge" data-testid="user-os-badge" :title="t('gui.settings.users.auth_os')">{{ t('gui.settings.users.os_badge') }}</span></b>
+                  <span :title="row.email ?? undefined">{{ row.email }}</span>
                 </div>
               </div>
               <div>

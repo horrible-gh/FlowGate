@@ -5,7 +5,7 @@
 .role-group-detail .group-detail-head { padding: 19px 23px; border-bottom: 1px solid var(--fg2-line); }
 .role-group-detail :deep(.role-profile-settings) { margin: 22px 23px; }
 .group-index-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 0 8px; font-size: 12px; color: var(--fg2-text); }
-.group-index-head small { color: var(--fg2-muted); }
+.group-index-head small { color: var(--fg2-muted); font-size: var(--fg2-theme-fs-xs, smaller); }
 /* Group ownership — building = shared (administrator's), person = mine; same icons as the AI list. */
 .owner-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: var(--fg2-theme-r, 5px); color: var(--fg2-theme-muted, #9fb6cc); background: var(--fg2-hover, rgba(152, 169, 187, 0.14)); }
 .owner-mark.user { color: var(--fg2-theme-ok, #8fd3b0); background: var(--fg2-theme-ok-bg, rgba(52, 168, 110, 0.16)); }

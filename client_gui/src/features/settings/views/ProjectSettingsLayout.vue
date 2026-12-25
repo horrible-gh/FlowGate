@@ -117,6 +117,7 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useCurrentUser } from '@/core/auth/currentUser'
 import { usePane } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { useProjectStore } from '@/features/project'
@@ -132,6 +133,7 @@ import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
 import { isSettingsRequirementMet } from '../access'
+import { loadSettingsAccess, reportsCapabilities } from '../capabilities'
 import { PROJECT_SECTIONS, useProjectSections, type ProjectSection } from '../components/projectSections'
 import { useProjectList, type ReadError } from '../components/useProjectList'
 import type { ProjectRow } from '../types'
@@ -144,6 +146,7 @@ const SECTION_OF_ROUTE: Record<string, ProjectSection> = {
 }
 
 const { t } = useI18n()
+const { user } = useCurrentUser()
 const route = useRoute()
 const router = useRouter()
 const { projects, loading, error, lost, load } = useProjectList()
@@ -243,7 +246,10 @@ const shellProps = computed<Record<string, unknown>>(() => projectStore
 onMounted(async () => {
   const shownInDesigner = routeProjectId.value ? null : projectStore?.currentProjectId ?? null
   opening.value = shownInDesigner !== null
+  // The Project tab has no settings menu beside it, which is what reads the capabilities the sections follow.
+  const access = projectStore && reportsCapabilities(user.value) ? loadSettingsAccess() : null
   await load()
+  await access
   const project = projects.value?.find((p) => p.project_id === shownInDesigner)
   if (project && !routeProjectId.value) await router.replace(projectPath(project))
   opening.value = false

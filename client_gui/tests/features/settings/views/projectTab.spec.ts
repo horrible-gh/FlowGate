@@ -9,6 +9,7 @@ import router from '@/app/router/index'
 import { providePane } from '@/core/overlay/panes'
 import { useProjectStore } from '@/features/project'
 import { waitUntil } from '@testkit/time/waitUntil'
+import { resetSettingsAccess } from '@/features/settings/capabilities'
 import { signIn } from '@testkit/seed/features/settings/settingsReplies'
 import { resetProjectState, seedProjectSettingsAccess, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
@@ -60,6 +61,14 @@ describe('the Project tab', () => {
     await waitUntil(() => w.find('[data-panel="project-general"]').exists())
     expect(w.find('[data-scope]').exists()).toBe(false)
     expect(w.get('[data-project="p3"]').attributes('aria-current')).toBe('true')
+    expect(w.findAll('[data-subnav]').map((item) => item.attributes('data-subnav'))).toEqual(['general', 'paths', 'git', 'members'])
+  })
+
+  it('reads the capabilities itself when no settings menu has read them yet', async () => {
+    resetSettingsAccess()
+    const { w } = await open('/settings/project', 'p3')
+    await waitForPath('/settings/project/p3/general')
+    await waitUntil(() => w.findAll('[data-subnav]').length === 4)
     expect(w.findAll('[data-subnav]').map((item) => item.attributes('data-subnav'))).toEqual(['general', 'paths', 'git', 'members'])
   })
 

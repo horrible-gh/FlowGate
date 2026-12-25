@@ -53,7 +53,7 @@
             <div class="group-head" :class="{ 'group-head--manage': canManageSystem }" @click="toggle(expanded, groupKey(group))">
               <span class="group-chev" :class="{ 'is-open': expanded.has(groupKey(group)) }">›</span>
               <div class="group-title">
-                <b>{{ groupTitle(group) }}</b>
+                <b :title="groupTitle(group)">{{ groupTitle(group) }}</b>
                 <small v-if="group.kind === 'adhoc'">{{ t('gui.ai.evaluation.adhoc_task') }}</small>
               </div>
               <span class="group-meta">{{ group.set ? t('gui.ai.evaluation.task_group_revision', { n: group.set.revision }) : '' }}</span>
@@ -116,7 +116,7 @@
                 <span class="avatar-round" :class="getAvatarClass(partyName(item.target))">{{ getInitials(partyName(item.target)) }}</span>
                 <div class="party-cell">
                   <b>{{ partyName(item.target) }}</b>
-                  <small v-if="item.lifecycle === 'failed' && item.reason_code" class="failure-line">
+                  <small v-if="item.lifecycle === 'failed' && item.reason_code" class="failure-line" :title="failureReason(item)">
                     <template v-if="item.failure_stage">{{ t(`gui.ai.evaluation.lifecycle_${item.failure_stage}`) }} · </template>{{ failureReason(item) }}
                   </small>
                 </div>
@@ -745,6 +745,10 @@ onBeforeUnmount(() => {
 
 .eval-row.is-stale {
   opacity: 0.6;
+}
+
+:where(:root[data-flowgate-theme]) .eval-row.is-stale {
+  opacity: 0.85;
 }
 
 .eval-row .avatar-round {

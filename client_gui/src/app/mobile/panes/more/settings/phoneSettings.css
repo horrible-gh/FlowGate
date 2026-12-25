@@ -54,6 +54,11 @@
   padding: 0;
 }
 
+/* The chosen theme's mark stands 7px out of its card, and the panel clips. */
+.fgs-phone.fgs-phone .theme-cards {
+  padding: 7px 7px 0 0;
+}
+
 /* One column. */
 .fgs-phone.fgs-phone .fgs-stats,
 .fgs-phone.fgs-phone .fgs-glance,

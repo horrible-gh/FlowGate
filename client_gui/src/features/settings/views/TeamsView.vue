@@ -66,7 +66,7 @@
               @click="showDetail(row.team_id)"
             >
               <div class="fgs-who">
-                <div><b>{{ row.name }}</b><span v-if="!isActive(row)">{{ t('gui.settings.teams.disabled') }}</span></div>
+                <div><b :title="row.name">{{ row.name }}</b><span v-if="!isActive(row)">{{ t('gui.settings.teams.disabled') }}</span></div>
               </div>
               <div data-testid="team-people">{{ peopleOf(row) }}</div>
               <div class="fgs-muted team-line" data-testid="team-workspaces" :title="workspacesText(row.workspaces)">{{ workspacesText(row.workspaces) }}</div>

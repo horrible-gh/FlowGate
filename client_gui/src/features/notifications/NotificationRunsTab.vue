@@ -9,7 +9,7 @@
       </span>
       <div class="notification-main">
         <strong class="notification-title" :title="item.flowName">{{ item.flowName }}</strong>
-        <span class="notification-meta"><template v-if="item.projectName || item.projectId"><b class="notification-project" data-test="notification-project">{{ item.projectName || item.projectId }}</b> · </template><span data-test="notification-merge-text">{{ mergeText(item) }}</span></span>
+        <span class="notification-meta" :title="[item.projectName || item.projectId, mergeText(item)].filter(Boolean).join(' · ')"><template v-if="item.projectName || item.projectId"><b class="notification-project" data-test="notification-project">{{ item.projectName || item.projectId }}</b> · </template><span data-test="notification-merge-text">{{ mergeText(item) }}</span></span>
       </div>
       <div class="notification-side">
         <div class="notification-row-actions">

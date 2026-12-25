@@ -254,6 +254,12 @@ body {
   background: var(--fg2-bg);
 }
 
+/* The browser's own placeholder grey is too faint on this theme's fields. */
+:where(:root[data-flowgate-theme]) ::placeholder {
+  color: var(--fg2-muted);
+  opacity: 1;
+}
+
 /* Below 1120px the mockup stops pinning the shell to the viewport and lets the page scroll. */
 @media (max-width: 1120px) {
   body {

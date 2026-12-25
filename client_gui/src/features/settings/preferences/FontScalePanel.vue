@@ -62,7 +62,7 @@ onMounted(() => { void loadFontScale() })
 /* the name column never shrinks below 4.5em, and the name stays on one line (it was 0 wide, so the localized All label broke into two characters). */
 .font-scale-row { display: grid; grid-template-columns: minmax(4.5em, 1fr) auto 64px auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px var(--fg2-theme-solid, dashed) var(--fg2-line); }
 /* A narrow pane: the name and its help take a line of their own and the stepper, 「approximately Npx」 and [Reset] sit under it. */
-@container (max-width: 330px) {
+@container (max-width: 380px) {
   .font-scale-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .font-scale-name { grid-column: 1 / -1; }
 }
@@ -70,7 +70,7 @@ onMounted(() => { void loadFontScale() })
 .font-scale-row.is-all { border-bottom-style: solid; }
 .font-scale-name { display: flex; flex-direction: column; min-width: 0; }
 .font-scale-label { font-weight: 700; color: var(--fg2-text); white-space: nowrap; }
-.font-scale-help { font-size: var(--fg2-theme-fs-xs, 10.5px); color: var(--fg2-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.font-scale-help { font-size: var(--fg2-theme-fs-xs, 10.5px); color: var(--fg2-muted); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
 .font-scale-stepper { display: inline-flex; align-items: center; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 6px); overflow: hidden; }
 .font-scale-step { width: 26px; height: 24px; border: 0; background: var(--fg2-panel); color: var(--fg2-text); font: inherit; font-size: 13px; cursor: pointer; }
 .font-scale-step:hover:not(:disabled) { background: color-mix(in srgb, var(--fg2-blue, #4ba3ff) 18%, var(--fg2-panel)); }

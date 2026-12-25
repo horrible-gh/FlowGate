@@ -15,7 +15,7 @@
     >
       <div class="ui-modeless-titlebar" :style="titleZoomStyle" @mousedown="onTitlebarMouseDown">
         <svg v-if="drawnModelessStyle === 'flowgate'" class="ui-modeless-kind" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS[modelessKindOf({ kind, color: kindColor })]" /></svg>
-        <span class="ui-modeless-title">
+        <span class="ui-modeless-title" :title="headerTitle || undefined">
           <slot name="header">{{ title }}</slot>
         </span>
         <span class="ui-modeless-titlebar-actions">

@@ -194,4 +194,6 @@
 
 /* FlowGate theme only (theme.css). */
 :where(:root[data-flowgate-theme]) .exc { box-shadow: none; }
+:where(:root[data-flowgate-theme]) .team-line.dim,
+:where(:root[data-flowgate-theme]) .fgs-line.dim { opacity: 0.85; }
 :where(:root[data-flowgate-theme]) .candidate:not(.on):hover:not(:disabled) { border-color: var(--fg2-field-line); background: var(--fg2-hover); }

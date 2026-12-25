@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="designer-taskbar" :class="{ 'is-compact': compact, 'tabs-icon-only': tabsIconOnly, 'is-waiting': !drawnModelessStyle }" :data-taskbar-style="drawnModelessStyle" data-test="designer-taskbar" :aria-label="t('gui.taskbar.label')">
+  <div ref="root" class="designer-taskbar" :class="{ 'is-compact': compact, 'tabs-icon-only': tabsIconOnly, 'has-mobile': !!mobileLabel, 'is-waiting': !drawnModelessStyle }" :data-taskbar-style="drawnModelessStyle" data-test="designer-taskbar" :aria-label="t('gui.taskbar.label')">
     <div class="taskbar-group">
     <button ref="menuTrigger" class="taskbar-item menu-trigger" type="button" :aria-expanded="popup === 'menu'" aria-haspopup="menu" :aria-label="t('gui.taskbar.menu')" :title="iconOnly || compact ? undefined : t('gui.taskbar.menu')" v-on="iconOnly || compact ? tipFor(t('gui.taskbar.menu')) : {}" @click="toggle('menu')"><svg v-if="modelessStyle === 'modern'" class="node-menu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 12h3m0 0V6h3m-3 6v6h3"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="MENU_ICON" /></svg><span class="item-label">{{ t('gui.taskbar.menu') }}</span></button>
     <!-- Pinned buttons: icon-only in every style, the name shows at once above the button on hover or focus. -->
@@ -15,8 +15,9 @@
     <span v-if="minimized.length" class="taskbar-separator" role="separator" />
     <button v-for="entry in visible" :key="entry.id" type="button" class="taskbar-item minimized-item" :data-kind="kindOf(entry)" :style="{ '--kind-color': entry.color }" :aria-label="entry.title" :title="iconOnly ? undefined : entry.title" v-on="iconOnly ? tipFor(entry.title) : {}" @click="restore(entry)"><span class="item-icon"><svg class="item-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS[kindOf(entry)]" /></svg><em v-if="badges.get(entry.id)" class="item-badge" data-test="taskbar-badge" aria-hidden="true">{{ badges.get(entry.id) }}</em></span><span class="item-text"><b>{{ entry.title }}</b></span></button>
     <button v-if="overflow.length" ref="overflowTrigger" type="button" class="taskbar-item overflow-trigger" :aria-expanded="popup === 'overflow'" aria-haspopup="menu" :aria-label="t('gui.taskbar.more', { count: overflow.length })" @click="toggle('overflow')">▾ +{{ overflow.length }}</button>
-    <button v-if="mobileLabel" type="button" class="taskbar-item pin-item mobile-item" data-test="view-mobile" :aria-label="mobileLabel" v-on="tipFor(mobileLabel)" @click="pressMobile"><svg class="item-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7z M11 18h2" /></svg></button>
     </div>
+    <!-- Outside the group: on a narrow bar the group scrolls sideways and this button keeps its place. -->
+    <button v-if="mobileLabel" type="button" class="taskbar-item pin-item mobile-item" data-test="view-mobile" :aria-label="mobileLabel" v-on="tipFor(mobileLabel)" @click="pressMobile"><svg class="item-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7z M11 18h2" /></svg></button>
     <!-- Dock: the [Menu] blurs (or, without transparency, dims) the whole page above the dock; pressing it closes the menu.
          The blur fades in and out. -->
     <Transition name="dock-fade"><div v-if="dockGrid" class="dock-backdrop" :class="{ 'is-lite': liteBackdrop }" data-test="dock-backdrop" aria-hidden="true" @pointerdown="close()" /></Transition>
@@ -489,7 +490,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 [data-taskbar-style="flowgate"] .item-icon { width: 18px; height: 18px; border-radius: 0; color: inherit; background: none; }
 [data-taskbar-style="flowgate"] .item-icon .item-glyph { width: 18px; height: 18px; }
 [data-taskbar-style="flowgate"] .minimized-item .item-icon { color: var(--kind-color, var(--fg2-accent, #6eb4ff)); }
-[data-taskbar-style="flowgate"]:not(.tabs-icon-only) .tab-close { right: 8px; width: 22px; height: 22px; margin-top: -11px; border-radius: 6px; }
+[data-taskbar-style="flowgate"]:not(.tabs-icon-only) .tab-close { right: 8px; width: 22px; height: 22px; margin-top: -11px; border-radius: 8px; }
 [data-taskbar-style="flowgate"].tabs-icon-only .tab-close { top: 2px; right: -1px; }
 [data-taskbar-style="flowgate"] .tab-count { font-size: 11px; box-shadow: 0 0 0 1.5px var(--fg2-bar); }
 [data-taskbar-style="flowgate"] .tab-dirty { background: var(--fg2-status-warning-fg); box-shadow: 0 0 0 1.5px var(--fg2-bar); }
@@ -650,6 +651,10 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 /* The way to the mobile screen, at the very end of the bar. */
 .mobile-item { margin-left: auto; }
 [data-taskbar-style="modern"] .mobile-item, [data-taskbar-style="dock"] .mobile-item { margin-left: 0; }
+.designer-taskbar.is-compact.has-mobile .taskbar-group { display: flex; flex: 0 1 auto; align-items: inherit; gap: inherit; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.designer-taskbar.is-compact.has-mobile .taskbar-group::-webkit-scrollbar { display: none; }
+/* The group clips what stands out of it, so × stays inside. */
+.designer-taskbar.is-compact.has-mobile .tab-close { top: 0; right: 0; }
 .pin-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #28b878; }
 /* Same-kind windows: a small mark at the icon's corner (icon-only styles; the others show the name). */
 .item-badge { display: none; position: absolute; right: -6px; bottom: -5px; min-width: 14px; height: 14px; box-sizing: border-box; padding: 0 3px; border-radius: 7px; font: inherit; font-size: 9.5px; font-style: normal; font-weight: 700; line-height: 14px; text-align: center; color: #fff; background: #3b4a61; box-shadow: 0 0 0 1.5px var(--fg2-panel); }

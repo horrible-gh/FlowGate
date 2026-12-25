@@ -145,9 +145,11 @@
 .dr-title h3 {
   margin: 0 0 4px;
   font-size: var(--fg2-theme-fs-title, 18px);
+  overflow-wrap: anywhere;
 }
 
 .dr-title p {
+  overflow-wrap: anywhere;
   margin: 0 0 8px;
   color: var(--fg2-theme-muted, #7d92a8);
   font-size: 12px;

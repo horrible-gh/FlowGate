@@ -359,19 +359,19 @@ defineExpose({ goTo })
 .graph-rows { position: relative; }
 .graph-row { --row: transparent; position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 12px; background: var(--row); cursor: pointer; white-space: nowrap; }
 .graph-row:hover { --row: var(--fg2-splitter-hover-bg); }
-.graph-row.is-picked { --row: var(--fg2-splitter-active-bg); }
+.graph-row.is-picked { --row: var(--fg2-selected, var(--fg2-splitter-active-bg)); }
 .graph-row.is-merge_from { --row: var(--fg2-status-success-bg); box-shadow: inset 3px 0 var(--fg2-status-success-fg); }
 .graph-row.is-merge_into { --row: var(--fg2-status-info-bg); box-shadow: inset 3px 0 var(--fg2-status-info-fg); }
 .graph-row:has(.graph-title:focus-visible) { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 .graph-row.is-fresh { animation: graph-fresh 1.6s; }
 @keyframes graph-fresh { 0%, 60% { background: var(--fg2-splitter-active-bg); } }
-.graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
+.graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
 .is-merge_into .graph-end { background: var(--fg2-status-info-fg); }
 .graph-lines { flex: none; }
 .is-dim .graph-lines > * { opacity: .38; }
 .is-dim .graph-lines > .is-own { opacity: 1; stroke-width: 3.2; }
 .is-dim .is-picked .graph-lines circle { opacity: 1; }
-.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; }
+.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; border-radius: var(--fg2-theme-r, 5px); background: none; }
 .graph .graph-open { color: var(--fg2-muted); }
 .graph button.graph-open:hover { background: var(--fg2-splitter-hover-bg); color: var(--fg2-text); }
 .graph-state { display: inline-flex; flex: none; }
@@ -380,11 +380,13 @@ defineExpose({ goTo })
 .graph .graph-title:focus-visible { outline: none; }
 .graph .is-child .graph-title, .graph .is-plain .graph-title { color: var(--fg2-text-2); font-weight: 400; }
 .graph .is-inner .graph-title { color: var(--fg2-muted-2); }
-.graph-label { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: 6px; }
+.graph-label { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: var(--fg2-theme-r, 6px); }
 .graph .graph-label { background: var(--fg2-status-success-bg); color: var(--fg2-status-success-fg); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-fs-xs); }
 .graph .graph-label.is-base { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
 .graph .graph-label.is-flow { background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: color-mix(in srgb, var(--fg2-purple) 55%, var(--fg2-text)); font-weight: 600; }
 .graph .graph-label.is-remote { border-style: dashed; background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
+/* A tinted label on the picked row's fill would leave its text too faint. */
+:where(:root[data-flowgate-theme]) .graph .graph-row.is-picked .graph-label { background: var(--fg2-panel); }
 .graph-label:hover { filter: brightness(1.25); }
 .is-squeezed .graph-label { flex-shrink: 1; }
 .graph-label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

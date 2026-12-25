@@ -353,6 +353,7 @@ textarea.qp-body { padding: 10px 12px; font: inherit; line-height: 1.5; resize: 
 /* the check settings, one quiet line under the head. */
 .qp-check { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--fg2-text); }
 .qp-check-toggle { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; cursor: pointer; }
+:where(:root[data-flowgate-theme]) .qp-check-ai { border-radius: 8px; }
 .qp-check-ai { max-width: 240px; padding: 3px 6px; font: inherit; font-size: 12px; }
 .qp-check-hint { flex: none; margin: 0; font-size: var(--fg2-theme-fs-sub, 11.5px); color: var(--fg2-muted); }
 .qp-foot code { font-family: var(--fg2-font-mono, ui-monospace, monospace); font-size: 11px; }
