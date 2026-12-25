@@ -243,7 +243,7 @@ defineExpose({ openAt, close, isOpen })
 
 .ui-contextmenu-item:hover,
 .ui-contextmenu-item:focus-visible {
-  background: rgba(124, 192, 255, 0.12);
+  background: var(--fg2-hover, rgba(124, 192, 255, 0.12));
   outline: none;
 }
 

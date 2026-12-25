@@ -103,7 +103,7 @@ async function toggleSearch() {
 }
 
 .dfx-act--on {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--fg2-selected, rgba(255, 255, 255, 0.08));
   color: var(--fg2-text);
 }
 

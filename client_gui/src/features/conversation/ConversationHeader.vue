@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 1px 7px;
   border-radius: 9px;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   border-bottom: 1px solid var(--fg2-line);
-  background: var(--fg2-control-surface-flat);
+  background: var(--fg2-side, var(--fg2-control-surface-flat));
 }
 
 .conv-head-btn {
@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
 
 .conv-title-input:focus {
   border-color: var(--fg2-focus);
-  background: var(--fg2-control-surface);
+  background: var(--fg2-field, var(--fg2-control-surface));
 }
 
 .conv-list-pop {
@@ -338,7 +338,7 @@ onBeforeUnmount(() => {
 }
 
 .conv-list-item.is-on {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   color: var(--fg2-text);
 }
 
@@ -359,7 +359,7 @@ onBeforeUnmount(() => {
 .conv-list-meta {
   flex: 0 0 auto;
   color: var(--fg2-muted-2);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
 }
 
 .conv-list-state {

@@ -19,7 +19,7 @@ withDefaults(
 .inspector-reason {
   margin: 4px 0 0;
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   line-height: 1.45;
 }
 

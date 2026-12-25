@@ -56,34 +56,34 @@ const shown = computed(() => props.view ?? read.view.value)
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: #9fb3c9;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #9fb3c9);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
 }
 
 .inspector-test-run-settings-modes b {
-  color: #e3eef9;
+  color: var(--fg2-theme-text, #e3eef9);
 }
 
 .inspector-test-run-settings-mode {
   padding: 0 7px;
-  border: 1px solid #2c4560;
+  border: 1px solid var(--fg2-theme-line-strong, #2c4560);
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
 }
 
 .inspector-test-run-settings-mode--automated {
-  border-color: #2d5f9b;
-  color: #8cc0ff;
+  border-color: var(--fg2-theme-info-line, #2d5f9b);
+  color: var(--fg2-accent, #8cc0ff);
 }
 
 .inspector-test-run-settings-mode--manual {
-  border-color: #7b5a17;
-  color: #ffc75d;
+  border-color: var(--fg2-theme-warn-line, #7b5a17);
+  color: var(--fg2-theme-warn, #ffc75d);
 }
 
 .inspector-test-run-settings-mode--external {
-  border-color: #315271;
-  color: #9fc4e8;
+  border-color: var(--fg2-theme-line-strong, #315271);
+  color: var(--fg2-accent, #9fc4e8);
 }
 </style>

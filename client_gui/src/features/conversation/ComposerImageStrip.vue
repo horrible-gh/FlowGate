@@ -165,7 +165,7 @@ watch(openIndex, (index) => {
   align-items: center;
   gap: 3px;
   padding: 2px 4px;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   line-height: 1.25;
 }
 
@@ -208,7 +208,7 @@ watch(openIndex, (index) => {
   border-radius: 50%;
   background: var(--fg2-panel);
   color: var(--fg2-text);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   line-height: 1;
   cursor: pointer;
 }

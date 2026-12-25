@@ -170,8 +170,8 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
   width: 0;
   min-width: 0;
   overflow: hidden;
-  color: #9cb1c7;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #9cb1c7);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -190,11 +190,11 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
   box-sizing: border-box;
   padding: 0 7px;
   overflow: hidden;
-  border: 1px solid #7b5a17;
+  border: 1px solid var(--fg2-theme-warn-line, #7b5a17);
   border-radius: var(--fg2-control-radius-pill, 999px);
-  background: #3b2a0d;
-  color: #ffc75d;
-  font-size: 10.5px;
+  background: var(--fg2-theme-warn-bg, #3b2a0d);
+  color: var(--fg2-theme-warn, #ffc75d);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
   line-height: 1;
   text-overflow: ellipsis;
@@ -244,7 +244,7 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
   width: 1px;
   height: 20px;
   margin: 0 3px;
-  background: #34465b;
+  background: var(--fg2-theme-line-strong, #34465b);
   opacity: 0.9;
 }
 
@@ -263,7 +263,7 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
   width: 12px;
   height: 12px;
   box-sizing: border-box;
-  border: 2px solid rgba(140, 192, 255, 0.3);
+  border: 2px solid var(--fg2-theme-line-strong, rgba(140, 192, 255, 0.3));
   border-top-color: currentColor;
   border-radius: 50%;
   animation: reflection-line-spin 0.7s linear infinite;

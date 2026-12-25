@@ -527,26 +527,26 @@ defineExpose({ reveal, requestClose })
 <style scoped>
 .ft-window { position: fixed; min-width: 420px; min-height: 240px; max-width: calc(100vw - 18px); max-height: calc(100vh - 12px);
   display: flex; flex-direction: column; overflow: hidden; resize: both; box-sizing: border-box; outline: none;
-  border: 1px solid #4a88bf; border-radius: 9px; background: #0a1626; color: #d8e8f5; font-size: 12px;
+  border: 1px solid var(--fg2-theme-line-strong, #4a88bf); border-radius: var(--fg2-theme-r-box, 9px); background: #0a1626; color: var(--fg2-theme-text, #d8e8f5); font-size: 12px;
   box-shadow: 0 18px 58px rgba(0, 0, 0, .62), 0 0 0 1px rgba(12, 33, 49, .6); transition: box-shadow .18s; }
-.ft-window.focused { border-color: #66b6fc; box-shadow: 0 21px 65px rgba(0, 0, 0, .75), 0 0 0 1px #265a85; }
+.ft-window.focused { border-color: var(--fg2-field-line, #66b6fc); box-shadow: 0 21px 65px rgba(0, 0, 0, .75), 0 0 0 1px var(--fg2-theme-line, #265a85); }
 /* Minimized without a taskbar: only the title bar stays (the size it had comes back on restore). With a taskbar the
    window is hidden instead and its taskbar item brings it back. */
 .ft-window.minimized { height: auto !important; min-height: 0; resize: none; }
 .ft-window button { font-family: inherit; }
 
 .ft-head { position: relative; z-index: 6; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 9px; padding: 0 9px 0 11px;
-  user-select: none; cursor: grab; background: linear-gradient(180deg, #18334e, #10273e); border-bottom: 1px solid #355876; }
+  user-select: none; cursor: grab; background: var(--fg2-theme-panel, linear-gradient(180deg, #18334e, #10273e)); border-bottom: 1px solid var(--fg2-theme-line-strong, #355876); }
 .ft-head:active { cursor: grabbing; }
-.ft-head-square { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 6px; background: #1d4f45; color: #8ff0d8;
+.ft-head-square { display: grid; place-items: center; width: 25px; height: 25px; border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-theme-ok-bg, #1d4f45); color: var(--fg2-theme-ok, #8ff0d8);
   font: 700 11px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
-.ft-title { font-size: 13px; font-weight: 750; color: #f0f7ff; white-space: nowrap; }
-.ft-flow { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; padding: 3px 8px;
-  border: 1px solid #3980b9; border-radius: 13px; background: #163f63; color: #c5e9ff; }
+.ft-title { font-size: 13px; font-weight: 750; color: var(--fg2-theme-text, #f0f7ff); white-space: nowrap; }
+.ft-flow { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fg2-theme-fs-xs, 10px); padding: 3px 8px;
+  border: 1px solid var(--fg2-theme-line-strong, #3980b9); border-radius: 13px; background: var(--fg2-btn, #163f63); color: var(--fg2-theme-text-2, #c5e9ff); }
 .ft-cwd { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
-  font: 11px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace; color: #9fc0db; }
+  font: 11px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace; color: var(--fg2-theme-text-2, #9fc0db); }
 .ft-spacer { flex: 1 1 0; min-width: 4px; }
-.ft-window .ft-head-btn { width: 27px; height: 25px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: 5px; color: var(--fg2-control-fg); }
+.ft-window .ft-head-btn { width: 27px; height: 25px; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 5px); color: var(--fg2-control-fg); }
 .ft-window .ft-head-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .ft-window .ft-close:hover { background: var(--fg2-status-danger-bg); border-color: var(--fg2-status-danger-border); color: var(--fg2-text); }
 
@@ -554,13 +554,13 @@ defineExpose({ reveal, requestClose })
 .ft-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .ft-window .ft-mode-btn { width: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
 /* Designer: fills the whole area under the Flow tabs (its own colors, as in the window). */
-.ft-body.is-designer { position: absolute; inset: 0; background: #0a1626; color: #d8e8f5; font-size: 12px; }
+.ft-body.is-designer { position: absolute; inset: 0; background: #0a1626; color: var(--fg2-theme-text, #d8e8f5); font-size: 12px; }
 .ft-body button { font-family: inherit; }
 .ft-fill-head { flex-shrink: 0; height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 9px 0 11px;
-  user-select: none; border-bottom: 1px solid #355876; background: linear-gradient(180deg, #18334e, #10273e); }
-.ft-fill-label { flex-shrink: 0; font-size: 11px; color: #7f9db6; white-space: nowrap; }
+  user-select: none; border-bottom: 1px solid var(--fg2-theme-line-strong, #355876); background: var(--fg2-bar, linear-gradient(180deg, #18334e, #10273e)); }
+.ft-fill-label { flex-shrink: 0; font-size: 11px; color: var(--fg2-theme-muted, #7f9db6); white-space: nowrap; }
 .ft-body .ft-fill-btn { height: 25px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 1px solid var(--fg2-line-strong);
-  border-radius: 5px; color: var(--fg2-control-fg); font-size: 11px; white-space: nowrap; }
+  border-radius: var(--fg2-theme-r, 5px); color: var(--fg2-control-fg); font-size: 11px; white-space: nowrap; }
 .ft-body .ft-fill-x { width: 27px; padding: 0; justify-content: center; }
 .ft-body .ft-fill-x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .ft-body .ft-close:hover { background: var(--fg2-status-danger-bg); border-color: var(--fg2-status-danger-border); color: var(--fg2-text); }
@@ -571,14 +571,14 @@ defineExpose({ reveal, requestClose })
    spacing and then sets its own spacing on the rows, so every cell drew ~0.3px too wide and line ends were cut. */
 .ft-screen { position: absolute; inset: 6px 4px 4px 10px; letter-spacing: 0; transition: opacity .2s; }
 .ft-screen.is-lost { opacity: .4; }
-.ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: #7f9db6; font-size: 12px; pointer-events: none; }
+.ft-connecting { position: absolute; left: 12px; top: 8px; margin: 0; color: var(--fg2-theme-muted, #7f9db6); font-size: 12px; pointer-events: none; }
 .ft-ended, .ft-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(5, 14, 25, .78); }
 .ft-ended { align-content: center; gap: 8px; text-align: center; }
-.ft-ended strong { font-size: 15px; color: #f0f7ff; }
-.ft-ended small { color: #9fb8cc; font-size: 12px; }
-.ft-ended .ft-ended-message { max-width: 52ch; color: #ffd28a; white-space: pre-wrap; word-break: break-word; }
-.ft-confirm-card { width: min(360px, calc(100% - 40px)); padding: 18px 20px; border: 1px solid #5a7fa3; border-radius: 10px; background: #10253b;
+.ft-ended strong { font-size: var(--fg2-theme-fs-title, 15px); color: var(--fg2-theme-text, #f0f7ff); }
+.ft-ended small { color: var(--fg2-theme-muted, #9fb8cc); font-size: 12px; }
+.ft-ended .ft-ended-message { max-width: 52ch; color: var(--fg2-theme-warn, #ffd28a); white-space: pre-wrap; word-break: break-word; }
+.ft-confirm-card { width: min(360px, calc(100% - 40px)); padding: 18px 20px; border: 1px solid var(--fg2-theme-line-strong, #5a7fa3); border-radius: var(--fg2-theme-r-box, 10px); background: var(--fg2-theme-panel, #10253b);
   box-shadow: 0 14px 40px #0009; }
-.ft-confirm-card h3 { margin: 0 0 14px; font-size: 14px; color: #f0f7ff; }
+.ft-confirm-card h3 { margin: 0 0 14px; font-size: var(--fg2-theme-fs-body, 14px); color: var(--fg2-theme-text, #f0f7ff); }
 .ft-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

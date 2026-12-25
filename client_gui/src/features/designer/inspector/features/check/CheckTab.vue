@@ -102,8 +102,8 @@ function history(line: InspectorSlotView) {
 
 .inspector-check-git {
   overflow: hidden;
-  color: #9cb1c7;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #9cb1c7);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   text-overflow: ellipsis;
 }
 
@@ -123,7 +123,7 @@ function history(line: InspectorSlotView) {
   margin: 0;
   overflow: hidden;
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   text-overflow: ellipsis;
 }
 </style>

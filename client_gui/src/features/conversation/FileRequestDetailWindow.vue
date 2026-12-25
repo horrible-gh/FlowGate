@@ -277,7 +277,7 @@ onBeforeUnmount(dropPreview)
   border-radius: var(--fg2-control-radius-sm);
   background: var(--fg2-bg);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

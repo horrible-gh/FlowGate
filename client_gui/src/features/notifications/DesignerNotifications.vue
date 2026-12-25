@@ -191,12 +191,12 @@ onBeforeUnmount(() => { disposed = true; generation++; unsubscribe?.(); clearInt
 .designer-notifications { position: fixed; z-index: 100; width: min(480px, calc(100vw - 16px)); max-height: calc(100dvh - 70px); overflow: auto; box-sizing: border-box; padding: 12px 10px 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-pop-radius); background: var(--fg2-pop-surface); color: var(--fg2-text); box-shadow: var(--fg2-pop-shadow); font-size: var(--fg2-fs-body); line-height: 1.45; overflow-wrap: anywhere; }
 .notification-head { display: flex; align-items: center; gap: 6px; margin: 0 2px 10px; }
 .notification-tabs { display: flex; flex: 1; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-inset-radius); background: var(--fg2-inset-bg); }
-.notification-tab { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--fg2-text-3); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.notification-tab { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: var(--fg2-theme-r, 7px); background: transparent; color: var(--fg2-text-3); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .notification-tab:hover { color: var(--fg2-text); }
 .notification-tab :deep(svg) { width: 15px; height: 15px; }
-.notification-tab[aria-selected="true"] { background: #1d3653; color: var(--fg2-text); box-shadow: inset 0 0 0 1px rgba(124, 192, 255, 0.35); }
-.notification-tab-count { padding: 0 6px; border-radius: 9px; background: rgba(154, 181, 210, 0.18); color: var(--fg2-text-2); font-size: var(--fg2-fs-xs); font-weight: 700; line-height: 16px; }
-.notification-tab[aria-selected="true"] .notification-tab-count { background: var(--fg2-orange); color: #1a1205; }
+.notification-tab[aria-selected="true"] { background: var(--fg2-selected, #1d3653); color: var(--fg2-text); box-shadow: inset 0 0 0 1px var(--fg2-field-line, rgba(124, 192, 255, 0.35)); }
+.notification-tab-count { padding: 0 6px; border-radius: 9px; background: var(--fg2-theme-line, rgba(154, 181, 210, 0.18)); color: var(--fg2-text-2); font-size: var(--fg2-fs-xs); font-weight: 700; line-height: 16px; }
+.notification-tab[aria-selected="true"] .notification-tab-count { background: var(--fg2-orange); color: var(--fg2-on-blue, #1a1205); }
 .notification-toolbar { display: flex; flex: none; gap: 2px; }
 .notification-panel { display: flex; flex-direction: column; gap: 6px; }
 /* :deep — the tabs' own empty / status lines use the same class. */
@@ -206,19 +206,19 @@ onBeforeUnmount(() => { disposed = true; generation++; unsubscribe?.(); clearInt
 .designer-notifications :deep(button:disabled) { opacity: .45; cursor: default; }
 .designer-notifications :deep(button:focus-visible), .notification-panel:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 2px; }
 /* Small icon-only buttons: refresh / close here, the row actions in the tabs. */
-.designer-notifications :deep(.notification-icon-btn) { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--fg2-text-3); }
-.designer-notifications :deep(.notification-icon-btn:hover:not(:disabled)) { background: rgba(124, 192, 255, 0.1); color: var(--fg2-text); }
+.designer-notifications :deep(.notification-icon-btn) { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--fg2-theme-r, 7px); background: transparent; color: var(--fg2-text-3); }
+.designer-notifications :deep(.notification-icon-btn:hover:not(:disabled)) { background: var(--fg2-hover, rgba(124, 192, 255, 0.1)); color: var(--fg2-text); }
 .designer-notifications :deep(.notification-icon-btn svg) { width: 16px; height: 16px; }
 .designer-notifications :deep(.notification-row-actions .notification-icon-btn) { border-color: var(--fg2-line); background: var(--fg2-control-surface-flat); }
 /* Card rows shared by the three tabs: [status box] [title / meta] [time / actions]. */
 .designer-notifications :deep(.notification-list) { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.designer-notifications :deep(.notification-card) { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-width: 0; padding: 12px; border: 1px solid var(--fg2-line); border-radius: 12px; background: rgba(5, 12, 20, 0.45); }
-.designer-notifications :deep(.notification-status) { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--fg2-text-3); background: rgba(154, 181, 210, 0.1); }
+.designer-notifications :deep(.notification-card) { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-width: 0; padding: 12px; border: 1px solid var(--fg2-line); border-radius: 12px; background: var(--fg2-side, rgba(5, 12, 20, 0.45)); }
+.designer-notifications :deep(.notification-status) { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--fg2-theme-r, 9px); color: var(--fg2-text-3); background: var(--fg2-btn, rgba(154, 181, 210, 0.1)); }
 .designer-notifications :deep(.notification-status svg) { width: 16px; height: 16px; }
-.designer-notifications :deep(.notification-status.is-ok) { color: var(--fg2-cyan); background: rgba(73, 223, 208, 0.12); }
-.designer-notifications :deep(.notification-status.is-run) { color: var(--fg2-blue); background: rgba(75, 163, 255, 0.12); }
-.designer-notifications :deep(.notification-status.is-fail) { color: #ff7a8c; background: rgba(255, 100, 120, 0.12); }
-.designer-notifications :deep(.notification-status.is-wait) { color: var(--fg2-orange); background: rgba(255, 174, 87, 0.12); }
+.designer-notifications :deep(.notification-status.is-ok) { color: var(--fg2-cyan); background: var(--fg2-theme-ok-bg, rgba(73, 223, 208, 0.12)); }
+.designer-notifications :deep(.notification-status.is-run) { color: var(--fg2-blue); background: var(--fg2-theme-info-bg, rgba(75, 163, 255, 0.12)); }
+.designer-notifications :deep(.notification-status.is-fail) { color: var(--fg2-theme-danger, #ff7a8c); background: var(--fg2-theme-danger-bg, rgba(255, 100, 120, 0.12)); }
+.designer-notifications :deep(.notification-status.is-wait) { color: var(--fg2-orange); background: var(--fg2-theme-warn-bg, rgba(255, 174, 87, 0.12)); }
 .designer-notifications :deep(.notification-main) { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .designer-notifications :deep(.notification-title) { overflow: hidden; color: var(--fg2-text); font-size: var(--fg2-fs-body); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .designer-notifications :deep(.notification-meta) { overflow: hidden; color: var(--fg2-text-3); font-size: var(--fg2-fs-sub); text-overflow: ellipsis; white-space: nowrap; }

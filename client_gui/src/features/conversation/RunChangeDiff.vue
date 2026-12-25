@@ -133,7 +133,7 @@ watch(() => [props.fileDiff.runId, props.fileDiff.path, props.fileDiff.diff, pro
   padding: 5px 6px;
   flex: 0 0 auto;
   border-bottom: 1px solid var(--fg2-line);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-muted);
 }
 
@@ -155,7 +155,7 @@ watch(() => [props.fileDiff.runId, props.fileDiff.path, props.fileDiff.diff, pro
 .rc-diff-note {
   margin: 0;
   padding: 5px 6px;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-muted);
 }
 
@@ -185,7 +185,7 @@ watch(() => [props.fileDiff.runId, props.fileDiff.path, props.fileDiff.diff, pro
   min-height: 0;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   line-height: 1.45;
   color: var(--fg2-text);
 }
