@@ -248,6 +248,20 @@ def test_open_list_shows_unanswered_items_of_the_project(client, flow, document)
     assert client.get(f"/api/v1/q?project_id={flow['project_id']}").json()["items"] == []
 
 
+def test_open_list_gives_the_body_of_an_untitled_question_only(client, document):
+    registered = client.post(f"/api/v1/q/{document['doc_id']}/questions", json={"questions": [
+        {"body": "Which team signs off the rollout?"},
+        {"title": "Target branch", "body": "Which branch should the release merge into?"}]})
+    assert registered.status_code == 200, registered.json()
+
+    response = client.get("/api/v1/q")
+
+    assert response.status_code == 200
+    items = {item["seq"]: item for item in response.json()["items"] if item["doc_id"] == document["doc_id"]}
+    assert {seq: (item["title"], item["body"]) for seq, item in items.items()} == {
+        1: (None, "Which team signs off the rollout?"), 2: ("Target branch", None)}
+
+
 def test_open_list_without_a_project_covers_the_readable_projects_only(api_client, client, flow, document):
     hidden_project = seed.projects.create_project(client.user)
     hidden_flow = seed.flows.create_flow(hidden_project)

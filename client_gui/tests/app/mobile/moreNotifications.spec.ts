@@ -74,6 +74,15 @@ describe('mobile notifications of the account', () => {
     expect(w.findAll(`${ROWS.question} b`).map((name) => name.text())).toEqual(['Alpha', 'Beta'])
   })
 
+  it('shows the body of an untitled question and the title of a titled one', async () => {
+    serveAccount()
+    apiFake.on('GET /api/v1/q', apiFake.ok({ items: [{ ...questionOf('p'), title: null, body: 'Which branch?' }, { ...questionOf('q'), body: null }] }))
+    const w = await openScreen('p')
+    await showQuestions(w)
+
+    expect(w.findAll(`${ROWS.question} .mnoti-title`).map((line) => line.text())).toEqual(['Q7 Which branch?', 'Q7 Beta question'])
+  })
+
   it.each(['run', 'ai', 'question'] as const)('opens the Flow of a %s row in the project of the row', async (kind) => {
     serveAccount()
     const w = await openScreen('p')
