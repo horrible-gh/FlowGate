@@ -391,6 +391,10 @@ class Handler(BaseHTTPRequestHandler):
                 info = dict(FAKE.runs[run]) if run else None
             self.reply(200, {'active': True, 'run_id': run, 'status': 'running', 'doc_ref': info['chat'],
                              'group_id': info['group']} if info else {'active': False})
+        elif api == '/api/v1/ai-invoke/project-activity':
+            with FAKE.lock:
+                chats = sorted({info['group'] for info in FAKE.runs.values() if info['status'] == 'running'})
+            self.reply(200, {'ok': True, 'flows': [{'group_id': flow, 'run_status': None, 'chat_running': True} for flow in chats]})
         elif api == '/api/v1/ai-invoke/runs':
             group = q('group_id')
             with FAKE.lock:

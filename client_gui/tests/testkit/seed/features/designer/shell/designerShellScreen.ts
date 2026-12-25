@@ -73,6 +73,7 @@ export function serveShellProject(replies: ShellProjectReplies = {}): void {
     },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => apiFake.ok({ ok: true, active: false, group_id: request.query.group_id }))
+  apiFake.on('GET /api/v1/ai-invoke/project-activity', apiFake.ok({ ok: true, flows: [] }))
   apiFake.on('GET /api/v1/ai-invoke/active-all', apiFake.ok({ runs: [], paused: [] }))
   apiFake.on('GET /api/v1/ai-invoke/flow-activity', apiFake.ok({ ok: true, runs: [], flows: [] }))
   apiFake.on('GET /api/v1/q', apiFake.ok({ ok: true, items: [] }))
