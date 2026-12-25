@@ -69,9 +69,9 @@ function close(): void {
   gap: 10px;
   padding: 8px 12px;
   border: 0;
-  border-bottom: 1px solid #22364d;
+  border-bottom: 1px solid var(--fg2-theme-line, #22364d);
   background: transparent;
-  color: #d5e3f2;
+  color: var(--fg2-theme-text, #d5e3f2);
   font: inherit;
   font-size: 13px;
   text-align: left;
@@ -105,13 +105,13 @@ function close(): void {
 }
 
 .phone-row-text strong {
-  color: #ebf3fe;
+  color: var(--fg2-theme-text, #ebf3fe);
   font-weight: 680;
 }
 
 .phone-row-text small {
   margin-top: 3px;
-  color: #94a8c0;
+  color: var(--fg2-theme-muted, #94a8c0);
   font-size: 12px;
 }
 
@@ -119,7 +119,7 @@ function close(): void {
   flex: 0 1 auto;
   max-width: 45%;
   overflow: hidden;
-  color: #94a8c0;
+  color: var(--fg2-theme-muted, #94a8c0);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;

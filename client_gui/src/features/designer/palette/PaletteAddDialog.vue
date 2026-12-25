@@ -276,5 +276,5 @@ function submit() {
 :where(:root[data-flowgate-theme]) .palette-add-label { color: var(--fg2-muted); }
 :where(:root[data-flowgate-theme]) .palette-icon-choice { border-radius: 8px; color: var(--fg2-text-2); }
 :where(:root[data-flowgate-theme]) .palette-icon-choice:hover { color: var(--fg2-text); }
-:where(:root[data-flowgate-theme]) .palette-icon-choice.is-selected { color: var(--fg2-accent); box-shadow: none; }
+:where(:root[data-flowgate-theme]) .palette-icon-choice.is-selected { color: var(--fg2-accent, #6eb4ff); box-shadow: none; }
 </style>

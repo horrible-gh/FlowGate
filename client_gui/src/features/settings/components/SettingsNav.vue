@@ -80,9 +80,9 @@ const scopes = computed(() =>
 
 <style scoped>
 .subnav {
-  border: 1px solid #263d57;
-  border-radius: 14px;
-  background: #0a1a2c;
+  border: 1px solid var(--fg2-theme-line-strong, #263d57);
+  border-radius: var(--fg2-theme-r-box, 14px);
+  background: var(--fg2-side, #0a1a2c);
   padding: 10px;
   position: sticky;
   top: 0;
@@ -100,7 +100,7 @@ const scopes = computed(() =>
   justify-content: space-between;
   gap: 10px;
   padding: 4px 12px;
-  color: #70869f;
+  color: var(--fg2-theme-muted, #70869f);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -115,7 +115,7 @@ const scopes = computed(() =>
   padding: 4px 0;
   border: 0;
   background: none;
-  color: #54a2ff;
+  color: var(--fg2-accent, #54a2ff);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -136,27 +136,27 @@ const scopes = computed(() =>
   gap: 10px;
   width: 100%;
   padding: 11px 12px;
-  border-radius: 9px;
+  border-radius: var(--fg2-theme-r, 9px);
   border: 1px solid transparent;
-  color: #a9bdd2;
+  color: var(--fg2-theme-text-2, #a9bdd2);
   font-weight: 700;
   font-size: 13px;
 }
 
 .nav-home:hover {
-  background: #132b44;
-  color: #e7f2ff;
+  background: var(--fg2-hover, #132b44);
+  color: var(--fg2-theme-text, #e7f2ff);
 }
 
 .nav-home.active {
-  background: #173a61;
-  border-color: #265e9d;
-  color: #e6f4ff;
+  background: var(--fg2-selected, #173a61);
+  border-color: var(--fg2-accent, #265e9d);
+  color: var(--fg2-theme-text, #e6f4ff);
 }
 
 .nav-sep {
   height: 1px;
-  background: #1f3550;
+  background: var(--fg2-theme-line, #1f3550);
   margin: 8px 4px;
 }
 
@@ -170,25 +170,25 @@ const scopes = computed(() =>
   gap: 11px;
   width: 100%;
   padding: 10px 11px;
-  border-radius: 10px;
+  border-radius: var(--fg2-theme-r, 10px);
   border: 1px solid transparent;
-  color: #a9bdd2;
+  color: var(--fg2-theme-text-2, #a9bdd2);
   text-align: left;
 }
 
 .scope-btn:hover {
-  background: #112840;
-  color: #e7f2ff;
+  background: var(--fg2-hover, #112840);
+  color: var(--fg2-theme-text, #e7f2ff);
 }
 
 .scope.open .scope-btn {
-  background: #0f2440;
+  background: var(--fg2-theme-panel, #0f2440);
 }
 
 .scope-btn .si {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--fg2-theme-r, 9px);
   display: grid;
   place-items: center;
   border: 1px solid;
@@ -201,26 +201,26 @@ const scopes = computed(() =>
 
 .scope-btn strong {
   display: block;
-  font-size: 13.5px;
-  color: #dbe9fa;
+  font-size: var(--fg2-theme-fs-body, 13.5px);
+  color: var(--fg2-theme-text, #dbe9fa);
 }
 
 .scope-btn small {
   display: block;
   font-size: 11px;
-  color: #70869f;
+  color: var(--fg2-theme-muted, #70869f);
   margin-top: 2px;
 }
 
-.t-me { color: #54a2ff; border-color: #296fb0; background: #112f50; }
-.t-manage { color: #4fd1b0; border-color: #2c7d6c; background: #10372f; }
-.t-project { color: #ad85ff; border-color: #6650a9; background: #282047; }
-.t-system { color: #9cbbdd; border-color: #526e8a; background: #1a2b41; }
+.t-me { color: var(--fg2-accent, #54a2ff); border-color: var(--fg2-theme-info-line, #296fb0); background: var(--fg2-theme-info-bg, #112f50); }
+.t-manage { color: var(--fg2-theme-ok, #4fd1b0); border-color: var(--fg2-theme-ok-line, #2c7d6c); background: var(--fg2-theme-ok-bg, #10372f); }
+.t-project { color: var(--fg2-theme-violet, #ad85ff); border-color: var(--fg2-theme-violet-line, #6650a9); background: var(--fg2-theme-violet-bg, #282047); }
+.t-system { color: var(--fg2-theme-text-2, #9cbbdd); border-color: var(--fg2-theme-line-strong, #526e8a); background: var(--fg2-btn, #1a2b41); }
 
 .scope-pages {
   padding: 4px 0 8px 14px;
   margin-left: 16px;
-  border-left: 1px solid #22405f;
+  border-left: 1px solid var(--fg2-theme-line-strong, #22405f);
 }
 
 @media (max-width: 780px) {

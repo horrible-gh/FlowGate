@@ -430,8 +430,8 @@ onMounted(load)
 
 .workspace-card {
   border: 1px solid var(--fg2-line);
-  border-radius: 14px;
-  background: linear-gradient(160deg, rgba(16, 34, 58, 0.9), rgba(10, 24, 41, 0.94));
+  border-radius: var(--fg2-theme-r-box, 14px);
+  background: var(--fg2-theme-panel, linear-gradient(160deg, rgba(16, 34, 58, 0.9), rgba(10, 24, 41, 0.94)));
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -440,7 +440,7 @@ onMounted(load)
 }
 
 .workspace-card.default {
-  border-color: rgba(53, 199, 164, 0.45);
+  border-color: var(--fg2-theme-ok-line, rgba(53, 199, 164, 0.45));
 }
 
 .workspace-card.disabled {
@@ -461,8 +461,8 @@ onMounted(load)
   display: grid;
   place-items: center;
   font-weight: 800;
-  background: #11383e;
-  color: #5bdabb;
+  background: var(--fg2-theme-ok-bg, #11383e);
+  color: var(--fg2-theme-ok, #5bdabb);
 }
 
 .card-title {
@@ -496,10 +496,10 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   border: 1px solid var(--fg2-line);
-  border-radius: 10px;
+  border-radius: var(--fg2-theme-r-box, 10px);
   padding: 10px 12px;
-  color: #8fb1d3;
-  background: #0b1929;
+  color: var(--fg2-theme-muted, #8fb1d3);
+  background: var(--fg2-side, #0b1929);
 }
 
 .stat strong {
@@ -518,11 +518,11 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   min-width: 0;
-  color: #c9a8ff;
+  color: var(--fg2-theme-violet, #c9a8ff);
 }
 
 .owner b {
-  color: #d3deea;
+  color: var(--fg2-theme-text-2, #d3deea);
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -531,10 +531,10 @@ onMounted(load)
 
 .empty-card {
   min-height: 210px;
-  border: 1px dashed var(--fg2-line-strong);
-  border-radius: 14px;
+  border: 1px var(--fg2-theme-solid, dashed) var(--fg2-line-strong);
+  border-radius: var(--fg2-theme-r-box, 14px);
   background: transparent;
-  color: #8fb1d3;
+  color: var(--fg2-theme-muted, #8fb1d3);
   display: grid;
   place-items: center;
   align-content: center;
@@ -544,7 +544,7 @@ onMounted(load)
 }
 
 .empty-card:hover {
-  background: #0e2036;
+  background: var(--fg2-hover, #0e2036);
 }
 
 .rename-input {

@@ -374,5 +374,5 @@ function setLocale(code: DesignerLocale) {
 :where(:root[data-flowgate-theme]) .designer-header-btn.has-unseen { color: var(--fg2-status-warning-fg); }
 :where(:root[data-flowgate-theme]) .designer-header-locale button { color: var(--fg2-muted); }
 :where(:root[data-flowgate-theme]) .designer-header-locale button.is-on { color: var(--fg2-text); }
-:where(:root[data-flowgate-theme]) .designer-header-avatar { background: color-mix(in srgb, var(--fg2-accent) 40%, var(--fg2-btn)); }
+:where(:root[data-flowgate-theme]) .designer-header-avatar { background: color-mix(in srgb, var(--fg2-accent, #6eb4ff) 40%, var(--fg2-btn)); }
 </style>

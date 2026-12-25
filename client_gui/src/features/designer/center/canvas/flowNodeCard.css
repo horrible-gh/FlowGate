@@ -528,8 +528,8 @@
   background: var(--fg2-panel);
 }
 :where(:root[data-flowgate-theme]) .flow-node-card.is-discarded { border-style: solid; border-color: var(--fg2-line-strong); background: var(--fg2-panel); }
-:where(:root[data-flowgate-theme]) .flow-node-card.is-selected { border-color: var(--fg2-accent); background: var(--fg2-selected); }
-:where(:root[data-flowgate-theme]) .flow-node-card.is-selected:not(.has-conflict) { box-shadow: 0 0 0 1px var(--fg2-accent); }
+:where(:root[data-flowgate-theme]) .flow-node-card.is-selected { border-color: var(--fg2-accent, #6eb4ff); background: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .flow-node-card.is-selected:not(.has-conflict) { box-shadow: 0 0 0 1px var(--fg2-accent, #6eb4ff); }
 :where(:root[data-flowgate-theme]) .flow-node-card.has-conflict,
 :where(:root[data-flowgate-theme]) .flow-node-card.has-conflict:hover:not(.is-selected) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg2-status-danger-fg) 35%, transparent); }
 :where(:root[data-flowgate-theme]) .flow-node-card.has-issue { outline-color: var(--fg2-status-warning-fg); }

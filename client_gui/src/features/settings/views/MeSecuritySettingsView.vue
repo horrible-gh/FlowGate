@@ -388,15 +388,15 @@ onMounted(loadSessions)
 .conf-ico {
   width: 64px;
   height: 64px;
-  border-radius: 18px;
+  border-radius: var(--fg2-theme-r-box, 18px);
   display: grid;
   place-items: center;
 }
 
-.conf-ico.danger { background: #2a1419; color: #ff8c94; }
+.conf-ico.danger { background: var(--fg2-theme-danger-bg, #2a1419); color: var(--fg2-theme-danger, #ff8c94); }
 
 .conf-who {
-  font-size: 15px;
+  font-size: var(--fg2-theme-fs-title, 15px);
   font-weight: 700;
 }
 
@@ -411,13 +411,13 @@ onMounted(loadSessions)
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #35516d;
+  border: 1px solid var(--fg2-theme-line-strong, #35516d);
   border-radius: 999px;
   padding: 5px 10px;
   font-size: 12px;
-  color: #b9c9da;
+  color: var(--fg2-theme-text-2, #b9c9da);
 }
 
-.effect.bad { border-color: #74313a; color: #ff8c94; background: #2a1419; }
-.effect.good { border-color: #246c53; color: #71ddb2; background: #0c2a21; }
+.effect.bad { border-color: var(--fg2-theme-danger-line, #74313a); color: var(--fg2-theme-danger, #ff8c94); background: var(--fg2-theme-danger-bg, #2a1419); }
+.effect.good { border-color: var(--fg2-theme-ok-line, #246c53); color: var(--fg2-theme-ok, #71ddb2); background: var(--fg2-theme-ok-bg, #0c2a21); }
 </style>

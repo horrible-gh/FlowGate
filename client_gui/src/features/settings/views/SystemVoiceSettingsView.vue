@@ -669,21 +669,21 @@ onBeforeUnmount(() => {
 .vx-bytes {
   margin-top: 6px;
   font-size: 12px;
-  color: #90a7bf;
+  color: var(--fg2-theme-muted, #90a7bf);
 }
 
 .vx-prog {
   height: 6px;
   margin-top: 6px;
-  border-radius: 3px;
-  background: #22384f;
+  border-radius: var(--fg2-theme-r, 3px);
+  background: var(--fg2-theme-line-strong, #22384f);
   overflow: hidden;
 }
 
 .vx-prog i {
   display: block;
   height: 100%;
-  background: #2b9af5;
+  background: var(--fg2-accent, #2b9af5);
   transition: width 0.3s;
 }
 
@@ -693,15 +693,15 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin-top: 8px;
   font-size: 12px;
-  color: #6f86a0;
+  color: var(--fg2-theme-muted, #6f86a0);
 }
 
 .vx-steps .done {
-  color: #74e1c5;
+  color: var(--fg2-theme-ok, #74e1c5);
 }
 
 .vx-steps .now {
-  color: #d6e8fb;
+  color: var(--fg2-theme-text, #d6e8fb);
   font-weight: 700;
 }
 
@@ -715,7 +715,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .vx-phone {
@@ -730,12 +730,12 @@ onBeforeUnmount(() => {
 }
 
 .vx-rec {
-  color: #fb7a80;
+  color: var(--fg2-theme-danger, #fb7a80);
   font-variant-numeric: tabular-nums;
 }
 
 .vx-result {
-  color: #d5e3f2;
+  color: var(--fg2-theme-text, #d5e3f2);
 }
 
 .vx-tag {
@@ -763,7 +763,7 @@ onBeforeUnmount(() => {
   max-width: 220px;
   overflow: hidden;
   color: var(--fg2-muted);
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

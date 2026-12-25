@@ -123,8 +123,8 @@ const shown = computed(() => {
   flex-direction: column;
   min-height: 0;
   padding: 12px 10px 0;
-  border-right: 1px solid #263d57;
-  background: #0a1a2c;
+  border-right: 1px solid var(--fg2-theme-line, #263d57);
+  background: var(--fg2-side, #0a1a2c);
 }
 
 .pt-search {
@@ -145,7 +145,7 @@ const shown = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #9db0c4;
+  color: var(--fg2-theme-muted, #9db0c4);
   font-size: 12px;
 }
 
@@ -165,7 +165,7 @@ const shown = computed(() => {
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: #9db0c4;
+  color: var(--fg2-theme-text-2, #9db0c4);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -183,19 +183,19 @@ const shown = computed(() => {
 
 .pt-item small {
   flex: none;
-  color: #70869f;
+  color: var(--fg2-theme-muted, #70869f);
   font-size: 11px;
 }
 
 .pt-item:hover {
-  background: #132b44;
-  color: #e7f2ff;
+  background: var(--fg2-hover, #132b44);
+  color: var(--fg2-theme-text, #e7f2ff);
 }
 
 .pt-item.on {
-  background: #173a61;
-  border-color: #265e9d;
-  color: #eef7ff;
+  background: var(--fg2-selected, #173a61);
+  border-color: var(--fg2-accent, #265e9d);
+  color: var(--fg2-theme-text, #eef7ff);
 }
 
 .pt-none {
@@ -234,4 +234,8 @@ const shown = computed(() => {
 .pt-sections {
   margin-bottom: 14px;
 }
+
+/* FlowGate theme only (theme.css): the pages of a project are inner tabs. */
+:where(:root[data-flowgate-theme]) .pt-sections .fgs-chip { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .pt-sections .fgs-chip.on { box-shadow: inset 0 -2px 0 var(--fg2-accent, #6eb4ff); }
 </style>

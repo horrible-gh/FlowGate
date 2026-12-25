@@ -448,16 +448,16 @@ onBeforeUnmount(() => {
 .cmd-body { --asr-ctl: 188px; }
 .cmd-t td { vertical-align: top; }
 .cmd-kind b { display: block; }
-.cmd-kind small, .cmd-peak small { color: #7f95ad; font-size: 11.5px; }
-.cmd-t tr.ban .cmd-kind b { color: #f0a2ad; }
+.cmd-kind small, .cmd-peak small { color: var(--fg2-theme-muted, #7f95ad); font-size: var(--fg2-theme-fs-sub, 11.5px); }
+.cmd-t tr.ban .cmd-kind b { color: var(--fg2-theme-danger, #f0a2ad); }
 .cmd-ram-off { margin-left: 6px; cursor: help; }
-.cmd-live .cmd-wait { color: #ecc77e; }
-.cmd-dim { color: #7f95ad; }
-.cmd-scope { padding: 10px 14px; border-top: 1px solid #22384f; font-size: 12px; color: #7f95ad; }
-.cmd-foot { margin: 4px 0 0; font-size: 12.5px; color: #7f95ad; }
+.cmd-live .cmd-wait { color: var(--fg2-theme-warn, #ecc77e); }
+.cmd-dim { color: var(--fg2-theme-muted, #7f95ad); }
+.cmd-scope { padding: 10px 14px; border-top: 1px solid var(--fg2-theme-line, #22384f); font-size: 12px; color: var(--fg2-theme-muted, #7f95ad); }
+.cmd-foot { margin: 4px 0 0; font-size: var(--fg2-theme-fs-body, 12.5px); color: var(--fg2-theme-muted, #7f95ad); }
 .cmd-q-wrap { max-height: 320px; overflow: auto; }
 .cmd-q-sum { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 12px; }
 .cmd-q-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cmd-q-act { text-align: right; white-space: nowrap; }
-.cmd-q-empty { margin: 0; padding: 12px 17px; font-size: 12.5px; color: #7f95ad; }
+.cmd-q-empty { margin: 0; padding: 12px 17px; font-size: var(--fg2-theme-fs-body, 12.5px); color: var(--fg2-theme-muted, #7f95ad); }
 </style>

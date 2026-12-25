@@ -593,7 +593,7 @@ async function removeMemberOf(userId: string) {
 
 .name-link:hover,
 .name-link:focus-visible {
-  color: #54a2ff;
+  color: var(--fg2-accent, #54a2ff);
   text-decoration: underline;
 }
 </style>
