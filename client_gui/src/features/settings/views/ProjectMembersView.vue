@@ -31,7 +31,15 @@
       <EmptyState v-else-if="!canRead" :title="t('gui.settings.members.no_access')" data-testid="members-no-access" />
 
       <template v-else>
-        <div class="fgs-dtable" style="--cols: minmax(140px, 1.6fr) 90px 180px 110px">
+        <!-- Phone: the rows as a list; a row opens its values and controls. -->
+        <div v-if="compact" class="mline-list">
+          <button v-for="row in rowsPage" :key="row.key" type="button" class="mline" :class="{ dim: row.dim }" :data-member-row="row.key" @click="openKey = row.key">
+            <span class="mline-main"><b>{{ row.name }}</b><small>{{ kindName(row) }} · {{ roleName(row.role) }}</small></span>
+            <span class="mline-chev" aria-hidden="true">›</span>
+          </button>
+          <div v-if="!rows.length" class="fgs-empty" data-testid="members-empty">{{ t('gui.settings.members.empty') }}</div>
+        </div>
+        <div v-else class="fgs-dtable" style="--cols: minmax(140px, 1.6fr) 90px 180px 110px">
           <div class="fgs-dtr head">
             <div>{{ t('gui.settings.members.col_name') }}</div>
             <div>{{ t('gui.settings.members.col_kind') }}</div>
@@ -43,7 +51,7 @@
             <div class="fgs-who">
               <div><b>{{ row.name }}</b><span v-if="row.sub">{{ row.sub }}</span></div>
             </div>
-            <div class="fgs-muted">{{ row.kind === 'team' ? t('gui.settings.members.kind_team') : t('gui.settings.members.kind_user') }}</div>
+            <div class="fgs-muted">{{ kindName(row) }}</div>
             <div>
               <select
                 class="fgs-input"
@@ -76,6 +84,33 @@
         <p class="fgs-hintline">{{ t('gui.settings.members.final_hint') }}</p>
       </template>
     </div>
+
+    <!-- Phone: one member, opened from its row. -->
+    <ModalShell v-if="compact" :open="!!opened" size="sm" :aria-label="opened?.name" @close="openKey = null">
+      <template #header><h2 class="fgs-modal-title">{{ opened?.name }}</h2></template>
+      <div v-if="opened" class="fgs-formfield" data-testid="member-detail">
+        <span class="fgs-muted">{{ kindName(opened) }}<template v-if="opened.sub"> · {{ opened.sub }}</template></span>
+        <label for="member-detail-role">{{ t('gui.settings.members.col_role') }}</label>
+        <select
+          id="member-detail-role"
+          class="fgs-input"
+          :value="opened.role"
+          :disabled="!canManage || changing || (opened.kind === 'team' && opened.dim)"
+          :data-testid="`role-${opened.key}`"
+          @change="changeRole(opened, ($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="role in PROJECT_ROLE_IDS" :key="role" :value="role">{{ roleName(role) }}</option>
+        </select>
+      </div>
+      <template #footer>
+        <div class="fgs-modal-actions">
+          <button v-if="opened" type="button" class="fgs-btn" :data-testid="`remove-${opened.key}`" :disabled="!canManage || changing" @click="removeRow(opened)">
+            {{ t('gui.settings.members.remove') }}
+          </button>
+          <button type="button" class="fgs-btn" data-testid="member-detail-close" @click="openKey = null">{{ t('gui.common.close') }}</button>
+        </div>
+      </template>
+    </ModalShell>
 
     <!-- + Human / + Team -->
     <ModalShell :open="!!adding" size="sm" :aria-label="addTitle" @close="adding = null">
@@ -145,7 +180,8 @@ import {
 import { allows, refusalReason, useAccessLists } from '../capabilities'
 import { PROJECT_ROLE_IDS, type ProjectDirectMember, type ProjectMemberCandidates, type ProjectRoleId, type ProjectRow, type ProjectTeamRole } from '../types'
 
-const props = defineProps<{ project: ProjectRow }>()
+// `compact` (the phone): the table is a list and a row opens its values and controls.
+const props = defineProps<{ project: ProjectRow; compact?: boolean }>()
 
 const { t, te } = useI18n()
 const lists = useAccessLists()
@@ -307,6 +343,12 @@ const {
   next: rowsNext,
 } = usePagedList(rows, [() => props.project.project_id])
 
+// The row opened on the phone; it closes with its row (removed, another project, the read permission lost).
+const openKey = ref<string | null>(null)
+const opened = computed(() => rows.value.find((row) => row.key === openKey.value) ?? null)
+watch(opened, (row) => { if (!row) openKey.value = null })
+
+const kindName = (row: Row) => (row.kind === 'team' ? t('gui.settings.members.kind_team') : t('gui.settings.members.kind_user'))
 const roleName = (role: string) => (te(`gui.settings.project_roles.${role}`) ? t(`gui.settings.project_roles.${role}`) : role)
 const userName = (userId: string) =>
   users.value.find((m) => m.user_id === userId)?.username ?? candidates.value.users.find((u) => u.user_id === userId)?.username ?? userId

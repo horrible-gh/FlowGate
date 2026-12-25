@@ -9,7 +9,7 @@
         :data-test="row.test ?? `mobile-more-open-${row.key}`"
         @click="press(row.key)"
       >
-        <span class="mrow-label">{{ row.label }}</span><span v-if="!plain && !row.action" class="mrow-chev" aria-hidden="true">›</span>
+        <span class="mrow-label">{{ row.label }}</span><small v-if="row.note" class="mrow-note">{{ row.note }}</small><span v-if="!plain && !row.action" class="mrow-chev" aria-hidden="true">›</span>
       </component>
     </li>
   </ul>
@@ -23,6 +23,8 @@ export interface MoreRow {
   label: string
   action?: boolean
   danger?: boolean
+  /** A short state after the name (e.g. an inactive project). */
+  note?: string
   /** The row's `data-test`, when it is not the one of its key. */
   test?: string
 }
@@ -88,6 +90,13 @@ function press(key: string): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mrow-note {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg2-text-3);
+  font-size: var(--fg2-fs-sub);
 }
 
 .mrow-chev {

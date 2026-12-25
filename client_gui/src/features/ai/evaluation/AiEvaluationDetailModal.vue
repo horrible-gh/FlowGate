@@ -195,6 +195,7 @@
 
     <template #footer>
       <div class="dialog-actions">
+        <Button v-if="cancellable" variant="danger" data-test="evaluation-detail-cancel" @click="emit('cancel')">{{ t('gui.ai.evaluation.cancel') }}</Button>
         <Button variant="secondary" @click="emit('close')">{{ t('gui.common.close') }}</Button>
       </div>
     </template>
@@ -224,9 +225,11 @@ const props = defineProps<{
   evaluationId: string | null
   // Administrator only (a system AI's evaluation, the discussion #48); the result itself is read by all.
   canReview?: boolean
+  // The phone's list has no cancel button in its rows: the detail offers it.
+  cancellable?: boolean
 }>()
 
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: []; changed: []; cancel: [] }>()
 const { t, te, locale } = useI18n()
 
 const evaluation = ref<AiEvaluation | null>(null)

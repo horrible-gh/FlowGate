@@ -117,7 +117,6 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useCurrentUser } from '@/core/auth/currentUser'
 import { usePane } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { useProjectStore } from '@/features/project'
@@ -132,21 +131,12 @@ import ProjectTabShell from '../components/ProjectTabShell.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
-import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
 import { isSettingsRequirementMet } from '../access'
+import { PROJECT_SECTIONS, useProjectSections, type ProjectSection } from '../components/projectSections'
 import { useProjectList, type ReadError } from '../components/useProjectList'
-import type { SettingsIconName } from '../icons'
 import type { ProjectRow } from '../types'
 
-type Section = 'general' | 'paths' | 'git' | 'members'
-
-const SECTIONS: { key: Section; icon: SettingsIconName; labelKey: string }[] = [
-  { key: 'general', icon: 'folder', labelKey: 'gui.settings.project_nav.general' },
-  { key: 'paths', icon: 'storage', labelKey: 'gui.settings.project_nav.paths' },
-  { key: 'git', icon: 'code', labelKey: 'gui.settings.project_nav.git' },
-  { key: 'members', icon: 'users', labelKey: 'gui.settings.project_nav.members' },
-]
-const SECTION_OF_ROUTE: Record<string, Section> = {
+const SECTION_OF_ROUTE: Record<string, ProjectSection> = {
   'settings-project-general': 'general',
   'settings-project-paths': 'paths',
   'settings-project-git': 'git',
@@ -157,8 +147,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { projects, loading, error, lost, load } = useProjectList()
-const { user } = useCurrentUser()
-const accessLists = useAccessLists()
+const { sectionShown, defaultSection } = useProjectSections()
 
 // The Designer's projects, read only in the Project tab (the workspace names its panes after its tabs).
 const projectStore = usePane() === 'project' ? useProjectStore() : null
@@ -172,7 +161,7 @@ const routeProjectId = computed(() => {
   const id = route.params.projectId
   return typeof id === 'string' && id ? id : null
 })
-const section = computed<Section | null>(() => SECTION_OF_ROUTE[String(route.name ?? '')] ?? null)
+const section = computed<ProjectSection | null>(() => SECTION_OF_ROUTE[String(route.name ?? '')] ?? null)
 const selected = computed<ProjectRow | null>(() =>
   (routeProjectId.value && projects.value?.find((p) => p.project_id === routeProjectId.value)) || null)
 
@@ -181,24 +170,11 @@ const inactiveCount = computed(() => projects.value?.filter((p) => !p.is_active)
 const options = computed(() =>
   (projects.value ?? []).filter((p) => includeInactive.value || p.is_active || p.project_id === selected.value?.project_id))
 
-// the sections a project offers follow the capabilities the server sent for it — the
-// three settings pages need project.settings.read, Members needs project.member.read. A server that sends
-// none (older) offers the three settings pages and no Members, as before.
-function sectionShown(projectId: string, key: Section): boolean {
-  if (!reportsCapabilities(user.value)) return key !== 'members'
-  const caps = accessLists.projects.value.find((p) => p.project_id === projectId)?.capabilities
-  return allows(caps, key === 'members' ? 'project.member.read' : 'project.settings.read')
-}
-
-function defaultSection(projectId: string): Section {
-  return SECTIONS.find((s) => sectionShown(projectId, s.key))?.key ?? 'general'
-}
-
 const sectionNav = computed<SubnavItem[]>(() => {
   const project = selected.value
   if (!project) return []
   const base = `/settings/project/${encodeURIComponent(project.project_id)}`
-  return SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
+  return PROJECT_SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
 })
 
 // Before a project is chosen a system administrator gets every project in a table instead of the hint.
