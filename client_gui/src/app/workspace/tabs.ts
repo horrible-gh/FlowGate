@@ -2,6 +2,7 @@
 // Adding a tab or changing one is done here; the store (workspace.ts), the frame and the taskbar only read this list.
 // The current address of an open tab is state, not a definition: `WorkspaceTab.route` in workspace.ts.
 import { DESIGNER_PANE, paneHolds, SETTINGS_PANE } from '@/core/overlay/panes'
+import { canOpenProjectSettings } from '@/features/settings/routing'
 
 export type WorkspaceTabKey = 'designer' | 'project' | 'ai' | 'settings'
 
@@ -15,6 +16,9 @@ export interface WorkspaceTabDef {
   home: string
   /** Whether a screen address can be shown in this tab. An address goes to the first tab of the list that takes it. */
   accepts: (path: string) => boolean
+  /** Asked before the menu opens the tab; on `false` the Designer's pinned button `instead` (core/overlay/taskbarPort) acts. */
+  canOpen?: () => Promise<boolean>
+  instead?: string
   /** Asked before × closes the tab; `false` keeps it open. */
   canClose?: () => boolean | Promise<boolean>
   /** A mark on the icon while the tab has something unsaved. */
@@ -39,6 +43,9 @@ export const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     icon: 'M3 6.5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
     home: '/settings/project',
     accepts: under('/settings/project'),
+    // Who may not see the project screens gets the project window, as from the pinned [Open project].
+    canOpen: canOpenProjectSettings,
+    instead: 'project',
   },
   // The Git tab goes here.
   {

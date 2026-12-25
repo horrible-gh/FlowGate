@@ -6,6 +6,7 @@ import { isPaneSwitch } from '@/core/overlay/panes'
 import { pointerFake } from '@testkit/browser/pointerFake'
 import { expectAppChrome, openShellAt, startShellSession, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
 import { apiFake } from '@testkit/network/apiFake'
+import { signedIn } from '@testkit/network/signedIn'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
@@ -160,6 +161,33 @@ describe('the workspace in the real App', () => {
     await waitUntil(() => document.documentElement.dataset.device !== 'desktop')
     await settle(3)
     expect([router.currentRoute.value.path, wrapper.find('[data-test="workspace"]').exists(), body('agent-name')]).toEqual(['/designer', false, null])
+  })
+
+  it('opens the project window from the menu for a person who may not see the project screens', async () => {
+    signedIn({ admin: false })
+    const { wrapper, router } = await openDesigner()
+    await (await import('@/core/auth/currentUser')).loadCurrentUser()
+    await wrapper.get('[data-test="designer-taskbar"] .menu-trigger').trigger('click')
+    await wrapper.get('[data-test="designer-taskbar"] [data-card="project"]').trigger('click')
+    await waitUntil(() => document.querySelector('[data-test="project-window"]') !== null)
+    expect(router.currentRoute.value.path).toBe('/designer')
+    expect(tabs(wrapper)).toEqual(['designer*'])
+  })
+
+  it('leaves the address bar alone when AI management changes its inner tab in the background', async () => {
+    const { wrapper, router } = await openDesigner()
+    await router.push('/ai')
+    await settle(3)
+    await wrapper.get(`${TAB}[data-tab="designer"]`).trigger('click')
+    await waitUntil(() => router.currentRoute.value.path === '/designer')
+    await pane(wrapper, 'ai').get('[data-test="ai-manage"] [role="tab"][data-tab="other"]').trigger('click')
+    await waitUntil(() => pane(wrapper, 'ai').get('[data-test="ai-manage"]').attributes('data-tab') === 'other')
+    await settle(3)
+    expect(router.currentRoute.value.fullPath).toBe('/designer')
+
+    await wrapper.get(`${TAB}[data-tab="ai"]`).trigger('click')
+    await waitUntil(() => router.currentRoute.value.fullPath === '/ai?tab=other')
+    expect(pane(wrapper, 'ai').get('[data-test="ai-manage"]').attributes('data-tab')).toBe('other')
   })
 
   it('brings back the Designer and the viewed tab after a refresh', async () => {

@@ -538,11 +538,20 @@ function onTaskbarPin(pin: string) {
   else if (pin === 'files') onTopCommand('view.files')
   else if (pin === 'git-station' && hasWorkTarget.value) gitStationRequest.value += 1
 }
+// "Open in Designer" of the Project tab: the store's active Project follows the active tab (followActiveTab), so the Project's
+// open Flow tab is activated. Without one the active Flow stays the work target, as on every other opening of a Project.
+function onShowProject(pid: string) {
+  if (center.activeProjectId.value === pid) return
+  const tab = center.state.tabs.find((item) => item.projectId === pid)
+  if (tab) center.activateFlow(tab.flowId)
+}
 watch(hasWorkTarget, (has) => { designerTaskbarPort.hasFlow = has }, { immediate: true })
 designerTaskbarPort.pin = onTaskbarPin
+designerTaskbarPort.showProject = onShowProject
 onBeforeUnmount(() => {
   if (designerTaskbarPort.pin !== onTaskbarPin) return
   designerTaskbarPort.pin = null
+  designerTaskbarPort.showProject = null
   designerTaskbarPort.hasFlow = false
   designerTaskbarPort.gitStationOpen = false
 })

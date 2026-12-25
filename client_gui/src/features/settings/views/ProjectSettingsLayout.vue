@@ -1,5 +1,5 @@
 <template>
-  <SettingsShell scope="project">
+  <component :is="shell" v-bind="shellProps">
     <template #nav>
       <SettingsSubnav :items="sectionNav" :active="section ?? ''">
         <template #head>
@@ -40,7 +40,7 @@
       </div>
 
       <div class="fgs-panel-body">
-        <LoadingState v-if="loading" :label="t('gui.common.loading')" data-testid="projects-loading" />
+        <LoadingState v-if="loading || opening" :label="t('gui.common.loading')" data-testid="projects-loading" />
         <ErrorState v-else-if="error" :title="errorTitle(error)" :message="error.message" data-testid="projects-error">
           <template #action>
             <Button variant="secondary" data-testid="projects-retry" @click="refresh">{{ t('gui.common.retry') }}</Button>
@@ -78,7 +78,7 @@
     <RouterView v-else v-slot="{ Component }">
       <component :is="Component" :key="selected.project_id" :project="selected" />
     </RouterView>
-  </SettingsShell>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -110,10 +110,16 @@
 // - A token gone while this screen stays (found by any project view, before a request, on an answer
 //   or on the periodic check) drops the list, the picker and the section view together, with a
 //   notice; Reload / Retry / choosing a project then sends nothing (useLiveRequests).
-import { computed, onMounted, ref } from 'vue'
+// - In the workspace's Project tab the same body sits in ../components/ProjectTabShell: the projects as a list instead of
+//   the settings navigation. The tab opens on the project the Designer shows, and "Open in Designer" is the project
+//   store's own open (File › Recent project), the project's open Flow tab activated, and a move to the Designer tab.
+//   Everywhere else — the dashboard and the Settings tab — the frame is SettingsShell, as before.
+import { computed, onMounted, ref, type Component } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useCurrentUser } from '@/core/auth/currentUser'
+import { usePane } from '@/core/overlay/panes'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
+import { useProjectStore } from '@/features/project'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -121,24 +127,16 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
 import AllProjectsTable from '../components/AllProjectsTable.vue'
+import ProjectTabShell from '../components/ProjectTabShell.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
-import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
 import { isSettingsRequirementMet } from '../access'
+import { PROJECT_SECTIONS, useProjectSections, type ProjectSection } from '../components/projectSections'
 import { useProjectList, type ReadError } from '../components/useProjectList'
-import type { SettingsIconName } from '../icons'
 import type { ProjectRow } from '../types'
 
-type Section = 'general' | 'paths' | 'git' | 'members'
-
-const SECTIONS: { key: Section; icon: SettingsIconName; labelKey: string }[] = [
-  { key: 'general', icon: 'folder', labelKey: 'gui.settings.project_nav.general' },
-  { key: 'paths', icon: 'storage', labelKey: 'gui.settings.project_nav.paths' },
-  { key: 'git', icon: 'code', labelKey: 'gui.settings.project_nav.git' },
-  { key: 'members', icon: 'users', labelKey: 'gui.settings.project_nav.members' },
-]
-const SECTION_OF_ROUTE: Record<string, Section> = {
+const SECTION_OF_ROUTE: Record<string, ProjectSection> = {
   'settings-project-general': 'general',
   'settings-project-paths': 'paths',
   'settings-project-git': 'git',
@@ -149,17 +147,21 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { projects, loading, error, lost, load } = useProjectList()
-const { user } = useCurrentUser()
-const accessLists = useAccessLists()
+const { sectionShown, defaultSection } = useProjectSections()
+
+// The Designer's projects, read only in the Project tab (the workspace names its panes after its tabs).
+const projectStore = usePane() === 'project' ? useProjectStore() : null
 
 const includeInactive = ref(false)
 const removedId = ref<string | null>(null)
+/** The tab is on its way to the project the Designer shows, so the selection screen is not drawn in between. */
+const opening = ref(false)
 
 const routeProjectId = computed(() => {
   const id = route.params.projectId
   return typeof id === 'string' && id ? id : null
 })
-const section = computed<Section | null>(() => SECTION_OF_ROUTE[String(route.name ?? '')] ?? null)
+const section = computed<ProjectSection | null>(() => SECTION_OF_ROUTE[String(route.name ?? '')] ?? null)
 const selected = computed<ProjectRow | null>(() =>
   (routeProjectId.value && projects.value?.find((p) => p.project_id === routeProjectId.value)) || null)
 
@@ -168,24 +170,11 @@ const inactiveCount = computed(() => projects.value?.filter((p) => !p.is_active)
 const options = computed(() =>
   (projects.value ?? []).filter((p) => includeInactive.value || p.is_active || p.project_id === selected.value?.project_id))
 
-// the sections a project offers follow the capabilities the server sent for it — the
-// three settings pages need project.settings.read, Members needs project.member.read. A server that sends
-// none (older) offers the three settings pages and no Members, as before.
-function sectionShown(projectId: string, key: Section): boolean {
-  if (!reportsCapabilities(user.value)) return key !== 'members'
-  const caps = accessLists.projects.value.find((p) => p.project_id === projectId)?.capabilities
-  return allows(caps, key === 'members' ? 'project.member.read' : 'project.settings.read')
-}
-
-function defaultSection(projectId: string): Section {
-  return SECTIONS.find((s) => sectionShown(projectId, s.key))?.key ?? 'general'
-}
-
 const sectionNav = computed<SubnavItem[]>(() => {
   const project = selected.value
   if (!project) return []
   const base = `/settings/project/${encodeURIComponent(project.project_id)}`
-  return SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
+  return PROJECT_SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
 })
 
 // Before a project is chosen a system administrator gets every project in a table instead of the hint.
@@ -221,8 +210,43 @@ async function refresh() {
   }
 }
 
-onMounted(() => {
-  void load()
+/**
+ * "Open in Designer": an open project is only switched to; no Flow tab is closed. The open signal goes first, so the
+ * Explorer selects the project when its Flow tab becomes the active one.
+ */
+async function openInDesigner() {
+  const project = selected.value
+  if (!projectStore || !project?.is_active) return
+  projectStore.openRecentProject({ id: project.project_id, name: project.project_name })
+  designerTaskbarPort.showProject?.(project.project_id)
+  // Not moved: the one-shot open signal must not reach a later, unrelated Designer entry (as App.vue does).
+  if (await router.push('/designer')) projectStore.takeExplicitOpen()
+}
+
+const shell: Component = projectStore ? ProjectTabShell : SettingsShell
+const shellProps = computed<Record<string, unknown>>(() => projectStore
+  ? {
+      projects: options.value,
+      selected: selected.value,
+      sections: sectionNav.value,
+      section: section.value,
+      includeInactive: includeInactive.value,
+      inactiveCount: inactiveCount.value,
+      loading: loading.value,
+      onChoose: choose,
+      onRefresh: refresh,
+      onOpen: openInDesigner,
+      'onUpdate:includeInactive': (value: boolean) => { includeInactive.value = value },
+    }
+  : { scope: 'project' })
+
+onMounted(async () => {
+  const shownInDesigner = routeProjectId.value ? null : projectStore?.currentProjectId ?? null
+  opening.value = shownInDesigner !== null
+  await load()
+  const project = projects.value?.find((p) => p.project_id === shownInDesigner)
+  if (project && !routeProjectId.value) await router.replace(projectPath(project))
+  opening.value = false
 })
 </script>
 

@@ -1,5 +1,5 @@
-// What the workspace taskbar needs of the Designer screen. The bar is drawn under every tab, so it is not inside the
-// Designer: the Designer puts its part here while it is on the page, and the bar's owner reads it.
+// What the workspace taskbar and the Project tab need of the Designer screen. They are not inside the Designer: the Designer
+// puts its part here while it is on the page, and they read it.
 import { shallowReactive } from 'vue'
 
 export interface DesignerTaskbarPort {
@@ -9,6 +9,8 @@ export interface DesignerTaskbarPort {
   gitStationOpen: boolean
   /** Runs a pinned button, or the menu's Git station (`git-station`); null while no Designer is on the page. */
   pin: ((key: string) => void) | null
+  /** Activates an open Flow tab of the Project, if it has one (the Project tab's "Open in Designer"); null like `pin`. */
+  showProject: ((projectId: string) => void) | null
 }
 
-export const designerTaskbarPort = shallowReactive<DesignerTaskbarPort>({ hasFlow: false, gitStationOpen: false, pin: null })
+export const designerTaskbarPort = shallowReactive<DesignerTaskbarPort>({ hasFlow: false, gitStationOpen: false, pin: null, showProject: null })
