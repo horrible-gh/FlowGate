@@ -79,7 +79,7 @@ describe('an approved request row keeps preview and download', () => {
     await settle()
     expect(page.get('[data-test="tl-image-full"]').attributes('src')).toBe(find('ar-preview-image').attributes('src'))
     expect(page.get('[data-test="tl-image-download"]').attributes('download')).toBe('shot (2).png')
-    await page.get('[data-test="tl-image-viewer"]').trigger('click')
+    for (const event of ['pointerdown', 'pointerup', 'click']) await page.get('[data-test="tl-image-viewer"]').trigger(event)
     await settle()
     expect(page.find('[data-test="tl-image-viewer"]').exists()).toBe(false)
     expect(find('ar-preview-image').exists()).toBe(true)
