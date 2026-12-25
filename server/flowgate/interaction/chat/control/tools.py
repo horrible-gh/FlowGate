@@ -109,7 +109,9 @@ LAYOUT_GUIDE = (
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
     "answer's layout.tidied lists the moved cards and layout.undo_id puts them back -- send {\"cards\": [], "
     "\"layout\": {\"undo_id\": \"<id>\"}} when the user wants the old places; undo_id \"last\" is the Flow's latest tidy, "
-    "for when you no longer have the id. layout.tidy false places without tidying. "
+    "for when you no longer have the id. layout.tidy false places without tidying: send it only when the user asks not to "
+    "tidy or to leave the cards where they are. That a person moved a card, or that a tidy was put back before, is no "
+    "reason to send it. "
     "Auto preference: a branching Flow grows as a tree, a chain wraps at the Canvas width the user last viewed (6 "
     "cards without one) in the ㄹ shape (layout.wrap rieul, default) or Z (layout.wrap z); a Flow that already wraps "
     "keeps its shape. Cards the user moves within an hour of your placement teach the auto mode their direction and "
@@ -231,7 +233,8 @@ PLACE_SCHEMA = {
                        "preference": {"type": "string", "enum": ["horizontal", "vertical", "auto"],
                                       "description": "Saved as the user's preference (\"from now on vertical\")."},
                        "tidy": {"type": "boolean",
-                                "description": "false: untidy cards are not tidied (default true)."},
+                                "description": "false: untidy cards are not tidied (default true). Only when the user "
+                                               "asks not to tidy."},
                        "wrap": {"type": "string", "enum": ["rieul", "z"],
                                 "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
                                                "or z."},

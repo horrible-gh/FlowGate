@@ -3,6 +3,7 @@ takes them out. How the arrows are led is tested with the Canvas's own move (``t
 import pytest
 
 from flowgate.account.settings.repository import user_card_layout
+from flowgate.flow.graph.model import card_tidy
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store
 from flowgate.interaction.chat.control import move_tools
 from testkit.seed import flow_graph
@@ -130,6 +131,20 @@ def test_the_place_a_card_left_is_closed_in_the_direction_of_the_flow(move, flow
 
     assert grid(flow_id, keys, "r", "s", "a", "b", "c") == {
         "r": (0, 0), "s": (0, 1), "a": (0, 2), "b": (0, 3), "c": (0, 4)}
+
+
+def test_a_conversation_no_canvas_draws_stands_under_no_card(client, move, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start x y end"])
+    for alias, y in {"r": 0.0, "s": 220.0, "b": 440.0}.items():
+        layout_store.save_position(flow_id, keys[alias], 0.0, y, admin_user["user_id"])
+
+    move(200, [keys["x"]], None)
+
+    nodes = client.get(f"/api/v1/flows/{flow_id}/canvas", params={"view": "draft"}).json()["nodes"]
+    at = {n["node_key"]: (n["position"]["x"], n["position"]["y"]) for n in nodes}
+    talks = [n["node_key"] for n in nodes if n["doc_type"] == "CH"]
+    assert talks and not set(talks) & set(layout_store.positions(flow_id))
+    assert not card_tidy.overlapping(at)
 
 
 def test_a_tidy_canvas_keeps_its_places(move, flow, flow_id, admin_user):

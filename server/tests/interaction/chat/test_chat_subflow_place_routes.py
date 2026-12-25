@@ -249,7 +249,7 @@ def test_an_undo_leaves_a_card_whose_place_was_chosen(client, place, put, undo, 
 def test_an_undo_makes_room_inside_a_subflow_only_where_the_card_is_now(client, place, put, undo, worker_client, flow,
                                                                         flow_id, admin_user):
     keys = flow_graph.drawn(flow, admin_user, ["r s x b"])
-    put(keys, r=(0, 0), s=(260, 0), x=(520, 50), b=(780, 0), start=(0, 0), end=(1040, 0))
+    put(keys, r=(0, 0), s=(260, 0), x=(520, 50), b=(780, 0), start=(0, 0), end=(260, 0))
     answer = place(cards=[{"label": "Main"}], after=keys["b"], gate=False)
     into = worker_client.post(f"/api/v2/chat/flows/{flow_id}/nodes/move", json={"cards": [keys["x"]], "subflow": keys["s"]})
     assert into.status_code == 200, into.text
