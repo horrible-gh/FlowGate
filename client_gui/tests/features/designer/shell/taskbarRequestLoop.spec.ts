@@ -17,12 +17,12 @@ import {
 import { fakeClock, type FakeClock } from '@testkit/time/fakeClock'
 
 // A system administrator on the Designer once sent /auth/me, the display settings and the workspace list over and over (211
-// requests in 10 s). Every request that is not a permission read starts a permission refresh round; the re-read /auth/me was
+// requests in 10 s). Every request that is not a permission read starts a permission refresh round; the /auth/me answer it reads again was
 // published as a new person even when nothing had changed, the taskbar watched that and read the display settings again,
 // which started the next round. The shared api layer runs for real here; every answer takes 5 ms of the fake clock.
 
 const count = (suffix: string): number => apiFake.requests.filter((request) => request.path.endsWith(suffix)).length
-const counts = () => ({ me: count('/auth/me'), uiSettings: count('/me/ui-settings'), workspaces: count('/api/v1/workspaces') })
+const counts = () => ({ rounds: count('/api/v1/me/capabilities'), me: count('/auth/me'), uiSettings: count('/me/ui-settings'), workspaces: count('/api/v1/workspaces') })
 
 /** Start the way the app does: /auth/me, the workspace list (the project dialog reads it for every role), then the taskbar. */
 async function enterDesigner(role: TaskbarRole): Promise<{ clock: FakeClock; wrapper: Awaited<ReturnType<typeof mountApp>>['wrapper'] }> {
@@ -45,11 +45,11 @@ async function enterDesigner(role: TaskbarRole): Promise<{ clock: FakeClock; wra
 }
 
 describe('the Designer entry sends no request loop for any role', () => {
-  it.each<TaskbarRole>(['system_admin', 'project_manager', 'viewer'])('%s: /auth/me, the display settings and the workspace list end at one or two reads each', async (role) => {
+  it.each<TaskbarRole>(['system_admin', 'project_manager', 'viewer'])('%s: /auth/me, the display settings, the workspace list and the permission round end at one or two reads each', async (role) => {
     const { clock, wrapper } = await enterDesigner(role)
     const person = useCurrentUser().user.value
 
-    // One second is about 200 answer round trips: a loop would have sent /auth/me hundreds of times by now.
+    // One second is about 200 answer round trips: a loop would have sent the round hundreds of times by now.
     await clock.advance(1000)
     const first = counts()
     await clock.advance(500)
@@ -86,7 +86,10 @@ describe('a real change still lands at once for a system administrator', () => {
     expect(systemCan('system.settings.manage')).toBe(false)
     const after = counts()
     expect(after.uiSettings).toBe(before.uiSettings)
-    expect(after.me - before.me).toBeLessThanOrEqual(2)
+    expect(after.rounds - before.rounds).toBeGreaterThanOrEqual(1)
+    expect(after.rounds - before.rounds).toBeLessThanOrEqual(2)
+    expect(after.me).toBe(before.me)
+    expect(after.workspaces).toBe(before.workspaces)
     await clock.advance(300)
     expect(counts()).toEqual(after)
   })

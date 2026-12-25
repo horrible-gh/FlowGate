@@ -136,7 +136,7 @@ describe('/me/ai-preferences contract', () => {
     apiFake.on('GET /api/v1/me/ai-preferences', apiFake.ok(basePrefs))
     await expect(api.fetchMyAiPreferences()).resolves.toEqual(basePrefs)
     await settle(3)
-    expect(apiFake.sequence().filter((request) => request !== 'GET /auth/me')).toEqual(['GET /api/v1/me/ai-preferences'])
+    expect(apiFake.sequence().filter((request) => request !== 'GET /api/v1/me/capabilities')).toEqual(['GET /api/v1/me/ai-preferences'])
   })
 
   it('sends only the changed field on PATCH /api/v1/me/ai-preferences', async () => {

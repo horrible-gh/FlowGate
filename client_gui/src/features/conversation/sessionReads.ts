@@ -1,9 +1,10 @@
 // Conversation session: activity and turn reads, older pages, catch-up, recovery and the run history restore.
 import { watch } from 'vue'
+import { ConversationRequestError } from './api'
 import { runBelongsToChat, type TurnReadResult } from './runAssessment'
 import { runLookupFailure, runMembershipFailure, type RunRestoreFailure } from './runRestoreDiagnostics'
 import type { LivePoll, Recovery, SessionContext, SessionReadsMembers } from './sessionContext'
-import { CATCHUP_MAX_ROUNDS, type ChatRefresh, FINAL_ACTIVITY_READ_ATTEMPTS, FINAL_TURN_READ_ATTEMPTS, FULL_CHAT_REFRESH, mergeChatRefresh, PREPEND_PAGE_SIZE, RUN_HISTORY_INITIAL_LIMIT, RUN_POLL_MS, TURN_PAGE_SIZE } from './sessionContract'
+import { CATCHUP_MAX_ROUNDS, type ChatRefresh, FINAL_ACTIVITY_READ_ATTEMPTS, FINAL_TURN_READ_ATTEMPTS, FULL_CHAT_REFRESH, mergeChatRefresh, PREPEND_PAGE_SIZE, RUN_DETAILS_BATCH, RUN_HISTORY_INITIAL_LIMIT, RUN_POLL_MS, TURN_PAGE_SIZE } from './sessionContract'
 import type { SubmissionTrace } from './submissionTrace'
 import { replaceServerActivities } from './timeline'
 import type { AiRunState } from './types'
@@ -301,7 +302,12 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     for (const activity of state.activities) if (activity.kind !== 'command_run' && activity.runId) candidates.add(activity.runId)
     for (const runId of terminalRuns.keys()) candidates.add(runId)
     const confirmed: AiRunState[] = []
-    for (const runId of candidates) {
+    const runIds = [...candidates]
+    const batched = new Set<string>()
+    const answers = new Map<string, { check: number; answer: AiRunState | ConversationRequestError }>()
+    const needsDetail = (runId: string) =>
+      runId !== state.runId && !(listedResults.has(runId) && bodyState(runId, 'failed') === 'present')
+    for (const [index, runId] of runIds.entries()) {
       const summary = listedResults.get(runId)
       if (bodyState(runId, 'failed') === 'present' && summary && runId !== state.runId) {
         terminalRuns.set(runId, summary)
@@ -310,10 +316,28 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       }
       if (!current()) return
       if (runId === state.runId) continue // history never owns the active-run lock
-      const check = (runChecks.get(runId) ?? 0) + 1
-      runChecks.set(runId, check)
+      if (source.fetchRunDetails && !batched.has(runId)) {
+        const batch = runIds.slice(index).filter((id) => !batched.has(id) && needsDetail(id)).slice(0, RUN_DETAILS_BATCH)
+        for (const id of batch) {
+          batched.add(id)
+          runChecks.set(id, (runChecks.get(id) ?? 0) + 1)
+        }
+        const checks = new Map(batch.map((id) => [id, runChecks.get(id)!]))
+        try {
+          for (const [id, answer] of await source.fetchRunDetails(batch)) answers.set(id, { check: checks.get(id)!, answer })
+        } catch {
+          // Runs without an answer are asked one by one below.
+        }
+        if (!current()) return
+        if (runId === state.runId) continue
+      }
+      const answered = answers.get(runId)
+      const check = answered?.check ?? (runChecks.get(runId) ?? 0) + 1
+      if (answered && check !== runChecks.get(runId)) continue
+      if (!answered) runChecks.set(runId, check)
       try {
-        const run = await source.fetchRun(runId)
+        if (answered?.answer instanceof ConversationRequestError) throw answered.answer
+        const run = answered?.answer ?? await source.fetchRun(runId)
         if (!current()) return
         if (runId === state.runId || check !== runChecks.get(runId)) continue
         if (!runBelongsToChat(run, runId, chatId, listedLiveChats.get(runId) ?? null)) {

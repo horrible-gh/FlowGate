@@ -107,19 +107,58 @@ function matches(entry: RouteEntry, request: RecordedRequest): boolean {
     && entry.segments.every((part, index) => part.startsWith(':') || part === actual[index])
 }
 
-async function answer(request: RecordedRequest): Promise<Reply> {
-  state.requests.push(request)
-  const entry = [...state.routes].reverse().find((candidate) => matches(candidate, request))
-  if (!entry) {
-    state.unmatched.push(request)
-    return NETWORK_ERROR
-  }
-  entry.requests.push(request)
+const routeFor = (request: RecordedRequest): RouteEntry | undefined =>
+  [...state.routes].reverse().find((candidate) => matches(candidate, request))
+
+async function replyOf(entry: RouteEntry, request: RecordedRequest): Promise<Reply> {
   const input = entry.replies[Math.min(entry.cursor, entry.replies.length - 1)]
   entry.cursor += 1
   let reply: Reply = typeof input === 'function' ? input(request) : input
   while (reply.kind === 'hold') reply = await reply.gate.promise
   return reply
+}
+
+const PERMISSION_ROUND = '/api/v1/me/capabilities'
+
+/**
+ * The combined permission read as the server gives it: each part is the reply the test set for the part's own route, so
+ * a test says once what the server answers. Like the server it sends each part, a line of its own, once that part's
+ * reply is there (`onText` gets the text so far). A test that sets the route itself decides the whole answer.
+ */
+async function permissionRound(request: RecordedRequest, onText?: (text: string) => void): Promise<Reply> {
+  const { capability_project: project, projects, workspaces } = request.query
+  const routes: [string, string, Record<string, string>][] = [['me', '/auth/me', {}]]
+  if (project) routes.push(['project', `/api/v1/projects/${encodeURIComponent(project)}/capabilities`, {}])
+  if (projects) routes.push(['projects', '/api/v1/projects', { status: 'active' }])
+  if (workspaces) routes.push(['workspaces', '/api/v1/workspaces', {}])
+  let text = ''
+  let whole: Reply | undefined
+  await Promise.all(routes.map(async ([name, path, query]) => {
+    const single = { ...request, path, query }
+    const entry = routeFor(single)
+    const reply = entry ? await replyOf(entry, single) : undefined
+    // A session the server refuses, or a server that is not there, gives no further parts.
+    if (reply?.kind === 'networkError' || (reply?.kind === 'response' && reply.status === 401)) whole ??= reply
+    if (whole) return
+    const part = reply?.kind === 'response' ? { status: reply.status, body: reply.data ?? null } : { status: 500, body: null }
+    text += `${text ? ',' : '{'}${JSON.stringify(name)}:${JSON.stringify(part)}\n`
+    onText?.(text)
+  }))
+  return whole ?? { kind: 'response', status: 200, data: `${text}}`, headers: { 'content-type': 'application/json' } }
+}
+
+async function answer(request: RecordedRequest, onText?: (text: string) => void): Promise<Reply> {
+  state.requests.push(request)
+  const entry = routeFor(request)
+  if (request.method === 'GET' && request.path === PERMISSION_ROUND && (!entry || entry.segments.at(-1) === '*')) {
+    return permissionRound(request, onText)
+  }
+  if (!entry) {
+    state.unmatched.push(request)
+    return NETWORK_ERROR
+  }
+  entry.requests.push(request)
+  return replyOf(entry, request)
 }
 
 const bodyText = (data: unknown): string => {
@@ -199,7 +238,7 @@ class FakeXMLHttpRequest {
     if (this.timeout > 0) {
       this.timer = setTimeout(() => this.end(() => this.fire(['timeout', 'loadend'])), this.timeout)
     }
-    void answer(request).then((reply) => this.end(() => this.complete(reply)))
+    void answer(request, (text) => this.receive(text)).then((reply) => this.end(() => this.complete(reply)))
   }
 
   abort(): void {
@@ -218,6 +257,15 @@ class FakeXMLHttpRequest {
     if (this.finished) return
     this.stop()
     deliver()
+  }
+
+  private receive(text: string): void {
+    if (this.finished) return
+    this.status = 200
+    this.readyState = 3
+    this.responseText = text
+    this.response = text
+    this.fire(['progress'])
   }
 
   private complete(reply: Reply): void {
@@ -242,7 +290,8 @@ class FakeXMLHttpRequest {
 
   private fire(types: string[]): void {
     for (const type of types) {
-      const event = new Event(type)
+      const event = type === 'progress' ? new ProgressEvent(type, { loaded: this.responseText.length }) : new Event(type)
+      Object.defineProperty(event, 'target', { value: this })
       const handler = (this as unknown as Record<string, unknown>)[`on${type}`]
       if (typeof handler === 'function') (handler as (event: Event) => void).call(this, event)
       this.listeners.get(type)?.forEach((listener) => listener.call(this, event))
