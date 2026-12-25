@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import sqlite3
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -169,3 +170,149 @@ def no_free_slot(store):
         for _ in range(database.max_parallel_queries):
             database._slots.release()
         database._acquire_timeout = waited
+
+
+# ── transactions the server ends ─────────────────────────────────────────────
+
+class _StoreView:
+    """``store`` with some of its calls watched or answered differently; hand it to the service under test."""
+
+    def __init__(self, store):
+        self._store = store
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+
+class _ServerDialectStore(_StoreView):
+    """The SQLite test database under a server database's name; SQLite has no row lock clause."""
+
+    @property
+    def dialect(self) -> int:
+        from flowgate.infra.db import dialect
+
+        return dialect.POSTGRESQL
+
+    def _fetch_one(self, sql, params=None):
+        return self._store._fetch_one(sql.removesuffix(" FOR UPDATE"), params)
+
+    def _fetch_all(self, sql, params=None):
+        return self._store._fetch_all(sql.removesuffix(" FOR UPDATE"), params)
+
+
+def as_server_store(store):
+    """``store`` for code that asks for its dialect: on a SQLite run it answers PostgreSQL, else it is ``store``."""
+    from testkit import db
+
+    return _ServerDialectStore(store) if db.db_kind() == "sqlite" else store
+
+
+class _DeadlockVictim(Exception):
+    """What a SQLite run raises in place of the driver's deadlock error."""
+
+    pgcode = "40P01"
+
+
+_POSTGRES_DEADLOCK = "DO $$ BEGIN RAISE EXCEPTION 'injected' USING ERRCODE = '40P01'; END $$"
+
+
+def lose_transaction(store, fragment: str, times: "int | None" = None) -> SimpleNamespace:
+    """The database ends the transaction as a deadlock victim at a statement that contains ``fragment``.
+
+    With ``times`` only at the first ones (0: never, the statements are only counted). Returns the counts:
+    ``sent`` (every statement with ``fragment``) and ``lost``. PostgreSQL raises the error itself, so its
+    transaction is aborted like that of a real victim.
+    """
+    from testkit import db
+
+    kind, seen = db.db_kind(), SimpleNamespace(sent=0, lost=0)
+
+    def lose(sql, cursor=None):
+        if fragment not in sql:
+            return
+        seen.sent += 1
+        if times is not None and seen.lost >= times:
+            return
+        seen.lost += 1
+        if kind == "postgres":
+            cursor.execute(_POSTGRES_DEADLOCK)
+        if kind == "mysql":
+            raise importlib.import_module("pymysql").OperationalError(1213, "Deadlock found when trying to get lock")
+        raise _DeadlockVictim("deadlock detected")
+
+    engine = getattr(store._db, "_engine", None)
+    if engine is None:
+        store._db = _WatchedBackend(store._db, lose)
+        return seen
+    from sqlalchemy import event
+
+    event.listen(engine, "do_execute", lambda cursor, sql, _parameters, _context: lose(sql, cursor))
+    return seen
+
+
+class _WriteRecordingStore(_StoreView):
+    def __init__(self, store, fragment: str, written: list):
+        super().__init__(store)
+        self._fragment, self._written = fragment, written
+
+    def _execute_affected(self, sql, params=None):
+        if self._fragment in sql:
+            self._written.append(list(params or []))
+        return self._store._execute_affected(sql, params)
+
+
+def record_writes(store, fragment: str) -> tuple:
+    """``(view, written)``: ``written`` receives the parameters of each write with ``fragment`` made through ``view``."""
+    written: list[list] = []
+    return _WriteRecordingStore(store, fragment, written), written
+
+
+class _CrossingStore(_StoreView):
+    """Reads the queued jobs in an order of its own and meets the other store after its first wait stamp."""
+
+    def __init__(self, store, reverse: bool, meeting: threading.Barrier, errors: list):
+        super().__init__(store)
+        self._reverse, self._meeting, self._errors, self._met = reverse, meeting, errors, False
+
+    def _fetch_all(self, sql, params=None):
+        rows = self._store._fetch_all(sql, params)
+        if "capacity_wait_at FROM agent_jobs" in sql:
+            return sorted(rows, key=lambda row: row["job_id"], reverse=self._reverse)
+        return rows
+
+    def _execute_affected(self, sql, params=None):
+        try:
+            affected = self._store._execute_affected(sql, params)
+        except Exception as error:
+            self._errors.append(error)
+            raise
+        if not self._met and "SET capacity_wait_at" in sql:
+            self._met = True
+            self._meeting.wait()
+        return affected
+
+
+def cross_wait_stamps(store, operation) -> tuple[list, list]:
+    """Run ``operation(view)`` on two threads that stamp the same queued jobs in opposite orders.
+
+    Each holds its first job when it asks for the other's, so the server has to end one of them, whatever order
+    the operation reads in. Returns ``(raised, errors)``: what the calls raised and what their writes raised.
+    """
+    raised: list = []
+    errors: list = []
+    meeting = threading.Barrier(2, timeout=10)
+
+    def call(reverse):
+        try:
+            operation(_CrossingStore(store, reverse, meeting, errors))
+        except Exception as error:
+            raised.append(error)
+
+    threads = [threading.Thread(target=call, args=(reverse,), daemon=True) for reverse in (False, True)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    if any(thread.is_alive() for thread in threads):
+        raise AssertionError("the two operations still wait for each other")
+    return raised, errors
