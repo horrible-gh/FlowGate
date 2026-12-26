@@ -7,19 +7,19 @@ from flowgate.flow.card.scenario import service
 from flowgate.flow.card.settings import repository
 from flowgate.flow.card.settings.review import exhaustion
 from flowgate.flow.graph.run import discard
-from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
+from testkit.fakes.flow_card import card_flow, card_project, chat_runs, chat_session  # noqa: F401 -- fixtures
 from testkit.fakes.judged_card import (
-    a_fail_without_a_run, assert_approved, assert_stopped, assert_went_on, broken_case, card_of, every_case_judged,
-    one_case_failed)
+    a_fail_without_a_run, assert_approved, assert_stopped, assert_went_on, before_the_evidence, broken_case, card_of,
+    every_case_judged, one_case_failed)
 from testkit.fakes.reviewer import Reviewer
-from testkit.seed import help as help_seed
 from testkit.seed import judged_review
 
 
 @pytest.fixture
-def chat_client(card_flow, admin_user, api_client):  # noqa: F811
-    """An execute chat of the Flow; asked for before a card, whose run would make a chat opened later read-only."""
-    return api_client(token=help_seed.chat_token(card_flow, admin_user, mode="execute"))
+def chat_client(chat_session, api_client):  # noqa: F811
+    """The live AI of an execute chat of the Flow; asked for before a card, whose run would make a chat opened later
+    read-only."""
+    return api_client(token=chat_session("execute")["raw"])
 
 
 def failed_and_left(card):
@@ -208,11 +208,24 @@ def passes(client, card, *labels):
     assert answer.status_code == 200, answer.text
 
 
+def self_check_approved(chat, person, card, case):
+    """The chat asked to judge ``case`` itself and the person who called it approved."""
+    asked = chat.post("/api/v1/case-self-checks", json={
+        "scenario_id": card.scenario["scenario_id"], "case_ids": [case["case_id"]], "wait_seconds": 0})
+    assert asked.status_code == 200, asked.text
+    decided = person.post(f"/api/v1/case-self-checks/{asked.json()['request']['request_id']}/decision",
+                          json={"decision": "approve"})
+    assert decided.status_code == 200, decided.text
+
+
 @pytest.mark.parametrize("by", ["person", "chat"])
 def test_a_stopped_card_is_approved_once_every_case_passed(chat_client, stopped, api_client, admin_user, by):
-    card = stopped()
+    card, person = stopped(), api_client(admin_user)
+    if by == "chat":                                               # it fixed the case, ran it again and was let judge it
+        card.done(card.cases[1])
+        self_check_approved(chat_client, person, card, card.cases[1])
 
-    passes(chat_client if by == "chat" else api_client(admin_user), card, "TC-002")
+    passes(chat_client if by == "chat" else person, card, "TC-002")
 
     assert card.doc["doc_review_status"] == "approved" and card.states[0] == "done"
     assert card.approval_kind == "all_judged" and card.shown["left_broken"] is None
@@ -294,6 +307,20 @@ def test_the_next_card_is_told_the_broken_cases_left(card_flow, admin_user, told
     assert told_as in notice and "  - TC-002 TC-002" in notice and "TC-001" not in notice
     card.judge(cases.second)                                       # fixed since: nothing is left to tell
     assert notice_of(card, locale) is None
+
+
+@pytest.mark.parametrize("end, cases", [(in_time, one_case_failed), (count_spent, failed_and_left)],
+                         ids=["in time", "count spent"])
+def test_the_next_card_is_told_from_its_first_prompt_on(monkeypatch, card_flow, admin_user, told, end,  # noqa: F811
+                                                        cases):
+    """The approval opens the next card and starts its AI before the evidence of the approval is stored."""
+    card = card_of(card_flow, admin_user)
+    cases(card)
+    first = before_the_evidence(monkeypatch, lambda: (card.states[1], notice_of(card)))
+
+    end(card, told)
+
+    assert first == [("open", notice_of(card))] and "불량 케이스 1개" in first[0][1]
 
 
 def test_a_card_with_no_broken_case_tells_the_next_card_nothing(card_flow, admin_user, told):  # noqa: F811

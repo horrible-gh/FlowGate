@@ -198,6 +198,19 @@ NOT_JUDGED = [one_case_left, case_changed_after_its_verdict, case_added_after_th
               remark_on_a_case_without_a_verdict, broken_case, no_case]
 
 
+def before_the_evidence(monkeypatch, read) -> list:
+    """What ``read()`` answers each time an approval without a passed review was made and its evidence is not stored
+    yet: what an AI the approval itself started finds. The evidence is stored right after, as always."""
+    found, store = [], exhaustion.approved
+
+    def approved(*args):
+        found.append(read())
+        return store(*args)
+
+    monkeypatch.setattr(exhaustion, "approved", approved)
+    return found
+
+
 def assert_approved(card):
     assert card.doc["doc_review_status"] == "approved" and card.states == ("done", "open")
     assert card.approval_kind == "all_judged"
