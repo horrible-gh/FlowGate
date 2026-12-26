@@ -8,7 +8,7 @@ account/identity -> delivery/gate	3
 account/identity -> delivery/report	3
 account/identity -> flow/graph	2
 account/identity -> flow/workflow	3
-account/identity -> interaction/chat	6
+account/identity -> interaction/chat	5
 account/identity -> workspace/document	7
 account/identity -> workspace/project	7
 account/settings -> ai/agents	1

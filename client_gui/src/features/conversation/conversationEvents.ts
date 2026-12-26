@@ -53,7 +53,7 @@ export const CHAT_EVENT_REFRESH: Readonly<Record<string, ChatRefresh>> = Object.
 })
 
 /**
- * My source mode of a Flow changed on the server: saved in another window, taken by an edit-once call, given back. It is
+ * My source mode of a Flow changed on the server: saved in another window, an edit-once call taken or over. It is
  * about the Flow, not one chat, so a draft hears it too. The mode shown is read again (session.refreshSourceMode).
  */
 export const SOURCE_MODE_EVENT = 'chat_source_mode_changed'

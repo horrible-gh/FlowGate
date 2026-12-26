@@ -11,7 +11,7 @@ module adds no import edge and no cycle.
 from __future__ import annotations
 
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Optional
 
 from fastapi import HTTPException
@@ -20,7 +20,7 @@ from flowgate.workspace.document.repository import document_review_rounds as db_
 from flowgate.workspace.document.repository import document_reviews as db_document_reviews
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
-from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.infra.db.connection import now_iso
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.infra.storage import paths as storage_paths
@@ -56,9 +56,6 @@ from flowgate.ai.invoke.engine.admission_hops import (
     _inject_hop_notes,
     continuation_hop_item_seq,
 )
-
-# now_iso's zone (JST); the edit-once commit stamp below only adds microseconds to it.
-_COMMIT_TZ = timezone(timedelta(hours=9))
 
 
 def _start_issue_token(
@@ -489,27 +486,6 @@ def _start_prepare_run(
     return locals()
 
 
-class EditOnceMarkLost(RuntimeError):
-    """The commit's restart-restore mark changed no lease row; the commit is rolled back with it."""
-
-
-def _commit_edit_once(db_source_access, issued_to: str, run: dict, run_id: str, token_id: str, committed_at: str,
-                      *, holds_group_lease: bool) -> str:
-    """The one-shot commit and its mark on the run's lease row, in one transaction.
-
-    A restart therefore never finds a consumed edit_once whose lease row lacks the commit stamp the startup restore
-    needs. A mark that changes no row raises and takes the commit back with it; the caller then aborts the handoff
-    like any other commit failure, and the token revoke rolls the claim back to edit_once. A run without a group
-    lease (project-scoped or Graph) has no row to mark, and the startup reclaim never looks for one.
-    """
-    with get_store().transaction():
-        outcome = db_source_access.commit(issued_to, run["project_id"], run["group_id"], token_id, committed_at)
-        if outcome == "COMMITTED" and holds_group_lease and not db_group_ai_leases.mark_edit_once_commit(
-                run["group_id"], run_id, issued_to, committed_at):
-            raise EditOnceMarkLost(run_id)
-    return outcome
-
-
 def _start_launch_run(
     *, run, chain, mention, issue, issued_to, run_id, project_scoped, graph_exec_id, document_review_loop,
     mode, group_id, action_scope, merge_id, doc_ref, docs_target, continuation_instruction_mode,
@@ -556,14 +532,9 @@ def _start_launch_run(
             # PENDING -> ABORT and already ran abort_handoff itself -- do not repeat it
             # (only the CAS winner cleans up instead of admitting).
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
-        # Microseconds, so restore_once can tell this commit's stamp from any later write of the row: every
-        # other writer (a settings save, a claim) stamps whole seconds, even in the same second.
-        committed_at = datetime.now(_COMMIT_TZ).isoformat(timespec="microseconds")
         try:
-            commit_outcome = _commit_edit_once(
-                db_source_access, issued_to, run, run_id, issue["token_id"], committed_at,
-                holds_group_lease=not project_scoped and not graph_exec_id,
-            )
+            commit_outcome = db_source_access.commit(
+                issued_to, run["project_id"], run["group_id"], issue["token_id"], now_iso())
         except Exception:
             # Admission itself hits the failure here, so admission itself claims ABORT
             # and runs cleanup (unlike the two races above, where the worker got there
@@ -579,8 +550,6 @@ def _start_launch_run(
             if gate.abort():
                 _abort_handoff(run, "claim_already_cleared")
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
-        # What a user cancel needs to give the one time back (user_chat_source_access.restore_once_for_run).
-        run["chat_edit_once_commit"] = {"user_id": issued_to, "updated_at": committed_at}
         if not gate.open_after_seal():
             logger.error(
                 "one_shot_consumed_without_handoff run_id=%s token_id=%s",

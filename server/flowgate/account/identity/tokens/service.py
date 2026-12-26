@@ -21,7 +21,7 @@ from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.flow.workflow.repository import workflow_events as db_events
 from flowgate.infra.db.connection import get_store, now_iso
-from flowgate.account.identity.tokens import scratch as token_scratch
+from flowgate.account.identity.tokens import chat_mode, scratch as token_scratch
 from flowgate.infra.storage.paths import (
     get_storage_root,
     to_storage_relative,
@@ -152,6 +152,12 @@ def _shown_mode_may_claim(shown: Optional[str]) -> bool:
     return shown not in _MODE_WIDTH or _MODE_WIDTH[shown] >= _MODE_WIDTH["edit_once"]
 
 
+def _saved_mode(user_id: str, project: str, group_id: str) -> str:
+    """The chat mode this user saved for the Flow (read_only when none was)."""
+    from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
+    return db_source_access.resolve_source_access_mode(user_id, project, group_id)
+
+
 def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional[str],
                                 client_mode: Optional[str] = None) -> tuple[Optional[str], bool]:
     """Decide a chat (CH) token's capability.
@@ -169,7 +175,6 @@ def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional
     function, reading the user's own stored setting, decides it. ``client_mode`` (the mode the screen showed) can
     only narrow it (:func:`narrow_chat_mode`); a narrowed edit_once takes no claim.
     """
-    from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
     from flowgate.interaction.chat.runtime import settings as chat_settings_service
 
     if not group_id:
@@ -180,7 +185,7 @@ def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional
     # can take no claim, so it skips the sweep: it leaves the stored mode and the claim marker as they were.
     if _shown_mode_may_claim(client_mode):
         chat_settings_service.recover_stale_claim(issued_to, project, group_id)
-    mode = narrow_chat_mode(db_source_access.resolve_source_access_mode(issued_to, project, group_id), client_mode)
+    mode = narrow_chat_mode(_saved_mode(issued_to, project, group_id), client_mode)
     if mode == "edit":
         return "read_write", False
     if mode == "execute":
@@ -251,9 +256,7 @@ def chat_card_read(user_id: Optional[str], project: str, group_id: Optional[str]
     The mode the screen showed (``client_mode``) narrows the saved mode first: a call shown as read is no card read."""
     if source_access != "read" or command_access or not (user_id and group_id):
         return False
-    from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
-    mode = db_source_access.resolve_source_access_mode(user_id, project, group_id)
-    return narrow_chat_mode(mode, client_mode) in _WIDER_THAN_READ
+    return narrow_chat_mode(_saved_mode(user_id, project, group_id), client_mode) in _WIDER_THAN_READ
 
 
 def issue(
@@ -368,10 +371,10 @@ def issue(
         "continuation_auto_approve_item_seqs": continuation_auto_approve_item_seqs,
         "failure_origin_target_run_id": failure_origin_target_run_id,
         "failure_origin_before_marker": failure_origin_before_marker,
-        # : fixed at issue time, never changed afterwards.
+        # : what the call was issued with; a later narrowing is kept apart (tokens.chat_mode).
         "source_access": source_access,
         # "execute" for a chat token issued in execute mode, else NULL.
-        # Fixed at issue time like source_access.
+        # Kept as issued, like source_access.
         "command_access": None,
         "client_device": client_device if action_scope == "chat" else None,
     }
@@ -431,7 +434,7 @@ def issue(
                 source_access = claim_result["source_access"]
                 one_shot_claimed = claim_result["one_shot_claimed"]
                 if one_shot_claimed:
-                    db_tokens.set_source_access(token_id, source_access)
+                    db_tokens.set_source_access(token_id, source_access, chat_mode.EDIT_ONCE)
             else:
                 _create_and_log()
     except Exception:
@@ -439,6 +442,8 @@ def issue(
             _log.warning("token issue scratch rollback failed for %s", token_id)
         raise
 
+    if source_access == "read_write" or command_access:
+        _narrow_to_the_saved_mode(issued_to, project, group_id, one_shot_claimed)
     token_scratch.sweep_on_issue(project)
     _record_self_check_anchor(data)
 
@@ -466,6 +471,28 @@ def issue(
         # True for a chat call taken as a read call because a card holds its Flow.
         "card_read": card_read,
     }
+
+
+def _narrow_to_the_saved_mode(user_id: str, project: str, group_id: str, one_shot_claimed: bool) -> None:
+    """A narrower mode the user saved while this token was being stored did not see the token; it applies all the
+    same. An edit-once claim turned the saved mode to read only itself: its own commit answers for a later save."""
+    if not one_shot_claimed:
+        db_tokens.narrow_chat_grants(user_id, project, group_id, _saved_mode(user_id, project, group_id))
+
+
+def _tell_edit_once_ended(token_rec: dict) -> None:
+    """The call that took an edit-once may no longer edit: the user's screens show the saved mode again."""
+    if token_rec.get("chat_mode") == chat_mode.EDIT_ONCE:
+        chat_mode.announce(token_rec["issued_to"], token_rec["project"], token_rec["group_id"])
+
+
+def end_chat_run(run: dict) -> None:
+    """The run was cancelled or ended (``run``: its record or its lease row): a chat call's tokens only read from now
+    on, and an edit-once it held is over. A run of any other kind is left as it is."""
+    for token_id in dict.fromkeys(str(run.get(key) or "") for key in ("token_id", "current_token_id")):
+        ended = db_tokens.end_chat_grant(token_id) if token_id else None
+        if ended:
+            _tell_edit_once_ended(ended)
 
 
 def _record_self_check_anchor(data: dict) -> None:
@@ -633,6 +660,7 @@ def consume(
         ),
     })
     _link_self_check_drafts(token_rec, doc_id)
+    _tell_edit_once_ended(token_rec)
     return True
 
 
@@ -735,7 +763,8 @@ def revoke(token_id: str, reason: str = "user_cancel") -> None:
     finally:
         try:
             from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
-            db_source_access.rollback(token_id, now_iso())
+            if not db_source_access.rollback(token_id, now_iso()):
+                _tell_edit_once_ended(token_rec)
         except Exception:
             # a rollback failure must not mask the token_revoked outcome
             # above (which has already happened, or whose own exception is already

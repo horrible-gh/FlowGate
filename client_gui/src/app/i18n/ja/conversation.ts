@@ -139,6 +139,7 @@ export default {
         chat_command_run_budget_exhausted: 'AI 呼び出しの残り時間が足りず中断されました。',
         chat_command_run_finished: 'AI 呼び出しが終了したため閉じられました。',
         chat_command_run_cancelled: 'AI 呼び出しが停止されたため閉じられました。',
+        chat_command_mode_changed: '編集モードを変更したため中止しました。',
         chat_command_server_restarted: 'サーバーが再起動したため閉じられました。',
         chat_command_process_owner_unavailable: '実行中のプロセスが失われました。',
         chat_command_internal_error: '実行中にサーバーエラーが発生しました。',

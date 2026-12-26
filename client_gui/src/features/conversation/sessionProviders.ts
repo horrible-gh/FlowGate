@@ -470,7 +470,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
    * The mode a call made in the Flow carries (`client_source_access_mode`). A mode save the user pressed there is waited
    * for. A mode not confirmed (a failed read or save; on screen, the Flow's read not answered yet) is read again first --
    * through loadSettings while the Flow is on screen -- and is read_only when that read fails too. `reread`: the mode
-   * confirmed before is not taken, it is read now (after a stopped run's end, when a cancelled edit-once is restored).
+   * confirmed before is not taken, it is read now (after a stopped run's end: a cancelled edit-once is over).
    * On screen the mode buttons then show what the call carries: a read that failed again (said by loadSettings,
    * settings_read_failed) shows 「읽기」, the read_only the call is sent with -- never the edit mode shown before.
    */
@@ -504,7 +504,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   let modeRefreshes = 0
 
   /**
-   * The Flow's mode may have changed on the server (another window, an edit-once taken or given back): it is read again
+   * The Flow's mode may have changed on the server (another window, an edit-once taken or over): it is read again
    * and shown. Only the mode is touched and no button is locked, so nothing the user is saving is held or undone; a mode
    * save the user pressed is waited for first. Of overlapping reads the newest decides. A failed read leaves the mode
    * unconfirmed: the next call reads it again (callMode).

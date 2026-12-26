@@ -309,7 +309,7 @@ tokens = table("tokens", *map(column, (
     "expires_at", "consumed_at", "revoked_at", "scratch_dir", "dry_run_count", "continuation_target_seq",
     "continuation_review_mode", "continuation_locale", "merge_id", "continuation_instruction_mode", "provider_id",
     "ai_run_id", "continuation_auto_approve_item_seqs", "revoke_claim", "failure_origin_target_run_id",
-    "failure_origin_before_marker", "source_access", "command_access", "client_device")))
+    "failure_origin_before_marker", "source_access", "command_access", "client_device", "chat_mode")))
 
 backup_codes = table("backup_codes", *map(column, (
     "id", "user_id", "code", "used_at", "created_at")))
