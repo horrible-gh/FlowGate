@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { onRequestLeaving } from '@shared/permissions/requestSignal'
 import { apiFake, type RecordedRequest } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 import { signedIn } from '@testkit/network/signedIn'
-import { fetchChatRuns, fetchRun, fetchTurns, postTurn } from '@/features/conversation/api'
+import { cancelRun, fetchActivities, fetchChatRuns, fetchRun, fetchTurns, postTurn } from '@/features/conversation/api'
 import { createHttpConversationSource } from '@/features/conversation/conversationSource'
 
 const A = 'p.m.0001.0002-CH'
@@ -70,6 +71,45 @@ describe('run and turn DTO boundaries', () => {
       apiFake.ok({ items: [{}, { run_id: 'r1', doc_ref: A }], total: 2, has_more: false }))
     expect(await fetchChatRuns({ projectId: 'p', groupId: 'p.m.0001' }, 20)).toEqual({ items: [], total: null, hasMore: true })
     expect((await fetchChatRuns({ projectId: 'p', groupId: 'p.m.0001' }, 20)).hasMore).toBe(true)
+  })
+})
+
+describe('request-leaving signal of the run, turn and activity reads', () => {
+  const RUN = '/api/v1/ai-invoke/r1'
+  const TURNS = `/api/v1/documents/${A}/conversation/turns`
+  const ACTIVITY = `/api/v1/chat-activity/${A}`
+
+  /** The paths reported as leaving, in order; each one may start a permission round. */
+  function listen(): string[] {
+    const signals: string[] = []
+    onTestFinished(onRequestLeaving((path) => { signals.push(path) }))
+    return signals
+  }
+
+  it('reports nothing for repeated run reads and once for the stop the person sends', async () => {
+    const signals = listen()
+    apiFake.on(`GET ${RUN}`, apiFake.ok({ run_id: 'r1', status: 'running' }))
+    apiFake.on(`POST ${RUN}/cancel`, apiFake.ok({}))
+    for (let n = 0; n < 3; n += 1) await fetchRun('r1')
+    expect(sent('GET', RUN)).toHaveLength(3)
+    expect(signals).toEqual([])
+    await cancelRun('r1')
+    expect(signals).toEqual([`${RUN}/cancel`])
+  })
+
+  it.each([
+    ['turns', TURNS, (background?: boolean) => fetchTurns(A, { afterSeq: 0, limit: 50, ...(background ? { background } : {}) })],
+    ['activities', ACTIVITY, (background?: boolean) => (background ? fetchActivities(A, { background }) : fetchActivities(A))],
+  ])('reports a read of the %s unless the caller marks it as background', async (_name, path, read) => {
+    const signals = listen()
+    apiFake.on(`GET ${path}`, apiFake.ok({}))
+    await read(true)
+    expect(signals).toEqual([])
+    await read()
+    expect(signals).toEqual([path])
+    // The mark stays in the client: both requests look the same to the server.
+    const [marked, plain] = sent('GET', path)
+    expect(marked!.query).toEqual(plain!.query)
   })
 })
 
