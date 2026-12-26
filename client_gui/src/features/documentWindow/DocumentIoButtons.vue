@@ -109,7 +109,7 @@ const downloadTitle = computed(() => titleOf(props.download, 'download_hint'))
   width: 12px;
   height: 12px;
   box-sizing: border-box;
-  border: 2px solid rgba(140, 192, 255, 0.3);
+  border: 2px solid var(--fg2-theme-line-strong, rgba(140, 192, 255, 0.3));
   border-top-color: currentColor;
   border-radius: 50%;
   animation: document-io-spin 0.7s linear infinite;

@@ -24,7 +24,7 @@ const label = computed(() => t(`gui.designer.file_explorer.status.${props.status
   min-width: 20px;
   justify-content: center;
   padding: 0 5px;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   line-height: 16px;
 }
 </style>

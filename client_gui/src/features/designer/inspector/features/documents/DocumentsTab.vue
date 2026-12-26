@@ -188,7 +188,7 @@ function reviewText(value: string): string {
   flex: 0 0 auto;
   padding: 0 6px;
   border: 1px solid var(--fg2-line);
-  border-radius: 4px;
+  border-radius: var(--fg2-theme-r, 4px);
   font-weight: 600;
 }
 
@@ -216,7 +216,7 @@ function reviewText(value: string): string {
 
 .inspector-documents-heading {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 600;
   color: var(--fg2-muted);
 }

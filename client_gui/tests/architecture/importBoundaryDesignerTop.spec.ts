@@ -48,6 +48,8 @@ const allowedLines = (): string[] => importViolations(topFiles(), {
     /^vue$/, /^vue-i18n$/, /^\.\/[A-Za-z]+(\.vue)?$/,
     // The account menu is shared with the main screen top bar; logout and the router live inside it.
     /^@\/core\/auth\/currentUser$/, /^@\/core\/auth\/AccountMenu\.vue$/,
+    // Whether the Designer is the shown tab of the workspace (its document listeners).
+    /^@\/core\/overlay\/panes$/,
     /^\.\/notifications\/(DesignerNotifications\.vue|useNotificationBadge)$/,
     /^\.\.\/projectExplorer\/projectExplorerTree$/,
   ],

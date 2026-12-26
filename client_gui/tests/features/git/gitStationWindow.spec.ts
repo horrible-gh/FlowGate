@@ -104,7 +104,8 @@ describe('Git station', () => {
     const held = apiFake.hold()
     serveStation()
     apiFake.on('POST /api/v1/projects/p/git/branches', held.reply)
-    const w = await open()
+    let changes = 0
+    const w = await open({ changed: () => { changes += 1 } })
     await create(w, 'new-branch')
     expect(w.find<HTMLButtonElement>('[data-test=station-new]').element.disabled).toBe(true)
     await w.setProps({ projectId: 'other' })
@@ -113,7 +114,22 @@ describe('Git station', () => {
     held.release(apiFake.ok({}))
     await settle()
     expect(w.find('[data-test=station-popup]').exists()).toBe(false)
-    expect(w.emitted('changed')).toBeUndefined()
+    expect(changes).toBe(0)
+  })
+
+  it('starts on what was picked before, and tells of a change although it was closed before the action ended', async () => {
+    serveStation()
+    const held = apiFake.hold()
+    apiFake.on('POST /api/v1/projects/:id/git/branches', held.reply)
+    let changes = 0
+    const w = await open({ start: { kind: 'branch', name: 'branch-7', remote: false }, changed: () => { changes += 1 } })
+    await settle(3)
+    expect(w.find('.branch-row.is-picked').attributes('data-branch')).toBe('branch-7')
+    await create(w, 'later')
+    await w.setProps({ open: false })
+    held.release(apiFake.ok({}))
+    await settle(3)
+    expect(changes).toBe(1)
   })
 
   it('says what is wrong with a name while it is typed, and does not send it', async () => {

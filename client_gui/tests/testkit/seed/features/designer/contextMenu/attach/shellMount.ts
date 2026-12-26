@@ -186,7 +186,7 @@ export async function openFlow(w: VueWrapper, label: string) {
 }
 /** Open the File Explorer of the open Flow. */
 export async function showFileExplorer(w: VueWrapper) {
-  await w.get('[data-test="taskbar-pin"][data-pin="files"]').trigger('click')
+  await w.get('[data-test="flow-files-open"]').trigger('click')
   await waitUntil(() => w.find('[data-test="designer-right-tool-file"]').exists())
   await flush()
 }

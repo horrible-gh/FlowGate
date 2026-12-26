@@ -1,5 +1,5 @@
 <template>
-  <ModalShell :open="open" size="sm" :aria-label="t('gui.settings.detail.add_member')" @close="emit('update:open', false)">
+  <ModalShell :open="open" size="sm" phone-full :aria-label="t('gui.settings.detail.add_member')" @close="emit('update:open', false)">
     <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.detail.add_member') }}</h2></template>
     <div class="fgs-formfield">
       <div class="fgs-segment" role="radiogroup" data-testid="add-kind">

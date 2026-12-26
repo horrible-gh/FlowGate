@@ -882,7 +882,7 @@ const sc = reactive(scenarioCaseWindow())
 /* The card memo window's form: the fields, then the bar at the bottom. */
 .case { display: flex; flex-direction: column; gap: 12px; min-height: 100%; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
 label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; } label > span, .field > span { color: var(--fg2-muted); padding-top: 7px; }
-.control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: 11.5px; }
+.control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); }
 .skip { display: flex; align-items: center; gap: 6px; width: 100%; }
 /* 안함's input on the 사유 line: the height, border and type size of [기록] [취소] and the 실시 buttons beside it, not the window's width. */
 .skip > .skip-input { flex: 0 1 240px; width: auto; height: var(--fg2-control-h-sm); padding: 0 10px; border-radius: var(--fg2-control-radius-sm); font-size: 12px; }
@@ -899,11 +899,11 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 .mode-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* v8 edit buttons: ✎ name ▭ — they open a window; lit (blue) while it is open. */
 .openers { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
-.opener { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border: 1px solid #35507a; border-radius: 6px; background: #15253c; color: #cfe1ff; font: inherit; white-space: nowrap; cursor: pointer; }
-.opener:hover, .opener--open { border-color: var(--fg2-accent, #3b82f6); background: #1b3152; }
-.pen { color: #7fb0ff; font-size: 12px; }
-.window-mark { display: inline-block; width: 13px; height: 11px; border: 1.5px solid #7fb0ff; border-top-width: 3px; border-radius: 2px; box-sizing: border-box; opacity: 0.85; }
-.opener--open .window-mark { background: rgba(127, 176, 255, 0.33); }
+.opener { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border: 1px solid var(--fg2-theme-line-strong, #35507a); border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-btn, #15253c); color: var(--fg2-theme-text-2, #cfe1ff); font: inherit; white-space: nowrap; cursor: pointer; }
+.opener:hover, .opener--open { border-color: var(--fg2-accent, #3b82f6); background: var(--fg2-selected, #1b3152); }
+.pen { color: var(--fg2-accent, #7fb0ff); font-size: 12px; }
+.window-mark { display: inline-block; width: 13px; height: 11px; border: 1.5px solid var(--fg2-accent, #7fb0ff); border-top-width: 3px; border-radius: 2px; box-sizing: border-box; opacity: 0.85; }
+.opener--open .window-mark { background: var(--fg2-theme-info-line, rgba(127, 176, 255, 0.33)); }
 /* the [작업] [검수] tabs: a line of two, the open one underlined. */
 .case-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--fg2-line); }
 .case-tab { padding: 6px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; }
@@ -921,13 +921,16 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 .text-bar { display: flex; flex: none; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--fg2-line); }
 .heading { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; } .heading-kind { flex: 0 0 auto; }
 .heading-case { overflow: hidden; color: var(--fg2-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.lock { flex: none; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; color: var(--fg2-muted); font-size: 11.5px; white-space: nowrap; cursor: help; }
-.confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; border: 1px solid #71313d; border-radius: 8px; background: #2a1820; color: #ffc2cc; font-size: 12px; }
+.lock { flex: none; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); white-space: nowrap; cursor: help; }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; border: 1px solid var(--fg2-theme-danger-line, #71313d); border-radius: 8px; background: var(--fg2-theme-danger-bg, #2a1820); color: var(--fg2-theme-danger, #ffc2cc); font-size: 12px; }
 .confirm > span { flex: 1; }
 .case-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--fg2-line); }
 /* [삭제]: a soft red button — the strong red stays with the confirm step (the card memo window's). */
-.case-bar .case-delete { border-color: rgba(255, 110, 130, 0.45); background: rgba(225, 75, 96, 0.14); color: #ff9eae; }
-.case-bar .case-delete:hover:not(:disabled) { border-color: rgba(255, 130, 150, 0.7); background: rgba(225, 75, 96, 0.24); color: #ffd0d7; }
+.case-bar .case-delete { border-color: var(--fg2-theme-danger-line, rgba(255, 110, 130, 0.45)); background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.14)); color: var(--fg2-theme-danger, #ff9eae); }
+.case-bar .case-delete:hover:not(:disabled) { border-color: var(--fg2-theme-danger-line, rgba(255, 130, 150, 0.7)); background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.24)); color: var(--fg2-theme-danger, #ffd0d7); }
 .errors { color: var(--fg2-status-danger-fg); } .placeholder { color: var(--fg2-muted); }
 @media (max-width: 520px) { label, .field { grid-template-columns: 1fr; gap: 4px; } }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .case-tab--on { background: var(--fg2-selected); }
 </style>

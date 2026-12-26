@@ -202,11 +202,11 @@ function onAdd(item: CustomPaletteItem) {
   height: 24px;
   margin-left: auto;
   padding: 0;
-  border: 1px solid #2b4c6b;
+  border: 1px solid var(--fg2-field-line, #2b4c6b);
   border-radius: 7px;
-  background: #10233a;
+  background: var(--fg2-btn, #10233a);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  color: #79aee0;
+  color: var(--fg2-accent, #79aee0);
   cursor: pointer;
   transition:
     background 0.14s ease,
@@ -222,8 +222,8 @@ function onAdd(item: CustomPaletteItem) {
 }
 
 .designer-palette-add:hover {
-  border-color: #3f6f9c;
-  background: #163150;
+  border-color: var(--fg2-accent, #3f6f9c);
+  background: var(--fg2-hover, #163150);
   color: #d7ebff;
 }
 
@@ -251,4 +251,9 @@ function onAdd(item: CustomPaletteItem) {
   width: 135px;
   max-width: 100%;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .designer-palette-title-text { color: var(--fg2-muted); font-size: 11px; }
+:where(:root[data-flowgate-theme]) .designer-palette-add { border-radius: 8px; box-shadow: none; }
+:where(:root[data-flowgate-theme]) .designer-palette-add:hover { color: var(--fg2-text); }
 </style>

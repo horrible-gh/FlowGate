@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-evaluation-panel">
+  <div class="ai-evaluation-panel" :class="{ 'is-compact': compact }">
     <div class="detail-head">
       <div>
         <div class="page-title">
@@ -53,7 +53,7 @@
             <div class="group-head" :class="{ 'group-head--manage': canManageSystem }" @click="toggle(expanded, groupKey(group))">
               <span class="group-chev" :class="{ 'is-open': expanded.has(groupKey(group)) }">›</span>
               <div class="group-title">
-                <b>{{ groupTitle(group) }}</b>
+                <b :title="groupTitle(group)">{{ groupTitle(group) }}</b>
                 <small v-if="group.kind === 'adhoc'">{{ t('gui.ai.evaluation.adhoc_task') }}</small>
               </div>
               <span class="group-meta">{{ group.set ? t('gui.ai.evaluation.task_group_revision', { n: group.set.revision }) : '' }}</span>
@@ -116,7 +116,7 @@
                 <span class="avatar-round" :class="getAvatarClass(partyName(item.target))">{{ getInitials(partyName(item.target)) }}</span>
                 <div class="party-cell">
                   <b>{{ partyName(item.target) }}</b>
-                  <small v-if="item.lifecycle === 'failed' && item.reason_code" class="failure-line">
+                  <small v-if="item.lifecycle === 'failed' && item.reason_code" class="failure-line" :title="failureReason(item)">
                     <template v-if="item.failure_stage">{{ t(`gui.ai.evaluation.lifecycle_${item.failure_stage}`) }} · </template>{{ failureReason(item) }}
                   </small>
                 </div>
@@ -132,7 +132,7 @@
                   <Badge v-if="item.lifecycle !== 'completed'" :tone="lifecycleTone(item.lifecycle)" size="sm">
                     {{ t(`gui.ai.evaluation.lifecycle_${item.lifecycle}`) }}
                   </Badge>
-                  <button v-if="(canManageSystem || item.can_cancel) && isActive(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
+                  <button v-if="!compact && canCancel(item)" type="button" class="action-btn action-btn--danger" @click="cancel(item)">
                     {{ t('gui.ai.evaluation.cancel') }}
                   </button>
                 </span>
@@ -196,6 +196,8 @@
       :open="!!detailId"
       :evaluation-id="detailId"
       :can-review="canManageSystem"
+      :cancellable="compact && !!detailItem && canCancel(detailItem)"
+      @cancel="cancelFromDetail"
       @close="detailId = null"
       @changed="onDetailChanged"
     />
@@ -232,6 +234,8 @@ import AiEvaluationStartModal from './AiEvaluationStartModal.vue'
 const props = defineProps<{
   providers: ProviderItem[]
   ownProviders?: ProviderItem[]
+  /** The phone: a row shows the AI, its score and its state; the other values and the cancel button are in the detail. */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ changed: [] }>()
@@ -312,6 +316,10 @@ function criterionScore(item: AiEvaluation, key: string): number | null {
 
 function isActive(item: AiEvaluation): boolean {
   return ACTIVE_EVALUATION_LIFECYCLES.includes(item.lifecycle)
+}
+
+function canCancel(item: AiEvaluation): boolean {
+  return (canManageSystem.value || !!item.can_cancel) && isActive(item)
 }
 
 function partyName(party: AiEvaluationParty): string {
@@ -523,6 +531,17 @@ function openDetail(item: AiEvaluation): void {
   detailId.value = item.evaluation_id
 }
 
+const detailItem = computed(() =>
+  groups.value.flatMap((group) => group.evaluations).find((item) => item.evaluation_id === detailId.value) ?? null
+)
+
+// Back to the list, where the row's new state or the refusal shows.
+function cancelFromDetail(): void {
+  const item = detailItem.value
+  detailId.value = null
+  if (item) void cancel(item)
+}
+
 watch(filterTargetId, () => void reload(), { immediate: true })
 watch(searchQuery, () => {
   if (searchTimer) clearTimeout(searchTimer)
@@ -538,7 +557,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .failure-line {
-  color: #fca5a5;
+  color: var(--fg2-theme-danger, #fca5a5);
 }
 
 .ai-evaluation-panel {
@@ -573,7 +592,7 @@ onBeforeUnmount(() => {
 .detail-panel {
   border: 1px solid var(--fg2-line);
   border-radius: 12px;
-  background: linear-gradient(180deg, rgba(13, 26, 40, 0.94), rgba(10, 22, 35, 0.92));
+  background: var(--fg2-theme-panel, linear-gradient(180deg, rgba(13, 26, 40, 0.94), rgba(10, 22, 35, 0.92)));
   overflow: hidden;
 }
 
@@ -596,8 +615,8 @@ onBeforeUnmount(() => {
   padding: 0 11px;
   border: 1px solid var(--fg2-line-strong);
   border-radius: 8px;
-  background: #0c1b2c;
-  color: #8399b0;
+  background: var(--fg2-field, #0c1b2c);
+  color: var(--fg2-theme-muted, #8399b0);
   font-size: 13px;
 }
 
@@ -607,8 +626,8 @@ onBeforeUnmount(() => {
   border: 0;
   outline: 0;
   background: transparent;
-  color: #dce7f3;
-  font-size: 12.5px;
+  color: var(--fg2-theme-text, #dce7f3);
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .toolbar-filter {
@@ -622,18 +641,18 @@ onBeforeUnmount(() => {
   align-items: center;
   min-height: 52px;
   padding: 8px 16px;
-  border-bottom: 1px solid rgba(154, 181, 210, 0.08);
-  font-size: 12.5px;
-  color: #dce7f3;
+  border-bottom: 1px solid var(--fg2-theme-line, rgba(154, 181, 210, 0.08));
+  font-size: var(--fg2-theme-fs-body, 12.5px);
+  color: var(--fg2-theme-text, #dce7f3);
   cursor: pointer;
 }
 
 .group-head:hover {
-  background: rgba(28, 101, 197, 0.08);
+  background: var(--fg2-hover, rgba(28, 101, 197, 0.08));
 }
 
 .group-chev {
-  color: #6f86a0;
+  color: var(--fg2-theme-muted, #6f86a0);
   font-size: 16px;
   transition: transform 0.15s;
 }
@@ -650,8 +669,8 @@ onBeforeUnmount(() => {
 }
 
 .group-title b {
-  font-size: 13.5px;
-  color: #eaf1f8;
+  font-size: var(--fg2-theme-fs-body, 13.5px);
+  color: var(--fg2-theme-text, #eaf1f8);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -659,7 +678,7 @@ onBeforeUnmount(() => {
 
 .group-title small,
 .group-meta {
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
   white-space: nowrap;
 }
@@ -674,8 +693,8 @@ onBeforeUnmount(() => {
 
 .group-error {
   grid-column: 2 / -1;
-  font-size: 11.5px;
-  color: #ff9aab;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
+  color: var(--fg2-theme-danger, #ff9aab);
 }
 
 .name-input {
@@ -684,17 +703,17 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 6px;
-  background: #0c1b2c;
-  color: #dce7f3;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-field, #0c1b2c);
+  color: var(--fg2-theme-text, #dce7f3);
   font-size: 12px;
   outline: 0;
 }
 
 .group-body {
   padding: 4px 0 8px;
-  border-bottom: 1px solid rgba(154, 181, 210, 0.08);
-  background: rgba(9, 21, 34, 0.5);
+  border-bottom: 1px solid var(--fg2-theme-line, rgba(154, 181, 210, 0.08));
+  background: var(--fg2-side, rgba(9, 21, 34, 0.5));
 }
 
 .eval-row {
@@ -704,13 +723,13 @@ onBeforeUnmount(() => {
   align-items: center;
   min-height: 44px;
   padding: 6px 16px 6px 42px;
-  font-size: 12.5px;
-  color: #dce7f3;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
+  color: var(--fg2-theme-text, #dce7f3);
   cursor: pointer;
 }
 
 .eval-row:hover {
-  background: rgba(28, 101, 197, 0.08);
+  background: var(--fg2-hover, rgba(28, 101, 197, 0.08));
 }
 
 .eval-row--head {
@@ -726,6 +745,10 @@ onBeforeUnmount(() => {
 
 .eval-row.is-stale {
   opacity: 0.6;
+}
+
+:where(:root[data-flowgate-theme]) .eval-row.is-stale {
+  opacity: 0.85;
 }
 
 .eval-row .avatar-round {
@@ -750,8 +773,8 @@ onBeforeUnmount(() => {
   padding: 2px 6px;
   border: 0;
   background: transparent;
-  color: #8fb4dc;
-  font-size: 11.5px;
+  color: var(--fg2-accent, #8fb4dc);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   cursor: pointer;
 }
 
@@ -780,15 +803,15 @@ onBeforeUnmount(() => {
 }
 
 .party-cell b {
-  font-size: 13.5px;
-  color: #eaf1f8;
+  font-size: var(--fg2-theme-fs-body, 13.5px);
+  color: var(--fg2-theme-text, #eaf1f8);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .party-cell small {
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -796,13 +819,13 @@ onBeforeUnmount(() => {
 }
 
 .score {
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   font-weight: 850;
 }
 
-.score-high { color: #72d6b6; }
-.score-mid { color: #f2c46d; }
-.score-low { color: #ff9aab; }
+.score-high { color: var(--fg2-theme-ok, #72d6b6); }
+.score-mid { color: var(--fg2-theme-warn, #f2c46d); }
+.score-low { color: var(--fg2-theme-danger, #ff9aab); }
 
 .date-cell {
   font-size: 12px;
@@ -825,21 +848,21 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0 9px;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: #102238;
-  color: #b8cadc;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-btn, #102238);
+  color: var(--fg2-theme-text-2, #b8cadc);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .action-btn:hover {
-  background: #16304d;
+  background: var(--fg2-hover, #16304d);
 }
 
 .action-btn--danger {
-  color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.25);
+  color: var(--fg2-theme-danger, #fca5a5);
+  border-color: var(--fg2-theme-danger-line, rgba(239, 68, 68, 0.25));
 }
 
 .empty-row {
@@ -878,8 +901,8 @@ onBeforeUnmount(() => {
 
 .method-body p {
   margin: 0;
-  color: #b9c8d8;
-  font-size: 12.5px;
+  color: var(--fg2-theme-text-2, #b9c8d8);
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   line-height: 1.55;
 }
 
@@ -892,11 +915,11 @@ onBeforeUnmount(() => {
 .axis-chips span {
   height: 22px;
   padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(112, 151, 193, 0.2);
-  background: #11263c;
-  color: #dce9f8;
-  font-size: 11.5px;
+  border-radius: var(--fg2-theme-r, 6px);
+  border: 1px solid var(--fg2-field-line, rgba(112, 151, 193, 0.2));
+  background: var(--fg2-btn, #11263c);
+  color: var(--fg2-theme-text, #dce9f8);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   display: inline-flex;
   align-items: center;
 }
@@ -905,10 +928,10 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   border: 1px solid var(--fg2-line);
   border-radius: 8px;
-  background: #091522;
+  background: var(--fg2-field, #091522);
   font-family: var(--fg2-font-mono, monospace);
-  font-size: 11.5px;
-  color: #c8d7e7;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
+  color: var(--fg2-theme-text-2, #c8d7e7);
 }
 
 .scratch-line {
@@ -932,16 +955,16 @@ onBeforeUnmount(() => {
 }
 
 .eval-meta b {
-  color: #eaf1f8;
+  color: var(--fg2-theme-text, #eaf1f8);
   text-align: right;
 }
 
 .panel-error-alert {
   padding: 10px 14px;
   border-radius: 8px;
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  background: var(--fg2-theme-danger-bg, rgba(239, 68, 68, 0.15));
+  border: 1px solid var(--fg2-theme-danger-line, rgba(239, 68, 68, 0.3));
+  color: var(--fg2-theme-danger, #fca5a5);
   font-size: 12px;
   margin-bottom: 12px;
 }

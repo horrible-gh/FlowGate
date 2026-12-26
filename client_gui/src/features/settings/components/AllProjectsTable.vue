@@ -35,9 +35,9 @@
       >
         <span class="mono">{{ p.project_id }}</span>
         <b class="name" :title="p.project_name">{{ p.project_name }}</b>
-        <span class="desc">{{ p.description || '—' }}</span>
+        <span class="desc" :title="p.description || undefined">{{ p.description || '—' }}</span>
         <span><span class="fgs-pill" :class="p.is_active ? 'ok' : 'off'">{{ t(p.is_active ? 'gui.settings.projects.active' : 'gui.settings.projects.inactive') }}</span></span>
-        <span class="mods">{{ p.modules.length ? p.modules.map((m) => m.name).join(', ') : '—' }}</span>
+        <span class="mods" :title="moduleNames(p) || undefined">{{ moduleNames(p) || '—' }}</span>
         <span class="fgs-chev"><SettingsIcon name="chev" size="sm" /></span>
       </RouterLink>
       <div v-if="!shown.length" class="fgs-dtr row static" data-testid="projects-no-match">
@@ -72,6 +72,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const filter = ref<Filter>('all')
+const moduleNames = (p: ProjectRow): string => p.modules.map((m) => m.name).join(', ')
 
 const counts = computed<Record<Filter, number>>(() => {
   const active = props.projects.filter((p) => p.is_active).length
@@ -104,7 +105,7 @@ const shown = computed(() =>
 
 .desc,
 .mods {
-  color: #9fb3c9;
+  color: var(--fg2-theme-muted, #9fb3c9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

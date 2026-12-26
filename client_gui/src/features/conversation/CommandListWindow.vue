@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 
 .clw-btn[aria-pressed='true'] {
   border-color: var(--fg2-status-info-border);
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   color: var(--fg2-status-info-fg);
 }
 
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
 }
 
 .clw-row.is-selected {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
 }
 
 .clw-number,

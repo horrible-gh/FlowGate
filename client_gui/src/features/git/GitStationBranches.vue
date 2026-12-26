@@ -124,7 +124,7 @@ const countsOf = ({ ahead, behind }: Distance): string => [ahead && `↑${ahead}
 .branches-list { flex: 1; min-height: 0; margin: 0 -4px; overflow: auto; }
 .branch-group { padding-bottom: 4px; }
 .branch-group + .branch-group { padding-top: 4px; border-top: 1px solid var(--fg2-line); }
-.branches .branch-group-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 9px 0 7px; border: 0; border-radius: 7px; background: none; color: var(--fg2-muted); font-size: 12.5px; font-weight: 650; text-align: left; }
+.branches .branch-group-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 9px 0 7px; border: 0; border-radius: var(--fg2-theme-r, 7px); background: none; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 12.5px); font-weight: 650; text-align: left; }
 .branches .branch-group-head:hover { background: var(--fg2-splitter-hover-bg); }
 .branch-group-head small { margin-left: auto; font-size: inherit; font-weight: 500; opacity: 0.8; }
 .branch-group-icon { opacity: 0.7; }
@@ -137,19 +137,20 @@ const countsOf = ({ ahead, behind }: Distance): string => [ahead && `↑${ahead}
 .branch-part[data-part='merged'] { --depth: 10px; }
 .branches .branch-part > .branch-group-head { width: calc(100% - var(--indent) - var(--depth) + 9px); height: 28px; margin-left: calc(var(--indent) + var(--depth) - 9px); padding-left: 4px; color: var(--fg2-text-2); }
 .branch-part-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.branch-row { display: flex; align-items: center; margin-left: calc(var(--indent) + var(--depth)); border-radius: 6px; color: var(--fg2-text-2); }
+.branch-row { display: flex; align-items: center; margin-left: calc(var(--indent) + var(--depth)); border-radius: var(--fg2-theme-r, 6px); color: var(--fg2-text-2); }
 .branch-row:hover { background: var(--fg2-splitter-hover-bg); }
-.branch-row.is-picked { background: var(--fg2-splitter-active-bg); color: var(--fg2-text); }
+.branch-row.is-picked { background: var(--fg2-selected, var(--fg2-splitter-active-bg)); color: var(--fg2-text); }
 .branch-row button { height: 29px; border: 0; background: none; color: inherit; }
 .branch-pick { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 0 2px 0 7px; text-align: left; }
-.branch-flow { flex: none; min-width: 28px; color: var(--fg2-purple); font: 700 11.5px ui-monospace, Consolas, 'Liberation Mono', monospace; }
+.branch-flow { flex: none; min-width: 28px; color: var(--fg2-purple); font: 700 var(--fg2-theme-fs-xs, 11.5px) ui-monospace, Consolas, 'Liberation Mono', monospace; }
 .branch-name { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .branch-name.is-code { font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; }
 .branch-name i { color: var(--fg2-text-3); font-style: normal; font-weight: 400; }
 .branch-row.is-picked .branch-name i { color: var(--fg2-text-2); }
 .branch-state { display: inline-flex; flex: none; }
-.branch-pick small { flex: none; color: var(--fg2-muted); font-size: 11.5px; white-space: nowrap; }
-.branch-row .branch-more { display: grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; opacity: 0; }
+.branch-pick small { flex: none; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-xs, 11.5px); white-space: nowrap; }
+.branch-row.is-picked .branch-pick small { color: var(--fg2-theme-text-2, var(--fg2-muted)); }
+.branch-row .branch-more { display: grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: var(--fg2-theme-r, 6px); opacity: 0; }
 .branch-row .branch-more:hover:not(:disabled) { background: var(--fg2-splitter-active-bg); }
 .branches .branch-row:hover .branch-more:not(:disabled),
 .branches .branch-row:focus-within .branch-more:not(:disabled),
@@ -169,10 +170,10 @@ html[data-device]:not([data-device='desktop']) .branches-new::after { content: '
 .branches.is-phone .branches-list { margin: 0 -2px; overflow: visible; }
 html[data-device] .branches.is-phone input { box-sizing: border-box; flex: 1 1 0; order: -1; height: 40px; min-height: 0; padding: 0 11px; font-size: 16px; }
 html[data-device] .branches.is-phone .branches-new { height: 40px; padding: 0 13px 0 10px; border-radius: var(--fg2-control-radius); font-weight: 650; }
-.branches.is-phone .branch-group-head, .branches.is-phone .branch-part > .branch-group-head { height: 40px; font-size: 13.5px; }
+.branches.is-phone .branch-group-head, .branches.is-phone .branch-part > .branch-group-head { height: 40px; font-size: var(--fg2-theme-fs-body, 13.5px); }
 .branches.is-phone .branch-row button { height: 44px; }
 .branches.is-phone .branch-pick { padding-right: 8px; }
-.branches.is-phone .branch-name { font-size: 14.5px; }
+.branches.is-phone .branch-name { font-size: var(--fg2-theme-fs-body, 14.5px); }
 .branches.is-phone .branch-flow { min-width: 32px; font-size: 13px; }
 .branches.is-phone .branch-pick small { font-size: 13px; }
 </style>

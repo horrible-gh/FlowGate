@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .rc-window-file[aria-pressed='true'] {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
 }
 .rc-window-file:focus-visible {
   outline: 2px solid var(--fg2-focus);
@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .rc-window-mode[aria-pressed='true'] {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
 }
 .rc-window-mode:focus-visible {
   outline: 2px solid var(--fg2-focus);

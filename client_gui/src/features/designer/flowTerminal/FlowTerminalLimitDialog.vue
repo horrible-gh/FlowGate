@@ -63,7 +63,7 @@ async function end(sessionId: string) {
 </script>
 
 <style scoped>
-.ft-limit-title { margin: 0; padding: 14px 24px; border-bottom: 1px solid var(--fg2-line-strong); font-size: 14px; font-weight: 700; color: var(--fg2-text); }
+.ft-limit-title { margin: 0; padding: 14px 24px; border-bottom: 1px solid var(--fg2-line-strong); font-size: var(--fg2-theme-fs-body, 14px); font-weight: 700; color: var(--fg2-text); }
 .ft-limit-list { margin: 0; padding: 0; list-style: none; }
 .ft-limit-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; font-size: 13px; color: var(--fg2-text); }
 .ft-limit-row + .ft-limit-row { border-top: 1px solid var(--fg2-line-strong); }

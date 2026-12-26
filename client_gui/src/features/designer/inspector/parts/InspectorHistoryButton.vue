@@ -62,8 +62,8 @@ const label = computed(() =>
   height: 13px;
   padding: 0 3px;
   border-radius: 7px;
-  background: #2d5f9b;
-  color: #e8f1ff;
+  background: var(--fg2-accent, #2d5f9b);
+  color: var(--fg2-on-blue, #e8f1ff);
   font-size: 9px;
   font-weight: 700;
   line-height: 13px;

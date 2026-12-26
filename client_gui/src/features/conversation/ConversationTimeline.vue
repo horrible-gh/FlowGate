@@ -491,7 +491,7 @@ defineExpose({ scrollToBottom })
   background: var(--fg2-control-surface-flat);
   color: var(--fg2-muted);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   cursor: pointer;
 }
 
@@ -505,7 +505,7 @@ defineExpose({ scrollToBottom })
   align-items: center;
   gap: 8px;
   color: var(--fg2-status-info-fg);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
 }
 
 .conv-checkpoint {
@@ -536,6 +536,6 @@ defineExpose({ scrollToBottom })
 .conv-boundary::after {
   content: '';
   flex: 1;
-  border-top: 1px dashed var(--fg2-status-info-border);
+  border-top: 1px var(--fg2-theme-solid, dashed) var(--fg2-status-info-border);
 }
 </style>

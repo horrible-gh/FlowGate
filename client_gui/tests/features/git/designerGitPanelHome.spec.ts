@@ -15,6 +15,7 @@ import {
   type WorktreeSetup,
 } from '@testkit/seed/features/git/worktreePanelScreen'
 import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/features/git/worktreeSourceFake'
+import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 
 const VIEWPORT = { width: window.innerWidth, height: window.innerHeight }
@@ -72,6 +73,18 @@ describe('Git tab home', () => {
     // No list, commit line, merge target, Diff body or detailed state in the tab.
     for (const sel of ['git-changes', 'git-commit-bar', 'git-apply', 'git-apply-info', 'git-status', 'git-window']) expect(q(sel), sel).toBeNull()
     expect(q('git-worktree')!.querySelector('input, select')).not.toBeNull()
+  })
+
+  it('asks for the Git station, which is not its own, and reads again after the station has changed the repository', async () => {
+    const t = setup()
+    const wrapper = await mountWorktree(t, { refreshToken: 0 }, { window: false })
+    await clickEl(q('git-open-station'))
+    expect(wrapper.emitted('station')).toHaveLength(1)
+    expect(q('git-station')).toBeNull()
+    const before = reads(t)
+    await wrapper.setProps({ refreshToken: 1 })
+    await settle()
+    expect(reads(t)[0]).toBeGreaterThan(before[0]!)
   })
 
   it('0 everywhere: numbers only, no repeated "nothing" lines, Diff still without a count', async () => {

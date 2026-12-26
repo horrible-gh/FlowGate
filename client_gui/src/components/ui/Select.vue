@@ -39,12 +39,10 @@ function onChange(event: Event) {
   width: 100%;
   min-width: 0;
   padding: 0 34px 0 var(--fg2-control-pad-x);
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius);
   background:
-    linear-gradient(45deg, transparent 50%, #93a7bd 50%) calc(100% - 16px) center / 6px 6px no-repeat,
-    linear-gradient(135deg, #93a7bd 50%, transparent 50%) calc(100% - 12px) center / 6px 6px no-repeat,
-    var(--fg2-control-surface);
+    linear-gradient(45deg, transparent 50%, var(--fg2-theme-muted, #93a7bd) 50%) calc(100% - 16px) center / 6px 6px no-repeat, linear-gradient(135deg, var(--fg2-theme-muted, #93a7bd) 50%, transparent 50%) calc(100% - 12px) center / 6px 6px no-repeat, var(--fg2-field, var(--fg2-control-surface));
   color: var(--fg2-text);
   font-size: var(--fg2-control-font-size);
   appearance: none;
@@ -68,7 +66,7 @@ function onChange(event: Event) {
 .ui-select option.is-muted { color: var(--fg2-muted, #7f96ae); }
 
 .ui-select option {
-  background: #0d1a28;
+  background: var(--fg2-theme-panel, #0d1a28);
   color: var(--fg2-text);
 }
 </style>

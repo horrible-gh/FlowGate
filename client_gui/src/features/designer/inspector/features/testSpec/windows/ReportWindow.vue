@@ -127,15 +127,15 @@ const pending = computed(() => {
 .report-cases th { text-align: left; color: var(--fg2-muted); font-weight: normal; white-space: nowrap; }
 .report-cases th, .report-cases td { padding: 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }
 .report-case { cursor: pointer; }
-.report-case:hover td { background: rgba(91, 156, 245, 0.08); }
+.report-case:hover td { background: var(--fg2-hover, rgba(91, 156, 245, 0.08)); }
 .report-id, .report-evidence { color: var(--fg2-muted); white-space: nowrap; }
 .report-title { width: 100%; }
 .report-title-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .report-case:hover .report-title-open, .report-title-open:focus-visible { color: var(--fg2-status-info-fg, #5b9cf5); text-decoration: underline; }
-.report-clip { padding: 0; border: 0; border-bottom: 1px dashed #3b5f99; background: none; color: var(--fg2-status-info-fg, #5b9cf5); font: inherit; cursor: pointer; }
+.report-clip { padding: 0; border: 0; border-bottom: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-info-line, #3b5f99); background: none; color: var(--fg2-status-info-fg, #5b9cf5); font: inherit; cursor: pointer; }
 .report-comment { display: flex; flex-direction: column; gap: 6px; }
 .report-comment label { font-weight: 600; }
 .report-comment-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.report-comment-by { margin-right: auto; color: var(--fg2-muted); font-size: 11.5px; }
+.report-comment-by { margin-right: auto; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); }
 .report-comment-failed { color: var(--fg2-status-danger-fg); }
 </style>
