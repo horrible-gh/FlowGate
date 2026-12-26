@@ -255,6 +255,8 @@ export interface ConversationSession {
    * online again, the tab is shown again. Any other list state is left alone, so these signals cost nothing.
    */
   recoverChatList(): Promise<void>
+  /** The Flow's source mode may have changed on the server (another window, an AI call): reads it again and shows it. */
+  refreshSourceMode(): Promise<void>
   /**
    * 0060: sends again, one by one, the open chat's messages whose last try got no answer or a 5xx (a dropped
    * connection, a server or DB restart) — under their own idempotency key, so one the server did store is not stored

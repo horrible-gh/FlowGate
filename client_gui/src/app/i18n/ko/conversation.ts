@@ -281,7 +281,7 @@ export default {
         read_only: 'AI가 소스를 읽기만 합니다. 명령은 실행하지 않습니다',
         execute: 'AI가 테스트·빌드 등 명령을 실행할 수 있습니다. 소스와 문서는 수정하지 않습니다',
         edit: 'AI가 소스를 수정할 수 있습니다',
-        edit_once: '이번 일이 끝날 때까지 소스를 수정할 수 있습니다',
+        edit_once: '이번 답 한 번만 소스를 수정할 수 있습니다',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',

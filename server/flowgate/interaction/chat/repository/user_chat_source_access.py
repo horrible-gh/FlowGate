@@ -16,7 +16,11 @@ from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.infra.db.connection import get_store
+from flowgate.infra.db.connection import after_commit, get_store
+from flowgate.infra.events.publisher import FlowEvent, publish_event_threadsafe
+
+# Told to the user's open screens after every change of the mode (:func:`_announce`).
+MODE_CHANGED_EVENT = "chat_source_mode_changed"
 
 # Kept beside the persisted value so every consumer — settings responses and token
 # issuance alike — gets the same fail-closed interpretation of corrupt storage.
@@ -27,6 +31,17 @@ _SELECT = (
     "SELECT user_id, project_id, group_id, source_access_mode, one_shot_token_id, one_shot_claimed_at, "
     "created_at, updated_at FROM user_chat_source_access WHERE user_id = ? AND project_id = ? AND group_id = ?"
 )
+
+
+def _announce(user_id: str, project_id: str, group_id: str) -> None:
+    """The stored mode changed: every open screen of this user reads it again, so what a screen shows is what a call
+    gets. Sent to that user only, after the open transaction commits; a signal without the mode. Best effort."""
+    def send() -> None:
+        publish_event_threadsafe(FlowEvent(MODE_CHANGED_EVENT, {"group_id": group_id}, user_id,
+                                           project=project_id, group_id=group_id))
+
+    if not after_commit(send):
+        send()
 
 
 def get(user_id: str, project_id: str, group_id: str) -> Optional[dict]:
@@ -71,6 +86,7 @@ def upsert(user_id: str, project_id: str, group_id: str, mode: str, updated_at: 
         "updated_at = excluded.updated_at",
         [user_id, project_id, group_id, mode, updated_at, updated_at],
     )
+    _announce(user_id, project_id, group_id)
 
 
 def claim(user_id: str, project_id: str, group_id: str, token_id: str, claimed_at: str, updated_at: str) -> dict:
@@ -91,6 +107,8 @@ def claim(user_id: str, project_id: str, group_id: str, token_id: str, claimed_a
         [token_id, claimed_at, updated_at, user_id, project_id, group_id],
     )
     won = affected == 1
+    if won:
+        _announce(user_id, project_id, group_id)
     return {"source_access": "read_write" if won else "read", "one_shot_claimed": won}
 
 
@@ -120,6 +138,8 @@ def rollback(token_id: str, updated_at: str) -> bool:
     returns False rather than raising or re-restoring. Also reused verbatim for the
     A-type stale-claim recovery path (DB0008 §5.2) -- no separate recovery SQL.
     """
+    owner = get_store()._fetch_one(
+        "SELECT user_id, project_id, group_id FROM user_chat_source_access WHERE one_shot_token_id = ?", [token_id])
     affected = get_store()._execute_affected(
         "UPDATE user_chat_source_access "
         "SET source_access_mode = 'edit_once', "
@@ -129,26 +149,8 @@ def rollback(token_id: str, updated_at: str) -> bool:
         "WHERE one_shot_token_id = ? AND source_access_mode = 'read_only'",
         [updated_at, token_id],
     )
-    return affected == 1
-
-
-def hold_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
-    """an edit-once chat started a card run -- keep ``edit_once`` until the work is over.
-
-    The claim of the call already turned the mode to ``read_only`` (and its commit cleared the marker). Putting
-    ``edit_once`` back lets the call the card run's stop wakes claim it again, so the start, every wake-up and the work
-    each does are one edit-once. Guarded like the claim: only a settled ``read_only`` row (no claim in flight) is
-    changed. Returns True when this call put it back.
-    """
-    affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET source_access_mode = 'edit_once', "
-        "updated_at = ? "
-        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
-        "AND source_access_mode = 'read_only' "
-        "AND one_shot_token_id IS NULL",
-        [updated_at, user_id, project_id, group_id],
-    )
+    if affected == 1 and owner:
+        _announce(owner["user_id"], owner["project_id"], owner["group_id"])
     return affected == 1
 
 
@@ -156,7 +158,7 @@ def restore_once(user_id: str, project_id: str, group_id: str, committed_at: str
     """a cancelled edit-once call did not use its one time -- put ``edit_once`` back.
 
     Only the row the call's own commit left (``read_only``, no marker, ``updated_at`` still the commit's) changes.
-    The commit stamps microseconds and every other writer whole seconds, so any save, claim or card hold since then
+    The commit stamps microseconds and every other writer whole seconds, so any save or claim since then
     -- in the same second too -- changed ``updated_at``, and a mode the user picked meanwhile stays.
     """
     affected = get_store()._execute_affected(
@@ -170,6 +172,8 @@ def restore_once(user_id: str, project_id: str, group_id: str, committed_at: str
         "AND updated_at = ?",
         [updated_at, user_id, project_id, group_id, committed_at],
     )
+    if affected == 1:
+        _announce(user_id, project_id, group_id)
     return affected == 1
 
 
@@ -183,23 +187,6 @@ def restore_once_for_run(run: dict, updated_at: str) -> bool:
     if not commit:
         return False
     return restore_once(commit["user_id"], run["project_id"], run["group_id"], commit["updated_at"], updated_at)
-
-
-def end_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
-    """the edit-once work is over with no further wake-up (count spent, None): back to ``read_only``.
-
-    Only an unclaimed ``edit_once`` row changes; a mode the user picked meanwhile (edit, execute, read) stays.
-    """
-    affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET source_access_mode = 'read_only', "
-        "updated_at = ? "
-        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
-        "AND source_access_mode = 'edit_once' "
-        "AND one_shot_token_id IS NULL",
-        [updated_at, user_id, project_id, group_id],
-    )
-    return affected == 1
 
 
 def clear_b_type_marker(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
