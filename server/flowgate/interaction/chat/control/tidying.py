@@ -31,6 +31,9 @@ UNDO_REFUSED = {
                          "moved this time. Stop there. Do not say that the cards stand, look or were put back as before "
                          "the tidy."),
 }
+UNDO_NOT_ASKED_NEXT = ("No card moved. Do not put the tidy back on your own: leave the cards as they are tidied, and delete "
+                       "or place no card because of it. Only when the user asked for the old places in a message sent "
+                       "after the tidy, send it again with layout.user_words: those words copied from that message.")
 NO_CODES = " Never write this error code or a field name in your answer."
 
 
@@ -125,6 +128,15 @@ def undo_refused(status: int, code: str, flow_id: str) -> GraphApiError:
     """The refusal of an undo, with what the chat tells the user. It gives no stored undo id."""
     message, tell = UNDO_REFUSED[code]
     return GraphApiError(status, code, {"flow_id": flow_id, "next": tell + NO_CODES}, message=message)
+
+
+def require_undo_asked(flow_id: str, undo_id: str, chat_doc_id: Optional[str], words: Optional[str]) -> None:
+    """Putting the tidy ``undo_id`` back needs the user's own words for it (``layout.user_words``), found in a message
+    of theirs in this chat sent after that tidy. Else 422 ``layout_undo_not_asked`` and no card moves."""
+    if asked.said(chat_doc_id, words, since=layout_memory.tidied_at(undo_id)):
+        return
+    raise GraphApiError(422, "layout_undo_not_asked", {"flow_id": flow_id, "next": UNDO_NOT_ASKED_NEXT + NO_CODES},
+                        message="A tidy is put back only when the user asked for it after the tidy.")
 
 
 def require_asked(flow_id: str, chat_doc_id: Optional[str], words: Optional[str]) -> None:

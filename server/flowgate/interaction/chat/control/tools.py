@@ -109,8 +109,9 @@ LAYOUT_GUIDE = (
     "card's x, y. "
     "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
-    "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\"}} only when the "
-    "user asks for the old places, never on your own: it puts the Flow's latest tidy back (layout.restored: the cards "
+    "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\", \"user_words\": \"...\"}} "
+    "only when the user asks for the old places, never on your own, with their words copied from the message they sent "
+    "after the tidy (422 layout_undo_not_asked without them): it puts the Flow's latest tidy back (layout.restored: the cards "
     "that went back; layout.moved: new cards that made room for them); `facts` says what "
     "happened to each card: tell the user that and no more. `names` is what to call "
     "each card in your answer to the user, never its node_key; when an undo is refused, say why in plain words, without "
@@ -244,13 +245,14 @@ PLACE_SCHEMA = {
                                 "description": "false: untidy cards are not tidied (default true). Only when the user "
                                                "asks not to tidy, with user_words."},
                        "user_words": {"type": "string", "minLength": 1,
-                                      "description": "With tidy false: the user's words asking not to tidy, copied from "
-                                                     "their message in this chat."},
+                                      "description": "With tidy false: the user's words asking not to tidy. With undo_id: "
+                                                     "their words asking for the old places, from a message sent after "
+                                                     "the tidy. Copied from their message in this chat."},
                        "wrap": {"type": "string", "enum": ["rieul", "z"],
                                 "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
                                                "or z."},
                        "undo_id": {"type": "string", "minLength": 1,
-                                   "description": "Alone with cards []: \"last\" puts back the cards the Flow's latest "
+                                   "description": "With cards [] and user_words only: \"last\" puts back the cards the Flow's latest "
                                                   "tidy moved. A user who asks for the places before the tidy means "
                                                   "the cards on the canvas: send it even when this chat shows no tidy; "
                                                   "the answer says when there is none."}}},

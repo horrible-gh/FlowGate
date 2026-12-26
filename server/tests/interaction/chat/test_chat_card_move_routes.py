@@ -86,10 +86,11 @@ def test_a_line_moved_inside_does_not_wrap_on_a_narrow_canvas(move, flow, flow_i
 
 
 @pytest.fixture
-def put_back(worker_client, flow_id):
-    def go(undo_id):
+def put_back(worker_client, flow_id, ask_undo):
+    """``put_back(undo_id)`` after the user asked for it; ``layout``: what the chat sends instead, with nobody asking."""
+    def go(undo_id="last", layout=None):
         return worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={
-            "cards": [], "layout": {"undo_id": undo_id}})
+            "cards": [], "layout": ask_undo(undo_id) if layout is None else layout})
 
     return go
 
@@ -128,6 +129,29 @@ def test_the_last_tidy_is_put_back_once(move, put_back, three_lines):
         assert "no card moved" in error["params"]["next"] and "went back" not in error["params"]["next"]
         assert error["code"] not in error["message"] + error["params"]["next"]
     assert "Do not say that the cards stand" in again.json()["error"]["params"]["next"]
+
+
+def test_a_tidy_is_put_back_only_with_words_the_user_sent_after_it(move, put_back, say_later, three_lines, flow_id):
+    keys = three_lines
+    before = layout_store.positions(flow_id)
+    move(200, [keys[k] for k in "abcde"], keys["s"])
+    tidied = layout_store.positions(flow_id)
+    say_later("I put the cards back.", speaker="ai")
+
+    # not sent, blank, said before the tidy, said by nobody, written by the AI only
+    for words in ({}, {"user_words": " "}, {"user_words": "look at the repository"}, {"user_words": "undo the tidy"},
+                  {"user_words": "put the cards back"}):
+        response = put_back(layout={"undo_id": "last", **words})
+        error = response.json()["error"]
+        assert (response.status_code, error["code"]) == (422, "layout_undo_not_asked"), words
+        assert "layout.user_words" in error["params"]["next"] and "undo_id" not in error["params"]
+    assert layout_store.positions(flow_id) == tidied
+
+    say_later("Please look at the repository.")
+    asked = put_back(layout={"undo_id": "last", "user_words": "look at  the repository"})
+
+    assert asked.status_code == 201, asked.text
+    assert layout_store.positions(flow_id)[keys["s"]] == before[keys["s"]] != tidied[keys["s"]]
 
 
 def test_the_place_a_card_left_is_closed_in_the_direction_of_the_flow(move, flow, flow_id, admin_user):

@@ -89,6 +89,12 @@ def placed_since(flow_id: str, undo_id: str) -> dict[str, tuple[float, float]]:
     return {r["node_key"]: (float(r["x"]), float(r["y"])) for r in rows or []}
 
 
+def tidied_at(undo_id: str) -> str:
+    """When the tidy ``undo_id`` was made; empty: unknown."""
+    row = get_store()._fetch_one("SELECT created_at FROM graph_layout_undo WHERE undo_id = ?", [undo_id])
+    return str(row["created_at"]) if row else ""
+
+
 def move_marks(flow_id: str, moved: Mapping[str, tuple[float, float]]) -> None:
     """The server moved these placed cards itself: they still stand where the chat put them, not where a person did."""
     for key, (x, y) in moved.items():

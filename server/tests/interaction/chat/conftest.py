@@ -8,6 +8,8 @@ from testkit.fakes.interaction_chat import (  # noqa: F401 -- fixtures
     no_chat_role_record, scripted_lease_stamps, short_approval_wait)
 from testkit.seed import delivery_gate, interaction_chat
 
+UNDO_WORDS = "Put the cards back where they were."
+
 
 @pytest.fixture
 def project(admin_user):
@@ -121,6 +123,33 @@ def release(worktree_flow):
 @pytest.fixture
 def flow_id(worktree_flow):
     return worktree_flow["group_id"]
+
+
+@pytest.fixture
+def say_later(worktree_chat):
+    """``say_later(body, speaker="user")`` adds a message to the chat of ``worktree_flow`` sent after everything the
+    test did so far; stored times of messages have no fraction of a second."""
+    from flowgate.workspace.conversation.repository import conversation_turns
+
+    def go(body: str, speaker: str = "user") -> None:
+        seq = conversation_turns.current_head_seq(worktree_chat["doc_id"]) + 1
+        conversation_turns.insert_migrated_turn(
+            doc_id=worktree_chat["doc_id"], seq=seq, speaker=speaker, participant_key=f"{speaker}:later",
+            display_name=speaker, locale=None, body=body, body_hash="b" * 64, based_on_seq=seq - 1,
+            idempotency_key=f"later-key-{seq:06d}", idempotency_hash=f"{seq:064d}",
+            created_at="2999-01-01T09:00:00+09:00")
+
+    return go
+
+
+@pytest.fixture
+def ask_undo(say_later):
+    """``ask_undo(undo_id="last")``: the user asks for the places before the tidy; the ``layout`` the chat then sends."""
+    def go(undo_id: str = "last") -> dict:
+        say_later(UNDO_WORDS)
+        return {"undo_id": undo_id, "user_words": UNDO_WORDS}
+
+    return go
 
 
 @pytest.fixture

@@ -260,17 +260,18 @@ def _drawn_direction(record: dict, canvas: Optional[str], at: dict) -> Optional[
     return card_tidy.judge([(e["source"], e["target"]) for e in edges], at).direction
 
 
-def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -> dict:
-    """``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
+def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict, chat_doc_id: Optional[str] = None) -> dict:
+    """``layout.undo_id`` (with ``user_words`` only, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
     once, in the Flow guard. Cards a chat placed with that tidy or later stay, unless one overlaps another card of its
     canvas then: those of that canvas move together to free room (``card_layout.make_room``, answered in ``moved``).
     ``last``: the Flow's latest tidy, the only name a chat is told. The answer has no undo id and gives the cards'
     ``names`` and what happened to each as a sentence (``facts``). 404 ``layout_undo_unknown`` (not this Flow's, or no
-    tidy yet), 409 ``layout_undo_used``."""
+    tidy yet), 409 ``layout_undo_used``, 422 ``layout_undo_not_asked`` (no message the user sent in the chat
+    ``chat_doc_id`` after the tidy has those words: ``tidying.require_undo_asked``)."""
     from flowgate.flow.graph.canvas.canvas import current_node_keys, drawn_positions
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     flow_id = group["group_id"]
-    if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) != {"undo_id"}:
+    if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) - {"undo_id", "user_words"}:
         raise _invalid("layout.undo_id", "undo_alone")
     asked = wanted["undo_id"].strip()
 
@@ -282,6 +283,7 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
             raise tidying.undo_refused(404, "layout_undo_unknown", flow_id)
         if row["used"]:
             raise tidying.undo_refused(409, "layout_undo_used", flow_id)
+        tidying.require_undo_asked(flow_id, undo_id, chat_doc_id, wanted.get("user_words"))
         keys = current_node_keys(flow_id)
         record = _definition(flow_id)[0]
         placed = _placed_since(flow_id, record, undo_id, row)
@@ -499,7 +501,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     flow_id = group["group_id"]
     wanted = parse_layout(body)
     if "undo_id" in wanted:
-        return undo_layout(group, user_id, body, wanted)        # put a tidy back, nothing placed
+        # put a tidy back, nothing placed
+        return undo_layout(group, user_id, body, wanted, (owner or {}).get("chat_doc_id"))
     if wanted.get("tidy") is False:
         tidying.require_asked(flow_id, (owner or {}).get("chat_doc_id"), wanted.get("user_words"))
     cards, after, want_gate = parse_place(body, locale)

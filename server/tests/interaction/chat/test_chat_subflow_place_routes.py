@@ -152,7 +152,7 @@ def test_a_line_inside_does_not_wrap_on_a_narrow_canvas(client, worker_client, p
     assert upcoming()["wrap"] == "rieul"
 
 
-def test_untidy_cards_inside_are_tidied_and_put_back(client, place, flow, flow_id, admin_user):
+def test_untidy_cards_inside_are_tidied_and_put_back(client, place, ask_undo, flow, flow_id, admin_user):
     keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start a c end"])
     layout_store.save_position(flow_id, keys["c"], 900.0, 777.0, admin_user["user_id"])
     before = places(client, flow_id, keys["s"])
@@ -165,7 +165,7 @@ def test_untidy_cards_inside_are_tidied_and_put_back(client, place, flow, flow_i
     assert keys["c"] in answer["layout"]["tidied"] and keys["n"] not in answer["layout"]["tidied"]
     assert answer["layout"]["positions"] == {keys["n"]: dict(zip("xy", after[keys["n"]]))}
 
-    place(cards=[], layout={"undo_id": answer["layout"]["undo_id"]})
+    place(cards=[], layout=ask_undo(answer["layout"]["undo_id"]))
 
     back = places(client, flow_id, keys["s"])
     assert {key: at for key, at in back.items() if key != keys["n"]} == before
@@ -216,11 +216,11 @@ def put(flow_id, admin_user):
 
 
 @pytest.fixture
-def undo(place):
-    """``undo(answer)`` puts back the tidy of a placement: ``(restored, moved)`` as ``{node_key: (x, y)}``. ``undo_id``:
+def undo(place, ask_undo):
+    """``undo(answer)``, asked by the user, puts back the tidy of a placement: ``(restored, moved)`` as ``{node_key: (x, y)}``. ``undo_id``:
     an earlier tidy than the last one."""
     def go(answer, undo_id=None):
-        layout = place(cards=[], layout={"undo_id": undo_id or answer["layout"]["undo_id"]})["layout"]
+        layout = place(cards=[], layout=ask_undo(undo_id or answer["layout"]["undo_id"]))["layout"]
         return tuple({key: (at["x"], at["y"]) for key, at in layout[name].items()} for name in ("restored", "moved"))
 
     return go
@@ -264,12 +264,12 @@ def test_an_undo_moves_the_placed_line_off_the_card_that_came_back(client, place
     assert flow_graph.chart(flow, keys) == arrows
 
 
-def test_the_answers_name_the_cards_and_give_no_stored_undo_id(place, put, flow, flow_id, admin_user):
+def test_the_answers_name_the_cards_and_give_no_stored_undo_id(place, put, ask_undo, flow, flow_id, admin_user):
     keys = flow_graph.drawn(flow, admin_user, ["r s b"])
     put(keys, r=(0, 0), s=(260, 0), b=(780, 50))
 
     answer = place(cards=[{"label": "New"}], after=keys["b"], gate=False)
-    back = place(cards=[], layout={"undo_id": "last"})
+    back = place(cards=[], layout=ask_undo())
 
     assert answer["layout"]["undo_id"] == "last" and "undo_id" not in back["layout"]
     assert layout_memory.last_undo_id(flow_id) not in f"{answer}{back}"
