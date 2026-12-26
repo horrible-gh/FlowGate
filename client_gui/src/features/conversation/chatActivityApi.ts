@@ -4,6 +4,8 @@ import { API, call, clientCheckFailure, nullableNumber, textOrNull } from './api
 import type {
   ActivityAnchor,
   AttachmentRequestActivity,
+  CaseSelfCheckActivity,
+  CaseSelfCheckStatus,
   CommandDecision,
   CommandRejectedBy,
   CommandRequestActivity,
@@ -326,14 +328,47 @@ export function toEvidenceDeleteActivity(group: ConversationEvidenceDeleteGroup)
   }
 }
 
+const SELF_CHECK_STATUSES: readonly CaseSelfCheckStatus[] = ['pending', 'approved', 'rejected', 'cancelled']
+
+/** `GET /chat-activity` `case_self_checks` -> one block per request; a request with an unknown status is left out. */
+export function toCaseSelfChecks(value: unknown): CaseSelfCheckActivity[] {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const row = rec(raw)
+    const id = txt(row.request_id)
+    const status = SELF_CHECK_STATUSES.find((known) => known === row.status)
+    if (!id || !status) return []
+    return [{
+      kind: 'case_self_check' as const,
+      id,
+      runId: txt(row.ai_run_id),
+      createdAt: txt(row.created_at),
+      providerName: txt(row.provider_name),
+      status,
+      autoApproved: row.auto_approved === true,
+      cases: (Array.isArray(row.cases) ? row.cases : []).flatMap((item) => {
+        const one = rec(item)
+        const caseId = txt(one.case_id)
+        const verdict = one.verdict === 'pass' || one.verdict === 'fail' ? one.verdict : null
+        return caseId ? [{ caseId, label: txt(one.case_label) ?? caseId, verdict }] : []
+      }),
+      anchor: toAnchor(row as RawAnchor),
+    }]
+  })
+}
+
+/** Approves or rejects one self-check request; the block is read again afterwards. */
+export async function decideCaseSelfCheck(requestId: string, decision: CommandDecision): Promise<void> {
+  await call(() => postRequest<unknown>(`${API}/case-self-checks/${encodeURIComponent(requestId)}/decision`, { decision }))
+}
+
 /**
- * Command counts per run, commands, run changes, attachment requests and evidence delete requests of one CH, each with its
+ * Command counts per run, commands, run changes, attachment, evidence delete and self-check requests of one CH, each with its
  * server anchor (reconciled server-side). The counts come first: they name every run, the oldest first.
  */
 export async function fetchActivities(chatId: string): Promise<ConversationActivity[]> {
   const data = await call(
     () =>
-      getRequest<{ command_runs?: unknown; commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; evidence_deletes?: unknown; errors?: unknown }>(
+      getRequest<{ command_runs?: unknown; commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; evidence_deletes?: unknown; case_self_checks?: unknown; errors?: unknown }>(
         `${API}/chat-activity/${encodeURIComponent(chatId)}`,
       ),
   )
@@ -342,8 +377,9 @@ export async function fetchActivities(chatId: string): Promise<ConversationActiv
   const changes = (data?.changes ?? []).filter((c) => c && typeof c.run_id === 'string').map(toRunChange)
   const attachments = toAttachmentGroups(data?.attachments).map(toAttachmentActivity)
   const evidenceDeletes = toEvidenceDeleteGroups(data?.evidence_deletes).map(toEvidenceDeleteActivity)
+  const selfChecks = toCaseSelfChecks(data?.case_self_checks)
   const errors = toChatErrorRecords(data?.errors).map((record) => chatErrorActivity(chatId, record))
-  return [...commandRuns, ...commands, ...changes, ...attachments, ...evidenceDeletes, ...errors]
+  return [...commandRuns, ...commands, ...changes, ...attachments, ...evidenceDeletes, ...selfChecks, ...errors]
 }
 
 /** The commands of one AI run of the chat, the oldest first, also the ones the activity read leaves out. */

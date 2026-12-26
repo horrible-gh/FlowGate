@@ -24,6 +24,7 @@ interface RawChatSettings {
     context_turns?: number
     source_access_mode?: string
     command_policy?: string
+    case_self_check_auto_approve?: boolean
     timeout_seconds?: number | null
     command_timeout_seconds?: number | null
     card_followup_limit?: number | null
@@ -54,6 +55,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   contextTurnsMax: 999,
   sourceAccessModes: [...SOURCE_MODES],
   commandPolicy: 'user_approval',
+  caseSelfCheckAutoApprove: false,
 }
 
 export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSettings {
@@ -80,6 +82,7 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
       ? SOURCE_MODES.filter((m) => d.source_access_mode!.includes(m))
       : [],
     commandPolicy,
+    caseSelfCheckAutoApprove: s.case_self_check_auto_approve === true,
     timeoutSeconds: s.timeout_seconds ?? null,
     commandTimeoutSeconds: s.command_timeout_seconds ?? null,
     cardFollowupLimit: s.card_followup_limit ?? null,

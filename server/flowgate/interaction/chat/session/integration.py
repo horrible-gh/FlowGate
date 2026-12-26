@@ -152,6 +152,16 @@ def chat_start_stop_requested() -> bool:
     return start_requests.stop_requested()
 
 
+def _end_self_checks(run: dict) -> None:
+    """The call's test case self-check requests end with it. After the run is closed for new requests. Never raises."""
+    from flowgate.interaction.chat.runtime import case_self_check
+
+    try:
+        case_self_check.end_for_run(run["run_id"])
+    except Exception:
+        logger.warning("case self-check cleanup failed for %s", run.get("run_id"), exc_info=True)
+
+
 def on_chat_run_finalize(run: dict) -> None:
     """Commands first -- nothing of a finished run stays open and the end snapshot must
     not race a command still writing files -- then the run change.
@@ -163,12 +173,14 @@ def on_chat_run_finalize(run: dict) -> None:
     chat_gate.close_on_finalize(run)
     _restore_edit_once(run)
     if run.get("post_process_recovered"):
+        _end_self_checks(run)
         return
     reason = c.REASON_RUN_CANCELLED if _run_was_cancelled(run) else c.REASON_RUN_FINISHED
     try:
         commands.cancel_for_run(run["run_id"], reason)
     except Exception:
         logger.warning("chat command cleanup failed for %s", run.get("run_id"), exc_info=True)
+    _end_self_checks(run)
     run_changes.finalize_run(run)
     # the chat commit point -- after the run change was stored. Never raises.
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
@@ -186,6 +198,7 @@ def on_chat_run_cancel(run: dict, announce) -> None:
 
     chat_gate.close_on_cancel(run)
     commands.stop_run(run["run_id"], on_closed=announce)
+    _end_self_checks(run)
 
 
 def on_conversation_reply_appended(doc_id: str, turn: dict) -> None:
@@ -246,8 +259,11 @@ def unregister() -> None:
 
 
 def recover_on_startup() -> dict:
-    """Startup recovery: open commands of a dead process are cancelled (never resumed),
+    """Startup recovery: open commands of a dead process are cancelled (never resumed), its self-check requests end,
     and activity anchors left behind are repaired."""
+    from flowgate.interaction.chat.runtime import case_self_check
+
     closed = commands.recover()
+    case_self_check.end_for_run()
     moved = activity.reconcile()
     return {"commands_closed": closed, "anchors_moved": moved}

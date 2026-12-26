@@ -70,6 +70,7 @@
       @reload="reloadChat"
       @retry="start.retry"
       @decide="session.decideCommand"
+      @decide-self-check="decideSelfCheck"
       @open-commands="openList"
       @open-change="openChange"
       @open-file="openChangeFile"
@@ -198,11 +199,13 @@ import RunChangeWindow from './RunChangeWindow.vue'
 import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversationSession'
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
+import { sendFailureOf, type SendFailure } from './timeline'
+import { ConversationRequestError } from './api'
 import { useCommandWindows } from './useCommandWindows'
 import { FILE_REQUESTS, useFileRequests } from './useFileRequests'
 import FileRequestDetailWindow from './FileRequestDetailWindow.vue'
 import FileRequestListWindow from './FileRequestListWindow.vue'
-import { ATTACHMENT_LINK_CONTEXT, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type FileRequestServices, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
+import { ATTACHMENT_LINK_CONTEXT, KIND_CHOICE_CONTEXT, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type CommandDecision, type FileRequestServices, type KindChoiceContext, type KindChoiceHost, type WorkChangeActivity } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -304,6 +307,18 @@ function showChange(activity: WorkChangeActivity, path?: string): void {
   } else {
     changeWindows.value.push({ key: ++nextChangeWindow, chatId, activity, path, requestVersion: 0 })
   }
+}
+
+/** The block shows the state the server has after the decision, also when the decision was refused. */
+async function decideSelfCheck(requestId: string, decision: CommandDecision, done: (failure: SendFailure | null) => void): Promise<void> {
+  let failure: SendFailure | null = null
+  try {
+    await source.decideCaseSelfCheck?.(requestId, decision)
+  } catch (error) {
+    failure = sendFailureOf(error instanceof ConversationRequestError ? error.status : null)
+  }
+  await session.rereadActivities()
+  done(failure)
 }
 
 function openChange(activity: WorkChangeActivity): void {

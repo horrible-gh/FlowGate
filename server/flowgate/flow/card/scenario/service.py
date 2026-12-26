@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import io
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import HTTPException
 
@@ -524,13 +524,14 @@ def request_evidence_delete(evidence: dict, user: dict) -> dict:
 # ── reviews (3.3) ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_name: Optional[str],
-                   review_round_ref: Optional[str] = None) -> list[dict]:
+                   review_round_ref: Optional[str] = None, claim: Optional[Callable[[], None]] = None) -> list[dict]:
     """The reviewer's verdicts on cases, all or none. A verdict on a run names the case's latest run of its
     current definition (``stale_run`` otherwise); a case with no such run takes a 「no run」 fail with no run
     (``exec_required`` when it has one). A verdict keeps no note (one sent is dropped): a fail's reason is a remark
     on the case. Nothing is judged while a case runs, and a run is judged only while it stands for the source
     measured now (``case_run_stale``: the source changed or cannot be measured). Each verdict keeps the source it was
-    given on (``_judged_sources``)."""
+    given on (``_judged_sources``). The judged runs are held while the verdicts are stored, so verdicts on one run are
+    stored one after another; ``claim`` runs then, before the first of them, and what it raises stores none."""
     if not isinstance(items, list) or not items:
         raise refuse(422, "results_required")
     plan = []
@@ -563,6 +564,9 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
     sources = _judged_sources(scenario, [run for *_, run in plan])
     out = []
     with get_store().transaction():
+        store.hold_runs(exec_id for _, _, exec_id, _ in plan if exec_id)
+        if claim is not None:
+            claim()
         for (case, verdict, exec_id, _run), judged_source in zip(plan, sources):
             out.append(store.insert_review(case["case_id"], definition_version=case["definition_version"],
                                            verdict=verdict, reviewer_kind=reviewer_kind, exec_id=exec_id,
