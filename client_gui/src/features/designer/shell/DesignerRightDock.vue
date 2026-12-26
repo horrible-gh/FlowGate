@@ -151,9 +151,10 @@
               :project-id="partProjectId"
               :flow="partFlow"
               :active="partActive('git')"
-              :station-request="gitStationRequest"
+              :refresh-token="gitRefreshToken"
               @git-activity="setGitTabActivity"
               @git-conflict-change="refreshFlowTabConflicts"
+              @station="emit('git-station')"
             />
           </div>
         </Teleport>
@@ -281,8 +282,8 @@ const props = withDefaults(
     sourceLocked?: boolean
     /** Confirmed Flow run activity, separate from archive / unknown edit locks. */
     flowRunning?: boolean
-    /** Raised by one each time the Git station window is asked for (the taskbar's [Git]); handed to the Git part. */
-    gitStationRequest?: number
+    /** bumped to make the Git tool read again after the Git station has changed the repository. */
+    gitRefreshToken?: number
     /** the chat's card kind choice row host (the Shell makes it); handed to the Conversation. */
     kindChoice?: KindChoiceHost
     /** bumped to make the File tool re-read the open Flow's worktree (the same token as the left File Explorer's). */
@@ -290,7 +291,7 @@ const props = withDefaults(
   }>(),
   {
     tools: () => DESIGNER_RIGHT_TOOLS, unselected: false, selectedPaletteId: null, insideSubflow: false, sourceLocked: false, flowRunning: false,
-    gitStationRequest: 0, kindChoice: undefined, fileRefreshToken: 0,
+    gitRefreshToken: 0, kindChoice: undefined, fileRefreshToken: 0,
   },
 )
 
@@ -302,6 +303,8 @@ const emit = defineEmits<{
   reveal: [tool: DesignerRightDockTool]
   'palette-select': [definition: PaletteItemDefinition]
   'palette-drag-start': []
+  /** the Git tool asked for the Git station. */
+  'git-station': []
 }>()
 
 const { t } = useI18n()
@@ -682,7 +685,7 @@ const subscribeChatEvents = projectStore
   min-height: 0;
   overflow: hidden;
   border-left: 1px solid var(--fg2-line-strong);
-  background: var(--fg2-panel);
+  background: var(--fg2-side, var(--fg2-panel));
 }
 
 .designer-right-header {
@@ -994,4 +997,18 @@ const subscribeChatEvents = projectStore
   border-style: dashed;
   background: var(--fg2-panel);
 }
+
+/* FlowGate theme (theme.css): flat tabs as high as their row (44px, as before), the shown one with the selected background
+   and a 2px line on its bottom edge (a background: the drop line is the box shadow). The gaps stay, so no tab moves sideways and the drop line keeps its place. */
+:where(:root[data-flowgate-theme]) .designer-right-dock { border-left-color: var(--fg2-line); }
+:where(:root[data-flowgate-theme]) .designer-right-header { background: var(--fg2-bar); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs { padding: 0; }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab) { height: 44px; border-color: transparent; border-radius: 0; background: transparent; }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab:hover:not(:disabled)) { background: var(--fg2-hover); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active),
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active:hover:not(:disabled)) { border-color: transparent; background: linear-gradient(var(--fg2-accent, #6eb4ff), var(--fg2-accent, #6eb4ff)) left bottom / 100% 2px no-repeat var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .designer-right-tabs :deep(.ui-tab.is-active) .designer-right-tab-icon { filter: none; }
+:where(:root[data-flowgate-theme]) .designer-right-tab-close { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .designer-right-drag-ghost { border-radius: 8px; background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .designer-right-drag-ghost.is-outside { border-style: solid; }
 </style>

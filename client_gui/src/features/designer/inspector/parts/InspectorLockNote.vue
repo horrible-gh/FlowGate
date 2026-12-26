@@ -24,10 +24,10 @@ const { t } = useI18n()
   gap: 8px;
   margin: 0 0 8px;
   padding: 5px 11px;
-  border: 1px solid #5e4b9e;
+  border: 1px solid var(--fg2-theme-violet-line, #5e4b9e);
   border-radius: 8px;
-  background: #1a1733;
-  color: #d8cdfd;
+  background: var(--fg2-theme-violet-bg, #1a1733);
+  color: var(--fg2-theme-violet, #d8cdfd);
   font-size: 12px;
 }
 </style>

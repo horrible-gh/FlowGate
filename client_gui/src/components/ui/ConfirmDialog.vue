@@ -114,8 +114,8 @@ const badgeIcon = computed<LineIconName>(() => props.icon ?? (props.danger ? 'al
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: rgba(75, 163, 255, 0.14);
-  color: #8fc8ff;
+  background: var(--fg2-theme-info-bg, rgba(75, 163, 255, 0.14));
+  color: var(--fg2-accent, #8fc8ff);
 }
 
 .ui-confirm-badge :deep(svg) {
@@ -124,13 +124,13 @@ const badgeIcon = computed<LineIconName>(() => props.icon ?? (props.danger ? 'al
 }
 
 .ui-confirm-header.is-danger .ui-confirm-badge {
-  background: rgba(255, 100, 120, 0.14);
-  color: #ff8c9c;
+  background: var(--fg2-theme-danger-bg, rgba(255, 100, 120, 0.14));
+  color: var(--fg2-theme-danger, #ff8c9c);
 }
 
 .ui-confirm-title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--fg2-theme-fs-title, 18px);
   font-weight: 700;
   color: var(--fg2-text);
 }
@@ -139,7 +139,7 @@ const badgeIcon = computed<LineIconName>(() => props.icon ?? (props.danger ? 'al
   margin: 0;
   padding: 10px 0 14px;
   color: var(--fg2-text-2);
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   line-height: 1.55;
 }
 

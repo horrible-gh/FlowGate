@@ -114,7 +114,7 @@ async function submit() {
 .remark { padding: 8px 10px; border: 1px solid var(--fg2-line); border-radius: 8px; }
 .remark header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
 .remark p { margin: 6px 0 0; white-space: pre-wrap; } .remark time { margin-left: auto; color: var(--fg2-muted); font-size: 11px; }
-.phase { padding: 0 6px; border: 1px solid var(--fg2-line); border-radius: 999px; color: var(--fg2-muted); font-size: 10.5px; }
+.phase { padding: 0 6px; border: 1px solid var(--fg2-line); border-radius: 999px; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-xs, 10.5px); }
 .reply { color: var(--fg2-muted); } .done { margin-left: auto; color: var(--fg2-muted); font-size: 11px; }
 .remark--resolved { opacity: 0.8; } .resolved { display: flex; flex-direction: column; gap: 8px; } .resolved summary { color: var(--fg2-muted); font-size: 12px; cursor: pointer; }
 .resolved article { margin-top: 8px; } .empty { color: var(--fg2-muted); }

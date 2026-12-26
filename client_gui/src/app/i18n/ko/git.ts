@@ -7,14 +7,14 @@ export default {
     gate_job: {"job": "작업", "decision": "결정","title": "Git 작업 실패", "phase": "처리 단계", "retry": "재시도", "cancel": "취소", "reviewed": "단계별 증거와 남은 효과를 확인했습니다", "reason": "해결 사유", "confirm_effects": "효과 확정", "abandon": "복구 포기", "retry_same": "재시도는 수락됐지만 같은 이유로 다시 실패했습니다", "retry_changed": "재시도는 수락됐지만 다른 이유로 실패했습니다", "retry_blocked": "반영 작업 상태를 확인하고 있습니다. [!] 상세에서 현재 단계를 확인하세요.", "retry_blocked_conflict": "충돌 해결 검토 완료 대기 · 완료되면 자동으로 이어집니다. 상태는 5초마다 확인합니다.", "retry_blocked_cancel": "지금은 재시도할 수 없음 · [!] 상세에서 취소 가능", "cancel_approval": "이 승인 취소", "closed_note": "이 승인은 다시 반영할 수 없습니다. 병합 세션이 이미 닫혔습니다.", "closed_next": "[이 승인 취소] 뒤 확인 카드에서 [승인] → 현재 커밋으로 반영", "retry_blocked_closed": "재시도가 꺼진 이유: 닫힌 병합 세션을 다시 읽기만 해서 항상 같은 결과가 나옵니다.", "goto_gate": "확인 카드로 이동", "retry_same_next": "원인이 그대로라 다시 눌러도 같습니다. [!] 상세에서 원인을 확인하거나, [취소] 뒤 확인 카드에서 다시 승인하세요.", "retry_changed_next": "이번에는 다른 이유로 막혔습니다. [!] 상세에서 새 원인을 확인하세요.", "retry_closed_next": "병합 세션이 닫혀 있어 다시 해도 같습니다. [이 승인 취소] 뒤 확인 카드에서 [승인]을 눌러 현재 커밋으로 다시 반영하세요."},
     // The Git station window (GitStation*.vue).
     station: {
-      title: 'Git 스테이션', fill: '꽉 차게', unfill: '원래 크기로',
+      title: 'Git 스테이션', fill: '꽉 차게', unfill: '원래 크기로', to_tab: '탭으로', to_window: '작은 창으로',
       find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '이름', import: '로컬로 가져오기',
-      merge_here: '여기로 합치기', create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (베이스)', swap: '서로 바꾸기', no_remote: '원격 없음',
+      merge_here: '여기로 합치기', create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (기준)', base_branch: '기준 브랜치', old_branches: '예전 브랜치', swap: '서로 바꾸기', no_remote: '원격 없음',
       to_remote: '{name} → 원격', push_count: '커밋 {n}개 푸시', conflicts: '합치기 충돌 {n}', conflicts_unknown: '합치기 충돌', resize_left: '왼쪽 칸 폭 조절', resize_right: '오른쪽 칸 폭 조절',
       delete_title: '브랜치 지우기', merge_running: '합치기 진행 중',
       merge_stop: { choose: '브랜치를 고르세요', held: '이 브랜치는 합치기 진행 중', empty: '가져올 커밋이 없습니다', behind: '베이스를 먼저 받아오세요' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '커밋 {n}개 받아옴',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '{branch} 커밋 {n}개 받아옴',
         created: '{name} 만듦', deleted: '{name} 지움', imported: '{name} 가져옴', aborted: '합치기 그만둠', refreshed: '새로고침 완료', copied: '{sha} 복사', conflicts: '충돌 {n}개',
       },
       failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.',
@@ -26,7 +26,7 @@ export default {
       create: '새 브랜치', make: '만들기', more: '더 보기', close: '닫기', source: '시작점', choose: '고르기',
       merge: '합치기', merge_from: '합칠 브랜치', merge_into: '받을 브랜치', commits: '커밋 {n}개', with_push: '푸시도 같이', backlog: '밀린 커밋 {n}개 포함',
       delete: '지우기', remote_stays: '원격에는 남습니다', push: '푸시', fetch: '받아오기', cannot_fetch: '받아올 수 없음', abort: '그만두기',
-      group: { base: '베이스', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
+      group: { base: '기준', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
       blocked: {
         branch_is_base: '베이스 브랜치',
         branch_is_internal_slot: '작업 폴더가 쓰는 브랜치',
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: '같은 자리에 다른 폴더가 있습니다.',
         branch_workspace_cleanup_failed: '작업 폴더를 정리하지 못했습니다.',
       },
-      against_base: '베이스보다', against_remote: '원격보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
-      start_branch: '시작 브랜치', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
+      against_base: '기준보다', against_remote: '원격보다', against_parent: '상위 브랜치보다', beyond_parent: '상위보다', on_remote: '원격', present: '있음', absent: '없음', last_commit: '마지막 커밋',
+      parent_branch: '상위 브랜치', flows_merged: '합쳐짐', flows_old: '예전 Flow', merged_into: '합친 곳', merged_at: '합친 때', when: '때', open_named: '{name} 열기',
       fetch_first: '먼저 받아와야 푸시할 수 있습니다', commit_list: '커밋',
     },
     header: {

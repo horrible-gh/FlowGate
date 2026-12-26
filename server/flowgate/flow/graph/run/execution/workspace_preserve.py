@@ -18,6 +18,7 @@ from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.delivery.gate.merge import review as git
 from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.infra import log_counts
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.delivery.gate.merge.branches import catalog as branches
 from flowgate.flow.graph.run.execution.workspace_tree import (
@@ -138,6 +139,9 @@ def uncarried_wire(run_id, attempt_id):
 
 PRESERVED = "cleanup_preserved"
 PRESERVED_REF_PREFIX = "refs/flowgate/preserved/"
+# What a clean-up of every ended attempt logs as a number per reason; any other reason is a fault, logged per attempt.
+_ROUTINE = {("dirty", "status"), ("unpreserved_commits", "rev_list"), ("executing", "execution_active"),
+            ("unverifiable", "repository_missing")}
 
 
 class _Preserved(Exception):
@@ -287,8 +291,9 @@ def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
 def _note_preserved(row, kept):
     """Outside the Git locks: an attempt kept by the source-preservation check is a run event ``cleanup_preserved`` with its reason. Only the
     same check again (the next cleanup call, the next server start) removes it."""
-    log.warning("Graph attempt workspace preserved: %s reason=%s detail=%s", row["attempt_id"], kept.reason,
-                kept.detail)
+    why = (kept.reason, kept.detail)
+    if why not in _ROUTINE or not log_counts.counted(PRESERVED, why):
+        log.warning("Graph attempt workspace preserved: %s reason=%s detail=%s", row["attempt_id"], *why)
 
     def note():
         current = attempt(row["attempt_id"])

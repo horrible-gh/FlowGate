@@ -3,7 +3,7 @@
     <div class="graph-bar">
       <slot name="start" />
       <div class="graph-modes" role="group" :aria-label="word('graph')">
-        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item"><span>{{ word(`mode_${item}`) }}</span></button>
+        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" :title="word(`mode_${item}`)" @click="mode = item"><span>{{ word(`mode_${item}`) }}</span></button>
       </div>
       <button type="button" class="graph-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-refresh" @click="emit('refresh')"><GitIcon name="refresh" /></button>
       <div class="graph-sync"><slot name="sync" /></div>
@@ -71,6 +71,7 @@
       </div>
       <p v-if="loadingMore" class="graph-note" role="status">{{ word('loading') }}</p>
     </div>
+    <button v-if="graph.old" type="button" class="graph-old" :aria-expanded="withOld" data-test="graph-old" @click="toggleOld"><span aria-hidden="true">{{ withOld ? '▾' : '▸' }}</span>{{ word('old_branches') }} <b>{{ graph.old }}</b></button>
   </section>
 </template>
 
@@ -107,6 +108,8 @@ const emit = defineEmits<{
   retry: []
   /** An opened merge holds a commit that has not been read yet. */
   need: [sha: string]
+  /** The older branches were unfolded; these are their ends. */
+  old: [tips: string[]]
   pick: [pick: StationPick]
   /** An icon of a row was pressed. */
   pickAct: [op: StationOp, pick: StationPick, button: HTMLElement]
@@ -135,13 +138,15 @@ const word = (key: string): string => t(`gui.git.station.${key}`)
 
 const mode = ref<GraphMode>('flow')
 const opened = ref<ReadonlySet<string>>(new Set())
+/** The older branches are drawn. */
+const withOld = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 const top = ref(0)
 const height = ref(0)
 /** 0 until it is measured. */
 const width = ref(0)
 
-const graph = computed((): StationGraph => (props.history ? buildGraph(props.history, mode.value, opened.value) : { rows: [], lanes: 1, rowOf: () => -1 }))
+const graph = computed((): StationGraph => (props.history ? buildGraph(props.history, mode.value, opened.value, withOld.value) : { rows: [], lanes: 1, rowOf: () => -1, old: 0, oldTips: [], oldRow: -1, inOld: () => false }))
 const pickedRow = computed(() => {
   const sha = props.history && pickedSha(props.history, props.pick)
   return sha ? graph.value.rowOf(sha) : -1
@@ -202,7 +207,7 @@ watch(() => (nearEnd.value || lacking.value) && !!props.history?.nextCursor && !
 
 const gap = computed(() => laneGap(width.value, graph.value.lanes))
 const laneX = (lane: number): number => 9 + lane * gap.value
-/** The same in every row, so that all titles begin at one place. Lanes that would push a row out of the graph are cut off. */
+/** The same in every row, so that all titles begin at one place. Lanes that go past a fifth of the graph, or would push a row out of it, are cut off. */
 const laneSpace = computed(() => {
   const all = Math.ceil(Math.max(graph.value.lanes * gap.value + 6, laneX(graph.value.lanes - 1) + 8))
   if (!width.value) return all
@@ -210,7 +215,7 @@ const laneSpace = computed(() => {
     const { full, closer } = fixedOf(row)
     return Math.max(most, full - closer + leastRow(row.labels.length, endsAt.value.has(index)))
   }, 0)
-  return Math.min(all, Math.max(laneX(0) + 8, Math.floor(width.value - others)))
+  return Math.min(all, Math.max(laneX(0) + 8, Math.floor(Math.min(width.value / 5, width.value - others))))
 })
 const dotOf = (row: GraphRow): number => Math.min(gap.value / 2, row.commit.kind === 'internal_merge' && !row.open ? 3 : row.child || mode.value === 'all' ? 4 : 5)
 const colorOf = (lane: number): string => `var(--fg2-${lane === 0 ? COLORS[0] : COLORS[1 + ((lane - 1) % (COLORS.length - 1))]})`
@@ -234,7 +239,7 @@ const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, p
 /** A name without its folder. */
 const tailOf = (text: string): string => text.slice(text.lastIndexOf('/') + 1)
 const nameOf = (label: GraphLabel): string => (label.origin ? `origin/${label.name}` : label.name)
-const hintOf = (label: GraphLabel): string => `${word(`group.${label.origin ? 'base' : label.kind === 'flow' ? 'managed' : label.kind}`)} · ${nameOf(label)}`
+const hintOf = (label: GraphLabel): string => `${word(`group.${label.kind === 'flow' ? 'managed' : label.kind}`)} · ${nameOf(label)}`
 
 // ── The widths of the texts in a row ──
 const LABEL_FONT = "ui-monospace, Consolas, 'Liberation Mono', monospace"
@@ -326,15 +331,36 @@ function act(op: StationOp, pick: StationPick, event: MouseEvent): void {
   emit('pickAct', op, pick, event.currentTarget as HTMLElement)
 }
 
-/** Bring the row that shows a commit to the middle of the view. */
-async function goTo(sha: string): Promise<void> {
-  await nextTick()
-  const at = graph.value.rowOf(sha)
-  if (at < 0 || !scroller.value) return
-  scroller.value.scrollTop = Math.max(0, at * ROW - (scroller.value.clientHeight - ROW) / 2)
+function scrollRows(px: number): void {
+  if (!scroller.value) return
+  scroller.value.scrollTop = Math.max(0, px)
   measure()
 }
-defineExpose({ goTo })
+/** Bring the row that shows a commit to the middle of the view, with the older branches when only they have it. */
+async function goTo(sha: string): Promise<void> {
+  await nextTick()
+  if (graph.value.inOld(sha)) {
+    withOld.value = true
+    await nextTick()
+  }
+  const at = graph.value.rowOf(sha)
+  if (at >= 0 && scroller.value) scrollRows(at * ROW - (scroller.value.clientHeight - ROW) / 2)
+}
+function toggleOld(): void {
+  withOld.value = !withOld.value
+  if (withOld.value) emit('old', graph.value.oldTips)
+}
+/** Bring the first older branch to the top of the view. */
+async function goToOld(): Promise<void> {
+  await nextTick()
+  if (graph.value.oldRow >= 0) scrollRows(graph.value.oldRow * ROW)
+}
+/** Close every row and go to the top. */
+function startOver(): void {
+  opened.value = new Set()
+  scrollRows(0)
+}
+defineExpose({ goTo, goToOld, startOver })
 </script>
 
 <style scoped>
@@ -347,7 +373,7 @@ defineExpose({ goTo })
 .graph button:disabled { cursor: default; opacity: var(--fg2-control-disabled-opacity-strong); }
 .graph button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -1px; }
 /* It gets a little narrower before a button goes on to the next line. */
-.graph-modes { display: flex; flex: 1000 1 150px; max-width: max-content; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
+.graph-modes { display: flex; flex: 1000 1 120px; max-width: max-content; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-sm); overflow: hidden; }
 .graph-modes button { min-width: 0; height: 30px; padding: 0 8px; border: 0; background: none; color: var(--fg2-muted); white-space: nowrap; }
 .graph-modes span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .graph-modes button[aria-pressed='true'] { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
@@ -356,22 +382,26 @@ defineExpose({ goTo })
 .graph-note { margin: 0; padding: 10px 12px; color: var(--fg2-muted); }
 .graph-note.is-error { color: var(--fg2-status-danger-fg); }
 .graph-scroll { flex: 1; min-height: 0; padding: 6px 0 20px; overflow: hidden auto; }
+/* Below the rows, where it stays while they are scrolled. */
+.graph .graph-old { display: flex; flex: none; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-top: 1px solid var(--fg2-line); background: var(--fg2-inset-bg); color: var(--fg2-muted); text-align: left; }
+.graph .graph-old:hover { background: var(--fg2-splitter-hover-bg); color: var(--fg2-text); }
+.graph .graph-old b { font-weight: 600; }
 .graph-rows { position: relative; }
 .graph-row { --row: transparent; position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 12px; background: var(--row); cursor: pointer; white-space: nowrap; }
 .graph-row:hover { --row: var(--fg2-splitter-hover-bg); }
-.graph-row.is-picked { --row: var(--fg2-splitter-active-bg); }
+.graph-row.is-picked { --row: var(--fg2-selected, var(--fg2-splitter-active-bg)); }
 .graph-row.is-merge_from { --row: var(--fg2-status-success-bg); box-shadow: inset 3px 0 var(--fg2-status-success-fg); }
 .graph-row.is-merge_into { --row: var(--fg2-status-info-bg); box-shadow: inset 3px 0 var(--fg2-status-info-fg); }
 .graph-row:has(.graph-title:focus-visible) { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 .graph-row.is-fresh { animation: graph-fresh 1.6s; }
 @keyframes graph-fresh { 0%, 60% { background: var(--fg2-splitter-active-bg); } }
-.graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
+.graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
 .is-merge_into .graph-end { background: var(--fg2-status-info-fg); }
 .graph-lines { flex: none; }
 .is-dim .graph-lines > * { opacity: .38; }
 .is-dim .graph-lines > .is-own { opacity: 1; stroke-width: 3.2; }
 .is-dim .is-picked .graph-lines circle { opacity: 1; }
-.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; }
+.graph-open { flex: none; width: 20px; height: 24px; padding: 0; border: 0; border-radius: var(--fg2-theme-r, 5px); background: none; }
 .graph .graph-open { color: var(--fg2-muted); }
 .graph button.graph-open:hover { background: var(--fg2-splitter-hover-bg); color: var(--fg2-text); }
 .graph-state { display: inline-flex; flex: none; }
@@ -380,11 +410,13 @@ defineExpose({ goTo })
 .graph .graph-title:focus-visible { outline: none; }
 .graph .is-child .graph-title, .graph .is-plain .graph-title { color: var(--fg2-text-2); font-weight: 400; }
 .graph .is-inner .graph-title { color: var(--fg2-muted-2); }
-.graph-label { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: 6px; }
+.graph-label { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 46px; max-width: 156px; height: 22px; padding: 0 7px 0 5px; border: 1px solid; border-radius: var(--fg2-theme-r, 6px); }
 .graph .graph-label { background: var(--fg2-status-success-bg); color: var(--fg2-status-success-fg); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-fs-xs); }
 .graph .graph-label.is-base { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
 .graph .graph-label.is-flow { background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: color-mix(in srgb, var(--fg2-purple) 55%, var(--fg2-text)); font-weight: 600; }
-.graph .graph-label.is-remote { border-style: dashed; background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
+.graph .graph-label.is-remote { border-style: var(--fg2-theme-solid, dashed); background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
+/* A tinted label on the picked row's fill would leave its text too faint. */
+:where(:root[data-flowgate-theme]) .graph .graph-row.is-picked .graph-label { background: var(--fg2-panel); }
 .graph-label:hover { filter: brightness(1.25); }
 .is-squeezed .graph-label { flex-shrink: 1; }
 .graph-label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -426,4 +458,5 @@ html[data-device]:not([data-device='desktop']) .graph-modes button { position: r
 html[data-device]:not([data-device='desktop']) .graph-modes button::after { content: ''; position: absolute; inset: -6px 0; }
 html[data-device]:not([data-device='desktop']) .graph-open { width: 32px; height: 34px; }
 html[data-device]:not([data-device='desktop']) .graph-act { height: 32px; }
+html[data-device]:not([data-device='desktop']) .graph .graph-old { height: 44px; }
 </style>

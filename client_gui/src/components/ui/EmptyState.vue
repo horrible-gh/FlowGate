@@ -50,7 +50,7 @@ withDefaults(
 
 .ui-empty-state-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   font-weight: 650;
   color: var(--fg2-text);
 }

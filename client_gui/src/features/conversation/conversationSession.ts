@@ -55,7 +55,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
   Object.assign(ctx, createSessionActions(ctx))
   const { activeChat, cancelFlowWait, catchUp, createChat, decideCommand, dismissNotice, dispose, flowRunning,
     followUp, hasProviders, heldDraftIntent, holdFirstSend, invokeAi, issueMention, loadOlder, loadSettings,
-    mutateTurn, notify, providersLoaded, pushActivity, recover, recoverChatList, reloadChats, renameActiveChat,
+    mutateTurn, notify, providersLoaded, pushActivity, recover, recoverChatList, refreshSourceMode, reloadChats, renameActiveChat,
     replayStartStops, replyNow, reportRead, rereadActivities, resendInterrupted, retry, retryChatProvider, running, saveSettings,
     selectChat, selectProvider, send, setChatTitle, setCheckpoint, setManualCopyText, setScope, setSourceMode,
     showDraft, source, startDraft, startStop, state, stopRun, submission, timeline, titleGuard, titleRevision,
@@ -82,6 +82,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
     providersLoaded,
     reloadChats,
     recoverChatList,
+    refreshSourceMode,
     resendInterrupted,
     selectChat,
     renameActiveChat,

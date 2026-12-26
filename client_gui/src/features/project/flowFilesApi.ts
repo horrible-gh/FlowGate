@@ -31,6 +31,7 @@ interface RawChangeSet {
   work_base_sync_sha?: string | null
   work_base_state?: string | null
   tool_artifacts?: string[] | null
+  merged?: boolean
 }
 
 interface RawFileDiff {
@@ -43,6 +44,7 @@ interface RawFileDiff {
   status: 'M' | 'A' | 'D'
   old: FlowFileDiff['old']
   new: FlowFileDiff['new']
+  merged?: boolean
 }
 
 const FLOOR_FIELDS = ['work_base_ref', 'scope_base_sha', 'work_base_sha', 'work_base_sync_sha', 'work_base_state'] as const
@@ -134,16 +136,19 @@ export async function fetchSourceFileText(projectId: string, groupId: string, pa
  * GET /api/v1/projects/{pid}/git/groups/{gid}/changes — committed + worktree + untracked
  * ('?') changes of the Flow since its merge-base. `base` asks the server to compare against
  * that branch instead of the group's own work base (server `base` parameter, the earlier implementation
- * rev2); without it the server answers against the group work base. `baseBranch` in the
- * result is what the server says it actually compared against.
+ * rev2); without it the server answers against the group work base. `against: 'work_base'` compares
+ * with the Flow's parent branch where the two parted and answers `merged` (never sent with `base`).
+ * `baseBranch` in the result is what the server says it actually compared against.
  */
 export async function fetchFlowChangeSet(
   projectId: string,
   groupId: string,
-  options: { base?: string } = {},
+  options: { base?: string; against?: 'work_base' } = {},
 ): Promise<FlowChangeSet> {
   try {
-    const params = options.base ? { base: options.base } : {}
+    const params: Record<string, string> = {}
+    if (options.base) params.base = options.base
+    if (options.against) params.against = options.against
     const response = await getRequest<{ data: RawChangeSet }>(`${groupGitPath(projectId, groupId)}/changes`, params)
     const data = response.data.data
     const floor = toScopeFloor(data)
@@ -161,6 +166,7 @@ export async function fetchFlowChangeSet(
       ...(floor ? { floor } : {}),
       // Only the count: the artifact paths are not kept.
       ...(Array.isArray(data.tool_artifacts) ? { toolArtifactCount: data.tool_artifacts.length } : {}),
+      ...('merged' in data ? { merged: data.merged === true } : {}),
     }
   } catch (error) {
     // the transport error stays as `cause` (a floor 409, 403, 404 or a
@@ -171,19 +177,21 @@ export async function fetchFlowChangeSet(
 
 /**
  * GET /api/v1/projects/{pid}/git/groups/{gid}/diff — old/new content of one Flow file.
- * Pass the same `base` the change list used so the diff and the list share one merge-base;
- * `ref` pins the read to a tree commit.
+ * Pass the same `base` (or `against`, with the list's `merged`) the change list used so the diff
+ * and the list share one comparison; `ref` pins the read to a tree commit.
  */
 export async function fetchFlowFileDiff(
   projectId: string,
   groupId: string,
   path: string,
-  options: { base?: string; ref?: string } = {},
+  options: { base?: string; ref?: string; against?: 'work_base'; merged?: boolean } = {},
 ): Promise<FlowFileDiff> {
   try {
     const params: Record<string, string> = { path }
     if (options.base) params.base = options.base
     if (options.ref) params.ref = options.ref
+    if (options.against) params.against = options.against
+    if (options.merged) params.merged = 'true'
     const response = await getRequest<{ data: RawFileDiff }>(`${groupGitPath(projectId, groupId)}/diff`, params)
     const data = response.data.data
     return {
@@ -196,6 +204,7 @@ export async function fetchFlowFileDiff(
       status: data.status,
       old: data.old,
       new: data.new,
+      ...('merged' in data ? { merged: data.merged === true } : {}),
     }
   } catch (error) {
     // `cause` keeps the transport error (floor 409 / 404 / 403 / network).

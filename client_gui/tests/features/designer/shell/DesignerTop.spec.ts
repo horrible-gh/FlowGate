@@ -7,11 +7,10 @@ describe('DesignerTop', () => {
     prepareTopBand()
     const wrapper = await openTopBand()
     const shell = byTest(wrapper, 'designer-shell').element
-    // The taskbar closes the shell below the Body.
+    // The Body closes the shell; the taskbar is under the workspace tabs.
     expect([...shell.children].map((child) => child.getAttribute('data-test')).filter((test) => test?.match(/^designer-(top|body|taskbar)$/))).toEqual([
       'designer-top',
       'designer-body',
-      'designer-taskbar',
     ])
     expect([...byTest(wrapper, 'designer-top').element.children].map((child) => child.getAttribute('data-test'))).toEqual([
       'designer-header',

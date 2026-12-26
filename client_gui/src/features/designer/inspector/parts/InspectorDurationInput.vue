@@ -184,9 +184,9 @@ function onUnit(next: DurationUnit) {
   width: 64px;
   height: 32px;
   padding: 0 8px;
-  border: 1px solid var(--fg2-line-strong, #2c4b64);
-  border-radius: 6px;
-  background: var(--fg2-control-surface, #0c1c2e);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong, #2c4b64));
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-field, var(--fg2-control-surface, #0c1c2e));
   color: inherit;
   font: inherit;
   font-size: 12px;
@@ -204,7 +204,7 @@ function onUnit(next: DurationUnit) {
 }
 
 .inspector-duration-amount[aria-invalid='true'] {
-  border-color: #e5484d;
+  border-color: var(--fg2-theme-danger, #e5484d);
 }
 
 /* wide enough for the longest unit name in each language ('hours' / '시간') after the select's own padding
@@ -215,7 +215,7 @@ function onUnit(next: DurationUnit) {
 }
 
 .inspector-duration-note {
-  color: #f0a23a;
+  color: var(--fg2-theme-warn, #f0a23a);
   font-size: 11px;
   line-height: 1.3;
 }

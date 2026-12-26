@@ -100,12 +100,12 @@ onBeforeUnmount(dispose)
 .card-run-row .fgs-row-ctrl { flex-wrap: nowrap; max-width: none; }
 /* the number box takes the unit box's height and font size (the shared input's own 12px is for the Inspector). */
 .card-run-row :deep(.inspector-duration-amount) { height: var(--fg2-control-h-md, 36px); font-size: var(--fg2-control-font-size, 13px); }
-.card-run-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0a23a; display: inline-block; flex: 0 0 7px; }
+.card-run-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg2-theme-warn, #f0a23a); display: inline-block; flex: 0 0 7px; }
 /* [↺] and the empty room kept for it on a row without my value take the same width. */
 .card-run-reset, .card-run-reset-slot { box-sizing: border-box; flex: 0 0 26px; width: 26px; }
 .card-run-reset {
-  font: inherit; font-size: 12px; line-height: 1; color: #7fb0ff; background: transparent; cursor: pointer;
-  border: 1px solid #2a3a52; border-radius: 5px; padding: 3px 0; text-align: center;
+  font: inherit; font-size: 12px; line-height: 1; color: var(--fg2-accent, #7fb0ff); background: transparent; cursor: pointer;
+  border: 1px solid var(--fg2-theme-line-strong, #2a3a52); border-radius: var(--fg2-theme-r, 5px); padding: 3px 0; text-align: center;
 }
 .card-run-reset-slot { display: inline-block; }
 .card-run-reset:disabled { opacity: 0.5; cursor: default; }

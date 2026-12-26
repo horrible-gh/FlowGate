@@ -200,7 +200,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   padding: 4px 9px 4px 12px;
   border: 1px solid var(--fg2-line);
   border-radius: 8px;
-  background: #0e2034;
+  background: var(--fg2-theme-panel, #0e2034);
 }
 
 /* A narrow slot list (264px Inspector): the name column stays at its minimum so the buttons keep the room. */
@@ -298,7 +298,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   padding: 0;
   border: 0;
   background: none;
-  color: #dbe7f2;
+  color: var(--fg2-theme-text, #dbe7f2);
   font: inherit;
   font-size: 12px;
   line-height: 28px;
@@ -338,7 +338,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
 .inspector-slot-unreadable {
   flex: 0 0 auto;
   color: var(--fg2-status-warning-fg);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   line-height: 1;
   cursor: help;
 }
@@ -358,11 +358,11 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   height: 18px;
   padding: 0 7px;
   overflow: hidden;
-  border: 1px solid #2c4560;
+  border: 1px solid var(--fg2-theme-line-strong, #2c4560);
   border-radius: var(--fg2-control-radius-pill);
-  background: #14243a;
-  color: #8ea4bb;
-  font-size: 10.5px;
+  background: var(--fg2-theme-panel, #14243a);
+  color: var(--fg2-theme-muted, #8ea4bb);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
   line-height: 1;
   text-overflow: ellipsis;
@@ -370,39 +370,39 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
 }
 
 .inspector-slot-state.is-info {
-  border-color: #2d5f9b;
-  background: #10294a;
-  color: #8cc0ff;
+  border-color: var(--fg2-theme-info-line, #2d5f9b);
+  background: var(--fg2-theme-info-bg, #10294a);
+  color: var(--fg2-accent, #8cc0ff);
 }
 
 .inspector-slot-state.is-running {
-  border-color: #5e4b9e;
-  background: #201a3c;
-  color: #c9b6ff;
+  border-color: var(--fg2-theme-violet-line, #5e4b9e);
+  background: var(--fg2-theme-violet-bg, #201a3c);
+  color: var(--fg2-theme-violet, #c9b6ff);
 }
 
 .inspector-slot-state.is-warning {
-  border-color: #7b5a17;
-  background: #3b2a0d;
-  color: #ffc75d;
+  border-color: var(--fg2-theme-warn-line, #7b5a17);
+  background: var(--fg2-theme-warn-bg, #3b2a0d);
+  color: var(--fg2-theme-warn, #ffc75d);
 }
 
 .inspector-slot-state.is-danger {
-  border-color: #71313d;
-  background: #3a1c24;
-  color: #ff9eae;
+  border-color: var(--fg2-theme-danger-line, #71313d);
+  background: var(--fg2-theme-danger-bg, #3a1c24);
+  color: var(--fg2-theme-danger, #ff9eae);
 }
 
 .inspector-slot-state.is-success {
-  border-color: #246c53;
-  background: #0d2b22;
-  color: #72e4b8;
+  border-color: var(--fg2-theme-ok-line, #246c53);
+  background: var(--fg2-theme-ok-bg, #0d2b22);
+  color: var(--fg2-theme-ok, #72e4b8);
 }
 
 .inspector-slot-state.is-hold {
-  border-color: #3a5a7a;
-  background: #13293f;
-  color: #9fc4e8;
+  border-color: var(--fg2-theme-line-strong, #3a5a7a);
+  background: var(--fg2-theme-panel, #13293f);
+  color: var(--fg2-accent, #9fc4e8);
 }
 
 /* Settled: present but not what the operator looks for. */
@@ -416,8 +416,8 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   padding: 0;
   border: 0;
   background: none;
-  color: #7189a2;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #7189a2);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 500;
 }
 
@@ -426,8 +426,8 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   width: 0;
   min-width: 0;
   overflow: hidden;
-  color: #9cb1c7;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #9cb1c7);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   text-overflow: ellipsis;
 }
 
@@ -438,13 +438,13 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
   height: 6px;
   overflow: hidden;
   border-radius: 9px;
-  background: #1b2f48;
+  background: var(--fg2-theme-line, #1b2f48);
 }
 
 .inspector-slot-progress i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #8b5cf6, #c4b5fd);
+  background: var(--fg2-theme-violet, linear-gradient(90deg, #8b5cf6, #c4b5fd));
 }
 
 .inspector-slot-buttons {
@@ -456,34 +456,34 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
 }
 
 .inspector-slot.is-empty {
-  border-style: dashed;
+  border-style: var(--fg2-theme-solid, dashed);
   background: transparent;
 }
 
 .inspector-slot.is-empty .inspector-slot-name {
-  color: #9cb1c7;
+  color: var(--fg2-theme-muted, #9cb1c7);
 }
 
 /* a document without a body. the dashed frame is the line without a document's;
    a blank line keeps the usual frame (the document is there) and says "본문 비어 있음" in the muted words. */
 .inspector-slot.is-blank {
-  border-color: #33506e;
+  border-color: var(--fg2-theme-line-strong, #33506e);
   background: transparent;
 }
 
 .inspector-slot.is-blank .inspector-slot-name {
-  color: #7f97b0;
+  color: var(--fg2-theme-muted, #7f97b0);
   font-weight: 600;
 }
 
 .inspector-slot.is-focus {
-  border-color: #7b5a17;
-  box-shadow: inset 3px 0 0 #f59e0b;
+  border-color: var(--fg2-theme-warn-line, #7b5a17);
+  box-shadow: inset 3px 0 0 var(--fg2-theme-warn, #f59e0b);
 }
 
 .inspector-slot.is-danger {
-  border-color: #6e2c38;
-  box-shadow: inset 3px 0 0 #ef4444;
+  border-color: var(--fg2-theme-danger-line, #6e2c38);
+  box-shadow: inset 3px 0 0 var(--fg2-theme-danger, #ef4444);
 }
 
 /* who writes the line — muted, before the state; it gives way first when narrow. */
@@ -532,7 +532,7 @@ const warns = computed(() => lineWarns({ docId: props.id, bodyState: props.bodyS
 .inspector-slot.has-decision .inspector-slot-buttons { flex-wrap: wrap; }
 .inspector-slot.has-decision .inspector-slot-io { grid-row: auto; grid-column: auto; }
 .inspector-slot.has-decision .inspector-slot-io :deep(.document-io-divider) {
-  display: block; width: 1px; height: 20px; flex: 0 0 1px; margin: 0 3px; background: #34465b; opacity: .9;
+  display: block; width: 1px; height: 20px; flex: 0 0 1px; margin: 0 3px; background: var(--fg2-theme-line-strong, #34465b); opacity: .9;
 }
 @media (max-width: 520px) {
   .inspector-slot { column-gap: 4px; padding-left: 8px; }

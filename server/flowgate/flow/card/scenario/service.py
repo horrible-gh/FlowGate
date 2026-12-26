@@ -326,7 +326,8 @@ def record_code_broken(scenario: dict, case_id: str, body: dict, actor: dict, *,
     if kept is not None:
         return {**store.get_run(kept["exec_id"]), "replayed": True}
     _refuse_unrecordable(case)
-    measured = _measure_case(anchor_of(scenario), case, {"actor_kind": "human"})
+    measured = _measure_case(anchor_of(scenario), case,
+                             {"actor_kind": "human", "scenario_id": scenario["scenario_id"]})
     from flowgate.delivery.verify.runs.run_state import _admission_lock
     with _admission_lock:
         now = case_or_404(case_id)

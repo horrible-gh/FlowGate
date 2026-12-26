@@ -4,9 +4,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional, Sequence
 
+from flowgate.delivery.gate.merge.branches import history
 from flowgate.delivery.gate.merge.review import (
     GIT_READ_TIMEOUT_SEC, GitServiceError, _is_hidden_source_path, _log, _project_name, _ref_exists, _run_git,
-    _worktree_untracked_paths, db_git, describe_group_work_base, path_exclusion_rules, resolve_group_ref,
+    _worktree_untracked_paths, db_git, db_groups, describe_group_work_base, path_exclusion_rules, resolve_group_ref,
     resolve_group_work_base_ref, resolve_scope_floor, src_root,
 )
 from flowgate.delivery.gate.merge.review_common import (
@@ -207,15 +208,17 @@ def _untracked_added_lines(wt_path: Path, rel_path: str) -> Optional[int]:
     return data.count(b"\n") + (0 if data.endswith(b"\n") else 1)
 
 
-def _diff_line_stats(wt_path: Path, merge_base: str) -> dict[str, tuple[Optional[int], Optional[int]]]:
-    """path -> (insertions, deletions) from ``git diff --numstat``.
+def _diff_line_stats(
+    wt_path: Path, merge_base: str, after: Optional[str] = None
+) -> dict[str, tuple[Optional[int], Optional[int]]]:
+    """path -> (insertions, deletions) from ``git diff --numstat``, up to ``after`` or the working tree.
 
     Supplemental like the untracked channel: a failure here must not break the
     changes list, so an unusable run yields an empty map and every file falls
     back to None.
     """
     proc = _run_git(
-        ["diff", "--numstat", "--no-renames", "-z", merge_base, "--"],
+        ["diff", "--numstat", "--no-renames", "-z", merge_base, *([after] if after else []), "--"],
         cwd=wt_path, timeout=GIT_READ_TIMEOUT_SEC,
     )
     if proc.returncode != 0:
@@ -281,9 +284,8 @@ def read_group_tree(project_id: str, group_id: str) -> dict:
 def _validate_compare_base(base_root: Path, base_ref: str) -> str:
     """An explicitly requested comparison base: an existing local branch, nothing else.
 
-    the Designer File Explorer compares a Flow against the
-    PROJECT Base even when the group is pinned to another work base, so ``/changes`` and
-    ``/diff`` take the base as a parameter. Revision expressions, remote-only refs and
+    ``/changes`` and ``/diff`` take the base as a parameter, or compare against the
+    group's own work base. Revision expressions, remote-only refs and
     option-looking values are refused rather than handed to ``git merge-base``.
     """
     ref = base_ref.strip() if isinstance(base_ref, str) else ""
@@ -312,6 +314,62 @@ def _compare_base_merge_base(base_root: Path, base_ref: str, commit: str) -> tup
             500, "git_error", _one_line_subject(merge_proc.stderr) or "merge-base failed"
         )
     return base_branch, merge_base
+
+
+def _requested_base(
+    project_id: str, group_id: str, base_ref: Optional[str], against: Optional[str]
+) -> Optional[str]:
+    """The comparison branch a request names: ``base`` itself, or the group's work base for ``against=work_base``."""
+    if against is None:
+        return base_ref
+    if base_ref is not None or against != "work_base":
+        raise GitServiceError(422, "invalid_against", "against must be 'work_base' and cannot be sent with base")
+    return resolve_group_work_base_ref(project_id, group_id)
+
+
+def _group_merges(project_id: str, group_id: str, base_root: Path, base_branch: str) -> list[tuple[str, str]]:
+    """``(first parent, merge)`` of every merge of the group on the branch's first-parent line, oldest first.
+
+    Whose merge it is gets read exactly as the commit history reads it.
+    """
+    groups = {group["group_id"]: group for group in db_groups.get_groups_by_projects([project_id])}
+    _, _, project_base = history._branch_context(project_id)
+    names = history._FlowNames(project_id, db_git.list_states_of_project_any(project_id), groups, project_base)
+    hidden = history._run_prefixes()
+    listed = history._git_read(base_root, [
+        "log", "--first-parent", "--merges", "--reverse", "--format=%H%x00%P%x00%s%x00", f"refs/heads/{base_branch}", "--",
+    ])
+    merges: list[tuple[str, str]] = []
+    for line in listed.split("\n"):
+        fields = line.split("\0")
+        if len(fields) < 3:
+            continue
+        sha, parents, subject = fields[:3]
+        if history._mainline_merge(subject, names, hidden) == ("flow_merge", group_id):
+            merges.append((parents.split()[0], sha))
+    return merges
+
+
+def _merged_file_spans(base_root: Path, merges: Sequence[tuple[str, str]]) -> dict[str, tuple[str, str]]:
+    """``{path: (before the first merge that changed it, after the last one that did)}``."""
+    spans: dict[str, tuple[str, str]] = {}
+    for before, after in merges:
+        listed = history._git_read(base_root, ["diff", "--name-only", "--no-renames", "-z", before, after, "--"])
+        for path in filter(None, listed.split("\0")):
+            spans[path] = (spans[path][0] if path in spans else before, after)
+    return spans
+
+
+def _merged_changes(base_root: Path, merges: Sequence[tuple[str, str]]) -> list[dict]:
+    """The files the merges brought into the branch; a file that ended up as it was is left out."""
+    paths_of: dict[tuple[str, str], set[str]] = {}
+    for path, span in _merged_file_spans(base_root, merges).items():
+        paths_of.setdefault(span, set()).add(path)
+    changes: list[dict] = []
+    for (before, after), paths in paths_of.items():
+        listed, _ = _diff_changes(base_root, before, after)
+        changes.extend(change for change in listed if change["path"] in paths)
+    return sorted(changes, key=lambda change: change["path"])
 
 
 def _group_diff_context(
@@ -353,21 +411,12 @@ def _group_diff_context(
     return base_branch, branch, commit, wt_path, floor["floor_sha"]
 
 
-def read_group_changes(project_id: str, group_id: str, base_ref: Optional[str] = None) -> dict:
-    """Tracked paths changed from the group's recorded floor through its worktree.
-
-    ``base_ref`` names the comparison branch explicitly (see ``_group_diff_context``);
-    the response's ``base_branch`` always reports the branch actually compared against.
-    """
-    base_branch, branch, commit, wt_path, merge_base = _group_diff_context(
-        project_id, group_id, base_ref=base_ref
-    )
-    work_base_ref = resolve_group_work_base_ref(project_id, group_id) or base_branch
-    work_base = describe_group_work_base(db_git.get_state(group_id))
-
+def _diff_changes(cwd: Path, before: str, after: Optional[str] = None) -> tuple[list[dict], list[str]]:
+    """``(exposed changes, excluded tool artifacts)`` of the tracked paths from ``before`` to ``after`` (default: the
+    working tree of ``cwd``)."""
     diff_proc = _run_git(
-        ["diff", "--name-status", "--no-renames", "-z", merge_base, "--"],
-        cwd=wt_path, timeout=GIT_READ_TIMEOUT_SEC,
+        ["diff", "--name-status", "--no-renames", "-z", before, *([after] if after else []), "--"],
+        cwd=cwd, timeout=GIT_READ_TIMEOUT_SEC,
     )
     if diff_proc.returncode != 0:
         raise GitServiceError(
@@ -377,7 +426,7 @@ def read_group_changes(project_id: str, group_id: str, base_ref: Optional[str] =
     # the final-approval sidebar summarizes "how big is this change",
     # which --name-status cannot answer. A second read-only pass over the same
     # merge-base supplies the per-file +/- counts.
-    line_stats = _diff_line_stats(wt_path, merge_base)
+    line_stats = _diff_line_stats(cwd, before, after)
 
     fields = (diff_proc.stdout or "").split("\0")
     changes: list[dict] = []
@@ -398,6 +447,26 @@ def read_group_changes(project_id: str, group_id: str, base_ref: Optional[str] =
             "path": path, "status": status[:1],
             "insertions": insertions, "deletions": deletions,
         })
+    return changes, tool_artifacts
+
+
+def read_group_changes(
+    project_id: str, group_id: str, base_ref: Optional[str] = None, against: Optional[str] = None
+) -> dict:
+    """Tracked paths changed from the group's recorded floor through its worktree.
+
+    ``base_ref`` names the comparison branch explicitly (see ``_group_diff_context``);
+    the response's ``base_branch`` always reports the branch actually compared against.
+    ``against="work_base"`` names the group's work base and adds ``merged``: true when nothing
+    differs any more and the group was merged there; ``changes`` are then the files its merges brought in.
+    """
+    base_branch, branch, commit, wt_path, merge_base = _group_diff_context(
+        project_id, group_id, base_ref=_requested_base(project_id, group_id, base_ref, against)
+    )
+    work_base_ref = resolve_group_work_base_ref(project_id, group_id) or base_branch
+    work_base = describe_group_work_base(db_git.get_state(group_id))
+
+    changes, tool_artifacts = _diff_changes(wt_path, merge_base)
     # git diff never lists untracked files, so a brand-new file would be
     # absent from the changes list entirely — the exact "edits show up but new files do not"
     # asymmetry the regression reports. Surface each with "?" (git porcelain's untracked marker).
@@ -415,6 +484,9 @@ def read_group_changes(project_id: str, group_id: str, base_ref: Optional[str] =
                 "path": path, "status": "?",
                 "insertions": _untracked_added_lines(wt_path, path), "deletions": 0,
             })
+    merges = [] if against is None or changes else _group_merges(project_id, group_id, wt_path, base_branch)
+    if merges:
+        changes = _merged_changes(wt_path, merges)
     return {"ok": True, "data": {
         "group_id": group_id, "branch": branch, "commit": commit,
         # the changes viewer titles itself "<branch> ↔ <base>", and
@@ -428,4 +500,5 @@ def read_group_changes(project_id: str, group_id: str, base_ref: Optional[str] =
         "work_base_state": work_base.get("work_base_state"),
         # proposal 3: the list may be collapsed but the count is always visible — nothing is pretended away.
         "tool_artifacts": sorted(set(tool_artifacts)),
+        **({} if against is None else {"merged": bool(merges)}),
     }}

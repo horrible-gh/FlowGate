@@ -47,9 +47,9 @@ function onClick() {
   height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--fg2-theme-r, 5px);
   background: transparent;
-  color: #c3d3e3;
+  color: var(--fg2-theme-text-2, #c3d3e3);
   font-size: 12px;
   text-align: left;
   white-space: nowrap;
@@ -57,11 +57,11 @@ function onClick() {
 }
 
 .inspector-menu-item:hover:not(:disabled) {
-  background: #15345a;
+  background: var(--fg2-hover, #15345a);
 }
 
 .inspector-menu-item:disabled {
-  color: #5d738b;
+  color: var(--fg2-theme-muted, #5d738b);
   cursor: not-allowed;
 }
 </style>

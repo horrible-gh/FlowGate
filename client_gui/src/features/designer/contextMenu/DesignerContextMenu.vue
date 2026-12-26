@@ -57,6 +57,7 @@ import { contextMenuMessages } from './messages'
 import { menuPosition, submenuPosition } from './position'
 import { isRelayedPress } from './gesture'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
+import { closeWithPane } from '../../../core/overlay/panes'
 
 const props = defineProps<{ host: DesignerMenuHost }>()
 const emit = defineEmits<{ request: [request: CommandRequest]; open: [generation: number]; close: [generation: number] }>()
@@ -195,6 +196,7 @@ function onEscape(event: KeyboardEvent) {
   props.host.close()
 }
 function onResize() { props.host.close() }
+closeWithPane(() => { if (session.value) props.host.close() })
 onMounted(() => {
   document.addEventListener('pointerdown', onOutside, true)
   document.addEventListener('mousedown', onOutside, true)
@@ -284,4 +286,14 @@ onBeforeUnmount(() => {
   margin: 5px;
   background: color-mix(in srgb, var(--fg2-muted-2) 45%, var(--fg2-panel));
 }
+
+/* FlowGate theme (theme.css): the panel colour and one hover background, as in the top menus. */
+:where(:root[data-flowgate-theme]) .designer-context-panel { border-color: var(--fg2-field-line); border-radius: 12px; background: var(--fg2-panel); color: var(--fg2-text-2); font-size: 13px; }
+:where(:root[data-flowgate-theme]) .designer-context-item { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .designer-context-item:not(.danger):hover,
+:where(:root[data-flowgate-theme]) .designer-context-item:not(.danger):focus-visible { background: var(--fg2-hover); color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-context-item[aria-disabled="true"]:not(.danger):hover { background: none; }
+:where(:root[data-flowgate-theme]) .designer-context-icon,
+:where(:root[data-flowgate-theme]) .designer-context-arrow { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-context-separator { background: var(--fg2-line-strong); }
 </style>

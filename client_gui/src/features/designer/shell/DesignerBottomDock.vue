@@ -108,7 +108,7 @@ const emit = defineEmits<{ 'minimap-viewport': [viewport: CanvasViewport, commit
   min-height: 0;
   overflow: hidden;
   border-top: 1px solid var(--fg2-line-strong);
-  background: var(--fg2-panel);
+  background: var(--fg2-side, var(--fg2-panel));
 }
 
 /* The Inspector takes the left grid cell (7 of 7 : 3). */
@@ -134,4 +134,8 @@ const emit = defineEmits<{ 'minimap-viewport': [viewport: CanvasViewport, commit
   pointer-events: none;
   user-select: none;
 }
+
+/* FlowGate theme (theme.css): faint lines between the areas, and the map on the Canvas's own background. */
+:where(:root[data-flowgate-theme]) .designer-bottom-dock { border-top-color: var(--fg2-line); }
+:where(:root[data-flowgate-theme]) .designer-bottom-minimap { background: var(--fg2-bg); }
 </style>

@@ -33,6 +33,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
+import { closeWithPane } from '../../core/overlay/panes'
 
 const isOpen = ref(false)
 const triggerWrapRef = ref<HTMLElement | null>(null)
@@ -87,6 +88,8 @@ function close() {
   const trigger = triggerWrapRef.value?.querySelector<HTMLElement>('button, a, [tabindex]')
   trigger?.focus()
 }
+
+closeWithPane(close)
 
 function toggle() {
   if (isOpen.value) close()

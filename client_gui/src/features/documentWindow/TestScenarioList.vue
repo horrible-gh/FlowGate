@@ -126,7 +126,7 @@ th.tsl-c, td.tsl-c { text-align: center; white-space: nowrap; }
 .tsl-timeout { margin-left: 8px; color: var(--fg2-muted); font-size: 11px; white-space: nowrap; }
 .tsl-reason { margin-top: 2px; color: var(--fg2-muted); font-size: 11px; overflow-wrap: anywhere; }
 .tsl-row--open { cursor: pointer; }
-.tsl-row--open:hover td { background: rgba(91, 156, 245, 0.08); }
+.tsl-row--open:hover td { background: var(--fg2-hover, rgba(91, 156, 245, 0.08)); }
 .tsl-title-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tsl-row--open:hover .tsl-title-open, .tsl-title-open:focus-visible { color: var(--fg2-status-info-fg, #5b9cf5); text-decoration: underline; }
 .tsl-result { display: inline-block; padding: 1px 8px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; white-space: nowrap; color: var(--fg2-muted); }
@@ -137,12 +137,12 @@ th.tsl-c, td.tsl-c { text-align: center; white-space: nowrap; }
 .tsl-result--skipped { border-color: var(--fg2-yellow, #d9a441); color: var(--fg2-yellow, #d9a441); }
 .tsl-result--running { border-color: var(--fg2-status-info-fg, #5b9cf5); color: var(--fg2-status-info-fg, #5b9cf5); }
 .tsl-evidence, .tsl-open { white-space: nowrap; }
-.tsl-edit { padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; }
+.tsl-edit { padding: 2px 6px; border: 0; border-radius: var(--fg2-theme-r, 6px); background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; }
 .tsl-edit:hover { color: var(--fg2-text); background: var(--fg2-line); }
 .tsl-evidence { color: var(--fg2-muted); }
-.tsl-clip { padding: 0; border: 0; border-bottom: 1px dashed #3b5f99; background: none; color: var(--fg2-status-info-fg, #5b9cf5); font: inherit; cursor: pointer; }
+.tsl-clip { padding: 0; border: 0; border-bottom: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-info-line, #3b5f99); background: none; color: var(--fg2-status-info-fg, #5b9cf5); font: inherit; cursor: pointer; }
 .tsl-empty { color: var(--fg2-muted); text-align: center; }
 .tsl-comment { padding: 10px 12px; border: 1px solid var(--fg2-line); border-radius: 8px; }
-.tsl-comment h4 { margin: 0 0 6px; color: var(--fg2-muted); font-size: 11.5px; font-weight: normal; }
+.tsl-comment h4 { margin: 0 0 6px; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); font-weight: normal; }
 .tsl-comment p { margin: 0; white-space: pre-wrap; }
 </style>

@@ -1,17 +1,16 @@
-"""the chat that started a card run wakes up when the run stops, and goes on with the work.
+"""the chat that started a card run wakes up when the run stops, with the mode the screen shows then.
 
 * **Arm.** A chat in edit or edit-once mode starts the Flow's card run (``/runs``, a card retry, a Flow restart, the CLI
   route or the API tool alike): :func:`arm` keeps one row per Flow (``chat_card_followups``) naming that chat, its user,
   the mode it started in and the wake-ups this chain has used. A start from a call this module woke keeps the count; any
   other start (the user's own call) begins a new chain at 0.
-* **Edit once.** The claim of an edit-once call turns the mode to read_only at once. When that call starts a card run the
-  mode is put back to edit_once (``user_chat_source_access.hold_once``) so the wake-up claims it again: the start, every
-  wake-up and the work each does are one edit-once. It goes back to read only when the work is over -- a woken call that
-  starts nothing more (its own claim), or a stop that wakes nobody (count spent, None: :func:`_end`).
+* **The mode is never touched here.** What the screen shows is what the woken call gets: edit edits, read only reads and
+  reports. Edit-once is one answer to the user's own message -- the start spends it, so the wake-up of that chat reads;
+  an edit-once the user picks while the cards run is kept for their next message (:func:`_shown_mode`).
 * **Wake.** The run's stop (``run_stop_hooks``, after the settlement commits; not a Stop, not ``gate_publish``) wakes the
-  armed chat when its user's mode is still edit or edit-once and the chat's Card follow-up (``card_followup_limit``,
-  default 3, 0 = None) is not spent. Read and execute modes never wake. The call is an ordinary chat AI call of that user
-  on that chat (same AI pick, same mention) with one section in front saying why it was called; it writes its answer as
+  armed chat when the chat's Card follow-up (``card_followup_limit``, default 3, 0 = None) is not spent. The call is an
+  ordinary chat AI call of that user on that chat (same AI pick, same mention) with one section in front saying why it
+  was called and, by the grant it really got, whether it may go on with the work or only report; it writes its answer as
   an ordinary turn. Nothing else is shown in the chat.
 * **Once per stop.** ``armed`` -> ``waking`` is a CAS: one stop wakes once. A run that works again before the call
   starts (``running`` again, e.g. its integration resumed it) gives the wake-up back and stays armed.
@@ -38,7 +37,6 @@ _f = tables.chat_card_followups.c
 TABLE = "chat_card_followups"
 EDIT, EDIT_ONCE = "edit", "edit_once"
 ARMED, WAKING, DONE = "armed", "waking", "done"
-WAKE_MODES = (EDIT, EDIT_ONCE)
 
 # The settlement committed a moment ago; give a run that resumes right away (an integration hold ending, a refill)
 # the time to say so before the chat is called.
@@ -143,11 +141,11 @@ def _running(flow_id: str) -> bool:
 
 
 def _drop_stale(flow_id: str, chat_doc_id: str) -> None:
-    """No run works: this chat's ``armed`` row can never be woken. Close it (and put an edit-once chain back to read
-    only). Another chat's row is left to its own stop hook."""
+    """No run works: this chat's ``armed`` row can never be woken. Close it. Another chat's row is left to its own
+    stop hook."""
     row = get(flow_id)
-    if row and row.get("state") == ARMED and row.get("chat_doc_id") == chat_doc_id and _close(flow_id):
-        _end(row)
+    if row and row.get("state") == ARMED and row.get("chat_doc_id") == chat_doc_id:
+        _close(flow_id)
 
 
 def _arm(caller) -> bool:
@@ -159,8 +157,7 @@ def _arm(caller) -> bool:
     if not (chat_doc_id and flow_id and user_id and project_id):
         return False
     if not _running(flow_id):
-        # seq 26: a start with no card to run armed anyway; no stop ever came, so the chain stayed armed and the
-        # edit-once mode it held stayed open. A start that ran nothing arms nothing.
+        # No stop will come for a start that ran nothing: it arms nothing.
         _drop_stale(flow_id, chat_doc_id)
         return False
     mode = _mode(user_id, project_id, flow_id)
@@ -176,19 +173,14 @@ def _arm(caller) -> bool:
                  and row.get("chat_doc_id") == chat_doc_id)
     used = int(row["wakes_used"]) if woken else 0
     now = _now()
-    armed = {"group_id": flow_id, "chat_doc_id": chat_doc_id, "user_id": user_id, "project_id": project_id,
+    _upsert({"group_id": flow_id, "chat_doc_id": chat_doc_id, "user_id": user_id, "project_id": project_id,
              "armed_mode": armed_mode, "state": ARMED, "wakes_used": used, "armed_ai_run_id": ai_run_id,
              "last_wake_ai_run_id": row.get("last_wake_ai_run_id") if woken else None,
-             "armed_at": now, "updated_at": now}
-    _upsert(armed)
-    if armed_mode == EDIT_ONCE:
-        from flowgate.interaction.chat.repository import user_chat_source_access
-        user_chat_source_access.hold_once(user_id, project_id, flow_id, now)
+             "armed_at": now, "updated_at": now})
     if not _running(flow_id):
         # The run stopped between the check and the row: its stop hook may have found nothing armed. Never leave
-        # the row (and the held edit-once) waiting for a stop that already went by.
-        if _close(flow_id):
-            _end(armed)
+        # the row waiting for a stop that already went by.
+        _close(flow_id)
         return False
     from flowgate.interaction.chat.runtime import settings as chat_settings
     limit = chat_settings.card_followup_limit_safe(user_id)
@@ -206,25 +198,15 @@ def on_run_stopped(flow_id: str, run_id: str, reason: str) -> None:
         return
     from flowgate.interaction.chat.runtime import settings as chat_settings
     limit = chat_settings.card_followup_limit_safe(row["user_id"])
-    mode = _mode(row["user_id"], row["project_id"], flow_id)
     used = int(row.get("wakes_used") or 0)
-    if mode not in WAKE_MODES or limit <= 0 or used >= limit:
-        if _close(flow_id):
-            _end(row)
+    if limit <= 0 or used >= limit:
+        _close(flow_id)
         return
     if not _take(flow_id, used):
         return                                            # another stop took it
     thread = threading.Thread(target=_wake, args=(dict(row), run_id, reason, used + 1, limit),
                               name=f"card-followup-{flow_id}", daemon=True)
     thread.start()
-
-
-def _end(row: dict) -> None:
-    """The work is over with no wake-up: an edit-once chain goes back to read only."""
-    if row.get("armed_mode") != EDIT_ONCE:
-        return
-    from flowgate.interaction.chat.repository import user_chat_source_access
-    user_chat_source_access.end_once(row["user_id"], row["project_id"], row["group_id"], _now())
 
 
 def _run_idle(run_id: str) -> bool:
@@ -254,9 +236,6 @@ def _wake(row: dict, run_id: str, reason: str, number: int, limit: int) -> None:
             if not _run_idle(run_id):
                 _settle(flow_id, ARMED, give_back=True)   # it works again: its next stop wakes the chat
                 return
-            if _mode(row["user_id"], row["project_id"], flow_id) not in WAKE_MODES:
-                _settle(flow_id, DONE, give_back=True)    # the user turned to read / execute meanwhile
-                return
             try:
                 ai_run_id = start_chat(row, run_id, reason, number, limit)
             except Exception as exc:  # noqa: BLE001
@@ -271,7 +250,6 @@ def _wake(row: dict, run_id: str, reason: str, number: int, limit: int) -> None:
         _log.warning("card follow-up wake failed flow=%s run=%s", flow_id, run_id, exc_info=True)
         try:
             _settle(flow_id, DONE, give_back=True)
-            _end(row)
         except Exception:  # noqa: BLE001
             _log.warning("card follow-up wake cleanup failed flow=%s", flow_id, exc_info=True)
 
@@ -293,16 +271,29 @@ REASON_LABELS = {
 }
 
 
-def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int, locale: str = "ko") -> str:
-    """What the woken call reads first: why it was called, and what to do."""
+def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int, locale: str = "ko", *,
+                 may_edit: bool = False) -> str:
+    """What the woken call reads first: why it was called, and what to do. Only a call whose own grant may edit
+    (``may_edit``) is told to go on with the work; any other one reports the result and leaves the rest to the user."""
     loc = "ko" if locale == "ko" else "en"
     label = REASON_LABELS[loc].get(reason, reason)
     if loc == "ko":
-        return "\n".join([
+        head = [
             "## 카드 실행이 멈춰서 다시 부른 호출",
             "---",
             "이번 호출은 새 사용자 메시지가 아닙니다. 이 채팅에서 시작한 카드 실행이 멈춰서 FlowGate가 다시 불렀습니다.",
             f"- Flow {flow_id} · 실행 {run_id} · 멈춘 이유: {label} ({reason}) · 후속 처리 {number}/{limit}회째",
+        ]
+        if not may_edit:
+            return "\n".join(head + [
+                "- 할 일: 카드 상태와 레포트를 읽고, 사용자가 이 채팅에서 요청한 목표를 기준으로 판정해 결과만 보고합니다."
+                " 이번 호출에는 편집 권한이 없습니다. 소스·문서를 고치거나 카드를 놓거나 다시 실행하지 않습니다.",
+                "- 고칠 것이 남았으면 무엇이 왜 남았고 어떻게 고치면 되는지 적습니다. 고칠지는 사용자가 정합니다.",
+                "- 답 턴은 평소 답처럼 결과만 짧게 씁니다. \"깨어났습니다\" 같은 알림은 쓰지 않습니다.",
+                "- 이 멘션 '지금 할 일'의 '마지막 사용자 메시지'는 이번에는 이 절을 뜻합니다. 이미 답한 요청에 다시 답하지"
+                " 말고, 위 판정과 보고를 합니다.",
+            ])
+        return "\n".join(head + [
             "- 할 일: 카드 상태와 레포트를 읽고, 사용자가 이 채팅에서 요청한 목표를 기준으로 판정합니다. 끝났으면 끝난 것을"
             " 확인하고, 아니면 지시서 수정, 카드 다시 실행, 채팅에서 직접 수정, 테스트 서버 확인 중 필요한 일을 바로 합니다."
             " 카드를 다시 실행하면 멈출 때 또 불립니다(시작 응답의 followup.wakes가 true일 때).",
@@ -313,11 +304,22 @@ def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int
             "- 이 멘션 '지금 할 일'의 '마지막 사용자 메시지'는 이번에는 이 절을 뜻합니다. 이미 답한 요청에 다시 답하고"
             " 끝내지 말고, 위 판정과 후속 조치를 합니다.",
         ])
-    return "\n".join([
+    head = [
         "## Called again because a card run stopped",
         "---",
         "This call is not a new user message. A card run this chat started has stopped, so FlowGate called the chat again.",
         f"- Flow {flow_id} · run {run_id} · stopped: {label} ({reason}) · follow-up {number}/{limit}",
+    ]
+    if not may_edit:
+        return "\n".join(head + [
+            "- Read the card state and reports, judge them against what the user asked for in this chat, and report the"
+            " result only. This call may not edit: do not change source or documents, place cards or run them again.",
+            "- If something is left to fix, say what, why and how it could be fixed. The user decides whether to fix it.",
+            "- Write your turn like an ordinary answer: the result, briefly. No \"I woke up\" notice.",
+            "- 'The last user message' in this mention's 'What to do now' means this section this time. Do not answer"
+            " the request you already answered: judge and report as above.",
+        ])
+    return "\n".join(head + [
         "- Read the card state and reports and judge them against what the user asked for in this chat. If the work is"
         " done, confirm it; otherwise do what is needed now (fix the instruction, run the card again, fix it from the"
         " chat, check on the test server). Running a card again calls you again when it stops (when the start answer's"
@@ -346,6 +348,12 @@ def with_wake_section(mention: str, section: str) -> str:
     return section + "\n\n" + mention
 
 
+def _shown_mode(user_id: str, project_id: str, flow_id: str) -> Optional[str]:
+    """The mode a woken call is capped to: read only while edit-once is picked (that one answer is for the user's next
+    message, so this call neither edits nor spends it), else None -- the stored mode the screen shows decides."""
+    return "read_only" if _mode(user_id, project_id, flow_id) == EDIT_ONCE else None
+
+
 def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, locale: str = "ko") -> Optional[str]:
     """Start the ordinary chat AI call of the armed chat's user on that chat; returns its AI run id."""
     from flowgate.ai.invoke import service as ai_invoke_service
@@ -365,16 +373,19 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
         provider_id = chat_settings.default_provider_for_run(user_id, project_id)
         origin = "default_fallback" if provider_id else None
     base = api_base_url(user_id)
-    section = wake_section(flow_id, run_id, reason, number, limit, locale)
+    shown_mode = _shown_mode(user_id, project_id, flow_id)
 
     def mention_builder(raw_token: str, _scratch_dir: str):
         rec = token_service.inspect_for_replay(raw_token)
+        section = wake_section(flow_id, run_id, reason, number, limit, locale,
+                               may_edit=rec.get("source_access") == "read_write")
         mention = invoke_mention_service.build_conversation_mention(
             doc_id=doc_id, project=project_id, module=module, group_name=flow_id, raw_token=raw_token,
             token_id=rec["token_id"], api_base_url=base,
             provider=ai_invoke_service.resolve_pinned_provider_name(project_id, provider_id),
             provider_id=provider_id, user_id=user_id, source_access=rec.get("source_access"),
             command_access=rec.get("command_access"), command_execution=True, locale=locale,
+            client_source_access_mode=shown_mode,
         )
         if not mention:
             return mention
@@ -387,8 +398,8 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
         continuation_target_seq=None, continuation_review_mode=False, continuation_instruction_mode=None,
         continuation_locale=None, issued_to=user_id, api_base_url=base, mention_builder=mention_builder,
         provider_id=provider_id, provider_pinned=True if provider_id else None,
-        client_provider_origin=origin,
-        # while a card holds the Flow this call is refused and retried (_wake), never taken as a read chat.
+        client_provider_origin=origin, client_source_access_mode=shown_mode,
+        # an edit chat's wake-up is refused and retried (_wake) while a card holds the Flow, never taken as a read chat.
         chat_followup=True,
     )
     run = str((result or {}).get("run_id") or "")

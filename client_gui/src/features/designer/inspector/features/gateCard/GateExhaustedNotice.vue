@@ -44,11 +44,11 @@ function go(nodeId: string) {
 </script>
 
 <style scoped>
-.inspector-gate-exhausted { margin-bottom: 10px; padding: 10px 14px; border: 1px solid var(--fg2-status-warning-border); border-radius: 9px; background: var(--fg2-status-warning-bg); color: var(--fg2-status-warning-fg); font-size: 12px; }
+.inspector-gate-exhausted { margin-bottom: 10px; padding: 10px 14px; border: 1px solid var(--fg2-status-warning-border); border-radius: var(--fg2-theme-r, 9px); background: var(--fg2-status-warning-bg); color: var(--fg2-status-warning-fg); font-size: 12px; }
 .inspector-gate-exhausted-title { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-weight: 700; }
 .inspector-gate-exhausted-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .inspector-gate-exhausted-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 .inspector-gate-exhausted-go { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.inspector-gate-exhausted-detail { color: #d9c08a; }
-.inspector-gate-exhausted-hint { margin: 6px 0 0; color: #c9b27c; font-size: 11.5px; }
+.inspector-gate-exhausted-detail { color: var(--fg2-theme-warn, #d9c08a); }
+.inspector-gate-exhausted-hint { margin: 6px 0 0; color: var(--fg2-theme-warn, #c9b27c); font-size: var(--fg2-theme-fs-sub, 11.5px); }
 </style>

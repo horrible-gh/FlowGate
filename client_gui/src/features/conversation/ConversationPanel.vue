@@ -478,6 +478,8 @@ useChatEvents(
   // B3: a chat list whose read failed (dropped connection, server restart) used to stay failed
   // until [다시 시도] was pressed. When the stream reconnects or the browser is online again it reads again by itself.
   { projectId: () => state.scope?.projectId ?? null, restored: () => void session.recoverChatList() },
+  // the mode buttons follow the server at once, also when another window or an AI call changed the mode.
+  { groupId: () => state.scope?.groupId ?? null, changed: () => void session.refreshSourceMode() },
 )
 
 // T-A2 (NR ②): coming back to the panel — the tab visible again, the window focused again —
@@ -539,7 +541,7 @@ defineExpose({ session })
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--fg2-bg);
+  background: var(--fg2-side, var(--fg2-bg));
   color: var(--fg2-text);
   font-family: var(--fg2-font);
 }

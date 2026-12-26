@@ -170,9 +170,9 @@ onBeforeUnmount(dropToolLoginWindows)
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #1f3b5a;
-  color: #cfe3fa;
-  font-size: 11.5px;
+  background: var(--fg2-btn, #1f3b5a);
+  color: var(--fg2-theme-text, #cfe3fa);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 700;
   line-height: 20px;
   text-align: center;
@@ -180,12 +180,12 @@ onBeforeUnmount(dropToolLoginWindows)
 
 .tl-steps p {
   margin: 0 0 8px;
-  color: #d0dfee;
+  color: var(--fg2-theme-text, #d0dfee);
 }
 
 .tl-steps p.tl-refused {
   margin: 8px 0 0;
-  color: #ff9aa1;
+  color: var(--fg2-theme-danger, #ff9aa1);
 }
 
 .tl-link {
@@ -209,22 +209,22 @@ onBeforeUnmount(dropToolLoginWindows)
   align-items: center;
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid #263d57;
+  border: 1px solid var(--fg2-theme-line-strong, #263d57);
   border-radius: 8px;
-  background: #08131f;
-  color: #ebf3fe;
-  font: 700 14px/1 ui-monospace, Consolas, 'Liberation Mono', monospace;
+  background: var(--fg2-field, #08131f);
+  color: var(--fg2-theme-text, #ebf3fe);
+  font: 700 var(--fg2-theme-fs-body, 14px)/1 ui-monospace, Consolas, 'Liberation Mono', monospace;
   letter-spacing: 1px;
 }
 
 .tl-wait {
   margin: 16px 0 0;
   padding-top: 12px;
-  border-top: 1px solid #22364d;
+  border-top: 1px solid var(--fg2-theme-line, #22364d);
 }
 
 .tl-wait .fgs-state {
-  color: #9fb3c8;
+  color: var(--fg2-theme-muted, #9fb3c8);
   font-weight: 500;
 }
 
@@ -247,7 +247,7 @@ onBeforeUnmount(dropToolLoginWindows)
 }
 
 .tl .fgs-btn:focus-visible {
-  outline: 2px solid #54a2ff;
+  outline: 2px solid var(--fg2-accent, #54a2ff);
   outline-offset: 2px;
 }
 </style>

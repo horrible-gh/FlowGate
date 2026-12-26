@@ -63,7 +63,7 @@ html[data-device]:not([data-device='desktop']) .dx-row {
   min-width: 18px;
   padding: 0 5px;
   border-radius: var(--fg2-control-radius-pill);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   line-height: 16px;
   text-align: center;
   color: var(--fg2-status-warning-fg);

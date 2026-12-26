@@ -7,14 +7,14 @@ export default {
     gate_job: {"job": "処理", "decision": "判断","title": "Git 処理失敗", "phase": "処理段階", "retry": "再試行", "cancel": "キャンセル", "reviewed": "各段階の証拠と残る影響を確認しました", "reason": "解決理由", "confirm_effects": "効果を確定", "abandon": "復旧を断念", "retry_same": "再試行は受理されましたが、同じ理由で再び失敗しました", "retry_changed": "再試行は受理されましたが、別の理由で失敗しました", "retry_blocked": "反映処理の状態を確認しています。[!] 詳細で現在の段階を確認してください。", "retry_blocked_conflict": "競合解決のレビュー完了待ち · 完了すると自動で再開します。状態は5秒ごとに確認します。", "retry_blocked_cancel": "今は再試行できません · [!] 詳細から取消可能", "cancel_approval": "この承認を取消", "closed_note": "この承認は再び反映できません。マージセッションはすでに閉じています。", "closed_next": "[この承認を取消] のあと、確認カードで [承認] → 現在のコミットで反映", "retry_blocked_closed": "再試行が無効な理由: 閉じたマージセッションを読み直すだけで、結果は常に同じです。", "goto_gate": "確認カードへ移動", "retry_same_next": "原因が変わらないため、再度押しても同じです。[!] 詳細で原因を確認するか、[キャンセル] のあと確認カードで再承認してください。", "retry_changed_next": "今回は別の理由で止まりました。[!] 詳細で新しい原因を確認してください。", "retry_closed_next": "マージセッションが閉じているため、やり直しても同じです。[この承認を取消] のあと、確認カードで [承認] を押して現在のコミットで再び反映してください。"},
     // The Git station window (GitStation*.vue).
     station: {
-      title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ',
+      title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ', to_tab: 'タブで開く', to_window: '小さいウィンドウで開く',
       find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '名前', import: 'ローカルに取り込む',
-      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (ベース)', swap: '入れ替え', no_remote: 'リモートなし',
+      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (基準)', base_branch: '基準ブランチ', old_branches: '以前のブランチ', swap: '入れ替え', no_remote: 'リモートなし',
       to_remote: '{name} → リモート', push_count: 'コミット {n} 件をプッシュ', conflicts: 'マージ競合 {n}', conflicts_unknown: 'マージ競合', resize_left: '左の列の幅を調節', resize_right: '右の列の幅を調節',
       delete_title: 'ブランチを削除', merge_running: 'マージ進行中',
       merge_stop: { choose: 'ブランチを選んでください', held: 'このブランチはマージ進行中', empty: 'マージするコミットがありません', behind: '先にベースを取得してください' },
       done: {
-        merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: 'コミット {n} 件を取得',
+        merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: '{branch} のコミット {n} 件を取得',
         created: '{name} を作成', deleted: '{name} を削除', imported: '{name} を取り込み', aborted: 'マージを中止', refreshed: '再読み込み完了', copied: '{sha} をコピー', conflicts: '競合 {n} 件',
       },
       failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。',
@@ -26,7 +26,7 @@ export default {
       create: '新しいブランチ', make: '作成', more: 'その他', close: '閉じる', source: '開始点', choose: '選択',
       merge: 'マージ', merge_from: 'マージするブランチ', merge_into: '受け取るブランチ', commits: 'コミット {n} 件', with_push: 'プッシュも行う', backlog: '未プッシュのコミット {n} 件を含む',
       delete: '削除', remote_stays: 'リモートには残ります', push: 'プッシュ', fetch: '取得', cannot_fetch: '取得できません', abort: '中止',
-      group: { base: 'ベース', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
+      group: { base: '基準', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
       blocked: {
         branch_is_base: 'ベースブランチ',
         branch_is_internal_slot: '作業フォルダーが使うブランチ',
@@ -58,8 +58,8 @@ export default {
         branch_workspace_path_conflict: '同じ場所に別のフォルダーがあります。',
         branch_workspace_cleanup_failed: '作業フォルダーを整理できませんでした。',
       },
-      against_base: 'ベースとの差', against_remote: 'リモートとの差', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
-      start_branch: '開始ブランチ', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
+      against_base: '基準より', against_remote: 'リモートより', against_parent: '上位ブランチより', beyond_parent: '上位より', on_remote: 'リモート', present: 'あり', absent: 'なし', last_commit: '最後のコミット',
+      parent_branch: '上位ブランチ', flows_merged: 'マージ済み', flows_old: '以前のFlow', merged_into: 'マージ先', merged_at: 'マージ日時', when: '日時', open_named: '{name} を開く',
       fetch_first: '先に取得しないとプッシュできません', commit_list: 'コミット',
     },
     header: {
