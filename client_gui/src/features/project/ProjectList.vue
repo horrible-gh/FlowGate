@@ -85,4 +85,8 @@ const { t } = useI18n()
   padding: 0 2px 2px 0;
   list-style: none;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .project-list-wrap :deep(.ui-empty-state-title),
+:where(:root[data-flowgate-theme]) .project-list-wrap :deep(.ui-error-state-title) { font-size: 13px; }
 </style>

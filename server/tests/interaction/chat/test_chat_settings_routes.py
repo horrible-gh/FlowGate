@@ -10,6 +10,8 @@ UNSCOPED_BAD = [
     pytest.param({"context_turns": True}, "context_turns", id="turns-bool"),
     pytest.param({"context_turns": "20"}, "context_turns", id="turns-text"),
     pytest.param({"command_policy": "maybe"}, "command_policy", id="policy-unknown"),
+    pytest.param({"case_self_check_auto_approve": "yes"}, "case_self_check_auto_approve", id="self-check-text"),
+    pytest.param({"case_self_check_auto_approve": None}, "case_self_check_auto_approve", id="self-check-null"),
     pytest.param({"timeout_seconds": 59}, "timeout_seconds", id="timeout-short"),
     pytest.param({"command_timeout_seconds": 2000}, "command_timeout_seconds", id="command-timeout-long"),
     pytest.param({"card_followup_limit": 11}, "card_followup_limit", id="followup-limit-high"),
@@ -69,6 +71,23 @@ def test_patch_saves_the_source_access_and_the_policy_of_one_flow_only(client, f
     read = client.get("/api/v1/me/chat-settings", params=scope_of(flow)).json()["settings"]
     assert read["source_access_mode"] == "execute" and read["command_policy"] == "always_approve"
     assert client.get("/api/v1/me/chat-settings").json()["settings"]["source_access_mode"] == "read_only"
+
+
+def test_automatic_self_check_approval_is_mine_and_leaves_the_other_settings_unsaved(client, member_client):
+    before = client.get("/api/v1/me/chat-settings").json()
+    saved = client.patch("/api/v1/me/chat-settings", json={"case_self_check_auto_approve": True})
+    read = client.get("/api/v1/me/chat-settings").json()
+    member = member_client.get("/api/v1/me/chat-settings").json()
+    off = client.patch("/api/v1/me/chat-settings", json={"case_self_check_auto_approve": False})
+
+    assert before["settings"]["case_self_check_auto_approve"] is False
+    assert before["defaults"]["case_self_check_auto_approve"] is False
+    assert saved.status_code == 200, saved.text
+    assert read["settings"]["case_self_check_auto_approve"] is True
+    # is_default: no user_chat_settings row was made
+    assert read["is_default"] is True and read["settings"]["updated_at"] is None
+    assert member["settings"]["case_self_check_auto_approve"] is False
+    assert off.json()["settings"]["case_self_check_auto_approve"] is False
 
 
 @pytest.mark.parametrize("patch, field", UNSCOPED_BAD)

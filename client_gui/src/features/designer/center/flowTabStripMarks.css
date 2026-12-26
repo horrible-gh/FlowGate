@@ -63,9 +63,14 @@
   height: 6px;
   border-radius: 50%;
   background: var(--fg2-blue);
-  box-shadow: 0 0 0 1.5px var(--fg2-panel);
+  box-shadow: 0 0 0 1.5px var(--fg2-bar, var(--fg2-panel));
 }
 
 .flow-tab-chat.is-failed::after {
   background: var(--fg2-orange);
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .flow-tab-terminal { padding: 0 4px; border-radius: 999px; background: var(--fg2-status-success-bg); color: var(--fg2-status-success-fg); font-size: 11px; }
+:where(:root[data-flowgate-theme]) .flow-tab.is-active .flow-tab-chat.is-done::after,
+:where(:root[data-flowgate-theme]) .flow-tab.is-active .flow-tab-chat.is-failed::after { box-shadow: 0 0 0 1.5px var(--fg2-selected); }

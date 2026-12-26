@@ -63,9 +63,9 @@ const style = computed(() => {
   z-index: 10000;
   max-width: 380px;
   padding: 8px 11px;
-  border: 1px solid #33496f;
+  border: 1px solid var(--fg2-theme-line-strong, #33496f);
   border-radius: 8px;
-  background: #0f1a2e;
+  background: var(--fg2-theme-panel, #0f1a2e);
   color: var(--fg2-text, #e5edf7);
   font-size: 12px;
   line-height: 1.5;
@@ -82,9 +82,9 @@ const style = computed(() => {
   left: calc(var(--fg-tip-arrow, 16px) - 6px);
   width: 10px;
   height: 10px;
-  border-top: 1px solid #33496f;
-  border-left: 1px solid #33496f;
-  background: #0f1a2e;
+  border-top: 1px solid var(--fg2-theme-line-strong, #33496f);
+  border-left: 1px solid var(--fg2-theme-line-strong, #33496f);
+  background: var(--fg2-theme-panel, #0f1a2e);
   transform: rotate(45deg);
 }
 </style>

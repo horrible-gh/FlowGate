@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
 .cdw-mono,
 .cdw-pre {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .cdw-pre {

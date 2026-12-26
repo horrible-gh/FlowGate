@@ -2,6 +2,7 @@
 import pytest
 
 from flowgate.account.settings.ai import service as ai_settings
+from flowgate.account.settings.ai import title_provider
 from flowgate.ai.evaluation import service as evaluation_service
 from flowgate.ai.evaluation.repository import ai_evaluations
 from flowgate.ai.invoke import service as ai_invoke_service
@@ -11,6 +12,8 @@ from testkit import seed, wait
 from testkit.seed import ai_providers as provider_seed
 
 USER_DEFAULT = "/api/v1/me/ai-default"
+PREFERENCES = "/api/v1/me/ai-preferences"
+SYSTEM_SETTINGS = "/api/v1/system/settings"
 
 
 def provider_rows():
@@ -95,6 +98,59 @@ def test_a_personal_default_on_a_removed_provider_is_cleared_and_cannot_be_picke
                                         "errors": [{"field": "default_provider_id", "reason": "bad_default"}]}
     assert mine.put(USER_DEFAULT, json={"provider_id": second_provider["id"]}).json()["default_provider_id"] == (
         second_provider["id"])
+
+
+@pytest.fixture
+def person(store):
+    return seed.users.create_user()
+
+
+def choose_everywhere(client, mine, chosen, other):
+    """``chosen`` writes the titles of the user and of the system and leads the user's order."""
+    saved = [mine.patch(PREFERENCES, json={"title_provider": chosen}),
+             mine.put("/api/v1/me/ai-order", json={"order": [chosen, other]}),
+             client.patch(SYSTEM_SETTINGS, json={"updates": {"ai_title_provider": chosen}})]
+    assert [response.status_code for response in saved] == [200, 200, 200]
+
+
+def shown_titles(client, mine):
+    """The title AI the user's settings show, the one that applies, and the one the system settings show."""
+    own = mine.get(PREFERENCES).json()
+    rows = {row["setting_key"]: row["setting_value"] for row in client.get(SYSTEM_SETTINGS).json()["settings"]}
+    return own["title_provider"], own["title_provider_effective"], rows["ai_title_provider"]
+
+
+def test_a_removed_provider_leaves_every_title_choice_and_saved_order(client, api_client, person, provider,
+                                                                      second_provider):
+    mine, gone, kept = api_client(person), provider["id"], second_provider["id"]
+    neighbour = seed.users.create_user()
+    choose_everywhere(client, mine, gone, kept)
+    assert api_client(neighbour).patch(PREFERENCES, json={"title_provider": kept}).status_code == 200
+
+    provider_seed.remove_provider(gone)
+
+    assert provider_seed.stored_choices(person) == {"title": "auto", "order": [kept], "system_title": None}
+    assert shown_titles(client, mine) == ("auto", "executor", "executor")
+    assert provider_seed.stored_choices(neighbour)["title"] == kept
+
+
+def test_a_provider_that_is_only_switched_off_keeps_every_choice(client, api_client, person, provider, second_provider):
+    mine, paused, other = api_client(person), provider["id"], second_provider["id"]
+    choose_everywhere(client, mine, paused, other)
+
+    provider_seed.update_provider(paused, enabled=False)
+
+    assert provider_seed.stored_choices(person) == {"title": paused, "order": [paused, other], "system_title": paused}
+    assert shown_titles(client, mine) == (paused, paused, paused)
+
+
+def test_a_title_choice_left_on_a_provider_removed_earlier_reads_as_the_default(client, api_client, person, provider,
+                                                                                second_provider):
+    provider_seed.remove_provider(provider["id"])
+    provider_seed.store_title_choices(person, provider["id"])
+
+    assert shown_titles(client, api_client(person)) == ("auto", "executor", "executor")
+    assert title_provider.selected("answering-ai", user_id=person["user_id"]) == "answering-ai"
 
 
 def test_a_refused_removal_rolls_back_the_whole_save_and_keeps_the_key(live_run, provider, api_provider):

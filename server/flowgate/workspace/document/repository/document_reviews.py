@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_r = tables.document_reviews.c
 
 
 def insert_review(
@@ -111,8 +116,8 @@ def review_provider_payload(row: dict) -> dict:
 def list_by_doc(doc_id: str) -> list[dict]:
     """Return the document's full review history, newest first."""
     return get_store()._fetch_all(
-        "SELECT * FROM document_reviews WHERE doc_id = ? ORDER BY created_at DESC, id DESC",
-        [doc_id],
+        sa.select(tables.document_reviews).where(_r.doc_id == doc_id)
+        .order_by(_r.created_at.desc(), _r.id.desc())
     )
 
 
@@ -123,9 +128,8 @@ def get_latest_for_revision(doc_id: str, revision_no: int) -> Optional[dict]:
     lookup instead of ``get_latest_by_doc`` so an older revision never blocks a new one.
     """
     return get_store()._fetch_one(
-        "SELECT * FROM document_reviews WHERE doc_id = ? AND revision_no = ? "
-        "ORDER BY created_at DESC, id DESC LIMIT 1",
-        [doc_id, revision_no],
+        sa.select(tables.document_reviews).where(_r.doc_id == doc_id, _r.revision_no == revision_no)
+        .order_by(_r.created_at.desc(), _r.id.desc()).limit(1)
     )
 
 
@@ -141,19 +145,20 @@ def get_for_round(doc_id: str, revision_no: int, review_run_id: str) -> Optional
     history that predates the barrier this names the row that actually won rather than the
     duplicate that followed it.  From now on the barrier makes at most one row match.
     """
+    # A missing run matches no row; ``== None`` would match the rows without a run.
+    of_run = sa.null() if review_run_id is None else _r.review_run_id == review_run_id
     return get_store()._fetch_one(
-        "SELECT * FROM document_reviews "
-        "WHERE doc_id = ? AND revision_no = ? AND review_run_id = ? "
-        "ORDER BY created_at ASC, id ASC LIMIT 1",
-        [doc_id, revision_no, review_run_id],
+        sa.select(tables.document_reviews)
+        .where(_r.doc_id == doc_id, _r.revision_no == revision_no, of_run)
+        .order_by(_r.created_at.asc(), _r.id.asc()).limit(1)
     )
 
 
 def get_latest_by_doc(doc_id: str) -> Optional[dict]:
     """Return the document's latest review."""
     return get_store()._fetch_one(
-        "SELECT * FROM document_reviews WHERE doc_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-        [doc_id],
+        sa.select(tables.document_reviews).where(_r.doc_id == doc_id)
+        .order_by(_r.created_at.desc(), _r.id.desc()).limit(1)
     )
 
 
@@ -165,7 +170,7 @@ def get_by_id(review_id: int) -> Optional[dict]:
     resolve that id back to the review's ``actual_provider_name`` without duplicating the
     provider snapshot into the rejection item itself.
     """
-    return get_store()._fetch_one("SELECT * FROM document_reviews WHERE id = ?", [review_id])
+    return get_store()._fetch_one(sa.select(tables.document_reviews).where(_r.id == review_id))
 
 
 # ── who acted, read from the row (existing rows are never rewritten) ──

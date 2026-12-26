@@ -16,6 +16,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model import canvas_mapping as cm
 from flowgate.flow.graph.model.graph_model import SUBFLOW_FRAME_TYPES
@@ -38,8 +41,10 @@ EDITABLE_OWNERSHIP = ("graph", "unassigned")
 def flow_disposed_strict(flow_id: str) -> bool:
     """2.7: the source of ``is_group_disposed`` (a DC row of the Flow) read in the caller's guard
     transaction. A failing read is not swallowed: it rolls the save back."""
+    documents = tables.documents.c
+    in_flow = sa.null() if flow_id is None else documents.group_id == flow_id    # ``== None`` would be IS NULL
     row = get_store()._fetch_one(
-        "SELECT doc_id FROM documents WHERE group_id = ? AND type_code = ? LIMIT 1", [flow_id, DISPOSAL_TYPE])
+        sa.select(documents.doc_id).where(in_flow, documents.type_code == DISPOSAL_TYPE).limit(1))
     return row is not None
 
 

@@ -146,7 +146,7 @@ watch(
   padding: 10px 18px;
   border-bottom: 1px solid var(--fg2-line);
   color: var(--fg2-muted);
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .slot-write-note--info {
@@ -162,10 +162,10 @@ watch(
   border-bottom: 1px solid var(--fg2-line);
   outline: none;
   resize: none;
-  background: var(--fg2-bg);
+  background: var(--fg2-field, var(--fg2-bg));
   color: var(--fg2-text);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   line-height: 1.6;
   tab-size: 2;
 }

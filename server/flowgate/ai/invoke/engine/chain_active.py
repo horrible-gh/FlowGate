@@ -162,14 +162,11 @@ def _add_flow_names(user_id: str, items: list[dict]) -> None:
     labels: dict[str, dict] = {}
     names: dict[str, str] = {}
     try:
-        labels = db_groups.flow_labels(
-            [item["group_id"] for item in items],
-            access.permitted_project_clause(user_id, access.READ_PERMISSION, "g.project_id"),
-        )
+        readable = access.permitted_projects_of(user_id, access.READ_PERMISSION)
+        labels = db_groups.flow_labels([item["group_id"] for item in items], readable)
         without_flow = [item["project_id"] for item in items if item["group_id"] not in labels]
         if without_flow:
-            names = db_projects.names_by_id(
-                without_flow, access.permitted_project_clause(user_id, access.READ_PERMISSION, "p.project_id"))
+            names = db_projects.names_by_id(without_flow, readable)
     except Exception:  # noqa: BLE001 — the names must not blank the widget
         logger.warning("active-all names lookup failed for %s", user_id, exc_info=True)
     for item in items:

@@ -142,8 +142,8 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
         createdAt: run.finishedAt ?? run.startedAt ?? null, tone: line.tone, code: line.code, text: line.text,
       })
     }
-    // every end of the tracked run reads the settings again, with or without a reply (a cancelled edit-once
-    // comes back, a used one goes). A run the screen let go at its stop is read here only while no call has started
+    // every end of the tracked run reads the settings again, with or without a reply (an edit-once is over with
+    // its call: the button shows read). A run the screen let go at its stop is read here only while no call has started
     // since; a call started after the stop reads them itself before it is sent (sessionAiRun settleStop).
     const tracked = ctx.trackedRunId === run.runId && (state.runId == null || state.runId === run.runId)
     const stopped = ctx.stoppedRuns.has(run.runId) && state.runId == null
@@ -202,6 +202,7 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     state.headSeq = 0
     state.readSeq = 0
     ctx.reportedRead = 0
+    ctx.turnsReadSeq = 0
     state.hasMoreBefore = false
     state.loadingOlder = false
     state.turnsStatus = 'idle'
@@ -229,6 +230,12 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     if (page.myReadSeq != null) state.readSeq = Math.max(state.readSeq, page.myReadSeq)
   }
 
+  function noteTurnsRead(page: Awaited<ReturnType<ConversationSource['fetchTurns']>>, afterSeq: number | null): void {
+    if (afterSeq != null && afterSeq > ctx.turnsReadSeq) return
+    const last = page.nextAfterSeq ?? page.turns.at(-1)?.seq ?? afterSeq ?? 0
+    ctx.turnsReadSeq = Math.max(ctx.turnsReadSeq, last)
+  }
+
   function oldestSeq(): number {
     return state.turns.length > 0 ? state.turns[0].seq : state.headSeq + 1
   }
@@ -237,6 +244,6 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     liveStart: null,
     stoppedSends, acceptedSeqs, startStop, hasProviders, notify, notifyIfCurrent, runLine, providerName,
     accessOfMode, showRunDetail, recordChatError, restoreLocalChatErrors, bodyState, keepOnScreen, renderTerminal,
-    showRunUnconfirmed, logHistoryUnconfirmed, clearChat, applyPage, oldestSeq,
+    showRunUnconfirmed, logHistoryUnconfirmed, clearChat, applyPage, noteTurnsRead, oldestSeq,
   }
 }

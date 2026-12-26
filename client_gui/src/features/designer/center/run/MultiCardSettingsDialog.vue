@@ -142,9 +142,9 @@ function apply() {
 
 .multi-settings-row select {
   padding: 4px 6px;
-  border: 1px solid var(--fg2-border, #c8c8c8);
+  border: 1px solid var(--fg2-field-line, var(--fg2-border, #c8c8c8));
   border-radius: 6px;
-  background: var(--fg2-surface, transparent);
+  background: var(--fg2-field, var(--fg2-surface, transparent));
   color: inherit;
   font: inherit;
 }
@@ -154,4 +154,7 @@ function apply() {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .multi-settings-row select { border-radius: 8px; }
 </style>

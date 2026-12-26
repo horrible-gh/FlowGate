@@ -70,7 +70,7 @@ withDefaults(
 }
 
 .ui-icon-btn--ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--fg2-hover, rgba(255, 255, 255, 0.08));
   color: var(--fg2-text);
 }
 

@@ -62,12 +62,16 @@ import json
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.delivery.gate.decisions.publish import git_adapter as git
 from flowgate.delivery.gate.decisions import history, engine_access as legacy
 from flowgate.delivery.gate.decisions.publish import redact
 from flowgate.delivery.gate.decisions import repository as repo
 
 _log = logging.getLogger(__name__)
+_node_run = tables.graph_node_runs.c
 
 REQUEST_CONFLICT, CONTEXT_CHANGED = "gate_request_conflict", "gate_context_changed"
 NOT_RETRYABLE, NOT_CANCELABLE = "gate_decision_not_retryable", "gate_decision_not_cancelable"
@@ -599,10 +603,12 @@ def _pending_again(run_ctx, node_key: str, actor: str, reason: Optional[str], li
     from flowgate.flow.graph.engine.run.apply import emit_node_state
     run_store = legacy.run_store
     moved = run_store._affected(
-        "UPDATE graph_node_runs SET status = 'pending', result_doc_id = NULL, opened_at = NULL, finished_at = NULL, "
-        "dispatch_token_issued = NULL, dispatch_issued_to = NULL, dispatch_mention_id = NULL, "
-        "dispatch_error_code = NULL, stage = NULL, updated_at = ? WHERE run_id = ? AND node_key = ? AND status = 'open'",
-        [run_store.utc_now_ms(), run_ctx.run_id, node_key])
+        sa.update(tables.graph_node_runs)
+        .where(_node_run.run_id == run_ctx.run_id, _node_run.node_key == node_key, _node_run.status == "open")
+        .values(status="pending", result_doc_id=None, opened_at=None, finished_at=None,
+                dispatch_token_issued=None, dispatch_issued_to=None, dispatch_mention_id=None,
+                dispatch_error_code=None, stage=None, updated_at=run_store.utc_now_ms()),
+        None)
     if moved != 1:
         raise AssertionError("abandoned gate missed its open node")
     run_store.end_attempt(run_ctx.run_id, node_key)

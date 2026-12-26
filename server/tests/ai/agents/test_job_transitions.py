@@ -4,8 +4,10 @@ import pytest
 from flowgate.ai.agents import jobs as agent_jobs
 from flowgate.ai.agents.jobs import AgentJobService, retrieval_owner_for
 from flowgate.ai.agents.registry import AgentError
+from testkit.fakes import infra_db
 from testkit.seed import ai_agents as agent_seed
 
+RENEWAL = "UPDATE agent_jobs SET lease_expires_at"
 ALLOWED = [("CLAIMED", "REJECTED"), ("CLAIMED", "FAILED"), ("STARTED", "DONE"), ("STARTED", "FAILED"),
            ("STARTED", "CANCELLED"), ("STARTED", "TIMED_OUT")]
 FORBIDDEN = [("CLAIMED", "DONE"), ("CLAIMED", "TIMED_OUT"), ("CLAIMED", "CANCELLED"), ("STARTED", "REJECTED")]
@@ -188,6 +190,34 @@ def test_a_renewed_lease_keeps_a_started_job_running_past_the_first_expiry(agent
     assert renewed["lease_expires_at"] > job["lease_expires_at"]
     assert agent_seed.claim(agent["credential"]) is None
     assert agent_seed.status_of(job) == "STARTED"
+
+
+@pytest.mark.parametrize("state", ["CLAIMED", "STARTED"])
+def test_a_renewal_in_the_moment_of_the_last_one_keeps_the_lease_under_mysql_rules(
+        store, agent, agent_job_clock, state):
+    agent_job_clock.stop()
+    job = reach(agent, state)
+    lease = (agent["credential"], job["job_id"], job["attempt_id"], job["lease_token"])
+
+    with infra_db.mysql_rules(store) as sent:
+        renewed = [AgentJobService().renew(*lease) for _ in range(2)]
+
+    assert [(answer["status"], answer["lease_expires_at"]) for answer in renewed] == [
+        (state, job["lease_expires_at"])] * 2
+    assert sum(text.startswith(RENEWAL) for text in sent) == 2
+
+
+def test_a_renewal_that_finds_the_lease_with_another_owner_is_refused_under_mysql_rules(store, agent, agent_job_clock):
+    agent_job_clock.stop()
+    job = reach(agent, "STARTED")
+
+    with infra_db.mysql_rules(store):
+        infra_db.before_statement(store, RENEWAL, lambda: store._execute(
+            "UPDATE agent_jobs SET lease_token=? WHERE job_id=?", ["lsh_other", job["job_id"]]))
+        with pytest.raises(AgentError) as raised:
+            AgentJobService().renew(agent["credential"], job["job_id"], job["attempt_id"], job["lease_token"])
+
+    assert (raised.value.status, raised.value.code) == (409, "lease_inactive")
 
 
 def test_a_cancel_request_on_a_queued_job_is_seen_by_the_claim_and_allows_a_cancelled_report(agent):

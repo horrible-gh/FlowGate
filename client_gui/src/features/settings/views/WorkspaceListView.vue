@@ -44,7 +44,22 @@
             </div>
           </div>
 
-          <div class="workspace-grid">
+          <PhoneList v-if="phone" :items="visible" :item-key="(ws) => ws.workspace_id" :name="(ws) => ws.name" :sub="(ws) => ws.owner?.username ?? ''" :value="rowValue" :dim="(ws) => ws.status === 'disabled'">
+            <template #detail="{ item: ws }">
+              <dl class="fgs-kv" :data-workspace="ws.workspace_id">
+                <div><dt>{{ t('gui.settings.detail.col_state') }}</dt><dd>{{ t(`gui.settings.workspaces.status.${ws.status}`) }}<template v-if="ws.is_default"> · {{ t('gui.settings.workspaces.default') }}</template></dd></div>
+                <div v-if="ws.owner"><dt>{{ t('gui.settings.roles.owner') }}</dt><dd>{{ ws.owner.username }}</dd></div>
+                <div><dt>{{ t('gui.settings.workspaces.members') }}</dt><dd>{{ ws.member_count }}</dd></div>
+                <div><dt>{{ t('gui.settings.workspaces.projects') }}</dt><dd>{{ ws.project_count }}</dd></div>
+                <div><dt>{{ t('gui.settings.workspaces.ai_policy') }}</dt><dd data-testid="ws-ai">{{ aiLabel(ws) }}</dd></div>
+              </dl>
+              <div class="phone-acts">
+                <RouterLink :to="`/settings/workspaces/${encodeURIComponent(ws.workspace_id)}`" class="fgs-btn pri" data-testid="ws-open">{{ t('gui.settings.workspaces.open') }}</RouterLink>
+                <button v-if="canAdmin(ws)" type="button" class="fgs-btn" data-testid="ws-menu" @click="openMenu(ws)">{{ t('gui.settings.more') }}</button>
+              </div>
+            </template>
+          </PhoneList>
+          <div v-else class="workspace-grid">
             <article
               v-for="ws in visible"
               :key="ws.workspace_id"
@@ -101,13 +116,13 @@
               <strong>{{ t('gui.settings.workspaces.create') }}</strong>
             </button>
           </div>
-          <p v-if="!visible.length && !canCreate" class="fgs-empty">{{ t('gui.settings.workspaces.empty') }}</p>
+          <p v-if="!visible.length && (phone || !canCreate)" class="fgs-empty">{{ t('gui.settings.workspaces.empty') }}</p>
         </template>
       </div>
     </section>
 
     <!-- New workspace -->
-    <ModalShell :open="createOpen" size="sm" :aria-label="t('gui.settings.workspaces.create')" @close="createOpen = false">
+    <ModalShell :open="createOpen" size="sm" phone-full :aria-label="t('gui.settings.workspaces.create')" @close="createOpen = false">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.workspaces.create') }}</h2></template>
       <div class="fgs-formfield">
         <label for="ws-new-name">{{ t('gui.settings.workspaces.name') }}</label>
@@ -131,7 +146,7 @@
     </ModalShell>
 
     <!-- More: rename / deactivate / delete -->
-    <ModalShell :open="!!menuFor" size="md" :aria-label="menuFor?.name" @close="closeMenu">
+    <ModalShell :open="!!menuFor" size="md" phone-full :aria-label="menuFor?.name" @close="closeMenu">
       <template #header><h2 class="fgs-modal-title">{{ menuFor?.name }}</h2></template>
       <div v-if="menuFor" class="fgs-actlist">
         <div class="fgs-actrow">
@@ -206,6 +221,8 @@ import ModalShell from '@/components/ui/ModalShell.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import SettingsIcon from '../SettingsIcon.vue'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useManageNav } from '../components/manageNav'
@@ -217,6 +234,7 @@ import type { SystemUser, WorkspaceSummary } from '../types'
 
 const { t } = useI18n()
 const router = useRouter()
+const phone = usePhoneFrame() !== null
 const { user } = useCurrentUser()
 const manageNav = useManageNav()
 const { toasts, pushToast, dismissToast } = useSettingsToasts()
@@ -269,6 +287,10 @@ function aiLabel(ws: WorkspaceSummary): string {
   if (ws.status === 'disabled') return '—'
   return ws.ai_policy_mode === 'allowlist' ? t('gui.settings.workspaces.ai_on') : t('gui.settings.workspaces.ai_off')
 }
+
+/** The phone's row: the state when it is off, else how many people are in. */
+const rowValue = (ws: WorkspaceSummary) =>
+  ws.status === 'disabled' ? t('gui.settings.workspaces.status.disabled') : `${t('gui.settings.workspaces.members')} ${ws.member_count}`
 
 // ── create ──
 const createOpen = ref(false)
@@ -408,8 +430,8 @@ onMounted(load)
 
 .workspace-card {
   border: 1px solid var(--fg2-line);
-  border-radius: 14px;
-  background: linear-gradient(160deg, rgba(16, 34, 58, 0.9), rgba(10, 24, 41, 0.94));
+  border-radius: var(--fg2-theme-r-box, 14px);
+  background: var(--fg2-theme-panel, linear-gradient(160deg, rgba(16, 34, 58, 0.9), rgba(10, 24, 41, 0.94)));
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -418,11 +440,15 @@ onMounted(load)
 }
 
 .workspace-card.default {
-  border-color: rgba(53, 199, 164, 0.45);
+  border-color: var(--fg2-theme-ok-line, rgba(53, 199, 164, 0.45));
 }
 
 .workspace-card.disabled {
   opacity: 0.6;
+}
+
+:where(:root[data-flowgate-theme]) .workspace-card.disabled {
+  opacity: 0.85;
 }
 
 .card-top {
@@ -439,8 +465,8 @@ onMounted(load)
   display: grid;
   place-items: center;
   font-weight: 800;
-  background: #11383e;
-  color: #5bdabb;
+  background: var(--fg2-theme-ok-bg, #11383e);
+  color: var(--fg2-theme-ok, #5bdabb);
 }
 
 .card-title {
@@ -474,10 +500,10 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   border: 1px solid var(--fg2-line);
-  border-radius: 10px;
+  border-radius: var(--fg2-theme-r-box, 10px);
   padding: 10px 12px;
-  color: #8fb1d3;
-  background: #0b1929;
+  color: var(--fg2-theme-muted, #8fb1d3);
+  background: var(--fg2-side, #0b1929);
 }
 
 .stat strong {
@@ -496,11 +522,11 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   min-width: 0;
-  color: #c9a8ff;
+  color: var(--fg2-theme-violet, #c9a8ff);
 }
 
 .owner b {
-  color: #d3deea;
+  color: var(--fg2-theme-text-2, #d3deea);
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,10 +535,10 @@ onMounted(load)
 
 .empty-card {
   min-height: 210px;
-  border: 1px dashed var(--fg2-line-strong);
-  border-radius: 14px;
+  border: 1px var(--fg2-theme-solid, dashed) var(--fg2-line-strong);
+  border-radius: var(--fg2-theme-r-box, 14px);
   background: transparent;
-  color: #8fb1d3;
+  color: var(--fg2-theme-muted, #8fb1d3);
   display: grid;
   place-items: center;
   align-content: center;
@@ -522,10 +548,16 @@ onMounted(load)
 }
 
 .empty-card:hover {
-  background: #0e2036;
+  background: var(--fg2-hover, #0e2036);
 }
 
 .rename-input {
   max-width: 220px;
+}
+
+.phone-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 </style>

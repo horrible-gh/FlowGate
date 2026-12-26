@@ -111,6 +111,109 @@
   --fg2-safe-left: env(safe-area-inset-left, 0px);
 }
 
+/* The FlowGate theme's colours. WorkspaceFrame marks <html> while the PC workspace is on screen in that theme, so windows
+ * and menus teleported to <body> get them too; the other themes, the phone, the dashboard and the sign-in page never do.
+ *
+ * Names that exist only here. Where a colour is written directly, use `var(--name, the colour it had)`: the other themes
+ * and the phone then keep the colour they have. Use one of these before adding another.
+ *   --fg2-side        side menu, window body        --fg2-bar         top and bottom bars
+ *   --fg2-field       input background              --fg2-field-line  input border
+ *   --fg2-btn         button background             --fg2-hover       under the pointer
+ *   --fg2-selected    the selected item             --fg2-accent      accent blue: lines, focus, marks
+ *   --fg2-on-blue     text on a --fg2-blue background
+ * For a colour whose name every theme has, and for a size, a corner or a dashed line, the same form works with the
+ * --fg2-theme-* names below: they only point at the usual names, but exist in this theme alone, so
+ * `var(--fg2-theme-text-2, #c3d3e3)` leaves the other themes and the phone at #c3d3e3.
+ * For a rule only this theme has, add `:where(:root[data-flowgate-theme]) .x { ... }` after the
+ * component's own rules: it weighs no more than `.x`, so the state rules above it still win where they did.
+ * The rest have a name already: background --fg2-bg, panel --fg2-panel, faint line --fg2-line, border --fg2-line-strong,
+ * text --fg2-text / --fg2-text-2 / --fg2-muted, success / warning / danger --fg2-status-*-fg, violet --fg2-violet. */
+:root[data-flowgate-theme] {
+  --fg2-side: #0b1826;
+  --fg2-bar: #0a1724;
+  --fg2-field: #091928;
+  --fg2-field-line: #36536d;
+  --fg2-btn: #11273c;
+  --fg2-hover: #12273b;
+  --fg2-selected: #173c60;
+  --fg2-accent: #6eb4ff;
+  --fg2-on-blue: #08111b;
+
+  --fg2-bg: #08111b;
+  --fg2-panel: #0e1f31;
+  --fg2-line: #1e374d;
+  --fg2-line-strong: #28435b;
+  --fg2-text: #eaf2fa;
+  --fg2-text-2: #b9cde0;
+  --fg2-text-3: #91a6bb;
+  --fg2-muted: #91a6bb;
+  --fg2-muted-2: #91a6bb;
+  --fg2-blue: #6eb4ff;
+  --fg2-focus: #6eb4ff;
+  --fg2-cyan: #60d8ad;
+  --fg2-purple: #b9aeff;
+  --fg2-violet: #b9aeff;
+  --fg2-orange: #eec478;
+  --fg2-yellow: #eec478;
+
+  --fg2-control-surface: #11273c;
+  --fg2-control-surface-strong: #11273c;
+  --fg2-control-surface-flat: #11273c;
+  --fg2-control-fg: #b9cde0;
+  --fg2-control-hover-border: #36536d;
+  --fg2-pop-surface: #0e1f31;
+  /* Three corners only: buttons and fields 8px, windows and panels 12px, pills. */
+  --fg2-control-radius-sm: 8px;
+  --fg2-control-radius-lg: 8px;
+  --fg2-inset-radius: 8px;
+  --fg2-pop-radius: 12px;
+  --fg2-inset-bg: #0b1826;
+
+  --fg2-status-info-fg: #6eb4ff;
+  --fg2-status-info-border: rgba(110, 180, 255, 0.4);
+  --fg2-status-info-bg: rgba(110, 180, 255, 0.1);
+  --fg2-status-success-fg: #60d8ad;
+  --fg2-status-success-border: rgba(96, 216, 173, 0.4);
+  --fg2-status-success-bg: rgba(96, 216, 173, 0.1);
+  --fg2-status-warning-fg: #eec478;
+  --fg2-status-warning-border: rgba(238, 196, 120, 0.45);
+  --fg2-status-warning-bg: rgba(238, 196, 120, 0.1);
+  --fg2-status-danger-fg: #ff939a;
+  --fg2-status-danger-border: rgba(255, 147, 154, 0.45);
+  --fg2-status-danger-bg: rgba(255, 147, 154, 0.1);
+
+  /* The usual colours under names of this theme alone (see above). */
+  --fg2-theme-bg: var(--fg2-bg);
+  --fg2-theme-panel: var(--fg2-panel);
+  --fg2-theme-line: var(--fg2-line);
+  --fg2-theme-line-strong: var(--fg2-line-strong);
+  --fg2-theme-text: var(--fg2-text);
+  --fg2-theme-text-2: var(--fg2-text-2);
+  --fg2-theme-muted: var(--fg2-muted);
+  --fg2-theme-info-line: var(--fg2-status-info-border);
+  --fg2-theme-info-bg: var(--fg2-status-info-bg);
+  --fg2-theme-ok: var(--fg2-status-success-fg);
+  --fg2-theme-ok-line: var(--fg2-status-success-border);
+  --fg2-theme-ok-bg: var(--fg2-status-success-bg);
+  --fg2-theme-warn: var(--fg2-status-warning-fg);
+  --fg2-theme-warn-line: var(--fg2-status-warning-border);
+  --fg2-theme-warn-bg: var(--fg2-status-warning-bg);
+  --fg2-theme-danger: var(--fg2-status-danger-fg);
+  --fg2-theme-danger-line: var(--fg2-status-danger-border);
+  --fg2-theme-danger-bg: var(--fg2-status-danger-bg);
+  --fg2-theme-violet: var(--fg2-violet);
+  --fg2-theme-violet-line: rgba(185, 174, 255, 0.4);
+  --fg2-theme-violet-bg: rgba(185, 174, 255, 0.1);
+  /* Four text sizes, two corners besides the pill, and no dashed lines. */
+  --fg2-theme-fs-title: var(--fg2-fs-title);
+  --fg2-theme-fs-body: var(--fg2-fs-body);
+  --fg2-theme-fs-sub: var(--fg2-fs-sub);
+  --fg2-theme-fs-xs: var(--fg2-fs-xs);
+  --fg2-theme-r: 8px;
+  --fg2-theme-r-box: 12px;
+  --fg2-theme-solid: solid;
+}
+
 @media (min-width: 1800px) {
   :root {
     --fg2-rightbar-w: 410px;
@@ -145,6 +248,16 @@ body {
   font-family: var(--fg2-font);
   letter-spacing: -0.02em;
   overflow: hidden;
+}
+
+:root[data-flowgate-theme] body {
+  background: var(--fg2-bg);
+}
+
+/* The browser's own placeholder grey is too faint on this theme's fields. */
+:where(:root[data-flowgate-theme]) ::placeholder {
+  color: var(--fg2-muted);
+  opacity: 1;
 }
 
 /* Below 1120px the mockup stops pinning the shell to the viewport and lets the page scroll. */

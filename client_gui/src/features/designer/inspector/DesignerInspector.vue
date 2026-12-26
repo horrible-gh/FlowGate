@@ -368,14 +368,14 @@ function selectTab(key: string) {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #091624;
+  background: var(--fg2-side, #091624);
 }
 
 .designer-inspector-frame {
   flex: 0 0 48px;
   height: 48px;
   border-bottom: 1px solid var(--fg2-line);
-  background: #0c1b2d;
+  background: var(--fg2-side, #0c1b2d);
 }
 
 .designer-inspector-empty {
@@ -393,7 +393,7 @@ function selectTab(key: string) {
   height: 32px;
   min-width: 0;
   overflow: hidden;
-  background: #0a1828;
+  background: var(--fg2-side, #0a1828);
 }
 
 .designer-inspector-tabs :deep(.ui-tab) {
@@ -403,38 +403,38 @@ function selectTab(key: string) {
   height: 28px;
   overflow: hidden;
   padding: 0 12px;
-  border-radius: 5px 5px 0 0;
+  border-radius: var(--fg2-theme-r, 5px) var(--fg2-theme-r, 5px) 0 0;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .designer-inspector-tabs :deep(.ui-tab:hover:not(:disabled)) {
-  background: #10233b;
+  background: var(--fg2-hover, #10233b);
 }
 
 .designer-inspector-tabs :deep(.ui-tab.is-active) {
-  background: #10243e;
+  background: var(--fg2-selected, #10243e);
 }
 
 /* a coloured tab label — blue: progress only; red: a person must choose. */
 .designer-inspector-tabs :deep(.ui-tab[data-tone="info"]) {
-  color: #7cc0ff;
+  color: var(--fg2-accent, #7cc0ff);
   font-weight: 700;
 }
 
 .designer-inspector-tabs :deep(.ui-tab[data-tone="danger"]) {
-  color: #ff96a6;
+  color: var(--fg2-theme-danger, #ff96a6);
   font-weight: 700;
 }
 
 /* mockup v7: the coloured tab is underlined in its own colour when selected (not the default blue). */
 .designer-inspector-tabs :deep(.ui-tab.is-active[data-tone="info"]) {
-  border-bottom-color: #7cc0ff;
+  border-bottom-color: var(--fg2-accent, #7cc0ff);
 }
 
 .designer-inspector-tabs :deep(.ui-tab.is-active[data-tone="danger"]) {
-  border-bottom-color: #ff96a6;
+  border-bottom-color: var(--fg2-theme-danger, #ff96a6);
 }
 
 .designer-inspector-body {
@@ -469,7 +469,7 @@ function selectTab(key: string) {
 .designer-inspector-body :deep(.inspector-test-spec-details summary),
 .designer-inspector-body :deep(.inspector-check-details summary) {
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   cursor: pointer;
 }
 

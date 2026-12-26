@@ -35,14 +35,14 @@ withDefaults(defineProps<{ depth: number; selected?: boolean; muted?: boolean; i
   min-height: 26px;
   padding-right: 8px;
   border-radius: var(--fg2-control-radius-sm);
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   color: var(--fg2-control-fg);
   cursor: pointer;
   user-select: none;
 }
 
 .dx-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--fg2-hover, rgba(255, 255, 255, 0.05));
   color: var(--fg2-text);
 }
 
@@ -52,7 +52,7 @@ withDefaults(defineProps<{ depth: number; selected?: boolean; muted?: boolean; i
 }
 
 .dx-row--selected {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   color: var(--fg2-text);
 }
 

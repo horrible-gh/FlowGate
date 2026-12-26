@@ -22,7 +22,10 @@ import uuid
 from flowgate.account.identity.repository.users import public_email
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import connection as _connection
+from flowgate.infra.db import tables
 from flowgate.account.identity.repository import workspaces as _db
 from flowgate.account.identity.rbac import permission as _permission_service
 from flowgate.account.identity.rbac import role as role_service
@@ -34,6 +37,14 @@ PROJECT_CREATE_POLICIES = ("owner", "owner_admin", "all")
 AI_MODES = {"all": "off", "allow": "allowlist"}
 RESOURCE_TYPES = ("provider", "agent")
 NAME_MAX = 100
+
+_u = tables.users.c
+_p = tables.projects.c
+_m = tables.workspace_members.c
+_w = tables.workspaces.c
+_upr = tables.user_project_roles.c
+_ap = tables.ai_providers.c
+_ag = tables.agents.c
 
 # Project access level -> the fixed project role it gives (the viewer role has no access value).
 ACCESS_TO_ROLE = dict(_permission_service.ACCESS_TO_ROLE)
@@ -98,7 +109,8 @@ def ensure_default_workspace() -> dict:
             ws = _db.update(ws["workspace_id"], {"is_default": 1})
     if not _db.owners().get(ws["workspace_id"]):
         admin = _store()._fetch_one(
-            "SELECT user_id FROM users WHERE is_admin = 1 AND is_active = 1 ORDER BY created_at, user_id LIMIT 1"
+            sa.select(_u.user_id).where(_u.is_admin == 1, _u.is_active == 1)
+            .order_by(_u.created_at, _u.user_id).limit(1)
         )
         if admin:
             existing = _db.get_member(ws["workspace_id"], admin["user_id"])
@@ -110,7 +122,7 @@ def ensure_default_workspace() -> dict:
 
 
 def workspace_id_of_project(project_id: str) -> Optional[str]:
-    row = _store()._fetch_one("SELECT workspace_id FROM projects WHERE project_id = ?", [project_id])
+    row = _store()._fetch_one(sa.select(_p.workspace_id).where(_p.project_id == project_id))
     if row is None or project_id == _db.SYSTEM_PROJECT:
         return None
     return row.get("workspace_id") or ensure_default_workspace()["workspace_id"]
@@ -169,8 +181,7 @@ def can_transfer_owner(user: dict, ws: dict) -> bool:
     """Hand over / name the Owner: only the current owner while the workspace has one, a system
     administrator only when it has none. A disabled workspace follows the same rule."""
     owners = {row["user_id"] for row in _store()._fetch_all(
-        "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'",
-        [ws["workspace_id"]])}
+        sa.select(_m.user_id).where(_m.workspace_id == ws["workspace_id"], _m.role == "owner"))}
     if owners:
         return bool(user) and user.get("user_id") in owners
     return _is_sys_admin(user)
@@ -350,7 +361,7 @@ def create_workspace(user: dict, name: str, owner_user_id: Optional[str]) -> dic
     if _db.get_by_name_key(key):
         raise WorkspaceError(409, "duplicate_name")
     owner_id = owner_user_id or user.get("user_id")
-    owner = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [owner_id])
+    owner = _store()._fetch_one(sa.select(_u.user_id, _u.is_active).where(_u.user_id == owner_id))
     if not owner or not owner.get("is_active"):
         raise WorkspaceError(422, "owner_invalid")
     workspace_id = f"ws_{uuid.uuid4().hex[:12]}"
@@ -406,19 +417,21 @@ def delete_workspace(user: dict, workspace_id: str) -> None:
 def list_member_candidates(user: dict, workspace_id: str, query: Optional[str] = None) -> list[dict]:
     ws = _require(workspace_id)
     _check(can_manage(user, ws))
-    sql = (
-        "SELECT user_id, username, email, is_active, invited_at, last_login_at FROM users u "
-        "WHERE u.is_active = 1 AND NOT EXISTS (SELECT 1 FROM workspace_members m "
-        "WHERE m.workspace_id = ? AND m.user_id = u.user_id)"
+    direct_member = sa.select(_m.user_id).where(_m.workspace_id == workspace_id, _m.user_id == _u.user_id)
+    statement = (
+        sa.select(_u.user_id, _u.username, _u.email, _u.is_active, _u.invited_at, _u.last_login_at)
+        .where(_u.is_active == 1, sa.not_(sa.exists(direct_member)))
     )
-    params: list = [workspace_id]
     if query:
-        sql += " AND (u.username LIKE ? OR (u.email NOT LIKE 'os-no-email:%' AND u.email LIKE ?))"
-        params += [f"%{query}%", f"%{query}%"]
-    sql += " ORDER BY u.username LIMIT 50"
+        pattern = f"%{query}%"
+        statement = statement.where(sa.or_(
+            _u.username.like(pattern),
+            sa.and_(_u.email.not_like("os-no-email:%"), _u.email.like(pattern)),
+        ))
+    statement = statement.order_by(_u.username).limit(50)
     return [
         {"user_id": r["user_id"], "username": r["username"], "email": public_email(r.get("email")), "state": user_state(r)}
-        for r in _store()._fetch_all(sql, params)
+        for r in _store()._fetch_all(statement)
     ]
 
 
@@ -427,7 +440,7 @@ def add_member(user: dict, workspace_id: str, target_user_id: str, role: str) ->
     _check(can_manage(user, ws))
     if role not in MEMBER_ROLES:
         raise WorkspaceError(422, "role_invalid")
-    target = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [target_user_id])
+    target = _store()._fetch_one(sa.select(_u.user_id, _u.is_active).where(_u.user_id == target_user_id))
     if not target:
         raise WorkspaceError(404, "user_not_found")
     if not target.get("is_active"):
@@ -490,7 +503,8 @@ def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
     with _store().transaction():
         # Lock the workspace row before judging, so the owner check and the change see the same
         # owner: of two concurrent requests the second is judged on the owner the first left.
-        _store()._execute("UPDATE workspaces SET name = name WHERE workspace_id = ?", [workspace_id])
+        _store()._execute(
+            sa.update(tables.workspaces).where(_w.workspace_id == workspace_id).values(name=_w.name))
         ws = _require(workspace_id)
         _check(can_transfer_owner(user, ws))
         current = _db.get_member(workspace_id, target_user_id)
@@ -498,11 +512,11 @@ def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
             raise WorkspaceError(404, "member_not_found")
         if current and current["role"] == "owner":
             raise WorkspaceError(409, "already_owner")
-        target = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [target_user_id])
+        target = _store()._fetch_one(sa.select(_u.user_id, _u.is_active).where(_u.user_id == target_user_id))
         if not target or not target.get("is_active"):
             raise WorkspaceError(422, "user_disabled")
         previous = [row["user_id"] for row in _store()._fetch_all(
-            "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", [workspace_id])]
+            sa.select(_m.user_id).where(_m.workspace_id == workspace_id, _m.role == "owner"))]
         for owner_id in previous:
             _db.set_member_role(workspace_id, owner_id, "admin")
         if current:
@@ -650,7 +664,7 @@ def on_project_created(user: dict, project_id: str, workspace_id: str) -> None:
         _db.set_exception(workspace_id, project_id, uid, "admin", uid)
     # Everyone holding a direct or team role on the project, and the workspace's members.
     holders = [row["user_id"] for row in _store()._fetch_all(
-        "SELECT user_id FROM user_project_roles WHERE project_id = ?", [project_id])]
+        sa.select(_upr.user_id).where(_upr.project_id == project_id))]
     sync(workspace_id, actor=uid)
     _permission_service.bump_user_versions(holders, _store())
 
@@ -691,16 +705,19 @@ def set_policy(user: dict, workspace_id: str, ai_mode: Optional[str] = None,
 def _resource_names() -> dict[tuple[str, str], dict]:
     names: dict[tuple[str, str], dict] = {}
     for row in _store()._fetch_all(
-        "SELECT provider_id, name, kind, enabled FROM ai_providers "
-        "WHERE project_id IS NULL AND COALESCE(owner_scope, 'system') = 'system' "
-        "AND deleted_at IS NULL ORDER BY sort_order, name"
+        sa.select(_ap.provider_id, _ap.name, _ap.kind, _ap.enabled)
+        .where(_ap.project_id.is_(None), sa.func.coalesce(_ap.owner_scope, "system") == "system",
+               _ap.deleted_at.is_(None))
+        .order_by(_ap.sort_order, _ap.name)
     ):
         names[("provider", row["provider_id"])] = {"name": row["name"], "kind": row.get("kind"),
                                                   "enabled": bool(row.get("enabled"))}
     try:
         # a deleted Agent (deleted_at set) is no longer offered, like a deleted provider.
-        agents = _store()._fetch_all("SELECT agent_id, name, enabled FROM agents WHERE owner_user_id IS NULL "
-                                     "AND deleted_at IS NULL ORDER BY name")
+        agents = _store()._fetch_all(
+            sa.select(_ag.agent_id, _ag.name, _ag.enabled)
+            .where(_ag.owner_user_id.is_(None), _ag.deleted_at.is_(None))
+            .order_by(_ag.name))
     except Exception:  # noqa: BLE001 — an install without the agent registry lists no agents
         agents = []
     for row in agents:

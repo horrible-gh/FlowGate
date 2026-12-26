@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import importlib
+import re
 import sqlite3
 import threading
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -99,12 +101,12 @@ class _WatchedTransaction:
         return getattr(self._txn, name)
 
     def execute(self, sql, params=None):
-        self._before(sql)
+        self._before(sql, params)
         return self._txn.execute(sql, params)
 
 
 class _WatchedBackend:
-    """Calls ``before(sql)`` ahead of every statement of a transaction."""
+    """Calls ``before(sql, values)`` ahead of every statement of a transaction."""
 
     def __init__(self, backend, before):
         self._backend, self._before = backend, before
@@ -127,7 +129,7 @@ def overtake(store, table: str, rival) -> list:
     outcome: list = []
     waiting = [rival]
 
-    def before(sql):
+    def before(sql, _values):
         if waiting and sql.lstrip().startswith(f"INSERT INTO {table} "):
             call = waiting.pop()
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -137,24 +139,134 @@ def overtake(store, table: str, rival) -> list:
     return outcome
 
 
-def refuse_in_driver(store, statement: str, *args) -> None:
-    """The driver answers a statement that starts with ``statement`` with its ``OperationalError(*args)``."""
+def before_statement(store, statement: str, act) -> None:
+    """Run ``act()`` once, in the same transaction, just before the first statement that starts with ``statement``."""
+    waiting = [act]
+
+    def before(sql, _values):
+        if waiting and sql.lstrip().startswith(statement):
+            waiting.pop()()
+
+    store._db = _WatchedBackend(store._db, before)
+
+
+def refuse_in_driver(store, statement: str, *args, times: "int | None" = None) -> list[str]:
+    """The driver answers a statement that starts with ``statement`` with its ``OperationalError(*args)``.
+
+    With ``times`` only the first ones are refused. Returns the list that receives every refused statement.
+    """
     from testkit import db
 
     driver = importlib.import_module({"sqlite": "sqlite3", "postgres": "psycopg2", "mysql": "pymysql"}[db.db_kind()])
+    refused: list[str] = []
 
-    def refuse(sql):
-        if sql.lstrip().startswith(statement):
+    def refuse(sql, _values):
+        if sql.lstrip().startswith(statement) and (times is None or len(refused) < times):
+            refused.append(sql)
             raise driver.OperationalError(*args)
 
     engine = getattr(store._db, "_engine", None)
     if engine is None:
         store._db = _WatchedBackend(store._db, refuse)
-        return
-    from sqlalchemy import event
+        return refused
+
+    def do_execute(_cursor, sql, parameters, _context):
+        refuse(sql, parameters)
 
     # Raised where the driver would raise it, so the engine wraps the error and has to unwrap it again.
-    event.listen(engine, "do_execute", lambda _cursor, sql, _parameters, _context: refuse(sql))
+    db.listen_until_test_end(engine, "do_execute", do_execute)
+    return refused
+
+
+# ── MySQL's rules on the run's database ──────────────────────────────────────
+
+_UPDATED_TABLE = re.compile(r'\s*UPDATE\s+(\w+|"\w+")', re.IGNORECASE)     # a reserved name is quoted: "groups"
+
+
+class _MysqlRulesTransaction:
+    """Runs MySQL text on another database; an UPDATE counts only the rows whose values it changed."""
+
+    def __init__(self, txn, sent: list, kind: str):
+        self._txn, self._sent, self._kind = txn, sent, kind
+
+    def __getattr__(self, name):
+        return getattr(self._txn, name)
+
+    def execute(self, sql, params=None):
+        self._sent.append(sql)
+        text = _from_mysql(sql, self._kind)
+        updated = _UPDATED_TABLE.match(text)
+        if updated is None:
+            return self._txn.execute(text, params)
+        before = self._rows(updated.group(1))
+        self._txn.execute(text, params)
+        return SimpleNamespace(rowcount=sum((before - self._rows(updated.group(1))).values()))
+
+    def _rows(self, table: str) -> Counter:
+        self._txn.execute(f"SELECT * FROM {table}")
+        return Counter(repr(sorted(row.items())) for row in self._txn.fetchall())
+
+
+def _from_mysql(sql: str, kind: str) -> str:
+    if sql.startswith("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'"):
+        return """SELECT 'innodb_snapshot_isolation' AS "Variable_name", 'ON' AS "Value" """
+    if sql.startswith("SET SESSION innodb_snapshot_isolation"):
+        return "SELECT 1"
+    text = sql.replace("`", '"')
+    if kind == "sqlite":
+        text = text.removesuffix(" FOR UPDATE").replace("%s", "?").replace("%%", "%")
+        text = text.replace("information_schema.tables WHERE table_name=",
+                            "sqlite_master WHERE type='table' AND name=")
+    return text
+
+
+class _MysqlRulesBackend:
+    def __init__(self, backend, sent: list, kind: str):
+        from flowgate.infra.db import dialect
+
+        self.db_type = dialect.MYSQL
+        self._backend, self._sent, self._kind = backend, sent, kind
+
+    def __getattr__(self, name):
+        return getattr(self._backend, name)
+
+    @contextmanager
+    def begin_transaction(self):
+        with self._backend.begin_transaction() as txn:
+            if self._kind == "sqlite":
+                # What the store sends itself when it knows that it is on SQLite.
+                txn.execute("PRAGMA foreign_keys = ON")
+                txn.execute("BEGIN")
+            yield _MysqlRulesTransaction(txn, self._sent, self._kind)
+
+    def execute(self, sql, params=None):
+        return self._backend.execute(_from_mysql(sql, self._kind), params)
+
+    def fetch_one(self, sql, params=None):
+        return self._backend.fetch_one(_from_mysql(sql, self._kind), params)
+
+    def fetch_all(self, sql, params=None):
+        return self._backend.fetch_all(_from_mysql(sql, self._kind), params)
+
+
+@contextmanager
+def mysql_rules(store):
+    """Inside the block ``store`` takes its MySQL paths, whatever database the run uses.
+
+    It sends MySQL text, and an UPDATE that leaves every row as it was counts 0. Statements only MySQL
+    understands (``ON DUPLICATE KEY UPDATE``) do not run. Yields the list of the statements its transactions
+    send. On a MySQL run the database itself follows the rules and only the list is added.
+    """
+    from testkit import db
+
+    sent: list[str] = []
+    kind, backend = db.db_kind(), store._db
+    store._db = (_WatchedBackend(backend, lambda sql, _values: sent.append(sql)) if kind == "mysql"
+                 else _MysqlRulesBackend(backend, sent, kind))
+    try:
+        yield sent
+    finally:
+        store._db = backend
 
 
 @contextmanager
@@ -174,6 +286,22 @@ def no_free_slot(store):
 
 # ── transactions the server ends ─────────────────────────────────────────────
 
+def _literal(value) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    return f"'{value}'" if isinstance(value, str) else str(value)
+
+
+def _written_out(sql: str, values) -> str:
+    """The statement on one line with its values in place, so that a fragment can name a value whether the statement
+    was SQL text or came from SQLAlchemy (which sends every value as a parameter)."""
+    waiting = list(values or ())
+    filled = re.sub(r"\?|%s", lambda mark: _literal(waiting.pop(0)) if waiting else mark.group(), sql)
+    return " ".join(filled.split())
+
+
 class _StoreView:
     """``store`` with some of its calls watched or answered differently; hand it to the service under test."""
 
@@ -182,6 +310,9 @@ class _StoreView:
 
     def __getattr__(self, name):
         return getattr(self._store, name)
+
+    def _text(self, sql, params) -> str:
+        return _written_out(*self._store._finished(sql, params))
 
 
 class _ServerDialectStore(_StoreView):
@@ -194,10 +325,15 @@ class _ServerDialectStore(_StoreView):
         return dialect.POSTGRESQL
 
     def _fetch_one(self, sql, params=None):
-        return self._store._fetch_one(sql.removesuffix(" FOR UPDATE"), params)
+        return self._store._fetch_one(_without_lock(sql), params)
 
     def _fetch_all(self, sql, params=None):
-        return self._store._fetch_all(sql.removesuffix(" FOR UPDATE"), params)
+        return self._store._fetch_all(_without_lock(sql), params)
+
+
+def _without_lock(sql):
+    """SQL text without its row lock; a SQLAlchemy statement leaves the lock out on SQLite by itself."""
+    return sql.removesuffix(" FOR UPDATE") if isinstance(sql, str) else sql
 
 
 def as_server_store(store):
@@ -219,6 +355,7 @@ _POSTGRES_DEADLOCK = "DO $$ BEGIN RAISE EXCEPTION 'injected' USING ERRCODE = '40
 def lose_transaction(store, fragment: str, times: "int | None" = None) -> SimpleNamespace:
     """The database ends the transaction as a deadlock victim at a statement that contains ``fragment``.
 
+    The fragment is looked for in the statement with its values written out (``_written_out``).
     With ``times`` only at the first ones (0: never, the statements are only counted). Returns the counts:
     ``sent`` (every statement with ``fragment``) and ``lost``. PostgreSQL raises the error itself, so its
     transaction is aborted like that of a real victim.
@@ -227,8 +364,8 @@ def lose_transaction(store, fragment: str, times: "int | None" = None) -> Simple
 
     kind, seen = db.db_kind(), SimpleNamespace(sent=0, lost=0)
 
-    def lose(sql, cursor=None):
-        if fragment not in sql:
+    def lose(sql, values, cursor=None):
+        if fragment not in _written_out(sql, values):
             return
         seen.sent += 1
         if times is not None and seen.lost >= times:
@@ -244,9 +381,7 @@ def lose_transaction(store, fragment: str, times: "int | None" = None) -> Simple
     if engine is None:
         store._db = _WatchedBackend(store._db, lose)
         return seen
-    from sqlalchemy import event
-
-    event.listen(engine, "do_execute", lambda cursor, sql, _parameters, _context: lose(sql, cursor))
+    db.listen_until_test_end(engine, "do_execute", lambda cursor, sql, values, _context: lose(sql, values, cursor))
     return seen
 
 
@@ -256,8 +391,8 @@ class _WriteRecordingStore(_StoreView):
         self._fragment, self._written = fragment, written
 
     def _execute_affected(self, sql, params=None):
-        if self._fragment in sql:
-            self._written.append(list(params or []))
+        if self._fragment in self._text(sql, params):
+            self._written.append(list(self._store._finished(sql, params)[1] or []))
         return self._store._execute_affected(sql, params)
 
 
@@ -276,7 +411,7 @@ class _CrossingStore(_StoreView):
 
     def _fetch_all(self, sql, params=None):
         rows = self._store._fetch_all(sql, params)
-        if "capacity_wait_at FROM agent_jobs" in sql:
+        if "capacity_wait_at FROM agent_jobs" in self._text(sql, params):
             return sorted(rows, key=lambda row: row["job_id"], reverse=self._reverse)
         return rows
 
@@ -286,7 +421,7 @@ class _CrossingStore(_StoreView):
         except Exception as error:
             self._errors.append(error)
             raise
-        if not self._met and "SET capacity_wait_at" in sql:
+        if not self._met and "SET capacity_wait_at" in self._text(sql, params):
             self._met = True
             self._meeting.wait()
         return affected

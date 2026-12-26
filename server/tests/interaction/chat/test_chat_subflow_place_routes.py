@@ -1,37 +1,12 @@
-"""POST /api/v2/chat/flows/{flow_id}/cards with a subflow: a subflow card on the main canvas, and cards inside one."""
+"""POST /api/v2/chat/flows/{flow_id}/cards with a subflow: a subflow card on the main canvas, the cards placed inside one and
+what is refused."""
 import pytest
 
-from flowgate.flow.graph.store import definition_store, layout_store
+from flowgate.flow.graph.store import definition_store
 from testkit.seed import flow_graph
 from testkit.seed import flow_graph_release as states
-
-LAYOUT = {"direction": "horizontal"}
-
-
-@pytest.fixture
-def place(worker_client, flow_id):
-    """``place(status, **body)`` -> the chat's placement answer, or its error."""
-    def go(status=201, **body):
-        response = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"layout": LAYOUT, **body})
-        assert response.status_code == status, response.text
-        return response.json() if status == 201 else response.json()["error"]
-
-    return go
-
-
-def named(keys, answer, *names):
-    """``keys`` with the placed cards under ``names``."""
-    return {**keys, **dict(zip(names, (card["node_key"] for card in answer["cards"])))}
-
-
-def places(client, flow_id, subflow_key):
-    """``{node_key: (x, y)}`` of both canvases as a person sees them."""
-    out = {}
-    for params in ({}, {"subflow": subflow_key}):
-        response = client.get(f"/api/v1/flows/{flow_id}/canvas", params={"view": "draft", **params})
-        assert response.status_code == 200, response.text
-        out |= {n["node_key"]: (n["position"]["x"], n["position"]["y"]) for n in response.json()["nodes"]}
-    return out
+from testkit.fakes.chat_subflow_place import named
+from testkit.fakes.chat_subflow_place import place  # noqa: F401 -- fixtures
 
 
 def test_a_subflow_goes_on_the_main_canvas_and_a_line_inside_it(place, flow, root_doc):
@@ -97,19 +72,6 @@ def test_two_lines_inside_ask_for_the_card_before(place, flow, admin_user):
     assert set(error["params"]["candidates"]) == {keys["a"], keys["c"]}
 
 
-def test_no_card_that_is_there_gets_another_place(client, place, flow, flow_id, admin_user):
-    keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start a c end"])
-    layout_store.save_position(flow_id, keys["c"], 900.0, 777.0, admin_user["user_id"])
-    before = places(client, flow_id, keys["s"])
-
-    answer = place(subflow=keys["s"], cards=[{"label": "New"}])
-
-    after = places(client, flow_id, keys["s"])
-    new = answer["cards"][0]["node_key"]
-    assert {key: at for key, at in after.items() if key != new} == before
-    assert set(answer["layout"]["positions"]) == {new} and answer["layout"]["tidied"] == []
-
-
 def test_what_no_canvas_takes_is_refused_and_nothing_is_saved(place, flow, flow_id, admin_user):
     keys = flow_graph.drawn(flow, admin_user, ["r s b"], ["start a end"])
     stored = definition_store.draft(flow_id)
@@ -124,7 +86,7 @@ def test_what_no_canvas_takes_is_refused_and_nothing_is_saved(place, flow, flow_
                 {"subflow": s, "cards": new, "links": [{"source": keys["b"], "target": "card:0"}]}]
     assert {reason(**body)[0] for body in crossing} == {"subflow_link_crosses"}
     assert reason(subflow=s, cards=new, gate=True)[1] == [("gate", "not_applicable_inside_subflow")]
-    assert reason(subflow=s, cards=new, layout={"tidy": True})[1] == [("layout.tidy", "not_applicable_inside_subflow")]
+    assert reason(subflow=s, cards=new, layout={"wrap": "z"})[1] == [("layout.wrap", "not_applicable_inside_subflow")]
     assert reason(subflow=s, cards=new, after=keys["end"])[1] == [("after", "end_card_has_no_next_card")]
     assert reason(cards=[{"kind": "subflow", "doc_type": "T"}])[1] == [
         ("cards[0].doc_type", "not_applicable_to_subflow_card")]

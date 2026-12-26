@@ -291,6 +291,9 @@ export default {
       revised: '수정됨',
       pending: '준비',
       closed: '닫힘',
+      // a test card with broken cases left: stopped for a person / gone on to the next card.
+      not_approved_broken: '미승인 · 불량 {n}',
+      unreviewed_approved_broken: '미검수 승인 · 불량 {n}',
     },
     // how an approved card came to be approved, after its state in the hover title (cardStateTitle).
     card_approval_reasons: {

@@ -62,22 +62,22 @@
 
 /* 0068 v16 mockup: the git mark on #15253b and a small outlined refresh button. */
 .gx-header .gx-header-icon {
-  border-radius: 6px;
-  background: #15253b;
-  color: #9fb3c8;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-btn, #15253b);
+  color: var(--fg2-theme-muted, #9fb3c8);
 }
 
 .gx-header .gx-header-refresh.ui-icon-btn {
   width: 24px;
   height: 24px;
-  border: 1px solid #2a3a52;
-  border-radius: 6px;
+  border: 1px solid var(--fg2-theme-line-strong, #2a3a52);
+  border-radius: var(--fg2-theme-r, 6px);
   background: transparent;
-  color: #d6e3f2;
+  color: var(--fg2-theme-text-2, #d6e3f2);
 }
 
 .gx-header .gx-header-refresh.ui-icon-btn:not(:disabled):hover {
-  border-color: #4ba3ff;
+  border-color: var(--fg2-accent, #4ba3ff);
 }
 
 .gx-exceptions {
@@ -92,7 +92,7 @@
   gap: 8px;
   padding: 11px;
   border: 1px solid var(--fg2-line);
-  border-radius: 9px;
+  border-radius: var(--fg2-theme-r, 9px);
   background: var(--fg2-panel);
 }
 
@@ -117,7 +117,7 @@
 }
 
 .gx-title {
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   font-weight: 800;
 }
 
@@ -134,7 +134,7 @@
 
 .gx-kicker {
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
   color: var(--fg2-muted);
 }
@@ -143,7 +143,7 @@
 .gx-reason,
 .gx-notice {
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   line-height: 1.55;
   color: var(--fg2-muted);
 }
@@ -165,7 +165,7 @@
   border-radius: var(--fg2-control-radius-sm);
   background: var(--fg2-control-surface);
   color: var(--fg2-control-fg);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
   cursor: pointer;
 }
@@ -177,7 +177,7 @@
 .gx-btn.primary {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 .gx-btn.ai {
@@ -198,7 +198,7 @@
   align-self: flex-start;
   height: 26px;
   padding: 0 8px;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
 }
 
 .gx-btn:disabled {
@@ -237,7 +237,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--fg2-line);
-  border-radius: 7px;
+  border-radius: var(--fg2-theme-r, 7px);
   overflow: hidden;
   background: var(--fg2-bg);
 }
@@ -254,7 +254,7 @@
   border-bottom: 1px solid var(--fg2-line);
   background: transparent;
   color: var(--fg2-text);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   text-align: left;
   cursor: pointer;
 }
@@ -371,7 +371,7 @@
 }
 
 .gx-reject-label {
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-muted);
 }
 

@@ -21,8 +21,10 @@ import re
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import HTTPException
 
+from flowgate.infra.db import tables
 from flowgate.infra.storage import paths as storage_paths
 
 _log = logging.getLogger(__name__)
@@ -253,9 +255,10 @@ def body_written(doc_id: str) -> bool:
     counts as a write."""
     from flowgate.infra.db.connection import get_store
 
+    _e = tables.events.c
     rows = get_store()._fetch_all(
-        "SELECT event_type, note FROM events WHERE doc_id = ? AND event_type IN ('doc_body_saved', 'doc_body_recovered')",
-        [doc_id])
+        sa.select(_e.event_type, _e.note)
+        .where(_e.doc_id == doc_id, _e.event_type.in_(["doc_body_saved", "doc_body_recovered"])))
     for row in rows or []:
         if row["event_type"] == "doc_body_saved":
             return True
@@ -364,11 +367,12 @@ def diagnosis_item(doc: dict, found: dict) -> dict:
 def _project_documents(project_id: str):
     from flowgate.infra.db.connection import get_store
 
+    _d = tables.documents.c
     offset = 0
     while True:
         page = get_store()._fetch_all(
-            "SELECT * FROM documents WHERE project_id = ? ORDER BY doc_id LIMIT ? OFFSET ?",
-            [project_id, DIAG_SCAN_PAGE, offset]) or []
+            sa.select(tables.documents).where(_d.project_id == project_id)
+            .order_by(_d.doc_id).limit(DIAG_SCAN_PAGE).offset(offset)) or []
         yield from page
         if len(page) < DIAG_SCAN_PAGE:
             return
@@ -487,7 +491,7 @@ def recover_write_checks(doc: dict) -> None:
     try:
         console._reject_if_group_ai_running(doc)
     except (MutationPolicyError, HTTPException) as exc:
-        raise RecoveryRefused("group_ai_running", status=getattr(exc, "status_code", 423), cause=exc) from exc
+        raise RecoveryRefused("group_ai_running", status=exc.status_code, cause=exc) from exc
     if _type(doc) == "TR2":
         raise RecoveryRefused("tr2_not_supported", evidence={"type_code": "TR2"})
 

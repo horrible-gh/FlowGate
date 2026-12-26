@@ -109,6 +109,20 @@
           <div v-else-if="sessions && !sessions.length" class="fgs-rows">
             <EmptyState compact :title="t('gui.settings.self.security.sessions_empty')" data-testid="sessions-empty" />
           </div>
+          <PhoneList v-else-if="sessions && phone" :items="sessions" :item-key="(session) => session.session_id" :name="deviceOf" :sub="(session) => relativeTime(session.last_used_at, locale)" :value="(session) => (session.is_current ? t('gui.settings.self.security.current') : session.ip_display || '')" @select="actionError = ''">
+            <template #detail="{ item: session }">
+              <dl class="fgs-kv" :data-session="session.session_id">
+                <div><dt>{{ t('gui.settings.self.security.col_ip') }}</dt><dd>{{ session.ip_display || '—' }}</dd></div>
+                <div><dt>{{ t('gui.settings.self.security.last_used') }}</dt><dd>{{ formatDate(session.last_used_at) }}</dd></div>
+              </dl>
+              <div>
+                <button v-if="session.is_current" type="button" class="fgs-btn" :disabled="busy" data-testid="logout-current" @click="signOut">{{ t('gui.settings.self.security.sign_out_here') }}</button>
+                <button v-else type="button" class="fgs-btn" :disabled="busy" data-testid="revoke-session" @click="revoke(session.session_id)">{{ t('gui.settings.self.security.sign_out') }}</button>
+              </div>
+              <!-- The line above the list is behind this window. -->
+              <span v-if="actionError" class="fgs-error" role="alert" data-testid="session-detail-error">{{ actionError }}</span>
+            </template>
+          </PhoneList>
           <div v-else-if="sessions" class="fgs-table-wrap">
             <table class="fgs-t">
               <thead>
@@ -124,7 +138,7 @@
                   <td>
                     <div class="fgs-who">
                       <span class="fgs-sq local"><SettingsIcon name="monitor" size="sm" /></span>
-                      <strong>{{ session.device_label || t('gui.settings.self.security.unknown_device') }}</strong>
+                      <strong>{{ deviceOf(session) }}</strong>
                     </div>
                   </td>
                   <td class="fgs-muted">{{ session.ip_display || '—' }}</td>
@@ -208,6 +222,8 @@ import { useCurrentUser } from '@/core/auth/currentUser'
 import { readSignInMethod } from '@shared/auth'
 import SettingsIcon from '../SettingsIcon.vue'
 import { relativeTime } from '../format'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useMeNav } from '../components/meNav'
@@ -217,6 +233,7 @@ defineProps<{ embedded?: boolean }>()
 
 const { t, locale } = useI18n()
 const meNav = useMeNav()
+const phone = usePhoneFrame() !== null
 const { user: me } = useCurrentUser()
 /**
  * This person signs in with an OS account: no password change here. /auth/me's `auth_source` decides when the
@@ -235,6 +252,8 @@ const busy = ref(false)
 const actionError = ref('')
 const actionNotice = ref('')
 const confirmOthers = ref(false)
+
+const deviceOf = (session: AuthSession) => session.device_label || t('gui.settings.self.security.unknown_device')
 
 function formatDate(value: string): string {
   const date = new Date(value)
@@ -369,15 +388,15 @@ onMounted(loadSessions)
 .conf-ico {
   width: 64px;
   height: 64px;
-  border-radius: 18px;
+  border-radius: var(--fg2-theme-r-box, 18px);
   display: grid;
   place-items: center;
 }
 
-.conf-ico.danger { background: #2a1419; color: #ff8c94; }
+.conf-ico.danger { background: var(--fg2-theme-danger-bg, #2a1419); color: var(--fg2-theme-danger, #ff8c94); }
 
 .conf-who {
-  font-size: 15px;
+  font-size: var(--fg2-theme-fs-title, 15px);
   font-weight: 700;
 }
 
@@ -392,13 +411,13 @@ onMounted(loadSessions)
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #35516d;
+  border: 1px solid var(--fg2-theme-line-strong, #35516d);
   border-radius: 999px;
   padding: 5px 10px;
   font-size: 12px;
-  color: #b9c9da;
+  color: var(--fg2-theme-text-2, #b9c9da);
 }
 
-.effect.bad { border-color: #74313a; color: #ff8c94; background: #2a1419; }
-.effect.good { border-color: #246c53; color: #71ddb2; background: #0c2a21; }
+.effect.bad { border-color: var(--fg2-theme-danger-line, #74313a); color: var(--fg2-theme-danger, #ff8c94); background: var(--fg2-theme-danger-bg, #2a1419); }
+.effect.good { border-color: var(--fg2-theme-ok-line, #246c53); color: var(--fg2-theme-ok, #71ddb2); background: var(--fg2-theme-ok-bg, #0c2a21); }
 </style>

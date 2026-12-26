@@ -52,6 +52,8 @@ export interface ConversationSource {
   /** The commands of one AI run, oldest first, also the ones `listActivities` leaves out. Optional. */
   listRunCommands?(chatId: string, runId: string): Promise<CommandRequestActivity[]>
   decideCommand(chatId: string, commandId: string, decision: CommandDecision): Promise<CommandRequestActivity>
+  /** Approves or rejects a chat AI's request to judge test cases itself. Optional. */
+  decideCaseSelfCheck?(requestId: string, decision: CommandDecision): Promise<void>
   /** Stored run start / run end content of one path of a run change. */
   fetchRunFileDiff(chatId: string, runId: string, path: string): Promise<RunFileDiff>
   /** Optional push channel for activities; returns the unsubscribe function. */
@@ -107,6 +109,7 @@ export function createHttpConversationSource(): ConversationSource {
     listActivities: api.fetchActivities,
     listRunCommands: api.fetchRunCommands,
     decideCommand: api.decideCommand,
+    decideCaseSelfCheck: api.decideCaseSelfCheck,
     fetchRunFileDiff: api.fetchRunFileDiff,
     listProviders: api.fetchProviders,
     startChatRun: api.startChatRun,

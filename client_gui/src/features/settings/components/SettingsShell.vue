@@ -1,7 +1,9 @@
 <template>
-  <div class="settings-shell-view">
-    <div class="fgs-layout">
-      <SettingsNav :current="scope">
+  <div class="settings-shell-view" :class="{ 'is-phone': phone }">
+    <div :class="phone ? undefined : 'fgs-layout'">
+      <!-- The phone has no list on the left: only the page's own tabs of the `nav` slot are left (SettingsSubnav). -->
+      <slot v-if="phone" name="nav" />
+      <SettingsNav v-else :current="scope">
         <slot name="nav" />
       </SettingsNav>
       <main class="fgs-content">
@@ -22,6 +24,7 @@
 // (SystemRestartBanner), shown only while a start-time value waits for a restart.
 import SettingsNav from './SettingsNav.vue'
 import SystemRestartBanner from './SystemRestartBanner.vue'
+import { usePhoneFrame } from './phoneFrame'
 import type { SettingsScopeKey } from '../settingsMenu'
 import '../settings.css'
 
@@ -29,6 +32,8 @@ import '../settings.css'
 export type SettingsScope = SettingsScopeKey | 'workspace'
 
 defineProps<{ scope: SettingsScope }>()
+
+const phone = usePhoneFrame() !== null
 </script>
 
 <style scoped>
@@ -47,5 +52,10 @@ defineProps<{ scope: SettingsScope }>()
   .settings-shell-view {
     padding: 18px 18px 40px;
   }
+}
+
+.settings-shell-view.is-phone {
+  box-sizing: border-box;
+  padding: 12px;
 }
 </style>

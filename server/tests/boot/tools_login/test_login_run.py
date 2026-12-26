@@ -299,6 +299,8 @@ def test_secrets_are_not_logged_and_not_left_in_a_file(logins, caplog, tool, mod
 
     logins.finish(logins.ready(tool))
 
+    # The state changes before the end is logged.
+    wait.until(lambda: f"login of {tool} ended" in caplog.text, message="the end of the login was not logged")
     assert f"login of {tool}" in caplog.text
     assert not any(secret in caplog.text for secret in SECRETS)
     written = [path for path in logins.folder.rglob("*") if path.is_file() and path != logins.login_file(tool)

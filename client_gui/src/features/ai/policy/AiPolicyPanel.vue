@@ -47,7 +47,7 @@ const current = computed(() => sections.find((s) => s.key === active.value) ?? s
 .policy-nav-item { padding: 6px 10px; border: 0; border-radius: var(--fg2-control-radius-sm, 6px); background: transparent; color: var(--fg2-muted);
   font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
 .policy-nav-item:hover { background: color-mix(in srgb, var(--fg2-text, #fff) 6%, transparent); }
-.policy-nav-item.is-active { background: var(--fg2-status-info-bg); color: var(--fg2-text); font-weight: 600; }
+.policy-nav-item.is-active { background: var(--fg2-selected, var(--fg2-status-info-bg)); color: var(--fg2-text); font-weight: 600; }
 .policy-body { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .policy-body > :deep(*) { flex: 1 1 auto; min-height: 0; }
 /* A narrow window: the sub-items go in one row above the editor. */

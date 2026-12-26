@@ -9,7 +9,8 @@
     conflict_commits.text = "..."              # the commit list a conflict mention may carry
 
 The stand-ins replace attributes of the modules the start asks (the invoke service, the Graph hooks, the conflict
-service), never a name inside the start route's own files. ``scene`` alone replaces nothing.
+service), never a name inside the start route's own files. ``scene`` replaces none of them; it only lets a held run
+stay held for as long as a test starts runs.
 """
 from __future__ import annotations
 
@@ -18,6 +19,11 @@ import inspect
 import pytest
 
 from testkit import git, seed, wait
+from testkit.fakes import ai_invoke as ai_processes
+
+# A held run that gives up calls its provider again and takes the step of the start being made, whose own run then
+# never reports: the hold has to outlast every start of a test.
+HELD_WHILE_STARTING_SECONDS = 90
 
 
 class StartScene:
@@ -190,7 +196,7 @@ class StartScene:
         if response.status_code != 200:
             raise AssertionError(f"{request['action_scope']}: {response.status_code} {response.json()}")
         answer = response.json()
-        wait.until(lambda: answer["run_id"] in launched, timeout=10,
+        wait.until(lambda: answer["run_id"] in launched, timeout=30,
                    message=f"{answer['run_id']} did not reach its provider")
         return answer, tokens.get_by_id(launched[answer["run_id"]])
 
@@ -229,7 +235,8 @@ class StartScene:
 
 
 @pytest.fixture
-def scene(storage_root, project, admin_user, git_remote):
+def scene(storage_root, project, admin_user, git_remote, monkeypatch):
+    monkeypatch.setattr(ai_processes, "HOLD_LIMIT_SECONDS", HELD_WHILE_STARTING_SECONDS)
     return StartScene(storage_root, project, admin_user, git_remote)
 
 

@@ -154,10 +154,10 @@ def project_source_folder(project: dict) -> Path:
 
 
 def command_revision(flow: dict, user: dict) -> dict:
-    """Confirm the revision ``R -> command card`` of ``flow``, its R card bound to a new root document.
+    """Confirm the revision ``R -> command card -> command card`` of ``flow``, its R card bound to a new root document.
 
-    Returns ``{"root": node key, "card": node key, "root_doc": doc id}``. A run of it starts with the root done and
-    opens the command card.
+    Returns ``{"root": node key, "card": node key, "next": node key, "root_doc": doc id}``. A run of it starts with the
+    root done and opens ``card``; ``next`` has no commands until a test registers some.
     """
     from flowgate.flow.graph.engine import graph_service
     from flowgate.flow.graph.engine.nodes import confirm
@@ -170,8 +170,10 @@ def command_revision(flow: dict, user: dict) -> dict:
     request = draft_request.parse_draft({
         "draft_version": current["draft_version"] if current else 0,
         "nodes": [{"client_key": "tmp_r", "node_type": "document", "doc_type": "R", "label": "R"},
-                  {"client_key": "tmp_c", "node_type": "exec", "doc_type": None, "label": "Copy files"}],
-        "edges": [{"client_key": "tmp_e1", "source": "tmp_r", "target": "tmp_c"}],
+                  {"client_key": "tmp_c", "node_type": "exec", "doc_type": None, "label": "Copy files"},
+                  {"client_key": "tmp_n", "node_type": "exec", "doc_type": None, "label": "Next files"}],
+        "edges": [{"client_key": "tmp_e1", "source": "tmp_r", "target": "tmp_c"},
+                  {"client_key": "tmp_e2", "source": "tmp_c", "target": "tmp_n"}],
     })
     if request.errors:
         raise AssertionError(f"invalid draft request: {request.errors}")
@@ -179,4 +181,14 @@ def command_revision(flow: dict, user: dict) -> dict:
     version = definition_store.draft(flow["group_id"])["draft_version"]
     confirm.confirm_revision(flow, user["user_id"], version, definition_store.latest_revision_no(flow["group_id"]),
                              None)
-    return {"root": saved["key_map"]["tmp_r"], "card": saved["key_map"]["tmp_c"], "root_doc": root["doc_id"]}
+    return {"root": saved["key_map"]["tmp_r"], "card": saved["key_map"]["tmp_c"], "next": saved["key_map"]["tmp_n"],
+            "root_doc": root["doc_id"]}
+
+
+def running_request(command_run: dict) -> dict | None:
+    """The queue request of the command that ``command_run`` runs now, once its process was started, else None."""
+    from flowgate.card_commands import runner
+    from flowgate.infra.process import command_runs
+
+    return next((row for row in command_runs.by_source(runner.source_ref(command_run["command_run_id"]))
+                 if row["status"] == "running" and row.get("target_pid")), None)

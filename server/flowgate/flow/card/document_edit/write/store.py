@@ -2,8 +2,12 @@
 import hashlib
 import logging
 from pathlib import Path
+
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents, document_revisions
 from flowgate.flow.workflow.repository import workflow_events
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, after_commit, after_rollback, now_iso
 from flowgate.infra.storage import files, paths, body as storage_body
 from flowgate.flow.card.document_edit.contracts import ContactPlan, EVENT_SCHEMA
@@ -11,6 +15,7 @@ from flowgate.flow.card.document_edit.errors import conflict, internal_error
 from flowgate.flow.card.document_edit.write import idempotency
 
 _log = logging.getLogger(__name__)
+_d = tables.documents.c
 
 
 def edit_reason(req):
@@ -198,12 +203,9 @@ def _commit_revision(ctx, inp):
     now = now_iso()
     rel = (built.target_reference if built.body_action == "REPOINT_ABSENT" else
            paths.to_storage_relative(built.target_path or inp.body.path, doc["project_id"]))
-    columns = sorted(updates)
-    setters = ["revision_no = revision_no + 1", "updated_at = ?", "file_path = ?"]
-    setters += [key + " = ?" for key in columns]
     affected = get_store()._execute_affected(
-        "UPDATE documents SET " + ", ".join(setters) + " WHERE doc_id = ? AND revision_no = ?",
-        [now, rel, *[updates[key] for key in columns], doc["doc_id"], doc["revision_no"]])
+        sa.update(tables.documents).where(_d.doc_id == doc["doc_id"], _d.revision_no == doc["revision_no"])
+        .values(revision_no=_d.revision_no + 1, updated_at=now, file_path=rel, **updates))
     if affected == 0:
         _conflict(inp)
     if type(affected) is not int or affected != 1:
@@ -216,7 +218,8 @@ def _commit_revision(ctx, inp):
                 edit_reason=edit_reason(req), linked_doc_id=req.linked_doc_id,
                 stored_sha256=hashlib.sha256(built.stored_bytes).hexdigest(),
                 run_id=req.origin.run_id, token_id=req.origin.token_id,
-                server_call_id=req.origin.server_call_id, event_reason=getattr(req, "event_reason", None))
+                server_call_id=req.origin.server_call_id,
+                event_reason=req.event_reason if hasattr(req, "event_reason") else None)
     meta.update(built.event_metadata)
     if req.origin.kind == "agent":
         meta["agent_result"] = built.result

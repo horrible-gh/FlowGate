@@ -32,7 +32,7 @@
            For an administrator the system AI's relative order is also the fallback order (linked). -->
       <section class="detail-panel">
         <div class="detail-toolbar">
-          <div v-if="!mineOnly && !hideLocked" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
+          <div v-if="!mineOnly && (compact || !hideLocked)" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
             <button
               v-for="key in OWNER_FILTERS"
               :key="key"
@@ -68,6 +68,7 @@
               'is-drag-over': overId === row.item.id && dragId !== row.item.id,
               'is-off': !row.item.enabled,
               'is-basic': basicOnly,
+              'is-compact': compact,
             }"
             :draggable="canReorder()"
             @dragstart="onDragStart(row, $event)"
@@ -85,8 +86,8 @@
             >
               <AiIcon name="grip" />
             </button>
-            <span v-else-if="!basicOnly" class="grip grip--static"><AiIcon name="grip" /></span>
-            <span v-if="!basicOnly" class="rank">{{ row.rank }}</span>
+            <span v-else-if="!basicOnly && !compact" class="grip grip--static"><AiIcon name="grip" /></span>
+            <span v-if="!basicOnly && !compact" class="rank">{{ row.rank }}</span>
 
             <!-- My default AI: my pick, or the system default while I follow it. Picking the
                  starred system default means "follow the system default". -->
@@ -312,7 +313,8 @@ const emit = defineEmits<{ changed: [] }>()
 // The Designer's "내 AI" window lists my own AI only (no system AI, no owner filter, adds are mine);
 // the AI management screen keeps the full list.
 // `basicOnly` (the phone's My AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
-const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
+// `compact` (the phone's AI management): the owner filter for everyone and no reorder handles, which need a mouse or keys.
+const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean; compact?: boolean }>()
 
 const { t, te } = useI18n()
 // System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
@@ -461,14 +463,14 @@ const rows = computed<Row[]>(() => {
     return orderedRows.value
       .filter((row) => row.owner === 'user' || row.item.enabled)
       .map((row, index) => ({ ...row, rank: index + 1 }))
-      .filter((row) => matches(row.item))
+      .filter((row) => (ownerFilter.value === 'all' || row.owner === ownerFilter.value) && matches(row.item))
   }
   return orderedRows.value.filter((row) => (ownerFilter.value === 'all' || row.owner === ownerFilter.value) && matches(row.item))
 })
 
 // My order is mine to change for every card (system or mine); a search hides cards, so it pauses dragging.
 function canReorder(): boolean {
-  return !props.basicOnly && !searchQuery.value.trim() && !saving.value && !deleting.value
+  return !props.basicOnly && !props.compact && !searchQuery.value.trim() && !saving.value && !deleting.value
 }
 
 function pushToast(message: string, tone: ToastHostItem['tone'], announce = false): void {

@@ -256,10 +256,11 @@ def start_code_run(bound: dict) -> None:
     if now != NEEDED:
         resume(bound)
         return
+    from flowgate.account.identity.repository.users import SYSTEM_USER_ID              # noqa: PLC0415
     from flowgate.ai.invoke import spec_execution                                      # noqa: PLC0415
     try:
         token = _execution_token(bound)
-        spec_execution.admit(bound["ts_doc_id"], case_id=None, runner_id=bound["issued_to"] or "system",
+        spec_execution.admit(bound["ts_doc_id"], case_id=None, runner_id=bound["issued_to"] or SYSTEM_USER_ID,
                              locale=bound.get("locale") or "ko", triggered_via="token",
                              execution_token=token, graph_code_run=bound)
     except Exception as exc:  # noqa: BLE001 -- the stage records why, never a silent wait
@@ -289,10 +290,11 @@ def _attach(bound: dict) -> bool:
 def _execution_token(bound: dict) -> dict:
     """A test-run token of the scenario mapped to the card's attempt: the run executes the attempt's source."""
     from flowgate.account.identity.repository import tokens                            # noqa: PLC0415
+    from flowgate.account.identity.repository.users import SYSTEM_USER_ID              # noqa: PLC0415
     from flowgate.account.identity.tokens import service as token_service              # noqa: PLC0415
     from flowgate.flow.graph.store import run_store                                    # noqa: PLC0415
     issue = token_service.issue(project=bound["project_id"], group_id=bound["flow_id"], action_scope="test_run",
-                                doc_ref=bound["ts_doc_id"], issued_to=bound["issued_to"] or "system")
+                                doc_ref=bound["ts_doc_id"], issued_to=bound["issued_to"] or SYSTEM_USER_ID)
 
     def body() -> None:
         if run_store.active_attempt_id(bound["run_id"], bound["node_key"]) != bound["attempt_id"]:

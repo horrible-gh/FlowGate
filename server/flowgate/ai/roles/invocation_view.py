@@ -2,7 +2,13 @@
 import json
 import logging
 import re
+
+import sqlalchemy as sa
+
 from flowgate.ai.roles import invocations, model_evidence, record_store
+from flowgate.infra.db import tables
+
+_p = tables.ai_providers.c
 
 log = logging.getLogger(__name__)
 
@@ -36,8 +42,8 @@ def _config_state(record):
     try:
         from flowgate.infra.db.connection import get_store
         provider = get_store()._fetch_one(
-            "SELECT exec_type, kind, cli_command, api_base_url, api_model FROM ai_providers WHERE provider_id = ?",
-            [record["actual_ai_id"]])
+            sa.select(_p.exec_type, _p.kind, _p.cli_command, _p.api_base_url, _p.api_model)
+            .where(_p.provider_id == record["actual_ai_id"]))
         if provider is None:
             return "provider_missing"
         current = invocations.fingerprint(provider)

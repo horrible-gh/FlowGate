@@ -161,7 +161,7 @@
             <span aria-hidden="true">✕</span>
           </button>
         </div>
-        <MobileMorePane :active="shown.more" />
+        <MobileMorePane ref="morePane" :active="shown.more" />
       </section>
       <section
         v-if="alertsOpen"
@@ -191,7 +191,7 @@
       </section>
     </main>
     <div v-if="modal" class="mshell-scrim" aria-hidden="true" data-test="mobile-scrim" @click="closeModal" />
-    <MobileNav v-if="!tablet" class="mshell-nav" :layout="layout === 'rail' ? 'rail' : 'bottom'" :current="ctx.state.tab" @select="ctx.showTab" />
+    <MobileNav v-if="!tablet" class="mshell-nav" :layout="layout === 'rail' ? 'rail' : 'bottom'" :current="ctx.state.tab" @select="selectTab" />
   </div>
 </template>
 
@@ -326,9 +326,24 @@ function closeDrawer(): void {
   syncTab()
 }
 
+const morePane = ref<InstanceType<typeof MobileMorePane> | null>(null)
+
+/** Leave More; with unsaved edits there it asks first, and stays when they are to be kept. */
+function leaveMore(go: () => void): void {
+  if (!morePane.value?.holds?.()) go()
+  else void morePane.value.release().then((left) => { if (left) go() })
+}
+
 function closeMore(): void {
-  moreOpen.value = false
-  syncTab()
+  leaveMore(() => {
+    moreOpen.value = false
+    syncTab()
+  })
+}
+
+function selectTab(tab: MobileTab): void {
+  if (ctx.state.tab === 'more' && tab !== 'more') leaveMore(() => ctx.showTab(tab))
+  else ctx.showTab(tab)
 }
 
 function openAlerts(): void {

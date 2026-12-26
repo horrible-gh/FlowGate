@@ -3,6 +3,10 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.flow.card.document_edit.contracts import FINGERPRINT_ALG, EVENT_SCHEMA
 
@@ -11,6 +15,7 @@ IDEMPOTENCY_SCAN_BATCH = 50
 IDEMPOTENCY_EXACT_STOP = 2
 IDEMPOTENCY_LOOKUP_BUDGET_MS = 50
 NEW, REPLAY, REUSED, STALE = "NEW", "REPLAY", "REUSED", "STALE"
+_e = tables.workflow_events.c
 
 
 def dumps(value):
@@ -23,11 +28,12 @@ def fingerprint(text):
 
 def make_binding(req, current, *, node_key=None, slot=None):
     from flowgate.flow.card.document_edit.rules.structured_identity import binding_fields
-    structured = getattr(req, "structured", None)
-    binding = {"idem_key": getattr(req, "idempotency_key", None), "project_id": current["project_id"],
+    structured = req.structured if hasattr(req, "structured") else None
+    binding = {"idem_key": req.idempotency_key if hasattr(req, "idempotency_key") else None,
+            "project_id": current["project_id"],
             "actor_user_id": req.actor.user_id, "actor_kind": req.actor.kind, "origin": req.origin.kind,
-            "flow_id": current.get("group_id"), "node_key": getattr(req, "node_key", node_key),
-            "slot": getattr(req, "slot", slot), "doc_id": current["doc_id"],
+            "flow_id": current.get("group_id"), "node_key": req.node_key if hasattr(req, "node_key") else node_key,
+            "slot": req.slot if hasattr(req, "slot") else slot, "doc_id": current["doc_id"],
             "base_revision_no": req.expected_revision,
             "content_sha256": fingerprint(req.content), "fp_alg": FINGERPRINT_ALG}
     submitted = req.transport_extras.get("submission", {})
@@ -46,10 +52,10 @@ def lookup(project_id, key):
     exact, last_id = [], 0
     while True:
         rows = get_store()._fetch_all(
-            "SELECT id, actor_user_id, group_id, metadata, created_at FROM workflow_events "
-            "WHERE project_id = ? AND event_type = 'doc_edited' AND created_at >= ? "
-            "AND metadata LIKE ? ESCAPE '!' AND id > ? ORDER BY id LIMIT ?",
-            [project_id, cutoff, pattern, last_id, IDEMPOTENCY_SCAN_BATCH])
+            sa.select(_e.id, _e.actor_user_id, _e.group_id, _e.metadata, _e.created_at)
+            .where(_e.project_id == project_id, _e.event_type == 'doc_edited', _e.created_at >= cutoff,
+                   _e.metadata.like(pattern, escape='!'), _e.id > last_id)
+            .order_by(_e.id).limit(IDEMPOTENCY_SCAN_BATCH))
         for row in rows:
             raw = row.get("metadata") or ""
             try:

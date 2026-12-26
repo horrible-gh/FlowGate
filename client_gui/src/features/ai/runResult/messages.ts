@@ -17,7 +17,7 @@ const ko = {
   scope: { step: '다음 단계', full: '전체 실행' },
   label: { scope: '실행 범위', steps: '처리 단계', counts: '완료 / 실패', next: '다음 상태', origin_flow: '발생 플로우', reason: '실패 사유',
     counts_held: '완료 / 보류 / 실패', hold_reason: '보류 사유' },
-  outcome: { done: '완료', failed: '실패', waiting: '대기', running: '실행 중', pending: '대기 전' },
+  outcome: { done: '완료', failed: '실패', waiting: '대기', running: '실행 중', pending: '대기 전', discarded: '폐기' },
   wait: { manual_write_wait: '수동 작성 대기', ai_setup_required: 'AI 설정 필요', ai_unavailable: 'AI 사용 불가', review: '검수·승인 대기' },
   next: {
     completed: '완료', step_done: '다음 단계 대기', waiting_approval: '사람 작성·승인 대기', no_targets: '실행할 카드 없음',
@@ -113,7 +113,7 @@ const en: typeof ko = {
   scope: { step: 'Next step', full: 'Run all' },
   label: { scope: 'Scope', steps: 'Steps processed', counts: 'Done / failed', next: 'Next state', origin_flow: 'Origin flow', reason: 'Failure',
     counts_held: 'Done / held / failed', hold_reason: 'Hold reason' },
-  outcome: { done: 'Done', failed: 'Failed', waiting: 'Waiting', running: 'Running', pending: 'Not started' },
+  outcome: { done: 'Done', failed: 'Failed', waiting: 'Waiting', running: 'Running', pending: 'Not started', discarded: 'Discarded' },
   wait: { manual_write_wait: 'Waiting for manual writing', ai_setup_required: 'AI setup required', ai_unavailable: 'AI unavailable', review: 'Waiting for review / approval' },
   next: {
     completed: 'Completed', step_done: 'Waiting for the next step', waiting_approval: 'Waiting for a person', no_targets: 'No card to run',
@@ -205,7 +205,7 @@ const ja: typeof ko = {
   scope: { step: '次のステップ', full: '全体実行' },
   label: { scope: '実行範囲', steps: '処理ステップ', counts: '完了 / 失敗', next: '次の状態', origin_flow: '発生フロー', reason: '失敗理由',
     counts_held: '完了 / 保留 / 失敗', hold_reason: '保留理由' },
-  outcome: { done: '完了', failed: '失敗', waiting: '待機', running: '実行中', pending: '未開始' },
+  outcome: { done: '完了', failed: '失敗', waiting: '待機', running: '実行中', pending: '未開始', discarded: '破棄' },
   wait: { manual_write_wait: '手動作成待ち', ai_setup_required: 'AI設定が必要', ai_unavailable: 'AI使用不可', review: 'レビュー・承認待ち' },
   next: {
     completed: '完了', step_done: '次のステップ待ち', waiting_approval: '人の作成・承認待ち', no_targets: '実行するカードなし',

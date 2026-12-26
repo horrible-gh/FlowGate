@@ -7,6 +7,7 @@ from db_migration.errors import RevisionFailed
 from db_migration.revisions import read_revisions
 from flowgate.infra.db.connection import get_store
 from testkit import db
+from testkit.fakes.database_server import BusyPostgres, MysqlTables
 from testkit.seed import migrations as migration_seed
 
 
@@ -136,3 +137,72 @@ def test_installation_does_not_read_the_switch(monkeypatch, tmp_path):
     server = db.ServerDatabase("postgres", "postgresql://fg:pw@127.0.0.1:1/admin")
     with pytest.raises(RevisionFailed):
         server.install("fgt_scratch")
+
+
+# ── the end of a test on a server database ──────────────────────────────────────────────────────
+
+def test_postgres_database_is_dropped_once_the_sessions_that_came_back_are_cut_off(tmp_path):
+    server = BusyPostgres(refusals=2)
+    server._create("fgt_scratch")
+    backend = db.open_sqlite_backend(tmp_path / "x.db", "sqlalchemy")
+    assert backend.fetch_one("SELECT 1 AS answer") == {"answer": 1}
+
+    server.release(backend, "fgt_scratch")
+
+    assert server.sent == ["CREATE"] + ["SELECT", "DROP"] * 3 and server._created == []
+    with pytest.raises(RuntimeError, match="the test that used this database has ended"):
+        backend.fetch_one("SELECT 1 AS answer")
+
+
+def test_postgres_database_that_stays_in_use_is_an_error_at_the_test_and_at_the_end_of_the_run(tmp_path):
+    from psycopg2 import errors
+
+    server = BusyPostgres(refusals=100)
+    server._create("fgt_scratch")
+
+    with pytest.raises(errors.ObjectInUse):
+        server.release(db.open_sqlite_backend(tmp_path / "x.db", "sqlalchemy"), "fgt_scratch")
+    with pytest.raises(RuntimeError, match="left on the postgres server: fgt_scratch"):
+        server.cleanup()
+
+    server.refusals = 0
+    server.cleanup()
+    assert server._created == []
+
+
+MYSQL_TABLES = {
+    "alembic_version": "CREATE TABLE `alembic_version` (`version_num` varchar(32) NOT NULL) ENGINE=InnoDB",
+    "events": "CREATE TABLE `events` (`id` int NOT NULL AUTO_INCREMENT) ENGINE=InnoDB",
+    "users": "CREATE TABLE `users` (`user_id` varchar(191) NOT NULL) ENGINE=InnoDB",
+}
+
+
+def test_mysql_tables_a_test_changed_are_the_original_ones_again_after_it(tmp_path):
+    server = MysqlTables(MYSQL_TABLES, tmp_path / "x.db")
+    server.prepare()
+    backend, work = server.checkout()
+    tables = server.databases[work]
+
+    backend.execute("CREATE TABLE alembic_version AS SELECT 'another' AS version_num")
+    tables["alembic_version"] = "CREATE TABLE `alembic_version` (`version_num` varchar(7) NOT NULL) ENGINE=InnoDB"
+    tables["extra"] = "CREATE TABLE `extra` (`id` int) ENGINE=InnoDB"
+    tables["events"] = tables["events"] + " AUTO_INCREMENT=12"
+    del tables["users"]
+    used_events = tables["events"]
+    server.release(backend, work)
+
+    assert tables == {**MYSQL_TABLES, "events": used_events}   # a used row counter is no change of the table
+    assert server.databases[server.original] == MYSQL_TABLES
+    server.checkout()
+
+
+def test_mysql_tables_are_not_compared_after_a_test_that_only_wrote_rows(tmp_path):
+    server = MysqlTables(MYSQL_TABLES, tmp_path / "x.db")
+    server.prepare()
+    backend, work = server.checkout()
+    server.sent.clear()
+
+    backend.fetch_one("SELECT 'DROP TABLE users' AS text")
+    server.release(backend, work)
+
+    assert server.sent == []

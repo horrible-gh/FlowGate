@@ -10,7 +10,10 @@ from __future__ import annotations
 import json
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 
@@ -30,11 +33,13 @@ def registered_documents(flow_id: str, token_ids: Iterable[str], upto_event_id: 
 def _registrations(flow_id: str, token_ids: Iterable[str], upto_event_id: Optional[int] = None) -> list[tuple[int, str]]:
     """``(event id, doc_id)`` of every registration made with any of ``token_ids`` (unordered)."""
     found: list[tuple[int, str]] = []
+    events = tables.workflow_events.c
+    in_flow = sa.null() if flow_id is None else events.group_id == flow_id    # ``== None`` would be IS NULL
     for token_id in dict.fromkeys(t for t in token_ids if t):
         rows = get_store()._fetch_all(
-            "SELECT id, metadata FROM workflow_events WHERE group_id = ? AND event_type = 'token_consumed' "
-            "AND metadata LIKE ?",
-            [flow_id, f'%"token_id":"{token_id}"%'],
+            sa.select(events.id, events.metadata)
+            .where(in_flow, events.event_type == "token_consumed",
+                   events.metadata.like(f'%"token_id":"{token_id}"%'))
         )
         for row in rows or []:
             try:

@@ -1,7 +1,26 @@
 """User CRUD."""
 from __future__ import annotations
 from typing import Optional, Any
-from flowgate.infra.db.connection import get_store, now_iso
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import dialect, tables
+from flowgate.infra.db.connection import get_store, is_unique_violation, isolated_read, now_iso
+
+_u = tables.users.c
+_rt = tables.refresh_tokens.c
+
+# The reserved account every installation has (login disabled). It stands for "nobody known" where a column must name
+# a user, as ``workflow_events.actor_user_id`` does (NOT NULL and a foreign key to ``users``).
+SYSTEM_USER_ID = "u-system"
+
+
+class UsernameAlreadyExists(Exception):
+    """The requested username is already reserved by another user."""
+
+
+class EmailAlreadyExists(Exception):
+    """The requested email address already belongs to another user."""
 
 
 def public_email(value):
@@ -43,15 +62,23 @@ def _drop_permission_cache(user_id: str) -> None:
 
 
 def get_by_id(user_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM users WHERE user_id = ?", [user_id]
-    )
+    return get_store()._fetch_one(sa.select(tables.users).where(_u.user_id == user_id))
+
+
+def known_user_id(*candidates: Optional[str]) -> str:
+    """The first of ``candidates`` that is a stored account other than the reserved one, else ``SYSTEM_USER_ID``.
+
+    For a write that must name a user while the value at hand may be none: a test run keeps who started it in a
+    column without a foreign key, and older rows hold the word ``system`` there.
+    """
+    for user_id in candidates:
+        if user_id and user_id != SYSTEM_USER_ID and get_by_id(user_id) is not None:
+            return user_id
+    return SYSTEM_USER_ID
 
 
 def get_by_username(username: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM users WHERE username = ?", [username]
-    )
+    return get_store()._fetch_one(sa.select(tables.users).where(_u.username == username))
 
 
 def usernames_by_ids(user_ids: list[str]) -> dict[str, str]:
@@ -62,29 +89,42 @@ def usernames_by_ids(user_ids: list[str]) -> dict[str, str]:
     ids = sorted({uid for uid in user_ids if uid})
     if not ids:
         return {}
-    marks = ", ".join("?" for _ in ids)
-    rows = get_store()._fetch_all(
-        f"SELECT user_id, username FROM users WHERE user_id IN ({marks})", ids
-    )
+    rows = get_store()._fetch_all(sa.select(_u.user_id, _u.username).where(_u.user_id.in_(ids)))
     return {row["user_id"]: row["username"] for row in rows if row.get("username")}
 
 
 def get_by_email(email: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM users WHERE email = ?", [email]
-    )
+    return get_store()._fetch_one(sa.select(tables.users).where(_u.email == email))
 
 
 def list_users(is_active: int | None = None, limit: int = 100, offset: int = 0) -> list[dict]:
     store = get_store()
     if is_active is not None:
         return store._fetch_all(
-            "SELECT * FROM users WHERE is_active = ? LIMIT ? OFFSET ?",
-            [is_active, limit, offset],
-        )
-    return store._fetch_all(
-        "SELECT * FROM users LIMIT ? OFFSET ?", [limit, offset]
-    )
+            sa.select(tables.users).where(_u.is_active == is_active).limit(limit).offset(offset))
+    return store._fetch_all(sa.select(tables.users).limit(limit).offset(offset))
+
+
+def _write_identity(store, statement, user_id: str, *, username: Optional[str] = None,
+                    email: Optional[str] = None) -> None:
+    """Run the INSERT or UPDATE that gives ``user_id`` the name ``username`` and / or the address ``email``.
+
+    The statement runs under a savepoint: when a unique key refuses it, the caller's transaction can still be read
+    (PostgreSQL otherwise refuses every statement after a failed one). ``UsernameAlreadyExists`` when another user holds
+    the name, else ``EmailAlreadyExists`` when another user holds the address; any other refusal is raised as it came.
+    """
+    with store.transaction():
+        try:
+            isolated_read(lambda: store._execute(statement), "fg_user_identity_write")
+        except Exception as exc:
+            if not is_unique_violation(exc):
+                raise
+            for value, holder_of, refusal in ((username, get_by_username, UsernameAlreadyExists),
+                                              (email, get_by_email, EmailAlreadyExists)):
+                holder = holder_of(value) if value is not None else None
+                if holder and holder["user_id"] != user_id:
+                    raise refusal() from None
+            raise
 
 
 def create(data: dict[str, Any]) -> dict:
@@ -104,17 +144,8 @@ def create(data: dict[str, Any]) -> dict:
         "auth_source": data.get("auth_source", "local"),
         "display_name": data.get("display_name"),
     }
-    store._execute(
-        "INSERT INTO users (user_id, username, email, password, totp_secret, "
-        "is_active, is_admin, first_login_required, created_at, updated_at, auth_source, display_name) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            row["user_id"], row["username"], row["email"], row["password"],
-            row["totp_secret"], row["is_active"], row["is_admin"],
-            row["first_login_required"], row["created_at"], row["updated_at"],
-            row["auth_source"], row["display_name"],
-        ],
-    )
+    _write_identity(store, sa.insert(tables.users).values(row), row["user_id"],
+                    username=row["username"], email=row["email"])
     _invalidate_auth_cache(row["user_id"])
     return get_by_id(row["user_id"])  # type: ignore[return-value]
 
@@ -123,16 +154,16 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
     store = get_store()
     updates = {k: v for k, v in updates.items() if k not in ("user_id", "created_at")}
     updates["updated_at"] = now_iso()
-    set_clause = ", ".join(f"{k} = ?" for k in updates)
     # the administrator flag and the account state decide what the person may do: raise the
     # permission version in the same statement.
     versioned = bool({"is_admin", "is_active"} & set(updates)) and _versions_enabled(store)
     if versioned:
-        set_clause += ", authz_version = authz_version + 1"
-    store._execute(
-        f"UPDATE users SET {set_clause} WHERE user_id = ?",
-        [*updates.values(), user_id],
-    )
+        updates["authz_version"] = _u.authz_version + 1
+    statement = sa.update(tables.users).where(_u.user_id == user_id).values(updates)
+    if "username" in updates or "email" in updates:
+        _write_identity(store, statement, user_id, username=updates.get("username"), email=updates.get("email"))
+    else:
+        store._execute(statement)
     if versioned:
         _drop_permission_cache(user_id)
     # the auth path caches this row for a few seconds; a change to
@@ -142,5 +173,16 @@ def update(user_id: str, updates: dict[str, Any]) -> Optional[dict]:
 
 
 def delete(user_id: str) -> None:
-    get_store()._execute("DELETE FROM users WHERE user_id = ?", [user_id])
+    store = get_store()
+    remove = sa.delete(tables.users).where(_u.user_id == user_id)
+    if store.dialect == dialect.MYSQL:
+        # A refreshed token points at the one that replaced it. The user's tokens go with the user, and
+        # MariaDB refuses to delete a token another one still points at, even one deleted by the same statement.
+        with store.transaction():
+            store._execute(
+                sa.update(tables.refresh_tokens)
+                .where(_rt.user_id == user_id, _rt.replaced_by.is_not(None)).values(replaced_by=None))
+            store._execute(remove)
+    else:
+        store._execute(remove)
     _invalidate_auth_cache(user_id)

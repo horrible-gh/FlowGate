@@ -27,18 +27,20 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from contextlib import contextmanager
 from typing import Callable, Iterator, Optional, TypeVar
 
 from flowgate.infra.db import dialect as db_dialect
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
-from flowgate.infra.db.connection import after_commit, get_store, in_transaction
+from flowgate.infra.db.connection import after_commit, get_store, in_transaction, is_transient_failure
 from flowgate.flow.graph.store import definition_store, layout_store
 
 from flowgate.flow.graph.engine.errors import FlowLockTimeout, FlowNotFound
 
 FLOW_LOCK_WAIT_SEC = 30
+GUARD_RETRY_SEC = 0.2                           # ``in_guard_order``: between two tries for the durable lock
 
 T = TypeVar("T")
 GuardKey = tuple[str, str]                      # ("flow", flow_id) | ("document", doc_id)
@@ -254,6 +256,27 @@ def lock_flow_guard_row(flow_id: str) -> None:
         store._execute_affected("UPDATE graph_flow_guards SET guard_seq = guard_seq WHERE group_id = ?", [flow_id])
     else:
         store._fetch_one("SELECT group_id FROM graph_flow_guards WHERE group_id = ? FOR UPDATE", [flow_id])
+
+
+def in_guard_order(flow_id: str, body: Callable[[], T]) -> T:
+    """Run ``body`` in one transaction that is wholly before or wholly after every ``with_flow_guard`` one of the Flow.
+
+    Its first statement takes the guard's durable lock, the one a guard's own transaction starts with; no in-process
+    lock is taken and the guard is not bumped. For a write that must keep that order and must happen (the end of a
+    command run beside its Stop): a lock not given in time is asked for again, and ``body`` never runs without it.
+    ``body`` may run again after a rollback, so it only reads and writes the database.
+    """
+    assert not in_transaction(), "in_guard_order must not run inside an open transaction"
+    while True:
+        try:
+            with get_store().transaction():
+                lock_flow_guard_row(flow_id)
+                return body()
+        except Exception as exc:
+            if not is_transient_failure(exc):
+                raise
+            _timeout_logger().warning("flow guard row %s not locked, asked for again: %s", flow_id, exc)
+        time.sleep(GUARD_RETRY_SEC)
 
 
 def lock_durably(key: GuardKey) -> None:

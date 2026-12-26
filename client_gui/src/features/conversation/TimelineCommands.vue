@@ -124,7 +124,7 @@ function decide(decision: CommandDecision): void {
   display: grid;
   place-items: center;
   border: 1px solid var(--fg2-status-warning-fg);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   color: var(--fg2-status-warning-fg);
   line-height: 1;
 }
@@ -139,7 +139,7 @@ function decide(decision: CommandDecision): void {
   flex: none;
   padding: 0 6px;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: var(--fg2-bg);
   color: var(--fg2-text);
   font-size: 11px;
@@ -219,7 +219,7 @@ function decide(decision: CommandDecision): void {
   background: var(--fg2-status-success-bg);
   color: var(--fg2-status-success-fg);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   cursor: pointer;
 }
 

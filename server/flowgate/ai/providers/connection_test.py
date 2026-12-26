@@ -234,9 +234,10 @@ def start(project_id: str, provider_id: str, created_by: str | None) -> dict:
 
 def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeHandle, timeout: float, *,
                    max_tokens: int = 100, scratch=None, run_id: str | None = None,
-                   execution_nonce: str | None = None) -> probe.ProbeOutcome:
+                   execution_nonce: str | None = None, title_output: bool = False) -> probe.ProbeOutcome:
     """One prompt on the shared ai_invoke transports; no socket or process is opened here.
-    `scratch`/`run_id` let a caller (AI Evaluation) run a CLI inside its own managed scratch."""
+    `scratch`/`run_id` let a caller (AI Evaluation) run a CLI inside its own managed scratch.
+    `title_output`: a title request reads a server CLI's output with `_cli_title_output`."""
     if subject.exec_type == "api":
         post, jobs = None, []
         if subject.exec_location == "remote":
@@ -264,7 +265,7 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
         return provider_cli.probe_cli_completion(
             project_id=subject.project_id, kind=subject.kind, command=subject.cli_command,
             prompt=prompt, timeout=timeout, handle=handle, scratch=scratch, run_id=run_id,
-            execution_nonce=execution_nonce)
+            execution_nonce=execution_nonce, title_output=title_output)
     return probe.ProbeOutcome(probe.PROBE_LAUNCH_FAILED)
 
 

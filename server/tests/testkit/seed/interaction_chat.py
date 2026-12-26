@@ -4,6 +4,7 @@
     interaction_chat.command_request(chat, user, status="running")   # a request row a dead server left behind
     interaction_chat.run_change(chat)                                # a stored change summary of one run
     interaction_chat.write_script(folder, "hold.py")                 # a script a chat command runs
+    interaction_chat.title_provider(folder, "{mark}: Billing review") # a CLI provider that answers title requests
     interaction_chat.release_scripts(folder)                         # lets every running hold.py end
     interaction_chat.write_instruction(flow, node_key)               # the written instruction of a card
     interaction_chat.crowded_draft(flow, user, 299)                  # a draft one card short of the size limit
@@ -15,6 +16,7 @@ The builders call the server's own services and stores; they need ``store``.
 from __future__ import annotations
 
 import itertools
+import sys
 from pathlib import Path
 
 _numbers = itertools.count(1)
@@ -49,6 +51,25 @@ def write_script(folder, name: str) -> Path:
     path = Path(folder) / name
     path.write_text(SCRIPTS[name], encoding="utf-8")
     return path
+
+
+TITLE_REPLY = (
+    "import re, sys\n"
+    "asked = sys.stdin.buffer.read().decode('utf-8')\n"
+    "mark = re.search('TITLE-[0-9a-f]{4}', asked).group()\n"
+    "reply = REPLY.replace('{mark}', mark).replace('{asked}', asked)\n"
+    "sys.stdout.buffer.write(reply.encode('utf-8'))\n"
+)
+
+
+def title_provider(folder, reply: str, *, kind: str = "custom") -> dict:
+    """Register a CLI provider whose real process prints ``reply``: ``{mark}`` is the label the request asks for,
+    ``{asked}`` the whole request."""
+    from testkit.seed import providers
+
+    path = Path(folder) / f"title_reply_{next(_numbers)}.py"
+    path.write_text(TITLE_REPLY.replace("REPLY", ascii(reply)), encoding="utf-8")
+    return providers.register_provider(kind=kind, cli_command=f'"{sys.executable}" "{path}"')
 
 
 def release_scripts(folder) -> None:

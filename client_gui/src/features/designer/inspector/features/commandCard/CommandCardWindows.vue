@@ -466,7 +466,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 .command-window-sub {
   overflow: hidden;
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -514,7 +514,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 }
 
 .command-window-item:hover { border-color: var(--fg2-line-strong, var(--fg2-line)); }
-.command-window-item.is-selected { border-color: #15c9d4; background: color-mix(in srgb, #15c9d4 10%, transparent); }
+.command-window-item.is-selected { border-color: var(--fg2-accent, #15c9d4); background: var(--fg2-selected, color-mix(in srgb, #15c9d4 10%, transparent)); }
 .command-window-item.is-invalid { border-color: var(--fg2-status-danger-fg); }
 
 .command-window-item-no {
@@ -545,7 +545,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   border: 1px solid var(--fg2-line);
   border-radius: var(--fg2-control-radius-pill);
   color: var(--fg2-muted);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
 }
 
@@ -574,7 +574,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 
 .command-window-form-title {
   flex: 1;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   font-weight: 700;
 }
 
@@ -593,7 +593,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 
 .command-window-label {
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 650;
 }
 
@@ -633,9 +633,9 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 }
 
 .command-window-form-head .command-window-remove {
-  border-color: rgba(255, 110, 130, 0.45);
-  background: rgba(225, 75, 96, 0.14);
-  color: #ff9eae;
+  border-color: var(--fg2-theme-danger-line, rgba(255, 110, 130, 0.45));
+  background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.14));
+  color: var(--fg2-theme-danger, #ff9eae);
 }
 
 .command-window-run-bar,
@@ -644,7 +644,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   flex: none;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .command-window-run-pick { max-width: 240px; }
@@ -686,7 +686,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
 
 .command-window-row:not(.is-head):hover { background: color-mix(in srgb, var(--fg2-text) 5%, transparent); }
 .command-window-row.is-open,
-.command-window-row.is-open:hover { background: color-mix(in srgb, #15c9d4 10%, transparent); }
+.command-window-row.is-open:hover { background: var(--fg2-selected, color-mix(in srgb, #15c9d4 10%, transparent)); }
 
 .command-window-row.is-head {
   color: var(--fg2-muted);
@@ -703,7 +703,7 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   background: var(--fg2-status-danger-bg);
   color: var(--fg2-status-danger-fg);
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

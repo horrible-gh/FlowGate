@@ -5,11 +5,13 @@ import json
 from typing import Any, Optional
 
 import anyio.to_thread
+import sqlalchemy as sa
 
 from fastapi import Depends, HTTPException, Query, Request
 
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import now_iso
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.delivery.gate.merge import review as git_service
@@ -380,9 +382,9 @@ def group_timeline_endpoint(
     store = __import__(
         "flowgate.infra.db.connection", fromlist=["get_store"]
     ).get_store()
+    columns = tables.workflow_events.c
+    in_group = sa.null() if gid is None else columns.group_id == gid    # ``== None`` would be IS NULL
     events = store._fetch_all(
-        "SELECT * FROM workflow_events WHERE group_id = ? "
-        "ORDER BY created_at DESC LIMIT ?",
-        [gid, limit],
+        sa.select(tables.workflow_events).where(in_group).order_by(columns.created_at.desc()).limit(limit)
     )
     return {"group_id": gid, "events": events, "total": len(events)}

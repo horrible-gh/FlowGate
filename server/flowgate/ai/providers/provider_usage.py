@@ -1,5 +1,8 @@
 """Deletion protection for live work, never for completed history (0116 C-1)."""
+import sqlalchemy as sa
+
 from flowgate.ai.evaluation.repository import ai_evaluations
+from flowgate.infra.db import tables
 
 
 def active_run_provider_ids() -> set[str]:
@@ -22,22 +25,25 @@ def active_run_provider_ids() -> set[str]:
 def deletion_reason(store, ids: list[str], active_ids: set[str]) -> str | None:
     if not ids:
         return None
-    marks = ", ".join("?" for _ in ids)
+    loops = tables.ai_invoke_document_review_loops.c
     if store._fetch_one(
-        "SELECT run_id FROM ai_invoke_document_review_loops "
-        "WHERE current_stage IN ('rework', 'review') AND stop_reason IS NULL "
-        f"AND (reviewer_provider_id IN ({marks}) OR rework_provider_id IN ({marks})) LIMIT 1",
-        ids + ids,
+        sa.select(loops.run_id)
+        .where(loops.current_stage.in_(["rework", "review"]), loops.stop_reason.is_(None),
+               sa.or_(loops.reviewer_provider_id.in_(ids), loops.rework_provider_id.in_(ids)))
+        .limit(1)
     ):
         return "active_loop"
     if active_ids.intersection(ids):
         return "active_run"
     # Leases have no provider column. Only a token attached to a live lease is a
     # supporting marker: historical/unleased tokens must not prevent deletion.
+    leases, tokens = tables.group_ai_leases.c, tables.tokens.c
     if store._fetch_one(
-        "SELECT l.run_id FROM group_ai_leases l JOIN tokens t ON t.token_id = l.token_id "
-        "WHERE l.state IN ('acquiring', 'active', 'releasing') "
-        f"AND t.provider_id IN ({marks}) LIMIT 1", ids,
+        sa.select(leases.run_id)
+        .select_from(tables.group_ai_leases)
+        .join(tables.tokens, tokens.token_id == leases.token_id)
+        .where(leases.state.in_(["acquiring", "active", "releasing"]), tokens.provider_id.in_(ids))
+        .limit(1)
     ):
         return "active_run"
     if ai_evaluations.active_for_providers(ids, store=store):

@@ -149,10 +149,10 @@ function pick(kind: KindSwitchKind, close: () => void) {
   height: 22px;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--inspector-kind-accent, #3b82f6) 55%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--inspector-kind-accent, #3b82f6) 16%, #0b1827);
-  color: #e6f0fb;
-  font-size: 11.5px;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: color-mix(in srgb, var(--inspector-kind-accent, #3b82f6) 16%, var(--fg2-theme-panel, #0b1827));
+  color: var(--fg2-theme-text, #e6f0fb);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -160,7 +160,7 @@ function pick(kind: KindSwitchKind, close: () => void) {
 }
 
 .inspector-kind-badge:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--inspector-kind-accent, #3b82f6) 28%, #0b1827);
+  background: color-mix(in srgb, var(--inspector-kind-accent, #3b82f6) 28%, var(--fg2-hover, #0b1827));
 }
 
 .inspector-kind-badge.is-locked {
@@ -186,8 +186,8 @@ function pick(kind: KindSwitchKind, close: () => void) {
 .inspector-kind-switch-caption {
   margin: 0 0 4px;
   padding: 2px 10px;
-  color: #7f96af;
-  font-size: 10.5px;
+  color: var(--fg2-theme-muted, #7f96af);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .inspector-kind-switch-item {
@@ -198,21 +198,21 @@ function pick(kind: KindSwitchKind, close: () => void) {
   height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--fg2-theme-r, 5px);
   background: transparent;
-  color: #c3d3e3;
+  color: var(--fg2-theme-text-2, #c3d3e3);
   font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
 
 .inspector-kind-switch-item:hover {
-  background: #15345a;
+  background: var(--fg2-hover, #15345a);
 }
 
 .inspector-kind-switch-check {
   margin-left: auto;
-  color: #72e4b8;
+  color: var(--fg2-theme-ok, #72e4b8);
 }
 
 .inspector-kind-switch-line {

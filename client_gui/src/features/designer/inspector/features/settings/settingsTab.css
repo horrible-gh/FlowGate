@@ -1,5 +1,5 @@
 /* Test card section headings sit above the case writing and test run rows. */
-.inspector-ai-zone { margin: 6px 2px 0; color: var(--fg2-muted); font-size: 11.5px; font-weight: 600; }
+.inspector-ai-zone { margin: 6px 2px 0; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); font-weight: 600; }
 .inspector-settings {
   display: flex;
   flex-direction: column;
@@ -20,14 +20,14 @@
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: #0c1c2e;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-side, #0c1c2e);
   color: inherit;
   font-size: 12px;
 }
 
 .inspector-ai-custom[aria-invalid='true'] {
-  border-color: #e5484d;
+  border-color: var(--fg2-theme-danger, #e5484d);
 }
 
 /* The "지시 AI" select, as tall as the run settings' selects. */
@@ -67,10 +67,10 @@
   width: 28px;
   height: 32px;
   padding: 0;
-  border: 1px solid #2c4b64;
-  border-radius: 6px;
-  background: #0d1924;
-  color: #94a8bd;
+  border: 1px solid var(--fg2-theme-line-strong, #2c4b64);
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-btn, #0d1924);
+  color: var(--fg2-theme-muted, #94a8bd);
   cursor: pointer;
   pointer-events: auto;
 }
@@ -82,15 +82,15 @@
 
 .inspector-ai-gear:hover,
 .inspector-ai-gear:focus-visible {
-  border-color: #4aa3ff;
-  color: #dce7f2;
+  border-color: var(--fg2-accent, #4aa3ff);
+  color: var(--fg2-theme-text, #dce7f2);
   outline: none;
 }
 
 .inspector-ai-gear.is-open {
-  border-color: #4aa3ff;
-  background: #1c3247;
-  color: #fff;
+  border-color: var(--fg2-accent, #4aa3ff);
+  background: var(--fg2-selected, #1c3247);
+  color: var(--fg2-theme-text, #fff);
 }
 
 .inspector-ai-gear.is-modified::after {
@@ -101,7 +101,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c9a14a;
+  background: var(--fg2-theme-warn, #c9a14a);
 }
 
 /* Teleport places the window under body at a fixed position by the gear (set by placeGear), above
@@ -113,9 +113,9 @@
   box-sizing: border-box;
   container-type: inline-size;
   padding: 10px 12px;
-  border: 1px solid #4aa3ff;
+  border: 1px solid var(--fg2-theme-line-strong, #4aa3ff);
   border-radius: 8px;
-  background: #16293c;
+  background: var(--fg2-theme-panel, #16293c);
   box-shadow: 0 8px 24px rgb(0 0 0 / 56%);
   color: var(--fg2-text, #dce7f2);
   font-size: 12px;
@@ -145,21 +145,21 @@
   justify-content: space-between;
   gap: 8px;
   margin: 0 0 8px;
-  color: #dce7f2;
+  color: var(--fg2-theme-text, #dce7f2);
   font-size: 12px;
   font-weight: 750;
 }
 /* 「기본값 바꾸기」 opens 「내 카드 관리」. */
 .inspector-duration-defaults {
   display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 0; border: 0;
-  background: none; color: #7fb0ff; font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
+  background: none; color: var(--fg2-accent, #7fb0ff); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
 }
 .inspector-duration-defaults:hover { text-decoration: underline; }
 .inspector-duration-defaults .ui-line-icon { width: 12px; height: 12px; }
 .inspector-defaults-links { display: inline-flex; flex: none; align-items: center; gap: 10px; }
 
 .inspector-ai-pop :deep(.ui-select.is-modified) {
-  border-color: #c9a14a;
+  border-color: var(--fg2-theme-warn-line, #c9a14a);
 }
 
 /* A time setting the card keeps its own value for — a yellow dot after the item name
@@ -167,25 +167,25 @@
    is [number 64] 4 [unit 96] 8 [↺ 24] = 196px, inside the ~212px the 360px window leaves the controls. */
 .inspector-duration-own {
   display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%;
-  background: #f0a23a; vertical-align: middle; cursor: help;
+  background: var(--fg2-theme-warn, #f0a23a); vertical-align: middle; cursor: help;
 }
 .inspector-duration-reset {
-  box-sizing: border-box; flex: none; width: 24px; padding: 1px 0; border: 1px solid var(--fg2-line, #2a3a52); border-radius: 5px;
-  background: none; color: #7fb0ff; font: inherit; font-size: 12px; line-height: 1.4; text-align: center; cursor: pointer;
+  box-sizing: border-box; flex: none; width: 24px; padding: 1px 0; border: 1px solid var(--fg2-line, #2a3a52); border-radius: var(--fg2-theme-r, 5px);
+  background: none; color: var(--fg2-accent, #7fb0ff); font: inherit; font-size: 12px; line-height: 1.4; text-align: center; cursor: pointer;
 }
 .inspector-duration-reset:disabled { opacity: .5; cursor: default; }
 
 /* The AI tab opens one test card section at a time. Other cards keep their rows in a
    wrapper that draws no box. */
 .inspector-ai-plain { display: contents; }
-.inspector-ai-acc { margin: 6px 0 0; border: 1px solid var(--fg2-line, #22374c); border-radius: 8px; background: #0f1d2b; }
-.inspector-ai-acc.is-open { border-color: #3e5f95; }
-.inspector-ai-acc.is-off { border-style: dashed; background: transparent; opacity: .5; }
+.inspector-ai-acc { margin: 6px 0 0; border: 1px solid var(--fg2-line, #22374c); border-radius: 8px; background: var(--fg2-side, #0f1d2b); }
+.inspector-ai-acc.is-open { border-color: var(--fg2-theme-line-strong, #3e5f95); }
+.inspector-ai-acc.is-off { border-style: var(--fg2-theme-solid, dashed); background: transparent; opacity: .5; }
 .inspector-ai-acc-head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 9px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .inspector-ai-acc-head:disabled { cursor: default; }
 .inspector-ai-acc.is-open .inspector-ai-acc-head { border-bottom: 1px solid var(--fg2-line, #22374c); }
 .inspector-ai-acc-twist { flex: none; width: 12px; color: var(--fg2-muted); }
 .inspector-ai-acc-name { flex: none; width: 96px; font-weight: 700; }
-.inspector-ai-acc-sum { flex: 1; min-width: 0; overflow: hidden; color: #aab6c6; text-overflow: ellipsis; white-space: nowrap; }
-.inspector-ai-acc-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #c9a14a; }
+.inspector-ai-acc-sum { flex: 1; min-width: 0; overflow: hidden; color: var(--fg2-theme-muted, #aab6c6); text-overflow: ellipsis; white-space: nowrap; }
+.inspector-ai-acc-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg2-theme-warn, #c9a14a); }
 .inspector-ai-acc-body { padding: 4px 0 8px; }

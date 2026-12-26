@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from testkit import seed, wait
-from testkit.seed import ai_invoke as invoke_seed
+from testkit.seed import ai_invoke as invoke_seed, flow_card
 
 START = "/api/v1/ai-invoke/start"
 
@@ -184,6 +184,25 @@ def test_chat_press_stopped_mid_admission_ends_at_the_next_check(client, body, c
                                          client_request_id="press-after-mid"))
     assert fresh.status_code == 200, fresh.json()
     finished(fresh.json()["run_id"])
+
+
+def test_an_edit_once_press_stopped_mid_admission_leaves_the_mode_read(client, body, conversation, flow, admin_user,
+                                                                       provider, provider_process, stop_check_hold):
+    """Its token had already taken the edit-once; undoing that token does not give the one time back to the button."""
+    flow_card.chat_mode(admin_user, flow, "edit_once")
+    hold = stop_check_hold.hold_at(5)
+    payload = {"doc_ref": conversation["doc_id"], "client_request_id": "press-stop-once"}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, START, json=body(action_scope="chat", **payload))
+        wait.until(hold.reached.is_set, timeout=10, message="admission never reached the check before scratch")
+        client.post("/api/v1/ai-invoke/start/cancel", json=payload)
+        hold.release.set()
+        start = pending.result(timeout=20)
+
+    shown = client.get("/api/v1/me/chat-settings",
+                       params={"project_id": flow["project_id"], "group_id": flow["group_id"]}).json()["settings"]
+    assert start.status_code == 409 and start.json()["code"] == "start_cancelled"
+    assert shown["source_access_mode"] == "read_only" and provider_process.calls == []
 
 
 def test_chat_press_stopped_while_its_worktree_is_prepared_skips_the_first_sync(client, body, conversation, flow,

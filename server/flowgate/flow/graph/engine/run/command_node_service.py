@@ -27,6 +27,14 @@ SUCCEEDED_EVENT = "commands_succeeded"
 FAILED_CODE = "command_failed"
 INTERRUPTED_CODE = "command_interrupted"
 _LIVE = (run_store.RUNNING, run_store.PAUSED, run_store.IDLE)
+STOPPING, STOPPED_REASON = "stopping", "stopped"
+
+
+def stopped(run_id: Optional[str]) -> bool:
+    """A person stopped the run ``run_id``: its Stop is under way or done."""
+    run = run_store.run_by_id(run_id) if run_id else None
+    return run is not None and (run["status"] == STOPPING or (run["status"] == run_store.IDLE
+                                                              and run.get("idle_reason") == STOPPED_REASON))
 
 
 def open_command_node(flow_id: str, node_key: str) -> Optional[str]:

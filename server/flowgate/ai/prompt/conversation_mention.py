@@ -221,6 +221,9 @@ def _compact_chat_mention(
     from flowgate.ai.prompt.blocks.registry import brief
     # The template carries no chat tool section; the evidence delete request rides here (every mode).
     evidence = brief("cards.evidence_delete_request", api_base, raw_token) if in_app and cards else ""
+    # Asked for by a live chat run that may write; reading mode is refused.
+    self_check = brief("cards.case_self_check", api_base, raw_token) \
+        if in_app and cards and mode != "chat.read" else ""
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
@@ -233,6 +236,8 @@ def _compact_chat_mention(
             materials.append(f"## {question_policy.heading(lang)}\n{policy_block}")
         if evidence:
             materials.append(evidence)
+        if self_check:
+            materials.append(self_check)
         localized[lang] = {"materials": "\n\n".join(materials)}
     text = compose([], kind="chat", locale=loc, unanswered=situation.unanswered,
                    can_write=can_write, mention=dict(facts=facts, values=values,
@@ -404,6 +409,8 @@ def build_conversation_mention(
             sections = [_command_section(base=api_base, raw_token=raw_token)] if may_run else []
         for section in sections:
             lines += ["", section]
+        if may_run and cards:
+            lines += ["", brief("cards.case_self_check", api_base, raw_token)]
     from flowgate.workspace.question import policy as question_policy
     # The policies themselves, not a help link to them (qa, report and test sections).
     policy = question_policy.prompt_block(user_id, locale=_locale(locale))

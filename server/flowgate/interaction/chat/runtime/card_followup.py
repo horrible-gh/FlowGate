@@ -25,9 +25,14 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 _log = logging.getLogger(__name__)
+
+_f = tables.chat_card_followups.c
 
 TABLE = "chat_card_followups"
 EDIT, EDIT_ONCE = "edit", "edit_once"
@@ -60,7 +65,10 @@ def available() -> bool:
 # ── storage ──────────────────────────────────────────────────────────────────
 
 def get(flow_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(f"SELECT {_COLUMNS} FROM {TABLE} WHERE group_id = ?", [flow_id])
+    return get_store()._fetch_one(
+        sa.select(_f.group_id, _f.chat_doc_id, _f.user_id, _f.project_id, _f.armed_mode, _f.state, _f.wakes_used,
+                  _f.armed_ai_run_id, _f.last_wake_ai_run_id, _f.armed_at, _f.updated_at)
+        .where(_f.group_id == flow_id))
 
 
 def _upsert(row: dict) -> None:
@@ -79,24 +87,24 @@ def _upsert(row: dict) -> None:
 def _take(flow_id: str, wakes_used: int) -> bool:
     """``armed`` -> ``waking`` with one more wake-up used (CAS on the count it read)."""
     return get_store()._execute_affected(
-        f"UPDATE {TABLE} SET state = ?, wakes_used = wakes_used + 1, updated_at = ? "
-        "WHERE group_id = ? AND state = ? AND wakes_used = ?",
-        [WAKING, _now(), flow_id, ARMED, int(wakes_used)]) == 1
+        sa.update(tables.chat_card_followups)
+        .where(_f.group_id == flow_id, _f.state == ARMED, _f.wakes_used == int(wakes_used))
+        .values(state=WAKING, wakes_used=_f.wakes_used + 1, updated_at=_now())) == 1
 
 
 def _settle(flow_id: str, state: str, *, give_back: bool = False, ai_run_id: Optional[str] = None) -> None:
     """``waking`` -> ``state``; ``give_back`` returns the wake-up it took, ``ai_run_id`` names the woken call."""
     get_store()._execute_affected(
-        f"UPDATE {TABLE} SET state = ?, wakes_used = wakes_used - ?, "
-        "last_wake_ai_run_id = COALESCE(?, last_wake_ai_run_id), updated_at = ? WHERE group_id = ? AND state = ?",
-        [state, 1 if give_back else 0, ai_run_id, _now(), flow_id, WAKING])
+        sa.update(tables.chat_card_followups).where(_f.group_id == flow_id, _f.state == WAKING)
+        .values(state=state, wakes_used=_f.wakes_used - (1 if give_back else 0),
+                last_wake_ai_run_id=sa.func.coalesce(ai_run_id, _f.last_wake_ai_run_id), updated_at=_now()))
 
 
 def _close(flow_id: str) -> bool:
     """``armed`` -> ``done`` (a stop that wakes nobody)."""
     return get_store()._execute_affected(
-        f"UPDATE {TABLE} SET state = ?, updated_at = ? WHERE group_id = ? AND state = ?",
-        [DONE, _now(), flow_id, ARMED]) == 1
+        sa.update(tables.chat_card_followups).where(_f.group_id == flow_id, _f.state == ARMED)
+        .values(state=DONE, updated_at=_now())) == 1
 
 
 # ── arm ──────────────────────────────────────────────────────────────────────
@@ -145,7 +153,7 @@ def _arm(caller) -> bool:
         return False
     scope, token = caller.scope, caller.token or {}
     chat_doc_id, flow_id = caller.chat_doc_id, (caller.group or {}).get("group_id")
-    user_id, project_id = getattr(scope, "user_id", None), getattr(scope, "project_id", None)
+    user_id, project_id = scope.user_id, scope.project_id
     if not (chat_doc_id and flow_id and user_id and project_id):
         return False
     if not _running(flow_id):
@@ -159,7 +167,7 @@ def _arm(caller) -> bool:
         armed_mode = EDIT_ONCE                       # the call's edit-once claim already turned the mode to read only
     else:
         return False
-    ai_run_id = getattr(scope, "ai_run_id", None) or token.get("ai_run_id")
+    ai_run_id = scope.ai_run_id or token.get("ai_run_id")
     row = get(flow_id)
     woken = bool(row and ai_run_id and row.get("last_wake_ai_run_id") == ai_run_id
                  and row.get("chat_doc_id") == chat_doc_id)
@@ -207,6 +215,19 @@ def _run_idle(run_id: str) -> bool:
     return bool(run) and run.get("status") == run_store.IDLE
 
 
+def _status_of(exc: Exception):
+    """The HTTP status a refused start carries (``status_code``, else ``status``), or None."""
+    try:
+        if exc.status_code:
+            return exc.status_code
+    except AttributeError:
+        pass
+    try:
+        return exc.status
+    except AttributeError:
+        return None
+
+
 def _wake(row: dict, run_id: str, reason: str, number: int, limit: int) -> None:
     flow_id = row["group_id"]
     try:
@@ -218,8 +239,7 @@ def _wake(row: dict, run_id: str, reason: str, number: int, limit: int) -> None:
             try:
                 ai_run_id = start_chat(row, run_id, reason, number, limit)
             except Exception as exc:  # noqa: BLE001
-                status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
-                if status in _RETRY_STATUS and attempt + 1 < START_ATTEMPTS:
+                if _status_of(exc) in _RETRY_STATUS and attempt + 1 < START_ATTEMPTS:
                     time.sleep(START_RETRY_SEC)
                     continue
                 raise
@@ -369,7 +389,7 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
         )
         if not mention:
             return mention
-        context = getattr(mention, "image_context", None)
+        context = mention.image_context if isinstance(mention, ConversationMention) else None
         text = with_wake_section(str(mention), section)
         return ConversationMention(text, context) if context is not None else text
 

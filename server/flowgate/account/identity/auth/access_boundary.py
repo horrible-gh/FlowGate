@@ -275,6 +275,7 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
 # SQL identifiers here are fixed server constants; request values remain parameters.
 INDIRECT = (
     ("/api/v1/chat-commands/", "request_id", "chat_command_requests", "request_id"),
+    ("/api/v1/case-self-checks/", "request_id", "case_self_check_requests", "request_id"),
     ("/api/v1/attachment-requests/", "request_id", "attachment_upload_requests", "request_id"),
     ("/api/v1/evidence-delete-requests/", "request_id", "evidence_delete_requests", "request_id"),
     ("/api/v1/runs/", "run_id", "graph_runs", "run_id"),

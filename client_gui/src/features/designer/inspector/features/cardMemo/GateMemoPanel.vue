@@ -52,8 +52,8 @@ async function save() {
 }
 </script>
 <style scoped>
-.gate-memo-panel { padding: 12px 14px; background: #10243b; border-bottom: 1px solid #23405d; }
-.gate-memo-panel textarea { box-sizing: border-box; width: 100%; height: 66px; resize: vertical; border: 1px solid #34516d; border-radius: 6px; padding: 7px 9px; background: #081b2e; color: #e2effe; }
+.gate-memo-panel { padding: 12px 14px; background: var(--fg2-theme-panel, #10243b); border-bottom: 1px solid var(--fg2-theme-line, #23405d); }
+.gate-memo-panel textarea { box-sizing: border-box; width: 100%; height: 66px; resize: vertical; border: 1px solid var(--fg2-field-line, #34516d); border-radius: var(--fg2-theme-r, 6px); padding: 7px 9px; background: var(--fg2-field, #081b2e); color: var(--fg2-theme-text, #e2effe); }
 .gate-memo-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 6px; }
-.gate-memo-panel p { color: #e56b82; }
+.gate-memo-panel p { color: var(--fg2-theme-danger, #e56b82); }
 </style>

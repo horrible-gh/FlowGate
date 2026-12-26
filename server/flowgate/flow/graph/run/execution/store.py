@@ -7,9 +7,16 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.ai.invoke.repository.group_ai_leases import ACTIVE_HEARTBEAT_TTL_SEC
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.ports.graph_execution_hooks import ExecutionLeaseLost
+
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
 
 
 class LeaseLost(ExecutionLeaseLost):
@@ -25,8 +32,13 @@ def deadline():
         timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
+
 def get(exec_id):
-    return run_store._one("SELECT * FROM graph_attempt_runs WHERE exec_id = ?", [exec_id])
+    return run_store._one(sa.select(tables.graph_attempt_runs).where(_equals(_e.exec_id, exec_id)))
 
 
 def _assignment_columns():
@@ -68,19 +80,26 @@ def request(attempt_id, run_id, kind, payload, assignment=None):
 
 def eligible(row):
     return bool(run_store._one(
-        "SELECT 1 AS present FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE a.attempt_id = ? AND a.status = 'active' AND r.status IN ('running', 'paused')",
-        [row["attempt_id"]]))
+        sa.select(_a.attempt_id).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_equals(_a.attempt_id, row["attempt_id"]), _a.status == "active",
+               _r.status.in_(["running", "paused"]))))
+
+
+def _attempt_goes_on():
+    """The attempt of the ``graph_attempt_runs`` row being updated is active and its run is not over."""
+    return sa.exists(
+        sa.select(_a.attempt_id).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_a.attempt_id == _e.attempt_id, _a.status == "active", _r.status.in_(["running", "paused"])))
 
 
 def acquire(exec_id, ai_run_id):
     token = secrets.token_hex(24)
     count = run_store._affected(
-        "UPDATE graph_attempt_runs SET status = 'running', lease_token = ?, lease_expires_at = ?, ai_run_id = ? "
-        "WHERE exec_id = ? AND status = 'requested' AND EXISTS "
-        "(SELECT 1 FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE a.attempt_id = graph_attempt_runs.attempt_id AND a.status = 'active' "
-        "AND r.status IN ('running', 'paused'))", [token, deadline(), ai_run_id, exec_id])
+        sa.update(tables.graph_attempt_runs)
+        .where(_equals(_e.exec_id, exec_id), _e.status == "requested", _attempt_goes_on())
+        .values(status="running", lease_token=token, lease_expires_at=deadline(), ai_run_id=ai_run_id))
     if count != 1:
         raise LeaseLost("execution acquire refused")
     return token
@@ -88,12 +107,10 @@ def acquire(exec_id, ai_run_id):
 
 def renew(exec_id, token):
     count = run_store._affected(
-        "UPDATE graph_attempt_runs SET lease_expires_at = ?, lease_touch_seq = lease_touch_seq + 1 "
-        "WHERE exec_id = ? AND lease_token = ? "
-        "AND status = 'running' AND lease_expires_at > ? AND cancel_requested_at IS NULL "
-        "AND EXISTS (SELECT 1 FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE a.attempt_id = graph_attempt_runs.attempt_id AND a.status = 'active' "
-        "AND r.status IN ('running', 'paused'))", [deadline(), exec_id, token, now()])
+        sa.update(tables.graph_attempt_runs)
+        .where(_equals(_e.exec_id, exec_id), _equals(_e.lease_token, token), _e.status == "running",
+               _e.lease_expires_at > now(), _e.cancel_requested_at.is_(None), _attempt_goes_on())
+        .values(lease_expires_at=deadline(), lease_touch_seq=_e.lease_touch_seq + 1))
     if count != 1:
         raise LeaseLost("execution renew refused")
 
@@ -103,14 +120,14 @@ def finish(exec_id, token, status, expected="running"):
         raise ValueError((expected, status))
     if expected == "requested" and status != "cancelled":
         raise ValueError("unacquired executions can only be cancelled")
-    token_sql = "lease_token IS NULL" if token is None else "lease_token = ?"
-    params = [status, now(), exec_id, expected] + ([] if token is None else [token])
-    extra = " AND lease_expires_at <= ?" if status == "lost" else ""
-    if extra:
-        params.append(now())
+    ended_at = now()
+    # No token names the unacquired execution here, unlike the lease comparisons above.
+    held = _e.lease_token.is_(None) if token is None else _e.lease_token == token
+    lapsed = [_e.lease_expires_at <= now()] if status == "lost" else []
     count = run_store._affected(
-        f"UPDATE graph_attempt_runs SET status = ?, ended_at = ? WHERE exec_id = ? AND status = ? "
-        f"AND {token_sql}{extra}", params)
+        sa.update(tables.graph_attempt_runs)
+        .where(_equals(_e.exec_id, exec_id), _e.status == expected, held, *lapsed)
+        .values(status=status, ended_at=ended_at))
     if count != 1:
         raise LeaseLost("execution terminal update refused")
 
@@ -129,9 +146,9 @@ def mark_lost(exec_id, token):
 
 def request_cancel(exec_id, token):
     count = run_store._affected(
-        "UPDATE graph_attempt_runs SET cancel_requested_at = ?, lease_touch_seq = lease_touch_seq + 1 "
-        "WHERE exec_id = ? "
-        "AND lease_token = ? AND status = 'running'", [now(), exec_id, token])
+        sa.update(tables.graph_attempt_runs)
+        .where(_equals(_e.exec_id, exec_id), _equals(_e.lease_token, token), _e.status == "running")
+        .values(cancel_requested_at=now(), lease_touch_seq=_e.lease_touch_seq + 1))
     if count != 1:
         raise LeaseLost("execution cancel request refused")
 
@@ -139,24 +156,24 @@ def request_cancel(exec_id, token):
 def cancel_requested(exec_id, ai_run_id):
     """Cancel only this launcher's unacquired request."""
     return run_store._affected(
-        "UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-        "WHERE exec_id = ? AND status = 'requested' AND lease_token IS NULL AND ai_run_id = ?",
-        [now(), exec_id, ai_run_id])
+        sa.update(tables.graph_attempt_runs)
+        .where(_equals(_e.exec_id, exec_id), _e.status == "requested", _e.lease_token.is_(None),
+               _equals(_e.ai_run_id, ai_run_id))
+        .values(status="cancelled", ended_at=now()))
 
 
 def cancel_ineligible(exec_id):
     """A losing launcher may only cancel an unowned request whose prerequisites disappeared."""
     return run_store._affected(
-        "UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-        "WHERE exec_id = ? AND status = 'requested' AND lease_token IS NULL AND NOT EXISTS "
-        "(SELECT 1 FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE a.attempt_id = graph_attempt_runs.attempt_id AND a.status = 'active' "
-        "AND r.status IN ('running', 'paused'))", [now(), exec_id])
+        sa.update(tables.graph_attempt_runs)
+        .where(_equals(_e.exec_id, exec_id), _e.status == "requested", _e.lease_token.is_(None),
+               sa.not_(_attempt_goes_on()))
+        .values(status="cancelled", ended_at=now()))
 
 
 def working(run_id):
-    return bool(run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE run_id = ? "
-                              "AND status IN ('requested', 'running') LIMIT 1", [run_id]))
+    return bool(run_store._one(
+        sa.select(_e.exec_id).where(_e.run_id == run_id, _e.status.in_(["requested", "running"])).limit(1)))
 
 
 # the run-end hand-offs in flight (in-process). An execution that ended on its own and was owned to its end

@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
   border-radius: 16px;
   background: var(--fg2-control-surface);
   color: var(--fg2-text);
-  font: 11.5px/1.3 var(--fg2-font);
+  font: var(--fg2-theme-fs-sub, 11.5px)/1.3 var(--fg2-font);
   padding: 4px 12px;
   cursor: pointer;
 }

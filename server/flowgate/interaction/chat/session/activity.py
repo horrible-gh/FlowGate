@@ -207,6 +207,7 @@ def list_for_doc(doc_id: str, *, from_seq: Optional[int] = None, to_seq: Optiona
         "changes": [run_changes.public(row) for row in repo.list_run_changes_for_doc(doc_id, **window)],
         "attachments": attachment_request_groups(doc_id),
         "evidence_deletes": evidence_delete_groups(doc_id),
+        "case_self_checks": case_self_checks(doc_id),
     }
 
 
@@ -244,4 +245,16 @@ def evidence_delete_groups(doc_id: str) -> list[dict]:
         return delete_requests.chat_groups(doc_id, run_anchor)
     except Exception:
         logger.warning("chat evidence delete request read failed doc=%s", doc_id, exc_info=True)
+        return []
+
+
+def case_self_checks(doc_id: str) -> list[dict]:
+    """The test case self-checks this chat's AI asked for, each placed like the other requests of its run. A failure
+    here never fails the activity read."""
+    try:
+        from flowgate.interaction.chat.runtime import case_self_check
+
+        return case_self_check.chat_requests(doc_id, run_anchor)
+    except Exception:
+        logger.warning("chat case self-check read failed doc=%s", doc_id, exc_info=True)
         return []

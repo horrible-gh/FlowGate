@@ -44,15 +44,15 @@ onMounted(() => { void loadDesignerView() })
 <style scoped>
 .tab-visibility { display: flex; flex-direction: column; gap: 8px; }
 .tab-visibility-intro { margin: 0; color: var(--fg2-muted); font-size: 11px; line-height: 1.5; }
-.tab-visibility-group { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 6px 8px 8px; border: 1px solid var(--fg2-line); border-radius: 6px; min-width: 0; }
+.tab-visibility-group { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 6px 8px 8px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-theme-r, 6px); min-width: 0; }
 .tab-visibility-legend { padding: 0 4px; font-weight: 700; color: var(--fg2-text); }
-.tab-visibility-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 5px; cursor: pointer; }
+.tab-visibility-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: var(--fg2-theme-r, 5px); cursor: pointer; }
 .tab-visibility-row:hover { background: color-mix(in srgb, var(--fg2-text) 4%, transparent); }
 .tab-visibility-check { margin: 0; cursor: pointer; }
 .tab-visibility-check:focus-visible, .tab-visibility-link:focus-visible { outline: 2px solid var(--fg2-focus, #7cc0ff); outline-offset: 1px; }
 .tab-visibility-name { color: var(--fg2-text); }
 .tab-visibility-folded { margin: 2px 4px 0; color: var(--fg2-muted); font-size: 11px; }
 .tab-visibility-status { margin: 0; color: var(--fg2-muted); }
-.tab-visibility-status.is-error { color: var(--fg2-danger, #e5484d); }
+.tab-visibility-status.is-error { color: var(--fg2-theme-danger, var(--fg2-danger, #e5484d)); }
 .tab-visibility-link { padding: 0; border: 0; background: none; color: var(--fg2-blue, #4ba3ff); font: inherit; text-decoration: underline; cursor: pointer; }
 </style>

@@ -72,6 +72,21 @@ describe('SelfcheckUnblockRow', () => {
     expect(nameButton('gh').getAttribute('aria-pressed')).toBe('false')
   })
 
+  it('the close button and a refused save stay under the part that scrolls', async () => {
+    const { wrapper } = await line('git')
+    await openDialog(wrapper)
+    await wrapper.setProps({ problem: 'refused' })
+    const scrolls = q('[data-testid="unblock-dialog"]')!.parentElement!
+    const close = q('[data-testid="unblock-close"]')!
+    expect(scrolls.contains(q('[data-testid="unblock-search"]'))).toBe(true)
+    expect(scrolls.contains(close)).toBe(false)
+    expect(close.closest('[role="dialog"]')!.querySelector('[role="alert"]')!.textContent).toBe('refused')
+    expect(scrolls.querySelector('[role="alert"]')).toBeNull()
+    close.click()
+    await settle()
+    expect(q('[data-testid="unblock-dialog"]')).toBeNull()
+  })
+
   it('a press unblocks a name and saves at once; a second press blocks it again', async () => {
     const { wrapper, saved } = await line('git')
     await openDialog(wrapper)

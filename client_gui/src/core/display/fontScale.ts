@@ -17,6 +17,7 @@
 // Tooltip, ContextMenu, FloatingTip, the Inspector ⚙ window, …) carries overall scale itself (`popupZoom`) and divides its
 // viewport-px place by it (`popupPx`).
 import { computed, reactive } from 'vue'
+import { designerHidden } from '../overlay/panes'
 
 export const FONT_SCALE_STEPS = [85, 90, 100, 110, 120, 135, 150] as const
 export type FontScaleStep = (typeof FONT_SCALE_STEPS)[number]
@@ -114,15 +115,16 @@ export function unzoomStyle(): Record<string, string> {
 
 /**
  * The zoom of a box teleported to <body> from the Designer — a popup, a tip, a menu, the parts of a floating window — so
- * it reads like the Designer it was opened from: overall scale (1 with no Designer on screen). Its place is still worked out in
- * viewport px from its anchor's getBoundingClientRect; `popupPx` turns such a px into its own `left` / `top` / `width`.
+ * it reads like the Designer it was opened from: overall scale (1 with no Designer on screen, and over another tab of the
+ * workspace). Its place is still worked out in viewport px from its anchor's getBoundingClientRect; `popupPx` turns such
+ * a px into its own `left` / `top` / `width`.
  */
 export function popupZoom(): number {
-  return uiZoom.value
+  return designerHidden() ? 1 : uiZoom.value
 }
 
 /** A viewport px as the CSS px of a box drawn at `zoom` (a fixed box's `left: Lpx` lands at L × zoom). */
-export function popupPx(viewportPx: number, zoom: number = uiZoom.value): string {
+export function popupPx(viewportPx: number, zoom: number = popupZoom()): string {
   return `${viewportPx / zoom}px`
 }
 

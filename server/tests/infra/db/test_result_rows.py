@@ -45,7 +45,7 @@ def test_one_row_is_a_dict_and_a_star_keeps_the_table_order(filled, place):
 
 def test_no_row_is_none_and_an_empty_list(filled, place):
     assert filled.row("SELECT id FROM fgt_items WHERE id = ?", [99]) is None
-    assert len(filled.rows("SELECT id FROM fgt_items WHERE id = ?", [99])) == 0
+    assert filled.rows("SELECT id FROM fgt_items WHERE id = ?", [99]) == []
 
 
 def test_values_keep_the_type_the_driver_gives(filled, place):

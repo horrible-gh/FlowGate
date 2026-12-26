@@ -170,7 +170,7 @@ def active_review_loop(run: dict, provider: dict, rework_provider: dict | None =
         "run_id": run["run_id"], "group_id": run["group_id"], "doc_ref": run["doc_ref"],
         "review_count": 1, "reviewer_provider_id": provider["id"], "review_criteria": "document_type_default",
         "rework_provider_id": reworker["id"], "rework_timeout_sec": 1800, "failure_restart_max_attempts": 0,
-        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": 0,
+        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": False,
         "started_at": stamp, "deadline_at": stamp, "current_stage": "review"})
 
 
@@ -188,8 +188,30 @@ def set_system_repeat_max(value: str) -> None:
     system_settings.set_value("ai_repeat_count_max", value, "integer")
 
 
+def store_title_choices(user: dict, provider_id: str) -> None:
+    """The user's and the system's title AI stored as ``provider_id`` unchecked, as an older removal left them."""
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.ai.providers.repository import user_ai_preferences
+
+    user_ai_preferences.patch(user["user_id"], {"title_provider": provider_id})
+    system_settings.set_value("ai_title_provider", provider_id)
+
+
+def stored_choices(user: dict) -> dict:
+    """The rows as stored: the user's title AI and AI order, and the system's title AI (``None``: no row)."""
+    from flowgate.account.settings.repository import system_settings
+    from flowgate.ai.providers.repository import user_ai_preferences
+    from flowgate.infra.db.connection import get_store
+
+    order = get_store()._fetch_all("SELECT provider_id FROM user_ai_order WHERE user_id = ? ORDER BY sort_order",
+                                   [user["user_id"]])
+    return {"title": user_ai_preferences.get(user["user_id"])["title_provider"],
+            "order": [row["provider_id"] for row in order],
+            "system_title": system_settings.get_value("ai_title_provider")}
+
+
 def finished_test_run(doc_id: str, *, status: str = "failed", error: str | None = None, passed: int = 0, failed: int = 0,
-             cases: list[dict] | None = None) -> dict:
+             cases: list[dict] | None = None, runner_id: str = "testkit") -> dict:
     """A finished test run of ``doc_id``. A case is ``{"kind", "cmd", "output_tail", "exit_code"}``.
 
     Runs of one document are read newest first, so build them oldest first.
@@ -197,7 +219,7 @@ def finished_test_run(doc_id: str, *, status: str = "failed", error: str | None 
     from flowgate.delivery.verify.repository import ts_runs
 
     items = [{**case, "case_no": f"C{index}"} for index, case in enumerate(cases or [], 1)]
-    run = ts_runs.insert_run(doc_id=doc_id, revision_no=1, triggered_via="ui", runner_id="testkit", cases=items)
+    run = ts_runs.insert_run(doc_id=doc_id, revision_no=1, triggered_via="ui", runner_id=runner_id, cases=items)
     for stored, case in zip(ts_runs.list_cases(run["run_id"]), cases or []):
         ts_runs.mark_case_finished(case_id=stored["id"], result="fail" if case.get("exit_code") else "pass",
                                    exit_code=case.get("exit_code"), duration_ms=1,

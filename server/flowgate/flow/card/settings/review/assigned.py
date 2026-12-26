@@ -25,6 +25,7 @@ import logging
 from typing import Optional
 
 from flowgate.flow.card.settings import fields, repository
+from flowgate.flow.card.settings.review import broken as review_broken
 from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
 from flowgate.flow.card.settings.review import judged as review_judged
 from flowgate.flow.card.settings.review.assigned_base import (  # noqa: F401 -- re-exported
@@ -99,8 +100,11 @@ def open_review_stage_locked(flow_id: str, run_row: dict, node: dict, attempt_id
 
 
 def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: Optional[dict], mode: str,
-                         after: list, ctx=None) -> dict:
+                         after: list, ctx=None, rework_first: bool = False) -> dict:
     """Inside the Flow guard: the assignment's execution intent, recorded once (idempotent, E-43).
+
+    ``rework_first``: the loop starts with its rework AI although no review rejected the document (a test card that
+    stopped on its broken cases); a loop with no rework AI starts as before.
 
     ``ctx``: the caller's guarded step context, when it has one. A refused start's
     ``stage_failed`` event is numbered from the stored run row; without ``ctx`` the caller's in-memory
@@ -123,12 +127,15 @@ def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: 
         return store.read(a["attempt_id"], a["stage"], a["seq"]) or a
     doc = doc or _doc(a.get("basis_doc_id"))
     loop = review_loop_request(flow_id, a)
+    if rework_first and loop.get("rework_provider_id"):
+        loop = {**loop, fields.REWORK_FIRST_KEY: True}
     criteria = loop["review_criteria"]
     purpose = sa.RESULT_REVIEW_ROUND if a["stage"] == sa.RESULT_REVIEW else sa.INSTRUCTION_REVIEW_ROUND
     # the loop runs for the run's issuer, as every card review loop does (0083 WP-4: never the author — a person
     # assignee may lack the review's reject permission); the approval's actor stays the token recipient (L-2 §2.7.4)
     issuer = run_reads.run_issuer(run_row) or sa.issued_to_of(node, run_row)
     project_id = run_reads.project_of(flow_id)
+    started: list = []          # the starts an idle run's settlement queued with the request
 
     def request():
         # the card's stage decides its next step. A submission with no review status (the v0.1
@@ -142,7 +149,7 @@ def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: 
             project_id, flow_id, current["doc_id"], issuer, loop,
             fields.review_basis_note(criteria, auto_approval.last_rejection(current["doc_id"])), a["node_key"],
             assignment_ref=sa.ref_of(a), origin=sa.origin(a, purpose, flow_id, doc=current, round_no=1),
-            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"])
+            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"], jobs=started)
 
     try:
         exec_id = run_steps.isolated(request, "fg_review_request")
@@ -156,6 +163,7 @@ def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: 
         return failed
     store.set_intent(a["attempt_id"], a["stage"], a["seq"], store.INTENT_EXECUTION, exec_id)
     after.append(lambda: _start_loop(flow_id, a, doc["doc_id"], issuer, loop, criteria, exec_id))
+    after.extend(started)       # behind the loop's own start; a request rolled back above hands none over
     return store.read(a["attempt_id"], a["stage"], a["seq"]) or a
 
 
@@ -404,6 +412,17 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
     if loop.get("run_id") and question_wait.open_questions(flow_id, loop["run_id"]) != []:
         return                                              # its answers come first
     stop = loop.get("stop_reason")
+    try:
+        left = review_broken.left_at_end(a, loop, doc)
+    except Exception:  # noqa: BLE001 — cases that cannot be read decide nothing: the next read consumes the end again
+        _log.warning("broken cases not read flow=%s node=%s", flow_id, a["node_key"], exc_info=True)
+        if stop not in review_judged.INTERRUPTED:           # a silent end is a person's to look at, as before
+            record_once(flow_id, a["run_id"], a["node_key"], a["attempt_id"], doc["doc_id"],
+                        auto_approval.REVIEW_RESULT_UNKNOWN, sa.basis_of(a), _b1_stage(a))
+            return
+        left = None
+    if left is not None:
+        return _end_with_broken(flow_id, a, loop, doc, left, mode, jobs)
     # the round of the pass row itself (``run_reads.passed_round``), handed to the approval as it was read here
     passed = run_reads.passed_round(doc["doc_id"]) if stop == PASSED_STOP and doc else None
     if stop == PASSED_STOP and not sa.needs_new_submission(a, doc) and passed is not None:
@@ -430,6 +449,27 @@ def consume_loop_verdict(flow_id: str, a: dict, loop: dict, mode: str, jobs: lis
                         review_stage.not_passed(loop), sa.basis_of(a), _b1_stage(a))
             if a.get("author") != sa.AI:
                 take_over_submission(flow_id, a, mode, jobs)
+
+
+def _end_with_broken(flow_id: str, a: dict, loop: dict, doc: dict, left: review_broken.Left, mode: str,
+                     jobs: list) -> None:
+    """A test card's review ended with broken cases ``left`` (``review_broken``): approved unpassed when a card comes
+    after it, else it waits for a person."""
+    if not review_exhaustion.has_next_card(flow_id, a["node_key"]):
+        if _claim(flow_id, a, sa.NOT_PASSED + review_broken.STOP):
+            record_once(flow_id, a["run_id"], a["node_key"], a["attempt_id"], doc["doc_id"], review_broken.REASON,
+                        sa.basis_of(a), _b1_stage(a))
+            if a.get("author") != sa.AI:
+                take_over_submission(flow_id, a, mode, jobs)
+        return
+    with hold_of(mode, flow_id, a["run_id"], a["node_key"], a["attempt_id"], "exhaustion_approval") as owned:
+        if not owned:
+            return
+        def remember():
+            review_exhaustion.remember(a["run_id"], a["node_key"], a["attempt_id"], a["stage"], loop, doc, a["seq"],
+                                       left_broken=len(left.cases), round_no=left.round_no)
+        if _claim(flow_id, a, sa.AUTO_APPROVED, remember):
+            after_verdict(flow_id, {**a, "verdict": sa.AUTO_APPROVED}, mode, jobs)
 
 
 def _approve_exhausted(flow_id, a, loop, doc, mode, jobs):
@@ -519,6 +559,7 @@ def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
     criteria = loop["review_criteria"]
     issuer = run_reads.run_issuer(run_row) or sa.issued_to_of(node, run_row)
     after: list = []
+    started: list = []          # the starts an idle run's settlement queued with the request
 
     def request():
         auto_approval.submit_for_card_review(doc["doc_id"], issuer, answer_issues=False)
@@ -527,7 +568,7 @@ def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
             project_id, flow_id, current["doc_id"], issuer, loop,
             fields.review_basis_note(criteria, auto_approval.last_rejection(current["doc_id"])), a["node_key"],
             assignment_ref=sa.ref_of(a), origin=sa.origin(a, sa.RESULT_REWORK, flow_id, doc=current, round_no=1),
-            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"])
+            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"], jobs=started)
 
     def body():
         try:
@@ -548,6 +589,7 @@ def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
         _log.info("answer rework requested flow=%s node=%s attempt=%s writer=%s exec=%s", flow_id, a["node_key"],
                   a["attempt_id"], reworker, exec_id)
         _start_loop(flow_id, a, doc["doc_id"], issuer, loop, criteria, exec_id)
+        _run_jobs(started)
     return True
 
 

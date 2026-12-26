@@ -20,6 +20,7 @@ import logging
 import re
 from typing import Optional
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.ai.providers.repository import engine_recipes as db
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.infra.db.connection import now_iso
@@ -389,7 +390,7 @@ def handle_run_failure(doc: dict, run: dict, items: list[dict]) -> str:
             return "code"                          # a real RED → existing rework chain
         attempts = count_infra_attempts(doc_id)
         if attempts >= MAX_REPAIR_ATTEMPTS:
-            _emit_escalation(doc, doc_id)
+            _emit_escalation(doc, doc_id, token_rec)
             return "escalated"
         _emit_repair(doc, run, items, token_rec, attempts + 1)
         return "repair"
@@ -434,7 +435,7 @@ def _emit_repair(doc: dict, run: dict, items: list[dict], token_rec: dict, attem
         group_id=doc.get("group_id") or token_rec.get("group_id"),
         action_scope="test_run",
         doc_ref=doc_id,
-        issued_to=token_rec.get("issued_to") or "system",
+        issued_to=token_rec.get("issued_to") or SYSTEM_USER_ID,
         # inherit the chain's continuation fields so the re-fired run is still recognized as unmanned
         continuation_target_seq=token_rec.get("continuation_target_seq"),
         continuation_review_mode=bool(token_rec.get("continuation_review_mode")),
@@ -458,7 +459,7 @@ def _emit_repair(doc: dict, run: dict, items: list[dict], token_rec: dict, attem
         pass
     event_logger.log_test_run_repair(
         project_id=doc.get("project_id"),
-        actor_user_id=token_rec.get("issued_to") or "system",
+        actor_user_id=token_rec.get("issued_to") or SYSTEM_USER_ID,
         document_id=doc_row_id,
         doc_id=doc_id,
         group_id=doc.get("group_id"),
@@ -506,7 +507,7 @@ def _build_repair_mention(
     )
 
 
-def _emit_escalation(doc: dict, doc_id: str) -> None:
+def _emit_escalation(doc: dict, doc_id: str, token_rec: dict) -> None:
     from flowgate.flow.workflow.pipeline import event_logger
 
     attempts = []
@@ -539,7 +540,7 @@ def _emit_escalation(doc: dict, doc_id: str) -> None:
         pass
     event_logger.log_test_run_repair_exhausted(
         project_id=doc.get("project_id"),
-        actor_user_id="system",
+        actor_user_id=token_rec.get("issued_to") or SYSTEM_USER_ID,
         document_id=doc_row_id,
         doc_id=doc_id,
         group_id=doc.get("group_id"),

@@ -38,7 +38,7 @@ const codeOf = (docId: string) => docId.split('.').pop() ?? ''
   padding: 0;
   border: 0;
   background: transparent;
-  color: #8cc4ff;
+  color: var(--fg2-accent, #8cc4ff);
   font-size: 11px;
   text-decoration: underline;
   white-space: nowrap;

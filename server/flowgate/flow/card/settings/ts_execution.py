@@ -1,4 +1,6 @@
 """Complete a TS execution from recorded cases and the server report, never worker markdown."""
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -6,6 +8,10 @@ from flowgate.flow.graph.engine.run.apply import load_context
 from flowgate.flow.card.settings.runtime import run_reads, run_steps, question_reads
 from flowgate.flow.card.settings.stages import assignment as stages
 from flowgate.flow.card.settings import test_cycle
+from flowgate.infra.db import tables
+
+_a = tables.graph_node_attempts.c
+_x = tables.graph_attempt_runs.c
 
 
 def report_ready(report):
@@ -31,7 +37,8 @@ def run_of_attempt(run, attempt_id) -> bool:
     start to the second (``now_iso``) and an attempt its opening to the millisecond (``utc_now_ms``), so the opening is
     compared to the second. Unreadable times are no proof: the run is not the attempt's."""
     from flowgate.infra.db.connection import get_store
-    row = get_store()._fetch_one("SELECT created_at FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    of_attempt = sa.null() if attempt_id is None else _a.attempt_id == attempt_id    # ``== None`` would be IS NULL
+    row = get_store()._fetch_one(sa.select(_a.created_at).where(of_attempt))
     if not row or not row.get("created_at") or not (run or {}).get("created_at"):
         return False
     try:
@@ -72,8 +79,9 @@ def finish(work):
                 continue
             from flowgate.infra.db.connection import get_store
             latest_work = get_store()._fetch_one(
-                "SELECT exec_id, request_json FROM graph_attempt_runs WHERE attempt_id = ? AND kind = 'write' "
-                "AND assignment_stage = 'result' ORDER BY created_at DESC, exec_id DESC LIMIT 1", [attempt])
+                sa.select(_x.exec_id, _x.request_json)
+                .where(_x.attempt_id == attempt, _x.kind == 'write', _x.assignment_stage == 'result')
+                .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
             if not latest_work or latest_work["exec_id"] != work.get("graph_exec_id"):
                 continue
             assignment = stages.store.read(attempt, stages.RESULT, 0)

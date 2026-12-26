@@ -31,7 +31,7 @@
   place-items: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: none;
   font-size: 12px;
   line-height: 1;
@@ -47,8 +47,8 @@
 .pin.on {
   filter: none;
   opacity: 1;
-  border-color: rgba(85, 169, 255, 0.55);
-  background: rgba(85, 169, 255, 0.12);
+  border-color: var(--fg2-accent, rgba(85, 169, 255, 0.55));
+  background: var(--fg2-selected, rgba(85, 169, 255, 0.12));
 }
 
 .pin:focus-visible {
@@ -57,11 +57,11 @@
 }
 
 .radio.on.follow {
-  border-color: #3f6d9c;
+  border-color: var(--fg2-accent, #3f6d9c);
 }
 
 .radio.on.follow::after {
-  background: #3f6d9c;
+  background: var(--fg2-accent, #3f6d9c);
 }
 
 /* Owner, execution mode and system default as small round icons; the name shows on hover (as in v0.1). */
@@ -73,7 +73,7 @@
   display: inline-grid;
   place-items: center;
   flex: none;
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
   cursor: default;
 }
 
@@ -82,19 +82,19 @@
   height: 13px;
 }
 
-.mode-icon.local { background: #7c3aed; }
+.mode-icon.local { background: var(--fg2-theme-violet, #7c3aed); }
 
-.mode-icon.remote { background: #0f8f86; }
+.mode-icon.remote { background: var(--fg2-theme-ok, #0f8f86); }
 
-.mode-icon.system-default { background: #d97706; }
+.mode-icon.system-default { background: var(--fg2-theme-warn, #d97706); }
 
-.mode-icon.owner.system { background: #2f5fb3; }
+.mode-icon.owner.system { background: var(--fg2-accent, #2f5fb3); }
 
-.mode-icon.owner.user { background: #13837a; }
+.mode-icon.owner.user { background: var(--fg2-theme-ok, #13837a); }
 
 .mode-icon.unsupported {
-  background: #3a4a5c;
-  color: #94a8bd;
+  background: var(--fg2-theme-muted, #3a4a5c);
+  color: var(--fg2-on-blue, #94a8bd);
 }
 
 .mode-icon::after {
@@ -104,9 +104,9 @@
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 9px;
-  border-radius: 6px;
-  background: #050d16;
-  color: #fff;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-panel, #050d16);
+  color: var(--fg2-theme-text, #fff);
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
@@ -125,5 +125,5 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  color: #6f86a0;
+  color: var(--fg2-theme-muted, #6f86a0);
 }

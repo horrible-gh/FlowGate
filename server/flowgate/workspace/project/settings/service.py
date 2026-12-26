@@ -9,12 +9,26 @@ from __future__ import annotations
 
 import os
 import uuid
+from typing import Any
+
+import sqlalchemy as sa
 
 from flowgate.workspace.project.repository import numbering_jobs as _nj
 from flowgate.workspace.project.repository import projects as _proj
 from flowgate.workspace.document.repository import templates as _tpl
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.project.templates import provision as _tp
+
+_d = tables.documents.c
+_dtt = tables.document_type_templates.c
+_g = tables.groups.c
+_sg = tables.sub_groups.c
+
+
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column. A missing value matches no row (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
 
 
 
@@ -57,16 +71,13 @@ _MAX_TEMPLATE_SIZE = 500 * 1024
 
 def list_templates(project_id: str, type_code: str | None = None) -> list[dict]:
     store = get_store()
-    sql = (
-        "SELECT id, project_id, type_code, is_active, uploaded_by, uploaded_at "
-        "FROM document_type_templates WHERE project_id = ?"
-    )
-    params: list = [project_id]
+    conditions = [_equals(_dtt.project_id, project_id)]
     if type_code:
-        sql += " AND type_code = ?"
-        params.append(type_code)
-    sql += " ORDER BY uploaded_at DESC, id DESC"
-    rows = store._fetch_all(sql, params)
+        conditions.append(_dtt.type_code == type_code)
+    rows = store._fetch_all(
+        sa.select(_dtt.id, _dtt.project_id, _dtt.type_code, _dtt.is_active, _dtt.uploaded_by, _dtt.uploaded_at)
+        .where(*conditions).order_by(_dtt.uploaded_at.desc(), _dtt.id.desc())
+    )
     # E1: held locales per row; template_path is omitted (AC-1 — no path in mgmt UI).
     for row in rows:
         row["locales"] = _tpl.available_locales(row["id"])
@@ -120,17 +131,17 @@ def update_template(project_id: str, template_id: int, data: dict) -> dict | Non
     updates = {k: v for k, v in data.items() if k in allowed}
     if "is_active" in updates and updates["is_active"]:
         store = get_store()
+        # ``!= None`` would match every row: a missing id matches none.
+        others = sa.null() if template_id is None else _dtt.id != template_id
         store._execute(
-            "UPDATE document_type_templates SET is_active = 0"
-            " WHERE project_id = ? AND type_code = ? AND id != ?",
-            [project_id, row["type_code"], template_id],
+            sa.update(tables.document_type_templates)
+            .where(_equals(_dtt.project_id, project_id), _dtt.type_code == row["type_code"], others)
+            .values(is_active=0)
         )
     if updates:
         store = get_store()
-        set_clause = ", ".join(f"{k} = ?" for k in updates)
         store._execute(
-            f"UPDATE document_type_templates SET {set_clause} WHERE id = ?",
-            [*updates.values(), template_id],
+            sa.update(tables.document_type_templates).where(_dtt.id == template_id).values(updates)
         )
     return _tpl.get_template(template_id)
 
@@ -276,13 +287,15 @@ def update_project_settings(project_id: str, data: dict) -> dict:
 def get_numbering_impact(project_id: str) -> dict:
     """Calculate the number of items affected by reformatting."""
     store = get_store()
-    docs = store._fetch_one("SELECT COUNT(*) as cnt FROM documents WHERE project_id = ?", [project_id])
-    groups = store._fetch_one("SELECT COUNT(*) as cnt FROM groups WHERE project_id = ?", [project_id])
+    docs = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.documents).where(_d.project_id == project_id)
+    )
+    groups = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.groups).where(_g.project_id == project_id)
+    )
     subs = store._fetch_one(
-        "SELECT COUNT(*) as cnt FROM sub_groups sg"
-        " INNER JOIN groups g ON g.group_id = sg.group_id"
-        " WHERE g.project_id = ?",
-        [project_id],
+        sa.select(sa.func.count().label("cnt")).select_from(tables.sub_groups)
+        .join(tables.groups, _g.group_id == _sg.group_id).where(_g.project_id == project_id)
     )
     return {
         "documents": docs["cnt"] if docs else 0,
@@ -327,9 +340,6 @@ def verify_numbering(project_id: str) -> dict:
     try:
         from flowgate.workspace.project.numbering.verify import verify_id_widths
 
-        report = verify_id_widths(project_id)
-        if hasattr(report, "to_dict"):
-            return report.to_dict()
-        return report.__dict__ if hasattr(report, "__dict__") else report
+        return verify_id_widths(project_id).to_dict()
     except Exception as exc:
         return {"error": str(exc), "project_id": project_id}

@@ -1,7 +1,14 @@
 """mutation policy shared by human, worker and generated document saves."""
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec
+from flowgate.infra.db import tables
+
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
 
 
 def reopen(doc, phase="test_run"):
@@ -127,9 +134,11 @@ def _work_starts(doc):
         if not card or not card.get("node_key") or not store.table_exists("graph_attempt_runs"):
             return []
         rows = store._fetch_all(
-            "SELECT e.created_at FROM graph_attempt_runs e JOIN graph_node_attempts a ON a.attempt_id = e.attempt_id "
-            "JOIN graph_runs r ON r.run_id = e.run_id WHERE r.group_id = ? AND a.node_key = ? "
-            "AND e.kind IN ('write', 'rework') ORDER BY e.created_at DESC", [doc.get("group_id"), card["node_key"]])
+            sa.select(_e.created_at).join(tables.graph_node_attempts, _a.attempt_id == _e.attempt_id)
+            .join(tables.graph_runs, _r.run_id == _e.run_id)
+            .where(_r.group_id == doc.get("group_id"), _a.node_key == card["node_key"],
+                   _e.kind.in_(["write", "rework"]))
+            .order_by(_e.created_at.desc()))
         return [at for at in (_at(item.get("created_at")) for item in rows or []) if at is not None]
     except Exception:  # noqa: BLE001 -- the report is still written, without a run start to tell its files by
         import logging

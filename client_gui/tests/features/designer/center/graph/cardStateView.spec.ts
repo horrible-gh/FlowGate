@@ -103,6 +103,34 @@ describe('cardStateView: working, waiting and failed are told apart', () => {
   })
 })
 
+describe('cardStateView: a test card with broken cases left', () => {
+  const STOPPED = 'review_not_passed:cases_left_broken'
+  const label = (messages: typeof ko, facts: CardRunFacts) => {
+    const state = cardStateView(facts)!
+    const text = state.labelKey.split('.').slice(1).reduce<unknown>((at, part) => (at as Record<string, unknown>)?.[part], messages) as string
+    return text.replace('{n}', String(state.labelParams?.n))
+  }
+  const stopped = (leftBroken: number | null) => run('review', { awaitingApproval: true, leftBroken, intervention: { kind: 'needs_intervention', reason: STOPPED, stop_detail: 'review_verdict_hold' } })
+  const wentOn = (left_broken: number | null) => run('done', { reviewExhaustionApproval: { review_count: 1, left_broken } })
+
+  it('words a stopped card and a card that went on with their broken case counts', () => {
+    expect(shortRow(stopped(2))).toEqual(['needs_intervention', 'other', 'danger'])
+    expect(label(ko, stopped(2))).toBe('미승인 · 불량 2')
+    expect(label(ko, run('review', { awaitingApproval: true, leftBroken: 1, approvalWaitReason: STOPPED }))).toBe('미승인 · 불량 1')
+    expect(shortRow(wentOn(3))).toEqual(['approved', 'approved', 'warning'])
+    expect(label(ko, wentOn(3))).toBe('미검수 승인 · 불량 3')
+    expect(label(en, stopped(2))).toBe('Not approved · Broken 2')
+    expect(label(ja, wentOn(3))).toBe('未検収承認 · 不良 3')
+    // the label says it all: no code follows it in the hover title
+    for (const facts of [stopped(2), wentOn(3), stopped(0)]) expect(cardStateReasonText(cardStateView(facts), (key) => key)).toBeNull()
+  })
+
+  it('keeps the plain labels without a broken case, a work card\'s spent review count included', () => {
+    expect(cardStateView(stopped(0))!.labelKey).toBe('gui.designer.center.card_states.needs_intervention')
+    expect(cardStateView(wentOn(null))).toMatchObject({ labelKey: 'gui.designer.center.card_states.approved', reason: 'approved_after_review_exhausted:1' })
+  })
+})
+
 describe('cardApprovalFailureView: a refused approval by its code', () => {
   it.each([
     // code                          status  kind         reread  keep button

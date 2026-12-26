@@ -1,5 +1,8 @@
+import pytest
+
 from flowgate.card_commands import engine, repository, runner, service
 
+from testkit.fakes import infra_db
 from testkit.seed import card_commands
 
 GRAPH_RUN = "run_graph_1"
@@ -85,6 +88,28 @@ def test_cancel_left_requests_cancels_a_waiting_request_and_never_fences_a_live_
         assert row["status"] == "running"
         assert row["cancel_requested"]
         assert row["lease_owner"] == claimed["lease_owner"]
+
+
+@pytest.mark.parametrize("asked_by", ["discard", "stop"])
+def test_commands_another_connection_claimed_since_are_asked_to_end_on_their_latest_row(store, flow, flow_id, card,
+                                                                                        tmp_path, asked_by):
+    run_id = card_commands.left_running(flow, card, graph_run_id=GRAPH_RUN)["command_run_id"]
+    waiting = card_commands.queue_request(run_id, tmp_path)
+    claimed = card_commands.queue_request(run_id, tmp_path, owner="other-server#claim")
+
+    with infra_db.mysql_rules(store) as sent, store.transaction():
+        asked = engine.ask_cancel_card(flow_id, card) if asked_by == "discard" else engine.ask_cancel(GRAPH_RUN)
+
+    # MariaDB gives up a transaction that locks a row changed since its first read, unless the setting is off.
+    latest = slice(sent.index("SET SESSION innodb_snapshot_isolation = OFF"),
+                   sent.index("SET SESSION innodb_snapshot_isolation = ON"))
+    written = [text for text in sent if text.startswith("UPDATE ")]
+    assert any("command_runs" in text for text in written)
+    assert [text for text in sent[latest] if text.startswith("UPDATE ")] == written
+    assert set(asked) == {waiting["run_id"], claimed["run_id"]}
+    assert card_commands.request_of(waiting["run_id"])["status"] == "cancelled"
+    going_on = card_commands.request_of(claimed["run_id"])
+    assert (going_on["status"], bool(going_on["cancel_requested"])) == ("running", True)
 
 
 def test_working_is_true_only_while_a_run_of_the_graph_run_goes_on(flow, card):

@@ -18,7 +18,7 @@
           <span class="project-row-name">{{ project.name }}</span>
           <Badge v-if="opened" size="sm" data-test="project-row-opened">{{ t('gui.project.row.opened') }}</Badge>
         </span>
-        <span v-if="project.description" class="project-row-desc">{{ project.description }}</span>
+        <span v-if="project.description" class="project-row-desc" :title="project.description">{{ project.description }}</span>
       </span>
       <span v-if="project.updatedAt" class="project-row-updated">{{ t('gui.project.row.updated', { date: formattedUpdatedAt }) }}</span>
     </button>
@@ -162,4 +162,9 @@ const rowColor = computed(() => props.project.color ?? FALLBACK_COLOR)
   align-self: center;
   margin-right: 10px;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .project-row { background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .project-row.is-selected { background: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .project-row-name { font-size: 13px; }
 </style>

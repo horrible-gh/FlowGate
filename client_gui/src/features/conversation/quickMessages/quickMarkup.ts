@@ -97,3 +97,8 @@ export function parseQuickBody(body: string | null | undefined): QuickMarkupBody
   }
   return quick.length ? { text, quick } : null
 }
+
+/** What was typed in the input of a sent body, without the quick messages sent with it. */
+export function typedTextOf(body: string): string {
+  return (parseQuickBody(body)?.text ?? body).trim()
+}

@@ -21,9 +21,9 @@ const emit = defineEmits<{ (e: 'retry'): void }>()
 </script>
 
 <style scoped>
-.inspector-field-state { flex: none; color: #94a8bd; font-size: 11.5px; white-space: nowrap; }
-.inspector-field-state[data-field-state='saved'] { color: #6fcf97; }
-.inspector-field-retry { flex: none; padding: 0 6px; height: 20px; border: 1px solid rgba(116, 157, 192, 0.35); border-radius: 4px; background: transparent; color: #a9c2db; font-size: 11.5px; cursor: pointer; }
+.inspector-field-state { flex: none; color: var(--fg2-theme-muted, #94a8bd); font-size: var(--fg2-theme-fs-sub, 11.5px); white-space: nowrap; }
+.inspector-field-state[data-field-state='saved'] { color: var(--fg2-theme-ok, #6fcf97); }
+.inspector-field-retry { flex: none; padding: 0 6px; height: 20px; border: 1px solid var(--fg2-theme-line-strong, rgba(116, 157, 192, 0.35)); border-radius: var(--fg2-theme-r, 4px); background: transparent; color: var(--fg2-theme-text-2, #a9c2db); font-size: var(--fg2-theme-fs-sub, 11.5px); cursor: pointer; }
 .inspector-field-retry:disabled { opacity: .5; cursor: default; }
-.inspector-field-retry:focus-visible { outline: 2px solid #7cb7ff; outline-offset: 2px; }
+.inspector-field-retry:focus-visible { outline: 2px solid var(--fg2-accent, #7cb7ff); outline-offset: 2px; }
 </style>

@@ -128,7 +128,7 @@ const emit = defineEmits<{
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   min-width: 0;
-  background: var(--fg2-panel);
+  background: var(--fg2-bar, var(--fg2-panel));
 }
 
 .designer-top > :nth-child(1) {

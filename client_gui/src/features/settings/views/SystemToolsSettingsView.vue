@@ -414,14 +414,14 @@ onBeforeUnmount(() => {
 }
 
 .tx-list {
-  border: 1px solid #263d57;
+  border: 1px solid var(--fg2-theme-line-strong, #263d57);
   border-radius: 12px;
-  background: #0d2035;
+  background: var(--fg2-theme-panel, #0d2035);
   overflow: hidden;
 }
 
 .tx-item + .tx-item {
-  border-top: 1px solid #22364d;
+  border-top: 1px solid var(--fg2-theme-line, #22364d);
 }
 
 .tx-row {
@@ -434,7 +434,7 @@ onBeforeUnmount(() => {
 }
 
 .tx-row.opens:hover {
-  background: #12283f;
+  background: var(--fg2-hover, #12283f);
 }
 
 .tx-name {
@@ -457,19 +457,19 @@ button.tx-name {
 }
 
 .tx-name:focus-visible {
-  outline: 2px solid #54a2ff;
+  outline: 2px solid var(--fg2-accent, #54a2ff);
   outline-offset: -3px;
-  border-radius: 10px;
+  border-radius: var(--fg2-theme-r-box, 10px);
 }
 
 .tx-name strong {
-  color: #ebf3fe;
-  font-size: 14px;
+  color: var(--fg2-theme-text, #ebf3fe);
+  font-size: var(--fg2-theme-fs-body, 14px);
   font-weight: 700;
 }
 
 .tx-chev {
-  color: #6f86a0;
+  color: var(--fg2-theme-muted, #6f86a0);
   transition: transform 0.15s;
 }
 
@@ -478,8 +478,8 @@ button.tx-name {
 }
 
 .tx-version {
-  color: #8ea4bc;
-  font-size: 12.5px;
+  color: var(--fg2-theme-muted, #8ea4bc);
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   overflow-wrap: anywhere;
 }
 
@@ -494,13 +494,13 @@ button.tx-name {
 
 .tx-bar {
   height: 3px;
-  background: #22384f;
+  background: var(--fg2-theme-line-strong, #22384f);
 }
 
 .tx-bar i {
   display: block;
   height: 100%;
-  background: #2b9af5;
+  background: var(--fg2-accent, #2b9af5);
   transition: width 0.3s;
 }
 
@@ -526,7 +526,7 @@ button.tx-name {
 
 .tx-kv {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .is-open .tx-kv {
@@ -536,19 +536,19 @@ button.tx-name {
 }
 
 .tx-kv dt {
-  color: #8ea4bc;
+  color: var(--fg2-theme-muted, #8ea4bc);
 }
 
 .tx-kv dd {
   min-width: 0;
   margin: 0;
-  color: #d5e3f2;
+  color: var(--fg2-theme-text, #d5e3f2);
 }
 
 .tx-kv small {
   display: block;
   margin-top: 4px;
-  color: #8ea4bc;
+  color: var(--fg2-theme-muted, #8ea4bc);
 }
 
 .tx-unseen {
@@ -573,8 +573,8 @@ button.tx-name {
   padding: 10px;
   overflow: auto;
   border-radius: 8px;
-  background: #08131f;
-  color: #d5e3f2;
+  background: var(--fg2-field, #08131f);
+  color: var(--fg2-theme-text, #d5e3f2);
   font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -610,7 +610,7 @@ button.tx-name {
     grid-column: 1;
     align-self: end;
     padding: 0 0 11px 38px;
-    font-size: 12.5px;
+    font-size: var(--fg2-theme-fs-body, 12.5px);
     pointer-events: none;
   }
 

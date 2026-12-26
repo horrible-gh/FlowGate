@@ -7,7 +7,8 @@
       ref="dialogEl"
       class="tl-imgview"
       :class="{ 'tl-imgview--zoomable': zoomable }"
-      :style="{ zIndex }"
+      :style="[{ zIndex }, isPaneShown(pane) ? undefined : HIDDEN_PANE_STYLE]"
+      :inert="!isPaneShown(pane) || undefined"
       data-test="tl-image-viewer"
       role="dialog"
       aria-modal="true"
@@ -58,6 +59,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { currentPane, HIDDEN_PANE_STYLE, isPaneShown, usePane } from '@/core/overlay/panes'
 import { allocateOverlayZIndex } from '@/core/overlay/zIndex'
 
 const props = defineProps<{
@@ -71,6 +73,8 @@ const emit = defineEmits<{ 'update:index': [index: number]; close: [] }>()
 
 const { t } = useI18n()
 
+// Drawn over the workspace tab it was opened in only; over another tab it leaves the keys alone.
+const pane = usePane() ?? currentPane.value
 const current = computed(() => props.images[props.index] ?? null)
 const closeEl = ref<HTMLButtonElement | null>(null)
 const dialogEl = ref<HTMLElement | null>(null)
@@ -143,6 +147,7 @@ function trapTab(event: KeyboardEvent): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  if (!isPaneShown(pane)) return
   if (event.key === 'Escape') {
     event.stopPropagation()
     emit('close')

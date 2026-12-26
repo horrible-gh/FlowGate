@@ -129,7 +129,7 @@ describe('one follow-up after the running answer', () => {
 
 // [중지] lets the screen go as soon as the server takes the stop. The run's end is still read behind it and
 // judged when it really ends; the next call waits for that end and reads the settings before it is sent (a cancelled
-// edit-once comes back on the server), and a call the server held back is never lost.
+// edit-once is over: that call reads), and a call the server held back is never lost.
 describe('[Stop] lets the screen go at once', () => {
   it('the input opens when the server takes the stop; the end is read and judged when the run really ends', async () => {
     const rig = followUpRig()
@@ -147,7 +147,7 @@ describe('[Stop] lets the screen go at once', () => {
   })
 
   it('a call after the stop waits for the stopped run to end and reads the settings before it is sent', async () => {
-    const rig = followUpRig({ settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'invoke_ai', sourceAccessMode: 'read_only' } })
+    const rig = followUpRig({ settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'invoke_ai', sourceAccessMode: 'edit_once' } })
     await openScope(rig.session)
     await rig.session.stopRun()
     expect(rig.session.state.runId).toBeNull()
@@ -155,14 +155,15 @@ describe('[Stop] lets the screen go at once', () => {
     await settle(6)
     expect(rig.session.state.runId).toBe('starting')
     expect(rig.countOf('startChatRun')).toBe(0)
-    // the server gives the cancelled edit-once back, then the stopped run ends
-    rig.data.settings.sourceAccessMode = 'edit_once'
+    // the stopped edit-once is over on the server, then the stopped run ends
+    rig.data.settings.sourceAccessMode = 'read_only'
     rig.data.runDetails['run-live'] = runState('run-live', 'finished')
     await endRun(clock, rig.data)
     await pressing
     await settle(6)
     expect(rig.countOf('startChatRun')).toBe(1)
-    expect(rig.session.state.settings.sourceAccessMode).toBe('edit_once')
+    expect(rig.callsOf('startChatRun')[0]?.[4]).toBe('read_only')
+    expect(rig.session.state.settings.sourceAccessMode).toBe('read_only')
   })
 
   it('a call held back while the stopped run is cleaned up goes on off screen when its chat is left', async () => {

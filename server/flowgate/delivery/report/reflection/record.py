@@ -33,7 +33,10 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.delivery.report.reflection import store
+from flowgate.infra.db import tables
 
 _log = logging.getLogger(__name__)
 
@@ -43,6 +46,8 @@ GIT_TIMEOUT_SEC = 60
 BLOB_STREAM_TIMEOUT_SEC = 3600
 _SHA_RE = re.compile(r"[0-9a-f]{40,64}")
 _GITLINK = "160000"
+
+_nd = tables.graph_node_documents.c
 
 
 class ReflectionError(Exception):
@@ -234,8 +239,7 @@ def node_of_document(group_id: str, doc_id: Optional[str]) -> Optional[str]:
     try:
         from flowgate.infra.db.connection import get_store
         row = get_store()._fetch_one(
-            "SELECT node_key FROM graph_node_documents WHERE group_id = ? AND doc_id = ? ORDER BY node_key",
-            [group_id, doc_id])
+            sa.select(_nd.node_key).where(_nd.group_id == group_id, _nd.doc_id == doc_id).order_by(_nd.node_key))
         return (row or {}).get("node_key") or None
     except Exception:
         _log.warning("reflection: card lookup failed for %s/%s", group_id, doc_id, exc_info=True)

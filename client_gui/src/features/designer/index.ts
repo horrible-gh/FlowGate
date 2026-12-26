@@ -21,6 +21,8 @@ export type {
 // the Designer Center (center/: Flow Tabs + read-only Canvas) is assembled
 // inside the Shell only and has no consumer outside it, so it adds no export here.
 export { default as DesignerShell } from './shell/DesignerShell.vue'
+// The taskbar under every tab of the workspace (app/workspace), over which the Designer is one tab.
+export { default as DesignerTaskbar } from './shell/DesignerTaskbar.vue'
 // the Palette part (palette/PalettePanel.vue) is mounted by the right Tool
 // Panel Container inside features/designer only, so it adds no export here either.
 // the bottom Inspector Frame (inspector/DesignerInspector.vue) is mounted by

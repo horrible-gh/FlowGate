@@ -8,13 +8,14 @@
 """
 import os
 import sys
+import threading
 
 import pytest
 
 from flowgate.infra import db  # noqa: F401  (loaded first: some flowgate modules imported first form a circular import)
 from flowgate.infra.process import command_queue, command_runs
 from testkit import wait
-from testkit.fakes.infra_process import held  # noqa: F401
+from testkit.fakes.infra_process import command_start, held  # noqa: F401
 from testkit.seed import infra_process as seed
 
 LINUX = pytest.mark.skipif(not (sys.platform.startswith("linux") and os.path.isdir("/proc")),
@@ -79,14 +80,68 @@ def test_cancel_asked_of_a_running_command_is_honoured_when_its_process_ends(sto
 
 
 def test_cancel_stops_a_running_command_that_would_not_end_by_itself(store, held):
-    # The worker delivers a stop on its next lease renewal (LEASE_SEC / 3 = 20 s), so this takes that long.
+    # The stop reaches the process at once, not on the worker's next lease renewal (LEASE_SEC / 3 = 20 s).
     row = held.enqueue("ai")
     assert command_queue.dispatch_once() == 1
     wait.until(lambda: row_of(row)["target_pid"], timeout=15, message="the command was not started")
     command_queue.cancel(row["run_id"])
-    done = command_queue.wait(row["run_id"], timeout_sec=60)
+    done = command_queue.wait(row["run_id"], timeout_sec=10)
     assert (done["status"], done["error_code"]) == ("cancelled", command_queue.CANCELLED)
     assert not held.gate.exists()
+
+
+def test_cancel_asked_on_another_server_stops_the_command_before_the_next_lease_renewal(store, held):
+    # Another server has no event of this worker: all its cancel leaves is the request on the row.
+    row = held.enqueue("ai")
+    assert command_queue.dispatch_once() == 1
+    wait.until(lambda: row_of(row)["target_pid"], timeout=15, message="the command was not started")
+    assert command_runs.request_cancel(row["run_id"])
+    done = command_queue.wait(row["run_id"], timeout_sec=10)
+    assert (done["status"], done["error_code"]) == ("cancelled", command_queue.CANCELLED)
+    assert not held.gate.exists()
+
+
+def test_command_cancelled_after_its_claim_and_before_its_process_is_never_run(store, tmp_path):
+    # The worker builds the env between its claim and the process: the cancel lands there.
+    def cancelled_meanwhile(_arg):
+        assert command_runs.request_cancel(row["run_id"])
+        return dict(os.environ)
+
+    command_queue.register_env("cancelled_meanwhile", cancelled_meanwhile)
+    row = command_queue.enqueue("card", seed.python_argv("open('ran.txt', 'w').close()"), tmp_path,
+                                env_ref="cancelled_meanwhile", timeout_seconds=30)
+    assert command_queue.dispatch_once() == 1
+    done = command_queue.wait(row["run_id"], timeout_sec=30)
+    assert (done["status"], done["error_code"], done["target_pid"]) == ("cancelled", command_queue.CANCELLED, None)
+    assert not (tmp_path / "ran.txt").exists()
+
+
+def test_command_cancelled_after_its_spawn_stamp_and_before_its_start_is_never_run(store, tmp_path, command_start):
+    # The stamp's own look for a cancel has passed: only the look under the row's lock can still see this one.
+    command_start.after_stamp = command_queue.cancel
+    row = command_queue.enqueue("card", seed.python_argv("open('ran.txt', 'w').close()"), tmp_path, timeout_seconds=30)
+    assert command_queue.dispatch_once() == 1
+    done = command_queue.wait(row["run_id"], timeout_sec=30)
+    assert (done["status"], done["error_code"], done["target_pid"]) == ("cancelled", command_queue.CANCELLED, None)
+    assert done["spawn_started_at"] and not (tmp_path / "ran.txt").exists()
+
+
+def test_cancel_asked_while_the_command_is_being_started_waits_for_the_start_and_ends_it(store, held, command_start):
+    waited = []
+
+    def cancel_meanwhile(run_id):
+        cancelling = threading.Thread(target=command_queue.cancel, args=(run_id,), daemon=True)
+        cancelling.start()
+        cancelling.join(timeout=0.5)
+        waited.append((cancelling.is_alive(), command_runs.get(run_id)["cancel_requested"]))
+
+    command_start.while_locked = cancel_meanwhile
+    row = held.enqueue("ai")
+    assert command_queue.dispatch_once() == 1
+    done = command_queue.wait(row["run_id"], timeout_sec=30)
+    assert waited == [(True, False)]
+    assert (done["status"], done["error_code"]) == ("cancelled", command_queue.CANCELLED)
+    assert done["target_pid"] and not held.gate.exists()
 
 
 # -- force end ------------------------------------------------------------------------------------

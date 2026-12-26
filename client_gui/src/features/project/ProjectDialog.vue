@@ -400,4 +400,7 @@ function handleCreated(project: Project): void {
   flex: none;
   padding: 8px 0 12px;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .pd-head-title { font-size: 16px; }
 </style>

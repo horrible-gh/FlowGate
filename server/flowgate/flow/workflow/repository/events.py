@@ -7,7 +7,13 @@ The store.FlowGateStore event methods were ported with identical SQL and return 
 from __future__ import annotations
 from datetime import datetime
 from typing import Optional, Any
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_e = tables.events.c
 
 
 def insert_event(
@@ -34,10 +40,9 @@ def insert_event(
 def get_created_memo_file(doc_id: str) -> Optional[str]:
     """Return the memo_file from the creation event."""
     row = get_store()._fetch_one(
-        "SELECT memo_file FROM events WHERE doc_id = ? AND event_type = 'created'"
-        " AND memo_file IS NOT NULL AND memo_file != ''"
-        " ORDER BY event_id DESC LIMIT 1",
-        [doc_id],
+        sa.select(_e.memo_file)
+        .where(_e.doc_id == doc_id, _e.event_type == "created", _e.memo_file.is_not(None), _e.memo_file != "")
+        .order_by(_e.event_id.desc()).limit(1)
     )
     return row["memo_file"] if row else None
 
@@ -99,18 +104,20 @@ def get_created_memo_files_map_by_doc_ids(doc_ids: list[str]) -> dict[str, str]:
 
 def is_file_processed(memo_file: str) -> bool:
     """Return whether the file has been processed."""
+    # The column is nullable and ``== None`` would match a stored NULL: a missing value matches no row.
+    named = sa.null() if memo_file is None else _e.memo_file == memo_file
     row = get_store()._fetch_one(
-        "SELECT 1 AS ok FROM events WHERE memo_file = ? AND event_type = 'created' LIMIT 1",
-        [memo_file],
+        sa.select(_e.event_id).where(named, _e.event_type == "created").limit(1)
     )
     return row is not None
 
 
 def is_hash_processed(file_hash: str) -> bool:
     """Return whether the hash has been processed."""
+    # Same as is_file_processed: a missing value matches no row.
+    hashed = sa.null() if file_hash is None else _e.file_hash == file_hash
     row = get_store()._fetch_one(
-        "SELECT 1 AS ok FROM events WHERE file_hash = ? AND event_type = 'created' LIMIT 1",
-        [file_hash],
+        sa.select(_e.event_id).where(hashed, _e.event_type == "created").limit(1)
     )
     return row is not None
 
@@ -118,22 +125,21 @@ def is_hash_processed(file_hash: str) -> bool:
 def get_events_by_doc_id(doc_id: str) -> list[dict]:
     """Return events for a document, newest first."""
     return get_store()._fetch_all(
-        "SELECT * FROM events WHERE doc_id = ? ORDER BY event_id DESC", [doc_id]
+        sa.select(tables.events).where(_e.doc_id == doc_id).order_by(_e.event_id.desc())
     )
 
 
 def get_recent_events_by_doc_id(doc_id: str, limit: int = 5) -> list[dict]:
     """Return recent events for a document."""
     return get_store()._fetch_all(
-        "SELECT * FROM events WHERE doc_id = ? ORDER BY event_id DESC LIMIT ?",
-        [doc_id, limit],
+        sa.select(tables.events).where(_e.doc_id == doc_id).order_by(_e.event_id.desc()).limit(limit)
     )
 
 
 def get_recent_events(limit: int = 5) -> list[dict]:
     """Return recent events."""
     return get_store()._fetch_all(
-        "SELECT * FROM events ORDER BY event_id DESC LIMIT ?", [limit]
+        sa.select(tables.events).order_by(_e.event_id.desc()).limit(limit)
     )
 
 
@@ -172,7 +178,6 @@ def get_latest_events_map(doc_ids: list[str]) -> dict[str, dict]:
 def get_conflict_events(limit: int = 50) -> list[dict]:
     """Return conflict events."""
     return get_store()._fetch_all(
-        "SELECT * FROM events WHERE event_type = 'conflict_detected'"
-        " ORDER BY event_id DESC LIMIT ?",
-        [limit],
+        sa.select(tables.events).where(_e.event_type == "conflict_detected")
+        .order_by(_e.event_id.desc()).limit(limit)
     )

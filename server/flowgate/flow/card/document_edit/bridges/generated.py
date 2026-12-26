@@ -1,8 +1,12 @@
 """Root conversion and test-run reports participate in the common revision store."""
 from pathlib import Path
+
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.account.identity.repository import users
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import in_transaction, after_commit
 from flowgate.flow.graph.canvas import flow_guard
 from flowgate.flow.graph.ports import graph_source_hooks
@@ -12,6 +16,9 @@ from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_brid
 from flowgate.flow.card.document_edit.contracts import Actor, Built, DedicatedRequest, Origin
 from flowgate.flow.card.document_edit.write.pending import enqueue
 from flowgate.flow.card.document_edit.errors import internal_error
+
+_d = tables.documents.c
+_e = tables.workflow_events.c
 
 
 def convert(doc_id, new_type, actor):
@@ -281,9 +288,9 @@ def conversion_identity(doc, new_row):
     if not in_transaction() or flow_guard.held_guard() != flow_guard.document_guard_key(doc, doc["doc_id"]):
         raise internal_error()
     fresh = documents.get_by_id(doc["doc_id"])
+    of_document = sa.null() if doc["id"] is None else _e.document_id == doc["id"]    # ``== None`` would be IS NULL
     event = store._fetch_one(
-        "SELECT metadata FROM workflow_events WHERE document_id = ? AND event_type = 'doc_edited' ORDER BY id DESC LIMIT 1",
-        [doc["id"]])
+        sa.select(_e.metadata).where(of_document, _e.event_type == 'doc_edited').order_by(_e.id.desc()).limit(1))
     meta = json.loads((event or {}).get("metadata") or "{}")
     if not (fresh and fresh["revision_no"] == doc["revision_no"] == new_row["revision_no"]
             and fresh["file_path"] == new_row["file_path"] and meta.get("origin") == "root_conversion"
@@ -296,8 +303,8 @@ def conversion_identity(doc, new_row):
     # documents.create deliberately initializes revision 0. This is identity transfer of an
     # already revised row, not another edit or an arbitrary caller-supplied creation revision.
     affected = store._execute_affected(
-        "UPDATE documents SET revision_no = ?, updated_at = ? WHERE id = ? AND revision_no = 0",
-        [doc["revision_no"], doc["updated_at"], inserted["id"]])
+        sa.update(tables.documents).where(_d.id == inserted["id"], _d.revision_no == 0)
+        .values(revision_no=doc["revision_no"], updated_at=doc["updated_at"]))
     if type(affected) is not int or affected != 1:
         raise internal_error()
     return documents.get_by_id(new_row["doc_id"])

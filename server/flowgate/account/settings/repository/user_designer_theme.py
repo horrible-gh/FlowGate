@@ -1,11 +1,17 @@
 """Per-user taskbar style. Saving never touches dock sizes or card retention."""
 from __future__ import annotations
 from typing import Optional
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_t = tables.user_designer_theme.c
 
 def get(user_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT taskbar_style FROM user_designer_theme WHERE user_id = ?", [user_id]
+        sa.select(_t.taskbar_style).where(_t.user_id == user_id)
     )
 
 def save(user_id: str, style: str, updated_at: str) -> None:
