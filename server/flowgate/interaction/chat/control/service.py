@@ -91,10 +91,10 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
-NEXT_AFTER_UNDO = ("Tell the user what each line of `facts` says, in their language: that is all this undo did. A card "
-                   "placed with the tidy or later had no place before it, so never say that such a card went back or "
-                   "could not go back, or that every card stands as before the tidy. Stop after the facts: do not say "
-                   "where the user first wanted a card and suggest no other move. " + placement_roles.PLAIN_WORDS)
+NEXT_AFTER_UNDO = ("Tell the user what each line of `facts` says, in their language: that is all this undo did. Of "
+                   "a card that made room say only that, and never that every card stands as before the tidy. Stop "
+                   "after the facts: do not say where the user first wanted a card and suggest no other move. "
+                   + placement_roles.PLAIN_WORDS)
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
@@ -241,10 +241,10 @@ def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
     return _plan(flow_id, user_id, wanted)["direction"]
 
 
-def _placed_since(flow_id: str, record: dict, undo: dict) -> dict[Optional[str], list[str]]:
-    """``{canvas: [node_key]}`` (None: the main one) of the cards a chat placed with the tidy ``undo`` or later that
-    still stand where it put them. A card the undo puts back is none of them."""
-    marks = layout_memory.placed_since(flow_id, undo["created_at"])
+def _placed_since(flow_id: str, record: dict, undo_id: str, undo: dict) -> dict[Optional[str], list[str]]:
+    """``{canvas: [node_key]}`` (None: the main one) of the cards a chat placed with the tidy ``undo_id`` or later that
+    still stand where it put them. A card the undo (its row ``undo``) puts back is none of them."""
+    marks = layout_memory.placed_since(flow_id, undo_id)
     saved = layout_store.positions(flow_id)
     out: dict[Optional[str], list[str]] = {}
     for node in record.get("nodes", []):
@@ -284,7 +284,7 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
             raise tidying.undo_refused(409, "layout_undo_used", flow_id)
         keys = current_node_keys(flow_id)
         record = _definition(flow_id)[0]
-        placed = _placed_since(flow_id, record, row)
+        placed = _placed_since(flow_id, record, undo_id, row)
         # the direction the chat laid them out in, read while the tidy still stands
         directions = {canvas: _drawn_direction(record, canvas, at)
                       for canvas, at in drawn_positions(flow_id, *placed).items()} if placed else {}

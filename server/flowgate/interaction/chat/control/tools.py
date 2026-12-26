@@ -111,7 +111,7 @@ LAYOUT_GUIDE = (
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
     "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\"}} only when the "
     "user asks for the old places, never on your own: it puts the Flow's latest tidy back (layout.restored: the cards "
-    "that went back; layout.moved: new cards, with no place before the tidy, that made room for them); `facts` says what "
+    "that went back; layout.moved: new cards that made room for them); `facts` says what "
     "happened to each card: tell the user that and no more. `names` is what to call "
     "each card in your answer to the user, never its node_key; when an undo is refused, say why in plain words, without "
     "the error code. layout.tidy false places without tidying, only when the user asks not to tidy or to leave "

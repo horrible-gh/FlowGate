@@ -29,7 +29,7 @@ UNDO_REFUSED = {
     "layout_undo_used": ("The tidy was already put back.",
                          "Tell the user in plain words only this: the latest tidy was already put back once, so no card "
                          "moved this time. Stop there. Do not say that the cards stand, look or were put back as before "
-                         "the tidy: a card placed with the tidy or later had no place before it."),
+                         "the tidy."),
 }
 NO_CODES = " Never write this error code or a field name in your answer."
 
@@ -116,8 +116,7 @@ def undo_facts(named: Mapping[str, str], restored: Mapping[str, Point], moved: M
 
     return [f"{named[key]} is back at {spot(at)}, its place before the tidy."
             for key, at in restored.items() if key in named] + [
-        f"{named[key]} was placed with the tidy or later, so it had no place before the tidy. It moved from "
-        f"{spot(stood[key])} to {spot(at)}, a free place, only to make room for "
+        f"{named[key]} moved from {spot(stood[key])} to {spot(at)}, a free place, only to make room for "
         f"{', '.join(named[k] for k in room_for[key] if k in named) or 'another card'}."
         for key, at in moved.items() if key in named]
 
