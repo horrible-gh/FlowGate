@@ -1,5 +1,5 @@
 """The end of a test card's review: the review AI only tells that it is over, and the server decides by the cases,
-whatever verdict is sent. A work card's review is decided by its reviewer as before."""
+whatever verdict is sent. With broken cases left see ``test_scenario_left_broken``. A work card's review is decided by its reviewer as before."""
 import pytest
 
 from flowgate.ai.prompt import invoke_mention
@@ -12,7 +12,8 @@ from flowgate.flow.workflow.pipeline import rejection_history
 from flowgate.workspace.document.repository import documents
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
 from testkit.fakes.flow_card_scenario import scenario_sources  # noqa: F401 -- fixture
-from testkit.fakes.judged_card import a_fail_without_a_run, card_of, every_case_judged, no_case, one_case_left
+from testkit.fakes.judged_card import (
+    a_fail_without_a_run, assert_stopped, card_of, every_case_judged, no_case, one_case_left)
 from testkit.fakes.reviewer import Reviewer, code
 from testkit.seed import documents as document_seed
 from testkit.seed import judged_review
@@ -58,7 +59,7 @@ def assert_completed(card):
 @ROUNDS
 @ANY_VERDICT
 def test_a_card_with_every_case_digested_is_done_and_the_next_card_opens(card, reviewing, rounds, sent):
-    every_case_judged(card)                                         # one of the two failed
+    every_case_judged(card)
     reviewer = reviewing(card, rounds)
 
     loop = reviewer.ends(**sent)
@@ -70,7 +71,7 @@ def test_a_card_with_every_case_digested_is_done_and_the_next_card_opens(card, r
     assert card.states[1] == "open"
 
 
-def test_two_failed_cases_of_sixteen_in_the_last_round_of_the_last_card_complete_it_on_issues(
+def test_two_failed_cases_of_sixteen_in_the_last_round_of_the_last_card_stop_it_for_a_person(
         card_flow, admin_user, reviewing):  # noqa: F811
     card = card_of(card_flow, admin_user, followed=False)
     for number, case in enumerate(card.register(*(f"TC-{number:03}" for number in range(1, 17)))):
@@ -81,8 +82,10 @@ def test_two_failed_cases_of_sixteen_in_the_last_round_of_the_last_card_complete
     loop = reviewer.ends(verdict="issues", findings=[{"locus": "TC-004", "note": "the total is off"}])
     card.run_ends()
 
-    assert loop["stop_reason"] == "review_passed"
-    assert_completed(card)
+    assert loop["stop_reason"] == "review_verdict_hold"
+    review, = reviewer.reviews
+    assert review["verdict"] == "hold" and [row["locus"] for row in review["findings"]] == ["TC-004", "TC-010"]
+    assert_stopped(card, 2)
 
 
 def test_a_pass_given_on_another_source_is_digested_and_a_fail_is_not(card, reviewing, scenario_sources):  # noqa: F811
@@ -140,11 +143,8 @@ def every_kind_left(card):
         service.update_case(case, {"expected": "two rows", "expected_definition_version": 1}, by="chat")
 
 
-LEFT_CASES = pytest.mark.parametrize("left, named", [
+@pytest.mark.parametrize("left, named", [
     (every_kind_left, ["TC-002", "TC-003", "TC-004", "TC-005"]), (no_case, ["scenario"])], ids=["cases", "no case"])
-
-
-@LEFT_CASES
 @ANY_VERDICT
 def test_a_case_left_to_run_goes_back_to_the_execution_ai(card, reviewing, left, named, sent):
     left(card)
@@ -161,7 +161,7 @@ def test_a_case_left_to_run_goes_back_to_the_execution_ai(card, reviewing, left,
     assert "## Cases left to run" in asked and "## Rejection" not in asked and named[0] in asked
 
 
-@LEFT_CASES
+@pytest.mark.parametrize("left, named", [(never_run, ["TC-002"]), (no_case, ["scenario"])], ids=["case", "no case"])
 @ANY_VERDICT
 def test_a_case_left_in_the_last_round_stops_the_card_by_default(card, reviewing, left, named, sent):
     left(card)
@@ -193,7 +193,7 @@ def test_the_cases_left_are_run_and_the_next_review_completes_the_card(card, rev
     left = scenario_store.list_cases(card.scenario["scenario_id"])[1]
     card.done(left)
     assert reviewer.hop_ended()["current_stage"] == "review"
-    card.judge(left, "fail")
+    card.judge(left)
 
     assert reviewer.ends(verdict="issues", findings=[])["stop_reason"] == "review_passed"
     card.run_ends()

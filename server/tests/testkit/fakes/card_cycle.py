@@ -96,9 +96,9 @@ class CardWorld:
     The loop's verdict rows: ``verdict_round`` is the round its last verdict was registered in (the round the world
     starts in), ``passed`` the round of a pass that answers the current submission (None: no pass). ``between`` (when
     set) runs right after the pass is read: a change made there lands between the pass and the approval.
-    ``next_card``: a card comes after this one."""
+    ``next_card``: a card comes after this one; ``broken``: the broken cases the scenario has."""
 
-    def __init__(self, monkeypatch, a, doc, stored=None, change_seq=0, next_card=True):
+    def __init__(self, monkeypatch, a, doc, stored=None, change_seq=0, next_card=True, broken=()):
         self.key = (a["attempt_id"], a["stage"], a["seq"])
         self.rows = {self.key: dict(a, stage_state=sa.ACTIVE, verdict=None)}
         self.docs = {doc["doc_id"]: dict(doc)}
@@ -129,6 +129,7 @@ class CardWorld:
             e for c, e in self.events if c == cause and e.get("node_key") == key and e.get("attempt_id") == attempt])
         mp.setattr(assigned.repository, "values", lambda flow_id, node_key: dict(stored or {}))
         mp.setattr(exhaustion, "has_next_card", lambda flow_id, node_key: next_card)
+        mp.setattr(ts_execution.test_cycle, "broken_cases", lambda doc, measure=True: list(broken))
         mp.setattr(assigned, "approval_wait_reasons_for", lambda *args: [])
         mp.setattr(assigned.auto_approval, "approve", self._approve)
         for name in ("take_over_submission", "record_once", "open_review_stage_locked"):

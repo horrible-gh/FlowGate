@@ -111,7 +111,7 @@ export function useInspectorHeaderPill(getTarget: () => InspectorTarget) {
       tone = JOIN_MERGE_TONES[merge]
     } else if (card) {
       // The card state leads (center/graph/cardStateView.ts — the run's own facts, never the Canvas `in_progress`).
-      label = t(card.labelKey)
+      label = card.labelParams ? t(card.labelKey, card.labelParams) : t(card.labelKey)
       tone = card.tone
     } else if (canvas?.key === 'blocked' && doc === REJECTED && docText) {
       // A rejected document: Rejected, not the Canvas word for it.

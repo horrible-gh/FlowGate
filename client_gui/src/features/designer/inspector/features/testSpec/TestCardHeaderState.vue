@@ -1,7 +1,7 @@
 <template>
   <!-- a card stopped for a person (Intervention required) or on a system error tells that first; the test stage ("Done" once
        every case has a result) says nothing of a rejected report or a refused approval. -->
-  <InspectorStatusChip v-if="blocked" :label="t(blocked.labelKey)" :tone="blocked.tone" :title="blockedTitle" dot
+  <InspectorStatusChip v-if="blocked" :label="t(blocked.labelKey, blocked.labelParams ?? {})" :tone="blocked.tone" :title="blockedTitle" dot
     data-test="test-card-header-intervention" :data-card-state="blocked.key" />
   <!-- a result stage its server code run stopped (test_code_run_refused / test_code_run_failed) names that stop in a short
        state, never "Ready to run": nothing runs until a command moves the card again. Its hover keeps the cause and code. -->

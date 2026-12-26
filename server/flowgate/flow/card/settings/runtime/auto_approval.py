@@ -243,8 +243,11 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
 
     def _issue(ai_run_id: Optional[str] = None) -> dict:
         if _issue.loop_stage == ai_invoke_service.REWORK_HOP_KIND:
+            from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415
+            broken = None if loop.get("answer_rework") else test_cycle.broken_return(document_row(doc_id))
             issued = invoke_mention_service.issue_rework_request(
-                doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), locale=LOCALE, ai_run_id=ai_run_id)
+                doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), locale=LOCALE,
+                ai_run_id=ai_run_id, reject_reason=broken)
             from flowgate.flow.graph.ports import graph_execution_hooks
             live = ai_invoke_service.get_run_record(ai_run_id) if ai_run_id else None
             graph_execution_hooks.call("map_token", (live or {}).get("graph_exec_id") or graph_exec_id, issued["token_id"])

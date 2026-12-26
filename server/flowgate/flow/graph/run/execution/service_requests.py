@@ -237,8 +237,9 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
 def _loop_baseline(baseline: dict, loop: dict) -> dict:
     """a loop built for a result writer's answered questions (``fields.answer_rework``)
     starts with the writer's rework (``starts_with_rework``) even on a document no review rejected; that first rework is
-    no review round (the loop counts review hops)."""
-    if loop.get("answer_rework") and loop.get("rework_provider_id"):
+    no review round (the loop counts review hops). So does the loop of a test card started again on its broken cases
+    (``fields.REWORK_FIRST_KEY``)."""
+    if (loop.get("answer_rework") or loop.get("rework_first")) and loop.get("rework_provider_id"):
         return {**baseline, "starts_with_rework": True}
     return baseline
 

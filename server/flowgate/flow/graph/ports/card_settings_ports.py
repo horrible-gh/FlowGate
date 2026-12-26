@@ -76,8 +76,8 @@ named ports the Graph calls and the composition root (``startup.py``) registers 
     action_required the node judgement and a run read: ``action_required:<requirement>`` of a
                      card whose AI's answers require an action that was not taken (a new attempt), or None — an open
                      card so held is ``needs_intervention`` (``node_approval.intervention``); no handler: None
-    upstream_notice  a card's AI start: the prompt section naming the earlier cards approved after their
-                     review count ran out, or None; no handler: None (the prompt is unchanged)
+    upstream_notice  a card's AI start: the prompt section naming the earlier cards approved without a passed review
+                     (the review count spent, or broken cases left), or None; no handler: None (the prompt is unchanged)
     code_run_working the run's settlement (``settle.working``) of a running / paused run: the server runs a TEST
                      card's code Cases for it -- the run is about to admit them, they are queued or run, or the run's
                      end is handing the card on (``ts_code_first.working``); no handler: False
@@ -292,8 +292,8 @@ def action_required(flow_id: str, row: dict) -> Optional[str]:
 
 
 def upstream_notice(job: dict) -> Optional[str]:
-    """the prompt section of a card's AI start naming the earlier cards approved after their review count
-    ran out, or None (no handler, none of them: the prompt is unchanged)."""
+    """the prompt section of a card's AI start naming the earlier cards approved without a passed review, or None (no
+    handler, none of them: the prompt is unchanged)."""
     handler = _handler(UPSTREAM_NOTICE)
     if handler is None:
         return None

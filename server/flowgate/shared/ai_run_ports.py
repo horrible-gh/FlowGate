@@ -34,6 +34,8 @@ NO_CASES = "scenario_no_cases"                     # the self-check's entry for 
 # the ``cause`` of a finding the server wrote for a case left to run, and the heading of the text it is told in
 CASES_LEFT = "cases_left"
 CASES_LEFT_HEADING = "## Cases left to run"
+# the ``cause`` of a finding the server wrote for a broken case left when nothing is left to run: the server's own hold
+CASES_BROKEN = "cases_broken"
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -110,7 +112,8 @@ def scenario_only(doc: Optional[dict]) -> bool:
 
 def case_review_end(doc: Optional[dict], ai_run_id: Optional[str]) -> Optional[dict]:
     """What the end of a review of the test card's scenario ``doc`` comes to by its cases: a refusal or a question
-    (``code``), or the ``verdict`` and ``findings`` to store. None: ``doc`` is no such scenario."""
+    (``code``), or the ``verdict`` (``hold``: broken cases left, nothing to run) and ``findings`` to store. None:
+    ``doc`` is no such scenario."""
     return _call(CASE_REVIEW_END, doc, ai_run_id)
 
 
