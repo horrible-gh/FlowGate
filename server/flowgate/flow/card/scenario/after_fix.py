@@ -23,7 +23,7 @@ from flowgate.flow.graph.ports import graph_source_hooks
 
 @dataclass(frozen=True)
 class _Verdict:
-    """A fail or a pass of a case: a run's own outcome (no ``review_id``) or a review's verdict (no ``exec_id``: given
+    """A fail or a pass of a case: a run's own fail (no ``review_id``) or a review's verdict (no ``exec_id``: given
     without a run). ``order``: its time and, within a second, the order its record was made in."""
     case_id: str
     exec_id: Optional[str]
@@ -75,10 +75,6 @@ class _History:
     def verdict(review: dict) -> Optional[_Verdict]:
         order = _order(review["created_at"], review["review_id"])
         return order and _Verdict(review["case_id"], review["exec_id"], review["review_id"], order[0], order)
-
-    def ran_well(self, case_id: str, exec_id: str) -> Optional[_Verdict]:
-        """The run's own pass; None when it did not end well."""
-        return next((run for run in self._ran_well.get(case_id, []) if run.exec_id == exec_id), None)
 
     def same(self, case_id: str) -> set[str]:
         """``case_id`` and the cases that are the same one, also through one another."""
@@ -245,19 +241,16 @@ def _as_run(source: Optional[dict]) -> Optional[dict]:
                            "product_source", "product_uncommitted")}}}
 
 
-def passed_after_fix(scenario: dict, doc: Optional[dict], passing: dict[str, dict],
-                     ran: Optional[dict[str, str]] = None) -> set[str]:
-    """The case ids whose pass came after a fix, of ``passing`` (``{case_id: review}``, the verdicts that pass now) and
-    of ``ran`` (``{case_id: exec_id}``, the runs that pass now by their own outcome, without a verdict)."""
-    if not doc or not (passing or ran):
+def passed_after_fix(scenario: dict, doc: Optional[dict], passing: dict[str, dict]) -> set[str]:
+    """The case ids of ``passing`` (``{case_id: review}``, the verdicts that pass now) whose pass came after a fix."""
+    if not doc or not passing:
         return set()
     history = _History(scenario["flow_id"])
     if not history.fails:
         return set()
     sources, fixed = _Sources(scenario, doc, history), set()
-    passes = {case_id: history.verdict(review) for case_id, review in passing.items()}
-    passes.update({case_id: history.ran_well(case_id, exec_id) for case_id, exec_id in (ran or {}).items()})
-    for case_id, passed in passes.items():
+    for case_id, review in passing.items():
+        passed = history.verdict(review)
         if passed and any(sources.fixed(fail, passed) for same in history.same(case_id)
                           for fail in history.fails.get(same, [])
                           if _before(fail, passed) and not history.of_a_later_card(fail, passed)):

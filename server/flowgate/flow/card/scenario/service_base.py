@@ -498,31 +498,17 @@ def window_states(scenario: dict, cases: list[dict]) -> dict:
     once, so a run with no verdict made on another source shows as a rerun at once and comes back when the source
     does. While a case of the scenario runs the window reads every few seconds: the last measurement is reused until
     the run is over.
-    Once the card ended no review follows: a run recorded since shows its own outcome (``_own_result``).
     Each state also says ``passed_after_fix`` (``after_fix``), which only the window shows."""
     every = store.list_cases(scenario["scenario_id"])
     for case in every:
         _reconcile(case)
     states = case_states(scenario, cases, refresh=not any(_running(case) for case in every))
-    if card_ended(scenario):
-        for state in states.values():
-            state["review_result"] = _own_result(state) or state["review_result"]
-    passing = {case_id: state for case_id, state in states.items() if state["review_result"] == REVIEW_PASS}
-    fixed = after_fix.passed_after_fix(
-        scenario, db_docs.get_by_id(scenario["anchor_doc_id"]),
-        {case_id: state["review"] for case_id, state in passing.items() if state["review"]},
-        {case_id: state["exec_id"] for case_id, state in passing.items() if not state["review"]})
+    fixed = after_fix.passed_after_fix(scenario, db_docs.get_by_id(scenario["anchor_doc_id"]), {
+        case_id: state["review"] for case_id, state in states.items()
+        if state["review_result"] == REVIEW_PASS and state["review"]})
     for case_id, state in states.items():
         state["passed_after_fix"] = case_id in fixed
     return states
-
-
-def _own_result(state: dict) -> Optional[str]:
-    """The result of a case of an ended card whose current run was done and never judged: the run's own outcome. None
-    for a case that is judged, did not run, was skipped or broke, or has to run again."""
-    if state["run_state"] != "done" or state["review_result"] != REVIEW_WAITING:
-        return None
-    return {"pass": REVIEW_PASS, "fail": REVIEW_FAIL}.get(state["outcome"])
 
 
 def card_ended(scenario: dict) -> bool:
