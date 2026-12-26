@@ -162,6 +162,12 @@ def make_room(at: Mapping[str, Point], new: Iterable[str], direction: Optional[s
             return moved
 
 
+def overlapped(at: Mapping[str, Point], new: Iterable[str]) -> list[str]:
+    """The other cards of a canvas that one of the cards ``new`` overlaps (``at``: where its cards are drawn)."""
+    group = {k: at[k] for k in new if k in at}
+    return [k for k, p in at.items() if k not in group and _overlaps(p, group.values())]
+
+
 def _free_line(at: Point, taken: list[Point], across: Point) -> Point:
     """``at`` when it overlaps none of ``taken``, else the nearest free line across it (one line further first)."""
     if not _overlaps(at, taken):

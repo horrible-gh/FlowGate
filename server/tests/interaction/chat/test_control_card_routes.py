@@ -54,6 +54,27 @@ def test_a_counted_review_with_no_review_ai_is_told_as_no_review(worker_client, 
     assert worker_client.get(url).json()["roles"]["review"]["outcome"] != "no_review" and chosen["facts"] == []
 
 
+def test_the_instruction_ai_of_a_written_instruction_is_told_as_not_used(worker_client, worktree_flow, flow_id, placed,
+                                                                         card_key):
+    provider = seed.providers.register_provider(name="Instruction AI")
+    url = f"/api/v2/chat/flows/{flow_id}/nodes/{card_key}/roles"
+    version = worker_client.get(url).json()["settings_version"]
+    chosen = worker_client.patch(url, json={"roles": {"instruction": {"kind": "assigned", "provider_id": provider["id"]}},
+                                            "expected_settings_version": version})
+    assert chosen.status_code == 200, chosen.text
+    before = chosen.json()
+
+    interaction_chat.write_instruction(worktree_flow, card_key)
+    after = worker_client.get(url).json()
+
+    assert before["roles"]["instruction"]["provider_id"] == provider["id"] and before["facts"] == []
+    told = after["roles"]["instruction"]
+    assert (told["state"], told["outcome"]) == ("not_used", "already_written")
+    assert told.get("provider_id") is None and told.get("display_name") is None
+    assert told["selected"] == before["roles"]["instruction"]["selected"]
+    assert len(after["facts"]) == 1 and "no instruction AI is used" in after["facts"][0]
+
+
 def test_roles_changed_with_a_stale_version_or_an_ai_nobody_may_pick_are_refused(worker_client, flow_id, placed, card_key):
     provider = seed.providers.register_provider(name="Roles AI")
     version = worker_client.get(f"/api/v2/chat/flows/{flow_id}/nodes/{card_key}/roles").json()["settings_version"]

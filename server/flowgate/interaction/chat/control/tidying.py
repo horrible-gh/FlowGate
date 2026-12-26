@@ -99,17 +99,26 @@ def names(flow_id: str, nodes: Iterable[Mapping], keys: Iterable[str]) -> dict[s
     return {key: name for key, name in named.items() if name and key in wanted}
 
 
+def arrows(flow_id: str, record: Mapping, keys: Iterable[str]) -> list[str]:
+    """The arrows to and from the cards ``keys``, as a chat tells them (``F77-1(Login) -> F77-2(Join)``)."""
+    nodes, wanted = list(record.get("nodes", [])), set(keys)
+    drawn = [(e["source"], e["target"]) for e in record.get("edges", []) if wanted & {e["source"], e["target"]}]
+    ends = {n["node_key"]: n.get("label") for n in nodes} | names(flow_id, nodes, {end for arrow in drawn for end in arrow})
+    return [f"{ends[source]} -> {ends[target]}" for source, target in drawn]
+
+
 def undo_facts(named: Mapping[str, str], restored: Mapping[str, Point], moved: Mapping[str, Point],
-               stood: Mapping[str, Point]) -> list[str]:
+               stood: Mapping[str, Point], room_for: Mapping[str, Iterable[str]]) -> list[str]:
     """What an undo did to each card, one sentence a card, for the chat to tell the user. ``moved``: cards placed with
-    the tidy or later, which stood at ``stood`` and made room."""
+    the tidy or later, which stood at ``stood`` and made room for the cards ``room_for`` gives."""
     def spot(at: Point) -> str:
         return f"({at[0]:g}, {at[1]:g})"
 
     return [f"{named[key]} is back at {spot(at)}, its place before the tidy."
             for key, at in restored.items() if key in named] + [
         f"{named[key]} was placed with the tidy or later, so it had no place before the tidy. It moved from "
-        f"{spot(stood[key])} to {spot(at)}, a free place, because a card that came back needed the room."
+        f"{spot(stood[key])} to {spot(at)}, a free place, only to make room for "
+        f"{', '.join(named[k] for k in room_for[key] if k in named) or 'another card'}."
         for key, at in moved.items() if key in named]
 
 

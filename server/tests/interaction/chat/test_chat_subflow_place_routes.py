@@ -280,6 +280,8 @@ def test_the_answers_name_the_cards_and_give_no_stored_undo_id(place, put, flow,
     assert came_back == f"{back['names'][keys['b']]} is back at (780, 50), its place before the tidy."
     assert made_room.startswith(f"{back['names'][new]} was placed with the tidy or later, so it had no place before")
     assert "from (780, 0) to (780, 160)" in made_room
+    assert made_room.endswith(f"only to make room for {back['names'][keys['b']]}.")
+    assert answer["arrows"] == [f"{answer['names'][keys['b']]} -> {answer['names'][new]}"]
     assert all("never write a node_key, a field name" in told["next"] for told in (answer, back))
 
 

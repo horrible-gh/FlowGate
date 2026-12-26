@@ -78,7 +78,9 @@ PROTECTED = frozenset({"done", "open", "review"})
 GATE_LABELS = {"ko": "확인", "ja": "確認", "en": "Confirm"}
 RUN_FIELDS = ("run_id", "status", "revision_no", "mode", "subflow", "idle_reason", "open_node_keys",
               "pending_node_keys")
-NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. If you tell the user what an "
+NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. `arrows` are all the arrows drawn to "
+                    "and from the new cards: say how the cards connect only from them. Once a card's instruction is "
+                    "written its instruction AI is not used, so name no AI for it. If you tell the user what an "
                     "instruction holds, name every part of it, and never say it holds only some of them. Write each card's instruction "
                     "into its instruction line (card document edit, slot=instruction): the user's own words, facts you checked (file:line), what was decided and rejected, the done "
                     "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start: "
@@ -272,7 +274,7 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         raise _invalid("layout.undo_id", "undo_alone")
     asked = wanted["undo_id"].strip()
 
-    def restore() -> tuple[dict, dict, dict, dict]:
+    def restore() -> tuple[dict, dict, dict, list]:
         graph_service.require_writable(flow_id)
         undo_id = (layout_memory.last_undo_id(flow_id) or asked) if asked == layout_memory.LAST_UNDO else asked
         row = layout_memory.undo_row(flow_id, undo_id)
@@ -293,10 +295,13 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
                 restored[key] = (x, y)
         moved: dict = {}
         stood: dict = {}
+        room_for: dict = {}
         if placed:
             for canvas, at in drawn_positions(flow_id, *placed).items():
                 stood.update(at)
-                moved.update(card_layout.make_room(at, placed[canvas], directions[canvas]))
+                room = card_layout.make_room(at, placed[canvas], directions[canvas])
+                moved.update(room)
+                room_for.update(dict.fromkeys(room, card_layout.overlapped(at, placed[canvas])))
         for key, (x, y) in moved.items():
             layout_store.save_position(flow_id, key, x, y, user_id)
         layout_memory.move_marks(flow_id, moved)
@@ -304,13 +309,15 @@ def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -
         if restored or moved:
             publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
                                    actor_user_id=user_id, origin_client_id=None, node_keys=sorted({*restored, *moved}))
-        return tidying.names(flow_id, record.get("nodes", []), {*restored, *moved}), restored, moved, stood
+        named = tidying.names(flow_id, record.get("nodes", []),
+                              {*restored, *moved, *(k for crossed in room_for.values() for k in crossed)})
+        return named, restored, moved, tidying.undo_facts(named, restored, moved, stood, room_for)
 
     def points(at: dict) -> dict:
         return {k: {"x": x, "y": y} for k, (x, y) in at.items()}
 
-    names, restored, moved, stood = with_flow_guard(flow_id, restore)
-    return {"flow_id": flow_id, "cards": [], "names": names, "facts": tidying.undo_facts(names, restored, moved, stood),
+    names, restored, moved, facts = with_flow_guard(flow_id, restore)
+    return {"flow_id": flow_id, "cards": [], "names": names, "facts": facts,
             "layout": {"restored": points(restored), "moved": points(moved)}, "next": NEXT_AFTER_UNDO}
 
 
@@ -705,12 +712,13 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         made = _root(flow_id)
         start_card = {"node_key": started, "doc_type": made["doc_type"] if made else None,
                       "doc_id": made["doc_id"] if made else None, "created": True}
+    after_it = _definition(flow_id)[0]
     return {"flow_id": flow_id, "draft_version": saved.get("draft_version"),
             "after": key_map.get(chosen.anchor, chosen.anchor), "root": start_card,
             **({"subflow": target} if target is not None else {}),
             "cards": placed, "gate": gate, "defaults_used": defaults,
-            "names": tidying.names(flow_id, _definition(flow_id)[0].get("nodes", []),
-                                   {*laid_out, *tidied.get("moved", [])}),
+            "names": tidying.names(flow_id, after_it.get("nodes", []), {*laid_out, *tidied.get("moved", [])}),
+            "arrows": tidying.arrows(flow_id, after_it, laid_out),
             "layout": {"direction": direction, "preference": wanted.get("preference") or layout_preference(user_id),
                        "positions": {key: {"x": x, "y": y} for key, (x, y) in laid_out.items()},
                        # the tidy judgement before this placement, the tidy it caused (undo_id puts it
