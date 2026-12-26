@@ -71,7 +71,7 @@ def test_the_instruction_ai_of_a_written_instruction_is_told_as_not_used(worker_
     told = after["roles"]["instruction"]
     assert (told["state"], told["outcome"]) == ("not_used", "already_written")
     assert told.get("provider_id") is None and told.get("display_name") is None
-    assert told["selected"] == before["roles"]["instruction"]["selected"]
+    assert before["roles"]["instruction"]["selected"] and told["selected"] is None
     assert len(after["facts"]) == 1 and "no instruction AI is used" in after["facts"][0]
 
 

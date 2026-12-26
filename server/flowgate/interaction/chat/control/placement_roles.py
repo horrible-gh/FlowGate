@@ -142,6 +142,9 @@ def write(flow_id: str, project_id: Optional[str], user_id: str, chosen: list[tu
     return out
 
 
+INSTRUCTION_AI_USED = "only if the instruction is still empty when the card starts; not once you write it"
+
+
 def _source(slot) -> str:
     if slot is None:
         return SOURCE_UNSET
@@ -166,6 +169,8 @@ def summary(flow_id: str, node_key: str, chosen: Optional[dict] = None) -> dict:
         out[role] = {**(value_json(value) if value else {"kind": None, "provider_id": None}),
                      "name": (value.provider_name if value and value.kind == "assigned" else None),
                      "source": SOURCE_CHAT if role in (chosen or {}) else _source(slot if value else None)}
+    if out["instruction"]["kind"] == "assigned":
+        out["instruction"]["used"] = INSTRUCTION_AI_USED
     return out
 
 

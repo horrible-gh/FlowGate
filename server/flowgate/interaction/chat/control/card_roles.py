@@ -116,12 +116,13 @@ def _instruction_written(flow_id: str, node_key: str) -> bool:
 def _role_state(role: str, state: dict, written: bool = False) -> dict:
     """A role's state as the chat is told it. A review with no AI is ``no_review``, as the run takes it: ``person``
     made a chat tell the user that a person reviews. The instruction AI of a card whose instruction is ``written`` is
-    not used, as the card's AI tab shows it; ``selected`` keeps the stored choice."""
+    not used, as the card's AI tab shows it, and its stored choice is left out: a chat named that AI to the user."""
     told = {key: state.get(key) for key in STATE_KEYS}
     if role == "review" and told["outcome"] == "person":
         told["outcome"] = "no_review"
     if role == "instruction" and written:
-        told.update(state="not_used", outcome="already_written", provider_id=None, display_name=None, cause=None)
+        told.update(state="not_used", outcome="already_written", provider_id=None, display_name=None, cause=None,
+                    selected=None)
     return told
 
 

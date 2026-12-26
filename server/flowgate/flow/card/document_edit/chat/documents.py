@@ -33,7 +33,7 @@ from flowgate.flow.card.document_edit.chat import (
 )
 from flowgate.flow.card.document_edit.rules import common_checks, guards, type_rules
 from flowgate.flow.card.document_edit import read, target
-from flowgate.flow.card.document_edit.chat.adapter import (ALTERNATIVE_PATHS, CHAT_EDIT_REASON, _identity, _object, cli_key, serialized_length,
+from flowgate.flow.card.document_edit.chat.adapter import (ALTERNATIVE_PATHS, CHAT_EDIT_REASON, _identity, _object, cli_key, edit_facts, serialized_length,
                            success_body, tool_result_limit)
 from flowgate.flow.card.document_edit.contracts import CONTENT_MAX_CHARS, PROJECTION_FAILED, Actor, Origin, ReviseRequest
 from flowgate.flow.card.document_edit.errors import GraphApiError, internal_error, invalid
@@ -367,6 +367,8 @@ def chat_revise_document(via, *, token_raw=None, run_hint=None, doc_id=None, req
         payload = {**result, "edit_path": _edit_path(classification)}
         if line is not None and line is not PROJECTION_FAILED:
             payload["line"] = line
+        if classification == target.CARD:
+            payload.update(edit_facts(slot, content))
         body = success_body(payload)
         if via == chat_authz.API:
             assert serialized_length(body) <= tool_result_limit(), "chat edit result exceeds API transport limit"
