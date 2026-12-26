@@ -85,6 +85,14 @@ const SERVER_CASES: ServerCase[] = [
     placed: {'s00': [0, 0, 'saved'], 's01': [0, 120, 'saved'], 's02': [0, 240, 'saved'], 's03': [0, 360, 'saved'], 's04': [0, 480, 'saved'], 's05': [0, 600, 'saved'], 's06': [0, 720, 'saved'], 's07': [0, 840, 'saved'], 's08': [0, 960, 'saved'], 's09': [0, 1080, 'saved'], 's10': [0, 1200, 'saved'], 's11': [0, 1320, 'saved'], 's12': [0, 1440, 'saved'], 's13': [0, 1560, 'saved'], 's14': [0, 1680, 'saved'], 's15': [0, 1800, 'saved'], 's16': [0, 1920, 'saved'], 's17': [0, 2040, 'saved'], 's18': [0, 2160, 'saved'], 's19': [0, 2280, 'saved'], 's20': [0, 2400, 'saved'], 's21': [0, 2520, 'saved'], 's22': [0, 2640, 'saved'], 's23': [0, 2760, 'saved'], 's24': [0, 2880, 'saved'], 'gn_z': [0, 2400, 'auto']},
     depth: {'gn_z': 0},
   },
+  {
+    title: 'graph: a saved card nearer than the drawn height (108) pushes an auto card down',
+    projection: 'graph',
+    input: { graphNodes: ['gn_a', 'gn_b', 'gn_c', 'gn_d'], graphEdges: [['gn_a', 'gn_b']] },
+    saved: {'gn_c': [0, 107], 'gn_d': [260, 108]},
+    placed: {'gn_c': [0, 107, 'saved'], 'gn_d': [260, 108, 'saved'], 'gn_a': [0, 240, 'auto'], 'gn_b': [260, 0, 'auto']},
+    depth: {'gn_a': 0, 'gn_c': 0, 'gn_d': 0, 'gn_b': 1},
+  },
 ]
 
 const asObject = (placed: ReturnType<typeof layout>) =>

@@ -27,6 +27,7 @@ _u = tables.graph_layout_undo.c
 _m = tables.chat_card_layout_marks.c
 _w = tables.user_canvas_width.c
 UNDO_PREFIX = "lu_"
+LAST_UNDO = "last"      # asked instead of an undo id: the Flow's latest tidy
 
 
 # ── undo ────────────────────────────────────────────────────────────────────
@@ -55,6 +56,22 @@ def undo_row(flow_id: str, undo_id: str) -> Optional[dict]:
     return {"positions": {k: (float(v[0]), float(v[1])) for k, v in raw.items()}, "used": bool(row.get("used_at"))}
 
 
+def last_undo_id(flow_id: str) -> Optional[str]:
+    """The undo id of this Flow's latest tidy, used or not; None: no tidy yet."""
+    row = get_store()._fetch_one(
+        "SELECT undo_id FROM graph_layout_undo WHERE group_id = ? ORDER BY created_at DESC LIMIT 1", [flow_id])
+    return row["undo_id"] if row else None
+
+
+def last_tidy(flow_id: str) -> str:
+    """Whether this Flow has a tidy to put back: ``none``, ``can_be_put_back`` or ``already_put_back``."""
+    undo_id = last_undo_id(flow_id)
+    row = undo_row(flow_id, undo_id) if undo_id else None
+    if row is None:
+        return "none"
+    return "already_put_back" if row["used"] else "can_be_put_back"
+
+
 def mark_undo_used(undo_id: str) -> None:
     get_store()._execute(sa.update(tables.graph_layout_undo).where(_u.undo_id == undo_id).values(used_at=utc_now_ms()))
 
@@ -75,6 +92,27 @@ def mark_placed(flow_id: str, user_id: Optional[str], placed: Mapping[str, tuple
             "sample_direction = NULL, sample_gap = NULL, moved_at = NULL",
             [flow_id, key, user_id, anchor, float(x), float(y), now],
         )
+
+
+def placed_since(flow_id: str, undo_id: str) -> dict[str, tuple[float, float]]:
+    """``{node_key: (x, y)}`` where a chat put its cards with the tidy ``undo_id`` or later."""
+    rows = get_store()._fetch_all(
+        "SELECT node_key, x, y FROM chat_card_layout_marks WHERE group_id = ? AND placed_at >= "
+        "(SELECT created_at FROM graph_layout_undo WHERE undo_id = ?)", [flow_id, undo_id])
+    return {r["node_key"]: (float(r["x"]), float(r["y"])) for r in rows or []}
+
+
+def tidied_at(undo_id: str) -> str:
+    """When the tidy ``undo_id`` was made; empty: unknown."""
+    row = get_store()._fetch_one("SELECT created_at FROM graph_layout_undo WHERE undo_id = ?", [undo_id])
+    return str(row["created_at"]) if row else ""
+
+
+def move_marks(flow_id: str, moved: Mapping[str, tuple[float, float]]) -> None:
+    """The server moved these placed cards itself: they still stand where the chat put them, not where a person did."""
+    for key, (x, y) in moved.items():
+        get_store()._execute("UPDATE chat_card_layout_marks SET x = ?, y = ? WHERE group_id = ? AND node_key = ?",
+                             [float(x), float(y), flow_id, key])
 
 
 def _age_sec(stamp: Optional[str], now: datetime) -> Optional[float]:

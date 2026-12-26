@@ -7,6 +7,8 @@ from flowgate.interaction.chat.control import authz, delete_tools
 from testkit.seed import flow_card, flow_graph
 from testkit.seed import flow_graph_release as states
 
+WORDS = "look at the repository"      # of the first message of the chat (``live_chat``)
+
 
 @pytest.fixture
 def keys(flow, admin_user):
@@ -19,17 +21,25 @@ def caller(edit_run, flow_id):
     return authz.caller_from_bearer(edit_run.token, flow_id, write=True)
 
 
-def refused(caller, key):
+def refused(caller, key, words=WORDS):
     with pytest.raises(GraphApiError) as refusal:
-        delete_tools.remove_subflow(caller, key)
+        delete_tools.remove_subflow(caller, key, words=words)
     return refusal.value.status, refusal.value.code, refusal.value.params
 
 
 def test_a_subflow_nobody_used_goes_with_its_cards(caller, flow, keys):
-    answer = delete_tools.remove_subflow(caller, keys["s"])
+    answer = delete_tools.remove_subflow(caller, keys["s"], words=WORDS)
 
     assert set(answer["removed_node_keys"]) == {keys[name] for name in ("s", "start", "end", "x", "y")}
     assert flow_graph.chart(flow, keys) == ({"r>b"}, set())
+
+
+def test_a_subflow_the_user_did_not_ask_to_delete_stays(caller, flow, keys):
+    status, code, params = refused(caller, keys["s"], words=None)
+
+    assert (status, code) == (422, "chat_delete_not_asked")
+    assert set(params["node_keys"]) == {keys[name] for name in ("s", "x", "y")}
+    assert flow_graph.chart(flow, keys) == ({"r>s", "s>b"}, {"start>x", "x>end", "y"})
 
 
 def test_a_card_inside_with_a_written_instruction_keeps_the_subflow(client, caller, flow, keys):

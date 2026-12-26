@@ -6,16 +6,23 @@ from flowgate.ai.prompt import prompt_selection
 from flowgate.interaction.chat.control import tools
 from flowgate.interaction.help import loader
 
-# What each language must say: many cards, whatever the main canvas has, a single card, its exception, the user's word.
+# What each language must say, in this order: the user's word, no subflow for the main canvas, many cards, whatever the
+# main canvas has, a single card, its exception.
 WHERE = {
-    "ko": ("2장 이상", "몇 장 있든", "1장은 메인", "끝나지 않은 서브플로우", "그대로 따릅니다"),
-    "en": ("two or more cards", "however many cards the main canvas has", "single card on the main canvas",
-           "a subflow that has not finished", "follow that"),
-    "ja": ("2枚以上", "何枚あっても", "1枚はメイン", "終わっていないサブフロー", "それに従います"),
+    "ko": ("그대로 따릅니다", "서브플로우를 만들지 않고", "2장 이상", "몇 장 있든", "1장은 메인", "끝나지 않은 서브플로우"),
+    "en": ("follow that", "with no subflow", "two or more cards", "however many cards the main canvas has",
+           "single card on the main canvas", "a subflow that has not finished"),
+    "ja": ("それに従います", "サブフローを作らず", "2枚以上", "何枚あっても", "1枚はメイン", "終わっていないサブフロー"),
 }
 MANY = {"ko": "2장 이상", "en": "two or more cards", "ja": "2枚以上"}
-TOOL_WHERE = ("two or more cards go inside a new subflow", "however many cards the main canvas has",
-              "A single card goes on the main canvas", "a subflow that has not finished", "follow that")
+TOOL_WHERE = ("follow that", "with no subflow", "two or more cards go inside a new subflow",
+              "however many cards the main canvas has", "A single card goes on the main canvas",
+              "a subflow that has not finished")
+
+
+def in_order(phrases: tuple, text: str) -> bool:
+    at = [text.find(phrase) for phrase in phrases]
+    return -1 not in at and at == sorted(at)
 
 
 def item(name: str, locale: str) -> dict:
@@ -28,7 +35,7 @@ def item(name: str, locale: str) -> dict:
 def test_place_help_says_where_new_cards_go(locale):
     where = item("cards/place", locale)["request"]["where"]
 
-    assert [phrase for phrase in WHERE[locale] if phrase not in where] == []
+    assert in_order(WHERE[locale], where), where
 
 
 @pytest.mark.parametrize("locale", MANY)
@@ -45,7 +52,7 @@ def test_place_schema_carries_the_rule_after_the_description_is_replaced(can_wri
     cards = place["schema"]["properties"]["cards"]["description"]
 
     assert tools.WHERE_GUIDE not in place["description"]
-    assert [phrase for phrase in TOOL_WHERE if phrase not in cards] == []
+    assert in_order(TOOL_WHERE, cards), cards
 
 
 @pytest.mark.parametrize("locale", WHERE)

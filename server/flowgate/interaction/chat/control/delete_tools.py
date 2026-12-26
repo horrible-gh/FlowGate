@@ -28,13 +28,16 @@ that settlement asks for and the canvas events are left for after the commit.
   deleted discarded cards alone. Any other new arrow is still 409 ``graph_run_locked``, and a refusal rolls the discard
   back with the rest.
 - Execute, edit and edit-once chats only; a reading-mode chat gets 403 ``chat_read_mode_forbidden`` (``discard_tools``).
+- A card this answer (the chat's AI run) did not place needs the user's own words for it (``user_words`` in the body,
+  found in a message of theirs in this chat), else 422 ``chat_delete_not_asked`` (``_require_asked``): a chat AI may
+  take back what it just placed, never clear the user's cards away to make room.
 - A subflow card goes through ``remove_subflow`` with every card inside. The one rule above judges each of those cards,
   and one that may not be deleted refuses it all. A running / paused Flow refuses it (409 ``graph_run_locked``): nothing
   is discarded for it. The answer says how many cards went with it (``removed_card_count``).
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Iterable, Optional
 
 from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository as card_lines_store
@@ -51,10 +54,15 @@ from flowgate.flow.graph.read import deletable
 from flowgate.flow.graph.run import discard, editing, hold
 from flowgate.flow.graph.store import run_store
 
-from flowgate.interaction.chat.control import discard_tools, placement, service
+from flowgate.interaction.chat.control import asked, card_role_store, discard_tools, placement, service
 
 STARTED = deletable.REFUSAL_CODE
 AMBIGUOUS = deletable.AMBIGUOUS_CODE
+NOT_ASKED = "chat_delete_not_asked"
+NOT_ASKED_NEXT = ("Keep the card: this answer did not place it. To make room for a new card, place the new card without x "
+                  "and y and the server finds a free place. Only when the user asked in this chat to delete this card, "
+                  "send the delete again with the body {\"user_words\": \"...\"}: those words copied from their message. Do "
+                  "not discard the card instead.")
 
 
 def _node_missing(flow_id: str, node_key: str) -> GraphApiError:
@@ -67,6 +75,38 @@ def _node(flow_id: str, record: dict, node_key: str) -> dict:
     if node is None:
         raise _node_missing(flow_id, node_key)
     return node
+
+
+def _words(body: Any) -> Optional[str]:
+    """``user_words`` of the delete's body (absent: None); anything else in it is 422."""
+    if body is None:
+        return None
+    if not isinstance(body, dict):
+        raise GraphApiError(422, "invalid_request", {"errors": [{"field": "body", "reason": "not_an_object"}]})
+    errors = [{"field": name, "reason": "unknown_field"} for name in sorted(set(body) - {"user_words"})]
+    if not isinstance(body.get("user_words", ""), str):
+        errors.append({"field": "user_words", "reason": "not_a_string"})
+    if errors:
+        raise GraphApiError(422, "invalid_request", {"errors": errors})
+    return body.get("user_words")
+
+
+def _placed_now(caller, node_key: str) -> bool:
+    """This very answer (its AI run) placed the card."""
+    run_id = getattr(caller.scope, "ai_run_id", None)
+    if not run_id or not card_role_store.available():
+        return False
+    row = card_role_store.placed(caller.group["group_id"], node_key)
+    return row is not None and row.get("ai_run_id") == run_id
+
+
+def _require_asked(caller, node_key: str, keys: Iterable[str], words: Optional[str]) -> None:
+    """422 ``chat_delete_not_asked`` when a card of ``keys`` is not this answer's own and the user did not say ``words``."""
+    others = [key for key in keys if not _placed_now(caller, key)]
+    if others and not asked.said(caller.chat_doc_id, words):
+        raise GraphApiError(422, NOT_ASKED, {"flow_id": caller.group["group_id"], "node_key": node_key,
+                                             "node_keys": others, "next": NOT_ASKED_NEXT},
+                            message="The user did not ask to delete this card.")
 
 
 def started_reasons(flow_id: str, node: dict) -> list[str]:
@@ -170,7 +210,7 @@ def _discard_first(group: dict, node_key: str, user_id: Optional[str], out: dict
     return True
 
 
-def remove_subflow(caller, node_key: str, locale: Optional[str] = None) -> dict:
+def remove_subflow(caller, node_key: str, locale: Optional[str] = None, words: Optional[str] = None) -> dict:
     """The subflow card ``node_key`` with every card inside (``subflow_edit.remove_subflow``), each of them judged by
     ``started_reasons`` in the same Flow guard. The start and end card are no cards of the chat's: they go with it and
     ``removed_card_count`` leaves them out."""
@@ -186,6 +226,7 @@ def remove_subflow(caller, node_key: str, locale: Optional[str] = None) -> dict:
                 "flow_id": flow_id, "node_key": node_key, "node_keys": [c["node_key"] for c in judged["cards"]],
                 "reasons": judged["reasons"], "cards": judged["cards"]},
                 message="A card inside the subflow started or holds written documents: the subflow cannot be deleted.")
+        _require_asked(caller, node_key, [frame.key, *(n["node_key"] for n in inner)], words)
         gone.update(label=_node(flow_id, record, frame.key).get("label"), removed_card_count=len(inner))
 
     with editing.acting_as(editing.AI):
@@ -198,17 +239,19 @@ def _is_subflow(flow_id: str, node_key: str) -> bool:
                for n in service._definition(flow_id)[0].get("nodes", []))
 
 
-def change(caller, node_key: str, locale: Optional[str] = None) -> dict:
-    """The delete route: the card ``node_key``, or a subflow card with the cards inside (``remove_subflow``)."""
+def change(caller, node_key: str, locale: Optional[str] = None, body: Any = None) -> dict:
+    """The delete route: the card ``node_key``, or a subflow card with the cards inside (``remove_subflow``).
+    ``body``: ``user_words``, for a card this answer did not place."""
     discard_tools._writer(caller)
+    words = _words(body)
     group, user_id = caller.group, caller.scope.user_id
     flow_id = group["group_id"]
     if _is_subflow(flow_id, node_key):          # a card never becomes one or stops being one
-        return remove_subflow(caller, node_key, locale)
+        return remove_subflow(caller, node_key, locale, words)
     registered = registered_doc_types(group.get("project_id"))
     out: dict = {}
 
-    def body() -> dict:
+    def save() -> dict:
         # One Flow guard transaction from the judgement to the save: the card, the run and the documents are read
         # again here, and the discard and the draft save commit together or not at all.
         graph_service.require_writable(flow_id)
@@ -219,6 +262,7 @@ def change(caller, node_key: str, locale: Optional[str] = None) -> dict:
             raise GraphApiError(409, STARTED, {"flow_id": flow_id, "node_key": node_key, "reasons": reasons},
                                 message="The card started or holds written documents: it cannot be deleted. "
                                         "Discard it instead.")
+        _require_asked(caller, node_key, [node_key], words)
         kept, new = plan_links(flow_id, node_key, record.get("edges", []))
         request = dr.parse_draft(_draft_body(record, version, node_key, kept, new))
         if request.errors or request.draft_version is None:
@@ -236,7 +280,7 @@ def change(caller, node_key: str, locale: Optional[str] = None) -> dict:
                 "joined": [{"source": e["source"], "target": e["target"], "edge_id": key_map.get(e["client_key"])}
                            for e in new]}
 
-    answer = with_flow_guard(flow_id, body)
+    answer = with_flow_guard(flow_id, save)
     discard.kill(out.get("kill"))     # after the commit: the existing best-effort process kill, outside every guard
     run_service.run_jobs(out.get("jobs") or [])
     return answer

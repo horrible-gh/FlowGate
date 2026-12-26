@@ -62,7 +62,8 @@ from flowgate.flow.graph.model.run_request import parse_subflow
 from flowgate.flow.graph.read import context as graph_context
 from flowgate.flow.graph.store import definition_store, layout_memory, layout_store, run_store
 
-from flowgate.interaction.chat.control import card_role_store, placement, placement_roles, run_settings, topology
+from flowgate.interaction.chat.control import (
+    card_role_store, placement, placement_roles, run_settings, tidying, topology)
 
 # The place / layout request parsing lives in ``place_parse``. Every name this module used to define
 # there is re-exported here, so ``flowgate.interaction.chat.control.service`` keeps its API.
@@ -77,15 +78,23 @@ PROTECTED = frozenset({"done", "open", "review"})
 GATE_LABELS = {"ko": "확인", "ja": "確認", "en": "Confirm"}
 RUN_FIELDS = ("run_id", "status", "revision_no", "mode", "subflow", "idle_reason", "open_node_keys",
               "pending_node_keys")
-NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. Write each card's instruction "
+NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. `arrows` are all the arrows drawn to "
+                    "and from the new cards: say how the cards connect only from them. Once a card's instruction is "
+                    "written its instruction AI is not used, so name no AI for it. If you tell the user what an "
+                    "instruction holds, name every part of it, and never say it holds only some of them. Write each card's instruction "
                     "into its instruction line (card document edit, slot=instruction): the user's own words, facts you checked (file:line), what was decided and rejected, the done "
                     "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start: "
                     "each comes with its card scenario (`scenario_id`, `scenario_api`). Register its cases through the scenario API "
                     "(POST `scenario_api.cases`, see help cards/test), check them in the card's [Scenario] window, and never write the TS "
-                    "document or the old /documents/{ts_id}/test-spec routes (409 scenario_is_api_only). Then start the run (start_flow_run).")
+                    "document or the old /documents/{ts_id}/test-spec routes (409 scenario_is_api_only). Then start the run (start_flow_run). "
+                    + placement_roles.PLAIN_WORDS)
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
+NEXT_AFTER_UNDO = ("Tell the user what each line of `facts` says, in their language: that is all this undo did. Of "
+                   "a card that made room say only that, and never that every card stands as before the tidy. Stop "
+                   "after the facts: do not say where the user first wanted a card and suggest no other move. "
+                   + placement_roles.PLAIN_WORDS)
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
@@ -190,6 +199,19 @@ def _memory(name: str, *args, default=None):
         return default
 
 
+def layout_plan(user_id: Optional[str], edges: list, drawn: dict, wanted: dict,
+                fallback: Optional[str] = None, target: Optional[str] = None) -> Optional[dict]:
+    """``card_tidy.plan`` for the cards of one canvas (``edges``, ``drawn``) with this account's preference, learned
+    moves and viewed width. ``target``: the subflow card they are inside, where no line wraps. None: nothing decides the
+    direction."""
+    return card_tidy.plan(
+        card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
+        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", True),
+        linked=card_tidy.linked(edges, drawn),
+        samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
+        fallback=fallback, wraps=target is None)
+
+
 def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[str] = None) -> dict:
     """This placement's layout (``card_tidy.plan``, the same decision the context read reports). ``direction``: the
     request's ``layout.direction`` -> the tidy Flow's own (``card_tidy.judge``) -> the preference (the one the request
@@ -202,18 +224,12 @@ def _plan(flow_id: str, user_id: Optional[str], wanted: dict, target: Optional[s
     that already wraps keeps its shape and its longest line, the auto mode (or ``layout.wrap``) wraps at the Canvas
     width the user last looked at (``card_tidy.lane_of``).
 
-    All of it is judged on the canvas the cards go on (``target``: the inside of that subflow card), where only the new
-    cards get a place: that canvas is never tidied."""
+    All of it is judged on the canvas the cards go on (``target``: the inside of that subflow card)."""
     record, _canvas = _canvas_of(_definition(flow_id)[0], target)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])]
     drawn = _drawn(flow_id, record, target)
-    planned = card_tidy.plan(
-        card_tidy.judge(edges, drawn), wanted.get("preference") or layout_preference(user_id),
-        requested=wanted.get("direction"), wrap=wanted.get("wrap"), tidy=wanted.get("tidy", target is None),
-        linked=card_tidy.linked(edges, drawn),
-        samples=lambda: _memory("samples", user_id, default=[]), width=lambda: _memory("width", user_id),
-        # no account to ask for (nor to save the answer in): horizontal
-        fallback=None if user_id else card_layout.HORIZONTAL)
+    # no account to ask for (nor to save the answer in): horizontal
+    planned = layout_plan(user_id, edges, drawn, wanted, None if user_id else card_layout.HORIZONTAL, target)
     if planned is None:
         raise GraphApiError(409, "layout_preference_required", {
             "flow_id": flow_id, "choices": list(card_layout.PREFERENCES), "next": LAYOUT_QUESTION})
@@ -224,39 +240,87 @@ def _direction(flow_id: str, user_id: Optional[str], wanted: dict) -> str:
     """This placement's direction (``_plan``)."""
     return _plan(flow_id, user_id, wanted)["direction"]
 
-def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict) -> dict:
-    """``layout.undo_id`` (alone, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
-    once, in the Flow guard. Cards placed with that tidy stay. 404 ``layout_undo_unknown`` (not this Flow's), 409
-    ``layout_undo_used``."""
-    from flowgate.flow.graph.canvas.canvas import current_node_keys
+
+def _placed_since(flow_id: str, record: dict, undo_id: str, undo: dict) -> dict[Optional[str], list[str]]:
+    """``{canvas: [node_key]}`` (None: the main one) of the cards a chat placed with the tidy ``undo_id`` or later that
+    still stand where it put them. A card the undo (its row ``undo``) puts back is none of them."""
+    marks = layout_memory.placed_since(flow_id, undo_id)
+    saved = layout_store.positions(flow_id)
+    out: dict[Optional[str], list[str]] = {}
+    for node in record.get("nodes", []):
+        key = node["node_key"]
+        if key in marks and key not in undo["positions"] and saved.get(key) == marks[key]:
+            out.setdefault(node.get("subflow_key"), []).append(key)
+    return out
+
+
+def _drawn_direction(record: dict, canvas: Optional[str], at: dict) -> Optional[str]:
+    """The direction most arrows of one canvas run in, its cards drawn ``at``."""
+    edges = _canvas_of(record, canvas)[0].get("edges", [])
+    return card_tidy.judge([(e["source"], e["target"]) for e in edges], at).direction
+
+
+def undo_layout(group: dict, user_id: Optional[str], body: dict, wanted: dict, chat_doc_id: Optional[str] = None) -> dict:
+    """``layout.undo_id`` (with ``user_words`` only, ``cards`` empty or absent): the cards a tidy moved go back to where they were,
+    once, in the Flow guard. Cards a chat placed with that tidy or later stay, unless one overlaps another card of its
+    canvas then: those of that canvas move together to free room (``card_layout.make_room``, answered in ``moved``).
+    ``last``: the Flow's latest tidy, the only name a chat is told. The answer has no undo id and gives the cards'
+    ``names`` and what happened to each as a sentence (``facts``). 404 ``layout_undo_unknown`` (not this Flow's, or no
+    tidy yet), 409 ``layout_undo_used``, 422 ``layout_undo_not_asked`` (no message the user sent in the chat
+    ``chat_doc_id`` after the tidy has those words: ``tidying.require_undo_asked``)."""
+    from flowgate.flow.graph.canvas.canvas import current_node_keys, drawn_positions
     from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     flow_id = group["group_id"]
-    if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) != {"undo_id"}:
+    if set(body) - {"cards", "layout"} or body.get("cards") not in (None, []) or set(wanted) - {"undo_id", "user_words"}:
         raise _invalid("layout.undo_id", "undo_alone")
-    undo_id = wanted["undo_id"].strip()
+    asked = wanted["undo_id"].strip()
 
-    def restore() -> dict:
+    def restore() -> tuple[dict, dict, dict, list]:
         graph_service.require_writable(flow_id)
+        undo_id = (layout_memory.last_undo_id(flow_id) or asked) if asked == layout_memory.LAST_UNDO else asked
         row = layout_memory.undo_row(flow_id, undo_id)
         if row is None:
-            raise GraphApiError(404, "layout_undo_unknown", {"flow_id": flow_id, "undo_id": undo_id})
+            raise tidying.undo_refused(404, "layout_undo_unknown", flow_id)
         if row["used"]:
-            raise GraphApiError(409, "layout_undo_used", {"flow_id": flow_id, "undo_id": undo_id})
+            raise tidying.undo_refused(409, "layout_undo_used", flow_id)
+        tidying.require_undo_asked(flow_id, undo_id, chat_doc_id, wanted.get("user_words"))
         keys = current_node_keys(flow_id)
+        record = _definition(flow_id)[0]
+        placed = _placed_since(flow_id, record, undo_id, row)
+        # the direction the chat laid them out in, read while the tidy still stands
+        directions = {canvas: _drawn_direction(record, canvas, at)
+                      for canvas, at in drawn_positions(flow_id, *placed).items()} if placed else {}
         restored = {}
         for key, (x, y) in row["positions"].items():
             if key in keys:
                 layout_store.save_position(flow_id, key, x, y, user_id)
                 restored[key] = (x, y)
+        moved: dict = {}
+        stood: dict = {}
+        room_for: dict = {}
+        if placed:
+            for canvas, at in drawn_positions(flow_id, *placed).items():
+                stood.update(at)
+                room = card_layout.make_room(at, placed[canvas], directions[canvas])
+                moved.update(room)
+                room_for.update(dict.fromkeys(room, card_layout.overlapped(at, placed[canvas])))
+        for key, (x, y) in moved.items():
+            layout_store.save_position(flow_id, key, x, y, user_id)
+        layout_memory.move_marks(flow_id, moved)
         layout_memory.mark_undo_used(undo_id)
-        if restored:
+        if restored or moved:
             publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
-                                   actor_user_id=user_id, origin_client_id=None, node_keys=sorted(restored))
-        return restored
+                                   actor_user_id=user_id, origin_client_id=None, node_keys=sorted({*restored, *moved}))
+        named = tidying.names(flow_id, record.get("nodes", []),
+                              {*restored, *moved, *(k for crossed in room_for.values() for k in crossed)})
+        return named, restored, moved, tidying.undo_facts(named, restored, moved, stood, room_for)
 
-    restored = with_flow_guard(flow_id, restore)
-    return {"flow_id": flow_id, "cards": [],
-            "layout": {"undo_id": undo_id, "restored": {k: {"x": x, "y": y} for k, (x, y) in restored.items()}}}
+    def points(at: dict) -> dict:
+        return {k: {"x": x, "y": y} for k, (x, y) in at.items()}
+
+    names, restored, moved, facts = with_flow_guard(flow_id, restore)
+    return {"flow_id": flow_id, "cards": [], "names": names, "facts": facts,
+            "layout": {"restored": points(restored), "moved": points(moved)}, "next": NEXT_AFTER_UNDO}
 
 
 def _tail_gate(record: dict, node_key: str) -> bool:
@@ -294,10 +358,10 @@ def _instruction_line(flow_id: str, node_key: str, slot: str = cs.INSTRUCTION) -
 
 
 def _record_owner(flow_id: str, node_keys: list[str], owner: Optional[dict]) -> bool:
-    """the placing chat of each new work card (``card_role_store.chat_placed_cards``), recorded
-    after the draft save committed. Only the work cards: the start card and the confirm card have no AI roles, so the
-    chat card role API never needs them. A failed record is logged and the placement stands: the cards then have no
-    owner and the chat role API refuses them (fail closed), the user's card settings screen still sets their AI."""
+    """the placing chat of each new card (``card_role_store.chat_placed_cards``), recorded after the draft save
+    committed: the chat card role API and the chat's card delete ask it. Not the start card, which a chat never deletes.
+    A failed record is logged and the placement stands: the cards then have no owner, the chat role API refuses them and
+    a delete needs the user's words (fail closed), the user's card settings screen still sets their AI."""
     if not owner or not node_keys:
         return False
     try:
@@ -366,17 +430,10 @@ def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict,
     key_set = set(keys)
     edges = [(e["source"], e["target"]) for e in record.get("edges", [])
              if e["source"] in key_set and e["target"] in key_set]
-    goal = card_tidy.tidy(keys, edges, drawn, plan["direction"], plan["step"], plan["wrap"],
-                          plan["lane"] or card_tidy.WRAP_COLUMNS)
-    moved = {k: p for k, p in goal.items()
-             if abs(p[0] - drawn[k][0]) >= 0.5 or abs(p[1] - drawn[k][1]) >= 0.5}
-    if not moved:
-        return {}
-    require_inside(flow_id, moved)
-    info["undo_id"] = layout_memory.save_undo(flow_id, user_id, {k: drawn[k] for k in moved})
-    info["moved"] = sorted(moved)
-    for key, (x, y) in moved.items():
-        layout_store.save_position(flow_id, key, x, y, user_id)
+    moved = tidying.moves(keys, edges, drawn, plan)
+    if moved:
+        info["undo_id"] = tidying.save(flow_id, user_id, moved, drawn)
+        info["moved"] = sorted(moved)
     return moved
 
 
@@ -440,11 +497,14 @@ def _scenario_of(flow_id: str, node_key: str) -> dict:
 def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, owner: Optional[dict] = None) -> dict:
     """Place the chat's work cards (and a confirm card when needed) on the Flow's draft. Nothing is confirmed or run.
     ``owner`` (``authz.owner``): the placing chat, recorded for each new work card. ``subflow`` in the body: the cards go
-    inside that subflow card, without a confirm card, and no card that is there gets another place."""
+    inside that subflow card, without a confirm card."""
     flow_id = group["group_id"]
     wanted = parse_layout(body)
     if "undo_id" in wanted:
-        return undo_layout(group, user_id, body, wanted)        # put a tidy back, nothing placed
+        # put a tidy back, nothing placed
+        return undo_layout(group, user_id, body, wanted, (owner or {}).get("chat_doc_id"))
+    if wanted.get("tidy") is False:
+        tidying.require_asked(flow_id, (owner or {}).get("chat_doc_id"), wanted.get("user_words"))
     cards, after, want_gate = parse_place(body, locale)
     if cards and cards[0]["doc_type"] in ROOT_DOC_TYPES:
         from flowgate.interaction.chat.control import requirement
@@ -560,7 +620,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                     tail_gate = chosen.before   # saved where it was placed; a wrap moves it to the chain's end
             edges_now = [(e["source"], e["target"]) for e in current.get("edges", [])]
             base = dict(drawn)
-            if plan["tidy"]:
+            if plan["tidy"] and target is None:
                 base.update(_tidy_first(flow_id, user_id, record, drawn, set(new), plan, tidied))
             planned = _wrap_plan(current, edges_now, base, new, plan, wrapped, tail_gate)
             if tail_gate is not None and tail_gate in planned:
@@ -572,6 +632,15 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                     layout_store.save_position_if_absent(flow_id, key, x, y)
             for key, (x, y) in at.items():
                 layout_store.save_position(flow_id, key, x, y, user_id)
+            if target is not None and wanted.get("tidy") is not False and not fixed:
+                # inside a subflow the new cards go before its end card, which then has to stand behind them: the
+                # canvas is tidied with the new cards in it. A position the request gave is kept, so nothing is then.
+                spots = {**base, **at}
+                moved = tidying.settle([n["node_key"] for n in current["nodes"] if n["node_key"] in spots], edges_now,
+                                       spots, plan, frame.start)
+                tidied["undo_id"] = tidying.save(flow_id, user_id, moved, spots)
+                tidied["moved"] = sorted(k for k in moved if k not in at)
+                at.update({k: p for k, p in moved.items() if k in at})
             laid_out.update(at)
             # the cards placed at a computed position, for the auto mode to learn from the user's moves
             before_of: dict = {}
@@ -629,7 +698,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                        "settings": _settings_summary(flow_id, key, card["doc_type"]),
                        **(_scenario_of(flow_id, key) if card["doc_type"] == "TS" else {})})
     work = [card for card in placed if "roles" in card]             # a join card and a subflow card have no AI roles
-    _record_owner(flow_id, [card["node_key"] for card in work], owner)
+    _record_owner(flow_id, [card["node_key"] for card in placed]
+                  + ([key_map[placement.CLIENT_GATE]] if chosen.new_gate else []), owner)
     defaults = placement_roles.defaults_used({c["node_key"]: c["roles"] for c in work})
     gate = None
     if chosen.before is not None and any(n["node_key"] == chosen.before and placement.is_gate(n)
@@ -645,10 +715,13 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
         made = _root(flow_id)
         start_card = {"node_key": started, "doc_type": made["doc_type"] if made else None,
                       "doc_id": made["doc_id"] if made else None, "created": True}
+    after_it = _definition(flow_id)[0]
     return {"flow_id": flow_id, "draft_version": saved.get("draft_version"),
             "after": key_map.get(chosen.anchor, chosen.anchor), "root": start_card,
             **({"subflow": target} if target is not None else {}),
             "cards": placed, "gate": gate, "defaults_used": defaults,
+            "names": tidying.names(flow_id, after_it.get("nodes", []), {*laid_out, *tidied.get("moved", [])}),
+            "arrows": tidying.arrows(flow_id, after_it, laid_out),
             "layout": {"direction": direction, "preference": wanted.get("preference") or layout_preference(user_id),
                        "positions": {key: {"x": x, "y": y} for key, (x, y) in laid_out.items()},
                        # the tidy judgement before this placement, the tidy it caused (undo_id puts it
