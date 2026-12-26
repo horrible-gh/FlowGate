@@ -8,7 +8,7 @@ reuses the one unlinked root document of its own type, else creates an empty one
 never stands in for it.
 """
 from flowgate.flow.card.documents import document_access as legacy, repository, slots
-from flowgate.flow.graph.model import draft_request as dr
+from flowgate.flow.graph.model import card_layout, draft_request as dr
 from flowgate.flow.graph.projection.flow_snapshot import registered_doc_types
 from flowgate.flow.graph.engine import graph_service, root_start
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_PALETTE_IDS
@@ -31,7 +31,9 @@ NEXT = ("The {kind} card is placed. Read or write its requirement line (card doc
 def place(group, user_id, card, locale, on_saved=None):
     """``on_saved`` (the account's asked layout preference): called in this guarded transaction after the start
     card is saved, so a refused request (409) never runs it."""
-    from flowgate.interaction.chat.control.service import _definition, require_inside
+    from flowgate.interaction.chat.control import tidying
+    from flowgate.interaction.chat.control.service import (
+        NEXT_RELOCATED, _canvas_of, _definition, _drawn, relocated_cards, require_inside)
     from flowgate.interaction.chat.control.kind_tools import marker
 
     flow_id = group["group_id"]
@@ -55,6 +57,7 @@ def place(group, user_id, card, locale, on_saved=None):
         if len(candidates) > 1:
             raise GraphApiError(409, "chat_cards_requirement_ambiguous",
                                 {"flow_id": flow_id, "doc_type": doc_type, "doc_ids": candidates})
+        drawn = _drawn(flow_id, _canvas_of(record, None)[0]) if card.get("at") else {}
         nodes = [root_start._node_input(i, n) for i, n in enumerate(record.get("nodes", []))]
         nodes.append(dr.NodeInput(index=len(nodes), node_key=None, client_key=CLIENT_KEY,
                                   node_type="document", doc_type=doc_type,
@@ -66,11 +69,15 @@ def place(group, user_id, card, locale, on_saved=None):
         saved = graph_service.write_draft(group, user_id, request, None,
                                          registered_doc_types(group.get("project_id")), locale)
         key = saved["key_map"][CLIENT_KEY]
-        # the start card is drawn at (0, 0) -- or at the x / y the request gives, kept exactly --, saved in
-        # this transaction, so it never falls to the auto-placed draft row (x=0, y=320) and stays put when unlinked
-        # documents appear later.
-        x, y = card.get("at") or (START_X, START_Y)
+        # the start card is drawn at (0, 0) -- or at the x / y the request gives, the nearest free place when a card is
+        # already there --, saved in this transaction, so it never falls to the auto-placed draft row (x=0, y=320) and
+        # stays put when unlinked documents appear later. With a given place the cards already there keep theirs.
+        requested = {key: card["at"]} if card.get("at") else {}
+        spots, taken_by = card_layout.free_requested(requested, drawn)
+        x, y = spots.get(key, (START_X, START_Y))
         require_inside(flow_id, {key: (x, y)})
+        for other, at in drawn.items():
+            layout_store.save_position_if_absent(flow_id, other, *at)
         layout_store.save_position(flow_id, key, x, y, user_id)
         if on_saved is not None:
             on_saved()
@@ -88,10 +95,13 @@ def place(group, user_id, card, locale, on_saved=None):
         card_settings_ports.cards_created(group, user_id, [node])
         root = {"node_key": key, "doc_type": doc_type, "doc_id": doc_id, "created": True}
         kind = "requirement" if doc_type == "R" else "bug"
+        relocated = relocated_cards(requested, spots, taken_by)
+        moved = {"layout": {"relocated": relocated}, "names": tidying.names(
+            flow_id, definition_store.draft(flow_id)["nodes"], {key, *taken_by[key]})} if relocated else {}
         return {"flow_id": flow_id, "draft_version": saved["draft_version"], "after": None,
                 "root": root, "cards": [{"node_key": key, "label": card["label"], "doc_type": doc_type,
                                          "requirement": {"slot": slots.REQUIREMENT, "doc_id": doc_id}}],
-                "gate": None, "defaults_used": [],
-                "next": NEXT.format(kind=kind, marker=marker(doc_id))}
+                "gate": None, "defaults_used": [], **moved,
+                "next": " ".join([NEXT.format(kind=kind, marker=marker(doc_id))] + ([NEXT_RELOCATED] if moved else []))}
 
     return with_flow_guard(flow_id, save)

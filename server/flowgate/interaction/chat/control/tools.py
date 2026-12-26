@@ -103,7 +103,8 @@ LAYOUT_GUIDE = (
     "(horizontal|vertical, this placement only: \"vertical this time\") -> the Flow's own direction -> the user's "
     "preference. layout.preference (horizontal|vertical|auto) saves the user's preference (\"from now on vertical\"). "
     "409 layout_preference_required: ask the user once (horizontal / vertical / auto) and place again with "
-    "layout.preference. A card's x and y (both) place it exactly there: send them "
+    "layout.preference. A card's x and y (both) place it there, or at the nearest free place "
+    "when another card is there: layout.relocated then lists it, and you tell the user. Send them "
     "only when the user said where the cards go or in what shape; without them the server finds a free place, so no "
     "card ever has to be deleted to make room. The answer's layout.positions gives each new "
     "card's x, y. "
@@ -231,9 +232,11 @@ PLACE_SCHEMA = {
                 "roles": {**_ROLES_OBJECT, "description": "The card's AI per role, chosen by you (omitted roles take "
                                                           "the defaults)."},
                 "settings": _SETTINGS_OBJECT,
-                "x": {"type": "number", "description": "With y: the card's Canvas position. Only when the user said "
-                                                       "where; omit both: the server finds a free place."},
-                "y": {"type": "number", "description": "With x: the card's Canvas position."}},
+                "x": {"type": "number", "description": "With y: the card's Canvas position; the nearest free place when "
+                                                       "another card is there (layout.relocated: tell the user). Only "
+                                                       "when the user said where; omit both: the server finds a free "
+                                                       "place."},
+                "y": {"type": "number", "description": "With x: the card's Canvas position, as told in x."}},
                 "additionalProperties": False},
         },
         "layout": {"type": "object", "additionalProperties": False,

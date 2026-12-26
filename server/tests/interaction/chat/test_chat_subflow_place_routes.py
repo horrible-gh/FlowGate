@@ -285,17 +285,26 @@ def test_the_answers_name_the_cards_and_give_no_stored_undo_id(place, put, ask_u
     assert all("never write a node_key, a field name" in told["next"] for told in (answer, back))
 
 
-@pytest.mark.parametrize("asked", [True, False], ids=["the request gave its position", "a person moved it"])
-def test_an_undo_leaves_a_card_whose_place_was_chosen(client, place, put, undo, flow, flow_id, admin_user, asked):
+def test_an_undo_leaves_a_card_a_person_moved(client, place, put, undo, flow, flow_id, admin_user):
     keys = flow_graph.drawn(flow, admin_user, ["r s b"])
     put(keys, r=(0, 0), s=(260, 0), b=(780, 50))
-    answer = place(cards=[{"label": "New", **({"x": 790, "y": 10} if asked else {})}], after=keys["b"], gate=False)
+    answer = place(cards=[{"label": "New"}], after=keys["b"], gate=False)
     keys = named(keys, answer, "n")
-    if not asked:
-        put(keys, n=(790, 10))
+    put(keys, n=(790, 10))
 
     assert undo(answer) == ({keys["b"]: (780, 50)}, {})
     assert places(client, flow_id, keys["s"])[keys["n"]] == (790, 10)
+
+
+def test_an_undo_leaves_a_card_whose_place_the_request_gave(client, place, put, undo, flow, flow_id, admin_user):
+    keys = flow_graph.drawn(flow, admin_user, ["r s b"])
+    put(keys, r=(0, 0), s=(260, 0), b=(780, 50))
+    first = place(cards=[{"label": "One"}], after=keys["b"], gate=False)
+    one = placed_keys(first)[0]
+    two = placed_keys(place(cards=[{"label": "Two", "x": 1300, "y": 0}], after=one, gate=False))[0]
+
+    assert undo(first) == ({keys["b"]: (780, 50)}, {one: (780, 160)})
+    assert places(client, flow_id, keys["s"])[two] == (1300, 0)
 
 
 def test_an_undo_makes_room_inside_a_subflow_only_where_the_card_is_now(client, place, put, undo, worker_client, flow,
