@@ -6,8 +6,8 @@ import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import { exhaustedUpstream } from '@/features/designer/inspector/inspectorTarget'
 import { toFlowRun } from '@/features/project/flowRunApi'
 
-// A test card whose review ended with broken cases left: the card says in its body that it stopped (red) or went on
-// without passing its review (amber), and how many broken cases there are.
+// A test card whose review ended with broken cases left looks like any other card: its title and the state icon only.
+// The state and the number of broken cases are told by the icon's tooltip.
 const STOPPED = {
   status: 'review', awaiting_approval: true, left_broken: 2,
   intervention: { kind: 'needs_intervention', reason: 'review_not_passed:cases_left_broken' },
@@ -29,20 +29,17 @@ async function mountCard(extra: Record<string, unknown>) {
 
 describe('broken cases left on a test card', () => {
   it.each([
-    ['stopped', STOPPED, '미승인 · 불량 2', true],
-    ['went on', WENT_ON, '미검수 승인 · 불량 2', false],
-  ] as const)('writes the state and the count on a card that %s', async (_label, extra, text, stopped) => {
+    ['stopped', STOPPED, '미승인 · 불량 2'],
+    ['went on', WENT_ON, '미검수 승인 · 불량 2'],
+  ] as const)('adds no text and no frame to a card that %s, only the tooltip of its state icon', async (_label, extra, text) => {
     const wrapper = await mountCard(extra)
+    const plain = await mountCard({ status: 'done' })
+    const card = wrapper.get('[data-test="designer-canvas-node"]')
 
-    expect(wrapper.get('[data-test="designer-canvas-node-broken"]').text()).toBe(text)
+    expect(wrapper.get('.flow-node-body').text()).toBe('Screen test')
+    expect(card.text()).not.toContain(text)
+    expect(card.classes()).toEqual(plain.get('[data-test="designer-canvas-node"]').classes())
     expect(wrapper.get('[data-test="designer-canvas-node-card-state"]').attributes('title')).toBe(text)
-    expect(wrapper.get('[data-test="designer-canvas-node"]').classes('is-stopped')).toBe(stopped)
-  })
-
-  it('writes nothing on a card without a broken case', async () => {
-    const wrapper = await mountCard({ status: 'done', left_broken: null, review_exhaustion_approval: { review_count: 1, left_broken: null } })
-
-    expect(wrapper.find('[data-test="designer-canvas-node-broken"]').exists()).toBe(false)
   })
 
   it('hands the count of a card that went on to the confirm card after it', () => {
