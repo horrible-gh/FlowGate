@@ -428,6 +428,14 @@ evidence_delete_requests = table("evidence_delete_requests", *map(column, (
     "size", "content_type", "content_sha256", "status", "pending_slot", "result_code", "decided_by", "decided_at",
     "expires_at", "created_at", "updated_at")))
 
+case_self_check_requests = table("case_self_check_requests", *map(column, (
+    "request_id", "ai_run_id", "doc_id", "project_id", "group_id", "token_id", "issued_to", "provider_name",
+    "scenario_id", "status", "decision_source", "decided_by", "decided_at", "error_code", "run_start_seq", "ended_at",
+    "created_at", "updated_at")))
+
+case_self_check_items = table("case_self_check_items", *map(column, (
+    "request_id", "case_id", "case_label", "exec_id", "position", "verdict", "judged_at")))
+
 tr_self_check_runs = table("tr_self_check_runs", *map(column, (
     "self_check_run_id", "project_id", "group_id", "tr_doc_id", "owner_token_id", "draft_doc_ref", "linked_at",
     "requested_by", "policy_version", "program", "args_json", "resolved_executable_path", "resolved_executable_name",
@@ -753,6 +761,9 @@ user_chat_settings = table("user_chat_settings", *map(column, (
 
 user_chat_command_policy = table("user_chat_command_policy", *map(column, (
     "user_id", "command_policy", "created_at", "updated_at")))
+
+user_chat_case_self_check = table("user_chat_case_self_check", *map(column, (
+    "user_id", "auto_approve", "created_at", "updated_at")))
 
 user_chat_execution_limits = table("user_chat_execution_limits", *map(column, (
     "user_id", "timeout_seconds", "command_timeout_seconds", "card_followup_limit", "created_at", "updated_at")))

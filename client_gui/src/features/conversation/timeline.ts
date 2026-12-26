@@ -5,6 +5,7 @@
 import { type CommandGroup, groupCommands, type GroupedActivity } from './commandGroup'
 import type {
   AttachmentRequestActivity,
+  CaseSelfCheckActivity,
   CommandRequestActivity,
   ConversationActivity,
   ConversationTurn,
@@ -88,6 +89,7 @@ export type TimelineItem =
   | { kind: 'status'; key: string; activity: StatusActivity }
   | { kind: 'attachments'; key: string; activity: AttachmentRequestActivity }
   | { kind: 'evidence_deletes'; key: string; activity: EvidenceDeleteRequestActivity }
+  | { kind: 'case_self_check'; key: string; activity: CaseSelfCheckActivity }
 
 function timeOf(iso: string | null | undefined): number | null {
   if (!iso) return null
@@ -144,6 +146,7 @@ function activityItem(activity: GroupedActivity): TimelineItem {
   if (activity.kind === 'change') return { kind: 'change', key, activity }
   if (activity.kind === 'attachments') return { kind: 'attachments', key, activity }
   if (activity.kind === 'evidence_deletes') return { kind: 'evidence_deletes', key, activity }
+  if (activity.kind === 'case_self_check') return { kind: 'case_self_check', key, activity }
   return { kind: 'status', key, activity }
 }
 
@@ -300,9 +303,11 @@ function pendingItem(p: PendingTurn): TimelineItem {
   }
 }
 
+// At the same place: a run's commands, then its change, its attachment requests, its evidence delete requests, its self-checks.
+const KIND_RANK: Readonly<Partial<Record<GroupedActivity['kind'], number>>> = { commands: 0, attachments: 2, evidence_deletes: 3, case_self_check: 4 }
+
 function kindRank(activity: GroupedActivity): number {
-  // At the same place: a run's commands, then its change, then its attachment requests, then its evidence delete requests.
-  return activity.kind === 'commands' ? 0 : activity.kind === 'attachments' ? 2 : activity.kind === 'evidence_deletes' ? 3 : 1
+  return KIND_RANK[activity.kind] ?? 1
 }
 
 /** Seq of the first unread turn when some turn above it was read, else 0. */

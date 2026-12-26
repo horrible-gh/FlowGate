@@ -42,6 +42,8 @@ GUARDED = {
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
 EXEMPT: dict = {
     "flowgate/delivery/verify/runs/routes.py::delete_test_evidence": "deletes one evidence file; stores no text",
+    "flowgate/interaction/chat/runtime/case_self_check_routes.py::create_case_self_check":
+        "stores the ids of the cases asked for; no text",
     "flowgate/flow/card/scenario/routes.py::post_card_scenario": "a card token is refused; a person secures it",
     "flowgate/flow/card/scenario/routes.py::post_case_remove": "removes one case; stores no text",
     "flowgate/flow/card/scenario/routes.py::post_order": "stores the case order (ids only)",

@@ -49,6 +49,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from flowgate.interaction.chat.repository import user_chat_case_self_check as case_self_check_store
 from flowgate.interaction.chat.repository import user_chat_command_policy as command_policy_store
 from flowgate.interaction.chat.repository import user_chat_execution_limits as execution_limits_store
 from flowgate.interaction.chat.repository import user_chat_flow_provider as flow_provider_store
@@ -90,6 +91,9 @@ SOURCE_ACCESS_DEFAULT = "read_only"
 COMMAND_POLICY_DOMAIN = ("always_approve", "user_approval", "reject")
 COMMAND_POLICY_DEFAULT = "user_approval"
 
+# -- the chat AI's self-check of test cases is approved at once -- its own storage too --
+CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT = False
+
 # a claim marker older than this is eligible for stale recovery.
 ONE_SHOT_CLAIM_STALE_SEC = 600
 
@@ -112,7 +116,7 @@ _LIMIT_FIELDS = ("timeout_seconds", "command_timeout_seconds", "card_followup_li
 # three legacy fields keep their original relative order and error precedence.
 PATCH_FIELDS = (*_LEGACY_SETTING_FIELDS, "source_access_mode", "command_policy",
                 "timeout_seconds", "timeout_minutes", "command_timeout_seconds", "card_followup_limit",
-                "provider_id")
+                "provider_id", "case_self_check_auto_approve")
 
 
 class ChatSettingsError(ValueError):
@@ -169,6 +173,18 @@ def resolve_command_policy(user_id: Optional[str]) -> str:
         _log.warning("chat command policy unavailable; using default (user_id=%s)", user_id)
         return COMMAND_POLICY_DEFAULT
     return _normalize_enum((row or {}).get("command_policy"), COMMAND_POLICY_DOMAIN, COMMAND_POLICY_DEFAULT)
+
+
+def case_self_check_auto_approve(user_id: Optional[str]) -> bool:
+    """Whether this person's chats approve a test case self-check at once. Never raises: off when it cannot be read."""
+    if not user_id:
+        return CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT
+    try:
+        row = case_self_check_store.get(user_id)
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat case self-check setting unavailable; using default (user_id=%s)", user_id)
+        return CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT
+    return (row or {}).get("auto_approve") == 1
 
 
 def _limit_value(value: Any, low: int, high: int) -> Optional[int]:
@@ -302,6 +318,7 @@ def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str
             source_access_store.resolve_source_access_mode(user_id, *scope) if user_id and scope else SOURCE_ACCESS_DEFAULT
         ),
         "command_policy": resolve_command_policy(user_id),
+        "case_self_check_auto_approve": case_self_check_auto_approve(user_id),
         **execution_limits_safe(user_id),
     }
     if scope:
@@ -346,6 +363,7 @@ def resolve_chat_settings_safe(user_id: Optional[str], scope: Optional[tuple[str
         fallback = defaults()
         fallback["source_access_mode"] = SOURCE_ACCESS_DEFAULT
         fallback["command_policy"] = COMMAND_POLICY_DEFAULT
+        fallback["case_self_check_auto_approve"] = CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT
         fallback.update({field: None for field in _LIMIT_FIELDS})
         if scope:
             fallback["provider_id"] = None
@@ -455,6 +473,8 @@ def validate_patch(patch: dict, *, user_id: Optional[str] = None, scope: Optiona
                 field,
                 "command_policy must be one of " + ", ".join(COMMAND_POLICY_DOMAIN) + ".",
             )
+        if field == "case_self_check_auto_approve" and not isinstance(value, bool):
+            raise ChatSettingsError(field, "case_self_check_auto_approve must be true or false.")
     values.update(_limit_values(patch))
     return values
 
@@ -482,8 +502,10 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
         legacy_patch = {key: patch[key] for key in _LEGACY_SETTING_FIELDS if key in patch}
         source_mode = patch.get("source_access_mode")
         command_policy = patch.get("command_policy")
+        self_check_auto = patch.get("case_self_check_auto_approve")
         limits = {key: values[key] for key in _LIMIT_FIELDS if key in values}
-        if legacy_patch or source_mode is not None or command_policy is not None or limits or "provider_id" in values:
+        if (legacy_patch or source_mode is not None or command_policy is not None or self_check_auto is not None
+                or limits or "provider_id" in values):
             now = now_iso()
             with get_store().transaction():
                 if legacy_patch:
@@ -499,6 +521,8 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                     # own storage; a command-only PATCH leaves the legacy
                     # row (and therefore is_default) exactly as it was.
                     command_policy_store.upsert(user_id, command_policy, now)
+                if self_check_auto is not None:
+                    case_self_check_store.upsert(user_id, self_check_auto, now)
                 if limits:
                     execution_limits_store.upsert(user_id, limits, now)
                 if "provider_id" in values:
@@ -524,6 +548,7 @@ def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] =
     stored_defaults.pop("updated_at", None)
     stored_defaults["source_access_mode"] = SOURCE_ACCESS_DEFAULT
     stored_defaults["command_policy"] = COMMAND_POLICY_DEFAULT
+    stored_defaults["case_self_check_auto_approve"] = CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT
     stored_defaults.update({field: None for field in _LIMIT_FIELDS})
     if scope:
         stored_defaults["provider_id"] = None

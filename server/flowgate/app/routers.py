@@ -70,6 +70,8 @@ from flowgate.delivery.gate.decisions.routes import router as _gate_decisions_ro
 from flowgate.interaction.chat.runtime.command_routes import router as _chat_command_router
 # AI attachment upload requests, the user side (decision, preview, settings).
 from flowgate.workspace.document.attachments.requests.routes import router as _attachment_request_router
+# a chat AI's self-check of test cases (the chat AI asks, the person who called it decides).
+from flowgate.interaction.chat.runtime.case_self_check_routes import router as _case_self_check_router
 # chat AI evidence delete requests (the chat AI asks, a person decides in the chat).
 from flowgate.interaction.chat.runtime.evidence_delete_routes import router as _evidence_delete_request_router
 from flowgate.account.settings.ui.routes import router as _ui_settings_router
@@ -166,6 +168,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_message_audio_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_attachment_request_router, prefix=f"{CONTEXT}/api/v1", tags=["AttachmentRequests"])
     app.include_router(_evidence_delete_request_router, prefix=f"{CONTEXT}/api/v1", tags=["EvidenceDeleteRequests"])
+    app.include_router(_case_self_check_router, prefix=f"{CONTEXT}/api/v1", tags=["CaseSelfChecks"])
     app.include_router(_agent_router, prefix=f"{CONTEXT}/api/v1", tags=["Agents"])
     app.include_router(_agent_job_router, prefix=f"{CONTEXT}/api/v1", tags=["AgentJobs"])
     app.include_router(_graph_canvas_router, prefix=f"{CONTEXT}", tags=["GraphCanvas"])
