@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import { fetchActivities, fetchRun, fetchTurns } from '@/features/conversation/api'
 import { RUN_POLL_MS } from '@/features/conversation/conversationSession'
 import type { CommandRequestActivity, ConversationActivity } from '@/features/conversation/types'
+import { onRequestLeaving } from '@shared/permissions/requestSignal'
+import { apiFake } from '@testkit/network/apiFake'
+import { serverError } from '@testkit/network/httpErrors'
 import { conversationRequestError, conversationTurn as turn } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { BASICS_CHAT_A, BASICS_CHAT_B, BASICS_SCOPE, basicsSleep, pendingCommand, runChangeActivity, sessionRig } from '@testkit/seed/features/conversation/sessionBasicsHarness'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 
 const keys = (list: readonly ConversationActivity[]) => list.map((a) => `${a.kind}:${a.id}`)
 const commandOf = (list: readonly ConversationActivity[], id: string) =>
@@ -13,6 +18,41 @@ const commandOf = (list: readonly ConversationActivity[], id: string) =>
 const requests = () => ({
   [BASICS_CHAT_A]: [turn(1, 'user', 'look', '2026-10-06T08:02:00Z'), turn(2, 'user', 'run the build', '2026-10-06T08:03:00Z')],
   [BASICS_CHAT_B]: [turn(1, 'user', 'other chat', '2026-10-05T08:00:00Z')],
+})
+
+describe('request-leaving signal of a chat with a running AI', () => {
+  it('reports the reads of the opening and of the end, and none of the polling ticks', async () => {
+    const TURNS = `/api/v1/documents/${BASICS_CHAT_A}/conversation/turns`
+    const ACTIVITY = `/api/v1/chat-activity/${BASICS_CHAT_A}`
+    const detail = (status: string) => apiFake.ok({ run_id: 'run-1', status, doc_ref: BASICS_CHAT_A, action_scope: 'chat',
+      group_id: BASICS_SCOPE.groupId, ...(status === 'finished' ? { end_reason: 'exited', outcome: 'complete', exit_code: 0 } : {}) })
+    const turns = apiFake.on(`GET ${TURNS}`, apiFake.ok({ turns: [{ seq: 1, speaker: 'user', body: 'look' }], head_seq: 1 }))
+    const activities = apiFake.on(`GET ${ACTIVITY}`, apiFake.ok({}))
+    // The third tick cannot read the run: it still reads the activities.
+    apiFake.on('GET /api/v1/ai-invoke/run-1', detail('running'), detail('running'), serverError(), detail('running'), detail('finished'))
+    const signals: string[] = []
+    onTestFinished(onRequestLeaving((path) => { signals.push(path) }))
+    const clock = basicsSleep()
+    const { session, answerNext } = sessionRig({}, { sleep: clock.sleep, overrides: { fetchRun, fetchTurns, listActivities: fetchActivities } })
+    answerNext('startChatRun', 'run-1')
+
+    await session.setScope(BASICS_SCOPE)
+    await waitUntil(() => activities.requests.length === 1)
+    expect(signals).toEqual([TURNS, ACTIVITY]) // chat opened
+
+    await session.invokeAi()
+    for (let tick = 1; tick <= 4; tick += 1) {
+      await waitUntil(() => clock.waits.length === tick)
+      await clock.tick()
+    }
+    await waitUntil(() => clock.waits.length === 5)
+    expect([turns.requests.length, activities.requests.length]).toEqual([1 + 3, 1 + 4])
+    expect(signals).toEqual([TURNS, ACTIVITY])
+
+    await clock.tick()
+    await waitUntil(() => session.state.runId === null && activities.requests.length === 6)
+    expect(signals).toEqual([TURNS, ACTIVITY, TURNS, ACTIVITY]) // the final reads
+  })
 })
 
 describe('activity re-read during an AI run', () => {
