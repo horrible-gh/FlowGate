@@ -79,6 +79,9 @@ ANSWER_REWORK_KEY = "answer_rework"
 # (``answer_rework_loop``) has one rework hop; its gate stops it as passed once that rework succeeded
 # (``review.resolve_document_review_loop_gate``, told by the loop request's ``ANSWER_REWORK_ONLY_KEY``).
 ANSWER_REWORK_ONLY_KEY = "answer_rework_only"
+# marks the loop of a test card that stopped on its broken cases and is started again: its execution AI goes first,
+# although no review rejected the scenario
+REWORK_FIRST_KEY = "rework_first"
 _ANSWER_REWORK: contextvars.ContextVar[bool] = contextvars.ContextVar("fg_answer_rework", default=False)
 
 

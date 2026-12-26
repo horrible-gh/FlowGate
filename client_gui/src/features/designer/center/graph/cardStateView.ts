@@ -21,9 +21,11 @@ export interface CardRunFacts {
   /** whose turn the card's question is (`ai_answering` "AI 답변 중" / `awaiting_human` "사람 답 대기"); absent: not told. */
   readonly questionState?: string | null
   /** (B-2): why the result was not approved automatically, or null / absent. */
-  readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
+  readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null; left_broken?: number | null } | null
   /** the server approved the test card itself: every case was judged, only the review verdict was missing. */
   readonly judgedApproval?: { doc_id?: string | null; revision_no?: number | null } | null
+  /** the broken cases (불량) a stopped test card holds now, or null; absent when not sent. */
+  readonly leftBroken?: number | null
   readonly approvalWaitReason?: string | null
   /** the report section's policy record; `unmet` = passed with the "방침 미충족" mark after the rejection cap. */
   readonly reportPolicy?: { readonly rejections?: number; readonly unmet?: boolean } | null
@@ -46,6 +48,8 @@ export interface CardStateView {
   readonly tone: CardStateTone
   /** Message key of the label. */
   readonly labelKey: string
+  /** the label's values (the broken case count `n`); absent: the label takes none. */
+  readonly labelParams?: { readonly n: number }
   /** The card may be approved now ([승인] is shown when the server allows the user): awaiting approval only. */
   readonly approvable: boolean
   /** (B-5): why an awaiting card was not approved automatically (tooltip only), else null. */
@@ -62,6 +66,19 @@ const view = (key: CardStateKey, phase: CardStatePhase, tone: CardStateTone, rea
   approvable: false,
   reason,
 })
+
+/** the wait reason of a test card the server left unapproved: broken cases remained and no next card takes them over. */
+const CASES_LEFT_BROKEN = 'review_not_passed:cases_left_broken'
+
+const countOf = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0)
+
+/** a stopped test card: "미승인 · 불량 N"; once no case is broken any more, the plain intervention state. */
+function leftBrokenView(run: CardRunFacts): CardStateView {
+  const n = countOf(run.leftBroken)
+  return n > 0
+    ? { ...view('needs_intervention', 'other', 'danger'), labelKey: 'gui.designer.center.card_states.not_approved_broken', labelParams: { n } }
+    : view('needs_intervention', 'other', 'warning')
+}
 
 /**
  * an AI execution of the node runs or is requested; null when the server sent no counts.
@@ -245,6 +262,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
   const wait = run?.waitReason
   if ((status === 'open' || status === 'review') && run?.intervention) {
     const error = run.intervention.kind === 'system_error'
+    if (!error && run.intervention.reason === CASES_LEFT_BROKEN) return leftBrokenView(run)
     const shown = view(error ? 'system_error' : 'needs_intervention', 'other', error ? 'danger' : 'warning', run.intervention.reason)
     const cause = typeof run.intervention.stop_detail === 'string' ? run.intervention.stop_detail.trim() : ''
     return cause ? { ...shown, cause } : shown          // no cause, the same view as before
@@ -271,6 +289,9 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
       // approved after the review count ran out (no review passed it) - still Approved, drawn in the warning tone
       // (flowNodeHeaderIcon: the check with an exclamation mark) so it is told apart from a reviewed approval at a glance.
       if (run?.reviewExhaustionApproval) {
+        // a test card that went on with broken cases: "미검수 승인 · 불량 N"
+        const n = countOf(run.reviewExhaustionApproval.left_broken)
+        if (n > 0) return { ...view('approved', 'approved', 'warning'), labelKey: 'gui.designer.center.card_states.unreviewed_approved_broken', labelParams: { n } }
         return view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
       }
       // its report passed the policy check only as "Policy unmet" (the rejection cap) — Approved in the
@@ -284,6 +305,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
       if (turn) return turn
       if (run?.awaitingApproval !== true) return run?.nodeRunning === false ? view('waiting', 'awaiting', 'neutral') : view('working', 'working', 'info')
       const reason = run.approvalWaitReason?.trim() || null
+      if (reason === CASES_LEFT_BROKEN) return leftBrokenView(run)
       return view('needs_intervention', 'other', 'warning', reason || 'completion_missing')
     }
     case 'open':

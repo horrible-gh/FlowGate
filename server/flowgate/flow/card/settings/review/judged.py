@@ -1,15 +1,17 @@
-"""A test card the server approves because its review AI ended without a verdict although every case is judged.
+"""A test card the server approves on its cases, without a review's pass: its review AI ended without a verdict although
+every case is judged, or the card stopped on broken cases (``broken``) and every case passed since.
 
 The review AI writes each case's result first and submits its verdict last. When it ends in between (it left the verdict
 out, its process or its PC went away, the server restarted), nothing is left for a second review to judge, so the
 server approves the card as the missing pass would have: the same judgement of the cases (``test_cycle
-.every_case_judged``) and the same approval. The decision is recorded apart from a review pass and from the spent review
+.every_case_judged``, none of them broken) and the same approval. The decision is recorded apart from a review pass and from the spent review
 count (``exhaustion``), whose warning and next-card notice are not this approval's. The approval itself is told by the
 scenario's approval snapshot (``KIND``), which the completion writes in its own transaction: a server that stops right
 after it leaves nothing to add.
 """
 from __future__ import annotations
 
+from collections import Counter
 from typing import Optional
 
 from flowgate.delivery.verify.repository import scenario_store
@@ -68,8 +70,16 @@ def decisions(run_id: str, key: str, attempt_id: Optional[str]) -> list[dict]:
     rows = exhaustion.records(run_id, key, attempt_id, DECIDED)
     if not rows:
         return []
-    gone = {(r.get("stage"), r.get("seq")) for r in exhaustion.records(run_id, key, attempt_id, WITHDRAWN)}
-    return [r for r in rows if (r.get("stage"), r.get("seq")) not in gone]
+    # an assignment is decided again only after its last decision was withdrawn: each withdrawal takes its oldest one
+    gone = Counter((r.get("stage"), r.get("seq")) for r in exhaustion.records(run_id, key, attempt_id, WITHDRAWN))
+    standing = []
+    for row in rows:
+        at = (row.get("stage"), row.get("seq"))
+        if gone[at]:
+            gone[at] -= 1
+        else:
+            standing.append(row)
+    return standing
 
 
 def decision(run_id: str, key: str, attempt_id: Optional[str], stage: str, seq=None) -> Optional[dict]:

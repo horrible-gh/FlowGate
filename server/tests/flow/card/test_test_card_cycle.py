@@ -17,6 +17,7 @@ from flowgate.delivery.verify.runs import spec, spec_results
 from flowgate.flow.card.settings import fields, test_cycle, ts_execution
 from flowgate.flow.card.settings.review import assigned, exhaustion
 from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 from testkit.fakes.card_cycle import (
     TEST_NODE, CardWorld, anchor_scenario, approval_admission, finish_direct, finishing_spec_run, no_stored_card_values,
@@ -353,12 +354,16 @@ def test_the_end_with_a_run_case_left_without_its_result_is_refused(monkeypatch)
     assert review_end_of(monkeypatch, rows, own_cycle=False) is None    # a v0.1 TS / an old-path attempt
 
 
-def test_every_case_judged_passes_with_a_required_failed_case(monkeypatch):
-    # a fail is the code's, fixed in a later card or a chat: it never holds the approval
+def test_every_case_judged_with_failed_cases_ends_without_a_pass(monkeypatch):
+    # nothing is left to run, so the work does not go back: the card's approval is decided by what comes after it
     rows = [_reviewed("TC-001", "pass"), _reviewed("TC-002", "fail", note="wrong total"),
             _reviewed("TC-003", "fail", required=False, note="slow")]
 
-    assert review_end_of(monkeypatch, rows) == {"verdict": "pass", "findings": None}
+    end = review_end_of(monkeypatch, rows)
+    assert end["verdict"] == "hold"
+    assert [(item["locus"], item["cause"]) for item in end["findings"]] == [
+        ("TC-002", ai_run_ports.CASES_BROKEN), ("TC-003", ai_run_ports.CASES_BROKEN)]
+    assert review_end_of(monkeypatch, rows[:1]) == {"verdict": "pass", "findings": None}
 
 
 def test_a_case_left_to_run_returns_the_work_to_the_execution_ai(monkeypatch):

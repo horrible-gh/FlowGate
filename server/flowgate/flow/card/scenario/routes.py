@@ -532,6 +532,8 @@ def post_reviews(scenario_id: str, request: Request, body: dict = Body(...)):
                                           reviewer_kind="human" if actor["kind"] == "human" else "ai",
                                           reviewer_name=actor["name"],
                                           review_round_ref=(body or {}).get("review_round_ref"))
+        from flowgate.flow.card.settings.review import assigned_entries  # noqa: PLC0415
+        assigned_entries.approve_passed(doc["doc_id"])      # a card stopped on broken cases that all passed now
         return {"ok": True, "reviews": rows}
     return _answer(call)
 

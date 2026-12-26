@@ -14,6 +14,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.flow.card.settings import fields, repository, test_cycle
+from flowgate.flow.card.settings.review import broken as review_broken
 from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
 from flowgate.flow.card.settings.review import judged as review_judged
 from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps, auto_approval, question_reads
@@ -525,13 +526,13 @@ def _assigned_in_command(run_id: str, key: str) -> bool:
 MOVED = "submission_moved"                         # the reviewed submission is no longer the document's current one
 
 
-def _withdraw_judged(flow_id: str, a: dict, decided: dict) -> None:
+def _withdraw_judged(flow_id: str, a: dict, decided: dict, stop: Optional[str] = None) -> None:
     """The server's decision ``decided`` no longer holds (a case or the source changed since): in one Flow guard the
-    review ends as one that left cases to judge does — not passed, its B-1 recorded — so no retry approves on the old
-    decision and an explicit command asks the review AI again."""
+    review ends as one that left cases to judge does — not passed, its B-1 recorded (``stop``, else what it ended on) —
+    so no retry approves on the old decision and an explicit command asks the review AI again."""
     from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415
 
-    loop = {"stop_reason": decided.get("stop_reason") or "unknown"}
+    loop = {"stop_reason": stop or decided.get("stop_reason") or "unknown"}
 
     def body() -> None:
         latest = stages.current_review_assignment(a["attempt_id"], a["stage"])
@@ -547,19 +548,35 @@ def _withdraw_judged(flow_id: str, a: dict, decided: dict) -> None:
     flow_access.with_flow_guard(flow_id, body)
 
 
+def _broken_stop(doc: dict) -> Optional[str]:
+    """What a withdrawn decision leaves the card stopped on when a case of ``doc`` is broken by now, else None."""
+    try:
+        return review_broken.STOP if test_cycle.broken_cases(doc) else None
+    except Exception:  # noqa: BLE001 — not read: the review ends on what it ended on
+        _log.warning("broken cases not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return None
+
+
 def _judged_still(flow_id: str, a: dict, doc: dict, decided: dict) -> object:
     """Right before the approval on the decision ``decided``, a retry's included: every case is still judged on the
     source as it is now and none is broken (True). Else the decision is withdrawn (``MOVED``). A source or a case
-    that cannot be read approves nothing and withdraws nothing (False): its B-1 is a system error, retried."""
+    that cannot be read approves nothing and withdraws nothing (False): its B-1 is a system error, retried. A card that
+    stopped on its broken cases is approved only while every case passed."""
     try:
-        if test_cycle.every_case_judged(doc):
-            return True
+        if decided.get("stop_reason") == review_broken.STOP:
+            if test_cycle.every_case_passed(doc):
+                return True
+            broken = False                       # its decision names its stop already
+        else:
+            broken = bool(test_cycle.broken_cases(doc))
+            if not broken and test_cycle.every_case_judged(doc):
+                return True
     except Exception:  # noqa: BLE001 — not measured: neither approved nor withdrawn
         _log.warning("card cases not judged again flow=%s node=%s", flow_id, a["node_key"], exc_info=True)
         auto_approval.record_approval_wait(flow_id, a["node_key"], doc["doc_id"], auto_approval.APPROVAL_REFUSED,
                                            attempt_id=a["attempt_id"], mark=stages.mark(doc))
         return False
-    _withdraw_judged(flow_id, a, decided)
+    _withdraw_judged(flow_id, a, decided, review_broken.STOP if broken else None)
     return MOVED
 
 
@@ -582,8 +599,9 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
     is pinned. Every other document's round is its revision: nothing more is pinned.
 
     The source is no part of a round, so an approval on the judged cases measures them again here, each time it is
-    tried (``_judged_still``); a decision that no longer holds is withdrawn (``MOVED``). That approval is the server's
-    whoever wrote the scenario: its cause is ``no_review_submitted``, never the writer's own submission."""
+    tried (``_judged_still``); a decision that no longer holds is withdrawn (``MOVED``). An approval on a recorded
+    decision is the server's whoever wrote the document: its cause is ``no_review_submitted``, never the writer's own
+    submission."""
     from flowgate.flow.card.completion import completion  # noqa: PLC0415
     from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415
 
@@ -620,7 +638,7 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
         if int(current.get("revision_no") or 0) != expected or not _same_round(reviewed_round, current) \
                 or (a.get("author") != stages.AI and stages.needs_new_submission(a, current)):
             if judged:
-                _withdraw_judged(flow_id, a, judged)
+                _withdraw_judged(flow_id, a, judged, _broken_stop(current))
             return MOVED
         if judged:
             still = _judged_still(flow_id, a, current, judged)
@@ -636,7 +654,7 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
             done = auto_approval.approve(flow_id, current["doc_id"], issuer, auto_approval.AUTOMATION, node_key=a["node_key"],
                                   attempt_id=a["attempt_id"], mark=submission, expected_revision=expected,
                                   author=a.get("author"), expected_round=reviewed_round,
-                                  cause=completion.NO_REVIEW_SUBMITTED if judged else None)
+                                  cause=completion.NO_REVIEW_SUBMITTED if decided else None)
         if done is True and exhaustion:
             review_exhaustion.approved(flow_id, a["run_id"], exhaustion)
         return MOVED if done == auto_approval.REVISION_MOVED else done

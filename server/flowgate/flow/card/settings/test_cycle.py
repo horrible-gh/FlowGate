@@ -9,9 +9,11 @@ current source; a pass given on another source stands and is not returned. A ret
 count; the card's ``restart`` bounds the returns. Once every case is done or skipped, the scenario goes to the review
 AI. The review AI writes each case's verdict (pass / fail; on a case that is itself wrong a fail and a remark), registers
 the cases that are missing before the last review of the review count, and tells the end; it neither passes nor rejects
-the scenario. The server decides by the cases (``review_end``): every case digested approves, fails included (the code
-is fixed in a later card or a chat); a case left to run sends the work back to the execution AI. A spent review count
-approves as a work card does (``review.assigned``). No report (TSR) is written.
+the scenario. The server decides by the cases (``review_end``): every case digested and none broken approves; a case
+left to run sends the work back to the execution AI; broken cases left (``broken_cases``) with nothing to run end the
+review without a pass. A card with broken cases left is approved unpassed when a card comes after it and stops for a
+person when none does, however its review ended (``review.broken``). Without one, a spent review count is what the card
+is set to, as a work card's (``review.assigned``). No report (TSR) is written.
 
 An attempt opened before this cycle (its plan's result is a TSR) keeps its old path.
 """
@@ -25,7 +27,8 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.shared.ai_run_ports import (
-    CASE_REVIEW_CONFIRM, CASE_REVIEWS_MISSING, CASES_LEFT, NO_CASES, SCENARIO_API_ONLY,
+    CASE_REVIEW_CONFIRM, CASE_REVIEWS_MISSING, CASES_BROKEN, CASES_LEFT, CASES_LEFT_HEADING, NO_CASES,
+    SCENARIO_API_ONLY,
 )
 
 _log = logging.getLogger(__name__)
@@ -324,6 +327,7 @@ CASE_LEFT_NOTES = {
     "not_run": "not run yet: run it",
 }
 NO_CASE_NOTE = "the scenario has no case: register the cases and run them"
+CASE_BROKEN_NOTE = "broken: judged a fail, or its last run failed or is broken"
 MORE_CASES_ASKED = "review_end_asked"     # the key of the kept question, with the round (``_asked_for_more_cases``)
 
 
@@ -334,8 +338,10 @@ def review_end(doc: Optional[dict], ai_run_id: Optional[str]) -> Optional[dict]:
     ``{"code", "cases", "reviews"}``: a case that ran (or was skipped) has no verdict on that run, so the review is not
     over (``CASE_REVIEWS_MISSING``). ``{"code": CASE_REVIEW_CONFIRM, "last_registration"}``: the round's one question
     whether a case is missing (``_asked_for_more_cases``). ``{"verdict": "pass", "findings": None}``: every case is
-    digested (``_digested``), fails included. ``{"verdict": "issues", "findings"}``: a case is left to run, or there is
-    none; the findings name them for the execution AI. Raises on a source or a row that cannot be read."""
+    digested (``_digested``) and none is broken. ``{"verdict": "issues", "findings"}``: a case is left to run, or there
+    is none; the findings name them for the execution AI. ``{"verdict": "hold", "findings"}``: nothing is left to run
+    and the cases named are broken; the card's end follows ``review.broken``. Raises on a source or a row that cannot
+    be read."""
     scenario = scenario_of(doc)
     if scenario is None:
         return _document_review_end(doc) if scenario_only(doc) else None
@@ -349,8 +355,10 @@ def review_end(doc: Optional[dict], ai_run_id: Optional[str]) -> Optional[dict]:
     question = _asked_for_more_cases(scenario, doc, ai_run_id)
     if question is not None:
         return question
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
     return _ended(cases, [(case["case_label"], _left_note(states[case["case_id"]]))
-                          for case in cases if not _digested(states[case["case_id"]])])
+                          for case in cases if not _digested(states[case["case_id"]])],
+                  [case["case_label"] for case in cases if service.left_broken(states[case["case_id"]])])
 
 
 def _document_review_end(doc: dict) -> dict:
@@ -372,13 +380,45 @@ def _document_review_end(doc: dict) -> dict:
             left.append((row["case_id"], CASE_LEFT_NOTES.get(execution, CASE_LEFT_NOTES["not_run"])))
         elif row["review_result"] == "fail" and row["case_id"] in stale:
             left.append((row["case_id"], CASE_LEFT_NOTES["source_changed"]))
-    return _ended(rows, left)
+    return _ended(rows, left, [row["case_id"] for row in rows if _row_broken(row)])
 
 
-def _ended(cases: list, left: list[tuple[str, str]]) -> dict:
-    """The verdict and the findings of a review whose cases ``left`` (``(label, note)``) are still to run."""
+def _row_broken(row: dict) -> bool:
+    """``service.left_broken`` of a case row its document keeps."""
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    return service.left_broken({"run_state": row.get("execution") or "not_run", "outcome": None,
+                                "review_result": row.get("review_result"), "previously_failed": False})
+
+
+def broken_cases(doc: Optional[dict], *, measure: bool = True) -> list[dict]:
+    """The broken cases (``service.left_broken``) of the test card's scenario ``doc``, ``[{"case_id", "title"}]`` by
+    label in the scenario's order; empty for any other document. ``measure`` False reads the last source measurement
+    (what a window shows). Raises on a source or a row that cannot be read."""
+    if not doc or str(doc.get("type_code") or "").upper() != "TS":
+        return []
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    scenario = scenario_of(doc)
+    if scenario is None:
+        if not scenario_only(doc):
+            return []
+        from flowgate.delivery.verify.runs import spec_results  # noqa: PLC0415
+        return [{"case_id": row["case_id"], "title": row.get("title") or ""}
+                for row in spec_results.current_case_rows(doc)[1] if _row_broken(row)]
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    cases = scenario_store.list_cases(scenario["scenario_id"])
+    states = service.case_states(scenario, cases, measure=measure)
+    return [{"case_id": case["case_label"], "title": case.get("title") or ""}
+            for case in cases if service.left_broken(states[case["case_id"]])]
+
+
+def _ended(cases: list, left: list[tuple[str, str]], broken: list[str]) -> dict:
+    """The verdict and the findings of a review whose cases ``left`` (``(label, note)``) are still to run and whose
+    cases ``broken`` (labels) are broken."""
     if cases and not left:
-        return {"verdict": "pass", "findings": None}
+        if not broken:
+            return {"verdict": "pass", "findings": None}
+        return {"verdict": "hold", "findings": [{"locus": label, "note": CASE_BROKEN_NOTE, "cause": CASES_BROKEN}
+                                                for label in broken]}
     return {"verdict": "issues", "findings": [{"locus": label, "note": note, "cause": CASES_LEFT}
                                               for label, note in left or [("scenario", NO_CASE_NOTE)]]}
 
@@ -428,10 +468,59 @@ def every_case_judged(doc: Optional[dict]) -> bool:
                                for case in cases)
 
 
+def every_case_passed(doc: Optional[dict]) -> bool:
+    """Every case of the scenario ``doc`` anchors (at least one) is done or skipped and its verdict now is a pass: what
+    lets the server approve a card that stopped on its broken cases. Raises as ``every_case_judged``."""
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    scenario = scenario_of(doc)
+    if scenario is None:
+        return False
+    cases, states = _measured_cases(scenario)
+    return bool(cases) and all(_digested(states[case["case_id"]])
+                               and states[case["case_id"]]["review_result"] == service.REVIEW_PASS for case in cases)
+
+
+def review_first(doc: Optional[dict]) -> bool:
+    """Nothing is left for the execution AI on the scenario ``doc`` anchors: every case (at least one) is done or
+    skipped on what it is now and none is broken. A card stopped on broken cases then starts again with its review.
+    Raises as ``every_case_judged``."""
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    scenario = scenario_of(doc)
+    if scenario is None:
+        return False
+    cases, states = _measured_cases(scenario)
+    return _nothing_to_run(cases, states) and not any(service.left_broken(states[case["case_id"]]) for case in cases)
+
+
+def _nothing_to_run(cases: list[dict], states: dict) -> bool:
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    return bool(cases) and all(states[case["case_id"]]["run_state"] in ("done", "skipped")
+                               and not service.rerun_due(states[case["case_id"]]) for case in cases)
+
+
+def broken_return(doc: Optional[dict]) -> Optional[str]:
+    """The text the execution AI is given when a card stopped on its broken cases starts again with it, although no
+    review returned them: the cases left to run and the broken ones, under the heading of the cases left. None for a
+    rejected scenario (its rejection tells them), one with no such case and any other document."""
+    scenario = scenario_of(doc)
+    if scenario is None or doc.get("doc_review_status") == "rejected":
+        return None
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    cases, states = _measured_cases(scenario)
+    lines = []
+    for case in cases:
+        state = states[case["case_id"]]
+        if state["run_state"] not in ("done", "skipped") or service.rerun_due(state):
+            lines.append(f"- {case['case_label']}: {_left_note(state)}")
+        elif service.left_broken(state):
+            lines.append(f"- {case['case_label']}: {CASE_BROKEN_NOTE}")
+    return "\n".join([CASES_LEFT_HEADING, *lines]) if lines else None
+
+
 def _digested(state: dict) -> bool:
     """The case's last run, of its current definition, is done or skipped and has a verdict that counts now: a pass
-    given on another source counts, a fail waits for the new run (``service.rerun_due``). A fail is the code's, fixed in
-    a later card or a chat. A broken run is never digested, and neither is a case with no run."""
+    given on another source counts, a fail waits for the new run (``service.rerun_due``). A broken run is never
+    digested, and neither is a case with no run."""
     from flowgate.flow.card.scenario import service  # noqa: PLC0415
     return (state["run_state"] in ("done", "skipped") and not service.rerun_due(state)
             and state["review_result"] in _JUDGED)
@@ -460,14 +549,16 @@ def reworked_since_rejection(doc: Optional[dict], after_rework: bool = False) ->
     again, a person, a chat): its next loop starts with the review, the document ``revised``. The cases moved since the
     rejection (an evidence file moves the change number, not the cases; a rejection stored without its cases is judged
     by the change number alone), every case is done or skipped on the current source and no case without a verdict has
-    an open remark. A judged case's remark is its verdict's reason, no work of this card. A pass kept on a changed source
-    (``service.pass_kept``) is the execution AI's to look at first, so the loop starts with it; ``after_rework``: it has
-    just ended and ran no such case again, which is its answer. False for any other document."""
-    if (doc or {}).get("doc_review_status") != "rejected":
-        return False
+    an open remark. A judged case's remark is its verdict's reason, no work of this card. A broken case
+    (``service.left_broken``) and a pass kept on a changed source (``service.pass_kept``) are the execution AI's to look
+    at first, so the loop starts with it; ``after_rework``: it has just ended and ran no such case again, which is its
+    answer. It is its answer too on a scenario no review rejected, whose card started again with it on broken cases
+    (``review.assigned_entries``). False for any other document."""
     scenario = scenario_of(doc)
     if scenario is None:
         return False
+    if doc.get("doc_review_status") != "rejected":
+        return after_rework and _nothing_to_run(*_measured_cases(scenario))
     from flowgate.ai.invoke.engine import review  # noqa: PLC0415
     from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
     from flowgate.flow.card.scenario import service  # noqa: PLC0415
@@ -483,7 +574,8 @@ def reworked_since_rejection(doc: Optional[dict], after_rework: bool = False) ->
     remarked = service.open_remark_case_ids(scenario)
     return all(states[case["case_id"]]["run_state"] in ("done", "skipped")
                and not service.rerun_due(states[case["case_id"]])
-               and (after_rework or not service.pass_kept(states[case["case_id"]]))
+               and (after_rework or not (service.pass_kept(states[case["case_id"]])
+                                         or service.left_broken(states[case["case_id"]])))
                and (case["case_id"] not in remarked or _digested(states[case["case_id"]]))
                for case in cases)
 

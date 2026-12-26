@@ -19,7 +19,7 @@ from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
 from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-exported
     _ask_retests, _attachment, _attachment_id, _attempt_id, _cases_of, _changed_since, _definition, _keep, _kept, _Lost,
-    _make_scenario, _reconcile, _Replay, _replayed, _result_fields, _retested, _run_ended, _running, _runs_of, _same_case,
+    _make_scenario, _previously_failed, _reconcile, _Replay, _replayed, _result_fields, _retested, _run_ended, _running, _runs_of, _same_case,
     _scenario_line, _snapshot_case, _test_card, _written_document, anchor_of, approvals_view, BASIS_UNAVAILABLE,
     card_ended, card_node, case_history, case_or_404, CASE_RUN_STALE, case_states, CODE_CASE_SERVER_ONLY,
     current_review, DEFINITION_CHANGED, DISPLAY_FIELDS, ENGINE_JOB_LOST, engine_progress, ensure_scenario,
@@ -291,10 +291,28 @@ def record_result(run: dict, body: dict, actor: dict, *, idempotency_key: Option
             if finished is None:
                 raise refuse(409, "run_finished", exec_id=run["exec_id"])
             store.bump_change_seq(run["scenario_id"])
+            resolve_remarks_of_success(finished)
             _keep(run["scenario_id"], "result", idempotency_key, sha, {"exec_id": run["exec_id"]})
     except _Replay:
         return {**store.get_run(run["exec_id"]), "replayed": True}
     return finished
+
+
+def resolve_remarks_of_success(run: Optional[dict]) -> None:
+    """A case that failed or was broken ran again and succeeded (``run``, just ended): its open remarks are resolved,
+    whoever ran it. A remark on a case that never failed stays: the case itself is to be fixed."""
+    from flowgate.delivery.verify.repository import ts_case_remarks as db_remarks
+    if not run or run["state"] != "done" or run.get("outcome") != "pass" or not db_remarks.available():
+        return
+    left = [row for row in db_remarks.list_by_scenario(run["scenario_id"], run["case_id"])
+            if (row.get("state") or "open") != "resolved"]
+    if not left:
+        return
+    runs = [row for row in store.list_runs(run["case_id"]) if row["state"] != "cancelled"]
+    if not _previously_failed(store.get_case(run["case_id"]), run["exec_id"], runs, store.list_reviews(run["case_id"])):
+        return
+    for row in left:
+        db_remarks.update(row["remark_id"], state="resolved")
 
 
 def _refuse_unrecordable(case: dict) -> None:

@@ -1,6 +1,7 @@
 """A test card whose review AI ended without its verdict: with every case judged the server approves it as a pass would
 have and calls no review AI again, whoever wrote the scenario; a case left to judge, a broken case, no case at all, a
-verdict of the reviewer, an open question or a person's stop leaves the card as it was."""
+verdict of the reviewer, an open question or a person's stop leaves the card as it was. A failed case is a broken one
+(``test_scenario_left_broken``)."""
 import pytest
 
 from flowgate.ai.invoke.engine import review_loop_checkpoint as checkpoint
@@ -11,7 +12,8 @@ from flowgate.flow.graph.run.execution import service as execution
 from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
 from testkit.fakes.flow_card_scenario import scenario_sources  # noqa: F401 -- fixture
 from testkit.fakes.judged_card import (
-    NOT_JUDGED, a_fail_without_a_run, assert_approved, assert_not_approved, card_of, every_case_judged, one_case_left)
+    NOT_JUDGED, a_fail_without_a_run, assert_approved, assert_not_approved, assert_went_on, card_of, every_case_judged,
+    one_case_failed, one_case_left)
 from testkit.seed import flow_graph, judged_review
 
 
@@ -55,7 +57,7 @@ def test_a_fail_given_without_a_run_is_a_verdict_here(card):
     assert checkpoint.recheck_review_hop_before_retry(run)["stop_detail"] == checkpoint.EVERY_CASE_JUDGED_STOP_DETAIL
     card.run_ends()
 
-    assert_approved(card)
+    assert_went_on(card, 1)                         # judged, so no review AI is called again: the case is broken
 
 
 @pytest.mark.parametrize("left", NOT_JUDGED)
@@ -86,7 +88,7 @@ def test_passes_given_on_another_source_are_approved(card, scenario_sources):  #
 
 def test_a_fail_given_on_another_source_is_not_approved(card, scenario_sources):  # noqa: F811
     sources = scenario_sources()
-    every_case_judged(card)
+    one_case_failed(card)
     card.in_review()
     sources.fingerprints.update(group="f2", attempt="f2")
     judged_review.loop_closed("retry_exhausted")

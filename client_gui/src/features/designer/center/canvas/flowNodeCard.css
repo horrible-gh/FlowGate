@@ -594,3 +594,19 @@
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
 :where(:root[data-flowgate-theme]) .flow-node-action { border-radius: 8px; }
 :where(:root[data-flowgate-theme]) .flow-node-card.is-subflow-kind .flow-node-icon { color: var(--flow-node-accent); }
+
+/* A test card with broken cases left: amber when it went on unreviewed, red when it stopped. The selected frame stays blue. */
+.flow-node-broken {
+  align-self: stretch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fg2-status-warning-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-node-card.is-stopped .flow-node-broken { color: var(--fg2-status-danger-fg); }
+.flow-node-card.has-broken:not(.is-selected):not(.is-discarded) { border-color: var(--fg2-status-warning-fg); }
+.flow-node-card.has-broken.is-stopped:not(.is-selected):not(.is-discarded) { border-color: var(--fg2-status-danger-fg); }
