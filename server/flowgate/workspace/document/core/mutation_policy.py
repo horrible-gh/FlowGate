@@ -243,6 +243,11 @@ def _path_candidate(path: str, markers: tuple[str, ...]) -> Optional[str]:
     return None
 
 
+# The body ``group_id`` of these is a test case group of the Flow, not the Flow.
+_FLOW_CASE_GROUP_PATH = re.compile(
+    r"^(?:/flowgate)?/api/v1/flows/[^/]+/(?:test-cases|test-case-groups/assign)/?$")
+
+
 async def resolve_request_group(
     request: Request, principal: MutationPrincipal,
 ) -> Optional[str]:
@@ -257,6 +262,8 @@ async def resolve_request_group(
 
     raw = await request.body()
     body = _json_body(raw)
+    if isinstance(body, dict) and _FLOW_CASE_GROUP_PATH.search(path):
+        body = {name: value for name, value in body.items() if name != "group_id"}
     direct = _find(body, {"group_id", "gid", "group_name"})
     if not direct:
         direct = _multipart_value(raw, "group_id")
