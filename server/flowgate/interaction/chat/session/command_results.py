@@ -95,6 +95,7 @@ _CANCEL_MESSAGES = {
     ),
     c.REASON_RUN_FINISHED: "The AI run finished before the command completed, so it was cancelled.",
     c.REASON_RUN_CANCELLED: "The AI run was cancelled, so the command was cancelled.",
+    c.REASON_MODE_CHANGED: "The user changed the chat mode, which no longer allows this command, so it was cancelled.",
     c.REASON_SERVER_RESTARTED: "The server restarted before the command completed, so it was cancelled.",
 }
 

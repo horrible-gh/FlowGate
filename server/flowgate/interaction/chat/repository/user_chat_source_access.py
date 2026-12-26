@@ -16,11 +16,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.infra.db.connection import after_commit, get_store
-from flowgate.infra.events.publisher import FlowEvent, publish_event_threadsafe
-
-# Told to the user's open screens after every change of the mode (:func:`_announce`).
-MODE_CHANGED_EVENT = "chat_source_mode_changed"
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.account.identity.tokens.chat_mode import announce
+from flowgate.infra.db.connection import get_store
 
 # Kept beside the persisted value so every consumer — settings responses and token
 # issuance alike — gets the same fail-closed interpretation of corrupt storage.
@@ -31,17 +29,6 @@ _SELECT = (
     "SELECT user_id, project_id, group_id, source_access_mode, one_shot_token_id, one_shot_claimed_at, "
     "created_at, updated_at FROM user_chat_source_access WHERE user_id = ? AND project_id = ? AND group_id = ?"
 )
-
-
-def _announce(user_id: str, project_id: str, group_id: str) -> None:
-    """The stored mode changed: every open screen of this user reads it again, so what a screen shows is what a call
-    gets. Sent to that user only, after the open transaction commits; a signal without the mode. Best effort."""
-    def send() -> None:
-        publish_event_threadsafe(FlowEvent(MODE_CHANGED_EVENT, {"group_id": group_id}, user_id,
-                                           project=project_id, group_id=group_id))
-
-    if not after_commit(send):
-        send()
 
 
 def get(user_id: str, project_id: str, group_id: str) -> Optional[dict]:
@@ -60,6 +47,29 @@ def resolve_source_access_mode(user_id: str, project_id: str, group_id: str) -> 
     row = get(user_id, project_id, group_id)
     mode = row.get("source_access_mode") if row else None
     return mode if mode in SOURCE_ACCESS_DOMAIN else SOURCE_ACCESS_DEFAULT
+
+
+def shown_source_access_mode(user_id: str, project_id: str, group_id: str) -> str:
+    """The mode the screen shows: the stored one, or ``edit_once`` while the call that took the edit-once may still
+    edit. That claim already turned the stored mode to read only for the next call; the button says read only once
+    nothing of this user edits in the Flow any more."""
+    mode = resolve_source_access_mode(user_id, project_id, group_id)
+    if mode == SOURCE_ACCESS_DEFAULT and db_tokens.edit_once_is_open(user_id, project_id, group_id):
+        return "edit_once"
+    return mode
+
+
+def spend_edit_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
+    """The user stopped an edit-once call before it started: the one time is over, as for a started call they cancel."""
+    affected = get_store()._execute_affected(
+        "UPDATE user_chat_source_access SET source_access_mode = 'read_only', updated_at = ? "
+        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
+        "AND source_access_mode = 'edit_once' AND one_shot_token_id IS NULL",
+        [updated_at, user_id, project_id, group_id],
+    )
+    if affected == 1:
+        announce(user_id, project_id, group_id)
+    return affected == 1
 
 
 def upsert(user_id: str, project_id: str, group_id: str, mode: str, updated_at: str) -> None:
@@ -86,7 +96,7 @@ def upsert(user_id: str, project_id: str, group_id: str, mode: str, updated_at: 
         "updated_at = excluded.updated_at",
         [user_id, project_id, group_id, mode, updated_at, updated_at],
     )
-    _announce(user_id, project_id, group_id)
+    announce(user_id, project_id, group_id)
 
 
 def claim(user_id: str, project_id: str, group_id: str, token_id: str, claimed_at: str, updated_at: str) -> dict:
@@ -108,7 +118,7 @@ def claim(user_id: str, project_id: str, group_id: str, token_id: str, claimed_a
     )
     won = affected == 1
     if won:
-        _announce(user_id, project_id, group_id)
+        announce(user_id, project_id, group_id)
     return {"source_access": "read_write" if won else "read", "one_shot_claimed": won}
 
 
@@ -150,7 +160,7 @@ def rollback(token_id: str, updated_at: str) -> bool:
         [updated_at, token_id],
     )
     if affected == 1 and owner:
-        _announce(owner["user_id"], owner["project_id"], owner["group_id"])
+        announce(owner["user_id"], owner["project_id"], owner["group_id"])
     return affected == 1
 
 

@@ -54,6 +54,7 @@ from flowgate.interaction.chat.repository import user_chat_execution_limits as e
 from flowgate.interaction.chat.repository import user_chat_flow_provider as flow_provider_store
 from flowgate.interaction.chat.repository import user_chat_settings as chat_settings_store
 from flowgate.interaction.chat.repository import user_chat_source_access as source_access_store
+from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.infra.db.connection import get_store, now_iso
 
 _log = logging.getLogger(__name__)
@@ -293,13 +294,14 @@ def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str
     trouble would already be gone by the time anybody looked at the table.
 
     ``source_access_mode`` is read from its own storage and merged in
+    (while a call that took the edit-once may still edit, it is ``edit_once``)
     on every path below, including both "never saved" branches -- its presence must
     never depend on whether a ``user_chat_settings`` row exists, and ``is_default``
     below is computed from that legacy row alone, exactly as before this T.
     """
     merged = {
         "source_access_mode": (
-            source_access_store.resolve_source_access_mode(user_id, *scope) if user_id and scope else SOURCE_ACCESS_DEFAULT
+            source_access_store.shown_source_access_mode(user_id, *scope) if user_id and scope else SOURCE_ACCESS_DEFAULT
         ),
         "command_policy": resolve_command_policy(user_id),
         **execution_limits_safe(user_id),
@@ -473,6 +475,9 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
     PATCH never touches (and never creates) the ``user_chat_settings`` row (the earlier implementation,
     §12.2) -- ``source_access_store.upsert`` is called on its own, outside any legacy
     upsert call.
+
+    A saved mode also narrows the user's chat calls still answering in that Flow: once read is saved, none of them
+    changes the source any more. A wider mode is for the next call; a running one never gains anything.
     """
     values = validate_patch(patch, user_id=user_id, scope=scope)
     if "source_access_mode" in patch and scope is None:
@@ -495,6 +500,7 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                     )
                 if source_mode is not None:
                     source_access_store.upsert(user_id, *scope, source_mode, now)
+                    db_tokens.narrow_chat_grants(user_id, *scope, source_mode)
                 if command_policy is not None:
                     # own storage; a command-only PATCH leaves the legacy
                     # row (and therefore is_default) exactly as it was.
@@ -503,9 +509,25 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                     execution_limits_store.upsert(user_id, limits, now)
                 if "provider_id" in values:
                     flow_provider_store.upsert(user_id, *scope, values["provider_id"], now)
+            if source_mode is not None:
+                _apply_mode_to_running_calls(user_id, scope)
     # Only a PATCH that saves the source mode answers after the one-shot claim sweep; saving
     # the AI, the limits or the other settings leaves the edit_once claim state as it was.
     return settings_response(user_id, scope, recover="source_access_mode" in patch)
+
+
+def _apply_mode_to_running_calls(user_id: str, scope: tuple[str, str]) -> None:
+    """After the save: a call whose token was stored while the save was open gets the mode too, and commands the
+    narrowed calls may not run any more are stopped. The tokens are already narrowed, so a failed stop is only logged:
+    such a command ends with its run."""
+    mode = source_access_store.resolve_source_access_mode(user_id, *scope)
+    run_ids = db_tokens.narrow_chat_grants(user_id, *scope, mode)
+    from flowgate.interaction.chat.session import commands  # lazy: commands reads these settings
+    for run_id in run_ids:
+        try:
+            commands.stop_disallowed(run_id)
+        except Exception:
+            _log.warning("chat commands of run %s were not stopped after the mode changed", run_id, exc_info=True)
 
 
 def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] = None, *,
@@ -589,11 +611,6 @@ def recover_stale_claim(user_id: str, project_id: str, group_id: str) -> str:
 
     if not _is_stale(claimed_at):
         return "NOTHING_TO_DO"
-
-    # Lazy imports: db.tokens/services.token_service are not part of this module's
-    # normal import graph, and token_service imports nothing from here, so this stays
-    # a one-directional dependency edge introduced only inside this function.
-    from flowgate.account.identity.repository import tokens as db_tokens
 
     token_rec = db_tokens.get_by_id(token_id)
     if token_rec is None:

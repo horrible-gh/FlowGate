@@ -10,10 +10,8 @@ so no closed-run mark from an earlier test can name a run in this test.
 Only the hold limit of ``ai_executor`` is raised here, so that a held run outlives a slow test. The command queue's
 controller runs while a live run exists, so that an approved command is executed.
 
-For the restart recovery of edit-once calls: ``db_lease_recovery`` keeps group leases on the test database with no
-remote Job holds and no waits between restore tries; ``instant_command_stop`` stops a cancelled chat run's commands at
-once; ``scripted_lease_stamps(stamps)`` gives the lease table's next stamps; ``failing_restore`` makes the stored
-restore of edit-once raise; ``failing_cancel_mark()`` makes recording a cancel on the lease raise.
+For the restart recovery of chat calls: ``db_lease_recovery`` keeps group leases on the test database with no remote
+Job holds; ``scripted_lease_stamps(stamps)`` gives the lease table's next stamps.
 """
 from __future__ import annotations
 
@@ -98,7 +96,7 @@ def live_chat(client, ai_executor, storage_root, command_controller):
 
     def start(flow: dict, chat: dict, *, mode: str = "edit", policy: str = "user_approval",
               keep_settings: bool = False) -> LiveChatRun:
-        if not keep_settings:  # the group refuses a settings change while one of its runs is live
+        if not keep_settings:
             scope = {"project_id": flow["project_id"], "group_id": flow["group_id"]}
             saved = client.patch("/api/v1/me/chat-settings", params=scope,
                                  json={"source_access_mode": mode, "command_policy": policy})
@@ -162,36 +160,14 @@ def no_ai_role_tables(db_path):
     _drop(db_path, ("graph_node_role_init",), ("trg_graph_node_role_init_group_deleted",))
 
 
-LOCKED = "database is locked"
-
-
-def _locked(*args):
-    raise RuntimeError(LOCKED)
-
-
 @pytest.fixture
 def db_lease_recovery(monkeypatch):
-    """Group leases on the test database (not the per-phase memory store), no remote Job holds, no waits between
-    restore tries of the startup recovery."""
-    from flowgate.ai.invoke.engine import admission_recovery
+    """Group leases on the test database (not the per-phase memory store) and no remote Job holds."""
     from flowgate.ai.invoke.engine.providers import remote_supervisor
     from flowgate.ai.invoke.repository import group_ai_leases
 
     monkeypatch.setattr(group_ai_leases, "_using_memory", lambda: False)
     monkeypatch.setattr(remote_supervisor, "held_run_ids", lambda: set())
-    monkeypatch.setattr(admission_recovery, "_RESTORE_RETRY_DELAYS_SEC", (0, 0))
-
-
-@pytest.fixture
-def instant_command_stop(monkeypatch):
-    """A cancelled chat run's commands stop at once: ``chat_run_cancel`` announces the stop and reports it done."""
-    from flowgate.ai.invoke import chat_run_hooks
-
-    def stop_commands(run, announce):
-        announce()
-        return True
-
-    monkeypatch.setattr(chat_run_hooks, "chat_run_cancel", stop_commands)
 
 
 @pytest.fixture
@@ -206,51 +182,3 @@ def scripted_lease_stamps(monkeypatch):
 
     return script
 
-
-class FailingRestore:
-    """The stored restore of edit-once (``user_chat_source_access.restore_once``) raising as a locked database does.
-
-    ``fail(times=None)`` makes the next ``times`` calls raise (``None``: every call until ``heal()``); calls past them
-    go to the real function. ``heal()`` puts the real function back. ``failures`` counts the calls that raised.
-    """
-
-    def __init__(self, monkeypatch, module):
-        self._monkeypatch, self._module = monkeypatch, module
-        self._real = module.restore_once
-        self._left: "int | None" = None
-        self.failures = 0
-
-    def fail(self, times: "int | None" = None) -> None:
-        self._left = times
-        self._monkeypatch.setattr(self._module, "restore_once", self._call)
-
-    def heal(self) -> None:
-        self._monkeypatch.setattr(self._module, "restore_once", self._real)
-
-    def _call(self, *args):
-        if self._left is None or self._left > 0:
-            if self._left is not None:
-                self._left -= 1
-            self.failures += 1
-            raise RuntimeError(LOCKED)
-        return self._real(*args)
-
-
-@pytest.fixture
-def failing_restore(monkeypatch):
-    """A ``FailingRestore``; the restore stays real until ``fail()``."""
-    from flowgate.interaction.chat.repository import user_chat_source_access
-
-    return FailingRestore(monkeypatch, user_chat_source_access)
-
-
-@pytest.fixture
-def failing_cancel_mark(monkeypatch):
-    """``failing_cancel_mark()``: from then on, recording a cancel on the group lease (``mark_cancel_requested``)
-    raises as a locked database does."""
-    from flowgate.ai.invoke.repository import group_ai_leases
-
-    def fail():
-        monkeypatch.setattr(group_ai_leases, "mark_cancel_requested", _locked)
-
-    return fail

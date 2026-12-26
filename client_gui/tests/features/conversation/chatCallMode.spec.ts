@@ -232,10 +232,10 @@ const drain = async () => {
   for (let i = 0; i < 6; i++) await flushPromises()
 }
 
-/** Chat A's edit-once run is going (the server took edit-once back to read_only for it) and is stopped with [Stop]. */
+/** Chat A's edit-once run is going (the button shows edit-once until it ends) and is stopped with [Stop]. */
 async function setupStopped() {
   const g = gate()
-  const fake = makeSource('read_only', { activeRun: 'run-live', runs: { 'run-live': ['running', 'finished'] } })
+  const fake = makeSource('edit_once', { activeRun: 'run-live', runs: { 'run-live': ['running', 'finished'] } })
   const session = createConversationSession({ source: fake.source, sleep: g.sleep })
   await session.setScope(SCOPE)
   await flushPromises()
@@ -252,22 +252,22 @@ async function setupStopped() {
 // A press after a stop whose chat is left before the stopped run has ended goes on off screen; it waits for that end
 // there and reads the mode again then -- never the mode decided before the end.
 describe('a press after a stop that leaves its chat reads the mode after the stopped run ends', () => {
-  it('left while waiting out the stopped run: sent with the edit-once the server gave back', async () => {
+  it('left while waiting out the stopped run: sent as read, the edit-once is over', async () => {
     const fake = await setupStopped()
     const pressing = fake.session.invokeAi()
     await drain()
     expect(fake.session.state.runId).toBe('starting')
     expect(starts(fake)).toHaveLength(0)
     await fake.session.selectChat(B)
-    // the server gives the cancelled edit-once back, then the stopped run ends
-    fake.data.settings.sourceAccessMode = 'edit_once'
+    // the stopped edit-once is over on the server, then the stopped run ends
+    fake.data.settings.sourceAccessMode = 'read_only'
     fake.data.runDetails['run-live'] = finished('run-live')
     fake.open()
     await pressing
     await drain()
     expect(starts(fake)).toHaveLength(1)
     expect(starts(fake)[0]![0]).toBe(A)
-    expect(modeOf(fake)).toBe('edit_once')
+    expect(modeOf(fake)).toBe('read_only')
   })
 
   it('left while held back for the stopped run\'s cleanup: the resend off screen carries the mode read after it', async () => {
@@ -277,15 +277,15 @@ describe('a press after a stop that leaves its chat reads the mode after the sto
     const pressing = fake.session.invokeAi()
     await drain()
     expect(starts(fake)).toHaveLength(1)
-    expect(modeOf(fake)).toBe('read_only')
+    expect(modeOf(fake)).toBe('edit_once')
     await fake.session.selectChat(B)
-    // the server gives the cancelled edit-once back once the cleanup is over
-    fake.data.settings.sourceAccessMode = 'edit_once'
+    // the stopped edit-once is over on the server once the cleanup is
+    fake.data.settings.sourceAccessMode = 'read_only'
     fake.open()
     await pressing
     await drain()
     expect(starts(fake)).toHaveLength(2)
     expect(starts(fake)[1]![0]).toBe(A)
-    expect(modeOf(fake)).toBe('edit_once')
+    expect(modeOf(fake)).toBe('read_only')
   })
 })

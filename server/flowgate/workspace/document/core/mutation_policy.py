@@ -343,6 +343,9 @@ _EVIDENCE_DELETE_REQUEST_WORKER_PATH = re.compile(r"^(?:/flowgate)?/api/v1/evide
 # (a send, an AI call, a command decision) -- often refused while the chat's own AI run holds
 # the lease. It writes only a per-user event row, so the lease must not refuse it.
 _CHAT_ERROR_RECORD_PATH = re.compile(r"^(?:/flowgate)?/api/v1/chat-activity/[^/]+/errors/?$")
+# The user's own chat settings (mode, AI, limits). Pressing read is how a user takes the edit right from the very chat
+# run that holds the lease, so the lease must not refuse the save. It writes only that user's rows.
+_CHAT_SETTINGS_PATH = re.compile(r"^(?:/flowgate)?/api/v1/me/chat-settings/?$")
 
 
 _FLOW_ATTACHMENT_PATH = re.compile(r"^(?:/flowgate)?/api/v1/flows/[^/]+/attachments(?:/[^/]+)?/?$")
@@ -369,6 +372,8 @@ def is_group_lease_exempt_path(path: str, method: str = "POST") -> bool:
     if _FLOW_ATTACHMENT_PATH.search(path) and verb in {"POST", "DELETE"}:
         return True
     if _FLOW_ATTACHMENT_ZIP_PATH.search(path) and verb == "POST":
+        return True
+    if _CHAT_SETTINGS_PATH.search(path) and verb == "PATCH":
         return True
     if verb != "POST":
         return False

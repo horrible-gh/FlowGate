@@ -39,7 +39,9 @@ def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
                 with chat_start_requests.admitting(user_id, doc_ref, request_id, claim.token):
                     result = start(**kwargs)
             except BaseException:
-                chat_start_requests.release(user_id, doc_ref, request_id, claim.token)
+                if chat_start_requests.release(user_id, doc_ref, request_id, claim.token):
+                    chat_start_requests.spend_stopped_edit_once(
+                        user_id, kwargs["project_id"], kwargs["group_id"], body.client_source_access_mode)
                 raise
             run_id = str((result or {}).get("run_id") or "")
             if run_id:
@@ -139,6 +141,8 @@ def prepare_launch(plan: StartPlan, continuous_first_hop: bool):
             })
         if start_claim.kind == chat_start_requests.CANCELLED:
             # B: the user stopped this press before it reached admission.
+            chat_start_requests.spend_stopped_edit_once(
+                user_id, body.project, group_id, body.client_source_access_mode)
             return JSONResponse(status_code=409, content={
                 "code": "start_cancelled",
                 "message": "This AI call was stopped before it started.",

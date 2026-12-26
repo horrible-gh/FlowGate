@@ -142,8 +142,8 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
         createdAt: run.finishedAt ?? run.startedAt ?? null, tone: line.tone, code: line.code, text: line.text,
       })
     }
-    // every end of the tracked run reads the settings again, with or without a reply (a cancelled edit-once
-    // comes back, a used one goes). A run the screen let go at its stop is read here only while no call has started
+    // every end of the tracked run reads the settings again, with or without a reply (an edit-once is over with
+    // its call: the button shows read). A run the screen let go at its stop is read here only while no call has started
     // since; a call started after the stop reads them itself before it is sent (sessionAiRun settleStop).
     const tracked = ctx.trackedRunId === run.runId && (state.runId == null || state.runId === run.runId)
     const stopped = ctx.stoppedRuns.has(run.runId) && state.runId == null

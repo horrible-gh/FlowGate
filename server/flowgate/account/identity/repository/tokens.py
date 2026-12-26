@@ -5,7 +5,7 @@ import json as _json
 import uuid as _uuid
 from typing import Any, Optional
 
-from flowgate.infra.db.connection import get_store, now_iso, iso_days_ago
+from flowgate.infra.db.connection import after_commit, get_store, now_iso, iso_days_ago
 
 
 def _token_cache():
@@ -195,8 +195,8 @@ def consume_claim(token_id: str) -> bool:
     return affected > 0
 
 
-def set_source_access(token_id: str, source_access: str) -> None:
-    """Fix up ``tokens.source_access`` after a deferred edit_once claim resolves it.
+def set_source_access(token_id: str, source_access: str, chat_mode: Optional[str] = None) -> None:
+    """Fix up ``tokens.source_access`` (and ``chat_mode``) after a deferred edit_once claim resolves it.
 
     : the claim CAS's ``one_shot_token_id`` has an FK to
     ``tokens(token_id)``, so the token row has to exist before the claim can reference
@@ -208,10 +208,63 @@ def set_source_access(token_id: str, source_access: str) -> None:
     Never called once issuance has returned.
     """
     get_store()._execute(
-        "UPDATE tokens SET source_access = ? WHERE token_id = ?",
-        [source_access, token_id],
+        "UPDATE tokens SET source_access = ?, chat_mode = ? WHERE token_id = ?",
+        [source_access, chat_mode, token_id],
     )
     _invalidate_token_cache()
+
+
+# Tokens that may still do more than the mode they are narrowed to (flowgate.account.identity.tokens.chat_mode).
+_WIDER_THAN = {
+    "read_only": "(source_access = 'read_write' OR command_access = 'execute') "
+                 "AND COALESCE(chat_mode, '') <> 'read_only'",
+    "execute": "source_access = 'read_write' AND COALESCE(chat_mode, '') NOT IN ('read_only', 'execute')",
+}
+_OPEN_CHAT_OF_USER = ("issued_to = ? AND project = ? AND group_id = ? AND action_scope = 'chat' "
+                      "AND consumed_at IS NULL AND revoked_at IS NULL")
+
+
+def _narrowed() -> None:
+    """Drop the cached rows now and once more after the commit: a lookup between the two may have cached the old row."""
+    _invalidate_token_cache()
+    after_commit(_invalidate_token_cache)
+
+
+def narrow_chat_grants(user_id: str, project_id: str, group_id: str, mode: str) -> list[str]:
+    """The user now shows ``mode`` for the Flow: no open chat token of theirs there may do more than it.
+
+    Returns the AI runs working under that narrowed mode. A mode that is not narrower than an edit changes nothing."""
+    if mode not in _WIDER_THAN:
+        return []
+    owner = [user_id, project_id, group_id]
+    get_store()._execute(
+        f"UPDATE tokens SET chat_mode = ? WHERE {_OPEN_CHAT_OF_USER} AND {_WIDER_THAN[mode]}", [mode, *owner])
+    _narrowed()
+    rows = get_store()._fetch_all(
+        f"SELECT ai_run_id FROM tokens WHERE {_OPEN_CHAT_OF_USER} AND chat_mode = ? AND ai_run_id IS NOT NULL",
+        [*owner, mode])
+    return [str(row["ai_run_id"]) for row in rows]
+
+
+def end_chat_grant(token_id: str) -> Optional[dict]:
+    """The chat call of this token is over (answered, cancelled, failed): it may only read from now on.
+
+    Returns the row as it was when this call narrowed it, None when there was nothing left to narrow."""
+    before = get_by_id(token_id)
+    if before is None or before.get("action_scope") != "chat":
+        return None
+    affected = get_store()._execute_affected(
+        "UPDATE tokens SET chat_mode = 'read_only' WHERE token_id = ? AND consumed_at IS NULL AND revoked_at IS NULL "
+        f"AND {_WIDER_THAN['read_only']}", [token_id])
+    _narrowed()
+    return before if affected else None
+
+
+def edit_once_is_open(user_id: str, project_id: str, group_id: str) -> bool:
+    """A call that took this user's edit-once in the Flow may still edit."""
+    return get_store()._fetch_one(
+        f"SELECT 1 AS x FROM tokens WHERE {_OPEN_CHAT_OF_USER} AND chat_mode = 'edit_once' AND expires_at > ? LIMIT 1",
+        [user_id, project_id, group_id, now_iso()]) is not None
 
 
 def increment_dry_run(token_id: str) -> None:

@@ -129,6 +129,7 @@ export default {
         chat_command_run_budget_exhausted: 'AI 호출의 남은 시간이 부족해 중단되었습니다.',
         chat_command_run_finished: 'AI 호출이 끝나 요청이 닫혔습니다.',
         chat_command_run_cancelled: 'AI 호출이 중지되어 요청이 닫혔습니다.',
+        chat_command_mode_changed: '편집 모드를 바꿔 이 명령을 중지했습니다.',
         chat_command_server_restarted: '서버가 다시 시작되어 요청이 닫혔습니다.',
         chat_command_process_owner_unavailable: '실행 중인 프로세스를 잃었습니다.',
         chat_command_internal_error: '실행 중 서버 오류가 발생했습니다.',
