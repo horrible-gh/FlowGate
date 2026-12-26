@@ -798,16 +798,18 @@ def _settle(run, provider, kind, result, launched, role_invocations):
 def _recover_last_message(run: dict, kind: str, out_text: str) -> None:
     """codex's --output-last-message file is a server path; remotely, stdout is the source."""
     from flowgate.ai.invoke.engine import oracle
-    from flowgate.ai.invoke.engine.providers.cli import _cli_last_message
+    from flowgate.ai.invoke.engine.providers.cli import _cli_last_message, _cli_title_output
     rule = "claude" if kind == "codex" else kind
     mask = _variable_mask(run)
-    message = _cli_last_message(rule, out_text, Path("__remote_no_last_message_file__"))
+    no_file = Path("__remote_no_last_message_file__")
+    message = _cli_last_message(rule, out_text, no_file)
     if message:
         # decoded from structured output: masked again before it is kept
         message = mask(message)
     run["last_message"] = oracle._truncate_front(message)
     if run.get("title_only"):
-        full = _untrimmed_last_message(rule, out_text)
+        full = (_cli_title_output(rule, out_text, no_file) if run.get("title_output")
+                else _untrimmed_last_message(rule, out_text))
         run["last_message_full"] = mask(full) if full else full
     run["last_message_received"] = bool(message)
 
