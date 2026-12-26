@@ -398,8 +398,8 @@ def _session_blocks(session: Optional[dict], target_branch: Optional[str]) -> bo
 
 
 def _in_group(row: dict) -> bool:
-    """(c) the result is already on the group branch (a run base or a predecessor's result). A Join's merged
-    input is not: it is merged, else the ended attempt's branch removal would leave it unreferenced."""
+    """(c) the result is already on the group branch (a run base, the Flow branch HEAD or a predecessor's result). A
+    Join's merged input is not: it is merged, else the ended attempt's branch removal would leave it unreferenced."""
     _project_id, root, _branch = _group_root(row)
     return root is not None and git._is_ancestor(root, row["result_commit"], "HEAD")
 

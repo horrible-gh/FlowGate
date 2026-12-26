@@ -77,6 +77,22 @@ def test_a_rewound_subflow_takes_its_results_off_the_branch(client, flow, projec
     assert "a.txt" in files and not {"x.txt", "y.txt"} & files
 
 
+def test_a_card_is_rewound_after_the_unchanged_card_that_followed_it(client, flow, project, admin_user, git_remote):
+    delivery_gate.connect_git(project, git_remote("main"))
+    folder = delivery_gate.worktree_path(flow, delivery_gate.open_worktree(flow))
+    work = flow_graph_work.begin(flow, admin_user, ["r a b s"], ["start x end"])
+    work.finish("a", {"a.txt": "a\n"})
+    work.finish("b", {})
+    merged, unchanged = work.attempt("a")["integrated_commit"], work.attempt("b")
+    assert merged == unchanged["input_commit"] == unchanged["integrated_commit"]     # b holds a's merge, none of its own
+
+    assert told(rewind(client, work, "b"))["reverts"] == []
+    answer = told(rewind(client, work, "a"))
+
+    assert len(answer["reverts"]) == 1 and {"a", "b"} <= work.told("pending")
+    assert "a.txt" not in git.run(["ls-tree", "--name-only", "HEAD"], folder).split()
+
+
 def test_a_subflow_whose_end_card_merged_lines_is_rewound_only_from_a_card_of_its_own_line(client, flow, project,
                                                                                          admin_user, git_remote):
     delivery_gate.connect_git(project, git_remote("main"))

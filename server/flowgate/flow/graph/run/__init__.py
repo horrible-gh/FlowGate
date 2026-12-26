@@ -19,6 +19,7 @@ those ports to this package. The engine itself is not moved here. Nothing is reg
     result_commit an attempt's result frozen and committed in its own worktree
     result_merge an approved code node is done once its result is merged into the Flow's branch
     workspace the earlier implementation an attempt's own worktree; the earlier implementation its input from its predecessors' results (a Join merged, a
-                    conflict -> the group branch HEAD) and its removal once its integration ended
+                    conflict -> the group branch HEAD; a card on line 1 -> the group branch HEAD once it holds them)
+                    and its removal once its integration ended
     hold the earlier implementation Hold: the held nodes no opening takes, who may set / release it, the idle reason ``hold``
 """
