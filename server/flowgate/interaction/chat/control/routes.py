@@ -176,14 +176,17 @@ async def post_card_discard(flow_id: str, node_key: str, request: Request):
 
 
 # the card delete (``delete_tools``): the card menu's own delete for a card that never started; same chat modes
-# as the discard (a reading-mode chat: 403 chat_read_mode_forbidden). A started card is 409 chat_card_started.
+# as the discard (a reading-mode chat: 403 chat_read_mode_forbidden). A started card is 409 chat_card_started; a card
+# this answer did not place needs the user's words in the body, else 422 chat_delete_not_asked.
 
 @router.delete("/flows/{flow_id}/nodes/{node_key}")
 async def delete_card(flow_id: str, node_key: str, request: Request):
+    raw = await request.body()
+
     def handle():
         from flowgate.interaction.chat.control import delete_tools
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
-        return delete_tools.change(caller, node_key, _locale(request))
+        return delete_tools.change(caller, node_key, _locale(request), _body(raw))
     return await run_in_threadpool(response, request, handle)
 
 

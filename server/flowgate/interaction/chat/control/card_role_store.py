@@ -1,6 +1,6 @@
 """Storage of the chat card AI role API (migration 190).
 
-- ``chat_placed_cards``: one row per work card a chat placed (``service.place``, after its draft save committed): the
+- ``chat_placed_cards``: one row per card a chat placed (``service.place``, after its draft save committed): the
   chat conversation document (the CH ``doc_ref`` of the chat token) that placed it, the token and AI run of that call,
   the user, when. A card's row names the one chat that may read / change its AI roles through the chat API. Rows are
   only inserted (a node key is never reused in a Flow); a group delete removes them (FK cascade, SQLite trigger).

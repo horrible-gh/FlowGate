@@ -7,6 +7,7 @@ from flowgate.flow.graph.canvas import canvas as canvas_service
 from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.canvas.flow_guard import with_read_snapshot
 from flowgate.flow.graph.canvas.identity_keeper import IdentityResult, keys_from_record, sequence_tag_of
+from flowgate.flow.graph.model import canvas_mapping
 from flowgate.flow.graph.projection.flow_snapshot import read_snapshot, protected_ids
 from flowgate.flow.graph.store import layout_store, run_store
 from flowgate.ai.prompt import display_names
@@ -27,6 +28,9 @@ WAIT_REASON_FIELDS = ("code", "role", "stage", "seq", "detail")
 INTERVENTION_FIELDS = ("kind", "reason", "stop_detail")     # stop_detail only when the loop told a cause
 # the earlier attempts' uncommitted changes the card's attempt did not take (``uncarried_changes``).
 UNCARRIED_FIELDS = ("attempts", "files", "unknown")
+UNDRAWN_TYPES = frozenset().union(*(canvas_mapping.COLLAPSE_GROUPS[g] for g in canvas_mapping.UNDRAWN_GROUPS))
+UNDRAWN_NOTE = ("A conversation of this Flow, not a card: the user's Canvas does not show it. Do not count it as a card or "
+                "tell the user where it stands.")
 # the last run of a command card: how it ended and when. The output of a command may hold a secret and is never sent.
 COMMAND_RUN_FIELDS = ("command_run_id", "run_no", "status", "total", "succeeded", "stopped_at", "current", "trigger",
                       "started_at", "finished_at")
@@ -104,6 +108,8 @@ def canvas_node(row, allowed):
     out["editable"] = {"structure": False, "position": False, "title": False}
     out.update(scalar_fields(row, SUBFLOW_FIELDS))
     out.update(commands(row))
+    if canvas_mapping.normalize_type(out.get("doc_type")) in UNDRAWN_TYPES:
+        out["note"] = UNDRAWN_NOTE
     return out
 
 

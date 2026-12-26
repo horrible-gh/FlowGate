@@ -44,6 +44,8 @@ const PART_FILES = [
   'PreviewImage.vue',
   // The card kind choice marker and its button row under the latest AI answer.
   'kindChoice.ts', 'TimelineMessage.vue',
+  // The hidden comments taken out of an AI answer before it is drawn.
+  'hiddenMarkers.ts',
   // A message's menu (context checkpoint: from this message, from the next, clear).
   'TimelineMessageMenu.vue',
   // Voice input: the composer's mic and recording pill, its status line, the voice section, a voice message's player and the voice module.

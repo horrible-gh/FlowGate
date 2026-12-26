@@ -103,12 +103,24 @@ LAYOUT_GUIDE = (
     "(horizontal|vertical, this placement only: \"vertical this time\") -> the Flow's own direction -> the user's "
     "preference. layout.preference (horizontal|vertical|auto) saves the user's preference (\"from now on vertical\"). "
     "409 layout_preference_required: ask the user once (horizontal / vertical / auto) and place again with "
-    "layout.preference. A card's x and y (both) place it exactly there. The answer's layout.positions gives each new "
+    "layout.preference. A card's x and y (both) place it exactly there: send them "
+    "only when the user said where the cards go or in what shape; without them the server finds a free place, so no "
+    "card ever has to be deleted to make room. The answer's layout.positions gives each new "
     "card's x, y. "
     "Tidy (F164-4): a Flow whose arrows are off their axis (more than 24), run two ways, have uneven gaps or overlap "
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
-    "answer's layout.tidied lists the moved cards and layout.undo_id puts them back -- send {\"cards\": [], "
-    "\"layout\": {\"undo_id\": \"<id>\"}} when the user wants the old places. layout.tidy false places without tidying. "
+    "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\", \"user_words\": \"...\"}} "
+    "only when the user asks for the old places, never on your own, with their words copied from the message they sent "
+    "after the tidy (422 layout_undo_not_asked without them). Asked for them, never ask back what to put back: send it "
+    "and tell what the answer says; where the context's flow.layout.last_tidy is none, say that this Flow has no tidy to "
+    "put back and that no card moved. It puts the Flow's latest tidy back (layout.restored: the cards "
+    "that went back; layout.moved: new cards that made room for them); `facts` says what "
+    "happened to each card: tell the user that and no more. `names` is what to call "
+    "each card in your answer to the user, never its node_key; when an undo is refused, say why in plain words, without "
+    "the error code. layout.tidy false places without tidying, only when the user asks not to tidy or to leave "
+    "the cards where they are: send their words with it, copied from their message, as layout.user_words (422 "
+    "layout_tidy_not_asked without them). That a person moved a card, or that a tidy was put back before, is no reason "
+    "to send it. "
     "Auto preference: a branching Flow grows as a tree, a chain wraps at the Canvas width the user last viewed (6 "
     "cards without one) in the ㄹ shape (layout.wrap rieul, default) or Z (layout.wrap z); a Flow that already wraps "
     "keeps its shape. Cards the user moves within an hour of your placement teach the auto mode their direction and "
@@ -118,20 +130,23 @@ SUBFLOW_GUIDE = (
     "Subflow: cards item {kind:subflow} (optional label; no doc_type, roles or settings) puts a subflow card on the main "
     "canvas; the answer gives its start_node_key and end_node_key. `subflow`: \"<its node_key>\" places the cards inside "
     "it: no confirm card is added (gate true is refused), $end is its end card, several lines may run to $end without a "
-    "join card, and an empty subflow needs no `after`. Only the new cards get a position. 422 subflow_nested: no subflow "
-    "inside a subflow; 422 subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a "
-    "card after the subflow has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
-    "deletes every card inside: first tell the user how many cards are inside and wait for a yes."
+    "join card, and an empty subflow needs no `after`. Untidy cards inside are tidied together with the new ones, the end "
+    "card last (layout.tidied). 422 subflow_nested: no subflow inside a subflow; 422 "
+    "subflow_link_crosses: after, links and join stay on one canvas; 409 subflow_card_started: a card after the subflow "
+    "has started. Move cards in or out with " + move_tools.TOOL + ". Deleting a subflow card "
+    "deletes every card inside: first tell the user how many cards are inside and wait for a yes; send that answer as "
+    "user_words."
 )
 # Which canvas new cards go on. Like the card kinds below it also goes out in the place schema, which reaches the AI
 # even where the long description is replaced by its help pointer. The same rule is ``where`` in the cards/place help.
 WHERE_GUIDE = (
-    "Where to place: two or more cards go inside a new subflow, however many cards the main canvas has: first place "
+    "Where to place: the user's word comes first. When the user says where the cards go, follow that for all of them, "
+    "however many: cards asked for on the main canvas go straight on it, with no subflow. Only when the user does not "
+    "say where: two or more cards go inside a new subflow, however many cards the main canvas has: first place "
     "{kind:subflow} linked to the cards before and after it, then place the cards with `subflow` set to its node_key. "
     "A single card goes on the main canvas; if the card right before it is a subflow that has not finished and the work "
-    "continues from it, the single card goes inside that subflow. Do so even when the user does not mention a subflow; "
-    "when the user says where to place them, follow that. A card that has started or finished cannot be moved into a "
-    "subflow later."
+    "continues from it, the single card goes inside that subflow. A card that has started or finished cannot be moved "
+    "into a subflow later."
 )
 PLACE_DESCRIPTION += " " + " ".join((WHERE_GUIDE, TOPOLOGY_GUIDE, SUBFLOW_GUIDE, REQUIREMENT_GUIDE, LAYOUT_GUIDE))
 
@@ -216,8 +231,8 @@ PLACE_SCHEMA = {
                 "roles": {**_ROLES_OBJECT, "description": "The card's AI per role, chosen by you (omitted roles take "
                                                           "the defaults)."},
                 "settings": _SETTINGS_OBJECT,
-                "x": {"type": "number", "description": "With y: the card's Canvas position (omit both: the server "
-                                                       "computes it)."},
+                "x": {"type": "number", "description": "With y: the card's Canvas position. Only when the user said "
+                                                       "where; omit both: the server finds a free place."},
                 "y": {"type": "number", "description": "With x: the card's Canvas position."}},
                 "additionalProperties": False},
         },
@@ -229,12 +244,20 @@ PLACE_SCHEMA = {
                        "preference": {"type": "string", "enum": ["horizontal", "vertical", "auto"],
                                       "description": "Saved as the user's preference (\"from now on vertical\")."},
                        "tidy": {"type": "boolean",
-                                "description": "false: an untidy Flow is not tidied before placing (default true)."},
+                                "description": "false: untidy cards are not tidied (default true). Only when the user "
+                                               "asks not to tidy, with user_words."},
+                       "user_words": {"type": "string", "minLength": 1,
+                                      "description": "With tidy false: the user's words asking not to tidy. With undo_id: "
+                                                     "their words asking for the old places, from a message sent after "
+                                                     "the tidy. Copied from their message in this chat."},
                        "wrap": {"type": "string", "enum": ["rieul", "z"],
                                 "description": "Wrap the chain at the viewed Canvas width: rieul (ㄹ, default in auto) "
                                                "or z."},
                        "undo_id": {"type": "string", "minLength": 1,
-                                   "description": "Alone with cards []: puts back the cards a tidy moved."}}},
+                                   "description": "With cards [] and user_words only: \"last\" puts back the cards the Flow's latest "
+                                                  "tidy moved. A user who asks for the places before the tidy means "
+                                                  "the cards on the canvas: send it even when this chat shows no tidy, "
+                                                  "without asking back; the answer says when there is none."}}},
         "subflow": {"type": "string", "minLength": 1,
                     "description": "node_key of a subflow card: the cards go inside it (omitted: the main canvas)."},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},
