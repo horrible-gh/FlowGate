@@ -1,7 +1,7 @@
 """Fixtures of the git tests; the stand-ins live in ``testkit.fakes.infra_git``."""
 import pytest
 
-from testkit.fakes.infra_git import execution_crash, group_lock, process_table  # noqa: F401
+from testkit.fakes.infra_git import execution_crash, group_lock, no_git_program, process_table  # noqa: F401
 from testkit.seed import infra_git
 
 

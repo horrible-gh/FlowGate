@@ -17,7 +17,7 @@ export default {
         merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '{branch} 커밋 {n}개 받아옴',
         created: '{name} 만듦', deleted: '{name} 지움', imported: '{name} 가져옴', aborted: '합치기 그만둠', refreshed: '새로고침 완료', copied: '{sha} 복사', conflicts: '충돌 {n}개',
       },
-      failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.',
+      failed: '처리하지 못했습니다. 다시 시도해 주세요.', denied: '권한이 없습니다.', not_imported: '저장소를 아직 가져오지 않았습니다.',
       graph: '그래프', mode_flow: 'Flow로 접기', mode_all: '모든 커밋', expand: '펼치기', collapse: '접기', unpushed: '푸시 안 됨',
       more_labels: '외 {n}개', row_actions: '할 수 있는 일', row_commits: '커밋 {n}', merged_branch: '{name} 병합', not_fetched: '아직 안 받아옴',
       picked: '고른 것', commit: '커밋', status: '상태', back: '뒤로',
