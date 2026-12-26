@@ -211,6 +211,7 @@ import ComposerVoiceBar from './ComposerVoiceBar.vue'
 import ComposerVoiceNotice from './ComposerVoiceNotice.vue'
 import { createComposerImages, isImageFile } from './composerImages'
 import { draftKey, draftStamp, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { typedTextOf } from './quickMessages/quickMarkup'
 import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, SourceAccessMode } from './types'
@@ -329,6 +330,8 @@ watch(
     if (transfer && owner && visibleOwner && !loadDraft(owner)) {
       revisions.set(draftKey(owner), revisions.get(draftKey(visibleOwner)) ?? 0)
       writeDraft(owner, draft.value)
+      // The input moves to the chat: it does not stay in the new-chat draft too. Another window's text there does.
+      if (draftStamp(visibleOwner) === stampOf(visibleOwner)) writeDraft(visibleOwner, '')
       attach.transfer(visibleOwner, owner)
       transfer.owners.push(owner)
       transfer.stamps?.set(draftKey(owner), stampOf(owner))
@@ -556,7 +559,23 @@ const compact = computed(() => device.kind.value === 'phone-landscape')
 const toolsOpen = ref(false)
 watch(compact, () => { toolsOpen.value = false })
 
-defineExpose({ focus: () => inputEl.value?.focus(), draftStampOf: stampOf })
+/** A first message has its chat: it leaves the new-chat draft this window holds, also when that is on screen. */
+function draftSent({ owner, body, images }: DraftSendSnapshot): void {
+  if (images?.length) attach.sent([owner], images)
+  if (!visibleOwner || draftKey(visibleOwner) !== draftKey(owner) || loadDraft(owner) || draft.value.trim() !== typedTextOf(body)) return
+  draft.value = ''
+  void nextTick(autoGrow)
+}
+
+/** [+] on the blank new chat already on screen: shows what another window stored in it since. */
+function reread(): void {
+  if (!visibleOwner || draft.value) return
+  draft.value = readDraft(visibleOwner)
+  attach.restore(visibleOwner)
+  void nextTick(autoGrow)
+}
+
+defineExpose({ focus: () => inputEl.value?.focus(), draftStampOf: stampOf, draftSent, reread })
 </script>
 
 <style scoped src="./conversationComposer.css"></style>
