@@ -26,6 +26,10 @@
     <!-- 0078: the Flow terminal windows (admins only; the toolbar's [터미널]). -->
     <FlowTerminalHost ref="terminalHost" :key="`terminal:${projectStore.designerSessionOwner ?? ''}`"
       :flow-id="center.state.activeFlowId" :tabs="center.state.tabs" :fill-target="terminalFillTarget" />
+    <!-- The Flow's test case window: the toolbar's [테스트] and a scenario window's. -->
+    <FlowTestCaseHost ref="testCaseHost" :key="`test-cases:${projectStore.designerSessionOwner ?? ''}`"
+      :flow-id="center.state.activeFlowId" :tabs="center.state.tabs" :flow-label="flowNumber"
+      :is-read-only="id => center.isFlowReadOnly(id)" :show-card="showFlowCard" />
     <DesignerTop
       :notifications-open="notificationsOpen"
       :notification-project-id="projectId"
@@ -46,6 +50,7 @@
       :run-band="runBand"
       :run-refused="runRefusal !== null"
       :run-refused-reason="runRefusalText"
+      :test-cases-open="testCaseHost?.isOpen ?? false"
       @command="onTopCommand"
       @toggle-panel="onTogglePanel"
       @show-tab="onShowWindowTab"
@@ -283,6 +288,7 @@ import DesignerRightDock from './DesignerRightDock.vue'
 import DesignerTop from './DesignerTop.vue'
 import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
+import FlowTestCaseHost from '../testCases/FlowTestCaseHost.vue'
 import {
   createDesignerLayout, leftColumnWidth, leftFolded, rightColumnWidth, rightFolded,
   shownLeftMode, visibleLeftModes,
@@ -382,6 +388,22 @@ const activeFlowRef = center.activeFlowRef
 const attachmentHost = ref<InstanceType<typeof FlowAttachmentHost> | null>(null)
 // 0078: the Flow terminal windows.
 const terminalHost = ref<InstanceType<typeof FlowTerminalHost> | null>(null)
+// The Flow's test case window: it names its Flow by number and shows a card that uses a case.
+const testCaseHost = ref<InstanceType<typeof FlowTestCaseHost> | null>(null)
+/** A Flow's number (`F27`), read from its cards' ids (`F27-3`); empty until its Canvas is read. */
+function flowNumber(flowId: string): string {
+  const load = center.state.graphs[flowId]
+  const short = load?.status === 'ready' ? load.graph.nodes.find((node) => node.cardRef?.short)?.cardRef?.short ?? '' : ''
+  return short.replace(/-[^-]*$/, '')
+}
+/** Selects a card of an open Flow, on whichever Canvas it is; false when no Canvas has it. */
+async function showFlowCard(flowId: string, nodeKey: string): Promise<boolean> {
+  if (center.state.activeFlowId !== flowId) center.activateFlow(flowId)
+  const load = center.state.graphs[flowId]
+  if (load?.status !== 'ready' || !load.graph.nodes.some((node) => node.id === nodeKey)) return center.showCard(flowId, nodeKey)
+  center.selectNode(flowId, nodeKey)
+  return true
+}
 // Modeless ↔ Designer. A terminal can fill the whole Designer area under the Flow tab strip (the Canvas
 // and the bottom Inspector · Minimap places). The Center column gives that place and shows it through this bridge
 // (it injects the same key and imports nothing of the terminal).
@@ -564,6 +586,7 @@ onBeforeUnmount(() => {
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
   if (command === 'view.terminal') { void terminalHost.value?.open(); return }
+  if (command === 'view.test-cases') { testCaseHost.value?.toggle(); return }
   // [파일] — anyone's while a Flow is open. Already open: its window is restored and raised, or its tab is chosen
   // and the right Dock unfolded (rightDockTools `focusTool` → DesignerRightDock → `reveal`).
   if (command === 'view.files') { if (hasWorkTarget.value) openFile(); return }

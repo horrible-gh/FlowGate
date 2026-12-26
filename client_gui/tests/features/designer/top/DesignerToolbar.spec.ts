@@ -20,9 +20,9 @@ describe('DesignerToolbar', () => {
   it('keeps the confirmed tools only, with the zoom shown once and the density radios', async () => {
     prepareTopBand()
     const wrapper = await openTopBand()
-    // The select toggle sits before the arrange menu; the zoom reset, archive, attachments and files close the band.
+    // The select toggle sits before the arrange menu; the zoom reset, archive, attachments, files and test cases close the band.
     expect(toolTexts(wrapper)).toEqual([
-      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '소스',
+      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '소스', '테스트',
     ])
     expect(byTest(wrapper, 'designer-toolbar').text()).not.toMatch(/노드 추가|연결/)
     // the zoom is one control showing the current zoom.
@@ -113,7 +113,7 @@ describe('DesignerToolbar', () => {
     const density = wrapper.get('[data-test="designer-tool-density"]').element
     expect(density.parentElement!.nextElementSibling).toBe(button.element.parentElement)
     expect(wrapper.findAll('button.designer-tool').map((tool) => tool.text())).toEqual([
-      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '소스',
+      '실행 취소', '다시 실행', '선택', '정렬 / 배치 ▾', '다음 단계', '전체 실행', '화면 맞춤', '축소', '확대', '원래대로', '아카이브', '첨부파일', '소스', '테스트',
     ])
     expect(wrapper.findAll('[data-test="designer-tool-run"]')).toHaveLength(2)
     await button.trigger('click')
@@ -143,5 +143,17 @@ describe('DesignerToolbar', () => {
     expect([attachments.text(), source.text()]).toEqual(['첨부파일', '소스'])
     expect(attachments.attributes('title')).toBe('이 플로우의 첨부파일·테스트 증빙')
     expect(source.attributes('title')).toBe('이 플로우의 소스 파일 보기')
+  })
+
+  it('asks for the test case window and is lit while it is open', async () => {
+    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'idle', density: 'free', zoom: 100 } })
+    const tests = wrapper.get('[data-test="flow-test-cases-open"]')
+    expect(tests.attributes('data-state')).toBe('off')
+    await tests.trigger('click')
+    expect(wrapper.emitted('command')).toEqual([['view.test-cases']])
+    await wrapper.setProps({ testCasesOpen: true })
+    expect(tests.attributes('data-state')).toBe('on')
+    await wrapper.setProps({ disabled: true })
+    expect((tests.element as HTMLButtonElement).disabled).toBe(true)
   })
 })
