@@ -90,6 +90,8 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
                     + placement_roles.PLAIN_WORDS)
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
+NEXT_RELOCATED = ("Each card in `layout.relocated` stands at its x, y there, not where it was requested, because the cards "
+                  "in its `taken_by` are already there: tell the user where it is now and why, with the names in `names`.")
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
 NEXT_AFTER_UNDO = ("Tell the user what each line of `facts` says, in their language: that is all this undo did. Of "
                    "a card that made room say only that, and never that every card stands as before the tidy. Stop "
@@ -421,6 +423,12 @@ def _settings_summary(flow_id: str, node_key: str, doc_type: str) -> dict:
         return {}
 
 
+def relocated_cards(requested: dict, at: dict, taken_by: dict) -> list[dict]:
+    """The answer's ``layout.relocated``: the cards whose requested position was taken (``card_layout.free_requested``)."""
+    return [{"node_key": key, "requested": dict(zip("xy", requested[key])), **dict(zip("xy", at[key])),
+             "reason": "position_taken", "taken_by": blockers} for key, blockers in taken_by.items()]
+
+
 def _tidy_first(flow_id: str, user_id: Optional[str], record: dict, drawn: dict, new: set, plan: dict,
                 info: dict) -> dict:
     """in the draft save's guard: the cards already there (not the new ones) tidied in the placement's
@@ -535,6 +543,7 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
     laid_out: dict = {}
     tidied: dict = {}
     wrapped: dict = {}
+    relocated: list[dict] = []
 
     def guarded() -> tuple:
         # the start card, the cards and their positions are saved in one Flow guard, so a refused placement
@@ -599,7 +608,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             # place they are drawn at now (a saved position stays; ``save_position_if_absent`` never overwrites a
             # person's). An existing confirm card the chain is inserted before moves to the chain's end only when it
             # has no saved position, or when the new cards continue a line wrap: it then ends the wrapped tail
-            # (``_wrap_plan``).
+            # (``_wrap_plan``). A request that gives a position moves no card already there: nothing is tidied, that
+            # confirm card stays too, and a requested place already taken gives way to the nearest free one.
             keys = saved.get("key_map") or {}
             current, _canvas = _canvas_of(definition_store.draft(flow_id) or {"nodes": [], "edges": []}, target)
             new, fixed = [], {}
@@ -610,21 +620,27 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                 new.append(keys[f"{placement.CLIENT_NODE}{i}"])
                 if card.get("at") is not None:
                     fixed[keys[f"{placement.CLIENT_NODE}{i}"]] = card["at"]
+            requested = {keys[f"{placement.CLIENT_NODE}{i}"]: card["at"] for i, card in enumerate(cards)
+                         if card.get("at") is not None}
             tail_gate = None
             if chosen.new_gate and placement.CLIENT_GATE in keys:
                 new.append(keys[placement.CLIENT_GATE])
             elif target is None and chosen.before is not None and _tail_gate(current, chosen.before):
-                if chosen.before not in saved_at:
+                if chosen.before not in saved_at and not requested:
                     new.append(chosen.before)
                 else:
                     tail_gate = chosen.before   # saved where it was placed; a wrap moves it to the chain's end
             edges_now = [(e["source"], e["target"]) for e in current.get("edges", [])]
             base = dict(drawn)
-            if plan["tidy"] and target is None:
+            if plan["tidy"] and target is None and not requested:
                 base.update(_tidy_first(flow_id, user_id, record, drawn, set(new), plan, tidied))
             planned = _wrap_plan(current, edges_now, base, new, plan, wrapped, tail_gate)
-            if tail_gate is not None and tail_gate in planned:
+            if tail_gate is not None and tail_gate in planned and not requested:
                 new.append(tail_gate)           # laid out (and saved) with the new cards it ends
+            drawn_there = {**base, **{k: p for k, p in fixed.items() if k not in requested}}
+            spots_given, taken_by = card_layout.free_requested(requested, drawn_there)
+            fixed.update(spots_given)
+            relocated[:] = relocated_cards(requested, spots_given, taken_by)
             at = card_layout.positions(edges_now, base, new, direction, fixed, step=plan["step"], planned=planned)
             require_inside(flow_id, at)
             for key, (x, y) in base.items():
@@ -632,9 +648,9 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                     layout_store.save_position_if_absent(flow_id, key, x, y)
             for key, (x, y) in at.items():
                 layout_store.save_position(flow_id, key, x, y, user_id)
-            if target is not None and wanted.get("tidy") is not False and not fixed:
+            if target is not None and wanted.get("tidy") is not False and not requested:
                 # inside a subflow the new cards go before its end card, which then has to stand behind them: the
-                # canvas is tidied with the new cards in it. A position the request gave is kept, so nothing is then.
+                # canvas is tidied with the new cards in it. With a position the request gave nothing is tidied.
                 spots = {**base, **at}
                 moved = tidying.settle([n["node_key"] for n in current["nodes"] if n["node_key"] in spots], edges_now,
                                        spots, plan, frame.start)
@@ -720,7 +736,8 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
             "after": key_map.get(chosen.anchor, chosen.anchor), "root": start_card,
             **({"subflow": target} if target is not None else {}),
             "cards": placed, "gate": gate, "defaults_used": defaults,
-            "names": tidying.names(flow_id, after_it.get("nodes", []), {*laid_out, *tidied.get("moved", [])}),
+            "names": tidying.names(flow_id, after_it.get("nodes", []), {
+                *laid_out, *tidied.get("moved", []), *(k for card in relocated for k in card["taken_by"])}),
             "arrows": tidying.arrows(flow_id, after_it, laid_out),
             "layout": {"direction": direction, "preference": wanted.get("preference") or layout_preference(user_id),
                        "positions": {key: {"x": x, "y": y} for key, (x, y) in laid_out.items()},
@@ -728,11 +745,13 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                        # back) and the line wrap it followed
                        "judgement": plan["judged"].as_dict(), "tidied": sorted(tidied.get("moved", [])),
                        "undo_id": tidied.get("undo_id"), "wrap": wrapped.get("shape"),
+                       **({"relocated": relocated} if relocated else {}),
                        **({"learned": {"direction": plan["learned"][0], "gap": plan["learned"][1]}}
                           if plan["learned"] else {})},
             **({"join": body.get("join")} if links is not None else {}),
             "next": " ".join(([NEXT_AFTER_PLACE] if work or not insides else [])
-                             + ([NEXT_DEFAULTS_USED] if defaults else []) + ([NEXT_SUBFLOW] if insides else []))}
+                             + ([NEXT_DEFAULTS_USED] if defaults else []) + ([NEXT_SUBFLOW] if insides else [])
+                             + ([NEXT_RELOCATED] if relocated else []))}
 
 
 def parse_start(body: Any) -> tuple[bool, Optional[str]]:
