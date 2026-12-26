@@ -63,7 +63,7 @@ from flowgate.ai.invoke.engine.providers.cli_launch_audit import (  # noqa: F401
 )
 from flowgate.ai.invoke.engine.providers.cli_output import (  # noqa: F401
     _cli_stdin, _agy_result, _agy_exit, _copilot_last_message, _recover_cli_last_message,
-    _cli_last_message,
+    _cli_last_message, _cli_title_output,
 )
 
 
@@ -664,7 +664,8 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
 def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], prompt: str,
                          timeout: float, handle, scratch: Optional[Path] = None,
                          run_id: Optional[str] = None,
-                         execution_nonce: Optional[str] = None) -> ProbeOutcome:
+                         execution_nonce: Optional[str] = None,
+                         title_output: bool = False) -> ProbeOutcome:
     """One run-less prompt/response round trip (AI connection test / AI Evaluation), on the
     product CLI boundary.
 
@@ -678,6 +679,8 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
     `scratch`/`run_id` (an AI Evaluation's judge and target share one
     evaluation Scratch) the caller owns that manifest-bound scratch: the CLI runs inside it
     and it is left in place for the caller to settle.
+
+    ``title_output`` (a title request) answers with ``_cli_title_output`` instead of the last message.
     """
     command = (command or "").strip()
     if not command or not project_id:
@@ -745,7 +748,8 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
         out_text = process_runner.safe_decode(stdout)
         if kind == "gemini" and _agy_result(out_text)[1]:
             return ProbeOutcome(PROBE_EXECUTION_FAILED)
-        return ProbeOutcome(PROBE_OK, mask(_cli_last_message(kind, out_text, last_message_file) or ""))
+        read = _cli_title_output if title_output else _cli_last_message
+        return ProbeOutcome(PROBE_OK, mask(read(kind, out_text, last_message_file) or ""))
     finally:
         if owned:
             _mark_scratch_completed(project_id, run_id, scratch, now_iso(), execution_nonce)
