@@ -131,7 +131,7 @@ function toCurrent(raw: unknown): TestScenarioCurrent | null {
     previousRun: row.previous_run ? toTestScenarioRun(row.previous_run) : null, basisState: text(row.basis_state),
     passedAfterFix: row.passed_after_fix === true }
 }
-function toTestScenarioCase(raw: unknown, current?: unknown): TestScenarioCase {
+export function toTestScenarioCase(raw: unknown, current?: unknown): TestScenarioCase {
   const row = record(raw), checkMethod = row.check_method === 'code' ? 'code' : 'manual'
   const checker = row.checker === 'ai' || row.checker === 'human' || row.checker === 'external' ? row.checker : null
   return { caseId: text(row.case_id) ?? '', caseLabel: text(row.case_label) ?? '', orderNo: count(row.order_no) ?? 0,

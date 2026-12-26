@@ -78,12 +78,12 @@ export function expectUnselectedState(wrapper: VueWrapper): void {
   expect(isDisabled(byTest(wrapper, 'project-explorer-search'))).toBe(false)
   expect(isDisabled(byTest(wrapper, 'project-explorer-refresh'))).toBe(true)
 
-  // Toolbar: every tool on screen and unavailable (undo, redo, select, arrange, 2 run, 4 view, 4 density, archive, attachments, files).
+  // Toolbar: every tool on screen and unavailable (undo, redo, select, arrange, 2 run, 4 view, 4 density, archive, attachments, files, test cases).
   const toolbar = byTest(wrapper, 'designer-toolbar')
   expect(toolbar.attributes('aria-disabled')).toBe('true')
   expect(toolbar.classes()).toContain('is-unavailable')
   const buttons = toolbar.findAll('button')
-  expect(buttons.length).toBe(17)
+  expect(buttons.length).toBe(18)
   expect(buttons.every(isDisabled)).toBe(true)
 }
 

@@ -5,6 +5,7 @@
     <template #header>{{ t(k('title')) }}</template>
     <template #actions>
       <span class="window-actions" @mousedown.stop>
+      <Button v-if="testCaseWindowOpener" size="sm" data-test="scenario-test-cases" @click="openTestCases">{{ t('gui.designer.shell.tool_test') }}</Button>
       <Button size="sm" :disabled="!addable" :loading="cases.busy.value === 'ensure'" data-test="scenario-add" @click="openCase(NEW_SCENARIO_CASE)">{{ t(k('add')) }}</Button>
       </span>
     </template>
@@ -31,7 +32,7 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { NEW_SCENARIO_CASE, scenarioCaseTimeout, scenarioExecution, scenarioListRow, useScenarioCases, useScenarioWindow } from './scenarioWindowModel'
 import { durationParts } from '../../../parts/durationModel'
-import { SCENARIO_RESULT_FOCUS } from '../testCardSession'
+import { SCENARIO_RESULT_FOCUS, testCaseWindowOpener } from '../testCardSession'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`
@@ -66,6 +67,12 @@ const timeoutLabels = computed<Record<string, string>>(() => Object.fromEntries(
 const caseIdOf = (label: string) => items.value.find(item => item.caseLabel === label)?.caseId ?? label
 /** [＋ 케이스 추가] also on a card without a scenario: the first case makes it (the case window's [저장]). */
 const addable = computed(() => !cases.readOnly.value && !cases.busy.value && (cases.status.value === 'ready' || cases.status.value === 'none'))
+/** [테스트]: the Flow's test case window, to put its cases in this card. */
+function openTestCases() {
+  const { projectId, flowId, nodeId, cardRef } = props.target
+  testCaseWindowOpener.value?.({ projectId, flowId, nodeKey: nodeId, label: cardRef?.local ?? '', open: () => !!state.value?.open,
+    addable: () => addable.value, ended: () => props.target.nodeRun?.status === 'done' })
+}
 function openCase(caseId: string, evidence = false) { card.value?.openWindow('case', caseId, { evidence }) }
 // a refusal (a failed create of the first case's scenario too) is one line under the list with its code.
 const failureText = computed(() => {

@@ -40,6 +40,8 @@ const SHELL_IMPORTS = [
   /^\.\.\/inspector\/features\/kindSwitch\/useChatKindChoice$/,
   /^\.\.\/center\/graph\/flowGraph$/,
   /^\.\.\/minimap\/DesignerMiniMap\.vue$/,
+  // The Flow's test case window.
+  /^\.\.\/testCases\/FlowTestCaseHost\.vue$/,
   /^\.\.\/center\/canvasView$/,
   /^\.\.\/palette\/PalettePanel\.vue$/,
   // A palette drag dropped on the canvas is read through the catalog.
