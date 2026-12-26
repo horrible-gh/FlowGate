@@ -109,6 +109,15 @@ def _conversation_reread_lines(locale: Optional[str]) -> list[str]:
     ]
 
 
+def _image_only_line(locale: Optional[str]) -> str:
+    """A message that arrives while the AI answers has no delivered image files; its page entry is all the AI sees."""
+    return {
+        "ko": "`body`가 비고 `images`가 있으면 이미지만 보낸 메시지입니다. 이미지를 열어 보고 답하십시오. 파일 경로 안내가 없으면 `images`의 `url`을 같은 Authorization으로 내려받아 여십시오.",
+        "en": "An empty `body` with `images` is a message sent as images only. Open the images before answering; without a file path for them, download each `url` in `images` with the same Authorization.",
+        "ja": "`body` が空で `images` があれば、画像だけのメッセージです。画像を開いて確認してから答えてください。ファイルパスの案内がなければ、`images` の `url` を同じ Authorization でダウンロードして開きます。",
+    }[_locale(locale)]
+
+
 def _start_paragraph(folded: int) -> list[str]:
     """Explain the invocation-local meaning of ``after_seq``."""
     del folded
@@ -224,7 +233,9 @@ def _compact_chat_mention(
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
-        materials = [f"## {title}\n{request}"] if request else []
+        materials = [_image_only_line(lang)]
+        if request:
+            materials.append(f"## {title}\n{request}")
         if image_count:
             materials.append(f"## {image_title}\n{image_note}")
         # The chat user's section policies (qa, report, test) in their own words.
@@ -357,6 +368,7 @@ def build_conversation_mention(
         "",
         *_start_paragraph(folded),
         *_conversation_reread_lines(locale),
+        _image_only_line(locale),
         "When paging this selected context, keep through_seq and limit from the initial URL unchanged.",
     ]
     from flowgate.ai.prompt.blocks.registry import brief

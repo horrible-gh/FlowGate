@@ -149,6 +149,7 @@
       :submission="start.phase.value"
       :running="session.running.value"
       :run-starting="state.runId === 'starting'"
+      :unsent-image-ids="unsentImageIds"
       :cancelling="state.cancelling"
       :stop-state="stopState"
       :copying-mention="state.copyingMention"
@@ -275,6 +276,7 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
 })
 const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
+const unsentImageIds = computed(() => state.pending.flatMap((item) => item.images ?? []))
 
 const activeChat = computed(() => (session.activeChat.value as ChatSummary | null) ?? null)
 

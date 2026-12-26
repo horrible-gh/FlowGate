@@ -156,6 +156,33 @@ describe('message images in the send', () => {
     expect(readStoredSends(draftUserId(), 'p')).toEqual([])
   })
 
+  it('two messages of images alone that failed both stay, and each is sent again as itself', async () => {
+    const { session, posts, refuse } = await setup()
+    refuse('postTurn', 422, 'bad')
+    expect(await session.send('', undefined, undefined, snapshotOf([ID1], ''))).toBe(false)
+    refuse('postTurn', 422, 'bad')
+    expect(await session.send('', undefined, undefined, snapshotOf([ID2], ''))).toBe(false)
+    const failed = session.state.pending.filter((p) => p.failed)
+    expect(failed.map((p) => p.images)).toEqual([[ID1], [ID2]])
+    for (const item of failed) expect(await session.retry(item.localId)).toBe(true)
+    await settle()
+    expect(posts().slice(2).map(([, post]) => [post.body, post.images, post.idempotencyKey]))
+      .toEqual(failed.map((p) => ['', p.images, p.idempotencyKey]))
+    expect(session.state.pending).toEqual([])
+  })
+
+  it('images alone sent again after a failure reuse the failed bubble; nothing at all is not sent', async () => {
+    const { session, posts, refuse } = await setup()
+    expect(await session.send('', undefined, undefined, { ...snapshotOf([], ''), images: undefined })).toBe(false)
+    expect(posts()).toEqual([])
+    refuse('postTurn', 422, 'bad')
+    await session.send('', undefined, undefined, snapshotOf([ID1], ''))
+    expect(session.timeline.value.at(-1)).toMatchObject({ kind: 'message', failed: true,
+      turn: { body: '', images: [{ imageId: ID1, url: `/api/v1/flows/${SCOPE.groupId}/message-images/${ID1}/content` }] } })
+    expect(await session.send('', undefined, undefined, snapshotOf([ID1], ''))).toBe(true)
+    expect(posts()[1][1].idempotencyKey).toBe(posts()[0][1].idempotencyKey)
+  })
+
   it('a refused send is tried again with its bubble button using its own images (the bubble keeps A until replaced)', async () => {
     const { session, posts, refuse } = await setup()
     refuse('postTurn', 422, 'bad')
@@ -216,6 +243,37 @@ describe('first message of a new chat (no chat yet)', () => {
     await settle()
     expect(posts()[0][0]).toBe(NEW_CHAT)
     expect(posts()[0][1]).toMatchObject({ body: '첫 메시지', images: [ID1] })
+  })
+
+  it.each([
+    ['a server error (500), the first one first', 500, 0],
+    ['a server error (500), the last one first', 500, 1],
+    ['refused for good (422), the first one first', 422, 0],
+  ])('failed first messages of images alone both stay and are each sent again to the one chat made: %s', async (_case, status, index) => {
+    const { start, posts, session, refuse } = await setup({ chats: [], turns: {} })
+    const owner = newChatOwner(start)
+    expect(await start.send('')).toBe(false)
+    refuse('createChat', status, 'down')
+    expect(await start.send('', { owner, body: '', revision: 0, images: [ID1] })).toBe(false)
+    refuse('createChat', status, 'down')
+    expect(await start.send('', { owner, body: '', revision: 0, images: [ID2] })).toBe(false)
+    await settle()
+    const failed = session.state.pending.filter((p) => p.failed)
+    expect(failed.map((p) => p.images)).toEqual([[ID1], [ID2]])
+    const again = failed[index]
+    const left = failed[1 - index]
+    expect(await start.retry(again.localId)).toBe(true)
+    await settle()
+    // The screen is on the chat made; the other message shows there, still failed, and was not sent by itself.
+    expect(session.state.activeChatId).toBe(NEW_CHAT)
+    expect(posts()).toHaveLength(1)
+    expect(session.state.pending).toMatchObject([{ localId: left.localId, images: left.images, failed: true }])
+    expect(await start.retry(left.localId)).toBe(true)
+    await settle()
+    expect(posts().map(([chatId, post]) => [chatId, post.body, post.images, post.idempotencyKey]))
+      .toEqual([again, left].map((p) => [NEW_CHAT, '', p.images, p.idempotencyKey]))
+    expect(session.state.pending).toEqual([])
+    expect(readStoredSends(draftUserId(), 'p')).toEqual([])
   })
 
   it('a failed first message sent again with another image posts the current image, not the old one (A → B)', async () => {

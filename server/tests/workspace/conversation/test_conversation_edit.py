@@ -117,6 +117,17 @@ def test_blank_edited_body_is_refused(client, conversation, admin_user):
     assert "must not be empty" in response.json()["detail"]
 
 
+def test_text_of_a_message_with_images_can_be_emptied(client, conversation, admin_user):
+    image, _ = chats.add_image_turn(conversation, admin_user)
+
+    response = client.patch(f"/api/v1/documents/{conversation['doc_id']}/conversation/turns/1", json=edit(body=" "))
+
+    assert response.status_code == 200
+    turn = response.json()["turn"]
+    assert turn["body"] == "" and turn["deleted_at"] is None
+    assert [i["image_id"] for i in turn["images"]] == [image["image_id"]]
+
+
 def test_edit_that_links_an_unknown_file_is_refused_with_its_key(client, conversation, admin_user):
     chats.add_user_turn(conversation, admin_user, "original")
 

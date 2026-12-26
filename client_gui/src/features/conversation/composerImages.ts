@@ -16,7 +16,8 @@ import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, imageErr
  * after 24 hours). It holds the send like `uploading` and becomes `ready` only once its content was fetched.
  */
 export type ComposerImageStatus = 'uploading' | 'checking' | 'ready' | 'failed' | 'missing'
-export type ImageNoticeKey = ImageErrorKey | 'limit' | 'not_image'
+/** `ai_unsupported`: images alone were about to go to an AI that cannot take them (set by the composer). */
+export type ImageNoticeKey = ImageErrorKey | 'limit' | 'not_image' | 'ai_unsupported'
 
 export interface ComposerImage {
   localId: string
@@ -208,7 +209,8 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     void upload(key, owner.groupId, localId)
   }
 
-  function remove(localId: string): void {
+  /** `keep`: image ids a message not stored yet still carries; those are not deleted on the server. */
+  function remove(localId: string, keep: readonly string[] = []): void {
     const owner = visibleOwner()
     if (!owner) return
     const key = keyOf(owner)
@@ -221,7 +223,7 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     else sources.delete(localId)
     // An uploaded temp image is deleted on the server (also one restored from the draft that is still being checked);
     // a failed delete only leaves it to the 24 hour clean-up.
-    if (current.status !== 'missing' && current.imageId && owner.groupId) void deleteMessageImage(owner.groupId, current.imageId).catch(() => undefined)
+    if (current.status !== 'missing' && current.imageId && !keep.includes(current.imageId) && owner.groupId) void deleteMessageImage(owner.groupId, current.imageId).catch(() => undefined)
     persist(key)
   }
 
