@@ -81,6 +81,14 @@ def process_table(tmp_path, monkeypatch) -> ProcessTable:
     return table
 
 
+@pytest.fixture
+def no_git_program(tmp_path, monkeypatch) -> None:
+    """The server's PATH holds no git program."""
+    programs = tmp_path / "no-programs"
+    programs.mkdir()
+    monkeypatch.setenv("PATH", str(programs))
+
+
 class GroupLock:
     """Another operation of the Flow holds its G lock until ``release()`` (also called at the end of the test)."""
 

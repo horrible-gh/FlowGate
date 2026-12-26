@@ -458,7 +458,10 @@ def _run_git_once(
             return _git_result(
                 ["git", *args], returncode=-1, stdout="", stderr="timeout_expired", secret=secret
             )
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
+            # A missing working folder raises the same errors as a missing git program.
+            if cwd and not Path(cwd).is_dir():
+                raise GitServiceError(500, "git_workdir_missing", "git working directory does not exist")
             raise GitServiceError(
                 500, "git_unavailable",
                 "git binary not found on server (install git in the runtime image)",
