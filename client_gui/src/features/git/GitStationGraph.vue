@@ -3,7 +3,7 @@
     <div class="graph-bar">
       <slot name="start" />
       <div class="graph-modes" role="group" :aria-label="word('graph')">
-        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" @click="mode = item"><span>{{ word(`mode_${item}`) }}</span></button>
+        <button v-for="item in MODES" :key="item" type="button" :aria-pressed="mode === item" :data-mode="item" :title="word(`mode_${item}`)" @click="mode = item"><span>{{ word(`mode_${item}`) }}</span></button>
       </div>
       <button type="button" class="graph-icon" :disabled="refreshing" :title="word('refresh')" :aria-label="word('refresh')" data-test="graph-refresh" @click="emit('refresh')"><GitIcon name="refresh" /></button>
       <div class="graph-sync"><slot name="sync" /></div>
@@ -414,7 +414,7 @@ defineExpose({ goTo, goToOld, startOver })
 .graph .graph-label { background: var(--fg2-status-success-bg); color: var(--fg2-status-success-fg); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-fs-xs); }
 .graph .graph-label.is-base { background: var(--fg2-status-info-bg); color: var(--fg2-status-info-fg); }
 .graph .graph-label.is-flow { background: color-mix(in srgb, var(--fg2-purple) 14%, transparent); color: color-mix(in srgb, var(--fg2-purple) 55%, var(--fg2-text)); font-weight: 600; }
-.graph .graph-label.is-remote { border-style: dashed; background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
+.graph .graph-label.is-remote { border-style: var(--fg2-theme-solid, dashed); background: color-mix(in srgb, var(--fg2-muted) 14%, transparent); color: var(--fg2-text-2); }
 /* A tinted label on the picked row's fill would leave its text too faint. */
 :where(:root[data-flowgate-theme]) .graph .graph-row.is-picked .graph-label { background: var(--fg2-panel); }
 .graph-label:hover { filter: brightness(1.25); }

@@ -170,10 +170,10 @@ html[data-device]:not([data-device='desktop']) .branches-new::after { content: '
 .branches.is-phone .branches-list { margin: 0 -2px; overflow: visible; }
 html[data-device] .branches.is-phone input { box-sizing: border-box; flex: 1 1 0; order: -1; height: 40px; min-height: 0; padding: 0 11px; font-size: 16px; }
 html[data-device] .branches.is-phone .branches-new { height: 40px; padding: 0 13px 0 10px; border-radius: var(--fg2-control-radius); font-weight: 650; }
-.branches.is-phone .branch-group-head, .branches.is-phone .branch-part > .branch-group-head { height: 40px; font-size: 13.5px; }
+.branches.is-phone .branch-group-head, .branches.is-phone .branch-part > .branch-group-head { height: 40px; font-size: var(--fg2-theme-fs-body, 13.5px); }
 .branches.is-phone .branch-row button { height: 44px; }
 .branches.is-phone .branch-pick { padding-right: 8px; }
-.branches.is-phone .branch-name { font-size: 14.5px; }
+.branches.is-phone .branch-name { font-size: var(--fg2-theme-fs-body, 14.5px); }
 .branches.is-phone .branch-flow { min-width: 32px; font-size: 13px; }
 .branches.is-phone .branch-pick small { font-size: 13px; }
 </style>

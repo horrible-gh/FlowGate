@@ -153,7 +153,7 @@ html[data-device]:not([data-device='desktop']) .dfx-filter-tab::after {
   padding: 0 8px 0 5px;
   border-radius: var(--fg2-control-radius-sm);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-xs, 11.5px);
   font-weight: 600;
   color: var(--fg2-status-info-fg);
   background: var(--fg2-status-info-bg);

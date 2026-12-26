@@ -373,18 +373,18 @@ const { askAbort, askForceCleanup } = useAbortMergeConfirm()
 
 <style scoped>
 .gx-abort-failure { display: flex; flex-direction: column; gap: 3px; }
-.gx-abort-failure code { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
+.gx-abort-failure code { display: block; overflow-wrap: anywhere; font-size: var(--fg2-theme-fs-sub, 11.5px); }
 .gx-ai-failed { display: flex; flex-direction: column; gap: 3px; }
-.gx-ai-failed code { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
+.gx-ai-failed code { display: block; overflow-wrap: anywhere; font-size: var(--fg2-theme-fs-sub, 11.5px); }
 .gx-ai-stopped { display: flex; align-items: center; gap: 6px; }
 .gx-ai-stopped::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 2px; background: currentColor; opacity: 0.7; }
 .gx-companions { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 /* a card result's conflict is a blue note with [→ Go to card], never a dead end. */
 .gx-card-handled { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--fg2-theme-info-line, rgba(75, 163, 255, 0.4)); border-radius: 8px; background: var(--fg2-theme-info-bg, rgba(75, 163, 255, 0.1)); }
-.gx-card-handled b { color: var(--fg2-accent, #7cc0ff); font-size: 12.5px; }
+.gx-card-handled b { color: var(--fg2-accent, #7cc0ff); font-size: var(--fg2-theme-fs-body, 12.5px); }
 .gx-card-handled span { color: var(--fg2-theme-text-2, #c0d0e2); font-size: 12px; line-height: 1.5; }
 .gx-card-handled-btns { display: flex; margin-top: 8px; }
-.gx-card-handled-go { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--fg2-theme-line-strong, #2b4566); border-radius: 7px; background: var(--fg2-btn, #13263d); color: var(--fg2-theme-text, #dbe8f6); font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.gx-card-handled-go { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--fg2-theme-line-strong, #2b4566); border-radius: var(--fg2-theme-r, 7px); background: var(--fg2-btn, #13263d); color: var(--fg2-theme-text, #dbe8f6); font: inherit; font-size: var(--fg2-theme-fs-sub, 11.5px); font-weight: 700; cursor: pointer; }
 .gx-card-handled-go svg { width: 15px; height: 15px; }
 .gx-card-handled-go:hover { filter: brightness(1.15); }
 </style>

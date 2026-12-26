@@ -280,7 +280,7 @@ function step(event: KeyboardEvent): void {
 .popup label { display: grid; gap: 5px; color: var(--fg2-text-2); font-weight: 650; }
 .popup label.popup-check { display: flex; align-items: center; gap: 9px; color: var(--fg2-text); font-weight: 400; }
 .popup-check small { margin-left: auto; }
-.popup small { color: var(--fg2-status-warning-fg); }
+.popup small { font-size: var(--fg2-theme-fs-xs, smaller); color: var(--fg2-status-warning-fg); }
 .popup input[type='text'], .popup select { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); color: var(--fg2-text); font: inherit; font-weight: 500; }
 .popup input::placeholder { color: var(--fg2-muted-2); }
 .popup select option { background: var(--fg2-panel); color: var(--fg2-text); }
@@ -316,7 +316,7 @@ html[data-device]:not([data-device='desktop']) .popup footer button { position: 
 html[data-device]:not([data-device='desktop']) .popup .popup-icon::after,
 html[data-device]:not([data-device='desktop']) .popup footer button::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
 /* A phone's: along the bottom edge. The fields and buttons have one height, over the touch size above. */
-.popup.is-sheet { right: 0; bottom: 0; left: 0; width: auto; border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+.popup.is-sheet { right: 0; bottom: 0; left: 0; width: auto; border-width: 1px 0 0; border-radius: var(--fg2-theme-r-box, 14px) var(--fg2-theme-r-box, 14px) 0 0; }
 .popup.is-sheet header { cursor: default; touch-action: auto; }
 .popup.is-sheet footer button { height: 42px; }
 .popup.is-sheet.is-menu button { min-height: 46px; }

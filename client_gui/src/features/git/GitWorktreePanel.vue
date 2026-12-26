@@ -100,7 +100,7 @@ watch(context, (next, previous) => {
 <style scoped>
 /* v16 mockup footer: a rule, then the Git station and Diff icon buttons (status stays a tab of the Git window). */
 .gq-footer { display:flex; justify-content:flex-end; gap:6px; border-top:1px solid var(--fg2-theme-line, #1b2b42); padding-top:8px; margin-top:10px }
-.gq-footer button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--fg2-theme-line-strong, #2a3a52); border-radius:6px; background:transparent; color:var(--fg2-theme-text-2, #d6e3f2); cursor:pointer }
+.gq-footer button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--fg2-theme-line-strong, #2a3a52); border-radius:var(--fg2-theme-r, 6px); background:transparent; color:var(--fg2-theme-text-2, #d6e3f2); cursor:pointer }
 .gq-footer button:hover { border-color:var(--fg2-accent, #4ba3ff) }
 /* 32px buttons 12px apart, each with a centred 44px touch area; the right padding keeps the last area inside. */
 html[data-device]:not([data-device='desktop']) .gq-footer { gap:12px; padding-right:6px }

@@ -589,7 +589,7 @@ table.fgs-t { width: 100%; border-collapse: collapse; text-align: left; }
 .fgs-check-row strong { font-size: 13px; display: block; }
 .fgs-check-row small { font-size: 12px; color: var(--fg2-theme-muted, #94a8c0); }
 
-.fgs-modal-title { margin: 0; padding: 18px 22px 0; font-size: var(--fg2-theme-fs-title, 17px); }
+.fgs-modal-title { margin: 0; padding: 18px 22px 0; font-size: var(--fg2-theme-fs-title, 17px); overflow-wrap: anywhere; }
 .fgs-modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px 18px; }
 
 .fgs-actlist { display: grid; }

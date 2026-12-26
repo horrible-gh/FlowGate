@@ -691,7 +691,7 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .tb.gq-danger { background:var(--fg2-theme-danger, #c43b3b); border-color:var(--fg2-theme-danger, #c43b3b) }
 .gq-session .why { color:var(--fg2-theme-text-2, #b9c9db) }
 /* Keep the previous run on a single muted line. */
-.gq-past { flex-wrap:nowrap; padding:2px 4px; border:1px dashed var(--fg2-theme-line-strong, #2a3a55); border-radius:var(--fg2-theme-r, 7px) }
+.gq-past { flex-wrap:nowrap; padding:2px 4px; border:1px var(--fg2-theme-solid, dashed) var(--fg2-theme-line-strong, #2a3a55); border-radius:var(--fg2-theme-r, 7px) }
 .gq-past .why { color:var(--fg2-theme-muted, #8fa3bf); min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 /* The open session's way out reads like the rest of the panel: thin text, no filled button. */
 .gq-link { height:24px; padding:0 4px; border:0; background:transparent; color:var(--fg2-accent, #7cc0ff); font-size:var(--fg2-theme-fs-sub, 11.5px); font-weight:400; cursor:pointer; white-space:nowrap; flex:none }

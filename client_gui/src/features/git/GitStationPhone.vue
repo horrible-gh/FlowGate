@@ -170,12 +170,12 @@ watch([line, () => props.loadingMore, () => props.refreshing, () => props.histor
 .phone-band { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-status-danger-border); background: var(--fg2-status-danger-bg); color: var(--fg2-status-danger-fg); }
 .phone-band-text { flex: 1; min-width: 0; }
 .phone-band-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.phone-band-text > span { color: var(--fg2-text-2); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; }
+.phone-band-text > span { color: var(--fg2-text-2); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-theme-fs-sub, 12.5px); }
 .phone-band .phone-act { height: 36px; }
 .phone-page { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 20px; }
-.phone-page h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: 14.5px; }
-.phone-commits { border: 1px solid var(--fg2-line-strong); border-radius: 9px; overflow: hidden; }
-.phone-commits button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.phone-page h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: var(--fg2-theme-fs-body, 14.5px); }
+.phone-commits { border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 9px); overflow: hidden; }
+.phone-commits button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: var(--fg2-theme-fs-body, 14px); text-align: left; cursor: pointer; }
 .phone-commits button:first-child { border-top: 0; }
 .phone-commits button:hover { background: var(--fg2-splitter-hover-bg); }
 .phone-commits span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
