@@ -162,14 +162,15 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
   function holdFirstSend(hold: FirstSendHold): { localId: string; createIntentId: string } | null {
     const scope = state.scope ? { ...state.scope } : null
     const body = hold.body.trim()
-    if (ctx.disposed || !scope || !body || !hold.intentId) return null
+    if (ctx.disposed || !scope || (!body && !hold.images?.length) || !hold.intentId) return null
     const key = draftOwnerKey(scope, draftUserId(), hold.intentId)
     const all = outbox.get(key) ?? []
     // A try of the same text in this draft (after a failure, or restored after F5) is that message again — with the
     // same images. Same text with other images (one taken out, one swapped in) is a new message: the failed bubble of
-    // the old attempt is dropped, not sent again with the old images.
+    // the old attempt is dropped, not sent again with the old images. Without text only the images tell messages apart:
+    // other images are another message, and the failed one stays with its retry.
     const same = all.find((p) => p.body === body && sameImageIds(p.images, hold.images) && sameAudio(p.audio, hold.audio))
-    const stale = all.filter((p) => p.body === body && p !== same && p.failed)
+    const stale = body ? all.filter((p) => p.body === body && p !== same && p.failed) : []
     for (const old of stale) forgetFailedSend(old.localId)
     const list = stale.length ? all.filter((p) => !stale.includes(p)) : all
     const item: PendingTurn = same
@@ -184,19 +185,27 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     return { localId: item.localId, createIntentId: item.createIntentId ?? hold.createIntentId }
   }
 
-  /** Moves the held first message to the chat its create made (same item, same key). */
+  /**
+   * Moves the held first message to the chat its create made (same item, same key). The other failed messages of that
+   * draft go with it: the draft is left for the chat, so there each of them still shows with its own retry.
+   */
   function handOverFirstSend(localId: string, scope: ConversationScope, chatId: string): void {
     const owner = sendOwners.get(localId)
     if (!owner || owner.chatId !== null || !owner.intentId) return
     const from = draftOwnerKey(scope, owner.userId, owner.intentId)
-    const item = (outbox.get(from) ?? []).find((p) => p.localId === localId)
-    if (!item) return
-    publishOutbox(from, (outbox.get(from) ?? []).filter((p) => p.localId !== localId))
+    const held = outbox.get(from) ?? []
+    if (!held.some((p) => p.localId === localId)) return
+    const moved = held.filter((p) => p.localId === localId || p.failed)
+    publishOutbox(from, held.filter((p) => !moved.includes(p)))
     const to = JSON.stringify([owner.userId, scope.projectId, scope.groupId, chatId])
-    publishOutbox(to, [...(outbox.get(to) ?? []).filter((p) => p.localId !== localId), item])
+    publishOutbox(to, [...(outbox.get(to) ?? []).filter((p) => !moved.some((m) => m.localId === p.localId)), ...moved])
     owner.chatId = chatId
+    if (ctx.disposed || owner.userId !== draftUserId()) return
     // The chat exists now: from here on an F5 sends the message to it (same key) instead of asking for a new chat.
-    if (!ctx.disposed && owner.userId === draftUserId()) patchStoredSend(owner.userId, owner.projectId, localId, { chatId, phase: 'loading' })
+    patchStoredSend(owner.userId, owner.projectId, localId, { chatId, phase: 'loading' })
+    // The others stay failed, now in that chat. One dropped from storage because its chat was refused for good is kept
+    // again: that refusal was about the chat, and the message itself was never sent.
+    for (const other of moved) if (other.localId !== localId) persistSend(other, scope, chatId, owner.intentId, 'failed')
   }
 
   /** The held first message could not be sent (its chat not made, or not opened): a failed bubble with its retry. */

@@ -175,12 +175,15 @@ function isAboveLoadedTurns(activity: GroupedActivity, turns: readonly Conversat
  * it. The place is the seq, never `createdAt` (client and server clocks differ). Failed messages at one place keep
  * their outbox order. A message still on its way, and a failed one sent after the last loaded turn, stays last in
  * outbox order: the newest thing this client knows. A retry is a new send — it goes last, then to its server seq.
+ *
+ * `imageUrl`: the content address of an uploaded image, so a message not stored yet shows the images it carries.
  */
 export function buildTimeline(
   turns: readonly ConversationTurn[],
   listed: readonly ConversationActivity[],
   pending: readonly PendingTurn[],
   readSeq = 0,
+  imageUrl?: (imageId: string) => string,
 ): TimelineItem[] {
   const activities = groupCommands(listed).filter((activity) => !isAboveLoadedTurns(activity, turns))
   // Runs that have an entry of their own on screen: their result lines follow that entry (placed after the pass).
@@ -243,7 +246,7 @@ export function buildTimeline(
         out.push(activityItem(statuses[nextStatus].activity))
         nextStatus += 1
       }
-      out.push(pendingItem(placedFailed[nextFailed]))
+      out.push(pendingItem(placedFailed[nextFailed], imageUrl))
       nextFailed += 1
     }
     while (nextAnchored < anchored.length) {
@@ -267,7 +270,7 @@ export function buildTimeline(
   for (; nextAnchored < anchored.length; nextAnchored++) pushActivity(anchored[nextAnchored].activity)
   for (const activity of unplaced) pushActivity(activity)
   for (; nextStatus < statuses.length; nextStatus++) out.push(activityItem(statuses[nextStatus].activity))
-  for (const p of trailing) out.push(pendingItem(p))
+  for (const p of trailing) out.push(pendingItem(p, imageUrl))
   return runLines.size > 0 ? withRunLines(out, runLines) : out
 }
 
@@ -288,11 +291,15 @@ function withRunLines(items: readonly TimelineItem[], runLines: ReadonlyMap<stri
   return out
 }
 
-function pendingItem(p: PendingTurn): TimelineItem {
+function pendingItem(p: PendingTurn, imageUrl?: (imageId: string) => string): TimelineItem {
+  // Only the ids are kept with the message; the size and type are not needed to show the image.
+  const images = imageUrl && p.images?.length
+    ? p.images.map((imageId) => ({ imageId, mediaType: '', size: 0, width: 0, height: 0, url: imageUrl(imageId) }))
+    : null
   return {
     kind: 'message',
     key: `local:${p.localId}`,
-    turn: { seq: 0, speaker: 'user', body: p.body, basedOnSeq: p.basedOnSeq, createdAt: p.createdAt },
+    turn: { seq: 0, speaker: 'user', body: p.body, basedOnSeq: p.basedOnSeq, createdAt: p.createdAt, ...(images ? { images } : {}) },
     pending: !p.failed,
     failed: p.failed,
     localId: p.localId,

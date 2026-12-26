@@ -1,5 +1,6 @@
 // Conversation session: the screen views, the follow-up marks and the wait for the Flow run.
 import { computed, ref, watch } from 'vue'
+import { messageImageUrl } from './api'
 import { draftUserId } from './drafts'
 import { flowWaitingFollowUps, type FollowUpMark, followUpStorageKey, type FollowUpView, readFollowUps, replyNowRequested, type RunEnd, waitingFollowUps, waitingMessageSeqs, withFlowWait, withFollowUp, withoutFlowWait, withoutReplyNow, writeFollowUps } from './followUps'
 import { finishedRunFailed } from './runAssessment'
@@ -23,7 +24,9 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
     const activities = display || view
       ? [...state.activities, ...(display ? [ctx.runLine(display)] : []), ...(view ? [followUpLine(view)] : [])]
       : state.activities
-    const items = buildTimeline(state.turns, activities, state.pending, state.readSeq)
+    const flowId = state.scope?.groupId
+    const items = buildTimeline(state.turns, activities, state.pending, state.readSeq,
+      flowId ? (imageId) => messageImageUrl(flowId, imageId) : undefined)
     if (!view) return items
     const waiting = new Set(view.waitingSeqs)
     return items.map((item) => item.kind === 'message' && !item.pending && !item.failed && item.turn.speaker === 'user' &&

@@ -169,7 +169,7 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       const pins = chatId && state.scope && !action ? holdStop(chatId, { stopAi: false }) : undefined
       try { return settle(chatId, await session.send(text, pins, trace, snapshot)) } finally { finish() }
     }
-    if (starting.value || !text.trim() || !state.scope || !draftIntentId.value) return false
+    if (starting.value || (!text.trim() && !snapshot?.images?.length) || !state.scope || !draftIntentId.value) return false
     // The draft's AI is its Flow's stored AI: nothing is sent (or stored as the Flow's AI) before it is known.
     if (state.chatProviderStatus !== 'ready') return false
     const origin: DraftSendSnapshot = snapshot ?? { owner: { ...state.scope, userId: draftUserId(), intentId: draftIntentId.value, chatId: null }, body: text, revision: 0 }

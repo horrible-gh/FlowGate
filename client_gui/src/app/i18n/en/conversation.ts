@@ -316,6 +316,7 @@ export default {
       notice: {
         limit: 'Up to 5 images per message',
         not_image: 'Only image files can be attached',
+        ai_unsupported: 'This AI cannot take images, so images alone cannot be sent',
         unsupported: 'Only PNG, JPEG, GIF and WebP images can be attached',
         too_large: 'The image is over 5 MB',
         unreadable: 'The image cannot be read',

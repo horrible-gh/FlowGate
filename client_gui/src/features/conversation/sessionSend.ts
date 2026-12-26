@@ -193,7 +193,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const offScreen = !!created && !(inScope && state.activeChatId === created.chatId && state.turnsStatus === 'ready')
     const chatId = created?.chatId ?? state.activeChatId
     const body = text.trim()
-    if (!chatId || !body) return false
+    if (!chatId || (!body && !snapshot?.images?.length)) return false
     // an AI answering does not hold the send (its call follows the answer: runSendAction).
     if (!offScreen && (state.sending || state.turnsStatus !== 'ready')) return false
     // a message on the open chat's selection waits until that chat's AI is known.
@@ -226,10 +226,11 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     // Composer resubmission of a failed message (same text AND same images) reuses its bubble, never a new key.
     // the same text with other images is a new message: the failed bubble of the old attempt is
     // dropped (a refused message was edited and is sent again as what is on screen now; one the server may have
-    // stored shows up from the list again), and the current images go out under a new key.
+    // stored shows up from the list again), and the current images go out under a new key. Without text only the images
+    // tell messages apart: other images are another message, and the failed one stays with its retry.
     const sameBody = (outbox.get(owner) ?? []).filter((p) => p.body === body)
     const failed = sameBody.find((p) => sameImageIds(p.images, snapshot?.images) && sameAudio(p.audio, snapshot?.audio))
-    const stale = sameBody.filter((p) => p !== failed && p.failed)
+    const stale = body ? sameBody.filter((p) => p !== failed && p.failed) : []
     if (stale.length) {
       for (const old of stale) forgetFailedSend(old.localId)
       publishOutbox(owner, (outbox.get(owner) ?? []).filter((p) => !stale.includes(p)))

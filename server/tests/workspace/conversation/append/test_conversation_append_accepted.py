@@ -86,6 +86,19 @@ def test_attachment_link_to_a_file_of_the_flow_is_accepted(client, conversation,
     assert [(link["key"], link["status"]) for link in response.json()["turn"]["attachment_links"]] == [(key, "available")]
 
 
+def test_images_without_text_are_one_turn_and_a_retry_replays_it(client, conversation, admin_user):
+    image = chats.upload_image(conversation, admin_user)
+    url = f"/api/v1/documents/{conversation['doc_id']}/conversation/turn"
+
+    first = client.post(url, json=payload(" \n", images=[image["image_id"]]))
+    again = client.post(url, json=payload("", images=[image["image_id"]]))
+
+    assert first.status_code == 201 and again.status_code == 200
+    turn = first.json()["turn"]
+    assert turn["body"] == "" and [i["image_id"] for i in turn["images"]] == [image["image_id"]]
+    assert again.json()["replayed"] is True and again.json()["head_seq"] == 1
+
+
 def test_first_append_migrates_the_legacy_markdown_turns(client, conversation):
     chats.write_legacy_markdown(conversation, [
         {"speaker": "user", "ts": "2026-01-01T09:00:00+09:00", "body": "old question"},

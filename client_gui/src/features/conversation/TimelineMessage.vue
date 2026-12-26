@@ -89,7 +89,7 @@
             size="sm"
             :variant="deleting ? 'danger' : 'primary'"
             :loading="mutating"
-            :disabled="editing && !editText.trim()"
+            :disabled="editing && !canSaveEdit"
             data-test="tl-mutate-save"
             @click="saveMutation"
           >{{ deleting ? t('gui.conversation.message.remove') : t('gui.conversation.save') }}</Button>
@@ -200,6 +200,8 @@ const deleting = ref(false)
 const editText = ref('')
 const mutating = ref(false)
 const mutationError = ref('')
+/** A message with images may have no text. */
+const canSaveEdit = computed(() => editText.value.trim() !== '' || !!props.turn.images?.length)
 const canMutate = computed(() => !props.readOnly && !props.pending && !props.turn.deletedAt && props.turn.seq > 0 && props.turn.speaker === 'user' && !!props.myParticipantKey && props.turn.participantKey === props.myParticipantKey)
 const editInput = ref<HTMLTextAreaElement | null>(null)
 function startEdit(): void {
@@ -240,7 +242,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   if (editing.value && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
     event.stopPropagation()
-    if (editText.value.trim()) saveMutation()
+    if (canSaveEdit.value) saveMutation()
   }
 }
 // Opening the edit puts the caret at the end of the text, the box already sized to it.

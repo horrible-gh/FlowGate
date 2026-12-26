@@ -81,7 +81,7 @@ export function outboxStorageKey(userId: string, projectId: string): string {
 function validStoredSend(value: unknown): value is StoredSend {
   const e = value as Partial<StoredSend> | null
   return !!e && typeof e.localId === 'string' && typeof e.idempotencyKey === 'string' && !!e.idempotencyKey &&
-    typeof e.body === 'string' && !!e.body.trim() && typeof e.basedOnSeq === 'number' && typeof e.createdAt === 'string' &&
+    typeof e.body === 'string' && (!!e.body.trim() || (Array.isArray(e.images) && e.images.some((id) => typeof id === 'string'))) && typeof e.basedOnSeq === 'number' && typeof e.createdAt === 'string' &&
     typeof e.projectId === 'string' && typeof e.groupId === 'string' && (e.chatId === null || typeof e.chatId === 'string') &&
     (e.intentId === null || typeof e.intentId === 'string') && (e.chatId !== null || !!e.intentId) &&
     ['creating', 'loading', 'sending', 'failed'].includes(e.phase as string) && typeof e.providerId === 'string'

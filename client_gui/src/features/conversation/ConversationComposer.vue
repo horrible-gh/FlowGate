@@ -29,10 +29,10 @@
     <!-- pasted / dropped images wait here (thumbnail, upload state, ✕) until the message is sent. -->
     <ComposerImageStrip
       :images="attach.images.value"
-      :notice="attach.notice.value"
-      @remove="attach.remove"
+      :notice="imagesRefused ? 'ai_unsupported' : attach.notice.value"
+      @remove="removeImage"
       @retry="attach.retry"
-      @dismiss-notice="attach.dismissNotice"
+      @dismiss-notice="dismissImageNotice"
     />
 
     <!-- Voice input: live partial text, "transcribing…" with Cancel, and the last voice notice. -->
@@ -108,7 +108,7 @@
         data-test="conv-send"
         :title="sendTitle"
         :aria-label="sendTitle"
-        :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || (draft.trim() === '' && !hasQuick) || attach.blocked.value"
+        :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || (draft.trim() === '' && !hasQuick && !hasImages) || attach.blocked.value"
         @click="isStop && emit('stop')"
       >
         <!-- T: a stop under way is a muted spinning ring instead of ■ (… with reduced motion), so a
@@ -253,6 +253,8 @@ const props = withDefaults(defineProps<{
   submission?: SubmissionPhase | null
   running: boolean
   runStarting: boolean
+  /** ids of the images carried by the chat's messages not stored yet: taken out of the input, they stay on the server. */
+  unsentImageIds?: readonly string[]
   cancelling: boolean
   /**
    * B: the stop button's state from the press of send on ('available' = can be pressed,
@@ -336,6 +338,8 @@ const quick = useQuickMessages({ userId: draftUserId })
 watch(() => draftUserId(), () => { void quick.load() }, { immediate: true })
 /** An on quick message lets an empty input be sent (the quick messages alone go out). */
 const hasQuick = computed(() => quick.active.value.length > 0)
+/** So does a ready image (the image alone goes out). */
+const hasImages = computed(() => attach.readyIds.value.length > 0)
 
 /** Alt+1..9 in the input turns the row's 1st..9th button on / off. */
 function onQuickKey(event: KeyboardEvent): void {
@@ -352,8 +356,8 @@ const stopMode = computed<'available' | 'requested' | null>(() => {
   return props.cancelling || props.runStarting ? 'requested' : 'available'
 })
 const aiPending = computed(() => props.aiPickStatus !== undefined && props.aiPickStatus !== 'ready')
-// an AI answering does not hold a typed message: the button sends it, the stop moves beside it.
-const sendWhileRunning = computed(() => props.running && !props.sending && draft.value.trim() !== '')
+// an AI answering does not hold a typed message or an image: the button sends it, the stop moves beside it.
+const sendWhileRunning = computed(() => props.running && !props.sending && (draft.value.trim() !== '' || hasImages.value))
 const isStop = computed(() => stopMode.value !== null && !sendWhileRunning.value)
 
 const stopTitle = computed(() =>
@@ -436,6 +440,22 @@ function onDrop(event: DragEvent): void {
 
 onBeforeUnmount(() => attach.dispose())
 
+// Images alone are not sent to an AI that cannot take them: it would get an empty message. The picked AI is the one
+// that answers the message, also while another answer is being written.
+const aiRefusesImages = computed(() => props.providers.find((p) => p.id === props.selectedProviderId)?.acceptsImages === false)
+const imagesRefused = ref(false)
+watch([() => props.selectedProviderId, draft, hasQuick, () => attach.images.value.length, ownerRef], () => { imagesRefused.value = false })
+
+function dismissImageNotice(): void {
+  imagesRefused.value = false
+  attach.dismissNotice()
+}
+
+/** An image a failed message still carries stays on the server, so that message can be sent again. */
+function removeImage(localId: string): void {
+  attach.remove(localId, props.unsentImageIds)
+}
+
 // ── Voice input: the mic records; the text goes into the input, or the recording is sent as a voice message ─────
 const voiceDisabled = computed(() => props.disabled || !!props.readOnly || props.sending)
 const voice = useVoiceInput({
@@ -497,11 +517,15 @@ async function submit(): Promise<void> {
   const owner = visibleOwner
   // the on quick messages (row order) go after the typed text; a hidden row (load failed) adds nothing.
   const quickSent = quick.active.value
-  if (!owner || (!text && !quickSent.length) || props.disabled || props.readOnly || props.sending || aiPending.value) return
+  const imageIds = [...attach.readyIds.value]
+  if (!owner || (!text && !quickSent.length && !imageIds.length) || props.disabled || props.readOnly || props.sending || aiPending.value) return
   // An image still uploading, failed or gone holds the send: it would otherwise be left out without a word.
   if (attach.blocked.value) return
   if ([...pending].some((p) => draftKey(p.snapshot.owner) === draftKey(owner))) return
-  const imageIds = [...attach.readyIds.value]
+  if (!text && !quickSent.length && aiRefusesImages.value) {
+    imagesRefused.value = true
+    return
+  }
   const draftBody = draft.value
   const outgoing = quickSent.length ? buildOutgoingText(text, quickSent) : text
   // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.

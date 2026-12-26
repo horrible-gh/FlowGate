@@ -118,9 +118,10 @@ def normalize_body(raw: str) -> str:
     return value.strip()
 
 
-def _validate_input(body_raw: str, idempotency_key: str) -> tuple[str, str, str, str]:
+def _validate_input(body_raw: str, idempotency_key: str, *, allow_empty: bool = False) -> tuple[str, str, str, str]:
+    """``allow_empty``: the message carries images, so it may have no text."""
     body = normalize_body(body_raw)
-    if not body:
+    if not body and not allow_empty:
         raise ConversationTurnError(422, "Turn body must not be empty.")
     if len(body.encode("utf-8")) > TURN_BODY_BYTE_MAX:
         raise ConversationTurnError(422, "Turn body exceeds the size limit.")
@@ -485,7 +486,9 @@ def append_turn(
     checked_body, probe_status, probe_received = encoding_probe.split_probe(
         body_raw, _expected_probe(actor)
     )
-    body, key, body_hash, idempotency_hash = _validate_input(checked_body, idempotency_key)
+    # A person may send images alone; the ids themselves are checked below and when they are linked.
+    body, key, body_hash, idempotency_hash = _validate_input(
+        checked_body, idempotency_key, allow_empty=actor.get("kind") == "session" and bool(images))
     # reject a corrupted/fingerprint-mismatched body here — before any
     # side effect, including _validate_document_for_append's possible migration write.
     # only a worker's transport can be lossy. A browser session
@@ -728,7 +731,7 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
     if type(expected_version) is not int or expected_version < 1:
         raise ConversationTurnError(422, "expected_version must be a positive integer.")
     doc = _validate_document_for_append(doc_id)
-    body = "" if delete else _validate_input(body_raw, "message-edit")[0]
+    body = "" if delete else _validate_input(body_raw, "message-edit", allow_empty=True)[0]
     with get_store().transaction():
         row = turn_store.get_turn(doc_id, seq)
         if row is None:
@@ -740,6 +743,8 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
                 raise ConversationTurnError(409, "The message has been deleted.")
         else:
             if not delete:
+                if not body and not message_image_service.for_turn(doc_id, seq):
+                    raise ConversationTurnError(422, "Turn body must not be empty.")
                 _validate_attachment_links(doc, body)
             now = now_iso()
             affected = get_store()._execute_affected(
