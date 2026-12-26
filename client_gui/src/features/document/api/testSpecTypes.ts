@@ -87,6 +87,8 @@ export interface TestScenarioRow {
   readonly reviewResult?: TestCaseReviewResult
   /** A pass reached by fixing the source after a fail: counted apart from the other passes, `reviewResult` is still `pass`. */
   readonly passedAfterFix?: boolean
+  /** Carried out again after it failed or was broken: 실시 in its own color, counted apart until it has a 결과. */
+  readonly retested?: boolean
   readonly reviewNote?: string | null
   readonly reviewedBy?: string | null
   readonly reviewedAt?: string | null
