@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 from flowgate.ai.source.tools import remote_tool as remote_tool_service
+from flowgate.account.identity.tokens import chat_mode
 from flowgate.account.settings.system import source_mode as source_mode_service
 
 _logger = logging.getLogger(__name__)
@@ -479,12 +480,13 @@ def kind_for_token(token_rec: dict) -> tuple[str, Optional[str]]:
     per-user source-access setting. ``None``/legacy/damaged falls through to the
     existing ``kind_for_step`` fallback below, which already answers ``read`` for
     ``action_scope == "chat"``. This never widens a non-chat token: the extra branch
-    only matches when action_scope is exactly "chat".
+    only matches when action_scope is exactly "chat". A chat token narrowed since its issue
+    (``tokens.chat_mode``) answers ``read``.
     """
     action_scope = token_rec.get("action_scope")
     source_access = token_rec.get("source_access")
     if action_scope == "chat" and source_access in ("read", "read_write"):
-        return source_access, None
+        return chat_mode.source_access(token_rec), None
     step_type: Optional[str] = None
     lookup_failed = False
     if action_scope in {"new", "edit"}:
@@ -510,9 +512,7 @@ def command_access_for_token(token_rec: Optional[dict]) -> Optional[str]:
         return None
     if kind_for_token(token_rec)[0] == "read_write":
         return COMMAND_ACCESS_EDIT
-    if token_rec.get("source_access") == "read" and token_rec.get("command_access") == COMMAND_ACCESS_EXECUTE:
-        return COMMAND_ACCESS_EXECUTE
-    return None
+    return COMMAND_ACCESS_EXECUTE if chat_mode.command_access(token_rec) else None
 
 
 def _list_notes(kind: str, locale: str, reason: Optional[str], user_jwt: bool) -> list[str]:

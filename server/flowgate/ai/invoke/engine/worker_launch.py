@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
+from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.prompt import terminal_prompt
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.flow.card.identity import node_title_hooks
@@ -107,15 +108,6 @@ def _prepare_chat_start_tree(run: dict) -> None:
 _post_process_recovery_lock = threading.Lock()
 
 
-def _restore_cancelled_edit_once(run: dict) -> None:
-    """A cancelled chat call the recovery ends gives its edit-once back before the lease goes, like finalize
-    (session.integration), so the next call of the conversation is not admitted read-only. Never raises."""
-    if run.get("action_scope") != "chat" or not run.get("chat_edit_once_commit"):
-        return
-    # The restore is interaction/chat's (session.integration.on_chat_run_cancel_recovered), reached through the port.
-    chat_run_hooks.chat_run_cancel_recovered(run)
-
-
 def _start_post_process_recovery(run: dict) -> tuple[threading.Event, threading.Timer]:
     """Bound every post-provider tail, including cancel and absent exit_code."""
     lifecycle_terminalized = threading.Event()
@@ -150,8 +142,11 @@ def _start_post_process_recovery(run: dict) -> tuple[threading.Event, threading.
             # The abandoned run will never checkpoint its loop again; close the row before
             # the lease is released so it does not stay "active" with nothing to reach it.
             review.force_stop_loop_after_abandon(run, stop_code=code)
-            if cancelled:
-                _restore_cancelled_edit_once(run)
+            try:
+                # A chat call ended here has no finalize to end its edit right: before the lease goes, as there.
+                token_service.end_chat_run(run)
+            except Exception:
+                logger.exception("ai-invoke %s: the run's edit right could not be ended", run.get("run_id"))
             terminal.cleanup(run, reason=code)
 
     timer = threading.Timer(POST_PROCESS_RECOVERY_SEC, recover)

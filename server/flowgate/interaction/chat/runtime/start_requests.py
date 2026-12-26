@@ -41,11 +41,14 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import logging
 import re
 import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
+
+_log = logging.getLogger(__name__)
 
 FIELD = "client_request_id"
 _PATTERN = re.compile(r"[A-Za-z0-9._:-]{8,200}\Z")
@@ -138,18 +141,33 @@ def complete(user_id: str, doc_ref: str, request_id: str, token: object, run_id:
     return False
 
 
-def release(user_id: str, doc_ref: str, request_id: str, token: object) -> None:
+def release(user_id: str, doc_ref: str, request_id: str, token: object) -> bool:
     """The reserving request ended without a run: forget the press so a resend starts fresh.
 
-    A press the user stopped meanwhile stays stopped: a resend starts nothing."""
+    A press the user stopped meanwhile stays stopped: a resend starts nothing. True when it was stopped."""
     key = _key(user_id, doc_ref, request_id)
     with _lock:
         entry = _entries.get(key)
         if entry is not None and entry.owner is token and entry.state == PENDING:
             if entry.cancel_requested:
                 _entries[key] = _Entry(CANCELLED, time.monotonic() + STARTED_TTL_SEC, object())
-            else:
-                del _entries[key]
+                return True
+            del _entries[key]
+    return False
+
+
+def spend_stopped_edit_once(user_id: str, project_id: str, group_id: Optional[str], shown: Optional[str]) -> None:
+    """The user stopped a press before its AI started: an edit-once it would have used is over, so the mode is read,
+    as after a cancel of a started call. ``shown`` is the mode on the press; one that asked for less used none.
+    Never raises: the press starts nothing either way."""
+    if not group_id or shown in ("read_only", "execute"):
+        return
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.interaction.chat.repository import user_chat_source_access
+    try:
+        user_chat_source_access.spend_edit_once(user_id, project_id, group_id, now_iso())
+    except Exception:
+        _log.warning("a stopped chat press kept its edit-once group_id=%s", group_id, exc_info=True)
 
 
 def cancel(user_id: str, doc_ref: str, request_id: str) -> CancelOutcome:

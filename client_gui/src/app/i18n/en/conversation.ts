@@ -139,6 +139,7 @@ export default {
         chat_command_run_budget_exhausted: 'Stopped: the AI call had too little time left.',
         chat_command_run_finished: 'Closed: the AI call ended.',
         chat_command_run_cancelled: 'Closed: the AI call was stopped.',
+        chat_command_mode_changed: 'Stopped: you changed the edit mode.',
         chat_command_server_restarted: 'Closed: the server restarted.',
         chat_command_process_owner_unavailable: 'The running process was lost.',
         chat_command_internal_error: 'A server error occurred while running it.',

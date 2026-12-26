@@ -439,24 +439,41 @@ def stop_run(run_id: str, on_closed: Optional[Callable[[], None]] = None) -> Non
     """
     _close_run(run_id, c.REASON_RUN_CANCELLED, on_closed)
     for row in repo.list_open_commands_for_run(run_id):
-        request_id = row["request_id"]
-        if row["status"] in (c.PENDING_APPROVAL, c.APPROVED):
-            closed = repo.transition_command(request_id, (c.PENDING_APPROVAL, c.APPROVED), c.CANCELLED,
-                                             error_code=c.REASON_RUN_CANCELLED)
-            if closed is not None:
-                _notify(closed)
-                continue
-        with _lock:
-            if request_id not in _executions:
-                continue
-            _cancel_requested.setdefault(request_id, c.REASON_RUN_CANCELLED)
-            control = _controls.get(request_id)
-        if control is not None:
-            control[1].set()
-            try:
-                control[0].cancel()
-            except Exception:
-                logger.debug("chat command cancel signal failed for %s", request_id, exc_info=True)
+        _signal_stop(row, c.REASON_RUN_CANCELLED)
+
+
+def stop_disallowed(run_id: str) -> None:
+    """The user narrowed the mode of a running chat call: stop its commands that mode does not allow.
+
+    Called after the token was narrowed. A launch that judged the token before that is let through its gate first, so
+    its process is there to be stopped; every later launch and approval judges the narrowed token itself."""
+    with _launch_gate(run_id):
+        pass
+    for row in repo.list_open_commands_for_run(run_id):
+        if _live_refusal(run_id, row.get("token_id"), row) is not None:
+            _signal_stop(row, c.REASON_MODE_CHANGED)
+
+
+def _signal_stop(row: dict, reason: str) -> None:
+    """Close an open request that has not started; tell a running one to stop, without waiting for it."""
+    request_id = row["request_id"]
+    if row["status"] in (c.PENDING_APPROVAL, c.APPROVED):
+        closed = repo.transition_command(request_id, (c.PENDING_APPROVAL, c.APPROVED), c.CANCELLED,
+                                         error_code=reason)
+        if closed is not None:
+            _notify(closed)
+            return
+    with _lock:
+        if request_id not in _executions:
+            return
+        _cancel_requested.setdefault(request_id, reason)
+        control = _controls.get(request_id)
+    if control is not None:
+        control[1].set()
+        try:
+            control[0].cancel()
+        except Exception:
+            logger.debug("chat command cancel signal failed for %s", request_id, exc_info=True)
 
 
 def recover() -> int:

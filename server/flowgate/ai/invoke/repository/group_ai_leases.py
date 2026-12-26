@@ -1,7 +1,6 @@
 """Durable, atomic group mutation leases for AI runs."""
 from __future__ import annotations
 
-import logging
 import os
 import threading
 from datetime import datetime, timedelta, timezone
@@ -14,7 +13,6 @@ from flowgate.infra.db.connection import after_commit, get_store, now_iso
 from flowgate.ai.invoke.repository import group_ai_lease_events as _lease_events
 
 _l = tables.group_ai_leases.c
-_logger = logging.getLogger(__name__)
 # now_iso()'s zone; stamp_us() differs only in precision.
 _LEASE_TZ = timezone(timedelta(hours=9))
 
@@ -214,8 +212,7 @@ def recover_expired(group_id: Optional[str] = None) -> int:
     return len(rows)
 
 
-def reclaim_orphaned(before: str, keep_run_ids=frozenset(), owns_run_id=None,
-                     before_release=None) -> list[dict]:
+def reclaim_orphaned(before: str, keep_run_ids=frozenset(), owns_run_id=None) -> list[dict]:
     """Reclaim every lease acquired before *before* -- the startup dead-lease sweep
 .
 
@@ -235,26 +232,14 @@ def reclaim_orphaned(before: str, keep_run_ids=frozenset(), owns_run_id=None,
     server issued. FlowGate v0.1 shares the table, and its leases are not this
     process's orphans even though they predate its start.
 
-    *before_release* (``row -> None``) runs for each reclaimed row while it is still on the table, so the
-    caller can act on what the row records (the edit-once restore) before the lease goes. When it raises, that row
-    is kept -- not deleted and not returned -- so what it records survives for the next sweep; the other rows go on.
     *before* is a :func:`stamp_us` value, so a lease the dead process took in the startup's own second is reclaimed.
     """
     keep = {str(run_id) for run_id in (keep_run_ids or ())}
-    on_victim = before_release or (lambda row: None)
 
     def _reclaimable(row: dict) -> bool:
         run_id = str(row.get("run_id") or "")
         return run_id not in keep and (owns_run_id is None or owns_run_id(run_id))
 
-    def _settled(row: dict) -> bool:
-        try:
-            on_victim(row)
-            return True
-        except Exception:  # noqa: BLE001 -- kept for the next sweep, never dropped
-            _logger.error("startup reclaim kept lease of run %s: its release step failed", row.get("run_id"),
-                          exc_info=True)
-            return False
     def _log_startup_reclaim(row: dict) -> None:
         _append_event(
             event_type="lease_startup_reclaimed", group_id=row["group_id"],
@@ -271,26 +256,18 @@ def reclaim_orphaned(before: str, keep_run_ids=frozenset(), owns_run_id=None,
     if _using_memory():
         with _memory_lock:
             _sync_test_scope()
-            candidates = [dict(row) for row in _memory.values()
-                          if str(row.get("acquired_at") or "") < before and _reclaimable(row)]
-            victims = []
-            for row in candidates:
-                if _settled(row):
-                    _memory.pop(row["group_id"], None)
-                    victims.append(row)
+            victims = [dict(row) for row in _memory.values()
+                       if str(row.get("acquired_at") or "") < before and _reclaimable(row)]
             for row in victims:
+                _memory.pop(row["group_id"], None)
                 _log_startup_reclaim(row)
             return victims
     store = get_store()
-    candidates = [row for row in store._fetch_all(sa.select(tables.group_ai_leases).where(_l.acquired_at < before))
-                  if _reclaimable(row)]
-    victims = []
-    for row in candidates:
-        if not _settled(row):
-            continue
+    victims = [row for row in store._fetch_all(sa.select(tables.group_ai_leases).where(_l.acquired_at < before))
+               if _reclaimable(row)]
+    for row in victims:
         store._execute(sa.delete(tables.group_ai_leases)
                        .where(_l.group_id == row["group_id"], _l.run_id == row["run_id"], _l.acquired_at < before))
-        victims.append(row)
     for row in victims:
         _log_startup_reclaim(row)
     return victims
@@ -399,7 +376,6 @@ def acquire(*, group_id: str, project_id: str, run_id: str, chain_id: Optional[s
                 return dict(current)
             store._execute(
                 "UPDATE group_ai_leases SET run_id = ?, token_id = NULL, action_scope = ?, worker_identity = ?, "
-                "edit_once_user_id = NULL, edit_once_committed_at = NULL, cancel_requested_at = NULL, "
                 "state = 'acquiring', generation = generation + 1, heartbeat_at = ?, expires_at = ?, updated_at = ? "
                 "WHERE group_id = ? AND run_id = ? AND state = 'releasing'",
                 [run_id, action_scope, worker_identity, stamp, expires, stamp, group_id, current["run_id"]],
@@ -596,52 +572,6 @@ def release(group_id: str, run_id: str, reason: str = "released") -> bool:
             reason=reason,
         )
     return released
-
-
-def mark_edit_once_commit(group_id: str, run_id: str, user_id: str, committed_at: str) -> bool:
-    """Keep an edit-once chat call's commit (user, microsecond stamp) on its lease row, so the startup
-    reclaim can still give the one time back after a restart (admission_recovery). Released with the row.
-
-    Admission runs this inside the commit's own transaction and rolls the commit back when it returns False (no
-    lease row of this run), so a consumed edit_once never lacks the stamp its restore needs."""
-    if _using_memory():
-        with _memory_lock:
-            row = _memory.get(group_id)
-            if not row or row.get("run_id") != run_id:
-                return False
-            row.update(edit_once_user_id=user_id, edit_once_committed_at=committed_at)
-            return True
-    return get_store()._execute_affected(
-        sa.update(tables.group_ai_leases)
-        .where(_l.group_id == group_id, _l.run_id == run_id)
-        .values(edit_once_user_id=user_id, edit_once_committed_at=committed_at)) == 1
-
-
-def mark_cancel_requested(group_id: str, run_id: str, at: str) -> bool:
-    """A user cancelled this run. Kept on the lease row so the startup reclaim can tell a cancelled call
-    from one the restart cut off. The first cancel stays; released with the row.
-
-    True when the row now records a cancel (this call's or an earlier one), False when this run has no lease row (it
-    was already released, so no restart can find it). A storage error raises: the caller must not report the cancel
-    as recorded.
-    """
-    if _using_memory():
-        with _memory_lock:
-            row = _memory.get(group_id)
-            if not row or row.get("run_id") != run_id:
-                return False
-            if not row.get("cancel_requested_at"):
-                row["cancel_requested_at"] = at
-            return True
-    store = get_store()
-    with store.transaction():
-        if store._execute_affected(
-                sa.update(tables.group_ai_leases)
-                .where(_l.group_id == group_id, _l.run_id == run_id, _l.cancel_requested_at.is_(None))
-                .values(cancel_requested_at=at)) == 1:
-            return True
-        row = store._fetch_one(sa.select(_l.cancel_requested_at).where(_l.group_id == group_id, _l.run_id == run_id))
-    return bool(row and row.get("cancel_requested_at"))
 
 
 def max_serial_for_date(date_str: str) -> int:

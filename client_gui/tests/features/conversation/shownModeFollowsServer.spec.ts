@@ -111,6 +111,15 @@ describe('the open panel hears that the mode changed', () => {
     expect(pressed()).toEqual([true, false, false, false])
   })
 
+  it('shows edit-once while its answer is written and read once the server says it is over', async () => {
+    const { data, hub, pressed } = await mountShowing('edit_once')
+    expect(pressed()).toEqual([false, false, true, false])
+    data.settings.sourceAccessMode = 'read_only'
+    hub.emit({ type: SOURCE_MODE_EVENT, groupId: PANEL_FLOW })
+    await settle()
+    expect(pressed()).toEqual([true, false, false, false])
+  })
+
   it('reads the mode again when the stream reconnects', async () => {
     const { data, hub, pressed } = await mountShowing('edit')
     data.settings.sourceAccessMode = 'read_only'

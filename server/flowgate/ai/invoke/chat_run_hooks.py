@@ -38,8 +38,6 @@ ON_CONVERSATION_REPLY_APPENDED = "on_conversation_reply_appended"
 # to this port exactly once, before any schema validation; the handler answers the server
 # call context (or None).
 ACCEPT_CHAT_CALL = "accept_chat_call"
-# The post-process recovery ends a chat run the user cancelled, before it releases the run's lease.
-ON_CHAT_RUN_CANCEL_RECOVERED = "on_chat_run_cancel_recovered"
 # Admission asks between its long steps whether the chat press it admits was stopped.
 CHAT_START_STOP_REQUESTED = "chat_start_stop_requested"
 
@@ -51,7 +49,6 @@ HOOK_NAMES = (
     ON_CHAT_RUN_CANCEL,
     ON_CONVERSATION_REPLY_APPENDED,
     ACCEPT_CHAT_CALL,
-    ON_CHAT_RUN_CANCEL_RECOVERED,
     CHAT_START_STOP_REQUESTED,
 )
 
@@ -151,12 +148,6 @@ def chat_run_cancel(run: dict, announce: Callable[[], None]) -> bool:
         return False
     ran, _ = _call(ON_CHAT_RUN_CANCEL, run, announce)
     return ran
-
-
-def chat_run_cancel_recovered(run: dict) -> None:
-    """Post-process recovery: it ends a chat run the user cancelled; called before the run's lease is released."""
-    if _is_chat(run):
-        _call(ON_CHAT_RUN_CANCEL_RECOVERED, run)
 
 
 def chat_start_stop_requested() -> bool:
