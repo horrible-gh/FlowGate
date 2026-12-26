@@ -35,7 +35,7 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown', 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true, 'has-broken': !!broken, 'is-stopped': broken?.tone === 'danger' }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown', 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
     :data-discarded="data.discarded ? 'true' : undefined"
     :style="{ '--flow-node-accent': kind.accent }"
     v-bind="subflowRoot"
@@ -165,8 +165,6 @@
         :title="data.cardShort ? `${data.cardShort} · ${data.title}` : data.title"
         data-test="designer-canvas-node-title"
       >{{ data.title }}</p>
-      <!-- a test card with broken cases left: not approved (stopped) or gone on unreviewed, and how many. -->
-      <p v-if="broken" class="flow-node-broken" data-test="designer-canvas-node-broken">{{ headerLabel }}</p>
       <div v-if="data.subflow?.role === 'card'" class="flow-node-progress" data-test="designer-canvas-node-progress">
         <span class="flow-node-progress-track" aria-hidden="true"><i :style="{ width: subflowPercent }" /></span>{{ data.subflow.done }}/{{ data.subflow.cards }}
       </div>
@@ -398,8 +396,7 @@ const headerState = computed(() => props.data.gateState ?? (props.data.cardState
 } : null))
 const headerGlyph = computed(() => flowNodeHeaderIcon(headerState.value))
 const headerIcon = computed(() => headerGlyph.value?.path)
-/** the card state while it tells the broken cases left on a test card (its label carries their count), else null. */
-const broken = computed(() => !props.data.gateState && !props.data.discarded && props.data.cardState?.labelParams ? props.data.cardState : null)
+/** the state's name in the icon's tooltip; with broken cases left on a test card it carries their count. */
 const headerLabel = computed(() => {
   const shown = headerState.value
   if (!shown) return ''
