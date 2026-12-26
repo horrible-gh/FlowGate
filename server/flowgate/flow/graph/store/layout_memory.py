@@ -59,6 +59,15 @@ def last_undo_id(flow_id: str) -> Optional[str]:
     return row["undo_id"] if row else None
 
 
+def last_tidy(flow_id: str) -> str:
+    """Whether this Flow has a tidy to put back: ``none``, ``can_be_put_back`` or ``already_put_back``."""
+    undo_id = last_undo_id(flow_id)
+    row = undo_row(flow_id, undo_id) if undo_id else None
+    if row is None:
+        return "none"
+    return "already_put_back" if row["used"] else "can_be_put_back"
+
+
 def mark_undo_used(undo_id: str) -> None:
     get_store()._execute("UPDATE graph_layout_undo SET used_at = ? WHERE undo_id = ?", [utc_now_ms(), undo_id])
 

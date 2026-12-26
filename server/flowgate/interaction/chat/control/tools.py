@@ -111,7 +111,9 @@ LAYOUT_GUIDE = (
     "is tidied first (longest chain on one line, side branches beside it, joins on it; free documents stay): the "
     "answer's layout.tidied lists the moved cards; send {\"cards\": [], \"layout\": {\"undo_id\": \"last\", \"user_words\": \"...\"}} "
     "only when the user asks for the old places, never on your own, with their words copied from the message they sent "
-    "after the tidy (422 layout_undo_not_asked without them): it puts the Flow's latest tidy back (layout.restored: the cards "
+    "after the tidy (422 layout_undo_not_asked without them). Asked for them, never ask back what to put back: send it "
+    "and tell what the answer says; where the context's flow.layout.last_tidy is none, say that this Flow has no tidy to "
+    "put back and that no card moved. It puts the Flow's latest tidy back (layout.restored: the cards "
     "that went back; layout.moved: new cards that made room for them); `facts` says what "
     "happened to each card: tell the user that and no more. `names` is what to call "
     "each card in your answer to the user, never its node_key; when an undo is refused, say why in plain words, without "
@@ -254,8 +256,8 @@ PLACE_SCHEMA = {
                        "undo_id": {"type": "string", "minLength": 1,
                                    "description": "With cards [] and user_words only: \"last\" puts back the cards the Flow's latest "
                                                   "tidy moved. A user who asks for the places before the tidy means "
-                                                  "the cards on the canvas: send it even when this chat shows no tidy; "
-                                                  "the answer says when there is none."}}},
+                                                  "the cards on the canvas: send it even when this chat shows no tidy, "
+                                                  "without asking back; the answer says when there is none."}}},
         "subflow": {"type": "string", "minLength": 1,
                     "description": "node_key of a subflow card: the cards go inside it (omitted: the main canvas)."},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},

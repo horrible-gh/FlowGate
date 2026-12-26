@@ -34,7 +34,8 @@ HORIZONTAL_STEP = card_layout.STEP_X               # 260: the next card to the r
 VERTICAL_STEP = card_layout.STEP_Y                 # 160: the next card below
 # The server does not know a card's drawn size; this is the box it already uses to keep auto-placed cards apart.
 NOMINAL_SIZE = {"w": auto_layout.COLLISION_BOX_W, "h": auto_layout.COLLISION_BOX_H, "basis": "nominal"}
-POSITION_SOURCE = {"saved": "human", "auto": "auto"}
+# ``saved``: a stored point, whoever put the card there (a person, a chat placement or a tidy)
+POSITION_SOURCE = {"saved": "saved", "auto": "auto"}
 DOCUMENT_KINDS = ("requirement", "instruction", "report")
 NODE_RUN_FIELDS = ("status", "hold", "stage", "attempt_id", "node_running", "wait_reason", "integration_status")
 
@@ -185,13 +186,14 @@ def _judged(cards: list[dict], edges: list[dict]) -> tuple[card_tidy.Judgement, 
     return card_tidy.judge(pairs, at), pairs, at
 
 
-def _layout(user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at: dict,
+def _layout(flow_id: str, user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at: dict,
             wraps: bool = True) -> Optional[dict]:
     """The ``layout`` block: the tidy judgement (``tidy``, its
     ``direction``, the ``wrap`` shape z / rieul a tidy Flow already wraps in, ``lane``, ``gap``, ``reasons``), the
     account's ``preference``, and ``next``: what a placement without ``layout`` fields would do (``card_tidy.plan``,
     as the placement decides it). ``preference_required``: such a placement is refused with 409
-    ``layout_preference_required`` (``next`` null). Null when the stored layout memory or the placement's basis
+    ``layout_preference_required`` (``next`` null). ``last_tidy``: whether the Flow has a tidy to put back
+    (``layout_memory.last_tidy``). Null when the stored layout memory or the placement's basis
     (``_basis``) cannot be read. ``wraps`` False: the inside of a subflow, where no line wraps."""
     try:
         stored = user_card_layout.get(user_id) if user_id else None
@@ -200,6 +202,7 @@ def _layout(user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at
                                  samples=lambda: layout_memory.samples(user_id),
                                  width=lambda: layout_memory.width(user_id),
                                  fallback=None if user_id else card_layout.HORIZONTAL, wraps=wraps)
+        last_tidy = layout_memory.last_tidy(flow_id)
     except Exception:                                                 # noqa: BLE001 — one unreadable store never fails the read
         log.warning("context layout read failed", exc_info=True)
         return None
@@ -210,6 +213,7 @@ def _layout(user_id: Optional[str], judged: card_tidy.Judgement, pairs: list, at
         "next": None if planned is None else {
             "direction": planned["direction"], "tidy_first": planned["tidy"], "step": planned["step"],
             "wrap": planned["wrap"], "lane": planned["lane"], "auto": planned["auto"]},
+        "last_tidy": last_tidy,
         "wrap_default": card_tidy.DEFAULT_WRAP,
         "wrap_shapes": list(card_tidy.WRAP_SHAPES),
     }
@@ -388,7 +392,7 @@ def build(scope, group: dict, snap, allowed: set, raw: dict, meta: dict, every_r
         pairs = [(e["source"], e["target"]) for e in basis[0]]
         at = basis[1]
         tidy_judged = card_tidy.judge(pairs, at)
-        layout = _layout(scope.user_id, tidy_judged, pairs, at, wraps=not raw.get("subflow"))
+        layout = _layout(flow_id, scope.user_id, tidy_judged, pairs, at, wraps=not raw.get("subflow"))
     else:
         tidy_judged, layout = _judged(cards, edges)[0], None
     # the axis the arrows run along (tidy) or most of them do (not tidy); null with no arrow between drawn cards

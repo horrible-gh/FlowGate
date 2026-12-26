@@ -131,6 +131,26 @@ def test_the_last_tidy_is_put_back_once(move, put_back, three_lines):
     assert "Do not say that the cards stand" in again.json()["error"]["params"]["next"]
 
 
+def test_the_context_tells_whether_there_is_a_tidy_to_put_back(worker_client, move, put_back, three_lines, flow_id):
+    keys = three_lines
+
+    def context() -> dict:
+        response = worker_client.get(f"/api/v2/ai/flows/{flow_id}/context")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    untouched = context()
+    assert untouched["flow"]["layout"]["last_tidy"] == "none"
+    # a stored place does not tell who put the card there
+    assert {card["position"]["source"] for card in untouched["cards"]} <= {"saved", "auto"}
+
+    move(200, [keys[k] for k in "abcde"], keys["s"])
+    assert context()["flow"]["layout"]["last_tidy"] == "can_be_put_back"
+
+    assert put_back("last").status_code == 201
+    assert context()["flow"]["layout"]["last_tidy"] == "already_put_back"
+
+
 def test_a_tidy_is_put_back_only_with_words_the_user_sent_after_it(move, put_back, say_later, three_lines, flow_id):
     keys = three_lines
     before = layout_store.positions(flow_id)

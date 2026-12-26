@@ -156,6 +156,7 @@ import {
   useAttachmentLinkActions,
   type AttachmentChipLabels,
 } from './attachmentLinks'
+import { stripHiddenMarkers } from './hiddenMarkers'
 import { KIND_CHOICE_ACTIONS, isKindChoiceAction, kindChoiceRowHtml, parseKindChoice, stripKindChoice, type KindChoiceAction, type KindChoiceLabels } from './kindChoice'
 import { parseQuickBody } from './quickMessages/quickMarkup'
 import { formatTimelineTime } from './timeline'
@@ -441,7 +442,7 @@ const kindLabels = (): KindChoiceLabels => ({
 const bodyHtml = computed(() => {
   if (isUser.value) return ''
   void locale.value
-  return renderMarkdown(stripKindChoice(props.turn.body))
+  return renderMarkdown(stripHiddenMarkers(stripKindChoice(props.turn.body)))
 })
 const html = computed(() => {
   if (isUser.value) return ''
