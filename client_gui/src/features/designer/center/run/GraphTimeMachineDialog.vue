@@ -353,4 +353,9 @@ const failureText = computed(() => {
   height: 40px;
   border-radius: var(--fg2-inset-radius);
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .graph-tm-badge { background: var(--fg2-status-danger-bg); color: var(--fg2-status-danger-fg); }
+:where(:root[data-flowgate-theme]) .graph-tm-title { font-size: 16px; }
+:where(:root[data-flowgate-theme]) .graph-tm-body { font-size: 13px; }
 </style>

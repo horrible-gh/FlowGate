@@ -16,8 +16,13 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import request_cache as _request_cache
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, is_unique_violation
+
+_c = tables.git_merge_session_claim.c
 
 TABLE = "git_merge_session_claim"
 COLUMNS = (
@@ -30,7 +35,7 @@ def get(merge_id: int) -> Optional[dict]:
     """The current row (never a request-cached copy: another instance may have written)."""
     _request_cache.invalidate()
     return get_store()._fetch_one(
-        "SELECT * FROM git_merge_session_claim WHERE merge_id = ?", [int(merge_id)]
+        sa.select(tables.git_merge_session_claim).where(_c.merge_id == int(merge_id))
     )
 
 
@@ -40,7 +45,7 @@ def ensure_row(merge_id: int) -> None:
         return
     try:
         get_store()._execute(
-            "INSERT INTO git_merge_session_claim (merge_id) VALUES (?)", [int(merge_id)]
+            sa.insert(tables.git_merge_session_claim).values(merge_id=int(merge_id))
         )
     except Exception as exc:
         if not is_unique_violation(exc):
@@ -55,40 +60,35 @@ def take(merge_id: int, observed_token: Optional[str], *, token: str, owner: str
     ``observed_token`` None means "the row was free" (``claim_token IS NULL``). A stale
     reclaim passes ``reclaimed`` = {owner, purpose, outcome, at}: the forced end of the
     previous holder is written to ``last_*`` in the same statement."""
-    sets = ["claim_token = ?", "owner_instance_id = ?", "purpose = ?", "claimed_at = ?",
-            "lease_until = ?"]
-    params: list = [token, owner, purpose, claimed_at, lease_until]
+    values = {"claim_token": token, "owner_instance_id": owner, "purpose": purpose,
+              "claimed_at": claimed_at, "lease_until": lease_until}
     if reclaimed is not None:
-        sets += ["last_owner_instance_id = ?", "last_purpose = ?", "last_outcome = ?",
-                 "last_released_at = ?"]
-        params += [reclaimed.get("owner"), reclaimed.get("purpose"),
-                   reclaimed.get("outcome"), reclaimed.get("at")]
-    if observed_token is None:
-        where = "merge_id = ? AND claim_token IS NULL"
-        params.append(int(merge_id))
-    else:
-        where = "merge_id = ? AND claim_token = ?"
-        params += [int(merge_id), observed_token]
+        values.update(last_owner_instance_id=reclaimed.get("owner"), last_purpose=reclaimed.get("purpose"),
+                      last_outcome=reclaimed.get("outcome"), last_released_at=reclaimed.get("at"))
+    held = _c.claim_token.is_(None) if observed_token is None else _c.claim_token == observed_token
     return get_store()._execute_affected(
-        f"UPDATE git_merge_session_claim SET {', '.join(sets)} WHERE {where}", params
+        sa.update(tables.git_merge_session_claim).where(_c.merge_id == int(merge_id), held).values(values)
     )
 
 
 def renew(merge_id: int, token: str, lease_until: str) -> int:
     """Token CAS lease extension (see the module note on MySQL same-second renewals)."""
+    # A missing token matches no row; ``== None`` would match a free claim.
+    held = sa.null() if token is None else _c.claim_token == token
     return get_store()._execute_affected(
-        "UPDATE git_merge_session_claim SET lease_until = ? WHERE merge_id = ? AND claim_token = ?",
-        [lease_until, int(merge_id), token],
+        sa.update(tables.git_merge_session_claim).where(_c.merge_id == int(merge_id), held)
+        .values(lease_until=lease_until)
     )
 
 
 def release(merge_id: int, token: str, *, owner: Optional[str], purpose: Optional[str],
             outcome: Optional[str], released_at: str) -> int:
     """Token CAS release: the claim columns go NULL and ``last_*`` record this holder."""
+    # Same as renew: a missing token matches no row.
+    held = sa.null() if token is None else _c.claim_token == token
     return get_store()._execute_affected(
-        "UPDATE git_merge_session_claim SET claim_token = NULL, owner_instance_id = NULL, "
-        "purpose = NULL, claimed_at = NULL, lease_until = NULL, "
-        "last_owner_instance_id = ?, last_purpose = ?, last_outcome = ?, last_released_at = ? "
-        "WHERE merge_id = ? AND claim_token = ?",
-        [owner, purpose, (outcome or "")[:128] or None, released_at, int(merge_id), token],
+        sa.update(tables.git_merge_session_claim).where(_c.merge_id == int(merge_id), held)
+        .values(claim_token=None, owner_instance_id=None, purpose=None, claimed_at=None, lease_until=None,
+                last_owner_instance_id=owner, last_purpose=purpose,
+                last_outcome=(outcome or "")[:128] or None, last_released_at=released_at)
     )

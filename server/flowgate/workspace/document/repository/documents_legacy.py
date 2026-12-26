@@ -7,13 +7,20 @@ import json
 import os
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_d = tables.documents.c
+_e = tables.events.c
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Legacy compatibility API (migrated from store.py, phase 'documents').
-# Ports the store.FlowGateStore document methods with identical SQL and return shapes.
+# Ports the store.FlowGateStore document methods with identical return shapes.
 # Uses the `documents` table. _normalize_document_row fills compatibility keys
 # (type/project/owner and next_action/next) exactly as store.py did.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -77,34 +84,33 @@ def _read_target_id_from_memo_file(memo_file: str) -> Optional[str]:
         return None
 
 
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column. A missing value matches no row (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
+
+
 def get_document_by_id(doc_id: str) -> Optional[dict]:
     return _normalize_document_row(
-        get_store()._fetch_one("SELECT * FROM documents WHERE doc_id = ?", [doc_id])
+        get_store()._fetch_one(sa.select(tables.documents).where(_d.doc_id == doc_id))
     )
 
 
 def get_document_by_pk(pk: int) -> Optional[dict]:
     return _normalize_document_row(
-        get_store()._fetch_one("SELECT * FROM documents WHERE id = ?", [pk])
+        get_store()._fetch_one(sa.select(tables.documents).where(_d.id == pk))
     )
 
 
 def get_documents_by_group_id(
     group_id: str, exclude_types: tuple = None, exclude_statuses: tuple = None
 ) -> list[dict]:
-    clauses = ["group_id = ?"]
-    params: list = [group_id]
+    conditions = [_equals(_d.group_id, group_id)]
     if exclude_types:
-        placeholders = ",".join(["?"] * len(exclude_types))
-        clauses.append(f"type_code NOT IN ({placeholders})")
-        params.extend(exclude_types)
+        conditions.append(_d.type_code.not_in(list(exclude_types)))
     if exclude_statuses:
-        placeholders = ",".join(["?"] * len(exclude_statuses))
-        clauses.append(f"status NOT IN ({placeholders})")
-        params.extend(exclude_statuses)
+        conditions.append(_d.status.not_in(list(exclude_statuses)))
     rows = get_store()._fetch_all(
-        f"SELECT * FROM documents WHERE {' AND '.join(clauses)} ORDER BY created_at ASC, id ASC",
-        params,
+        sa.select(tables.documents).where(*conditions).order_by(_d.created_at, _d.id)
     )
     return [_normalize_document_row(r) for r in rows]
 
@@ -119,14 +125,11 @@ def get_latest_tr_commit_message(group_id: str, statuses: tuple) -> Optional[str
     """
     if not group_id or not statuses:
         return None
-    placeholders = ",".join(["?"] * len(statuses))
     row = get_store()._fetch_one(
-        f"SELECT commit_message FROM documents "
-        f"WHERE group_id = ? AND type_code = 'TR' "
-        f"AND doc_review_status IN ({placeholders}) "
-        f"AND commit_message IS NOT NULL AND commit_message != '' "
-        f"ORDER BY created_at DESC, doc_id DESC LIMIT 1",
-        [group_id, *statuses],
+        sa.select(_d.commit_message)
+        .where(_d.group_id == group_id, _d.type_code == "TR", _d.doc_review_status.in_(list(statuses)),
+               _d.commit_message.is_not(None), _d.commit_message != "")
+        .order_by(_d.created_at.desc(), _d.doc_id.desc()).limit(1)
     )
     return row.get("commit_message") if row else None
 
@@ -134,25 +137,19 @@ def get_latest_tr_commit_message(group_id: str, statuses: tuple) -> Optional[str
 def get_documents_by_target_id(
     target_id: str, types: tuple = None, statuses: tuple = None
 ) -> list[dict]:
-    clauses = ["target_id = ?"]
-    params: list = [target_id]
+    conditions = [_equals(_d.target_id, target_id)]
     if types:
-        placeholders = ",".join(["?"] * len(types))
-        clauses.append(f"type_code IN ({placeholders})")
-        params.extend(types)
+        conditions.append(_d.type_code.in_(list(types)))
     if statuses:
-        placeholders = ",".join(["?"] * len(statuses))
-        clauses.append(f"status IN ({placeholders})")
-        params.extend(statuses)
+        conditions.append(_d.status.in_(list(statuses)))
     rows = get_store()._fetch_all(
-        f"SELECT * FROM documents WHERE {' AND '.join(clauses)} ORDER BY created_at ASC, id ASC",
-        params,
+        sa.select(tables.documents).where(*conditions).order_by(_d.created_at, _d.id)
     )
     return [_normalize_document_row(r) for r in rows]
 
 
 def get_all_documents() -> list[dict]:
-    rows = get_store()._fetch_all("SELECT * FROM documents ORDER BY id DESC")
+    rows = get_store()._fetch_all(sa.select(tables.documents).order_by(_d.id.desc()))
     return [_normalize_document_row(r) for r in rows]
 
 
@@ -187,6 +184,21 @@ def get_documents_filtered(
     )
 
 
+def _facets(project: Optional[str], doc_type: Optional[str], status: Optional[str],
+            allowed_projects: Optional[list[str]]) -> list:
+    """The metadata conditions of a search. An empty ``allowed_projects`` matches no row, ``None`` leaves it out."""
+    conditions: list = []
+    if allowed_projects is not None:
+        conditions.append(_d.project_id.in_(list(allowed_projects)) if allowed_projects else sa.null())
+    if project:
+        conditions.append(_d.project_id == project)
+    if doc_type:
+        conditions.append(_d.type_code.like(f"{doc_type}%"))
+    if status:
+        conditions.append(_d.status == status)
+    return conditions
+
+
 def search_documents(
     q: str,
     project: str = None,
@@ -202,35 +214,18 @@ def search_documents(
     SQLite / MySQL / PostgreSQL (no FTS syntax → no dialect.py branching needed).
     Returns ``(rows, total_count)`` where total ignores limit/offset for paging.
     """
-    clauses: list = []
-    params: list = []
-    if allowed_projects is not None:
-        clauses.append("project_id IN (" + ",".join("?" for _ in allowed_projects) + ")"
-                       if allowed_projects else "1 = 0")
-        params.extend(allowed_projects)
-    if project:
-        clauses.append("project_id = ?")
-        params.append(project)
-    if doc_type:
-        clauses.append("type_code LIKE ?")
-        params.append(f"{doc_type}%")
-    if status:
-        clauses.append("status = ?")
-        params.append(status)
+    conditions = _facets(project, doc_type, status, allowed_projects)
     if q:
-        clauses.append("(LOWER(title) LIKE ? OR LOWER(doc_id) LIKE ?)")
         like = f"%{q.lower()}%"
-        params.extend([like, like])
-    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        conditions.append(sa.or_(sa.func.lower(_d.title).like(like), sa.func.lower(_d.doc_id).like(like)))
     store = get_store()
     total_row = store._fetch_one(
-        f"SELECT COUNT(*) AS cnt FROM documents {where_sql}", params
+        sa.select(sa.func.count().label("cnt")).select_from(tables.documents).where(*conditions)
     )
     total = total_row["cnt"] if total_row else 0
     rows = store._fetch_all(
-        f"SELECT * FROM documents {where_sql}"
-        f" ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
-        params + [limit, offset],
+        sa.select(tables.documents).where(*conditions)
+        .order_by(_d.updated_at.desc(), _d.id.desc()).limit(limit).offset(offset)
     )
     return [_normalize_document_row(r) for r in rows], total
 
@@ -248,24 +243,9 @@ def list_documents_for_fulltext(
     candidate set the service must read, ordered ``updated_at DESC`` so the service can
     keep that ordering without re-sorting. Multi-dialect safe (plain equality/LIKE).
     """
-    clauses: list = []
-    params: list = []
-    if allowed_projects is not None:
-        clauses.append("project_id IN (" + ",".join("?" for _ in allowed_projects) + ")"
-                       if allowed_projects else "1 = 0")
-        params.extend(allowed_projects)
-    if project:
-        clauses.append("project_id = ?")
-        params.append(project)
-    if doc_type:
-        clauses.append("type_code LIKE ?")
-        params.append(f"{doc_type}%")
-    if status:
-        clauses.append("status = ?")
-        params.append(status)
-    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     rows = get_store()._fetch_all(
-        f"SELECT * FROM documents {where_sql} ORDER BY updated_at DESC, id DESC", params
+        sa.select(tables.documents).where(*_facets(project, doc_type, status, allowed_projects))
+        .order_by(_d.updated_at.desc(), _d.id.desc())
     )
     return [_normalize_document_row(r) for r in rows]
 
@@ -273,17 +253,15 @@ def list_documents_for_fulltext(
 def get_documents_by_status_and_types(status: str, types: tuple) -> list[dict]:
     if not types:
         return []
-    placeholders = ",".join(["?"] * len(types))
     return get_store()._fetch_all(
-        f"SELECT * FROM documents WHERE status = ? AND type_code IN ({placeholders})"
-        f" ORDER BY updated_at ASC, id ASC",
-        [status, *types],
+        sa.select(tables.documents).where(_d.status == status, _d.type_code.in_(list(types)))
+        .order_by(_d.updated_at, _d.id)
     )
 
 
 def get_documents_by_status(status: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM documents WHERE status = ? ORDER BY id DESC", [status]
+        sa.select(tables.documents).where(_d.status == status).order_by(_d.id.desc())
     )
 
 
@@ -313,26 +291,27 @@ def get_pending_nr_tr_documents() -> list[dict]:
 
 def get_recently_closed_or_rejected_documents(limit: int = 10) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM documents WHERE status IN ('closed', 'rejected')"
-        " ORDER BY updated_at DESC, id DESC LIMIT ?",
-        [limit],
+        sa.select(tables.documents).where(_d.status.in_(["closed", "rejected"]))
+        .order_by(_d.updated_at.desc(), _d.id.desc()).limit(limit)
     )
 
 
 def get_rejected_documents_with_reasons() -> list[dict]:
     store = get_store()
     docs = store._fetch_all(
-        "SELECT * FROM documents WHERE status = 'rejected' ORDER BY updated_at DESC, id DESC"
+        sa.select(tables.documents).where(_d.status == "rejected")
+        .order_by(_d.updated_at.desc(), _d.id.desc())
     )
     result = []
     for doc in docs:
         events = store._fetch_all(
-            "SELECT event_id, event_type, memo_file, reason, related_doc_id,"
-            " related_target_id, note, created_at"
-            " FROM events WHERE doc_id = ? AND (reason = 'rejected' OR (note IS NOT NULL"
-            " AND (LOWER(note) LIKE '%rejected%' OR note LIKE '%rejected%')))"
-            " ORDER BY event_id DESC",
-            [doc["doc_id"]],
+            sa.select(_e.event_id, _e.event_type, _e.memo_file, _e.reason, _e.related_doc_id,
+                      _e.related_target_id, _e.note, _e.created_at)
+            .where(_e.doc_id == doc["doc_id"],
+                   sa.or_(_e.reason == "rejected",
+                          sa.and_(_e.note.is_not(None),
+                                  sa.or_(sa.func.lower(_e.note).like("%rejected%"), _e.note.like("%rejected%")))))
+            .order_by(_e.event_id.desc())
         )
         doc["reject_events"] = events
         result.append(doc)
@@ -341,8 +320,8 @@ def get_rejected_documents_with_reasons() -> list[dict]:
 
 def get_next_outbox_seq(group_id: str, doc_type: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) as cnt FROM documents WHERE group_id = ? AND type_code = ?",
-        [group_id, doc_type],
+        sa.select(sa.func.count().label("cnt")).select_from(tables.documents)
+        .where(_equals(_d.group_id, group_id), _d.type_code == doc_type)
     )
     return (row["cnt"] if row else 0) + 1
 
@@ -388,8 +367,7 @@ def insert_document(
 def update_document_status(doc_id: str, new_status: str) -> bool:
     now = datetime.now().isoformat()
     get_store()._execute(
-        "UPDATE documents SET status = ?, updated_at = ? WHERE doc_id = ?",
-        [new_status, now, doc_id],
+        sa.update(tables.documents).where(_d.doc_id == doc_id).values(status=new_status, updated_at=now)
     )
     return True
 
@@ -429,14 +407,12 @@ def update_document_metadata_validated(doc_id: str, owner: str = None,
 def set_superseded_by(doc_id: str, superseded_by: str) -> None:
     now = datetime.now().isoformat()
     get_store()._execute(
-        "UPDATE documents SET superseded_by = ?, updated_at = ? WHERE doc_id = ?",
-        [superseded_by, now, doc_id],
+        sa.update(tables.documents).where(_d.doc_id == doc_id).values(superseded_by=superseded_by, updated_at=now)
     )
 
 
 def set_triggered_by(doc_id: str, triggered_by: str) -> None:
     now = datetime.now().isoformat()
     get_store()._execute(
-        "UPDATE documents SET triggered_by = ?, updated_at = ? WHERE doc_id = ?",
-        [triggered_by, now, doc_id],
+        sa.update(tables.documents).where(_d.doc_id == doc_id).values(triggered_by=triggered_by, updated_at=now)
     )

@@ -14,10 +14,14 @@ import json
 import logging
 from typing import Any, Callable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.account.identity.repository.users import known_user_id
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.core.constants import (
     AUTO_COMPLETE_TYPES,
@@ -60,8 +64,8 @@ _FINGERPRINT_IGNORED_FRONTMATTER = {
 
 def _actor_user_id(actor: str | dict | None) -> str:
     if isinstance(actor, dict):
-        return str(actor.get("user_id") or actor.get("id") or "system")
-    return str(actor or "system")
+        return known_user_id(actor.get("user_id"), actor.get("id"))
+    return known_user_id(actor)
 
 
 def _normalise_markdown_for_fingerprint(content: str) -> bytes:
@@ -634,10 +638,11 @@ def _skip(ts_doc_id: str, target_seq: Optional[int], run_id: str, reason: str) -
 
 
 def _already_reopened_for_run(run_id: str) -> bool:
+    events = tables.workflow_events.c
     row = get_store()._fetch_one(
-        "SELECT id FROM workflow_events WHERE event_type = ? AND metadata LIKE ? "
-        "ORDER BY id DESC LIMIT 1",
-        ["workflow_reopen", f'%"run_id": "{run_id}"%'],
+        sa.select(events.id)
+        .where(events.event_type == "workflow_reopen", events.metadata.like(f'%"run_id": "{run_id}"%'))
+        .order_by(events.id.desc()).limit(1)
     )
     return row is not None
 
@@ -662,7 +667,7 @@ def auto_reopen_failed_ts(
         return _skip(ts_doc_id, actual_seq or target_seq, run_id, "ts_context_missing")
 
     principal = mutation_context or system_principal(
-        user_id=actor_user_id or "system", group_id=group_id, run_id=run_id
+        user_id=_actor_user_id(actor_user_id), group_id=group_id, run_id=run_id
     )
 
     def validate_failed_run(current_doc: dict, resolved_target_seq: int) -> Optional[dict]:

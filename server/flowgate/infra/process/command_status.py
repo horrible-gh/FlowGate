@@ -8,11 +8,17 @@ from __future__ import annotations
 import json
 import logging
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.process import command_limits
 from flowgate.infra.process import command_runs as db
 
 # Kept under the name of the module these functions came from.
 _log = logging.getLogger("flowgate.infra.process.command_queue")
+
+_c = tables.command_runs.c
+_r = tables.tr_self_check_runs.c
 
 QUEUE_LINES = (command_limits.AI, command_limits.CARD, command_limits.TEST, command_limits.SELFCHECK)
 
@@ -31,12 +37,15 @@ def _store():
     return get_store()
 
 
-_SC_ACTIVE = "status IN ('pending', 'running') AND (host_node_key = ? OR host_node_key IS NULL)"
+def _sc_active(host: str):
+    """The active Self-check runs of this host; a run whose host is unknown counts too."""
+    here = sa.null() if host is None else _r.host_node_key == host    # ``== None`` would be IS NULL
+    return sa.and_(_r.status.in_(["pending", "running"]), sa.or_(here, _r.host_node_key.is_(None)))
 
 
 def _selfcheck_reserved_mb(host: str) -> int:
     row = _store()._fetch_one(
-        f"SELECT COALESCE(SUM(command_ram_mb), 0) AS n FROM tr_self_check_runs WHERE {_SC_ACTIVE}", [host]) or {}
+        sa.select(sa.func.coalesce(sa.func.sum(_r.command_ram_mb), 0).label("n")).where(_sc_active(host))) or {}
     return int(row.get("n") or 0)
 
 
@@ -59,8 +68,8 @@ def order_items(items: list[dict], limit: int = db.LIST_LIMIT) -> list[dict]:
     return sorted(items, key=lambda i: (i.get("enqueued_at") is None, i.get("enqueued_at") or ""))[:max(0, int(limit))]
 
 
-_SC_COLUMNS = "self_check_run_id, program, args_json, status, enqueued_at, created_at, started_at"
-_SC_ORDER = " ORDER BY COALESCE(enqueued_at, created_at), self_check_run_id"
+_SC_COLUMNS = (_r.self_check_run_id, _r.program, _r.args_json, _r.status, _r.enqueued_at, _r.created_at, _r.started_at)
+_SC_ORDER = (sa.func.coalesce(_r.enqueued_at, _r.created_at), _r.self_check_run_id)
 
 
 def _selfcheck_item(row: dict, status: str) -> dict:
@@ -81,19 +90,17 @@ def _selfcheck_items(host: str, limit: int, refs: set[str]) -> tuple[list[dict],
     store = get_store()
     limit = max(0, int(limit))
     queued = store._fetch_all(
-        f"SELECT {_SC_COLUMNS} FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
-        + _SC_ORDER + f" LIMIT {limit}") or []
+        sa.select(*_SC_COLUMNS).where(_r.status == "queued", _r.cancel_requested == 0)
+        .order_by(*_SC_ORDER).limit(limit)) or []
     active = store._fetch_all(
-        f"SELECT {_SC_COLUMNS} FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
-        " AND (host_node_key = ? OR host_node_key IS NULL)" + _SC_ORDER + f" LIMIT {limit + len(refs)}",
-        [host]) or []
+        sa.select(*_SC_COLUMNS).where(_sc_active(host)).order_by(*_SC_ORDER).limit(limit + len(refs))) or []
     claimed: list[dict] = []
     ids = sorted(refs)
     for at in range(0, len(ids), 200):
         chunk = ids[at:at + 200]
         claimed += store._fetch_all(
-            f"SELECT {_SC_COLUMNS} FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
-            " AND self_check_run_id IN (" + ", ".join("?" for _ in chunk) + ")", chunk) or []
+            sa.select(*_SC_COLUMNS)
+            .where(_r.status.in_(["pending", "running"]), _r.self_check_run_id.in_(chunk))) or []
     waiting = [_selfcheck_item(r, "queued") for r in queued] + [_selfcheck_item(r, "queued") for r in claimed]
     running = [_selfcheck_item(r, "running") for r in active if r["self_check_run_id"] not in refs]
     return order_items(waiting, limit), order_items(running, limit)
@@ -129,8 +136,8 @@ def queued_counts() -> dict[str, int]:
     from flowgate.infra.db.connection import get_store
     try:
         rows = get_store()._fetch_all(
-            "SELECT cmd_line, COUNT(*) AS n FROM command_runs WHERE status = 'queued' AND host_node_key = ?"
-            " GROUP BY cmd_line", [_host()]) or []
+            sa.select(_c.cmd_line, sa.func.count().label("n"))
+            .where(_c.status == "queued", _c.host_node_key == _host()).group_by(_c.cmd_line)) or []
     except Exception:  # noqa: BLE001
         return {}
     return {row["cmd_line"]: int(row["n"] or 0) for row in rows}
@@ -154,8 +161,7 @@ def usage(limit: int = db.LIST_LIMIT) -> dict:
     try:
         from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
         rows = _store()._fetch_all(
-            f"SELECT self_check_run_id FROM tr_self_check_runs WHERE {_SC_ACTIVE} AND command_ram_mb IS NULL",
-            [host]) or []
+            sa.select(_r.self_check_run_id).where(_sc_active(host), _r.command_ram_mb.is_(None))) or []
         ram_waiting = [row["self_check_run_id"] for row in rows]
         running[command_limits.SELFCHECK] += db_runs.host_active_runs(host, exclude=ram_waiting)
         waiting[command_limits.SELFCHECK] += db_runs.count_queued() + len(ram_waiting)

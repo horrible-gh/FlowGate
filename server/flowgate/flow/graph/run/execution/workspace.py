@@ -67,11 +67,15 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.delivery.gate.merge import review as git
 from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.infra import log_counts
 from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.delivery.gate.merge.branches import catalog as branches
@@ -88,8 +92,8 @@ from flowgate.flow.graph.run.execution.workspace_tree import (
     mutation, source_root, test_card_attempt,
 )
 from flowgate.flow.graph.run.execution.workspace_input import (
-    _BASE_WINDOW_SQL, _after_join, _base_window, _in_window, _inputs, _join, _line_input, _pinned_base, _prior,
-    _run_base, _start, _utc, _write_marker,
+    _after_join, _base_window, _in_window, _inputs, _join, _line_input, _pinned_base, _prior, _run_base, _start,
+    _utc, _write_marker,
 )
 from flowgate.flow.graph.run.execution.workspace_preserve import (
     PRESERVED, PRESERVED_REF_PREFIX, UNCARRIED, UNCARRIED_PATHS, _Preserved, _kept_elsewhere, _left_over,
@@ -101,11 +105,25 @@ log = logging.getLogger(__name__)
 # what a failed preparation keeps for its diagnosis (the run event and the log), beyond its reason.
 _FAILURE_DETAILS = ("provision_error", "git_stderr")
 
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_n = tables.graph_node_runs.c
+_map = tables.graph_run_token_map.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
 
 def _git_error(proc):
     """a failed Git command's stderr (credentials scrubbed, bounded) for the failure's details."""
     from flowgate.infra.git.credentials import _scrub
-    text = _scrub(((getattr(proc, "stderr", "") or "").strip()))[:500]
+    try:
+        stderr = proc.stderr
+    except AttributeError:
+        stderr = ""
+    text = _scrub((stderr or "").strip())[:500]
     return {"git_stderr": text} if text else {}
 
 
@@ -247,20 +265,21 @@ def _failed(exec_id, cause, **detail):
             return
         ledger.cancel(exec_id, None, "requested")
         run_store._affected(
-            "UPDATE graph_node_attempts SET status = 'invalidated', active_node_key = NULL, "
-            "invalidated_reason = 'worktree_failed', ended_at = ? WHERE attempt_id = ? AND status = 'active'",
-            [ledger.now(), row["attempt_id"]])
+            sa.update(tables.graph_node_attempts)
+            .where(_equals(_a.attempt_id, row["attempt_id"]), _a.status == "active")
+            .values(status="invalidated", active_node_key=None, invalidated_reason="worktree_failed",
+                    ended_at=ledger.now()))
         from flowgate.ai.invoke import service as ai_invoke_service
-        for token in run_store._all("SELECT token_id FROM graph_run_token_map WHERE attempt_id = ?", [row["attempt_id"]]):
+        for token in run_store._all(sa.select(_map.token_id).where(_equals(_map.attempt_id, row["attempt_id"]))):
             ai_invoke_service._reclaim_orphan_lease_token(token, "worktree_failed")
         node = next((n for n in run_store.node_runs(row["run_id"]) if n["node_key"] == node_attempt["node_key"]), None)
         run_store._affected(
-            "UPDATE graph_node_runs SET status = 'pending', result_doc_id = NULL, opened_at = NULL, "
-            "finished_at = NULL, dispatch_token_issued = NULL, dispatch_issued_to = NULL, "
-            "dispatch_mention_id = NULL, dispatch_error_code = NULL, stage = NULL, "
-            "instruction_doc_id = NULL, result_event_floor = NULL, updated_at = ? "
-            "WHERE run_id = ? AND node_key = ? AND status <> 'done'",
-            [ledger.now(), row["run_id"], node_attempt["node_key"]])
+            sa.update(tables.graph_node_runs)
+            .where(_n.run_id == row["run_id"], _n.node_key == node_attempt["node_key"], _n.status != "done")
+            .values(status="pending", result_doc_id=None, opened_at=None, finished_at=None,
+                    dispatch_token_issued=None, dispatch_issued_to=None, dispatch_mention_id=None,
+                    dispatch_error_code=None, stage=None, instruction_doc_id=None, result_event_floor=None,
+                    updated_at=ledger.now()))
         _event(attempt(row["attempt_id"]), "worktree_failed", reason=cause, **detail)
         if node and node["status"] != "done":
             from flowgate.flow.graph.engine.run import apply as run_apply
@@ -286,10 +305,11 @@ def _record_prepared(row, mode, sha, record, owned):
         raise ledger.LeaseLost("attempt ended while workspace was being prepared")
     if _mode(current):
         return
-    run_store._affected("UPDATE graph_node_attempts SET input_commit = ?, input_source = ?, "
-                        "input_attempt_ids = ? WHERE attempt_id = ? AND status = 'active'",
-                        [sha, record["input_source"], json.dumps(record["input_attempt_ids"]),
-                         row["attempt_id"]])
+    run_store._affected(
+        sa.update(tables.graph_node_attempts)
+        .where(_equals(_a.attempt_id, row["attempt_id"]), _a.status == "active")
+        .values(input_commit=sha, input_source=record["input_source"],
+                input_attempt_ids=json.dumps(record["input_attempt_ids"])))
     # the base window the marker pinned (not the window read now: a recovery after a new
     # command would tag an old base with the new window); absent when the marker has none.
     window = {} if record.get("base_since") is None else {"base_since": record["base_since"]}
@@ -391,7 +411,10 @@ def prepare(exec_id, project_id, group_id):
         cleanup(row["attempt_id"])
         raise
     except Exception as exc:
-        details = getattr(exc, "details", None)
+        try:
+            details = exc.details
+        except AttributeError:
+            details = None
         details = details if isinstance(details, dict) else {}
         cause = details.get("reason") or type(exc).__name__
         if isinstance(exc, port.GraphSourceError) and cause == "git_busy":
@@ -437,8 +460,8 @@ def _cleanup(attempt_id):
             if not _removable(current):
                 return None
             # Never remove a worktree while an execution could still own a process.
-            if run_store._one("SELECT exec_id FROM graph_attempt_runs WHERE attempt_id = ? "
-                              "AND status IN ('requested', 'running')", [attempt_id]):
+            if run_store._one(sa.select(_e.exec_id).where(
+                    _e.attempt_id == attempt_id, _e.status.in_(["requested", "running"]))):
                 raise _Preserved("executing", "execution_active")
             directory, root, branch, repo, owned, head, tip = _kept_elsewhere(
                 current, project_id, snapshot_stop=current["status"] == "invalidated"
@@ -502,7 +525,7 @@ def cleanup_for_stop(attempt_id):
 
 
 def cleanup_invalidated():
-    for row in run_store._all("SELECT attempt_id FROM graph_node_attempts WHERE status = 'invalidated'", []):
+    for row in run_store._all(sa.select(_a.attempt_id).where(_a.status == "invalidated")):
         cleanup(row["attempt_id"])
 
 
@@ -536,6 +559,11 @@ def cleanup_ended(attempt_id):
     return False
 
 
+def _log_preserved(why, count):
+    log.warning("Graph attempt workspaces preserved by the clean-up of ended attempts: %d reason=%s detail=%s", count,
+                *why)
+
+
 def cleanup_finished():
     """server start, outside every guard: each attempt tree whose owner marker names an attempt that is
     invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
@@ -544,16 +572,17 @@ def cleanup_finished():
     base = git.get_storage_root() / "graph_attempts"
     if not base.is_dir():
         return
-    for directory in sorted(d for project in base.iterdir() if project.is_dir()
-                            for d in project.iterdir() if d.is_dir()):
-        try:
-            marker = merge_target.read_owner_marker(directory)
-            if not marker or marker.get("owner") != "graph_node_attempt" or not marker.get("attempt_id"):
-                continue
-            row = attempt(marker["attempt_id"])
-            if row and row["status"] == "invalidated":
-                cleanup(row["attempt_id"])
-            elif _finished(row):
-                cleanup_ended(row["attempt_id"])
-        except Exception:  # noqa: BLE001 — the next start tries again
-            log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)
+    with log_counts.counting(PRESERVED, _log_preserved):
+        for directory in sorted(d for project in base.iterdir() if project.is_dir()
+                                for d in project.iterdir() if d.is_dir()):
+            try:
+                marker = merge_target.read_owner_marker(directory)
+                if not marker or marker.get("owner") != "graph_node_attempt" or not marker.get("attempt_id"):
+                    continue
+                row = attempt(marker["attempt_id"])
+                if row and row["status"] == "invalidated":
+                    cleanup(row["attempt_id"])
+                elif _finished(row):
+                    cleanup_ended(row["attempt_id"])
+            except Exception:  # noqa: BLE001 — the next start tries again
+                log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)

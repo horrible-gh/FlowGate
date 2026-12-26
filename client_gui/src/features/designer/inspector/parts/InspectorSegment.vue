@@ -57,9 +57,9 @@ function pick(value: string) {
   display: inline-flex;
   flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid #2d4d6d;
-  border-radius: 7px;
-  background: #0b1b2d;
+  border: 1px solid var(--fg2-field-line, #2d4d6d);
+  border-radius: var(--fg2-theme-r, 7px);
+  background: var(--fg2-btn, #0b1b2d);
 }
 
 .inspector-segment-option {
@@ -68,7 +68,7 @@ function pick(value: string) {
   padding: 0 11px;
   border: 0;
   background: transparent;
-  color: #9fb5ca;
+  color: var(--fg2-theme-muted, #9fb5ca);
   font-size: 12px;
   cursor: pointer;
 }
@@ -79,12 +79,12 @@ function pick(value: string) {
 }
 
 .inspector-segment-option + .inspector-segment-option {
-  border-left: 1px solid #2d4d6d;
+  border-left: 1px solid var(--fg2-theme-line, #2d4d6d);
 }
 
 .inspector-segment-option.is-on {
-  background: #12355c;
-  color: #d8ecff;
+  background: var(--fg2-selected, #12355c);
+  color: var(--fg2-theme-text, #d8ecff);
 }
 
 .inspector-segment-option:disabled {

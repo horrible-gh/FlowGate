@@ -1,22 +1,26 @@
 <template>
   <MobileShell v-if="mobile" />
   <template v-else>
-    <div class="gui-app-shell" :class="{ 'is-fullscreen': route.meta.fullscreen }">
-      <Topbar v-if="!route.meta.fullscreen" />
+    <div class="gui-app-shell" :class="{ 'is-fullscreen': fullscreen }">
+      <Topbar v-if="!fullscreen" />
       <div class="gui-app-body">
-        <Sidebar v-if="!route.meta.fullscreen" />
+        <Sidebar v-if="!fullscreen" />
         <main class="gui-route-content">
-          <RouterView v-slot="{ Component, route: shown }">
-            <component :is="Component" @close-designer="closeDesigner" />
-            <SettingsWindows v-if="shown.name === 'designer'" />
-          </RouterView>
+          <WorkspaceFrame
+            v-if="workspace.active.value"
+            :workspace="workspace"
+            :mobile-label="device.isTouchDevice.value ? shellText('view_mobile') : undefined"
+            @close-designer="closeDesigner"
+            @view-mobile="viewMobile"
+          />
+          <RouterView v-else />
         </main>
       </div>
     </div>
     <ProjectDialog @opened="openDesigner" />
-    <MergeWindows v-if="designerOpened" />
+    <PaneScope :pane="DESIGNER_PANE"><MergeWindows v-if="designerOpened" /></PaneScope>
     <button
-      v-if="device.isTouchDevice.value"
+      v-if="device.isTouchDevice.value && !workspace.active.value"
       type="button"
       class="gui-view-mobile"
       data-test="view-mobile"
@@ -39,9 +43,9 @@
 // — this file never touches ProjectList/ProjectRow/ProjectCreateDialog or Dialog-local
 // state. The GUI-generation switch stays in the Topbar.
 //
-// A route with `meta.fullscreen` (such as the Designer) is a dedicated
-// workspace: Topbar and Sidebar are not rendered and the routed screen gets the whole
-// viewport. Every other route keeps the App chrome exactly as before.
+// Opening the Designer starts the workspace (app/workspace): Topbar and Sidebar are not rendered and
+// WorkspaceFrame draws the open tab screens and the taskbar on the whole viewport, until the address
+// leaves its tabs. Every other route keeps the App chrome.
 //
 // a Project opened with the Dialog's "열기" goes straight to the Designer.
 // features/project is router-free, so the move happens here, at the one Dialog mount both
@@ -50,7 +54,7 @@
 //
 // the Designer's File › Designer "닫기" leaves the Designer for the Dashboard.
 // The Designer Shell is router-free as well, so it emits `close-designer` and the move happens
-// here, on the routed screen.
+// here; that ends the workspace with all its tabs.
 //
 // the single mount of the document windows (features/documentWindow). They are
 // teleported modeless panels over whatever screen is shown; openers reach them through the feature's
@@ -67,10 +71,11 @@
 // 0090: one "no permission" box for the whole app (ForbiddenNotice) for any 403 (shared/permissions/forbidden.ts).
 //
 // a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
-// person chose the PC screen; the PC frame then offers the way back.
+// person chose the PC screen; the PC frame then offers the way back (in the workspace, at the end of its taskbar).
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useDevice } from '@/core/device'
+import { DESIGNER_PANE, PaneScope } from '@/core/overlay/panes'
 import { DocumentWindows } from '@/features/documentWindow'
 import { LicenseInfoWindow } from '@/features/licenses'
 import { ProjectDialog, useProjectStore } from '@/features/project'
@@ -80,6 +85,8 @@ import ForbiddenNotice from './components/ForbiddenNotice.vue'
 import Sidebar from './components/Sidebar.vue'
 import Topbar from './components/Topbar.vue'
 import { useMobileMessages } from './mobile/mobileMessages'
+import { installWorkspace } from './workspace/workspace'
+import WorkspaceFrame from './workspace/WorkspaceFrame.vue'
 
 const MobileShell = defineAsyncComponent(() => import('./mobile/MobileShell.vue'))
 const device = useDevice()
@@ -93,32 +100,41 @@ const shellText = useMobileMessages('shell', {
 const route = useRoute()
 const router = useRouter()
 const projectStore = useProjectStore()
+const workspace = installWorkspace(router)
+const fullscreen = computed(() => workspace.active.value || !!route.meta.fullscreen)
 
 // The merge windows open only from the Designer, so they load with it.
 const MergeWindows = defineAsyncComponent(() => import('@/features/designer').then((m) => m.MergeWindows))
-const SettingsWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.SettingsWindows))
 const designerOpened = ref(false)
 // A login starts only on the Tool installation screen, so its windows load with that screen and stay from then on.
 const ToolLoginWindows = defineAsyncComponent(() => import('@/features/settings').then((m) => m.ToolLoginWindows))
 const toolsOpened = ref(false)
-watch(() => route.name, (name) => {
-  if (name === 'designer') designerOpened.value = true
+watch([() => route.name, workspace.active], ([name, open]) => {
+  if (open || name === 'designer') designerOpened.value = true
   if (name === 'settings-system-tools') toolsOpened.value = true
 }, { immediate: true })
 
 // A blocked, aborted or redirected move (anything that does not end on the Designer) counts
 // as "did not happen".
 async function openDesigner(): Promise<void> {
-  try {
-    await router.push('/designer')
-  } catch {
-    // Same as any other move that did not end on the Designer, handled below.
+  if (workspace.active.value) await workspace.openTab(DESIGNER_PANE)
+  else {
+    try {
+      await router.push('/designer')
+    } catch {
+      // Same as any other move that did not end on the Designer, handled below.
+    }
   }
   if (router.currentRoute.value.name !== 'designer') projectStore.takeExplicitOpen()
 }
 
 function closeDesigner(): void {
   void router.push('/')
+}
+
+// The mobile frame replaces the workspace without a move, so no route guard asks about unsaved edits.
+async function viewMobile(): Promise<void> {
+  if (await workspace.canLeave()) device.setView('mobile')
 }
 </script>
 

@@ -14,6 +14,9 @@ import json
 import secrets
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 TABLE = "question_loop_waits"
@@ -22,6 +25,8 @@ RESUMING = "resuming"
 RESUMED = "resumed"
 CANCELLED = "cancelled"
 OPEN = (WAITING, RESUMING)
+
+_w = tables.question_loop_waits.c
 
 _COLUMNS = (
     "wait_id", "group_id", "doc_ref", "loop_run_id", "graph_exec_id", "graph_attempt_id", "graph_run_id",
@@ -60,33 +65,32 @@ def insert(row: dict) -> dict:
                 "loop_run_id"):
         if values.get(key) is None:
             raise ValueError("missing question loop wait field: " + key)
-    get_store()._execute(
-        "INSERT INTO question_loop_waits (" + ",".join(_COLUMNS) + ") VALUES (" + ",".join("?" for _ in _COLUMNS)
-        + ")", [values.get(c) for c in _COLUMNS])
+    get_store()._execute(sa.insert(tables.question_loop_waits).values({c: values.get(c) for c in _COLUMNS}))
     return get(values["wait_id"])
 
 
 def get(wait_id: str) -> Optional[dict]:
-    return _decode(get_store()._fetch_one("SELECT * FROM question_loop_waits WHERE wait_id = ?", [wait_id]))
+    return _decode(get_store()._fetch_one(sa.select(tables.question_loop_waits).where(_w.wait_id == wait_id)))
 
 
 def get_by_loop_run(loop_run_id: Optional[str]) -> Optional[dict]:
     if not loop_run_id:
         return None
-    return _decode(get_store()._fetch_one("SELECT * FROM question_loop_waits WHERE loop_run_id = ?",
-                                          [loop_run_id]))
+    return _decode(get_store()._fetch_one(
+        sa.select(tables.question_loop_waits).where(_w.loop_run_id == loop_run_id)))
 
 
 def get_by_resume_exec(exec_id: Optional[str]) -> Optional[dict]:
     if not exec_id:
         return None
-    return _decode(get_store()._fetch_one("SELECT * FROM question_loop_waits WHERE resume_exec_id = ?", [exec_id]))
+    return _decode(get_store()._fetch_one(
+        sa.select(tables.question_loop_waits).where(_w.resume_exec_id == exec_id)))
 
 
 def list_open_by_group(group_id: str) -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM question_loop_waits WHERE group_id = ? AND status IN ('waiting', 'resuming') "
-        "ORDER BY waited_at, wait_id", [group_id]) or []
+        sa.select(tables.question_loop_waits).where(_w.group_id == group_id, _w.status.in_(OPEN))
+        .order_by(_w.waited_at, _w.wait_id)) or []
     return [_decode(r) for r in rows]
 
 
@@ -97,40 +101,45 @@ def list_by_loop_runs(loop_run_ids) -> list[dict]:
     if not ids:
         return []
     rows = get_store()._fetch_all(
-        "SELECT * FROM question_loop_waits WHERE loop_run_id IN (" + ",".join("?" for _ in ids) + ") "
-        "ORDER BY waited_at, wait_id", ids) or []
+        sa.select(tables.question_loop_waits).where(_w.loop_run_id.in_(ids))
+        .order_by(_w.waited_at, _w.wait_id)) or []
     return [_decode(r) for r in rows]
+
+
+def _held_by(exec_id: Optional[str]):
+    # The column is nullable and ``== None`` would match a stored NULL: a missing request matches no row.
+    return sa.null() if exec_id is None else _w.resume_exec_id == exec_id
 
 
 def claim_resume(wait_id: str, exec_id: str, *, at: Optional[str] = None) -> bool:
     """waiting -> resuming, once: the caller requested ``exec_id`` in the same transaction."""
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE question_loop_waits SET status = 'resuming', resume_exec_id = ?, answered_at = COALESCE(answered_at, ?), "
-        "resume_requested_at = ?, updated_at = ? WHERE wait_id = ? AND status = 'waiting'",
-        [exec_id, stamp, stamp, stamp, wait_id]) == 1
+        sa.update(tables.question_loop_waits).where(_w.wait_id == wait_id, _w.status == WAITING)
+        .values(status=RESUMING, resume_exec_id=exec_id, answered_at=sa.func.coalesce(_w.answered_at, stamp),
+                resume_requested_at=stamp, updated_at=stamp)) == 1
 
 
 def reclaim_resume(wait_id: str, expected_exec_id: str, exec_id: str, *, at: Optional[str] = None) -> bool:
     """resuming (its request never taken by a run) -> resuming again with a new request, once."""
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE question_loop_waits SET resume_exec_id = ?, resume_requested_at = ?, updated_at = ? "
-        "WHERE wait_id = ? AND status = 'resuming' AND resume_exec_id = ? AND resumed_run_id IS NULL",
-        [exec_id, stamp, stamp, wait_id, expected_exec_id]) == 1
+        sa.update(tables.question_loop_waits)
+        .where(_w.wait_id == wait_id, _w.status == RESUMING, _held_by(expected_exec_id), _w.resumed_run_id.is_(None))
+        .values(resume_exec_id=exec_id, resume_requested_at=stamp, updated_at=stamp)) == 1
 
 
 def mark_resumed(wait_id: str, exec_id: str, run_id: str, *, at: Optional[str] = None) -> bool:
     """resuming -> resumed: the successor run of ``exec_id`` was admitted."""
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE question_loop_waits SET status = 'resumed', resumed_run_id = ?, resumed_at = ?, ended_at = ?, "
-        "updated_at = ? WHERE wait_id = ? AND status = 'resuming' AND resume_exec_id = ?",
-        [run_id, stamp, stamp, stamp, wait_id, exec_id]) == 1
+        sa.update(tables.question_loop_waits)
+        .where(_w.wait_id == wait_id, _w.status == RESUMING, _held_by(exec_id))
+        .values(status=RESUMED, resumed_run_id=run_id, resumed_at=stamp, ended_at=stamp, updated_at=stamp)) == 1
 
 
 def cancel(wait_id: str, reason: str, *, at: Optional[str] = None) -> bool:
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE question_loop_waits SET status = 'cancelled', end_reason = ?, ended_at = ?, updated_at = ? "
-        "WHERE wait_id = ? AND status IN ('waiting', 'resuming')", [str(reason)[:191], stamp, stamp, wait_id]) == 1
+        sa.update(tables.question_loop_waits).where(_w.wait_id == wait_id, _w.status.in_(OPEN))
+        .values(status=CANCELLED, end_reason=str(reason)[:191], ended_at=stamp, updated_at=stamp)) == 1

@@ -50,7 +50,13 @@ export const CHAT_EVENT_REFRESH: Readonly<Record<string, ChatRefresh>> = Object.
   evidence_delete_request_updated: { activities: true },
 })
 
-export const CHAT_REFRESH_EVENTS: readonly string[] = Object.freeze(Object.keys(CHAT_EVENT_REFRESH))
+/**
+ * My source mode of a Flow changed on the server: saved in another window, taken by an edit-once call, given back. It is
+ * about the Flow, not one chat, so a draft hears it too. The mode shown is read again (session.refreshSourceMode).
+ */
+export const SOURCE_MODE_EVENT = 'chat_source_mode_changed'
+
+export const CHAT_REFRESH_EVENTS: readonly string[] = Object.freeze([...Object.keys(CHAT_EVENT_REFRESH), SOURCE_MODE_EVENT])
 
 /** The open chat a frame is matched against. */
 export interface ChatEventTarget {
@@ -84,6 +90,12 @@ export interface ChatConnectionRestored {
   restored: () => void
 }
 
+/** Who shows the source mode of which Flow: told when that mode may have changed (its event, or missed frames). */
+export interface SourceModeWatch {
+  groupId: () => string | null
+  changed: () => void
+}
+
 const targetKey = (target: ChatEventTarget | null) => (target ? `${target.projectId}\n${target.groupId}\n${target.chatId}` : '')
 
 /**
@@ -91,13 +103,15 @@ const targetKey = (target: ChatEventTarget | null) => (target ? `${target.projec
  * CHAT_EVENT_COALESCE_MS, or everything after a reconnect. One subscription per project, kept across chat and Flow
  * switches of that project; the target is read when a frame arrives, and a pending request belongs to the target
  * it was raised for. Must run in a component setup or an effect scope; stops with it. No subscriber: nothing.
- * `connection` is told when the stream reconnects or the browser is online again.
+ * `connection` is told when the stream reconnects or the browser is online again, `mode` when the source mode of its
+ * Flow may have changed.
  */
 export function useChatEvents(
   subscribe: SubscribeChatEvents | null | undefined,
   target: () => ChatEventTarget | null,
   refresh: (parts: ChatRefresh) => void,
   connection?: ChatConnectionRestored,
+  mode?: SourceModeWatch,
 ): void {
   let pending: { timer: ReturnType<typeof setTimeout>; parts: ChatRefresh } | null = null
 
@@ -129,12 +143,18 @@ export function useChatEvents(
         subscribe(projectId, {
           events: CHAT_REFRESH_EVENTS,
           event: (frame) => {
+            if (frame.type === SOURCE_MODE_EVENT) {
+              const groupId = frame.groupId ?? text(frame.payload.group_id)
+              if (groupId !== null && groupId === mode?.groupId()) mode.changed()
+              return
+            }
             const current = target()
             const parts = current && current.projectId === projectId ? chatEventRefresh(frame, current) : null
             if (parts) signal(parts)
           },
           resync: () => {
             connection?.restored()
+            mode?.changed()
             if (target() !== null) signal(FULL_CHAT_REFRESH)
           },
         }),
@@ -149,6 +169,7 @@ export function useChatEvents(
     // chat is opening or a message is being sent, and drops it for another chat (its generation).
     const online = () => {
       connection.restored()
+      mode?.changed()
       if (target() !== null) signal(FULL_CHAT_REFRESH)
     }
     window.addEventListener('online', online)

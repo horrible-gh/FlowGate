@@ -96,6 +96,27 @@ def test_codex_command_gets_the_flags_a_run_would_give_it(tmp_path, ask):
     assert outcome.kind == probe.PROBE_OK and outcome.text == "answer-from-file"
 
 
+@pytest.mark.parametrize("kind", ["custom", "copilot"])
+def test_title_request_reads_the_whole_output_where_the_last_message_is_only_a_block(tmp_path, ask, kind):
+    command = script(tmp_path, "print('title line\\n\\nstatus line')\n")
+
+    assert ask(command, kind=kind).text == "status line"
+    assert ask(command, kind=kind, title_output=True).text == "title line\n\nstatus line"
+
+
+@pytest.mark.parametrize("kind, body", [
+    ("codex", "import pathlib, sys\nargs = sys.argv[1:]\n"
+              "pathlib.Path(args[args.index('--output-last-message') + 1]).write_text('answer')\n"),
+    ("copilot", "import json\nprint(json.dumps({'type': 'assistant.message', 'data': {'content': 'answer'}}))\n"),
+    ("gemini", "import json\n"
+               "print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS', 'response': 'answer'}}))\n"),
+])
+def test_title_request_reads_the_answer_alone_where_the_kind_marks_it(tmp_path, ask, kind, body):
+    outcome = ask(script(tmp_path, body + "print('status line')\n"), kind=kind, title_output=True)
+
+    assert outcome.kind == probe.PROBE_OK and outcome.text == "answer"
+
+
 @pytest.mark.parametrize("command", [None, "", "   "])
 def test_empty_command_is_a_launch_failure_and_leaves_no_scratch(ask, leftovers, command):
     assert ask(command).kind == probe.PROBE_LAUNCH_FAILED

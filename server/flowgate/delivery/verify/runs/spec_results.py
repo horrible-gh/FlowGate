@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+from flowgate.account.identity.repository.users import known_user_id
 from flowgate.shared import ai_run_ports
 from flowgate.delivery.verify.runs.run_state import (
     _admission_lock, _http_error, _read_doc_content_or_empty, db_docs, db_test_runs, logger, now_iso,
@@ -620,7 +621,7 @@ def _handle_spec_failure(doc: dict, run: dict) -> dict:
 
         failure_origin_review_service.dispatch_failure_origin_review(
             doc=doc, run=run,
-            issued_to=token_rec.get("issued_to") or run.get("runner_id") or "system",
+            issued_to=known_user_id(token_rec.get("issued_to"), run.get("runner_id"), doc.get("owner_id")),
             api_base_url="/flowgate/api/v1",
         )
     except Exception:

@@ -10,14 +10,18 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_n = tables.notification_seen.c
 
 
 def get_last_seen(user_id: str, project_id: str) -> Optional[str]:
     """Return the user's last-seen watermark for a project, or None if never marked read."""
     row = get_store()._fetch_one(
-        "SELECT last_seen_at FROM notification_seen WHERE user_id = ? AND project_id = ?",
-        [user_id, project_id],
+        sa.select(_n.last_seen_at).where(_n.user_id == user_id, _n.project_id == project_id)
     )
     return row["last_seen_at"] if row else None
 

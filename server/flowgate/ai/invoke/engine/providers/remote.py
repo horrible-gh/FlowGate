@@ -37,6 +37,9 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.ai.invoke.engine.runtime import (
     OUTPUT_TAIL_BYTES,
     STALL_POLL_INTERVAL_SEC,
@@ -98,6 +101,8 @@ UNKNOWN_VARIABLE = "unknown_variable"
 # the Agent setting's placeholder for the Job id.
 JOB_ID_VARIABLE = "${AGENT_JOB_ID}"
 
+_p = tables.ai_providers.c
+
 
 def is_remote_cli(provider: dict) -> bool:
     """A CLI connection configured to run on a remote Agent."""
@@ -116,10 +121,8 @@ def _binding(provider: dict) -> dict:
     if provider_id:
         try:
             row = _store()._fetch_one(
-                "SELECT owner_scope, owner_user_id, exec_location, target_agent_id "
-                "FROM ai_providers WHERE provider_id = ? AND deleted_at IS NULL",
-                [provider_id],
-            )
+                sa.select(_p.owner_scope, _p.owner_user_id, _p.exec_location, _p.target_agent_id)
+                .where(_p.provider_id == provider_id, _p.deleted_at.is_(None)))
         except Exception:
             logger.warning("ai-invoke remote: provider binding lookup failed", exc_info=True)
             row = None
@@ -795,16 +798,18 @@ def _settle(run, provider, kind, result, launched, role_invocations):
 def _recover_last_message(run: dict, kind: str, out_text: str) -> None:
     """codex's --output-last-message file is a server path; remotely, stdout is the source."""
     from flowgate.ai.invoke.engine import oracle
-    from flowgate.ai.invoke.engine.providers.cli import _cli_last_message
+    from flowgate.ai.invoke.engine.providers.cli import _cli_last_message, _cli_title_output
     rule = "claude" if kind == "codex" else kind
     mask = _variable_mask(run)
-    message = _cli_last_message(rule, out_text, Path("__remote_no_last_message_file__"))
+    no_file = Path("__remote_no_last_message_file__")
+    message = _cli_last_message(rule, out_text, no_file)
     if message:
         # decoded from structured output: masked again before it is kept
         message = mask(message)
     run["last_message"] = oracle._truncate_front(message)
     if run.get("title_only"):
-        full = _untrimmed_last_message(rule, out_text)
+        full = (_cli_title_output(rule, out_text, no_file) if run.get("title_output")
+                else _untrimmed_last_message(rule, out_text))
         run["last_message_full"] = mask(full) if full else full
     run["last_message_received"] = bool(message)
 

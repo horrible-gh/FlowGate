@@ -16,9 +16,16 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Optional
+from typing import Any, Collection, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, iso_days_ago, now_iso
+
+_runs = tables.ai_invoke_runs.c
+_p = tables.projects.c
+_d = tables.documents.c
 
 # Write-time caps (MySQL TEXT is 65,535 bytes; truncate rather than fail
 # outright, and mark what was dropped instead of silently shrinking the history).
@@ -53,8 +60,7 @@ _PURGE_INTERVAL_SEC = 24 * 60 * 60
 _RETENTION_DAYS = 90
 _PURGE_BATCH_LIMIT = 1000
 
-# Status is the literal 'finished', spliced in at _STATUS_INSERT_AT.
-# run_id is the upsert conflict key.
+# upsert() adds status, which is always 'finished'. run_id is its conflict key.
 _BOUND_COLUMNS = (
     "run_id", "group_id", "project_id", "doc_ref", "mode",
     "requested_ai_group_id",
@@ -108,7 +114,6 @@ _BOUND_COLUMNS = (
     "write_requested_by_human", "allow_test_edits", "write_plan_json",
     "created_at", "updated_at",
 )
-_STATUS_INSERT_AT = 5  # after (run_id, group_id, project_id, doc_ref, mode)
 
 # (DB-1 W-15, migration 165): the run's invocation origin kind and its Graph ledger
 # execution. Bound only when the row carries a value AND the column exists: before migration 165 an INSERT naming
@@ -357,27 +362,16 @@ def upsert(row: dict[str, Any]) -> None:
     if isinstance(row.get("remote_job"), dict) and store.column_exists("ai_invoke_runs", _REMOTE_JOB_COLUMN):
         bound = (*bound, _REMOTE_JOB_COLUMN)
         values[_REMOTE_JOB_COLUMN] = json.dumps(row["remote_job"], ensure_ascii=False, sort_keys=True)
-    ordered_values = [values[col] for col in bound]
-
-    columns_sql = ", ".join((
-        *bound[:_STATUS_INSERT_AT], "status", *bound[_STATUS_INSERT_AT:],
-    ))
-    placeholders_sql = ", ".join((
-        *(["?"] * _STATUS_INSERT_AT), "'finished'",
-        *(["?"] * (len(bound) - _STATUS_INSERT_AT)),
-    ))
-    update_clause = ", ".join(
-        f"{col} = excluded.{col}" for col in bound if col not in ("run_id", "created_at")
-    )
     from flowgate.ai.invoke.repository import ai_run_identity as identity
     with store.transaction():
         if row.get("execution_nonce"):
             identity.assert_owner(row, store=store)
-        elif store._fetch_one("SELECT run_id FROM ai_run_owners WHERE run_id = ?", [row["run_id"]]):
+        elif store._fetch_one(sa.select(tables.ai_run_owners.c.run_id)
+                              .where(tables.ai_run_owners.c.run_id == row["run_id"])):
             raise identity.RunIdentityConflict()
         inserted = store.insert_isolated(
-            f"INSERT INTO ai_invoke_runs ({columns_sql}) VALUES ({placeholders_sql})",
-            ordered_values, "ai_run_record_insert")
+            sa.insert(tables.ai_invoke_runs).values({**{c: values[c] for c in bound}, "status": "finished"}),
+            None, "ai_run_record_insert")
         if not inserted:
             # Legacy rows are readable, but no caller may adopt or overwrite them.
             if not row.get("execution_nonce"):
@@ -386,12 +380,11 @@ def upsert(row: dict[str, Any]) -> None:
                 "run_id", "created_at", *identity.IDENTITY_FIELDS))
             guard = ("run_id", *identity.IDENTITY_FIELDS)
             affected = store._execute_affected(
-                "UPDATE ai_invoke_runs SET " + ", ".join(f"{c} = ?" for c in mutable)
-                + " WHERE " + " AND ".join(f"{c} = ?" for c in guard),
-                [values[c] for c in mutable] + [values[c] for c in guard])
+                sa.update(tables.ai_invoke_runs).where(*(_runs[c] == values[c] for c in guard))
+                .values({c: values[c] for c in mutable}))
             if affected != 1:
                 # MySQL may report zero for an identical, valid retry.
-                existing = store._fetch_one("SELECT * FROM ai_invoke_runs WHERE run_id = ?", [row["run_id"]])
+                existing = store._fetch_one(sa.select(tables.ai_invoke_runs).where(_runs.run_id == row["run_id"]))
                 if affected != 0 or existing is None or any(existing.get(c) != values[c] for c in (*guard, *mutable)):
                     raise identity.RunIdentityConflict()
 
@@ -406,9 +399,7 @@ def max_serial_for_date(date_str: str) -> int:
     today, and upsert() being keyed on run_id means the earlier row is silently
     overwritten at the next finalize.
     """
-    rows = get_store()._fetch_all(
-        "SELECT run_id FROM ai_invoke_runs WHERE run_id LIKE ?", [f"aiv_{date_str}_%"]
-    )
+    rows = get_store()._fetch_all(sa.select(_runs.run_id).where(_runs.run_id.like(f"aiv_{date_str}_%")))
     highest = 0
     for row in rows:
         try:
@@ -428,21 +419,18 @@ def set_write_plan(run_id: str, write_plan: dict) -> bool:
     -- an `upsert()` here would be wrong (it has none of the run's other
     columns and would blow them all away with NULL). Returns whether a row was
     found to update."""
-    row = get_store()._fetch_one("SELECT run_id FROM ai_invoke_runs WHERE run_id = ?", [run_id])
+    row = get_store()._fetch_one(sa.select(_runs.run_id).where(_runs.run_id == run_id))
     if row is None:
         return False
     get_store()._execute(
-        "UPDATE ai_invoke_runs SET write_plan_json = ?, updated_at = ? WHERE run_id = ?",
-        [_dump_write_plan(write_plan), now_iso(), run_id],
-    )
+        sa.update(tables.ai_invoke_runs).where(_runs.run_id == run_id)
+        .values(write_plan_json=_dump_write_plan(write_plan), updated_at=now_iso()))
     return True
 
 
 def get(run_id: str) -> Optional[dict]:
     """Detail lookup -- only consulted when the run is not in memory."""
-    row = get_store()._fetch_one(
-        "SELECT * FROM ai_invoke_runs WHERE run_id = ?", [run_id]
-    )
+    row = get_store()._fetch_one(sa.select(tables.ai_invoke_runs).where(_runs.run_id == run_id))
     return _row_to_payload(row) if row is not None else None
 
 
@@ -460,31 +448,25 @@ def latest_finished_for_group(group_id: str, doc_ref: Optional[str] = None) -> O
     """
     if doc_ref:
         row = get_store()._fetch_one(
-            "SELECT * FROM ai_invoke_runs WHERE group_id = ? AND doc_ref = ? "
-            "ORDER BY started_at DESC, run_id DESC LIMIT 1",
-            [group_id, doc_ref],
-        )
+            sa.select(tables.ai_invoke_runs).where(_runs.group_id == group_id, _runs.doc_ref == doc_ref)
+            .order_by(_runs.started_at.desc(), _runs.run_id.desc()).limit(1))
     else:
         row = get_store()._fetch_one(
-            "SELECT * FROM ai_invoke_runs WHERE group_id = ? "
-            "ORDER BY started_at DESC, run_id DESC LIMIT 1",
-            [group_id],
-        )
+            sa.select(tables.ai_invoke_runs).where(_runs.group_id == group_id)
+            .order_by(_runs.started_at.desc(), _runs.run_id.desc()).limit(1))
     return _row_to_payload(row) if row is not None else None
 
 
 def list_history_page(group_id, project_id, doc_ref, before, limit):
-    clauses = ["group_id = ?" if group_id is not None else "project_id = ?"]
-    params = [group_id if group_id is not None else project_id]
+    conditions = [_runs.group_id == group_id if group_id is not None else _runs.project_id == project_id]
     if doc_ref is not None:
-        clauses.append("doc_ref = ?")
-        params.append(doc_ref)
+        conditions.append(_runs.doc_ref == doc_ref)
     if before is not None:
-        clauses.append("(started_at < ? OR (started_at = ? AND run_id < ?))")
-        params.extend([before[0], before[0], before[1]])
+        conditions.append(sa.or_(_runs.started_at < before[0],
+                                 sa.and_(_runs.started_at == before[0], _runs.run_id < before[1])))
     rows = get_store()._fetch_all(
-        "SELECT * FROM ai_invoke_runs WHERE " + " AND ".join(clauses)
-        + " ORDER BY started_at DESC, run_id DESC LIMIT ?", params + [limit])
+        sa.select(tables.ai_invoke_runs).where(*conditions)
+        .order_by(_runs.started_at.desc(), _runs.run_id.desc()).limit(limit))
     return [_row_to_payload(row) for row in rows]
 
 
@@ -495,10 +477,8 @@ def list_by_group(group_id: str, limit: int) -> list[dict]:
     runs, so a page never shrinks just because some of its slots are still running.
     """
     rows = get_store()._fetch_all(
-        "SELECT * FROM ai_invoke_runs WHERE group_id = ? "
-        "ORDER BY started_at DESC, run_id DESC LIMIT ?",
-        [group_id, limit],
-    )
+        sa.select(tables.ai_invoke_runs).where(_runs.group_id == group_id)
+        .order_by(_runs.started_at.desc(), _runs.run_id.desc()).limit(limit))
     return [_row_to_payload(row) for row in rows]
 
 
@@ -529,10 +509,8 @@ def list_review_loops_by_user(user_id: str, limit: int = 100) -> list[dict]:
 def list_by_project(project_id: str, limit: int) -> list[dict]:
     """Newest-first page for a project."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM ai_invoke_runs WHERE project_id = ? "
-        "ORDER BY started_at DESC, run_id DESC LIMIT ?",
-        [project_id, limit],
-    )
+        sa.select(tables.ai_invoke_runs).where(_runs.project_id == project_id)
+        .order_by(_runs.started_at.desc(), _runs.run_id.desc()).limit(limit))
     return [_row_to_payload(row) for row in rows]
 
 
@@ -555,40 +533,40 @@ def list_finished_for_notifications(project_id: str, limit: int) -> tuple[list[d
 
 
 def list_finished_by_issuer_for_notifications(
-    user_id: str, limit: int, access: tuple[str, list]
+    user_id: str, limit: int, readable: Optional[Collection[str]]
 ) -> tuple[list[dict], int]:
     """The newest finished runs ``user_id`` started, over every project, and how many there are.
 
-    ``access`` is the read condition on ``r.project_id`` (``rbac.access.member_permission_clause``), so a run of a
-    project the user may no longer read is neither listed nor counted.
+    ``readable`` holds the projects the user may read (``rbac.access.member_projects``; None: every project), so a
+    run of a project the user may no longer read is neither listed nor counted.
     """
-    clause, params = access
-    source = (
-        " FROM ai_invoke_runs r JOIN projects p ON p.project_id = r.project_id "
-        "LEFT JOIN documents d ON d.doc_id = r.doc_ref AND d.project_id = r.project_id "
-        "WHERE r.issued_to = ? AND r.finished_at IS NOT NULL" + clause
-    )
+    conditions = [sa.null() if user_id is None else _runs.issued_to == user_id, _runs.finished_at.is_not(None)]
+    if readable is not None:
+        conditions.append(_runs.project_id.in_(sorted(readable)) if readable else sa.null())
     store = get_store()
     rows = store._fetch_all(
-        "SELECT r.*, d.title AS doc_title, d.type_code AS doc_type_code, p.project_name" + source
-        + " ORDER BY r.finished_at DESC, r.run_id DESC LIMIT ?",
-        [user_id, *params, limit],
-    )
-    count = store._fetch_one("SELECT COUNT(*) AS cnt" + source, [user_id, *params])
+        sa.select(tables.ai_invoke_runs, _d.title.label("doc_title"), _d.type_code.label("doc_type_code"),
+                  _p.project_name)
+        .select_from(tables.ai_invoke_runs).join(tables.projects, _p.project_id == _runs.project_id)
+        .outerjoin(tables.documents, sa.and_(_d.doc_id == _runs.doc_ref, _d.project_id == _runs.project_id))
+        .where(*conditions).order_by(_runs.finished_at.desc(), _runs.run_id.desc()).limit(limit))
+    count = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.ai_invoke_runs)
+        .join(tables.projects, _p.project_id == _runs.project_id)
+        .outerjoin(tables.documents, sa.and_(_d.doc_id == _runs.doc_ref, _d.project_id == _runs.project_id))
+        .where(*conditions))
     return [_row_to_payload(row) for row in rows], int(count["cnt"] if count else 0)
 
 
 def count_by_group(group_id: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM ai_invoke_runs WHERE group_id = ?", [group_id]
-    )
+        sa.select(sa.func.count().label("cnt")).select_from(tables.ai_invoke_runs).where(_runs.group_id == group_id))
     return row["cnt"] if row else 0
 
 
 def count_by_project(project_id: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM ai_invoke_runs WHERE project_id = ?", [project_id]
-    )
+        sa.select(sa.func.count().label("cnt")).select_from(tables.ai_invoke_runs).where(_runs.project_id == project_id))
     return row["cnt"] if row else 0
 
 

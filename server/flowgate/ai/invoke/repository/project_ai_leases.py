@@ -3,7 +3,13 @@ from __future__ import annotations
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_p = tables.project_ai_leases.c
 
 ACQUIRING_TTL_SEC = 120
 ACTIVE_TTL_SEC = 4 * 60 * 60 + 300
@@ -25,7 +31,7 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 def _memory_mode() -> bool:
-    return getattr(get_store(), "_db", None) is None
+    return get_store()._db is None
 
 def _expired(row: Optional[dict]) -> bool:
     if not row: return True
@@ -39,8 +45,9 @@ def get_active(project_id: str) -> Optional[dict]:
             if row and _expired(row): _memory.pop(project_id, None); return None
             return dict(row) if row else None
     store = get_store()
-    store._execute("DELETE FROM project_ai_leases WHERE project_id = ? AND expires_at <= ?", [project_id, _utc_now_iso()])
-    return store._fetch_one("SELECT * FROM project_ai_leases WHERE project_id = ?", [project_id])
+    store._execute(sa.delete(tables.project_ai_leases)
+                   .where(_p.project_id == project_id, _p.expires_at <= _utc_now_iso()))
+    return store._fetch_one(sa.select(tables.project_ai_leases).where(_p.project_id == project_id))
 
 def acquire(project_id: str, owner_id: str) -> Optional[dict]:
     stamp, expires = now_iso(), _expiry(ACQUIRING_TTL_SEC)
@@ -70,14 +77,15 @@ def activate(project_id: str, owner_id: str, run_id: str) -> Optional[dict]:
     store = get_store()
     with store.transaction():
         affected = store._execute_affected(
-            "UPDATE project_ai_leases SET run_id=?,state='active',heartbeat_at=?,expires_at=? WHERE project_id=? AND run_id=? AND state='acquiring'",
-            [run_id, now_iso(), expires, project_id, owner_id],
+            sa.update(tables.project_ai_leases)
+            .where(_p.project_id == project_id, _p.run_id == owner_id, _p.state == "acquiring")
+            .values(run_id=run_id, state="active", heartbeat_at=now_iso(), expires_at=expires)
         )
         if affected != 1:
             return None
         return store._fetch_one(
-            "SELECT * FROM project_ai_leases WHERE project_id=? AND run_id=? AND state='active'",
-            [project_id, run_id],
+            sa.select(tables.project_ai_leases)
+            .where(_p.project_id == project_id, _p.run_id == run_id, _p.state == "active")
         )
 
 def release(project_id: str, run_id: str) -> bool:
@@ -86,5 +94,6 @@ def release(project_id: str, run_id: str) -> bool:
             row = _memory.get(project_id)
             if not row or row.get("run_id") != run_id: return False
             _memory.pop(project_id, None); return True
-    get_store()._execute("DELETE FROM project_ai_leases WHERE project_id=? AND run_id=?", [project_id, run_id])
+    get_store()._execute(sa.delete(tables.project_ai_leases)
+                         .where(_p.project_id == project_id, _p.run_id == run_id))
     return get_active(project_id) is None

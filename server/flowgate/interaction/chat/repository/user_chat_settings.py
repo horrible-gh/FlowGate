@@ -14,21 +14,23 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_s = tables.user_chat_settings.c
 
 # The three setting columns, in the order DB0011 §4-2's INSERT lists them.  Kept as a
 # tuple so the SET list below is built from the same source as the VALUES list.
 SETTING_COLUMNS = ("send_action", "context_mode", "context_turns", "checkpoint_max_turns")
 
-_SELECT = (
-    "SELECT user_id, send_action, context_mode, context_turns, checkpoint_max_turns, created_at, updated_at "
-    "FROM user_chat_settings WHERE user_id = ?"
-)
-
 
 def get(user_id: str) -> Optional[dict]:
     """Return this user's stored row, or None when they have never saved (DB0011 §4-1)."""
-    return get_store()._fetch_one(_SELECT, [user_id])
+    return get_store()._fetch_one(
+        sa.select(_s.user_id, _s.send_action, _s.context_mode, _s.context_turns, _s.checkpoint_max_turns,
+                  _s.created_at, _s.updated_at).where(_s.user_id == user_id))
 
 
 def upsert(

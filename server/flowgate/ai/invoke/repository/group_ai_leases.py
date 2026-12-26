@@ -7,9 +7,13 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_commit, get_store, now_iso
 from flowgate.ai.invoke.repository import group_ai_lease_events as _lease_events
 
+_l = tables.group_ai_leases.c
 _logger = logging.getLogger(__name__)
 # now_iso()'s zone; stamp_us() differs only in precision.
 _LEASE_TZ = timezone(timedelta(hours=9))
@@ -57,7 +61,7 @@ def _using_memory() -> bool:
     # reaches the durable table.
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return True
-    return getattr(get_store(), "_db", None) is None
+    return get_store()._db is None
 
 
 def _sync_test_scope() -> None:
@@ -128,7 +132,7 @@ def get_by_run_id(run_id: str) -> Optional[dict]:
             from flowgate.ai.invoke.repository import chat_ai_leases
             return chat_ai_leases.get_by_run_id(run_id)
     row = get_store()._fetch_one(
-        "SELECT * FROM group_ai_leases WHERE run_id = ?", [run_id]
+        sa.select(tables.group_ai_leases).where(_l.run_id == run_id)
     )
 
     if row is not None:
@@ -147,8 +151,10 @@ def get_by_token_id(token_id: str) -> Optional[dict]:
                     return dict(row)
             from flowgate.ai.invoke.repository import chat_ai_leases
             return chat_ai_leases.get_by_token_id(token_id)
+    if token_id is None:   # "== None" would find the leases that have no token yet
+        return None
     row = get_store()._fetch_one(
-        "SELECT * FROM group_ai_leases WHERE token_id = ?", [token_id]
+        sa.select(tables.group_ai_leases).where(_l.token_id == token_id)
     )
 
     if row is not None:
@@ -163,7 +169,7 @@ def get(group_id: str) -> Optional[dict]:
             _sync_test_scope()
             row = _memory.get(group_id)
             return dict(row) if row else None
-    return get_store()._fetch_one("SELECT * FROM group_ai_leases WHERE group_id = ?", [group_id])
+    return get_store()._fetch_one(sa.select(tables.group_ai_leases).where(_l.group_id == group_id))
 
 
 def _log_expired_reclaim(row: dict) -> None:
@@ -196,12 +202,13 @@ def recover_expired(group_id: Optional[str] = None) -> int:
     if group_id:
         row = get(group_id)
         if row and _expired(row, now):
-            store._execute("DELETE FROM group_ai_leases WHERE group_id = ? AND expires_at = ?", [group_id, row["expires_at"]])
+            store._execute(sa.delete(tables.group_ai_leases)
+                           .where(_l.group_id == group_id, _l.expires_at == row["expires_at"]))
             _log_expired_reclaim(row)
             return 1
         return 0
-    rows = store._fetch_all("SELECT * FROM group_ai_leases WHERE expires_at <= ?", [now])
-    store._execute("DELETE FROM group_ai_leases WHERE expires_at <= ?", [now])
+    rows = store._fetch_all(sa.select(tables.group_ai_leases).where(_l.expires_at <= now))
+    store._execute(sa.delete(tables.group_ai_leases).where(_l.expires_at <= now))
     for row in rows:
         _log_expired_reclaim(row)
     return len(rows)
@@ -275,14 +282,14 @@ def reclaim_orphaned(before: str, keep_run_ids=frozenset(), owns_run_id=None,
                 _log_startup_reclaim(row)
             return victims
     store = get_store()
-    candidates = [row for row in store._fetch_all("SELECT * FROM group_ai_leases WHERE acquired_at < ?", [before])
+    candidates = [row for row in store._fetch_all(sa.select(tables.group_ai_leases).where(_l.acquired_at < before))
                   if _reclaimable(row)]
     victims = []
     for row in candidates:
         if not _settled(row):
             continue
-        store._execute("DELETE FROM group_ai_leases WHERE group_id = ? AND run_id = ? AND acquired_at < ?",
-                       [row["group_id"], row["run_id"], before])
+        store._execute(sa.delete(tables.group_ai_leases)
+                       .where(_l.group_id == row["group_id"], _l.run_id == row["run_id"], _l.acquired_at < before))
         victims.append(row)
     for row in victims:
         _log_startup_reclaim(row)
@@ -449,9 +456,10 @@ def activate(group_id: str, run_id: str, token_id: Optional[str], action_scope: 
             )
             return dict(row)
     get_store()._execute(
-        "UPDATE group_ai_leases SET token_id = ?, action_scope = ?, worker_identity = ?, state = 'active', "
-        "heartbeat_at = ?, expires_at = ?, updated_at = ? WHERE group_id = ? AND run_id = ? AND state = 'acquiring'",
-        [token_id, action_scope, worker_identity, stamp, expires, stamp, group_id, run_id],
+        sa.update(tables.group_ai_leases)
+        .where(_l.group_id == group_id, _l.run_id == run_id, _l.state == "acquiring")
+        .values(token_id=token_id, action_scope=action_scope, worker_identity=worker_identity, state="active",
+                heartbeat_at=stamp, expires_at=expires, updated_at=stamp)
     )
     row = get(group_id)
     if not (row and row.get("run_id") == run_id and row.get("state") == "active"):
@@ -477,9 +485,9 @@ def heartbeat(group_id: str, run_id: str, ttl_seconds: int = ACTIVE_HEARTBEAT_TT
             row.update(heartbeat_at=stamp, expires_at=expires, updated_at=stamp)
             return True
     get_store()._execute(
-        "UPDATE group_ai_leases SET heartbeat_at = ?, expires_at = ?, updated_at = ? "
-        "WHERE group_id = ? AND run_id = ? AND state IN ('active', 'releasing')",
-        [stamp, expires, stamp, group_id, run_id],
+        sa.update(tables.group_ai_leases)
+        .where(_l.group_id == group_id, _l.run_id == run_id, _l.state.in_(["active", "releasing"]))
+        .values(heartbeat_at=stamp, expires_at=expires, updated_at=stamp)
     )
     row = get(group_id)
     return bool(row and row.get("run_id") == run_id)
@@ -501,9 +509,9 @@ def begin_handoff(group_id: str, run_id: str) -> bool:
             )
             return True
     get_store()._execute(
-        "UPDATE group_ai_leases SET state = 'releasing', heartbeat_at = ?, expires_at = ?, updated_at = ? "
-        "WHERE group_id = ? AND run_id = ? AND state = 'active'",
-        [stamp, expires, stamp, group_id, run_id],
+        sa.update(tables.group_ai_leases)
+        .where(_l.group_id == group_id, _l.run_id == run_id, _l.state == "active")
+        .values(state="releasing", heartbeat_at=stamp, expires_at=expires, updated_at=stamp)
     )
     row = get(group_id)
     ok = bool(row and row.get("run_id") == run_id and row.get("state") == "releasing")
@@ -543,14 +551,15 @@ def update_token(group_id: str, run_id: str, token_id: Optional[str],
         return
     if action_scope is not None:
         get_store()._execute(
-            "UPDATE group_ai_leases SET token_id = ?, action_scope = ?, heartbeat_at = ?, "
-            "updated_at = ? WHERE group_id = ? AND run_id = ?",
-            [token_id, action_scope, stamp, stamp, group_id, run_id],
+            sa.update(tables.group_ai_leases)
+            .where(_l.group_id == group_id, _l.run_id == run_id)
+            .values(token_id=token_id, action_scope=action_scope, heartbeat_at=stamp, updated_at=stamp)
         )
     else:
         get_store()._execute(
-            "UPDATE group_ai_leases SET token_id = ?, heartbeat_at = ?, updated_at = ? WHERE group_id = ? AND run_id = ?",
-            [token_id, stamp, stamp, group_id, run_id],
+            sa.update(tables.group_ai_leases)
+            .where(_l.group_id == group_id, _l.run_id == run_id)
+            .values(token_id=token_id, heartbeat_at=stamp, updated_at=stamp)
         )
 
 
@@ -577,7 +586,7 @@ def release(group_id: str, run_id: str, reason: str = "released") -> bool:
     row = get(group_id)
     if not row or row.get("run_id") != run_id:
         return False
-    get_store()._execute("DELETE FROM group_ai_leases WHERE group_id = ? AND run_id = ?", [group_id, run_id])
+    get_store()._execute(sa.delete(tables.group_ai_leases).where(_l.group_id == group_id, _l.run_id == run_id))
     released = get(group_id) is None
     if released:
         _append_event(
@@ -603,8 +612,9 @@ def mark_edit_once_commit(group_id: str, run_id: str, user_id: str, committed_at
             row.update(edit_once_user_id=user_id, edit_once_committed_at=committed_at)
             return True
     return get_store()._execute_affected(
-        "UPDATE group_ai_leases SET edit_once_user_id = ?, edit_once_committed_at = ? "
-        "WHERE group_id = ? AND run_id = ?", [user_id, committed_at, group_id, run_id]) == 1
+        sa.update(tables.group_ai_leases)
+        .where(_l.group_id == group_id, _l.run_id == run_id)
+        .values(edit_once_user_id=user_id, edit_once_committed_at=committed_at)) == 1
 
 
 def mark_cancel_requested(group_id: str, run_id: str, at: str) -> bool:
@@ -626,11 +636,11 @@ def mark_cancel_requested(group_id: str, run_id: str, at: str) -> bool:
     store = get_store()
     with store.transaction():
         if store._execute_affected(
-                "UPDATE group_ai_leases SET cancel_requested_at = ? "
-                "WHERE group_id = ? AND run_id = ? AND cancel_requested_at IS NULL", [at, group_id, run_id]) == 1:
+                sa.update(tables.group_ai_leases)
+                .where(_l.group_id == group_id, _l.run_id == run_id, _l.cancel_requested_at.is_(None))
+                .values(cancel_requested_at=at)) == 1:
             return True
-        row = store._fetch_one("SELECT cancel_requested_at FROM group_ai_leases WHERE group_id = ? AND run_id = ?",
-                               [group_id, run_id])
+        row = store._fetch_one(sa.select(_l.cancel_requested_at).where(_l.group_id == group_id, _l.run_id == run_id))
     return bool(row and row.get("cancel_requested_at"))
 
 
@@ -658,7 +668,7 @@ def max_serial_for_date(date_str: str) -> int:
                         continue
             return highest
     rows = get_store()._fetch_all(
-        "SELECT run_id FROM group_ai_leases WHERE run_id LIKE ?", [f"{prefix}%"]
+        sa.select(_l.run_id).where(_l.run_id.like(f"{prefix}%"))
     )
     highest = 0
     for row in rows:
@@ -674,4 +684,5 @@ def list_active_by_project(project_id: str) -> list[dict]:
     if _using_memory():
         with _memory_lock:
             return [dict(row) for row in _memory.values() if row.get("project_id") == project_id]
-    return get_store()._fetch_all("SELECT * FROM group_ai_leases WHERE project_id = ? ORDER BY acquired_at", [project_id])
+    return get_store()._fetch_all(
+        sa.select(tables.group_ai_leases).where(_l.project_id == project_id).order_by(_l.acquired_at))

@@ -74,8 +74,8 @@ function choose(value: string) {
 .ai-role-value { position: absolute; inset: 0 34px 0 var(--fg2-control-pad-x, 10px); display: flex; align-items: center; gap: 6px; min-width: 0;
   color: var(--fg2-text); font-size: var(--fg2-control-font-size); pointer-events: none; }
 .ai-role-value-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-role-owner { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid #3b5a92; border-radius: 999px;
-  background: #1e2f52; color: #b9d2fb; font-size: 11px; line-height: 18px; white-space: nowrap; cursor: help; pointer-events: auto; }
+.ai-role-owner { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid var(--fg2-theme-line-strong, #3b5a92); border-radius: 999px;
+  background: var(--fg2-btn, #1e2f52); color: var(--fg2-theme-text-2, #b9d2fb); font-size: 11px; line-height: 18px; white-space: nowrap; cursor: help; pointer-events: auto; }
 .ai-role-owner:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
 .ai-role-tip-line { display: block; }
 .ai-role-tip-rule { color: var(--fg2-muted, #8ea0bd); }

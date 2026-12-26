@@ -187,6 +187,8 @@
           :label="root.project.name"
           :active="root.pid === projectId"
           menu
+          :activity-of="activityMarks ? flowActivity.markOf : undefined"
+          announce-marks
           @toggle="toggle"
           @select-project="onSelectProject"
           @select-group="onSelectGroup($event, root.pid)"
@@ -335,7 +337,7 @@ const props = withDefaults(
      * For the same reason no subflow rows either.
      */
     cardSearch?: boolean
-    /** run / chat marks on the Flow rows (the mobile Flow picker). Off = no activity read, no event subscription. */
+    /** run / chat marks on the Flow rows of every open root. Off = no activity read, no event subscription. */
     activityMarks?: boolean
     /**
      * the rows' ⋯ goes up as `row-menu` instead of opening the Designer menu, which a right click no longer opens
@@ -527,8 +529,6 @@ const shownRoots = computed<ShownRoot[]>(() => {
   }
   return isExplorerIdQuery(query.value) ? activeProjectFirst(list, (root) => root.pid, projectId.value) : list
 })
-
-const flowActivity = useProjectFlowActivity(() => projectId.value, () => props.activityMarks)
 
 // ── Card ids ─────────────────────────────
 // A card id is resolved by the server (the exact match of the document search); the tree itself only
@@ -893,6 +893,9 @@ async function load(pid: string, force: boolean) {
 // The roots that read their tree and follow their Project's connection: the open ones (a search can open one).
 // The one Project of one-Project mode always does, as before.
 const liveRootIds = computed(() => (multi.value ? rootIds.value.filter((pid) => isExpanded(projectNodeId(pid))) : rootIds.value))
+
+// Follows the same roots as the tree, and before the tree reads below.
+const flowActivity = useProjectFlowActivity(() => liveRootIds.value, () => props.activityMarks)
 
 const subflows = useExplorerSubflows({
   shown: () => props.cardSearch,

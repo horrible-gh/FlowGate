@@ -7,8 +7,10 @@ from typing import Optional
 from flowgate.delivery.gate.merge.review import (
     SRC_ROOT_DIR_BROKEN, SRC_ROOT_DIR_MISSING, SRC_ROOT_ERROR, SRC_ROOT_INTEGRATION_OFF, SRC_ROOT_NO_BRANCH,
     SRC_ROOT_NO_GROUP, SRC_ROOT_NO_PROJECT_NAME, SRC_ROOT_NO_STATE, SRC_ROOT_UNREGISTERED, SRC_ROOT_WORKTREE,
-    _last_line, _log, _project_name, _run_git, db_git, src_root,
+    _last_line, _log, _project_name, db_git, src_root,
 )
+from flowgate.infra import log_counts
+from flowgate.infra.git.worktree.registry import read_worktrees
 
 
 # ── Worktree liveness: is that directory a REAL worktree? ──────
@@ -37,7 +39,7 @@ def _worktree_link_ok(wt_path: Path) -> bool:
 def _registered_worktrees(base_root: Path) -> Optional[set[Path]]:
     """Resolved paths git currently accepts as live worktrees, or None if unknown.
 
-    Parses `git worktree list --porcelain`. An entry flagged `prunable` is git's
+    Reads `git worktree list`. An entry flagged `prunable` is git's
     own statement that the registration is stale, so it is EXCLUDED — for cleanup
     purposes a prunable entry is an orphan, not a worktree.
 
@@ -48,32 +50,20 @@ def _registered_worktrees(base_root: Path) -> Optional[set[Path]]:
 
     Returns None — meaning "cannot tell" — when git fails or times out, so callers
     can stay conservative instead of mistaking silence for "not registered"."""
-    proc = _run_git(["worktree", "list", "--porcelain"], cwd=base_root)
+    proc, entries = read_worktrees(base_root)
     if proc.returncode != 0:
         _log.warning(
             "worktree list failed in %s: %s", base_root, _last_line(proc.stderr)
         )
         return None
     live: set[Path] = set()
-    current: Optional[Path] = None
-    prunable = False
-
-    def _flush() -> None:
-        if current is not None and not prunable:
-            live.add(current)
-
-    for line in (proc.stdout or "").splitlines():
-        if line.startswith("worktree "):
-            _flush()
-            prunable = False
-            raw = line[len("worktree "):].strip()
-            try:
-                current = Path(raw).resolve()
-            except OSError:
-                current = None
-        elif line.startswith("prunable"):
-            prunable = True
-    _flush()
+    for entry in entries:
+        if entry.prunable:
+            continue
+        try:
+            live.add(Path(entry.path).resolve())
+        except OSError:
+            continue
     return live
 
 
@@ -147,13 +137,15 @@ def effective_src_root_ex(
             )
             return None, SRC_ROOT_NO_STATE
         if not state.get("worktree_registered"):
-            _log.warning(
-                "effective_src_root: base tree for %s (%s, status=%s) — the worktree "
-                "was never registered or was released (merged/pushed cleanup)",
-                group_id,
-                SRC_ROOT_UNREGISTERED,
-                state.get("status"),
-            )
+            # The server start asks for every completed Flow and logs their number instead.
+            if not log_counts.counted(SRC_ROOT_UNREGISTERED, state.get("status")):
+                _log.warning(
+                    "effective_src_root: base tree for %s (%s, status=%s) — the worktree "
+                    "was never registered or was released (merged/pushed cleanup)",
+                    group_id,
+                    SRC_ROOT_UNREGISTERED,
+                    state.get("status"),
+                )
             return None, SRC_ROOT_UNREGISTERED
         branch = (state.get("branch") or "").strip()
         if not branch:

@@ -68,12 +68,17 @@ class _FileLogForwarder(logging.Handler):
     """
 
     def emit(self, record: logging.LogRecord) -> None:
-        for handler in logging.getLogger("LogAssist.log").handlers:
-            if isinstance(handler, logging.FileHandler) and record.levelno >= handler.level:
-                try:
-                    handler.handle(record)
-                except Exception:  # noqa: BLE001 -- logging must never break the caller
-                    self.handleError(record)
+        write_to_file_log(record)
+
+
+def write_to_file_log(record: logging.LogRecord) -> None:
+    """Hand one record to the app's file handlers (``logs/default.log``) that take its level, never to the console."""
+    for handler in logging.getLogger("LogAssist.log").handlers:
+        if isinstance(handler, logging.FileHandler) and record.levelno >= handler.level:
+            try:
+                handler.handle(record)
+            except Exception:  # noqa: BLE001 -- logging must never break the caller
+                handler.handleError(record)
 
 
 def forward_to_file_log(logger: logging.Logger, level: int = logging.WARNING) -> logging.Logger:

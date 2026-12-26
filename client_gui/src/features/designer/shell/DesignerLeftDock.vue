@@ -63,6 +63,7 @@
         :root-refresh="explorerRootRefresh"
         :refresh-token="refreshToken"
         :restore-error="restoreError"
+        activity-marks
         @activate-flow="emit('activate-flow', $event)"
         @update:selection="emit('update:selection', $event)"
         @update:expanded="emit('update:expanded', $event)"
@@ -176,7 +177,7 @@ watch(
   min-height: 0;
   overflow: hidden;
   border-right: 1px solid var(--fg2-line-strong);
-  background: var(--fg2-panel);
+  background: var(--fg2-side, var(--fg2-panel));
 }
 
 .designer-left-explorers {
@@ -201,4 +202,7 @@ watch(
   letter-spacing: 0.08em;
   color: var(--fg2-muted);
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .designer-left-dock { border-right-color: var(--fg2-line); }
 </style>

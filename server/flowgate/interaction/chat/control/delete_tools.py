@@ -8,8 +8,8 @@ Everything runs in ONE Flow guard transaction (``with_flow_guard``): the judgeme
 node run, hold, written lines, the run's status, the draft and its version), the arrows to join, the discard of a
 running / paused Flow's card and the draft save are all read and written under that guard, so nothing can start the card
 or change the Flow between the judgement and the save, and a save that fails rolls the discard (and the run settlement it
-did) back with it. Only the best-effort kill of the card's AI runs (none for a card that never started) and the
-canvas events are left for after the commit.
+did) back with it. Only the best-effort kill of the card's AI runs (none for a card that never started), the starts
+that settlement asks for and the canvas events are left for after the commit.
 
 - Deletable / refused 409 ``chat_card_started``: the one rule ``flow.graph.read.deletable`` (shared with
   the context read's): a card that never went forward in ANY run of the Flow (``deletable.progress_history``), not
@@ -45,6 +45,7 @@ from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine import graph_service, subflow_edit
 from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import SUBFLOW_NODE_TYPE
@@ -203,8 +204,9 @@ def _discard_first(group: dict, node_key: str, user_id: Optional[str], out: dict
         return False
     if discard.repository.card_node(flow_id, node_key) is None:
         raise _node_missing(flow_id, node_key)
-    _, to_kill = discard.change(flow_id, group.get("project_id"), node_key, True, None, user_id)
-    out["kill"] = to_kill
+    jobs: list = []
+    _, to_kill = discard.change(flow_id, group.get("project_id"), node_key, True, None, user_id, jobs=jobs)
+    out["kill"], out["jobs"] = to_kill, jobs
     return True
 
 
@@ -280,4 +282,5 @@ def change(caller, node_key: str, locale: Optional[str] = None, body: Any = None
 
     answer = with_flow_guard(flow_id, save)
     discard.kill(out.get("kill"))     # after the commit: the existing best-effort process kill, outside every guard
+    run_service.run_jobs(out.get("jobs") or [])
     return answer

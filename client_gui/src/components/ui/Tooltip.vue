@@ -94,9 +94,9 @@ defineExpose({ show, hide })
   z-index: var(--fg2-overlay-z);
   max-width: 240px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   border: 1px solid var(--fg2-line-strong);
-  background: #0b1624;
+  background: var(--fg2-theme-panel, #0b1624);
   color: var(--fg2-text);
   font-size: 12px;
   line-height: 1.5;

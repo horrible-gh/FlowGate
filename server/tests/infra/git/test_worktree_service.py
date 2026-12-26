@@ -10,7 +10,7 @@ from flowgate.delivery.gate.merge import review  # noqa: F401
 from flowgate.delivery.gate.repository import git_integration
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.locks import manager as locks
-from flowgate.infra.git.worktree import service
+from flowgate.infra.git.worktree import registry, service
 from testkit import git, seed
 from testkit.seed import infra_git as seed_git
 
@@ -323,3 +323,62 @@ def test_text_that_cannot_make_a_branch_name_is_refused(raw):
     with pytest.raises(GitServiceError) as refused:
         service.sanitize_branch(raw)
     assert (refused.value.status, refused.value.code) == (422, "invalid_branch_name")
+
+
+def test_registered_worktrees_are_read_whole_whatever_their_branches_are_called(provisioned, tmp_path):
+    slot = provisioned
+    head = slot.base("rev-parse", "main")
+    names = ["fix/refresh-token", "test/basic", "test/bearer", "zebra"]
+    for name in names:
+        slot.base("worktree", "add", "-q", "-b", name, str(tmp_path / name), "main")
+    slot.base("worktree", "add", "-q", "--detach", str(tmp_path / "loose"), "main")
+    shutil.rmtree(tmp_path / "zebra")
+
+    proc, entries = registry.read_worktrees(slot.base_root)
+
+    assert proc.returncode == 0
+    found = {Path(entry.path).resolve(): (entry.head, entry.branch, entry.prunable) for entry in entries}
+    assert found == {
+        slot.base_root.resolve(): (head, "refs/heads/main", False),
+        slot.path.resolve(): (head, f"refs/heads/{slot.branch}", False),
+        **{(tmp_path / name).resolve(): (head, f"refs/heads/{name}", name == "zebra") for name in names},
+        (tmp_path / "loose").resolve(): (head, None, False),
+    }
+
+
+def test_worktrees_after_a_branch_named_like_a_secret_keep_their_own_folder_and_branch(provisioned, tmp_path):
+    slot = provisioned
+    head = slot.base("rev-parse", "main")
+    folders = {
+        "a": "fix/token=abc", "b-refresh-token": "next/basic", "c": "password=abc", "d": "fix/refresh-token",
+        "e": "same/name", "f": "x-api-token=abc", "g": "zebra", "h": "last",
+    }
+    masked = {"a", "c", "f"}
+    for folder, name in folders.items():
+        slot.base("worktree", "add", "-q", "-b", name, str(tmp_path / folder), "main")
+    slot.base("worktree", "add", "-q", "--detach", str(tmp_path / "loose"), "main")
+    slot.base("tag", "same/name", "main")
+    shutil.rmtree(tmp_path / "g")
+
+    proc, entries = registry.read_worktrees(slot.base_root)
+
+    assert proc.returncode == 0
+    found = {Path(entry.path).resolve(): entry for entry in entries}
+    assert len(entries) == len(found) == len(folders) + 3
+    assert {path: (entry.head, entry.prunable) for path, entry in found.items()} == {
+        **{path: (head, False) for path in (slot.base_root.resolve(), slot.path.resolve())},
+        **{(tmp_path / folder).resolve(): (head, folder == "g") for folder in [*folders, "loose"]},
+    }
+    assert {path: entry.branch for path, entry in found.items() if "***" not in (entry.branch or "")} == {
+        slot.base_root.resolve(): "refs/heads/main",
+        slot.path.resolve(): f"refs/heads/{slot.branch}",
+        **{(tmp_path / folder).resolve(): f"refs/heads/{name}"
+           for folder, name in folders.items() if folder not in masked},
+        (tmp_path / "loose").resolve(): None,
+    }
+
+
+def test_worktrees_of_a_folder_that_is_no_repository_are_a_failure_without_entries(tmp_path):
+    proc, entries = registry.read_worktrees(tmp_path)
+
+    assert proc.returncode != 0 and entries == []

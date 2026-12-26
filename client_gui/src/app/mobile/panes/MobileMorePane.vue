@@ -1,54 +1,16 @@
 <template>
   <div class="mmore" data-test="mobile-more-pane">
-    <template v-if="screen === null">
-      <MobileHeader :title="t('title')" />
-      <div class="mmore-body">
-        <ul class="mmore-list">
-          <li>
-            <button type="button" class="mmore-item" data-test="mobile-more-notifications" @click="screen = 'notifications'">
-              <span>{{ t('notifications') }}</span><span class="mmore-chev" aria-hidden="true">›</span>
-            </button>
-          </li>
-        </ul>
-        <h2 class="mmore-group">{{ t('settings') }}</h2>
-        <ul class="mmore-list">
-          <li v-for="item in SETTINGS" :key="item">
-            <button type="button" class="mmore-item" :data-test="`mobile-more-open-${item}`" @click="screen = item">
-              <span>{{ t(item) }}</span><span class="mmore-chev" aria-hidden="true">›</span>
-            </button>
-          </li>
-        </ul>
-        <ul class="mmore-list mmore-rest">
-          <li v-for="item in TOOLS" :key="item">
-            <button type="button" class="mmore-item" :data-test="`mobile-more-open-${item}`" @click="screen = item">
-              <span>{{ t(item) }}</span><span class="mmore-chev" aria-hidden="true">›</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="mmore-item" data-test="mobile-view-desktop" @click="viewDesktop">
-              <span>{{ t('view_desktop') }}</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="mmore-item" data-test="mobile-more-licenses" @click="openLicenseWindow()">
-              <span>{{ t('licenses') }}</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="mmore-item is-danger" data-test="mobile-more-logout" @click="confirming = true">
-              <span>{{ t('logout') }}</span>
-            </button>
-          </li>
-        </ul>
-      </div>
-    </template>
-    <template v-else>
-      <MobileHeader :title="t(screen)" :back-label="t('back')" @back="screen = null" />
-      <div class="mmore-detail" :data-screen="screen">
-        <template v-if="screen === 'notifications'"><MoreNotifications v-if="active" /></template>
-        <MoreEmbed v-else :kind="screen" />
-      </div>
-    </template>
+    <MoreScreen v-if="screen === null" :title="t('title')">
+      <MoreRows v-for="(group, index) in groups" :key="index" :rows="group" @select="press" />
+    </MoreScreen>
+    <MoreProject v-else-if="screen === 'project'" @back="screen = null" />
+    <MoreAi v-else-if="screen === 'ai_manage'" @back="screen = null" />
+    <MoreSettings v-else-if="screen === 'settings'" @back="screen = null" @tools="toolLogins = true" />
+    <MoreScreen v-else fill :title="t(screen)" :back-label="t('back')" :data-screen="screen" @back="leaveScreen">
+      <template v-if="screen === 'notifications'"><MoreNotifications v-if="active" /></template>
+      <MoreEmbed v-else :kind="screen" />
+    </MoreScreen>
+    <ToolLoginWindows v-if="toolLogins" />
     <ConfirmDialog
       :open="confirming"
       :title="t('logout_title')"
@@ -65,39 +27,49 @@
 </template>
 
 <script setup lang="ts">
-// The More tab: notifications, my settings (account · display, security · sessions), agents, my AI, the question policy,
-// the PC screen, the open-source licenses and the sign-out (after a confirmation). Each row opens its screen inside
-// this pane with a back button; the screens are the Designer's own parts. The theme, project settings, system settings
-// and the AI groups / evaluation stay on the PC (requirement 3.7-4).
-import { defineAsyncComponent, ref, watch } from 'vue'
+// The More tab: notifications; the projects, AI management and settings, each a screen with its own inner screens
+// (more/MoreProject.vue, MoreAi.vue, MoreSettings.vue); the theme, my AI and agents, opened directly; the PC screen, the
+// open-source licenses and the sign-out (after a confirmation). Each row opens its screen inside this pane with a back
+// button; the screens are the Designer's own parts.
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { logout } from '@/core/auth/logout'
 import { useDevice } from '@/core/device'
+import { askPane, paneHolds, providePane } from '@/core/overlay/panes'
 import { openLicenseWindow } from '@/features/licenses'
-import MobileHeader from '../MobileHeader.vue'
 import { useMobileMessages } from '../mobileMessages'
+import MoreRows, { type MoreRow } from './more/MoreRows.vue'
+import MoreScreen from './more/MoreScreen.vue'
 
 const MoreNotifications = defineAsyncComponent(() => import('./more/MoreNotifications.vue'))
 const MoreEmbed = defineAsyncComponent(() => import('./more/MoreEmbed.vue'))
+const MoreProject = defineAsyncComponent(() => import('./more/MoreProject.vue'))
+const MoreAi = defineAsyncComponent(() => import('./more/MoreAi.vue'))
+const MoreSettings = defineAsyncComponent(() => import('./more/MoreSettings.vue'))
+const ToolLoginWindows = defineAsyncComponent(() => import('@/features/settings/ToolLoginWindows.vue'))
 
 const props = defineProps<{ active: boolean }>()
 
-const SETTINGS = ['account', 'security'] as const
-const TOOLS = ['agents', 'ai', 'policy'] as const
-type Screen = 'notifications' | (typeof SETTINGS)[number] | (typeof TOOLS)[number]
+// A screen here with unsaved edits (the agents) holds this pane: the way back and a move to another tab ask its own
+// question first (features/settings/components/useUnsavedLeaveGuard.ts).
+const MORE_PANE = 'mobile-more'
+providePane(MORE_PANE)
+
+const SCREENS = ['notifications', 'project', 'ai_manage', 'settings', 'theme', 'ai', 'agents'] as const
+type Screen = (typeof SCREENS)[number]
 
 const t = useMobileMessages('more', {
   ko: {
     title: '더보기',
     back: '더보기로',
     notifications: '알림',
-    settings: '내 설정',
-    account: '계정 · 화면',
-    security: '보안 · 세션',
-    agents: '에이전트',
+    project: '프로젝트',
+    ai_manage: 'AI 관리',
+    settings: '설정',
+    theme: '테마',
     ai: '내 AI',
-    policy: '질의 방침',
+    agents: '에이전트',
     view_desktop: 'PC 화면으로 보기',
     licenses: '오픈소스 라이선스',
     logout: '로그아웃',
@@ -109,12 +81,12 @@ const t = useMobileMessages('more', {
     title: 'More',
     back: 'Back to More',
     notifications: 'Notifications',
-    settings: 'My settings',
-    account: 'Account · display',
-    security: 'Security · sessions',
-    agents: 'Agents',
+    project: 'Projects',
+    ai_manage: 'AI Management',
+    settings: 'Settings',
+    theme: 'Theme',
     ai: 'My AI',
-    policy: 'Question policy',
+    agents: 'Agents',
     view_desktop: 'View PC screen',
     licenses: 'Open-source licenses',
     logout: 'Sign out',
@@ -126,12 +98,12 @@ const t = useMobileMessages('more', {
     title: 'その他',
     back: 'その他へ',
     notifications: '通知',
-    settings: 'マイ設定',
-    account: 'アカウント · 画面',
-    security: 'セキュリティ · セッション',
-    agents: 'エージェント',
+    project: 'プロジェクト',
+    ai_manage: 'AI 管理',
+    settings: '設定',
+    theme: 'テーマ',
     ai: 'マイ AI',
-    policy: '質問方針',
+    agents: 'エージェント',
     view_desktop: 'PC 画面で表示',
     licenses: 'オープンソースライセンス',
     logout: 'ログアウト',
@@ -147,6 +119,42 @@ const router = useRouter()
 const screen = ref<Screen | null>(null)
 const confirming = ref(false)
 const signingOut = ref(false)
+/** The login windows of the tool installation, from the first time that screen is opened: a login outlives the screen. */
+const toolLogins = ref(false)
+
+const opens = (key: Screen, test?: string): MoreRow => ({ key, label: t(key), test })
+const groups = computed<MoreRow[][]>(() => [
+  [opens('notifications', 'mobile-more-notifications')],
+  [opens('project'), opens('ai_manage'), opens('settings')],
+  [opens('theme'), opens('ai'), opens('agents')],
+  [
+    { key: 'view_desktop', label: t('view_desktop'), action: true, test: 'mobile-view-desktop' },
+    { key: 'licenses', label: t('licenses'), action: true, test: 'mobile-more-licenses' },
+    { key: 'logout', label: t('logout'), action: true, danger: true, test: 'mobile-more-logout' },
+  ],
+])
+
+function press(key: string): void {
+  if (key === 'view_desktop') viewDesktop()
+  else if (key === 'licenses') openLicenseWindow()
+  else if (key === 'logout') confirming.value = true
+  else screen.value = SCREENS.find((item) => item === key) ?? null
+}
+
+const holds = () => paneHolds(MORE_PANE)
+
+/** Ask about the unsaved edits; when they may go, the screen that had them is closed. */
+async function release(): Promise<boolean> {
+  if (!(await askPane(MORE_PANE))) return false
+  screen.value = null
+  return true
+}
+defineExpose({ holds, release })
+
+function leaveScreen(): void {
+  if (holds()) void release()
+  else screen.value = null
+}
 
 // A confirmation left open closes when the tab is left; the notifications stop reading while the tab is not shown.
 watch(
@@ -180,79 +188,5 @@ async function signOut(): Promise<void> {
 .mmore {
   height: 100%;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.mmore-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px;
-}
-
-.mmore-detail {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.mmore-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mmore-rest {
-  margin-top: 16px;
-}
-
-.mmore-group {
-  margin: 16px 4px 8px;
-  color: var(--fg2-muted);
-  font-size: var(--fg2-fs-sub);
-  font-weight: 700;
-}
-
-/* 36px rows, 8px apart; a transparent ::after keeps a 44px touch area without overlapping the next row. */
-.mmore-item {
-  position: relative;
-  width: 100%;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 14px;
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: var(--fg2-control-radius);
-  background: var(--fg2-control-surface);
-  color: var(--fg2-text);
-  font: inherit;
-  font-size: var(--fg2-fs-body);
-  text-align: left;
-  cursor: pointer;
-}
-
-.mmore-item::after {
-  content: '';
-  position: absolute;
-  inset: -5px -1px; /* 1px border: 44px high, as wide as the row */
-}
-
-.mmore-item.is-danger {
-  color: var(--fg2-status-danger-fg);
-}
-
-.mmore-chev {
-  color: var(--fg2-text-3);
-  font-size: 20px;
-}
-
-.mmore-item:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 2px;
 }
 </style>

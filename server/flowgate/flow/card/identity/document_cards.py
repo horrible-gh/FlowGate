@@ -17,12 +17,14 @@ line it is). A document no card holds (a conversation CH, a v0.1 document) has n
   never one lookup per document.
 
 Nothing here imports the Graph package; it reads the Graph tables it needs directly, like ``card_numbers``.
-SQL is written in the SQLite/PostgreSQL form; ``db/dialect.py`` rewrites it for MySQL.
 """
 from __future__ import annotations
 
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 from flowgate.ai.prompt import display_names
@@ -32,23 +34,27 @@ LINES_TABLE = "graph_node_documents"
 TITLE_TABLE = "graph_node_title_states"
 _NO_NUMBER = float("inf")
 
+_d = tables.documents.c
+_gnd = tables.graph_node_documents.c
+_title = tables.graph_node_title_states.c
+_revision = tables.graph_revision_nodes.c
+_draft = tables.graph_draft_nodes.c
+
 
 def _available() -> bool:
     return get_store().table_exists(LINES_TABLE)
 
 
 def _group_of(doc_id: str) -> Optional[str]:
-    row = get_store()._fetch_one("SELECT group_id FROM documents WHERE doc_id = ?", [doc_id])
+    row = get_store()._fetch_one(sa.select(_d.group_id).where(_d.doc_id == doc_id))
     return row["group_id"] if row else None
 
 
 def _lines(flow_id: str, doc_ids: Optional[list[str]]) -> list[dict]:
-    sql = "SELECT node_key, slot, doc_id, owned FROM graph_node_documents WHERE group_id = ?"
-    params: list = [flow_id]
+    query = sa.select(_gnd.node_key, _gnd.slot, _gnd.doc_id, _gnd.owned).where(_gnd.group_id == flow_id)
     if doc_ids is not None:
-        sql += " AND doc_id IN (" + ", ".join("?" for _ in doc_ids) + ")"
-        params += doc_ids
-    return [dict(r) for r in get_store()._fetch_all(sql, params) or []]
+        query = query.where(_gnd.doc_id.in_(doc_ids))
+    return [dict(r) for r in get_store()._fetch_all(query) or []]
 
 
 def _pick(lines: list[dict], numbers: dict[str, int]) -> dict[str, dict]:
@@ -83,18 +89,19 @@ def card_titles(flow_id: str, node_keys: Iterable[str]) -> dict[str, str]:
     states: dict[str, str] = {}
     if store.table_exists(TITLE_TABLE):
         for r in store._fetch_all(
-                "SELECT node_key, title FROM graph_node_title_states WHERE group_id = ?", [flow_id]) or []:
+                sa.select(_title.node_key, _title.title).where(_title.group_id == flow_id)) or []:
             if r["node_key"] in wanted and r["title"]:
                 states[r["node_key"]] = r["title"]
     nodes: dict[str, dict] = {}
     if store.table_exists("graph_revision_nodes"):
+        latest = sa.select(sa.func.max(_revision.revision_no)).where(_revision.group_id == flow_id).scalar_subquery()
         for r in store._fetch_all(
-                "SELECT node_key, label, doc_type FROM graph_revision_nodes WHERE group_id = ? AND revision_no = "
-                "(SELECT MAX(revision_no) FROM graph_revision_nodes WHERE group_id = ?)", [flow_id, flow_id]) or []:
+                sa.select(_revision.node_key, _revision.label, _revision.doc_type)
+                .where(_revision.group_id == flow_id, _revision.revision_no == latest)) or []:
             nodes[r["node_key"]] = dict(r)
     if store.table_exists("graph_draft_nodes"):
         for r in store._fetch_all(
-                "SELECT node_key, label, doc_type FROM graph_draft_nodes WHERE group_id = ?", [flow_id]) or []:
+                sa.select(_draft.node_key, _draft.label, _draft.doc_type).where(_draft.group_id == flow_id)) or []:
             nodes[r["node_key"]] = dict(r)            # the draft is the latest word on a label
     out = {}
     for key in wanted:

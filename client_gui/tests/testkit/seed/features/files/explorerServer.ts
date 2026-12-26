@@ -43,27 +43,34 @@ export type Outcome<T> = T | 'fail'
 export interface ChangesAnswer {
   base_branch: string | null
   changes: { path: string; status: string }[]
+  merged?: boolean
 }
 
 /** What the fake server answers now. A test changes these fields; every reply reads them when the request arrives. */
 export interface ExplorerServer {
   /** The stored Project Base (git config base_branch); 'fail' = the Git status read fails. */
   base: Outcome<string | null>
+  /** The Flow's parent branch, which `against=work_base` compares with. */
+  parent: string
   /** 'legacy' = a server that predates base_branch_configured. */
   statusShape?: 'current' | 'legacy'
   slots: { group_id: string; writable?: boolean }[]
   tree: Outcome<RawNode[]>
-  /** What `/changes` answers for a requested base (undefined = no base query sent). */
-  changes: (base: string | undefined) => Outcome<ChangesAnswer>
+  /** What `/changes` answers against the parent branch (undefined = the request did not ask for it). */
+  changes: (parent: string | undefined) => Outcome<ChangesAnswer>
+  /** A refusal `/changes` gives instead. */
+  changesError: Reply | null
+  /** Fields the `/diff` answer carries instead of its own. */
+  diffAnswer: Record<string, unknown>
   active: Outcome<boolean>
   /** Tree reads of a Flow wait for the hold of its group. */
   treeHolds: Record<string, Hold>
   changesHold: Hold | null
 }
 
-export function defaultChanges(base: string | undefined): ChangesAnswer {
+export function defaultChanges(parent: string | undefined): ChangesAnswer {
   return {
-    base_branch: base ?? 'group-work-base',
+    base_branch: parent ?? 'recorded-floor',
     changes: [
       { path: 'src/app.ts', status: 'M' },
       { path: 'src/new.ts', status: '?' },
@@ -82,10 +89,14 @@ function treeReply(server: ExplorerServer, groupId: string): Reply {
   return apiFake.ok({ data: { branch: 'flow', commit: 'c0ffee', nodes } })
 }
 
-function changesReply(server: ExplorerServer, groupId: string, base: string | undefined): Reply {
-  const answer = server.changes(base)
+const askedParent = (server: ExplorerServer, request: RecordedRequest) =>
+  (request.query.against === 'work_base' ? server.parent : undefined)
+
+function changesReply(server: ExplorerServer, groupId: string, parent: string | undefined): Reply {
+  if (server.changesError) return server.changesError
+  const answer = server.changes(parent)
   if (answer === 'fail') return serverError()
-  return apiFake.ok({ data: { group_id: groupId, branch: 'flow', commit: 'c0ffee', ...answer } })
+  return apiFake.ok({ data: { group_id: groupId, branch: 'flow', commit: 'c0ffee', merged: false, ...answer } })
 }
 
 function statusReply(server: ExplorerServer): Reply {
@@ -101,10 +112,13 @@ function statusReply(server: ExplorerServer): Reply {
 /** Register the four reads of the explorer and return the state that drives their answers. */
 export function serveExplorer(): ExplorerServer {
   const server: ExplorerServer = {
-    base: 'v0.2',
+    base: 'main',
+    parent: 'feature/v0.2',
     slots: [{ group_id: FLOW_A.groupId, writable: true }, { group_id: FLOW_B.groupId, writable: true }],
     tree: TREE,
     changes: defaultChanges,
+    changesError: null,
+    diffAnswer: {},
     active: false,
     treeHolds: {},
     changesHold: null,
@@ -115,12 +129,12 @@ export function serveExplorer(): ExplorerServer {
     return server.treeHolds[group]?.reply ?? treeReply(server, group)
   })
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/changes', (request) => server.changesHold?.reply
-    ?? changesReply(server, groupOf(request), request.query.base))
+    ?? changesReply(server, groupOf(request), askedParent(server, request)))
   // The read-only viewer checks size and reads the file in the current Flow.
   apiFake.on('HEAD /api/v1/projects/:project/files/src-content', apiFake.ok('', 200, { 'content-length': '8' }))
   apiFake.on('GET /api/v1/projects/:project/files/src-content', apiFake.ok('read me\n', 200, { 'content-type': 'text/plain' }))
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/diff', (request) => {
-    const changeSet = server.changes(request.query.base)
+    const changeSet = server.changes(askedParent(server, request))
     if (changeSet === 'fail') return serverError()
     const entry = changeSet.changes.find((change) => change.path === request.query.path)
     if (!entry) return notFound()
@@ -129,6 +143,7 @@ export function serveExplorer(): ExplorerServer {
     return apiFake.ok({ data: {
       group_id: groupOf(request), branch: 'flow', commit: 'c0ffee', base_branch: changeSet.base_branch,
       path: entry.path, status, old: side(status !== 'A', 'old\n'), new: side(status !== 'D', 'new\n'),
+      merged: request.query.merged === 'true', ...server.diffAnswer,
     } })
   })
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => server.active === 'fail'
@@ -149,14 +164,14 @@ export function holdTree(server: ExplorerServer, groupId: string): { release: ()
   }
 }
 
-/** Hold the change list reads of Flow A until `release`, which answers them against the project Base. */
+/** Hold the change list reads of Flow A until `release`, which answers them against its parent branch. */
 export function holdChanges(server: ExplorerServer): { release: () => void } {
   const hold = apiFake.hold()
   server.changesHold = hold
   return {
     release: () => {
       server.changesHold = null
-      hold.release(changesReply(server, FLOW_A.groupId, typeof server.base === 'string' ? server.base : undefined))
+      hold.release(changesReply(server, FLOW_A.groupId, server.parent))
     },
   }
 }

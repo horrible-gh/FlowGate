@@ -15,8 +15,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
 # The API worker's tool-result cap. Read, never copied.
 from flowgate.ai.invoke.engine.runtime import API_TOOL_RESULT_MAX_CHARS  # noqa: F401
+from flowgate.infra.db import tables
+
+_d = tables.documents.c
 
 
 # ── AI invoke run record / clocks ────────────────────────────────────────────
@@ -189,10 +194,11 @@ def owned_chats(project_id: str, group_id: str, owner_id: str) -> list[dict]:
     """The CH rows ``owner_id`` made in a group (a create intent's earlier result)."""
     from flowgate.infra.db.connection import get_store
 
+    # Both columns are nullable and ``== None`` would match a stored NULL: a missing value matches no row.
+    in_group = sa.null() if group_id is None else _d.group_id == group_id
+    owned = sa.null() if owner_id is None else _d.owner_id == owner_id
     return get_store()._fetch_all(
-        "SELECT * FROM documents WHERE project_id = ? AND group_id = ? AND type_code = 'CH' AND owner_id = ?",
-        [project_id, group_id, owner_id],
-    )
+        sa.select(tables.documents).where(_d.project_id == project_id, in_group, _d.type_code == "CH", owned))
 
 
 def get_project(project_id: str) -> Optional[dict]:
@@ -312,7 +318,7 @@ PROMPT_UNAVAILABLE_REASONS = frozenset({"provider_unavailable", "provider_not_fo
 
 
 def complete_prompt(project_id: str, provider_id: str, prompt: str, *, timeout: float,
-                    max_tokens: int) -> tuple[Optional[str], Optional[str]]:
+                    max_tokens: int, title_output: bool = False) -> tuple[Optional[str], Optional[str]]:
     """(answer, None) or (None, reason) for one prompt on the project's effective AI
     connection, through ``ai_connection_test_service.resolve_subject`` + ``execute_prompt``."""
     from flowgate.ai.providers import connection_test as connection
@@ -322,7 +328,8 @@ def complete_prompt(project_id: str, provider_id: str, prompt: str, *, timeout: 
         subject = connection.resolve_subject(project_id, provider_id, fingerprint=False)
     except connection.ConnectionTestError as exc:
         return None, exc.code
-    outcome = connection.execute_prompt(subject, prompt, probe.ProbeHandle(), timeout, max_tokens=max_tokens)
+    outcome = connection.execute_prompt(subject, prompt, probe.ProbeHandle(), timeout, max_tokens=max_tokens,
+                                        title_output=title_output)
     if outcome.kind != probe.PROBE_OK:
         return None, connection.FAILURE_REASON.get(outcome.kind, "internal_error")
     return outcome.text, None
@@ -339,12 +346,13 @@ def complete_naming(project_id, executor_id, prompt, user_id, *, timeout, max_to
         return None, "provider_unavailable"
     if provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote":
         from flowgate.interaction.chat.session import title_remote
-        return title_remote.complete(project_id, provider, prompt, user_id, timeout)
+        return title_remote.complete(project_id, provider, prompt, user_id, timeout, title_output=True)
     if provider.get("exec_type") == "api" and provider.get("exec_location") == "remote":
         return complete_remote_api(provider, prompt, timeout=timeout, max_tokens=max_tokens)
     if is_personal_local_api(provider):
         return complete_personal_api(provider, prompt, timeout=timeout, max_tokens=max_tokens)
-    return complete_prompt(project_id, provider_id, prompt, timeout=timeout, max_tokens=max_tokens)
+    return complete_prompt(project_id, provider_id, prompt, timeout=timeout, max_tokens=max_tokens,
+                           title_output=True)
 
 
 def is_personal_local_api(provider) -> bool:
@@ -387,8 +395,10 @@ def naming_remote_provider(project_id: str, provider_id: str) -> bool:
 
 def naming_chat(flow_id):
     from flowgate.infra.db.connection import get_store
+    # The column is nullable: a missing Flow matches no row, not the documents without a Flow.
+    in_flow = sa.null() if flow_id is None else _d.group_id == flow_id
     row = get_store()._fetch_one(
-        "SELECT doc_id FROM documents WHERE group_id = ? AND type_code = 'CH' ORDER BY doc_id LIMIT 1", [flow_id])
+        sa.select(_d.doc_id).where(in_flow, _d.type_code == "CH").order_by(_d.doc_id).limit(1))
     return row["doc_id"] if row else None
 
 

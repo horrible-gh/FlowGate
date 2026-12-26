@@ -18,6 +18,7 @@ from flowgate.delivery.gate.merge.branches import manual as manual_merge
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.locks import manager as locks
+from flowgate.infra.git.worktree.registry import read_worktrees
 from flowgate.infra.db.connection import now_iso
 from flowgate.infra.process.route_logging import forward_to_file_log
 
@@ -216,22 +217,11 @@ def _push_locks(project_id: str, group_id: str, branch: str, is_base: bool):
 
 
 def _checkouts_of(base_root: Path, branch: str) -> list[Path]:
-    proc = _git(base_root, ["worktree", "list", "--porcelain"])
+    proc, entries = read_worktrees(base_root)
     if proc.returncode != 0:
         raise _git_error(proc, "worktree_list")
-    out, path, ref, prunable = [], None, None, False
-    for line in [*(proc.stdout or "").splitlines(), ""]:
-        if line.startswith("worktree "):
-            path, ref, prunable = Path(line[len("worktree "):].strip()), None, False
-        elif line.startswith("branch "):
-            ref = line[len("branch "):].strip()
-        elif line.startswith("prunable"):
-            prunable = True
-        elif not line and path is not None:
-            if ref == f"refs/heads/{branch}" and not prunable:
-                out.append(path)
-            path = None
-    return out
+    return [Path(entry.path) for entry in entries
+            if entry.branch == f"refs/heads/{branch}" and not entry.prunable]
 
 
 def _require_clean(tree: Path, local: str, remote: str) -> None:

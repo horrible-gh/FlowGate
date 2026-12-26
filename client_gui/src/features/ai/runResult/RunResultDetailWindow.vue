@@ -158,7 +158,7 @@ async function onContentClick(event: MouseEvent) {
 .run-detail-summary { margin-bottom: 12px; line-height: 1.6; }
 .run-detail-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
 .run-detail-meta-item { min-width: 0; padding: 8px 10px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); }
-.run-detail-meta-k { display: block; margin-bottom: 5px; color: var(--fg2-muted); font-size: 10px; }
+.run-detail-meta-k { display: block; margin-bottom: 5px; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-xs, 10px); }
 .run-detail-meta-v { display: block; font-size: 12px; overflow-wrap: anywhere; }
 .run-detail-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 2px; margin-bottom: 12px;
   border-top: 1px solid var(--fg2-line); border-bottom: 1px solid var(--fg2-line); font-weight: 700; font-size: 12px; }
@@ -176,8 +176,8 @@ async function onContentClick(event: MouseEvent) {
   background: var(--fg2-control-surface-flat); }
 .run-detail-role { font-weight: 800; font-size: 12px; }
 .run-detail-card { font-size: 12px; color: var(--fg2-text); }
-.run-detail-model { font-size: 11px; color: var(--fg2-muted); border: 1px solid var(--fg2-line-strong); border-radius: 4px; padding: 2px 6px; overflow-wrap: anywhere; }
-.run-detail-time { margin-left: auto; font-size: 10px; color: var(--fg2-muted); }
+.run-detail-model { font-size: 11px; color: var(--fg2-muted); border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 4px); padding: 2px 6px; overflow-wrap: anywhere; }
+.run-detail-time { margin-left: auto; font-size: var(--fg2-theme-fs-xs, 10px); color: var(--fg2-muted); }
 .run-detail-body, .run-detail-event { margin: 0; padding: 12px 14px; line-height: 1.75; overflow-wrap: anywhere; word-break: break-word; user-select: text; }
 .run-detail-event { font-size: 12px; color: var(--fg2-muted); }
 .run-detail-note { margin: 0; padding: 8px 14px 0; font-size: 11px; color: var(--fg2-muted); font-style: italic; }

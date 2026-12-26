@@ -128,6 +128,19 @@ def test_create_with_a_taken_name_or_address_is_a_conflict_and_creates_nobody(cl
     assert user_total(client) == before
 
 
+@pytest.mark.parametrize("taken,code", [
+    ({"username": NEW["name"]}, "username_already_exists"),
+    ({"email": NEW["email"]}, "email_already_exists"),
+])
+def test_create_of_a_user_somebody_else_made_meanwhile_is_a_conflict(client, user_made_meanwhile, taken, code):
+    user_made_meanwhile(**taken)
+
+    response = client.post("/api/v1/system/users", json=NEW)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": {"code": code}}
+
+
 @pytest.mark.parametrize("body", [
     {"email": "x@example.test"},
     {**NEW, "start": "magic"},

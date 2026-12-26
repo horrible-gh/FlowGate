@@ -13,16 +13,21 @@ from __future__ import annotations
 
 from typing import Optional
 import functools
+import json
 import logging
 import uuid  # noqa: F401 - re-exported
 
-from fastapi import APIRouter, HTTPException, Request
+from anyio import from_thread
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from flowgate.workspace.project.repository import projects as db_projects
+from flowgate.account.identity.auth.access_boundary import ai_run_targets, check_projects
+from flowgate.account.identity.rbac.access import READ_PERMISSION
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.ai.invoke import service as ai_invoke_service
 from flowgate.ai.source.auth_outbound import verify_bearer
+from flowgate.infra.observability import unhandled_error_response
 from flowgate.shared.id_validators import (
     validate_doc_id,
     validate_group_id,
@@ -52,6 +57,8 @@ from flowgate.ai.invoke.start_launch import (  # noqa: F401 - re-exported
 
 router = APIRouter(prefix="/api/v1/ai-invoke", tags=["AiInvoke"])
 logger = logging.getLogger(__name__)
+
+RUN_DETAILS_MAX = 20
 
 
 def _require_user(request: Request):
@@ -419,6 +426,35 @@ def list_ai_invoke_runs(
     return JSONResponse(status_code=200, content=result)
 
 
+@router.get("/runs/details")
+def list_ai_invoke_run_details(request: Request, run_id: list[str] = Query(default=[])):
+    auth = _require_user(request)
+    if isinstance(auth, JSONResponse):
+        return auth
+    if not 1 <= len(run_id) <= RUN_DETAILS_MAX:
+        return _validation_failed([{"loc": "run_id",
+                                    "msg": f"1 to {RUN_DETAILS_MAX} run_id values are required"}])
+    items = [_run_detail_item(value, request, auth) for value in run_id]
+    failed = [f"{item['run_id']!r}={item['status']}" for item in items if item["status"] != 200]
+    if failed:
+        logger.warning("ai-invoke run details refused or failed: %s", ", ".join(failed))
+    return JSONResponse(status_code=200, content={"ok": True, "items": items})
+
+
+def _run_detail_item(run_id: str, request: Request, auth: dict) -> dict:
+    try:
+        check_projects(request.state.access_identity, ai_run_targets(run_id), READ_PERMISSION, read_request=True)
+        response = _run_detail_response(run_id, auth)
+        body = json.loads(response.body)
+    except HTTPException as exc:
+        return {"run_id": run_id, "status": exc.status_code, "body": {"detail": exc.detail}}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("ai-invoke run detail failed: run_id=%r", run_id)
+        response = from_thread.run(unhandled_error_response, request, exc)
+        body = response.body.decode("utf-8")
+    return {"run_id": run_id, "status": response.status_code, "body": body}
+
+
 @router.get("/rework-hint")
 def get_ai_invoke_rework_hint(group_id: str, doc_ref: str, request: Request):
     """Return the previous-run timeout kind used by the rework prompt handoff."""
@@ -556,6 +592,10 @@ def get_ai_invoke_status(run_id: str, request: Request):
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
+    return _run_detail_response(run_id, auth)
+
+
+def _run_detail_response(run_id: str, auth: dict) -> JSONResponse:
     try:
         payload = ai_invoke_service.get_run_detail(run_id)
     except HTTPException as exc:

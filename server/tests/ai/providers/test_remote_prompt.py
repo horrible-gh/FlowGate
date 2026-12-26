@@ -13,6 +13,7 @@ from flowgate.ai.agents.jobs import AgentJobService
 from flowgate.ai.invoke.engine import runtime as rt
 from flowgate.ai.invoke.engine.providers import api as provider_api, remote as provider_remote, remote_prompt
 from flowgate.ai.providers import connection_test as ct
+from flowgate.interaction.chat.session import title_remote
 from testkit import seed
 from testkit.fakes.ai_providers import completes, ends, refuses
 from testkit.seed import ai_providers as provider_seed
@@ -145,6 +146,18 @@ def test_only_a_run_less_prompt_keeps_the_whole_last_message(pull, title_only):
         assert json.loads(run["last_message_full"])["notes"] == "x" * 10000
     else:
         assert "last_message_full" not in run
+
+
+@pytest.mark.parametrize("stdout, options, answer", [
+    ("title line\n\nstatus line\n", {"title_output": True}, "title line\n\nstatus line"),
+    ("", {"title_output": True}, ""),
+    ("title line\n\nstatus line\n", {}, "status line"),
+], ids=["title", "title-empty", "other-prompt"])
+def test_only_a_title_request_reads_the_whole_output_of_the_agent(pull, owner, stdout, options, answer):
+    agent = add_agent(owner=owner["user_id"])
+    pull(agent, completes(stdout))
+
+    assert title_remote.complete(None, mine(owner, agent), "p", owner["user_id"], 30, **options) == (answer, None)
 
 
 def test_the_agents_truncation_flag_reaches_the_run(pull):

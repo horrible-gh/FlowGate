@@ -13,6 +13,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
@@ -223,7 +224,7 @@ def start_runs(scenario: dict, case_ids: Optional[list], actor: dict, *, idempot
                     busy = executor.active_job(scenario)
                     if busy:
                         raise refuse(409, RUN_IN_PROGRESS, engine_job_id=busy["run_id"])
-                    job = executor.open_job(scenario, doc, runner_id=actor.get("user_id") or "system",
+                    job = executor.open_job(scenario, doc, runner_id=actor.get("user_id") or SYSTEM_USER_ID,
                                             locale=locale, token=token)
                     for case in code:
                         run, _ = store.insert_run(
@@ -325,7 +326,8 @@ def record_code_broken(scenario: dict, case_id: str, body: dict, actor: dict, *,
     if kept is not None:
         return {**store.get_run(kept["exec_id"]), "replayed": True}
     _refuse_unrecordable(case)
-    measured = _measure_case(anchor_of(scenario), case, {"actor_kind": "human"})
+    measured = _measure_case(anchor_of(scenario), case,
+                             {"actor_kind": "human", "scenario_id": scenario["scenario_id"]})
     from flowgate.delivery.verify.runs.run_state import _admission_lock
     with _admission_lock:
         now = case_or_404(case_id)

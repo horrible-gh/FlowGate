@@ -6,7 +6,7 @@ import pytest
 
 from testkit import seed
 from testkit.fakes.account_identity import (  # noqa: F401 -- fixtures served to this folder
-    database_ping_fails, fast_password_hashes, no_os_host, os_host, token_clock, wall_clock,
+    database_ping_fails, fast_password_hashes, no_os_host, os_host, token_clock, user_made_meanwhile, wall_clock,
 )
 
 

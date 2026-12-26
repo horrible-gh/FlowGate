@@ -2,6 +2,10 @@
 from __future__ import annotations
 import logging
 import re
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 DEFAULTS = {"voice_action": "text", "voice_service": "", "voice_model": "", "voice_realtime": False}
@@ -19,7 +23,8 @@ def resolve(user_id):
     if not user_id:
         return dict(DEFAULTS)
     try:
-        row = get_store()._fetch_one("SELECT * FROM user_voice_settings WHERE user_id = ?", [user_id])
+        row = get_store()._fetch_one(
+            sa.select(tables.user_voice_settings).where(tables.user_voice_settings.c.user_id == user_id))
     except Exception:
         logging.getLogger(__name__).warning("Voice preferences unavailable; using defaults")
         return dict(DEFAULTS)

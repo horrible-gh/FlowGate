@@ -1,8 +1,16 @@
-"""What the registry reports about an Agent: its registration, online state, capabilities, policy and load."""
+"""What the registry reports about an Agent (registration, online state, capabilities, policy, load), and that a
+change whose transaction MySQL/MariaDB gave up runs again."""
+from contextlib import nullcontext
+
 import pytest
 
 from flowgate.ai.agents.registry import AgentError, AgentService
+from flowgate.infra.db import conflicts
+from testkit import db
+from testkit.fakes import infra_db
 from testkit.seed import ai_agents as agent_seed
+
+CHANGED = (1020, "Record has changed since last read in table 'agents'")
 
 
 def test_an_enrolled_agent_that_never_reported_is_registered_but_offline(client):
@@ -64,6 +72,80 @@ def test_the_running_and_queued_counts_follow_the_job_through_its_states(client,
     done = client.get(path).json()
 
     assert [(row["queued_jobs"], row["running_jobs"]) for row in (queued, running, done)] == [(1, 0), (0, 1), (0, 0)]
+
+
+def lost_once(store, statement):
+    return infra_db.refuse_in_driver(store, statement, *CHANGED, times=1)
+
+
+def test_a_change_an_issue_a_heartbeat_and_a_revocation_start_over_on_mysql(store, agent, heartbeat_body):
+    aid, service, counts = agent["agent_id"], AgentService(), []
+
+    with infra_db.mysql_rules(store):
+        for step, statement in (
+                (lambda: service.patch(aid, {"name": "Renamed", "max_concurrent_jobs": 2}), "UPDATE agents"),
+                (lambda: service.issue(aid), "UPDATE agent_enrollments"),
+                (lambda: service.heartbeat(agent["credential"], heartbeat_body(aid, agent_version="9.9.9")),
+                 "UPDATE agent_credentials"),
+                (lambda: service.revoke(aid), "UPDATE agent_enrollments")):
+            refused = lost_once(store, statement)
+            step()
+            counts.append(len(refused))
+
+    seen = service.get(aid)
+    assert counts == [1, 1, 1, 1]
+    assert (seen["name"], seen["max_concurrent_jobs"], seen["agent_version"]) == ("Renamed", 2, "9.9.9")
+    assert (seen["enrollment_status"], seen["credential_status"]) == ("none", "revoked")
+
+
+def test_an_enrollment_that_starts_over_uses_its_token_once(store, enroll_body):
+    aid = agent_seed.create()["agent_id"]
+    body, service = enroll_body(AgentService().issue(aid)["enrollment_token"]), AgentService()
+
+    with infra_db.mysql_rules(store):
+        refused = lost_once(store, "UPDATE agent_credentials")
+        enrolled = service.enroll(body)
+        with pytest.raises(AgentError) as second:
+            service.enroll(body)
+
+    assert len(refused) == 1 and second.value.code == "enrollment_unavailable"
+    assert service.authenticate(enrolled["agent_credential"])["agent_id"] == aid
+    assert store._fetch_one("SELECT COUNT(*) AS n FROM agent_credentials WHERE agent_id = ?", [aid])["n"] == 1
+
+
+def test_a_deletion_starts_over_on_mysql(store, agent):
+    with infra_db.mysql_rules(store):
+        refused = lost_once(store, "UPDATE agents")
+        AgentService().delete(agent["agent_id"])
+
+    assert len(refused) == 1
+    with pytest.raises(AgentError, match="not found"):
+        AgentService().get(agent["agent_id"])
+
+
+@pytest.mark.parametrize("case, attempts", [
+    ("conflict", conflicts.TRANSACTION_ATTEMPTS), ("callers-transaction", 1), ("another-database", 1)])
+def test_a_change_that_stays_lost_is_raised_after_its_attempts(store, agent, case, attempts):
+    if case == "another-database" and db.db_kind() == "mysql":
+        pytest.skip("MySQL and MariaDB start over")
+    rules = nullcontext() if case == "another-database" else infra_db.mysql_rules(store)
+    outer = store.transaction if case == "callers-transaction" else nullcontext
+
+    with rules:
+        refused = infra_db.refuse_in_driver(store, "UPDATE agents", *CHANGED, times=attempts)
+        with pytest.raises(Exception, match="Record has changed"), outer():
+            AgentService().patch(agent["agent_id"], {"name": "Never stored"})
+
+    assert len(refused) == attempts
+    assert AgentService().get(agent["agent_id"])["name"] != "Never stored"
+
+
+def test_a_refusal_is_an_answer_and_is_not_asked_again(store, agent):
+    with infra_db.mysql_rules(store) as sent:
+        with pytest.raises(AgentError, match="unavailable"):
+            AgentService().enroll({"enrollment_token": "enr_unknown", "protocol_version": 1})
+
+    assert len(sent) == 1
 
 
 @pytest.mark.parametrize("hours,enabled", [(1, True), (720, False), (24, False)])

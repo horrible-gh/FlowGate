@@ -73,24 +73,24 @@ const summary = computed(() => t('gui.settings.commands.budget.total', { total: 
 
 <style scoped>
 .cbb { padding: 14px 17px; }
-.cbb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13.5px; }
-.cbb-src { font-size: 12px; color: #94a8c0; }
-.cbb-meter { position: relative; height: 12px; margin: 10px 0 8px; border-radius: 6px; background: #12283f; overflow: hidden; }
+.cbb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: var(--fg2-theme-fs-body, 13.5px); }
+.cbb-src { font-size: 12px; color: var(--fg2-theme-muted, #94a8c0); }
+.cbb-meter { position: relative; height: 12px; margin: 10px 0 8px; border-radius: 6px; background: var(--fg2-theme-line-strong, #12283f); overflow: hidden; }
 .cbb-meter i { position: absolute; top: 0; bottom: 0; left: 0; }
-.cbb-fit { background: #1f4f86; }
-.cbb-over { background: #b08a3e; }
-.cbb-held { background: #3f8ae0; }
-.cbb-mark { width: 2px; margin-left: -1px; background: #d5e3f2; }
-.cbb-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #94a8c0; }
+.cbb-fit { background: var(--fg2-theme-info-line, #1f4f86); }
+.cbb-over { background: var(--fg2-theme-warn, #b08a3e); }
+.cbb-held { background: var(--fg2-accent, #3f8ae0); }
+.cbb-mark { width: 2px; margin-left: -1px; background: var(--fg2-theme-text, #d5e3f2); }
+.cbb-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--fg2-theme-muted, #94a8c0); }
 .cbb-legend .lg::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; background: var(--c); }
-.lg.held { --c: #3f8ae0; }
-.lg.fit { --c: #1f4f86; }
-.lg.over { --c: #b08a3e; }
+.lg.held { --c: var(--fg2-accent, #3f8ae0); }
+.lg.fit { --c: var(--fg2-theme-info-line, #1f4f86); }
+.lg.over { --c: var(--fg2-theme-warn, #b08a3e); }
 .cbb-end { margin-left: auto; }
-.cbb-line { margin-top: 10px; font-size: 12.5px; }
-.cbb-line.warn { color: #ecc77e; }
-.cbb-line.bad { color: #f0a2ad; }
-.cbb-line.ok { color: #74e1c5; }
-.cbb-line.dim { color: #7f95ad; }
+.cbb-line { margin-top: 10px; font-size: var(--fg2-theme-fs-body, 12.5px); }
+.cbb-line.warn { color: var(--fg2-theme-warn, #ecc77e); }
+.cbb-line.bad { color: var(--fg2-theme-danger, #f0a2ad); }
+.cbb-line.ok { color: var(--fg2-theme-ok, #74e1c5); }
+.cbb-line.dim { color: var(--fg2-theme-muted, #7f95ad); }
 .cbb.off .cbb-meter { opacity: 0.5; }
 </style>

@@ -29,14 +29,18 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 import threading as _threading
 from typing import Any, Optional
+
+import sqlalchemy as sa
 
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import backends
 from flowgate.workspace.project.repository import groups
 from flowgate.workspace.document.repository import documents
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.flow.graph.canvas import first_names_store as ledger
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -52,13 +56,15 @@ from flowgate.flow.graph.projection.flow_snapshot import read_snapshot, alive_do
 
 logger = logging.getLogger(__name__)
 
+_d = tables.documents.c
+
 UPDATE_PERMISSION = "project.document.update"
 META_KEY = "chat_auto_title"
 OWED, CLAIMED, DONE, FAILED, MANUAL = "owed", "claimed", "done", "failed", "manual"
 TITLE_MAX_CHARS = 30  # Shared names must fit graph_node_title_states (1..30).
 MESSAGE_MAX_CHARS = 2000
 TIMEOUT_SEC = 90
-MAX_TOKENS = 60
+MAX_TOKENS = 100
 
 _PREFIX = re.compile(r"^(?:#+\s*|title\s*[:：]\s*|제목\s*[:：]\s*|タイトル\s*[:：]\s*)", re.IGNORECASE)
 _QUOTES = "\"'`*“”‘’「」『』«»"
@@ -99,7 +105,43 @@ def _with_state(meta: dict, state: str) -> str:
     return json.dumps({**meta, META_KEY: {**meta[META_KEY], "state": state}}, ensure_ascii=False)
 
 
-def build_prompt(message: str, limit: int = TITLE_MAX_CHARS) -> str:
+def new_mark() -> str:
+    """The label of one title request. It is new for every model call, so nothing written before the
+    call (the user's text, a document, a status line of the executor) can already hold it."""
+    return "TITLE-" + secrets.token_hex(2)
+
+
+def _answer_rule(mark: str) -> str:
+    """How the title must be answered. No line of a prompt starts with ``mark`` and a colon: an
+    executor that echoes its input must not look like an answer."""
+    return (
+        f"- Answer with one line in the form {mark}:<title> (keep {mark} as it is, do not translate it). "
+        "Do not call tools, read or modify files, or run commands.\n"
+    )
+
+
+def marked_title(answer: Optional[str], mark: str) -> Optional[str]:
+    """The title on the last answer line labelled ``mark``: its text, ``""`` when that line names
+    nothing (empty or NO_TITLE), or None when no line carries the label.
+
+    Everything else in the answer is ignored: an executor may print its own lines around it."""
+    wraps = re.escape(_QUOTES)
+    labelled = re.compile(rf"^[\s#>\-{wraps}]*{re.escape(mark)}[\s{wraps}]*[:：](.*)$", re.IGNORECASE)
+    found = None
+    for line in str(answer or "").splitlines():
+        match = labelled.match(line)
+        if match is None:
+            continue
+        value = match.group(1).strip().strip("*`").strip()
+        if value.lower().startswith("<title>"):
+            continue  # the request's own wording, echoed and wrapped
+        found = value
+    if found is not None and found.strip(_QUOTES + " .。").upper() == "NO_TITLE":
+        return ""
+    return found
+
+
+def build_prompt(message: str, mark: str, limit: int = TITLE_MAX_CHARS) -> str:
     text = message.strip()
     if len(text) > MESSAGE_MAX_CHARS:
         text = text[:MESSAGE_MAX_CHARS]
@@ -108,7 +150,7 @@ def build_prompt(message: str, limit: int = TITLE_MAX_CHARS) -> str:
         "- Use the same language as the message.\n"
         f"- At most {limit} characters on one line, no quotes, no trailing period.\n"
         "- Never include document IDs, flow IDs, card numbers, or internal identifiers.\n"
-        "- Reply with the title only. Do not call tools, read or modify files, or run commands.\n"
+        f"{_answer_rule(mark)}"
         "\n"
         "User message:\n"
         "<<<\n"
@@ -185,9 +227,10 @@ def generate(doc_id: str, user: dict, body: Any) -> dict:
     claimed = _with_state(meta, CLAIMED)
     if not backends.update_meta_cas(doc_id, owed_text, claimed):
         raise _not_owed()
+    mark = new_mark()
     try:
         answer, reason = backends.complete_naming(
-            project_id, provider_id, build_prompt(message), str(user.get("user_id") or ""),
+            project_id, provider_id, build_prompt(message, mark), str(user.get("user_id") or ""),
             timeout=TIMEOUT_SEC, max_tokens=MAX_TOKENS)
     except Exception as exc:
         # Execution may already have happened. Leave claimed intact; never log prompt,
@@ -195,7 +238,7 @@ def generate(doc_id: str, user: dict, body: Any) -> dict:
         logger.error("auto_title stage=exception doc=%s project=%s provider=%s exception_type=%s",
                      doc_id, project_id, provider_id, type(exc).__name__)
         raise
-    title = clean_title(answer, min(TITLE_MAX_CHARS, backends.title_max_len())) if answer is not None else None
+    title = clean_title(marked_title(answer, mark), min(TITLE_MAX_CHARS, backends.title_max_len()))
     if title is None:
         # Nothing was asked when the provider could not be used: the debt goes back.
         unavailable = answer is None and reason in (backends.PROMPT_UNAVAILABLE_REASONS | {"title_disabled"})
@@ -257,16 +300,20 @@ def _bounded(text: str) -> str:
     return text[:MESSAGE_MAX_CHARS] if len(text) > MESSAGE_MAX_CHARS else text
 
 
-_RULES = (
-    "- Use the same language as the text.\n"
-    f"- At most {TITLE_MAX_CHARS} characters on one line, no quotes, no trailing period.\n"
-    "- Never include document IDs, flow IDs, card numbers, or internal identifiers.\n"
-    "- Use only facts in the text. If no concrete subject can be identified, reply NO_TITLE.\n"
-    "- Reply with the title only. Do not call tools, read or modify files, or run commands.\n"
-)
+_NO_TITLE_RULE = "If no concrete subject can be identified, write NO_TITLE in place of <title>."
 
 
-def build_name_prompt(kind: str, text: str, start_document: str = "", conversation: str = "") -> str:
+def _rules(mark: str) -> str:
+    return (
+        "- Use the same language as the text.\n"
+        f"- At most {TITLE_MAX_CHARS} characters on one line, no quotes, no trailing period.\n"
+        "- Never include document IDs, flow IDs, card numbers, or internal identifiers.\n"
+        f"{_answer_rule(mark)}"
+        f"- Use only facts in the text. {_NO_TITLE_RULE}\n"
+    )
+
+
+def build_name_prompt(kind: str, text: str, mark: str, start_document: str = "", conversation: str = "") -> str:
     """The naming prompt of one target; each target reads only its own content.
 
     A flow named from a chat's first message also gets ``start_document`` (the body of its
@@ -277,7 +324,7 @@ def build_name_prompt(kind: str, text: str, start_document: str = "", conversati
         prompt = (
             "Write a short name for a workflow whose overall task is described below. "
             "It names the whole task, not a single step, card or document.\n"
-            f"{_RULES}"
+            f"{_rules(mark)}"
             "- Name the task from the first request. If the first request alone names no concrete "
             "subject, name it from the later conversation, then from the start document.\n"
             f"\nFirst request:\n<<<\n{_bounded(text)}\n>>>")
@@ -288,9 +335,9 @@ def build_name_prompt(kind: str, text: str, start_document: str = "", conversati
         return prompt
     if kind == "chat":
         if not _bounded(conversation) and not _bounded(start_document):
-            return build_prompt(text) + "\nIf no concrete subject can be identified, reply NO_TITLE."
+            return f"{build_prompt(text, mark)}\n{_NO_TITLE_RULE}"
         prompt = ("Write a short title for a conversation described below.\n"
-                  f"{_RULES}"
+                  f"{_rules(mark)}"
                   "- Name the conversation from its first message. If the first message alone names no concrete subject, name it from the later conversation, then from the start document.\n"
                   f"\nFirst message:\n<<<\n{_bounded(text)}\n>>>")
         if _bounded(conversation):
@@ -304,7 +351,7 @@ def build_name_prompt(kind: str, text: str, start_document: str = "", conversati
         "root": ("Write a short title for the document below that says what the document is about. "
                  "It is shown as the title of the card holding this document.", "Document"),
     }[kind]
-    return f"{intro}\n{_RULES}\n{label}:\n<<<\n{_bounded(text)}\n>>>"
+    return f"{intro}\n{_rules(mark)}\n{label}:\n<<<\n{_bounded(text)}\n>>>"
 
 
 _LINE_MARKS = re.compile(r"^(?:#+|[-*+>]|\d+[.)])\s*")
@@ -486,10 +533,10 @@ def apply(flow_id, kind, expected, title, actor):
         meta = json.loads(expected.get("meta") or "{}")
         meta["chat_auto_title"] = {"state": "done", "title": title}
         changed = get_store()._execute_affected(
-            "UPDATE documents SET title = ?, meta = ?, updated_at = ? WHERE doc_id = ? AND title = ? "
-            "AND COALESCE(meta, '') = ?",
-            [title, json.dumps(meta, ensure_ascii=False), now_iso(), expected["id"], expected["title"],
-             expected.get("meta") or ""])
+            sa.update(tables.documents)
+            .where(_d.doc_id == expected["id"], _d.title == expected["title"],
+                   sa.func.coalesce(_d.meta, "") == (expected.get("meta") or ""))
+            .values(title=title, meta=json.dumps(meta, ensure_ascii=False), updated_at=now_iso()))
         if changed != 1:
             raise RuntimeError("chat_title_changed")
 
@@ -537,6 +584,9 @@ def _name_target(flow_id: str, user: dict, provider_id: str, kind: str, message:
                 # Another root document (or a first visit): its own name, its own budget.
                 entry.clear()
                 entry["id"] = target["id"]
+            if entry.get("candidate") and not entry.get("marked"):
+                # Saved before answers were read by their label: it may be an executor's status line.
+                del entry["candidate"]
             if seed and not entry.get("candidate"):
                 entry["candidate"] = seed
             if entry.get("candidate"):
@@ -584,8 +634,9 @@ def _name_target(flow_id: str, user: dict, provider_id: str, kind: str, message:
                 entry["lease_until"] = 0
                 if unavailable:
                     entry["attempts"] = max(0, entry.get("attempts", 0) - 1)
-                if title and not entry.get("candidate"): 
+                if title and not entry.get("candidate"):
                     entry["candidate"] = title
+                    entry["marked"] = True
                 ledger.save(flow_id, record)
                 return entry.get("candidate")
             if not with_flow_guard(flow_id, remember):
@@ -662,13 +713,17 @@ def _generate_candidate(flow_id, group, provider_id, kind, target, message, chat
     heading = heading_title("root", text, target.get("doc_type")) if kind == "root" else None
     if not allow_fallback:
         return heading, True
+    mark = new_mark()
     answer, reason = backends.complete_naming(group["project_id"], provider_id,
-                                                    build_name_prompt(kind, text, start_document, conversation), user_id,
+                                                    build_name_prompt(kind, text, mark, start_document, conversation), user_id,
                                                     timeout=TIMEOUT_SEC, max_tokens=MAX_TOKENS)
-    title = clean_flow_title(answer)
+    named = marked_title(answer, mark)
+    title = clean_flow_title(named)
     if not title:
         logger.warning("flow_auto_title no_title flow=%s target=%s reason=%s", flow_id, kind, _safe_reason(reason))
     unavailable = answer is None and reason in (backends.PROMPT_UNAVAILABLE_REASONS | {"title_disabled"})
+    if answer is not None and named is None:
+        return None, unavailable  # an answer without the label changes no name, not even to the heading
     return title or heading, unavailable
 
 

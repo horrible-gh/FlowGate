@@ -10,16 +10,21 @@ import json
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.card.settings import fields, repository, test_cycle
 from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
 from flowgate.flow.card.settings.review import judged as review_judged
 from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps, auto_approval, question_reads
-from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.flow.card.settings.stages import assignment as stages
 from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 # The logger of ``assigned``: the log lines of the functions moved here keep their logger name.
 _log = logging.getLogger("flowgate.flow.card.settings.review.assigned")
-store = sa.store                                   # reads raise ``AssignmentUnreadable`` (L-2 §2.14)
+store = stages.store                               # reads raise ``AssignmentUnreadable`` (L-2 §2.14)
+_ev = tables.graph_run_events.c
+_x = tables.graph_attempt_runs.c
 
 AUTO, HELD = "auto", "held"
 TAKE_OVER_LATER, STAGE_MOVED = "take_over_later", "stage_moved"
@@ -53,7 +58,7 @@ def _doc(doc_id: Optional[str]) -> Optional[dict]:
 def review_target(a: dict, row: Optional[dict]) -> Optional[str]:
     """The document a review assignment judges now: the node run's result / instruction, else its basis."""
     if row is not None:
-        current = row.get("result_doc_id") if a["stage"] == sa.RESULT_REVIEW else row.get("instruction_doc_id")
+        current = row.get("result_doc_id") if a["stage"] == stages.RESULT_REVIEW else row.get("instruction_doc_id")
         if current:
             return current
     return a.get("basis_doc_id")
@@ -61,7 +66,7 @@ def review_target(a: dict, row: Optional[dict]) -> Optional[str]:
 
 def b1_stage_of(stage: str) -> str:
     """The B-1 ``stage`` of an assignment stage: the instruction's (its review included) or the result's."""
-    return fields.INSTRUCTION_STAGE if stage in (sa.INSTRUCTION, sa.INSTRUCTION_REVIEW) else "result"
+    return fields.INSTRUCTION_STAGE if stage in (stages.INSTRUCTION, stages.INSTRUCTION_REVIEW) else "result"
 
 
 def _b1_stage(a: dict) -> str:
@@ -70,7 +75,7 @@ def _b1_stage(a: dict) -> str:
 
 def command_cycle(run_id: Optional[str], key: str, attempt_id: Optional[str], stage: str) -> tuple[int, int]:
     """(rework, review P1): where the recovery cycle of the attempt's review in the B-1 ``stage``
-    begins — the latest explicit command re-request of it (``sa.restart_review_stage``: its ``stage_assigned`` event
+    begins — the latest explicit command re-request of it (``stages.restart_review_stage``: its ``stage_assigned`` event
     with ``rerequest_cause`` ``user_command``), as ``(that event's event_seq, the seq it opened)``; ``(0, 0)`` when no
     command requested it again (the whole attempt is one cycle, as before).
 
@@ -88,13 +93,14 @@ def command_cycle(run_id: Optional[str], key: str, attempt_id: Optional[str], st
         return 0, 0
     found = (0, 0)
     for row in get_store()._fetch_all(
-            "SELECT event_seq, payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? AND cause = ? "
-            "ORDER BY event_seq", [run_id, run_events.RUN_STATUS, sa.EV_ASSIGNED]) or []:
+            sa.select(_ev.event_seq, _ev.payload_json)
+            .where(_ev.run_id == run_id, _ev.event_type == run_events.RUN_STATUS, _ev.cause == stages.EV_ASSIGNED)
+            .order_by(_ev.event_seq)) or []:
         try:
             data = json.loads(row["payload_json"])
         except (TypeError, ValueError):
             continue
-        if not isinstance(data, dict) or data.get(sa.REREQUEST_CAUSE) != sa.USER_COMMAND:
+        if not isinstance(data, dict) or data.get(stages.REREQUEST_CAUSE) != stages.USER_COMMAND:
             continue
         if data.get("node_key") != key or data.get("attempt_id") != attempt_id \
                 or b1_stage_of(str(data.get("stage") or "")) != stage:
@@ -126,7 +132,7 @@ def approval_waits_for(run_id: str, key: str, attempt_id: Optional[str], submiss
 
 def review_loop_active(a: Optional[dict]) -> bool:
     """The assignment's review loop is requested or still working (L-2 ``review_loop_active``)."""
-    if not a or a["actor"] != sa.AI or a["stage_state"] != sa.ACTIVE:
+    if not a or a["actor"] != stages.AI or a["stage_state"] != stages.ACTIVE:
         return False
     loop = run_steps.loop_of_assignment(a["attempt_id"], a["stage"], a["seq"])
     return loop is None or loop.get("current_stage") != STOPPED
@@ -136,12 +142,12 @@ def _claim(flow_id: str, a: dict, verdict: str, on_claim=None) -> bool:
     """Inside a new guard: the verdict recorded once (``done``); False when another consumer did it first."""
     def body() -> bool:
         cur = store.read(a["attempt_id"], a["stage"], a["seq"])
-        latest = sa.current_review_assignment(a["attempt_id"], a["stage"])
+        latest = stages.current_review_assignment(a["attempt_id"], a["stage"])
         if latest is None or int(latest["seq"]) != int(a["seq"]):
             return False                         # a late callback cannot decide a newer command's stage
-        if cur is None or cur.get("verdict") or cur["stage_state"] not in (sa.ACTIVE, sa.WAITING):
+        if cur is None or cur.get("verdict") or cur["stage_state"] not in (stages.ACTIVE, stages.WAITING):
             return False
-        claimed = store.update_state(cur["attempt_id"], cur["stage"], cur["seq"], cur["stage_state"], sa.DONE,
+        claimed = store.update_state(cur["attempt_id"], cur["stage"], cur["seq"], cur["stage_state"], stages.DONE,
                                      verdict=verdict)
         if claimed and on_claim is not None:
             on_claim()
@@ -170,7 +176,7 @@ def review_loop_request(flow_id: str, a: dict) -> dict:
 # ── review assignments the server chained by itself, bounded ──
 #
 # A review assignment opened after the stage's previous one of the attempt (``cur``: ended, the document read as a new
-# submission, ``sa.needs_new_submission``) gets the full review count again. Every path that opens one goes through
+# submission, ``stages.needs_new_submission``) gets the full review count again. Every path that opens one goes through
 # ``open_review_stage_locked`` — the take-over after a loop's verdict (``take_over_submission``) and the run read's
 # reconciliation (RC-3 / RC-5 / RC-6) alike. The loop's own rework is not a new submission; this
 # is the safety net for what that judgement misses: such an assignment is chained by the server itself unless the
@@ -178,7 +184,7 @@ def review_loop_request(flow_id: str, a: dict) -> dict:
 # chained ones (their ``stage_assigned`` event carries ``chain_cause`` ``server_chained``) are at most ``CHAIN_LIMIT`` per
 # attempt and stage. At the limit no next one is opened and ``REVIEW_CHAIN_LIMIT`` is recorded for that submission once,
 # its check and its write in that same guard. Not counted: the stage's first assignment, one a person's explicit step /
-# full command requested again (``sa.restart_review_stage``, which never comes here; the count starts again after the
+# full command requested again (``stages.restart_review_stage``, which never comes here; the count starts again after the
 # latest one, ``command_cycle``), one whose submission ``written_by`` proves a person's, a system error's retry
 # (``retry_review_stage``, bounded on its own).
 
@@ -198,13 +204,14 @@ def chained_rounds(run_id: Optional[str], key: str, attempt_id: Optional[str], s
     _floor, first = command_cycle(run_id, key, attempt_id, b1_stage_of(stage))
     seqs = set()
     for row in get_store()._fetch_all(
-            "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? AND cause = ? "
-            "ORDER BY event_seq", [run_id, run_events.RUN_STATUS, sa.EV_ASSIGNED]) or []:
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == run_id, _ev.event_type == run_events.RUN_STATUS, _ev.cause == stages.EV_ASSIGNED)
+            .order_by(_ev.event_seq)) or []:
         try:
             data = json.loads(row["payload_json"])
         except (TypeError, ValueError):
             continue
-        if not isinstance(data, dict) or data.get(sa.CHAIN_CAUSE) != sa.SERVER_CHAINED:
+        if not isinstance(data, dict) or data.get(stages.CHAIN_CAUSE) != stages.SERVER_CHAINED:
             continue
         if data.get("node_key") != key or data.get("attempt_id") != attempt_id or data.get("stage") != stage:
             continue
@@ -233,7 +240,7 @@ def _record_chain_limit_locked(flow_id: str, run_id: str, key: str, attempt_id: 
     run_steps.require_guard(flow_id)
     _log.warning("review chain limit reached flow=%s node=%s attempt=%s stage=%s limit=%s", flow_id, key, attempt_id,
                  stage, CHAIN_LIMIT)
-    submission, b1 = sa.mark(doc), b1_stage_of(stage)
+    submission, b1 = stages.mark(doc), b1_stage_of(stage)
     if not submission or approval_waits_for(run_id, key, attempt_id, submission, b1, REVIEW_CHAIN_LIMIT):
         return
     run_steps.append_run_event(run_id, APPROVAL_WAIT_CAUSE, REVIEW_CHAIN_LIMIT,
@@ -247,17 +254,17 @@ REVIEW_RETRY = "review_retry"
 
 
 def _setting_unreadable(a: dict) -> bool:
-    return a["actor"] == sa.WAIT_SETUP and a.get("actor_reason") == sa.SETTING_UNREADABLE
+    return a["actor"] == stages.WAIT_SETUP and a.get("actor_reason") == stages.SETTING_UNREADABLE
 
 
 def _retryable(a: Optional[dict]) -> bool:
     """A review assignment whose automatic review did not start: an AI review whose start failed, or a wait on its
     setting that could not be read (still waiting)."""
-    if not a or a["stage"] not in sa.REVIEW_STAGES:
+    if not a or a["stage"] not in stages.REVIEW_STAGES:
         return False
-    if a["actor"] == sa.AI:
-        return a["stage_state"] == sa.FAILED
-    return _setting_unreadable(a) and a["stage_state"] == sa.WAITING
+    if a["actor"] == stages.AI:
+        return a["stage_state"] == stages.FAILED
+    return _setting_unreadable(a) and a["stage_state"] == stages.WAITING
 
 
 def review_start_tries(a: dict) -> int:
@@ -267,11 +274,11 @@ def review_start_tries(a: dict) -> int:
     records (``record_once`` keeps one per submission and reason, which counts no try). the earlier change the earlier implementation rework:
     only the rows of the current recovery cycle — from the ``seq`` the latest command re-request opened
     (``command_cycle``) — count."""
-    basis = sa.basis_of(a)
+    basis = stages.basis_of(a)
     _floor, first = command_cycle(a["run_id"], a["node_key"], a["attempt_id"], _b1_stage(a))
     return sum(1 for r in store.for_node(a["run_id"], a["node_key"], a["attempt_id"])
-               if r["stage"] == a["stage"] and int(r["seq"]) >= first and sa.basis_of(r) == basis
-               and (r["stage_state"] == sa.FAILED or _setting_unreadable(r)))
+               if r["stage"] == a["stage"] and int(r["seq"]) >= first and stages.basis_of(r) == basis
+               and (r["stage_state"] == stages.FAILED or _setting_unreadable(r)))
 
 
 def _stage_holds(a: dict, row: Optional[dict], doc: Optional[dict]) -> bool:
@@ -279,9 +286,9 @@ def _stage_holds(a: dict, row: Optional[dict], doc: Optional[dict]) -> bool:
     instruction stage with it as its instruction), not approved."""
     if row is None or not doc or doc["doc_id"] != a.get("basis_doc_id") or doc.get("doc_review_status") in APPROVED:
         return False
-    if a["stage"] == sa.RESULT_REVIEW:
+    if a["stage"] == stages.RESULT_REVIEW:
         return row["status"] == "review" and row.get("result_doc_id") == doc["doc_id"]
-    return (row["status"] == "open" and row.get("stage") == sa.INSTRUCTION
+    return (row["status"] == "open" and row.get("stage") == stages.INSTRUCTION
             and row.get("instruction_doc_id") == doc["doc_id"])
 
 
@@ -326,9 +333,9 @@ def _chain_limited_after_pass(cur: dict, doc: dict, stage: str) -> bool:
     limit refused that newer one its review (``REVIEW_CHAIN_LIMIT`` recorded for the document's current submission). The
     pass answers nothing of the current submission, so an explicit command requests its review as any other wait —
     never a repair of the earlier pass's completion (``_passed_completion_due`` keeps refusing that reason)."""
-    if not sa.needs_new_submission(cur, doc):
+    if not stages.needs_new_submission(cur, doc):
         return False                             # the pass is the current submission's: repaired, never rerun
-    return approval_waits_for(cur["run_id"], cur["node_key"], cur["attempt_id"], sa.mark(doc), b1_stage_of(stage),
+    return approval_waits_for(cur["run_id"], cur["node_key"], cur["attempt_id"], stages.mark(doc), b1_stage_of(stage),
                               REVIEW_CHAIN_LIMIT)
 
 
@@ -349,21 +356,21 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
             idle_ok and run_row.get("status") == "idle" and run_reads.person_stage_open(flow_id, run_row)):
         return None
     if row.get("status") == "review":
-        stage, doc_id = sa.RESULT_REVIEW, row.get("result_doc_id")
-    elif row.get("status") == "open" and row.get("stage") == sa.INSTRUCTION:
-        stage, doc_id = sa.INSTRUCTION_REVIEW, row.get("instruction_doc_id")
+        stage, doc_id = stages.RESULT_REVIEW, row.get("result_doc_id")
+    elif row.get("status") == "open" and row.get("stage") == stages.INSTRUCTION:
+        stage, doc_id = stages.INSTRUCTION_REVIEW, row.get("instruction_doc_id")
     else:
         return None
     node = run_steps.run_node_row(flow_id, run_row, key)
     if not doc_id or node is None or node.get("node_type") == "gate" or key in run_steps.held_nodes(flow_id):
         return None
     attempt_id = attempt_id or run_reads.active_attempt_id(run_row["run_id"], key)
-    if not attempt_id or sa.is_legacy_attempt(attempt_id):
+    if not attempt_id or stages.is_legacy_attempt(attempt_id):
         return None
     doc = _doc(doc_id)
-    if not doc or not sa.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
+    if not doc or not stages.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
         return None                              # completion reconciliation and body gates precede any AI
-    if stage == sa.RESULT_REVIEW and sa.report_rerun_due(node, row, attempt_id):
+    if stage == stages.RESULT_REVIEW and stages.report_rerun_due(node, row, attempt_id):
         return None      # A rejected server report is never reviewed again as it is; its test is run again
     if review_stage.ai_working(flow_id, key, doc_id) or _attempt_executing(attempt_id) or run_reads.node_running(flow_id, key):
         return None
@@ -373,30 +380,30 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
     reason = auto_approval.approval_wait_reason(flow_id, row)
     if not intervention.command_reentry_due(reason or intervention.COMPLETION_MISSING):
         return None
-    cur = sa.current_review_assignment(attempt_id, stage)
+    cur = stages.current_review_assignment(attempt_id, stage)
     if cur is None:
-        writer = store.read(attempt_id, sa.INSTRUCTION if stage == sa.INSTRUCTION_REVIEW else sa.RESULT, 0)
+        writer = store.read(attempt_id, stages.INSTRUCTION if stage == stages.INSTRUCTION_REVIEW else stages.RESULT, 0)
         if writer is None:
             return None
         # The writer's attribution stays historical; only the next review's effective tuple is resolved.
         author = run_steps.written_by(doc_id)
         cur = {**writer, "stage": stage, "seq": 0, "author": author.get("author") or "unknown",
                "author_provider_id": author.get("provider_id"), "basis_doc_id": doc_id}
-    elif cur["stage_state"] == sa.ACTIVE:
+    elif cur["stage_state"] == stages.ACTIVE:
         loop = run_steps.loop_of_assignment(cur["attempt_id"], cur["stage"], cur["seq"])
         if not loop or loop.get("current_stage") != STOPPED or loop.get("stop_reason") == PASSED_STOP:
             return None                         # reconciliation consumes a durable stopped verdict first
-    elif cur["stage_state"] not in (sa.DONE, sa.FAILED, sa.WAITING):
+    elif cur["stage_state"] not in (stages.DONE, stages.FAILED, stages.WAITING):
         return None
-    elif cur.get("verdict") in (sa.PASSED, sa.AUTO_APPROVED) and not _chain_limited_after_pass(cur, doc, stage):
+    elif cur.get("verdict") in (stages.PASSED, stages.AUTO_APPROVED) and not _chain_limited_after_pass(cur, doc, stage):
         return None                              # a passed review repairs approval/completion, never reruns AI
     if cur.get("basis_doc_id") != doc_id:
         return None
     # An unchanged command never asks/judges the same revised revision twice.
     # A known settings change is new explicit intent. Pre-the earlier implementation events have no version;
     # unknown is not version zero and must retain the original per-revision guard.
-    version = sa.assigned_settings_version(cur) if cur.get("seq") else None
-    if (stage == sa.RESULT_REVIEW and reason == EXHAUSTED_REASON and doc.get("doc_review_status") == REVISED
+    version = stages.assigned_settings_version(cur) if cur.get("seq") else None
+    if (stage == stages.RESULT_REVIEW and reason == EXHAUSTED_REASON and doc.get("doc_review_status") == REVISED
             and (version is None or repository.settings_version(flow_id, key) == version)
             and (store.asked_for_revision(stage, doc_id, int(doc.get("revision_no") or 0))
                  or run_reads.revision_reviewed(doc_id, review_rounds.round_revision(doc)))):
@@ -415,7 +422,7 @@ def _auto_approval_matches(a: dict, doc: dict) -> bool:
     if decision:
         return decision["doc_id"] == doc["doc_id"] and decision["revision_no"] == int(doc.get("revision_no") or 0) \
             and _same_round(review_exhaustion.round_of(decision), doc)
-    return sa.basis_of(a) == sa.mark(doc)
+    return stages.basis_of(a) == stages.mark(doc)
 
 
 def _same_round(reviewed_round: Optional[int], doc: dict) -> bool:
@@ -430,23 +437,23 @@ def _passed_completion_due(ctx, row: dict) -> Optional[dict]:
     key = row["node_key"]
     if key in run_steps.held_nodes(ctx.flow_id) or run_reads.node_running(ctx.flow_id, key):
         return None
-    stage = sa.RESULT_REVIEW if row.get("status") == "review" else sa.INSTRUCTION_REVIEW
+    stage = stages.RESULT_REVIEW if row.get("status") == "review" else stages.INSTRUCTION_REVIEW
     if row.get("status") not in ("open", "review") or (
-            row["status"] == "open" and row.get("stage") != sa.INSTRUCTION):
+            row["status"] == "open" and row.get("stage") != stages.INSTRUCTION):
         return None
     attempt = run_reads.active_attempt_id(ctx.run_id, key)
-    if not attempt or sa.is_legacy_attempt(attempt) or _attempt_executing(attempt):
+    if not attempt or stages.is_legacy_attempt(attempt) or _attempt_executing(attempt):
         return None
-    a = sa.current_review_assignment(attempt, stage)
-    if not a or a.get("verdict") not in (sa.PASSED, sa.AUTO_APPROVED):
+    a = stages.current_review_assignment(attempt, stage)
+    if not a or a.get("verdict") not in (stages.PASSED, stages.AUTO_APPROVED):
         return None
     reason = auto_approval.approval_wait_reason(ctx.flow_id, row)
     if reason not in (None, reasons.COMPLETION_MISSING, reasons.APPROVAL_REFUSED, reasons.ISSUER_MISSING):
         return None
     doc = _doc(review_target(a, row))
-    if not doc or not sa.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
+    if not doc or not stages.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
         return None
-    if a["verdict"] == sa.PASSED:
+    if a["verdict"] == stages.PASSED:
         return a if run_reads.submission_passed(doc["doc_id"]) else None
     return a if _auto_approval_matches(a, doc) else None
 
@@ -456,18 +463,18 @@ def _repair_passed_completion(flow_id: str, a: dict) -> None:
     with hold_of(HELD, flow_id, a["run_id"], a["node_key"], a["attempt_id"], "command_completion") as owned:
         if not owned:
             return
-        latest = sa.current_review_assignment(a["attempt_id"], a["stage"])
+        latest = stages.current_review_assignment(a["attempt_id"], a["stage"])
         row = run_reads.node_run(a["run_id"], a["node_key"])
         if latest is None or int(latest["seq"]) != int(a["seq"]) or row is None or row.get("status") == "done":
             return
         doc = _doc(review_target(a, row))
-        if not doc or not sa.card_lines.has_body(doc):
+        if not doc or not stages.card_lines.has_body(doc):
             return
         if doc.get("doc_review_status") not in APPROVED:
-            passed = run_reads.passed_round(doc["doc_id"]) if a["verdict"] == sa.PASSED else None
-            if a["verdict"] == sa.PASSED and passed is None:
+            passed = run_reads.passed_round(doc["doc_id"]) if a["verdict"] == stages.PASSED else None
+            if a["verdict"] == stages.PASSED and passed is None:
                 return
-            if a["verdict"] == sa.AUTO_APPROVED and not _auto_approval_matches(a, doc):
+            if a["verdict"] == stages.AUTO_APPROVED and not _auto_approval_matches(a, doc):
                 return
             # Explicit intent retries only the approval, under the same body/test/RBAC gates.
             if approve_for(flow_id, a, doc, HELD, int(doc.get("revision_no") or 0), passed) == MOVED:
@@ -480,8 +487,8 @@ def _attempt_executing(attempt_id: str) -> bool:
     """An execution of the attempt is requested or running (``graph_attempt_runs``, the ledger's own judgement)."""
     from flowgate.infra.db.connection import get_store  # noqa: PLC0415
 
-    return bool(get_store()._fetch_one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                                       "AND status IN ('requested', 'running') LIMIT 1", [attempt_id]))
+    return bool(get_store()._fetch_one(
+        sa.select(_x.attempt_id).where(_x.attempt_id == attempt_id, _x.status.in_(("requested", "running"))).limit(1)))
 
 
 # ── a spent review asked again by the person's step / full command ──
@@ -494,7 +501,7 @@ def _attempt_executing(attempt_id: str) -> bool:
 
 COMMAND_REVIEW = "command_review"
 EXHAUSTED = "review_count_exhausted"
-EXHAUSTED_VERDICT = sa.NOT_PASSED + EXHAUSTED                # the spent assignment's verdict (``consume_loop_verdict``)
+EXHAUSTED_VERDICT = stages.NOT_PASSED + EXHAUSTED                # the spent assignment's verdict (``consume_loop_verdict``)
 EXHAUSTED_REASON = auto_approval.REVIEW_NOT_PASSED + EXHAUSTED      # its B-1 (``review_stage.not_passed``)
 REVISED = "revised"
 
@@ -504,13 +511,14 @@ def _assigned_in_command(run_id: str, key: str) -> bool:
     from flowgate.infra.db.connection import get_store
     db = get_store()
     command = db._fetch_one(
-        "SELECT event_seq FROM graph_run_events WHERE run_id = ? AND cause IN "
-        "('user_start', 'user_command', 'user_resume') ORDER BY event_seq DESC LIMIT 1", [run_id])
+        sa.select(_ev.event_seq)
+        .where(_ev.run_id == run_id, _ev.cause.in_(("user_start", "user_command", "user_resume")))
+        .order_by(_ev.event_seq.desc()).limit(1))
     if not command:
         return True
     rows = db._fetch_all(
-        "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND cause = ? AND event_seq > ?",
-        [run_id, sa.EV_ASSIGNED, command["event_seq"]]) or []
+        sa.select(_ev.payload_json)
+        .where(_ev.run_id == run_id, _ev.cause == stages.EV_ASSIGNED, _ev.event_seq > command["event_seq"])) or []
     return any(json.loads(r["payload_json"]).get("node_key") == key for r in rows)
 
 
@@ -526,16 +534,16 @@ def _withdraw_judged(flow_id: str, a: dict, decided: dict) -> None:
     loop = {"stop_reason": decided.get("stop_reason") or "unknown"}
 
     def body() -> None:
-        latest = sa.current_review_assignment(a["attempt_id"], a["stage"])
-        if latest is None or int(latest["seq"]) != int(a["seq"]) or latest.get("verdict") != sa.AUTO_APPROVED:
+        latest = stages.current_review_assignment(a["attempt_id"], a["stage"])
+        if latest is None or int(latest["seq"]) != int(a["seq"]) or latest.get("verdict") != stages.AUTO_APPROVED:
             return                               # another consumer withdrew it, or a newer review took the stage
-        if not store.update_state(a["attempt_id"], a["stage"], a["seq"], sa.DONE, sa.DONE,
-                                  verdict=sa.NOT_PASSED + loop["stop_reason"]):
+        if not store.update_state(a["attempt_id"], a["stage"], a["seq"], stages.DONE, stages.DONE,
+                                  verdict=stages.NOT_PASSED + loop["stop_reason"]):
             return
         review_judged.withdraw(a, decided)
         run_steps.append_run_event(a["run_id"], auto_approval.APPROVAL_WAIT_CAUSE, review_stage.not_passed(loop), {
             "node_key": a["node_key"], "doc_id": decided["doc_id"], "attempt_id": a["attempt_id"],
-            "stage": _b1_stage(a), "submission_mark": sa.basis_of(a)})
+            "stage": _b1_stage(a), "submission_mark": stages.basis_of(a)})
     flow_access.with_flow_guard(flow_id, body)
 
 
@@ -549,7 +557,7 @@ def _judged_still(flow_id: str, a: dict, doc: dict, decided: dict) -> object:
     except Exception:  # noqa: BLE001 — not measured: neither approved nor withdrawn
         _log.warning("card cases not judged again flow=%s node=%s", flow_id, a["node_key"], exc_info=True)
         auto_approval.record_approval_wait(flow_id, a["node_key"], doc["doc_id"], auto_approval.APPROVAL_REFUSED,
-                                           attempt_id=a["attempt_id"], mark=sa.mark(doc))
+                                           attempt_id=a["attempt_id"], mark=stages.mark(doc))
         return False
     _withdraw_judged(flow_id, a, decided)
     return MOVED
@@ -581,13 +589,13 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
 
     if not doc:
         return False
-    if doc.get("doc_review_status") in APPROVED and a["stage"] == sa.INSTRUCTION_REVIEW:
+    if doc.get("doc_review_status") in APPROVED and a["stage"] == stages.INSTRUCTION_REVIEW:
         return True
     run_row, node = _context(flow_id, a["run_id"], a["node_key"])
     if run_row is None or node is None:
         return False
-    issuer = sa.issued_to_of(node, run_row)
-    basis = sa.basis_of(a) or {}
+    issuer = stages.issued_to_of(node, run_row)
+    basis = stages.basis_of(a) or {}
     exhaustion = _server_decision(a, review_exhaustion)
     judged = None if exhaustion else _server_decision(a, review_judged)
     decided = exhaustion or judged
@@ -598,19 +606,19 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
         reviewed_round = review_exhaustion.round_of(decided)
     expected = int(reviewed if reviewed is not None else basis.get("revision_no", doc.get("revision_no") or 0))
     with hold_of(mode, flow_id, a["run_id"], a["node_key"], a["attempt_id"],
-                 "instruction_approval" if a["stage"] == sa.INSTRUCTION_REVIEW else "result_approval") as owned:
+                 "instruction_approval" if a["stage"] == stages.INSTRUCTION_REVIEW else "result_approval") as owned:
         if not owned:
             return False
         current = _doc(doc["doc_id"])
         if current is None:
             return MOVED
-        if current.get("doc_review_status") in APPROVED and a["stage"] == sa.INSTRUCTION_REVIEW:
+        if current.get("doc_review_status") in APPROVED and a["stage"] == stages.INSTRUCTION_REVIEW:
             return True
         # (T-1): a result approved before (T the earlier implementation A-4, a report taken already approved) is no
         # node completion by itself — this attempt's pass completes it — and is judged as any other result first: the
         # reviewed revision must still be the document's and the submission the one the assignment reviewed.
         if int(current.get("revision_no") or 0) != expected or not _same_round(reviewed_round, current) \
-                or (a.get("author") != sa.AI and sa.needs_new_submission(a, current)):
+                or (a.get("author") != stages.AI and stages.needs_new_submission(a, current)):
             if judged:
                 _withdraw_judged(flow_id, a, judged)
             return MOVED
@@ -618,8 +626,8 @@ def approve_for(flow_id: str, a: dict, doc: Optional[dict], mode: str, reviewed:
             still = _judged_still(flow_id, a, current, judged)
             if still is not True:
                 return still
-        submission = sa.mark(current)
-        if a["stage"] == sa.INSTRUCTION_REVIEW:
+        submission = stages.mark(current)
+        if a["stage"] == stages.INSTRUCTION_REVIEW:
             done = review_stage.approve_instruction(flow_id, node, current["doc_id"], issuer, mark=submission,
                                                     attempt_id=a["attempt_id"], expected_revision=expected)
         else:
@@ -638,16 +646,16 @@ def after_approved(flow_id: str, a: dict, doc: Optional[dict], mode: str, jobs: 
     """An approved instruction's next step: the result stage (a repeated call does nothing). A result's approval moves
     the node through the binder's contact — the earlier implementation the earlier implementation A-4: a report approved before the attempt took it makes no new
     approval (no contact), so once this attempt's review passed it the binder's reconciliation moves the node."""
-    if a["stage"] == sa.RESULT_REVIEW and doc and doc.get("doc_review_status") in APPROVED \
+    if a["stage"] == stages.RESULT_REVIEW and doc and doc.get("doc_review_status") in APPROVED \
             and run_steps.taken_judged(a["run_id"], a["node_key"], a["attempt_id"], doc["doc_id"]):
         jobs.append(lambda: run_steps.reconcile_results(flow_id))
         return
-    if a["stage"] != sa.INSTRUCTION_REVIEW or not doc:
+    if a["stage"] != stages.INSTRUCTION_REVIEW or not doc:
         return
     if doc.get("doc_review_status") not in APPROVED:
         return              # T-2 rework: its automatic approval failed — a system error, retried (``after_verdict``)
     row = run_reads.node_run(a["run_id"], a["node_key"])
-    if row is None or row["status"] != "open" or row.get("stage") != sa.INSTRUCTION:
+    if row is None or row["status"] != "open" or row.get("stage") != stages.INSTRUCTION:
         return
     run_row, node = _context(flow_id, a["run_id"], a["node_key"])
     if run_row is None or node is None:
@@ -655,17 +663,17 @@ def after_approved(flow_id: str, a: dict, doc: Optional[dict], mode: str, jobs: 
     with hold_of(mode, flow_id, a["run_id"], a["node_key"], a["attempt_id"], "instruction_result_stage") as owned:
         if not owned:
             return
-        run_reads.start_result_stage(flow_id, a["run_id"], a["node_key"], doc["doc_id"], sa.issued_to_of(node, run_row),
+        run_reads.start_result_stage(flow_id, a["run_id"], a["node_key"], doc["doc_id"], stages.issued_to_of(node, run_row),
                                   a["attempt_id"], defer=jobs, idle_ok=(mode == HELD))
 
 
-def instruction_failed(flow_id: str, attempt_id: Optional[str], cause: str = sa.INVOKE_FAILED) -> None:
+def instruction_failed(flow_id: str, attempt_id: Optional[str], cause: str = stages.INVOKE_FAILED) -> None:
     """The instruction stage's AI failed: its assignment failed (the node's dispatch error stays the current one)."""
-    if not attempt_id or sa.is_legacy_attempt(attempt_id):
+    if not attempt_id or stages.is_legacy_attempt(attempt_id):
         return
-    ia = store.read(attempt_id, sa.INSTRUCTION, 0)
-    if ia is not None and ia["actor"] == sa.AI:
-        flow_access.with_flow_guard(flow_id, lambda: sa.fail(store.read(attempt_id, sa.INSTRUCTION, 0) or ia, cause))
+    ia = store.read(attempt_id, stages.INSTRUCTION, 0)
+    if ia is not None and ia["actor"] == stages.AI:
+        flow_access.with_flow_guard(flow_id, lambda: stages.fail(store.read(attempt_id, stages.INSTRUCTION, 0) or ia, cause))
 
 
 def taken_review_pending(flow_id: str, run_id: str, key: str, doc_id: str) -> bool:
@@ -678,13 +686,13 @@ def taken_review_pending(flow_id: str, run_id: str, key: str, doc_id: str) -> bo
         if human.result_approved(flow_id, run_id, key, doc_id):
             return False  # Explicit override; old review/assignment rows remain intact.
         attempt_id = run_reads.active_attempt_id(run_id, key)
-        if not attempt_id or sa.is_legacy_attempt(attempt_id) or not run_steps.taken_judged(run_id, key, attempt_id,
-                                                                                        doc_id):
+        if not attempt_id or stages.is_legacy_attempt(attempt_id) or not run_steps.taken_judged(run_id, key, attempt_id,
+                                                                                                  doc_id):
             return False
-        rr = sa.current_review_assignment(attempt_id, sa.RESULT_REVIEW)
+        rr = stages.current_review_assignment(attempt_id, stages.RESULT_REVIEW)
         return not (rr is not None and rr.get("basis_doc_id") == doc_id
-                    and not sa.needs_new_submission(rr, _doc(doc_id))
-                    and rr.get("verdict") in (sa.PASSED, sa.AUTO_APPROVED))
+                    and not stages.needs_new_submission(rr, _doc(doc_id))
+                    and rr.get("verdict") in (stages.PASSED, stages.AUTO_APPROVED))
     except Exception:  # noqa: BLE001 — not known: the old approval completes nothing
         _log.warning("taken result review not read flow=%s node=%s", flow_id, key, exc_info=True)
         return True

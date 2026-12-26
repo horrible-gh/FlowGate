@@ -10,6 +10,9 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 from flowgate.flow.graph.model import subflow
@@ -18,11 +21,24 @@ from flowgate.flow.graph.store.layout_store import utc_now_ms
 
 DEFINITION_TABLE = "graph_drafts"
 
+_d = tables.graph_drafts.c
+_dn = tables.graph_draft_nodes.c
+_de = tables.graph_draft_edges.c
+_r = tables.graph_revisions.c
+_rn = tables.graph_revision_nodes.c
+_re = tables.graph_revision_edges.c
+
 _NODE_COLUMNS = (
-    "node_key, ordinal, node_type, doc_type, palette_item_id, label, "
-    "assignee_kind, assignee_user_id, assignee_provider_id"
+    "node_key", "ordinal", "node_type", "doc_type", "palette_item_id", "label",
+    "assignee_kind", "assignee_user_id", "assignee_provider_id",
 )
-_EDGE_COLUMNS = "edge_id, ordinal, source_node_key, target_node_key, condition_json"
+_EDGE_COLUMNS = ("edge_id", "ordinal", "source_node_key", "target_node_key", "condition_json")
+
+
+def _of_flow(flow_id: str):
+    """The draft header of the Flow. SQLite lets this key hold NULL and ``== None`` would match it: a missing value
+    matches no row."""
+    return sa.null() if flow_id is None else _d.group_id == flow_id
 
 
 def available() -> bool:
@@ -54,10 +70,8 @@ def draft_header(flow_id: str) -> Optional[dict]:
     if not available():
         return None
     row = get_store()._fetch_one(
-        "SELECT group_id, draft_version, base_revision_no, created_at, created_by, updated_at, updated_by "
-        "FROM graph_drafts WHERE group_id = ?",
-        [flow_id],
-    )
+        sa.select(_d.group_id, _d.draft_version, _d.base_revision_no, _d.created_at, _d.created_by, _d.updated_at,
+                  _d.updated_by).where(_of_flow(flow_id)))
     return dict(row) if row else None
 
 
@@ -68,11 +82,9 @@ def draft(flow_id: str) -> Optional[dict]:
         return None
     store = get_store()
     nodes = store._fetch_all(
-        f"SELECT {_NODE_COLUMNS} FROM graph_draft_nodes WHERE group_id = ? ORDER BY ordinal", [flow_id]
-    )
+        sa.select(*(_dn[name] for name in _NODE_COLUMNS)).where(_dn.group_id == flow_id).order_by(_dn.ordinal))
     edges = store._fetch_all(
-        f"SELECT {_EDGE_COLUMNS} FROM graph_draft_edges WHERE group_id = ? ORDER BY ordinal", [flow_id]
-    )
+        sa.select(*(_de[name] for name in _EDGE_COLUMNS)).where(_de.group_id == flow_id).order_by(_de.ordinal))
     return {**head, "nodes": subflow_store.attach([_node(dict(r)) for r in nodes or []],
                                                   subflow_store.draft_members(flow_id)),
             "edges": [_edge(dict(r)) for r in edges or []]}
@@ -91,31 +103,28 @@ def create_draft(flow_id: str, base_revision_no: Optional[int], by: Optional[str
 def bump_draft(flow_id: str, expected_version: int, by: Optional[str]) -> int:
     """Q-W7 later save: conditional version bump. 0 rows = ``draft_version_conflict``."""
     return get_store()._execute_affected(
-        "UPDATE graph_drafts SET draft_version = draft_version + 1, updated_at = ?, updated_by = ? "
-        "WHERE group_id = ? AND draft_version = ?",
-        [utc_now_ms(), by, flow_id, expected_version],
-    )
+        sa.update(tables.graph_drafts).where(_of_flow(flow_id), _d.draft_version == expected_version)
+        .values(draft_version=_d.draft_version + 1, updated_at=utc_now_ms(), updated_by=by))
 
 
 def replace_draft_content(flow_id: str, nodes: list[dict], edges: list[dict]) -> None:
     """Q-W7 tail: the draft's nodes and edges replaced as a whole, ordinal = request order."""
     store = get_store()
     subflow_store.clear_draft(flow_id)
-    store._execute("DELETE FROM graph_draft_edges WHERE group_id = ?", [flow_id])
-    store._execute("DELETE FROM graph_draft_nodes WHERE group_id = ?", [flow_id])
+    store._execute(sa.delete(tables.graph_draft_edges).where(_de.group_id == flow_id))
+    store._execute(sa.delete(tables.graph_draft_nodes).where(_dn.group_id == flow_id))
     for ordinal, n in enumerate(nodes):
-        store._execute(
-            f"INSERT INTO graph_draft_nodes (group_id, {_NODE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [flow_id, n["node_key"], ordinal, n["node_type"], n.get("doc_type"), n.get("palette_item_id"),
-             n["label"], n.get("assignee_kind"), n.get("assignee_user_id"), n.get("assignee_provider_id")],
-        )
+        store._execute(sa.insert(tables.graph_draft_nodes).values(
+            group_id=flow_id, node_key=n["node_key"], ordinal=ordinal, node_type=n["node_type"],
+            doc_type=n.get("doc_type"), palette_item_id=n.get("palette_item_id"), label=n["label"],
+            assignee_kind=n.get("assignee_kind"), assignee_user_id=n.get("assignee_user_id"),
+            assignee_provider_id=n.get("assignee_provider_id")))
     for ordinal, e in enumerate(edges):
         condition = e.get("condition")
-        store._execute(
-            f"INSERT INTO graph_draft_edges (group_id, {_EDGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
-            [flow_id, e["edge_id"], ordinal, e["source"], e["target"],
-             None if condition is None else json.dumps(condition, ensure_ascii=False, sort_keys=True)],
-        )
+        store._execute(sa.insert(tables.graph_draft_edges).values(
+            group_id=flow_id, edge_id=e["edge_id"], ordinal=ordinal, source_node_key=e["source"],
+            target_node_key=e["target"],
+            condition_json=None if condition is None else json.dumps(condition, ensure_ascii=False, sort_keys=True)))
     subflow_store.write_draft(flow_id, nodes)
 
 
@@ -125,9 +134,8 @@ def rebase_draft(flow_id: str, draft_version: int, base_revision_no: int) -> int
     made on an older read is refused (``draft_version_conflict``) instead of starting a new draft over the adopted
     one. ``updated_at`` is left as it was (``settled_draft``). Returns affected rows."""
     return get_store()._execute_affected(
-        "UPDATE graph_drafts SET base_revision_no = ? WHERE group_id = ? AND draft_version = ?",
-        [base_revision_no, flow_id, draft_version],
-    )
+        sa.update(tables.graph_drafts).where(_of_flow(flow_id), _d.draft_version == draft_version)
+        .values(base_revision_no=base_revision_no))
 
 
 def settled_draft(flow_id: str, record: Optional[dict] = None) -> bool:
@@ -162,9 +170,9 @@ def delete_draft(flow_id: str) -> None:
     """Q-W8 ⑦: nodes and edges go with it (CASCADE, and explicitly for FK-off SQLite connections)."""
     store = get_store()
     subflow_store.clear_draft(flow_id)
-    store._execute("DELETE FROM graph_draft_edges WHERE group_id = ?", [flow_id])
-    store._execute("DELETE FROM graph_draft_nodes WHERE group_id = ?", [flow_id])
-    store._execute("DELETE FROM graph_drafts WHERE group_id = ?", [flow_id])
+    store._execute(sa.delete(tables.graph_draft_edges).where(_de.group_id == flow_id))
+    store._execute(sa.delete(tables.graph_draft_nodes).where(_dn.group_id == flow_id))
+    store._execute(sa.delete(tables.graph_drafts).where(_of_flow(flow_id)))
 
 
 # ── Revisions (T10~T12) ──────────────────────────────────────────────────────
@@ -174,8 +182,7 @@ def latest_revision_no(flow_id: str) -> Optional[int]:
     if not available():
         return None
     row = get_store()._fetch_one(
-        "SELECT MAX(revision_no) AS latest FROM graph_revisions WHERE group_id = ?", [flow_id]
-    )
+        sa.select(sa.func.max(_r.revision_no).label("latest")).where(_r.group_id == flow_id))
     value = (row or {}).get("latest")
     return int(value) if value is not None else None
 
@@ -186,20 +193,16 @@ def revision(flow_id: str, revision_no: int) -> Optional[dict]:
         return None
     store = get_store()
     head = store._fetch_one(
-        "SELECT group_id, revision_no, source_draft_version, base_revision_no, confirmed_at, confirmed_by "
-        "FROM graph_revisions WHERE group_id = ? AND revision_no = ?",
-        [flow_id, revision_no],
-    )
+        sa.select(_r.group_id, _r.revision_no, _r.source_draft_version, _r.base_revision_no, _r.confirmed_at,
+                  _r.confirmed_by).where(_r.group_id == flow_id, _r.revision_no == revision_no))
     if head is None:
         return None
     nodes = store._fetch_all(
-        f"SELECT {_NODE_COLUMNS} FROM graph_revision_nodes WHERE group_id = ? AND revision_no = ? ORDER BY ordinal",
-        [flow_id, revision_no],
-    )
+        sa.select(*(_rn[name] for name in _NODE_COLUMNS))
+        .where(_rn.group_id == flow_id, _rn.revision_no == revision_no).order_by(_rn.ordinal))
     edges = store._fetch_all(
-        f"SELECT {_EDGE_COLUMNS} FROM graph_revision_edges WHERE group_id = ? AND revision_no = ? ORDER BY ordinal",
-        [flow_id, revision_no],
-    )
+        sa.select(*(_re[name] for name in _EDGE_COLUMNS))
+        .where(_re.group_id == flow_id, _re.revision_no == revision_no).order_by(_re.ordinal))
     return {**dict(head), "nodes": subflow_store.attach([_node(dict(r)) for r in nodes or []],
                                                         subflow_store.revision_members(flow_id, revision_no)),
             "edges": [_edge(dict(r)) for r in edges or []]}
@@ -221,19 +224,20 @@ def insert_revision_from_draft(flow_id: str, revision_no: int, draft_version: in
     """
     store = get_store()
     now = utc_now_ms()
+    node_columns, edge_columns = ", ".join(_NODE_COLUMNS), ", ".join(_EDGE_COLUMNS)
     store._execute(
         "INSERT INTO graph_revisions (group_id, revision_no, source_draft_version, base_revision_no, "
         "confirmed_at, confirmed_by) VALUES (?, ?, ?, ?, ?, ?)",
         [flow_id, revision_no, draft_version, base_revision_no, now, by],
     )
     store._execute(
-        f"INSERT INTO graph_revision_nodes (group_id, revision_no, {_NODE_COLUMNS}) "
-        f"SELECT group_id, ?, {_NODE_COLUMNS} FROM graph_draft_nodes WHERE group_id = ?",
+        f"INSERT INTO graph_revision_nodes (group_id, revision_no, {node_columns}) "
+        f"SELECT group_id, ?, {node_columns} FROM graph_draft_nodes WHERE group_id = ?",
         [revision_no, flow_id],
     )
     store._execute(
-        f"INSERT INTO graph_revision_edges (group_id, revision_no, {_EDGE_COLUMNS}) "
-        f"SELECT group_id, ?, {_EDGE_COLUMNS} FROM graph_draft_edges WHERE group_id = ?",
+        f"INSERT INTO graph_revision_edges (group_id, revision_no, {edge_columns}) "
+        f"SELECT group_id, ?, {edge_columns} FROM graph_draft_edges WHERE group_id = ?",
         [revision_no, flow_id],
     )
     subflow_store.copy_draft_to_revision(flow_id, revision_no)

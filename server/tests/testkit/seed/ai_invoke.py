@@ -81,7 +81,7 @@ def finished_review_loop(run: dict) -> dict:
         "review_count": 1, "reviewer_provider_id": run["provider_id"],
         "review_criteria": "document_type_default", "rework_provider_id": run["provider_id"],
         "rework_timeout_sec": 1800, "failure_restart_max_attempts": 0, "total_timeout_sec": 3600,
-        "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": 0,
+        "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": False,
         "started_at": stamp, "deadline_at": stamp, "current_stage": "review"})
     stopped, latest = loops.checkpoint(
         run["run_id"], expected_round_no=row["round_no"], expected_stage="review",

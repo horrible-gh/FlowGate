@@ -115,13 +115,14 @@ describe('Designer left Project Explorer: list request on entry and after Open',
     expect(treeLabels(wrapper)).toEqual(['OPA 1128', 'UI'])
     expect(wrapper.find('[data-explorer-row][aria-selected="true"]').exists()).toBe(true)
 
-    // Permission rounds that re-read /auth/me with the same answer: the user object is kept.
-    const meBefore = calls('/auth/me')
+    // Permission rounds that carry the same /auth/me answer: the user object is kept.
+    const roundsBefore = calls('/api/v1/me/capabilities')
     await refreshCapabilities()
     await settle(3)
     await refreshCapabilities()
     await settle(3)
-    expect(calls('/auth/me')).toBe(meBefore + 2)
+    expect(calls('/api/v1/me/capabilities')).toBe(roundsBefore + 2)
+    expect(calls('/auth/me')).toBe(1)
     expect(useCurrentUser().user.value).toBe(firstUser)
     expect(treeCalls()).toBe(1)
     expect(calls('/api/v1/projects')).toBe(0)

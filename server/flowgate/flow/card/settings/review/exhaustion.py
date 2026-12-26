@@ -8,11 +8,15 @@ from __future__ import annotations
 import json
 import logging
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.card.settings import fields, repository
 from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps
 from flowgate.workspace.document.repository import document_review_rounds as review_rounds
 
 _log = logging.getLogger(__name__)
+_ev = tables.graph_run_events.c
 
 EXHAUSTED = "review_count_exhausted"
 DECIDED = "review_exhaustion_approval_requested"
@@ -45,8 +49,8 @@ def eligible(flow_id, node, loop, *, author="ai"):
 def records(run_id, node_key, attempt_id, cause):
     from flowgate.infra.db.connection import get_store
     rows = get_store()._fetch_all(
-        "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND cause = ? ORDER BY event_seq",
-        [run_id, cause]) or []
+        sa.select(_ev.payload_json).where(_ev.run_id == run_id, _ev.cause == cause)
+        .order_by(_ev.event_seq)) or []
     found = []
     for row in rows:
         data = json.loads(row["payload_json"])

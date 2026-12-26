@@ -21,8 +21,11 @@ from pathlib import Path
 import re
 from uuid import UUID
 
+import sqlalchemy as sa
+
+from flowgate.infra.db.conflicts import run_again_when_lost
 from flowgate.infra.db.connection import get_store, in_transaction
-from flowgate.infra.db import dialect
+from flowgate.infra.db import dialect, tables
 
 VERSION = 2
 ISSUED_PREFIX = "aiv2"          # v0.2-only namespace; v0.1 owns "aiv"
@@ -31,6 +34,10 @@ ISSUED_RUN_ID = re.compile(ISSUED_PREFIX + r"_([0-9]{8})_([0-9]{6})\Z")
 V01_RUN_ID = re.compile(r"aiv_([0-9]{8})_([0-9]{6})\Z")     # what FlowGate v0.1 mints
 _ACTIVATABLE = (0, 1)           # 0: never activated, 1: 0138 shared-namespace contract
 IDENTITY_FIELDS = ("execution_nonce", "project_id", "group_id", "started_at")
+
+_contract = tables.ai_run_id_contract.c
+_owners = tables.ai_run_owners.c
+_counters = tables.ai_run_id_counters.c     # utc_date is a function name on MySQL/MariaDB: Core quotes it there
 
 
 def foreign_run_id(run_id) -> bool:
@@ -56,7 +63,7 @@ def _standalone():
 
 
 def _require_version(store):
-    row = store._fetch_one("SELECT version FROM ai_run_id_contract WHERE singleton = 1")
+    row = store._fetch_one(sa.select(_contract.version).where(_contract.singleton == 1))
     if row is None or row["version"] != VERSION:
         raise RuntimeError("ai_run_allocator_cutover_required")
 
@@ -105,22 +112,32 @@ def initialize(*, scratch_roots=(), all_issuers_stopped: bool = True) -> dict[st
             for row in store._fetch_all(f"SELECT {column} AS run_id FROM {table}"):
                 include(row["run_id"])
         for day, floor in floors.items():
-            store._execute(
-                "INSERT INTO ai_run_id_counters (utc_date, serial) VALUES (?, ?) "
-                "ON CONFLICT(utc_date) DO UPDATE SET serial = "
-                "CASE WHEN ai_run_id_counters.serial < excluded.serial "
-                "THEN excluded.serial ELSE ai_run_id_counters.serial END", [day, floor])
+            if not store.insert_isolated(
+                    sa.insert(tables.ai_run_id_counters).values(utc_date=day, serial=floor),
+                    None, "ai_run_floor_insert"):
+                # The day has a counter: only raise it.
+                store._execute(
+                    sa.update(tables.ai_run_id_counters)
+                    .where(_counters.utc_date == day, _counters.serial < floor).values(serial=floor))
         store._execute("UPDATE ai_run_id_contract SET version = ? WHERE singleton = 1", [VERSION])
     return floors
 
 
 def allocate(*, at: datetime | None = None) -> str:
-    """Return only after the reservation commits. Every failed admission burns its ID."""
+    """Return only after the reservation commits. Every failed admission burns its ID.
+
+    On MySQL/MariaDB an allocation whose transaction was given up runs again from its start: nothing of the lost
+    one was stored, so its serial was not handed out.
+    """
     _standalone()
     stamp = at or datetime.now(timezone.utc)
     if stamp.tzinfo is None:
         raise ValueError("ai_run_allocation_requires_aware_time")
     day = stamp.astimezone(timezone.utc).strftime("%Y%m%d")
+    return run_again_when_lost(lambda: _allocate_on(day))
+
+
+def _allocate_on(day: str) -> str:
     store = get_store()
     _activate_if_needed(store)
     with store.transaction():
@@ -133,13 +150,14 @@ def allocate(*, at: datetime | None = None) -> str:
         elif store.dialect == dialect.MYSQL:
             # MySQL has no INSERT RETURNING. Keep the row lock through the read/commit.
             store.insert_isolated(
-                "INSERT INTO ai_run_id_counters (utc_date, serial) VALUES (?, 0)",
-                [day], "ai_run_counter_insert")
+                sa.insert(tables.ai_run_id_counters).values(utc_date=day, serial=0),
+                None, "ai_run_counter_insert")
             changed = store._execute_affected(
-                "UPDATE ai_run_id_counters SET serial = serial + 1 "
-                "WHERE utc_date = ? AND serial < 999999", [day])
+                sa.update(tables.ai_run_id_counters)
+                .where(_counters.utc_date == day, _counters.serial < 999999)
+                .values(serial=_counters.serial + 1))
             row = store._fetch_one(
-                "SELECT serial FROM ai_run_id_counters WHERE utc_date = ?", [day]) if changed else None
+                sa.select(_counters.serial).where(_counters.utc_date == day)) if changed else None
         else:
             raise RuntimeError("ai_run_allocator_unsupported_database")
         if row is None:
@@ -153,7 +171,7 @@ def _activate_if_needed(store) -> None:
 
     An unknown (e.g. newer) version is left untouched and refused.
     """
-    row = store._fetch_one("SELECT version FROM ai_run_id_contract WHERE singleton = 1")
+    row = store._fetch_one(sa.select(_contract.version).where(_contract.singleton == 1))
     if row is None or row["version"] == VERSION:
         return  # a missing contract row is refused by _require_version
     if row["version"] not in _ACTIVATABLE:
@@ -178,9 +196,10 @@ def claim(run: dict) -> None:
     with store.transaction():
         _require_version(store)
         store.insert_isolated(
-            "INSERT INTO ai_run_owners (run_id, execution_nonce, project_id, group_id, started_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            [run["run_id"], *(run[k] for k in IDENTITY_FIELDS)], "ai_run_owner_insert")
+            sa.insert(tables.ai_run_owners).values(
+                run_id=run["run_id"], execution_nonce=run["execution_nonce"], project_id=run["project_id"],
+                group_id=run["group_id"], started_at=run["started_at"]),
+            None, "ai_run_owner_insert")
         assert_owner(run, store=store)
 
 
@@ -188,10 +207,11 @@ def assert_owner(run: dict, *, store=None) -> None:
     store = store or get_store()
     if not run.get("execution_nonce"):
         raise RunIdentityConflict()
-    owner = store._fetch_one("SELECT * FROM ai_run_owners WHERE run_id = ?", [run["run_id"]])
+    owner = store._fetch_one(sa.select(tables.ai_run_owners).where(_owners.run_id == run["run_id"]))
     if not _matches(owner, run):
         raise RunIdentityConflict()
-    existing = store._fetch_one("SELECT * FROM ai_invoke_runs WHERE run_id = ?", [run["run_id"]])
+    existing = store._fetch_one(
+        sa.select(tables.ai_invoke_runs).where(tables.ai_invoke_runs.c.run_id == run["run_id"]))
     if existing is not None and not _matches(existing, run):
         raise RunIdentityConflict()
 
@@ -200,6 +220,6 @@ def scratch_owner(project_id: str, run_id: str, execution_nonce: str) -> bool:
     """Read-only ownership check; absent nonce never adopts a legacy directory."""
     if not execution_nonce:
         return False
-    owner = get_store()._fetch_one("SELECT * FROM ai_run_owners WHERE run_id = ?", [run_id])
+    owner = get_store()._fetch_one(sa.select(tables.ai_run_owners).where(_owners.run_id == run_id))
     return bool(owner and owner["project_id"] == project_id
                 and owner["execution_nonce"] == execution_nonce)

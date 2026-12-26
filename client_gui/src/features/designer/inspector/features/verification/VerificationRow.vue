@@ -108,18 +108,18 @@ const tooltip = computed(() => {
   align-items: center;
   height: 24px;
   padding: 0 9px;
-  border: 1px solid #2b4566;
-  border-radius: 7px;
-  background: #13263d;
-  color: #dbe8f6;
+  border: 1px solid var(--fg2-theme-line-strong, #2b4566);
+  border-radius: var(--fg2-theme-r, 7px);
+  background: var(--fg2-btn, #13263d);
+  color: var(--fg2-theme-text, #dbe8f6);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
 }
-.verification-btn.is-danger { border-color: rgba(255, 100, 120, 0.45); background: transparent; color: #ff96a6; }
-.verification-btn.is-danger:hover:not(:disabled) { background: rgba(255, 100, 120, 0.12); }
+.verification-btn.is-danger { border-color: var(--fg2-theme-danger-line, rgba(255, 100, 120, 0.45)); background: transparent; color: var(--fg2-theme-danger, #ff96a6); }
+.verification-btn.is-danger:hover:not(:disabled) { background: var(--fg2-theme-danger-bg, rgba(255, 100, 120, 0.12)); }
 .verification-btn:hover:not(:disabled) { filter: brightness(1.15); }
 .verification-btn:disabled { opacity: 0.55; cursor: default; }
 .verification-btn:focus-visible,
@@ -131,10 +131,10 @@ const tooltip = computed(() => {
   width: 28px;
   height: 24px;
   padding: 0;
-  border: 1px solid #2d5f9b;
-  border-radius: 6px;
-  background: #10294a;
-  color: #8cc0ff;
+  border: 1px solid var(--fg2-theme-info-line, #2d5f9b);
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-info-bg, #10294a);
+  color: var(--fg2-accent, #8cc0ff);
   cursor: pointer;
 }
 .verification-go:hover { filter: brightness(1.2); }
@@ -142,8 +142,8 @@ const tooltip = computed(() => {
 /* `Stop failed` reason: one short phrase under the badge; it wraps rather than ellipsising, the tooltip repeats it. */
 .verification-reason {
   display: block;
-  color: #ff9eae;
-  font-size: 11.5px;
+  color: var(--fg2-theme-danger, #ff9eae);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   line-height: 15px;
   white-space: normal;
   overflow-wrap: anywhere;

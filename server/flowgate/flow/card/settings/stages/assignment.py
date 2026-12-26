@@ -353,12 +353,15 @@ def _write_job(ctx, node: dict, a: dict, purpose: str, issued_to: str, token: di
     return job
 
 
-def _request(a: dict, job: dict) -> None:
+def _request(a: dict, job: dict, jobs: list) -> None:
     """The write's ledger request in the same guard as its assignment, recorded as the assignment's intent once
-    (L-2 §2.2.2 / §3.2: ``active``, ``intent = exec``). A refusal propagates: the whole guard rolls back."""
-    exec_id = run_steps.request_write(job)
+    (L-2 §2.2.2 / §3.2: ``active``, ``intent = exec``), and its start in ``jobs`` for after the commit. A refusal
+    propagates: the whole guard rolls back."""
+    starts: list = []
+    exec_id = run_steps.request_write(job, starts)
     if exec_id:
         store.set_intent(a["attempt_id"], a["stage"], a["seq"], store.INTENT_EXECUTION, exec_id)
+    jobs.extend(starts)
 
 
 def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
@@ -465,8 +468,7 @@ def act_instruction_stage(ctx, node: dict, a: dict, issued_to: str, token: dict,
             return "ai_unavailable:" + NO_PROVIDER
         if found.get("doc_id"):
             run_steps.set_stage(run_id, key, INSTRUCTION, found["doc_id"])
-        _request(a, job)
-        ctx.jobs.append(lambda: run_steps.start_ai(job))
+        _request(a, job, ctx.jobs)
         return None
     if a["actor"] == PERSON:
         t2 = run_steps.issue_node_token(flow_id, ctx.project_id, run_steps.root_doc_id(ctx), issued_to, None)     # T-2
@@ -540,8 +542,7 @@ def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_i
             job["cases_left"] = True
         if self_check:
             job["self_check"] = list(self_check)   # returned by the self-check with these cases (``test_cycle``)
-        _request(a, job)
-        ctx.jobs.append(lambda: run_steps.start_ai(job))
+        _request(a, job, ctx.jobs)
         return None
     if a["actor"] == PERSON:
         token_id = run_steps.live_dispatch_token(run_id, key)
@@ -763,8 +764,7 @@ def _redispatch(ctx, node: dict, attempt_id: str, issued_to: str) -> dict:
                      [instruction_doc_id] if instruction_doc_id else None)
     if job is None:
         return _row_dispatch(row)
-    run_steps.request_write(job)
-    ctx.jobs.append(lambda: run_steps.start_ai(job))
+    run_steps.request_write(job, ctx.jobs)
     return {"token_issued": True, "mention_id": None, "issued_to": a["provider_id"]}
 
 

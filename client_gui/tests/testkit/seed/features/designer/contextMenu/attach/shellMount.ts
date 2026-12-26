@@ -48,6 +48,8 @@ export interface ShellServer {
   /** Answers the Flow file tree read with this reply instead of `fileNodes`. */
   fileTreeError: Reply | null
   changes: Array<{ path: string; status: string }>
+  /** The open Flow is all merged into its parent branch. */
+  merged: boolean
   diffBase: string | null
   diffError: Reply | null
   diffOld: string
@@ -67,6 +69,7 @@ export function serveShell(): ShellServer {
     fileNodes: SHELL_FILE_NODES,
     fileTreeError: null,
     changes: [],
+    merged: false,
     diffBase: null,
     diffError: null,
     diffOld: DIFF_OLD,
@@ -99,18 +102,20 @@ export function serveShell(): ShellServer {
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/changes', (request) => apiFake.ok({
     data: {
       group_id: decodeURIComponent(request.path.split('/')[7] ?? ''), branch: 'flow', commit: 'c0ffee',
-      base_branch: request.query.base ?? 'v0.2', changes: server.changes,
+      base_branch: request.query.base ?? 'v0.2', changes: server.changes, merged: server.merged,
     },
   }))
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/diff', (request) => server.diffError ?? apiFake.ok({
     data: {
       group_id: decodeURIComponent(request.path.split('/')[7] ?? ''), branch: 'flow', commit: 'c0ffee',
-      base_branch: server.diffBase ?? request.query.base, merge_base: 'b45e', path: request.query.path, status: 'M',
+      base_branch: server.diffBase ?? request.query.base ?? 'v0.2', merge_base: 'b45e', path: request.query.path, status: 'M',
+      merged: request.query.merged === 'true',
       old: { exists: true, binary: false, truncated: false, size: server.diffOld.length, content: server.diffOld },
       new: { exists: true, binary: false, truncated: false, size: server.diffNew.length, content: server.diffNew },
     },
   }))
   apiFake.on('GET /api/v1/ai-invoke/active', (request) => apiFake.ok({ ok: true, active: false, group_id: request.query.group_id }))
+  apiFake.on('GET /api/v1/ai-invoke/project-activity', apiFake.ok({ ok: true, flows: [] }))
   apiFake.on('GET /api/v1/flows/:flow/canvas', (request) => apiFake.ok(server.canvas(decodeURIComponent(request.path.split('/')[4] ?? ''))))
   apiFake.on('GET /api/v1/flows/:flow/archive', apiFake.ok({ ok: true, archived: false, eligible: false, reason: 'run_not_completed' }))
   apiFake.on('PUT /api/v1/flows/:flow/canvas/layout', apiFake.ok({ ok: true, saved_positions: 1, viewport_saved: false, ignored: [] }))
@@ -181,7 +186,7 @@ export async function openFlow(w: VueWrapper, label: string) {
 }
 /** Open the File Explorer of the open Flow. */
 export async function showFileExplorer(w: VueWrapper) {
-  await w.get('[data-test="taskbar-pin"][data-pin="files"]').trigger('click')
+  await w.get('[data-test="flow-files-open"]').trigger('click')
   await waitUntil(() => w.find('[data-test="designer-right-tool-file"]').exists())
   await flush()
 }

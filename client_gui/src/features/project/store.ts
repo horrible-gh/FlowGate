@@ -791,7 +791,7 @@ export const useProjectStore = defineStore('project', () => {
     archiveRevision,
     // the card a display id (`F77-12`) names — a stateless pass-through like readFlowArchive.
     findCardRefs,
-    // the run / chat state of every Flow of a Project (the mobile tree's marks) — a stateless pass-through.
+    // the run / chat state of every Flow of a Project (the project tree's marks, the open tabs' chat marks) — a stateless pass-through.
     readProjectFlowActivity,
     getCachedGroupTree,
     invalidateGroupTree,
@@ -843,7 +843,7 @@ export const useProjectStore = defineStore('project', () => {
     timeMachineFlowRunNode,
     subscribeFlowCanvasChanges,
     subscribeProjectEvents,
-    // whether the project's shared stream is open now (the mobile tree's `online` read skips an open one).
+    // whether the project's shared stream is open now (the project tree's `online` read skips an open one).
     isProjectStreamOpen,
   }
 })

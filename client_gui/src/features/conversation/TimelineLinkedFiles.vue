@@ -225,7 +225,7 @@ onBeforeUnmount(closePreview)
   display: flex;
   gap: 6px;
   white-space: nowrap;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-muted);
 }
 

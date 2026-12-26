@@ -12,7 +12,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import dialect as db_dialect
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import operation_job as db_jobs
 from flowgate.infra.db.connection import get_store, in_transaction
@@ -20,6 +23,8 @@ from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.infra.git.credentials import GitServiceError
 
 _log = logging.getLogger(__name__)
+
+_g = tables.groups.c
 
 
 def _normalized_ref(value: str) -> str:
@@ -202,8 +207,10 @@ def local_branch_refs(base_root) -> dict:
     answers ``heads/main`` once a tag ``main`` exists, which is no branch name."""
     from flowgate.delivery.gate.merge import review as _gs
 
+    # NUL after every field: ``_run_git`` masks "token <word>" across blanks and line ends, so a
+    # branch name ending in "token", "basic" or "bearer" would swallow whatever follows it.
     proc = _gs._run_git(
-        ["for-each-ref", "--format=%(objectname)%09%(objecttype)%09%(refname)", "refs/heads"],
+        ["for-each-ref", "--format=%(objectname)%00%(objecttype)%00%(refname)%00", "refs/heads"],
         cwd=base_root,
     )
     if proc.returncode != 0:
@@ -214,11 +221,11 @@ def local_branch_refs(base_root) -> dict:
             diagnostic=" ".join((proc.stderr or "").split()),
         )
     refs = {}
-    for line in (proc.stdout or "").splitlines():
-        parts = line.split("	", 2)
-        refname = parts[2].strip() if len(parts) == 3 else ""
-        if refname.startswith("refs/heads/") and refname != "refs/heads/":
-            refs[refname[len("refs/heads/"):]] = (parts[0].strip(), parts[1].strip())
+    for line in (proc.stdout or "").split("\n"):
+        parts = line.split("\0")
+        refname = parts[2] if len(parts) == 4 else ""
+        if refname.startswith("refs/heads/"):
+            refs[refname[len("refs/heads/"):]] = (parts[0], parts[1])
     return refs
 
 
@@ -247,13 +254,13 @@ def list_group_work_base_options(project_id: str) -> dict:
             "project Git checkout is not available for group work-base validation",
         )
     local = local_branch_refs(base_root)
-    proc = _gs._run_git(["for-each-ref", "--format=%(refname)%09%(symref)", "refs/remotes/origin/"], cwd=base_root)
+    proc = _gs._run_git(["for-each-ref", "--format=%(refname)%00%(symref)%00", "refs/remotes/origin/"], cwd=base_root)
     if proc.returncode != 0:
         raise GitServiceError(500, "group_work_base_options_failed", "Git could not list remote branches")
     # Symbolic origin/HEAD is never a selectable branch.
     remote = set()
-    for line in (proc.stdout or "").splitlines():
-        ref, _, symbolic = line.partition("\t")
+    for line in (proc.stdout or "").split("\n"):
+        ref, _, symbolic = line.rstrip("\0").partition("\0")
         if ref.startswith("refs/remotes/origin/") and not symbolic and ref != "refs/remotes/origin/HEAD":
             remote.add(ref[len("refs/remotes/origin/"):])
     names = sorted(set(local) | remote)
@@ -372,7 +379,7 @@ def lock_group_row(group_id: str) -> Optional[dict]:
     if not in_transaction():
         raise RuntimeError("lock_group_row must run inside the transaction it locks for")
     store = get_store()
-    if getattr(store, "dialect", db_dialect.SQLITE) == db_dialect.SQLITE:
+    if store.dialect == db_dialect.SQLITE:
         locked = store._execute_affected(
             "UPDATE groups SET work_base_ref = work_base_ref WHERE group_id = ?", [group_id])
         if locked == 0:
@@ -514,20 +521,18 @@ def _busy_error() -> GitServiceError:
                            "group worktree provisioning is in progress")
 
 
+def _is_group(group_id: str):
+    """The row of ``group_id``. A missing id matches no row (``== None`` would be IS NULL)."""
+    return sa.null() if group_id is None else _g.group_id == group_id
+
+
 def _save_work_base_ref(group_id: str, stored: Optional[str], ref: str) -> int:
-    """Conditional save: only while the stored value (NULL included) is ``stored``."""
-    now = datetime.now().isoformat()
-    if stored is None:
-        return get_store()._execute_affected(
-            "UPDATE groups SET work_base_ref = ?, updated_at = ? "
-            "WHERE group_id = ? AND work_base_ref IS NULL",
-            [ref, now, group_id],
-        )
-    return get_store()._execute_affected(
-        "UPDATE groups SET work_base_ref = ?, updated_at = ? "
-        "WHERE group_id = ? AND work_base_ref = ?",
-        [ref, now, group_id, stored],
-    )
+    """Conditional save: only while the stored value (NULL included) is ``stored``. ``ref`` may be the stored
+    value itself, so the group is matched, not counted."""
+    held = (_is_group(group_id), _g.work_base_ref.is_(None) if stored is None else _g.work_base_ref == stored)
+    return get_store()._execute_matched(
+        sa.update(tables.groups).where(*held).values(work_base_ref=ref, updated_at=datetime.now().isoformat()),
+        sa.select(_g.group_id).where(*held))
 
 
 def group_work_base_view(group_id: str) -> dict:
@@ -678,7 +683,8 @@ def _change_once(group_id: str, value: str, expected, project_id: Optional[str])
         if _save_work_base_ref(group_id, stored, ref) != 1:
             raise _changed_error()
         saved = get_store()._fetch_one(
-            f"SELECT {_GROUP_ROW_COLUMNS} FROM groups WHERE group_id = ?", [group_id])
+            sa.select(_g.group_id, _g.project_id, _g.module, _g.work_base_ref, _g.updated_at)
+            .where(_is_group(group_id)))
     return {
         "group_id": group_id,
         "project_id": project_id,

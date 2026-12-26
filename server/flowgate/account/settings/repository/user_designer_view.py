@@ -12,7 +12,12 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_v = tables.user_designer_view.c
 
 VIEW_COLUMNS = (
     "hide_project", "hide_file", "hide_palette", "hide_conversation", "hide_git", "start_density",
@@ -20,15 +25,13 @@ VIEW_COLUMNS = (
     "right_tab_order", "right_tab_floating",
 )
 
-_SELECT = (
-    "SELECT user_id, " + ", ".join(VIEW_COLUMNS) + ", created_at, updated_at "
-    "FROM user_designer_view WHERE user_id = ?"
-)
-
 
 def get(user_id: str) -> Optional[dict]:
     """Return this user's stored values, or None when they have never saved one."""
-    return get_store()._fetch_one(_SELECT, [user_id])
+    columns = [_v[name] for name in VIEW_COLUMNS]
+    return get_store()._fetch_one(
+        sa.select(_v.user_id, *columns, _v.created_at, _v.updated_at).where(_v.user_id == user_id)
+    )
 
 
 def upsert(

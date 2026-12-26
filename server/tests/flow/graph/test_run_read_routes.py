@@ -3,8 +3,10 @@
 ``GET /flows/{flow_id}/nodes/{node_key}/ai-invocations``."""
 import pytest
 
+from flowgate.flow.card.settings import repository as card_settings
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.graph.store import definition_store
-from testkit import questions
+from testkit import questions, seed
 from testkit.seed import flow_graph
 
 
@@ -136,6 +138,102 @@ def test_command_result_of_a_command_the_run_never_had_is_not_found(client, flow
     assert response.status_code == 404
     error = response.json()["error"]
     assert error["code"] == "command_not_found" and error["params"]["command_seq"] == 99999
+
+
+def command_result(client, run_id):
+    response = client.get(f"/api/v1/runs/{run_id}/command-result")
+    assert response.status_code == 200, response.json()
+    return response.json()["command_result"]
+
+
+def outcomes(result, keys):
+    """``{alias: outcome}`` of the cards of ``keys`` the command touched."""
+    alias_of = {key: alias for alias, key in keys.items()}
+    return {alias_of[node["node_key"]]: node["outcome"] for node in result["nodes"]}
+
+
+def discard(client, flow, key, method="post"):
+    response = getattr(client, method)(f"/api/v1/flows/{flow['group_id']}/nodes/{key}/discard")
+    assert response.status_code == 200 and response.json()["changed"] is True, response.json()
+
+
+@pytest.fixture
+def failed_cards(flow, admin_user, ai_starts):
+    """``(run_id, keys)``: a run whose two AI cards ``a`` and ``b`` both failed to start."""
+    flow_graph.assign_ai_roles(admin_user, seed.providers.register_provider())
+    seed.documents.create_document(flow, admin_user, type_code="R", title="Requirement")
+    keys = flow_graph.confirm(flow, admin_user, [flow_graph.root("r"), flow_graph.card("a"), flow_graph.card("b")],
+                              [("r", "a"), ("r", "b")])["keys"]
+    ai_starts.fail_next().fail_next()
+    return flow_graph.start(flow, admin_user, mode="full")["run_id"], keys
+
+
+def test_command_result_counts_only_the_failed_card_that_is_not_discarded(client, flow, failed_cards):
+    run_id, keys = failed_cards
+    before = command_result(client, run_id)
+
+    discard(client, flow, keys["a"])
+    one_left = command_result(client, run_id)
+    discard(client, flow, keys["b"])
+    none_left = command_result(client, run_id)
+
+    assert outcomes(before, keys) == {"a": "failed", "b": "failed"} and before["counts"]["failed"] == 2
+    assert outcomes(one_left, keys) == {"a": "discarded", "b": "failed"}
+    assert one_left["counts"] == {"done": 0, "failed": 1, "waiting": 0}
+    assert one_left["state"] == "failed" and one_left["failure"]["node_key"] == keys["b"]
+    assert outcomes(none_left, keys) == {"a": "discarded", "b": "discarded"}
+    assert none_left["counts"] == {"done": 0, "failed": 0, "waiting": 0}
+    assert none_left["state"] != "failed" and none_left["failure"] is None
+    told = [message for message in before["messages"] if message["error"]]
+    assert told and all(message in none_left["messages"] for message in told)
+
+
+def test_command_result_counts_a_card_again_once_its_discard_is_taken_back(client, flow, failed_cards):
+    run_id, keys = failed_cards
+    discard(client, flow, keys["a"])
+    gone = command_result(client, run_id)
+
+    discard(client, flow, keys["a"], "delete")
+    back = command_result(client, run_id)
+
+    assert outcomes(gone, keys)["a"] == "discarded"
+    assert outcomes(back, keys)["a"] == "failed" and back["counts"]["failed"] == 2
+
+
+def test_command_result_keeps_a_card_done_before_its_discard(client, flow, admin_user):
+    keys = flow_graph.confirm(flow, admin_user, [flow_graph.root("r"), flow_graph.gate("a"), flow_graph.gate("b")],
+                              [("r", "a"), ("a", "b")])["keys"]
+    for alias in ("a", "b"):
+        for field, value in (("auto_approve", False), ("merge_mode", "hold")):
+            card_settings.put(flow["group_id"], keys[alias], field, value, admin_user["user_id"])
+    run_id = flow_graph.start(flow, admin_user, mode="full")["run_id"]
+    if flow_graph.node_states(run_id)[keys["a"]] != "open":
+        flow_graph.start(flow, admin_user, mode="full")
+    confirmed = client.post(f"/api/v1/runs/{run_id}/nodes/{keys['a']}/gate-decision",
+                            json={"decision": "confirm", "request_id": "confirm-a"})
+    assert confirmed.status_code == 200, confirmed.text
+
+    for alias in ("a", "b"):
+        card_settings.put(flow["group_id"], keys[alias], "discarded", True, admin_user["user_id"])
+    result = command_result(client, run_id)
+
+    assert outcomes(result, keys)["a"] == "done" and outcomes(result, keys).get("b", "discarded") == "discarded"
+    assert result["counts"] == {"done": 1, "failed": 0, "waiting": 0}
+
+
+def test_command_result_does_not_count_the_ai_a_discard_stopped_as_a_failure(client, flow, admin_user):
+    keys = flow_graph.working_line(flow, admin_user, 1)["keys"]
+    run_id = flow_graph.start(flow, admin_user, mode="full")["run_id"]
+    execution = flow_graph.running_execution(run_id, keys["a"])
+
+    discard(client, flow, keys["a"])
+    flow_graph.end_execution(execution)
+    run_reads.settle_graph_run(flow["group_id"])
+    result = command_result(client, run_id)
+
+    assert flow_graph.run_row(run_id)["status"] == "idle"
+    assert outcomes(result, keys) == {"a": "discarded"}, result["failures"]
+    assert (result["counts"]["failed"], result["failure"]) == (0, None) and result["state"] != "failed"
 
 
 @pytest.mark.parametrize("command_seq", ["0", "x", "-3"])

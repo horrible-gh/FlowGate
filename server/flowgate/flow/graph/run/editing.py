@@ -8,6 +8,9 @@ rule."""
 import contextlib as _contextlib
 import contextvars as _contextvars
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.model import bypass, subflow
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
@@ -16,6 +19,9 @@ LOCKED = frozenset({"running", "paused", "stopping"})
 PROTECTED = frozenset({"done", "open", "review"})
 # Run statuses that still take a save which only deletes discarded cards.
 DISCARD_DELETE = frozenset({"running", "paused"})
+
+_e = tables.graph_attempt_runs.c
+_r = tables.graph_runs.c
 
 
 def require_editable(flow_id: str, node_key=None, *, definition=None, candidate=None):
@@ -166,8 +172,9 @@ def chat_source_refusal(group_id, locale=None) -> None:
 def chat_read_observation(group_id) -> bool:
     """Stored execution state only; no reconcile, start, or Flow lock."""
     return bool(run_store._one(
-        "SELECT e.ai_run_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE r.group_id = ? AND e.status IN ('requested', 'running') LIMIT 1", [group_id]))
+        sa.select(_e.ai_run_id).select_from(tables.graph_attempt_runs)
+        .join(tables.graph_runs, _r.run_id == _e.run_id)
+        .where(_r.group_id == group_id, _e.status.in_(["requested", "running"])).limit(1)))
 
 
 def require_settings_editable(flow_id: str) -> None:

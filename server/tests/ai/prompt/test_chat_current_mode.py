@@ -13,7 +13,7 @@ LABELS = {
     "en": {"read": "Read", "execute": "Execute", "edit": "Edit", "edit_once": "Edit once"},
     "ja": {"read": "\u8aad\u307f\u53d6\u308a", "execute": "\u5b9f\u884c", "edit": "\u7de8\u96c6", "edit_once": "\u4e00\u56de\u7de8\u96c6"},
 }
-ONCE_NOTE = {"ko": "\uc774\ubc88 \ud638\ucd9c\uc5d0 \ud3b8\uc9d1 \uac00\ub2a5", "en": "Editing is allowed for this invocation", "ja": "\u4eca\u56de\u306e\u547c\u3073\u51fa\u3057\u3067\u7de8\u96c6\u53ef\u80fd\u3067\u3059"}
+ONCE_NOTE = {"ko": "\uc774\ubc88 \ub2f5 \ud55c \ubc88\ub9cc \ud3b8\uc9d1 \uac00\ub2a5", "en": "Editing is allowed for this one answer only", "ja": "\u4eca\u56de\u306e\u56de\u7b541\u56de\u3060\u3051\u7de8\u96c6\u53ef\u80fd\u3067\u3059"}
 # A token the service cannot verify keeps the mention on its full CLI text, which carries the block.
 FAKE_TOKEN = "not-a-real-token"
 

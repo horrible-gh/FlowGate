@@ -1,6 +1,8 @@
 """Cancelling an evaluation and adding a human review to a completed one."""
 import pytest
 
+from flowgate.ai.evaluation.repository import ai_evaluations
+from testkit.fakes import infra_db
 from testkit.seed import ai_evaluation as evaluation_seed
 
 ACTIVE_STAGES = ["pending", "preparing", "running", "reviewing"]
@@ -72,6 +74,18 @@ def test_human_score_becomes_the_final_score(client, admin_user, target, judge):
     assert body["human_review"]["score"] == 85 and body["human_review"]["comment"] == "Clear and tested."
     assert body["human_review"]["reviewer_id"] == admin_user["user_id"]
     assert body["human_review"]["reviewed_at"]
+
+
+def test_the_same_review_saved_twice_is_stored_both_times(store, target, judge):
+    done = evaluation_seed.create_evaluation(target, judge, stage="completed")
+    failed = evaluation_seed.create_evaluation(target, judge, stage="failed")
+    review = {"score": 85, "comment": "Fine.", "reviewer_id": None}
+
+    with infra_db.mysql_rules(store):
+        saved = [ai_evaluations.set_human_review(done["evaluation_id"], **review) for _repeat in range(2)]
+        refused = ai_evaluations.set_human_review(failed["evaluation_id"], **review)
+
+    assert (saved, refused) == ([True, True], False)
 
 
 def test_review_without_score_and_comment_clears_the_human_review(client, target, judge):

@@ -27,6 +27,9 @@ import json
 import secrets
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.engine.run import events as run_events
 from flowgate.flow.graph.store import run_store
 
@@ -35,6 +38,9 @@ from flowgate.flow.graph.time_machine.repository import OPERATION_CAUSE, incompl
 STARTED, GIT_APPLIED, COMPLETED = "started", "git_applied", "completed"
 BLOCKED, PARTIAL_FAILED = "blocked", "partial_failed"
 OPERATION_PREFIX = "gtm_"
+
+_v = tables.graph_run_events.c
+_r = tables.graph_runs.c
 
 
 def new_operation_id() -> str:
@@ -61,8 +67,10 @@ def emit(ctx, operation_id: str, status: str, **extra) -> int:
 def entries(run_id: str, operation_id: str) -> list[dict]:
     """The operation's journal entries (payloads), oldest first."""
     out = []
-    for row in run_store._all("SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? "
-                              "AND cause = ? ORDER BY event_seq", [run_id, run_events.RUN_STATUS, OPERATION_CAUSE]):
+    for row in run_store._all(
+            sa.select(_v.payload_json)
+            .where(_v.run_id == run_id, _v.event_type == run_events.RUN_STATUS, _v.cause == OPERATION_CAUSE)
+            .order_by(_v.event_seq)):
         try:
             data = json.loads(row["payload_json"])
         except (TypeError, ValueError):
@@ -85,6 +93,7 @@ def unfinished() -> list[tuple[str, dict]]:
     if not run_store.available():
         return []
     flows = [r["group_id"] for r in run_store._all(
-        "SELECT DISTINCT r.group_id FROM graph_run_events e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE e.event_type = ? AND e.cause = ? ORDER BY r.group_id", [run_events.RUN_STATUS, OPERATION_CAUSE])]
+        sa.select(_r.group_id).distinct().select_from(tables.graph_run_events)
+        .join(tables.graph_runs, _r.run_id == _v.run_id)
+        .where(_v.event_type == run_events.RUN_STATUS, _v.cause == OPERATION_CAUSE).order_by(_r.group_id))]
     return [(flow_id, op) for flow_id in flows for op in incomplete_operations(flow_id)]

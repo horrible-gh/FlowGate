@@ -59,7 +59,10 @@ Every file is limited to 120 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 
 - `testkit.questions`: question service steps for the question package tests (`ask`, `person_answers`, `claim`,
   `responder_answers`, `fail`, `escalate`, `container_status`, `responder`).
+- `testkit.core_writes`: the writes of a module made with SQLAlchemy Core, spelled as SQL text (`writes(tree)`), for the table checks of `architecture`.
 - `testkit.fakes.command_queue`: `command_controller` runs the command queue's controller thread for one test, as on a started server, so a queued command is admitted and run (card_commands, delivery/verify, interaction/chat and workspace/document tests use it). `scripted_command_queue` instead ends each test-line command with a scripted row (`ends(...)`) or holds it until its waiter cancels (`holds_until_cancelled()`), for the ends a real run cannot reach in a test (time limit, wait limit, cancel); other lines go to the real queue (ai/evaluation check-run tests use it).
+- `testkit.fakes.database_server`: `BusyPostgres(refusals)` and `MysqlTables(tables, path)` answer the administration statements of `testkit.db.ServerDatabase` without a server, for the tests of dropping a scratch database and of restoring changed tables.
+- `testkit.ai_lifecycle.drain()`: `store` calls it when the test ends; it waits for the AI runs and for the short background work named in `WORK_THREADS`, so none of it uses the database of the next test.
 - `testkit.fakes.workspace_document_url`: `web` fixture, a fake web for URL import: `web.serve(url, text, status=, content_type=, headers=, broken=)`, `web.resolve(host, address)`, `web.requested`.
 - `testkit.seed.flow_graph_release`: run states a Graph run cannot be driven into by the tests (`ran`, `started`, `set_status`, `merging`, `attempt`), written into the run rows.
 - `testkit.fakes.flow_workflow_requirement`: `failing_requirement_card` fixture, `.refuse(status, code)` / `.crash()` make the requirement card of a Flow create fail; `.flow_ids` lists the Flows it was placed on.

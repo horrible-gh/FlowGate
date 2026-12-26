@@ -12,13 +12,27 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 COMMANDS_TABLE = "graph_node_commands"
 RUNS_TABLE = "graph_node_command_runs"
 RUNNING, SUCCEEDED, PARTIAL, FAILED, INTERRUPTED = "running", "succeeded", "partial", "failed", "interrupted"
-_RUN_COLUMNS = ("command_run_id, group_id, node_key, run_no, graph_run_id, trigger_kind, status, total, succeeded, "
-                "stopped_at, requested_by, started_at, finished_at, results_json")
+# ``stopped_at`` of a running row that was asked to end (``ask_to_end``): commands count from 1. ``_run`` hides it.
+_TO_END = 0
+
+_c = tables.graph_node_commands.c
+_r = tables.graph_node_command_runs.c
+_RUN_COLUMNS = (_r.command_run_id, _r.group_id, _r.node_key, _r.run_no, _r.graph_run_id, _r.trigger_kind, _r.status,
+                _r.total, _r.succeeded, _r.stopped_at, _r.requested_by, _r.started_at, _r.finished_at, _r.results_json)
+
+
+def _equals(column, value):
+    """``column = value`` of a nullable column (SQLite: ``command_run_id`` too). None matches no row, where
+    ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
 
 
 def now() -> str:
@@ -44,8 +58,7 @@ def commands(flow_id: str, node_key: str) -> tuple[list, int]:
     if not available():
         return [], 0
     row = get_store()._fetch_one(
-        "SELECT commands_json, version FROM graph_node_commands WHERE group_id = ? AND node_key = ?",
-        [flow_id, node_key])
+        sa.select(_c.commands_json, _c.version).where(_c.group_id == flow_id, _c.node_key == node_key))
     return (_list(row["commands_json"]), int(row["version"])) if row else ([], 0)
 
 
@@ -53,11 +66,10 @@ def put_commands(flow_id: str, node_key: str, items: list, by: Optional[str]) ->
     """Replace the card's list inside the caller's Flow guard; the new version."""
     store = get_store()
     version = commands(flow_id, node_key)[1] + 1
-    store._execute("DELETE FROM graph_node_commands WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
-    store._execute(
-        "INSERT INTO graph_node_commands (group_id, node_key, commands_json, version, updated_at, updated_by) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        [flow_id, node_key, json.dumps(items, ensure_ascii=False), version, now(), by])
+    store._execute(sa.delete(tables.graph_node_commands).where(_c.group_id == flow_id, _c.node_key == node_key))
+    store._execute(sa.insert(tables.graph_node_commands).values(
+        group_id=flow_id, node_key=node_key, commands_json=json.dumps(items, ensure_ascii=False), version=version,
+        updated_at=now(), updated_by=by))
     return version
 
 
@@ -66,6 +78,8 @@ def _run(row) -> Optional[dict]:
         return None
     out = dict(row)
     out["results"] = _list(out.pop("results_json", None))
+    if out["stopped_at"] == _TO_END:
+        out["stopped_at"] = None
     return out
 
 
@@ -73,17 +87,18 @@ def running(flow_id: str, node_key: str) -> Optional[dict]:
     if not available():
         return None
     return _run(get_store()._fetch_one(
-        f"SELECT {_RUN_COLUMNS} FROM graph_node_command_runs WHERE group_id = ? AND node_key = ? AND status = ? "
-        "ORDER BY run_no DESC LIMIT 1", [flow_id, node_key, RUNNING]))
+        sa.select(*_RUN_COLUMNS).where(_r.group_id == flow_id, _r.node_key == node_key, _r.status == RUNNING)
+        .order_by(_r.run_no.desc()).limit(1)))
 
 
-def running_of_graph_run(graph_run_id: str) -> bool:
-    """A command run the Graph run ``graph_run_id`` started is still going on."""
+def running_of_graph_run(graph_run_id: str) -> list[str]:
+    """The command runs the Graph run ``graph_run_id`` started that are still going on, oldest first."""
     if not available():
-        return False
-    return get_store()._fetch_one(
-        "SELECT 1 AS present FROM graph_node_command_runs WHERE graph_run_id = ? AND status = ? LIMIT 1",
-        [graph_run_id, RUNNING]) is not None
+        return []
+    found = get_store()._fetch_all(
+        sa.select(_r.command_run_id).where(_equals(_r.graph_run_id, graph_run_id), _r.status == RUNNING)
+        .order_by(_r.started_at, _r.command_run_id))
+    return [dict(row)["command_run_id"] for row in found or []]
 
 
 def insert_run(flow_id: str, node_key: str, graph_run_id: Optional[str], trigger: str, by: Optional[str],
@@ -91,35 +106,48 @@ def insert_run(flow_id: str, node_key: str, graph_run_id: Optional[str], trigger
     """A new running row with the card's next ``run_no``, inside the caller's Flow guard."""
     store = get_store()
     last = store._fetch_one(
-        "SELECT MAX(run_no) AS n FROM graph_node_command_runs WHERE group_id = ? AND node_key = ?",
-        [flow_id, node_key]) or {}
+        sa.select(sa.func.max(_r.run_no).label("n")).where(_r.group_id == flow_id, _r.node_key == node_key)) or {}
     run_no = int(dict(last).get("n") or 0) + 1
     run_id = "cmdrun_" + uuid.uuid4().hex
-    store._execute(
-        "INSERT INTO graph_node_command_runs (command_run_id, group_id, node_key, run_no, graph_run_id, trigger_kind, "
-        "status, total, succeeded, stopped_at, requested_by, started_at, finished_at, results_json) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [run_id, flow_id, node_key, run_no, graph_run_id, trigger, RUNNING, len(results), 0, None, by, now(), None,
-         json.dumps(results, ensure_ascii=False)])
+    store._execute(sa.insert(tables.graph_node_command_runs).values(
+        command_run_id=run_id, group_id=flow_id, node_key=node_key, run_no=run_no, graph_run_id=graph_run_id,
+        trigger_kind=trigger, status=RUNNING, total=len(results), succeeded=0, stopped_at=None, requested_by=by,
+        started_at=now(), finished_at=None, results_json=json.dumps(results, ensure_ascii=False)))
     return by_id(run_id)
 
 
 def by_id(command_run_id: str) -> Optional[dict]:
     return _run(get_store()._fetch_one(
-        f"SELECT {_RUN_COLUMNS} FROM graph_node_command_runs WHERE command_run_id = ?", [command_run_id]))
+        sa.select(*_RUN_COLUMNS).where(_equals(_r.command_run_id, command_run_id))))
 
 
 def save_progress(command_run_id: str, results: list, succeeded: int) -> None:
     get_store()._execute(
-        "UPDATE graph_node_command_runs SET results_json = ?, succeeded = ? WHERE command_run_id = ? AND status = ?",
-        [json.dumps(results, ensure_ascii=False), succeeded, command_run_id, RUNNING])
+        sa.update(tables.graph_node_command_runs)
+        .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING)
+        .values(results_json=json.dumps(results, ensure_ascii=False), succeeded=succeeded))
+
+
+def ask_to_end(command_run_id: str) -> None:
+    """Inside the caller's Flow guard: the running run is to end. Kept on its own row until ``finish_run``, so the
+    server that runs the list reads it whichever server asked, also when the reason for it is taken back meanwhile."""
+    get_store()._execute(
+        sa.update(tables.graph_node_command_runs)
+        .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING).values(stopped_at=_TO_END))
+
+
+def asked_to_end(command_run_id: str) -> bool:
+    return get_store()._fetch_one(
+        sa.select(_r.command_run_id)
+        .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING, _r.stopped_at == _TO_END)) is not None
 
 
 def finish_run(command_run_id: str, status: str, results: list, succeeded: int, stopped_at: Optional[int]) -> None:
     get_store()._execute(
-        "UPDATE graph_node_command_runs SET status = ?, results_json = ?, succeeded = ?, stopped_at = ?, "
-        "finished_at = ? WHERE command_run_id = ? AND status = ?",
-        [status, json.dumps(results, ensure_ascii=False), succeeded, stopped_at, now(), command_run_id, RUNNING])
+        sa.update(tables.graph_node_command_runs)
+        .where(_equals(_r.command_run_id, command_run_id), _r.status == RUNNING)
+        .values(status=status, results_json=json.dumps(results, ensure_ascii=False), succeeded=succeeded,
+                stopped_at=stopped_at, finished_at=now()))
 
 
 def runs(flow_id: str, node_key: str, limit: int) -> list[dict]:
@@ -127,8 +155,8 @@ def runs(flow_id: str, node_key: str, limit: int) -> list[dict]:
     if not available():
         return []
     found = get_store()._fetch_all(
-        f"SELECT {_RUN_COLUMNS} FROM graph_node_command_runs WHERE group_id = ? AND node_key = ? "
-        f"ORDER BY run_no DESC LIMIT {int(limit)}", [flow_id, node_key])
+        sa.select(*_RUN_COLUMNS).where(_r.group_id == flow_id, _r.node_key == node_key)
+        .order_by(_r.run_no.desc()).limit(int(limit)))
     return [_run(row) for row in found or []]
 
 
@@ -137,5 +165,5 @@ def left_running() -> list[dict]:
     if not available():
         return []
     found = get_store()._fetch_all(
-        f"SELECT {_RUN_COLUMNS} FROM graph_node_command_runs WHERE status = ?", [RUNNING])
+        sa.select(*_RUN_COLUMNS).where(_r.status == RUNNING))
     return [_run(row) for row in found or []]

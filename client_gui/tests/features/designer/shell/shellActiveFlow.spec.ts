@@ -17,7 +17,7 @@ import { fileTreeReads, openFileToolAsTab, prepareShell } from '@testkit/seed/fe
 import { settle } from '@testkit/time/settle'
 
 // The reads the permission round makes after a request left (the shared api layer runs for real here).
-const PERMISSION_READS = ['/api/v1/me/ui-settings', '/auth/me', '/api/v1/workspaces', '/api/v1/projects']
+const PERMISSION_READS = ['/api/v1/me/ui-settings', '/auth/me', '/api/v1/me/capabilities', '/api/v1/workspaces', '/api/v1/projects']
 // The bell's reads over every readable project; they need no open project.
 const BELL_READS = ['/api/v1/ai-invoke/active-all', '/api/v1/ai-invoke/flow-activity', '/api/v1/q', '/api/v1/notifications']
 

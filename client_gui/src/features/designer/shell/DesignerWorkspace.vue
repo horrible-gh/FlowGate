@@ -53,4 +53,7 @@ const emit = defineEmits<{
   min-height: 0;
   background: #081421;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .designer-workspace-frame { background: var(--fg2-bg); }
 </style>

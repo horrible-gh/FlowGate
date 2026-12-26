@@ -13,14 +13,22 @@ the SSE stream (``/api/v1/events/stream?token=<access JWT>``) means the access t
 * ``install_access_log_redaction()`` attaches a filter to the ``uvicorn.access`` logger that
   replaces the VALUE of ``token`` / ``access_token`` / ``refresh_token`` query parameters with
   ``[redacted]`` before the line is formatted. It is installed at app import, after uvicorn has
-  configured logging, so it covers ``stg.py`` and the plain ``uvicorn`` CLI alike.
+  configured logging, so it covers ``stg.py`` and the plain ``uvicorn`` CLI alike. It also attaches
+  ``AgentClaimSummaryFilter``, which replaces the lines of empty Agent claims (204) with a count, and
+  ``AccessLogFileFilter``, which writes every remaining line to ``logs/default.log`` as DEBUG and leaves
+  only failed requests (4xx, 5xx) on the console.
 """
 from __future__ import annotations
 
 import contextvars
+import copy
 import logging
 import re
+import threading
+import time
 import uuid
+
+from flowgate.infra.process.route_logging import write_to_file_log
 
 REQUEST_ID_HEADER = "x-request-id"
 _INCOMING_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
@@ -163,14 +171,97 @@ class AccessLogTokenRedactionFilter(logging.Filter):
         return True
 
 
-def install_access_log_redaction(logger_name: str = "uvicorn.access") -> AccessLogTokenRedactionFilter:
-    """Attach the redaction filter once (idempotent) and return it."""
-    logger = logging.getLogger(logger_name)
+_CLAIM_PATH = "/api/v1/agent/jobs/claim"
+CLAIM_SUMMARY_SECONDS = 300
+
+
+def _idle_claim_client(record: logging.LogRecord) -> str | None:
+    """The client host of an Agent ``claim`` answered 204, else None (an unfamiliar record included)."""
+    args = record.args
+    if not isinstance(args, tuple) or len(args) != 5:
+        return None
+    client, method, path, _http_version, status = args
+    if not isinstance(client, str) or not isinstance(path, str) or method != "POST" or status != 204:
+        return None
+    if not path.partition("?")[0].endswith(_CLAIM_PATH):
+        return None
+    return client.rpartition(":")[0] or None
+
+
+class AgentClaimSummaryFilter(logging.Filter):
+    """Drop the access lines of empty Agent claims and log their count per client instead."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._lock = threading.Lock()
+        self._started: float | None = None
+        self._counts: dict[str, int] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        client = _idle_claim_client(record)
+        if client is None:
+            return True
+        finished: dict[str, int] = {}
+        with self._lock:
+            now = time.monotonic()
+            if self._started is None:
+                self._started = now
+            elapsed = now - self._started
+            if elapsed >= CLAIM_SUMMARY_SECONDS:
+                finished, self._counts, self._started = self._counts, {}, now
+            self._counts[client] = self._counts.get(client, 0) + 1
+        if finished:
+            self._log_summary(finished, elapsed)
+        return False
+
+    @staticmethod
+    def _log_summary(counts: dict[str, int], elapsed: float) -> None:
+        try:
+            clients = " ".join(f"{client}={count}" for client, count in sorted(counts.items()))
+            logging.getLogger("LogAssist.log").debug(
+                f"agent_claim_idle seconds={elapsed:.0f} total={sum(counts.values())} {clients}")
+        except Exception:  # noqa: BLE001 -- the summary must never break a request or another log line
+            pass
+
+
+def _succeeded(record: logging.LogRecord) -> bool:
+    """True for the access line of an answer below 400; an unfamiliar record is not one."""
+    args = record.args
+    return isinstance(args, tuple) and len(args) == 5 and isinstance(args[4], int) and args[4] < 400
+
+
+class AccessLogFileFilter(logging.Filter):
+    """Write each access line to ``logs/default.log`` as DEBUG; the console keeps only what did not succeed.
+
+    uvicorn logs every request at INFO to its own console handler and to no file. The file gets a copy, so the
+    line a failed request leaves on the console stays as uvicorn wrote it.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        line = copy.copy(record)
+        line.levelno, line.levelname = logging.DEBUG, logging.getLevelName(logging.DEBUG)
+        write_to_file_log(line)
+        return not _succeeded(record)
+
+
+def _attach_once(logger: logging.Logger, kind: type[logging.Filter]) -> logging.Filter:
     for existing in logger.filters:
         # By name, not isinstance: a test harness that re-imports this module must not stack a
         # second filter of a "different" class object on the process-wide logger.
-        if type(existing).__name__ == AccessLogTokenRedactionFilter.__name__:
+        if type(existing).__name__ == kind.__name__:
             return existing
-    flt = AccessLogTokenRedactionFilter()
+    flt = kind()
     logger.addFilter(flt)
     return flt
+
+
+def install_access_log_redaction(logger_name: str = "uvicorn.access") -> AccessLogTokenRedactionFilter:
+    """Attach the access log filters once (idempotent) and return the redaction filter.
+
+    They run in this order: the file must get neither a token nor the lines of empty Agent claims.
+    """
+    logger = logging.getLogger(logger_name)
+    redaction = _attach_once(logger, AccessLogTokenRedactionFilter)
+    _attach_once(logger, AgentClaimSummaryFilter)
+    _attach_once(logger, AccessLogFileFilter)
+    return redaction

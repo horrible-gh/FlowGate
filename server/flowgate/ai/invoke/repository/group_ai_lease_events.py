@@ -21,7 +21,12 @@ import threading
 import uuid as _uuid
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_e = tables.group_ai_lease_events.c
 
 # Mirrors group_ai_leases.py's own test-only fallback: direct service tests run with no
 # configured database (PYTEST_CURRENT_TEST), so this store must not require one either.
@@ -33,7 +38,7 @@ _memory_test_id: Optional[str] = None
 def _using_memory() -> bool:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return True
-    return getattr(get_store(), "_db", None) is None
+    return get_store()._db is None
 
 
 def _sync_test_scope() -> None:
@@ -110,20 +115,9 @@ def append(
             stored["id"] = len(_memory) + 1
             _memory.append(stored)
             return _row_out(stored)
-    get_store()._execute(
-        "INSERT INTO group_ai_lease_events "
-        "(event_id, event_type, group_id, project_id, run_id, token_id, chain_id, "
-        "action_scope, lease_generation, reason, requested_snapshot, blocking_snapshot, "
-        "detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            row["event_id"], row["event_type"], row["group_id"], row["project_id"],
-            row["run_id"], row["token_id"], row["chain_id"], row["action_scope"],
-            row["lease_generation"], row["reason"], row["requested_snapshot"],
-            row["blocking_snapshot"], row["detail"], row["created_at"],
-        ],
-    )
+    get_store()._execute(sa.insert(tables.group_ai_lease_events).values(row))
     stored = get_store()._fetch_one(
-        "SELECT * FROM group_ai_lease_events WHERE event_id = ?", [row["event_id"]]
+        sa.select(tables.group_ai_lease_events).where(_e.event_id == row["event_id"])
     )
     return _row_out(stored or row)
 
@@ -154,16 +148,12 @@ def list_for_group(
             _sync_test_scope()
             rows = [dict(r) for r in _memory if r.get("group_id") == group_id]
     else:
-        query = "SELECT * FROM group_ai_lease_events WHERE group_id = ?"
-        params: list = [group_id]
+        query = sa.select(tables.group_ai_lease_events).where(_e.group_id == group_id)
         if since:
-            query += " AND created_at >= ?"
-            params.append(since)
+            query = query.where(_e.created_at >= since)
         if until:
-            query += " AND created_at <= ?"
-            params.append(until)
-        query += " ORDER BY id ASC"
-        rows = get_store()._fetch_all(query, params)
+            query = query.where(_e.created_at <= until)
+        rows = get_store()._fetch_all(query.order_by(_e.id))
         rows = [dict(r) for r in rows]
     if run_id:
         rows = [r for r in rows if r.get("run_id") == run_id]

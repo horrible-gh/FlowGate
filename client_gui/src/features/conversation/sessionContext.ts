@@ -68,6 +68,7 @@ export interface SessionCoreMembers {
   chatsRequest: number
   unsubscribe: (() => void) | null
   reportedRead: number
+  turnsReadSeq: number
   activityReads: number
   activityApplied: number
   activityStaleUpTo: number
@@ -160,6 +161,8 @@ export interface SessionRunDisplayMembers {
   logHistoryUnconfirmed: (chatId: string, failedRuns: string[]) => void
   clearChat: () => void
   applyPage: (page: Awaited<ReturnType<ConversationSource["fetchTurns"]>>, participantsComplete?: boolean) => void
+  /** Notes a page read after `afterSeq` (null: the opening read) as read; a page past a gap changes nothing. */
+  noteTurnsRead: (page: Awaited<ReturnType<ConversationSource["fetchTurns"]>>, afterSeq: number | null) => void
   oldestSeq: () => number
 }
 
@@ -184,6 +187,8 @@ export interface SessionProvidersMembers {
   settledMode: (scope: ConversationScope | null) => SourceAccessMode | null
   /** A mode save the user pressed starts; the function returned ends it with its answer (null: failed). */
   beginModeSave: (scope: ConversationScope) => (saved: ChatSettings | null) => void
+  /** Reads the Flow's mode again after the server said it changed, and shows it. */
+  refreshSourceMode: () => Promise<void>
 }
 
 export interface SessionChatListMembers {

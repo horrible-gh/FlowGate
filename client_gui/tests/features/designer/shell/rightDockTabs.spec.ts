@@ -113,6 +113,18 @@ describe('right Dock tabs', () => {
     expect(byTest(wrapper, 'designer-git-panel').attributes('data-active')).toBe('false')
   })
 
+  it('has the Git part read again when asked, and passes on that it asks for the Git station', async () => {
+    const target = reactive<Record<string, unknown>>({ gitRefreshToken: 0 })
+    const { wrapper } = await mountRightDock('git', target)
+    const git = byTest(wrapper, 'designer-git-panel')
+    target.gitRefreshToken = 1
+    await settle()
+    expect(git.attributes('refresh-token')).toBe('1')
+
+    await git.trigger('click')
+    expect(wrapper.findComponent(DesignerRightDock).emitted('git-station')).toHaveLength(1)
+  })
+
   it('hands the Conversation and Git parts the current Project and the active Flow', async () => {
     const target = reactive<Record<string, unknown>>({ activeFlow: DOCK_FLOW })
     const { wrapper } = await mountRightDock('conversation', target)

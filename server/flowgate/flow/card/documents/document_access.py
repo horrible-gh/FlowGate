@@ -23,8 +23,11 @@ import json
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_rollback, get_store, in_transaction
 from flowgate.infra.storage.files import StorageUnwritable, write_new_file
 from flowgate.flow.graph.http import envelope, v01_contact
@@ -44,6 +47,10 @@ from flowgate.flow.card.documents import repository
 from flowgate.flow.card.documents import slots as cs
 
 _log = logging.getLogger(__name__)
+
+_rev = tables.document_reviews.c
+_map = tables.graph_run_token_map.c
+_tok = tables.tokens.c
 
 TITLE_MAX_LEN = 100            # v0.1 related-document title limit
 
@@ -228,10 +235,9 @@ def review_counts(doc_ids: list[str]) -> dict[str, int]:
     wanted = sorted({d for d in doc_ids if d})
     if not wanted:
         return {}
-    marks = ", ".join("?" for _ in wanted)
     try:
         found = get_store()._fetch_all(
-            f"SELECT doc_id, COUNT(*) AS n FROM document_reviews WHERE doc_id IN ({marks}) GROUP BY doc_id", wanted)
+            sa.select(_rev.doc_id, sa.func.count().label("n")).where(_rev.doc_id.in_(wanted)).group_by(_rev.doc_id))
     except Exception:  # noqa: BLE001 — a count is display only, as the document read's own history is
         _log.warning("card line review counts not read", exc_info=True)
         return {}
@@ -340,13 +346,14 @@ def _stage_token(run_id: str, node_key: str) -> Optional[str]:
 
 def _live_token(run_id: str, node_key: str, stage: Optional[str]) -> Optional[str]:
     attempt_id = run_store.active_attempt_id(run_id, node_key)
-    staged = "m.stage IS NULL" if stage is None else "m.stage = ?"
-    params = [run_id, node_key] + ([] if stage is None else [stage]) + [attempt_id]
+    of_attempt = sa.null() if attempt_id is None else _map.attempt_id == attempt_id
     row = get_store()._fetch_one(
-        "SELECT m.token_id FROM graph_run_token_map m JOIN tokens t ON t.token_id = m.token_id "
-        f"WHERE m.run_id = ? AND m.node_key = ? AND {staged} AND t.ai_run_id IS NULL "
-        "AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND (m.attempt_id IS NULL OR m.attempt_id = ?) "
-        "ORDER BY m.mapped_at, m.token_id LIMIT 1", params)
+        sa.select(_map.token_id).select_from(tables.graph_run_token_map)
+        .join(tables.tokens, _tok.token_id == _map.token_id)
+        .where(_map.run_id == run_id, _map.node_key == node_key,
+               _map.stage.is_(None) if stage is None else _map.stage == stage, _tok.ai_run_id.is_(None),
+               _tok.consumed_at.is_(None), _tok.revoked_at.is_(None), sa.or_(_map.attempt_id.is_(None), of_attempt))
+        .order_by(_map.mapped_at, _map.token_id).limit(1))
     return row["token_id"] if row else None
 
 

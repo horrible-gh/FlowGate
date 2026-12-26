@@ -84,7 +84,7 @@
 
 .project-explorer-card:hover,
 .project-explorer-card.is-first {
-  background: var(--fg2-line);
+  background: var(--fg2-hover, var(--fg2-line));
   color: var(--fg2-text);
 }
 
@@ -153,3 +153,10 @@
     transform: rotate(360deg);
   }
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .project-explorer-search :deep(.ui-input) { border-color: var(--fg2-field-line); background: var(--fg2-field); }
+:where(:root[data-flowgate-theme]) .project-explorer-card-id { font-size: 12px; }
+:where(:root[data-flowgate-theme]) .project-explorer-card-key { border-radius: 8px; font-size: 11px; }
+:where(:root[data-flowgate-theme]) .project-explorer-body :deep(.ui-empty-state-title),
+:where(:root[data-flowgate-theme]) .project-explorer-body :deep(.ui-error-state-title) { font-size: 13px; }

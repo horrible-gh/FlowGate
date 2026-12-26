@@ -140,6 +140,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { designerHidden } from '@/core/overlay/panes'
 import Button from '../../components/ui/Button.vue'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
@@ -304,7 +305,7 @@ function closeDeletionOn(event: KeyboardEvent): void {
  * back): only the deletion closes, and nothing is deleted. A press on a focused element is left to onDeleteEscapeInChat.
  */
 function onDeleteEscapeUnfocused(event: KeyboardEvent): void {
-  if (!deletionEscape(event)) return
+  if (designerHidden() || !deletionEscape(event)) return
   const target = event.target
   if (target instanceof Element && target !== document.body && target !== document.documentElement) return
   closeDeletionOn(event)
