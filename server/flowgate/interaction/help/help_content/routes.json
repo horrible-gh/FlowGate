@@ -44,6 +44,16 @@
     "path": "/conversation/{doc_id}/turn",
     "api": "v1"
   },
+  "conversation.text_search": {
+    "method": "GET",
+    "path": "/conversation/{doc_id}/texts/{text_id}/search",
+    "api": "v1"
+  },
+  "conversation.text_read": {
+    "method": "GET",
+    "path": "/conversation/{doc_id}/texts/{text_id}/content",
+    "api": "v1"
+  },
   "attachments.document.list": {
     "method": "GET",
     "path": "/document/{doc_id}/attachments",

@@ -3,6 +3,8 @@
 // generation of the screen is still there in the other. Best effort: storage failures never
 // block typing or sending.
 
+import type { TurnText } from './types'
+
 export function draftUserId(): string {
   try {
     const token = (window as unknown as { __accessToken__?: string }).__accessToken__
@@ -29,6 +31,8 @@ export interface DraftSendSnapshot {
   revision: number
   /** ids of the uploaded message images sent with the text (the composer's ready thumbnails). */
   images?: string[]
+  /** the text files sent with it (the composer's ready chips), with what a chip shows of each. */
+  texts?: TurnText[]
   /** Id of an uploaded voice recording sent as this message (the body is its transcript). */
   audio?: string
   createIntentId?: string
@@ -101,6 +105,52 @@ export function loadDraftImages(target: DraftTarget | null): string[] {
     return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string' && id !== '') : []
   } catch {
     return []
+  }
+}
+
+/**
+ * a pasted text chip of the draft. A file the server keeps is stored as what its chip shows. While there is no such file
+ * (`textId` empty) the text itself is in this browser's IndexedDB under `keptAs` (draftTextStore.ts); `text` holds it
+ * only until it is there, or where there is no IndexedDB.
+ */
+export interface DraftText extends TurnText {
+  big?: boolean
+  keptAs?: string
+  text?: string
+}
+const textsKey = (target: DraftTarget) => `${draftKey(target)}.texts`
+
+export function loadDraftTexts(target: DraftTarget | null): DraftText[] {
+  if (!target) return []
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(textsKey(target)) ?? '[]')
+    if (!Array.isArray(raw)) return []
+    return (raw as (DraftText | null)[]).flatMap((entry) => entry && typeof entry.textId === 'string' && typeof entry.head === 'string'
+      ? [{ textId: entry.textId, name: entry.name ?? '', size: Number(entry.size) || 0, chars: Number(entry.chars) || 0, lines: Number(entry.lines) || 0,
+        head: entry.head, url: entry.url ?? '', ...(entry.big ? { big: true } : {}),
+        ...(typeof entry.keptAs === 'string' ? { keptAs: entry.keptAs } : {}), ...(typeof entry.text === 'string' ? { text: entry.text } : {}) }]
+      : [])
+  } catch {
+    return []
+  }
+}
+
+export function saveDraftTexts(target: DraftTarget | null, texts: readonly DraftText[]): void {
+  if (!target) return
+  if (texts.length === 0) {
+    try { localStorage.removeItem(textsKey(target)) } catch { /* best effort */ }
+    return
+  }
+  // Storage full: the longest text is left out, one after another, until the rest fits. Every chip stays in the draft.
+  for (let list = [...texts]; ;) {
+    try {
+      localStorage.setItem(textsKey(target), JSON.stringify(list))
+      return
+    } catch {
+      const longest = list.reduce((most, entry) => (entry.text?.length ?? 0) > (most.text?.length ?? 0) ? entry : most)
+      if (!longest.text) return
+      list = list.map((entry) => entry === longest ? { ...entry, text: undefined } : entry)
+    }
   }
 }
 

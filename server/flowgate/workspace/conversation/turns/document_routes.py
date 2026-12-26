@@ -25,6 +25,7 @@ class ConversationTurnAppend(BaseModel):
     body: str
     idempotency_key: str
     images: Optional[list[str]] = None
+    texts: Optional[list[str]] = None
     audio_id: Optional[str] = None
     based_on_seq: Optional[int] = None
     display_name: Optional[str] = None
@@ -282,6 +283,7 @@ def append_conversation_turn(
             force_encoding_reason=body.force_encoding_reason,
             timing=timing,
             images=body.images,
+            texts=body.texts,
             audio_id=body.audio_id,
         )
     except conversation_turn_service.ConversationTurnError as exc:

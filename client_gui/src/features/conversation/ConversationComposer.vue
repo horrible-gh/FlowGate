@@ -26,13 +26,20 @@
       <textarea class="conv-manual-text" readonly spellcheck="false" :value="manualCopyText" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
     </div>
 
-    <!-- pasted / dropped images wait here (thumbnail, upload state, ✕) until the message is sent. -->
+    <!-- pasted / dropped images and long pasted texts wait here (upload state, ✕) until the message is sent. -->
     <ComposerImageStrip
       :images="attach.images.value"
       :notice="imagesRefused ? 'ai_unsupported' : attach.notice.value"
       @remove="removeImage"
       @retry="attach.retry"
       @dismiss-notice="dismissImageNotice"
+      :texts="files.texts.value"
+      :text-notice="files.refused.value"
+      :read-text="files.read"
+      @remove-text="(id) => files.remove(id, unsentTextIds)"
+      @retry-text="files.retry"
+      @expand-text="expandText"
+      @dismiss-text-notice="files.refused.value = false"
     />
 
     <!-- Voice input: live partial text, "transcribing…" with Cancel, and the last voice notice. -->
@@ -108,7 +115,7 @@
         data-test="conv-send"
         :title="sendTitle"
         :aria-label="sendTitle"
-        :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || (draft.trim() === '' && !hasQuick && !hasImages) || attach.blocked.value"
+        :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || (draft.trim() === '' && !hasQuick && !hasImages && !hasTexts) || attach.blocked.value || files.blocked.value"
         @click="isStop && emit('stop')"
       >
         <!-- T: a stop under way is a muted spinning ring instead of ■ (… with reduced motion), so a
@@ -210,10 +217,12 @@ import ComposerToolsMenu from './ComposerToolsMenu.vue'
 import ComposerVoiceBar from './ComposerVoiceBar.vue'
 import ComposerVoiceNotice from './ComposerVoiceNotice.vue'
 import { createComposerImages, isImageFile } from './composerImages'
+import { createComposerTexts } from './composerTexts'
 import { draftKey, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { bodyBytes, inputText, isLongText, MAX_BODY_BYTES, storedBody, textIds } from './messageTexts'
 import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
-import type { ChatProvider, ChatSettings, ChatSettingsPatch, SourceAccessMode } from './types'
+import type { ChatProvider, ChatSettings, ChatSettingsPatch, ConversationTurn, SourceAccessMode } from './types'
 import { deleteMessageAudio, type TurnAudio } from './voice/api'
 import { installVoiceMessages } from './voice/messages'
 import { useVoiceInput } from './voice/useVoiceInput'
@@ -255,6 +264,10 @@ const props = withDefaults(defineProps<{
   runStarting: boolean
   /** ids of the images carried by the chat's messages not stored yet: taken out of the input, they stay on the server. */
   unsentImageIds?: readonly string[]
+  /** The same for the text files they carry. */
+  unsentTextIds?: readonly string[]
+  /** The chat's stored messages: what they carry cannot be sent again. */
+  turns?: readonly DeepReadonly<ConversationTurn>[]
   cancelling: boolean
   /**
    * B: the stop button's state from the press of send on ('available' = can be pressed,
@@ -303,6 +316,9 @@ let visibleOwner = currentOwner()
 const ownerRef = shallowRef<DraftOwner | null>(visibleOwner)
 const attach = createComposerImages(() => ownerRef.value)
 attach.restore(visibleOwner)
+// and so do the long pasted texts.
+const files = createComposerTexts(() => ownerRef.value)
+files.restore(visibleOwner)
 const draft = ref(loadDraft(visibleOwner))
 const revisions = new Map<string, number>()
 // `draftBody` = what the input held at the press (the snapshot body also carries the quick messages sent with it).
@@ -321,6 +337,7 @@ watch(
       revisions.set(draftKey(owner), revisions.get(draftKey(visibleOwner)) ?? 0)
       saveDraft(owner, draft.value)
       attach.transfer(visibleOwner, owner)
+      files.transfer(visibleOwner, owner)
       transfer.owners.push(owner)
     } else {
       draft.value = loadDraft(owner)
@@ -328,6 +345,7 @@ watch(
     visibleOwner = owner
     ownerRef.value = owner
     attach.restore(owner)
+    files.restore(owner)
     void nextTick(autoGrow)
   },
 )
@@ -340,6 +358,8 @@ watch(() => draftUserId(), () => { void quick.load() }, { immediate: true })
 const hasQuick = computed(() => quick.active.value.length > 0)
 /** So does a ready image (the image alone goes out). */
 const hasImages = computed(() => attach.readyIds.value.length > 0)
+/** And a text file. */
+const hasTexts = computed(() => files.ready.value.length > 0)
 
 /** Alt+1..9 in the input turns the row's 1st..9th button on / off. */
 function onQuickKey(event: KeyboardEvent): void {
@@ -356,8 +376,8 @@ const stopMode = computed<'available' | 'requested' | null>(() => {
   return props.cancelling || props.runStarting ? 'requested' : 'available'
 })
 const aiPending = computed(() => props.aiPickStatus !== undefined && props.aiPickStatus !== 'ready')
-// an AI answering does not hold a typed message or an image: the button sends it, the stop moves beside it.
-const sendWhileRunning = computed(() => props.running && !props.sending && (draft.value.trim() !== '' || hasImages.value))
+// an AI answering does not hold a typed message, an image or a text file: the button sends it, the stop moves beside it.
+const sendWhileRunning = computed(() => props.running && !props.sending && (draft.value.trim() !== '' || hasImages.value || hasTexts.value))
 const isStop = computed(() => stopMode.value !== null && !sendWhileRunning.value)
 
 const stopTitle = computed(() =>
@@ -402,11 +422,38 @@ function clipboardImages(data: DataTransfer | null): File[] {
 
 function onPaste(event: ClipboardEvent): void {
   if (!canAttach.value) return
-  const files = clipboardImages(event.clipboardData)
   // Text that comes with an image (a copied spreadsheet range, a web selection) is pasted as text, as before.
-  if (!files.length || event.clipboardData?.getData('text/plain')) return
+  const text = event.clipboardData?.getData('text/plain')
+  if (text) {
+    // A long one becomes a file (a chip); any other goes into the input.
+    if (!isLongText(text)) return
+    event.preventDefault()
+    files.add(text)
+    return
+  }
+  const images = clipboardImages(event.clipboardData)
+  if (!images.length) return
   event.preventDefault()
-  attach.add(files)
+  attach.add(images)
+}
+
+/** Opens a chip back into the input, on a new line after what is typed. A message over its limit is not made. */
+async function expandText(localId: string): Promise<void> {
+  const owner = visibleOwner
+  const text = await files.read(localId).catch(() => null)
+  if (text === null || !canAttach.value || visibleOwner !== owner || !files.texts.value.some((entry) => entry.localId === localId)) return
+  const joined = (draft.value && draft.value.replace(/\n?$/, '\n')) + inputText(text)
+  if (bodyBytes(joined) > MAX_BODY_BYTES) {
+    files.refused.value = true
+    return
+  }
+  files.remove(localId, props.unsentTextIds)
+  draft.value = joined
+  onInput()
+  void nextTick(() => {
+    autoGrow()
+    inputEl.value?.focus()
+  })
 }
 
 const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
@@ -438,13 +485,16 @@ function onDrop(event: DragEvent): void {
   attach.add(Array.from(event.dataTransfer?.files ?? []))
 }
 
-onBeforeUnmount(() => attach.dispose())
+onBeforeUnmount(() => {
+  attach.dispose()
+  files.dispose()
+})
 
 // Images alone are not sent to an AI that cannot take them: it would get an empty message. The picked AI is the one
 // that answers the message, also while another answer is being written.
 const aiRefusesImages = computed(() => props.providers.find((p) => p.id === props.selectedProviderId)?.acceptsImages === false)
 const imagesRefused = ref(false)
-watch([() => props.selectedProviderId, draft, hasQuick, () => attach.images.value.length, ownerRef], () => { imagesRefused.value = false })
+watch([() => props.selectedProviderId, draft, hasQuick, hasTexts, () => attach.images.value.length, ownerRef], () => { imagesRefused.value = false })
 
 function dismissImageNotice(): void {
   imagesRefused.value = false
@@ -518,11 +568,12 @@ async function submit(): Promise<void> {
   // the on quick messages (row order) go after the typed text; a hidden row (load failed) adds nothing.
   const quickSent = quick.active.value
   const imageIds = [...attach.readyIds.value]
-  if (!owner || (!text && !quickSent.length && !imageIds.length) || props.disabled || props.readOnly || props.sending || aiPending.value) return
+  const textFiles = files.ready.value
+  if (!owner || (!text && !quickSent.length && !imageIds.length && !textFiles.length) || props.disabled || props.readOnly || props.sending || aiPending.value) return
   // An image still uploading, failed or gone holds the send: it would otherwise be left out without a word.
-  if (attach.blocked.value) return
+  if (attach.blocked.value || files.blocked.value) return
   if ([...pending].some((p) => draftKey(p.snapshot.owner) === draftKey(owner))) return
-  if (!text && !quickSent.length && aiRefusesImages.value) {
+  if (!text && !quickSent.length && !textFiles.length && aiRefusesImages.value) {
     imagesRefused.value = true
     return
   }
@@ -530,7 +581,8 @@ async function submit(): Promise<void> {
   const outgoing = quickSent.length ? buildOutgoingText(text, quickSent) : text
   // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.
   const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: quickSent.length ? outgoing : draftBody,
-    revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}) }
+    revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}),
+    ...(textFiles.length ? { texts: textFiles } : {}) }
   const send = { snapshot, owners: [snapshot.owner], draftBody }
   // Persist before the first await, even if this owner is hidden by the time it fails.
   saveDraft(owner, draftBody)
@@ -545,7 +597,8 @@ async function submit(): Promise<void> {
   // accepted: the once (Once) buttons that went with it turn off; a failed send keeps them on.
   quick.consume(quickSent)
   // The server linked the images to the message: they leave the composer (they are not deleted).
-  if (imageIds.length) attach.sent(send.owners, imageIds)
+  attach.sent(imageIds)
+  files.sent(textIds(textFiles))
   for (const target of send.owners) {
     const key = draftKey(target)
     if ((revisions.get(key) ?? 0) !== snapshot.revision || loadDraft(target) !== draftBody) continue
@@ -559,6 +612,22 @@ async function submit(): Promise<void> {
     }
   }
 }
+
+// A message stored without this input's send (its failed bubble tried again, resent by itself, or stored although its
+// answer was lost) takes its images and files out of the input, and its text too while the input still holds just that.
+watch(() => [props.turns, attach.images.value, files.texts.value] as const, () => {
+  const key = visibleOwner && draftKey(visibleOwner)
+  if ([...pending].some((send) => send.owners.some((owner) => draftKey(owner) === key))) return
+  for (const turn of props.turns ?? []) {
+    const taken = [attach.sent((turn.images ?? []).map((image) => image.imageId)), files.sent(textIds(turn.texts))]
+    const active = quick.active.value
+    if (!taken.includes(true) || storedBody(active.length ? buildOutgoingText(draft.value.trim(), active) : draft.value) !== turn.body) continue
+    draft.value = ''
+    quick.consume(active)
+    onInput()
+    void nextTick(autoGrow)
+  }
+})
 
 // one input line on a phone held sideways; the rest opens with ⋯ and closes again when the phone turns back.
 const device = useDevice()

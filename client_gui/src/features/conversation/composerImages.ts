@@ -237,20 +237,21 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     persist(toKey)
   }
 
-  /** The server accepted a message with these images: they are linked now, so they leave the composer (not deleted). */
-  function sent(targets: readonly DraftOwner[], ids: readonly string[]): void {
-    for (const owner of targets) {
-      const key = keyOf(owner)
-      if (!lists.value[key]) continue
-      const keep: ComposerImage[] = []
-      for (const image of listOf(key)) {
-        if (image.imageId && ids.includes(image.imageId)) revoke(image.previewUrl)
-        else keep.push(image)
-      }
-      setList(key, keep)
-      owners.set(key, owner)
+  /**
+   * A stored message carries these images: they are linked to it and no other message may take them, so they leave the
+   * composer, whichever draft they are in (not deleted). Whether any did.
+   */
+  function sent(ids: readonly string[]): boolean {
+    const isSent = (image: ComposerImage) => image.imageId !== null && ids.includes(image.imageId)
+    let left = false
+    for (const [key, list] of Object.entries(lists.value)) {
+      if (!list.some(isSent)) continue
+      left = true
+      for (const image of list) if (isSent(image)) revoke(image.previewUrl)
+      setList(key, list.filter((image) => !isSent(image)))
       persist(key)
     }
+    return left
   }
 
   function dismissNotice(): void {

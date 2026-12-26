@@ -26,6 +26,10 @@ When needed: documents/list, documents/partial, documents/unreadable, attachment
 Card discard or its cancel: not in reading mode; tell the user to use the card menu (Discard…) or switch to execute or edit mode.
 No kind change (R/B) in reading mode.
 
+An empty `body` with `images` is a message sent as images only. Open the images before answering; without a file path for them, download each `url` in `images` with the same Authorization.
+
+`texts` of a message are files holding long texts the user pasted; the message shows only their `head`. Find and read what you need before answering. With the same Authorization, search with `GET http://testserver/flowgate/api/v1/conversation/mentions.none.0001.0002-CH/texts/<text_id>/search?q=<text>` and read with `GET http://testserver/flowgate/api/v1/conversation/mentions.none.0001.0002-CH/texts/<text_id>/content?start_line=1&end_line=200` (or `?offset=0` to read by character position). Pass a search's `next_cursor` as `cursor`, and a read's `next_offset` as `offset`, until it is null to see everything.
+
 ## Test evidence delete request
 ---
 To delete test evidence files of this chat's Flow, ask a person to approve the deletion. The answer comes

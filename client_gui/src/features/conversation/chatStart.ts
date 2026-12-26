@@ -169,7 +169,7 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       const pins = chatId && state.scope && !action ? holdStop(chatId, { stopAi: false }) : undefined
       try { return settle(chatId, await session.send(text, pins, trace, snapshot)) } finally { finish() }
     }
-    if (starting.value || (!text.trim() && !snapshot?.images?.length) || !state.scope || !draftIntentId.value) return false
+    if (starting.value || (!text.trim() && !snapshot?.images?.length && !snapshot?.texts?.length) || !state.scope || !draftIntentId.value) return false
     // The draft's AI is its Flow's stored AI: nothing is sent (or stored as the Flow's AI) before it is known.
     if (state.chatProviderStatus !== 'ready') return false
     const origin: DraftSendSnapshot = snapshot ?? { owner: { ...state.scope, userId: draftUserId(), intentId: draftIntentId.value, chatId: null }, body: text, revision: 0 }
@@ -186,7 +186,7 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     const held = session.holdFirstSend({ intentId: origin.owner.intentId, createIntentId: draftCreateIntent(origin.owner),
       // an undecided action stays absent on the held message (its PendingTurn.sendAction is optional).
       body: text, providerId, providerOrigin, sendAction: sendAction as SendAction, ...(origin.images?.length ? { images: origin.images } : {}),
-      ...(origin.audio ? { audio: origin.audio } : {}) })
+      ...(origin.texts?.length ? { texts: origin.texts } : {}), ...(origin.audio ? { audio: origin.audio } : {}) })
     origin.createIntentId = held?.createIntentId ?? draftCreateIntent(origin.owner)
     const heldSendId = held?.localId
     const typed = draftTitle.value
@@ -254,9 +254,10 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       const item = state.pending.find((p) => p.localId === localId && p.failed)
       if (!item || !state.scope || !draftIntentId.value) return false
       const owner: DraftOwner = { ...state.scope, userId: draftUserId(), intentId: draftIntentId.value, chatId: null }
-      // the failed message is tried again with the images it was written with.
-      const retrySnapshot: DraftSendSnapshot | undefined = item.images?.length || item.audio
-        ? { owner, body: item.body, revision: 0, ...(item.images?.length ? { images: [...item.images] } : {}), ...(item.audio ? { audio: item.audio } : {}) }
+      // the failed message is tried again with the images and text files it was written with.
+      const retrySnapshot: DraftSendSnapshot | undefined = item.images?.length || item.texts?.length || item.audio
+        ? { owner, body: item.body, revision: 0, ...(item.images?.length ? { images: [...item.images] } : {}),
+          ...(item.texts?.length ? { texts: [...item.texts] } : {}), ...(item.audio ? { audio: item.audio } : {}) }
         : undefined
       const ok = await send(item.body, retrySnapshot)
       // The composer still holds the text of a failed first send; once accepted it is not left to be sent again.

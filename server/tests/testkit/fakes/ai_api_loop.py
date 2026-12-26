@@ -137,6 +137,7 @@ class ApiLoop:
         self.document_tools: Any = DOCUMENT_TOOLS               # an exception here is raised instead
         self.question_item: Optional[int] = None
         self.commands_allowed = False
+        self.real_texts = False                                 # True: the text tools read the stored files
         self.context: tuple[int, Any] = (200, {"head_seq": 3, "turns": [{"seq": 3, "body": "hello"}]})
         self.conflicts = (1, 0)                                 # open files, open chunks
         self.tokens: dict[str, dict] = {}
@@ -269,7 +270,7 @@ def api_loop(monkeypatch):
     from flowgate.account.identity.tokens import service as token_service
     from flowgate.account.settings.ai import service as ai_settings
     from flowgate.ai.invoke import chat_run_hooks
-    from flowgate.ai.invoke.engine import admission, runtime
+    from flowgate.ai.invoke.engine import admission, runtime, worker_api_tools, worker_tools
     from flowgate.ai.source.tools import api_server
     from flowgate.interaction.chat.runtime import command as chat_command
     from flowgate.workspace.question import tools as question_tools
@@ -287,6 +288,9 @@ def api_loop(monkeypatch):
     for name in ("source_call", "self_check_call"):
         monkeypatch.setattr(api_server, name, lambda run, token, tool, data: loop._take(tool, token, data, ok))
     monkeypatch.setattr(api_server, "read_help", lambda run, token, data: loop._take("read_help", token, data, ok))
+    monkeypatch.setattr(worker_api_tools, "_conversation_text_call",
+                        lambda run, token, tool, data: worker_tools._conversation_text_call(run, token, tool, data)
+                        if loop.real_texts else loop._take(tool, token, data, ok))
     monkeypatch.setattr(api_server, "definitions_for_run", loop._definitions)
     monkeypatch.setattr(api_server, "open_conflict_counts", lambda run: loop.conflicts)
     monkeypatch.setattr(question_tools, "responder_item", lambda run: loop.question_item)

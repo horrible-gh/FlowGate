@@ -326,6 +326,19 @@ export default {
         failed: 'Could not upload the image',
       },
     },
+    // long pasted texts, kept as files: the chip in the composer and on the message.
+    text: {
+      expand: 'Expand into message',
+      retry: 'Try again',
+      making: 'Making a file',
+      failed: 'Could not make a file',
+      too_large: 'Over the file size limit',
+      body_limit: 'Cannot expand: over the message limit (65,536 bytes)',
+      size: '{chars} characters · {lines} lines',
+      open: 'View pasted text: {head}',
+      remove: 'Remove pasted text',
+      viewer: 'Full pasted text',
+    },
     settings: {
       title: 'Chat settings',
       send_action: 'On send',

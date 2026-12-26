@@ -4,7 +4,7 @@ import { ConversationRequestError, type CreateChatOptions, newIdempotencyKey } f
 import { draftUserId } from './drafts'
 import type { SessionChatCreateMembers, SessionContext } from './sessionContext'
 import type { CreateChatContext, CreateChatResult, CreatedChat, FirstSendHold } from './sessionContract'
-import { isNoResponse, isTerminalCreateFailure, messageOf, newCreateIntent, sameAudio, sameImageIds } from './sessionHelpers'
+import { isNoResponse, isTerminalCreateFailure, messageOf, newCreateIntent, sameAudio, sameImageIds, sameTexts } from './sessionHelpers'
 import { patchStoredSend, readStoredSends } from './sessionOutbox'
 import type { PendingTurn } from './timeline'
 import type { ChatAutoTitle, ChatSummary, ConversationScope } from './types'
@@ -162,14 +162,14 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
   function holdFirstSend(hold: FirstSendHold): { localId: string; createIntentId: string } | null {
     const scope = state.scope ? { ...state.scope } : null
     const body = hold.body.trim()
-    if (ctx.disposed || !scope || (!body && !hold.images?.length) || !hold.intentId) return null
+    if (ctx.disposed || !scope || (!body && !hold.images?.length && !hold.texts?.length) || !hold.intentId) return null
     const key = draftOwnerKey(scope, draftUserId(), hold.intentId)
     const all = outbox.get(key) ?? []
     // A try of the same text in this draft (after a failure, or restored after F5) is that message again — with the
     // same images. Same text with other images (one taken out, one swapped in) is a new message: the failed bubble of
     // the old attempt is dropped, not sent again with the old images. Without text only the images tell messages apart:
-    // other images are another message, and the failed one stays with its retry.
-    const same = all.find((p) => p.body === body && sameImageIds(p.images, hold.images) && sameAudio(p.audio, hold.audio))
+    // other images are another message, and the failed one stays with its retry. Text files count like the images.
+    const same = all.find((p) => p.body === body && sameImageIds(p.images, hold.images) && sameTexts(p.texts, hold.texts) && sameAudio(p.audio, hold.audio))
     const stale = body ? all.filter((p) => p.body === body && p !== same && p.failed) : []
     for (const old of stale) forgetFailedSend(old.localId)
     const list = stale.length ? all.filter((p) => !stale.includes(p)) : all
@@ -178,7 +178,7 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
       : { localId: '', idempotencyKey: '', body, basedOnSeq: 0, createdAt: new Date().toISOString(), failed: false,
           providerId: hold.providerId, ...(hold.providerOrigin ? { providerOrigin: hold.providerOrigin } : {}),
           sendAction: hold.sendAction, createIntentId: hold.createIntentId,
-          ...(hold.images?.length ? { images: [...hold.images] } : {}), ...(hold.audio ? { audio: hold.audio } : {}) }
+          ...(hold.images?.length ? { images: [...hold.images] } : {}), ...(hold.texts?.length ? { texts: [...hold.texts] } : {}), ...(hold.audio ? { audio: hold.audio } : {}) }
     if (!same) item.localId = item.idempotencyKey = newIdempotencyKey()
     publishOutbox(key, same ? list.map((p) => p.localId === same.localId ? item : p) : [...list, item])
     persistSend(item, scope, null, hold.intentId, 'creating')

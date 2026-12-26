@@ -276,6 +276,68 @@ def worker_conversation_image(doc_id: str, image_id: str, request: Request):
         return JSONResponse(status_code=exc.status, content=exc.body())
 
 
+def _text_authenticated(doc_id: str, text_id: str, raw_token: str, read) -> JSONResponse:
+    """What ``read`` answers for a text file of a message of this conversation; the token is not consumed.
+
+    Only the conversation's own token opens it: unlike turns and images, a file of another
+    conversation is refused even when the caller may read that project. The CLI addresses
+    below and the API tools both come through here.
+    """
+    from flowgate.ai.source.auth_outbound import can_read_project
+    from flowgate.workspace.conversation.media import text as texts
+    token, failure = _authenticate(doc_id, raw_token)
+    if failure is not None:
+        return failure
+    doc = db_documents.get_by_id(doc_id)
+    if not can_read_project(token, doc.get("project_id")):
+        return _fail(403, "You do not have permission to read this project")
+    try:
+        return JSONResponse(status_code=200, content=read(texts.linked_row(doc, text_id)))
+    except texts.MessageTextError as exc:
+        return JSONResponse(status_code=exc.status, content=exc.body())
+
+
+def _text_read_authenticated(doc_id: str, text_id: str, raw_token: str, **asked) -> JSONResponse:
+    from flowgate.workspace.conversation.media import text_read
+    return _text_authenticated(doc_id, text_id, raw_token, lambda row: text_read.read(row, **asked))
+
+
+def _text_search_authenticated(
+    doc_id: str, text_id: str, raw_token: str, query: str, cursor: Optional[int] = None
+) -> JSONResponse:
+    from flowgate.workspace.conversation.media import text_read
+    return _text_authenticated(doc_id, text_id, raw_token, lambda row: text_read.search(row, query, cursor))
+
+
+@router.get("/{doc_id}/texts/{text_id}/content")
+def worker_conversation_text(
+    doc_id: str, text_id: str, request: Request,
+    start_line: Optional[int] = Query(default=None),
+    end_line: Optional[int] = Query(default=None),
+    offset: Optional[int] = Query(default=None),
+    limit: Optional[int] = Query(default=None),
+):
+    """Read lines (1-based, inclusive) or characters (0-based offset) of a pasted text file."""
+    raw_token = _bearer(request)
+    if raw_token is None:
+        return _fail(401, "Authorization header is required")
+    return _text_read_authenticated(doc_id, text_id, raw_token, start_line=start_line, end_line=end_line,
+                                    offset=offset, limit=limit)
+
+
+@router.get("/{doc_id}/texts/{text_id}/search")
+def search_worker_conversation_text(
+    doc_id: str, text_id: str, request: Request,
+    q: str = Query(default=""),
+    cursor: Optional[int] = Query(default=None),
+):
+    """Find a string in a pasted text file."""
+    raw_token = _bearer(request)
+    if raw_token is None:
+        return _fail(401, "Authorization header is required")
+    return _text_search_authenticated(doc_id, text_id, raw_token, q, cursor)
+
+
 @router.get("/{doc_id}/turns")
 async def list_worker_conversation_turns(
     doc_id: str,

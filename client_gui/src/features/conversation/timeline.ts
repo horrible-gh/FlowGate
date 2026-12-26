@@ -13,6 +13,7 @@ import type {
   WorkChangeActivity,
   ProviderOrigin,
   SendAction,
+  TurnText,
   WorkChangeFile,
 } from './types'
 
@@ -72,6 +73,8 @@ export interface PendingTurn {
    * and an F5 send the same images under the same idempotency key).
    */
   images?: string[]
+  /** the pasted text files this message carries, kept with it like the images. */
+  texts?: TurnText[]
   /** Id of the uploaded voice recording this message carries (sent again with the same key on retry and after F5). */
   audio?: string
 }
@@ -299,7 +302,7 @@ function pendingItem(p: PendingTurn, imageUrl?: (imageId: string) => string): Ti
   return {
     kind: 'message',
     key: `local:${p.localId}`,
-    turn: { seq: 0, speaker: 'user', body: p.body, basedOnSeq: p.basedOnSeq, createdAt: p.createdAt, ...(images ? { images } : {}) },
+    turn: { seq: 0, speaker: 'user', body: p.body, basedOnSeq: p.basedOnSeq, createdAt: p.createdAt, ...(images ? { images } : {}), ...(p.texts?.length ? { texts: p.texts } : {}) },
     pending: !p.failed,
     failed: p.failed,
     localId: p.localId,

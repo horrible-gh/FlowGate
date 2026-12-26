@@ -29,13 +29,13 @@ def session_actor(user: dict, locale: str = "ko") -> dict:
 
 def add_user_turn(conversation: dict, user: dict, body: str, *, key: str | None = None,
                   based_on_seq: int | None = None, locale: str = "ko", images: list[str] | None = None,
-                  audio_id: str | None = None) -> dict:
+                  audio_id: str | None = None, texts: list[str] | None = None) -> dict:
     """Append a turn written by ``user`` through the shared append service; returns its result."""
     from flowgate.workspace.conversation.turns import turn
 
     return turn.append_turn(doc_id=conversation["doc_id"], actor=session_actor(user, locale), body_raw=body,
                             idempotency_key=key or next_key(), based_on_seq=based_on_seq, images=images,
-                            audio_id=audio_id)
+                            audio_id=audio_id, texts=texts)
 
 
 def chat_token(conversation: dict, user: dict, *, provider_id: str | None = None,
@@ -177,6 +177,21 @@ def add_image_turn(conversation: dict, user: dict, *, body: str = "with image",
     """Upload an image and append a turn that links it; returns ``(image metadata, append result)``."""
     uploaded = upload_image(conversation, user, data)
     return uploaded, add_user_turn(conversation, user, body, images=[uploaded["image_id"]])
+
+
+def upload_text(conversation: dict, user: dict, text: str) -> dict:
+    """Upload one pasted text of ``user``, not sent yet, to the Flow of ``conversation``; returns its metadata."""
+    from flowgate.workspace.conversation.media import text as stored_texts
+
+    part = SimpleNamespace(file=io.BytesIO(text.encode("utf-8")))
+    return stored_texts.upload(conversation["group_id"], part, user)["text"]
+
+
+def add_text_turn(conversation: dict, user: dict, text: str, *, body: str = "") -> dict:
+    """Append a turn that carries ``text`` as a file; returns the file's metadata."""
+    uploaded = upload_text(conversation, user, text)
+    add_user_turn(conversation, user, body, texts=[uploaded["text_id"]])
+    return uploaded
 
 
 def add_audio(conversation: dict, user: dict, *, transcript: str = "spoken words",

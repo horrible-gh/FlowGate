@@ -4,7 +4,8 @@ import { type DraftSendSnapshot, draftUserId } from './drafts'
 import { beginChatActivity } from './flowChatActivity'
 import type { SessionContext, SessionSendMembers } from './sessionContext'
 import { SEND_RETRY_MAX, type SendTarget } from './sessionContract'
-import { sameAudio, sameImageIds } from './sessionHelpers'
+import { textIds } from './messageTexts'
+import { sameAudio, sameImageIds, sameTexts } from './sessionHelpers'
 import { isInterruptedSendFailure, isTerminalSendFailure, patchStoredSend } from './sessionOutbox'
 import { knownSendAction, settleSendAction } from './sessionProviders'
 import { createSubmissionTrace, type SubmissionTrace } from './submissionTrace'
@@ -39,7 +40,8 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       try {
         trace.mark('turn_start', { docId: chatId, attempt: attempt + 1 })
         const posting = source.postTurn(chatId, { body: item.body, idempotencyKey: item.idempotencyKey, basedOnSeq: item.basedOnSeq, traceId: trace.id,
-          ...(item.images?.length ? { images: [...item.images] } : {}), ...(item.audio ? { audioId: item.audio } : {}) })
+          ...(item.images?.length ? { images: [...item.images] } : {}), ...(item.texts?.length ? { texts: textIds(item.texts) } : {}),
+          ...(item.audio ? { audioId: item.audio } : {}) })
         if (refresh && attempt === 0) void reloadChats(trace)
         const res = await posting
         trace.mark('turn_end', { docId: chatId, attempt: attempt + 1, result: 'ok' })
@@ -193,7 +195,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const offScreen = !!created && !(inScope && state.activeChatId === created.chatId && state.turnsStatus === 'ready')
     const chatId = created?.chatId ?? state.activeChatId
     const body = text.trim()
-    if (!chatId || (!body && !snapshot?.images?.length)) return false
+    if (!chatId || (!body && !snapshot?.images?.length && !snapshot?.texts?.length)) return false
     // an AI answering does not hold the send (its call follows the answer: runSendAction).
     if (!offScreen && (state.sending || state.turnsStatus !== 'ready')) return false
     // a message on the open chat's selection waits until that chat's AI is known.
@@ -222,14 +224,15 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     if (receipt && snapshot && receipt.body.trim() === body && receipt.body === snapshot.body && receipt.revision === snapshot.revision &&
       receipt.owner.userId === snapshot.owner.userId && receipt.owner.projectId === snapshot.owner.projectId &&
       receipt.owner.groupId === snapshot.owner.groupId && receipt.owner.intentId === snapshot.owner.intentId &&
-      sameImageIds(receipt.images, snapshot.images) && sameAudio(receipt.audio, snapshot.audio)) return true
+      sameImageIds(receipt.images, snapshot.images) && sameTexts(receipt.texts, snapshot.texts) && sameAudio(receipt.audio, snapshot.audio)) return true
     // Composer resubmission of a failed message (same text AND same images) reuses its bubble, never a new key.
     // the same text with other images is a new message: the failed bubble of the old attempt is
     // dropped (a refused message was edited and is sent again as what is on screen now; one the server may have
     // stored shows up from the list again), and the current images go out under a new key. Without text only the images
-    // tell messages apart: other images are another message, and the failed one stays with its retry.
+    // tell messages apart: other images are another message, and the failed one stays with its retry. Text files count
+    // like the images.
     const sameBody = (outbox.get(owner) ?? []).filter((p) => p.body === body)
-    const failed = sameBody.find((p) => sameImageIds(p.images, snapshot?.images) && sameAudio(p.audio, snapshot?.audio))
+    const failed = sameBody.find((p) => sameImageIds(p.images, snapshot?.images) && sameTexts(p.texts, snapshot?.texts) && sameAudio(p.audio, snapshot?.audio))
     const stale = body ? sameBody.filter((p) => p !== failed && p.failed) : []
     if (stale.length) {
       for (const old of stale) forgetFailedSend(old.localId)
@@ -256,7 +259,8 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const basedOnSeq = offScreen ? 0 : state.headSeq
     const item: PendingTurn = { localId: key, idempotencyKey: key, body, basedOnSeq, createdAt: new Date().toISOString(), failed: false, providerId,
       ...(providerOrigin ? { providerOrigin } : {}), ...(sendAction ? { sendAction } : {}),
-      ...(snapshot?.images?.length ? { images: [...snapshot.images] } : {}), ...(snapshot?.audio ? { audio: snapshot.audio } : {}) }
+      ...(snapshot?.images?.length ? { images: [...snapshot.images] } : {}), ...(snapshot?.texts?.length ? { texts: [...snapshot.texts] } : {}),
+      ...(snapshot?.audio ? { audio: snapshot.audio } : {}) }
     traces.set(key, trace)
     if (target?.stopAi) stoppedSends.add(key)
     if (target && !sendAction) unsettledPins.set(key, target)

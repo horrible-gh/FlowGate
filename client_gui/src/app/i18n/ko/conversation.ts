@@ -326,6 +326,19 @@ export default {
         failed: '이미지를 올리지 못했습니다',
       },
     },
+    // long pasted texts, kept as files: the chip in the composer and on the message.
+    text: {
+      expand: '본문으로 펼치기',
+      retry: '다시 시도',
+      making: '파일로 만드는 중',
+      failed: '파일로 만들지 못했습니다',
+      too_large: '파일 크기 상한을 넘습니다',
+      body_limit: '메시지 본문 상한(65,536바이트)을 넘어 펼칠 수 없습니다',
+      size: '{chars}자 · {lines}줄',
+      open: '붙여넣은 글 보기: {head}',
+      remove: '붙여넣은 글 빼기',
+      viewer: '붙여넣은 글 전문',
+    },
     settings: {
       title: '대화 설정',
       send_action: '전송 시',

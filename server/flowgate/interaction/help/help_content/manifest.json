@@ -1087,6 +1087,8 @@
         "document.section",
         "conversation.turns",
         "conversation.turn",
+        "conversation.text_search",
+        "conversation.text_read",
         "attachments.document.list",
         "attachments.document.read",
         "attachments.document.copy",
