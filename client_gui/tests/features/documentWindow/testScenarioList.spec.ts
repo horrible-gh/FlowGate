@@ -116,14 +116,14 @@ describe('a case carried out again after a fail', () => {
     ])
   })
 
-  it('has no place on the summary line when there is none, or while the results are not known', async () => {
+  it('has no rerun count when there is none, or while the results are not known', async () => {
     const none = await mountApp(TestScenarioList, { props: { rows: rows.slice(1) } })
     expect(none.wrapper.find('[data-test="test-scenario-tally-retested"]').exists()).toBe(false)
     const unknown = await mountApp(TestScenarioList, { props: { rows, reviews: 'loading' } })
     expect(unknown.wrapper.find('[data-test="test-scenario-tally-retested"]').exists()).toBe(false)
   })
 
-  it.each([['ko', '재실시 1', '실시'], ['en', 'Rerun 1', 'Run'], ['ja', '再実施 1', '実施']] as const)('is named in %s', async (locale, tally, execution) => {
+  it.each([['ko', '재실시 1', '실시'], ['en', 'Rerun 1', 'Run'], ['ja', '再実施 1', '実施']] as const)('is named as a rerun in %s', async (locale, tally, execution) => {
     const { wrapper } = await mountApp(TestScenarioList, { props: { rows }, locale })
     expect(wrapper.get('[data-test="test-scenario-tally-retested"]').text()).toBe(tally)
     expect(wrapper.get('[data-case="TC-1"] [data-test="test-scenario-execution"]').text()).toBe(execution)

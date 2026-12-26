@@ -19,7 +19,7 @@ from testkit.seed import judged_review
 def chat_client(chat_session, api_client):  # noqa: F811
     """The live AI of an execute chat of the Flow; asked for before a card, whose run would make a chat opened later
     read-only."""
-    return api_client(token=chat_session("execute")["raw"])
+    return api_client(token=chat_session("execute", chat_command_capability=True)["raw"])
 
 
 def failed_and_left(card):

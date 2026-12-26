@@ -167,10 +167,28 @@ _NOTICE = {
 }
 
 
+def _approved_on(run_id, node_key, attempt_id):
+    """The decision the attempt's result was approved on, or None. The approval opens the next card and starts its AI
+    before ``approved`` stores the evidence, so until then the live completion tells it (``test_cycle.approval_kind``).
+    A person's approval, a passed review and an approval on the judged cases are none."""
+    evidence = records(run_id, node_key, attempt_id, APPROVED)
+    if evidence:
+        return evidence[-1]
+    from flowgate.flow.card.completion import repository as completions  # noqa: PLC0415
+    from flowgate.flow.card.settings import test_cycle  # noqa: PLC0415
+    for made in reversed(records(run_id, node_key, attempt_id, DECIDED)):
+        done = completions.live(run_id, node_key, attempt_id, made["doc_id"])
+        if done and test_cycle.approval_kind(
+                done["cause"], run_id=run_id, node_key=node_key, attempt_id=attempt_id, doc_id=made["doc_id"],
+                revision_no=made["revision_no"]) == "review_exhausted_continue":
+            return made
+    return None
+
+
 def upstream(run_id, node_key):
     """The cards before ``node_key`` (every ancestor along the live edges of the run's revision, in stored order) whose
     current attempt was approved without a passed review: ``[{node_key, label, doc_id, revision_no, review_count,
-    left_broken}]``. The evidence is the run read's own (``wire``: the node's current attempt)."""
+    left_broken}]`` (``_approved_on``)."""
     from flowgate.flow.graph.store import run_store  # noqa: PLC0415
 
     run = run_steps.run_by_id(run_id)
@@ -193,10 +211,10 @@ def upstream(run_id, node_key):
     for node in graph.nodes:
         if node.key not in seen or node.key not in done:
             continue
-        rows = records(run_id, node.key, attempts.get(node.key), APPROVED)
-        if rows:
+        made = _approved_on(run_id, node.key, attempts.get(node.key))
+        if made:
             found.append({"node_key": node.key, "label": node.label or node.key,
-                          **{k: rows[-1].get(k) for k in ("doc_id", "revision_no", "review_count", "left_broken")}})
+                          **{k: made.get(k) for k in ("doc_id", "revision_no", "review_count", "left_broken")}})
     return found
 
 
