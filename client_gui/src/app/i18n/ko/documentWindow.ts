@@ -250,6 +250,7 @@ export default {
         attachments: '첨부',
         execution_not_run: '미실시',
         execution_done: '실시',
+        execution_retested: '재실시',
         execution_broken: '불량',
         broken_reason: '사유: {reason}',
         execution_skipped: '안함',

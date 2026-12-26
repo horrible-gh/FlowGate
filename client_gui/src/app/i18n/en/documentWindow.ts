@@ -248,6 +248,7 @@ export default {
         attachments: 'Files',
         execution_not_run: 'Not run',
         execution_done: 'Run',
+        execution_retested: 'Rerun',
         execution_broken: 'Broken',
         broken_reason: 'Reason: {reason}',
         execution_skipped: 'Skipped',

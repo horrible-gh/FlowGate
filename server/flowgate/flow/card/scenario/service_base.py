@@ -339,11 +339,12 @@ def _running(case: dict) -> Optional[dict]:
     return next((run for run in reversed(store.list_runs(case["case_id"])) if run["state"] == "running"), None)
 
 
-def latest_run(case: dict) -> Optional[dict]:
-    """The newest run of the case's current definition, cancelled runs left out."""
-    runs = [run for run in store.list_runs(case["case_id"], definition_version=case["definition_version"])
-            if run["state"] != "cancelled"]
-    return runs[-1] if runs else None
+def latest_run(case: dict, runs: Optional[list] = None) -> Optional[dict]:
+    """The newest run of the case's current definition, cancelled runs left out. ``runs``: the case's runs when they
+    are already read."""
+    rows = runs if runs is not None else store.list_runs(case["case_id"])
+    return next((run for run in reversed(rows) if run["state"] != "cancelled"
+                 and int(run["definition_version"]) == int(case["definition_version"])), None)
 
 
 def unresolved_legacy(review: dict) -> bool:
@@ -400,12 +401,16 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
     A run made on another source than the one now (``_changed_source_state``): a pass stands (``pass_kept``); a fail or
     a broken run is shown as recorded and has to run again (``rerun_due``); a run with no verdict is a rerun.
     A run made on another definition than the one now: a fail is shown as recorded until the case runs again
-    (``_fail_shown``) and has to run again too; any other one is a rerun."""
+    (``_fail_shown``) and has to run again too; any other one is a rerun.
+
+    ``previously_failed``: the case failed or was broken before its run now (``_previously_failed``)."""
     doc = db_docs.get_by_id(scenario["anchor_doc_id"])
     ended = card_ended(scenario)
     for case in cases:
         _reconcile(case)
-    latest = {case["case_id"]: latest_run(case) for case in cases}
+    runs = {case["case_id"]: [run for run in store.list_runs(case["case_id"]) if run["state"] != "cancelled"]
+            for case in cases}
+    latest = {case["case_id"]: latest_run(case, runs[case["case_id"]]) for case in cases}
     judged_cases = [case for case in cases
                     if latest[case["case_id"]] and latest[case["case_id"]]["state"] != "running"]
     memo = False if measure else test_basis.MEMO_REFRESH if refresh else True
@@ -423,7 +428,7 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
                  "run_state": None, "rerun_reason": None, "outcome": None, "basis_state": None,
                  "exec_id": run["exec_id"] if run else None,
                  "review_result": None, "review": review, "previous_review": None, "engine": None}
-        older = [row for row in store.list_runs(case["case_id"]) if row["state"] != "cancelled"] if run is None else []
+        older = runs[case["case_id"]] if run is None else []
         failed = _fail_shown(older[-1], current_review(case, older[-1], reviews)) if older else None
         if failed is not None:
             state.update(failed)
@@ -459,8 +464,36 @@ def case_states(scenario: dict, cases: list[dict], *, measure: bool = False, ref
             else:
                 state["previous_run"] = None
                 state["review_result"] = review["verdict"] if review else REVIEW_WAITING
+        state["previously_failed"] = _previously_failed(case, state["exec_id"], runs[case["case_id"]], reviews)
         out[case["case_id"]] = state
     return out
+
+
+def _previously_failed(case: dict, exec_id: Optional[str], runs: list[dict], reviews: list[dict]) -> bool:
+    """A run before the case's run now (``exec_id``; None: it has none, so every run is before) was broken or failed, or
+    a verdict before it was a fail. A verdict on the run now, or a 「no run」 one that counts now, is not before it."""
+    at = next((index for index, run in enumerate(runs) if run["exec_id"] == exec_id), len(runs))
+    earlier = {run["exec_id"]: run for run in runs[:at]}
+    if any(run["state"] == "broken" or run.get("outcome") == "fail" for run in earlier.values()):
+        return True
+    # A 「no run」 verdict is refused once its definition has a run: one on the definition of the run now came before it.
+    before = int(runs[at]["definition_version"]) + 1 if at < len(runs) else int(case["definition_version"])
+    return any(review["verdict"] == REVIEW_FAIL and (
+        review["exec_id"] in earlier if review.get("exec_id") else int(review["definition_version"]) < before)
+        for review in reviews)
+
+
+def left_broken(state: dict) -> bool:
+    """The case shows as broken: its run is, its verdict now is a fail (the recorded run stays as it is, so a pass on the
+    same run takes it back), or it failed before and its new run failed too and has no verdict yet."""
+    return (state["run_state"] == "broken" or state["review_result"] in (REVIEW_FAIL, REVIEW_FAIL_NO_RUN)
+            or (state["run_state"] == "done" and state["outcome"] == "fail" and state["previously_failed"]
+                and state["review_result"] == REVIEW_WAITING))
+
+
+def retested(state: dict) -> bool:
+    """The case failed or was broken before and was carried out again, judged a pass or not judged yet."""
+    return state["run_state"] == "done" and state["previously_failed"] and not left_broken(state)
 
 
 def _fail_shown(run: dict, review: Optional[dict]) -> Optional[dict]:
@@ -500,7 +533,8 @@ def window_states(scenario: dict, cases: list[dict]) -> dict:
     once, so a run with no verdict made on another source shows as a rerun at once and comes back when the source
     does. While a case of the scenario runs the window reads every few seconds: the last measurement is reused until
     the run is over.
-    Each state also says ``passed_after_fix`` (``after_fix``), which only the window shows."""
+    Each state also says ``passed_after_fix`` (``after_fix``), which only the window shows, and how its execution
+    shows: ``left_broken`` · ``retested``."""
     every = store.list_cases(scenario["scenario_id"])
     for case in every:
         _reconcile(case)
@@ -510,6 +544,7 @@ def window_states(scenario: dict, cases: list[dict]) -> dict:
         if state["review_result"] == REVIEW_PASS and state["review"]})
     for case_id, state in states.items():
         state["passed_after_fix"] = case_id in fixed
+        state["left_broken"], state["retested"] = left_broken(state), retested(state)
     return states
 
 
