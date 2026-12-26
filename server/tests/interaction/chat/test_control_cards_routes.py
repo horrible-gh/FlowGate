@@ -6,7 +6,7 @@ import pytest
 
 from testkit.fakes import infra_db
 from testkit.fakes.flow_graph import ai_starts  # noqa: F401 -- fixture
-from testkit.seed import flow_graph
+from testkit.seed import conversations, flow_card, flow_graph, workspace_conversation
 
 
 def test_placed_cards_stay_in_the_draft_and_the_second_joins_the_chain_of_the_first(worker_client, flow_id, root_doc, draft_of):
@@ -98,18 +98,21 @@ def test_deleting_a_card_of_a_running_flow_starts_what_still_waits_only_once_the
     from flowgate.interaction.chat.control import delete_tools
     keys = flow_graph.working_line(flow, admin_user, 2)["keys"]
     flow_graph.start(flow, admin_user)
+    words = "delete card b"              # the chat may delete a card that was there only when its user asked
+    chat_doc_id = flow_card.conversation_doc_id(conversations.create_conversation(flow, admin_user))
+    workspace_conversation.add_user_turn({"doc_id": chat_doc_id}, admin_user, words)
     asked = len(ai_starts.jobs)          # nobody took the start of card a up, so every settlement asks for it again
-    caller = SimpleNamespace(scope=SimpleNamespace(user_id=admin_user["user_id"], project_id=flow["project_id"],
-                                                   chat_mode="edit"),
-                             group={"group_id": flow["group_id"], "project_id": flow["project_id"]}, token={}, run=None)
+    scope = SimpleNamespace(user_id=admin_user["user_id"], project_id=flow["project_id"], chat_mode="edit")
+    caller = SimpleNamespace(chat_doc_id=chat_doc_id, scope=scope, token={}, run=None,
+                             group={"group_id": flow["group_id"], "project_id": flow["project_id"]})
 
     if save_fails:
         refused = infra_db.refuse_in_driver(store, "DELETE FROM graph_draft_nodes", "no space left")
         with pytest.raises(Exception, match="no space left"):
-            delete_tools.change(caller, keys["b"])
+            delete_tools.change(caller, keys["b"], body={"user_words": words})
         assert refused and discard.discarded(flow["group_id"]) == frozenset()
     else:
-        assert delete_tools.change(caller, keys["b"])["discarded_first"] is True
+        assert delete_tools.change(caller, keys["b"], body={"user_words": words})["discarded_first"] is True
 
     assert ai_starts.node_keys == [keys["a"]] * (asked if save_fails else asked + 1)
 
