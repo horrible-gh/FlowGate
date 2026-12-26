@@ -30,7 +30,7 @@
         :initial-x="placed[field]?.x ?? 0" :initial-y="placed[field]?.y ?? 0" :initial-width="placed[field]?.width ?? 420" :initial-height="320" :close-on-escape="false" @close="toggleText(field)">
         <template #header><span class="heading">{{ textLabel(field) }}<small>{{ draft?.title }}</small></span></template>
         <div class="text-window">
-          <Textarea :model-value="draft?.[field] ?? ''" :rows="10" :class="{ mono: field === 'runCommand' }" :placeholder="field === 'content' ? t(k('content_placeholder')) : field === 'runCommand' ? t(k('command_placeholder')) : ''"
+          <Textarea :model-value="draft?.[field] ?? ''" :rows="10" :class="{ mono: field === 'runCommand' }"
             :disabled="readOnly" :data-test="`test-case-text-${field}`" @update:model-value="setText(field, $event)" />
           <div class="text-bar"><Button size="sm" @click="toggleText(field)">{{ t(k('close')) }}</Button></div>
         </div>
@@ -66,8 +66,10 @@ const props = defineProps<{
   newGroup: string | null
   groupName: string
   readOnly: boolean
+  /** A write is done: `after` is null for a deleted case. A prop, not an event: it is called for a window closed meanwhile too. */
+  written: (before: RememberedCase | null, after: RememberedCase | null) => void
 }>()
-const emit = defineEmits<{ close: []; saved: [before: RememberedCase | null, after: RememberedCase]; removed: [] }>()
+const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
 const place = windowPlace(560, 300, 620, 300, { width: window.innerWidth, height: window.innerHeight })
@@ -144,15 +146,18 @@ async function save() {
     const before = props.known
     const { row } = before ? await flowTestCaseChange(props.flowId, before.key, scenarioCaseChanges(now), now.version)
       : await flowTestCaseAdd(props.flowId, now, props.newGroup)
-    if (alive) emit('saved', before, { key: row.key || (before?.key ?? ''), title: row.title || now.title })
+    if (alive) emit('close')
+    props.written(before, { key: row.key || (before?.key ?? ''), title: row.title || now.title })
   } catch (error) { if (alive) refuse(error) } finally { busy.value = false }
 }
 async function remove() {
-  if (!props.known || busy.value || props.readOnly || used.value) return
+  const before = props.known
+  if (!before || busy.value || props.readOnly || used.value) return
   busy.value = true; refusal.value = ''
   try {
-    await flowTestCaseRemove(props.flowId, props.known.key)
-    if (alive) emit('removed')
+    await flowTestCaseRemove(props.flowId, before.key)
+    if (alive) emit('close')
+    props.written(before, null)
   } catch (error) { if (alive) refuse(error) } finally { busy.value = false }
 }
 </script>

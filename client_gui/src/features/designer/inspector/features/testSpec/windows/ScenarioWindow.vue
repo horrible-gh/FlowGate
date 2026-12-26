@@ -5,7 +5,7 @@
     <template #header>{{ t(k('title')) }}</template>
     <template #actions>
       <span class="window-actions" @mousedown.stop>
-      <Button v-if="testCaseWindowOpener" size="sm" data-test="scenario-test-cases" @click="openTestCases">{{ t('gui.designer.shell.tool_test') }}</Button>
+      <Button v-if="testCaseWindowOpener" size="sm" data-test="scenario-test-cases" @click="openTestCases"><svg class="test-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4z M7.2 9l1.4 1.4L11 7.8 M13.5 9h3.5 M7.2 15.5l1.4 1.4L11 14.3 M13.5 15.5h3.5" /></svg>{{ t('gui.designer.shell.tool_test') }}</Button>
       <Button size="sm" :disabled="!addable" :loading="cases.busy.value === 'ensure'" data-test="scenario-add" @click="openCase(NEW_SCENARIO_CASE)">{{ t(k('add')) }}</Button>
       </span>
     </template>
@@ -83,5 +83,6 @@ const failureText = computed(() => {
 <style scoped>
 .scenario { color: var(--fg2-text); font-size: var(--fg2-control-font-size); position: relative; display: flex; flex-direction: column; gap: 10px; }
 .window-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 65vw; }
+.test-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 h3 { display: flex; gap: 14px; align-items: center; margin: 0; font-size: 13px; }
 </style>

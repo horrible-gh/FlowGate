@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { apiFake } from '@testkit/network/apiFake'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { flowTestCaseServer, type FlowTestCaseFake } from '@testkit/seed/features/designer/testCases/flowTestCaseServer'
 import { testCaseScreen, type TestCaseScreen } from '@testkit/seed/features/designer/testCases/testCaseScreen'
@@ -68,6 +69,43 @@ describe('the edit window of a case', () => {
     expect(server.writes()).toHaveLength(1)
     expect(server.writes()[0]).toMatchObject({ route: 'POST /test-cases', body: { title: '새 케이스', procedure: 'Do', expected: 'Done', check_method: 'code', run_command: 'pytest', group_id: 'g2' } })
     expect(screen.titles()).toEqual(['새 케이스'])
+  })
+
+  it('reads the list again after a save that ends once the window is closed', async () => {
+    const held = apiFake.hold()
+    apiFake.on('PATCH /api/v1/flows/:flow/test-cases/:key', held.reply)
+    await edit('c1')
+    await screen.wrapper.get('[data-test="test-case-edit-title"]').setValue('Sort again')
+    await screen.click('test-case-edit-save')
+    await screen.click('test-case-edit-close')
+    expect(isOpen()).toBe(false)
+    expect(screen.titles()).toEqual(['Sort', 'Filter', 'Export'])
+    server.cases = server.cases.map((item) => (item.key === 'c1' ? { ...item, title: 'Sort again' } : item))
+    held.release(apiFake.ok({ ok: true, case: server.cases[0] }))
+    await settle(6)
+    expect(screen.titles()).toEqual(['Sort again', 'Filter', 'Export'])
+  })
+
+  it('reads the list again after a late delete and leaves the window opened meanwhile', async () => {
+    const held = apiFake.hold()
+    apiFake.on('DELETE /api/v1/flows/:flow/test-cases/:key', held.reply)
+    await edit('c3')
+    await screen.click('test-case-edit-delete')
+    await screen.click('test-case-edit-close')
+    await edit('c1')
+    server.cases = server.cases.filter((item) => item.key !== 'c3')
+    held.release(apiFake.ok({ ok: true }))
+    await settle(6)
+    expect(screen.titles()).toEqual(['Sort', 'Filter'])
+    expect((screen.wrapper.get('[data-test="test-case-edit-title"]').element as HTMLInputElement).value).toBe('Sort')
+  })
+
+  it('shows no example text in the empty content and command', async () => {
+    await screen.click('test-case-add')
+    for (const field of ['content', 'runCommand']) {
+      await screen.click(`test-case-edit-${field}`)
+      expect(screen.wrapper.get(`[data-test="test-case-text-${field}"]`).attributes('placeholder')).toBeUndefined()
+    }
   })
 
   it('has a time limit for a code case only', async () => {

@@ -41,6 +41,7 @@ describe('the two test case buttons', () => {
     const ui = windowsUi()
     const wrapper = await ui.render(['scenario'], null)
     expect(wrapper.findAll('.window-actions button').map((button) => button.text())).toEqual(['테스트', '＋ 케이스 추가'])
+    expect(wrapper.find('[data-test="scenario-test-cases"] svg').exists()).toBe(true)
     await wrapper.get('[data-test="scenario-test-cases"]').trigger('click')
     const { flowId, nodeId, projectId } = ui.target.value
     expect(asked[0]).toMatchObject({ projectId, flowId, nodeKey: nodeId })

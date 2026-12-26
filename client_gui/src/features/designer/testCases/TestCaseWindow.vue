@@ -70,7 +70,7 @@
       </template>
     </div>
     <TestCaseEditWindow v-if="editing" :key="editing.id" :flow-id="flowId" :known="editing.known" :row="editedRow" :new-title="t(k('new_case'))"
-      :new-group="editing.groupId" :group-name="editedGroupName" :read-only="readOnly" @close="editing = null" @saved="onSaved" @removed="onRemoved" />
+      :new-group="editing.groupId" :group-name="editedGroupName" :read-only="readOnly" :written="onWritten" @close="editing = null" />
   </ModelessShell>
 </template>
 <script setup lang="ts">
@@ -238,14 +238,10 @@ function addCase() {
   menu.value = null
   if (writable.value) editing.value = { id: ++edits, known: null, groupId: viewGroup(view.value) }
 }
-async function onSaved(before: RememberedCase | null, after: RememberedCase) {
-  editing.value = null
-  if (before) picks.value = picks.value.map((known) => (known.key === before.key ? after : known))
-  await Promise.all([load(), before ? reloadFlowScenarios(props.flowId) : null])
-}
-async function onRemoved() {
-  editing.value = null
-  await load()
+/** The edit window may be closed by now, and another case's opened: only the list is read again. */
+async function onWritten(before: RememberedCase | null, after: RememberedCase | null) {
+  if (before && after) picks.value = picks.value.map((known) => (known.key === before.key ? after : known))
+  await Promise.all([load(), before && after ? reloadFlowScenarios(props.flowId) : null])
 }
 </script>
 <style scoped>
