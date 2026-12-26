@@ -8,10 +8,11 @@ resolves case remarks (a remark tells the reason of a fail, on a case that is it
 before the last review of the card's review count only (``CASE_REGISTRATION_CLOSED``): the execution AI runs them and
 the next review judges them. No card AI token removes a case (a person or a chat does). No token
 writes a code case result (a person may record one as broken), no AI token writes another card's scenario and no AI
-token secures a scenario.
+token secures a scenario. A chat AI judges a case only with an approved self-check (``self_check_requests``).
 """
 from __future__ import annotations
 
+import functools
 from typing import Callable, Optional
 
 from fastapi import APIRouter, Body, File, Form, Request, UploadFile
@@ -22,7 +23,7 @@ from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import routes as run_routes
 from flowgate.flow.card.scenario import executor  # noqa: F401 -- registers the code case engine job
-from flowgate.flow.card.scenario import service
+from flowgate.flow.card.scenario import self_check_requests, service
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.workspace.document.attachments.errors import AttachmentError
 
@@ -528,10 +529,17 @@ def post_reviews(scenario_id: str, request: Request, body: dict = Body(...)):
         _text_gate(request, auth, sent)
         with graph_source_hooks.write_session():
             _writable(auth, "case_review", report=True)
+            claim = None
+            if actor["kind"] == "ai" and not actor["card"]:
+                approved = (scenario, sent["results"], auth.get("ai_run_id"))
+                self_check_requests.approvals(*approved)
+                claim = functools.partial(self_check_requests.claim, *approved)
             rows = service.record_reviews(scenario, sent["results"],
                                           reviewer_kind="human" if actor["kind"] == "human" else "ai",
                                           reviewer_name=actor["name"],
-                                          review_round_ref=(body or {}).get("review_round_ref"))
+                                          review_round_ref=(body or {}).get("review_round_ref"), claim=claim)
+        from flowgate.flow.card.settings.review import assigned_entries  # noqa: PLC0415
+        assigned_entries.approve_passed(doc["doc_id"])      # a card stopped on broken cases that all passed now
         return {"ok": True, "reviews": rows}
     return _answer(call)
 

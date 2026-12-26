@@ -31,10 +31,15 @@ describe('designer at narrow widths', () => {
 })
 
 describe('scenario list', () => {
-  it('draws a pass after a fix in purple', () => {
+  it('draws a pass after a fix and a case carried out again after a fail in purple', () => {
     const style = styleAfter(readSource(srcRoot, 'features/documentWindow/TestScenarioList.vue'), '<style scoped>')
     expect(ruleViolations('TestScenarioList.vue', style, ruleFromSelector, [
       { selector: '.tsl-result--fixed', has: ['border-color: var(--fg2-purple, #9b72ff);', ' color: var(--fg2-purple, #9b72ff);'] },
+      { selector: '.tsl-result--retested', has: ['border-color: var(--fg2-purple, #9b72ff);', ' color: var(--fg2-purple, #9b72ff);'] },
+    ])).toEqual([])
+    const caseWindow = styleAfter(readSource(srcRoot, 'features/designer/inspector/features/testSpec/windows/CaseWindow.vue'), '<style scoped>')
+    expect(ruleViolations('CaseWindow.vue', caseWindow, ruleFromSelector, [
+      { selector: '.execution--retested :deep(.inspector-segment-option.is-on)', has: [' color: var(--fg2-purple, #9b72ff);'] },
     ])).toEqual([])
   })
 })

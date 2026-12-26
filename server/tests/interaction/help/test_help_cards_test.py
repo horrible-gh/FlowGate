@@ -71,6 +71,17 @@ def test_a_changed_source_is_told_for_a_passed_and_a_failed_case(locale):
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_a_chat_is_told_to_judge_only_with_an_approved_self_check(token_client, locale):
+    response = token_client("TS", scope="test_run").get(f"{ITEM}?locale={locale}")
+    assert response.status_code == 200, response.text
+    content = response.json()["content"]
+
+    asked, = [a for a in content["request"]["actions"] if "/case-self-checks" in json.dumps(a["route"])]
+    assert "case_ids" in asked["body"] and "`terminal`" in asked["body"]
+    assert "`case_self_check_required`" in content["errors"] and "`case_self_check_not_requestable`" in content["errors"]
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_a_cases_run_history_and_review_history_are_two_routes(token_client, locale):
     response = token_client("TS", scope="test_run").get(f"{ITEM}?locale={locale}")
     assert response.status_code == 200, response.text

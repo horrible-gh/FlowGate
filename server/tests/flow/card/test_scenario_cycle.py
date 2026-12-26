@@ -118,7 +118,10 @@ def test_the_self_check_and_the_end_of_the_review_read_the_scenarios_cases(scena
     assert _end(anchor) == ("issues", ["TC-002"])
 
     _review(scenario, second, "pass", _done(scenario, second, actor)["exec_id"])
-    assert _end(anchor) == COMPLETE                                # every case judged: a fail is the code's
+    assert _end(anchor) == ("hold", ["TC-001"])                    # nothing left to run: the failed case is broken
+
+    _review(scenario, first, "pass", run["exec_id"])
+    assert _end(anchor) == COMPLETE
 
 
 def test_no_case_can_be_registered_or_changed_to_be_left_out_of_the_self_check(scenario, anchor, actor):
@@ -155,10 +158,10 @@ def test_a_wrong_case_is_judged_a_fail_and_a_remark_alone_is_no_verdict(scenario
 
     assert _end(anchor) == (test_cycle.CASE_REVIEWS_MISSING, ["TC-002"])
     _review(scenario, second, "fail", ran["exec_id"])              # judged: its open remark is the fail's reason
-    assert _end(anchor) == COMPLETE
+    assert _end(anchor) == ("hold", ["TC-002"])
 
     service.update_remark(remark["remark_id"], {"state": "resolved"})
-    assert _end(anchor) == COMPLETE
+    assert _end(anchor) == ("hold", ["TC-002"])
     service.add_remark(scenario, second, {"text": "still wrong"}, author_kind="ai", author_name="reviewer")
     service.remove_case(second, by="chat")                         # a removed case is no case of the scenario
     assert _end(anchor) == COMPLETE
@@ -298,7 +301,7 @@ def test_the_approval_pin_holds_the_anchors_review_round(scenario, anchor):
 
 
 
-def test_a_fail_with_its_reason_as_a_remark_completes_once_every_case_is_judged(scenario, anchor, actor):
+def test_failed_cases_end_the_review_without_a_pass_once_every_case_is_judged(scenario, anchor, actor):
     first, second = _cases(scenario)
     for case, reason in ((first, "the total is off by one"), (second, "the expected list is wrong")):
         run = _done(scenario, case, actor)
@@ -306,7 +309,7 @@ def test_a_fail_with_its_reason_as_a_remark_completes_once_every_case_is_judged(
         _review(scenario, case, "fail", run["exec_id"])
         service.add_remark(scenario, case, {"text": reason}, author_kind="ai", author_name="reviewer")
 
-    assert _end(anchor) == COMPLETE
+    assert _end(anchor) == ("hold", ["TC-001", "TC-002"])
 
 
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])

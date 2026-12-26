@@ -484,7 +484,7 @@ def case_review_body(api_base_url: str, doc_id: str, review_round: Optional[dict
             "{api}/test-cases/<case_id>/remarks {{\"text\": \"why it fails\"}}. A verdict carries no note.\n"
             "- The case itself is wrong (its procedure or expected result is mistaken, or it cannot be run as "
             "written): verdict fail too, and leave a remark that says what is wrong with the case.\n"
-            "- A fail is fixed in a later card or a chat, never by this card: it does not hold the scenario back.\n"
+            "- A fail is fixed in a later card or a chat, never by this card.\n"
             "- A case left without a verdict (it has to run) or with a remark open on it: submit issues, and for no "
             "other reason. The body of the target document is one line the server wrote: never report what it "
             "lacks. The scenario goes back to the execution AI; when it returns, read the remarks (GET "

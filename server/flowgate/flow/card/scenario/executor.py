@@ -169,8 +169,9 @@ def _finish(job: dict, run: dict, case: dict, *, status: str, exit_code, duratio
                                                     failed_tests=status == "FAIL")
     if refused and reason == service.OUTPUT_EVIDENCE_MISSING:
         reason = f"{reason}: {refused}"
-    store.finish_run(run["exec_id"], state=state, outcome=outcome, broken_reason=reason, actual=actual,
-                     exit_code=exit_code, duration_ms=duration_ms, output_tail=tail, **fields)
+    finished = store.finish_run(run["exec_id"], state=state, outcome=outcome, broken_reason=reason, actual=actual,
+                                exit_code=exit_code, duration_ms=duration_ms, output_tail=tail, **fields)
+    service.resolve_remarks_of_success(finished)
 
 
 def pytest_place(root: Path, case: dict, loc: dict) -> tuple[Path, str]:

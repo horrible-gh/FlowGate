@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import io
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import HTTPException
 
@@ -19,14 +19,14 @@ from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
 from flowgate.flow.card.scenario.service_base import (  # noqa: F401 -- re-exported
     _ask_retests, _attachment, _attachment_id, _attempt_id, _cases_of, _changed_since, _definition, _keep, _kept, _Lost,
-    _make_scenario, _reconcile, _Replay, _replayed, _result_fields, _retested, _run_ended, _running, _runs_of, _same_case,
+    _make_scenario, _previously_failed, _reconcile, _Replay, _replayed, _result_fields, _retested, _run_ended, _running, _runs_of, _same_case,
     _scenario_line, _snapshot_case, _test_card, _written_document, anchor_of, approvals_view, BASIS_UNAVAILABLE,
     card_ended, card_node, case_history, case_or_404, CASE_RUN_STALE, case_states, CODE_CASE_SERVER_ONLY,
     current_review, DEFINITION_CHANGED, DISPLAY_FIELDS, ENGINE_JOB_LOST, engine_progress, ensure_scenario,
-    ensure_scenario_held, evidence_file, EXEC_KIND, EXEC_REQUIRED, GUIDE, KEY_CONFLICT, latest_run, list_remarks,
-    NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, pass_kept, preview_evidence,
+    ensure_scenario_held, evidence_file, EXEC_KIND, EXEC_REQUIRED, GUIDE, KEY_CONFLICT, latest_run, left_broken,
+    list_remarks, NOT_RUN, open_cases, open_remark_case_ids, OUTPUT_EVIDENCE_MISSING, owns, pass_kept, preview_evidence,
     record_approval, refuse, remark_scenario, removed_cases, request_sha, RERUN, RERUN_DEFINITION, rerun_due,
-    RERUN_SOURCE, RERUN_UNVERIFIABLE, RESULT_STATES, RETEST_ANSWER_REQUIRED, RETEST_NONE, REVIEW_FAIL,
+    RERUN_SOURCE, RERUN_UNVERIFIABLE, RESULT_STATES, RETEST_ANSWER_REQUIRED, RETEST_NONE, retested, REVIEW_FAIL,
     REVIEW_FAIL_NO_RUN, REVIEW_NONE, REVIEW_PASS, REVIEW_WAITING, run_basis_verdict, RUN_IN_PROGRESS, RUN_NOT_YOURS,
     run_or_404, runnable,
     scenario_document_written, scenario_or_404, scenario_view, spec_case, STALE_RUN, summary, unresolved_legacy,
@@ -291,10 +291,28 @@ def record_result(run: dict, body: dict, actor: dict, *, idempotency_key: Option
             if finished is None:
                 raise refuse(409, "run_finished", exec_id=run["exec_id"])
             store.bump_change_seq(run["scenario_id"])
+            resolve_remarks_of_success(finished)
             _keep(run["scenario_id"], "result", idempotency_key, sha, {"exec_id": run["exec_id"]})
     except _Replay:
         return {**store.get_run(run["exec_id"]), "replayed": True}
     return finished
+
+
+def resolve_remarks_of_success(run: Optional[dict]) -> None:
+    """A case that failed or was broken ran again and succeeded (``run``, just ended): its open remarks are resolved,
+    whoever ran it. A remark on a case that never failed stays: the case itself is to be fixed."""
+    from flowgate.delivery.verify.repository import ts_case_remarks as db_remarks
+    if not run or run["state"] != "done" or run.get("outcome") != "pass" or not db_remarks.available():
+        return
+    left = [row for row in db_remarks.list_by_scenario(run["scenario_id"], run["case_id"])
+            if (row.get("state") or "open") != "resolved"]
+    if not left:
+        return
+    runs = [row for row in store.list_runs(run["case_id"]) if row["state"] != "cancelled"]
+    if not _previously_failed(store.get_case(run["case_id"]), run["exec_id"], runs, store.list_reviews(run["case_id"])):
+        return
+    for row in left:
+        db_remarks.update(row["remark_id"], state="resolved")
 
 
 def _refuse_unrecordable(case: dict) -> None:
@@ -524,13 +542,14 @@ def request_evidence_delete(evidence: dict, user: dict) -> dict:
 # ── reviews (3.3) ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_name: Optional[str],
-                   review_round_ref: Optional[str] = None) -> list[dict]:
+                   review_round_ref: Optional[str] = None, claim: Optional[Callable[[], None]] = None) -> list[dict]:
     """The reviewer's verdicts on cases, all or none. A verdict on a run names the case's latest run of its
     current definition (``stale_run`` otherwise); a case with no such run takes a 「no run」 fail with no run
     (``exec_required`` when it has one). A verdict keeps no note (one sent is dropped): a fail's reason is a remark
     on the case. Nothing is judged while a case runs, and a run is judged only while it stands for the source
     measured now (``case_run_stale``: the source changed or cannot be measured). Each verdict keeps the source it was
-    given on (``_judged_sources``)."""
+    given on (``_judged_sources``). The judged runs are held while the verdicts are stored, so verdicts on one run are
+    stored one after another; ``claim`` runs then, before the first of them, and what it raises stores none."""
     if not isinstance(items, list) or not items:
         raise refuse(422, "results_required")
     plan = []
@@ -563,6 +582,9 @@ def record_reviews(scenario: dict, items: list, *, reviewer_kind: str, reviewer_
     sources = _judged_sources(scenario, [run for *_, run in plan])
     out = []
     with get_store().transaction():
+        store.hold_runs(exec_id for _, _, exec_id, _ in plan if exec_id)
+        if claim is not None:
+            claim()
         for (case, verdict, exec_id, _run), judged_source in zip(plan, sources):
             out.append(store.insert_review(case["case_id"], definition_version=case["definition_version"],
                                            verdict=verdict, reviewer_kind=reviewer_kind, exec_id=exec_id,

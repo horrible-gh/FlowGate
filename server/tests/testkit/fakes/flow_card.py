@@ -138,18 +138,19 @@ def viewer(card_project):
 @pytest.fixture
 def chat_session(card_flow, admin_user, chat_runs):
     """``chat_session(mode="read_only", user=admin_user)``: a conversation of ``card_flow``, the user's chat token
-    issued in ``mode`` and its live chat run. Returns ``{"token", "raw", "run", "chat_doc"}``."""
+    issued in ``mode`` and its live chat run, ``fields`` set on its record. Returns ``{"token", "raw", "run",
+    "chat_doc"}``."""
     from testkit import seed
     from testkit.seed import flow_card
 
-    def make(mode: str = "read_only", user: dict | None = None) -> dict:
+    def make(mode: str = "read_only", user: dict | None = None, **fields) -> dict:
         user = user or admin_user
         flow_card.chat_mode(user, card_flow, mode)
         conversation = seed.conversations.create_conversation(card_flow, user)
         chat_doc = flow_card.document(flow_card.conversation_doc_id(conversation))
         run_id = chat_runs.new_id()
         token = flow_card.chat_token(conversation, user, ai_run_id=run_id)
-        run = chat_runs.start(run_id, token, chat_doc, user)
+        run = chat_runs.start(run_id, token, chat_doc, user, **fields)
         return {"token": token, "raw": token["raw_token"], "run": run, "chat_doc": chat_doc}
 
     return make

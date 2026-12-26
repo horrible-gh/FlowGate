@@ -3114,6 +3114,8 @@
         "scenario.evidence.download",
         "scenario.evidence.delete_request",
         "scenario.reviews",
+        "scenario.self_check.request",
+        "scenario.self_check.read",
         "scenario.case.runs",
         "scenario.case.reviews",
         "scenario.case.remarks",

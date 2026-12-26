@@ -105,14 +105,14 @@ def removed(card):
 
 
 def failed_case_kept(card):
-    """The remarked case is judged a fail (the code's): its open remark is no work of this card."""
+    """The remarked case is judged a fail and nothing ran it again: it is broken, the execution AI's to look at first."""
     service.record_reviews(card.scenario, [{"case_id": card.second["case_id"], "exec_id": card.run["exec_id"],
                                             "verdict": "fail"}], reviewer_kind="human", reviewer_name="tester")
     card.done(card.first)
 
 
-REVIEW_FIRST = [reworked, removed, failed_case_kept]
-REWORK_FIRST = [untouched, evidence_only, remark_left, not_run_again]
+REVIEW_FIRST = [reworked, removed]
+REWORK_FIRST = [untouched, evidence_only, remark_left, not_run_again, failed_case_kept]
 STARTS = [(change, "review", "revised") for change in REVIEW_FIRST] + [
     (change, "rework", "rejected") for change in REWORK_FIRST]
 

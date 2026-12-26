@@ -209,6 +209,7 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
       if ('timeout_seconds' in patch) data.settings.timeoutSeconds = patch.timeout_seconds as number | null
       if ('command_timeout_seconds' in patch) data.settings.commandTimeoutSeconds = patch.command_timeout_seconds as number | null
       if ('card_followup_limit' in patch) data.settings.cardFollowupLimit = patch.card_followup_limit as number | null
+      if ('case_self_check_auto_approve' in patch) data.settings.caseSelfCheckAutoApprove = patch.case_self_check_auto_approve as boolean
       return { ...data.settings, sourceAccessScope: scope ?? null }
     },
     issueChatMention: async (chatId) => `@mention ${chatId}`,

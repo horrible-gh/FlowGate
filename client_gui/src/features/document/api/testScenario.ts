@@ -58,6 +58,10 @@ export interface TestScenarioCurrent {
   previousReview: TestScenarioReview | null; previousRun: TestScenarioRun | null; basisState: string | null
   /** The case passes now after an earlier fail and a change of the source besides its tests (`reviewResult` stays `pass`). */
   passedAfterFix: boolean
+  /** 실시 shows as broken: the run is, or the verdict now is a fail. `runState` stays what was recorded. */
+  leftBroken: boolean
+  /** The case failed or was broken before and was carried out again. */
+  retested: boolean
 }
 /** A case's definition (what a change raises the definition version for) and its display fields. */
 export interface TestScenarioCaseFields {
@@ -129,7 +133,7 @@ function toCurrent(raw: unknown): TestScenarioCurrent | null {
     reviewResult: (text(row.review_result) ?? 'unreviewed') as TestScenarioReviewResult, review,
     previousReview: row.previous_review ? toTestScenarioReview(row.previous_review) : null,
     previousRun: row.previous_run ? toTestScenarioRun(row.previous_run) : null, basisState: text(row.basis_state),
-    passedAfterFix: row.passed_after_fix === true }
+    passedAfterFix: row.passed_after_fix === true, leftBroken: row.left_broken === true, retested: row.retested === true }
 }
 function toTestScenarioCase(raw: unknown, current?: unknown): TestScenarioCase {
   const row = record(raw), checkMethod = row.check_method === 'code' ? 'code' : 'manual'

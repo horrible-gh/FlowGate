@@ -249,6 +249,7 @@ export default {
         attachments: '添付',
         execution_not_run: '未実施',
         execution_done: '実施',
+        execution_retested: '再実施',
         execution_broken: '不良',
         broken_reason: '理由: {reason}',
         execution_skipped: '実施しない',
