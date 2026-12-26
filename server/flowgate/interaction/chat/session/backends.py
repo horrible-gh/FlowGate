@@ -318,7 +318,7 @@ PROMPT_UNAVAILABLE_REASONS = frozenset({"provider_unavailable", "provider_not_fo
 
 
 def complete_prompt(project_id: str, provider_id: str, prompt: str, *, timeout: float,
-                    max_tokens: int) -> tuple[Optional[str], Optional[str]]:
+                    max_tokens: int, title_output: bool = False) -> tuple[Optional[str], Optional[str]]:
     """(answer, None) or (None, reason) for one prompt on the project's effective AI
     connection, through ``ai_connection_test_service.resolve_subject`` + ``execute_prompt``."""
     from flowgate.ai.providers import connection_test as connection
@@ -328,7 +328,8 @@ def complete_prompt(project_id: str, provider_id: str, prompt: str, *, timeout: 
         subject = connection.resolve_subject(project_id, provider_id, fingerprint=False)
     except connection.ConnectionTestError as exc:
         return None, exc.code
-    outcome = connection.execute_prompt(subject, prompt, probe.ProbeHandle(), timeout, max_tokens=max_tokens)
+    outcome = connection.execute_prompt(subject, prompt, probe.ProbeHandle(), timeout, max_tokens=max_tokens,
+                                        title_output=title_output)
     if outcome.kind != probe.PROBE_OK:
         return None, connection.FAILURE_REASON.get(outcome.kind, "internal_error")
     return outcome.text, None
@@ -345,12 +346,13 @@ def complete_naming(project_id, executor_id, prompt, user_id, *, timeout, max_to
         return None, "provider_unavailable"
     if provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote":
         from flowgate.interaction.chat.session import title_remote
-        return title_remote.complete(project_id, provider, prompt, user_id, timeout)
+        return title_remote.complete(project_id, provider, prompt, user_id, timeout, title_output=True)
     if provider.get("exec_type") == "api" and provider.get("exec_location") == "remote":
         return complete_remote_api(provider, prompt, timeout=timeout, max_tokens=max_tokens)
     if is_personal_local_api(provider):
         return complete_personal_api(provider, prompt, timeout=timeout, max_tokens=max_tokens)
-    return complete_prompt(project_id, provider_id, prompt, timeout=timeout, max_tokens=max_tokens)
+    return complete_prompt(project_id, provider_id, prompt, timeout=timeout, max_tokens=max_tokens,
+                           title_output=True)
 
 
 def is_personal_local_api(provider) -> bool:
